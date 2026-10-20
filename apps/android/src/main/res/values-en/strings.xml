@@ -1397,7 +1397,7 @@
     <string name="tool_sql_viewer_desc">Browse built-in tables and run SQL commands</string>
     <string name="tool_token_config_desc">Open the API key acquisition and configuration page for quick model setup</string>
     <string name="screen_title_sql_viewer">SQL Viewer</string>
-    <string name="sql_viewer_title">SQL Viewer</string>
+    <string name="sql_viewer_title">Database tools</string>
     <string name="sql_viewer_input_label">SQL Input</string>
     <string name="sql_viewer_run">Run</string>
     <string name="sql_viewer_clear">Clear</string>

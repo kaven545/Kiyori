@@ -7,6 +7,7 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.takeOrElse
 import androidx.compose.ui.semantics.error
 import androidx.compose.ui.semantics.semantics
@@ -30,12 +31,13 @@ internal fun ToolboxAwareTextField(
     supportingText: (@Composable () -> Unit)? = null, singleLine: Boolean = false,
     minLines: Int = 1, maxLines: Int = Int.MAX_VALUE, enabled: Boolean = true, readOnly: Boolean = false, isError: Boolean = false,
     textStyle: TextStyle = TextStyle.Default, visualTransformation: VisualTransformation = VisualTransformation.None,
+    shape: Shape = KiyoriUiShapes.field,
 ) {
     if (!LocalCompactToolboxForms.current) {
         OutlinedTextField(value, onValueChange, modifier = modifier, label = label, placeholder = placeholder,
             prefix = prefix, suffix = suffix, leadingIcon = leadingIcon, trailingIcon = trailingIcon,
             supportingText = supportingText, singleLine = singleLine, minLines = minLines, maxLines = maxLines,
-            enabled = enabled, readOnly = readOnly, isError = isError, textStyle = textStyle, visualTransformation = visualTransformation)
+            enabled = enabled, readOnly = readOnly, isError = isError, textStyle = textStyle, visualTransformation = visualTransformation, shape = shape)
         return
     }
     val interactions = remember { MutableInteractionSource() }
@@ -55,6 +57,6 @@ internal fun ToolboxAwareTextField(
                 interactions, isError = isError, label = label, placeholder = placeholder, prefix = prefix,
                 suffix = suffix, leadingIcon = leadingIcon, trailingIcon = trailingIcon, supportingText = supportingText,
                 colors = colors, contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp),
-                container = { OutlinedTextFieldDefaults.Container(enabled = enabled, isError = isError, interactionSource = interactions, colors = colors, shape = KiyoriUiShapes.field) })
+                container = { OutlinedTextFieldDefaults.Container(enabled = enabled, isError = isError, interactionSource = interactions, colors = colors, shape = shape) })
         })
 }

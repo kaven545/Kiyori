@@ -624,6 +624,7 @@ internal fun renderTextFieldNode(
         maxLines = props.int("maxLines", if (props.bool("singleLine", false)) 1 else Int.MAX_VALUE),
         readOnly = props.bool("readOnly", false),
         enabled = props.bool("enabled", true),
+        shape = props.shapeOrNull() ?: com.kiyori.design.theme.KiyoriUiShapes.field,
         isError = props.bool("isError", false),
         textStyle = textStyle ?: androidx.compose.ui.text.TextStyle.Default,
         visualTransformation = if (isPassword) {
@@ -1038,7 +1039,7 @@ internal fun renderAssistChipNode(
                 fallbackToChildren = false
             )
         },
-        shape = props.shapeOrNull() ?: androidx.compose.foundation.shape.RoundedCornerShape(0.dp)
+        shape = props.shapeOrNull() ?: MaterialTheme.shapes.small
     )
 }
 
@@ -1254,7 +1255,7 @@ internal fun renderElevatedAssistChipNode(
                 fallbackToChildren = false
             )
         },
-        shape = props.shapeOrNull() ?: androidx.compose.foundation.shape.RoundedCornerShape(0.dp)
+        shape = props.shapeOrNull() ?: MaterialTheme.shapes.small
     )
 }
 
@@ -1386,7 +1387,7 @@ internal fun renderElevatedFilterChipNode(
                 fallbackToChildren = false
             )
         },
-        shape = props.shapeOrNull() ?: androidx.compose.foundation.shape.RoundedCornerShape(0.dp)
+        shape = props.shapeOrNull() ?: MaterialTheme.shapes.small
     )
 }
 
@@ -1427,7 +1428,7 @@ internal fun renderElevatedSuggestionChipNode(
                 fallbackToChildren = false
             )
         },
-        shape = props.shapeOrNull() ?: androidx.compose.foundation.shape.RoundedCornerShape(0.dp)
+        shape = props.shapeOrNull() ?: MaterialTheme.shapes.small
     )
 }
 
@@ -1707,7 +1708,7 @@ internal fun renderFilterChipNode(
                 fallbackToChildren = false
             )
         },
-        shape = props.shapeOrNull() ?: androidx.compose.foundation.shape.RoundedCornerShape(0.dp)
+        shape = props.shapeOrNull() ?: MaterialTheme.shapes.small
     )
 }
 
@@ -1854,7 +1855,7 @@ internal fun renderInputChipNode(
                 fallbackToChildren = false
             )
         },
-        shape = props.shapeOrNull() ?: androidx.compose.foundation.shape.RoundedCornerShape(0.dp)
+        shape = props.shapeOrNull() ?: MaterialTheme.shapes.small
     )
 }
 
@@ -2984,7 +2985,7 @@ internal fun renderSuggestionChipNode(
                 fallbackToChildren = false
             )
         },
-        shape = props.shapeOrNull() ?: androidx.compose.foundation.shape.RoundedCornerShape(0.dp)
+        shape = props.shapeOrNull() ?: MaterialTheme.shapes.small
     )
 }
 

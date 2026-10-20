@@ -884,6 +884,7 @@ export interface MarkdownProps extends ComposeCommonProps {
 }
 
 export interface TextFieldProps extends ComposeCommonProps {
+  shape?: ComposeShape;
   label?: string | ComposeChildren;
   placeholder?: string | ComposeChildren;
   leadingIcon?: ComposeChildren;

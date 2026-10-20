@@ -113,9 +113,9 @@ export default function Screen(ctx: ComposeDslContext): ComposeNode {
       setError(errorMessage(failure));
     }
   }
-  const chip = (label: string, selected: boolean, onClick: () => void) => U.FilterChip({ selected,
+  const chip = (label: string, selected: boolean, onClick: () => void) => U.FilterChip({ shape: { cornerRadius: 12 }, selected,
     enabled: !busy && !configBusy, onClick: () => { if (available()) onClick(); }, label: U.Text({ text: label }) });
-  const tabs = U.Row({ fillMaxWidth: true, spacing: 8 }, [0, 1].map(index => U.FilterChip({ selected: tab === index, enabled: !busy && !configBusy,
+  const tabs = U.Row({ fillMaxWidth: true, spacing: 8 }, [0, 1].map(index => U.FilterChip({ shape: { cornerRadius: 12 }, selected: tab === index, enabled: !busy && !configBusy,
     onClick: async () => { if (!available()) return; setTab(index); if (index === 1) await initializeConfiguration(ctx); },
     label: U.Text({ text: index === 0 ? t("OpenAI 搜索", "OpenAI Search") : t("服务配置", "Service settings") }) })));
   if (tab === 1) return U.Column({ fillMaxSize: true, onLoad: () => initializeConfiguration(ctx) },
@@ -124,27 +124,27 @@ export default function Screen(ctx: ComposeDslContext): ComposeNode {
   const children: ComposeNode[] = [tabs, section(t("搜索网页与来源", "Search the web"), [
     U.Text({ text: t("输入问题获取回答与引用。主动搜索使用已配置的服务，可能产生 API 费用。", "Ask a question to get answers and citations. Explicit searches may incur API charges."), style: "bodySmall", color: "onSurfaceVariant" }),
     U.Text({ text: status?.model ? `${status.model} · ${status.endpoint_host ?? ""} · ${status.mode === "indexed" ? t("索引搜索", "Indexed") : t("实时搜索", "Live")}` : t("在服务配置中设置地址、模型与密钥。", "Configure an endpoint, model and key in service settings."), style: "labelSmall", color: "onSurfaceVariant" }),
-    U.TextField({ key: "query", value: query, onValueChange: setQuery, label: t("想查什么？", "What would you like to search?"), minLines: 2, maxLines: 5, readOnly: busy,
+    U.TextField({ shape: { cornerRadius: 12 }, key: "query", value: query, onValueChange: setQuery, label: t("想查什么？", "What would you like to search?"), minLines: 2, maxLines: 5, readOnly: busy,
       isError: query.trim().length > 8000, supportingText: U.Text({ text: `${query.trim().length} / 8000`, style: "labelSmall" }) }),
-    U.TextButton({ enabled: !busy && !configBusy, onClick: () => { if (available()) setAdvanced(!advanced); } }, [U.Text({ text: advanced ? t("收起搜索参数", "Hide search options") : t("搜索参数", "Search options") })]),
+    U.TextButton({ shape: { cornerRadius: 12 }, enabled: !busy && !configBusy, onClick: () => { if (available()) setAdvanced(!advanced); } }, [U.Text({ text: advanced ? t("收起搜索参数", "Hide search options") : t("搜索参数", "Search options") })]),
     ...(advanced ? [
       U.Text({ text: t("仅对本次请求生效；默认沿用服务配置，域名只会进一步收窄。", "Applies to this request. Defaults follow service settings; domain filters only narrow access."), style: "bodySmall", color: "onSurfaceVariant" }),
       U.Text({ text: t("搜索上下文", "Search context"), style: "labelLarge" }),
       // 两行双列，避免四个选项在小屏挤出视口。
       U.Row({ spacing: 8 }, [chip(t("默认", "Default"), context === "default", () => setContext("default")), chip(t("精简", "Low"), context === "low", () => setContext("low"))]),
       U.Row({ spacing: 8 }, [chip(t("标准", "Medium"), context === "medium", () => setContext("medium")), chip(t("深入", "High"), context === "high", () => setContext("high"))]),
-      U.TextField({ key: "domains", value: domains, onValueChange: setDomains, readOnly: busy, singleLine: true, label: t("限定域名（可选）", "Allowed domains (optional)"), placeholder: "example.com, example.org" }),
-      U.TextField({ key: "blockedDomains", value: blockedDomains, onValueChange: setBlockedDomains, readOnly: busy, singleLine: true, label: t("屏蔽域名（可选）", "Blocked domains (optional)"), placeholder: "example.net" }),
+      U.TextField({ shape: { cornerRadius: 12 }, key: "domains", value: domains, onValueChange: setDomains, readOnly: busy, singleLine: true, label: t("限定域名（可选）", "Allowed domains (optional)"), placeholder: "example.com, example.org" }),
+      U.TextField({ shape: { cornerRadius: 12 }, key: "blockedDomains", value: blockedDomains, onValueChange: setBlockedDomains, readOnly: busy, singleLine: true, label: t("屏蔽域名（可选）", "Blocked domains (optional)"), placeholder: "example.net" }),
       U.Row({ fillMaxWidth: true, verticalAlignment: "center", spacing: 8 }, [U.Text({ text: t("本次使用已配置的大致位置", "Use configured approximate location"), style: "bodySmall", weight: 1 }),
         U.Switch({ checked: location, enabled: !busy && !configBusy, onCheckedChange: value => { if (available()) setLocation(value); } })]),
-      U.TextButton({ enabled: !busy && !configBusy, onClick: () => { if (available()) { setDomains(""); setBlockedDomains(""); setContext("default"); setLocation(false); } } }, [U.Text({ text: t("恢复默认参数", "Reset search options") })]),
+      U.TextButton({ shape: { cornerRadius: 12 }, enabled: !busy && !configBusy, onClick: () => { if (available()) { setDomains(""); setBlockedDomains(""); setContext("default"); setLocation(false); } } }, [U.Text({ text: t("恢复默认参数", "Reset search options") })]),
     ] : []),
-    U.Button({ text: busy ? (cancelling ? t("正在取消…", "Cancelling…") : t("取消搜索", "Cancel search")) : t("搜索", "Search"), enabled: busy ? !cancelling : !!query.trim() && query.trim().length <= 8000 && !configBusy, onClick: busy ? cancel : search, fillMaxWidth: true }),
+    U.Button({ shape: { cornerRadius: 12 }, text: busy ? (cancelling ? t("正在取消…", "Cancelling…") : t("取消搜索", "Cancel search")) : t("搜索", "Search"), enabled: busy ? !cancelling : !!query.trim() && query.trim().length <= 8000 && !configBusy, onClick: busy ? cancel : search, fillMaxWidth: true }),
     ...(busy || readingStatus ? [U.LinearProgressIndicator({ fillMaxWidth: true })] : []),
   ])];
   if (error || statusError || notice) children.push(section(t("状态与反馈", "Status"), [
     ...(error ? [U.Text({ text: error, color: "error", style: "bodySmall" })] : []),
-    ...(statusError ? [U.Text({ text: statusError, color: "error", style: "bodySmall" }), U.TextButton({ enabled: !busy && !configBusy, onClick: () => initializeConfiguration(ctx) }, [U.Text({ text: t("重新读取服务状态", "Retry service status") })])] : []),
+    ...(statusError ? [U.Text({ text: statusError, color: "error", style: "bodySmall" }), U.TextButton({ shape: { cornerRadius: 12 }, enabled: !busy && !configBusy, onClick: () => initializeConfiguration(ctx) }, [U.Text({ text: t("重新读取服务状态", "Retry service status") })])] : []),
     ...(notice ? [U.Text({ text: notice, style: "bodySmall" })] : []),
     ...(result && error ? [U.Text({ text: t("下方保留上次成功结果，查询名称见结果标题。", "The previous successful result is retained below."), style: "bodySmall", color: "onSurfaceVariant" })] : []),
   ]));
@@ -160,18 +160,18 @@ export default function Screen(ctx: ComposeDslContext): ComposeNode {
     if (resultTab === 0) {
       children.push(...searchTextChunks(result.answer_with_source_markers || result.answer).map(chunk =>
         U.SelectionContainer({}, [U.Text({ text: chunk, style: "bodyMedium" })])));
-      children.push(U.TextButton({ enabled: !busy, onClick: () => { if (available()) setResultTab(1); } }, [U.Text({ text: t("浏览全部来源", "Browse all sources") })]));
+      children.push(U.TextButton({ shape: { cornerRadius: 12 }, enabled: !busy, onClick: () => { if (available()) setResultTab(1); } }, [U.Text({ text: t("浏览全部来源", "Browse all sources") })]));
     } else children.push(section(t("筛选来源", "Filter sources"), [
-      U.TextField({ value: sourceFilter, onValueChange: setSourceFilter, singleLine: true, label: t("标题、网址或来源编号", "Title, URL or source number") }),
-      U.FilterChip({ selected: citedOnly, onClick: () => setCitedOnly(!citedOnly), label: U.Text({ text: t("仅显示正文引用", "Cited in answer only") }) }),
+      U.TextField({ shape: { cornerRadius: 12 }, value: sourceFilter, onValueChange: setSourceFilter, singleLine: true, label: t("标题、网址或来源编号", "Title, URL or source number") }),
+      U.FilterChip({ shape: { cornerRadius: 12 }, selected: citedOnly, onClick: () => setCitedOnly(!citedOnly), label: U.Text({ text: t("仅显示正文引用", "Cited in answer only") }) }),
       U.Text({ text: `${sources.length} / ${result.all_sources.length}`, style: "labelSmall" }),
     ]));
     for (const source of (resultTab === 1 ? sources : result.all_sources.slice(0, 3))) children.push(section(`[${source.source_id}] ${source.title}`, [
       U.Text({ text: source.url ?? source.type, style: "bodySmall", color: "onSurfaceVariant" }),
-      ...(source.url ? [U.TextButton({ onClick: () => openSource(source.url ?? "") }, [U.Text({ text: t("查看来源", "Open source") })])] : []),
+      ...(source.url ? [U.TextButton({ shape: { cornerRadius: 12 }, onClick: () => openSource(source.url ?? "") }, [U.Text({ text: t("查看来源", "Open source") })])] : []),
     ]));
     if (resultTab === 1 && !sources.length) children.push(U.Text({ text: t("没有符合筛选条件的来源。", "No sources match these filters."), style: "bodySmall" }));
-    children.push(U.TextButton({ onClick: () => setDiagnostics(!diagnostics) }, [U.Text({ text: diagnostics ? t("收起请求详情", "Hide request details") : t("请求详情", "Request details") })]));
+    children.push(U.TextButton({ shape: { cornerRadius: 12 }, onClick: () => setDiagnostics(!diagnostics) }, [U.Text({ text: diagnostics ? t("收起请求详情", "Hide request details") : t("请求详情", "Request details") })]));
     if (diagnostics) children.push(section(t("请求详情", "Request details"), [U.SelectionContainer({}, [U.Text({ text:
       `${t("模型", "Model")}: ${result.model ?? "—"}\n${t("输入 / 输出 token", "Input / output tokens")}: ${result.usage?.input_tokens ?? "—"} / ${result.usage?.output_tokens ?? "—"}\n${t("搜索调用", "Search calls")}: ${result.usage?.web_search_calls ?? "—"}\n${t("请求 ID", "Request ID")}: ${result.request_id ?? "—"}`,
       style: "bodySmall" })]),
@@ -182,13 +182,13 @@ export default function Screen(ctx: ComposeDslContext): ComposeNode {
     ]));
   } else if (!busy) children.push(section(t("开始一次搜索", "Start a search"), [U.Text({ text: t("结果与可核对的来源将在这里显示。", "Answers and verifiable sources appear here."), style: "bodySmall", color: "onSurfaceVariant" })]));
   if (history.length) children.push(section(t("本次会话搜索记录", "Session history"), [
-    ...history.map(item => U.TextButton({ enabled: !busy && !configBusy, onClick: () => {
+    ...history.map(item => U.TextButton({ shape: { cornerRadius: 12 }, enabled: !busy && !configBusy, onClick: () => {
       if (!available()) return;
       const previous = historyRequests.find(request => request.query === item);
       setQuery(item); setDomains(previous?.allowed_domains?.join(", ") ?? ""); setBlockedDomains(previous?.blocked_domains?.join(", ") ?? "");
       setContext(previous?.context_size ?? "default"); setLocation(previous?.use_configured_location ?? false); setError("");
     } }, [U.Text({ text: item, maxLines: 2, overflow: "ellipsis" })])),
-    U.TextButton({ enabled: !busy && !configBusy, onClick: () => { if (available()) { setHistory([]); setHistoryRequests([]); } } }, [U.Text({ text: t("清空会话记录", "Clear session history") })]),
+    U.TextButton({ shape: { cornerRadius: 12 }, enabled: !busy && !configBusy, onClick: () => { if (available()) { setHistory([]); setHistoryRequests([]); } } }, [U.Text({ text: t("清空会话记录", "Clear session history") })]),
   ]));
   return U.LazyColumn({ fillMaxSize: true, padding: 12, spacing: 12, onLoad: () => initializeConfiguration(ctx) }, children);
 }

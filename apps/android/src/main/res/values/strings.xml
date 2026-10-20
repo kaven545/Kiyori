@@ -1415,7 +1415,7 @@
     <string name="tool_sql_viewer_desc">查看应用数据库表并执行 SQL 命令</string>
     <string name="tool_token_config_desc">打开 API 密钥获取与配置页面，便于快速完成模型接入</string>
     <string name="screen_title_sql_viewer">SQL 查看器</string>
-    <string name="sql_viewer_title">SQL 查看器</string>
+    <string name="sql_viewer_title">数据库工具</string>
     <string name="sql_viewer_input_label">SQL 输入</string>
     <string name="sql_viewer_run">执行</string>
     <string name="sql_viewer_clear">清空</string>

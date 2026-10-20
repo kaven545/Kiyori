@@ -1,5 +1,7 @@
 package com.kiyori.feature.toolbox.screens.apppermissions
 
+import androidx.compose.ui.platform.testTag
+import androidx.compose.foundation.selection.toggleable
 import androidx.activity.compose.BackHandler
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.res.stringResource
@@ -89,7 +91,6 @@ data class PermissionInfo(
 @Composable
 fun AppPermissionsScreen(navController: NavController) {
     val context = LocalContext.current
-    val focusManager = LocalFocusManager.current
     val packageManager = context.packageManager
     val coroutineScope = rememberCoroutineScope()
     var searchQuery by rememberSaveable { mutableStateOf("") }
@@ -339,71 +340,7 @@ fun AppPermissionsScreen(navController: NavController) {
                                 modifier = Modifier.fillMaxWidth()
                         ) {
                             Column {
-                                Row(
-                                        modifier =
-                                                Modifier.fillMaxWidth()
-                                                        .padding(
-                                                                horizontal = 16.dp,
-                                                                vertical = 12.dp
-                                                        ),
-                                        verticalAlignment = Alignment.CenterVertically
-                                ) {
-                                    KiyoriCompactTextField(
-                                            value = searchQuery,
-                                            onValueChange = { searchQuery = it },
-                                            modifier = Modifier.weight(1f),
-                                            placeholder = { Text(stringResource(R.string.toolbox_permissions_search_hint), maxLines = 1, overflow = TextOverflow.Ellipsis) },
-                                            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-                                            keyboardActions = KeyboardActions(onSearch = { focusManager.clearFocus() }),
-                                            leadingIcon = {
-                                                Icon(
-                                                        Icons.Outlined.Search,
-                                                        contentDescription = context.getString(R.string.search)
-                                                )
-                                            },
-                                            trailingIcon = {
-                                                if (searchQuery.isNotEmpty()) {
-                                                    IconButton(onClick = { searchQuery = "" }) {
-                                                        Icon(
-                                                                Icons.Outlined.Clear,
-                                                                contentDescription = context.getString(R.string.clear)
-                                                        )
-                                                    }
-                                                }
-                                            },
-                                            singleLine = true,
-                                            maxLines = 1,
-                                    )
-
-                                }
-                                    // 筛选单独占行，避免窄屏和大字体挤压单行编辑区。
-                                    Row(
-                                            verticalAlignment = Alignment.CenterVertically,
-                                            modifier =
-                                                    Modifier.padding(horizontal = 12.dp).clip(KiyoriUiShapes.field)
-                                                            .clickable {
-                                                                showSystemApps = !showSystemApps
-                                                            }
-                                                            .padding(
-                                                                    horizontal = 8.dp,
-                                                                    vertical = 4.dp
-                                                            )
-                                    ) {
-                                        Checkbox(
-                                                checked = showSystemApps,
-                                                onCheckedChange = { showSystemApps = it },
-                                                colors =
-                                                        CheckboxDefaults.colors(
-                                                                checkedColor = colorScheme.primary,
-                                                                uncheckedColor = colorScheme.outline
-                                                        )
-                                        )
-                                        Text(
-                                                context.getString(R.string.toolbox_show_system_apps),
-                                                style = MaterialTheme.typography.bodyMedium,
-                                                color = colorScheme.onSurface
-                                        )
-                                    }
+                                AppPermissionFilters(searchQuery, { searchQuery = it }, showSystemApps, { showSystemApps = it })
                                 AnimatedVisibility(
                                         visible = filteredApps.isNotEmpty() && !isLoading
                                 ) {
@@ -413,7 +350,7 @@ fun AppPermissionsScreen(navController: NavController) {
                                             style = MaterialTheme.typography.labelMedium,
                                             color = colorScheme.onSurfaceVariant,
                                             modifier =
-                                                    Modifier.padding(start = 20.dp, bottom = 8.dp)
+                                                    Modifier.padding(start = 16.dp, bottom = 4.dp)
                                     )
                                 }
                             }
@@ -1587,6 +1524,45 @@ private fun extractPermissionsFromSection(section: String, permissions: MutableS
             val permEnd = trimmedLine.indexOf(":")
             val permName = if (permEnd > 0) trimmedLine.substring(0, permEnd) else trimmedLine
             permissions.add(permName.trim())
+        }
+    }
+}
+
+/** 紧凑同行筛选；外层只保留一个复选语义，系统字体放大时自然增高。 */
+@Composable
+internal fun AppPermissionFilters(searchQuery: String, onSearchQueryChange: (String) -> Unit,
+    showSystemApps: Boolean, onShowSystemAppsChange: (Boolean) -> Unit) {
+    val focusManager = LocalFocusManager.current
+    Row(
+        Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        KiyoriCompactTextField(
+            value = searchQuery, onValueChange = onSearchQueryChange,
+            modifier = Modifier.weight(1f).testTag("permission-query"),
+            placeholder = { Text(stringResource(R.string.toolbox_permissions_search_hint), maxLines = 1, overflow = TextOverflow.Ellipsis) },
+            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+            keyboardActions = KeyboardActions(onSearch = { focusManager.clearFocus() }),
+            leadingIcon = { Icon(Icons.Outlined.Search, null, Modifier.size(18.dp)) },
+            trailingIcon = { if (searchQuery.isNotEmpty()) IconButton(onClick = { onSearchQueryChange("") }) {
+                Icon(Icons.Outlined.Clear, stringResource(R.string.clear), Modifier.size(18.dp))
+            } },
+            singleLine = true, maxLines = 1,
+        )
+        // 一个可访问的复选目标，复选框不再与外层争抢点击事件。
+        Row(
+            Modifier.testTag("permission-system").clip(KiyoriUiShapes.control)
+                .toggleable(value = showSystemApps, role = androidx.compose.ui.semantics.Role.Checkbox,
+                    onValueChange = onShowSystemAppsChange)
+                .heightIn(min = 48.dp).padding(end = 4.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Checkbox(checked = showSystemApps, onCheckedChange = null,
+                modifier = Modifier.size(32.dp))
+            Text(stringResource(R.string.toolbox_show_system_apps),
+                style = MaterialTheme.typography.labelMedium,
+                modifier = Modifier.widthIn(max = 76.dp))
         }
     }
 }

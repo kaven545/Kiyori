@@ -105,8 +105,8 @@ function Screen(ctx) {
     }
     const children = [section(t("服务连接", "Search service"), [
             U.Text({ text: t("设置搜索专用的地址、模型和密钥。使用 Responses API 与 web_search，配置由安全宿主持有。", "Configure a dedicated endpoint, model and key for Responses web_search. Settings remain with the secure host."), style: "bodySmall", color: "onSurfaceVariant" }),
-            U.Button({ text: opening ? text.openingConfiguration : text.openConfiguration, enabled: !busy, fillMaxWidth: true, onClick: () => run("open") }),
-            U.TextButton({ enabled: !busy, onClick: () => initializeConfiguration(ctx, true) }, [U.Text({ text: t("刷新服务状态", "Refresh service status") })]),
+            U.Button({ shape: { cornerRadius: 12 }, text: opening ? text.openingConfiguration : text.openConfiguration, enabled: !busy, fillMaxWidth: true, onClick: () => run("open") }),
+            U.TextButton({ shape: { cornerRadius: 12 }, enabled: !busy, onClick: () => initializeConfiguration(ctx, true) }, [U.Text({ text: t("刷新服务状态", "Refresh service status") })]),
             U.Text({ text: t("修改并保存后点击刷新；主聊天模型的设置不会覆盖这里的连接。", "Refresh after saving. Main chat settings do not overwrite this connection."), style: "bodySmall", color: "onSurfaceVariant" }),
         ])];
     if (busy)
@@ -129,7 +129,7 @@ function Screen(ctx) {
             line(t("最大输出 token", "Maximum output tokens"), status.max_output_tokens ?? t("由服务决定", "Service default")),
             U.Text({ text: t("限定/屏蔽域名、上下文和位置可在查询页按次调整。密钥、模型、超时与默认策略在原生配置内保存。", "Adjust domain filters, context and location per query. Save keys, models, timeouts and defaults in native settings."), style: "bodySmall", color: "onSurfaceVariant" }),
         ]));
-        children.push(U.TextButton({ enabled: !busy, onClick: () => setDetails(!details) }, [U.Text({ text: details ? t("收起连接详情", "Hide connection details") : t("连接与限流详情", "Connection and limits") })]));
+        children.push(U.TextButton({ shape: { cornerRadius: 12 }, enabled: !busy, onClick: () => setDetails(!details) }, [U.Text({ text: details ? t("收起连接详情", "Hide connection details") : t("连接与限流详情", "Connection and limits") })]));
         if (details)
             children.push(section(t("连接与限流详情", "Connection and limits"), [
                 line(t("服务接口", "Provider contract"), status.provider_contract), line(t("搜索返回预算", "Search return budget"), status.return_token_budget),
@@ -143,9 +143,9 @@ function Screen(ctx) {
         children.push(section(t("连接状态", "Connection status"), [U.Text({ text: text.noStatus, style: "bodySmall" })]));
     children.push(section(text.localValidation, [
         U.Text({ text: t("检查地址、认证、参数格式与限流，不发出搜索请求。", "Check endpoint, authentication, parameters and limits without a search request."), style: "bodySmall", color: "onSurfaceVariant" }),
-        U.Button({ text: loading ? text.validating : text.validateButton, enabled: !busy, fillMaxWidth: true, onClick: () => run("validate") }),
+        U.Button({ shape: { cornerRadius: 12 }, text: loading ? text.validating : text.validateButton, enabled: !busy, fillMaxWidth: true, onClick: () => run("validate") }),
     ]));
-    children.push(U.TextButton({ enabled: !busy, onClick: () => setProbeExpanded(!probeExpanded) }, [U.Text({ text: t("兼容性诊断（可选）", "Compatibility diagnostics (optional)") })]));
+    children.push(U.TextButton({ shape: { cornerRadius: 12 }, enabled: !busy, onClick: () => setProbeExpanded(!probeExpanded) }, [U.Text({ text: t("兼容性诊断（可选）", "Compatibility diagnostics (optional)") })]));
     // 保留明确计费说明和原探测动作；折叠诊断只减少首屏负担，不替代显式操作。
     if (probeExpanded)
         children.push(section(text.probeTitle, [
@@ -159,7 +159,7 @@ function Screen(ctx) {
                 ...(status.compatibility.provider_error_code ? [line(t("上游错误码", "Provider error code"), status.compatibility.provider_error_code)] : []),
                 ...(status.compatibility.provider_request_id ? [line(t("上游请求 ID", "Provider request ID"), status.compatibility.provider_request_id)] : []),
                 ...(status.compatibility.message ? [line(t("诊断说明", "Diagnostic message"), status.compatibility.message)] : [])] : []),
-            U.Button({ text: probing ? text.probing : text.probeButton, enabled: !busy, fillMaxWidth: true, onClick: () => run("probe") }),
+            U.Button({ shape: { cornerRadius: 12 }, text: probing ? text.probing : text.probeButton, enabled: !busy, fillMaxWidth: true, onClick: () => run("probe") }),
         ]));
     if (message)
         children.push(section(t("操作结果", "Result"), [U.Text({ text: message, style: "bodySmall" })]));

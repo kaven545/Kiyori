@@ -333,6 +333,8 @@ def map_param_to_ts(component: str, param: Param) -> Optional[Tuple[str, str, bo
         return ("minLines", "number", False)
     if name == "maxLines":
         return ("maxLines", "number", False)
+    if name == "shape":
+        return ("shape", "ComposeShape", False)
     if name == "strokeWidth":
         return ("strokeWidth", "number", False)
     if name == "progress":
@@ -1240,6 +1242,7 @@ def build_component_renderer_function(spec: ComponentSpec, params: Sequence[Para
                     maxLines = props.int("maxLines", if (props.bool("singleLine", false)) 1 else Int.MAX_VALUE),
                     readOnly = props.bool("readOnly", false),
                     enabled = props.bool("enabled", true),
+                    shape = props.shapeOrNull() ?: com.kiyori.design.theme.KiyoriUiShapes.field,
                     isError = props.bool("isError", false),
                     textStyle = textStyle ?: androidx.compose.ui.text.TextStyle.Default,
                     visualTransformation = if (isPassword) {
@@ -1533,6 +1536,8 @@ def _generic_default_value_expr(component: str, param: Param) -> Optional[str]:
     if name == "imageVector":
         return 'iconFromName(props.string("name", props.string("icon", "info")))'
     if name == "shape":
+        if component.endswith("Chip"):
+            return "props.shapeOrNull() ?: MaterialTheme.shapes.small"
         if component == "Button":
             return "props.shapeOrNull() ?: androidx.compose.material3.ButtonDefaults.shape"
         if component == "ElevatedButton":
@@ -2086,9 +2091,7 @@ def main() -> None:
         / "main"
         / "java"
         / "com"
-        / "ai"
-        / "assistance"
-        / "operit"
+        / "kiyori"
         / "ui"
         / "common"
         / "composedsl"
@@ -2101,9 +2104,7 @@ def main() -> None:
         / "main"
         / "java"
         / "com"
-        / "ai"
-        / "assistance"
-        / "operit"
+        / "kiyori"
         / "ui"
         / "common"
         / "composedsl"

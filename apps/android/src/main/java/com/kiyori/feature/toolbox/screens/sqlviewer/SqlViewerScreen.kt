@@ -61,6 +61,8 @@ import com.kiyori.ui.components.KiyoriDrawerScaffold
 import com.kiyori.ui.components.KiyoriModalBottomDrawer
 import com.kiyori.ui.components.ToolboxSection
 import com.kiyori.ui.components.ToolboxTextOutput
+import com.kiyori.ui.components.RegisterRouteBackGuard
+import androidx.activity.compose.BackHandler
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.text.AnnotatedString
 import kotlin.math.roundToInt
@@ -86,6 +88,15 @@ fun SqlViewerScreen(navController: NavController? = null) {
     ) }
     LaunchedEffect(Unit) { viewModel.loadTables() }
     var showControlsSheet by remember { mutableStateOf(false) }
+    fun consumeLocalBack(): Boolean = when {
+        selectedCell != null -> { selectedCell = null; true }
+        confirmation != null -> { confirmation = null; true }
+        showControlsSheet -> { showControlsSheet = false; true }
+        else -> false
+    }
+    // 顶栏/系统返回都先关闭本页最上层，不能留下抽屉却跳走整个工具。
+    RegisterRouteBackGuard { !consumeLocalBack() }
+    BackHandler(isCurrentScreen && (selectedCell != null || confirmation != null || showControlsSheet)) { consumeLocalBack() }
 
     var sqlText by rememberSaveable { mutableStateOf("SELECT name FROM sqlite_master WHERE type='table' ORDER BY name") }
     var tableFilter by rememberSaveable { mutableStateOf("") }
@@ -232,9 +243,8 @@ fun SqlViewerScreen(navController: NavController? = null) {
                 title = stringResource(R.string.sql_viewer_title),
                 onClose = dismissDrawer,
                 footer = {
-                    Row(
+                    FlowRow(
                         modifier = Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
                         FilledTonalButton(
@@ -254,6 +264,7 @@ fun SqlViewerScreen(navController: NavController? = null) {
                         }
                         OutlinedButton(
                             onClick = { sqlText = "" },
+                            enabled = !state.isRunning && sqlText.isNotEmpty(),
                             shape = KiyoriUiShapes.control,
                         ) {
                             Icon(Icons.Outlined.Clear, contentDescription = null, modifier = Modifier.size(18.dp))

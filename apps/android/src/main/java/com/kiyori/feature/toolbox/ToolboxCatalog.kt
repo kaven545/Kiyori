@@ -14,6 +14,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import com.ai.assistance.operit.data.preferences.defaultToolboxGroups
 import com.kiyori.app.ai.navigation.NavigationEntrySpec
 import com.kiyori.app.ai.navigation.NavigationSurface
+import com.kiyori.app.ai.navigation.matchesNavigationRoot
 import com.kiyori.data.preferences.ToolboxDisplayPreferences
 import java.util.Locale
 
@@ -73,6 +74,10 @@ private val presentations = mapOf(
     "toolbox.app_permissions" to ToolPresentation("应用权限管理", ToolboxCategory.DEVICE),
     "toolbox.process_limit_remover" to ToolPresentation("幻象进程限制", ToolboxCategory.DEVICE),
 )
+
+/** 顶栏与目录共用同一名称投影；插件的参数身份同样参与匹配，不误用同路由的其他入口。 */
+internal fun toolboxRouteTitle(items: List<ToolboxItem>, routeId: String, args: Map<String, Any?> = emptyMap()): String? =
+    items.firstOrNull { it.entry?.matchesNavigationRoot(routeId, args) == true }?.title
 
 /** 注册目录是可用工具的唯一来源；文档入口委托 Shell 现有 Workspace，不构造第二条运行时路由。 */
 internal fun buildToolboxCatalog(entries: List<NavigationEntrySpec>): List<ToolboxItem> =

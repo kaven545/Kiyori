@@ -78,6 +78,7 @@ export interface ComposeGeneratedTextProps extends ComposeCommonProps {
 }
 
 export interface ComposeGeneratedTextFieldProps extends ComposeCommonProps {
+  shape?: ComposeShape;
   enabled?: boolean;
   isError?: boolean;
   isPassword?: boolean;
@@ -193,6 +194,7 @@ export interface ComposeGeneratedSnackbarHostProps extends ComposeCommonProps {
 }
 
 export interface ComposeGeneratedAssistChipProps extends ComposeCommonProps {
+  shape?: ComposeShape;
   enabled?: boolean;
   label: ComposeChildren;
   leadingIcon?: ComposeChildren;
@@ -242,6 +244,7 @@ export interface ComposeGeneratedDropdownMenuProps extends ComposeCommonProps {
 }
 
 export interface ComposeGeneratedElevatedAssistChipProps extends ComposeCommonProps {
+  shape?: ComposeShape;
   enabled?: boolean;
   label: ComposeChildren;
   leadingIcon?: ComposeChildren;
@@ -274,6 +277,7 @@ export interface ComposeGeneratedElevatedCardProps extends ComposeCommonProps {
 }
 
 export interface ComposeGeneratedElevatedFilterChipProps extends ComposeCommonProps {
+  shape?: ComposeShape;
   enabled?: boolean;
   label: ComposeChildren;
   leadingIcon?: ComposeChildren;
@@ -284,6 +288,7 @@ export interface ComposeGeneratedElevatedFilterChipProps extends ComposeCommonPr
 }
 
 export interface ComposeGeneratedElevatedSuggestionChipProps extends ComposeCommonProps {
+  shape?: ComposeShape;
   enabled?: boolean;
   icon?: ComposeChildren;
   label: ComposeChildren;
@@ -349,6 +354,7 @@ export interface ComposeGeneratedFilledTonalIconToggleButtonProps extends Compos
 }
 
 export interface ComposeGeneratedFilterChipProps extends ComposeCommonProps {
+  shape?: ComposeShape;
   enabled?: boolean;
   label: ComposeChildren;
   leadingIcon?: ComposeChildren;
@@ -383,6 +389,7 @@ export interface ComposeGeneratedIconToggleButtonProps extends ComposeCommonProp
 }
 
 export interface ComposeGeneratedInputChipProps extends ComposeCommonProps {
+  shape?: ComposeShape;
   avatar?: ComposeChildren;
   enabled?: boolean;
   label: ComposeChildren;
@@ -634,6 +641,7 @@ export interface ComposeGeneratedSnackbarProps extends ComposeCommonProps {
 }
 
 export interface ComposeGeneratedSuggestionChipProps extends ComposeCommonProps {
+  shape?: ComposeShape;
   enabled?: boolean;
   icon?: ComposeChildren;
   label: ComposeChildren;

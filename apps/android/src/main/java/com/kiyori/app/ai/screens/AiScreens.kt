@@ -1805,5 +1805,18 @@ sealed class Screen(
 
     // 获取屏幕标题
     @Composable
-    open fun getTitle(): String = titleRes?.let { stringResource(it) } ?: ""
+    open fun getTitle(): String {
+        if (navItem == NavItem.Toolbox) {
+            val context = androidx.compose.ui.platform.LocalContext.current
+            val configuration = androidx.compose.ui.platform.LocalConfiguration.current
+            val toolboxTitle = androidx.compose.runtime.remember(this, context, configuration) {
+                com.kiyori.feature.toolbox.toolboxRouteTitle(
+                    com.kiyori.feature.toolbox.buildToolboxCatalog(ScreenRouteRegistry.toolboxEntries(context)),
+                    ScreenRouteRegistry.routeIdOf(this),
+                )
+            }
+            if (toolboxTitle != null) return toolboxTitle
+        }
+        return titleRes?.let { stringResource(it) } ?: ""
+    }
 }

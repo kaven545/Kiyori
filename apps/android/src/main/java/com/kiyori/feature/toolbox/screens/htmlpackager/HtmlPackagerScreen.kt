@@ -14,8 +14,6 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Build
 import androidx.compose.material.icons.filled.Check
-import androidx.compose.material.icons.filled.Folder
-import androidx.compose.material.icons.filled.Html
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -23,7 +21,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.documentfile.provider.DocumentFile
 import com.ai.assistance.operit.R
@@ -38,7 +35,6 @@ import com.kiyori.feature.chat.components.exportAndroidApp
 import com.kiyori.feature.chat.components.exportWindowsApp
 import com.kiyori.runtime.tools.AIToolHandler
 import com.kiyori.ui.components.CustomScaffold
-import com.kiyori.ui.components.KiyoriFolderIcon
 import com.kiyori.ui.components.ToolboxSection
 import com.kiyori.ui.components.RegisterRouteBackGuard
 import java.io.File
@@ -84,8 +80,19 @@ fun HtmlPackagerScreen(onGoBack: () -> Unit) {
     var exportJob by remember { mutableStateOf<Job?>(null) }
     var confirmLeave by remember { mutableStateOf(false) }
     var leaving by remember { mutableStateOf(false) }
-    RegisterRouteBackGuard { if (exportJob != null) { confirmLeave = true; false } else true }
-    BackHandler(active && exportJob != null) { confirmLeave = true }
+    fun allowRouteBack(): Boolean = when {
+        leaving -> false
+        exportJob != null -> { confirmLeave = true; false }
+        showCompleteDialog -> { showCompleteDialog = false; false }
+        showExportDialog -> { showExportDialog = false; false }
+        showWindowsExportDialog -> { showWindowsExportDialog = false; false }
+        showExportPlatformDialog -> { showExportPlatformDialog = false; false }
+        isIndexFileDropdownExpanded -> { isIndexFileDropdownExpanded = false; false }
+        else -> true
+    }
+    RegisterRouteBackGuard { allowRouteBack() }
+    BackHandler(active && (exportJob != null || leaving || showCompleteDialog || showExportDialog ||
+        showWindowsExportDialog || showExportPlatformDialog || isIndexFileDropdownExpanded)) { allowRouteBack() }
     LaunchedEffect(active) { if (!active) {
         folderGeneration++
         folderJob?.cancel()
@@ -186,11 +193,6 @@ fun HtmlPackagerScreen(onGoBack: () -> Unit) {
                 Column {
                     Text("把本地 HTML、样式、脚本和图片打包为独立应用。原目录保持不变，导出使用临时副本。", style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        KiyoriFolderIcon(Icons.Default.Folder, contentDescription = "Step 1", modifier = Modifier.size(22.dp))
-                        Spacer(modifier = Modifier.width(10.dp))
-                        Text(stringResource(R.string.htmlpackager_step1_title), style = MaterialTheme.typography.titleSmall)
-                    }
                     Spacer(modifier = Modifier.height(8.dp))
                     Button(onClick = { folderPickerLauncher.launch(null) }, enabled = exportJob == null && !loadingFolder, modifier = Modifier.fillMaxWidth()) {
                         Text(stringResource(R.string.htmlpackager_select_folder))
@@ -209,11 +211,6 @@ fun HtmlPackagerScreen(onGoBack: () -> Unit) {
             // Step 2: Select Index File
             ToolboxSection("2 · 设置启动页面") {
                 Column {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Icon(Icons.Default.Html, contentDescription = "Step 2", modifier = Modifier.size(22.dp))
-                        Spacer(modifier = Modifier.width(10.dp))
-                        Text(stringResource(R.string.htmlpackager_step2_title), style = MaterialTheme.typography.titleSmall)
-                    }
                     Spacer(modifier = Modifier.height(8.dp))
                     Text("找到 ${htmlFiles.size} 个 HTML / HTM 入口。请选择项目根目录；相对资源将一并复制。", style = MaterialTheme.typography.bodySmall)
                     ExposedDropdownMenuBox(
@@ -258,7 +255,7 @@ fun HtmlPackagerScreen(onGoBack: () -> Unit) {
             // Step 3: Package
             Button(
                 onClick = { showExportPlatformDialog = true },
-                enabled = selectedIndexFile != null && exportJob == null,
+                enabled = selectedIndexFile != null && exportJob == null && !loadingFolder && folderError == null,
                 modifier = Modifier.fillMaxWidth().heightIn(min = 44.dp)
             ) {
                 Icon(Icons.Default.Build, contentDescription = "Package", modifier = Modifier.padding(end = 8.dp))

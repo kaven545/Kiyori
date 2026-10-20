@@ -496,6 +496,10 @@ class CharacterCardManager private constructor(private val context: Context) {
         tagManager.removeLegacyBuiltInTags()
         removeDeletedTagReferencesFromCharacterCards()
         migrateLegacyOtherContentToChat()
+        // 已安装版本可能仍保存旧内置语音文本；仅替换该精确版本，其他字段和自定义内容均保留。
+        dataStore.edit { preferences ->
+            migrateBundledDefaultVoice(preferences, CharacterCardBilingualData.getDefaultOtherContentVoice(context), System.currentTimeMillis())
+        }
     }
 
     // 重置默认角色卡

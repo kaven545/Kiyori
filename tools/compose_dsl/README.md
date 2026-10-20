@@ -26,6 +26,8 @@ Linux/macOS 使用 `.venv/bin/python`。源 JAR 从 `~/.gradle/caches/modules-2/
 - 自动发现 Material3/Foundation 的公开 `@Composable` 函数；必需参数可映射时才生成通用渲染器、registry 和 TypeScript props。
 - `ToolPkgComposeDslGeneratedRenderers.kt.tpl` 只保留框架与辅助函数，组件实现注入到 `// __GENERATED_COMPONENT_RENDERERS__`。
 - 生成后同时审阅三份制品并验证受影响的 Compose DSL 调用，不能仅凭脚本退出码确认运行时兼容。
+- `TextField` 与芯片的 `shape` 保留 `ComposeShape` 类型并传入原生组件；芯片缺省使用当前 Material 小圆角。
+  生成器回归使用 `python -B -m unittest ci.test.test_compose_dsl_shapes`，仓库 Python 沿用上面的 `.venv`。
 
 ## 宿主运行时回归
 

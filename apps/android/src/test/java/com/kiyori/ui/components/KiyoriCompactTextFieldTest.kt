@@ -26,6 +26,7 @@ import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.unit.Density
 import com.ai.assistance.operit.R
 import com.kiyori.design.theme.KiyoriToolboxTheme
+import com.kiyori.feature.toolbox.screens.apppermissions.AppPermissionFilters
 import java.time.Duration
 import org.junit.Assert.*
 import org.junit.Test
@@ -34,13 +35,36 @@ import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
 import org.robolectric.annotation.LooperMode
+import kotlinx.coroutines.*
 
 /** 验证生产表单的测量与编辑语义，防止缩小外观时破坏焦点、密码或字体缩放。 */
 @RunWith(RobolectricTestRunner::class)
 @Config(manifest = Config.NONE, sdk = [28], application = Application::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
 @LooperMode(LooperMode.Mode.PAUSED)
 class KiyoriCompactTextFieldTest {
+    @Test fun permissionSearchKeepsTheSystemToggleToItsRightAtLargeFonts() {
+        for (font in listOf(1f, 2f)) {
+            var checked = false
+            render(font) { AppPermissionFilters("", {}, checked, { checked = it }) }.use { rendered ->
+                val query = rendered.node("permission-query")
+                val system = rendered.node("permission-system")
+                assertTrue("搜索必须保留可编辑宽度", query.boundsInRoot.width >= 100f)
+                assertTrue("筛选必须位于输入框右侧", system.boundsInRoot.left >= query.boundsInRoot.right)
+                assertEquals(Role.Checkbox, system.config[SemanticsProperties.Role])
+                assertTrue(system.config[SemanticsActions.OnClick].action!!.invoke())
+                assertTrue(checked)
+                if (font == 1f) assertTrue("默认字号紧凑高度", system.boundsInRoot.height <= 52f)
+                rendered.nodes().forEach { node ->
+                    val layouts = mutableListOf<androidx.compose.ui.text.TextLayoutResult>()
+                    node.config.getOrNull(SemanticsActions.GetTextLayoutResult)?.action?.invoke(layouts)
+                    layouts.forEach { assertTrue("文字不能纵向裁切", it.size.height >= it.multiParagraph.height) }
+                }
+            }
+        }
+    }
     @Test fun pluginFieldPreservesSelectionPasswordAndDisabledSemantics() {
         var changed: TextFieldValue? = null
         render {
@@ -116,10 +140,19 @@ class KiyoriCompactTextFieldTest {
     private fun render(font: Float = 1f, content: @Composable () -> Unit): Rendered {
         val controller = Robolectric.buildActivity(ComponentActivity::class.java).setup()
         val view = ComposeView(controller.get())
+        // measure/layout 不会稳定推进窗口 Choreographer；焦点和重组必须由真实帧时钟驱动。
+        val clock = BroadcastFrameClock()
+        val scope = CoroutineScope(Dispatchers.Main + clock)
+        val recomposer = Recomposer(scope.coroutineContext)
+        scope.launch { recomposer.runRecomposeAndApplyChanges() }
+        view.setParentCompositionContext(recomposer)
         val base = controller.get().resources
         val resources = object : Resources(base.assets, base.displayMetrics, base.configuration) {
             override fun getText(id: Int): CharSequence = when (id) {
                 R.string.toolbox_invalid_input -> "输入有误"
+                R.string.toolbox_permissions_search_hint -> "应用名称或包名"
+                R.string.toolbox_show_system_apps -> "系统应用"
+                R.string.clear -> "清空"
                 else -> super.getText(id)
             }
         }
@@ -130,13 +163,20 @@ class KiyoriCompactTextFieldTest {
         }
         controller.get().setContentView(view)
         controller.visible()
+        controller.get().window.decorView.dispatchWindowFocusChanged(true)
+        var frameTime = System.nanoTime()
         repeat(4) {
             shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(100))
+            clock.sendFrame(frameTime.also { frameTime += 16_000_000L })
+            shadowOf(Looper.getMainLooper()).idle()
             view.measure(View.MeasureSpec.makeMeasureSpec(280, View.MeasureSpec.EXACTLY),
                 View.MeasureSpec.makeMeasureSpec(400, View.MeasureSpec.EXACTLY))
             view.layout(0, 0, 280, 400)
+            val frame = android.graphics.Bitmap.createBitmap(280, 400, android.graphics.Bitmap.Config.ARGB_8888)
+            view.draw(android.graphics.Canvas(frame))
+            frame.recycle()
         }
-        return Rendered(view) { view.disposeComposition(); controller.pause().stop().destroy() }
+        return Rendered(view) { view.disposeComposition(); recomposer.cancel(); scope.cancel(); controller.pause().stop().destroy() }
     }
 
     private class Rendered(private val view: ComposeView, private val dispose: () -> Unit) : java.io.Closeable {

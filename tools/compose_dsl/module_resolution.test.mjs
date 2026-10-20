@@ -86,9 +86,16 @@ test('real search module and configuration render through Android execution and 
   const query = await host.render(source, 'dist/ui/index.ui.js');
   assert.equal(query.success, true, JSON.stringify(query));
   assert.ok(nodes(query.result.tree).some(node => node.type === 'TextField' && node.props.label === '想查什么？'));
+  const advanced = await host.render(source, 'dist/ui/index.ui.js', { state: { advancedSearch: true } });
+  assert.equal(advanced.success, true, JSON.stringify(advanced));
+  const controls = nodes(advanced.result.tree).filter(node => ['FilterChip', 'Button', 'TextButton', 'TextField'].includes(node.type));
+  assert.ok(controls.length >= 12);
+  controls.forEach(node => assert.equal(node.props.shape?.cornerRadius, 12, node.type));
   const settings = await host.render(source, 'dist/ui/index.ui.js', { state: { workbenchTab: 1 } });
   assert.equal(settings.success, true, JSON.stringify(settings));
   assert.ok(nodes(settings.result.tree).some(node => node.type === 'Text' && /配置|设置/.test(node.props.text)));
+  nodes(settings.result.tree).filter(node => ['FilterChip', 'Button', 'TextButton', 'TextField'].includes(node.type))
+    .forEach(node => assert.equal(node.props.shape?.cornerRadius, 12, node.type));
   assert.ok(host.reads.some(read => read.path === 'dist/ui/configuration.ui.js'));
   assert.ok(host.reads.some(read => read.path === 'dist/shared.js'));
 });
