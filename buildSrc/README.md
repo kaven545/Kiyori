@@ -15,12 +15,13 @@
 | `BuildShellIdentityLauncherTask` | 指定 C++ 源码、固定 NDK/API；验证 linker、ABI 与 16 KB 对齐 | shell asset 或 Mihomo parent-death launcher |
 | `PrepareMihomoRuntimeTask` | 固定 Go 模块/工具链、源码补丁、CA 与 NDK；验证源码和 ELF | arm64 Mihomo JNI 输入 |
 | `VerifySingleDebugLauncherTask` | AGP 提供的合并 Manifest | 只读验证唯一 launcher，无输出文件 |
-| `VerifyGitHubOAuthConfigurationTask` | OAuth App 配置是否完整的布尔值，不接收凭据 | 交付网页授权 APK 前验证配置存在，无输出文件 |
+| `VerifyGitHubOAuthConfigurationTask` | OAuth App 公开 Client ID 是否存在的布尔值，不接收凭据 | 交付设备授权 APK 前验证 ID 存在，无输出文件 |
 
 任务通过带注解的 Gradle Property 显式声明输入、输出、本地缓存和机器工具链约束。
 
-`GitHubOAuthBuildConfiguration` 校验环境变量或本机文件中的完整配置对，拒绝混用来源、
-旧 `null` 文本、占位值和错误引号；诊断不回显凭据。注入和使用说明见
+`GitHubOAuthBuildConfiguration` 默认使用 Kiyori 公开 Client ID，设备授权无需 secret。
+环境或本机文件可以覆盖 ID，可选网页授权的 secret 必须与 ID 来自同一来源。
+拒绝单独提供 secret、旧 `null` 文本、占位值和错误引号，诊断不回显凭据。注入和使用说明见
 [GitHub 账号契约](../docs/doc-src/contracts/github_account.md#构建-oauth-配置与排障)。
 
 内置 ToolPkg 收集固定运行目录（包括 `dist`、`resources`、`skills` 等），不会仅因

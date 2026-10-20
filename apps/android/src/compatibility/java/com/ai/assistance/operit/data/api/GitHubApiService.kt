@@ -164,7 +164,7 @@ class GitHubApiService(private val context: Context) {
     /**
      * 通过授权码获取访问令牌
      */
-    private val authenticationApi = com.kiyori.integration.ai.github.GitHubAuthenticationApi(client)
+    internal val authenticationApi = com.kiyori.integration.ai.github.GitHubAuthenticationApi(client)
 
     suspend fun getAccessToken(code: String, verifier: String): Result<GitHubAccessTokenResponse> =
         authenticationApi.exchangeCode(code, verifier, GitHubAuthPreferences.GITHUB_CLIENT_ID,

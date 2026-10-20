@@ -440,7 +440,7 @@ val githubOAuthConfiguration = GitHubOAuthBuildConfiguration.resolve(
 )
 tasks.register<VerifyGitHubOAuthConfigurationTask>("verifyGitHubOAuthConfiguration") {
     group = "verification"
-    description = "Requires an OAuth App configuration before exporting an APK with GitHub web login."
+    description = "Requires a public OAuth App Client ID for GitHub device authorization."
     configured.set(githubOAuthConfiguration.isConfigured)
 }
 

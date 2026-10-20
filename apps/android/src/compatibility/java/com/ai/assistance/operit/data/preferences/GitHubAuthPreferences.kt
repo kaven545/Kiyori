@@ -42,6 +42,7 @@ class GitHubAuthPreferences private constructor(private val context: Context) {
         const val GITHUB_REDIRECT_URI = GitHubOAuthPolicy.REDIRECT_URI
         val isOAuthConfigured: Boolean get() = listOf(GITHUB_CLIENT_ID, GITHUB_CLIENT_SECRET)
             .all { it.isNotBlank() && it != "null" }
+        val isDeviceFlowConfigured: Boolean get() = GITHUB_CLIENT_ID.isNotBlank() && GITHUB_CLIENT_ID != "null"
         @Volatile private var instance: GitHubAuthPreferences? = null
         fun getInstance(context: Context): GitHubAuthPreferences = instance ?: synchronized(this) {
             instance ?: GitHubAuthPreferences(context.applicationContext).also { instance = it }
@@ -93,6 +94,12 @@ class GitHubAuthPreferences private constructor(private val context: Context) {
         val attempt = session.begin(false)
         session.claim(attempt.state, false)
     }
+    internal suspend fun loginWithDevice(api: GitHubAuthenticationApi, onChallenge: suspend (GitHubDeviceChallenge) -> Unit): GitHubUser =
+        withContext(Dispatchers.IO) {
+            if (!isDeviceFlowConfigured) throw GitHubAccountException(GitHubAccountProblem.CONFIGURATION)
+            // 包含设备休眠时间，回到前台后不能继续使用已过期的设备验证码会话。
+            GitHubDeviceLogin(api, session, GITHUB_CLIENT_ID, elapsed = android.os.SystemClock::elapsedRealtime).login(onChallenge)
+        }
     internal suspend fun commitOAuth(state: String, token: String, tokenType: String, scope: String, user: GitHubUser, expiresAt: Long?, kind: GitHubCredentialKind = GitHubCredentialKind.OAUTH) =
         withContext(Dispatchers.IO) { session.commit(state, token, tokenType, scope, user, expiresAt, kind) }
     internal suspend fun refreshCredential() = withContext(Dispatchers.IO) { session.refreshCredential() }

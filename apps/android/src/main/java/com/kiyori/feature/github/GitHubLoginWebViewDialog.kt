@@ -43,12 +43,15 @@ import kotlinx.coroutines.withContext
 @Composable
 fun GitHubLoginWebViewDialog(onDismissRequest: () -> Unit, onLoginSuccess: (() -> Unit)? = null) {
     var embedded by remember { mutableStateOf(false) }
-    if (embedded) GitHubEmbeddedLoginWebViewDialog(onDismissRequest, onLoginSuccess)
-    else GitHubLoginMethodDialog(onDismissRequest, onLoginSuccess, onUseEmbeddedLogin = { embedded = true })
+    var device by remember { mutableStateOf(false) }
+    if (device) GitHubDeviceLoginDialog(onDismissRequest, onLoginSuccess)
+    else if (embedded) GitHubEmbeddedLoginWebViewDialog(onDismissRequest, onLoginSuccess)
+    else GitHubLoginMethodDialog(onDismissRequest, onLoginSuccess,
+        onUseEmbeddedLogin = { embedded = true }, onUseDeviceLogin = { device = true })
 }
 
 @Composable
-private fun GitHubLoginMethodDialog(onDismissRequest: () -> Unit, onLoginSuccess: (() -> Unit)?, onUseEmbeddedLogin: () -> Unit) {
+private fun GitHubLoginMethodDialog(onDismissRequest: () -> Unit, onLoginSuccess: (() -> Unit)?, onUseEmbeddedLogin: () -> Unit, onUseDeviceLogin: () -> Unit) {
     val context = LocalContext.current
     val coordinator = remember(context) { GitHubOAuthCoordinator(context) }
     val auth = remember(context) { GitHubAuthPreferences.getInstance(context) }
@@ -60,6 +63,7 @@ private fun GitHubLoginMethodDialog(onDismissRequest: () -> Unit, onLoginSuccess
     // 凭据仅留在当前输入会话，不能进入 SavedState、日志或剪贴板回显。
     var token by remember { mutableStateOf("") }
     val configured = GitHubAuthPreferences.isOAuthConfigured
+    val deviceConfigured = GitHubAuthPreferences.isDeviceFlowConfigured
 
     AlertDialog(onDismissRequest = { token = ""; onDismissRequest() },
         title = { Text(stringResource(R.string.login_github)) },
@@ -68,30 +72,36 @@ private fun GitHubLoginMethodDialog(onDismissRequest: () -> Unit, onLoginSuccess
                 state.user?.let { Text("当前账号：@${it.login}。新账号验证成功后才会替换；取消或失败保留原账号。", style = MaterialTheme.typography.bodySmall) }
                 Text("在 GitHub 官方页面登录并授权。可使用密码、两步验证或通行密钥；Kiyori 不读取 GitHub 密码。")
                 Text("授权用于个人资料、邮箱、公开仓库和通知。请核对 GitHub 页面显示的应用与权限。", style = MaterialTheme.typography.bodySmall)
-                if (!configured) Text(GitHubAccountProblem.CONFIGURATION.publicMessage, color = MaterialTheme.colorScheme.error)
-                Button(enabled = configured && !launching, modifier = Modifier.fillMaxWidth(), onClick = {
-                    launching = true; error = null
-                    scope.launch {
-                        var authorization: GitHubAuthorization? = null
-                        var opened = false
-                        try {
-                            authorization = coordinator.begin(external = true)
-                            context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(authorization.url)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
-                            opened = true
-                            Toast.makeText(context, context.getString(R.string.github_login_external_waiting), Toast.LENGTH_LONG).show()
-                            onDismissRequest()
-                        } catch (cancelled: CancellationException) { throw cancelled }
-                        catch (failure: Exception) { error = if (failure is GitHubAccountException) githubAccountError(failure) else "无法打开浏览器，请检查浏览器是否可用" }
-                        finally {
-                            if (!opened && authorization != null) withContext(NonCancellable) {
-                                try { coordinator.cancel(authorization.state) } catch (_: GitHubAccountException) { error = GitHubAccountProblem.STORAGE.publicMessage }
+                if (!configured && !deviceConfigured) Text(GitHubAccountProblem.CONFIGURATION.publicMessage, color = MaterialTheme.colorScheme.error)
+                Button(enabled = deviceConfigured && !launching, onClick = onUseDeviceLogin, modifier = Modifier.fillMaxWidth()) {
+                    Text("使用验证码授权（推荐）")
+                }
+                Text("获取一次性验证码，在 GitHub 官方页面输入并确认；返回 Kiyori 后自动显示登录结果，无需创建个人令牌。", style = MaterialTheme.typography.bodySmall)
+                if (configured) {
+                    OutlinedButton(enabled = !launching, modifier = Modifier.fillMaxWidth(), onClick = {
+                        launching = true; error = null
+                        scope.launch {
+                            var authorization: GitHubAuthorization? = null
+                            var opened = false
+                            try {
+                                authorization = coordinator.begin(external = true)
+                                context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(authorization.url)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                                opened = true
+                                Toast.makeText(context, context.getString(R.string.github_login_external_waiting), Toast.LENGTH_LONG).show()
+                                onDismissRequest()
+                            } catch (cancelled: CancellationException) { throw cancelled }
+                            catch (failure: Exception) { error = if (failure is GitHubAccountException) githubAccountError(failure) else "无法打开浏览器，请检查浏览器是否可用" }
+                            finally {
+                                if (!opened && authorization != null) withContext(NonCancellable) {
+                                    try { coordinator.cancel(authorization.state) } catch (_: GitHubAccountException) { error = GitHubAccountProblem.STORAGE.publicMessage }
+                                }
+                                launching = false
                             }
-                            launching = false
                         }
-                    }
-                }) { Text("使用浏览器授权（推荐）") }
-                OutlinedButton(onClick = onUseEmbeddedLogin, enabled = configured && !launching, modifier = Modifier.fillMaxWidth()) { Text("使用内嵌页面授权") }
-                Text("浏览器对通行密钥、两步验证与多账号的兼容性更好。授权成功会返回 Kiyori；未返回时可在此重新发起。", style = MaterialTheme.typography.bodySmall)
+                    }) { Text("使用网页回调授权") }
+                    OutlinedButton(onClick = onUseEmbeddedLogin, enabled = !launching, modifier = Modifier.fillMaxWidth()) { Text("使用内嵌页面授权") }
+                    Text("网页授权成功后会返回 Kiyori。", style = MaterialTheme.typography.bodySmall)
+                }
                 HorizontalDivider()
                 TextButton(enabled = !launching, onClick = { tokenMode = !tokenMode; token = ""; error = null }) {
                     Text(if (tokenMode) "收起令牌登录" else "使用个人访问令牌登录")

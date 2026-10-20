@@ -2,16 +2,18 @@
 # To build the project, copy this file to local.properties (which is gitignored)
 # and fill in your own values.
 
-# You can create your own GitHub OAuth App here:
+# Standard builds use Kiyori's public OAuth Client ID for device authorization.
+# No Client Secret or personal token is required for this flow.
+# To override the app identity, register an OAuth App and enable Device Flow:
 # https://github.com/settings/developers
 
-# Register this exact callback URL: kiyori://github-oauth-callback
-# Both values are required. Use your own OAuth App, without quotes.
-# Keep this template empty; fill in the ignored local.properties file.
-# Alternatively, set both environment variables with the same names.
-# An APK embeds these values; a client secret in an APK is not a server-side secret.
-GITHUB_CLIENT_ID=
-GITHUB_CLIENT_SECRET=
+# GITHUB_CLIENT_ID=
+# Optional web callback authorization additionally needs a secret from the SAME app,
+# and this exact registered callback: kiyori://github-oauth-callback
+# GITHUB_CLIENT_SECRET=
+# Uncomment overrides only when supplying values, without quotes.
+# Environment overrides do not mix with local.properties.
+# An APK embeds supplied values; a secret in an APK is not a server-side secret.
 
 # Before exporting an APK with GitHub web login, run:
 # ./gradlew :app:verifyGitHubOAuthConfiguration :app:assembleDebug --no-daemon --console=plain

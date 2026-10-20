@@ -1,11 +1,12 @@
 package com.kiyori.buildlogic
 
-/** OAuth App 配置必须来自同一来源，避免混用两个 App 的 ID 与 secret。 */
+/** 设备授权只需公开 Client ID；可选网页授权的 ID 与 secret 必须来自同一来源。 */
 class GitHubOAuthBuildConfiguration private constructor(
     val clientId: String,
     val clientSecret: String,
 ) {
-    val isConfigured: Boolean get() = clientId.isNotEmpty() && clientSecret.isNotEmpty()
+    val isConfigured: Boolean get() = clientId.isNotEmpty()
+    val isWebConfigured: Boolean get() = isConfigured && clientSecret.isNotEmpty()
 
     // 不允许凭据通过 Gradle 诊断或数据类的自动 toString 泄漏。
     override fun toString(): String = "GitHubOAuthBuildConfiguration(configured=$isConfigured)"
@@ -13,18 +14,20 @@ class GitHubOAuthBuildConfiguration private constructor(
     companion object {
         const val CLIENT_ID = "GITHUB_CLIENT_ID"
         const val CLIENT_SECRET = "GITHUB_CLIENT_SECRET"
+        // 应用公开标识，不是凭据。普通用户无需各自注册 OAuth App 或创建 PAT。
+        const val DEFAULT_CLIENT_ID = "Ov23li1npuKAtymMmZoq"
         const val SETUP_MESSAGE =
-            "GitHub OAuth is not configured. Set GITHUB_CLIENT_ID and GITHUB_CLIENT_SECRET " +
-                "together in the environment or the ignored root local.properties. " +
-                "Register kiyori://github-oauth-callback in your own OAuth App. " +
+            "GitHub device authorization needs GITHUB_CLIENT_ID and Enable Device Flow in the OAuth App. " +
+                "Override the public app ID in the environment or ignored root local.properties. " +
+                "GITHUB_CLIENT_SECRET is optional and only enables web callback authorization. " +
                 "See local.properties.example and docs/doc-src/contracts/github_account.md."
 
         fun resolve(environment: Map<String, String>, local: Map<String, String>): GitHubOAuthBuildConfiguration {
             // 环境变量显式覆盖本机文件；即使覆盖值为空也不偷偷改用另一来源。
             val source = if (CLIENT_ID in environment || CLIENT_SECRET in environment) environment else local
-            val id = validate(CLIENT_ID, source[CLIENT_ID])
+            val id = validate(CLIENT_ID, source[CLIENT_ID] ?: if (CLIENT_SECRET in source) "" else DEFAULT_CLIENT_ID)
             val secret = validate(CLIENT_SECRET, source[CLIENT_SECRET])
-            require(id.isEmpty() == secret.isEmpty()) { SETUP_MESSAGE }
+            require(secret.isEmpty() || id.isNotEmpty()) { SETUP_MESSAGE }
             return GitHubOAuthBuildConfiguration(id, secret)
         }
 

@@ -39,8 +39,8 @@ app 的 compile SDK 为 37，因此 Android Build 与 PR Check 均显式安装
 ## 凭据边界
 
 - `local.properties`、GitHub OAuth client secret、签名材料、API Key、Cookie 和令牌不得进入 Git
-- 当前工作流中的 `OPERIT_GITHUB_CLIENT_ID` 与 `OPERIT_GITHUB_CLIENT_SECRET` 是已有 CI secret 名称，不是用户可见品牌；在配置迁移前保留，发行前另行完成 secret rotation
-- Debug CI 使用空 OAuth 配置，不以私密凭据是否可用作为源码构建的前置条件
+- GitHub 默认设备授权使用 Kiyori 自有公开 Client ID，无需上游或自有 OAuth secret；可选网页授权的 secret 仅在本机或受控环境提供，不进入源码
+- Debug CI 与 PR 使用相同公开 ID，不以私密凭据是否可用作为源码构建前提；ID 存在不证明真实用户授权通过
 
 ## 运行产物边界
 

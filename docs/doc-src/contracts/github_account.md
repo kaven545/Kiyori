@@ -10,14 +10,26 @@
 - “重新验证登录”使用当前令牌重新请求 `/user`；验证成功更新资料与验证时间，不改变登录时间。
 - “切换账号 / 重新授权”完成新账号验证后整体替换；失败或取消保留原账号。授权页请求 GitHub 账号选择器，不清除浏览器 Cookie。
 - “移除本地账号”须确认；删除本机凭据和待完成登录，使市场退出。已发布内容、浏览器登录与 GitHub 远端授权不被删除；撤销授权由“管理 GitHub 授权”进入网站操作。
-- 浏览器授权优先展示；内嵌页面为用户显式选择的另一方式，不在失败后自动切换。GitHub Cookie 不等于 API 令牌，不从浏览器导入 Cookie 冒充 OAuth 登录。
+- 验证码设备授权为默认推荐入口：获取验证码后主动打开 GitHub 官方页面确认，返回本页等待自动更新；无需 Client Secret 或个人令牌。
+- 网页回调与内嵌页面为显式可选方式，完整配置 ID/secret 后才显示，不在失败后自动切换。GitHub Cookie 不等于 API 令牌，不从浏览器导入 Cookie 冒充 OAuth 登录。
 - 页面展示读取中、未连接、已连接、需重新授权、存储失败、等待浏览器及操作中状态。401 标记凭据失效并保留身份供重登；网络、限流及服务器失败不清除账号。
-- 当前构建缺少 OAuth client ID 或 secret 时禁止发起请求并显示配置缺失，不用字符串 `null` 请求 GitHub。
+- 缺少 Client ID 时禁用设备授权；只缺 secret 不影响设备授权。网页回调缺少完整配置时不展示对应入口，不用字符串 `null` 请求 GitHub。
 - “个人访问令牌登录”是显式独立入口，不依赖 OAuth 配置；仅支持 classic PAT，输入遮蔽且不保存到进程恢复状态。
   通过 `/user` 及 GitHub 返回的 `X-OAuth-Scopes` 验证同样四项权限后才提交；不信任用户声明的权限、不静默使用细粒度令牌。
   用户自行在 GitHub 创建与撤销令牌，页面提示仅授必要权限并设置到期时间。账号记录登录方式，管理入口区分 OAuth 授权与 PAT。
 
 ## OAuth 与并发
+
+设备授权使用 `POST /login/device/code` 获取一次性 `device_code`、用户验证码、官方验证地址、有效期与轮询间隔，
+随后以 device grant 轮询 `/login/oauth/access_token`，两步均不发送 secret。只接受固定
+`https://github.com/login/device` 地址；复制验证码与打开浏览器均由用户主动操作，不把验证码写入日志或进程恢复状态。
+`device_code` 只存在当前协程内存中，关闭弹窗或进程退出后不恢复轮询。
+
+首次轮询也等待服务端 interval；`authorization_pending` 保持等待，`slow_down` 将间隔至少增加 5 秒并服从更长服务端值。
+有效期从请求开始按单调时钟计时，包含网络、等待和身份验证；超时取消在途 HTTP。
+拒绝、设备授权禁用、无效配置、到期、限流或网络错误明确终止，不自动重试或切换登录方式。
+成功仍验证 bearer、服务端 scope、非空令牌、身份与令牌到期时间后整体提交。
+设备授权复用原 owner 代际，每次轮询前与提交时核对，清理仅作用于本轮，不能覆盖后来的登录或退出。
 
 `GitHubOAuthCoordinator` 组合以下步骤，设置与市场共用此流程：
 
@@ -57,38 +69,40 @@ scope 接受逗号或空白分隔，并理解 GitHub 归一化后的父权限：
 
 ## 构建 OAuth 配置与排障
 
-GitHub 网页授权需要开发者注册的 OAuth App。该 App 的回调地址必须为
-`kiyori://github-oauth-callback`，Client ID 与 Client Secret 必须来自同一个 App。
+标准构建使用 `GitHubOAuthBuildConfiguration.DEFAULT_CLIENT_ID` 中的 Kiyori 公开应用标识。
+它不是凭据，可随源码和 APK 分发；普通用户只需在 GitHub 确认授权，无需各自创建 OAuth App 或 PAT。
+应用维护者须开启 **Enable Device Flow**；`device_flow_disabled` 明确提示配置问题。
+
+自定义构建可以仅设置 `GITHUB_CLIENT_ID` 覆盖设备授权应用身份；显式空值禁用设备授权。
+可选网页回调授权另需 `GITHUB_CLIENT_SECRET`，两项来自同一个 App，回调地址必须为 `kiyori://github-oauth-callback`。
 在 [GitHub Developer settings](https://github.com/settings/developers) 管理自己的 App，
-将两项配置写入根目录被忽略的 `local.properties`，格式见 [配置模板](../../../local.properties.example)。
+将自定义配置写入根目录被忽略的 `local.properties`，格式见 [配置模板](../../../local.properties.example)。
 Java properties 的值不加引号；不能填写 `null` 或模板占位值，不能用 GitHub CLI/API 令牌替代 OAuth App 配置。
 
-也可成对设置 `GITHUB_CLIENT_ID`、`GITHUB_CLIENT_SECRET` 环境变量。只要设置其中一个环境变量，
-两项都从环境读取，不与本机文件混用；不完整配置或非法占位值在 Gradle 配置阶段报错，错误不回显值。
-两项均缺失的开发/PR 构建仍可编译，生成空字符串，页面明确显示 OAuth 不可用。
-缺少自有 OAuth App 配置不能仅靠修改客户端启用 GitHub 网页授权，PAT 是用户显式选择的另一种登录方式。
+也可设置 `GITHUB_CLIENT_ID`、可选的 `GITHUB_CLIENT_SECRET` 环境变量。只要设置其中一个环境变量，
+两项都从环境读取，不与本机文件混用；单独提供 secret 或非法占位值在 Gradle 配置阶段报错，错误不回显值。
+没有覆盖值的开发/PR 构建使用公开默认 ID，secret 为空；不把无秘密构建误判为设备授权不可用。
+PAT 仍是显式独立入口。
 
-交付需要网页授权的 APK 前执行：
+交付需要设备授权的 APK 前执行：
 
 ```powershell
 .\gradlew.bat :app:verifyGitHubOAuthConfiguration :app:assembleDebug --no-daemon --console=plain
 ```
 
-检查只证明配置存在且格式可读，真实 App 有效性、注册回调和授权换码仍需 GitHub 现场验证。
+检查只证明 Client ID 存在且格式可读；设备授权是否开启及真实登录仍需 GitHub 现场验证，不证明可选网页回调已配置。
 修改本机配置后必须重新构建并安装新 APK，运行中的旧包不会读取开发机文件。
-`Android Build` 工作流读取仓库 secrets `KIYORI_GITHUB_CLIENT_ID`、`KIYORI_GITHUB_CLIENT_SECRET`，
-映射到上述 `GITHUB_CLIENT_ID`、`GITHUB_CLIENT_SECRET` 环境变量并在构建前执行配置检查，
-不再读取上游 Operit secrets，也不把这两项写入 runner 配置文件。
-PR 检查保留无秘密构建，不伪装成具备网页授权的安装包。
+`Android Build` 与 PR 使用同一个公开默认 ID，不依赖仓库 OAuth secrets；构建前检查设备授权 ID。
+不改变远端 Actions 开关，不把本地构建通过写成远端 CI 或网页登录验收通过。
 
-安装包中的 client secret 不能视为服务端秘密；引入服务端换码或设备授权属于独立架构与外部配置变更。
+安装包中的 client secret 不能视为服务端秘密；默认设备授权无需该字段。服务端换码不在本次实现范围。
 
 ## 验证边界与来源
 
-本地行为测试覆盖 state、PKCE、scope、消费互斥、失败/取消、代际、迁移与认证 HTTP 分类。
+本地行为测试覆盖设备协议状态/间隔/到期/取消、state、PKCE、scope、消费互斥、失败、代际、迁移与认证 HTTP 分类。
 AndroidKeyStore 实际加解密、普通浏览器返回、进程恢复、两步验证/通行密钥和内嵌交互需要真实 Android 与账号现场；本地测试和 APK 构建不替代它们。
 
-2026-10-20 核对的官方来源：[OAuth 授权流程](https://docs.github.com/en/apps/oauth-apps/building-oauth-apps/authorizing-oauth-apps)、
+2026-10-21 核对的官方来源：[OAuth 与设备授权流程](https://docs.github.com/en/apps/oauth-apps/building-oauth-apps/authorizing-oauth-apps)、
 [OAuth scope 与归一化](https://docs.github.com/en/apps/oauth-apps/building-oauth-apps/scopes-for-oauth-apps)。
 [个人访问令牌](https://docs.github.com/en/authentication/keeping-your-account-and-data-secure/managing-your-personal-access-tokens)
 说明 PAT 的权限、安全与到期约束；本入口沿用现有市场的 classic scope 契约。

@@ -14,10 +14,11 @@ class GitHubOAuthBuildConfigurationTest {
     private val local = mapOf(id to "local-app", secret to "local-secret")
 
     @Test
-    fun missingConfigurationProducesEmptyFieldsInsteadOfNullText() {
+    fun defaultBuildUsesPublicKiyoriIdWithoutASecret() {
         val config = GitHubOAuthBuildConfiguration.resolve(emptyMap(), emptyMap())
-        assertFalse(config.isConfigured)
-        assertEquals("", config.clientId)
+        assertTrue(config.isConfigured)
+        assertFalse(config.isWebConfigured)
+        assertEquals(GitHubOAuthBuildConfiguration.DEFAULT_CLIENT_ID, config.clientId)
         assertEquals("", config.clientSecret)
     }
 
@@ -40,12 +41,12 @@ class GitHubOAuthBuildConfigurationTest {
     }
 
     @Test
-    fun incompleteEnvironmentDoesNotMixWithLocalCredentials() {
-        val error = assertThrows(IllegalArgumentException::class.java) {
-            GitHubOAuthBuildConfiguration.resolve(mapOf(id to "env-app"), local)
-        }
-        assertFalse(error.message.orEmpty().contains("env-app"))
-        assertTrue(error.message.orEmpty().contains("local.properties"))
+    fun deviceOnlyEnvironmentDoesNotUseLocalSecret() {
+        val config = GitHubOAuthBuildConfiguration.resolve(mapOf(id to "env-app"), local)
+        assertEquals("env-app", config.clientId)
+        assertEquals("", config.clientSecret)
+        assertTrue(config.isConfigured)
+        assertFalse(config.isWebConfigured)
     }
 
     @Test

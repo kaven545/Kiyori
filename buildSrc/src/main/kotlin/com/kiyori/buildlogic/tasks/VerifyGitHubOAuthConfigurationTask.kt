@@ -15,6 +15,6 @@ abstract class VerifyGitHubOAuthConfigurationTask : DefaultTask() {
     @TaskAction
     fun verify() {
         check(configured.get()) { GitHubOAuthBuildConfiguration.SETUP_MESSAGE }
-        logger.lifecycle("GitHub OAuth App configuration is present; real authorization still requires verification.")
+        logger.lifecycle("GitHub device authorization Client ID is present; real authorization still requires verification.")
     }
 }

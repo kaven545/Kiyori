@@ -21,6 +21,68 @@ class GitHubAuthenticationApiTest {
     private suspend fun exchange() = api.exchangeCode("one-use-code", "private-verifier", "app-id", "private-secret", GitHubOAuthPolicy.REDIRECT_URI)
     private fun problem(result: Result<*>): GitHubAccountProblem = (result.exceptionOrNull() as GitHubAccountException).problem
 
+    @Test fun deviceRequestUsesPublicIdAndSpaceSeparatedScopesWithoutSecret() = runBlocking {
+        server.enqueue(MockResponse().setBody("""{"device_code":"0123456789012345678901234567890123456789","user_code":"ABCD-1234","verification_uri":"https://github.com/login/device","expires_in":900,"interval":5}"""))
+        val authorization = api.requestDeviceCode("public-app").getOrThrow()
+        assertEquals(900L, authorization.challenge.expiresIn)
+        val request = server.takeRequest()
+        assertEquals("/device/code", request.path)
+        assertEquals("POST", request.method)
+        val body = request.body.readUtf8()
+        assertTrue(body.contains("client_id=public-app"))
+        assertTrue(body.contains("scope=notifications%20public_repo%20user%3Aemail%20read%3Auser") || body.contains("scope=notifications+public_repo+user%3Aemail+read%3Auser"))
+        assertFalse(body.contains("client_secret"))
+        assertNull(request.getHeader("Authorization"))
+        assertFalse(authorization.toString().contains("0123456789"))
+    }
+
+    @Test fun devicePollRecognizesPendingSlowDownAndGrantedIncludingHttp400() = runBlocking {
+        server.enqueue(MockResponse().setResponseCode(400).setBody("""{"error":"authorization_pending"}"""))
+        server.enqueue(MockResponse().setBody("""{"error":"slow_down","interval":10}"""))
+        server.enqueue(MockResponse().setBody("""{"access_token":"candidate","token_type":"bearer","scope":"repo,user"}"""))
+        assertEquals(GitHubDevicePoll.Pending, api.pollDeviceCode("app", "private-code").getOrThrow())
+        assertEquals(GitHubDevicePoll.SlowDown(10), api.pollDeviceCode("app", "private-code").getOrThrow())
+        assertTrue(api.pollDeviceCode("app", "private-code").getOrThrow() is GitHubDevicePoll.Granted)
+        repeat(3) {
+            val request = server.takeRequest()
+            assertEquals("/oauth/access_token", request.path)
+            val body = request.body.readUtf8()
+            assertTrue(body.contains("device_code=private-code"))
+            assertTrue(body.contains("grant_type=urn%3Aietf%3Aparams%3Aoauth%3Agrant-type%3Adevice_code"))
+            assertFalse(body.contains("client_secret"))
+        }
+    }
+
+    @Test fun deviceErrorsAreTerminalAndDoNotLeakServerDescriptions() = runBlocking {
+        for ((error, expected) in mapOf("access_denied" to GitHubAccountProblem.CANCELLED,
+            "expired_token" to GitHubAccountProblem.DEVICE_EXPIRED, "device_flow_disabled" to GitHubAccountProblem.DEVICE_DISABLED,
+            "incorrect_client_credentials" to GitHubAccountProblem.CONFIGURATION, "incorrect_device_code" to GitHubAccountProblem.CALLBACK)) {
+            server.enqueue(MockResponse().setBody("""{"error":"$error","error_description":"private-code"}"""))
+            val result = api.pollDeviceCode("app", "private-code")
+            assertEquals(expected, problem(result))
+            assertFalse(result.exceptionOrNull()!!.message!!.contains("private-code"))
+            server.takeRequest()
+        }
+    }
+
+    @Test fun deviceRejectsUntrustedVerificationAddressAndMalformedLifetimes() = runBlocking {
+        for ((uri, expiry, interval) in listOf(Triple("https://evil.example/login/device", "900", "5"),
+            Triple("https://github.com/login/device", "0", "5"), Triple("https://github.com/login/device", "900", "-1"))) {
+            server.enqueue(MockResponse().setBody("""{"device_code":"0123456789012345678901234567890123456789","user_code":"ABCD-1234","verification_uri":"$uri","expires_in":$expiry,"interval":$interval}"""))
+            assertEquals(GitHubAccountProblem.RESPONSE, problem(api.requestDeviceCode("app")))
+            server.takeRequest()
+        }
+    }
+
+    @Test fun deviceSuccessStillRequiresBearerAndServerGrantedScope() = runBlocking {
+        server.enqueue(MockResponse().setBody("""{"access_token":"candidate","token_type":"bearer","scope":"read:user"}"""))
+        assertEquals(GitHubAccountProblem.SCOPE, problem(api.pollDeviceCode("app", "code")))
+        server.enqueue(MockResponse().setBody("""{"access_token":"candidate","token_type":"mac","scope":"repo,user"}"""))
+        assertEquals(GitHubAccountProblem.RESPONSE, problem(api.pollDeviceCode("app", "code")))
+        server.enqueue(MockResponse().setResponseCode(400).setBody("""{"access_token":"candidate","token_type":"bearer","scope":"repo,user"}"""))
+        assertEquals(GitHubAccountProblem.RESPONSE, problem(api.pollDeviceCode("app", "code")))
+    }
+
     @Test fun exchangeUsesPkceRedirectAndFormWithoutAuthorizationHeader() = runBlocking {
         server.enqueue(MockResponse().setBody("""{"access_token":"candidate","token_type":"bearer","scope":"user,repo","expires_in":28800}"""))
         val result = exchange().getOrThrow()

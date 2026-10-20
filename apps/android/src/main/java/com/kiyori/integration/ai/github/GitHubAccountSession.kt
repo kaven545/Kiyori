@@ -18,6 +18,8 @@ import kotlinx.serialization.Serializable
 
 enum class GitHubAccountProblem(val publicMessage: String) {
     CONFIGURATION("此构建未配置 GitHub OAuth，请使用个人访问令牌登录，或使用配置了 OAuth 的构建"),
+    DEVICE_DISABLED("此 GitHub 应用尚未开启设备授权，请联系应用维护者开启 Enable Device Flow"),
+    DEVICE_EXPIRED("验证码已过期，请重新获取后授权"),
     TOKEN_FORMAT("请粘贴完整的 GitHub 个人访问令牌（classic），不要粘贴密码、Cookie 或细粒度令牌"),
     STORAGE("无法读取或保存本机加密账号，请重试；仍失败时移除本地账号后重新登录"),
     CALLBACK("授权回调无效或已过期，请重新发起登录"),
@@ -206,6 +208,11 @@ internal class GitHubAccountSession(
         if (state == null || record.generation == state) {
             saveLocked(record.copy(generation = UUID.randomUUID().toString(), pending = null))
         }
+    }
+
+    suspend fun requireCurrent(generation: String) = mutex.withLock {
+        loadLocked()
+        if (record.generation != generation) throw GitHubAccountException(GitHubAccountProblem.SUPERSEDED)
     }
 
     suspend fun claim(state: String, external: Boolean): GitHubOAuthAttempt = mutex.withLock {

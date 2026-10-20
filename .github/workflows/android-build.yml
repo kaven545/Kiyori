@@ -274,8 +274,6 @@ jobs:
         env:
           DISPATCH_GRADLE_TASK: ${{ inputs.gradle_task }}
           EVENT_NAME: ${{ github.event_name }}
-          GITHUB_CLIENT_ID: ${{ secrets.KIYORI_GITHUB_CLIENT_ID }}
-          GITHUB_CLIENT_SECRET: ${{ secrets.KIYORI_GITHUB_CLIENT_SECRET }}
         shell: bash
         run: |
           set -euo pipefail

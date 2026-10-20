@@ -387,8 +387,6 @@ jobs:
           {
             echo "sdk.dir=$ANDROID_HOME"
             if [[ -n "${KIYORI_CMAKE_ROOT:-}" ]]; then echo "cmake.dir=$KIYORI_CMAKE_ROOT"; fi
-            echo 'GITHUB_CLIENT_ID='
-            echo 'GITHUB_CLIENT_SECRET='
           } > local.properties
 
       - name: Restore JVM dependency cache

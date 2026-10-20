@@ -232,22 +232,24 @@ Linux / macOS：
 cp local.properties.example local.properties
 ```
 
-如需 GitHub 网页授权，为自己的 GitHub OAuth App 同时配置 `GITHUB_CLIENT_ID` 与
-`GITHUB_CLIENT_SECRET`，值不加引号。也可成对设置同名环境变量，环境变量优先且不与文件混用。
-稳定回调协议是：
+标准构建内置 Kiyori 的公开 OAuth Client ID，使用 **Device Flow 验证码授权**，无需 Client Secret。
+用户获取验证码，在 GitHub 官方页面确认后返回应用等待结果，不用各自创建 PAT。
+自定义应用身份可在 `local.properties` 或环境中设置 `GITHUB_CLIENT_ID`，并在 OAuth App 开启 Enable Device Flow。
+环境覆盖不与本机文件混用，值不加引号；显式空 ID 禁用设备授权。
+可选网页回调授权另需同一 App 的 `GITHUB_CLIENT_SECRET`，稳定回调协议是：
 
 ```text
 kiyori://github-oauth-callback
 ```
 
-`local.properties` 已被 Git 忽略，不得把真实 Client ID、Client Secret、签名材料或本机路径提交
-到仓库。
+`local.properties` 已被 Git 忽略，不得把 Client Secret、签名材料或本机路径提交到仓库。
+公开 Client ID 是应用标识，不是凭据；安装包中的 secret 不能视为服务端秘密。
 
-交付需要 GitHub 网页授权的 APK 前执行
+交付需要 GitHub 设备授权的 APK 前执行
 `./gradlew :app:verifyGitHubOAuthConfiguration :app:assembleDebug --no-daemon --console=plain`。
-无配置的开发/PR 构建可编译，但不具备网页授权能力；不能用 CLI/API 令牌替代 OAuth App 配置。
-GitHub Actions 的 Android Build 使用 `KIYORI_GITHUB_CLIENT_ID` 与 `KIYORI_GITHUB_CLIENT_SECRET`
-仓库 secrets。完整配置与排障见 [GitHub 账号契约](../contracts/github_account.md#构建-oauth-配置与排障)。
+该检查验证 ID 存在，不证明真实授权成功或可选网页回调已配置；不能用 CLI/API 令牌替代应用身份。
+GitHub Actions 的 Android Build 和 PR 使用同一公开默认 ID，不依赖 OAuth 仓库 secrets。
+完整配置与排障见 [GitHub 账号契约](../contracts/github_account.md#构建-oauth-配置与排障)。
 
 ## 5. 准备大型 Android 输入
 
