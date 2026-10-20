@@ -232,7 +232,9 @@ Linux / macOS：
 cp local.properties.example local.properties
 ```
 
-如需 GitHub 登录或相关集成功能，为自己的 GitHub OAuth App 配置 Client ID。稳定回调协议仍是：
+如需 GitHub 网页授权，为自己的 GitHub OAuth App 同时配置 `GITHUB_CLIENT_ID` 与
+`GITHUB_CLIENT_SECRET`，值不加引号。也可成对设置同名环境变量，环境变量优先且不与文件混用。
+稳定回调协议是：
 
 ```text
 kiyori://github-oauth-callback
@@ -240,6 +242,12 @@ kiyori://github-oauth-callback
 
 `local.properties` 已被 Git 忽略，不得把真实 Client ID、Client Secret、签名材料或本机路径提交
 到仓库。
+
+交付需要 GitHub 网页授权的 APK 前执行
+`./gradlew :app:verifyGitHubOAuthConfiguration :app:assembleDebug --no-daemon --console=plain`。
+无配置的开发/PR 构建可编译，但不具备网页授权能力；不能用 CLI/API 令牌替代 OAuth App 配置。
+GitHub Actions 的 Android Build 使用 `KIYORI_GITHUB_CLIENT_ID` 与 `KIYORI_GITHUB_CLIENT_SECRET`
+仓库 secrets。完整配置与排障见 [GitHub 账号契约](../contracts/github_account.md#构建-oauth-配置与排障)。
 
 ## 5. 准备大型 Android 输入
 

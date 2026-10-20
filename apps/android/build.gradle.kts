@@ -1,10 +1,12 @@
 import com.android.build.api.artifact.SingleArtifact
+import com.kiyori.buildlogic.GitHubOAuthBuildConfiguration
 import com.kiyori.buildlogic.tasks.BuildRustJniTask
 import com.kiyori.buildlogic.tasks.BuildShellIdentityLauncherTask
 import com.kiyori.buildlogic.tasks.GenerateBundledToolPkgAssetsTask
 import com.kiyori.buildlogic.tasks.PrepareMihomoRuntimeTask
 import com.kiyori.buildlogic.tasks.PrepareOfficeRuntimeTask
 import com.kiyori.buildlogic.tasks.VerifySingleDebugLauncherTask
+import com.kiyori.buildlogic.tasks.VerifyGitHubOAuthConfigurationTask
 import java.io.ByteArrayInputStream
 import java.io.File
 import java.io.FileInputStream
@@ -428,7 +430,18 @@ val generateBundledToolPkgAssets =
 val localProperties = Properties()
 val localPropertiesFile = rootProject.file("local.properties")
 if (localPropertiesFile.exists()) {
-    localProperties.load(FileInputStream(localPropertiesFile))
+    FileInputStream(localPropertiesFile).use(localProperties::load)
+}
+
+val githubOAuthConfiguration = GitHubOAuthBuildConfiguration.resolve(
+    listOf(GitHubOAuthBuildConfiguration.CLIENT_ID, GitHubOAuthBuildConfiguration.CLIENT_SECRET)
+        .mapNotNull { key -> providers.environmentVariable(key).orNull?.let { key to it } }.toMap(),
+    localProperties.stringPropertyNames().associateWith { localProperties.getProperty(it) },
+)
+tasks.register<VerifyGitHubOAuthConfigurationTask>("verifyGitHubOAuthConfiguration") {
+    group = "verification"
+    description = "Requires an OAuth App configuration before exporting an APK with GitHub web login."
+    configured.set(githubOAuthConfiguration.isConfigured)
 }
 
 // 每个安装包必须包含办公核心；缺失输入在构建时失败，不能交付只有桥接库的空画布。
@@ -500,8 +513,8 @@ android {
             }
         }
 
-        buildConfigField("String", "GITHUB_CLIENT_ID", "\"${localProperties.getProperty("GITHUB_CLIENT_ID")}\"")
-        buildConfigField("String", "GITHUB_CLIENT_SECRET", "\"${localProperties.getProperty("GITHUB_CLIENT_SECRET")}\"")
+        buildConfigField("String", "GITHUB_CLIENT_ID", "\"${githubOAuthConfiguration.clientId}\"")
+        buildConfigField("String", "GITHUB_CLIENT_SECRET", "\"${githubOAuthConfiguration.clientSecret}\"")
     }
 
     buildTypes {

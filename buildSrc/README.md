@@ -1,7 +1,7 @@
 # Kiyori 构建逻辑
 
 本目录是 Gradle 自动编译的构建辅助工程，不是 Android 模块，也不进入 APK。
-它只持有任务实现；应用配置、依赖版本、任务注册与 Android Variant 接线仍在
+它持有任务实现及可独立测试的构建输入校验；应用配置、依赖版本、任务注册与 Android Variant 接线仍在
 [`apps/android/build.gradle.kts`](../apps/android/build.gradle.kts)。
 
 ## 任务职责
@@ -15,8 +15,13 @@
 | `BuildShellIdentityLauncherTask` | 指定 C++ 源码、固定 NDK/API；验证 linker、ABI 与 16 KB 对齐 | shell asset 或 Mihomo parent-death launcher |
 | `PrepareMihomoRuntimeTask` | 固定 Go 模块/工具链、源码补丁、CA 与 NDK；验证源码和 ELF | arm64 Mihomo JNI 输入 |
 | `VerifySingleDebugLauncherTask` | AGP 提供的合并 Manifest | 只读验证唯一 launcher，无输出文件 |
+| `VerifyGitHubOAuthConfigurationTask` | OAuth App 配置是否完整的布尔值，不接收凭据 | 交付网页授权 APK 前验证配置存在，无输出文件 |
 
 任务通过带注解的 Gradle Property 显式声明输入、输出、本地缓存和机器工具链约束。
+
+`GitHubOAuthBuildConfiguration` 校验环境变量或本机文件中的完整配置对，拒绝混用来源、
+旧 `null` 文本、占位值和错误引号；诊断不回显凭据。注入和使用说明见
+[GitHub 账号契约](../docs/doc-src/contracts/github_account.md#构建-oauth-配置与排障)。
 
 内置 ToolPkg 收集固定运行目录（包括 `dist`、`resources`、`skills` 等），不会仅因
 manifest 的 `distribution.include` 写了一个新目录就自动收集。随包 Skill 的 Markdown

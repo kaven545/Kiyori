@@ -55,7 +55,33 @@ scope 接受逗号或空白分隔，并理解 GitHub 归一化后的父权限：
 内嵌登录停用控制台记录，禁止文件/内容访问、混合内容与第三方 Cookie；TLS 错误取消，主框架仅允许 GitHub HTTPS 或精确回调。
 不会清理全局 Cookie，避免影响共享浏览器与其他账号。
 
-构建仍沿用既有私有 OAuth 配置与回调注册。安装包中的 client secret 不能视为服务端秘密；引入服务端换码或设备授权属于独立架构与外部配置变更。
+## 构建 OAuth 配置与排障
+
+GitHub 网页授权需要开发者注册的 OAuth App。该 App 的回调地址必须为
+`kiyori://github-oauth-callback`，Client ID 与 Client Secret 必须来自同一个 App。
+在 [GitHub Developer settings](https://github.com/settings/developers) 管理自己的 App，
+将两项配置写入根目录被忽略的 `local.properties`，格式见 [配置模板](../../../local.properties.example)。
+Java properties 的值不加引号；不能填写 `null` 或模板占位值，不能用 GitHub CLI/API 令牌替代 OAuth App 配置。
+
+也可成对设置 `GITHUB_CLIENT_ID`、`GITHUB_CLIENT_SECRET` 环境变量。只要设置其中一个环境变量，
+两项都从环境读取，不与本机文件混用；不完整配置或非法占位值在 Gradle 配置阶段报错，错误不回显值。
+两项均缺失的开发/PR 构建仍可编译，生成空字符串，页面明确显示 OAuth 不可用。
+缺少自有 OAuth App 配置不能仅靠修改客户端启用 GitHub 网页授权，PAT 是用户显式选择的另一种登录方式。
+
+交付需要网页授权的 APK 前执行：
+
+```powershell
+.\gradlew.bat :app:verifyGitHubOAuthConfiguration :app:assembleDebug --no-daemon --console=plain
+```
+
+检查只证明配置存在且格式可读，真实 App 有效性、注册回调和授权换码仍需 GitHub 现场验证。
+修改本机配置后必须重新构建并安装新 APK，运行中的旧包不会读取开发机文件。
+`Android Build` 工作流读取仓库 secrets `KIYORI_GITHUB_CLIENT_ID`、`KIYORI_GITHUB_CLIENT_SECRET`，
+映射到上述 `GITHUB_CLIENT_ID`、`GITHUB_CLIENT_SECRET` 环境变量并在构建前执行配置检查，
+不再读取上游 Operit secrets，也不把这两项写入 runner 配置文件。
+PR 检查保留无秘密构建，不伪装成具备网页授权的安装包。
+
+安装包中的 client secret 不能视为服务端秘密；引入服务端换码或设备授权属于独立架构与外部配置变更。
 
 ## 验证边界与来源
 

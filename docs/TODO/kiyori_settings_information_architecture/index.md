@@ -28,7 +28,8 @@ baseline: c036a03e
 
 ## 2026-10-20 GitHub 账号登录深度完善
 
-状态：`verification_pending`。本地实现与定向回归完成，真实授权、AndroidKeyStore 与页面现场待验收。
+状态：部分完成。账号实现与定向回归完成；网页 OAuth 仍缺少自有 App 配置，尚未恢复。
+真实授权、AndroidKeyStore 与页面现场保持 `verification_pending`。
 基线 `main@39387d757ee119150c021bf5df67618396af167d`，起点工作区干净。
 本轮授权实现、验证、提交及推送 `main`；不操作设备，不变更外部 OAuth App、不发布附件。
 
@@ -39,6 +40,30 @@ baseline: c036a03e
 - 风险：旧凭据迁移、在途回调覆盖已退出账号、归一化 scope、网络错误与凭据错误混淆。验证成功后整体替换，退出和新登录使旧结果失效；失败保留原账号。
 - 回滚：本轮提交的 revert；新加密记录不自动退回明文，回滚后需重新登录，不降低凭据安全边界。
 - 验收：定向行为测试覆盖重放/过期/错 state、并发/取消/失败保存、切换及退出；标准 APK 身份/摘要/签名核验；真实授权、Keystore 与页面现场保留 `verification_pending`。
+
+### OAuth 构建缺配置修复
+
+用户反馈“此构建未配置 GitHub OAuth”后，确认前述 PAT 入口不能代替网页授权配置。
+增量基线为本地提交 `edb0a386b5d930cb3764e4095a57d03e29ca31d8`，尚未推送；工作区干净。
+本机无 OAuth App 配置，2026-10-20 查询仓库 Actions secrets 列表为空。
+
+- 根因：Gradle 只读本机文件，缺键生成字符串 `null`；模板仍写旧 `operit` 回调、带引号占位值且漏列 secret。
+- 实现：环境变量或本机文件成对注入，禁止混用来源；缺失生成空字符串，不完整/非法值脱敏报错；
+  配置模板改为 Kiyori 回调和两项空值；增加 `verifyGitHubOAuthConfiguration` 交付前检查。
+- CI：Android Build 使用 Kiyori 自有 secrets 并先验证配置，PR 保留无秘密构建；buildSrc 已在完整 Android 路由内。
+- 验收：定向构建配置行为测试、真实 Gradle 缺配置拒绝、文档/正式准备检查、标准 Debug 构建与实包核验。
+- 缺失输入：仍需开发者提供 Kiyori 自有 OAuth App 配置并注册 `kiyori://github-oauth-callback`，
+  然后重建安装并完成真实授权。不得将配置读取修复或无配置构建成功写为网页登录已恢复。
+- 回滚：本增量提交的 revert；私有配置不进入 Git，不修改远端 OAuth App 或仓库 secrets。
+
+2026-10-20 增量证据：构建配置行为测试 `8/8`、现有 CI 路由测试 `22/22` 通过；实际 Gradle
+无配置检查按预期失败，使用合成值的环境注入及生成 `BuildConfig` 核对通过。
+文档检查 584 份、零问题，正式准备检查通过。标准 `:app:assembleDebug` 为
+`BUILD SUCCESSFUL in 24m 22s`，240 个任务；实际 APK 为 `com.kiyori / 0.1.0 / 1`，
+`587719508` bytes，SHA-256 `99ed3b902554958c88039a9f34bd26d449c7bebcaf11d085582b1e361168ebdd`。
+实包签名、16 KB ZIP/ELF、运行库闭合及辅助 APK 审计通过，最终生成 OAuth 字段为空且不含探针值。
+报告为本机 `work/github-oauth-config-apk-audit-20261020.json`；无 OAuth 配置，不作为可用网页登录包交付。
+以上不证明自有 OAuth App、回调注册或真实网页登录可用。
 
 ### GitHub 实现与本地回归
 

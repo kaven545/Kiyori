@@ -5,5 +5,13 @@
 # You can create your own GitHub OAuth App here:
 # https://github.com/settings/developers
 
-# The callback URL should be operit://github-oauth-callback
-GITHUB_CLIENT_ID="YOUR_OWN_GITHUB_CLIENT_ID_HERE"
+# Register this exact callback URL: kiyori://github-oauth-callback
+# Both values are required. Use your own OAuth App, without quotes.
+# Keep this template empty; fill in the ignored local.properties file.
+# Alternatively, set both environment variables with the same names.
+# An APK embeds these values; a client secret in an APK is not a server-side secret.
+GITHUB_CLIENT_ID=
+GITHUB_CLIENT_SECRET=
+
+# Before exporting an APK with GitHub web login, run:
+# ./gradlew :app:verifyGitHubOAuthConfiguration :app:assembleDebug --no-daemon --console=plain

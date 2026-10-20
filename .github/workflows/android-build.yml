@@ -260,20 +260,13 @@ jobs:
       # Gradle packages the production ToolPkg whitelist into generated assets for every variant.
 
       - name: Configure Android build
-        env:
-          GITHUB_CLIENT_ID: ${{ secrets.OPERIT_GITHUB_CLIENT_ID }}
-          GITHUB_CLIENT_SECRET: ${{ secrets.OPERIT_GITHUB_CLIENT_SECRET }}
         shell: bash
         run: |
           set -euo pipefail
-          : "${GITHUB_CLIENT_ID:?OPERIT_GITHUB_CLIENT_ID is required}"
-          : "${GITHUB_CLIENT_SECRET:?OPERIT_GITHUB_CLIENT_SECRET is required}"
           umask 077
           {
             echo "sdk.dir=$ANDROID_HOME"
             echo "cmake.dir=$KIYORI_CMAKE_ROOT"
-            echo "GITHUB_CLIENT_ID=$GITHUB_CLIENT_ID"
-            echo "GITHUB_CLIENT_SECRET=$GITHUB_CLIENT_SECRET"
           } > local.properties
 
       - name: Run Gradle build
@@ -281,6 +274,8 @@ jobs:
         env:
           DISPATCH_GRADLE_TASK: ${{ inputs.gradle_task }}
           EVENT_NAME: ${{ github.event_name }}
+          GITHUB_CLIENT_ID: ${{ secrets.KIYORI_GITHUB_CLIENT_ID }}
+          GITHUB_CLIENT_SECRET: ${{ secrets.KIYORI_GITHUB_CLIENT_SECRET }}
         shell: bash
         run: |
           set -euo pipefail
@@ -290,7 +285,7 @@ jobs:
             *) echo "Unsupported workflow event: $EVENT_NAME" >&2; exit 2 ;;
           esac
           chmod +x ./gradlew
-          ./gradlew "$gradle_task" --stacktrace --no-build-cache --no-daemon
+          ./gradlew :buildSrc:test :app:verifyGitHubOAuthConfiguration "$gradle_task" --stacktrace --no-build-cache --no-daemon
 
       - name: Audit and export complete Debug APK
         if: >-
