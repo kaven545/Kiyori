@@ -11,14 +11,14 @@
 1	Java_com_ai_assistance_operit_util_ToolPkgWasmNative_load
 1	Java_com_ai_assistance_operit_util_ToolPkgWasmNative_call
 1	Java_com_ai_assistance_operit_util_ToolPkgWasmNative_close
-13	System.loadLibrary(
+15	System.loadLibrary(
 1	System.loadLibrary(libraryName)
 1	System.loadLibrary("sherpa-ncnn-jni")
 3	System.loadLibrary("sherpa-mnn-jni")
 2	System.loadLibrary("streamnative")
 1	System.loadLibrary("toolpkgwasm")
 1	System.loadLibrary("kiyori_search_jni")
-2	System.loadLibrary("kiyori_runtime_jni")
+3	System.loadLibrary("kiyori_runtime_jni")
 1	libraryName.set("kiyori_search_jni")
 1	libraryName.set("kiyori_runtime_jni")
 1	Java_com_kiyori_platform_search_KiyoriNativeSearch_searchJson

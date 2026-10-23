@@ -53,6 +53,7 @@ private val pluginPresentations = mapOf(
     "openai_web_search" to ToolPresentation("OpenAI 搜索", ToolboxCategory.AI, "联网搜索 Web Search 网页 引用 来源", "搜索网页、阅读回答并核对来源", Icons.Outlined.Language),
 )
 private val presentations = mapOf(
+    "toolbox.anima_local_generation" to ToolPresentation("Anima本地生图", ToolboxCategory.AI, "Anima 动漫 生图 本地 离线 NPU 天玑 9400 Turbo 模型"),
     "toolbox.memory_library" to ToolPresentation("记忆库", ToolboxCategory.AI, "记忆 日记 知识 文档 关系图谱 memory diary knowledge"),
     "toolbox.anime" to ToolPresentation("番剧", ToolboxCategory.CONTENT, "Kazumi 动漫 番组 推荐 时间表 追番 规则 搜索 历史"),
     "toolbox.bilibili" to ToolPresentation("哔哩哔哩", ToolboxCategory.CONTENT, "哔哩番剧 哔哩视频 B站 bilibili bilibilias bangumi 推荐 热门 动漫 国创 番剧 影视 电影 电视剧 纪录片 综艺 我的 搜索 点赞 投币 收藏 历史 追番 追剧 稍后再看 投稿 视频 音频 字幕 下载"),

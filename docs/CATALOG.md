@@ -233,6 +233,12 @@
 | [03_target_sdk_36_migration.md](TODO/android_toolchain_16kb_native/03_target_sdk_36_migration.md) | 3. target SDK 36 迁移 |
 | [index.md](TODO/android_toolchain_16kb_native/index.md) | Android 工具链与 16 KB native 对齐 |
 
+## docs/TODO/anima_local_generation
+
+| 文档 | 用途或标题 |
+| --- | --- |
+| [index.md](TODO/anima_local_generation/index.md) | Anima本地生图专项 |
+
 ## docs/TODO/api_key_onboarding
 
 | 文档 | 用途或标题 |
@@ -898,6 +904,7 @@
 | --- | --- |
 | [DEFAULT_TOOLS_ARCH.md](doc-src/architecture/DEFAULT_TOOLS_ARCH.md) | 默认工具架构（Default Tools）与参数变更清单 |
 | [RENDERER_ARCH.md](doc-src/architecture/RENDERER_ARCH.md) | 流式 Markdown 渲染架构 |
+| [anima_local_generation.md](doc-src/architecture/anima_local_generation.md) | Anima 本地生图运行合同 |
 | [browser_extension_development.md](doc-src/architecture/browser_extension_development.md) | AI 浏览器扩展与脚本开发 |
 | [browser_plugin_platform.md](doc-src/architecture/browser_plugin_platform.md) | 浏览器插件平台与插件中心架构 |
 | [chat_runtime_foreground_service_plan.md](doc-src/architecture/chat_runtime_foreground_service_plan.md) | 双 Session 聊天 Runtime 上移到前台服务方案 |
@@ -1025,8 +1032,10 @@
 | 文档 | 用途或标题 |
 | --- | --- |
 | [README.md](user-guide/README.md) | Kiyori 使用指南 |
+| [anima_local_generation.md](user-guide/anima_local_generation.md) | Anima本地生图 |
 | [bilibili_bangumi.md](user-guide/bilibili_bangumi.md) | 使用哔哩番剧 |
 | [bilibili_library.md](user-guide/bilibili_library.md) | 哔哩哔哩使用说明 |
+| [browser_page_tools.md](user-guide/browser_page_tools.md) | 浏览器显示与网页翻译 |
 | [document_workbench.md](user-guide/document_workbench.md) | 文档工作台 |
 | [extensions.md](user-guide/extensions.md) | 扩展与工具使用 |
 | [files_and_workspaces.md](user-guide/files_and_workspaces.md) | 文件、工作区与 AI 产物 |
@@ -1150,6 +1159,12 @@
 | --- | --- |
 | [JS_ADB_README.md](../tools/adb/JS_ADB_README.md) | ADB JavaScript Executor |
 | [JS_ADB_README_zh.md](../tools/adb/JS_ADB_README_zh.md) | ADB JavaScript 执行与调试说明 |
+
+## tools/anima
+
+| 文档 | 用途或标题 |
+| --- | --- |
+| [README.md](../tools/anima/README.md) | Anima MT6991 工程工具 |
 
 ## tools/compose_dsl
 

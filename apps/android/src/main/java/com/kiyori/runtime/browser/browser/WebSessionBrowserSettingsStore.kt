@@ -19,6 +19,7 @@ internal enum class BrowserHomeMode(val persistedId: String) {
 }
 
 internal data class WebSessionBrowserSettings(
+    val imageMode: BrowserImageMode = BrowserImageMode.OFF,
     val homeMode: BrowserHomeMode = BrowserHomeMode.BLANK,
     val customHomeUrl: String = INITIAL_BROWSER_HOME_URL,
     val returnWithoutReloadEnabled: Boolean = false,
@@ -75,6 +76,11 @@ internal class WebSessionBrowserSettingsStore private constructor(context: Conte
     val state: StateFlow<WebSessionBrowserSettings> = _state.asStateFlow()
     val current: WebSessionBrowserSettings
         get() = _state.value
+
+    fun setImageMode(mode: BrowserImageMode) {
+        preferences.edit { putString("image_mode", mode.name) }
+        _state.value = _state.value.copy(imageMode = mode)
+    }
 
     fun setHomeMode(mode: BrowserHomeMode) {
         val customUrl = _state.value.customHomeUrl
@@ -294,6 +300,7 @@ internal class WebSessionBrowserSettingsStore private constructor(context: Conte
                     KEY_RETURN_WITHOUT_RELOAD,
                     FRESH_INSTALL_BROWSER_SETTINGS.returnWithoutReloadEnabled,
                 ),
+            imageMode = BrowserImageMode.valueOf(preferences.getString("image_mode", BrowserImageMode.OFF.name)!!),
             forcePageZoomEnabled =
                 preferences.getBoolean(
                     KEY_FORCE_PAGE_ZOOM,

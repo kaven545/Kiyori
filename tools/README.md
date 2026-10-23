@@ -9,6 +9,7 @@
 | 目录或文件 | 用途与入口 | 副作用与输入输出 |
 | --- | --- | --- |
 | `adb/` | [ADB 脚本执行](adb/JS_ADB_README_zh.md) | 连接设备并运行脚本，需明确目标与授权 |
+| `anima/` | [Anima MT6991 模型与编译实验](anima/README.md) | 固定来源/SDK、W8A16 AOT、FP32/NPU 分区和原生数据层验证；独立目录输出，尚非完整生图引擎 |
 | `browser/` | `viewport_override.fixture.mjs` | 浏览器视口测试夹具，不是产品浏览器引擎 |
 | `cmake/` | `kiyori-git-source.cmake` | 固定源码物化与缓存规则，编译树由当前配置/ABI持有 |
 | `compose_dsl/` | [Compose DSL 生成与调试](compose_dsl/README.md) | 生成绑定或从授权设备读取 UI |

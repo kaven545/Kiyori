@@ -3,6 +3,8 @@
 pub const BRIDGE_PROTOCOL_VERSION: u32 = 1;
 
 pub mod assistant;
+#[cfg(feature = "anima-tokenizer")]
+pub mod anima;
 pub mod memory;
 pub mod transport;
 

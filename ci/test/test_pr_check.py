@@ -36,6 +36,7 @@ class ScopeClassificationTest(unittest.TestCase):
         for path in (
             "toolchains.json", "tools/cross_platform/prepare_ci_native.py", "tools/cross_platform/audit_android.py", "Cargo.toml", "Cargo.lock",
             "rust-toolchain.toml", "crates/kiyori_search/src/lib.rs", "packages/kiyori_platform/lib/kiyori_platform.dart",
+            "tools/anima/generation_pipeline.cpp", "tools/anima/neuron_runtime.h", "tools/anima/source_lock.json",
         ):
             with self.subTest(path=path):
                 self.assertTrue(classify_paths([path]).android_full)

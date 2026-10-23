@@ -3,6 +3,14 @@ package com.kiyori.feature.browser
 import android.net.Uri
 import android.text.format.Formatter
 import android.widget.Toast
+import androidx.activity.compose.BackHandler
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.ui.graphics.luminance
+import androidx.compose.material.icons.outlined.FullscreenExit
+import androidx.compose.material3.Icon
+import androidx.compose.material3.FilledIconButton
+import kotlinx.coroutines.launch
+import com.kiyori.data.preferences.UserPreferencesManager
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
@@ -295,6 +303,14 @@ internal fun WebSessionBrowserScreen(
     val density = LocalDensity.current
     val browserState = hostState.browserState
     val pageTools = rememberBrowserPageTools(webViewHost, browserState.activeDocumentToken, browserState.currentUrl, browserState.pageTitle)
+    var fullscreen by remember { mutableStateOf(false) }
+    var imageModeSheet by remember { mutableStateOf(false) }
+    val displayScope = rememberCoroutineScope()
+    val themePreferences = remember(context) { UserPreferencesManager.getInstance(context) }
+    val dark = MaterialTheme.colorScheme.background.luminance() < 0.5f
+    BackHandler(enabled = fullscreen && LocalWebSessionBrowserSystemBackEnabled.current && hostState.sheetRoute == WebSessionBrowserSheetRoute.NONE && pageTools.selected == null) { fullscreen = false }
+    LaunchedEffect(browserState.activeSessionId) { if (browserState.activeSessionId == null) fullscreen = false }
+    if (imageModeSheet) BrowserImageModeSheet(browserSettings.imageMode, onDismiss = { imageModeSheet = false })
     BrowserPageToolsUi(pageTools)
     val homeMode = browserSettings.homeMode
     val homeUrl = browserSettings.homeUrl
@@ -507,7 +523,7 @@ internal fun WebSessionBrowserScreen(
                         .fillMaxSize()
                         .onSizeChanged { totalHeightPx = it.height }
             ) {
-            WebSessionBrowserTopBar(
+            if (!fullscreen) WebSessionBrowserTopBar(
                 currentUrl = displayedUrl,
                 pageTitle = displayedPageTitle,
                 detectedVideoCount = browserState.mediaCandidates.size,
@@ -556,7 +572,7 @@ internal fun WebSessionBrowserScreen(
                 modifier = Modifier
             )
 
-            if (browserState.activeDownloadCount > 0) {
+            if (!fullscreen && browserState.activeDownloadCount > 0) {
                 BrowserDownloadSummaryBar(
                     activeCount = browserState.activeDownloadCount,
                     overallProgress = browserState.overallDownloadProgress,
@@ -746,7 +762,7 @@ internal fun WebSessionBrowserScreen(
                     onOpenNavigationPolicy = onOpenAdMarkingNavigationPolicy,
                     modifier = Modifier.fillMaxWidth(),
                 )
-            } else {
+            } else if (!fullscreen) {
                 WebSessionBrowserBottomBar(
                     canNavigateBack =
                         browserState.canGoBack ||
@@ -775,6 +791,11 @@ internal fun WebSessionBrowserScreen(
             }
             }
         }
+
+        if (fullscreen) FilledIconButton(
+            onClick = { fullscreen = false },
+            modifier = Modifier.align(Alignment.BottomEnd).padding(12.dp).size(48.dp),
+        ) { Icon(Icons.Outlined.FullscreenExit, contentDescription = "退出全屏") }
 
         if (hostState.isSearchVisible) {
             WebSessionBrowserSearchScreen(
@@ -914,6 +935,8 @@ internal fun WebSessionBrowserScreen(
             if (mountedDrawerRoute == WebSessionBrowserSheetRoute.TOOLBOX) {
                 if (activeSheetRoute == WebSessionBrowserSheetRoute.TOOLBOX) BrowserToolboxDrawer(
                     onDismiss = dismissSheet, onOpenAiDialogue = onOpenAiDialogue, pageTools = pageTools,
+                    onFullscreen = { fullscreen = true }, onImageMode = { imageModeSheet = true }, dark = dark,
+                    onToggleTheme = { displayScope.launch { themePreferences.saveThemeSettings(useSystemTheme = false, themeMode = if (dark) UserPreferencesManager.THEME_MODE_LIGHT else UserPreferencesManager.THEME_MODE_DARK) } },
                 )
             } else if (mountedDrawerRoute == WebSessionBrowserSheetRoute.MENU) {
                 WebSessionBrowserMenuDrawer(

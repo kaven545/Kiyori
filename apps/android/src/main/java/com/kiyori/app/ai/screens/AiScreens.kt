@@ -79,6 +79,7 @@ import com.kiyori.feature.settings.screens.ToolPermissionSettingsScreen
 import com.kiyori.feature.settings.screens.UserPreferencesSettingsScreen
 import com.kiyori.feature.token.TokenConfigWebViewScreen
 import com.kiyori.feature.toolbox.screens.AppPermissionsToolScreen
+import com.kiyori.integration.anima.AnimaGenerationRoute
 import com.kiyori.feature.toolbox.screens.DefaultAssistantGuideToolScreen
 import com.kiyori.feature.toolbox.screens.FileManagerToolScreen
 import com.kiyori.feature.toolbox.screens.LogcatToolScreen
@@ -159,6 +160,14 @@ sealed class Screen(
                     onError = onError,
                     onGestureConsumed = onGestureConsumed
             )
+        }
+    }
+
+    data object AnimaLocalGeneration : Screen(titleRes = R.string.anima_title) {
+        @Composable
+        override fun Content(navController: NavController, navigateTo: ScreenNavigationHandler, onGoBack: () -> Unit,
+            hasBackgroundImage: Boolean, onLoading: (Boolean) -> Unit, onError: (String) -> Unit, onGestureConsumed: (Boolean) -> Unit) {
+            AnimaGenerationRoute()
         }
     }
 

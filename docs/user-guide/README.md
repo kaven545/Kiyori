@@ -8,6 +8,7 @@
 | 快速了解项目、上游与代表任务 | [项目导览](project_overview.md) |
 | 获取开发版并开始浏览、配置 AI | [首次使用](getting_started.md) |
 | 按任务查找工具箱入口 | [工具箱](toolbox.md) |
+| 浏览器全屏、无图、主题与多平台网页翻译 | [浏览器显示与翻译](browser_page_tools.md) |
 | 文本和文件合成语音、平台音色、豆包登录与音频导出 | [文字转语音](text_to_speech.md) |
 | 文件管理、对话工作区与默认输出 | [文件、工作区与 AI 产物](files_and_workspaces.md) |
 | 阅读文档、编辑文本与 AI 修订 | [文档工作台](document_workbench.md) |

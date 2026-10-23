@@ -1,0 +1,146 @@
+package com.kiyori.feature.browser
+
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalUriHandler
+import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.input.VisualTransformation
+import androidx.compose.ui.unit.dp
+import com.ai.assistance.operit.data.model.ApiProtocol
+import com.ai.assistance.operit.data.model.ModelConfigSummary
+import com.kiyori.data.preferences.ModelConfigManager
+import com.kiyori.runtime.browser.browser.*
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.CancellationException
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+internal fun BrowserTranslationSettingsSheet(
+    config: BrowserTranslationConfig?, loadError: String?, busy: Boolean,
+    onSave: (BrowserTranslationConfig) -> Unit, onClear: () -> Unit, onDismiss: () -> Unit,
+) {
+    val context = LocalContext.current
+    val uriHandler = LocalUriHandler.current
+    val scope = rememberCoroutineScope()
+    val manager = remember(context) { ModelConfigManager(context) }
+    var draft by remember(config) { mutableStateOf(config ?: BrowserTranslationConfig()) }
+    var summaries by remember { mutableStateOf<List<ModelConfigSummary>>(emptyList()) }
+    var error by remember { mutableStateOf<String?>(null) }
+    var showKey by remember { mutableStateOf(false) }
+    var saving by remember { mutableStateOf(false) }
+    var confirmClear by remember { mutableStateOf(false) }
+    var testDialog by remember { mutableStateOf(false) }
+    var testRunning by remember { mutableStateOf(false) }
+    var testJob by remember { mutableStateOf<Job?>(null) }
+    var testResult by remember { mutableStateOf<String?>(null) }
+    val store = remember(context) { BrowserTranslationConfigStore(context) }
+    LaunchedEffect(manager) {
+        try { summaries = manager.getAllConfigSummaries().filter { it.apiProtocol == ApiProtocol.OPENAI_CHAT_COMPLETIONS } }
+        catch (_: Exception) { error = "无法读取 AI 模型配置" }
+    }
+    ModalBottomSheet(onDismissRequest = onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
+        Column(Modifier.fillMaxWidth().imePadding().verticalScroll(rememberScrollState()).padding(horizontal = 24.dp).padding(bottom = 24.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Text("网页翻译", style = MaterialTheme.typography.headlineSmall)
+            Text("独立配置 · 加密保存到本机", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
+            Text("免费自建 LibreTranslate、DeepL Free 与其他商业接口均需遵循供应商额度。托管服务可能要求 Key；不会自动注册、切换服务或后台翻译。", style = MaterialTheme.typography.bodySmall)
+            TranslationChoice("翻译服务", draft.provider, BrowserTranslationProvider.entries.associateWith { it.label }, enabled = !busy && !saving) { provider ->
+                scope.launch {
+                    saving = true
+                    try { draft = store.load(provider); showKey = false; error = null }
+                    catch (_: Exception) { error = "无法读取此服务的配置" }
+                    finally { saving = false }
+                }
+            }
+            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                Box(Modifier.weight(1f)) { TranslationChoice("源语言", draft.source, browserTranslationLanguages, !busy) { draft = draft.copy(source = it) } }
+                Box(Modifier.weight(1f)) { TranslationChoice("目标语言", draft.target, browserTranslationLanguages.filterKeys { it != "auto" }, !busy) { draft = draft.copy(target = it) } }
+            }
+            OutlinedTextField(draft.endpoint, { draft = draft.copy(endpoint = it.trim()) }, Modifier.fillMaxWidth(), label = { Text("完整接口地址") }, singleLine = true, enabled = !busy,
+                supportingText = { Text("HTTPS；仅 localhost / 127.0.0.1 允许 HTTP。本机服务仍受 Android 网络策略约束。") })
+            if (draft.provider == BrowserTranslationProvider.BAIDU) OutlinedTextField(draft.appId, { draft = draft.copy(appId = it.trim()) }, Modifier.fillMaxWidth(), label = { Text("百度 APP ID") }, singleLine = true, enabled = !busy)
+            OutlinedTextField(draft.key, { draft = draft.copy(key = it.trim()) }, Modifier.fillMaxWidth(), label = { Text(if (draft.provider == BrowserTranslationProvider.BAIDU) "百度密钥" else "API Key（按服务要求）") }, singleLine = true, enabled = !busy,
+                visualTransformation = if (showKey) VisualTransformation.None else PasswordVisualTransformation(),
+                trailingIcon = { TextButton(onClick = { showKey = !showKey }) { Text(if (showKey) "隐藏" else "显示") } })
+            if (draft.provider == BrowserTranslationProvider.MICROSOFT) OutlinedTextField(draft.region, { draft = draft.copy(region = it.trim()) }, Modifier.fillMaxWidth(), label = { Text("资源区域（按资源要求填写）") }, singleLine = true, enabled = !busy)
+            if (draft.provider in setOf(BrowserTranslationProvider.MODEL, BrowserTranslationProvider.DEEPSEEK)) {
+                OutlinedTextField(draft.model, { draft = draft.copy(model = it.trim()) }, Modifier.fillMaxWidth(), label = { Text("翻译模型名称") }, singleLine = true, enabled = !busy)
+                Text("支持 Chat Completions 协议；不沿用聊天记录、工具、系统提示词或轮换池。复制 AI 配置后可独立编辑。其他协议不会被转换或替代。", style = MaterialTheme.typography.bodySmall)
+                summaries.forEach { summary ->
+                    TextButton(enabled = !busy, onClick = {
+                        scope.launch {
+                            try {
+                                val source = requireNotNull(manager.getModelConfig(summary.id))
+                                val key = if (source.useMultipleApiKeys) {
+                                    val enabled = source.apiKeyPool.filter { it.isEnabled }
+                                    require(enabled.size == 1) { "请独立配置翻译 Key" }; enabled.single().key
+                                } else source.apiKey
+                                draft = draft.copy(endpoint = source.apiEndpoint, model = source.modelName, key = key)
+                                error = null
+                            } catch (_: Exception) { error = "无法复制此配置；多 Key 配置请手动指定翻译 Key" }
+                        }
+                    }) { Text("复制 AI 配置：${summary.name} · ${summary.modelName}") }
+                }
+            }
+            TextButton(onClick = { uriHandler.openUri(draft.provider.help) }) { Text("打开官方配置文档 ↗") }
+            val problem = error ?: loadError
+            if (problem != null) Text(problem, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                TextButton(onClick = { confirmClear = true }, enabled = !busy && !saving) { Text("清除全部配置", color = MaterialTheme.colorScheme.error) }
+                Spacer(Modifier.weight(1f))
+                TextButton(enabled = !busy && !saving, onClick = {
+                    try { validateTranslationConfig(draft); testResult = null; testDialog = true }
+                    catch (validation: IllegalArgumentException) { error = validation.message ?: "翻译配置无效" }
+                }) { Text("测试连接") }
+                Button(enabled = config != null && !busy && !saving, onClick = {
+                    try { validateTranslationConfig(draft); onSave(draft) }
+                    catch (validation: IllegalArgumentException) { error = validation.message ?: "翻译配置无效" }
+                }) { Text("保存") }
+            }
+        }
+    }
+    if (confirmClear) AlertDialog(onDismissRequest = { confirmClear = false }, title = { Text("清除翻译配置？") },
+        text = { Text("删除本机保存的全部翻译服务配置和密钥。AI 对话原有设置不受影响。") },
+        confirmButton = { TextButton(onClick = { confirmClear = false; onClear(); draft = BrowserTranslationConfig() }) { Text("清除") } },
+        dismissButton = { TextButton(onClick = { confirmClear = false }) { Text("取消") } })
+    if (testDialog) AlertDialog(onDismissRequest = { testJob?.cancel(); testDialog = false }, title = { Text("测试翻译服务") },
+        text = { Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Text(testResult ?: "将固定测试文字 Hello, world! 发送至 ${draft.provider.label}，可能产生少量费用。不发送网页，不保存配置。")
+            if (testRunning) LinearProgressIndicator(Modifier.fillMaxWidth())
+        } },
+        confirmButton = {
+            if (!testRunning && testResult == null) TextButton(onClick = {
+                val frozen = draft.copy(source = "auto")
+                testRunning = true
+                testJob = scope.launch {
+                    try {
+                        BrowserTranslationClient().translate(frozen, listOf("Hello, world!"))
+                        testResult = "测试成功，服务返回了有效译文。点击保存后用于网页翻译。"
+                    } catch (cancelled: CancellationException) { throw cancelled }
+                    catch (failure: Exception) { testResult = if (failure is BrowserTranslationException) failure.message else "测试失败，请检查接口、密钥、额度、网络和响应格式。" }
+                    finally { testRunning = false }
+                }
+            }) { Text("开始测试") }
+        },
+        dismissButton = { TextButton(onClick = { testJob?.cancel(); testDialog = false }) { Text(if (testRunning) "取消" else "关闭") } })
+}
+
+@Composable
+internal fun <T> TranslationChoice(label: String, selected: T, choices: Map<T, String>, enabled: Boolean = true, onSelect: (T) -> Unit) {
+    var expanded by remember { mutableStateOf(false) }
+    Column {
+        Text(label, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Box {
+            OutlinedButton(onClick = { expanded = true }, enabled = enabled) { Text((choices[selected] ?: "请选择") + " ▾") }
+            DropdownMenu(expanded, onDismissRequest = { expanded = false }) {
+                choices.forEach { (value, title) -> DropdownMenuItem(text = { Text(title) }, onClick = { expanded = false; onSelect(value) }) }
+            }
+        }
+    }
+}

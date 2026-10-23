@@ -708,7 +708,7 @@ M05B_NEW_FORMATTER_IMPORT = (
 M05B_OLD_FORMATTER_IMPORT = (
     "com.kiyori.platform.util.ThrowableTextFormatter"
 )
-M05B_KIYORI_CONSUMER_COUNT = 21
+M05B_KIYORI_CONSUMER_COUNT = 26
 M05B_HASHED_PATHS = (
     M05B_LOGGER_PATH,
     M05B_LOG_MIGRATION_PATH,
@@ -901,6 +901,9 @@ M05E_HASHED_PATHS = (
     M05E_OPERIT_BACKUP_DIRS_PATH,
 )
 M05E_DIRECT_PATH_CONSUMER_PATHS = (
+    "apps/android/src/main/java/com/kiyori/data/anima/AnimaModelRepository.kt",
+    "apps/android/src/main/java/com/kiyori/feature/toolbox/screens/anima/AnimaLocalGenerationScreen.kt",
+    "apps/android/src/main/java/com/kiyori/runtime/anima/AnimaGenerationService.kt",
     "apps/android/src/main/java/com/kiyori/app/ai/shell/KiyoriStoragePathsPage.kt",
     "apps/android/src/main/java/com/kiyori/runtime/api/chat/enhance/ToolExecutionManager.kt",
     M05E_OPERIT_PATHS_PATH,
@@ -9356,6 +9359,11 @@ def check_m05b_platform_logging(
                     "apps/android/src/main/java/com/kiyori/feature/anime/AnimeRepository.kt",
                     "apps/android/src/main/java/com/kiyori/feature/anime/AnimeScreen.kt",
                     "apps/android/src/main/java/com/kiyori/feature/anime/AnimeSourcePage.kt",
+                    "apps/android/src/main/java/com/kiyori/data/anima/AnimaModelRepository.kt",
+                    "apps/android/src/main/java/com/kiyori/feature/toolbox/screens/anima/AnimaLocalGenerationScreen.kt",
+                    "apps/android/src/main/java/com/kiyori/integration/anima/AnimaGenerationCoordinator.kt",
+                    "apps/android/src/main/java/com/kiyori/runtime/anima/AnimaGenerationService.kt",
+                    "apps/android/src/main/java/com/kiyori/runtime/anima/AnimaModelTransferService.kt",
                 }
                 and relative_path != M03_APPLICATION_PATH
                 for relative_path in consumer_entries

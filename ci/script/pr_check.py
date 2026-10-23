@@ -42,6 +42,7 @@ TOOLPKG_PATTERNS = (
 ANDROID_FULL_PATTERNS = (
     "toolchains.json",
     "tools/cross_platform/**",
+    "tools/anima/**",
     ".github/workflows/android-build.yml",
     ".github/workflows/pr-check.yml",
     ".gitmodules",

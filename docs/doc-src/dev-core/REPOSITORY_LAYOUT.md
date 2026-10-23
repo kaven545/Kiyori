@@ -117,6 +117,10 @@ Gradle 自动编译的辅助工程，源码采用 `com.kiyori.buildlogic.tasks` 
 
 保存仓库开发、构建、诊断和资产生成工具，包括示例包同步、native ripgrep、Shower 工具、MCP bridge 和其他宿主辅助入口。
 
+`tools/anima/` 另保存 Anima 的共用 C++ 数值内核：宿主验证器和 Android
+`libraries/mnn/anima.cmake` 编译同一份源码，避免复制两套数学实现。Gradle/native
+模块所有权仍在 `libraries/mnn/`；模型、SDK、编译缓存与实验报告均不属于该源码目录。
+
 完整目录、入口与副作用见 [工具索引](../../../tools/README.md)。本地化脚本位于
 `tools/localization/`，环境检查/修复位于 `tools/environment/`。工具不因被 CI 调用就迁入
 `ci/`；CI 编排仍调用其唯一入口。既有 [工具重整记录](../../TODO/tools_directory_reorganization/index.md)

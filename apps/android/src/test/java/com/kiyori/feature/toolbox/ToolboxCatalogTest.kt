@@ -70,6 +70,18 @@ class ToolboxCatalogTest {
             buildToolboxCatalog(listOf(entry("toolbox.terminal").copy(category = "content"))).last().category)
     }
 
+    @Test fun `anima registered entry keeps stable identity category and search terms`() {
+        val id = "toolbox.anima_local_generation"
+        val registered = entry(id).copy(routeId = "native.anima_local_generation", category = "ai")
+        val catalog = buildToolboxCatalog(listOf(registered, registered))
+        val anima = catalog.single { it.id == id }
+        assertEquals("Anima本地生图", anima.title)
+        assertEquals(ToolboxCategory.AI, anima.category)
+        assertEquals(registered, anima.entry)
+        assertTrue(anima.matches("NPU 天玑"))
+        assertEquals("Anima本地生图", toolboxRouteTitle(catalog, registered.routeId))
+    }
+
     private fun entry(id: String, surface: NavigationSurface = NavigationSurface.TOOLBOX) =
         NavigationEntrySpec(id, "route:$id", surface, "插件测试", "转换文件", Icons.Outlined.Build)
 

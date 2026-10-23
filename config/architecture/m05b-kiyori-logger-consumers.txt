@@ -19,3 +19,8 @@ apps/android/src/main/java/com/kiyori/integration/ai/onboarding/KiyoriOnboarding
 apps/android/src/main/java/com/kiyori/integration/ai/onboarding/KiyoriPermissionsSettingsPage.kt
 apps/android/src/main/java/com/kiyori/platform/network/KiyoriMihomoRuntime.kt
 apps/android/src/main/java/com/kiyori/platform/network/KiyoriNetworkProxyConfigStore.kt
+apps/android/src/main/java/com/kiyori/data/anima/AnimaModelRepository.kt
+apps/android/src/main/java/com/kiyori/feature/toolbox/screens/anima/AnimaLocalGenerationScreen.kt
+apps/android/src/main/java/com/kiyori/integration/anima/AnimaGenerationCoordinator.kt
+apps/android/src/main/java/com/kiyori/runtime/anima/AnimaGenerationService.kt
+apps/android/src/main/java/com/kiyori/runtime/anima/AnimaModelTransferService.kt

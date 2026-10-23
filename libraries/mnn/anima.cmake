@@ -1,0 +1,43 @@
+# Anima 与既有 MNNWrapper 共用同一 MNN；不再编译或打包第二份 MNN。
+# 数值内核与宿主验证器使用同一份源码，避免实验验证和 Android 二进制漂移。
+set(KIYORI_ANIMA_SOURCE "${CMAKE_CURRENT_LIST_DIR}/../../tools/anima")
+file(READ "${KIYORI_ANIMA_SOURCE}/source_lock.json" KIYORI_ANIMA_LOCK)
+string(JSON KIYORI_ANIMA_SDK_URL GET "${KIYORI_ANIMA_LOCK}" sdk url)
+string(JSON KIYORI_ANIMA_SDK_SHA GET "${KIYORI_ANIMA_LOCK}" sdk sha256)
+set(KIYORI_ANIMA_HEADER_REL "v8_0_10/host/include/neuron/api/NeuronAdapter.h")
+string(JSON KIYORI_ANIMA_HEADER_SHA GET "${KIYORI_ANIMA_LOCK}" sdk files "${KIYORI_ANIMA_HEADER_REL}")
+
+if(NOT DEFINED KIYORI_ANIMA_NEURON_SDK_DIR OR KIYORI_ANIMA_NEURON_SDK_DIR STREQUAL "")
+    set(KIYORI_ANIMA_SDK_CACHE "${CMAKE_CURRENT_BINARY_DIR}/_deps/anima-neuron")
+    set(KIYORI_ANIMA_NEURON_SDK_DIR "${KIYORI_ANIMA_SDK_CACHE}/neuro_pilot")
+    if(NOT EXISTS "${KIYORI_ANIMA_NEURON_SDK_DIR}/${KIYORI_ANIMA_HEADER_REL}")
+        file(MAKE_DIRECTORY "${KIYORI_ANIMA_SDK_CACHE}")
+        file(DOWNLOAD "${KIYORI_ANIMA_SDK_URL}" "${KIYORI_ANIMA_SDK_CACHE}/sdk.tar.gz"
+            EXPECTED_HASH "SHA256=${KIYORI_ANIMA_SDK_SHA}" TLS_VERIFY ON STATUS KIYORI_ANIMA_DOWNLOAD_STATUS)
+        list(GET KIYORI_ANIMA_DOWNLOAD_STATUS 0 KIYORI_ANIMA_DOWNLOAD_CODE)
+        if(NOT KIYORI_ANIMA_DOWNLOAD_CODE EQUAL 0)
+            message(FATAL_ERROR "Anima pinned Neuron SDK download failed: ${KIYORI_ANIMA_DOWNLOAD_STATUS}")
+        endif()
+        file(ARCHIVE_EXTRACT INPUT "${KIYORI_ANIMA_SDK_CACHE}/sdk.tar.gz"
+            DESTINATION "${KIYORI_ANIMA_SDK_CACHE}"
+            PATTERNS "neuro_pilot/${KIYORI_ANIMA_HEADER_REL}" "neuro_pilot/LICENSE AGREEMENT.pdf")
+    endif()
+endif()
+if(NOT EXISTS "${KIYORI_ANIMA_NEURON_SDK_DIR}/${KIYORI_ANIMA_HEADER_REL}")
+    message(FATAL_ERROR "Anima Neuron SDK header missing from explicit SDK root")
+endif()
+file(SHA256 "${KIYORI_ANIMA_NEURON_SDK_DIR}/${KIYORI_ANIMA_HEADER_REL}" KIYORI_ANIMA_ACTUAL_HEADER_SHA)
+if(NOT KIYORI_ANIMA_ACTUAL_HEADER_SHA STREQUAL KIYORI_ANIMA_HEADER_SHA)
+    message(FATAL_ERROR "Anima Neuron SDK header digest mismatch")
+endif()
+
+set(KIYORI_ANIMA_SOURCES
+    android_generation_jni.cpp generation_pipeline.cpp package_assets.cpp mnn_vae_decoder.cpp
+    mnn_text_encoder.cpp mnn_adapter.cpp mnn_cpu_graph.cpp engine_core.cpp
+    dit_host_kernels.cpp host_kernels.cpp attention_host_kernels.cpp flow_host_kernels.cpp
+    neuron_runtime.cpp neuron_backend.cpp)
+list(TRANSFORM KIYORI_ANIMA_SOURCES PREPEND "${KIYORI_ANIMA_SOURCE}/")
+target_sources(MNNWrapper PRIVATE ${KIYORI_ANIMA_SOURCES})
+set_source_files_properties(${KIYORI_ANIMA_SOURCES} PROPERTIES COMPILE_OPTIONS "-fno-fast-math;-ffp-contract=off")
+target_include_directories(MNNWrapper PRIVATE "${KIYORI_ANIMA_NEURON_SDK_DIR}/v8_0_10/host/include")
+target_link_libraries(MNNWrapper dl)

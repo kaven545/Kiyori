@@ -1165,6 +1165,12 @@ tasks.withType<org.gradle.api.tasks.testing.Test>().configureEach {
     // 完整套件共用 Robolectric 沙箱，并含大型订阅编译回归；默认 512 MB 会耗尽，
     // 让后续无关布局测试也失败。显式提供堆预算，CI 与本地执行相同的全部断言。
     maxHeapSize = "3g"
+    // 大模型不进入 CI/源码夹具；显式指定本地已审计包时才执行真实安装/lease 回归。
+    providers.gradleProperty("kiyori.anima.testArchive").orNull?.let { path ->
+        val archive = rootProject.file(path)
+        inputs.file(archive).withPropertyName("animaLocalTestArchive")
+        systemProperty("kiyori.anima.archive", archive.absolutePath)
+    }
 }
 
 val buildShellIdentityLauncher =

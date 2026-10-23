@@ -1,5 +1,32 @@
 schema_version = 1
 
+# Anima 的新接线不继承历史跨层依赖；worker 不接管 UI、网络或数据库。
+[[ownership]]
+id = "kiyori-anima-integration"
+path = "apps/android/src/main/java/com/kiyori/integration/anima/**"
+owner = "kiyori-anima-integration"
+sync_zone = "C"
+phase = "anima"
+allowed_import_roots = [
+  "com.kiyori.integration.anima", "com.kiyori.data.anima", "com.kiyori.runtime.anima",
+  "com.kiyori.platform.logging", "com.kiyori.feature.toolbox.screens.anima",
+]
+forbidden_import_roots = []
+forbid_inherited_runtime = true
+
+[[ownership]]
+id = "kiyori-anima-worker"
+path = "apps/android/src/main/java/com/kiyori/runtime/anima/**"
+owner = "kiyori-anima-runtime"
+sync_zone = "C"
+phase = "anima"
+allowed_import_roots = [
+  "com.kiyori.runtime.anima", "com.kiyori.data.anima", "com.kiyori.platform.anima",
+  "com.kiyori.platform.storage", "com.kiyori.platform.logging",
+]
+forbidden_import_roots = ["com.kiyori.app", "com.kiyori.feature", "com.kiyori.integration"]
+forbid_inherited_runtime = true
+
 # 番剧投影原播放器/下载/Browser owner，不访问其他功能状态。
 [[ownership]]
 id = "kiyori-anime"

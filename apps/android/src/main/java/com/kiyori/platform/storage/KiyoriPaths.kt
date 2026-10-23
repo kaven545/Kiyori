@@ -37,6 +37,7 @@ object KiyoriPaths {
     private const val MODELS_DIR_NAME = "models"
     private const val MNN_MODELS_DIR_NAME = "mnn"
     private const val LLAMA_MODELS_DIR_NAME = "llama"
+    private const val ANIMA_DIR_NAME = "anima"
     private const val OUTPUT_IMAGES_DIR_NAME = "output images"
     private const val ERROR_DIR_NAME = "error"
     private const val TEST_DIR_NAME = "test"
@@ -122,6 +123,15 @@ object KiyoriPaths {
     fun cleanOnExitInternalDir(context: Context): File {
         return ensureDir(File(ensureDir(File(context.cacheDir, PRIVATE_DIR_NAME)), CLEAN_ON_EXIT_DIR_NAME))
     }
+
+    fun animaModelsDir(context: Context): File =
+        ensureDir(File(File(File(context.filesDir, PRIVATE_DIR_NAME), MODELS_DIR_NAME), ANIMA_DIR_NAME))
+
+    fun animaTransfersDir(context: Context): File =
+        ensureDir(File(File(context.filesDir, PRIVATE_DIR_NAME), "anima-transfers"))
+
+    fun animaResultsDir(context: Context): File =
+        ensureDir(File(File(context.filesDir, PRIVATE_DIR_NAME), "anima-results"))
 
     fun mcpPluginsDir(): File {
         return ensureDir(File(kiyoriRootDir(), MCP_PLUGINS_DIR_NAME))

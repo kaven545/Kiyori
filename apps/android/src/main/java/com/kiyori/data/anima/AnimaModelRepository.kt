@@ -1,0 +1,224 @@
+package com.kiyori.data.anima
+
+import android.content.Context
+import android.content.Intent
+import android.net.Uri
+import androidx.core.content.ContextCompat
+import com.kiyori.runtime.anima.AnimaModelTransferService
+import com.kiyori.platform.network.KiyoriNetworkModule
+import com.kiyori.platform.network.KiyoriNetworkProxyManager
+import com.kiyori.platform.storage.KiyoriPaths
+import com.kiyori.platform.util.HttpMultiPartDownloader
+import com.kiyori.platform.logging.KiyoriLogger
+import java.io.File
+import java.net.URI
+import java.util.UUID
+import java.util.concurrent.CancellationException
+import java.util.concurrent.atomic.AtomicBoolean
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
+
+internal data class AnimaModelRow(val catalog: AnimaCatalogEntry, val installed: Boolean, val damaged: Boolean = false)
+internal data class AnimaModelLibraryState(
+    val models: List<AnimaModelRow> = AnimaModelCatalog.entries.map { AnimaModelRow(it, false) },
+    val operation: String? = null,
+    val completedBytes: Long = 0,
+    val totalBytes: Long = 0,
+    val errorCode: String? = null,
+    val cancellable: Boolean = false,
+)
+
+/** 主进程唯一模型库 owner；页面只发命令和观察状态，不随重组重复下载。 */
+internal class AnimaModelRepository private constructor(context: Context) {
+    private val app = context.applicationContext
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    val store = AnimaModelStore(KiyoriPaths.animaModelsDir(app))
+    private val transferRoot = KiyoriPaths.animaTransfersDir(app)
+    private val mutableState = MutableStateFlow(AnimaModelLibraryState())
+    val state: StateFlow<AnimaModelLibraryState> = mutableState.asStateFlow()
+    private var active: AtomicBoolean? = null
+    private var transferSession: AnimaModelTransferSession? = null
+    private val ready = CompletableDeferred<Unit>()
+
+    init {
+        operate("恢复模型库", cancellable = false, finished = { ready.complete(Unit) }) { _ ->
+            store.recoverInterruptedTransactions()
+            // 仅清理本 owner 私有目录内自己命名的传输文件；不触碰用户选择的原始文档。
+            transferRoot.listFiles().orEmpty().filter { it.name.matches(Regex("transfer-[a-f0-9-]+\\.zip")) }
+                .forEach { require(it.canonicalFile.parentFile == transferRoot.canonicalFile && !java.nio.file.Files.isSymbolicLink(it.toPath()))
+                    require(it.delete()) { "ANIMA_TRANSFER_CLEANUP_FAILED" } }
+        }
+    }
+
+    fun importArchive(uri: Uri, modelId: String) = afterRecovery { transfer("导入模型", modelId,
+        validate = { require(uri.scheme == "content") { "ANIMA_IMPORT_DOCUMENT_REQUIRED" } }) { catalog, destination, cancel, progress ->
+        app.contentResolver.openInputStream(uri).use { input ->
+            require(input != null) { "ANIMA_IMPORT_UNREADABLE" }
+            destination.outputStream().buffered().use { output ->
+                val buffer = ByteArray(64 * 1024)
+                var count = 0L
+                while (true) {
+                    checkCancelled(cancel)
+                    val size = input.read(buffer)
+                    if (size < 0) break
+                    count += size
+                    require(count <= catalog.archiveBytes) { "ANIMA_ARCHIVE_TOO_LARGE" }
+                    output.write(buffer, 0, size)
+                    progress(count, catalog.archiveBytes)
+                }
+            }
+        }
+    } }
+
+    fun downloadArchive(address: String, modelId: String) = afterRecovery { transfer("下载模型", modelId,
+        validate = { downloadUri(address) }) { catalog, destination, cancel, progress ->
+        val uri = downloadUri(address)
+        var count = 0L
+        HttpMultiPartDownloader.downloadSegment(
+            url = uri.toASCIIString(), dest = destination,
+            connectionFactory = KiyoriNetworkProxyManager.getInstance(app).connectionFactoryBlocking(KiyoriNetworkModule.DOWNLOADS),
+            isCancelled = { cancel.get() },
+            onChunk = { bytes ->
+                count += bytes
+                require(count <= catalog.archiveBytes) { "ANIMA_ARCHIVE_TOO_LARGE" }
+                progress(count.coerceAtLeast(0), catalog.archiveBytes)
+            },
+        )
+    } }
+
+    fun delete(id: String) = afterRecovery { operate("删除模型") { cancel -> checkCancelled(cancel); store.delete(id) } }
+
+    @Synchronized fun cancel() { if (mutableState.value.cancellable) {
+        active?.set(true)
+        transferSession?.cancel()
+    } }
+
+    @Synchronized internal fun foregroundTransfer(id: String): AnimaModelTransferSession? =
+        transferSession?.takeIf { it.id == id && !it.finished.isCompleted }
+
+    private fun afterRecovery(action: () -> Unit) {
+        // SAF 回执可早于重建后的恢复完成。命令和目标身份由本 owner 保留，不能静默丢弃。
+        if (ready.isCompleted) action() else scope.launch { ready.await(); action() }
+    }
+
+    private fun transfer(label: String, modelId: String, validate: () -> Unit,
+        copy: (AnimaCatalogEntry, File, AtomicBoolean, (Long, Long) -> Unit) -> Unit) = operate(label) { cancel ->
+        val catalog = AnimaModelCatalog.entries.singleOrNull { it.id == modelId }
+            ?: throw IllegalArgumentException("ANIMA_MODEL_UNKNOWN")
+        require(store.inspect(catalog.id) == null) { "ANIMA_MODEL_ALREADY_INSTALLED" }
+        validate()
+        // 归档与解包事务同时存在；先为两者留足空间，避免下载数 GB 后才发现不能安装。
+        require(transferRoot.usableSpace >= catalog.archiveBytes * 2 + 512L * 1024 * 1024) { "ANIMA_INSTALL_SPACE_REQUIRED" }
+        val file = File(transferRoot, "transfer-${UUID.randomUUID()}.zip")
+        try {
+            withForegroundTransfer(cancel) {
+                copy(catalog, file, cancel, throttledProgress())
+                checkCancelled(cancel)
+                mutableState.value = mutableState.value.copy(operation = "校验并安装模型", completedBytes = 0, totalBytes = 0)
+                store.install(file, catalog, cancelled = { cancel.get() }, progress = throttledProgress())
+            }
+        } finally {
+            require(!file.exists() || file.delete()) { "ANIMA_TRANSFER_CLEANUP_FAILED" }
+        }
+    }
+
+    private fun withForegroundTransfer(cancel: AtomicBoolean, action: () -> Unit) {
+        checkCancelled(cancel)
+        val session = AnimaModelTransferSession(cancel)
+        synchronized(this) { transferSession = session }
+        try {
+            try {
+                ContextCompat.startForegroundService(app, Intent(app, AnimaModelTransferService::class.java)
+                    .setAction(AnimaModelTransferService.START).putExtra(AnimaModelTransferService.ID, session.id))
+            } catch (failure: Exception) {
+                session.abort("ANIMA_TRANSFER_FOREGROUND_FAILED")
+                throw IllegalStateException("ANIMA_TRANSFER_FOREGROUND_FAILED", failure)
+            }
+            // 先确认通知和前台类型已建立，再打开数 GB 的输入；禁止失败后静默继续后台传输。
+            try { runBlocking { withTimeout(10_000) { session.foregroundReady.await() } } }
+            catch (failure: kotlinx.coroutines.TimeoutCancellationException) {
+                session.abort("ANIMA_TRANSFER_FOREGROUND_FAILED")
+                throw IllegalStateException("ANIMA_TRANSFER_FOREGROUND_FAILED", failure)
+            }
+            checkCancelled(cancel)
+            action()
+        } catch (failure: Exception) {
+            session.failureCode?.let { throw IllegalStateException(it, failure) }
+            throw failure
+        } finally {
+            synchronized(this) { if (transferSession === session) transferSession = null }
+            session.finished.complete(Unit)
+        }
+    }
+
+    @Synchronized private fun operate(label: String, cancellable: Boolean = true,
+        finished: () -> Unit = {}, action: (AtomicBoolean) -> Unit) {
+        if (active != null) {
+            mutableState.value = mutableState.value.copy(errorCode = "ANIMA_MODEL_BUSY")
+            KiyoriLogger.w("AnimaModelRepository", "Rejected overlapping model operation")
+            return
+        }
+        val cancel = AtomicBoolean(false)
+        active = cancel
+        mutableState.value = mutableState.value.copy(operation = label, completedBytes = 0, totalBytes = 0,
+            errorCode = null, cancellable = cancellable)
+        scope.launch {
+            var error: String? = null
+            try { action(cancel) } catch (failure: Exception) {
+                // URI、镜像查询参数和私有路径不进入页面或日志。
+                error = if (failure.message?.matches(Regex("ANIMA_TRANSFER_[A-Z_]+")) == true) failure.message
+                    else if (cancel.get() || failure is CancellationException || failure is InterruptedException) "ANIMA_OPERATION_CANCELLED"
+                    else failure.message?.takeIf { it.matches(Regex("ANIMA_[A-Z_]+")) } ?: "ANIMA_MODEL_OPERATION_FAILED"
+                KiyoriLogger.w("AnimaModelRepository", "$label: $error (${failure.javaClass.simpleName})")
+            } finally {
+                val rows = AnimaModelCatalog.entries.map { catalog ->
+                    try { AnimaModelRow(catalog, store.inspect(catalog.id) != null) }
+                    catch (_: Exception) { AnimaModelRow(catalog, installed = true, damaged = true) }
+                }
+                synchronized(this@AnimaModelRepository) {
+                    active = null
+                    mutableState.value = AnimaModelLibraryState(models = rows, errorCode = error ?: mutableState.value.errorCode)
+                    finished()
+                }
+            }
+        }
+    }
+
+    private fun throttledProgress(): (Long, Long) -> Unit {
+        var last = 0L
+        return { done, total ->
+            val now = System.nanoTime()
+            if (now - last >= 100_000_000L || done == total) {
+                last = now
+                mutableState.value = mutableState.value.copy(completedBytes = done, totalBytes = total)
+            }
+        }
+    }
+
+    companion object {
+        @Volatile private var instance: AnimaModelRepository? = null
+        fun get(context: Context): AnimaModelRepository = instance ?: synchronized(this) {
+            instance ?: AnimaModelRepository(context).also { instance = it }
+        }
+        private fun checkCancelled(cancel: AtomicBoolean) {
+            if (cancel.get() || Thread.currentThread().isInterrupted) throw CancellationException("ANIMA_OPERATION_CANCELLED")
+        }
+        private fun downloadUri(address: String): URI {
+            val uri = try { URI(address.trim()) } catch (failure: java.net.URISyntaxException) {
+                throw IllegalArgumentException("ANIMA_DOWNLOAD_HTTPS_REQUIRED", failure)
+            }
+            require(uri.scheme == "https" && !uri.host.isNullOrBlank() && uri.rawUserInfo == null && uri.rawFragment == null) {
+                "ANIMA_DOWNLOAD_HTTPS_REQUIRED"
+            }
+            return uri
+        }
+    }
+}

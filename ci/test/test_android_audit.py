@@ -32,6 +32,45 @@ def elf(*, alignment=16384, hidden=False):
 
 
 class AndroidAuditTest(unittest.TestCase):
+    def test_anima_services_require_exact_foreground_types_and_process_isolation(self):
+        def service(name, kind, process=''):
+            return ('    E: service (line=3)\n'
+                    f'      A: android:name(0x01010003)="com.kiyori.runtime.anima.{name}"\n'
+                    '      A: android:exported(0x01010010)=(type 0x12)0x0\n'
+                    f'      A: android:foregroundServiceType(0x01010599)=(type 0x11)0x{kind:x}\n' +
+                    (f'      A: android:process(0x01010011)="{process}"\n' if process else ''))
+        worker = service('AnimaGenerationService', 0x2000, ':anima')
+        transfer = service('AnimaModelTransferService', 1)
+        prefix = 'E: manifest (line=1)\n  E: application (line=2)\n'
+        valid = prefix + worker + transfer
+        self.assertEqual(audit.verify_anima_services(valid),
+                         {'animaWorkerIsolated': True, 'animaTransferDataSyncMainProcess': True})
+        for invalid in ('', prefix + worker, prefix + transfer, valid + transfer,
+                        valid.replace('  E: application', '  E: activity'),
+                        valid.replace('0x12)0x0', '0x12)0xffffffff', 1),
+                        valid.replace('0x11)0x1\n', '0x11)0x2001\n'),
+                        valid.replace('":anima"', '":other"'),
+                        valid.replace('      A: android:process(0x01010011)=":anima"\n', ''),
+                        prefix + worker + service('AnimaModelTransferService', 1, ':anima'),
+                        valid + '      A: android:enabled(0x0101000e)=(type 0x12)0x0\n',
+                        valid + '      A: android:exported(0x01010010)=(type 0x12)0x0\n'):
+            with self.subTest(tree=invalid[-120:]), self.assertRaises(ValueError):
+                audit.verify_anima_services(invalid)
+
+    def test_anima_adapter_must_be_one_optional_direct_application_dependency(self):
+        valid = ('E: manifest (line=1)\n  E: application (line=2)\n'
+                 '    E: uses-native-library (line=3)\n'
+                 '      A: android:name(0x01010003)="libneuronusdk_adapter.mtk.so" (Raw: "libneuronusdk_adapter.mtk.so")\n'
+                 '      A: android:required(0x0101028e)=(type 0x12)0x0\n'
+                 '    E: service (line=4)\n')
+        self.assertEqual(audit.verify_anima_manifest(valid), {'neuronAdapterDeclared': True, 'neuronAdapterOptional': True})
+        for invalid in ('', valid.replace('0x12)0x0', '0x12)0xffffffff'),
+                        valid.replace('  E: application', '  E: activity'),
+                        valid.replace('libneuronusdk_adapter.mtk.so', 'libOther.so'),
+                        valid + valid, valid.replace('      A: android:required(0x0101028e)=(type 0x12)0x0\n', '')):
+            with self.subTest(tree=invalid[:100]), self.assertRaises(ValueError):
+                audit.verify_anima_manifest(invalid)
+
     def setUp(self):
         self.directory = tempfile.TemporaryDirectory()
         self.addCleanup(self.directory.cleanup)
@@ -91,23 +130,27 @@ class AndroidAuditTest(unittest.TestCase):
                             expected_certificate="a" * 64, tools={})
 
     def test_actual_zip_and_dex_reject_wrong_mode_retired_or_missing_jni(self):
-        def write(*, forbidden=False, missing=False, missing_runtime=False, hybrid_dex=False):
+        def write(*, forbidden=False, missing=False, missing_runtime=False, missing_anima=False, hybrid_dex=False, vendor_runtime=False):
             with zipfile.ZipFile(self.apk, "w") as package:
                 package.writestr("lib/arm64-v8a/libc++_shared.so", b"runtime")
                 if not missing:
                     package.writestr(audit.SEARCH_LIBRARY, b"search")
                 if not missing_runtime:
                     package.writestr(audit.RUNTIME_LIBRARY, b"protocol")
+                if not missing_anima:
+                    package.writestr(audit.ANIMA_GENERATION_LIBRARY, b"generation")
+                if vendor_runtime:
+                    package.writestr("assets/libneuron_runtime.so.8", b"unapproved vendor SDK")
                 classes = [f"L{name};" for name in audit.COMMON_CLASSES]
                 if hybrid_dex:
                     classes += [f"L{name};" for name in audit.HYBRID_CLASSES]
                 if forbidden:
                     classes.append("Lcom/ai/assistance/operit/util/ripgrep/NativeRipgrep;")
                 package.writestr("classes.dex", "".join(classes).encode())
-        with patch.object(audit, "inspect_elf", return_value=([16384], {audit.SEARCH_SYMBOL} | audit.RUNTIME_SYMBOLS, set())):
+        with patch.object(audit, "inspect_elf", return_value=([16384], {audit.SEARCH_SYMBOL} | audit.RUNTIME_SYMBOLS | audit.ANIMA_GENERATION_SYMBOLS, set())):
             write()
-            self.assertEqual(audit.verify_native_contents(self.apk, foundation=False)["nativeLibraries"], 3)
-            for changes in ({"forbidden": True}, {"missing": True}, {"missing_runtime": True}, {"hybrid_dex": True}):
+            self.assertEqual(audit.verify_native_contents(self.apk, foundation=False)["nativeLibraries"], 4)
+            for changes in ({"forbidden": True}, {"missing": True}, {"missing_runtime": True}, {"missing_anima": True}, {"hybrid_dex": True}, {"vendor_runtime": True}):
                 write(**changes)
                 with self.subTest(changes=changes), self.assertRaises(ValueError):
                     audit.verify_native_contents(self.apk, foundation=False)
@@ -126,11 +169,19 @@ class AndroidAuditTest(unittest.TestCase):
                 with self.assertRaisesRegex(ValueError, "Responses runtime JNI export"):
                     audit.verify_native_contents(self.apk, foundation=False)
 
-        for symbol in audit.MEMORY_SYMBOLS:
+        for symbol in audit.MEMORY_SYMBOLS | audit.ANIMA_SYMBOLS:
             with self.subTest(symbol=symbol), patch.object(audit, "inspect_elf", return_value=(
                     [16384], {audit.SEARCH_SYMBOL} | (audit.RUNTIME_SYMBOLS - {symbol}), set())):
                 write()
                 with self.assertRaisesRegex(ValueError, "Responses runtime JNI export"):
+                    audit.verify_native_contents(self.apk, foundation=False)
+
+
+        for symbol in audit.ANIMA_GENERATION_SYMBOLS:
+            with self.subTest(symbol=symbol), patch.object(audit, "inspect_elf", return_value=(
+                    [16384], {audit.SEARCH_SYMBOL} | audit.RUNTIME_SYMBOLS | (audit.ANIMA_GENERATION_SYMBOLS - {symbol}), set())):
+                write()
+                with self.assertRaisesRegex(ValueError, "Anima generation JNI export"):
                     audit.verify_native_contents(self.apk, foundation=False)
 
 

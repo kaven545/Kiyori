@@ -1,0 +1,150 @@
+#include "neuron_runtime.h"
+
+#include <neuron/api/NeuronAdapter.h>
+#include <dlfcn.h>
+
+#include <cmath>
+#include <limits>
+#include <stdexcept>
+#include <utility>
+
+namespace kiyori::anima {
+namespace {
+void require(bool condition, const char* message) {
+    if (!condition) throw std::runtime_error(message);
+}
+void check(int status, const char* stage) {
+    if (status != NEURON_NO_ERROR) {
+        throw std::runtime_error(std::string(stage) + " failed with Neuron status " + std::to_string(status));
+    }
+}
+bool boundedBytes(size_t bytes) {
+    return bytes > 0 && bytes <= 256 * 1024 * 1024 && bytes % sizeof(float) == 0;
+}
+template <typename Function> Function symbol(void* library, const char* name) {
+    dlerror();
+    void* result = dlsym(library, name);
+    const char* error = dlerror();
+    if (error || !result) throw std::runtime_error(std::string("missing Neuron symbol: ") + name);
+    return reinterpret_cast<Function>(result);
+}
+}  // namespace
+
+struct NeuronRuntime::Impl {
+    void* library = nullptr;
+    NeuronRuntimeVersion runtimeVersion{};
+#define ANIMA_NEURON_FUNCTIONS(X) \
+    X(Neuron_getVersion) X(Neuron_getDeviceCount) X(Neuron_getDevice) X(NeuronDevice_getName) \
+    X(NeuronModel_restoreFromCompiledNetwork) X(NeuronModel_free) X(NeuronCompilation_free) \
+    X(NeuronCompilation_getInputPaddedSize) X(NeuronCompilation_getOutputPaddedSize) \
+    X(NeuronExecution_create) X(NeuronExecution_free) X(NeuronExecution_setInput) \
+    X(NeuronExecution_setOutput) X(NeuronExecution_compute)
+#define DECLARE_FUNCTION(name) decltype(&::name) name = nullptr;
+    ANIMA_NEURON_FUNCTIONS(DECLARE_FUNCTION)
+#undef DECLARE_FUNCTION
+    ~Impl() { if (library) dlclose(library); }
+    void load(const std::string& path) {
+        require(!path.empty() && path.front() == '/' && path.find('\0') == std::string::npos,
+                "Neuron adapter requires one explicit absolute library path");
+        library = dlopen(path.c_str(), RTLD_NOW | RTLD_LOCAL);
+        require(library != nullptr, "cannot load explicitly selected Neuron adapter");
+#define LOAD_FUNCTION(name) name = symbol<decltype(name)>(library, #name);
+        ANIMA_NEURON_FUNCTIONS(LOAD_FUNCTION)
+#undef LOAD_FUNCTION
+#undef ANIMA_NEURON_FUNCTIONS
+        check(Neuron_getVersion(&runtimeVersion), "getVersion");
+        require(runtimeVersion.major == 8, "Neuron runtime major must be 8");
+    }
+};
+
+NeuronRuntime::NeuronRuntime(const std::string& libraryPath) : impl_(std::make_shared<Impl>()) {
+    impl_->load(libraryPath);
+}
+NeuronVersion NeuronRuntime::version() const {
+    const auto value = impl_->runtimeVersion;
+    return {value.major, value.minor, value.patch};
+}
+std::vector<std::string> NeuronRuntime::deviceNames() const {
+    uint32_t count = 0;
+    check(impl_->Neuron_getDeviceCount(&count), "getDeviceCount");
+    require(count > 0 && count <= 32, "invalid Neuron device count");
+    std::vector<std::string> result;
+    for (uint32_t index = 0; index < count; ++index) {
+        NeuronDevice* device = nullptr;
+        const char* name = nullptr;
+        check(impl_->Neuron_getDevice(index, &device), "getDevice");
+        require(device != nullptr, "Neuron returned no device");
+        check(impl_->NeuronDevice_getName(device, &name), "getDeviceName");
+        require(name != nullptr, "Neuron returned no device name");
+        size_t length = 0;
+        while (length < 1024 && name[length] != '\0') ++length;
+        require(length > 0 && length < 1024, "invalid Neuron device name");
+        result.emplace_back(name, length);
+    }
+    return result;
+}
+
+struct NeuronGraph::Impl {
+    // API 必须最后释放，DLA 必须覆盖 model/compilation 的整个生命周期。
+    std::shared_ptr<NeuronRuntime::Impl> api;
+    std::shared_ptr<const std::vector<uint8_t>> compiled;
+    std::vector<size_t> inputBytes;
+    size_t outputBytes = 0;
+    NeuronModel* model = nullptr;
+    NeuronCompilation* compilation = nullptr;
+    ~Impl() {
+        if (compilation) api->NeuronCompilation_free(compilation);
+        if (model) api->NeuronModel_free(model);
+    }
+};
+
+NeuronGraph::NeuronGraph(const NeuronRuntime& runtime, std::shared_ptr<const std::vector<uint8_t>> compiled,
+                         std::vector<size_t> inputBytes, size_t outputBytes) : impl_(std::make_unique<Impl>()) {
+    require(compiled && !compiled->empty() && compiled->size() <= 512 * 1024 * 1024,
+            "compiled Neuron graph must be nonempty and bounded");
+    require(!inputBytes.empty() && inputBytes.size() <= 3 && boundedBytes(outputBytes), "invalid graph IO contract");
+    for (const auto bytes : inputBytes) require(boundedBytes(bytes), "invalid graph input size");
+    impl_->api = runtime.impl_;
+    impl_->compiled = std::move(compiled);
+    impl_->inputBytes = std::move(inputBytes);
+    impl_->outputBytes = outputBytes;
+    check(impl_->api->NeuronModel_restoreFromCompiledNetwork(&impl_->model, &impl_->compilation,
+          impl_->compiled->data(), impl_->compiled->size()), "restoreFromCompiledNetwork");
+    require(impl_->model && impl_->compilation, "restore returned incomplete Neuron handles");
+    for (size_t index = 0; index < impl_->inputBytes.size(); ++index) {
+        size_t actual = 0;
+        check(impl_->api->NeuronCompilation_getInputPaddedSize(impl_->compilation,
+              static_cast<int32_t>(index), &actual), "getInputPaddedSize");
+        require(actual == impl_->inputBytes[index], "Neuron input padding differs from audited boundary");
+    }
+    size_t actual = 0;
+    check(impl_->api->NeuronCompilation_getOutputPaddedSize(impl_->compilation, 0, &actual), "getOutputPaddedSize");
+    require(actual == impl_->outputBytes, "Neuron output padding differs from audited boundary");
+}
+NeuronGraph::~NeuronGraph() = default;
+
+void NeuronGraph::execute(const std::vector<const std::vector<float>*>& inputs, std::vector<float>& output) {
+    require(inputs.size() == impl_->inputBytes.size(), "Neuron graph input count mismatch");
+    for (size_t index = 0; index < inputs.size(); ++index) {
+        require(inputs[index] && inputs[index] != &output
+                    && inputs[index]->size() == impl_->inputBytes[index] / sizeof(float), "Neuron graph input mismatch or alias");
+        for (float value : *inputs[index]) require(std::isfinite(value), "non-finite Neuron graph input");
+    }
+    // C API 规定借入 buffer 必须活到 execution 释放；每次调用新建 execution，并在
+    // 返回/异常之前释放，不能把它缓存到输入 vector 已析构之后。
+    auto destroy = [&](NeuronExecution* execution) { if (execution) impl_->api->NeuronExecution_free(execution); };
+    NeuronExecution* raw = nullptr;
+    const int created = impl_->api->NeuronExecution_create(impl_->compilation, &raw);
+    std::unique_ptr<NeuronExecution, decltype(destroy)> execution(raw, destroy);
+    check(created, "createExecution");
+    require(execution != nullptr, "Neuron returned no execution");
+    for (size_t index = 0; index < inputs.size(); ++index) {
+        check(impl_->api->NeuronExecution_setInput(execution.get(), static_cast<int32_t>(index), nullptr,
+              inputs[index]->data(), impl_->inputBytes[index]), "setInput");
+    }
+    output.assign(impl_->outputBytes / sizeof(float), std::numeric_limits<float>::quiet_NaN());
+    check(impl_->api->NeuronExecution_setOutput(execution.get(), 0, nullptr, output.data(), impl_->outputBytes), "setOutput");
+    check(impl_->api->NeuronExecution_compute(execution.get()), "compute");
+    for (float value : output) require(std::isfinite(value), "non-finite or unwritten Neuron graph output");
+}
+}  // namespace kiyori::anima

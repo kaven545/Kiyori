@@ -1,0 +1,94 @@
+{
+  "schema_version": 1,
+  "target": {"soc": "mt6991", "neuron_major": 8, "sdk_directory": "v8_0_10"},
+  "litert_reference": {
+    "version": "2.3.0",
+    "commit": "4352e261d3f1b3cda00345db5dbd75859d3bf0d3",
+    "url": "https://github.com/google-ai-edge/LiteRT/blob/4352e261d3f1b3cda00345db5dbd75859d3bf0d3/third_party/neuro_pilot/workspace.bzl"
+  },
+  "sdk": {
+    "url": "https://s3.ap-southeast-1.amazonaws.com/mediatek.neuropilot.com/66f2c33a-2005-4f0b-afef-2053c8654e4f.gz",
+    "size": 66646832,
+    "sha256": "f69434d45856964627c750e716b835988a1f07511b6196d7f070fdde26027994",
+    "license": "NeuroPilot Express SDK License Agreement; archive LICENSE AGREEMENT.pdf",
+    "files": {
+      "LICENSE AGREEMENT.pdf": "7a9c85397805087fecd49d3bec7dab3d277dbb2162d8686c9683e19a21748aba",
+      "v8_0_10/host/include/neuron/api/NeuronAdapter.h": "f202538b94b8398042d0e9f337588c8157902aaa49f1ea143be27e8a63e0028b",
+      "v8_0_10/host/lib/libneuron_adapter.so": "d7d3b55b27613810fc31d40bcf383e1d30143b45f6f97b611cabdfdb8948866a",
+      "v8_0_10/host/lib/libc++.so.1": "04f43a40b1f450ad25ff6103a2e658d5350689dc99f9c1f04976ffc7cc706a7c"
+    }
+  },
+  "models": {
+    "vae": {
+      "repository": "circlestone-labs/Anima",
+      "revision": "f973fc41ec7545364ac9776c2440285f43ff2a30",
+      "file": "split_files/vae/qwen_image_vae.safetensors",
+      "size": 253806246,
+      "sha256": "a70580f0213e67967ee9c95f05bb400e8fb08307e017a924bf3441223e023d1f"
+    },
+    "text_encoder": {
+      "repository": "circlestone-labs/Anima",
+      "revision": "f973fc41ec7545364ac9776c2440285f43ff2a30",
+      "file": "split_files/text_encoders/qwen_3_06b_base.safetensors",
+      "size": 1192135096,
+      "sha256": "cd2a512003e2f9f3cd3c32a9c3573f820bb28c940f73c57b1ddaa983d9223eba"
+    },
+    "turbo": {
+      "repository": "circlestone-labs/Anima",
+      "revision": "f973fc41ec7545364ac9776c2440285f43ff2a30",
+      "file": "split_files/diffusion_models/anima-turbo-v1.1.safetensors",
+      "size": 4182230656,
+      "sha256": "fba11953276b57edf59d1dc4f1857ac05aa079c56f982b4d7c20298d57d3f7eb"
+    },
+    "base": {
+      "repository": "circlestone-labs/Anima",
+      "revision": "f973fc41ec7545364ac9776c2440285f43ff2a30",
+      "file": "split_files/diffusion_models/anima-base-v1.0.safetensors",
+      "size": 4182218328,
+      "sha256": "bd43b7cffe1ed1153d9c41e7beb2f18cb1273eafbaa3af3edd6a173dc90a006e"
+    },
+    "turbo_lora": {
+      "repository": "circlestone-labs/Anima-Official-LoRAs",
+      "revision": "218b5466a07e8a79328dd8b73ff810706d73cb86",
+      "file": "anima-turbo-lora-v0.2.safetensors",
+      "size": 148902616,
+      "sha256": "1b55e40bdb1d0e5a78cb498f245fccfdaae97823265db957d2aabdcf4cd3caf1"
+    }
+  },
+  "sampling_reference": {
+    "repository": "https://github.com/Comfy-Org/ComfyUI",
+    "commit": "8f04fd6ecf4a548937971e840af2a985529fab76",
+    "files": {
+      "comfy/ldm/wan/vae.py": "b18fdd6d95d9c7093fbc8f2c831dfb36322aa1951c2dd17d32733dac53d689e4",
+      "comfy/latent_formats.py": "198f3ae01189fd7dc8e3cba9e38d8b4ebf6438aa48db72d2000013462176d7ec",
+      "comfy/model_sampling.py": "176eeaa45b871fe96fa244961e24ba1f02c1654758b3de37966974ce6850bff7",
+      "comfy/k_diffusion/sampling.py": "a7f22bd23cf8da6814c0adf0328704b2946370f09939bb364c2523dc1fcc902f",
+      "comfy/samplers.py": "2850b400e0c07ddb73429f35e5da3de01952e7ee58f4c050124ea948cbda53ae"
+    }
+  },
+  "dit_reference": {
+    "repository": "https://github.com/Comfy-Org/ComfyUI",
+    "commit": "8f04fd6ecf4a548937971e840af2a985529fab76",
+    "files": {
+      "comfy/ldm/cosmos/predict2.py": "ed9e8fde76422040f749516d994b90af4db062ac2e5f20874f2e314d83cfe61d",
+      "comfy/ldm/cosmos/position_embedding.py": "68d9ed58f8c843925b698e31552b8cd7d0262c785c5b6be53fa41fa7e7a5450d",
+      "comfy/quant_ops.py": "8e094d4f29226d50ceb2014f3c0cfe5cabe85a1ed9ce70f0adfe5d943e0ef587"
+    }
+  },
+  "text_reference": {
+    "repository": "https://github.com/Comfy-Org/ComfyUI",
+    "commit": "8f04fd6ecf4a548937971e840af2a985529fab76",
+    "files": {
+      "comfy/text_encoders/anima.py": "7eef5186d57c7f6d4b23ecdebb454ae9b64def8117d0e7a57b0b537de64c69c5",
+      "comfy/text_encoders/llama.py": "65ce335606424358d1e16d9a69d0b58f4085c8a88b18d5e14439e381e1a208e4",
+      "comfy/sd1_clip.py": "02840bea124088477f7a5e071f1d4e0150ffc115b31864ddab9c5f130a40cb88",
+      "comfy/ldm/anima/model.py": "af8cf8bca4709b69f82e59fb24b3a893065c677951fe568f0fbf3306c6053a7f",
+      "comfy/text_encoders/qwen25_tokenizer/merges.txt": "b8e04af9c950e393054010dcef499c3f005e803e9b2da1a09b96a26c33266eb1",
+      "comfy/text_encoders/qwen25_tokenizer/tokenizer_config.json": "49292bd4a58a43382bf01311bc3ed7a151a7f16fe07d155e900ea1af281555db",
+      "comfy/text_encoders/qwen25_tokenizer/vocab.json": "ca10d7e9fb3ed18575dd1e277a2579c16d108e32f27439684afa0e10b1440910",
+      "comfy/text_encoders/t5_tokenizer/special_tokens_map.json": "65d84a9271d68f1230ab99518c00f0f7eaef95c7b363001595ba6fa662d434b1",
+      "comfy/text_encoders/t5_tokenizer/tokenizer.json": "d83c89be63f15850fe89464127d24e8c4b6ac688ccd58d6d2621cde703fa5d8f",
+      "comfy/text_encoders/t5_tokenizer/tokenizer_config.json": "391561cbd46ecf582321c6ef32f832647ae89bdd2ae7c7d536b9d22754834da2"
+    }
+  }
+}

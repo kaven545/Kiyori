@@ -13,6 +13,7 @@
 | [AI 助手模型名称标签管理](ai_model_tag_management/index.md) | `ai_model_tag_management` |
 | [Android 独立身份与双应用并存](android_coexistence/index.md) | `android_coexistence` |
 | [Android 工具链与 16 KB native 对齐](android_toolchain_16kb_native/index.md) | `android_toolchain_16kb_native` |
+| [Anima本地生图专项](anima_local_generation/index.md) | `anima_local_generation` |
 | [API Key 首次引导修复](api_key_onboarding/index.md) | `api_key_onboarding` |
 | [模型与 API 供应商及协议重构](api_provider_configuration_redesign/index.md) | `api_provider_configuration_redesign` |
 | [Kiyori 应用级网络代理与内嵌 Mihomo](application_network_proxy/index.md) | `application_network_proxy` |

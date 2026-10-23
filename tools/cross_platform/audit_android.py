@@ -32,12 +32,24 @@ MEMORY_SYMBOLS = {
     for method in ("planDocument", "projectGraph")
 }
 RUNTIME_SYMBOLS |= MEMORY_SYMBOLS
+ANIMA_SYMBOLS = {"Java_com_kiyori_platform_anima_AnimaTokenizerBridge_nativeTokenize"}
+RUNTIME_SYMBOLS |= ANIMA_SYMBOLS
+ANIMA_GENERATION_LIBRARY = "lib/arm64-v8a/libMNNWrapper.so"
+ANIMA_GENERATION_SYMBOLS = {
+    f"Java_com_kiyori_platform_anima_AnimaGenerationBridge_{method}"
+    for method in ("createTask", "cancelTask", "releaseTask", "generate", "runtimeVersion")
+}
 LAUNCHER = "com.ai.assistance.operit.ui.main.MainActivity"
 # 已审阅预置输入的公共证书锚点；其他开发机的主应用 Debug 密钥可能不同。
 COMPANION_CERTIFICATE_SHA256 = "e72ad950d07adbedfb9c909c48d922fddb3560677012da79b686a127867ae902"
 COMMON_CLASSES = (
     "com/kiyori/platform/ai/KiyoriResponsesCore",
     "com/kiyori/platform/memory/KiyoriMemoryCore",
+    "com/kiyori/platform/anima/AnimaTokenizerBridge",
+    "com/kiyori/platform/anima/AnimaGenerationBridge",
+    "com/kiyori/runtime/anima/AnimaGenerationService",
+    "com/kiyori/runtime/anima/AnimaModelTransferService",
+    "com/kiyori/feature/toolbox/screens/anima/AnimaLocalGenerationScreenKt",
     "com/kiyori/platform/search/KiyoriNativeSearch",
     "com/kiyori/runtime/tools/builtin/standard/TerminalCommandRunner",
     "com/kiyori/platform/terminal/KiyoriTerminalRequestSequence",
@@ -83,6 +95,74 @@ def source_identity(repository: Path) -> dict[str, object]:
             raise ValueError(f"Expected one literal source declaration for {key}")
         result[key] = values[0] if key in ("applicationId", "versionName") else int(values[0])
     return result
+
+
+def verify_anima_manifest(tree: str) -> dict[str, bool]:
+    """Check the actual binary manifest's direct application child, not a raw string occurrence."""
+    stack: list[tuple[int, str]] = []
+    declarations: list[dict[str, str]] = []
+    current: dict[str, str] | None = None
+    for line in tree.splitlines():
+        element = re.match(r"^(\s*)E: ([\w-]+)(?:\s|$)", line)
+        if element:
+            depth, name = len(element[1]), element[2]
+            while stack and stack[-1][0] >= depth:
+                stack.pop()
+            parent = stack[-1][1] if stack else None
+            current = {} if name == "uses-native-library" and parent == "application" else None
+            if current is not None:
+                declarations.append(current)
+            stack.append((depth, name))
+        elif current is not None:
+            attribute = re.match(r'^\s*A: android:(name|required)\([^)]*\)=(.*)$', line)
+            if attribute:
+                if attribute[1] in current:
+                    raise ValueError("Duplicate Anima native library manifest attribute")
+                current[attribute[1]] = attribute[2]
+    matches = [row for row in declarations
+               if re.match(r'^"libneuronusdk_adapter\.mtk\.so"(?:\s|$)', row.get("name", ""))]
+    if len(matches) != 1 or not re.fullmatch(r"\(type 0x12\)0x0+", matches[0].get("required", "").strip()):
+        raise ValueError("APK must declare exactly one optional Neuron adapter native library")
+    return {"neuronAdapterDeclared": True, "neuronAdapterOptional": True}
+
+
+def verify_anima_services(tree: str) -> dict[str, bool]:
+    """Require packaged service isolation and foreground types, not source-only declarations."""
+    stack: list[tuple[int, str]] = []
+    services: list[dict[str, str]] = []
+    current: dict[str, str] | None = None
+    for line in tree.splitlines():
+        element = re.match(r"^(\s*)E: ([\w-]+)(?:\s|$)", line)
+        if element:
+            depth, name = len(element[1]), element[2]
+            while stack and stack[-1][0] >= depth:
+                stack.pop()
+            parent = stack[-1][1] if stack else None
+            current = {} if name == "service" and parent == "application" else None
+            if current is not None:
+                services.append(current)
+            stack.append((depth, name))
+        elif current is not None:
+            attribute = re.match(r'^\s*A: android:(name|exported|enabled|process|foregroundServiceType)\([^)]*\)=(.*)$', line)
+            if attribute:
+                if attribute[1] in current:
+                    raise ValueError("Duplicate Anima service manifest attribute")
+                current[attribute[1]] = attribute[2].strip()
+    for name, kind, process in (("AnimaGenerationService", 0x2000, ":anima"),
+                                 ("AnimaModelTransferService", 1, None)):
+        matches = [row for row in services if re.match(
+            rf'^"com\.kiyori\.runtime\.anima\.{name}"(?:\s|$)', row.get("name", ""))]
+        if len(matches) != 1:
+            raise ValueError(f"APK must contain exactly one direct Anima service: {name}")
+        row = matches[0]
+        value = re.fullmatch(r"\(type 0x11\)0x([0-9a-fA-F]+)", row.get("foregroundServiceType", ""))
+        if (not re.fullmatch(r"\(type 0x12\)0x0+", row.get("exported", "")) or
+                ("enabled" in row and not re.fullmatch(r"\(type 0x12\)0xffffffff", row["enabled"])) or
+                value is None or int(value[1], 16) != kind or
+                (process is None and "process" in row) or
+                (process is not None and not re.match(rf'^"{re.escape(process)}"(?:\s|$)', row.get("process", "")))):
+            raise ValueError(f"APK Anima service type, process or export policy differs: {name}")
+    return {"animaWorkerIsolated": True, "animaTransferDataSyncMainProcess": True}
 
 
 def verify_identity(apk: Path, aapt: Path, expected: dict[str, object]) -> dict[str, object]:
@@ -195,6 +275,8 @@ def verify_native_contents(apk: Path, *, foundation: bool) -> dict[str, object]:
     exports, imports, alignments = {}, {}, {}
     with zipfile.ZipFile(apk) as package:
         names = package.namelist()
+        if any(Path(name).name.startswith("libneuron") and ".so" in Path(name).name for name in names):
+            raise ValueError("APK must use the system Neuron runtime, not package vendor SDK libraries")
         libraries = [name for name in names if name.startswith("lib/") and name.endswith(".so")]
         if not libraries or any(len(name.split("/")) != 3 or name.split("/")[1] != "arm64-v8a" for name in libraries):
             raise ValueError("APK must contain only ARM64 native libraries")
@@ -207,6 +289,8 @@ def verify_native_contents(apk: Path, *, foundation: bool) -> dict[str, object]:
             raise ValueError("APK is missing the current search JNI export")
         if RUNTIME_LIBRARY not in exports or not RUNTIME_SYMBOLS <= exports[RUNTIME_LIBRARY]:
             raise ValueError("APK is missing the shared Responses runtime JNI export")
+        if ANIMA_GENERATION_LIBRARY not in exports or not ANIMA_GENERATION_SYMBOLS <= exports[ANIMA_GENERATION_LIBRARY]:
+            raise ValueError("APK is missing Anima generation JNI export")
         if "lib/arm64-v8a/liboperit_ripgrep.so" in names or any(name.endswith("/libsudo.so") for name in names):
             raise ValueError("APK contains a retired native input")
         dex = [package.read(name) for name in names if re.fullmatch(r"classes\d*\.dex", name)]
@@ -224,6 +308,7 @@ def verify_native_contents(apk: Path, *, foundation: bool) -> dict[str, object]:
     return {"mode": "hybrid" if foundation else "native", "nativeLibraries": len(libraries),
             "elfLoadAlignments": alignments, "allElf16KB": True, "cppRuntimeUnique": True,
             "cppUndefinedClosure": True, "searchJniVerified": True, "runtimeJniVerified": True, "dexModeVerified": True,
+            "systemNeuronRuntimeOnly": True,
             "compressedEntryBytes": mode["compressedEntryBytes"]}
 
 
@@ -232,6 +317,8 @@ def audit_apk(repository: Path, apk: Path, *, foundation: bool,
     apk = apk.resolve(strict=True)
     before = sha256(apk)
     identity = verify_identity(apk, tools["aapt"], source_identity(repository))
+    manifest_tree = execute([tools["aapt"], "dump", "xmltree", apk, "AndroidManifest.xml"])
+    anima_manifest = {**verify_anima_manifest(manifest_tree), **verify_anima_services(manifest_tree)}
     certificate = verify_signing(execute([
         tools["java"], "-jar", tools["apksigner"], "verify", "--verbose", "--print-certs", apk,
     ]), expected_certificate)
@@ -253,7 +340,7 @@ def audit_apk(repository: Path, apk: Path, *, foundation: bool,
     if sha256(apk) != before:
         raise ValueError("APK changed during audit")
     return {"schemaVersion": 1, "observedAtUtc": datetime.now(timezone.utc).isoformat(),
-            "apk": str(apk), "bytes": apk.stat().st_size, "sha256": before, **identity, **contents,
+            "apk": str(apk), "bytes": apk.stat().st_size, "sha256": before, **identity, **contents, **anima_manifest,
             "certificateSha256": certificate, "signatureV2": True, "zip16KB": True, "companions": companions,
             "tools": {name: str(path) for name, path in tools.items()}, "deviceVerified": False}
 

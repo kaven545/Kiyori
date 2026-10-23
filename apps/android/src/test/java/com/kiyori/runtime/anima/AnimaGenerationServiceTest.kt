@@ -1,0 +1,49 @@
+package com.kiyori.runtime.anima
+
+import android.app.Application
+import android.content.Intent
+import android.os.Handler
+import android.os.Looper
+import android.os.Message
+import android.os.Messenger
+import com.kiyori.data.anima.AnimaModelCatalog
+import java.util.UUID
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.Robolectric
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.Shadows.shadowOf
+import org.robolectric.annotation.Config
+
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [35], application = Application::class)
+class AnimaGenerationServiceTest {
+    @Test fun unsupportedDeviceReturnsTerminalFailureToExactRequestWithoutNativeOrModelWork() {
+        val controller = Robolectric.buildService(AnimaGenerationService::class.java).create()
+        val service = controller.get()
+        val received = mutableListOf<Message>()
+        val client = Messenger(Handler(Looper.getMainLooper()) { message -> received += Message.obtain(message); true })
+        val id = UUID.randomUUID().toString()
+        try {
+            assertNotNull(service.onBind(Intent()))
+            service.onStartCommand(Intent().apply {
+                action = AnimaWorkerProtocol.START
+                putExtra(AnimaWorkerProtocol.ID, id); putExtra(AnimaWorkerProtocol.CLIENT, client)
+                putExtra("prompt", "cat"); putExtra("seed", 1L); putExtra("steps", 8); putExtra("threads", 4)
+                putExtra("model_id", AnimaModelCatalog.turbo512.id)
+            }, 0, 1)
+            shadowOf(Looper.getMainLooper()).idle()
+            assertEquals(1, received.size)
+            val status = received.single().data
+            assertEquals(id, status.getString(AnimaWorkerProtocol.ID))
+            assertTrue(status.getBoolean(AnimaWorkerProtocol.TERMINAL))
+            assertEquals("ANIMA_DEVICE_UNSUPPORTED", status.getString(AnimaWorkerProtocol.ERROR))
+            assertNull(status.getString(AnimaWorkerProtocol.RESULT))
+            assertTrue(shadowOf(service).isStoppedBySelf)
+        } finally { controller.destroy() }
+    }
+}

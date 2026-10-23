@@ -3693,6 +3693,11 @@ class ArchitectureBoundaryTest(unittest.TestCase):
             'apps/android/src/main/java/com/kiyori/feature/anime/AnimeRepository.kt',
             'apps/android/src/main/java/com/kiyori/feature/anime/AnimeScreen.kt',
             'apps/android/src/main/java/com/kiyori/feature/anime/AnimeSourcePage.kt',
+            'apps/android/src/main/java/com/kiyori/data/anima/AnimaModelRepository.kt',
+            'apps/android/src/main/java/com/kiyori/feature/toolbox/screens/anima/AnimaLocalGenerationScreen.kt',
+            'apps/android/src/main/java/com/kiyori/integration/anima/AnimaGenerationCoordinator.kt',
+            'apps/android/src/main/java/com/kiyori/runtime/anima/AnimaGenerationService.kt',
+            'apps/android/src/main/java/com/kiyori/runtime/anima/AnimaModelTransferService.kt',
         )
         for relative_path in consumer_paths:
             extra_import = (

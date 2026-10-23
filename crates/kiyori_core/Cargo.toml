@@ -8,8 +8,16 @@ publish.workspace = true
 [lib]
 path = "src/lib.rs"
 
+[features]
+anima-tokenizer = ["dep:tokenizers"]
+
+[[example]]
+name = "anima_tokenize"
+required-features = ["anima-tokenizer"]
+
 [dependencies]
 serde_json = { workspace = true, features = ["arbitrary_precision"] }
 regex = "=1.13.1"
 base64 = "=0.23.1"
 sha2 = "=0.11.0"
+tokenizers = { version = "=0.22.2", default-features = false, features = ["onig"], optional = true }

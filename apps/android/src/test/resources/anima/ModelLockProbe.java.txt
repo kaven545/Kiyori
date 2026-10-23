@@ -1,0 +1,20 @@
+import java.nio.channels.FileChannel;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.nio.file.StandardOpenOption;
+
+// 独立 JVM 持有 OS 文件锁，验证 main/worker 的真实进程边界，不调用 Android/NPU。
+class ModelLockProbe {
+    public static void main(String[] args) throws Exception {
+        try (var channel = FileChannel.open(Path.of(args[0]), StandardOpenOption.CREATE,
+                StandardOpenOption.READ, StandardOpenOption.WRITE);
+             var lock = channel.lock(0, Long.MAX_VALUE, true)) {
+            Files.writeString(Path.of(args[1]), "locked");
+            long deadline = System.nanoTime() + 30_000_000_000L;
+            while (!Files.exists(Path.of(args[2]))) {
+                if (System.nanoTime() >= deadline) throw new IllegalStateException("release timeout");
+                Thread.sleep(20);
+            }
+        }
+    }
+}

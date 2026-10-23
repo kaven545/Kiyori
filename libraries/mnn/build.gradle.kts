@@ -26,6 +26,9 @@ android {
             cmake {
                 targets += listOf("MNNWrapper")
                 cppFlags += listOf("-std=c++17", "-fno-emulated-tls")
+                providers.gradleProperty("kiyori.anima.neuronSdkRoot").orNull?.let { sdkRoot ->
+                    arguments += "-DKIYORI_ANIMA_NEURON_SDK_DIR=${rootProject.file(sdkRoot).absolutePath.replace('\\', '/')}"
+                }
                 arguments += listOf(
                     "-DANDROID_STL=c++_static",
                     "-DANDROID_PLATFORM=android-26",

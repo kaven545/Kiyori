@@ -31,7 +31,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
 
-internal enum class BrowserPageTool { READER, SPEAK, FIND, SAVE_ARCHIVE, PDF, SHORTCUT }
+internal enum class BrowserPageTool { READER, SPEAK, FIND, SAVE_ARCHIVE, PDF, SHORTCUT, TRANSLATE }
 
 /** 工具只操作宿主已持有的活动 WebView；不建立第二个页面、会话或页面导航状态。 */
 @Stable
@@ -141,6 +141,7 @@ internal fun BrowserPageToolsUi(tools: BrowserPageTools) {
         }
     }
     if (selected == BrowserPageTool.FIND && webView != null) BrowserFindDialog(webView, documentKey, onDismiss = { tools.selected = null })
+    if (selected == BrowserPageTool.TRANSLATE && webView != null) BrowserTranslationUi(tools, webView, documentKey)
     // 阅读与朗读共用同一份正文提取与同一个整页版式；朗读只是进入时直接开始播报。
     if ((selected == BrowserPageTool.READER || selected == BrowserPageTool.SPEAK) && webView != null) {
         BrowserReaderScreen(

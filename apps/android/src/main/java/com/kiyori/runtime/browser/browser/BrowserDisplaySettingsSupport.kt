@@ -107,6 +107,8 @@ internal fun StandardBrowserSessionTools.applyBrowserDisplaySettingsOnPage(
 ) {
     val settings = browserSettingsStore.current
     session.webView.settings.textZoom = settings.webTextZoomPercent
+    session.webView.settings.blockNetworkImage = browserImagesBlocked()
+    session.webView.settings.loadsImagesAutomatically = !browserImagesBlocked()
     applyBrowserViewportSettings(session)
     evaluateViewportOverrideScript(session)
 }

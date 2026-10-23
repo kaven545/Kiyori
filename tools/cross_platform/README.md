@@ -117,6 +117,19 @@ Android Responses 实际 provider 的完整请求编译与能力解析由 `crate
 调用共享 `kiyori_core`，Flutter 类型化端口复用同一能力/历史/工具/缓存规则；
 `buildNativeRuntime` 将 ARM64 库加入每个 APK 变体，`buildHostRuntime` 为 JVM 回归生成宿主库。
 两者输出分别在 `build/android/app/native-runtime/`，不提交，也不依赖手工复制库。
+
+`kiyori_runtime_jni` 同时承载 `AnimaTokenizerBridge`：共享核心可选 feature
+`anima-tokenizer` 使用固定 `tokenizers 0.22.2` 的原始 JSON 规范化，默认/HTTP 功能关闭。
+Android Rust 任务为 cc-rs 的 C 依赖显式配置同一 NDK/API 的 CC/CXX/AR，避免误用宿主
+编译器。APK 审计核对该 JNI 符号与 DEX 类；分词模型由 Android 模型 owner 提供，JNI
+只执行有界文本算法。独立 JVM 边界夹具为
+`test/jni_runtime/com/kiyori/platform/anima/AnimaTokenizerBridge.java`，在宿主库构建后运行，
+可附加锁定 Qwen/T5 JSON 路径验证真实 Unicode ID；38 条完整对照见 Anima 工具链。
+完整 APK 审计还要求 `MNNWrapper` 的五个 Anima 生成 JNI、worker/模型传输服务/页面类，
+以及二进制 Manifest 中的可选 `libneuronusdk_adapter.mtk.so` 依赖。审计要求生成服务
+非导出、独立`:anima`进程且类型为`mediaProcessing`；模型传输服务非导出、默认主进程
+且类型为`dataSync`，拒绝重复、缺失或错误类型的声明。声明、符号和构建通过仍不证明
+目标手机的库可访问、DLA 可恢复或 NPU 实际计算成功。
 请求编译发生在提交前，协议失败明确终止；HTTP/代理和数据库仍使用原 owner。
 共享夹具 `responses_request_parity.json` 与 `responses_compiler_parity.json` 同时由 Rust、
 Android JVM 和真实 Windows 引擎消费；新增用例时同步对应覆盖数量断言。

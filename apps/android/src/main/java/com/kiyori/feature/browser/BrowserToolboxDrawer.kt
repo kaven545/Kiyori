@@ -12,14 +12,19 @@ import com.kiyori.feature.browser.chrome.KiyoriToolboxAction
 import com.kiyori.feature.browser.chrome.KiyoriToolboxDrawer
 
 @Composable
-internal fun BrowserToolboxDrawer(onDismiss: () -> Unit, onOpenAiDialogue: () -> Unit, pageTools: BrowserPageTools) {
+internal fun BrowserToolboxDrawer(onDismiss: () -> Unit, onOpenAiDialogue: () -> Unit, pageTools: BrowserPageTools,
+    onFullscreen: () -> Unit, onImageMode: () -> Unit, onToggleTheme: () -> Unit, dark: Boolean,
+) {
     val openFiles = LocalKiyoriOpenFileManager.current
     val openPasswords = LocalKiyoriOpenBrowserPasswords.current
     KiyoriToolboxDrawer(onDismiss = onDismiss, actions = listOf(
         KiyoriToolboxAction("AI对话", Icons.AutoMirrored.Outlined.Chat, KiyoriIconRole.AI, onClick = onOpenAiDialogue),
         KiyoriToolboxAction("文件管理", Icons.Outlined.Folder, KiyoriIconRole.FOLDER, openFiles != null, onClick = { openFiles?.invoke() }),
+        KiyoriToolboxAction("全屏模式", Icons.Outlined.Fullscreen, KiyoriIconRole.BROWSER, pageTools.hasPage, onClick = onFullscreen),
+        KiyoriToolboxAction("无图模式", Icons.Outlined.HideImage, KiyoriIconRole.READING, onClick = onImageMode),
+        KiyoriToolboxAction(if (dark) "日间模式" else "夜间模式", if (dark) Icons.Outlined.LightMode else Icons.Outlined.DarkMode, KiyoriIconRole.READING, onClick = onToggleTheme),
         KiyoriToolboxAction("密码管理", Icons.Outlined.Key, KiyoriIconRole.SECURITY, openPasswords != null, onClick = { openPasswords?.invoke() }),
-        KiyoriToolboxAction("网页翻译\n未接入", Icons.Outlined.Translate, KiyoriIconRole.READING, false, "未接入翻译服务", {}),
+        KiyoriToolboxAction("网页翻译", Icons.Outlined.Translate, KiyoriIconRole.READING, pageTools.hasPage, onClick = { pageTools.open(BrowserPageTool.TRANSLATE) }),
         KiyoriToolboxAction("网页朗读", Icons.Outlined.RecordVoiceOver, KiyoriIconRole.AUDIO, pageTools.hasPage, onClick = { pageTools.open(BrowserPageTool.SPEAK) }),
         KiyoriToolboxAction("页内查找", Icons.Outlined.FindInPage, KiyoriIconRole.BROWSER, pageTools.hasPage, onClick = { pageTools.open(BrowserPageTool.FIND) }),
         KiyoriToolboxAction("保存网页", Icons.Outlined.SaveAlt, KiyoriIconRole.DOWNLOAD, pageTools.hasPage, onClick = { pageTools.open(BrowserPageTool.SAVE_ARCHIVE) }),

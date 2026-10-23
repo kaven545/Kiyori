@@ -422,3 +422,10 @@ Application 归一化哈希并移除旧 scheduler import。路由目录新增原
 音乐入口委派既有 owner。根与 Shell 的精确哈希仅随此接线更新；抽屉精确 import 清单
 新增唯一 `AiDrawerToolShortcuts` 投影。显示状态继续归 ToolboxPreferences，没有增加依赖豁免。
 共享导航行/图标徽标显式接收同一主题颜色值，语义颜色引用清单只新增这两个已审阅的 UI 消费者。
+
+## Anima 交付审查（2026-10-23）
+
+Anima 分词桥新增一个既有 `kiyori_runtime_jni` 装载点，生成桥显式装载同一 `MNNWrapper`；
+`System.loadLibrary(` 的精确计数由 13 变 15，运行时库由 2 变 3。两项保持既有 JNI 名称。
+模型传输服务复用原生 KiyoriLogger，已在消费者文件内列出；补齐检查器中的精确路径与总数 26，
+定向夹具同步同一路径，不新增通用跨层豁免。

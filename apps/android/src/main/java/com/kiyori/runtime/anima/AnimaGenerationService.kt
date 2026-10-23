@@ -1,0 +1,275 @@
+package com.kiyori.runtime.anima
+
+import android.app.Notification
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.app.PendingIntent
+import android.app.Service
+import android.app.ActivityManager
+import android.content.Intent
+import android.content.pm.ServiceInfo
+import android.graphics.Bitmap
+import android.os.Build
+import android.os.Bundle
+import android.os.IBinder
+import android.os.Handler
+import android.os.Looper
+import android.os.Message
+import android.os.Messenger
+import android.os.PowerManager
+import android.os.SystemClock
+import com.kiyori.data.anima.AnimaGenerationRequest
+import com.kiyori.data.anima.AnimaModelStore
+import com.kiyori.data.anima.AnimaNoise
+import com.kiyori.data.anima.AnimaResultStore
+import com.kiyori.platform.anima.AnimaGenerationBridge
+import com.kiyori.platform.anima.AnimaTokenizerBridge
+import com.kiyori.platform.storage.KiyoriPaths
+import com.kiyori.platform.logging.KiyoriLogger
+import java.io.ByteArrayOutputStream
+import java.io.File
+import java.util.concurrent.CancellationException
+import java.util.concurrent.atomic.AtomicBoolean
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.launch
+
+/** 与主进程共享应用 UID 的独立进程 :anima；不初始化页面、网络、模型下载或数据库。 */
+class AnimaGenerationService : Service() {
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private val cancelled = AtomicBoolean(false)
+    private val nativeLock = Any()
+    private var nativeHandle = 0L
+    private var requestId: String? = null
+    private var client: Messenger? = null
+    private var clientDeath: IBinder.DeathRecipient? = null
+    private var clientLinked = false
+    private var wakeLock: PowerManager.WakeLock? = null
+    private var currentPhase = "准备"
+    private var lastProgress = 0L
+    private var runtimeVersion: String? = null
+    private var lastNotification = 0L
+    @Volatile private var thermalStop = false
+    private var thermalRegistered = false
+    private val thermalListener = PowerManager.OnThermalStatusChangedListener { status ->
+        if (status >= PowerManager.THERMAL_STATUS_SEVERE) { thermalStop = true; cancelGeneration() }
+    }
+    private val commands = Messenger(Handler(Looper.getMainLooper()) { message ->
+        if (message.what == 2 && message.data.getString(AnimaWorkerProtocol.ID) == requestId) cancelGeneration()
+        true
+    })
+
+    override fun onBind(intent: Intent?): IBinder = commands.binder
+
+    override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        if (intent?.action == AnimaWorkerProtocol.CANCEL) {
+            if (intent.getStringExtra(AnimaWorkerProtocol.ID) == requestId) cancelGeneration()
+            return START_NOT_STICKY
+        }
+        if (intent?.action != AnimaWorkerProtocol.START) { stopSelf(startId); return START_NOT_STICKY }
+        val incoming = intent.getStringExtra(AnimaWorkerProtocol.ID)
+        if (requestId != null) {
+            // 主进程重启后，旧 worker 可能仍在同步取消边界之前；明确拒绝新请求。
+            if (incoming != requestId) intent.getParcelableExtra(AnimaWorkerProtocol.CLIENT, Messenger::class.java)?.let { caller ->
+                try { caller.send(Message.obtain(null, AnimaWorkerProtocol.STATUS).apply { data = Bundle().apply {
+                    putString(AnimaWorkerProtocol.ID, incoming); putString(AnimaWorkerProtocol.PHASE, "生成进程仍在结束上一任务")
+                    putBoolean(AnimaWorkerProtocol.TERMINAL, true); putString(AnimaWorkerProtocol.ERROR, "ANIMA_WORKER_BUSY")
+                } }) } catch (_: android.os.RemoteException) { KiyoriLogger.w("AnimaGeneration", "Busy reply client disconnected") }
+            }
+            return START_NOT_STICKY
+        }
+        try {
+            client = intent.getParcelableExtra(AnimaWorkerProtocol.CLIENT, Messenger::class.java)
+            requestId = incoming
+            require(Build.VERSION.SDK_INT >= 35 &&
+                (Build.SOC_MODEL.equals("MT6991", true) || Build.HARDWARE.equals("mt6991", true))) { "ANIMA_DEVICE_UNSUPPORTED" }
+            require(incoming != null && incoming.matches(Regex("[a-f0-9-]{36}"))) { "ANIMA_REQUEST_ID_INVALID" }
+            require(client != null) { "ANIMA_CLIENT_REQUIRED" }
+            val request = AnimaGenerationRequest(
+                prompt = intent.getStringExtra("prompt") ?: "", seed = intent.getLongExtra("seed", 0),
+                steps = intent.getIntExtra("steps", 0), cpuThreads = intent.getIntExtra("threads", 4),
+                modelId = intent.getStringExtra("model_id") ?: "",
+            ).also { it.validate() }
+            val memory = ActivityManager.MemoryInfo().also { getSystemService(ActivityManager::class.java).getMemoryInfo(it) }
+            require(!memory.lowMemory) { "ANIMA_DEVICE_LOW_MEMORY" }
+            val power = getSystemService(PowerManager::class.java)
+            require(power.currentThermalStatus < PowerManager.THERMAL_STATUS_SEVERE) { "ANIMA_THERMAL_LIMIT" }
+            power.addThermalStatusListener(mainExecutor, thermalListener)
+            thermalRegistered = true
+            clientDeath = IBinder.DeathRecipient { cancelGeneration() }
+            client!!.binder.linkToDeath(clientDeath!!, 0)
+            clientLinked = true
+            val manager = getSystemService(NotificationManager::class.java)
+            manager.createNotificationChannel(NotificationChannel(CHANNEL, "Anima 本地生图", NotificationManager.IMPORTANCE_LOW))
+            startForeground(NOTIFICATION, notification("准备本地模型"), ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PROCESSING)
+            wakeLock = getSystemService(PowerManager::class.java).newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "Kiyori:Anima").apply {
+                setReferenceCounted(false)
+                acquire(60 * 60 * 1000L)
+            }
+            scope.launch { execute(request, startId) }
+        } catch (failure: Exception) {
+            fail(failure)
+            stopSelf()
+        }
+        return START_NOT_STICKY
+    }
+
+    private fun execute(request: AnimaGenerationRequest, startId: Int) {
+        val started = SystemClock.elapsedRealtime()
+        var phaseStarted = started
+        var timedPhase = currentPhase
+        var published = false
+        fun enterPhase(name: String) {
+            if (name != timedPhase) {
+                val now = SystemClock.elapsedRealtime()
+                // 只记录固定阶段及单调时钟，不记录提示词、token、下载地址或私有路径。
+                // 去噪阶段包含主机边界和图恢复；这不是 NPU kernel 的独立耗时。
+                KiyoriLogger.i("AnimaTiming", "phase=$timedPhase elapsed_ms=${now - phaseStarted}")
+                timedPhase = name
+                phaseStarted = now
+            }
+            currentPhase = name
+        }
+        try {
+            val store = AnimaModelStore(KiyoriPaths.animaModelsDir(this))
+            enterPhase("校验模型")
+            report(currentPhase)
+            store.acquire(request.modelId, cancelled = { cancelled.get() }, progress = { done, total ->
+                report(currentPhase, done, total)
+            }).use { lease ->
+                checkCancellation()
+                enterPhase("检查 NPU 运行时")
+                runtimeVersion = AnimaGenerationBridge.runtimeVersion()
+                report(currentPhase)
+                enterPhase("分词")
+                report(currentPhase)
+                val directory = lease.model.directory
+                val tokens = AnimaTokenizerBridge.encode(
+                    File(directory, "tokenizers/qwen.json").readText(Charsets.UTF_8),
+                    File(directory, "tokenizers/t5.json").readText(Charsets.UTF_8), request.prompt,
+                )
+                checkCancellation()
+                enterPhase("准备采样")
+                report(currentPhase)
+                val noise = AnimaNoise.create(request.seed)
+                val handle = synchronized(nativeLock) {
+                    AnimaGenerationBridge.createTask().also { nativeHandle = it; if (cancelled.get()) AnimaGenerationBridge.cancelTask(it) }
+                }
+                val rgb = try {
+                    AnimaGenerationBridge.generate(handle, directory.absolutePath, tokens.qwenIds.toIntArray(), tokens.t5Ids.toIntArray(),
+                        tokens.t5Weights.toFloatArray(), noise, request.steps, request.cpuThreads,
+                        object : AnimaGenerationBridge.Observer {
+                            override fun onProgress(phase: Int, completed: Int, total: Int) {
+                                enterPhase(when (phase) { 1 -> "文本编码"; 2 -> "条件适配"; 3 -> "NPU 去噪"; 4 -> "图像解码"; else -> error("ANIMA_PROGRESS_INVALID") })
+                                report(currentPhase, completed.toLong(), total.toLong())
+                            }
+                        }) ?: throw CancellationException("ANIMA_OPERATION_CANCELLED")
+                } finally {
+                    synchronized(nativeLock) { nativeHandle = 0; AnimaGenerationBridge.releaseTask(handle) }
+                }
+                checkCancellation()
+                require(rgb.size == 512 * 512 * 3) { "ANIMA_IMAGE_BOUNDARY_INVALID" }
+                enterPhase("保存图像")
+                report(currentPhase)
+                val pixels = IntArray(512 * 512) { index ->
+                    (0xff shl 24) or ((rgb[index * 3].toInt() and 255) shl 16) or
+                        ((rgb[index * 3 + 1].toInt() and 255) shl 8) or (rgb[index * 3 + 2].toInt() and 255)
+                }
+                val bitmap = Bitmap.createBitmap(pixels, 512, 512, Bitmap.Config.ARGB_8888)
+                val png = try { ByteArrayOutputStream().use { output ->
+                    require(bitmap.compress(Bitmap.CompressFormat.PNG, 100, output)) { "ANIMA_PNG_ENCODING_FAILED" }
+                    output.toByteArray()
+                } } finally { bitmap.recycle() }
+                checkCancellation()
+                val saved = AnimaResultStore(KiyoriPaths.animaResultsDir(this)).publish(png, request, SystemClock.elapsedRealtime() - started,
+                    requireNotNull(runtimeVersion)) { cancelled.get() }
+                published = true
+                report("完成", terminal = true, result = saved.id)
+            }
+        } catch (failure: Exception) { fail(failure) }
+        finally {
+            val finished = SystemClock.elapsedRealtime()
+            // stopSelf 后 onDestroy 会设置取消标记；日志应记录计算结束时的状态，
+            // 不能把正常销毁服务误记为用户取消。
+            val wasCancelled = cancelled.get()
+            unlinkClient()
+            if (wakeLock?.isHeld == true) wakeLock?.release()
+            stopForeground(STOP_FOREGROUND_REMOVE)
+            stopSelf()
+            KiyoriLogger.i("AnimaTiming", "phase=$timedPhase elapsed_ms=${finished - phaseStarted}")
+            KiyoriLogger.i("AnimaTiming", "worker_elapsed_ms=${finished - started} published=$published cancelled=$wasCancelled")
+        }
+    }
+
+    private fun report(phase: String, done: Long = 0, total: Long = 0, terminal: Boolean = false, result: String? = null, error: String? = null) {
+        val now = SystemClock.elapsedRealtime()
+        if (!terminal && total > 0 && done != total && now - lastProgress < 100) return
+        lastProgress = now
+        if (!terminal && now - lastNotification >= 2000) {
+            lastNotification = now
+            getSystemService(NotificationManager::class.java).notify(NOTIFICATION, notification(phase))
+        }
+        try {
+            client?.send(Message.obtain(null, AnimaWorkerProtocol.STATUS).apply { replyTo = commands; data = Bundle().apply {
+                putString(AnimaWorkerProtocol.ID, requestId); putString(AnimaWorkerProtocol.PHASE, phase)
+                putLong(AnimaWorkerProtocol.COMPLETED, done); putLong(AnimaWorkerProtocol.TOTAL, total)
+                putBoolean(AnimaWorkerProtocol.TERMINAL, terminal); putString(AnimaWorkerProtocol.RESULT, result)
+                putString(AnimaWorkerProtocol.ERROR, error)
+                putString("runtime_version", runtimeVersion)
+            } })
+        } catch (_: android.os.RemoteException) { cancelGeneration() }
+    }
+
+    private fun fail(failure: Exception) {
+        val code = if (thermalStop) "ANIMA_THERMAL_LIMIT"
+            else if (cancelled.get() || failure is CancellationException) "ANIMA_OPERATION_CANCELLED"
+            else if (currentPhase == "检查 NPU 运行时") "ANIMA_NEURON_RUNTIME_UNAVAILABLE"
+            else if (Regex("Neuron status ([0-9]+)").containsMatchIn(failure.message.orEmpty()))
+                "ANIMA_NEURON_STATUS_${Regex("Neuron status ([0-9]+)").find(failure.message.orEmpty())!!.groupValues[1]}"
+            else failure.message?.takeIf { it.matches(Regex("ANIMA_[A-Z_]+")) } ?: "ANIMA_GENERATION_FAILED"
+        KiyoriLogger.e("AnimaGeneration", "$currentPhase: $code (${failure.javaClass.simpleName})")
+        report(if (code == "ANIMA_OPERATION_CANCELLED") "已取消" else "生成失败", terminal = true, error = code)
+    }
+
+    private fun cancelGeneration() {
+        cancelled.set(true)
+        synchronized(nativeLock) { if (nativeHandle != 0L) AnimaGenerationBridge.cancelTask(nativeHandle) }
+    }
+    private fun checkCancellation() { if (cancelled.get()) throw CancellationException("ANIMA_OPERATION_CANCELLED") }
+
+    private fun notification(text: String): Notification {
+        val cancel = PendingIntent.getService(this, 7401,
+            Intent(this, AnimaGenerationService::class.java).setAction(AnimaWorkerProtocol.CANCEL)
+                .putExtra(AnimaWorkerProtocol.ID, requestId), PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
+        return Notification.Builder(this, CHANNEL).setContentTitle("Anima 本地生图").setContentText(text)
+            .setSmallIcon(android.R.drawable.ic_menu_gallery).setOngoing(true).setOnlyAlertOnce(true)
+            .addAction(Notification.Action.Builder(null, "取消", cancel).build()).build()
+    }
+
+    private fun unlinkClient() = synchronized(nativeLock) {
+        if (clientLinked) {
+            clientDeath?.let { death -> client?.binder?.unlinkToDeath(death, 0) }
+            clientLinked = false
+        }
+    }
+
+    override fun onTimeout(startId: Int, fgsType: Int) {
+        cancelGeneration()
+        report("运行超时，正在释放资源", terminal = true, error = "ANIMA_WORKER_TIMEOUT")
+        stopForeground(STOP_FOREGROUND_REMOVE); stopSelf()
+    }
+    override fun onDestroy() {
+        cancelGeneration(); scope.cancel()
+        unlinkClient()
+        if (thermalRegistered) {
+            getSystemService(PowerManager::class.java).removeThermalStatusListener(thermalListener)
+            thermalRegistered = false
+        }
+        if (wakeLock?.isHeld == true) wakeLock?.release()
+        super.onDestroy()
+    }
+
+    companion object { private const val CHANNEL = "anima_generation"; private const val NOTIFICATION = 7401 }
+}

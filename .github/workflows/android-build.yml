@@ -56,6 +56,7 @@ on:
       - settings.gradle.kts
       - toolchains.json
       - tools/cross_platform/**
+      - tools/anima/**
       - ci/test/test_android_audit.py
       - ci/test/test_android_export.py
       - ci/test/test_android_build_mode.py
@@ -199,7 +200,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          cargo +1.99.0 test --locked -p kiyori_search -p kiyori_core
+          cargo +1.99.0 test --locked -p kiyori_search -p kiyori_core --features kiyori_core/anima-tokenizer
           cargo +1.99.0 build --locked -p kiyori_search_jni -p kiyori_runtime_jni
           java --enable-native-access=ALL-UNNAMED -Xcheck:jni \
             tools/cross_platform/test/jni_search/com/kiyori/platform/search/KiyoriNativeSearch.java \
@@ -209,6 +210,9 @@ jobs:
             target/debug/libkiyori_runtime_jni.so
           java --enable-native-access=ALL-UNNAMED -Xcheck:jni \
             tools/cross_platform/test/jni_runtime/com/kiyori/platform/memory/KiyoriMemoryCore.java \
+            target/debug/libkiyori_runtime_jni.so
+          java --enable-native-access=ALL-UNNAMED -Xcheck:jni \
+            tools/cross_platform/test/jni_runtime/com/kiyori/platform/anima/AnimaTokenizerBridge.java \
             target/debug/libkiyori_runtime_jni.so
 
       - name: Install JavaScript dependencies
@@ -293,6 +297,9 @@ jobs:
         run: |
           set -euo pipefail
           python3 -B -m unittest ci.test.test_android_audit ci.test.test_android_export ci.test.test_android_build_mode
+          python3 -B -m unittest discover -s tools/anima -p 'test_quality_matrix.py'
+          python3 -B -m unittest discover -s tools/anima -p 'test_analyze_worker_timings.py'
+          python3 -B -m unittest discover -s tools/anima -p 'test_sampling_overlap.py'
           "$JAVA_HOME/bin/keytool" -exportcert -keystore "$HOME/.android/debug.keystore" \
             -storepass android -alias androiddebugkey -file "$RUNNER_TEMP/kiyori-debug-certificate.der"
           signer_sha=$(sha256sum "$RUNNER_TEMP/kiyori-debug-certificate.der" | cut -d ' ' -f 1)

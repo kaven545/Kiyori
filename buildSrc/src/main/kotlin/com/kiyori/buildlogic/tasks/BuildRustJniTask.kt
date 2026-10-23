@@ -96,6 +96,16 @@ abstract class BuildRustJniTask @Inject constructor(
         check(linker.isFile) {
             "Android linker for $library was not found: $linker"
         }
+        val toolDirectory = linker.parentFile
+        val executableSuffix = if (osName.contains("windows")) ".exe" else ""
+        val archiver = toolDirectory.resolve("llvm-ar$executableSuffix")
+        val cxx = toolDirectory.resolve(
+            "aarch64-linux-android${apiLevel}-clang++" +
+                if (osName.contains("windows")) ".cmd" else ""
+        )
+        check(archiver.isFile && cxx.isFile) {
+            "Android C++ compiler or archiver for $library was not found in $toolDirectory"
+        }
 
         val cargoTargetRoot = cargoTargetDirectory.get().asFile
         val cargoExecutable = if (osName.contains("windows")) "cargo.exe" else "cargo"
@@ -117,6 +127,12 @@ abstract class BuildRustJniTask @Inject constructor(
             )
             environment("CARGO_TARGET_DIR", cargoTargetRoot.absolutePath)
             environment(linkerEnvironmentName, linker.absolutePath)
+            // Cargo 的 linker 只影响 Rust 链接。onig 等 cc-rs 依赖还会编译 C 源码，
+            // 必须绑定同一 NDK/API；否则会从宿主 PATH 找 clang 或误用宿主工具。
+            val nativeTarget = target.replace('-', '_')
+            environment("CC_$nativeTarget", linker.absolutePath)
+            environment("CXX_$nativeTarget", cxx.absolutePath)
+            environment("AR_$nativeTarget", archiver.absolutePath)
         }.assertNormalExitValue()
 
         val builtLibrary =

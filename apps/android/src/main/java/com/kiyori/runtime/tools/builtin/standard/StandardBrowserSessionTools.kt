@@ -342,6 +342,7 @@ class StandardBrowserSessionTools private constructor(
             profileManager.initialize()
         }
         initializeBrowserDownloadSupport()
+        com.kiyori.runtime.browser.browser.initializeBrowserImageModeForRuntime(this)
         ioScope.launch {
             adBlockStore.state
                 .map { state -> state.ruleRevision }

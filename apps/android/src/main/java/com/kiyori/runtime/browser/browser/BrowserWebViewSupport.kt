@@ -256,6 +256,8 @@ internal fun StandardBrowserSessionTools.configureWebView(
         builtInZoomControls = true
         displayZoomControls = false
         textZoom = browserSettingsStore.current.webTextZoomPercent
+        blockNetworkImage = browserImagesBlocked()
+        loadsImagesAutomatically = !browserImagesBlocked()
         // 本地访问按当前导航目标启用；普通网络页面不获得应用的本地读取能力。
         allowFileAccess = false
         allowContentAccess = false
