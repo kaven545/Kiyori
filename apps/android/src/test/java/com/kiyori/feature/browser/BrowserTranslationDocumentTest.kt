@@ -14,6 +14,8 @@ class BrowserTranslationDocumentTest {
             .put("staleApply", browserTranslationApplyScript("old-document", listOf("1" to "wrong")))
             .put("restore", browserTranslationRestoreScript("fixture"))
             .put("discard", browserTranslationDiscardPendingScript("fixture"))
+            .put("partialApply", browserTranslationApplyScript("fixture", listOf("1" to "first"), discardUnapplied = false))
+            .put("secondApply", browserTranslationApplyScript("fixture", listOf("2" to "second"), discardUnapplied = false))
         val process = ProcessBuilder("node", fixture.canonicalPath).redirectErrorStream(true).start()
         process.outputStream.bufferedWriter(Charsets.UTF_8).use { it.write(scripts.toString()) }
         val ended = process.waitFor(20, TimeUnit.SECONDS)

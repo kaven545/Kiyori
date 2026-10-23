@@ -521,6 +521,8 @@ internal fun WebSessionBrowserScreen(
                 modifier =
                     Modifier
                         .fillMaxSize()
+                        // 顶栏原先持有状态栏 inset；隐藏后网页仍必须从系统状态栏下方开始。
+                        .then(if (fullscreen) Modifier.statusBarsPadding() else Modifier)
                         .onSizeChanged { totalHeightPx = it.height }
             ) {
             if (!fullscreen) WebSessionBrowserTopBar(

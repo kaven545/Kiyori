@@ -18,7 +18,7 @@ function page(entries) {
   return {nodes, sandbox, run: script => vm.runInContext(script, context)};
 }
 
-const p = page([{text: 'hello'}, {text: 'world'}, {text: 'password', excluded: true}, {text: 'invisible', hidden: true}, {text: '123 !'}]);
+const p = page([{text: 'hello'}, {text: 'world'}, {text: 'password', excluded: true}, {text: 'invisible', hidden: true}, {text: '123 !'}, {text: '\ue600\uf101\u200b'}]);
 assert.equal(p.run(scripts.capture).texts.length, 2);
 assert.equal(p.run(scripts.apply), 2);
 assert.equal(p.nodes[0].data, '<img src=x onerror=alert(1)>');
@@ -49,6 +49,16 @@ r.run(scripts.discard);
 assert.equal(r.run(scripts.capture).texts.length, 1);
 delete r.sandbox.window.__kiyoriPageTranslationV1;
 assert.equal(r.run(scripts.apply), -1);
+
+const partial = page([{text: 'hello'}, {text: 'world'}]);
+partial.run(scripts.capture);
+assert.equal(partial.run(scripts.partialApply), 1);
+assert.equal(partial.nodes[0].data, 'first');
+assert.equal(partial.nodes[1].data, 'world');
+assert.equal(partial.run(scripts.secondApply), 1);
+assert.equal(partial.nodes[1].data, 'second');
+partial.run(scripts.restore);
+assert.deepEqual(partial.nodes.map(n => n.data), ['hello', 'world']);
 
 const large = page(Array.from({length: 801}, () => ({text: 'hello'})));
 const bounded = large.run(scripts.capture);

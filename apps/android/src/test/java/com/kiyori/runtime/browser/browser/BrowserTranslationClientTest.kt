@@ -72,8 +72,8 @@ class BrowserTranslationClientTest {
     }
 
     @Test fun `invalid model termination or count cannot become a success`() {
-        assertThrows(IllegalStateException::class.java) { parseTranslationResponse(BrowserTranslationProvider.MODEL, """{"choices":[{"finish_reason":"length","message":{"content":"[\"x\"]"}}]}""", 1) }
-        assertThrows(IllegalStateException::class.java) { parseTranslationResponse(BrowserTranslationProvider.LIBRE, """{"translatedText":["x"]}""", 2) }
+        assertThrows(BrowserTranslationException::class.java) { parseTranslationResponse(BrowserTranslationProvider.MODEL, """{"choices":[{"finish_reason":"length","message":{"content":"[\"x\"]"}}]}""", 1) }
+        assertThrows(BrowserTranslationException::class.java) { parseTranslationResponse(BrowserTranslationProvider.LIBRE, """{"translatedText":["x"]}""", 2) }
         assertThrows(BrowserTranslationException::class.java) { parseTranslationResponse(BrowserTranslationProvider.BAIDU, """{"error_code":"54003"}""", 1) }
     }
 
@@ -90,6 +90,23 @@ class BrowserTranslationClientTest {
         val body = JSONObject(Buffer().also { request.body!!.writeTo(it) }.readUtf8())
         assertEquals("disabled", body.getJSONObject("thinking").getString("type"))
         assertEquals("deepseek-flash", body.getString("model"))
+        assertEquals("json_object", body.getJSONObject("response_format").getString("type"))
+        assertEquals(8192, body.getInt("max_tokens"))
+        val input = JSONObject(body.getJSONArray("messages").getJSONObject(1).getString("content"))
+        assertEquals("hello", input.getJSONArray("segments").getJSONObject(0).getString("text"))
+    }
+
+    @Test fun `deepseek structured ids preserve order and reject missing duplicate or malformed output`() {
+        fun response(content: String, finish: String = "stop") = JSONObject().put("choices", org.json.JSONArray().put(JSONObject().put("finish_reason", finish)
+            .put("message", JSONObject().put("content", content)))).toString()
+        assertEquals(listOf("一", "二"), parseTranslationResponse(BrowserTranslationProvider.DEEPSEEK,
+            response("""{"translations":[{"id":1,"text":"二"},{"id":0,"text":"一"}]}"""), 2))
+        listOf("""{"translations":[{"id":0,"text":"一"}]}""", """{"translations":[{"id":0,"text":"一"},{"id":0,"text":"二"}]}""",
+            """{"translations":[{"id":0.5,"text":"一"},{"id":1,"text":"二"}]}""", "```json\n{}\n```", "", """{"translations":[{"id":0,"text":""},{"id":1,"text":"二"}]}""").forEach { content ->
+            assertThrows(BrowserTranslationException::class.java) { parseTranslationResponse(BrowserTranslationProvider.DEEPSEEK, response(content), 2) }
+        }
+        val failure = assertThrows(BrowserTranslationException::class.java) { parseTranslationResponse(BrowserTranslationProvider.DEEPSEEK, response("partial", "length"), 2) }
+        assertTrue(failure.message!!.contains("OUTPUT_LIMIT"))
     }
 
     @Test fun `http failure performs one request and never follows redirects`() = runBlocking {

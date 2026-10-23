@@ -2,26 +2,42 @@ package com.kiyori.feature.browser
 
 import android.webkit.WebView
 import androidx.activity.compose.BackHandler
-import androidx.compose.foundation.horizontalScroll
-import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.Close
-import androidx.compose.material.icons.outlined.Settings
+import androidx.compose.material.icons.automirrored.outlined.ArrowForward
+import androidx.compose.material.icons.outlined.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInParent
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Popup
+import androidx.compose.ui.window.PopupProperties
 import com.kiyori.runtime.browser.browser.*
 import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import org.json.JSONObject
 import java.util.UUID
+
+internal enum class BrowserTranslationLanguageMenu { SOURCE, TARGET }
+
+internal fun browserTranslationBarLanguage(code: String): String = when (code) {
+    "auto" -> "自动"; "zh-Hans" -> "中文"; "zh-Hant" -> "繁中"; "en" -> "英文"
+    else -> browserTranslationLanguages.getValue(code)
+}
 
 @Composable
 internal fun BrowserTranslationUi(tools: BrowserPageTools, webView: WebView, documentKey: String) {
@@ -31,145 +47,176 @@ internal fun BrowserTranslationUi(tools: BrowserPageTools, webView: WebView, doc
     val scope = rememberCoroutineScope()
     val token = remember(documentKey) { UUID.randomUUID().toString() }
     var config by remember { mutableStateOf<BrowserTranslationConfig?>(null) }
-    var showSettings by remember { mutableStateOf(true) }
+    var loaded by remember { mutableStateOf(false) }
+    var showSettings by remember { mutableStateOf(false) }
     var configError by remember { mutableStateOf<String?>(null) }
-    var status by remember { mutableStateOf("选择语言与服务后开始翻译") }
-    var running by remember { mutableStateOf(false) }
+    var error by remember { mutableStateOf<String?>(null) }
+    var enabled by remember { mutableStateOf(true) }
     var translated by remember { mutableStateOf(false) }
-    var job by remember { mutableStateOf<Job?>(null) }
-    var confirm by remember { mutableStateOf(false) }
-    var progress by remember { mutableIntStateOf(0) }
+    var running by remember { mutableStateOf(false) }
     var saving by remember { mutableStateOf(false) }
-    LaunchedEffect(store) {
-        try { config = store.load() }
-        catch (_: Exception) { configError = "翻译配置无法解密或读取，请清除后重新配置" }
-    }
+    var startAfterSettings by remember { mutableStateOf(false) }
+    var revision by remember { mutableIntStateOf(0) }
+    var progress by remember { mutableFloatStateOf(0f) }
+    var menu by remember { mutableStateOf<BrowserTranslationLanguageMenu?>(null) }
     fun sameDocument() = tools.documentKey == documentKey && tools.host.isAssignedTo(webView)
-    fun restore() {
-        job?.cancel(); running = false
+    LaunchedEffect(store) {
+        try { config = store.loadSaved() }
+        catch (_: Exception) { configError = "翻译配置无法解密，请在设置中清除后重新配置" }
+        finally { loaded = true }
+    }
+    // LaunchedEffect 串行取消并等待旧任务，再启动新语言/配置；旧回调不能覆盖新一次状态。
+    LaunchedEffect(config, loaded, enabled, revision, documentKey) {
+        running = false; translated = false; error = null; progress = 0f
         webView.evaluateJavascript(browserTranslationRestoreScript(token), null)
-        translated = false; status = "已恢复原文"
+        val frozen = config
+        if (!loaded || frozen == null || !enabled) return@LaunchedEffect
+        try {
+            validateTranslationConfig(frozen)
+            if (!sameDocument()) throw BrowserTranslationException("网页已变化，请重新打开翻译")
+            running = true
+            val capture = JSONObject(webView.translationEvaluate(browserTranslationCaptureScript(token)))
+            val array = capture.getJSONArray("texts")
+            val nodes = List(array.length()) { index -> array.getJSONObject(index).let { it.getString("id") to it.getString("text") } }
+            if (nodes.isEmpty()) { error = "此页没有可翻译正文"; return@LaunchedEffect }
+            runBrowserTranslationBatches(nodes,
+                translate = { texts ->
+                    if (!sameDocument()) throw BrowserTranslationException("网页已变化，翻译已停止")
+                    client.translate(frozen, texts)
+                },
+                apply = { values ->
+                    if (!sameDocument()) throw BrowserTranslationException("网页已变化，结果未应用")
+                    val applied = webView.translationEvaluate(browserTranslationApplyScript(token, values, discardUnapplied = false)).toIntOrNull() ?: -1
+                    if (applied < 0) throw BrowserTranslationException("网页文档已更新，结果未应用")
+                    translated = translated || applied > 0
+                },
+                progress = { done, total -> progress = done.toFloat() / total },
+                betweenBatches = { if (frozen.provider == BrowserTranslationProvider.BAIDU) delay(1100) },
+            )
+            if (capture.optBoolean("more") || capture.optInt("skipped") > 0) error = "已处理本次可翻译范围，超长内容未发送"
+        } catch (cancelled: CancellationException) { throw cancelled }
+        catch (failure: Exception) {
+            error = when (failure) {
+                is BrowserTranslationException -> failure.message
+                is IllegalArgumentException -> "翻译配置无效，请点击设置检查语言和接口"
+                else -> "网页正文读取或应用失败（DOCUMENT），请重新打开翻译"
+            }
+        } finally {
+            webView.evaluateJavascript(browserTranslationDiscardPendingScript(token), null)
+            running = false
+        }
     }
     BackHandler(enabled = LocalWebSessionBrowserSystemBackEnabled.current && !showSettings) {
-        restore(); tools.selected = null
+        if (menu != null) menu = null else tools.selected = null
     }
     DisposableEffect(webView, documentKey) {
-        onDispose { job?.cancel(); webView.evaluateJavascript(browserTranslationRestoreScript(token), null) }
+        onDispose { webView.evaluateJavascript(browserTranslationRestoreScript(token), null) }
     }
-    fun translate() {
-        val frozen = config ?: return
-        job = scope.launch {
-            running = true; progress = 0
+    fun selectLanguage(source: Boolean, code: String) {
+        val old = config ?: return
+        val candidate = if (source) old.copy(source = code) else old.copy(target = code)
+        menu = null; enabled = false; saving = true
+        scope.launch {
             try {
-                validateTranslationConfig(frozen)
-                check(sameDocument()) { "网页已变化，请重新打开翻译" }
-                // 同一配置再次运行只提取新增文字；配置变更在保存时先恢复原文。
-                val raw = webView.translationEvaluate(browserTranslationCaptureScript(token))
-                val capture = JSONObject(raw)
-                val array = capture.getJSONArray("texts")
-                if (array.length() == 0) {
-                    status = "没有新的可翻译文字；表单、代码及跨域框架不参与翻译"
-                    return@launch
-                }
-                val results = mutableListOf<Pair<String, String>>()
-                // 按节点分段，不切 UTF-16 代理对；单次请求和总提取都有明确上限。
-                val fragments = mutableListOf<Pair<String, String>>()
-                for (i in 0 until array.length()) {
-                    val node = array.getJSONObject(i)
-                    var remaining = node.getString("text")
-                    while (remaining.isNotEmpty()) {
-                        var end = minOf(1200, remaining.length)
-                        if (end < remaining.length && remaining[end - 1].isHighSurrogate()) end--
-                        fragments += node.getString("id") to remaining.take(end)
-                        remaining = remaining.drop(end)
-                    }
-                }
-                var index = 0
-                while (index < fragments.size) {
-                    check(sameDocument()) { "网页已变化，翻译已停止" }
-                    val batch = mutableListOf<Pair<String, String>>()
-                    var size = 0
-                    while (index < fragments.size && batch.size < 20 && size + fragments[index].second.length <= 1600) {
-                        val item = fragments[index++]; batch += item; size += item.second.length
-                    }
-                    val values = client.translate(frozen, batch.map { it.second })
-                    check(results.sumOf { it.second.length } + values.sumOf { it.length } <= 240000) { "本批译文超过大小限制" }
-                    results += batch.map { it.first }.zip(values)
-                    progress = index * 100 / fragments.size
-                    status = "翻译中 · $progress%"
-                    if (frozen.provider == BrowserTranslationProvider.BAIDU && index < fragments.size) delay(1100)
-                }
-                check(sameDocument()) { "网页已变化，结果未应用" }
-                val joined = results.groupBy({ it.first }, { it.second }).map { it.key to it.value.joinToString("") }
-                val applied = webView.translationEvaluate(browserTranslationApplyScript(token, joined)).toIntOrNull() ?: -1
-                check(applied >= 0) { "网页文档已更新，结果未应用" }
-                translated = translated || applied > 0
-                status = "已翻译 $applied 段" + if (capture.optBoolean("more")) " · 本页较长，仅处理本批内容" else ""
-                if (capture.optInt("skipped") > 0) status += " · 已跳过超长文本"
-                if (applied < array.length()) status += " · 页面更新部分未覆盖"
-            } catch (cancelled: CancellationException) {
-                webView.evaluateJavascript(browserTranslationDiscardPendingScript(token), null)
-                status = "已取消，本批原文保留"
-                throw cancelled
-            } catch (error: Exception) {
-                // 不显示/记录原始响应、正文、URL 或异常消息，避免供应商回显凭据。
-                status = when (error) {
-                    is BrowserTranslationException -> error.message ?: "翻译服务失败"
-                    is IllegalArgumentException -> "配置或响应格式有误，请检查服务、语言和接口设置"
-                    else -> "翻译失败，原文保留；请检查网络、服务额度或响应格式"
-                }
-                webView.evaluateJavascript(browserTranslationDiscardPendingScript(token), null)
-            } finally { running = false }
+                validateTranslationConfig(candidate); store.save(candidate)
+                config = candidate; configError = null
+                if (!showSettings) { enabled = true; revision++ }
+            } catch (cancelled: CancellationException) { throw cancelled
+            } catch (_: Exception) { configError = "语言设置保存失败，请在设置中检查配置" }
+            finally { saving = false }
         }
     }
     if (showSettings) BrowserTranslationSettingsSheet(
-        config = config, loadError = configError, busy = running || saving,
+        config = config, loadError = configError, busy = saving,
         onSave = { candidate ->
-            scope.launch {
-                saving = true
-                try {
-                    validateTranslationConfig(candidate); store.save(candidate)
-                    if (candidate != config && translated) restore()
-                    config = candidate; configError = null; showSettings = false
-                } catch (_: Exception) { configError = "保存失败，请检查接口、语言、必填项或设备安全存储" }
-                finally { saving = false }
-            }
-        },
-        onClear = { scope.launch {
             try {
-                store.clear()
-                // 清除后当前服务也会改变，先恢复旧译文，避免后续翻译混用两份配置。
-                if (translated) restore()
-                config = BrowserTranslationConfig(); configError = null
-            }
-            catch (_: Exception) { configError = "清除配置失败" }
-        } },
-        onDismiss = { showSettings = false },
+                validateTranslationConfig(candidate); store.save(candidate)
+                config = candidate; configError = null; startAfterSettings = true
+                true
+            } catch (cancelled: CancellationException) { throw cancelled }
+            catch (_: Exception) { configError = "保存失败，请检查接口、语言、必填项或设备安全存储"; false }
+        },
+        onClear = {
+            try { store.clear(); config = null; configError = null; enabled = false; startAfterSettings = false; true }
+            catch (cancelled: CancellationException) { throw cancelled }
+            catch (_: Exception) { configError = "清除配置失败"; false }
+        },
+        onDismiss = {
+            showSettings = false
+            if (startAfterSettings) { startAfterSettings = false; enabled = true; revision++ }
+        },
     )
-    if (!showSettings) Popup(alignment = Alignment.BottomCenter) {
-        Surface(Modifier.fillMaxWidth().padding(horizontal = 8.dp).padding(bottom = 76.dp), shape = MaterialTheme.shapes.large,
-            tonalElevation = 6.dp, shadowElevation = 6.dp) {
-            Column(Modifier.padding(horizontal = 12.dp, vertical = 8.dp)) {
-                Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), verticalAlignment = Alignment.CenterVertically) {
-                    val active = config
-                    TextButton(onClick = { showSettings = true }, enabled = !running) {
-                        Text("${browserTranslationLanguages[active?.source] ?: "自动"} → ${browserTranslationLanguages[active?.target] ?: "中文简体"}")
+    if (!showSettings) BrowserTranslationBar(
+        config = config, menu = menu, running = running, progress = progress,
+        canRestore = translated || running, canChoose = config != null && loaded && !saving && configError == null,
+        message = configError ?: error ?: if (loaded && config == null) "尚未配置翻译服务，请点击设置" else null,
+        onMenu = { menu = if (menu == it) null else it }, onSelect = ::selectLanguage,
+        onRestore = { enabled = false; menu = null },
+        onSettings = { enabled = false; menu = null; showSettings = true },
+        onClose = { tools.selected = null }, onDismissMenu = { menu = null },
+    )
+}
+
+@Composable
+private fun BrowserTranslationBar(
+    config: BrowserTranslationConfig?, menu: BrowserTranslationLanguageMenu?, running: Boolean, progress: Float,
+    canRestore: Boolean, canChoose: Boolean, message: String?,
+    onMenu: (BrowserTranslationLanguageMenu) -> Unit, onSelect: (Boolean, String) -> Unit,
+    onRestore: () -> Unit, onSettings: () -> Unit, onClose: () -> Unit, onDismissMenu: () -> Unit,
+) {
+    val density = LocalDensity.current
+    val menuMaxHeight = (LocalConfiguration.current.screenHeightDp.dp * 0.45f).coerceAtMost(360.dp)
+    var sourceX by remember { mutableFloatStateOf(0f) }
+    var targetX by remember { mutableFloatStateOf(0f) }
+    Popup(alignment = Alignment.BottomCenter, onDismissRequest = onDismissMenu,
+        properties = PopupProperties(focusable = menu != null, dismissOnBackPress = true, dismissOnClickOutside = menu != null)) {
+        Column(Modifier.fillMaxWidth().padding(horizontal = 12.dp).padding(bottom = 76.dp)) {
+            if (menu != null) BoxWithConstraints(Modifier.fillMaxWidth()) {
+                val width = minOf(220.dp, maxWidth)
+                val left = with(density) { (if (menu == BrowserTranslationLanguageMenu.SOURCE) sourceX else targetX).toDp() }
+                    .coerceIn(0.dp, (maxWidth - width).coerceAtLeast(0.dp))
+                Surface(Modifier.offset(x = left).width(width).heightIn(max = menuMaxHeight),
+                    shape = RoundedCornerShape(24.dp), tonalElevation = 6.dp, shadowElevation = 8.dp) {
+                    Column(Modifier.verticalScroll(rememberScrollState())) {
+                        val source = menu == BrowserTranslationLanguageMenu.SOURCE
+                        val selected = if (source) config?.source else config?.target
+                        browserTranslationLanguages.filterKeys { if (source) it != config?.target else it != "auto" && it != config?.source }.forEach { (code, title) ->
+                            Row(Modifier.fillMaxWidth().clickable { onSelect(source, code) }.padding(horizontal = 20.dp).heightIn(min = 52.dp), verticalAlignment = Alignment.CenterVertically) {
+                                Text(if (code == "auto") "自动" else title, Modifier.weight(1f), color = if (selected == code) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface)
+                                if (selected == code) Icon(Icons.Outlined.Check, "已选择", tint = MaterialTheme.colorScheme.primary)
+                            }
+                            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f))
+                        }
                     }
-                    if (running) TextButton(onClick = { job?.cancel() }) { Text("取消") }
-                    else {
-                        TextButton(onClick = { confirm = true }, enabled = active != null && configError == null && !saving) { Text(if (translated) "翻译新增内容" else "翻译网页") }
-                        if (translated) TextButton(onClick = { restore() }) { Text("恢复原文") }
-                    }
-                    IconButton(onClick = { showSettings = true }, enabled = !running) { Icon(Icons.Outlined.Settings, "翻译设置") }
-                    IconButton(onClick = { restore(); tools.selected = null }) { Icon(Icons.Outlined.Close, "关闭翻译并恢复原文") }
                 }
-                Text(status, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                if (running) LinearProgressIndicator(progress = { progress / 100f }, modifier = Modifier.fillMaxWidth())
+            }
+            if (menu != null) Spacer(Modifier.height(8.dp))
+            Surface(Modifier.fillMaxWidth(), shape = RoundedCornerShape(24.dp), tonalElevation = 6.dp, shadowElevation = 8.dp) {
+                Column(Modifier.padding(horizontal = 8.dp, vertical = 6.dp)) {
+                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                        LanguageAnchor(config?.source ?: "auto", menu == BrowserTranslationLanguageMenu.SOURCE, "源语言", canChoose,
+                            Modifier.weight(1f).onGloballyPositioned { sourceX = it.positionInParent().x }, { onMenu(BrowserTranslationLanguageMenu.SOURCE) })
+                        Icon(Icons.AutoMirrored.Outlined.ArrowForward, "翻译为", Modifier.size(20.dp))
+                        LanguageAnchor(config?.target ?: "zh-Hans", menu == BrowserTranslationLanguageMenu.TARGET, "目标语言", canChoose,
+                            Modifier.weight(1f).onGloballyPositioned { targetX = it.positionInParent().x }, { onMenu(BrowserTranslationLanguageMenu.TARGET) })
+                        Button(onClick = onRestore, enabled = canRestore, shape = RoundedCornerShape(24.dp), contentPadding = PaddingValues(horizontal = 10.dp, vertical = 8.dp)) { Text("恢复原文", maxLines = 1) }
+                        IconButton(onClick = onSettings, modifier = Modifier.size(40.dp)) { Icon(Icons.Outlined.Settings, "翻译设置", Modifier.size(20.dp)) }
+                        IconButton(onClick = onClose, modifier = Modifier.size(40.dp)) { Icon(Icons.Outlined.Close, "关闭翻译并恢复原文", Modifier.size(20.dp)) }
+                    }
+                    if (running) LinearProgressIndicator(progress = { progress }, modifier = Modifier.fillMaxWidth().height(2.dp))
+                    if (message != null) Text(message, style = MaterialTheme.typography.labelSmall, modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp), color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
             }
         }
     }
-    if (confirm) AlertDialog(onDismissRequest = { confirm = false }, title = { Text("翻译当前网页") }, text = {
-        Text("将本次提取的网页可见文字发送至 ${config?.provider?.label}（${config?.endpoint?.let { android.net.Uri.parse(it).host }.orEmpty()}）。不发送 Cookie、表单或密码。最多 800 段 / 60000 字符；服务可能按字符或 Token 收费，请先核对额度。不会自动重试。")
-    }, confirmButton = { TextButton(onClick = { confirm = false; translate() }) { Text("开始翻译") } },
-        dismissButton = { TextButton(onClick = { confirm = false }) { Text("取消") } })
+}
+
+@Composable
+private fun LanguageAnchor(code: String, expanded: Boolean, label: String, enabled: Boolean, modifier: Modifier, onClick: () -> Unit) {
+    Row(modifier.heightIn(min = 48.dp).clickable(enabled = enabled, onClick = onClick)
+        .semantics { contentDescription = "$label：${browserTranslationLanguages.getValue(code)}，${if (expanded) "已展开" else "已收起"}" }
+        .padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+        Text(browserTranslationBarLanguage(code), Modifier.weight(1f, fill = false), maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodyMedium)
+        Icon(if (expanded) Icons.Outlined.KeyboardArrowUp else Icons.Outlined.KeyboardArrowDown, null, Modifier.size(16.dp))
+    }
 }

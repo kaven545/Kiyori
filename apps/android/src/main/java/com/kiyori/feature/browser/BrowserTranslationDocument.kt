@@ -26,7 +26,8 @@ internal fun browserTranslationCaptureScript(token: String): String = """
     if (!parent || !node.data.trim() || known.has(node)) continue;
     if (parent.closest('script,style,noscript,template,code,pre,form,textarea,input,select,option,button,svg,math,[contenteditable]:not([contenteditable="false"]),[translate="no"],.notranslate,[aria-hidden="true"],[hidden]')) continue;
     const style = getComputedStyle(parent);
-    if (style.display === 'none' || style.visibility === 'hidden' || !parent.getClientRects().length || !/[^\s\d\p{P}\p{S}]/u.test(node.data)) continue;
+    // 图标字体的私有区字符/零宽分隔符不是语言正文；送给模型常得到空译文，拖垮整批。
+    if (style.display === 'none' || style.visibility === 'hidden' || !parent.getClientRects().length || !/\p{L}/u.test(node.data)) continue;
     if (node.data.length > 12000) { skipped++; continue; }
     if (texts.length >= 800 || chars + node.data.length > 60000) { more = true; break; }
     const id = String(++state.next);
@@ -46,7 +47,7 @@ internal fun browserTranslationDiscardPendingScript(token: String): String = """
 })()
 """.trimIndent()
 
-internal fun browserTranslationApplyScript(token: String, values: List<Pair<String, String>>): String {
+internal fun browserTranslationApplyScript(token: String, values: List<Pair<String, String>>, discardUnapplied: Boolean = true): String {
     val array = JSONArray(values.map { (id, text) -> JSONObject().put("id", id).put("text", text) })
     return """
     (() => {
@@ -61,7 +62,7 @@ internal fun browserTranslationApplyScript(token: String, values: List<Pair<Stri
         }
       }
       // 没有应用的候选允许下一次显式翻译重新提取。
-      for (const [id, item] of state.nodes) if (item.translated === null) state.nodes.delete(id);
+      if ($discardUnapplied) for (const [id, item] of state.nodes) if (item.translated === null) state.nodes.delete(id);
       return applied;
     })()
     """.trimIndent()

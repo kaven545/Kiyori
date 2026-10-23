@@ -18,12 +18,16 @@ import com.kiyori.runtime.browser.browser.*
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.CancellationException
+import com.kiyori.ui.components.KiyoriModalBottomDrawer
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Translate
+import androidx.compose.material.icons.outlined.Close
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun BrowserTranslationSettingsSheet(
     config: BrowserTranslationConfig?, loadError: String?, busy: Boolean,
-    onSave: (BrowserTranslationConfig) -> Unit, onClear: () -> Unit, onDismiss: () -> Unit,
+    onSave: suspend (BrowserTranslationConfig) -> Boolean, onClear: suspend () -> Boolean, onDismiss: () -> Unit,
 ) {
     val context = LocalContext.current
     val uriHandler = LocalUriHandler.current
@@ -40,40 +44,47 @@ internal fun BrowserTranslationSettingsSheet(
     var testJob by remember { mutableStateOf<Job?>(null) }
     var testResult by remember { mutableStateOf<String?>(null) }
     val store = remember(context) { BrowserTranslationConfigStore(context) }
+    val editable = !busy && !saving
     LaunchedEffect(manager) {
         try { summaries = manager.getAllConfigSummaries().filter { it.apiProtocol == ApiProtocol.OPENAI_CHAT_COMPLETIONS } }
         catch (_: Exception) { error = "无法读取 AI 模型配置" }
     }
-    ModalBottomSheet(onDismissRequest = onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
-        Column(Modifier.fillMaxWidth().imePadding().verticalScroll(rememberScrollState()).padding(horizontal = 24.dp).padding(bottom = 24.dp),
+    // 写入期间不能先销毁抽屉协程，否则原子文件可能已提交，UI 却取消在提交确认之前。
+    KiyoriModalBottomDrawer(onDismissRequest = onDismiss, confirmDismiss = { !saving && !busy }) { dismissDrawer ->
+        Column(Modifier.fillMaxSize()) {
+        WebSessionDrawerHeader("网页翻译设置", Icons.Outlined.Translate, WebSessionBrowserMenuTone.SETTINGS,
+            actions = { IconButton(onClick = dismissDrawer, enabled = !saving && !busy) { Icon(Icons.Outlined.Close, "关闭翻译设置") } })
+        Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 24.dp).padding(bottom = 24.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            Text("网页翻译", style = MaterialTheme.typography.headlineSmall)
             Text("独立配置 · 加密保存到本机", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
+            Text("保存后将自动翻译当前网页，打开翻译或切换语言也会直接发送可见文字至所选服务；可能按字符或 Token 收费。每次上限 800 段 / 60000 字符，不发送表单、密码或 Cookie，不自动重试。", style = MaterialTheme.typography.bodySmall)
             Text("免费自建 LibreTranslate、DeepL Free 与其他商业接口均需遵循供应商额度。托管服务可能要求 Key；不会自动注册、切换服务或后台翻译。", style = MaterialTheme.typography.bodySmall)
             TranslationChoice("翻译服务", draft.provider, BrowserTranslationProvider.entries.associateWith { it.label }, enabled = !busy && !saving) { provider ->
+                saving = true
                 scope.launch {
-                    saving = true
                     try { draft = store.load(provider); showKey = false; error = null }
+                    catch (cancelled: CancellationException) { throw cancelled }
                     catch (_: Exception) { error = "无法读取此服务的配置" }
                     finally { saving = false }
                 }
             }
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                Box(Modifier.weight(1f)) { TranslationChoice("源语言", draft.source, browserTranslationLanguages, !busy) { draft = draft.copy(source = it) } }
-                Box(Modifier.weight(1f)) { TranslationChoice("目标语言", draft.target, browserTranslationLanguages.filterKeys { it != "auto" }, !busy) { draft = draft.copy(target = it) } }
+                Box(Modifier.weight(1f)) { TranslationChoice("源语言", draft.source, browserTranslationLanguages, editable) { draft = draft.copy(source = it) } }
+                Box(Modifier.weight(1f)) { TranslationChoice("目标语言", draft.target, browserTranslationLanguages.filterKeys { it != "auto" }, editable) { draft = draft.copy(target = it) } }
             }
-            OutlinedTextField(draft.endpoint, { draft = draft.copy(endpoint = it.trim()) }, Modifier.fillMaxWidth(), label = { Text("完整接口地址") }, singleLine = true, enabled = !busy,
+            OutlinedTextField(draft.endpoint, { draft = draft.copy(endpoint = it.trim()) }, Modifier.fillMaxWidth(), label = { Text("完整接口地址") }, singleLine = true, enabled = editable,
                 supportingText = { Text("HTTPS；仅 localhost / 127.0.0.1 允许 HTTP。本机服务仍受 Android 网络策略约束。") })
-            if (draft.provider == BrowserTranslationProvider.BAIDU) OutlinedTextField(draft.appId, { draft = draft.copy(appId = it.trim()) }, Modifier.fillMaxWidth(), label = { Text("百度 APP ID") }, singleLine = true, enabled = !busy)
-            OutlinedTextField(draft.key, { draft = draft.copy(key = it.trim()) }, Modifier.fillMaxWidth(), label = { Text(if (draft.provider == BrowserTranslationProvider.BAIDU) "百度密钥" else "API Key（按服务要求）") }, singleLine = true, enabled = !busy,
+            if (draft.provider == BrowserTranslationProvider.BAIDU) OutlinedTextField(draft.appId, { draft = draft.copy(appId = it.trim()) }, Modifier.fillMaxWidth(), label = { Text("百度 APP ID") }, singleLine = true, enabled = editable)
+            OutlinedTextField(draft.key, { draft = draft.copy(key = it.trim()) }, Modifier.fillMaxWidth(), label = { Text(if (draft.provider == BrowserTranslationProvider.BAIDU) "百度密钥" else "API Key（按服务要求）") }, singleLine = true, enabled = editable,
                 visualTransformation = if (showKey) VisualTransformation.None else PasswordVisualTransformation(),
                 trailingIcon = { TextButton(onClick = { showKey = !showKey }) { Text(if (showKey) "隐藏" else "显示") } })
-            if (draft.provider == BrowserTranslationProvider.MICROSOFT) OutlinedTextField(draft.region, { draft = draft.copy(region = it.trim()) }, Modifier.fillMaxWidth(), label = { Text("资源区域（按资源要求填写）") }, singleLine = true, enabled = !busy)
+            if (draft.provider == BrowserTranslationProvider.MICROSOFT) OutlinedTextField(draft.region, { draft = draft.copy(region = it.trim()) }, Modifier.fillMaxWidth(), label = { Text("资源区域（按资源要求填写）") }, singleLine = true, enabled = editable)
             if (draft.provider in setOf(BrowserTranslationProvider.MODEL, BrowserTranslationProvider.DEEPSEEK)) {
-                OutlinedTextField(draft.model, { draft = draft.copy(model = it.trim()) }, Modifier.fillMaxWidth(), label = { Text("翻译模型名称") }, singleLine = true, enabled = !busy)
+                OutlinedTextField(draft.model, { draft = draft.copy(model = it.trim()) }, Modifier.fillMaxWidth(), label = { Text("翻译模型名称") }, singleLine = true, enabled = editable)
                 Text("支持 Chat Completions 协议；不沿用聊天记录、工具、系统提示词或轮换池。复制 AI 配置后可独立编辑。其他协议不会被转换或替代。", style = MaterialTheme.typography.bodySmall)
                 summaries.forEach { summary ->
-                    TextButton(enabled = !busy, onClick = {
+                    TextButton(enabled = editable, onClick = {
+                        saving = true
                         scope.launch {
                             try {
                                 val source = requireNotNull(manager.getModelConfig(summary.id))
@@ -83,7 +94,9 @@ internal fun BrowserTranslationSettingsSheet(
                                 } else source.apiKey
                                 draft = draft.copy(endpoint = source.apiEndpoint, model = source.modelName, key = key)
                                 error = null
-                            } catch (_: Exception) { error = "无法复制此配置；多 Key 配置请手动指定翻译 Key" }
+                            } catch (cancelled: CancellationException) { throw cancelled }
+                            catch (_: Exception) { error = "无法复制此配置；多 Key 配置请手动指定翻译 Key" }
+                            finally { saving = false }
                         }
                     }) { Text("复制 AI 配置：${summary.name} · ${summary.modelName}") }
                 }
@@ -98,16 +111,36 @@ internal fun BrowserTranslationSettingsSheet(
                     try { validateTranslationConfig(draft); testResult = null; testDialog = true }
                     catch (validation: IllegalArgumentException) { error = validation.message ?: "翻译配置无效" }
                 }) { Text("测试连接") }
-                Button(enabled = config != null && !busy && !saving, onClick = {
-                    try { validateTranslationConfig(draft); onSave(draft) }
+                Button(enabled = !busy && !saving, onClick = {
+                    try {
+                        val candidate = draft
+                        validateTranslationConfig(candidate)
+                        saving = true
+                        scope.launch {
+                            try {
+                                val saved = onSave(candidate)
+                                saving = false
+                                if (saved) dismissDrawer()
+                            }
+                            finally { saving = false }
+                        }
+                    }
                     catch (validation: IllegalArgumentException) { error = validation.message ?: "翻译配置无效" }
                 }) { Text("保存") }
             }
         }
+        }
     }
     if (confirmClear) AlertDialog(onDismissRequest = { confirmClear = false }, title = { Text("清除翻译配置？") },
         text = { Text("删除本机保存的全部翻译服务配置和密钥。AI 对话原有设置不受影响。") },
-        confirmButton = { TextButton(onClick = { confirmClear = false; onClear(); draft = BrowserTranslationConfig() }) { Text("清除") } },
+        confirmButton = { TextButton(onClick = {
+            confirmClear = false
+            saving = true
+            scope.launch {
+                try { if (onClear()) draft = BrowserTranslationConfig() }
+                finally { saving = false }
+            }
+        }) { Text("清除") } },
         dismissButton = { TextButton(onClick = { confirmClear = false }) { Text("取消") } })
     if (testDialog) AlertDialog(onDismissRequest = { testJob?.cancel(); testDialog = false }, title = { Text("测试翻译服务") },
         text = { Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {

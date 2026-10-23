@@ -58,15 +58,21 @@ internal class BrowserTranslationConfigStore(context: Context) {
         return JSONObject(String(cipher.doFinal(bytes.copyOfRange(12, bytes.size)), Charsets.UTF_8))
     }
 
-    suspend fun load(provider: BrowserTranslationProvider? = null): BrowserTranslationConfig = withContext(Dispatchers.IO) {
-        synchronized(lock) {
-            val root = read()
+    private fun decode(root: JSONObject?, provider: BrowserTranslationProvider?): BrowserTranslationConfig {
             val selected = provider ?: root?.getString("selected")?.let(BrowserTranslationProvider::valueOf) ?: BrowserTranslationProvider.LIBRE
             val json = root?.getJSONObject("profiles")?.optJSONObject(selected.name)
-                ?: return@synchronized BrowserTranslationConfig(provider = selected, endpoint = selected.endpoint, model = if (selected == BrowserTranslationProvider.DEEPSEEK) "deepseek-flash" else "")
-            BrowserTranslationConfig(BrowserTranslationProvider.valueOf(json.getString("provider")), json.getString("endpoint"),
+                ?: return BrowserTranslationConfig(provider = selected, endpoint = selected.endpoint, model = if (selected == BrowserTranslationProvider.DEEPSEEK) "deepseek-flash" else "")
+            return BrowserTranslationConfig(BrowserTranslationProvider.valueOf(json.getString("provider")), json.getString("endpoint"),
                 json.getString("key"), json.getString("appId"), json.getString("region"), json.getString("model"), json.getString("source"), json.getString("target"))
-        }
+    }
+
+    suspend fun load(provider: BrowserTranslationProvider? = null): BrowserTranslationConfig = withContext(Dispatchers.IO) {
+        synchronized(lock) { decode(read(), provider) }
+    }
+
+    // 自动翻译必须基于用户实际保存的选择，不能把空配置当作向默认公共主机发送正文的授权。
+    suspend fun loadSaved(): BrowserTranslationConfig? = withContext(Dispatchers.IO) {
+        synchronized(lock) { read()?.let { decode(it, null) } }
     }
 
     suspend fun save(config: BrowserTranslationConfig) = withContext(Dispatchers.IO) {
