@@ -4,6 +4,19 @@ import com.kiyori.runtime.browser.browser.BrowserTranslationException
 
 internal data class BrowserTranslationFragment(val id: String, val text: String)
 
+/** 仅限一个文档及冻结配置；不落盘。容量覆盖本次 60000 原文 / 240000 译文预算。 */
+internal class BrowserTranslationTextCache(private val maxChars: Int = 300000) {
+    private val values = LinkedHashMap<String, String>()
+    private var chars = 0
+    operator fun get(text: String): String? = values[text]
+    fun put(text: String, translated: String) {
+        if (text in values) return
+        if (chars + text.length + translated.length > maxChars) throw BrowserTranslationException("当前文档译文缓存已满（CACHE_LIMIT）")
+        values[text] = translated
+        chars += text.length + translated.length
+    }
+}
+
 internal fun browserTranslationFragments(nodes: List<Pair<String, String>>): List<BrowserTranslationFragment> = buildList {
     require(nodes.map { it.first }.distinct().size == nodes.size)
     nodes.forEach { (id, text) ->
@@ -24,6 +37,7 @@ internal suspend fun runBrowserTranslationBatches(
     apply: suspend (List<Pair<String, String>>) -> Unit,
     progress: (completed: Int, total: Int) -> Unit,
     betweenBatches: suspend () -> Unit = {},
+    cache: BrowserTranslationTextCache = BrowserTranslationTextCache(),
 ) {
     val fragments = browserTranslationFragments(nodes)
     val remaining = fragments.groupingBy { it.id }.eachCount().toMutableMap()
@@ -38,11 +52,14 @@ internal suspend fun runBrowserTranslationBatches(
             val item = fragments[index++]; batch += item; chars += item.text.length
         }
         batchNumber++
-        val values = try { translate(batch.map { it.text }) }
+        val missing = batch.map { it.text }.distinct().filter { cache[it] == null }
+        val fetched = try { if (missing.isEmpty()) emptyList() else translate(missing) }
         catch (failure: BrowserTranslationException) {
             throw BrowserTranslationException("第 $batchNumber 批：${failure.message}")
         }
-        if (values.size != batch.size) throw BrowserTranslationException("第 $batchNumber 批：段落数量不匹配（SEGMENT_COUNT）")
+        if (fetched.size != missing.size) throw BrowserTranslationException("第 $batchNumber 批：段落数量不匹配（SEGMENT_COUNT）")
+        missing.zip(fetched).forEach { (text, translated) -> cache.put(text, translated) }
+        val values = batch.map { requireNotNull(cache[it.text]) }
         outputChars += values.sumOf { it.length }
         if (outputChars > 240000) throw BrowserTranslationException("译文超过本次大小限制（OUTPUT_SIZE）")
         val ready = mutableListOf<Pair<String, String>>()
@@ -54,6 +71,6 @@ internal suspend fun runBrowserTranslationBatches(
         }
         if (ready.isNotEmpty()) apply(ready)
         progress(index, fragments.size)
-        if (index < fragments.size) betweenBatches()
+        if (index < fragments.size && missing.isNotEmpty()) betweenBatches()
     }
 }

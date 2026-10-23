@@ -16,6 +16,11 @@ class BrowserTranslationDocumentTest {
             .put("discard", browserTranslationDiscardPendingScript("fixture"))
             .put("partialApply", browserTranslationApplyScript("fixture", listOf("1" to "first"), discardUnapplied = false))
             .put("secondApply", browserTranslationApplyScript("fixture", listOf("2" to "second"), discardUnapplied = false))
+            .put("observe", browserTranslationObserveScript("fixture"))
+            .put("poll", browserTranslationPollScript("fixture"))
+            .put("pause", browserTranslationSetEnabledScript("fixture", false))
+            .put("resume", browserTranslationSetEnabledScript("fixture", true))
+            .put("applyNew", browserTranslationApplyScript("fixture", listOf("3" to "新段落"), discardUnapplied = false))
         val process = ProcessBuilder("node", fixture.canonicalPath).redirectErrorStream(true).start()
         process.outputStream.bufferedWriter(Charsets.UTF_8).use { it.write(scripts.toString()) }
         val ended = process.waitFor(20, TimeUnit.SECONDS)

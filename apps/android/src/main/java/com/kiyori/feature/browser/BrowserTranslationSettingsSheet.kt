@@ -57,7 +57,7 @@ internal fun BrowserTranslationSettingsSheet(
         Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 24.dp).padding(bottom = 24.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Text("独立配置 · 加密保存到本机", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
-            Text("保存后将自动翻译当前网页，打开翻译或切换语言也会直接发送可见文字至所选服务；可能按字符或 Token 收费。每次上限 800 段 / 60000 字符，不发送表单、密码或 Cookie，不自动重试。", style = MaterialTheme.typography.bodySmall)
+            Text("保存后自动翻译当前网页及后续新增、显现的正文，可能按字符或 Token 收费。一次打开累计上限 800 段 / 60000 字符；恢复原文暂停请求，再点翻译复用已有译文。不发送表单、密码或 Cookie，不自动重试。", style = MaterialTheme.typography.bodySmall)
             Text("免费自建 LibreTranslate、DeepL Free 与其他商业接口均需遵循供应商额度。托管服务可能要求 Key；不会自动注册、切换服务或后台翻译。", style = MaterialTheme.typography.bodySmall)
             TranslationChoice("翻译服务", draft.provider, BrowserTranslationProvider.entries.associateWith { it.label }, enabled = !busy && !saving) { provider ->
                 saving = true
