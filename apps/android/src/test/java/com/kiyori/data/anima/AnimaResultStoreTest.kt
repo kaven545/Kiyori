@@ -29,6 +29,10 @@ class AnimaResultStoreTest {
             assertEquals("8.2.26", metadata.getString("neuron_version"))
             assertFalse(metadata.getBoolean("quality_accepted"))
             assertEquals(saved.id, AnimaResultStore(root).latest()!!.id)
+            val parameters = store.parameters(saved.id)
+            assertEquals(request, parameters.request)
+            assertEquals(123L, parameters.elapsedMs)
+            assertEquals("8.2.26", parameters.runtimeVersion)
             assertThrows(IllegalArgumentException::class.java) { store.get("../outside") }
         } finally { root.deleteRecursively() }
     }
@@ -46,6 +50,42 @@ class AnimaResultStoreTest {
                 assertThrows(IllegalArgumentException::class.java) { store.get(outside.absolutePath) }
                 assertEquals("keep", outside.readText())
             } finally { outside.delete() }
+        } finally { root.deleteRecursively() }
+    }
+
+    @Test fun historyIsBoundedSortedAndRejectsDamagedParametersWithoutRemovingImage() {
+        val root = Files.createTempDirectory("anima-history").toFile()
+        try {
+            val store = AnimaResultStore(root)
+            val first = store.publish(png, request, 1, "8.2.26")
+            val second = store.publish(png, request.copy(seed = 42, steps = 12), 2, "8.2.26")
+            assertTrue(first.image.parentFile!!.setLastModified(1_000))
+            assertTrue(second.image.parentFile!!.setLastModified(2_000))
+            File(root, ".save-pending").mkdir()
+            assertEquals(listOf(second.id, first.id), store.list().map { it.id })
+            assertEquals(listOf(second.id), store.list(1).map { it.id })
+            assertThrows(IllegalArgumentException::class.java) { store.list(101) }
+            val json = JSONObject(second.metadata.readText()).put("seed", 1.5)
+            second.metadata.writeText(json.toString())
+            assertThrows(IllegalArgumentException::class.java) { store.parameters(second.id) }
+            assertArrayEquals(png, store.get(second.id).image.readBytes())
+            second.metadata.writeText(" ".repeat(128 * 1024 + 1))
+            assertThrows(IllegalArgumentException::class.java) { store.parameters(second.id) }
+        } finally { root.deleteRecursively() }
+    }
+
+    @Test fun escapedLegalPromptRoundTripsAndMissingHistoryDirectoryIsNotAnEmptyHistory() {
+        val root = Files.createTempDirectory("anima-history-escaped").toFile()
+        try {
+            val store = AnimaResultStore(root)
+            val escaped = request.copy(prompt = "a" + "\u0001".repeat(15_000))
+            val image = store.publish(png, escaped, 1, "8.2.26")
+            assertTrue(image.metadata.length() > 64 * 1024)
+            assertEquals(escaped, store.parameters(image.id).request)
+            val missing = File(root, "missing")
+            val missingStore = AnimaResultStore(missing)
+            assertTrue(missing.delete())
+            assertThrows(IllegalStateException::class.java) { missingStore.list() }
         } finally { root.deleteRecursively() }
     }
 }

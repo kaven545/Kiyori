@@ -12,6 +12,8 @@ import android.os.Message
 import android.os.Messenger
 import androidx.core.content.ContextCompat
 import com.kiyori.data.anima.AnimaGenerationRequest
+import com.kiyori.data.anima.AnimaDiagnostics
+import com.kiyori.data.anima.AnimaFailure
 import com.kiyori.platform.logging.KiyoriLogger
 import com.kiyori.runtime.anima.AnimaGenerationService
 import com.kiyori.runtime.anima.AnimaWorkerProtocol
@@ -30,6 +32,8 @@ internal data class AnimaGenerationState(
     val resultId: String? = null,
     val errorCode: String? = null,
     val runtimeVersion: String? = null,
+    val failurePhase: String? = null,
+    val failureDetail: String? = null,
 )
 
 /** 主进程持有 worker 状态投影；不自动重试、不在页面重建或进程重启后重提任务。 */
@@ -91,7 +95,7 @@ internal class AnimaGenerationCoordinator private constructor(context: Context) 
                 }
             }, 30_000)
         } catch (failure: Exception) {
-            val code = failure.message?.takeIf { it.matches(Regex("ANIMA_[A-Z_]+")) } ?: "ANIMA_WORKER_START_FAILED"
+            val code = failure.message?.takeIf(AnimaFailure.codePattern::matches) ?: "ANIMA_WORKER_START_FAILED"
             KiyoriLogger.e("AnimaCoordinator", "$code (${failure.javaClass.simpleName})")
             terminalError(code)
         }
@@ -122,6 +126,8 @@ internal class AnimaGenerationCoordinator private constructor(context: Context) 
             completed = bundle.getLong(AnimaWorkerProtocol.COMPLETED), total = bundle.getLong(AnimaWorkerProtocol.TOTAL),
             resultId = bundle.getString(AnimaWorkerProtocol.RESULT), errorCode = bundle.getString(AnimaWorkerProtocol.ERROR),
             runtimeVersion = bundle.getString("runtime_version") ?: current.runtimeVersion,
+            failurePhase = bundle.getString(AnimaWorkerProtocol.FAILURE_PHASE)?.takeIf { it in AnimaDiagnostics.phases },
+            failureDetail = bundle.getString(AnimaWorkerProtocol.FAILURE_DETAIL)?.takeIf(AnimaFailure::safeReason),
         )
         if (terminal) disconnect()
         else if (current.cancelling) {
@@ -131,7 +137,12 @@ internal class AnimaGenerationCoordinator private constructor(context: Context) 
     }
 
     private fun terminalError(code: String) {
-        mutableState.value = mutableState.value.copy(running = false, cancelling = false, phase = "生成未完成", errorCode = code)
+        val previous = mutableState.value
+        AnimaDiagnostics.record("failure", previous.phase.takeIf { it in AnimaDiagnostics.phases } ?: "准备",
+            runtime = previous.runtimeVersion, done = previous.completed, total = previous.total,
+            failure = AnimaFailure.classify(IllegalStateException(code), previous.phase), requestId = previous.requestId)
+        mutableState.value = previous.copy(running = false, cancelling = false, phase = "生成未完成", errorCode = code,
+            failurePhase = previous.phase)
         disconnect()
     }
     private fun disconnect() {

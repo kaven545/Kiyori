@@ -19,6 +19,8 @@ import android.os.Messenger
 import android.os.PowerManager
 import android.os.SystemClock
 import com.kiyori.data.anima.AnimaGenerationRequest
+import com.kiyori.data.anima.AnimaDiagnostics
+import com.kiyori.data.anima.AnimaFailure
 import com.kiyori.data.anima.AnimaModelStore
 import com.kiyori.data.anima.AnimaNoise
 import com.kiyori.data.anima.AnimaResultStore
@@ -48,6 +50,8 @@ class AnimaGenerationService : Service() {
     private var clientLinked = false
     private var wakeLock: PowerManager.WakeLock? = null
     private var currentPhase = "准备"
+    private var progressDone = 0L
+    private var progressTotal = 0L
     private var lastProgress = 0L
     private var runtimeVersion: String? = null
     private var lastNotification = 0L
@@ -121,14 +125,18 @@ class AnimaGenerationService : Service() {
         var phaseStarted = started
         var timedPhase = currentPhase
         var published = false
+        AnimaDiagnostics.record("start", currentPhase, request.modelId, requestId = requestId)
         fun enterPhase(name: String) {
             if (name != timedPhase) {
                 val now = SystemClock.elapsedRealtime()
                 // 只记录固定阶段及单调时钟，不记录提示词、token、下载地址或私有路径。
                 // 去噪阶段包含主机边界和图恢复；这不是 NPU kernel 的独立耗时。
                 KiyoriLogger.i("AnimaTiming", "phase=$timedPhase elapsed_ms=${now - phaseStarted}")
+                AnimaDiagnostics.record("phase", timedPhase, request.modelId, runtimeVersion,
+                    progressDone, progressTotal, now - phaseStarted, requestId = requestId)
                 timedPhase = name
                 phaseStarted = now
+                progressDone = 0; progressTotal = 0
             }
             currentPhase = name
         }
@@ -189,6 +197,7 @@ class AnimaGenerationService : Service() {
                 report("完成", terminal = true, result = saved.id)
             }
         } catch (failure: Exception) { fail(failure) }
+        catch (failure: LinkageError) { fail(failure) }
         finally {
             val finished = SystemClock.elapsedRealtime()
             // stopSelf 后 onDestroy 会设置取消标记；日志应记录计算结束时的状态，
@@ -200,10 +209,16 @@ class AnimaGenerationService : Service() {
             stopSelf()
             KiyoriLogger.i("AnimaTiming", "phase=$timedPhase elapsed_ms=${finished - phaseStarted}")
             KiyoriLogger.i("AnimaTiming", "worker_elapsed_ms=${finished - started} published=$published cancelled=$wasCancelled")
+            AnimaDiagnostics.record("phase", currentPhase, request.modelId, runtimeVersion,
+                progressDone, progressTotal, finished - phaseStarted, requestId = requestId)
+            AnimaDiagnostics.record(if (published) "complete" else "worker_stopped", currentPhase,
+                request.modelId, runtimeVersion, progressDone, progressTotal, finished - started, requestId = requestId)
         }
     }
 
-    private fun report(phase: String, done: Long = 0, total: Long = 0, terminal: Boolean = false, result: String? = null, error: String? = null) {
+    private fun report(phase: String, done: Long = 0, total: Long = 0, terminal: Boolean = false, result: String? = null, error: String? = null,
+        failurePhase: String? = null, failureDetail: String? = null) {
+        if (!terminal) { progressDone = done; progressTotal = total }
         val now = SystemClock.elapsedRealtime()
         if (!terminal && total > 0 && done != total && now - lastProgress < 100) return
         lastProgress = now
@@ -217,20 +232,21 @@ class AnimaGenerationService : Service() {
                 putLong(AnimaWorkerProtocol.COMPLETED, done); putLong(AnimaWorkerProtocol.TOTAL, total)
                 putBoolean(AnimaWorkerProtocol.TERMINAL, terminal); putString(AnimaWorkerProtocol.RESULT, result)
                 putString(AnimaWorkerProtocol.ERROR, error)
+                putString(AnimaWorkerProtocol.FAILURE_PHASE, failurePhase)
+                putString(AnimaWorkerProtocol.FAILURE_DETAIL, failureDetail)
                 putString("runtime_version", runtimeVersion)
             } })
         } catch (_: android.os.RemoteException) { cancelGeneration() }
     }
 
-    private fun fail(failure: Exception) {
-        val code = if (thermalStop) "ANIMA_THERMAL_LIMIT"
-            else if (cancelled.get() || failure is CancellationException) "ANIMA_OPERATION_CANCELLED"
-            else if (currentPhase == "检查 NPU 运行时") "ANIMA_NEURON_RUNTIME_UNAVAILABLE"
-            else if (Regex("Neuron status ([0-9]+)").containsMatchIn(failure.message.orEmpty()))
-                "ANIMA_NEURON_STATUS_${Regex("Neuron status ([0-9]+)").find(failure.message.orEmpty())!!.groupValues[1]}"
-            else failure.message?.takeIf { it.matches(Regex("ANIMA_[A-Z_]+")) } ?: "ANIMA_GENERATION_FAILED"
+    private fun fail(failure: Throwable) {
+        val details = AnimaFailure.classify(failure, currentPhase, cancelled.get(), thermalStop)
+        val code = details.code
+        AnimaDiagnostics.record("failure", currentPhase, runtime = runtimeVersion,
+            done = progressDone, total = progressTotal, failure = details, requestId = requestId)
         KiyoriLogger.e("AnimaGeneration", "$currentPhase: $code (${failure.javaClass.simpleName})")
-        report(if (code == "ANIMA_OPERATION_CANCELLED") "已取消" else "生成失败", terminal = true, error = code)
+        report(if (code == "ANIMA_OPERATION_CANCELLED") "已取消" else "生成失败", terminal = true, error = code,
+            failurePhase = currentPhase, failureDetail = details.reason)
     }
 
     private fun cancelGeneration() {

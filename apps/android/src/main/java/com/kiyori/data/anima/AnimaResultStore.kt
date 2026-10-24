@@ -8,6 +8,7 @@ import java.util.concurrent.CancellationException
 import org.json.JSONObject
 
 internal data class AnimaSavedImage(val id: String, val image: File, val metadata: File)
+internal data class AnimaResultParameters(val request: AnimaGenerationRequest, val elapsedMs: Long, val runtimeVersion: String)
 
 /** 一次发布 PNG 与复现参数；只有完整目录成为结果，不把 .save 事务当作作品。 */
 internal class AnimaResultStore(private val root: File) {
@@ -44,9 +45,30 @@ internal class AnimaResultStore(private val root: File) {
         }
     }
 
-    fun latest(): AnimaSavedImage? = root.listFiles().orEmpty().filter {
+    fun list(limit: Int = 50): List<AnimaSavedImage> {
+        require(limit in 1..100) { "ANIMA_HISTORY_LIMIT_INVALID" }
+        return (root.listFiles() ?: error("ANIMA_HISTORY_READ_FAILED")).filter {
         it.isDirectory && it.name.matches(Regex("[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}"))
-    }.maxByOrNull { it.lastModified() }?.let { get(it.name) }
+        }.sortedWith(compareByDescending<File> { it.lastModified() }.thenBy { it.name }).take(limit).map { get(it.name) }
+    }
+
+    fun latest(): AnimaSavedImage? = list(1).firstOrNull()
+
+    fun parameters(id: String): AnimaResultParameters {
+        val metadata = get(id).metadata
+        // 合法的16KiB提示词在JSON中可膨胀为六倍；上限须覆盖发布端的完整合法集合。
+        require(metadata.length() in 1..128 * 1024) { "ANIMA_RESULT_PARAMETERS_INVALID" }
+        val json = JSONObject(metadata.readText(Charsets.UTF_8))
+        require(json.getInt("schema_version") == 1 && json.getInt("width") == 512 && json.getInt("height") == 512) { "ANIMA_RESULT_PARAMETERS_INVALID" }
+        require(json.opt("seed") is Long || json.opt("seed") is Int) { "ANIMA_RESULT_PARAMETERS_INVALID" }
+        require(json.opt("steps") is Int && json.opt("cpu_threads") is Int && json.opt("prompt") is String && json.opt("model_id") is String) { "ANIMA_RESULT_PARAMETERS_INVALID" }
+        val request = AnimaGenerationRequest(json.getString("prompt"), json.getLong("seed"), json.getInt("steps"),
+            json.getInt("cpu_threads"), json.getString("model_id")).also { it.validate() }
+        val elapsed = json.getLong("elapsed_ms")
+        val runtime = json.getString("neuron_version")
+        require(elapsed >= 0 && runtime.matches(Regex("8\\.[0-9]{1,3}\\.[0-9]{1,3}"))) { "ANIMA_RESULT_PARAMETERS_INVALID" }
+        return AnimaResultParameters(request, elapsed, runtime)
+    }
 
     fun get(id: String): AnimaSavedImage {
         require(id.matches(Regex("[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}"))) { "ANIMA_RESULT_ID_INVALID" }

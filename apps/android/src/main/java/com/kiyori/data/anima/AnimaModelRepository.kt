@@ -169,6 +169,8 @@ internal class AnimaModelRepository private constructor(context: Context) {
             withForegroundTransfer(cancel) {
                 copy(catalog, file, cancel, throttledProgress())
                 checkCancelled(cancel)
+                AnimaDiagnostics.record("phase", label, catalog.id,
+                    done = mutableState.value.completedBytes, total = mutableState.value.totalBytes)
                 mutableState.value = mutableState.value.copy(operation = "校验并安装模型", completedBytes = 0, totalBytes = 0)
                 store.install(file, catalog, cancelled = { cancel.get() }, progress = throttledProgress())
             }
@@ -219,13 +221,20 @@ internal class AnimaModelRepository private constructor(context: Context) {
             errorCode = null, cancellable = cancellable)
         scope.launch {
             var error: String? = null
-            try { action(cancel) } catch (failure: Exception) {
+            try {
+                AnimaDiagnostics.record("transfer_start", label)
+                action(cancel)
+            } catch (failure: Exception) {
                 // URI、镜像查询参数和私有路径不进入页面或日志。
-                error = if (failure.message?.matches(Regex("ANIMA_TRANSFER_[A-Z_]+")) == true) failure.message
+                error = if (failure.message?.matches(Regex("ANIMA_TRANSFER_[A-Z0-9_]+")) == true) failure.message
                     else if (cancel.get() || failure is CancellationException || failure is InterruptedException) "ANIMA_OPERATION_CANCELLED"
-                    else failure.message?.takeIf { it.matches(Regex("ANIMA_[A-Z_]+")) } ?: "ANIMA_MODEL_OPERATION_FAILED"
+                    else failure.message?.takeIf(AnimaFailure.codePattern::matches) ?: "ANIMA_MODEL_OPERATION_FAILED"
+                AnimaDiagnostics.record("failure", mutableState.value.operation ?: label, done = mutableState.value.completedBytes,
+                    total = mutableState.value.totalBytes, failure = AnimaFailure.classify(failure, label).copy(code = requireNotNull(error)))
                 KiyoriLogger.w("AnimaModelRepository", "$label: $error (${failure.javaClass.simpleName})")
             } finally {
+                val completed = mutableState.value.completedBytes
+                val total = mutableState.value.totalBytes
                 val rows = AnimaModelCatalog.entries.map { catalog ->
                     try { AnimaModelRow(catalog, store.inspect(catalog.id) != null) }
                     catch (_: Exception) { AnimaModelRow(catalog, installed = true, damaged = true) }
@@ -235,6 +244,7 @@ internal class AnimaModelRepository private constructor(context: Context) {
                     mutableState.value = AnimaModelLibraryState(models = rows, errorCode = error ?: mutableState.value.errorCode)
                     finished()
                 }
+                if (error == null) AnimaDiagnostics.record("transfer_complete", label, done = completed, total = total)
             }
         }
     }

@@ -99,7 +99,7 @@ class AnimaModelRepositoryTest {
         val method = AnimaModelRepository::class.java.getDeclaredMethod("operate", String::class.java,
             Boolean::class.javaPrimitiveType, Function0::class.java, Function1::class.java)
         method.isAccessible = true
-        method.invoke(repository, "受控串行操作", true, finished, operation)
+        method.invoke(repository, "导入模型", true, finished, operation)
         try {
             assertTrue(entered.await(5, TimeUnit.SECONDS))
             repository.importArchive(Uri.parse("content://must-not-open/model.zip"), "unknown-model")

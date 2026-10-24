@@ -25,6 +25,23 @@ internal fun copyApplicationLogFile(source: File, destination: File): Boolean {
     return true
 }
 
+internal fun readApplicationLogTailFile(source: File, maximumBytes: Int): String {
+    require(maximumBytes in 1..2 * 1024 * 1024)
+    if (!Files.exists(source.toPath(), NOFOLLOW_LINKS)) return ""
+    require(Files.isRegularFile(source.toPath(), NOFOLLOW_LINKS)) { "Application log is not a regular file" }
+    return java.io.RandomAccessFile(source, "r").use { input ->
+        val size = input.length()
+        val start = (size - maximumBytes).coerceAtLeast(0)
+        val boundary = start == 0L || run { input.seek(start - 1); input.read() == 10 }
+        input.seek(start)
+        val bytes = ByteArray((size - start).toInt())
+        input.readFully(bytes)
+        val text = bytes.toString(Charsets.UTF_8)
+        // 任意偏移可能落在 UTF-8 字符中间；丢弃截断行后只交付完整事件。
+        if (boundary) text else text.substringAfter('\n', "")
+    }
+}
+
 internal fun clearApplicationLogFile(source: File) {
     if (!Files.exists(source.toPath(), NOFOLLOW_LINKS)) return
     require(Files.isRegularFile(source.toPath(), NOFOLLOW_LINKS)) { "Application log is not a regular file" }

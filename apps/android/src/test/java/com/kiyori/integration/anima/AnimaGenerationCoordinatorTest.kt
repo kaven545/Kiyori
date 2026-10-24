@@ -109,6 +109,31 @@ class AnimaGenerationCoordinatorTest {
         assertTrue(takeStartRequests().isEmpty())
     }
 
+    @Test fun numericFailureKeepsPhaseAndOnlySafeNativeDetail() {
+        coordinator.start(AnimaGenerationRequest("cat", 19L, 8))
+        shadowOf(Looper.getMainLooper()).idle()
+        val start = takeStartRequests().single()
+        val client = requireNotNull(start.getParcelableExtra(AnimaWorkerProtocol.CLIENT, Messenger::class.java))
+        fun send(detail: String, terminal: Boolean) {
+            client.send(Message.obtain(null, AnimaWorkerProtocol.STATUS).apply { data = Bundle().apply {
+                putString(AnimaWorkerProtocol.ID, start.getStringExtra(AnimaWorkerProtocol.ID))
+                putBoolean(AnimaWorkerProtocol.TERMINAL, terminal)
+                putString(AnimaWorkerProtocol.PHASE, "生成失败")
+                putString(AnimaWorkerProtocol.ERROR, "ANIMA_NEURON_STATUS_8")
+                putString(AnimaWorkerProtocol.FAILURE_PHASE, "NPU 去噪")
+                putString(AnimaWorkerProtocol.FAILURE_DETAIL, detail)
+            } })
+            shadowOf(Looper.getMainLooper()).idle()
+        }
+        send("/data/private secret prompt", false)
+        assertNull(coordinator.state.value.failureDetail)
+        send("restoreFromCompiledNetwork / 8", true)
+        assertEquals("NPU 去噪", coordinator.state.value.failurePhase)
+        assertEquals("restoreFromCompiledNetwork / 8", coordinator.state.value.failureDetail)
+        assertEquals("ANIMA_NEURON_STATUS_8", coordinator.state.value.errorCode)
+        assertFalse(coordinator.state.value.running)
+    }
+
     private fun takeStartRequests(): List<Intent> {
         // Robolectric 也把 bindService 使用的无 action Intent 放进启动队列。
         // 生成执行的协议边界是 START；绑定创建服务不允许携带或重提生成请求。

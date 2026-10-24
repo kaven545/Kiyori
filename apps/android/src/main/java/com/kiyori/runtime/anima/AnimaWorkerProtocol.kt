@@ -11,5 +11,7 @@ internal object AnimaWorkerProtocol {
     const val TOTAL = "total"
     const val RESULT = "result_id"
     const val ERROR = "error_code"
+    const val FAILURE_PHASE = "failure_phase"
+    const val FAILURE_DETAIL = "failure_detail"
     const val TERMINAL = "terminal"
 }

@@ -1,0 +1,74 @@
+package com.kiyori.data.anima
+
+import com.kiyori.platform.logging.KiyoriLogger
+import org.json.JSONObject
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+
+/** 无文件/任务 owner；记录和读取均复用 KiyoriLogger，导出仅含受限结构化字段。 */
+internal object AnimaDiagnostics {
+    const val MAX_REPORT_CHARS = 24_000
+    val phases = setOf("准备", "启动生成进程", "校验模型", "检查 NPU 运行时", "分词", "准备采样",
+        "文本编码", "条件适配", "NPU 去噪", "图像解码", "保存图像", "完成", "生成失败", "生成未完成",
+        "等待当前计算结束后取消", "恢复模型库", "导入模型", "下载模型", "校验并安装模型", "删除模型",
+        "读取历史", "读取作品", "读取参数", "导出图片", "保存预设", "读取预设", "读取设备资源", "读取日志", "导出日志", "复制日志")
+    private val events = setOf("start", "phase", "complete", "failure", "cancel", "worker_stopped", "transfer_start", "transfer_complete")
+    private val types = Regex("[A-Za-z][A-Za-z0-9_$]{0,79}")
+    private val runtimePattern = Regex("[0-9]{1,4}\\.[0-9]{1,4}\\.[0-9]{1,4}")
+    private val fingerprintPattern = Regex("[a-f0-9]{64}")
+
+    fun record(event: String, phase: String, modelId: String? = null, runtime: String? = null,
+        done: Long = 0, total: Long = 0, elapsed: Long = 0, failure: AnimaFailure? = null, requestId: String? = null) {
+        require(event in events && phase in phases)
+        require(failure == null || (AnimaFailure.codePattern.matches(failure.code) &&
+            AnimaFailure.safeReason(failure.reason) && types.matches(failure.type) &&
+            fingerprintPattern.matches(failure.fingerprint)))
+        val json = JSONObject().put("event", event).put("phase", phase)
+            .put("done", done.coerceAtLeast(0)).put("total", total.coerceAtLeast(0)).put("elapsed_ms", elapsed.coerceAtLeast(0))
+        modelId?.takeIf { id -> AnimaModelCatalog.entries.any { it.id == id } }?.let { json.put("model", it) }
+        runtime?.takeIf(runtimePattern::matches)?.let { json.put("runtime", it) }
+        requestId?.takeIf { it.matches(Regex("[a-f0-9-]{36}")) }?.let { json.put("request", it) }
+        failure?.let {
+            json.put("code", it.code).put("reason", it.reason).put("type", it.type).put("fingerprint", it.fingerprint)
+        }
+        KiyoriLogger.i("AnimaDiagnostic", json.toString())
+    }
+
+    suspend fun snapshot(): String = withContext(Dispatchers.Default) { format(KiyoriLogger.readApplicationLogTail()) }
+
+    fun recordFailure(phase: String, code: String, failure: Throwable) =
+        record("failure", phase, failure = AnimaFailure.classify(failure, phase).copy(code = code))
+
+    fun format(tail: String): String {
+        val rows = tail.lineSequence().mapNotNull { line ->
+            val marker = "/AnimaDiagnostic: "
+            val position = line.indexOf(marker)
+            if (position !in 1..40) return@mapNotNull null
+            val time = line.take(position).takeIf { it.matches(Regex("[0-9 .:\\-]+ [IWE]")) } ?: return@mapNotNull null
+            val value = try { JSONObject(line.substring(position + marker.length)) } catch (_: Exception) { return@mapNotNull null }
+            if (value.optString("event") !in events || value.optString("phase") !in phases) return@mapNotNull null
+            val safe = JSONObject().put("event", value.getString("event")).put("phase", value.getString("phase"))
+            for (name in listOf("done", "total", "elapsed_ms")) {
+                val number = value.opt(name)
+                if (number !is Number || number.toLong() < 0) return@mapNotNull null
+                safe.put(name, number.toLong())
+            }
+            value.optString("model").takeIf { id -> AnimaModelCatalog.entries.any { it.id == id } }?.let { safe.put("model", it) }
+            value.optString("runtime").takeIf(runtimePattern::matches)?.let { safe.put("runtime", it) }
+            value.optString("request").takeIf { it.matches(Regex("[a-f0-9-]{36}")) }?.let { safe.put("request", it) }
+            value.optString("code").takeIf(AnimaFailure.codePattern::matches)?.let { safe.put("code", it) }
+            value.optString("reason").takeIf(AnimaFailure::safeReason)?.let { safe.put("reason", it) }
+            value.optString("type").takeIf(types::matches)?.let { safe.put("type", it) }
+            value.optString("fingerprint").takeIf(fingerprintPattern::matches)?.let { safe.put("fingerprint", it) }
+            "$time/AnimaDiagnostic: $safe"
+        }.toList().takeLast(160)
+        var characters = 0
+        // 按完整事件限长，不能把最早保留的一行 JSON 截成看似损坏的报告。
+        val bounded = rows.asReversed().takeWhile { row ->
+            characters += row.length + 1
+            characters <= MAX_REPORT_CHARS - 160
+        }.asReversed().joinToString("\n")
+        val body = if (bounded.isEmpty()) "暂无本版本诊断事件。请在此版本手动重现一次后刷新；旧错误无法恢复已丢弃的原始异常。" else bounded
+        return "Anima 本地生图诊断\n只含阶段、进度及受限错误；不含提示词、token、URI 或私有路径。\n" + body
+    }
+}

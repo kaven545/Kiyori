@@ -226,6 +226,13 @@ object KiyoriLogger {
     @JvmStatic
     fun getLogFile(): File? = resolveLogFile()
 
+    /** 排在已有写入之后读取有界尾部；调用方过滤自己的事件，不复制整个应用日志。 */
+    suspend fun readApplicationLogTail(maximumBytes: Int = 1024 * 1024): String = awaitLogFileOperation(fileLogExecutor) {
+        require(maximumBytes in 1..2 * 1024 * 1024)
+        val file = resolveLogFile()
+        if (file == null) "" else readApplicationLogTailFile(file, maximumBytes)
+    }
+
     /** 用户操作与已排队写入有明确先后；启动时的容错重置不作为UI清除结果。 */
     suspend fun clearApplicationLog() = awaitLogFileOperation(fileLogExecutor) {
         val file = requireNotNull(resolveLogFile()) { "Application log is unavailable" }

@@ -37,6 +37,17 @@ class KiyoriLogFileOperationsTest {
         assertTrue(directory.isDirectory)
     }
 
+    @Test fun `bounded tail drops partial UTF8 lines without changing file`() {
+        val file = temporary.newFile("tail.log").apply { writeText("中文中文\nlatest\n", Charsets.UTF_8) }
+        assertEquals("latest\n", readApplicationLogTailFile(file, 12))
+        assertEquals("latest\n", readApplicationLogTailFile(file, 7))
+        assertEquals("中文中文\nlatest\n", readApplicationLogTailFile(file, 100))
+        assertEquals("中文中文\nlatest\n", file.readText())
+        assertEquals("", readApplicationLogTailFile(File(temporary.root, "missing"), 100))
+        assertThrows(IllegalArgumentException::class.java) { readApplicationLogTailFile(file, 0) }
+        assertThrows(IllegalArgumentException::class.java) { readApplicationLogTailFile(temporary.root, 100) }
+    }
+
     @Test fun `queue preserves the actual operation failure instead of a future wrapper`() = runBlocking {
         val executor = Executors.newSingleThreadExecutor()
         val failure = IOException("denied")
