@@ -45,6 +45,23 @@ import kotlinx.coroutines.*
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 @LooperMode(LooperMode.Mode.PAUSED)
 class KiyoriCompactTextFieldTest {
+    @Test fun visibleOutlineFillsTheEditableWidthEvenWithAnEmptyValueAndShortLabel() {
+        for (font in listOf(1f, 2f)) render(font) {
+            KiyoriCompactTextField("", {}, Modifier.fillMaxWidth().testTag("field"),
+                label = { Text("描述") }, minLines = 3)
+        }.use { rendered ->
+            val field = rendered.node("field")
+            assertEquals(280f, field.boundsInRoot.width, 1f)
+            val bitmap = rendered.capture()
+            try {
+                // 原错误中编辑语义占满 280px，但实际描边只有标签那么宽；不能只测外层 bounds。
+                val edgePixels = (277 until 280).sumOf { x ->
+                    (24 until 64).count { y -> bitmap.getPixel(x, y) != android.graphics.Color.WHITE }
+                }
+                assertTrue("可见描边必须延伸至容器右边缘", edgePixels >= 20)
+            } finally { bitmap.recycle() }
+        }
+    }
     @Test fun permissionSearchKeepsTheSystemToggleToItsRightAtLargeFonts() {
         for (font in listOf(1f, 2f)) {
             var checked = false
@@ -180,6 +197,11 @@ class KiyoriCompactTextFieldTest {
     }
 
     private class Rendered(private val view: ComposeView, private val dispose: () -> Unit) : java.io.Closeable {
+        fun capture(): android.graphics.Bitmap = android.graphics.Bitmap.createBitmap(view.width, view.height,
+            android.graphics.Bitmap.Config.ARGB_8888).also {
+            it.eraseColor(android.graphics.Color.WHITE)
+            view.draw(android.graphics.Canvas(it))
+        }
         fun nodes(): List<SemanticsNode> = buildList {
             fun visit(node: SemanticsNode) { add(node); node.children.forEach(::visit) }
             visit((view.getChildAt(0) as ViewRootForTest).semanticsOwner.rootSemanticsNode)

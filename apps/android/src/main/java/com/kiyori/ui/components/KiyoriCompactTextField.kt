@@ -67,20 +67,24 @@ internal fun KiyoriCompactTextField(
         interactionSource = interactions,
         cursorBrush = SolidColor(if (isError) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary),
         decorationBox = { inner ->
-            Column {
-                OutlinedTextFieldDefaults.DecorationBox(
-                    value = value, innerTextField = inner, enabled = enabled, singleLine = singleLine,
-                    visualTransformation = visualTransformation, interactionSource = interactions,
-                    isError = isError, label = label, placeholder = placeholder,
-                    leadingIcon = leadingIcon, trailingIcon = trailingIcon,
-                    colors = colors, contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp),
-                    container = {
-                        OutlinedTextFieldDefaults.Container(
-                            enabled = enabled, isError = isError, interactionSource = interactions,
-                            colors = colors, shape = shape,
-                        )
-                    },
-                )
+            Column(Modifier.fillMaxWidth()) {
+                // BasicTextField 只约束编辑节点；装饰布局仍可能按标签的固有宽度收缩。
+                // 把最小宽度传入 DecorationBox，确保可见描边与实际编辑区域一致。
+                Box(Modifier.fillMaxWidth(), propagateMinConstraints = true) {
+                    OutlinedTextFieldDefaults.DecorationBox(
+                        value = value, innerTextField = inner, enabled = enabled, singleLine = singleLine,
+                        visualTransformation = visualTransformation, interactionSource = interactions,
+                        isError = isError, label = label, placeholder = placeholder,
+                        leadingIcon = leadingIcon, trailingIcon = trailingIcon,
+                        colors = colors, contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp),
+                        container = {
+                            OutlinedTextFieldDefaults.Container(
+                                enabled = enabled, isError = isError, interactionSource = interactions,
+                                colors = colors, shape = shape,
+                            )
+                        },
+                    )
+                }
                 supportingText?.let { supporting ->
                     ProvideTextStyle(MaterialTheme.typography.bodySmall) {
                         CompositionLocalProvider(LocalContentColor provides if (isError) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant) {

@@ -7,6 +7,7 @@ enum class KiyoriSettingsRoute {
     SEARCH,
     SCANNER,
     MINI_APPS,
+    ANIMA_MODELS,
     MORE_FEATURES,
     ONBOARDING_REVIEW,
     NETWORK_PROXY,

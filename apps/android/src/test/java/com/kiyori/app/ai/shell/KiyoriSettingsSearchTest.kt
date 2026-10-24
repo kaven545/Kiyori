@@ -5,6 +5,14 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class KiyoriSettingsSearchTest {
+    @Test fun `local generation models and download source are searchable in toolbox settings`() {
+        val catalog = buildKiyoriSettingsSearchCatalog { "resource-$it" }
+        for (query in listOf("Anima", "Harem", "NPU", "天玑 9400", "模型库")) {
+            val result = searchKiyoriSettings(catalog, query).single { it.id == "toolbox.anima.models" }
+            assertEquals(KiyoriSettingsSearchTarget.Page(KiyoriSettingsRoute.ANIMA_MODELS), result.target)
+            assertEquals("设置 › 工具箱 › 本地生图", result.path)
+        }
+    }
     @Test fun `speech converters are unique toolbox results and wakeup stays with the assistant`() {
         val catalog = buildKiyoriSettingsSearchCatalog { "resource-$it" }
         for (entry in kiyoriToolboxSpeechSettings) {

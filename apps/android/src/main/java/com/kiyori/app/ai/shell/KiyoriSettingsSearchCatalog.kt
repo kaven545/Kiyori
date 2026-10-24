@@ -71,6 +71,8 @@ internal fun buildKiyoriSettingsSearchCatalog(resolveString: (Int) -> String): L
     listOf("常用工具", "管理分组", "恢复工具颜色").forEachIndexed { index, title ->
         addEntry("toolbox.layout.$index", title, "设置 › 工具箱", "管理工具箱布局与外观", page(KiyoriSettingsRoute.MINI_APPS))
     }
+    addEntry("toolbox.anima.models", "Anima 模型管理", "设置 › 工具箱 › 本地生图",
+        "下载源、模型安装与删除、档位适配状态", page(KiyoriSettingsRoute.ANIMA_MODELS), "NPU 天玑 9400 Harem 生图 量化 模型库")
     kiyoriAppearanceSettingsGroups.forEach { group -> group.entries.forEach { entry ->
         val screen = when (entry.action) {
             KiyoriAppearanceSettingsAction.OPEN_LANGUAGE -> KiyoriSettingsDetail.LANGUAGE_SETTINGS

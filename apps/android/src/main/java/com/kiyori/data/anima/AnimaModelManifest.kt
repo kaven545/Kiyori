@@ -11,6 +11,13 @@ internal data class AnimaCatalogEntry(
     val manifestSha256: String,
     val turboLoraMerged: Boolean = false,
 ) {
+    val displayName: String get() = if (turboLoraMerged) "Anima Base + Turbo LoRA" else "Anima Turbo v1.1"
+    val profile: String get() = "W8A16 · 512 × 512"
+    val archiveFileName: String get() = when (id) {
+        "anima-turbo11-mt6991-hostqk-512-r1" -> "anima-turbo11-mt6991-512.anima.zip"
+        "anima-base10-turbolora02-mt6991-hostqk-512-r1" -> "anima-base10-turbolora02-mt6991-512.anima.zip"
+        else -> error("ANIMA_UNKNOWN_MODEL")
+    }
     val licenseName: String get() = AnimaModelManifest.LICENSE_NAME +
         if (turboLoraMerged) "; Turbo LoRA: CircleStone Labs Non-Commercial License v1.0" else ""
 }

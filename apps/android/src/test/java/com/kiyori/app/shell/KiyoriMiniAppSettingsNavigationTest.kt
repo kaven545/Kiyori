@@ -5,6 +5,15 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class KiyoriMiniAppSettingsNavigationTest {
+    @Test fun `anima model settings restore and return through toolbox to original settings origin`() {
+        val source = KiyoriShellState().selectPrimary(PrimaryDestination.MINI_APP_HOME)
+        val toolbox = source.openSettings(KiyoriSettingsOrigin.MINI_APP_HOME, KiyoriSettingsRoute.MINI_APPS)
+        val models = toolbox.openSettingsRoute(KiyoriSettingsRoute.ANIMA_MODELS)
+        val restored = restoreKiyoriShellState(models.toKiyoriShellSaveableValues())
+        assertEquals(models, restored)
+        assertEquals(toolbox, restored.handleBack().state)
+        assertEquals(source, restored.handleBack().state.handleBack().state)
+    }
     @Test fun `toolbox speech details restore original session before returning to their source`() {
         for (origin in listOf(KiyoriSettingsOrigin.BOTTOM_NAVIGATION, KiyoriSettingsOrigin.MINI_APP_HOME,
             KiyoriSettingsOrigin.AI_HOST, KiyoriSettingsOrigin.BROWSER_HOME)) {

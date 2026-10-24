@@ -54,6 +54,34 @@ class AnimaModelRepositoryTest {
         assertFalse(repository.state.value.models.any { it.installed })
     }
 
+    @Test fun settingsSurviveRepositoryRecreationAndInvalidDraftCannotReplaceSavedSource() {
+        repository.saveDownloadSource("https://mirror.example/anima/")
+        repository.selectModel(AnimaModelCatalog.baseTurboLora512.id)
+        try { repository.saveDownloadSource("https://mirror.example/models?secret=value"); throw AssertionError("Must reject query") }
+        catch (expected: IllegalArgumentException) { assertEquals("ANIMA_SOURCE_INVALID", expected.message) }
+        val restored = newRepository()
+        try {
+            assertEquals("https://mirror.example/anima", restored.settings.value.downloadSource)
+            assertEquals(AnimaModelCatalog.baseTurboLora512.id, restored.settings.value.selectedModelId)
+        } finally { awaitIdle(null) }
+    }
+
+    @Test fun referenceSourceDoesNotStartAnIncompatibleArchiveTransfer() {
+        repository.saveDownloadSource(AnimaDownloadSource.DEFAULT)
+        repository.downloadSelected(AnimaModelCatalog.turbo512.id)
+        assertEquals("ANIMA_SOURCE_FORMAT_UNSUPPORTED", repository.state.value.errorCode)
+        assertEquals(null, repository.state.value.operation)
+        assertFalse(repository.state.value.cancellable)
+        assertFalse(repository.state.value.models.any { it.installed })
+    }
+
+    @Test fun invalidSelectionDoesNotChangeTheActiveModel() {
+        val before = repository.settings.value.selectedModelId
+        try { repository.selectModel("unknown"); throw AssertionError("Must reject model") }
+        catch (expected: IllegalArgumentException) { assertEquals("ANIMA_UNKNOWN_MODEL", expected.message) }
+        assertEquals(before, repository.settings.value.selectedModelId)
+    }
+
     @Test fun supportedIdentityKeepsDocumentAndHttpsPolicy() {
         val id = AnimaModelCatalog.turbo512.id
         repository.importArchive(Uri.parse("file:///must-not-open/model.zip"), id)

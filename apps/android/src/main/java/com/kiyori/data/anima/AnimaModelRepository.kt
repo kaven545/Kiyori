@@ -36,9 +36,22 @@ internal data class AnimaModelLibraryState(
     val cancellable: Boolean = false,
 )
 
+internal data class AnimaModelSettings(
+    val downloadSource: String = AnimaDownloadSource.DEFAULT,
+    val selectedModelId: String = AnimaModelCatalog.turbo512.id,
+)
+
 /** 主进程唯一模型库 owner；页面只发命令和观察状态，不随重组重复下载。 */
 internal class AnimaModelRepository private constructor(context: Context) {
     private val app = context.applicationContext
+    private val preferences = app.getSharedPreferences("anima_models", Context.MODE_PRIVATE)
+    private val mutableSettings = MutableStateFlow(AnimaModelSettings(
+        downloadSource = preferences.getString("download_source", null)?.let(AnimaDownloadSource::normalize)
+            ?: AnimaDownloadSource.DEFAULT,
+        selectedModelId = preferences.getString("selected_model", null)
+            ?.takeIf { id -> AnimaModelCatalog.entries.any { it.id == id } } ?: AnimaModelCatalog.turbo512.id,
+    ))
+    val settings: StateFlow<AnimaModelSettings> = mutableSettings.asStateFlow()
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     val store = AnimaModelStore(KiyoriPaths.animaModelsDir(app))
     private val transferRoot = KiyoriPaths.animaTransfersDir(app)
@@ -81,10 +94,16 @@ internal class AnimaModelRepository private constructor(context: Context) {
     fun downloadArchive(address: String, modelId: String) = afterRecovery { transfer("下载模型", modelId,
         validate = { downloadUri(address) }) { catalog, destination, cancel, progress ->
         val uri = downloadUri(address)
+        val connectionFactory = KiyoriNetworkProxyManager.getInstance(app).connectionFactoryBlocking(KiyoriNetworkModule.DOWNLOADS)
+        val metadata = HttpMultiPartDownloader.probeDownload(uri.toASCIIString(), connectionFactory = connectionFactory)
+        checkCancelled(cancel)
+        // 已知长度不匹配时先停止，避免镜像指向错误大文件后才在安装阶段失败。
+        // 未声明长度的流继续遵守逐块上限与最终 SHA-256 校验。
+        require(metadata.contentLength < 0 || metadata.contentLength == catalog.archiveBytes) { "ANIMA_ARCHIVE_SIZE_MISMATCH" }
         var count = 0L
         HttpMultiPartDownloader.downloadSegment(
             url = uri.toASCIIString(), dest = destination,
-            connectionFactory = KiyoriNetworkProxyManager.getInstance(app).connectionFactoryBlocking(KiyoriNetworkModule.DOWNLOADS),
+            connectionFactory = connectionFactory,
             isCancelled = { cancel.get() },
             onChunk = { bytes ->
                 count += bytes
@@ -95,6 +114,34 @@ internal class AnimaModelRepository private constructor(context: Context) {
     } }
 
     fun delete(id: String) = afterRecovery { operate("删除模型") { cancel -> checkCancelled(cancel); store.delete(id) } }
+
+    @Synchronized fun selectModel(id: String) {
+        require(AnimaModelCatalog.entries.any { it.id == id }) { "ANIMA_UNKNOWN_MODEL" }
+        require(active == null) { "ANIMA_MODEL_BUSY" }
+        preferences.edit().putString("selected_model", id).apply()
+        mutableSettings.value = mutableSettings.value.copy(selectedModelId = id)
+    }
+
+    @Synchronized fun saveDownloadSource(address: String) {
+        val normalized = AnimaDownloadSource.normalize(address)
+        preferences.edit().putString("download_source", normalized).apply()
+        mutableSettings.value = mutableSettings.value.copy(downloadSource = normalized)
+    }
+
+    fun downloadSelected(modelId: String) {
+        val catalog = AnimaModelCatalog.entries.singleOrNull { it.id == modelId }
+        if (catalog == null) {
+            synchronized(this) { mutableState.value = mutableState.value.copy(errorCode = "ANIMA_MODEL_UNKNOWN") }
+            return
+        }
+        val source = settings.value.downloadSource
+        // 参考源没有本工程的归档，不发出注定 404 的多 GB 下载，更不伪装为兼容模型。
+        if (AnimaDownloadSource.isReferenceDirectory(source)) {
+            synchronized(this) { mutableState.value = mutableState.value.copy(errorCode = "ANIMA_SOURCE_FORMAT_UNSUPPORTED") }
+            return
+        }
+        downloadArchive(AnimaDownloadSource.archiveUrl(source, catalog), modelId)
+    }
 
     @Synchronized fun cancel() { if (mutableState.value.cancellable) {
         active?.set(true)

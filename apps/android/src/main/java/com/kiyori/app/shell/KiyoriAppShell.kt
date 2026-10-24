@@ -721,6 +721,13 @@ internal fun KiyoriAppShell(
                             KiyoriToolboxSettingsPage(
                                 onBack = { onStateChange(state.closeSettingsRoute()) },
                                 onOpenDetail = onOpenSettingsDetail,
+                                onOpenAnimaModels = { onStateChange(state.openSettingsRoute(KiyoriSettingsRoute.ANIMA_MODELS)) },
+                            )
+                        KiyoriSettingsRoute.ANIMA_MODELS ->
+                            com.kiyori.app.ai.shell.KiyoriCollapsingSettingsPage(
+                                body = { com.kiyori.integration.anima.AnimaModelSettingsRoute() },
+                                title = "Anima 本地生图",
+                                onBack = { onStateChange(state.closeSettingsRoute()) },
                             )
                         KiyoriSettingsRoute.MORE_FEATURES ->
                             KiyoriMoreFeaturesSettingsPage(

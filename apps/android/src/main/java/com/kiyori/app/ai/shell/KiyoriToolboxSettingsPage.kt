@@ -26,6 +26,7 @@ import kotlinx.coroutines.launch
 internal fun KiyoriToolboxSettingsPage(
     onBack: () -> Unit,
     onOpenDetail: (KiyoriSettingsDetail) -> Unit,
+    onOpenAnimaModels: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val preferences = rememberToolboxPreferences()
@@ -37,6 +38,12 @@ internal fun KiyoriToolboxSettingsPage(
     BackHandler(onBack = onBack)
     KiyoriCollapsingSettingsPage(title = "工具箱", onBack = onBack, modifier = modifier) {
         item { ToolboxPreferenceNotice(preferences) }
+        item {
+            KiyoriSettingsGroupSection("本地生图", "") {
+                KiyoriSettingsRow(title = "Anima 模型管理", description = "下载源、模型安装与删除、档位适配状态",
+                    kind = KiyoriSettingsRowKind.NAVIGATION, onClick = onOpenAnimaModels)
+            }
+        }
         item {
             KiyoriSettingsGroupSection("页面布局", "") {
                 KiyoriSettingsRow(title = "常用工具", description = "添加、移除与调整顺序",
