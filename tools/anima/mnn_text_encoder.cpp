@@ -43,6 +43,7 @@ std::optional<QwenEncoding> encodeQwen(
     const QwenModelFiles& files, const std::vector<uint32_t>& ids, int threads,
     const std::atomic_bool& cancel, const std::function<void(size_t)>& observer) {
     require(!ids.empty() && ids.size() <= 512 && threads >= 1 && threads <= 8, "invalid Qwen tokens or threads");
+    validateEmbeddingStorage(files.embeddingStorage);
     for (uint32_t id : ids) require(id < 151936 && id != 151643, "unsupported Qwen token ID");
     if (cancel.load()) return std::nullopt;
     require(std::filesystem::file_size(files.embedding) == 311164928 &&
@@ -64,9 +65,7 @@ std::optional<QwenEncoding> encodeQwen(
         embedding.seekg(static_cast<std::streamoff>(ids[token]) * 2048);
         require(static_cast<bool>(embedding.read(reinterpret_cast<char*>(row.data()), row.size())), "Qwen embedding row read failed");
         for (size_t channel = 0; channel < 1024; ++channel) {
-            const uint32_t bits = (static_cast<uint32_t>(row[2 * channel]) |
-                                  (static_cast<uint32_t>(row[2 * channel + 1]) << 8)) << 16;
-            std::memcpy(&result.hidden[token * 1024 + channel], &bits, sizeof(float));
+            result.hidden[token * 1024 + channel] = embeddingValue(row.data() + 2 * channel, files.embeddingStorage);
         }
     }
     finite(result.hidden);

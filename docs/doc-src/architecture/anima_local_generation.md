@@ -175,6 +175,19 @@ H1 已有宿主有界容器读取和审计工具，解析 NPUG/ATXW/AMOD/ACTX；
 完整 Harem 模型仍不进入支持目录；后续必须把来源、解析、采样与 Android worker 接成
 同一执行合同，不能以底层字节接口代替完整适配。
 
+H2 已有读取实际 ATXW 权重的宿主 FP32 文本参考：固定全部 428 个张量的名称、形状
+与完整文件摘要，按实际 ID/单层有界读取 FP16 数据。Qwen 使用独立上游条件对照，
+Adapter 使用 Harem 实际权重做独立数学实现交叉对照；两者的证据等级不同。
+Harem Adapter 与官方 Turbo 的权重不同，不能仅凭形状复用后者。
+文本输出按 T5 权重相乘再补零至 256 token；Qwen 非 padding ID 长度为 1..512，
+T5 目标长度为 1..256，终端 EOS 权重为 1，超长拒绝而非裁剪。
+
+原生文本文件合同明确 `EmbeddingStorage` 与 `AdapterModelFiles.contextTokens`；
+同为 16 位的 BF16/FP16 禁止按字节数猜测，解码拒绝非有限值，context 只接受 256/512。
+默认 BF16/512 保留既有 schema 1 行为；新增字段不构成 Harem 安装合同，
+也不意味着 Harem Adapter 已导出为 Android MNN 图。宿主数学、原生旧图存储回归、
+Android 构建和真实 NPU 执行分别记录，不相互替代。
+
 | 阶段 | 实施边界 | 进入下一阶段的证据 |
 | --- | --- | --- |
 | H0 来源冻结 | 绑定仓库 revision、runtime major、档位、图与配套文件尺寸/哈希；核对模型来源和许可，区分 Neuron 8/9 清单 | 每个档位有完整文件集合；服务器存在不升级为可运行；引用缺失或哈希变化明确失败 |

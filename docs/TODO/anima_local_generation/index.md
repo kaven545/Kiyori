@@ -1,5 +1,63 @@
 # Anima本地生图专项
 
+## 2026-10-24 Harem 实际文本权重与数值接入续轮
+
+起点 `main@4af3e611c85bd10b6b836d8f3a87754b97af5fbb`，工作区干净。
+沿用提交推送授权；本轮只构建 APK，不安装或操作手机。
+
+1. 固定完整 ATXW 的公开文件身份、428 个名称与形状；按需读取 FP16 tensor 和
+   embedding 行，不把 1.46 GB 文件整体转为 FP32，也不修改既有 source lock。
+2. 用实际 Harem 权重运行 Qwen 与 Adapter 宿主参考。Qwen 对照独立上游条件；
+   Adapter 对照独立算子实现，不能沿用数值不同的官方 Turbo Adapter。
+   输出显式固定为 256 token，超长拒绝；不擅自裁剪或宣称匹配封闭应用。
+3. 原生文本文件合同增加显式 FP16/BF16 存储类型、256/512 context 长度；
+   默认值保留现有 schema 1 的 BF16/512 行为。穷举存储解码并验证原生 MNN 回归。
+4. 定向测试、源码身份审阅、串行 Debug 构建和实际 APK 审计后，提交并推送 main。
+   本阶段不开放尚缺量化执行、采样和模型安装合同的 Harem 下载/生成入口。
+
+风险与回滚：FP16 与 BF16 的字节长度相同，不能凭尺寸猜类型；context 长度必须由
+已验证图合同明确给出。新增字段保留旧默认值，拒绝未知类型与溢出，回滚点为本轮起点。
+宿主数值一致不等于 Android/NPU、温度、速度或画质已验收，仍保留 `verification_pending`。
+
+### 实际文本权重验证
+
+- 完整 ATXW 的 310 个 Qwen tensor 与固定官方文本编码器逐值对照，显式 BF16→FP16
+  后全部一致；118 个 Adapter tensor 中有 116 个与官方 Turbo 不同，共 15432184 个值不同。
+  因此新增读取实际 Harem 权重的参考，不以官方 Adapter 的形状匹配代替内容匹配。
+- 两组独立上游留出条件使用 Qwen 33/36 token、T5 38/7 token；实际 Harem Qwen 对照
+  相对 RMSE 为 `8.613e-7 / 8.063e-7`，最大绝对误差 `7.058e-5 / 4.197e-5`。
+  使用 Harem 实际 Adapter 权重的显式算子与独立 RMSNorm 路径输出一致，
+  加权 context 为 `[1,256,1024]` 且尾部严格为零。报告：
+  `work/anima/harem-text-reference-20261024-02/report.json`。
+- 最初指定的旧夹具集合含空提示词的 Qwen padding ID，入口按既有非 padding 合同拒绝；
+  未放宽断言或过滤后伪称整组通过。改用两组非空留出，新增测试明确覆盖 PAD 拒绝。
+- 新增 7 组文本表/CPU 边界测试通过，含缺失、重复、错形状、前缀、超长、dtype、
+  EOS、非有限值、乘法溢出及 256 token 满长度/零填充；既有 13 组容器测试通过。
+  CI 仅纳入不依赖 Torch 的文本表测试，CPU 数值测试按固定参考环境独立执行。
+- 原生存储穷举通过：两种格式共 128768 个有限位模式精确匹配独立算术参考，
+  全部 2304 个非有限模式及未知类型拒绝。真实旧 MNN 图的 8 项数值回归通过，
+  覆盖两组 Qwen/Adapter 条件、默认 BF16/512 与显式 FP16/256，尾部补零正确。
+  最大相对 RMSE 为 `4.429e-6`，最大绝对误差为 `8.499e-4`。
+  格式、context、超长和 Qwen/Adapter 中途取消共 5 项拒绝且不发布输出；
+  报告：`work/anima/native-text-storage-20261024-01/report.json`。
+  这些图使用既有官方权重，只证明存储/长度接口兼容，不认证 Harem MNN 权重或 Android 执行。
+- 同一原生 probe 另行验证完整 embedding 中注入 FP16 NaN、embedding 截断两项，
+  均在执行前拒绝且无输出；报告：
+  `work/anima/harem-text-candidate-20261024-01/bad-embedding/report.json`。
+- 串行 Debug 构建成功并正常退出（1 分 49 秒，240 个任务），实际包为 607446340 字节，
+  SHA-256 `75011b82c9b45ffe421c753552b6e43c85f7fce077c18f08710408db852b8470`。
+  签名、71 个原生库、16 KiB ELF/ZIP 对齐、JNI/DEX、系统 Neuron 声明及 worker 审计通过。
+  `libMNNWrapper.so` 为 4346856 字节，包含新增存储/context 校验；版本仍为 `0.1.0 / 1`。
+  构建日志及审计报告为 `work/anima/android-debug-*-harem-text-20261024-01.*`。
+- 最终 16 份源码/测试/CI 文件与构建前摘要一致；精确交付清单为 19 份文件，
+  不含 `work/`、权重、构建产物、私有配置或子模块变更。正式准备检查通过，
+  文档 589 份、0 问题；新鲜克隆与远端 ref 在候选提交形成后核对。
+
+本阶段仍为**部分完成**：Harem 宿主文本数学已有独立对照，原生 API 已明确 FP16/256；
+schema 1 装载器继续请求既有 BF16/512，尚不接受 Harem 容器。下一步需导出实际 Harem
+文本/Adapter 的 Android 图，核对量化路由、context mask、调制、采样与 VAE，再闭合安装合同。
+真机出图、1MP、多档位质量与温度/性能仍为 `verification_pending`，本轮没有操作手机。
+
 ## 2026-10-24 Harem 容器与量化图接口续轮
 
 起点 `main@ff233166c8f663c1793d9809eff880f40a411eb5`，工作区干净；继续既有提交推送授权，

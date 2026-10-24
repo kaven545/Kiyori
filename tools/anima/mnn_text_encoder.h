@@ -1,5 +1,7 @@
 #pragma once
 
+#include "embedding_storage.h"
+
 #include <array>
 #include <atomic>
 #include <cstdint>
@@ -13,6 +15,7 @@ namespace kiyori::anima {
 struct QwenModelFiles {
     std::string embedding, finalNorm;
     std::array<std::string, 28> layers;
+    EmbeddingStorage embeddingStorage = EmbeddingStorage::BF16;
 };
 struct QwenEncoding {
     size_t tokens = 0;

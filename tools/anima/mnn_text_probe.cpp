@@ -20,7 +20,7 @@ int integer(const char* input) {
 
 int main(int argc, char** argv) {
     try {
-        require(argc == 7, "usage: mnn_text_probe ROOT IDS_U32 OUTPUT_F32 REPORT THREADS CANCEL_AFTER_LAYER");
+        require(argc == 7 || argc == 9, "usage: mnn_text_probe ROOT IDS_U32 OUTPUT_F32 REPORT THREADS CANCEL_AFTER_LAYER [bf16|fp16 EMBEDDING]");
         const int threads = integer(argv[5]), cancelAfter = integer(argv[6]);
         require(threads >= 1 && threads <= 8, "invalid Qwen CPU threads");
         require(!std::filesystem::exists(argv[3]) && !std::filesystem::exists(argv[4]), "Qwen probe output already exists");
@@ -38,6 +38,12 @@ int main(int argc, char** argv) {
         const std::filesystem::path root(argv[1]);
         kiyori::anima::QwenModelFiles files;
         files.embedding = (root / "embedding.bf16").string();
+        if (argc == 9) {
+            const std::string storage(argv[7]);
+            require(storage == "bf16" || storage == "fp16", "unsupported embedding storage");
+            files.embeddingStorage = storage == "fp16" ? kiyori::anima::EmbeddingStorage::FP16 : kiyori::anima::EmbeddingStorage::BF16;
+            files.embedding = argv[8];
+        }
         files.finalNorm = (root / "final-norm.f32").string();
         for (size_t index = 0; index < 28; ++index)
             files.layers[index] = (root / ("qwen-layer-" + std::string(index < 10 ? "0" : "") +
@@ -57,7 +63,8 @@ int main(int argc, char** argv) {
         require(output.good(), "Qwen output write failed");
         std::ofstream report(argv[4]);
         report << "{\"status\":\"qwen_mnn_cpu_executed\",\"requested_backend\":0,\"tokens\":" << result->tokens
-               << ",\"threads\":" << threads << ",\"layers\":28,\"load_seconds\":" << result->loadSeconds
+               << ",\"embedding_storage\":\"" << (files.embeddingStorage == kiyori::anima::EmbeddingStorage::FP16 ? "fp16" : "bf16")
+               << "\",\"threads\":" << threads << ",\"layers\":28,\"load_seconds\":" << result->loadSeconds
                << ",\"forward_seconds\":" << result->forwardSeconds
                << ",\"maximum_session_estimated_memory_MB\":" << result->maximumEstimatedMemoryMB
                << ",\"actual_cpu_backends\":[";

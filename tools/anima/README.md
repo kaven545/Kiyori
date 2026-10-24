@@ -61,7 +61,39 @@ manifest 只核对 MT6991、runtime major、图名及 stub 边界；没有读取
 
 通过 `native_runtime_verification.py` 同时验证原 FP32、70 输入/双输出 int16 借用、
 末尾 IO 错误与句柄回收；此入口是显式 mock，不执行真实 NPU。该字节接口不是完整
-Harem 后端，文本编码、调制与图间重定标、VAE 和模型管理安装合同仍需接入。
+Harem 后端，Android 文本链、调制与图间重定标、VAE 和模型管理安装合同仍需接入。
+
+### Harem 实际文本权重与存储合同
+
+`harem_text_contract.py` 固定 ATXW 文件 revision、尺寸、SHA-256 与全部 428 个名称/形状。
+`harem_text_reference.py` 先校验完整文件，再按需读取 FP16 embedding 行和单层权重；
+Qwen 对照已有独立上游 CPU 条件，Adapter 必须读取 Harem 自身的 118 个权重，
+使用显式算子与独立 fused RMSNorm 路径交叉验证。它不使用官方 Turbo Adapter 替代 Harem。
+
+```powershell
+.venv/Scripts/python.exe -B tools/anima/harem_text_reference.py --text work/anima/harem-protocol-20261024-01/text.bin --conditions work/anima/text-conditions-turbo11-heldout-01 --output work/anima/harem-text-reference-new
+.venv/Scripts/python.exe -B -m unittest discover -s tools/anima -p 'test_harem_text*.py'
+```
+
+此入口使用项目固定的 `2.14.1+cpu` Torch，不依赖 NumPy/ONNX。
+Qwen 输入为 1..512 个非 padding ID；T5 目标为 1..256 个 ID，终端 EOS 的权重必须为 1。
+context 先按 T5 权重相乘，再补零至 `[1,256,1024]`；超长明确拒绝，不截断。
+报告绑定源码、文件、独立条件和输出摘要，结束前重新校验输入完整摘要。
+Qwen 的上游输出可独立对照；Harem Adapter 只证明两种数学实现一致，
+没有封闭参考引擎的相同提示词输出，不能据此声称与参考应用数值一致。
+
+原生 `QwenModelFiles`、`AdapterModelFiles` 使用显式 `EmbeddingStorage::BF16/FP16`，
+不按文件长度猜存储类型；逐值拒绝 NaN/Inf。Adapter 的 `contextTokens` 只接受 256/512，
+目标 token 不得超过对应长度。旧 schema 1 默认仍为 BF16/512；新增参数不修改安装包格式。
+
+```powershell
+.venv/Scripts/python.exe -B tools/anima/verify_text_storage.py --host-build work/anima/mnn-host-04 --qwen-root work/anima/mnn-qwen-01 --adapter-root work/anima/mnn-adapter-02 --qwen-fixtures work/anima/qwen-onnx-01/fixtures.pt --adapter-fixtures work/anima/adapter-onnx-01/fixtures.pt --wsl-distribution Ubuntu-26.04 --output work/anima/native-text-storage-new
+```
+
+该验证入口检查固定 MNN host 构建和既有模型/条件摘要，穷举两种 16 位格式的所有位模式，
+再执行真实 Qwen/Adapter MNN 图，分别核对默认 BF16/512 与显式 FP16/256 的结果、
+补零与错误/取消路径。FP16 embedding 从旧模型显式转换并记录误差；
+这些 MNN 图仍是旧模型权重，不是 Harem Adapter MNN 或 Android/NPU 验收。
 
 ## 输入、依赖与副作用
 

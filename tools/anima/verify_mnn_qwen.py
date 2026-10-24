@@ -22,7 +22,7 @@ def main() -> int:
     args = parser.parse_args()
     if args.output.exists() or not 1 <= args.threads <= 8:
         raise ContractError("requires new output and 1..8 CPU threads")
-    tracked = ("verify_mnn_qwen.py", "mnn_text_encoder.h", "mnn_text_encoder.cpp", "mnn_text_probe.cpp",
+    tracked = ("verify_mnn_qwen.py", "embedding_storage.h", "mnn_text_encoder.h", "mnn_text_encoder.cpp", "mnn_text_probe.cpp",
                "build_mnn_host.py", "anima_toolchain.py", "source_lock.json")
     hashes = {name: sha256(HERE / name) for name in tracked}
     host_path, qwen_path = args.host_build / "report.json", args.qwen / "report.json"

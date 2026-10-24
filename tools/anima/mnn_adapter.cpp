@@ -31,8 +31,10 @@ std::pair<std::vector<float>, std::vector<float>> position(size_t tokens) {
 std::optional<AdapterEncoding> encodeAdapter(const AdapterModelFiles& files,
     const std::vector<float>& source, const std::vector<uint32_t>& ids, const std::vector<float>& weights,
     int threads, const std::atomic_bool& cancel, const std::function<void(size_t)>& observer) {
+    validateEmbeddingStorage(files.embeddingStorage);
+    require(files.contextTokens == 256 || files.contextTokens == 512, "unsupported adapter context length");
     require(!source.empty() && source.size() <= 512 * 1024 && source.size() % 1024 == 0 &&
-                !ids.empty() && ids.size() <= 512 && ids.size() == weights.size() && threads >= 1 && threads <= 8,
+                !ids.empty() && ids.size() <= files.contextTokens && ids.size() == weights.size() && threads >= 1 && threads <= 8,
             "invalid adapter input lengths or threads");
     for (float value : source) require(std::isfinite(value), "non-finite adapter source");
     for (float value : weights) require(std::isfinite(value), "non-finite adapter weight");
@@ -50,9 +52,7 @@ std::optional<AdapterEncoding> encodeAdapter(const AdapterModelFiles& files,
         require(static_cast<bool>(embedding.read(reinterpret_cast<char*>(row.data()), row.size())),
                 "adapter embedding row read failed");
         for (size_t channel = 0; channel < 1024; ++channel) {
-            const uint32_t bits = (static_cast<uint32_t>(row[2 * channel]) |
-                (static_cast<uint32_t>(row[2 * channel + 1]) << 8)) << 16;
-            std::memcpy(&value[token * 1024 + channel], &bits, sizeof(float));
+            value[token * 1024 + channel] = embeddingValue(row.data() + 2 * channel, files.embeddingStorage);
         }
     }
     const auto targetPosition = position(ids.size()), sourcePosition = position(source.size() / 1024);
@@ -80,7 +80,7 @@ std::optional<AdapterEncoding> encodeAdapter(const AdapterModelFiles& files,
         if (cancel.load()) return std::nullopt;
     }
     result.output = std::move(value);
-    result.context.resize(512 * 1024, 0);
+    result.context.resize(files.contextTokens * 1024, 0);
     for (size_t token = 0; token < ids.size(); ++token) {
         for (size_t channel = 0; channel < 1024; ++channel) {
             const float weighted = result.output[token * 1024 + channel] * weights[token];

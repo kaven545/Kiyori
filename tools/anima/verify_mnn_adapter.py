@@ -23,7 +23,7 @@ def main() -> int:
     args = parser.parse_args()
     if args.output.exists() or not 1 <= args.threads <= 8:
         raise ContractError("requires new output and 1..8 threads")
-    tracked = ("verify_mnn_adapter.py", "mnn_host_provenance.py", "mnn_adapter.h", "mnn_adapter.cpp",
+    tracked = ("verify_mnn_adapter.py", "embedding_storage.h", "mnn_host_provenance.py", "mnn_adapter.h", "mnn_adapter.cpp",
         "mnn_adapter_probe.cpp", "mnn_cpu_graph.h", "mnn_cpu_graph.cpp", "build_mnn_host.py",
         "model_recipe.py", "turbo_source.py", "anima_toolchain.py", "source_lock.json")
     hashes = {name: sha256(HERE / name) for name in tracked}

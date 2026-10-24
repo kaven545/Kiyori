@@ -35,7 +35,7 @@ int integer(const char* text) {
 
 int main(int argc, char** argv) {
     try {
-        require(argc == 10, "usage: mnn_adapter_probe ROOT SOURCE_F32 IDS_U32 WEIGHTS_F32 OUTPUT_F32 CONTEXT_F32 REPORT THREADS CANCEL_AFTER_GRAPH");
+        require(argc == 10 || argc == 13, "usage: mnn_adapter_probe ROOT SOURCE_F32 IDS_U32 WEIGHTS_F32 OUTPUT_F32 CONTEXT_F32 REPORT THREADS CANCEL_AFTER_GRAPH [bf16|fp16 EMBEDDING 256|512]");
         const int threads = integer(argv[8]), stop = integer(argv[9]);
         require(threads >= 1 && threads <= 8 && stop <= 7, "invalid adapter probe configuration");
         for (int index = 5; index <= 7; ++index)
@@ -46,6 +46,14 @@ int main(int argc, char** argv) {
         const std::filesystem::path root(argv[1]);
         kiyori::anima::AdapterModelFiles files;
         files.embedding = (root / "embedding.bf16").string();
+        if (argc == 13) {
+            const std::string storage(argv[10]), context(argv[12]);
+            require(storage == "bf16" || storage == "fp16", "unsupported embedding storage");
+            require(context == "256" || context == "512", "unsupported adapter context length");
+            files.embeddingStorage = storage == "fp16" ? kiyori::anima::EmbeddingStorage::FP16 : kiyori::anima::EmbeddingStorage::BF16;
+            files.embedding = argv[11];
+            files.contextTokens = context == "256" ? 256 : 512;
+        }
         files.finalProjection = (root / "adapter-final.mnn").string();
         for (size_t index = 0; index < 6; ++index)
             files.layers[index] = (root / ("adapter-layer-0" + std::to_string(index) + ".mnn")).string();
@@ -62,7 +70,8 @@ int main(int argc, char** argv) {
         write(argv[6], result->context);
         std::ofstream report(argv[7]);
         report << "{\"status\":\"adapter_mnn_cpu_executed\",\"graphs\":7,\"requested_backend\":0,\"source_tokens\":"
-               << source.size() / 1024 << ",\"target_tokens\":" << ids.size() << ",\"threads\":" << threads
+               << source.size() / 1024 << ",\"target_tokens\":" << ids.size() << ",\"context_tokens\":" << files.contextTokens
+               << ",\"embedding_storage\":\"" << (files.embeddingStorage == kiyori::anima::EmbeddingStorage::FP16 ? "fp16" : "bf16") << "\",\"threads\":" << threads
                << ",\"load_seconds\":" << result->loadSeconds << ",\"forward_seconds\":" << result->forwardSeconds
                << ",\"maximum_session_estimated_memory_MB\":" << result->maximumEstimatedMemoryMB
                << ",\"actual_cpu_backends\":[";
