@@ -21,6 +21,12 @@ void check(int status, const char* stage) {
 bool boundedBytes(size_t bytes) {
     return bytes > 0 && bytes <= 256 * 1024 * 1024 && bytes % sizeof(float) == 0;
 }
+bool rawBytes(size_t bytes) { return bytes > 0 && bytes <= 256 * 1024 * 1024; }
+bool disjoint(const void* first, size_t firstSize, const void* second, size_t secondSize) {
+    const auto a = reinterpret_cast<uintptr_t>(first), b = reinterpret_cast<uintptr_t>(second);
+    // 差值比较避免 end = pointer + size 在恶意长度下溢出。
+    return a <= b ? firstSize <= b - a : secondSize <= a - b;
+}
 template <typename Function> Function symbol(void* library, const char* name) {
     dlerror();
     void* result = dlsym(library, name);
@@ -82,6 +88,78 @@ std::vector<std::string> NeuronRuntime::deviceNames() const {
         result.emplace_back(name, length);
     }
     return result;
+}
+
+struct NeuronByteGraph::Impl {
+    std::shared_ptr<NeuronRuntime::Impl> api;
+    std::shared_ptr<const std::vector<uint8_t>> compiled;
+    std::vector<size_t> inputs, outputs;
+    NeuronModel* model = nullptr;
+    NeuronCompilation* compilation = nullptr;
+    ~Impl() {
+        if (compilation) api->NeuronCompilation_free(compilation);
+        if (model) api->NeuronModel_free(model);
+    }
+};
+
+NeuronByteGraph::NeuronByteGraph(const NeuronRuntime& runtime,
+        std::shared_ptr<const std::vector<uint8_t>> compiled,
+        std::vector<size_t> inputBytes, std::vector<size_t> outputBytes) : impl_(std::make_unique<Impl>()) {
+    require(compiled && !compiled->empty() && compiled->size() <= 512 * 1024 * 1024,
+            "compiled Neuron graph must be nonempty and bounded");
+    require(!inputBytes.empty() && inputBytes.size() <= 128 && !outputBytes.empty() && outputBytes.size() <= 8,
+            "invalid raw graph IO count");
+    for (size_t size : inputBytes) require(rawBytes(size), "invalid raw graph input size");
+    for (size_t size : outputBytes) require(rawBytes(size), "invalid raw graph output size");
+    impl_->api = runtime.impl_;
+    impl_->compiled = std::move(compiled);
+    impl_->inputs = std::move(inputBytes);
+    impl_->outputs = std::move(outputBytes);
+    check(impl_->api->NeuronModel_restoreFromCompiledNetwork(&impl_->model, &impl_->compilation,
+          impl_->compiled->data(), impl_->compiled->size()), "restoreFromCompiledNetwork");
+    require(impl_->model && impl_->compilation, "restore returned incomplete Neuron handles");
+    for (size_t index = 0; index < impl_->inputs.size(); ++index) {
+        size_t actual = 0;
+        check(impl_->api->NeuronCompilation_getInputPaddedSize(impl_->compilation,
+              static_cast<int32_t>(index), &actual), "getInputPaddedSize");
+        require(actual == impl_->inputs[index], "Neuron input padding differs from audited boundary");
+    }
+    for (size_t index = 0; index < impl_->outputs.size(); ++index) {
+        size_t actual = 0;
+        check(impl_->api->NeuronCompilation_getOutputPaddedSize(impl_->compilation,
+              static_cast<int32_t>(index), &actual), "getOutputPaddedSize");
+        require(actual == impl_->outputs[index], "Neuron output padding differs from audited boundary");
+    }
+}
+NeuronByteGraph::~NeuronByteGraph() = default;
+
+void NeuronByteGraph::execute(const std::vector<NeuronInputBytes>& inputs,
+                              const std::vector<NeuronOutputBytes>& outputs) {
+    require(inputs.size() == impl_->inputs.size() && outputs.size() == impl_->outputs.size(), "raw graph IO count mismatch");
+    for (size_t index = 0; index < inputs.size(); ++index) {
+        require(inputs[index].data && inputs[index].size == impl_->inputs[index], "raw graph input mismatch");
+    }
+    for (size_t index = 0; index < outputs.size(); ++index) {
+        const auto output = outputs[index];
+        require(output.data && output.size == impl_->outputs[index], "raw graph output mismatch");
+        for (const auto input : inputs)
+            require(disjoint(input.data, input.size, output.data, output.size), "raw graph input/output alias");
+        for (size_t previous = 0; previous < index; ++previous)
+            require(disjoint(outputs[previous].data, outputs[previous].size, output.data, output.size), "raw graph output alias");
+    }
+    auto destroy = [&](NeuronExecution* execution) { if (execution) impl_->api->NeuronExecution_free(execution); };
+    NeuronExecution* raw = nullptr;
+    const int created = impl_->api->NeuronExecution_create(impl_->compilation, &raw);
+    std::unique_ptr<NeuronExecution, decltype(destroy)> execution(raw, destroy);
+    check(created, "createExecution");
+    require(execution != nullptr, "Neuron returned no execution");
+    for (size_t index = 0; index < inputs.size(); ++index)
+        check(impl_->api->NeuronExecution_setInput(execution.get(), static_cast<int32_t>(index), nullptr,
+              inputs[index].data, inputs[index].size), "setInput");
+    for (size_t index = 0; index < outputs.size(); ++index)
+        check(impl_->api->NeuronExecution_setOutput(execution.get(), static_cast<int32_t>(index), nullptr,
+              outputs[index].data, outputs[index].size), "setOutput");
+    check(impl_->api->NeuronExecution_compute(execution.get()), "compute");
 }
 
 struct NeuronGraph::Impl {

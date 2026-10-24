@@ -18,7 +18,7 @@ def main() -> int:
     if args.output.exists():
         raise ContractError("runtime verification requires a new output directory")
     lock = json.loads((HERE / "source_lock.json").read_text(encoding="utf-8"))
-    tracked = ("neuron_runtime.h", "neuron_runtime.cpp", "neuron_runtime_mock.cpp", "neuron_runtime_test.cpp",
+    tracked = ("neuron_runtime.h", "neuron_runtime.cpp", "neuron_runtime_mock.cpp", "neuron_runtime_test.cpp", "neuron_byte_runtime_test.cpp",
                "neuron_backend.h", "neuron_backend.cpp", "neuron_backend_test.cpp", "engine_core.h", "engine_core.cpp",
                "attention_host_kernels.h", "attention_host_kernels.cpp",
                "host_kernels.h", "host_kernels.cpp", "dit_host_kernels.h", "dit_host_kernels.cpp",
@@ -40,6 +40,15 @@ def main() -> int:
     tests = json.loads((args.output / "api-report.json").read_text(encoding="utf-8"))
     if tests != {"valid_cases": 1, "failures_rejected": 24, "mock_runtime": True, "device_executed": False}:
         raise ContractError("runtime ABI tests did not complete every required case")
+    byte_binary = args.output / "neuron_byte_runtime_test"
+    byte_build = compiler.prefix + flags + [compiler.path(HERE / "neuron_runtime.cpp"),
+        compiler.path(HERE / "neuron_byte_runtime_test.cpp"), "-ldl", "-o", compiler.path(byte_binary)]
+    run_checked(byte_build, args.output / "byte-build.log")
+    byte_execute = compiler.execute(compiler.path(byte_binary),
+        [compiler.path(mock), compiler.path(args.output / "byte-api-report.json")], "byte-execute.log")
+    byte_tests = json.loads((args.output / "byte-api-report.json").read_text(encoding="utf-8"))
+    if byte_tests != {"valid_cases": 1, "failures_rejected": 26, "mock_runtime": True, "device_executed": False}:
+        raise ContractError("raw byte runtime ABI tests did not complete every required case")
     backend_binary = args.output / "neuron_backend_test"
     backend_sources = ("neuron_backend_test.cpp", "neuron_backend.cpp", "neuron_runtime.cpp", "engine_core.cpp",
                        "host_kernels.cpp", "dit_host_kernels.cpp", "flow_host_kernels.cpp", "attention_host_kernels.cpp")
@@ -57,16 +66,18 @@ def main() -> int:
     if fingerprints != {name: sha256(HERE / name) for name in tracked}:
         raise ContractError("runtime ABI source changed during verification")
     report = {"schema_version": 1, "status": "native_neuron_abi_verified", "source_sha256": fingerprints,
-        "sdk_archive_sha256": lock["sdk"]["sha256"], "api_tests": tests, "backend_tests": backend_tests,
+        "sdk_archive_sha256": lock["sdk"]["sha256"], "api_tests": tests, "byte_api_tests": byte_tests, "backend_tests": backend_tests,
         "commands": {"mock_build": mock_build, "build": build, "execute": execute,
-                     "backend_build": backend_build, "backend_execute": backend_execute},
+                     "backend_build": backend_build, "backend_execute": backend_execute,
+                     "byte_build": byte_build, "byte_execute": byte_execute},
+        "byte_binary_sha256": sha256(byte_binary),
         "backend_binary_sha256": sha256(backend_binary),
         "binary_sha256": sha256(binary), "mock_sha256": sha256(mock), "elf_dependencies": dependencies,
         "execution_host": "Linux x86_64", "device_executed": False,
         "limits": ["Mock C API only; no genuine Neuron graph restoration or device execution.",
                    "Android linker namespace, compiled/runtime compatibility, padding and execution device remain unverified."]}
     (args.output / "report.json").write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8", newline="\n")
-    print(json.dumps({"status": report["status"], "api_tests": tests, "backend_tests": backend_tests}))
+    print(json.dumps({"status": report["status"], "api_tests": tests, "byte_api_tests": byte_tests, "backend_tests": backend_tests}))
     return 0
 
 

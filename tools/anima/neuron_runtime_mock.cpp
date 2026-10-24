@@ -4,6 +4,7 @@
 #include <cstdint>
 #include <array>
 #include <cmath>
+#include <cstring>
 
 struct NeuronModel {};
 struct NeuronCompilation { size_t rows = 0; uint8_t branch = 0; };
@@ -12,11 +13,14 @@ struct NeuronExecution {
     NeuronCompilation* compilation;
     std::array<const float*, 3> input{};
     float* output = nullptr;
+    std::array<const uint8_t*, 128> rawInput{};
+    std::array<uint8_t*, 8> rawOutput{};
 };
 namespace {
 int fault = 0, models = 0, compilations = 0, executions = 0, calls = 0;
 NeuronDevice device;
 size_t inputCount(const NeuronCompilation* compilation) {
+    if (compilation->branch == 9) return 70;
     if (compilation->branch >= 3 && compilation->branch <= 7) {
         constexpr size_t counts[] = {1, 3, 2, 3, 1};
         return counts[compilation->branch - 3];
@@ -24,6 +28,7 @@ size_t inputCount(const NeuronCompilation* compilation) {
     return compilation->rows == 0 ? 1 : 3 - compilation->branch;
 }
 size_t inputSize(const NeuronCompilation* compilation, size_t index) {
+    if (compilation->branch == 9) return index == 0 ? 6 : 2;
     if (!compilation->rows) return 16;
     const auto branch = compilation->branch;
     if (branch >= 3) {
@@ -35,7 +40,8 @@ size_t inputSize(const NeuronCompilation* compilation, size_t index) {
     if (index == 0) return compilation->rows * 2048 * sizeof(float);
     return compilation->branch == 0 ? compilation->rows * 64 * sizeof(float) : 512 * 1024 * sizeof(float);
 }
-size_t outputSize(const NeuronCompilation* compilation) {
+size_t outputSize(const NeuronCompilation* compilation, size_t index = 0) {
+    if (compilation->branch == 9) return index == 0 ? 6 : 2;
     const size_t base = inputSize(compilation, 0);
     if (compilation->branch == 3) return base * 3;
     if (compilation->branch == 5) return base + 2 * 512 * 2048 * sizeof(float);
@@ -71,11 +77,12 @@ void NeuronModel_free(NeuronModel* model) { delete model; --models; }
 void NeuronCompilation_free(NeuronCompilation* compilation) { delete compilation; --compilations; }
 int NeuronCompilation_getInputPaddedSize(NeuronCompilation* compilation, int32_t index, size_t* size) {
     if (index < 0 || static_cast<size_t>(index) >= inputCount(compilation)) return NEURON_BAD_DATA;
-    *size = fault == 4 ? 32 : inputSize(compilation, static_cast<size_t>(index));
+    *size = fault == 4 || (fault == 14 && index == 69) ? 32 : inputSize(compilation, static_cast<size_t>(index));
     return NEURON_NO_ERROR;
 }
-int NeuronCompilation_getOutputPaddedSize(NeuronCompilation* compilation, int32_t, size_t* size) {
-    *size = fault == 12 ? 32 : outputSize(compilation);
+int NeuronCompilation_getOutputPaddedSize(NeuronCompilation* compilation, int32_t index, size_t* size) {
+    if (index < 0 || index >= (compilation->branch == 9 ? 2 : 1)) return NEURON_BAD_DATA;
+    *size = fault == 12 || (fault == 15 && index == 1) ? 32 : outputSize(compilation, static_cast<size_t>(index));
     return NEURON_NO_ERROR;
 }
 int NeuronExecution_create(NeuronCompilation* compilation, NeuronExecution** result) {
@@ -88,17 +95,32 @@ int NeuronExecution_setInput(NeuronExecution* execution, int32_t index, const Ne
                              const void* buffer, size_t length) {
     if (index < 0 || static_cast<size_t>(index) >= inputCount(execution->compilation)
             || length != inputSize(execution->compilation, static_cast<size_t>(index))) return NEURON_BAD_DATA;
-    execution->input[static_cast<size_t>(index)] = static_cast<const float*>(buffer);
-    return fault == 6 ? NEURON_BAD_DATA : NEURON_NO_ERROR;
+    if (execution->compilation->branch == 9) execution->rawInput[static_cast<size_t>(index)] = static_cast<const uint8_t*>(buffer);
+    else execution->input[static_cast<size_t>(index)] = static_cast<const float*>(buffer);
+    return fault == 6 || (fault == 16 && index == 69) ? NEURON_BAD_DATA : NEURON_NO_ERROR;
 }
 int NeuronExecution_setOutput(NeuronExecution* execution, int32_t index, const NeuronOperandType*,
                               void* buffer, size_t length) {
-    if (index != 0 || length != outputSize(execution->compilation)) return NEURON_BAD_DATA;
-    execution->output = static_cast<float*>(buffer);
-    return fault == 7 ? NEURON_BAD_DATA : NEURON_NO_ERROR;
+    if (index < 0 || index >= (execution->compilation->branch == 9 ? 2 : 1)
+            || length != outputSize(execution->compilation, static_cast<size_t>(index))) return NEURON_BAD_DATA;
+    if (execution->compilation->branch == 9) execution->rawOutput[static_cast<size_t>(index)] = static_cast<uint8_t*>(buffer);
+    else execution->output = static_cast<float*>(buffer);
+    return fault == 7 || (fault == 17 && index == 1) ? NEURON_BAD_DATA : NEURON_NO_ERROR;
 }
 int NeuronExecution_compute(NeuronExecution* execution) {
     ++calls;
+    if (execution->compilation->branch == 9) {
+        if (fault == 8 || !execution->rawOutput[0] || !execution->rawOutput[1]) return NEURON_BAD_DATA;
+        for (size_t index = 0; index < 70; ++index) if (!execution->rawInput[index]) return NEURON_BAD_DATA;
+        for (size_t index = 0; index < 3; ++index) {
+            int16_t value = 0;
+            std::memcpy(&value, execution->rawInput[0] + index * sizeof(value), sizeof(value));
+            value = static_cast<int16_t>(-value);
+            std::memcpy(execution->rawOutput[0] + index * sizeof(value), &value, sizeof(value));
+        }
+        std::memcpy(execution->rawOutput[1], execution->rawInput[69], 2);
+        return NEURON_NO_ERROR;
+    }
     if (!execution->output || fault == 8) return NEURON_BAD_DATA;
     for (size_t index = 0; index < inputCount(execution->compilation); ++index) {
         if (!execution->input[index]) return NEURON_BAD_DATA;

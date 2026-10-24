@@ -8,8 +8,8 @@
 完整 Turbo v1.1 已有显式独立来源、文本/Adapter、完整 DiT 和真实 FP32 采样链；原生
 DiT 外层与 Flow/Euler/latent 转换通过宿主对照及 Android arm64 编译。
 另提供真实采样轨迹的全层范围校准与固定尺度自由采样入口，显式标记为宿主数学模拟。
-已有 28 层/140 图的五分支完整 DiT 开发制品导出与审计；尚无完整文生图模型包、手机执行、
-动态图 LoRA 或 Kiyori 页面；
+已有 28 层/140 图的五分支完整 DiT 开发制品导出与审计，以及两个 schema 1 实验安装包、
+Kiyori 页面、模型管理和隔离 worker 接线；尚未取得手机执行、整体画质或动态 LoRA 验收。
 投影与分支 `.dla` 均不是可安装的完整生图模型包。
 Turbo v1.1 原三分支范围审计发现 Q/K 平方的 FP16 风险，新增显式 FP32 Q/K 五分支
 实验及原生后端接线；新配方独立校准、AOT 审计及两条留出量化轨迹已完成。
@@ -24,6 +24,44 @@ Turbo v1.1 原三分支范围审计发现 Q/K 平方的 FP16 风险，新增显�
 [显式 Turbo 配方](#显式-turbo-配方与独立校准) ·
 [原生 Flow](#原生-floweuler-与-vae-latent-转换) ·
 [结果边界](#结果与证据边界)
+
+## Harem v1 容器与量化图边界
+
+用户指定的 ModelScope Harem 源与本工程 schema 1 包不同。以下工具服务于独立后端
+适配，不使这些模型在 Android 自动变为可下载或可执行。阶段与验收见
+[运行合同](../../docs/doc-src/architecture/anima_local_generation.md#harem-目录源接入顺序与验收设计)。
+
+`harem_containers.py` 只依赖标准库，按 little-endian 解析 NPUG operand/operation/IO、
+ATXW FP16 tensor 表、AMOD 调制与 ACTX context。读取元数据最多 16 MiB，限制计数、
+维度、类型、量化尺度、常量大小和重叠；检查图中的前向引用、重复写入与输入/输出身份。
+NPUG 不整体载入权重。ATXW 验证表尾到 64 字节数据起点的零填充与 tensor 区间。
+AMOD v1 数据布局为 `steps × (layers × 9 + 2) × dimension` 个 int16；
+ACTX 要求完整且有限的 FP32 数据。未知版本或类型明确失败，不加载参考 APK。
+
+`inspect_harem.py` 离线生成观察报告；输入可以是完整文件，也可以用
+`--prefix-total-bytes` 显式声明公开目录中的总尺寸来审计元数据前缀。前缀报告的
+`complete_file=false`、`full_file_sha256=null`，不能认证省略的权重。可选 Neuron 8
+manifest 只核对 MT6991、runtime major、图名及 stub 边界；没有读取 DLA 时明确保留
+`compiled_file_verified=false`。报告始终不声明执行兼容或设备执行成功。
+
+```powershell
+.\.venv\Scripts\python.exe -B -m unittest discover -s tools/anima -p test_harem_containers.py -v
+.\.venv\Scripts\python.exe -B tools/anima/inspect_harem.py work/anima/dit-prefix.bin --prefix-total-bytes 443597568 --manifest work/anima/manifest.json --graph ditc1c_w8_w16L1024s4 --report work/anima/dit-prefix-audit-new.json
+.\.venv\Scripts\python.exe -B tools/anima/inspect_harem.py work/anima/ctx.bin --report work/anima/ctx-audit-new.json
+```
+
+参数中的路径由调用方提供；工具不下载、不修改输入，不覆盖旧报告。格式验证与哈希
+绑定仅证明被观察的字节，来源、许可证、数值、文本链与真实 DLA 边界仍分别验收。
+
+`NeuronByteGraph` 与既有 FP32 `NeuronGraph` 共用唯一动态运行时 loader，提供最多
+128 个输入、8 个输出的同步原始字节接口。逐 IO 核对驱动报告的 padded size，拒绝
+输入/输出及多个输出重叠，每次执行结束或异常时释放 execution；保留编译字节和 API
+直到 graph 释放。它不转换精度、不补齐 padding、不更换设备；原始字节没有通用 NaN
+哨兵，上层必须按明确 dtype 和量化边界验证结果。原 FP32 接口继续保留有限数值校验。
+
+通过 `native_runtime_verification.py` 同时验证原 FP32、70 输入/双输出 int16 借用、
+末尾 IO 错误与句柄回收；此入口是显式 mock，不执行真实 NPU。该字节接口不是完整
+Harem 后端，文本编码、调制与图间重定标、VAE 和模型管理安装合同仍需接入。
 
 ## 输入、依赖与副作用
 

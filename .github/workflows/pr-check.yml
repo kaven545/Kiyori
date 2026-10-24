@@ -80,6 +80,7 @@ jobs:
           python3 -B -m unittest discover -s tools/anima -p 'test_quality_matrix.py'
           python3 -B -m unittest discover -s tools/anima -p 'test_analyze_worker_timings.py'
           python3 -B -m unittest discover -s tools/anima -p 'test_sampling_overlap.py'
+          python3 -B -m unittest discover -s tools/anima -p 'test_harem_containers.py'
 
       - name: Check repository hygiene
         id: hygiene

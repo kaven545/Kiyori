@@ -11,6 +11,7 @@ struct NeuronVersion {
     uint8_t major, minor, patch;
 };
 class NeuronGraph;
+class NeuronByteGraph;
 // 显式指定唯一 adapter 路径；不扫描候选库、不回退 CPU/GPU、不直接访问 /dev/apusys。
 // 同一 runtime/graph 实例串行调用。Android 的 linker namespace 可达性仍需真机验证。
 class NeuronRuntime {
@@ -22,6 +23,27 @@ private:
     struct Impl;
     std::shared_ptr<Impl> impl_;
     friend class NeuronGraph;
+    friend class NeuronByteGraph;
+};
+
+struct NeuronInputBytes { const void* data; size_t size; };
+struct NeuronOutputBytes { void* data; size_t size; };
+
+// 给显式量化/多 IO 后端使用；上层负责已验证的 dtype、尺度、布局和图路由。
+// 此处只借用原始缓冲区，不转换精度、不自动 padding、不选择其他设备。
+class NeuronByteGraph {
+public:
+    NeuronByteGraph(const NeuronRuntime& runtime, std::shared_ptr<const std::vector<uint8_t>> compiled,
+                    std::vector<size_t> inputBytes, std::vector<size_t> outputBytes);
+    ~NeuronByteGraph();
+    NeuronByteGraph(const NeuronByteGraph&) = delete;
+    NeuronByteGraph& operator=(const NeuronByteGraph&) = delete;
+    // 同步执行，缓冲区至少活到返回；输出不得与任何输入或其他输出重叠。
+    // 原始字节没有通用的 NaN 哨兵，调用方必须核验对应 dtype 的输出与成功条件。
+    void execute(const std::vector<NeuronInputBytes>& inputs, const std::vector<NeuronOutputBytes>& outputs);
+private:
+    struct Impl;
+    std::unique_ptr<Impl> impl_;
 };
 
 class NeuronGraph {
