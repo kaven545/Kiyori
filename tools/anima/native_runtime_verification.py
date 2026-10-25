@@ -39,7 +39,7 @@ def main() -> int:
     run_checked(build, args.output / "build.log")
     execute = compiler.execute(compiler.path(binary), [compiler.path(mock), compiler.path(args.output / "api-report.json")], "execute.log")
     tests = json.loads((args.output / "api-report.json").read_text(encoding="utf-8"))
-    if tests != {"valid_cases": 1, "failures_rejected": 30, "mock_runtime": True, "device_executed": False}:
+    if tests != {"valid_cases": 4, "failures_rejected": 36, "mock_runtime": True, "device_executed": False}:
         raise ContractError("runtime ABI tests did not complete every required case")
     byte_binary = args.output / "neuron_byte_runtime_test"
     byte_build = compiler.prefix + flags + [compiler.path(HERE / "neuron_runtime.cpp"),
@@ -48,7 +48,7 @@ def main() -> int:
     byte_execute = compiler.execute(compiler.path(byte_binary),
         [compiler.path(mock), compiler.path(args.output / "byte-api-report.json")], "byte-execute.log")
     byte_tests = json.loads((args.output / "byte-api-report.json").read_text(encoding="utf-8"))
-    if byte_tests != {"valid_cases": 1, "failures_rejected": 26, "mock_runtime": True, "device_executed": False}:
+    if byte_tests != {"valid_cases": 3, "failures_rejected": 30, "mock_runtime": True, "device_executed": False}:
         raise ContractError("raw byte runtime ABI tests did not complete every required case")
     backend_binary = args.output / "neuron_backend_test"
     backend_sources = ("neuron_backend_test.cpp", "neuron_backend.cpp", "neuron_runtime.cpp", "engine_core.cpp",
@@ -59,7 +59,7 @@ def main() -> int:
     backend_execute = compiler.execute(compiler.path(backend_binary),
         [compiler.path(mock), compiler.path(args.output / "backend-api-report.json")], "backend-execute.log")
     backend_tests = json.loads((args.output / "backend-api-report.json").read_text(encoding="utf-8"))
-    if backend_tests != {"valid_cases": 5, "failures_rejected": 20, "mock_runtime": True, "device_executed": False}:
+    if backend_tests != {"valid_cases": 8, "failures_rejected": 22, "mock_runtime": True, "device_executed": False}:
         raise ContractError("native backend integration did not complete every required case")
     performance_binary = args.output / "performance_counters_test"
     run_checked(compiler.prefix + flags + [compiler.path(HERE / "neuron_runtime.cpp"),

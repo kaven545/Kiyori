@@ -56,7 +56,8 @@ std::optional<ImageGeneration> generateImage(const PackageAssets& assets, const 
     {
         HostParallelScope hostThreads(request.threads);
         auto outer = assets.loadOuter();
-        NeuronBlockBackend backend(runtime, 64, 64, [&](size_t block) { return assets.loadBlock(block); }, NeuronPartition::HostQk);
+        NeuronBlockBackend backend(runtime, 64, 64, [&](size_t block) { return assets.loadBlock(block); },
+            NeuronPartition::HostQk, request.cacheEnabled ? BlockCacheLimits{512ULL * 1024 * 1024, 20} : BlockCacheLimits{});
         if (observer) observer(GenerationPhase::Diffusion, 0, request.steps * 84);
         auto sampled = sampleFlow(64, 64, request.steps, request.noise, *condition, outer, backend, cancel,
             [&](const EngineProgress& progress) {

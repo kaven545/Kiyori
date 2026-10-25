@@ -190,7 +190,7 @@ class AnimaScreenLayoutTest {
             if (failure) assertTrue(labels.contains("失败阶段：NPU 去噪"))
             assertTrue(labels.contains("设置"))
             // 未安装时，页面不能发出可执行的生成命令。
-            val start = nodes.firstOrNull { it.config.getOrNull(SemanticsProperties.Text)?.any { text -> text.text == if (legacy) "安装 r2 修订模型" else "开始生成" } == true }
+            val start = nodes.firstOrNull { it.config.getOrNull(SemanticsProperties.Text)?.any { text -> text.text == if (legacy) "更新实验模型" else "开始生成" } == true }
             if (!settings && !library && !failure) {
                 assertNotNull(start)
                 if (!legacy) assertTrue("Uninstalled model must not enable generation",
@@ -200,12 +200,12 @@ class AnimaScreenLayoutTest {
             val bitmap = android.graphics.Bitmap.createBitmap(width, 900, android.graphics.Bitmap.Config.ARGB_8888)
             bitmap.eraseColor(android.graphics.Color.WHITE)
             view.draw(android.graphics.Canvas(bitmap))
-            val file = File("build/outputs/anima-layout-qa/${if (failure) "failure-diagnostics" else if (library) "library" else if (logs) "diagnostics" else if (settings) "settings" else "generate"}-$width-$font.png")
+            val file = File("build/outputs/anima-layout-qa/${if (legacy) "legacy-generate" else if (failure) "failure-diagnostics" else if (library) "library" else if (logs) "diagnostics" else if (settings) "settings" else "generate"}-$width-$font.png")
             file.parentFile!!.mkdirs()
             file.outputStream().use { assertTrue(bitmap.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it)) }
             bitmap.recycle()
             if (legacy) {
-                assertTrue(labels.contains("旧图 r1 · 需更新"))
+                assertTrue(labels.contains("旧实验包 · 需更新"))
                 assertTrue(generateSequence(start) { it.parent }.mapNotNull { it.config.getOrNull(SemanticsActions.OnClick)?.action }.first()())
                 assertTrue(AnimaModelCatalog.entries.single { it.id == models.settings.value.selectedModelId }.generationSupported)
                 assertFalse(coordinator.state.value.running)

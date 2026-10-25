@@ -37,12 +37,22 @@ int main(int argc, char** argv) {
             ++valid;
         }
         clear();
+        for (int mode : {24, 25}) {
+            fault(mode);
+            {
+                NeuronRuntime runtime(argv[1]); NeuronByteGraph graph(runtime, compiled, sizes, {6, 2});
+                graph.execute(inputs, outputs);
+                check(output == std::array<int16_t, 3>{-1, 234, -32767}, "raw fast/turbo preference rejected");
+                ++valid;
+            }
+            clear();
+        }
         auto rejects = [&](auto operation) {
             bool threw = false;
             try { operation(); } catch (const std::runtime_error&) { threw = true; }
             check(threw, "invalid raw ABI accepted"); clear(); ++rejected;
         };
-        for (int mode : {3, 4, 5, 6, 7, 8, 12, 14, 15, 16, 17}) {
+        for (int mode : {3, 4, 5, 6, 7, 8, 12, 14, 15, 16, 17, 20, 21, 22, 23}) {
             fault(mode);
             rejects([&] { NeuronRuntime runtime(argv[1]); NeuronByteGraph graph(runtime, compiled, sizes, {6, 2}); graph.execute(inputs, outputs); });
         }

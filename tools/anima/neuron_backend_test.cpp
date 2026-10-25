@@ -1,4 +1,5 @@
 #include "neuron_backend.h"
+#include "performance_counters.h"
 
 #include <dlfcn.h>
 #include <fstream>
@@ -64,6 +65,8 @@ int main(int argc, char** argv) {
         rejects([&] { NeuronBlockBackend invalid(runtime, 3, 2, [&](size_t) { return loaded; }); });
         rejects([&] { NeuronBlockBackend invalid(runtime, 2, 2, {}); });
         rejects([&] { backend.open(28); });
+        rejects([&] { NeuronBlockBackend bad(runtime, 2, 2, [&](size_t) { return loaded; }, NeuronPartition::HostModulation, {1024ULL * 1024 * 1024 + 1, 1}); });
+        rejects([&] { NeuronBlockBackend bad(runtime, 2, 2, [&](size_t) { return loaded; }, NeuronPartition::HostModulation, {1, 141}); });
         rejects([&] {
             NeuronBlockBackend invalid(runtime, 2, 2, [](size_t) -> LoadedBlock { throw std::runtime_error("load failed"); });
             invalid.open(0);
@@ -154,6 +157,55 @@ int main(int argc, char** argv) {
             splitSession()->execute(Branch::SelfAttention, {1, normalized, context, rope, sine}, output);
         });
         fault(0);
+        PerformanceCounters residentCounters{};
+        {
+            PerformanceSession measured(residentCounters);
+            size_t loads = 0;
+            NeuronBlockBackend resident(runtime, 2, 2, [&](size_t) { ++loads; return split; },
+                NeuronPartition::HostQk, {64 * 1024 * 1024, 2});
+            std::vector<float> sine(64, 0);
+            std::array<std::vector<float>, 3> previous;
+            for (size_t step = 0; step < 3; ++step) {
+                auto current = resident.open(0);
+                for (auto branch : {Branch::SelfAttention, Branch::CrossAttention, Branch::Mlp}) {
+                    current->execute(branch, {1, normalized, context, rope, sine}, output);
+                    auto& expected = previous[static_cast<size_t>(branch)];
+                    if (!expected.empty()) check(output == expected, "resident graph changed numerical output");
+                    expected = output;
+                    check(live(2) == 0, "borrowed execution outlived synchronous call");
+                }
+            }
+            check(loads == 1 && live(0) == 2 && live(1) == 2, "bounded prefix cache failed to reuse or exceeded graph limit");
+        }
+        check(residentCounters[static_cast<size_t>(PerformanceMetric::Restore)].calls == 11 &&
+              residentCounters[static_cast<size_t>(PerformanceMetric::Compute)].calls == 15 &&
+              residentCounters[static_cast<size_t>(PerformanceMetric::AssetCacheHit)].calls == 2 &&
+              residentCounters[static_cast<size_t>(PerformanceMetric::GraphCacheHit)].calls == 4,
+              "cache diagnostics disagree with physical restore/compute counts");
+        clear(); ++valid;
+        {
+            size_t loads = 0;
+            NeuronBlockBackend tooSmall(runtime, 2, 2, [&](size_t) { ++loads; return split; },
+                NeuronPartition::HostQk, {1, 2});
+            for (int repeat = 0; repeat < 2; ++repeat) {
+                auto current = tooSmall.open(0);
+                std::vector<float> sine(64, 0);
+                current->execute(Branch::SelfAttention, {1, normalized, context, rope, sine}, output);
+                clear();
+            }
+            check(loads == 2, "oversized block admitted to asset cache");
+        }
+        clear(); ++valid;
+        {
+            std::unique_ptr<BlockSession> retained;
+            { NeuronBlockBackend owner(runtime, 2, 2, [&](size_t) { return split; },
+                NeuronPartition::HostQk, {64 * 1024 * 1024, 5}); retained = owner.open(0); }
+            std::vector<float> sine(64, 0);
+            retained->execute(Branch::SelfAttention, {1, normalized, context, rope, sine}, output);
+            check(live(2) == 0, "execution leaked after backend destruction");
+            retained.reset(); clear();
+        }
+        ++valid;
         dlclose(control);
         std::ofstream report(argv[2]);
         check(report.good(), "cannot create backend test report");

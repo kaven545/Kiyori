@@ -96,9 +96,11 @@ class AnimaGenerationService : Service() {
                 prompt = intent.getStringExtra("prompt") ?: "", seed = intent.getLongExtra("seed", 0),
                 steps = intent.getIntExtra("steps", 0), cpuThreads = intent.getIntExtra("threads", 4),
                 modelId = intent.getStringExtra("model_id") ?: "",
+                cacheEnabled = intent.getBooleanExtra("cache_enabled", true),
             ).also { it.validateForGeneration() }
             val memory = ActivityManager.MemoryInfo().also { getSystemService(ActivityManager::class.java).getMemoryInfo(it) }
             require(!memory.lowMemory) { "ANIMA_DEVICE_LOW_MEMORY" }
+            require(!request.cacheEnabled || memory.availMem >= 3L * 1024 * 1024 * 1024) { "ANIMA_CACHE_MEMORY_REQUIRED" }
             val power = getSystemService(PowerManager::class.java)
             require(power.currentThermalStatus < PowerManager.THERMAL_STATUS_SEVERE) { "ANIMA_THERMAL_LIMIT" }
             power.addThermalStatusListener(mainExecutor, thermalListener)
@@ -182,7 +184,7 @@ class AnimaGenerationService : Service() {
                 }
                 val rgb = try {
                     AnimaGenerationBridge.generate(handle, directory.absolutePath, tokens.qwenIds.toIntArray(), tokens.t5Ids.toIntArray(),
-                        tokens.t5Weights.toFloatArray(), noise, request.steps, request.cpuThreads,
+                        tokens.t5Weights.toFloatArray(), noise, request.steps, request.cpuThreads, request.cacheEnabled,
                         object : AnimaGenerationBridge.Observer {
                             override fun onProgress(phase: Int, completed: Int, total: Int) {
                                 enterPhase(when (phase) { 1 -> "文本编码"; 2 -> "条件适配"; 3 -> "NPU 去噪"; 4 -> "图像解码"; else -> error("ANIMA_PROGRESS_INVALID") })

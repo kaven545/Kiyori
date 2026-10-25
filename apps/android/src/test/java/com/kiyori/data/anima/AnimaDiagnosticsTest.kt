@@ -24,7 +24,7 @@ class AnimaDiagnosticsTest {
             assertTrue(report(bad).contains("暂无本版本诊断事件"))
         }
         val id = "5dfe42bf-cd14-4931-80ac-5b606dd4e0da"
-        assertThrows(IllegalArgumentException::class.java) { AnimaDiagnostics.recordPerformance("NPU 去噪", 9, 1, 1, 0, id) }
+        assertThrows(IllegalArgumentException::class.java) { AnimaDiagnostics.recordPerformance("NPU 去噪", 999, 1, 1, 0, id) }
         assertThrows(IllegalArgumentException::class.java) { AnimaDiagnostics.recordResources("NPU 去噪", mapOf("path" to 1), id) }
     }
     @Test fun neuronBoundaryReportsOnlyStrictNumericContractAndGraphLocation() {
@@ -55,6 +55,12 @@ class AnimaDiagnosticsTest {
         assertEquals("ANIMA_NEURON_STATUS_12", AnimaFailure.classify(IllegalStateException("ANIMA_NEURON_STATUS_12"), "NPU 去噪").code)
         assertEquals("MNN Qwen CPU session creation failed", AnimaFailure.classify(
             IllegalStateException("MNN Qwen CPU session creation failed"), "文本编码").reason)
+        assertEquals("getPreference / 7", AnimaFailure.classify(
+            IllegalStateException("getPreference failed with Neuron status 7"), "NPU 去噪").reason)
+        assertEquals("Neuron graph has low power or unknown preference", AnimaFailure.classify(
+            IllegalStateException("Neuron graph has low power or unknown preference"), "NPU 去噪").reason)
+        assertEquals("setPreference / 7", AnimaFailure.classify(
+            IllegalStateException("setPreference failed with Neuron status 7"), "NPU 去噪").reason)
     }
 
     @Test fun unknownMessagesAndUntrustedNativeOperationsNeverReachReport() {

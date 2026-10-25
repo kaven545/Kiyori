@@ -7,12 +7,13 @@
 #include <cstring>
 
 struct NeuronModel {};
-struct NeuronCompilation { size_t rows = 0; uint8_t branch = 0; };
+struct NeuronCompilation { size_t rows = 0; uint8_t branch = 0; int preference = NEURON_PREFER_SUSTAINED_SPEED; };
 struct NeuronDevice {};
 struct NeuronExecution {
     NeuronCompilation* compilation;
     std::array<const float*, 3> input{};
     float* output = nullptr;
+    int boost = -1;
     std::array<const uint8_t*, 128> rawInput{};
     std::array<uint8_t*, 8> rawOutput{};
 };
@@ -53,6 +54,22 @@ extern "C" int animaFakeLive(int kind) {
 }
 extern "C" void animaFakeFault(int value) { fault = value; }
 extern "C" int animaFakeCalls() { return calls; }
+int NeuronCompilation_setPreference(NeuronCompilation*, int32_t) {
+    // 与真实 SDK 一致：已恢复图已经 finished，禁止用一个过宽松的 mock 掩盖非法调用。
+    return NEURON_BAD_STATE;
+}
+int NeuronCompilation_getPreference(NeuronCompilation* compilation, int* preference) {
+    if (fault == 20) return NEURON_BAD_DATA;
+    *preference = fault == 22 ? 4 : fault == 23 ? NEURON_PREFER_LOW_POWER
+        : fault == 24 ? NEURON_PREFER_FAST_SINGLE_ANSWER : fault == 25 ? NEURON_PREFER_TURBO_BOOST
+        : compilation->preference;
+    return NEURON_NO_ERROR;
+}
+int NeuronExecution_setBoostHint(NeuronExecution* execution, uint8_t hint) {
+    if (fault == 21 || hint != 100)
+        return NEURON_BAD_DATA;
+    execution->boost = hint; return NEURON_NO_ERROR;
+}
 int Neuron_getVersion(NeuronRuntimeVersion* version) {
     *version = {static_cast<uint8_t>(fault == 2 ? 9 : 8), 2, 26};
     return fault == 1 ? NEURON_BAD_DATA : NEURON_NO_ERROR;
@@ -108,6 +125,8 @@ int NeuronExecution_setOutput(NeuronExecution* execution, int32_t index, const N
     return fault == 7 || (fault == 17 && index == 1) ? NEURON_BAD_DATA : NEURON_NO_ERROR;
 }
 int NeuronExecution_compute(NeuronExecution* execution) {
+    if (execution->boost != 100 || execution->compilation->preference != NEURON_PREFER_SUSTAINED_SPEED)
+        return NEURON_BAD_DATA;
     ++calls;
     if (execution->compilation->branch == 9) {
         if (fault == 8 || !execution->rawOutput[0] || !execution->rawOutput[1]) return NEURON_BAD_DATA;

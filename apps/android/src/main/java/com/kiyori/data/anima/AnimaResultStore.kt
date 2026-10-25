@@ -9,6 +9,8 @@ import org.json.JSONObject
 
 internal data class AnimaSavedImage(val id: String, val image: File, val metadata: File)
 internal data class AnimaResultParameters(val request: AnimaGenerationRequest, val elapsedMs: Long, val runtimeVersion: String)
+internal class AnimaResultDeletionException(val removedId: String, cause: Exception) :
+    IllegalStateException("ANIMA_RESULT_DELETE_FAILED", cause)
 
 /** 一次发布 PNG 与复现参数；只有完整目录成为结果，不把 .save 事务当作作品。 */
 internal class AnimaResultStore(private val root: File) {
@@ -28,6 +30,7 @@ internal class AnimaResultStore(private val root: File) {
                 put("schema_version", 1); put("prompt", request.prompt); put("seed", request.seed)
                 put("noise_algorithm", "splitmix64_box_muller_52_v1")
                 put("steps", request.steps); put("cpu_threads", request.cpuThreads); put("model_id", request.modelId)
+                put("cache_enabled", request.cacheEnabled)
                 put("width", 512); put("height", 512); put("elapsed_ms", elapsedMs)
                 put("experimental", true); put("quality_accepted", false)
                 put("diffusion_backend", "neuron8_host_qk"); put("text_vae_backend", "mnn_cpu_fp32")
@@ -54,6 +57,58 @@ internal class AnimaResultStore(private val root: File) {
 
     fun latest(): AnimaSavedImage? = list(1).firstOrNull()
 
+    /** 删除前冻结完整 ID 集合，不能让新生成的作品落入“清空”的旧确认范围。 */
+    fun snapshotIds(): List<String> = (root.listFiles() ?: error("ANIMA_HISTORY_READ_FAILED"))
+        .mapNotNull { file ->
+            if (file.name.matches(Regex("[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}"))) file.name
+            else pendingPattern.matchEntire(file.name)?.groupValues?.get(1)
+        }.distinct().sorted()
+
+    fun delete(id: String) {
+        // 可删除损坏作品，但拒绝链接、未知文件和越界路径。先完整检查再移出可见作品集。
+        require(id.matches(Regex("[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}"))) { "ANIMA_RESULT_ID_INVALID" }
+        val pending = (root.listFiles() ?: error("ANIMA_RESULT_DELETE_FAILED")).filter {
+            pendingPattern.matchEntire(it.name)?.groupValues?.get(1) == id
+        }
+        val directory = File(root, id)
+        if (!Files.exists(directory.toPath(), java.nio.file.LinkOption.NOFOLLOW_LINKS) && pending.isNotEmpty()) {
+            pending.forEach(::purgeDeleted); return
+        }
+        require(directory.canonicalFile.parentFile == root.canonicalFile && directory.isDirectory &&
+            !Files.isSymbolicLink(directory.toPath())) { "ANIMA_RESULT_PATH_INVALID" }
+        val children = directory.listFiles() ?: error("ANIMA_RESULT_DELETE_FAILED")
+        require(children.all { it.name in setOf("image.png", "parameters.json") && it.isFile &&
+            !Files.isSymbolicLink(it.toPath()) }) { "ANIMA_RESULT_PATH_INVALID" }
+        val trash = File(root, ".delete-$id-${UUID.randomUUID()}")
+        Files.move(directory.toPath(), trash.toPath(), StandardCopyOption.ATOMIC_MOVE)
+        try {
+            purgeDeleted(trash)
+            pending.forEach(::purgeDeleted)
+        } catch (failure: Exception) {
+            // 已移出但清理未完成必须显式报错，不声称磁盘已释放。
+            throw AnimaResultDeletionException(id, failure)
+        }
+    }
+
+    fun deleteSnapshot(ids: List<String>) {
+        require(ids.distinct().size == ids.size && ids.all {
+            it.matches(Regex("[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}"))
+        }) { "ANIMA_RESULT_ID_INVALID" }
+        ids.forEach(::delete)
+    }
+
+    private fun purgeDeleted(directory: File) {
+        require(pendingPattern.matches(directory.name) && directory.canonicalFile.parentFile == root.canonicalFile &&
+            directory.isDirectory && !Files.isSymbolicLink(directory.toPath())) { "ANIMA_RESULT_PATH_INVALID" }
+        val files = directory.listFiles() ?: error("ANIMA_RESULT_DELETE_FAILED")
+        require(files.all { it.name in setOf("image.png", "parameters.json") && it.isFile &&
+            !Files.isSymbolicLink(it.toPath()) }) { "ANIMA_RESULT_PATH_INVALID" }
+        files.forEach { Files.delete(it.toPath()) }
+        Files.delete(directory.toPath())
+    }
+
+    private val pendingPattern = Regex("\\.delete-([a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12})-[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}")
+
     fun parameters(id: String): AnimaResultParameters {
         val metadata = get(id).metadata
         // 合法的16KiB提示词在JSON中可膨胀为六倍；上限须覆盖发布端的完整合法集合。
@@ -62,8 +117,9 @@ internal class AnimaResultStore(private val root: File) {
         require(json.getInt("schema_version") == 1 && json.getInt("width") == 512 && json.getInt("height") == 512) { "ANIMA_RESULT_PARAMETERS_INVALID" }
         require(json.opt("seed") is Long || json.opt("seed") is Int) { "ANIMA_RESULT_PARAMETERS_INVALID" }
         require(json.opt("steps") is Int && json.opt("cpu_threads") is Int && json.opt("prompt") is String && json.opt("model_id") is String) { "ANIMA_RESULT_PARAMETERS_INVALID" }
+        require(!json.has("cache_enabled") || json.opt("cache_enabled") is Boolean) { "ANIMA_RESULT_PARAMETERS_INVALID" }
         val request = AnimaGenerationRequest(json.getString("prompt"), json.getLong("seed"), json.getInt("steps"),
-            json.getInt("cpu_threads"), json.getString("model_id")).also { it.validate() }
+            json.getInt("cpu_threads"), json.getString("model_id"), json.optBoolean("cache_enabled", false)).also { it.validate() }
         val elapsed = json.getLong("elapsed_ms")
         val runtime = json.getString("neuron_version")
         require(elapsed >= 0 && runtime.matches(Regex("8\\.[0-9]{1,3}\\.[0-9]{1,3}"))) { "ANIMA_RESULT_PARAMETERS_INVALID" }

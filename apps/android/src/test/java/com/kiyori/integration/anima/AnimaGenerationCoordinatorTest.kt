@@ -72,6 +72,27 @@ class AnimaGenerationCoordinatorTest {
         assertTrue(takeStartRequests().isEmpty())
     }
 
+    @Test fun deletingPublishedResultClearsOnlyItsReferenceWithoutStartingAnotherTask() {
+        coordinator.start(AnimaGenerationRequest("cat", 19L, 8, cacheEnabled = false))
+        shadowOf(Looper.getMainLooper()).idle()
+        val start = takeStartRequests().single()
+        assertFalse(start.getBooleanExtra("cache_enabled", true))
+        val id = requireNotNull(start.getStringExtra(AnimaWorkerProtocol.ID))
+        val image = java.util.UUID.randomUUID().toString()
+        val client = requireNotNull(start.getParcelableExtra(AnimaWorkerProtocol.CLIENT, Messenger::class.java))
+        client.send(Message.obtain(null, AnimaWorkerProtocol.STATUS).apply { data = Bundle().apply {
+            putString(AnimaWorkerProtocol.ID, id); putBoolean(AnimaWorkerProtocol.TERMINAL, true)
+            putString(AnimaWorkerProtocol.PHASE, "完成"); putString(AnimaWorkerProtocol.RESULT, image)
+        } })
+        shadowOf(Looper.getMainLooper()).idle()
+        coordinator.forgetDeletedResults(setOf(java.util.UUID.randomUUID().toString()))
+        assertEquals(image, coordinator.state.value.resultId)
+        coordinator.forgetDeletedResults(setOf(image))
+        assertNull(coordinator.state.value.resultId)
+        assertFalse(coordinator.state.value.running)
+        assertTrue(takeStartRequests().isEmpty())
+    }
+
     @Test fun boundStartFreezesRequestAndOnlyMatchingTerminalCanCompleteIt() {
         coordinator.start(AnimaGenerationRequest("cat", 19L, 12))
         shadowOf(Looper.getMainLooper()).idle()
@@ -80,6 +101,7 @@ class AnimaGenerationCoordinatorTest {
         assertEquals("cat", start.getStringExtra("prompt"))
         assertEquals(19L, start.getLongExtra("seed", 0))
         assertEquals(12, start.getIntExtra("steps", 0))
+        assertTrue(start.getBooleanExtra("cache_enabled", false))
         val id = requireNotNull(start.getStringExtra(AnimaWorkerProtocol.ID))
         val client = requireNotNull(start.getParcelableExtra(AnimaWorkerProtocol.CLIENT, Messenger::class.java))
         fun terminal(requestId: String) {

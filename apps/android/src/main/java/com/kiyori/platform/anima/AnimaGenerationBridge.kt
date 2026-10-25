@@ -17,6 +17,6 @@ internal object AnimaGenerationBridge {
     @JvmStatic external fun releaseTask(handle: Long)
     @JvmStatic external fun generate(
         handle: Long, modelDirectory: String, qwenIds: IntArray, t5Ids: IntArray,
-        t5Weights: FloatArray, noise: FloatArray, steps: Int, threads: Int, observer: Observer,
+        t5Weights: FloatArray, noise: FloatArray, steps: Int, threads: Int, cacheEnabled: Boolean, observer: Observer,
     ): ByteArray?
 }

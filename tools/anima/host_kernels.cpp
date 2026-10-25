@@ -12,7 +12,9 @@ void require(bool value, const char* message) {
 }
 
 void finite(const std::vector<float>& value) {
-    for (const float item : value) require(std::isfinite(item), "non-finite host tensor");
+    hostParallelFor(value.size(), 32768, value.size() >= 262144, [&](size_t begin, size_t end) {
+        for (size_t index = begin; index < end; ++index) require(std::isfinite(value[index]), "non-finite host tensor");
+    });
 }
 
 void dimensions(size_t rows, size_t dimension, size_t hidden) {
@@ -108,13 +110,15 @@ void prepareBranch(size_t rows, size_t dimension, size_t hidden,
         modulation[row] += sharedAdaln[row];
     }
     layerNormFp32(rows, dimension, residual, normalized);
-    for (size_t row = 0; row < rows; ++row) {
+    hostParallelFor(rows, 16, rows * dimension >= 262144, [&](size_t begin, size_t end) {
+      for (size_t row = begin; row < end; ++row) {
         for (size_t column = 0; column < dimension; ++column) {
             const float value = normalized[row * dimension + column];
             const float scaled = value * (1 + modulation[dimension + column]);
             normalized[row * dimension + column] = scaled + modulation[column];
         }
-    }
+      }
+    });
     finite(modulation);
     finite(normalized);
 }
@@ -131,9 +135,11 @@ void finishBranch(size_t rows, size_t dimension, const std::vector<float>& resid
     finite(gate);
     output.resize(residual.size());
     // 与 FP32 addcmul 的数学合同一致，使用显式 fma，避免先把乘积舍入到半精度。
-    for (size_t index = 0; index < output.size(); ++index) {
+    hostParallelFor(output.size(), 4096, output.size() >= 262144, [&](size_t begin, size_t end) {
+      for (size_t index = begin; index < end; ++index) {
         output[index] = std::fma(gate[index % dimension], branch[index], residual[index]);
-    }
+      }
+    });
     finite(output);
 }
 }  // namespace kiyori::anima

@@ -1,5 +1,6 @@
 #include "attention_host_kernels.h"
 #include "performance_counters.h"
+#include "host_parallel.h"
 
 #include <cmath>
 #include <stdexcept>
@@ -11,14 +12,19 @@ void require(bool condition, const char* message) {
     if (!condition) throw std::runtime_error(message);
 }
 void finite(const std::vector<float>& value) {
-    for (float item : value) require(std::isfinite(item), "non-finite attention host tensor");
+    hostParallelFor(value.size(), 32768, value.size() >= 262144, [&](size_t begin, size_t end) {
+        for (size_t index = begin; index < end; ++index)
+            require(std::isfinite(value[index]), "non-finite attention host tensor");
+    });
 }
 void normalize(size_t rows, const std::vector<float>& input, const std::vector<float>& weight,
                 bool rope, const std::vector<float>& cosine, const std::vector<float>& sine,
                 std::vector<float>& output) {
     output.resize(rows * dimension);
-    for (size_t token = 0; token < rows; ++token) {
-        for (size_t head = 0; head < heads; ++head) {
+    // 每个 token/head 使用独立输出范围，单个 head 内的累加及 FP32 运算顺序保持不变。
+    hostParallelFor(rows * heads, 16, rows >= 64, [&](size_t begin, size_t end) {
+      for (size_t index = begin; index < end; ++index) {
+            const size_t token = index / heads, head = index % heads;
             const size_t source = token * dimension + head * headDimension;
             const size_t target = (head * rows + token) * headDimension;
             double squares = 0;
@@ -40,8 +46,8 @@ void normalize(size_t rows, const std::vector<float>& input, const std::vector<f
                     output[target + column + 64] = second;
                 }
             }
-        }
-    }
+      }
+    });
     finite(output);
 }
 }  // namespace

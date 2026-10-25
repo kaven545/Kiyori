@@ -1,19 +1,27 @@
 #include "neuron_backend.h"
 #include "attention_host_kernels.h"
+#include "performance_counters.h"
 
 #include <cmath>
 #include <stdexcept>
 #include <utility>
 
 namespace kiyori::anima {
+struct CachedNeuronBlock {
+    LoadedBlock loaded;
+    std::array<std::unique_ptr<NeuronGraph>, 5> graphs;
+    bool resident = false;
+};
 namespace {
 void require(bool condition, const char* message) {
     if (!condition) throw std::runtime_error(message);
 }
 class Session final : public BlockSession {
 public:
-    Session(NeuronRuntime runtime, size_t rows, LoadedBlock loaded, NeuronPartition partition, size_t block)
-        : runtime_(std::move(runtime)), rows_(rows), loaded_(std::move(loaded)), partition_(partition), block_(block) {
+    Session(NeuronRuntime runtime, size_t rows, std::shared_ptr<CachedNeuronBlock> state,
+            NeuronPartition partition, size_t block, std::shared_ptr<size_t> graphCount, size_t graphLimit)
+        : runtime_(std::move(runtime)), rows_(rows), state_(std::move(state)), loaded_(state_->loaded),
+          partition_(partition), block_(block), graphCount_(std::move(graphCount)), graphLimit_(graphLimit) {
         for (size_t index = 0; index < 3; ++index) {
             require(loaded_.hostWeights[index].first.size() == 256 * 2048
                         && loaded_.hostWeights[index].second.size() == 3 * 2048 * 256, "invalid loaded host weights");
@@ -48,13 +56,8 @@ public:
             require(inputs.context.size() == 512 * 1024, "Neuron context boundary mismatch");
             values.push_back(&inputs.context);
         }
-        std::vector<size_t> bytes;
-        for (const auto* value : values) bytes.push_back(value->size() * sizeof(float));
-        // 每次只恢复一个分支；同步执行及 execution 释放完成后释放 compilation/model，
-        // 避免把同层三个设备图同时驻留。输入文件仍由当前层 lease 保留。
-        NeuronGraph graph(runtime_, loaded_.compiled[index], std::move(bytes), rows_ * 2048 * sizeof(float),
-                          {static_cast<int>(block_), static_cast<int>(index)});
-        graph.execute(values, output);
+        // 未准入驻留策略的图仍然同步执行并立即释放，execution 始终不跨调用保留。
+        run(index, values, rows_ * 2048, output);
         ++next_;
     }
 private:
@@ -62,6 +65,19 @@ private:
              size_t outputElements, std::vector<float>& output) {
         std::vector<size_t> bytes;
         for (const auto* value : values) bytes.push_back(value->size() * sizeof(float));
+        auto& cached = state_->graphs[index];
+        if (cached) {
+            { PerformanceScope hit(PerformanceMetric::GraphCacheHit); }
+            cached->execute(values, output); return;
+        }
+        if (state_->resident && *graphCount_ < graphLimit_) {
+            auto graph = std::make_unique<NeuronGraph>(runtime_, loaded_.compiled[index], std::move(bytes),
+                outputElements * sizeof(float), NeuronGraphLocation{static_cast<int>(block_), static_cast<int>(index)});
+            graph->execute(values, output);
+            cached = std::move(graph);
+            ++*graphCount_;
+            return;
+        }
         NeuronGraph graph(runtime_, loaded_.compiled[index], std::move(bytes), outputElements * sizeof(float),
                           {static_cast<int>(block_), static_cast<int>(index)});
         graph.execute(values, output);
@@ -79,7 +95,7 @@ private:
         std::vector<const std::vector<float>*> inputsPre{&inputs.normalized};
         if (!self) inputsPre.push_back(&inputs.context);
         std::vector<float> packed;
-        // run 返回前释放前半图，归一化和后半图期间不保留其设备句柄。
+        // 输入/输出只借用到同步 run 返回；只有显式准入的 compilation/model 可以保留。
         run(self ? 0 : 2, inputsPre, queryCount + keyCount * 2, packed);
         std::vector<float> query(packed.begin(), packed.begin() + queryCount);
         std::vector<float> key(packed.begin() + queryCount, packed.begin() + queryCount + keyCount);
@@ -97,23 +113,44 @@ private:
     }
     NeuronRuntime runtime_;
     size_t rows_, next_ = 0;
-    LoadedBlock loaded_;
+    std::shared_ptr<CachedNeuronBlock> state_;
+    const LoadedBlock& loaded_;
     NeuronPartition partition_;
     size_t block_;
+    std::shared_ptr<size_t> graphCount_;
+    size_t graphLimit_;
 };
 }  // namespace
 
 NeuronBlockBackend::NeuronBlockBackend(NeuronRuntime runtime, size_t height, size_t width, BlockLoader loader,
-                                     NeuronPartition partition)
-    : runtime_(std::move(runtime)), rows_(0), loader_(std::move(loader)), partition_(partition) {
+                                     NeuronPartition partition, BlockCacheLimits cache)
+    : runtime_(std::move(runtime)), rows_(0), loader_(std::move(loader)), partition_(partition), limits_(cache),
+      graphCount_(std::make_shared<size_t>(0)) {
     require(height >= 2 && height <= 64 && width >= 2 && width <= 64
                 && height % 2 == 0 && width % 2 == 0 && static_cast<bool>(loader_), "invalid Neuron backend configuration");
     require(partition == NeuronPartition::HostModulation || partition == NeuronPartition::HostQk,
             "unknown Neuron partition profile");
     rows_ = height * width / 4;
+    require(cache.assetBytes <= 1024ULL * 1024 * 1024 && cache.graphs <= 140,
+            "Neuron cache exceeds explicit memory policy");
 }
+NeuronBlockBackend::~NeuronBlockBackend() = default;
 std::unique_ptr<BlockSession> NeuronBlockBackend::open(size_t block) {
     require(block < 28, "Neuron block index exceeds official 2B structure");
-    return std::make_unique<Session>(runtime_, rows_, loader_(block), partition_, block);
+    auto state = cached_[block];
+    if (state) { PerformanceScope hit(PerformanceMetric::AssetCacheHit); }
+    if (!state) {
+        state = std::make_shared<CachedNeuronBlock>();
+        state->loaded = loader_(block);
+        size_t bytes = 0;
+        for (const auto& weight : state->loaded.hostWeights)
+            bytes += (weight.first.size() + weight.second.size()) * sizeof(float);
+        for (const auto& weight : state->loaded.qkNorm) bytes += weight.size() * sizeof(float);
+        for (const auto& compiled : state->loaded.compiled) if (compiled) bytes += compiled->size();
+        // 不驱逐已固定驻留的前缀，避免后续层把下轮会复用的句柄全部冲掉。
+        state->resident = bytes <= limits_.assetBytes - assetBytes_;
+        if (state->resident) { cached_[block] = state; assetBytes_ += bytes; }
+    }
+    return std::make_unique<Session>(runtime_, rows_, std::move(state), partition_, block, graphCount_, limits_.graphs);
 }
 }  // namespace kiyori::anima

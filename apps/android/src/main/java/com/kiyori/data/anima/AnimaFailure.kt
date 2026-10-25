@@ -73,6 +73,7 @@ internal data class AnimaFailure(val code: String, val reason: String, val type:
             "Neuron context boundary mismatch",
             "Neuron graph input count mismatch",
             "Neuron graph input mismatch or alias",
+            "Neuron graph has low power or unknown preference",
             "Neuron input padding differs from audited boundary",
             "Neuron output padding differs from audited boundary",
             "Neuron returned no device",
@@ -204,7 +205,7 @@ internal data class AnimaFailure(val code: String, val reason: String, val type:
             return index in 0..127 && expected in 1..268_435_456L && actual != expected.toULong() &&
                 ((block == -1 && graph == -1) || (block in 0..27 && graph in 0..4))
         }
-        private val operations = setOf("getVersion", "getDeviceCount", "getDevice", "getDeviceName",
+        private val operations = setOf("getVersion", "getDeviceCount", "getDevice", "getDeviceName", "getPreference", "setPreference", "setBoostHint",
             "restoreFromCompiledNetwork", "getInputPaddedSize", "getOutputPaddedSize", "createExecution",
             "setInput", "setOutput", "compute")
 

@@ -15,6 +15,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Card
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
@@ -45,6 +46,7 @@ internal fun AnimaDiagnosticsPanel() {
     var loading by remember { mutableStateOf(false) }
     var status by remember { mutableStateOf<String?>(null) }
     var pending by rememberSaveable { mutableStateOf<String?>(null) }
+    var confirmClear by remember { mutableStateOf(false) }
     val export = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("text/plain")) { uri ->
         val snapshot = pending
         pending = null
@@ -91,6 +93,7 @@ internal fun AnimaDiagnosticsPanel() {
                     try { export.launch("Anima-diagnostics-${System.currentTimeMillis()}.txt") }
                     catch (failure: Exception) { AnimaDiagnostics.recordFailure("导出日志", "ANIMA_LOG_EXPORT_FAILED", failure); pending = null; status = "无法打开文件选择器，请尝试复制日志。" }
                 }) { Text("导出日志") }
+                TextButton(enabled = !loading && pending == null, onClick = { confirmClear = true }) { Text("清空日志") }
             }
             status?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
             if (report.isNotBlank()) SelectionContainer {
@@ -101,4 +104,15 @@ internal fun AnimaDiagnosticsPanel() {
                 style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
     }
+    if (confirmClear) AlertDialog(onDismissRequest = { if (!loading) confirmClear = false },
+        title = { Text("清空 Anima 日志？") },
+        text = { Text("删除本机应用日志中的 Anima 诊断和阶段计时。其他功能的日志、模型和作品保留。正在执行的任务会继续记录新事件；已复制或导出的报告不受影响。") },
+        confirmButton = { TextButton(enabled = !loading, onClick = { scope.launch {
+            loading = true
+            try { AnimaDiagnostics.clear(); report = ""; confirmClear = false; status = "Anima 日志已清空。后续事件仍会正常记录。" }
+            catch (cancelled: CancellationException) { throw cancelled }
+            catch (failure: Exception) { AnimaDiagnostics.recordFailure("清空日志", "ANIMA_LOG_CLEAR_FAILED", failure); status = "日志清空失败，请重试。" }
+            finally { loading = false }
+        } }) { Text("确认清空") } },
+        dismissButton = { TextButton(enabled = !loading, onClick = { confirmClear = false }) { Text("取消") } })
 }

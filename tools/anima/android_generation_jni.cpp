@@ -98,7 +98,7 @@ Java_com_kiyori_platform_anima_AnimaGenerationBridge_releaseTask(JNIEnv* env, jc
 }
 extern "C" JNIEXPORT jbyteArray JNICALL
 Java_com_kiyori_platform_anima_AnimaGenerationBridge_generate(JNIEnv* env, jclass, jlong handle, jstring path,
-    jintArray qwen, jintArray t5, jfloatArray weights, jfloatArray noise, jint steps, jint threads, jobject observer) {
+    jintArray qwen, jintArray t5, jfloatArray weights, jfloatArray noise, jint steps, jint threads, jboolean cacheEnabled, jobject observer) {
     std::shared_ptr<Task> task;
     struct RunningGuard {
         std::shared_ptr<Task> task;
@@ -135,6 +135,7 @@ Java_com_kiyori_platform_anima_AnimaGenerationBridge_generate(JNIEnv* env, jclas
         request.noise = floats(env, noise, 16 * 64 * 64);
         request.steps = steps;
         request.threads = threads;
+        request.cacheEnabled = cacheEnabled == JNI_TRUE;
         if (!observer) throw std::runtime_error("ANIMA_OBSERVER_REQUIRED");
         const auto observerClass = env->GetObjectClass(observer);
         const auto callback = env->GetMethodID(observerClass, "onProgress", "(III)V");

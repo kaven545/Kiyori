@@ -8,6 +8,7 @@ internal data class AnimaGenerationRequest(
     val steps: Int,
     val cpuThreads: Int = 4,
     val modelId: String = AnimaModelCatalog.turbo512.id,
+    val cacheEnabled: Boolean = true,
 ) {
     fun validate() {
         require(prompt.isNotBlank() && prompt.toByteArray(Charsets.UTF_8).size <= 16 * 1024 && '\u0000' !in prompt) { "ANIMA_PROMPT_INVALID" }

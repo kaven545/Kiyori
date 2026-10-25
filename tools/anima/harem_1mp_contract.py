@@ -60,7 +60,7 @@ def validate_vae(graph: Npug, canvas: dict) -> None:
             "HAREM_1MP_VAE_SHAPE_MISMATCH")
 
 
-def audit(directory: Path) -> dict:
+def audit(directory: Path, bindings: Path | None = None) -> dict:
     source_raw = SOURCE.read_bytes()
     source = json.loads(source_raw)
     require(source["soc"] == "mt6991" and source["runtime_major"] == 8 and source["status"] == "source_audit_only",
@@ -78,6 +78,10 @@ def audit(directory: Path) -> dict:
         with path.open("rb") as stream:
             require(hashlib.file_digest(stream, "sha256").hexdigest() == item["sha256"], "HAREM_1MP_STUB_CHANGED")
     result = validate_chain([graphs[name] for name in source["graphs"]])
+    if bindings is not None:
+        from harem_rope_contract import audit_rope
+        result["rope"] = audit_rope(bindings, source, [graphs[name] for name in source["graphs"]])
+        result["unresolved_bindings"].remove("RoPE table packing")
     for canvas in source["canvases"]:
         validate_vae(graphs[canvas["vae"]], canvas)
     result.update(status="harem_1mp_metadata_verified", source_sha256=hashlib.sha256(source_raw).hexdigest(),
@@ -93,9 +97,10 @@ def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--stubs", type=Path, required=True)
     parser.add_argument("--report", type=Path, required=True)
+    parser.add_argument("--bindings", type=Path, help="完整冻结 RoPE 文件目录；另外核对五种画布的数学与物理布局")
     args = parser.parse_args()
     require(not args.report.exists(), "HAREM_REPORT_ALREADY_EXISTS")
-    report = audit(args.stubs)
+    report = audit(args.stubs, args.bindings)
     args.report.write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8", newline="\n")
     print(json.dumps({k: report[k] for k in ("status", "verified_stub_files", "calls_per_8_steps", "execution_compatible")}))
     return 0

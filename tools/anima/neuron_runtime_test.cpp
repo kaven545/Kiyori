@@ -1,4 +1,5 @@
 #include "neuron_runtime.h"
+#include "host_parallel.h"
 
 #include <dlfcn.h>
 #include <fstream>
@@ -38,7 +39,17 @@ int main(int argc, char** argv) {
             ++valid;
         }
         clear();
-        for (int mode = 1; mode <= 12; ++mode) {
+        for (int mode : {24, 25}) {
+            fault(mode);
+            {
+                NeuronRuntime runtime(argv[1]); NeuronGraph graph(runtime, compiled, {16}, 16);
+                graph.execute({&input}, output);
+                check(output == std::vector<float>({2, -4, 0, 8}), "valid fast/turbo preference rejected");
+                ++valid;
+            }
+            clear();
+        }
+        for (int mode : {1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 20, 21, 22, 23}) {
             fault(mode);
             bool threw = false;
             try {
@@ -52,6 +63,24 @@ int main(int argc, char** argv) {
             ++rejected;
         }
         fault(0);
+        {
+            HostParallelScope threads(4);
+            NeuronRuntime runtime(argv[1]);
+            auto compiledLarge = std::make_shared<const std::vector<uint8_t>>(
+                std::vector<uint8_t>{'A', 'N', 'I', 'M', 7, 128, 0, 0});
+            NeuronGraph graph(runtime, compiledLarge, {128 * 2048 * sizeof(float)}, 128 * 2048 * sizeof(float));
+            std::vector<float> large(128 * 2048, 1), answer;
+            large.back() = std::numeric_limits<float>::infinity();
+            bool failed = false;
+            try { graph.execute({&large}, answer); } catch (const std::runtime_error&) { failed = true; }
+            check(failed && live(2) == 0, "parallel validation accepted infinity or leaked execution"); ++rejected;
+            large.back() = 1; fault(9); failed = false;
+            try { graph.execute({&large}, answer); } catch (const std::runtime_error&) { failed = true; }
+            check(failed && live(2) == 0, "parallel validation accepted unwritten output or leaked execution"); ++rejected;
+            fault(0); graph.execute({&large}, answer);
+            check(answer == std::vector<float>(large.size(), 2), "parallel graph failed after validation error"); ++valid;
+        }
+        clear();
         for (int mode : {4, 12, 18}) {
             fault(mode);
             std::string detail;

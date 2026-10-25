@@ -33,6 +33,12 @@ class AnimaResultStoreTest {
             assertEquals(request, parameters.request)
             assertEquals(123L, parameters.elapsedMs)
             assertEquals("8.2.26", parameters.runtimeVersion)
+            metadata.remove("cache_enabled")
+            saved.metadata.writeText(metadata.toString())
+            assertFalse(store.parameters(saved.id).request.cacheEnabled)
+            metadata.put("cache_enabled", "true")
+            saved.metadata.writeText(metadata.toString())
+            assertThrows(IllegalArgumentException::class.java) { store.parameters(saved.id) }
             assertThrows(IllegalArgumentException::class.java) { store.get("../outside") }
         } finally { root.deleteRecursively() }
     }
@@ -86,6 +92,59 @@ class AnimaResultStoreTest {
             val missingStore = AnimaResultStore(missing)
             assertTrue(missing.delete())
             assertThrows(IllegalStateException::class.java) { missingStore.list() }
+        } finally { root.deleteRecursively() }
+    }
+
+    @Test fun deletionFreezesAllResultsBeyondHistoryLimitAndPreservesLaterPublication() {
+        val root = Files.createTempDirectory("anima-delete").toFile()
+        try {
+            val store = AnimaResultStore(root)
+            repeat(55) { store.publish(png, request, 1, "8.2.26") }
+            val snapshot = store.snapshotIds()
+            assertEquals(55, snapshot.size)
+            assertEquals(50, store.list().size)
+            assertThrows(IllegalArgumentException::class.java) { store.deleteSnapshot(snapshot + "../outside") }
+            assertEquals(snapshot, store.snapshotIds())
+            val later = store.publish(png, request, 1, "8.2.26")
+            store.deleteSnapshot(snapshot)
+            assertEquals(listOf(later.id), store.snapshotIds())
+            assertArrayEquals(png, store.get(later.id).image.readBytes())
+            File(later.image.parentFile, "unknown.txt").writeText("keep")
+            assertThrows(IllegalArgumentException::class.java) { store.delete(later.id) }
+            assertTrue(later.image.exists())
+            assertThrows(IllegalArgumentException::class.java) { store.delete("../outside") }
+        } finally { root.deleteRecursively() }
+    }
+
+    @Test fun damagedResultCanBeDeletedButLinksAndUnknownFilesCannot() {
+        val root = Files.createTempDirectory("anima-delete-damaged").toFile()
+        try {
+            val store = AnimaResultStore(root)
+            val image = store.publish(png, request, 1, "8.2.26")
+            assertTrue(image.metadata.delete())
+            store.delete(image.id)
+            assertTrue(store.snapshotIds().isEmpty())
+            val other = store.publish(png, request, 1, "8.2.26")
+            val outside = File(root, "outside").apply { writeText("keep") }
+            assertTrue(other.image.delete())
+            Files.createSymbolicLink(other.image.toPath(), outside.toPath())
+            assertThrows(IllegalArgumentException::class.java) { store.delete(other.id) }
+            assertEquals("keep", outside.readText())
+        } finally { root.deleteRecursively() }
+    }
+
+    @Test fun interruptedDeletionIsInvisibleToHistoryAndCanBeExplicitlyRetried() {
+        val root = Files.createTempDirectory("anima-delete-retry").toFile()
+        try {
+            val store = AnimaResultStore(root)
+            val image = store.publish(png, request, 1, "8.2.26")
+            val pending = File(root, ".delete-${image.id}-${java.util.UUID.randomUUID()}")
+            Files.move(image.image.parentFile!!.toPath(), pending.toPath())
+            assertTrue(store.list().isEmpty())
+            assertEquals(listOf(image.id), store.snapshotIds())
+            AnimaResultStore(root).deleteSnapshot(store.snapshotIds())
+            assertFalse(pending.exists())
+            assertTrue(store.snapshotIds().isEmpty())
         } finally { root.deleteRecursively() }
     }
 }

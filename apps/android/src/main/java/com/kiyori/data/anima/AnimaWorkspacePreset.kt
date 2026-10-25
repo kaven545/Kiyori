@@ -14,7 +14,7 @@ internal class AnimaWorkspacePresets(context: Context) {
         val request = preset.request
         val json = JSONObject().put("schema", 1).put("prompt", request.prompt).put("seed", request.seed)
             .put("steps", request.steps).put("threads", request.cpuThreads).put("model", request.modelId)
-            .put("random_seed", preset.randomSeed)
+            .put("random_seed", preset.randomSeed).put("cache_enabled", request.cacheEnabled)
         check(preferences.edit().putString("preset", json.toString()).commit()) { "ANIMA_PRESET_SAVE_FAILED" }
     }
 
@@ -25,8 +25,9 @@ internal class AnimaWorkspacePresets(context: Context) {
         require(json.getInt("schema") == 1 && json.opt("random_seed") is Boolean) { "ANIMA_PRESET_INVALID" }
         require(json.opt("seed") is Long || json.opt("seed") is Int) { "ANIMA_PRESET_INVALID" }
         require(json.opt("steps") is Int && json.opt("threads") is Int && json.opt("prompt") is String && json.opt("model") is String) { "ANIMA_PRESET_INVALID" }
+        require(!json.has("cache_enabled") || json.opt("cache_enabled") is Boolean) { "ANIMA_PRESET_INVALID" }
         val request = AnimaGenerationRequest(json.getString("prompt"), json.getLong("seed"), json.getInt("steps"),
-            json.getInt("threads"), json.getString("model")).also { it.validate() }
+            json.getInt("threads"), json.getString("model"), json.optBoolean("cache_enabled", false)).also { it.validate() }
         return AnimaWorkspacePreset(request, json.getBoolean("random_seed"))
     }
 }

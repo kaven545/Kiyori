@@ -230,20 +230,25 @@ object KiyoriLogger {
     suspend fun readApplicationLogTail(maximumBytes: Int = 1024 * 1024): String = awaitLogFileOperation(fileLogExecutor) {
         require(maximumBytes in 1..2 * 1024 * 1024)
         val file = resolveLogFile()
-        if (file == null) "" else readApplicationLogTailFile(file, maximumBytes)
+        if (file == null) "" else withApplicationLogLock(file) { readApplicationLogTailFile(file, maximumBytes) }
     }
 
     /** 用户操作与已排队写入有明确先后；启动时的容错重置不作为UI清除结果。 */
     suspend fun clearApplicationLog() = awaitLogFileOperation(fileLogExecutor) {
         val file = requireNotNull(resolveLogFile()) { "Application log is unavailable" }
-        clearApplicationLogFile(file)
+        withApplicationLogLock(file) { clearApplicationLogFile(file) }
         logFile = null
+    }
+
+    suspend fun clearAnimaDiagnosticLog() = awaitLogFileOperation(fileLogExecutor) {
+        val file = requireNotNull(resolveLogFile()) { "Application log is unavailable" }
+        withApplicationLogLock(file) { clearAnimaDiagnosticLogFile(file) }
     }
 
     /** 快照完成后再交给导出端，公开文件写入不会长时间占住日志队列。 */
     suspend fun copyApplicationLogSnapshot(destination: File): Boolean = awaitLogFileOperation(fileLogExecutor) {
         val file = requireNotNull(resolveLogFile()) { "Application log is unavailable" }
-        copyApplicationLogFile(file, destination)
+        withApplicationLogLock(file) { copyApplicationLogFile(file, destination) }
     }
 
     /** 读取/清理都排入原日志队列；只处理 owner 命名的普通文件，不跟随链接。 */
@@ -267,17 +272,16 @@ object KiyoriLogger {
         try {
             val appContext: Context = ApplicationContextAccess.current
             val dir = File(appContext.filesDir, LOG_DIR_NAME)
+            require(dir.mkdirs() || dir.isDirectory) { "Application log directory is unavailable" }
             val file = File(dir, LOG_FILE_NAME)
             val legacyFile = File(dir, LEGACY_LOG_FILE_NAME)
-            if (legacyFile.exists()) {
-                // Application startup historically resets the active log before writing the new
-                // session. On the first Kiyori process after an upgrade, migrate the legacy file
-                // first and retain that verified content; deleting it here would make the rename
-                // contract impossible to satisfy. Later starts have no legacy file and preserve
-                // the old reset behavior.
-                KiyoriLogFileMigration.migrate(dir)
-            } else if (file.exists()) {
-                file.delete()
+            withApplicationLogLock(file) {
+                if (legacyFile.exists()) {
+                    // 首次升级保留经迁移核对的内容；后续冷启动沿用原会话重置行为。
+                    KiyoriLogFileMigration.migrate(dir)
+                } else if (file.exists()) {
+                    file.delete()
+                }
             }
             logFile = null
             packageLogFile = null
@@ -298,8 +302,10 @@ object KiyoriLogger {
             if (!dir.exists()) {
                 dir.mkdirs()
             }
-            KiyoriLogFileMigration.resolve(dir)
-            File(dir, LOG_FILE_NAME).also { file ->
+            val file = File(dir, LOG_FILE_NAME)
+            // 迁移也会原子替换活动文件，必须与子进程追加、用户清理使用同一个锁。
+            withApplicationLogLock(file) { KiyoriLogFileMigration.resolve(dir) }
+            file.also { file ->
                 logFile = file
             }
         } catch (_: Throwable) {
@@ -397,8 +403,8 @@ object KiyoriLogger {
         builder.append('\n')
 
         try {
-            FileWriter(file, true).use { writer ->
-                writer.write(builder.toString())
+            withApplicationLogLock(file) {
+                FileWriter(file, true).use { writer -> writer.write(builder.toString()) }
             }
         } catch (_: IOException) {
             // 文件写入失败不能递归调用 logger，否则会形成无限日志链。

@@ -12,14 +12,15 @@ internal data class AnimaCatalogEntry(
     val turboLoraMerged: Boolean = false,
 ) {
     val generationSupported: Boolean get() = id.endsWith("-r2")
-    val graphRevisionLabel: String get() = if (generationSupported) "图修订 r2" else "旧图 r1 · 需更新"
+    val graphRevisionLabel: String get() = if (generationSupported) "天玑 9400 / 9400+ · NPU" else "旧实验包 · 需更新"
+    val recommended: Boolean get() = id == AnimaModelCatalog.turbo512.id
     val displayName: String get() = if (turboLoraMerged) "Anima Base + Turbo LoRA" else "Anima Turbo v1.1"
     val profile: String get() = "W8A16 · 512 × 512"
     val archiveFileName: String get() = when (id.removeSuffix("-r1").removeSuffix("-r2")) {
         "anima-turbo11-mt6991-hostqk-512" -> "anima-turbo11-mt6991-512.anima.zip"
         "anima-base10-turbolora02-mt6991-hostqk-512" -> "anima-base10-turbolora02-mt6991-512.anima.zip"
         else -> error("ANIMA_UNKNOWN_MODEL")
-    }.let { if (generationSupported) it.replace(".anima.zip", "-r2.anima.zip") else it }
+    }
     val licenseName: String get() = AnimaModelManifest.LICENSE_NAME +
         if (turboLoraMerged) "; Turbo LoRA: CircleStone Labs Non-Commercial License v1.0" else ""
 }

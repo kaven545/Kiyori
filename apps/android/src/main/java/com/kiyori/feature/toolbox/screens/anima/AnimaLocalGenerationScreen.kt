@@ -61,6 +61,8 @@ import com.kiyori.data.anima.AnimaResultParameters
 import com.kiyori.data.anima.AnimaWorkspacePreset
 import com.kiyori.data.anima.AnimaWorkspacePresets
 import com.kiyori.data.anima.AnimaDiagnostics
+import com.kiyori.data.anima.AnimaExportSize
+import com.kiyori.data.anima.AnimaImageExport
 import com.kiyori.integration.anima.AnimaGenerationCoordinator
 import com.kiyori.platform.storage.KiyoriPaths
 import com.kiyori.platform.logging.KiyoriLogger
@@ -91,6 +93,7 @@ fun AnimaLocalGenerationScreen(initialSettings: Boolean = false) {
     var seed by rememberSaveable { mutableStateOf("0") }
     var steps by rememberSaveable { mutableStateOf(8) }
     var cpuThreads by rememberSaveable { mutableStateOf(4) }
+    var cacheEnabled by rememberSaveable { mutableStateOf(true) }
     var randomSeed by rememberSaveable { mutableStateOf(false) }
     var history by rememberSaveable { mutableStateOf(false) }
     var presetBusy by remember { mutableStateOf(false) }
@@ -101,10 +104,20 @@ fun AnimaLocalGenerationScreen(initialSettings: Boolean = false) {
     val selectedModelId = settings.selectedModelId
     var pendingImportModelId by rememberSaveable { mutableStateOf<String?>(null) }
     var pendingExportResultId by rememberSaveable { mutableStateOf<String?>(null) }
+    var exportWidth by rememberSaveable { mutableStateOf("512") }
+    var exportHeight by rememberSaveable { mutableStateOf("512") }
+    var exportSize by remember { mutableStateOf(false) }
+    var exportDialogResultId by rememberSaveable { mutableStateOf<String?>(null) }
+    var imageExportBusy by remember { mutableStateOf(false) }
+    var imageExportMessage by remember { mutableStateOf<String?>(null) }
+    var pendingExportWidth by rememberSaveable { mutableStateOf(512) }
+    var pendingExportHeight by rememberSaveable { mutableStateOf(512) }
     var deleteModelId by remember { mutableStateOf<String?>(null) }
     var diagnostics by rememberSaveable { mutableStateOf(false) }
     var showLogs by rememberSaveable { mutableStateOf(false) }
     var installedOnly by rememberSaveable { mutableStateOf(false) }
+    var showCompatibleModels by rememberSaveable { mutableStateOf(false) }
+    var haremInfo by rememberSaveable { mutableStateOf(false) }
     var localError by remember { mutableStateOf<String?>(null) }
     var saved by remember { mutableStateOf<AnimaSavedImage?>(null) }
     var savedParameters by remember { mutableStateOf<Pair<String, AnimaResultParameters>?>(null) }
@@ -120,20 +133,26 @@ fun AnimaLocalGenerationScreen(initialSettings: Boolean = false) {
     val export = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("image/png")) { uri ->
         // 生成可能在文件选择期间结束；导出发起时的作品，不能改用后来出现的最新作品。
         val id = pendingExportResultId
+        val chosenSize = AnimaExportSize(pendingExportWidth, pendingExportHeight)
         pendingExportResultId = null
         if (uri != null && id != null) scope.launch {
+            imageExportBusy = true
             try { withContext(Dispatchers.IO) {
                 val image = AnimaResultStore(KiyoriPaths.animaResultsDir(context)).get(id)
                 context.contentResolver.openOutputStream(uri, "w").use { output ->
                     require(output != null)
-                    image.image.inputStream().use { it.copyTo(output) }
+                    AnimaImageExport.write(image.image, output, chosenSize)
                 }
-            } } catch (cancelled: CancellationException) { throw cancelled }
+            }; imageExportMessage = "已导出 ${chosenSize.width} × ${chosenSize.height} PNG" }
+            catch (cancelled: CancellationException) { throw cancelled }
             catch (failure: Exception) {
                 KiyoriLogger.e("AnimaScreen", "Image export failed (${failure.javaClass.simpleName})")
                 AnimaDiagnostics.recordFailure("导出图片", "ANIMA_IMAGE_EXPORT_FAILED", failure)
                 localError = "图片导出失败，请检查所选位置是否可写。"
-            }
+            } catch (failure: OutOfMemoryError) {
+                AnimaDiagnostics.recordFailure("导出图片", "ANIMA_IMAGE_EXPORT_FAILED", failure)
+                localError = "导出时内存不足，请选择较小尺寸。原作品已保留。"
+            } finally { imageExportBusy = false }
         }
     }
     LaunchedEffect(generation.resultId) {
@@ -162,6 +181,7 @@ fun AnimaLocalGenerationScreen(initialSettings: Boolean = false) {
         library.selectModel(request.modelId)
         prompt = request.prompt; seed = request.seed.toString(); steps = request.steps
         cpuThreads = request.cpuThreads; randomSeed = useRandomSeed
+        cacheEnabled = request.cacheEnabled
     }
     Column(Modifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally) {
         PrimaryTabRow(selectedTabIndex = page, modifier = Modifier.fillMaxWidth()) {
@@ -215,7 +235,7 @@ fun AnimaLocalGenerationScreen(initialSettings: Boolean = false) {
                     Text(model.catalog.profile, style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant)
                     Text(model.catalog.graphRevisionLabel, style = MaterialTheme.typography.labelMedium)
-                    Text(when { !model.catalog.generationSupported -> "此旧版图需要更新至 r2，旧文件保留供管理";
+                    Text(when { !model.catalog.generationSupported -> "此旧实验包需要更新，旧文件保留供管理";
                         model.damaged -> "文件损坏 · 请重新安装"; model.installed -> "模型已安装 · 实验适配"; else -> "尚未安装模型" },
                         color = if (model.damaged) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary,
                         style = MaterialTheme.typography.labelLarge)
@@ -248,11 +268,13 @@ fun AnimaLocalGenerationScreen(initialSettings: Boolean = false) {
                         if (generation.errorCode != null) Text("当前显示此前成功的作品，本次失败没有发布新图片。", style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant)
                         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            OutlinedButton(onClick = { pendingExportResultId = image.id; export.launch("Anima-${image.id}.png") }) { Text("导出 PNG") }
+                            OutlinedButton(enabled = pendingExportResultId == null && !imageExportBusy,
+                                onClick = { exportDialogResultId = image.id; exportSize = true }) { Text(if (imageExportBusy) "正在导出…" else "导出 PNG") }
                             TextButton(enabled = !busy && parameters != null, onClick = {
                                 parameters?.let { applyRequest(it.request, false); presetMessage = "已复用这张作品的参数" }
                             }) { Text("复用参数") }
                         }
+                        imageExportMessage?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
                     }
                 }
             }
@@ -264,7 +286,7 @@ fun AnimaLocalGenerationScreen(initialSettings: Boolean = false) {
                 minLines = 3, maxLines = 8, enabled = !generation.running,
                 supportingText = { Text("最多 512 token；当前建议使用英文描述。") })
             if (prompt.isBlank()) TextButton(enabled = !generation.running, onClick = {
-                prompt = "1girl, blue eyes, white dress, flower garden, soft daylight, detailed anime illustration"
+                prompt = "masterpiece, best quality, score_7, safe, 1girl, blue eyes, white dress, flower garden, soft daylight, detailed anime illustration"
             }) { Text("试试花园少女示例") }
             }
             }
@@ -295,10 +317,16 @@ fun AnimaLocalGenerationScreen(initialSettings: Boolean = false) {
                     listOf(1, 2, 4, 8).forEach { count -> FilterChip(selected = cpuThreads == count, enabled = !generation.running,
                         onClick = { cpuThreads = count }, label = { Text("$count 线程") }) }
                 }
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    Text("复用 NPU 图 · 优先速度", modifier = Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
+                    Switch(checked = cacheEnabled, enabled = !generation.running, onCheckedChange = { cacheEnabled = it })
+                }
+                Text("开启后最多保留 512 MiB 模型源数据和 20 张已恢复图，驱动另占内存；开始时要求系统可用内存至少 3 GiB。解码前释放。关闭可对照耗时与内存。",
+                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 OutlinedButton(enabled = !busy && prompt.isNotBlank() && (randomSeed || seed.toLongOrNull() != null), onClick = {
-                    val snapshot = AnimaWorkspacePreset(AnimaGenerationRequest(prompt, seed.toLongOrNull() ?: 0L, steps, cpuThreads, model.catalog.id), randomSeed)
+                    val snapshot = AnimaWorkspacePreset(AnimaGenerationRequest(prompt, seed.toLongOrNull() ?: 0L, steps, cpuThreads, model.catalog.id, cacheEnabled), randomSeed)
                     presetBusy = true
                     scope.launch {
                         try { withContext(Dispatchers.IO) { presets.save(snapshot) }; presetMessage = "预设已保存在本机" }
@@ -332,10 +360,13 @@ fun AnimaLocalGenerationScreen(initialSettings: Boolean = false) {
         } else if (page == 1) {
             Text("模型库", style = MaterialTheme.typography.headlineSmall)
             Text("选择模型与执行档位", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text("推荐 Anima Turbo v1.1 · 已包含少步数加速，8–12 步 / CFG 1。无需再叠加 Turbo LoRA。",
+                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             AnimaResourceCard()
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 FilterChip(selected = !installedOnly, onClick = { installedOnly = false }, label = { Text("全部模型") })
                 FilterChip(selected = installedOnly, onClick = { installedOnly = true }, label = { Text("已安装 ${models.models.count { it.installed }}") })
+                FilterChip(selected = showCompatibleModels, onClick = { showCompatibleModels = !showCompatibleModels }, label = { Text("兼容模型") })
             }
             if (installedOnly && models.models.none { it.installed }) Text("还没有安装模型。切换到全部模型，导入已下载的 .anima.zip 文件。", style = MaterialTheme.typography.bodyMedium)
         } else {
@@ -367,6 +398,8 @@ fun AnimaLocalGenerationScreen(initialSettings: Boolean = false) {
                 }
             }
             Text("模型管理", style = MaterialTheme.typography.titleLarge)
+            Text("默认使用官方 Turbo。Base + Turbo LoRA 是另一种预合并配方；Harem 是第三方模型及独立 NPU 图格式，尚未接通本应用。三者不能互换权重，也不能仅凭名称判断画质高低。",
+                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             Text("已安装 ${models.models.count { it.installed }} 个 · 删除模型不会删除作品", style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant)
             OutlinedButton(modifier = Modifier.fillMaxWidth(), onClick = { page = 1 }) { Text("管理模型与档位") }
@@ -376,14 +409,14 @@ fun AnimaLocalGenerationScreen(initialSettings: Boolean = false) {
         }
         if (page == 1) {
             models.models.filter { (!installedOnly || it.installed) &&
-                (it.catalog.generationSupported || it.installed || it.catalog.id == selectedModelId) }.forEach { row ->
+                (it.catalog.recommended || showCompatibleModels && it.catalog.generationSupported || it.installed || it.catalog.id == selectedModelId) }.forEach { row ->
                 Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor =
                     if (row.catalog.id == selectedModelId) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.surfaceContainer)) {
                     Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                         Text(row.catalog.displayName, style = MaterialTheme.typography.titleMedium)
                         Text(row.catalog.profile, style = MaterialTheme.typography.bodyMedium)
                         Text(row.catalog.graphRevisionLabel, style = MaterialTheme.typography.labelMedium)
-                        if (!row.catalog.generationSupported) Text("r1 的 QKV 输出边界存在兼容问题，请安装 r2 修订包。旧文件不会自动删除。",
+                        if (!row.catalog.generationSupported) Text("此旧实验包的输出边界存在兼容问题，请安装当前可用包。旧文件不会自动删除。",
                             style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
                         Text(when { row.damaged -> "文件损坏 · 请删除后重装"; row.installed -> "已安装 · 生成前校验";
                             else -> "未安装 · ${decimalGb(row.catalog.archiveBytes)} GB" },
@@ -392,7 +425,7 @@ fun AnimaLocalGenerationScreen(initialSettings: Boolean = false) {
                         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             if (!row.catalog.generationSupported) OutlinedButton(enabled = !busy, onClick = {
                                 library.selectModel(row.catalog.id.removeSuffix("-r1") + "-r2"); mirror = ""
-                            }) { Text("选择 r2 修订版") }
+                            }) { Text("选择当前可用包") }
                             if (row.catalog.generationSupported && row.catalog.id != selectedModelId) OutlinedButton(enabled = !busy, onClick = {
                                 library.selectModel(row.catalog.id); mirror = ""
                             }) { Text("选择此档位") }
@@ -421,6 +454,8 @@ fun AnimaLocalGenerationScreen(initialSettings: Boolean = false) {
             }
             if (!installedOnly) {
                 HorizontalDivider()
+                TextButton(onClick = { haremInfo = !haremInfo }) { Text(if (haremInfo) "收起 Harem 适配进度" else "Harem 1MP 适配进度") }
+                if (haremInfo) {
                 Text("Anima Harem · W8A16", style = MaterialTheme.typography.titleMedium)
                 Text("ModelScope 参考档位 · 推理格式待适配，暂不可选择生成", style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -433,6 +468,7 @@ fun AnimaLocalGenerationScreen(initialSettings: Boolean = false) {
                     }
                 }
                 TextButton(onClick = { uriHandler.openUri(AnimaDownloadSource.DEFAULT) }) { Text("查看 ModelScope 文件") }
+                }
             }
             TextButton(onClick = { modelDetails = !modelDetails }) { Text(if (modelDetails) "收起安装与许可说明" else "安装与许可说明") }
             if (modelDetails) {
@@ -470,11 +506,11 @@ fun AnimaLocalGenerationScreen(initialSettings: Boolean = false) {
                 } else if (!model.catalog.generationSupported) Button(modifier = Modifier.fillMaxWidth(), enabled = !busy, onClick = {
                     library.selectModel(model.catalog.id.removeSuffix("-r1") + "-r2"); page = 1
                 }) {
-                    Text("安装 r2 修订模型")
+                    Text("更新实验模型")
                 } else Button(modifier = Modifier.fillMaxWidth(), enabled = !busy && supported && model.installed && !model.damaged && prompt.isNotBlank() && (randomSeed || seed.toLongOrNull() != null), onClick = {
                     val actualSeed = if (randomSeed) kotlin.random.Random.nextLong() else seed.toLong()
                     seed = actualSeed.toString(); localError = null
-                    coordinator.start(AnimaGenerationRequest(prompt, actualSeed, steps, cpuThreads, model.catalog.id))
+                    coordinator.start(AnimaGenerationRequest(prompt, actualSeed, steps, cpuThreads, model.catalog.id, cacheEnabled))
                 }) { Text("开始生成") }
                 Text(if (generation.running) generation.phase else "${steps} 步 · 512 × 512 · ${if (randomSeed) "随机种子" else "固定种子"}",
                     style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -482,7 +518,34 @@ fun AnimaLocalGenerationScreen(initialSettings: Boolean = false) {
             }
         }
     }
-    if (history) AnimaHistorySheet(onDismiss = { history = false }, onSelect = { image -> saved = image; history = false; page = 0 })
+    if (history) AnimaHistorySheet(onDismiss = { history = false }, onSelect = { image -> saved = image; history = false; page = 0 },
+        onDeleted = { ids ->
+            if (saved?.id in ids) { saved = null; savedParameters = null }
+            coordinator.forgetDeletedResults(ids)
+        })
+    if (exportSize) {
+        val size = exportWidth.toIntOrNull()?.let { width -> exportHeight.toIntOrNull()?.let { height -> AnimaExportSize(width, height) } }
+        val valid = size != null && runCatching { size.validate() }.isSuccess
+        AlertDialog(onDismissRequest = { exportSize = false }, title = { Text("导出图片 · 裁切缩放") },
+            text = { Column(Modifier.fillMaxWidth().heightIn(max = 420.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Text("原图为 512 × 512。自定义尺寸会居中裁切并缩放，不增加生成细节；这不是原生 1MP / 4K 生图。原作品及参数保留。")
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    listOf("原图" to AnimaExportSize(), "1MP" to AnimaExportSize(1024, 1024), "4K 横屏" to AnimaExportSize(3840, 2160), "4K 竖屏" to AnimaExportSize(2160, 3840)).forEach { (label, value) ->
+                        FilterChip(selected = size == value, onClick = { exportWidth = value.width.toString(); exportHeight = value.height.toString() }, label = { Text(label) })
+                    }
+                }
+                KiyoriCompactTextField(value = exportWidth, onValueChange = { exportWidth = it }, label = { Text("宽度 · 64–4096") },
+                    modifier = Modifier.fillMaxWidth(), singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), isError = !valid)
+                KiyoriCompactTextField(value = exportHeight, onValueChange = { exportHeight = it }, label = { Text("高度 · 64–4096") },
+                    modifier = Modifier.fillMaxWidth(), singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), isError = !valid)
+            } }, confirmButton = { TextButton(enabled = valid && exportDialogResultId != null, onClick = {
+                val imageId = exportDialogResultId ?: return@TextButton
+                pendingExportResultId = imageId; pendingExportWidth = size!!.width; pendingExportHeight = size.height
+                exportSize = false
+                try { export.launch("Anima-${imageId}-${size.width}x${size.height}.png") }
+                catch (failure: Exception) { pendingExportResultId = null; AnimaDiagnostics.recordFailure("导出图片", "ANIMA_IMAGE_EXPORT_FAILED", failure); localError = "无法打开文件选择器，请重试。" }
+            }) { Text("选择保存位置") } }, dismissButton = { TextButton(onClick = { exportSize = false }) { Text("取消") } })
+    }
     deleteModelId?.let { id -> AlertDialog(onDismissRequest = { deleteModelId = null }, title = { Text("删除 Anima 模型？") },
         text = { Text("删除 ${models.models.single { it.catalog.id == id }.catalog.title} 的本机文件。已生成的图片保留，之后可重新导入模型。") },
         confirmButton = { TextButton(enabled = !busy, onClick = { deleteModelId = null; library.delete(id) }) { Text("删除") } },
@@ -499,6 +562,7 @@ private fun errorMessage(code: String): String = when (code) {
     "ANIMA_ARCHIVE_DIGEST_MISMATCH", "ANIMA_ARCHIVE_SIZE_MISMATCH", "ANIMA_ARCHIVE_TOO_LARGE", "ANIMA_MANIFEST_IDENTITY_MISMATCH" -> "模型包与目录中的版本不一致，请选择正确的模型包。"
     "ANIMA_INSTALLED_FILE_CHANGED" -> "模型文件已损坏，请删除后重新安装。"
     "ANIMA_DEVICE_UNSUPPORTED" -> "当前设备不支持此模型执行档。"
+    "ANIMA_CACHE_MEMORY_REQUIRED" -> "当前系统可用内存不足 3 GiB。请释放其他应用的内存，或在高级参数中关闭 NPU 图复用后重试。"
     "ANIMA_SOURCE_FORMAT_UNSUPPORTED" -> "此下载源提供 Harem 分图文件，与当前引擎不兼容。请导入本工程模型包或设置兼容目录。"
     "ANIMA_DOWNLOAD_HTTPS_REQUIRED" -> "请输入有效的 HTTPS 模型包地址。"
     "ANIMA_TRANSFER_FOREGROUND_FAILED" -> "无法启动模型传输前台服务，本次操作已停止。请回到应用前台后重试。"
@@ -515,7 +579,7 @@ private fun errorMessage(code: String): String = when (code) {
     "ANIMA_THERMAL_LIMIT" -> "系统温度状态过高，本次生成已停止。请等待设备降温后再尝试。"
     "ANIMA_DEVICE_LOW_MEMORY" -> "系统报告可用内存紧张，请释放内存后再生成。"
     "ANIMA_NEURON_RUNTIME_UNAVAILABLE" -> "无法加载目标 Neuron 8 运行时，请核对设备系统与 NPU 运行时版本。"
-    "ANIMA_MODEL_GRAPH_REVISION_REQUIRED" -> "此 r1 模型图需要更新。请在模型库安装对应的 r2 修订包，旧模型可手动删除。"
+    "ANIMA_MODEL_GRAPH_REVISION_REQUIRED" -> "此旧实验包需要更新。请在模型库安装当前可用包，旧模型可手动删除。"
     "ANIMA_NEURON_BOUNDARY_MISMATCH" -> "NPU 返回的缓冲区大小与模型合同不一致，已停止计算。请保留日志中的层号、图号及期望/实际字节数。"
     "ANIMA_NATIVE_FAILURE" -> "本地推理组件执行失败。请查看失败阶段，并复制诊断日志用于定位原因。"
     // 数值来自冻结 NeuronAdapter.h 的结果码；说明失败类别，不据此自动更换模型或后端。

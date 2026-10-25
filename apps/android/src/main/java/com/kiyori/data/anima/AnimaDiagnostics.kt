@@ -11,11 +11,11 @@ internal object AnimaDiagnostics {
     val phases = setOf("准备", "启动生成进程", "校验模型", "检查 NPU 运行时", "分词", "准备采样",
         "文本编码", "条件适配", "NPU 去噪", "图像解码", "保存图像", "完成", "生成失败", "生成未完成",
         "等待当前计算结束后取消", "恢复模型库", "导入模型", "下载模型", "校验并安装模型", "删除模型",
-        "读取历史", "读取作品", "读取参数", "导出图片", "保存预设", "读取预设", "读取设备资源", "读取日志", "导出日志", "复制日志")
+        "读取历史", "读取作品", "读取参数", "导出图片", "删除作品", "清空作品", "清空日志", "保存预设", "读取预设", "读取设备资源", "读取日志", "导出日志", "复制日志")
     private val events = setOf("start", "phase", "complete", "failure", "cancel", "worker_stopped", "transfer_start", "transfer_complete", "performance", "resources")
     // 顺序与native PerformanceMetric对应；仅固定数值字段可以写入并导出。
     val performanceMetrics = listOf("asset_read", "graph_restore", "graph_compute", "host_math", "attention_qk",
-        "graph_release", "graph_execute_total", "vae_load", "vae_compute")
+        "graph_release", "graph_execute_total", "vae_load", "vae_compute", "asset_cache_hit", "graph_cache_hit")
     private val resourceFields = setOf("java_heap_bytes", "java_heap_limit_bytes", "native_heap_bytes", "process_pss_bytes", "system_available_bytes")
     private val types = Regex("[A-Za-z][A-Za-z0-9_$]{0,79}")
     private val runtimePattern = Regex("[0-9]{1,4}\\.[0-9]{1,4}\\.[0-9]{1,4}")
@@ -39,6 +39,7 @@ internal object AnimaDiagnostics {
     }
 
     suspend fun snapshot(): String = withContext(Dispatchers.Default) { format(KiyoriLogger.readApplicationLogTail()) }
+    suspend fun clear() = KiyoriLogger.clearAnimaDiagnosticLog()
 
     fun recordPerformance(phase: String, metric: Int, microseconds: Long, calls: Long, bytes: Long, requestId: String) {
         require(phase in phases && metric in performanceMetrics.indices && microseconds >= 0 && calls > 0 && bytes >= 0)

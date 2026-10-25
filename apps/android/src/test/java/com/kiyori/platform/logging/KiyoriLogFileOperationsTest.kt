@@ -59,4 +59,40 @@ class KiyoriLogFileOperationsTest {
             assertTrue(generateSequence(error) { it.cause }.any { it === failure })
         } finally { executor.shutdownNow() }
     }
+
+    @Test fun `anima clear preserves unrelated bytes and permits subsequent writes`() {
+        val source = temporary.newFile("anima.log")
+        val keep = "2026-10-25 20:00:00.000 I/Other: 中文\r\n" + "long".repeat(20_000) + "\npartial"
+        val remove = "2026-10-25 20:00:00.001 I/AnimaDiagnostic: {\"event\":\"phase\"}\n" +
+            "2026-10-25 20:00:00.002 I/AnimaTiming: " + "x".repeat(100_000) + "\n"
+        source.writeText(remove + keep)
+        withApplicationLogLock(source) { clearAnimaDiagnosticLogFile(source) }
+        assertEquals(keep, source.readText())
+        withApplicationLogLock(source) { source.appendText("\n2026-10-25 20:00:00.003 I/AnimaDiagnostic: new") }
+        withApplicationLogLock(source) { clearAnimaDiagnosticLogFile(source) }
+        assertEquals("$keep\n", source.readText())
+        assertTrue(temporary.root.listFiles()!!.none { it.extension == "tmp" })
+    }
+
+    @Test fun `concurrent appends and anima clear preserve every unrelated event`() {
+        val source = temporary.newFile("shared.log")
+        val executor = Executors.newFixedThreadPool(3)
+        val start = java.util.concurrent.CountDownLatch(1)
+        val normal = (0 until 100).joinToString("") { "2026-10-25 20:00:00.000 I/Other: $it 中文\n" }
+        try {
+            val writers = listOf(
+                executor.submit { start.await(); repeat(100) { index -> withApplicationLogLock(source) {
+                    source.appendText("2026-10-25 20:00:00.000 I/Other: $index 中文\n") } } },
+                executor.submit { start.await(); repeat(100) { index -> withApplicationLogLock(source) {
+                    source.appendText("2026-10-25 20:00:00.000 I/AnimaDiagnostic: $index\n") } } },
+                executor.submit { start.await(); repeat(25) { withApplicationLogLock(source) {
+                    clearAnimaDiagnosticLogFile(source) } } },
+            )
+            start.countDown()
+            writers.forEach { it.get(10, java.util.concurrent.TimeUnit.SECONDS) }
+            withApplicationLogLock(source) { clearAnimaDiagnosticLogFile(source) }
+            assertEquals(normal, source.readText())
+            assertTrue(temporary.root.listFiles()!!.none { it.extension == "tmp" })
+        } finally { executor.shutdownNow() }
+    }
 }

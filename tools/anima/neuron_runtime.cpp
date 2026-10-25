@@ -1,5 +1,6 @@
 #include "neuron_runtime.h"
 #include "performance_counters.h"
+#include "host_parallel.h"
 
 #include <neuron/api/NeuronAdapter.h>
 #include <dlfcn.h>
@@ -54,7 +55,8 @@ struct NeuronRuntime::Impl {
     X(NeuronModel_restoreFromCompiledNetwork) X(NeuronModel_free) X(NeuronCompilation_free) \
     X(NeuronCompilation_getInputPaddedSize) X(NeuronCompilation_getOutputPaddedSize) \
     X(NeuronExecution_create) X(NeuronExecution_free) X(NeuronExecution_setInput) \
-    X(NeuronExecution_setOutput) X(NeuronExecution_compute)
+    X(NeuronExecution_setOutput) X(NeuronExecution_compute) \
+    X(NeuronCompilation_getPreference) X(NeuronExecution_setBoostHint)
 #define DECLARE_FUNCTION(name) decltype(&::name) name = nullptr;
     ANIMA_NEURON_FUNCTIONS(DECLARE_FUNCTION)
 #undef DECLARE_FUNCTION
@@ -128,6 +130,10 @@ NeuronByteGraph::NeuronByteGraph(const NeuronRuntime& runtime,
     check(impl_->api->NeuronModel_restoreFromCompiledNetwork(&impl_->model, &impl_->compilation,
           impl_->compiled->data(), impl_->compiled->size()), "restoreFromCompiledNetwork");
     require(impl_->model && impl_->compilation, "restore returned incomplete Neuron handles");
+    int preference = -1;
+    check(impl_->api->NeuronCompilation_getPreference(impl_->compilation, &preference), "getPreference");
+    require(preference == NEURON_PREFER_SUSTAINED_SPEED || preference == NEURON_PREFER_FAST_SINGLE_ANSWER
+                || preference == NEURON_PREFER_TURBO_BOOST, "Neuron graph has low power or unknown preference");
     for (size_t index = 0; index < impl_->inputs.size(); ++index) {
         size_t actual = 0;
         check(impl_->api->NeuronCompilation_getInputPaddedSize(impl_->compilation,
@@ -163,6 +169,7 @@ void NeuronByteGraph::execute(const std::vector<NeuronInputBytes>& inputs,
     std::unique_ptr<NeuronExecution, decltype(destroy)> execution(raw, destroy);
     check(created, "createExecution");
     require(execution != nullptr, "Neuron returned no execution");
+    check(impl_->api->NeuronExecution_setBoostHint(execution.get(), 100), "setBoostHint");
     for (size_t index = 0; index < inputs.size(); ++index)
         check(impl_->api->NeuronExecution_setInput(execution.get(), static_cast<int32_t>(index), nullptr,
               inputs[index].data, inputs[index].size), "setInput");
@@ -205,6 +212,12 @@ NeuronGraph::NeuronGraph(const NeuronRuntime& runtime, std::shared_ptr<const std
     check(impl_->api->NeuronModel_restoreFromCompiledNetwork(&impl_->model, &impl_->compilation,
           impl_->compiled->data(), impl_->compiled->size()), "restoreFromCompiledNetwork");
     require(impl_->model && impl_->compilation, "restore returned incomplete Neuron handles");
+    // restore 返回已完成的 compilation；此时 setPreference 会 BAD_STATE。只查询既有偏好，
+    // 编译器已选 sustained，恢复若为 fast/turbo 同样支持最高 boost，不能在运行时重写编译状态。
+    int preference = -1;
+    check(impl_->api->NeuronCompilation_getPreference(impl_->compilation, &preference), "getPreference");
+    require(preference == NEURON_PREFER_SUSTAINED_SPEED || preference == NEURON_PREFER_FAST_SINGLE_ANSWER
+                || preference == NEURON_PREFER_TURBO_BOOST, "Neuron graph has low power or unknown preference");
     for (size_t index = 0; index < impl_->inputBytes.size(); ++index) {
         size_t actual = 0;
         check(impl_->api->NeuronCompilation_getInputPaddedSize(impl_->compilation,
@@ -223,7 +236,11 @@ void NeuronGraph::execute(const std::vector<const std::vector<float>*>& inputs, 
     for (size_t index = 0; index < inputs.size(); ++index) {
         require(inputs[index] && inputs[index] != &output
                     && inputs[index]->size() == impl_->inputBytes[index] / sizeof(float), "Neuron graph input mismatch or alias");
-        for (float value : *inputs[index]) require(std::isfinite(value), "non-finite Neuron graph input");
+        const auto& tensor = *inputs[index];
+        hostParallelFor(tensor.size(), 32768, tensor.size() >= 262144, [&](size_t begin, size_t end) {
+            for (size_t offset = begin; offset < end; ++offset)
+                require(std::isfinite(tensor[offset]), "non-finite Neuron graph input");
+        });
     }
     // C API 规定借入 buffer 必须活到 execution 释放；每次调用新建 execution，并在
     // 返回/异常之前释放，不能把它缓存到输入 vector 已析构之后。
@@ -233,6 +250,7 @@ void NeuronGraph::execute(const std::vector<const std::vector<float>*>& inputs, 
     std::unique_ptr<NeuronExecution, decltype(destroy)> execution(raw, destroy);
     check(created, "createExecution");
     require(execution != nullptr, "Neuron returned no execution");
+    check(impl_->api->NeuronExecution_setBoostHint(execution.get(), 100), "setBoostHint");
     for (size_t index = 0; index < inputs.size(); ++index) {
         check(impl_->api->NeuronExecution_setInput(execution.get(), static_cast<int32_t>(index), nullptr,
               inputs[index]->data(), impl_->inputBytes[index]), "setInput");
@@ -243,6 +261,9 @@ void NeuronGraph::execute(const std::vector<const std::vector<float>*>& inputs, 
         PerformanceScope computeTimer(PerformanceMetric::Compute);
         check(impl_->api->NeuronExecution_compute(execution.get()), "compute");
     }
-    for (float value : output) require(std::isfinite(value), "non-finite or unwritten Neuron graph output");
+    hostParallelFor(output.size(), 32768, output.size() >= 262144, [&](size_t begin, size_t end) {
+        for (size_t offset = begin; offset < end; ++offset)
+            require(std::isfinite(output[offset]), "non-finite or unwritten Neuron graph output");
+    });
 }
 }  // namespace kiyori::anima

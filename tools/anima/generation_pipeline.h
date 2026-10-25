@@ -10,6 +10,7 @@ struct GenerationRequest {
     std::vector<float> t5Weights, noise;
     size_t steps = 8;
     int threads = 4;
+    bool cacheEnabled = true;
 };
 struct ImageGeneration {
     std::vector<uint8_t> rgb;

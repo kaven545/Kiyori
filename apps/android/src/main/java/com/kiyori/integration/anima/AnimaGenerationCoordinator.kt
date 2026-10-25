@@ -63,6 +63,7 @@ internal class AnimaGenerationCoordinator private constructor(context: Context) 
                 putExtra(AnimaWorkerProtocol.ID, id); putExtra(AnimaWorkerProtocol.CLIENT, client)
                 putExtra("prompt", request.prompt); putExtra("seed", request.seed); putExtra("steps", request.steps)
                 putExtra("threads", request.cpuThreads); putExtra("model_id", request.modelId)
+                putExtra("cache_enabled", request.cacheEnabled)
             }
             val binding = object : ServiceConnection {
                 override fun onServiceConnected(name: ComponentName, binder: IBinder) {
@@ -99,6 +100,13 @@ internal class AnimaGenerationCoordinator private constructor(context: Context) 
             KiyoriLogger.e("AnimaCoordinator", "$code (${failure.javaClass.simpleName})")
             terminalError(code)
         }
+    }
+
+    /** 作品 owner 删除成功后清除失效引用；不影响正在执行的任务。 */
+    fun forgetDeletedResults(ids: Set<String>) {
+        check(Looper.myLooper() == Looper.getMainLooper())
+        val current = mutableState.value
+        if (current.resultId in ids) mutableState.value = current.copy(resultId = null)
     }
 
     fun cancel() {
