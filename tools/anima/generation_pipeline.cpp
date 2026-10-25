@@ -1,5 +1,6 @@
 #include "generation_pipeline.h"
 #include "mnn_vae_decoder.h"
+#include "host_parallel.h"
 
 #include <algorithm>
 #include <cmath>
@@ -53,6 +54,7 @@ std::optional<ImageGeneration> generateImage(const PackageAssets& assets, const 
     if (!condition || cancel.load()) return std::nullopt;
     std::vector<float> vaeLatent;
     {
+        HostParallelScope hostThreads(request.threads);
         auto outer = assets.loadOuter();
         NeuronBlockBackend backend(runtime, 64, 64, [&](size_t block) { return assets.loadBlock(block); }, NeuronPartition::HostQk);
         if (observer) observer(GenerationPhase::Diffusion, 0, request.steps * 84);

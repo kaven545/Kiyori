@@ -1,4 +1,5 @@
 #include "host_kernels.h"
+#include "host_parallel.h"
 
 #include <cmath>
 #include <stdexcept>
@@ -33,16 +34,18 @@ void linearFp32(size_t rows, size_t inputDimension, size_t outputDimension,
     finite(input);
     finite(weight);
     output.resize(rows * outputDimension);
-    for (size_t row = 0; row < rows; ++row) {
-        for (size_t channel = 0; channel < outputDimension; ++channel) {
+    hostParallelFor(rows * outputDimension, 32, rows * outputDimension * inputDimension >= 262144,
+        [&](size_t begin, size_t end) {
+        for (size_t index = begin; index < end; ++index) {
+            const size_t row = index / outputDimension, channel = index % outputDimension;
             float sum = 0;
             for (size_t column = 0; column < inputDimension; ++column) {
                 sum = std::fma(weight[channel * inputDimension + column],
                                input[row * inputDimension + column], sum);
             }
-            output[row * outputDimension + channel] = sum;
+            output[index] = sum;
         }
-    }
+    });
     finite(output);
 }
 
@@ -65,7 +68,8 @@ void layerNormFp32(size_t rows, size_t dimension, const std::vector<float>& inpu
     require(input.size() == rows * dimension && &input != &output, "invalid LayerNorm input/output");
     finite(input);
     output.resize(input.size());
-    for (size_t row = 0; row < rows; ++row) {
+    hostParallelFor(rows, 8, rows * dimension >= 262144, [&](size_t begin, size_t end) {
+      for (size_t row = begin; row < end; ++row) {
         double mean = 0, variance = 0;
         for (size_t column = 0; column < dimension; ++column) mean += input[row * dimension + column];
         mean /= dimension;
@@ -77,7 +81,8 @@ void layerNormFp32(size_t rows, size_t dimension, const std::vector<float>& inpu
         for (size_t column = 0; column < dimension; ++column) {
             output[row * dimension + column] = static_cast<float>((input[row * dimension + column] - mean) * inverse);
         }
-    }
+      }
+    });
     finite(output);
 }
 

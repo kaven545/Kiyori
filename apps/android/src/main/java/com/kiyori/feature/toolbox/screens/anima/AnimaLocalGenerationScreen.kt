@@ -290,7 +290,7 @@ fun AnimaLocalGenerationScreen(initialSettings: Boolean = false) {
                 TextButton(enabled = !generation.running, onClick = { seed = kotlin.random.Random.nextLong().toString() }) { Text("随机一个种子") }
                 Text("Turbo 固定 CFG=1。当前档位为 512 × 512。", style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant)
-                Text("CPU 线程 · 仅影响文本编码与解码", style = MaterialTheme.typography.bodySmall)
+                Text("CPU 线程 · 用于编码、去噪主机计算与解码", style = MaterialTheme.typography.bodySmall)
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     listOf(1, 2, 4, 8).forEach { count -> FilterChip(selected = cpuThreads == count, enabled = !generation.running,
                         onClick = { cpuThreads = count }, label = { Text("$count 线程") }) }

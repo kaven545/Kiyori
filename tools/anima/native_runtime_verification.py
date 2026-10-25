@@ -22,12 +22,13 @@ def main() -> int:
                "neuron_backend.h", "neuron_backend.cpp", "neuron_backend_test.cpp", "engine_core.h", "engine_core.cpp",
                "attention_host_kernels.h", "attention_host_kernels.cpp",
                "host_kernels.h", "host_kernels.cpp", "dit_host_kernels.h", "dit_host_kernels.cpp",
-               "flow_host_kernels.h", "flow_host_kernels.cpp", "native_runtime_verification.py", "anima_toolchain.py", "source_lock.json")
+               "flow_host_kernels.h", "flow_host_kernels.cpp", "performance_counters.h", "performance_counters_test.cpp", "host_parallel.h",
+               "native_runtime_verification.py", "anima_toolchain.py", "source_lock.json")
     fingerprints = {name: sha256(HERE / name) for name in tracked}
     args.output.mkdir(parents=True)
     compiler = NeuronHostCompiler(args.sdk, args.output, args.wsl_distribution, lock)
     run_checked(compiler.prefix + ["g++", "--version"], args.output / "host-compiler.log")
-    flags = ["g++", "-std=c++17", "-O2", "-Wall", "-Wextra", "-Werror", "-fno-fast-math",
+    flags = ["g++", "-std=c++17", "-O2", "-pthread", "-Wall", "-Wextra", "-Werror", "-fno-fast-math",
              "-ffp-contract=off", "-I" + compiler.include]
     mock, binary = args.output / "libanima_neuron_mock.so", args.output / "neuron_runtime_test"
     mock_build = compiler.prefix + flags + ["-fPIC", "-shared", compiler.path(HERE / "neuron_runtime_mock.cpp"),
@@ -60,6 +61,11 @@ def main() -> int:
     backend_tests = json.loads((args.output / "backend-api-report.json").read_text(encoding="utf-8"))
     if backend_tests != {"valid_cases": 5, "failures_rejected": 20, "mock_runtime": True, "device_executed": False}:
         raise ContractError("native backend integration did not complete every required case")
+    performance_binary = args.output / "performance_counters_test"
+    run_checked(compiler.prefix + flags + [compiler.path(HERE / "neuron_runtime.cpp"),
+        compiler.path(HERE / "performance_counters_test.cpp"), "-ldl", "-pthread", "-o", compiler.path(performance_binary)],
+        args.output / "performance-build.log")
+    compiler.execute(compiler.path(performance_binary), [compiler.path(mock)], "performance-execute.log")
     dependencies = host_elf_dependencies(binary.read_bytes())
     if any("neuron" in name.lower() for name in dependencies):
         raise ContractError("runtime wrapper must dynamically load its explicitly selected adapter")
@@ -67,6 +73,7 @@ def main() -> int:
         raise ContractError("runtime ABI source changed during verification")
     report = {"schema_version": 1, "status": "native_neuron_abi_verified", "source_sha256": fingerprints,
         "sdk_archive_sha256": lock["sdk"]["sha256"], "api_tests": tests, "byte_api_tests": byte_tests, "backend_tests": backend_tests,
+        "performance_and_parallel_contract_verified": True,
         "commands": {"mock_build": mock_build, "build": build, "execute": execute,
                      "backend_build": backend_build, "backend_execute": backend_execute,
                      "byte_build": byte_build, "byte_execute": byte_execute},

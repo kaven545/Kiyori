@@ -18,6 +18,7 @@ import android.os.Message
 import android.os.Messenger
 import android.os.PowerManager
 import android.os.SystemClock
+import android.os.Debug
 import com.kiyori.data.anima.AnimaGenerationRequest
 import com.kiyori.data.anima.AnimaDiagnostics
 import com.kiyori.data.anima.AnimaFailure
@@ -125,6 +126,19 @@ class AnimaGenerationService : Service() {
         var phaseStarted = started
         var timedPhase = currentPhase
         var published = false
+        fun recordResources() {
+            val memory = ActivityManager.MemoryInfo()
+            getSystemService(ActivityManager::class.java).getMemoryInfo(memory)
+            val process = Debug.MemoryInfo().also(Debug::getMemoryInfo)
+            val java = Runtime.getRuntime()
+            AnimaDiagnostics.recordResources(currentPhase, mapOf(
+                "java_heap_bytes" to (java.totalMemory() - java.freeMemory()).coerceAtLeast(0),
+                "java_heap_limit_bytes" to java.maxMemory(),
+                "native_heap_bytes" to Debug.getNativeHeapAllocatedSize(),
+                "process_pss_bytes" to process.totalPss.toLong() * 1024,
+                "system_available_bytes" to memory.availMem,
+            ), requireNotNull(requestId))
+        }
         AnimaDiagnostics.record("start", currentPhase, request.modelId, requestId = requestId)
         fun enterPhase(name: String) {
             if (name != timedPhase) {
@@ -161,6 +175,7 @@ class AnimaGenerationService : Service() {
                 checkCancellation()
                 enterPhase("准备采样")
                 report(currentPhase)
+                recordResources()
                 val noise = AnimaNoise.create(request.seed)
                 val handle = synchronized(nativeLock) {
                     AnimaGenerationBridge.createTask().also { nativeHandle = it; if (cancelled.get()) AnimaGenerationBridge.cancelTask(it) }
@@ -172,6 +187,11 @@ class AnimaGenerationService : Service() {
                             override fun onProgress(phase: Int, completed: Int, total: Int) {
                                 enterPhase(when (phase) { 1 -> "文本编码"; 2 -> "条件适配"; 3 -> "NPU 去噪"; 4 -> "图像解码"; else -> error("ANIMA_PROGRESS_INVALID") })
                                 report(currentPhase, completed.toLong(), total.toLong())
+                                if ((phase == 3 && completed > 0 && completed % 84 == 0) || phase == 4 && completed == 0)
+                                    recordResources()
+                            }
+                            override fun onPerformance(metric: Int, microseconds: Long, calls: Long, bytes: Long) {
+                                AnimaDiagnostics.recordPerformance(currentPhase, metric, microseconds, calls, bytes, requireNotNull(requestId))
                             }
                         }) ?: throw CancellationException("ANIMA_OPERATION_CANCELLED")
                 } finally {

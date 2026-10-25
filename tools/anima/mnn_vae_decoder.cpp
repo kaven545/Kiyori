@@ -1,4 +1,5 @@
 #include "mnn_vae_decoder.h"
+#include "performance_counters.h"
 
 #include <MNN/Interpreter.hpp>
 #include <MNN/Tensor.hpp>
@@ -34,6 +35,8 @@ std::optional<VaeDecoding> decodeVae(const std::string& file, const std::vector<
     require(std::filesystem::is_regular_file(file) && std::filesystem::file_size(file) >= 1024 * 1024 &&
         std::filesystem::file_size(file) <= 256 * 1024 * 1024, "invalid VAE model file");
     const auto loadStart = std::chrono::steady_clock::now();
+    // CPU解码的会话装载与实际forward分别记录，不将44秒都归因于算子。
+    auto loadTimer = std::make_unique<PerformanceScope>(PerformanceMetric::VaeLoad);
     std::unique_ptr<MNN::Interpreter> net(MNN::Interpreter::createFromFile(file.c_str()));
     require(static_cast<bool>(net), "VAE model load failed");
     net->setSessionMode(MNN::Interpreter::Session_Release);
@@ -65,9 +68,13 @@ std::optional<VaeDecoding> decodeVae(const std::string& file, const std::vector<
     VaeDecoding result;
     result.actualBackend = backends[0];
     result.loadSeconds = seconds(loadStart);
+    loadTimer.reset();
     if (cancel.load()) return std::nullopt;
     const auto forwardStart = std::chrono::steady_clock::now();
-    require(net->runSession(session) == MNN::NO_ERROR, "VAE forward failed");
+    {
+        PerformanceScope timer(PerformanceMetric::VaeCompute);
+        require(net->runSession(session) == MNN::NO_ERROR, "VAE forward failed");
+    }
     result.forwardSeconds = seconds(forwardStart);
     if (cancel.load()) return std::nullopt;
     MNN::Tensor hostOutput(output, MNN::Tensor::CAFFE);

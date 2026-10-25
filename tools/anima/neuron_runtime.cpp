@@ -1,4 +1,5 @@
 #include "neuron_runtime.h"
+#include "performance_counters.h"
 
 #include <neuron/api/NeuronAdapter.h>
 #include <dlfcn.h>
@@ -180,6 +181,7 @@ struct NeuronGraph::Impl {
     NeuronModel* model = nullptr;
     NeuronCompilation* compilation = nullptr;
     ~Impl() {
+        PerformanceScope timer(PerformanceMetric::Release);
         if (compilation) api->NeuronCompilation_free(compilation);
         if (model) api->NeuronModel_free(model);
     }
@@ -188,6 +190,7 @@ struct NeuronGraph::Impl {
 NeuronGraph::NeuronGraph(const NeuronRuntime& runtime, std::shared_ptr<const std::vector<uint8_t>> compiled,
                          std::vector<size_t> inputBytes, size_t outputBytes, NeuronGraphLocation location)
     : impl_(std::make_unique<Impl>()) {
+    PerformanceScope timer(PerformanceMetric::Restore);
     require((location.block == -1 && location.graph == -1)
                 || (location.block >= 0 && location.block < 28 && location.graph >= 0 && location.graph < 5),
             "invalid Neuron graph location");
@@ -215,6 +218,7 @@ NeuronGraph::NeuronGraph(const NeuronRuntime& runtime, std::shared_ptr<const std
 NeuronGraph::~NeuronGraph() = default;
 
 void NeuronGraph::execute(const std::vector<const std::vector<float>*>& inputs, std::vector<float>& output) {
+    PerformanceScope timer(PerformanceMetric::GraphBoundary);
     require(inputs.size() == impl_->inputBytes.size(), "Neuron graph input count mismatch");
     for (size_t index = 0; index < inputs.size(); ++index) {
         require(inputs[index] && inputs[index] != &output
@@ -235,7 +239,10 @@ void NeuronGraph::execute(const std::vector<const std::vector<float>*>& inputs, 
     }
     output.assign(impl_->outputBytes / sizeof(float), std::numeric_limits<float>::quiet_NaN());
     check(impl_->api->NeuronExecution_setOutput(execution.get(), 0, nullptr, output.data(), impl_->outputBytes), "setOutput");
-    check(impl_->api->NeuronExecution_compute(execution.get()), "compute");
+    {
+        PerformanceScope computeTimer(PerformanceMetric::Compute);
+        check(impl_->api->NeuronExecution_compute(execution.get()), "compute");
+    }
     for (float value : output) require(std::isfinite(value), "non-finite or unwritten Neuron graph output");
 }
 }  // namespace kiyori::anima

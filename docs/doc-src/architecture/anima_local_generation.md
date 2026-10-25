@@ -216,6 +216,69 @@ Android 构建和真实 NPU 执行分别记录，不相互替代。
 不在缺少真机测量时承诺秒数、最低内存或质量阈值。优化须从这些阶段的实际瓶颈出发，
 图驻留和资源共享必须受内存预算约束，不能通过吞错或减少已声明步骤换取表面速度。
 
+### CPU 热路径与性能诊断
+
+Anima源码在Debug与Release都单独使用`-O2 -fno-fast-math -ffp-contract=off`，
+不改变其他MNNWrapper源码的编译策略，不关闭有限值、形状、量化或padded-size校验。
+`HostParallelScope`只在同步DiT阶段创建至多7个辅助线程，结合调用线程形成请求指定的
+1..8线程数；矩阵乘法按独立输出分块，LayerNorm按独立行分块，每个元素的求和顺序保留。
+输入在派发前核验，输出在所有线程汇合后核验；异常传播且线程仍可正确收尾，
+取消在既有kernel/分支边界观察，不宣称驱动或CPU内循环可被立即打断。
+该作用域在VAE前释放，不与编码/解码的MNN线程池并行占用CPU。
+
+`PerformanceCounters`只在当前同步生成线程启用，不保存任务、提示词或模型内容。
+JNI每步及终态通过固定`onPerformance(Int,Long,Long,Long)`回调发送请求内累计的
+微秒、调用次数与已读取字节数，复用`AnimaDiagnostics`记录/导出：
+
+| metric | 含义 |
+| --- | --- |
+| `asset_read` | outer/block的文件定位、读取与有限值校验，字节数为权重和DLA读取量 |
+| `graph_restore` | FP32图恢复、句柄与IO边界查询 |
+| `graph_compute` | 同步Neuron compute API墙钟，包括驱动可能的调度与搬运，不等于芯片kernel时间 |
+| `host_math` | DiT前后处理、分支调制、归一化和残差；包含CPU线程汇合 |
+| `attention_qk` | 主机Q/K归一化、布局及RoPE，不含前后图执行 |
+| `graph_release` | compilation/model释放；不含compiled vector析构 |
+| `graph_execute_total` | 输入有限值检查、execution创建、绑定、compute、输出检查及execution释放，包含`graph_compute` |
+| `vae_load` / `vae_compute` | CPU VAE会话加载/输入准备与forward分别累计 |
+
+累计值不能逐行相加；`graph_execute_total`与`graph_compute`重叠。
+每步最后一次进度回调早于最后分支session析构及该步final projection，完整计数以终态快照为准。
+恢复/执行失败也累计已进入的调用，不把它解释为成功图数。CPU与Neuron路径之外的复制、
+采样更新、Kotlin日志/内存采样等仍可能留在总墙钟差额中。
+
+worker在去噪前、每步完成和解码前采集Java已用heap及其上限、native heap分配量、
+当前进程PSS与系统可用内存。它们是离散采样，不能相加，也不是所有驱动/NPU内存的完整计量或真实峰值。
+Java heap上限不等于native进程总量上限；应用已有`largeHeap=true`，
+不据系统MemAvail或约4GB占用调整该设置、Root调参或无界驻留。
+
+### 1MP 专用合同审计
+
+[`harem_1mp_source.json`](../../../tools/anima/harem_1mp_source.json)冻结27个公开来源文件的
+路径、各自revision、尺寸和SHA-256，总量3430939637字节；这是研究输入，尚非Android可安装模型清单。
+`harem_1mp_contract.py`离线检查9份完整stub的身份、INT16尺度、四图桥接和五个VAE的原生尺寸：
+
+```powershell
+.venv/Scripts/python.exe -B tools/anima/harem_1mp_contract.py --stubs <stub目录> --report <新报告.json>
+.venv/Scripts/python.exe -B tools/anima/verify_host_optimization.py --sdk <固定SDK目录> --wsl-distribution Ubuntu-26.04 --output <新目录>
+```
+
+显式`stub_only=True`只接受刚好结束于元数据边界的NPUG文件，推导原图extent但绝不标记完整权重。
+四张图每张覆盖7层，8步共32次图调用；三处16515072字节INT16桥接尺度一致，允许同布局字节传递，
+仍需核对真实DLA padded-size。4032 token对应896×1152、1152×896、768×1344、1344×768、
+1024×1008五个原生canvas；不能从名称推断1024×1024或任意宽高直接可运行。
+256元素辅助输入、AMOD顺序和尺度、RoPE打包、sigma/噪声约定、VAE latent变换、许可及完整执行
+仍未闭合，审计明确`execution_compatible=false`。不以元数据匹配替代执行和画质证据，
+也不据图调用数的35倍差异承诺相同的速度差异。
+
+`verify_harem_dla.py`可对冻结的单张DLA与stub做整文件身份校验，使用锁定SDK恢复并查询所有IO，
+不调用compute。2026-10-25首张1MP图在Linux x86_64 / SDK8.2.30因`APUSYS_2_0`目标不可用
+于恢复时返回status4；这是宿主能力限制，不能代替或反证手机Neuron8.2.26的兼容性。
+该工具不会自动换SDK/设备/图，失败保留日志且不发布通过报告：
+
+```powershell
+.venv/Scripts/python.exe -B tools/anima/verify_harem_dla.py --sdk <固定SDK目录> --assets <已核验文件目录> --graph dva1_w8_w16L4032s4 --wsl-distribution Ubuntu-26.04 --output <新目录>
+```
+
 Harem 的实际蒸馏/LoRA 配方独立核对，不从名称推断它可以再次叠加官方 Turbo LoRA。
 若已有量化图不提供可验证的 LoRA 权重输入，手机动态叠加仍不开放；离线预合并配方
 继续以独立模型身份表达，不修改已校验的封闭编译权重。

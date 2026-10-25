@@ -1,4 +1,5 @@
 #include "attention_host_kernels.h"
+#include "performance_counters.h"
 
 #include <cmath>
 #include <stdexcept>
@@ -50,6 +51,7 @@ void prepareAttentionQk(AttentionKind kind, size_t queryRows, size_t keyRows,
                         const std::vector<float>& queryNorm, const std::vector<float>& keyNorm,
                         const std::vector<float>& cosine, const std::vector<float>& sine,
                         std::vector<float>& normalizedQuery, std::vector<float>& normalizedKey) {
+    PerformanceScope timer(PerformanceMetric::AttentionQk);
     const bool rope = kind == AttentionKind::Self;
     require(rope || kind == AttentionKind::Cross, "invalid attention kind");
     require(queryRows > 0 && queryRows <= 1024 && keyRows > 0 && keyRows <= 1024

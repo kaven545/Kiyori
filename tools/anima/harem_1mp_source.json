@@ -1,0 +1,222 @@
+{
+  "schema_version": 1,
+  "status": "source_audit_only",
+  "repository": "ledi123456789/anima-npu-dimensity9400",
+  "observed_date": "2026-10-25",
+  "soc": "mt6991",
+  "runtime_major": 8,
+  "manifest_sha256": "4768a7827bc09c4a00e23390327dacf4813e7441416388bcaa1c2bf7b21be567",
+  "tokens": 4032,
+  "graphs": [
+    "dva1_w8_w16L4032s4",
+    "dva2_w8_w16L4032s4",
+    "dva3_w8_w16L4032s4",
+    "ditc1c_w8_w16L4032s4"
+  ],
+  "canvases": [
+    {
+      "latent_height": 112,
+      "latent_width": 144,
+      "height": 896,
+      "width": 1152,
+      "vae": "vaedec_112x144",
+      "rope": "rope_56x72.bin"
+    },
+    {
+      "latent_height": 144,
+      "latent_width": 112,
+      "height": 1152,
+      "width": 896,
+      "vae": "vaedec_144x112",
+      "rope": "rope_72x56.bin"
+    },
+    {
+      "latent_height": 168,
+      "latent_width": 96,
+      "height": 1344,
+      "width": 768,
+      "vae": "vaedec_168x96",
+      "rope": "rope_84x48.bin"
+    },
+    {
+      "latent_height": 96,
+      "latent_width": 168,
+      "height": 768,
+      "width": 1344,
+      "vae": "vaedec_96x168",
+      "rope": "rope_48x84.bin"
+    },
+    {
+      "latent_height": 126,
+      "latent_width": 128,
+      "height": 1008,
+      "width": 1024,
+      "vae": "vaedec_126x128",
+      "rope": "rope_63x64.bin"
+    }
+  ],
+  "files": [
+    {
+      "path": "aot/stub/dva1_w8_w16L4032s4.npug",
+      "size": 1444160,
+      "sha256": "d216f6a3680172abac4f3db42a0a9bc7ee447b75e85bdb9f011d476a4ac7716d",
+      "revision": "86fa18b68ecc49504459fdf4bfc65d5f76546f49"
+    },
+    {
+      "path": "aot/stub/dva2_w8_w16L4032s4.npug",
+      "size": 1448348,
+      "sha256": "e4926cd989efa053365699a8a8e51f9d1cdc5fa984e6e85f92f998134bfbed86",
+      "revision": "86fa18b68ecc49504459fdf4bfc65d5f76546f49"
+    },
+    {
+      "path": "aot/stub/dva3_w8_w16L4032s4.npug",
+      "size": 1482628,
+      "sha256": "f54cb4ce454c46034d98c921a4b714959ec49eb9bb3ebac482eebb927e4c925f",
+      "revision": "86fa18b68ecc49504459fdf4bfc65d5f76546f49"
+    },
+    {
+      "path": "aot/stub/ditc1c_w8_w16L4032s4.npug",
+      "size": 1444112,
+      "sha256": "4f0f442f5b732a16b3eb653e5aa0694ddce9e41bfb206b013552894ea13129fe",
+      "revision": "86fa18b68ecc49504459fdf4bfc65d5f76546f49"
+    },
+    {
+      "path": "aot/stub/vaedec_112x144.npug",
+      "size": 114000,
+      "sha256": "af5b928a6a5eedc65913aa03bb2def85962a8348b12f840cd878ba56708238c3",
+      "revision": "2b64770477476eff797c5cced200226e9bfeba7d"
+    },
+    {
+      "path": "aot/stub/vaedec_144x112.npug",
+      "size": 114000,
+      "sha256": "f1be8bedccef146bb600f94de4e2ce4af879ca421fedf2a52e9109b8df2d9511",
+      "revision": "bb0df7d52e0211c7510f906beb89d7c5c4b54969"
+    },
+    {
+      "path": "aot/stub/vaedec_168x96.npug",
+      "size": 114000,
+      "sha256": "3bd2168faf135d323dc0cc1930c6b7856f47765f6de265af77197489616b7be0",
+      "revision": "02dfd1c4a3924931c82be7a10a526350716d51a9"
+    },
+    {
+      "path": "aot/stub/vaedec_96x168.npug",
+      "size": 114000,
+      "sha256": "1eb573b23335ace69a523952ed7b78a31d11ebec710d06c85881a60cd81da5db",
+      "revision": "208e69c3ec6aba854e759ed235a4f914d617d8f7"
+    },
+    {
+      "path": "aot/stub/vaedec_126x128.npug",
+      "size": 114000,
+      "sha256": "a2f7dcf51859496ec8d08ff91a2e1c86d52c9dc96a788d2738eaf07d4813d110",
+      "revision": "b8d77eb0f1937531ae99b965b8cd2573fc3b2144"
+    },
+    {
+      "path": "aot/mt6991/dva1_w8_w16L4032s4.dla",
+      "size": 448746864,
+      "sha256": "57f06e33a96f28139bca4a931aabb63270dc0439a69883aa041fcd8c6595a2ea",
+      "revision": "86fa18b68ecc49504459fdf4bfc65d5f76546f49"
+    },
+    {
+      "path": "aot/mt6991/dva2_w8_w16L4032s4.dla",
+      "size": 448673371,
+      "sha256": "db48bf01342226c5c25ce473c4db7f39c24ae84af82ee7c4f82094a97f622973",
+      "revision": "86fa18b68ecc49504459fdf4bfc65d5f76546f49"
+    },
+    {
+      "path": "aot/mt6991/dva3_w8_w16L4032s4.dla",
+      "size": 448984795,
+      "sha256": "116540043f13258a3e84fa61b78c6fcff8cf6488727222540d83ade095bb82ad",
+      "revision": "86fa18b68ecc49504459fdf4bfc65d5f76546f49"
+    },
+    {
+      "path": "aot/mt6991/ditc1c_w8_w16L4032s4.dla",
+      "size": 448790743,
+      "sha256": "8f04fa0c8e213f04291a3d15b76406ee7923c2a8e0435cdb16f3da0cd0d5ddda",
+      "revision": "86fa18b68ecc49504459fdf4bfc65d5f76546f49"
+    },
+    {
+      "path": "aot/mt6991/vaedec_112x144.dla",
+      "size": 27148896,
+      "sha256": "dcad7e40268ca2be5870230cf2752a6f3623b00276a5872b0f4d4dac10e5d2d4",
+      "revision": "d679680216a8dbc0e61cfcf5f4b16c5cff4809b4"
+    },
+    {
+      "path": "aot/mt6991/vaedec_144x112.dla",
+      "size": 27148896,
+      "sha256": "8693dc89109d4955ddcf40813e172878590eb9a507e856c908cc2f04f560c01c",
+      "revision": "e5104356d9c3b17fa0d01890d8798e75536cb0d7"
+    },
+    {
+      "path": "aot/mt6991/vaedec_168x96.dla",
+      "size": 27142912,
+      "sha256": "923bc07f17a7f8522b5d17fdfd92c9f0ef07a2f0b825d2d4a68d9632a9790936",
+      "revision": "f18de6b5e768c70ce63d10130cabc32571ebc31b"
+    },
+    {
+      "path": "aot/mt6991/vaedec_96x168.dla",
+      "size": 27148896,
+      "sha256": "44f4ad02543c686b4424ad26057ceefd82fbf45137243638cdc4e320bcab7b8e",
+      "revision": "de8cd7cc870a3e741f8d1064a777c36527666c34"
+    },
+    {
+      "path": "aot/mt6991/vaedec_126x128.dla",
+      "size": 27148704,
+      "sha256": "2b9783e5fae4e9be5d57740e511ecec08fda26a3e0c1c9c5cea1ee0200e3e9cf",
+      "revision": "4ccce162db7fb703070ee547bb9914c617370e92"
+    },
+    {
+      "path": "models/miaomiao8/text.bin",
+      "size": 1461438080,
+      "sha256": "685e2d45d750068310a36a15de8c7b32b44312c1dc89dcaf1737bb321044e59e",
+      "revision": "118a106b5891a0d9a099ac3cbcadc2c618dc4d7a"
+    },
+    {
+      "path": "models/miaomiao8/ctx.bin",
+      "size": 1048592,
+      "sha256": "bd6ac6be090f9e7e34186c71d1c3c1aee39046d8885a8f3fd5cc3e823fe6f1c8",
+      "revision": "ec92f98545746f24dfdd06719dd0519603b7d979"
+    },
+    {
+      "path": "models/miaomiao8/modsq16s4_4032_8.bin",
+      "size": 8323092,
+      "sha256": "67fb80b176810bdb8f4cdfe7a03c8613cec9aac540861e8134d7c996ca1b7209",
+      "revision": "86fa18b68ecc49504459fdf4bfc65d5f76546f49"
+    },
+    {
+      "path": "models/miaomiao8/modsq16s4_4032_12.bin",
+      "size": 12484628,
+      "sha256": "8f76c133ea7e5fe4c5d56eaebd5c170e0689118ffac598cd412564c5372e8a02",
+      "revision": "86fa18b68ecc49504459fdf4bfc65d5f76546f49"
+    },
+    {
+      "path": "models/miaomiao8/rope_56x72.bin",
+      "size": 2064384,
+      "sha256": "d5cfee2b2b57d66e6326a0401d802d6e124018b04ec78f9bccc35e617f6ffbbb",
+      "revision": "7d7e3c8c832981f10fc12fadb9d1f8bf0e1a18f7"
+    },
+    {
+      "path": "models/miaomiao8/rope_72x56.bin",
+      "size": 2064384,
+      "sha256": "d49782d7e4b6dff266b5981486d0c952ef91696472008562903e786e3b48ba76",
+      "revision": "c86106aa2d5ae53da57a593428d16318b96c1d15"
+    },
+    {
+      "path": "models/miaomiao8/rope_84x48.bin",
+      "size": 2064384,
+      "sha256": "b34e87c768534772174382741972897ab62de46a96ced33028fdc7d362f35797",
+      "revision": "0169f73be3c81f8bb47e71bad34936570195df46"
+    },
+    {
+      "path": "models/miaomiao8/rope_48x84.bin",
+      "size": 2064384,
+      "sha256": "f5189d91495fe2424e982358aae11564abb82d3aa24220a0fa421fa294f526be",
+      "revision": "81c4e43b7e221e8aa0f647d61e911bde76ffcbf2"
+    },
+    {
+      "path": "models/miaomiao8/rope_63x64.bin",
+      "size": 2064384,
+      "sha256": "18d1b024bcffb885a9a3f33c02e89d02145ec30cd426ac5aa0a22425758ad1d9",
+      "revision": "7e2e96efd06411a3bea24d48055e3f2886a38d4c"
+    }
+  ]
+}

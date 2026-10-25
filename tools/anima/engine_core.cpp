@@ -1,6 +1,7 @@
 #include "engine_core.h"
 #include "flow_host_kernels.h"
 #include "host_kernels.h"
+#include "performance_counters.h"
 
 #include <cmath>
 #include <stdexcept>
@@ -37,7 +38,10 @@ std::optional<std::vector<float>> predictDit(
     require((steps == 8 || steps == 12) && step < steps && std::isfinite(sigma)
                 && sigma > 0 && sigma <= 1, "invalid engine step");
     if (cancelled(cancel)) return std::nullopt;
-    auto prepared = prepareDit(height, width, sigma, latent, outer);
+    auto prepared = [&] {
+        PerformanceScope timer(PerformanceMetric::HostMath);
+        return prepareDit(height, width, sigma, latent, outer);
+    }();
     const size_t rows = height * width / 4;
     for (size_t block = 0; block < 28; ++block) {
         if (cancelled(cancel)) return std::nullopt;
@@ -50,21 +54,30 @@ std::optional<std::vector<float>> predictDit(
             const auto branch = static_cast<Branch>(branchIndex);
             const auto& weight = weights[branchIndex];
             std::vector<float> modulation, normalized, branchOutput, output;
-            prepareBranch(rows, dimension, hidden, prepared.image, prepared.embedding,
-                          prepared.sharedAdaln, weight.first, weight.second, modulation, normalized);
+            {
+                PerformanceScope timer(PerformanceMetric::HostMath);
+                prepareBranch(rows, dimension, hidden, prepared.image, prepared.embedding,
+                              prepared.sharedAdaln, weight.first, weight.second, modulation, normalized);
+            }
             if (cancelled(cancel)) return std::nullopt;
             session->execute(branch, {rows, normalized, context, prepared.cosine, prepared.sine}, branchOutput);
             // 驱动返回后先检查取消，再处理结果；不能在调用尚未返回时声称已释放。
             if (cancelled(cancel)) return std::nullopt;
             std::vector<float> gate(modulation.begin() + 2 * dimension, modulation.end());
-            finishBranch(rows, dimension, prepared.image, branchOutput, gate, output);
+            {
+                PerformanceScope timer(PerformanceMetric::HostMath);
+                finishBranch(rows, dimension, prepared.image, branchOutput, gate, output);
+            }
             prepared.image = std::move(output);
             if (progress) progress({step, steps, block, branch});
         }
     }
     if (cancelled(cancel)) return std::nullopt;
     std::vector<float> prediction;
-    finishDit(prepared, prepared.image, outer, prediction);
+    {
+        PerformanceScope timer(PerformanceMetric::HostMath);
+        finishDit(prepared, prepared.image, outer, prediction);
+    }
     if (cancelled(cancel)) return std::nullopt;
     return prediction;
 }

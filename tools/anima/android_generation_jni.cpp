@@ -1,4 +1,5 @@
 #include "generation_pipeline.h"
+#include "performance_counters.h"
 
 #include <jni.h>
 
@@ -103,6 +104,20 @@ Java_com_kiyori_platform_anima_AnimaGenerationBridge_generate(JNIEnv* env, jclas
         std::shared_ptr<Task> task;
         ~RunningGuard() { if (task) task->running.store(false); }
     } guard;
+    kiyori::anima::PerformanceCounters counters{};
+    kiyori::anima::PerformanceSession performanceSession(counters);
+    jmethodID performanceCallback = nullptr;
+    auto publishPerformance = [&] {
+        if (!performanceCallback || env->ExceptionCheck()) return;
+        // 累计值每步及终态发布一次；计数可用于识别部分执行，不能当纯硬件时间。
+        for (size_t index = 0; index < counters.size(); ++index) {
+            const auto value = counters[index];
+            if (!value.calls) continue;
+            env->CallVoidMethod(observer, performanceCallback, static_cast<jint>(index),
+                static_cast<jlong>(value.microseconds), static_cast<jlong>(value.calls), static_cast<jlong>(value.bytes));
+            if (env->ExceptionCheck()) break;
+        }
+    };
     try {
         {
             std::lock_guard<std::mutex> registryGuard(tasksMutex);
@@ -123,18 +138,24 @@ Java_com_kiyori_platform_anima_AnimaGenerationBridge_generate(JNIEnv* env, jclas
         if (!observer) throw std::runtime_error("ANIMA_OBSERVER_REQUIRED");
         const auto observerClass = env->GetObjectClass(observer);
         const auto callback = env->GetMethodID(observerClass, "onProgress", "(III)V");
+        performanceCallback = env->GetMethodID(observerClass, "onPerformance", "(IJJJ)V");
         env->DeleteLocalRef(observerClass);
-        if (!callback || env->ExceptionCheck()) throw std::runtime_error("ANIMA_OBSERVER_INVALID");
+        if (!callback || !performanceCallback || env->ExceptionCheck()) throw std::runtime_error("ANIMA_OBSERVER_INVALID");
         const kiyori::anima::PackageAssets assets(rootPath(env, path));
         const auto result = kiyori::anima::generateImage(assets, request, "/system_ext/lib64/libneuronusdk_adapter.mtk.so",
             task->cancel, [&](kiyori::anima::GenerationPhase phase, size_t done, size_t total) {
                 env->CallVoidMethod(observer, callback, static_cast<jint>(phase), static_cast<jint>(done), static_cast<jint>(total));
                 if (env->ExceptionCheck()) throw std::runtime_error("ANIMA_OBSERVER_FAILED");
+                if (phase == kiyori::anima::GenerationPhase::Diffusion && done > 0 && done % 84 == 0)
+                    publishPerformance();
+                if (env->ExceptionCheck()) throw std::runtime_error("ANIMA_OBSERVER_FAILED");
             });
+        publishPerformance();
+        if (env->ExceptionCheck()) throw std::runtime_error("ANIMA_OBSERVER_FAILED");
         if (!result || task->cancel.load()) return nullptr;
         auto output = env->NewByteArray(result->rgb.size());
         if (!output) throw std::runtime_error("ANIMA_JNI_OUTPUT_ALLOCATION_FAILED");
         env->SetByteArrayRegion(output, 0, result->rgb.size(), reinterpret_cast<const jbyte*>(result->rgb.data()));
         return output;
-    } catch (const std::exception& error) { failure(env, error.what()); return nullptr; }
+    } catch (const std::exception& error) { publishPerformance(); failure(env, error.what()); return nullptr; }
 }

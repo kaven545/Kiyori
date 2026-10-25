@@ -12,7 +12,11 @@ internal object AnimaDiagnostics {
         "文本编码", "条件适配", "NPU 去噪", "图像解码", "保存图像", "完成", "生成失败", "生成未完成",
         "等待当前计算结束后取消", "恢复模型库", "导入模型", "下载模型", "校验并安装模型", "删除模型",
         "读取历史", "读取作品", "读取参数", "导出图片", "保存预设", "读取预设", "读取设备资源", "读取日志", "导出日志", "复制日志")
-    private val events = setOf("start", "phase", "complete", "failure", "cancel", "worker_stopped", "transfer_start", "transfer_complete")
+    private val events = setOf("start", "phase", "complete", "failure", "cancel", "worker_stopped", "transfer_start", "transfer_complete", "performance", "resources")
+    // 顺序与native PerformanceMetric对应；仅固定数值字段可以写入并导出。
+    val performanceMetrics = listOf("asset_read", "graph_restore", "graph_compute", "host_math", "attention_qk",
+        "graph_release", "graph_execute_total", "vae_load", "vae_compute")
+    private val resourceFields = setOf("java_heap_bytes", "java_heap_limit_bytes", "native_heap_bytes", "process_pss_bytes", "system_available_bytes")
     private val types = Regex("[A-Za-z][A-Za-z0-9_$]{0,79}")
     private val runtimePattern = Regex("[0-9]{1,4}\\.[0-9]{1,4}\\.[0-9]{1,4}")
     private val fingerprintPattern = Regex("[a-f0-9]{64}")
@@ -36,6 +40,24 @@ internal object AnimaDiagnostics {
 
     suspend fun snapshot(): String = withContext(Dispatchers.Default) { format(KiyoriLogger.readApplicationLogTail()) }
 
+    fun recordPerformance(phase: String, metric: Int, microseconds: Long, calls: Long, bytes: Long, requestId: String) {
+        require(phase in phases && metric in performanceMetrics.indices && microseconds >= 0 && calls > 0 && bytes >= 0)
+        require(requestId.matches(Regex("[a-f0-9-]{36}")))
+        val json = JSONObject().put("event", "performance").put("phase", phase).put("request", requestId)
+            .put("done", 0).put("total", 0).put("elapsed_ms", 0).put("metric", performanceMetrics[metric])
+            .put("microseconds", microseconds).put("calls", calls).put("bytes", bytes)
+        KiyoriLogger.i("AnimaDiagnostic", json.toString())
+    }
+
+    fun recordResources(phase: String, values: Map<String, Long>, requestId: String) {
+        require(phase in phases && values.keys == resourceFields && values.values.all { it >= 0 })
+        require(requestId.matches(Regex("[a-f0-9-]{36}")))
+        val json = JSONObject().put("event", "resources").put("phase", phase).put("request", requestId)
+            .put("done", 0).put("total", 0).put("elapsed_ms", 0)
+        values.forEach { (name, value) -> json.put(name, value) }
+        KiyoriLogger.i("AnimaDiagnostic", json.toString())
+    }
+
     fun recordFailure(phase: String, code: String, failure: Throwable) =
         record("failure", phase, failure = AnimaFailure.classify(failure, phase).copy(code = code))
 
@@ -53,6 +75,24 @@ internal object AnimaDiagnostics {
                 if (number !is Number || number.toLong() < 0) return@mapNotNull null
                 safe.put(name, number.toLong())
             }
+            if (value.getString("event") == "performance") {
+                if (value.optString("metric") !in performanceMetrics) return@mapNotNull null
+                safe.put("metric", value.getString("metric"))
+                for (name in listOf("microseconds", "calls", "bytes")) {
+                    val number = value.opt(name)
+                    if (number !is Long && number !is Int) return@mapNotNull null
+                    if ((number as Number).toLong() < (if (name == "calls") 1 else 0)) return@mapNotNull null
+                    safe.put(name, number.toLong())
+                }
+            }
+            if (value.getString("event") == "resources") {
+                for (name in resourceFields) {
+                    val number = value.opt(name)
+                    if (number !is Long && number !is Int) return@mapNotNull null
+                    if ((number as Number).toLong() < 0) return@mapNotNull null
+                    safe.put(name, number.toLong())
+                }
+            }
             value.optString("model").takeIf { id -> AnimaModelCatalog.entries.any { it.id == id } }?.let { safe.put("model", it) }
             value.optString("runtime").takeIf(runtimePattern::matches)?.let { safe.put("runtime", it) }
             value.optString("request").takeIf { it.matches(Regex("[a-f0-9-]{36}")) }?.let { safe.put("request", it) }
@@ -69,6 +109,6 @@ internal object AnimaDiagnostics {
             characters <= MAX_REPORT_CHARS - 160
         }.asReversed().joinToString("\n")
         val body = if (bounded.isEmpty()) "暂无本版本诊断事件。请在此版本手动重现一次后刷新；旧错误无法恢复已丢弃的原始异常。" else bounded
-        return "Anima 本地生图诊断\n只含阶段、进度及受限错误；不含提示词、token、URI 或私有路径。\n" + body
+        return "Anima 本地生图诊断\n只含阶段、进度、累计性能/内存采样及受限错误；不含提示词、token、URI 或私有路径。\n" + body
     }
 }

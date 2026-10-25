@@ -65,6 +65,15 @@ class HaremContainerTest(unittest.TestCase):
             with self.subTest(end=end):
                 self.rejects(read_npug, data[:end], prefix_total_bytes=len(data))
 
+    def test_explicit_stub_requires_exact_metadata_and_never_claims_full_weights(self):
+        data = npug()
+        graph = read_npug(self.file(data[:-2]), stub_only=True)
+        self.assertFalse(graph.complete_file)
+        self.assertEqual(graph.total_bytes, len(data))
+        self.rejects(read_npug, data, "STUB_EXTENT_MISMATCH", stub_only=True)
+        self.rejects(read_npug, data[:-3], stub_only=True)
+        self.rejects(read_npug, data[:-2], "STUB_PREFIX_CONFLICT", stub_only=True, prefix_total_bytes=len(data))
+
     def test_unknown_versions_and_oversized_counts_are_rejected(self):
         self.rejects(read_npug, b"NPUG" + u32(2, 3), "UNSUPPORTED_VERSION")
         self.rejects(read_npug, b"NPUG" + u32(1, 0xFFFFFFFF), "INVALID_COUNT")

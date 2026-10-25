@@ -110,9 +110,10 @@ class Npug:
     complete_file: bool
 
 
-def read_npug(path: Path, *, prefix_total_bytes: int | None = None) -> Npug:
+def read_npug(path: Path, *, prefix_total_bytes: int | None = None, stub_only: bool = False) -> Npug:
     """可读取完整文件或显式声明总尺寸的前缀；前缀不能证明常量内容和整文件摘要。"""
-    physical, total = file_extent(path, prefix_total_bytes)
+    require(not stub_only or prefix_total_bytes is None, "HAREM_STUB_PREFIX_CONFLICT")
+    physical, total = file_extent(path, MAX_FILE if stub_only else prefix_total_bytes)
     with path.open("rb") as stream:
         reader = Reader(stream, min(physical, MAX_METADATA))
         reader.header(b"NPUG")
@@ -169,8 +170,15 @@ def read_npug(path: Path, *, prefix_total_bytes: int | None = None) -> Npug:
         payload_offset = reader.position
         constants = [(operand.offset, operand.offset + operand.size) for operand in operands if operand.kind == 1]
         non_overlapping(constants)
-        require(constants and payload_offset + max(end for _, end in constants) == total, "HAREM_PAYLOAD_SIZE_MISMATCH")
-        return Npug(tuple(operands), tuple(operations), inputs, outputs, payload_offset, total, physical == total)
+        if stub_only:
+            # 官方aot/stub只有完整元数据，常量仍由另行校验的DLA持有。
+            # 明确区分stub和截断下载，不能将推导的原始NPUG尺寸当作已核验的完整文件。
+            require(physical == payload_offset and constants, "HAREM_STUB_EXTENT_MISMATCH")
+            total = payload_offset + max(end for _, end in constants)
+            require(total <= MAX_FILE, "HAREM_PAYLOAD_SIZE_MISMATCH")
+        else:
+            require(constants and payload_offset + max(end for _, end in constants) == total, "HAREM_PAYLOAD_SIZE_MISMATCH")
+        return Npug(tuple(operands), tuple(operations), inputs, outputs, payload_offset, total, not stub_only and physical == total)
 
 
 @dataclass(frozen=True)

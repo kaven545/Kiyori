@@ -8,6 +8,7 @@ internal object AnimaGenerationBridge {
 
     @Keep interface Observer {
         @Keep fun onProgress(phase: Int, completed: Int, total: Int)
+        @Keep fun onPerformance(metric: Int, microseconds: Long, calls: Long, bytes: Long)
     }
 
     @JvmStatic external fun createTask(): Long

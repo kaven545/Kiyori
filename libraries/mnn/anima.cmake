@@ -38,6 +38,9 @@ set(KIYORI_ANIMA_SOURCES
     neuron_runtime.cpp neuron_backend.cpp)
 list(TRANSFORM KIYORI_ANIMA_SOURCES PREPEND "${KIYORI_ANIMA_SOURCE}/")
 target_sources(MNNWrapper PRIVATE ${KIYORI_ANIMA_SOURCES})
-set_source_files_properties(${KIYORI_ANIMA_SOURCES} PROPERTIES COMPILE_OPTIONS "-fno-fast-math;-ffp-contract=off")
+# Android Debug默认没有优化。CPU外层仍参与每一步，未优化循环/逐元素函数调用
+# 会让NPU等待主机；仅优化Anima源码，保留调试符号和所有有限值/形状检查。
+# 明确禁用fast-math及隐式FMA，保持既有FP32运算次序和显式std::fma合同。
+set_source_files_properties(${KIYORI_ANIMA_SOURCES} PROPERTIES COMPILE_OPTIONS "-O2;-fno-fast-math;-ffp-contract=off")
 target_include_directories(MNNWrapper PRIVATE "${KIYORI_ANIMA_NEURON_SDK_DIR}/v8_0_10/host/include")
 target_link_libraries(MNNWrapper dl)

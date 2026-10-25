@@ -1,4 +1,5 @@
 #include "package_assets.h"
+#include "performance_counters.h"
 
 #include <array>
 #include <cmath>
@@ -49,6 +50,7 @@ std::string PackageAssets::asset(const std::string& relative, size_t minimum, si
 }
 
 DitOuterWeights PackageAssets::loadOuter() const {
+    PerformanceScope timer(PerformanceMetric::AssetRead);
     const auto path = asset("dit/outer.bin", 74489856, 74489856);
     std::ifstream stream(path, std::ios::binary);
     require(stream.good(), "Anima outer weight open failed");
@@ -56,11 +58,13 @@ DitOuterWeights PackageAssets::loadOuter() const {
                                          256 * 2048, 4096 * 256, 64 * 2048};
     DitOuterWeights weights;
     for (size_t index = 0; index < counts.size(); ++index) weights[index] = readFloats(stream, counts[index]);
+    timer.addBytes(74489856);
     require(stream.peek() == std::char_traits<char>::eof(), "Anima outer weight extent mismatch");
     return weights;
 }
 
 LoadedBlock PackageAssets::loadBlock(size_t index) const {
+    PerformanceScope timer(PerformanceMetric::AssetRead);
     require(index < 28, "Anima package block exceeds fixed 2B structure");
     const auto prefix = "dit/block-" + number(index) + "/";
     const auto path = asset(prefix + "host.bin", 25167872, 25167872);
@@ -72,6 +76,7 @@ LoadedBlock PackageAssets::loadBlock(size_t index) const {
         weights.second = readFloats(stream, 6144 * 256);
     }
     for (auto& norm : block.qkNorm) norm = readFloats(stream, 128);
+    timer.addBytes(25167872);
     require(stream.peek() == std::char_traits<char>::eof(), "Anima block host weight extent mismatch");
     constexpr std::array<const char*, 5> branches{"self_attn.pre", "self_attn.post", "cross_attn.pre", "cross_attn.post", "mlp"};
     size_t total = 0;
@@ -83,6 +88,7 @@ LoadedBlock PackageAssets::loadBlock(size_t index) const {
         auto compiled = std::make_shared<std::vector<uint8_t>>(bytes);
         std::ifstream input(compiledPath, std::ios::binary);
         require(static_cast<bool>(input.read(reinterpret_cast<char*>(compiled->data()), bytes)), "Anima compiled asset truncated");
+        timer.addBytes(bytes);
         block.compiled[branch] = std::move(compiled);
     }
     return block;

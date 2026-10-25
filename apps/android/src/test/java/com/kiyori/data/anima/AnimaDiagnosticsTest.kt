@@ -10,6 +10,23 @@ import org.robolectric.annotation.Config
 @RunWith(RobolectricTestRunner::class)
 @Config(manifest = Config.NONE, sdk = [35], application = Application::class)
 class AnimaDiagnosticsTest {
+    @Test fun performanceAndMemorySnapshotsPreserveOnlyFixedIntegerFields() {
+        val performance = """{"event":"performance","phase":"NPU 去噪","done":0,"total":0,"elapsed_ms":0,"metric":"graph_compute","microseconds":1000000,"calls":140,"bytes":0,"prompt":"secret"}"""
+        val memory = """{"event":"resources","phase":"NPU 去噪","done":0,"total":0,"elapsed_ms":0,"java_heap_bytes":100,"java_heap_limit_bytes":200,"native_heap_bytes":300,"process_pss_bytes":400,"system_available_bytes":500,"path":"secret"}"""
+        fun report(payload: String) = AnimaDiagnostics.format("2026-10-25 11:00:00.000 I/AnimaDiagnostic: $payload")
+        assertTrue(report(performance).contains("graph_compute"))
+        assertTrue(report(memory).contains("process_pss_bytes"))
+        assertFalse(report(memory).contains("secret"))
+        assertFalse(report(performance + "\n" + memory).contains("secret"))
+        for (bad in listOf(performance.replace("graph_compute", "secret"), performance.replace("140", "0"),
+            performance.replace("1000000", "-1"), performance.replace("1000000", "1.5"),
+            memory.replace("\"native_heap_bytes\":300,", ""), memory.replace("500", "-1"))) {
+            assertTrue(report(bad).contains("暂无本版本诊断事件"))
+        }
+        val id = "5dfe42bf-cd14-4931-80ac-5b606dd4e0da"
+        assertThrows(IllegalArgumentException::class.java) { AnimaDiagnostics.recordPerformance("NPU 去噪", 9, 1, 1, 0, id) }
+        assertThrows(IllegalArgumentException::class.java) { AnimaDiagnostics.recordResources("NPU 去噪", mapOf("path" to 1), id) }
+    }
     @Test fun neuronBoundaryReportsOnlyStrictNumericContractAndGraphLocation() {
         val message = "Neuron boundary output index=0 expected=25165824 actual=0 block=0 graph=0"
         val failure = AnimaFailure.classify(IllegalStateException(message), "NPU 去噪")
