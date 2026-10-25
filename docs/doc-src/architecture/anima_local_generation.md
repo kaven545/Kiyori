@@ -269,6 +269,29 @@ Java heap上限不等于native进程总量上限；应用已有`largeHeap=true`�
 
 ### 1MP 专用合同审计
 
+#### AMOD原生输入视图
+
+当前4032-token Harem的AMOD v1为20字节小端头，随后是8或12步数据；
+每步254条、每条2048个已量化INT16值，依次为28层各9条向量，再加2条最终投影向量。
+四图分别取层0–6、7–13、14–20、21–27；前三图63条，末图65条，依次对应输入3开始的
+调制项，最后两项RoPE另行绑定。每条4096字节，按目标输入的冻结尺度解释，不能按FP16读取或再量化。
+
+`HaremModulations`独占传入字节，禁止复制/移动，校验魔数、版本、8/12步、2048维、28层及精确总长。
+`graph(step, graph)`只返回借用原始数据的`NeuronInputBytes`视图；owner必须活到同步执行返回，
+模型资产owner仍负责来源SHA校验。该类已纳入Android原生构建，尚未接入完整Harem生成请求。
+
+```powershell
+.venv/Scripts/python.exe -B tools/anima/verify_harem_modulations.py --assets <完整stub及AMOD目录> --wsl-distribution Ubuntu-26.04 --output <新验证目录>
+.venv/Scripts/python.exe -B -m unittest discover -s tools/anima -p 'test_harem_modulation_contract.py'
+```
+
+验证器核验四图元数据与两份完整AMOD来源，使用独立Python逐层路由和实际C++输入视图逐字节对照；
+优化版及ASan/UBSan版分别执行完整真实资产与结构/越界拒绝测试。
+这项合同不证明sigma与AMOD步的语义一致、融合图NPU执行、质量或手机耗时。
+原有元数据审计器中的未闭合列表只反映其自身覆盖范围，组件验证须另读本报告，不能据此直接启用生成。
+
+#### VAE首层及整图元数据
+
 `harem_vae_contract.py`另行核对一份完整公开 `vaedec_112x144.npug` 与固定官方VAE，
 检查第一项操作直接接收外部latent，且其16×16卷积的INT8权重/INT32偏置与原始
 `conv2` BF16展开值分别相差不超过0.5001个各自量化单位。
