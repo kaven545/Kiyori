@@ -84,6 +84,8 @@ jobs:
           python3 -B -m unittest discover -s tools/anima -p 'test_harem_1mp_contract.py'
           python3 -B -m unittest discover -s tools/anima -p 'test_harem_rope_contract.py'
           python3 -B -m unittest discover -s tools/anima -p 'test_harem_text_contract.py'
+          python3 -B -m unittest discover -s tools/anima -p 'test_harem_text_export.py'
+          python3 -B -m unittest discover -s tools/anima -p 'test_harem_vae_contract.py'
 
       - name: Check repository hygiene
         id: hygiene

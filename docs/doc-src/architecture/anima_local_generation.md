@@ -198,8 +198,24 @@ T5 目标长度为 1..256，终端 EOS 权重为 1，超长拒绝而非裁剪。
 原生文本文件合同明确 `EmbeddingStorage` 与 `AdapterModelFiles.contextTokens`；
 同为 16 位的 BF16/FP16 禁止按字节数猜测，解码拒绝非有限值，context 只接受 256/512。
 默认 BF16/512 保留既有 schema 1 行为；新增字段不构成 Harem 安装合同，
-也不意味着 Harem Adapter 已导出为 Android MNN 图。宿主数学、原生旧图存储回归、
-Android 构建和真实 NPU 执行分别记录，不相互替代。
+也不构成完整 Harem 手机执行链。实际 Harem 文本导出使用以下独立入口，
+不能复用仅接受官方 BF16 权重及另一固定 Python 版本的旧导出器：
+
+```powershell
+.venv/Scripts/python.exe -m pip install --require-hashes -r tools/anima/requirements-harem-export-windows.txt
+.venv/Scripts/python.exe -B tools/anima/export_harem_text.py --text <完整text.bin> --reference <本轮Harem参考目录> --output <新ONNX目录>
+.venv/Scripts/python.exe -B tools/anima/verify_harem_text_mnn.py --export <ONNX目录> --host-build <固定MNN宿主构建> --wsl-distribution Ubuntu-26.04 --output <新MNN验证目录>
+```
+
+导出器保留两张原始FP16 embedding，展开实际权重为FP32，导出28张Qwen与7张Adapter图，
+声明动态维度并逐图核验ONNX边界及内嵌权重，绑定完整来源、源码、参考及产物摘要。
+`harem_text_onnx_exported`只表示结构与导出时数学通过，不表示ONNX已经数值执行。
+MNN验证器使用项目固定converter及实际native代码，分别验证Qwen、独立源Adapter和端到端
+Adapter/256-token条件；检查实际CPU后端、FP16声明、精确零填充、错误及取消不发布。
+它不调用封闭参考引擎。实际数值覆盖的token长度与取消/拒绝数量记入专项证据，
+不能用动态维度声明代替全长度验收。
+
+宿主数学、实际文本转换、原生存储回归、Android构建和真实NPU执行分别记录，不相互替代。
 
 | 阶段 | 实施边界 | 进入下一阶段的证据 |
 | --- | --- | --- |
@@ -252,6 +268,16 @@ Java heap上限不等于native进程总量上限；应用已有`largeHeap=true`�
 不据系统MemAvail或约4GB占用调整该设置、Root调参或无界驻留。
 
 ### 1MP 专用合同审计
+
+`harem_vae_contract.py`另行核对一份完整公开 `vaedec_112x144.npug` 与固定官方VAE，
+检查第一项操作直接接收外部latent，且其16×16卷积的INT8权重/INT32偏置与原始
+`conv2` BF16展开值分别相差不超过0.5001个各自量化单位。
+这项证据表明latent仿射变换没有折入该首层；调用者需要提供规范VAE域latent，
+不能省略或重复变换。它不证明完整VAE质量、其他四桶原始权重、输出映射或NPU执行。
+
+```powershell
+.venv/Scripts/python.exe -B tools/anima/harem_vae_contract.py --raw-vae <完整vaedec_112x144.npug> --canonical-vae <固定qwen_image_vae.safetensors> --report <新报告.json>
+```
 
 [`harem_1mp_source.json`](../../../tools/anima/harem_1mp_source.json)冻结27个公开来源文件的
 路径、各自revision、尺寸和SHA-256，总量3430939637字节；这是研究输入，尚非Android可安装模型清单。
