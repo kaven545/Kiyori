@@ -31,6 +31,13 @@ class SplitAttentionTest(unittest.TestCase):
         for graph in plan.graphs.values():
             self.assertFalse(any(any(fragment in row["name"] for fragment in
                 ("q_norm", "k_norm", "q_rope", "k_rope", "adaln_modulation", "layer_norm")) for row in graph.operations))
+        for name in ("self_attn.pre", "cross_attn.pre"):
+            graph = plan.graphs[name]
+            shape = graph.operands[graph.outputs[0]]["shape"]
+            self.assertEqual(len(shape), 3)
+            self.assertEqual(shape[0], 1)
+            self.assertEqual(shape[2], module.dimension)
+            self.assertEqual(graph.operations[-1]["code"], 22)
 
     def test_quantization_preserves_host_qk_weights_and_captures_five_ranges(self) -> None:
         module, inputs = small_block(29, "tanh")

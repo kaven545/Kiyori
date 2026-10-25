@@ -143,7 +143,7 @@ def main() -> int:
                    "licenses/Turbo-LoRA-LICENSE.md and licenses/Turbo-LoRA-README.md.\n")
     (root / "NOTICE.txt").write_text(notice, encoding="utf-8", newline="\n")
     files = [{"path": name, "bytes": (root / name).stat().st_size, "sha256": sha256(root / name)} for name in sorted(file_bounds(dit["sources"]))]
-    model_id, title, archive_name = package_identity(dit["sources"])
+    model_id, title, archive_name = package_identity(dit["sources"], 2)
     manifest = {"format": "kiyori.anima.package", "schema_version": 1, "engine": ENGINE,
         "model_id": model_id, "title": title,
         "target": TARGET, "generation": GENERATION, "sources": dit["sources"], "license": license_name(dit["sources"]),

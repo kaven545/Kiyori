@@ -54,7 +54,7 @@ internal class AnimaGenerationCoordinator private constructor(context: Context) 
         check(Looper.myLooper() == Looper.getMainLooper())
         if (mutableState.value.running) return
         try {
-            request.validate()
+            request.validateForGeneration()
             require(isSupportedDevice()) { "ANIMA_DEVICE_UNSUPPORTED" }
             val id = UUID.randomUUID().toString()
             mutableState.value = AnimaGenerationState(requestId = id, running = true, phase = "启动生成进程")

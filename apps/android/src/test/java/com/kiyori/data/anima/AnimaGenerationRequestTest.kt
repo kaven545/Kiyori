@@ -8,6 +8,19 @@ import org.junit.Test
 import kotlin.math.abs
 
 class AnimaGenerationRequestTest {
+    @Test fun legacyRequestsRemainReadableButCannotStartGeneration() {
+        AnimaModelCatalog.entries.filterNot { it.generationSupported }.forEach { model ->
+            val request = AnimaGenerationRequest("old preset", 7, 8, modelId = model.id)
+            request.validate()
+            val failure = assertThrows(IllegalArgumentException::class.java) { request.validateForGeneration() }
+            assertEquals("ANIMA_MODEL_GRAPH_REVISION_REQUIRED", failure.message)
+        }
+        AnimaModelCatalog.entries.filter { it.generationSupported }.forEach { model ->
+            AnimaGenerationRequest("new graph", 7, 8, modelId = model.id).validateForGeneration()
+            assertTrue(model.archiveFileName.endsWith("-r2.anima.zip"))
+        }
+    }
+
     @Test fun noiseMatchesIndependentSplitMixBoxMullerFixtureAndNormalDistribution() {
         val values = AnimaNoise.create(0)
         assertEquals(16 * 64 * 64, values.size)

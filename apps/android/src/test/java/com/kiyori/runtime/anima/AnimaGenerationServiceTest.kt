@@ -18,10 +18,35 @@ import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
+import org.robolectric.shadows.ShadowBuild
 
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [35], application = Application::class)
 class AnimaGenerationServiceTest {
+    @Test fun legacyGraphIsRejectedInWorkerBeforeNativeOrForegroundWork() {
+        ShadowBuild.setHardware("mt6991")
+        val controller = Robolectric.buildService(AnimaGenerationService::class.java).create()
+        val service = controller.get()
+        val received = mutableListOf<Message>()
+        val client = Messenger(Handler(Looper.getMainLooper()) { message -> received += Message.obtain(message); true })
+        val id = UUID.randomUUID().toString()
+        try {
+            service.onStartCommand(Intent().apply {
+                action = AnimaWorkerProtocol.START
+                putExtra(AnimaWorkerProtocol.ID, id); putExtra(AnimaWorkerProtocol.CLIENT, client)
+                putExtra("prompt", "cat"); putExtra("seed", 1L); putExtra("steps", 8); putExtra("threads", 4)
+                putExtra("model_id", AnimaModelCatalog.entries.first { !it.generationSupported }.id)
+            }, 0, 1)
+            shadowOf(Looper.getMainLooper()).idle()
+            val status = received.single().data
+            assertEquals(id, status.getString(AnimaWorkerProtocol.ID))
+            assertEquals("ANIMA_MODEL_GRAPH_REVISION_REQUIRED", status.getString(AnimaWorkerProtocol.ERROR))
+            assertTrue(status.getBoolean(AnimaWorkerProtocol.TERMINAL))
+            assertNull(status.getString(AnimaWorkerProtocol.RESULT))
+            assertTrue(shadowOf(service).isStoppedBySelf)
+        } finally { controller.destroy() }
+    }
+
     @Test fun unsupportedDeviceReturnsTerminalFailureToExactRequestWithoutNativeOrModelWork() {
         val controller = Robolectric.buildService(AnimaGenerationService::class.java).create()
         val service = controller.get()

@@ -235,7 +235,7 @@ def verify_bundle(root: Path) -> dict:
                 keys = tokens if name.startswith("self_attn.") else 512
                 if name.endswith(".pre"):
                     expected_inputs = [[1, tokens, 2048]] + ([[1, 512, 1024]] if keys == 512 and name.startswith("cross") else [])
-                    expected_output = [[(tokens + 2 * keys) * 2048]]
+                    expected_output = [[1, tokens + 2 * keys, 2048]]
                 else:
                     expected_inputs = [[1, 16, tokens, 128], [1, 16, keys, 128], [1, keys, 16, 128]]
                 if any(any(fragment in row["name"] for fragment in ("q_norm", "k_norm", "q_rope", "k_rope"))

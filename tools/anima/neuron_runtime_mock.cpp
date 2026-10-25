@@ -82,7 +82,7 @@ int NeuronCompilation_getInputPaddedSize(NeuronCompilation* compilation, int32_t
 }
 int NeuronCompilation_getOutputPaddedSize(NeuronCompilation* compilation, int32_t index, size_t* size) {
     if (index < 0 || index >= (compilation->branch == 9 ? 2 : 1)) return NEURON_BAD_DATA;
-    *size = fault == 12 || (fault == 15 && index == 1) ? 32 : outputSize(compilation, static_cast<size_t>(index));
+    *size = fault == 18 ? 0 : fault == 12 || (fault == 15 && index == 1) ? 32 : outputSize(compilation, static_cast<size_t>(index));
     return NEURON_NO_ERROR;
 }
 int NeuronExecution_create(NeuronCompilation* compilation, NeuronExecution** result) {

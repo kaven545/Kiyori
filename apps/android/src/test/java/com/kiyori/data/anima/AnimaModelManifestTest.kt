@@ -7,12 +7,23 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class AnimaModelManifestTest {
+    @Test fun legacyManifestsRetainTheirOriginalTrustedIdentityForManagement() {
+        for ((file, catalog) in listOf("package_manifest_legacy_r1.json" to AnimaModelCatalog.legacyTurbo512,
+            "package_manifest_base_lora_legacy_r1.json" to AnimaModelCatalog.legacyBaseTurboLora512)) {
+            val bytes = javaClass.getResourceAsStream("/anima/$file")!!.use { it.readBytes() }
+            val manifest = AnimaModelManifest.parse(bytes, catalog)
+            assertTrue(manifest.totalBytes > 5_000_000_000L)
+            assertTrue(!manifest.catalog.generationSupported)
+        }
+        assertEquals(2, AnimaModelCatalog.entries.count { it.generationSupported })
+    }
+
     private fun fixture() = javaClass.getResourceAsStream("/anima/package_manifest.json")!!.use { it.readBytes() }
 
     @Test fun realPythonPackageMatchesAndroidContractAndCatalog() {
         val manifest = AnimaModelManifest.parse(fixture(), AnimaModelCatalog.turbo512)
         assertEquals(215, manifest.files.size)
-        assertEquals(5_219_507_558L, manifest.totalBytes)
+        assertEquals(5_219_525_814L, manifest.totalBytes)
         assertEquals(AnimaModelManifest.fileBounds().keys, manifest.files.map { it.path }.toSet())
         assertEquals(140, manifest.files.count { it.path.endsWith(".dla") })
     }
@@ -28,7 +39,7 @@ class AnimaModelManifestTest {
         val catalog = AnimaModelCatalog.baseTurboLora512
         val manifest = AnimaModelManifest.parse(bytes, catalog)
         assertEquals(217, manifest.files.size)
-        assertEquals(5_219_520_472L, manifest.totalBytes)
+        assertEquals(5_219_541_488L, manifest.totalBytes)
         assertEquals(AnimaModelManifest.fileBounds(catalog).keys, manifest.files.map { it.path }.toSet())
         assertEquals(140, manifest.files.count { it.path.endsWith(".dla") })
         assertTrue(catalog.turboLoraMerged)

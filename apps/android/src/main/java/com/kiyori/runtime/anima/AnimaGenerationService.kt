@@ -95,7 +95,7 @@ class AnimaGenerationService : Service() {
                 prompt = intent.getStringExtra("prompt") ?: "", seed = intent.getLongExtra("seed", 0),
                 steps = intent.getIntExtra("steps", 0), cpuThreads = intent.getIntExtra("threads", 4),
                 modelId = intent.getStringExtra("model_id") ?: "",
-            ).also { it.validate() }
+            ).also { it.validateForGeneration() }
             val memory = ActivityManager.MemoryInfo().also { getSystemService(ActivityManager::class.java).getMemoryInfo(it) }
             require(!memory.lowMemory) { "ANIMA_DEVICE_LOW_MEMORY" }
             val power = getSystemService(PowerManager::class.java)
@@ -196,8 +196,8 @@ class AnimaGenerationService : Service() {
                 published = true
                 report("完成", terminal = true, result = saved.id)
             }
-        } catch (failure: Exception) { fail(failure) }
-        catch (failure: LinkageError) { fail(failure) }
+        } catch (failure: Exception) { fail(failure, SystemClock.elapsedRealtime() - phaseStarted, request.modelId) }
+        catch (failure: LinkageError) { fail(failure, SystemClock.elapsedRealtime() - phaseStarted, request.modelId) }
         finally {
             val finished = SystemClock.elapsedRealtime()
             // stopSelf 后 onDestroy 会设置取消标记；日志应记录计算结束时的状态，
@@ -239,11 +239,11 @@ class AnimaGenerationService : Service() {
         } catch (_: android.os.RemoteException) { cancelGeneration() }
     }
 
-    private fun fail(failure: Throwable) {
+    private fun fail(failure: Throwable, elapsedMillis: Long = 0, modelId: String? = null) {
         val details = AnimaFailure.classify(failure, currentPhase, cancelled.get(), thermalStop)
         val code = details.code
-        AnimaDiagnostics.record("failure", currentPhase, runtime = runtimeVersion,
-            done = progressDone, total = progressTotal, failure = details, requestId = requestId)
+        AnimaDiagnostics.record("failure", currentPhase, modelId = modelId, runtime = runtimeVersion,
+            done = progressDone, total = progressTotal, elapsed = elapsedMillis, failure = details, requestId = requestId)
         KiyoriLogger.e("AnimaGeneration", "$currentPhase: $code (${failure.javaClass.simpleName})")
         report(if (code == "ANIMA_OPERATION_CANCELLED") "已取消" else "生成失败", terminal = true, error = code,
             failurePhase = currentPhase, failureDetail = details.reason)

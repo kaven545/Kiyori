@@ -38,7 +38,7 @@ def main() -> int:
     run_checked(build, args.output / "build.log")
     execute = compiler.execute(compiler.path(binary), [compiler.path(mock), compiler.path(args.output / "api-report.json")], "execute.log")
     tests = json.loads((args.output / "api-report.json").read_text(encoding="utf-8"))
-    if tests != {"valid_cases": 1, "failures_rejected": 24, "mock_runtime": True, "device_executed": False}:
+    if tests != {"valid_cases": 1, "failures_rejected": 30, "mock_runtime": True, "device_executed": False}:
         raise ContractError("runtime ABI tests did not complete every required case")
     byte_binary = args.output / "neuron_byte_runtime_test"
     byte_build = compiler.prefix + flags + [compiler.path(HERE / "neuron_runtime.cpp"),

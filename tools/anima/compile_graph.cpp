@@ -57,6 +57,7 @@ int main(int argc, char** argv) {
         NeuronModel* rawModel = nullptr;
         check(NeuronModel_create(&rawModel), "model_create");
         std::unique_ptr<NeuronModel, decltype(&NeuronModel_free)> model(rawModel, NeuronModel_free);
+        std::vector<size_t> operandBytes;
         for (uint32_t i = 0; i < count; ++i) {
             const auto type = read<int32_t>(graph);
             const auto rank = read<uint32_t>(graph);
@@ -67,7 +68,8 @@ int main(int argc, char** argv) {
             for (auto& dimension : dimensions) {
                 dimension = read<uint32_t>(graph);
             }
-            kiyori::anima::checkedGraphElements(dimensions);
+            const auto elements = kiyori::anima::checkedGraphElements(dimensions);
+            operandBytes.push_back(type == 3 ? elements * sizeof(float) : 0);
             const auto offset = read<uint64_t>(graph), size = read<uint64_t>(graph);
             if (offset > constants.size() || size > constants.size() - offset) throw std::runtime_error("constant out of bounds");
             const auto scale = read<float>(graph);
@@ -127,6 +129,26 @@ int main(int argc, char** argv) {
         }
         if (!allSupported) throw std::runtime_error("unsupported operations; see report, refusing fallback");
         check(NeuronCompilation_finish(compilation.get()), "compilation_finish");
+        // 编译成功不保证外部 buffer 合同可用。一维 packed QKV 在锁定 SDK 中可出现
+        // 查询成功却返回 0 字节；此处拒绝产物，不能留到手机首步才发现或猜测 padding。
+        auto boundary = [&](const std::vector<uint32_t>& operands, bool input) {
+            std::vector<size_t> sizes;
+            for (size_t index = 0; index < operands.size(); ++index) {
+                const size_t expected = operandBytes.at(operands[index]);
+                size_t actual = 0;
+                check(input ? NeuronCompilation_getInputPaddedSize(compilation.get(), index, &actual)
+                            : NeuronCompilation_getOutputPaddedSize(compilation.get(), index, &actual),
+                      input ? "input_padded_size" : "output_padded_size");
+                if (!expected || actual != expected) {
+                    throw std::runtime_error(std::string("compiled FP32 ") + (input ? "input" : "output")
+                        + " boundary mismatch index=" + std::to_string(index)
+                        + " expected=" + std::to_string(expected) + " actual=" + std::to_string(actual));
+                }
+                sizes.push_back(actual);
+            }
+            return sizes;
+        };
+        const auto inputBytes = boundary(inputs, true), outputBytes = boundary(outputs, false);
         size_t size = 0;
         check(NeuronCompilation_getCompiledNetworkSize(compilation.get(), &size), "compiled_size");
         if (!size || size > 2ULL * 1024 * 1024 * 1024) throw std::runtime_error("invalid DLA size");
@@ -140,7 +162,11 @@ int main(int argc, char** argv) {
         report << "{\"status\": \"compiled\", \"neuron_version\": \"" << int(version.major) << '.' << int(version.minor) << '.' << int(version.patch)
                << "\", \"all_operations_supported\": true, \"operation_count\": " << operations
                << ", \"dla_bytes\": " << size << ", \"fp16_relaxation\": " << (allowFp16 ? "true" : "false")
-               << ", \"device_executed\": false}\n";
+               << ", \"device_executed\": false, \"input_bytes\": [";
+        for (size_t i = 0; i < inputBytes.size(); ++i) report << (i ? "," : "") << inputBytes[i];
+        report << "], \"output_bytes\": [";
+        for (size_t i = 0; i < outputBytes.size(); ++i) report << (i ? "," : "") << outputBytes[i];
+        report << "]}\n";
         report.close();
         if (!report) throw std::runtime_error("report write failed");
         return 0;

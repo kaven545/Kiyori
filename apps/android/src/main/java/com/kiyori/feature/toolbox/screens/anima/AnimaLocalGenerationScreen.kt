@@ -214,7 +214,9 @@ fun AnimaLocalGenerationScreen(initialSettings: Boolean = false) {
                     Text(model.catalog.displayName, style = MaterialTheme.typography.titleMedium)
                     Text(model.catalog.profile, style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    Text(when { model.damaged -> "文件损坏 · 请重新安装"; model.installed -> "模型已安装 · 实验适配"; else -> "尚未安装模型" },
+                    Text(model.catalog.graphRevisionLabel, style = MaterialTheme.typography.labelMedium)
+                    Text(when { !model.catalog.generationSupported -> "此旧版图需要更新至 r2，旧文件保留供管理";
+                        model.damaged -> "文件损坏 · 请重新安装"; model.installed -> "模型已安装 · 实验适配"; else -> "尚未安装模型" },
                         color = if (model.damaged) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary,
                         style = MaterialTheme.typography.labelLarge)
                     TextButton(enabled = !busy, onClick = { page = 1 }) { Text(if (model.installed && !model.damaged) "更换模型" else "前往安装模型") }
@@ -373,25 +375,32 @@ fun AnimaLocalGenerationScreen(initialSettings: Boolean = false) {
             AnimaResourceCard()
         }
         if (page == 1) {
-            models.models.filter { !installedOnly || it.installed }.forEach { row ->
+            models.models.filter { (!installedOnly || it.installed) &&
+                (it.catalog.generationSupported || it.installed || it.catalog.id == selectedModelId) }.forEach { row ->
                 Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor =
                     if (row.catalog.id == selectedModelId) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.surfaceContainer)) {
                     Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                         Text(row.catalog.displayName, style = MaterialTheme.typography.titleMedium)
                         Text(row.catalog.profile, style = MaterialTheme.typography.bodyMedium)
+                        Text(row.catalog.graphRevisionLabel, style = MaterialTheme.typography.labelMedium)
+                        if (!row.catalog.generationSupported) Text("r1 的 QKV 输出边界存在兼容问题，请安装 r2 修订包。旧文件不会自动删除。",
+                            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
                         Text(when { row.damaged -> "文件损坏 · 请删除后重装"; row.installed -> "已安装 · 生成前校验";
                             else -> "未安装 · ${decimalGb(row.catalog.archiveBytes)} GB" },
                             color = if (row.damaged) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
                             style = MaterialTheme.typography.bodySmall)
                         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            if (row.catalog.id != selectedModelId) OutlinedButton(enabled = !busy, onClick = {
+                            if (!row.catalog.generationSupported) OutlinedButton(enabled = !busy, onClick = {
+                                library.selectModel(row.catalog.id.removeSuffix("-r1") + "-r2"); mirror = ""
+                            }) { Text("选择 r2 修订版") }
+                            if (row.catalog.generationSupported && row.catalog.id != selectedModelId) OutlinedButton(enabled = !busy, onClick = {
                                 library.selectModel(row.catalog.id); mirror = ""
                             }) { Text("选择此档位") }
-                            else Text("当前选择", style = MaterialTheme.typography.labelLarge, modifier = Modifier.padding(vertical = 12.dp))
+                            else if (row.catalog.id == selectedModelId) Text("当前选择", style = MaterialTheme.typography.labelLarge, modifier = Modifier.padding(vertical = 12.dp))
                             if (row.installed) {
-                                if (!row.damaged) Button(enabled = !busy && supported, onClick = { library.selectModel(row.catalog.id); mirror = ""; page = 0 }) { Text("去生成") }
+                                if (!row.damaged && row.catalog.generationSupported) Button(enabled = !busy && supported, onClick = { library.selectModel(row.catalog.id); mirror = ""; page = 0 }) { Text("去生成") }
                                 OutlinedButton(enabled = !busy, onClick = { deleteModelId = row.catalog.id }) { Text("删除") }
-                            } else {
+                            } else if (row.catalog.generationSupported) {
                                 OutlinedButton(enabled = !busy, onClick = {
                                     pendingImportModelId = row.catalog.id
                                     import.launch(arrayOf("application/zip", "application/octet-stream"))
@@ -438,7 +447,7 @@ fun AnimaLocalGenerationScreen(initialSettings: Boolean = false) {
                 KiyoriCompactTextField(value = mirror, onValueChange = { mirror = it }, modifier = Modifier.fillMaxWidth(),
                     label = { Text("单次模型包 HTTPS 地址") }, enabled = !busy, minLines = 2, maxLines = 4,
                     supportingText = { Text("仅本页暂存，按当前所选模型校验。") })
-                OutlinedButton(enabled = !busy && !model.installed && mirror.isNotBlank(),
+                OutlinedButton(enabled = !busy && model.catalog.generationSupported && !model.installed && mirror.isNotBlank(),
                     onClick = { library.downloadArchive(mirror, model.catalog.id) }) { Text("从单次地址安装当前模型") }
             }
         }
@@ -458,6 +467,10 @@ fun AnimaLocalGenerationScreen(initialSettings: Boolean = false) {
             Column(Modifier.widthIn(max = 720.dp).fillMaxWidth().padding(horizontal = 20.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 if (generation.running) OutlinedButton(modifier = Modifier.fillMaxWidth(), enabled = !generation.cancelling, onClick = coordinator::cancel) {
                     Text(if (generation.cancelling) "等待当前计算结束后取消" else "取消本次生成")
+                } else if (!model.catalog.generationSupported) Button(modifier = Modifier.fillMaxWidth(), enabled = !busy, onClick = {
+                    library.selectModel(model.catalog.id.removeSuffix("-r1") + "-r2"); page = 1
+                }) {
+                    Text("安装 r2 修订模型")
                 } else Button(modifier = Modifier.fillMaxWidth(), enabled = !busy && supported && model.installed && !model.damaged && prompt.isNotBlank() && (randomSeed || seed.toLongOrNull() != null), onClick = {
                     val actualSeed = if (randomSeed) kotlin.random.Random.nextLong() else seed.toLong()
                     seed = actualSeed.toString(); localError = null
@@ -502,6 +515,8 @@ private fun errorMessage(code: String): String = when (code) {
     "ANIMA_THERMAL_LIMIT" -> "系统温度状态过高，本次生成已停止。请等待设备降温后再尝试。"
     "ANIMA_DEVICE_LOW_MEMORY" -> "系统报告可用内存紧张，请释放内存后再生成。"
     "ANIMA_NEURON_RUNTIME_UNAVAILABLE" -> "无法加载目标 Neuron 8 运行时，请核对设备系统与 NPU 运行时版本。"
+    "ANIMA_MODEL_GRAPH_REVISION_REQUIRED" -> "此 r1 模型图需要更新。请在模型库安装对应的 r2 修订包，旧模型可手动删除。"
+    "ANIMA_NEURON_BOUNDARY_MISMATCH" -> "NPU 返回的缓冲区大小与模型合同不一致，已停止计算。请保留日志中的层号、图号及期望/实际字节数。"
     "ANIMA_NATIVE_FAILURE" -> "本地推理组件执行失败。请查看失败阶段，并复制诊断日志用于定位原因。"
     // 数值来自冻结 NeuronAdapter.h 的结果码；说明失败类别，不据此自动更换模型或后端。
     "ANIMA_NEURON_STATUS_1" -> "NPU 运行时内存不足（Neuron 错误码 1）。请释放内存后重新生成。"

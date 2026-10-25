@@ -92,14 +92,14 @@ class AnalyzeWorkerTimingsTest(unittest.TestCase):
         with tempfile.TemporaryDirectory() as directory:
             source, target = Path(directory) / "input.log", Path(directory) / "report.json"
             source.write_text(run([1] * 10), encoding="utf-8")
-            arguments = ["analyze_worker_timings.py", "--log", str(source), "--model-id", MODELS[0],
+            arguments = ["analyze_worker_timings.py", "--log", str(source), "--model-id", MODELS[2],
                 "--steps", "8", "--cpu-threads", "4", "--run-kind", "warm", "--report", str(target)]
             with patch("sys.argv", arguments), patch("builtins.print"):
                 self.assertEqual(main(), 0)
             original = target.read_bytes()
             report = json.loads(original)
             self.assertFalse(report["configuration_verified_from_log"])
-            self.assertEqual(report["operator_declared_configuration"]["model_id"], MODELS[0])
+            self.assertEqual(report["operator_declared_configuration"]["model_id"], MODELS[2])
             with patch("sys.argv", arguments), self.assertRaises(ValueError):
                 main()
             self.assertEqual(target.read_bytes(), original)

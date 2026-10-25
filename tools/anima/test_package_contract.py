@@ -21,6 +21,21 @@ def manifest():
 
 
 class PackageContractTest(unittest.TestCase):
+    def test_repaired_package_has_independent_revision_and_archive_identity(self):
+        value = manifest()
+        model_id, title, archive = package_identity(value["sources"], 2)
+        self.assertTrue(model_id.endswith("-r2"))
+        self.assertTrue(archive.endswith("-r2.anima.zip"))
+        self.assertNotEqual(model_id, value["model_id"])
+        value.update(model_id=model_id, title=title)
+        validate_manifest(value)
+        value["model_id"] = model_id.replace("-r2", "-r3")
+        with self.assertRaises(ContractError):
+            validate_manifest(value)
+        for revision in (0, 3, True):
+            with self.assertRaises(ContractError):
+                package_identity(value["sources"], revision)
+
     def test_base_lora_cannot_be_mislabeled_as_complete_turbo(self):
         value = manifest()
         lock = json.loads((HERE / "source_lock.json").read_text(encoding="utf-8"))

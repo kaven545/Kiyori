@@ -12,6 +12,8 @@ struct NeuronVersion {
 };
 class NeuronGraph;
 class NeuronByteGraph;
+// 仅用于受限诊断；-1/-1 表示独立图，其余必须为28层/五图中的固定编号。
+struct NeuronGraphLocation { int block = -1; int graph = -1; };
 // 显式指定唯一 adapter 路径；不扫描候选库、不回退 CPU/GPU、不直接访问 /dev/apusys。
 // 同一 runtime/graph 实例串行调用。Android 的 linker namespace 可达性仍需真机验证。
 class NeuronRuntime {
@@ -51,7 +53,7 @@ public:
     // 已核验的 DLA 原始字节由模型 owner 提供，保留至 graph 释放；不在此重新选择模型。
     // 边界大小来自已审计清单，当前仅接收无额外 padding 的 FP32 输入/输出。
     NeuronGraph(const NeuronRuntime& runtime, std::shared_ptr<const std::vector<uint8_t>> compiled,
-                std::vector<size_t> inputBytes, size_t outputBytes);
+                std::vector<size_t> inputBytes, size_t outputBytes, NeuronGraphLocation location = {});
     ~NeuronGraph();
     NeuronGraph(const NeuronGraph&) = delete;
     NeuronGraph& operator=(const NeuronGraph&) = delete;

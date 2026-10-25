@@ -1,5 +1,74 @@
 # Anima本地生图专项
 
+## 2026-10-24 NPU 首图输出边界修复
+
+起点 `main@e4d269d9639acdce5c9517e3dff284c21a0026a5`，工作区干净。
+用户提供 V2507A / MT6991、Android16/API36、Neuron8.2.26 的手动测试日志：
+模型完整校验5219507558字节、Qwen28层、Adapter7阶段完成；去噪0/672时抛出
+`Neuron output padding differs from audited boundary`，未发布图片。
+日志未包含 actual/expected，不能据此声称手机实际返回0字节。
+
+### 发现与实施计划
+
+- 用同一首层 self.pre 原图和锁定 SDK8.2.30 的真实编译接口查询，输入8388608字节，
+  输出查询成功但为0字节；逻辑FP32输出应为25165824字节。
+  保持原运算、常量、量化尺度和Q/K/V顺序，仅追加 `[1,3072,2048]` reshape，
+  查询恢复为25165824；cross.pre使用 `[1,2048,2048]`。
+  这是与真机症状吻合的本机复现，因果闭环仍需修订包手机复测。
+- 编译器在存储DLA前检查所有FP32输入/输出逻辑大小与padded-size相等，拒绝0和其他差异；
+  后续导出直接使用三维边界，旧校准不会被静默冒充新合同。
+- 从原固定清单及其绑定的开发图制作独立r2包：逐文件复核原包，56个前半图重编译，
+  其余模型字节保留，首层其余三种图额外核对编译边界。只做reshape，不重估尺度或合并LoRA。
+  r1与r2使用独立身份及文件名；旧模型、历史和预设保留，旧图停止新生成并提供r2入口。
+- Native仍严格拒绝不匹配，诊断增加固定方向、IO索引、期望/实际字节数和层/图号。
+  Java仅允许严格解析的数值语法，不记录路径、提示词或任意原生消息。
+- 验证覆盖图变换字节合同、宿主数值重放、真实SDK正反例、native mock生命周期、
+  Android目录/旧图限制/日志过滤和真实修订包安装；串行构建审计APK后提交推送。
+
+回滚点为起点提交；不覆盖、删除或上传旧/新模型包，不操作手机，不改版本号、后端或采样参数。
+完成信号为本地检查与交付证据闭合；手机去噪、PNG、画质、速度及稳定性保持
+`verification_pending`，不把成功编译或shape查询当作NPU计算验收。
+
+### r2 产物与已核验结果
+
+两包均保留原权重、量化尺度、采样与许可合同；每包重编译56个前半图，
+另编译首层其余3图检查边界，共118次真实SDK编译IO检查通过。
+新包均为实验状态，`device_executed=false`、`quality_accepted=false`。
+
+| 本机归档 | 字节数 | SHA-256 |
+| --- | --- | --- |
+| `work/anima/generation-package-turbo11-r2-01/anima-turbo11-mt6991-512-r2.anima.zip` | 5219592120 | `82c6afdb2bbb1b4fbd279c8eb9b28a665eda1fc7eb1f7f4687a4a3baef7d92b4` |
+| `work/anima/generation-package-base10-lora02-r2-01/anima-base10-turbolora02-mt6991-512-r2.anima.zip` | 5219608695 | `d8f04982b793074a1c43b9a2df1f8223810b6164fa1f493a2c67ee316f25ca22` |
+
+- 真实SDK反例：新编译器拒绝原一维图，记录expected25165824、actual0，未保存DLA；
+  `work/anima/output-boundary-rejection-01.log`。
+- Python定向49项通过，覆盖三维边界、宿主数值、原二进制对照、reshape不更改原常量/运算、
+  包修订身份、校准/缓存拒绝及r2日志汇总；`work/anima/output-layout-python-tests-final.log`。
+- Native mock：7个有效场景、76个拒绝场景通过，覆盖0/不等字节数、层图编号、ABI、
+  输入输出别名及异常释放；`work/anima/native-neuron-boundary-01/report.json`。
+- Android宿主全部Anima回归52项通过、0跳过，包括实际Turbo r2 ZIP安装/校验/lease/删除，
+  旧清单管理、Coordinator与worker双重拒绝r1、日志数值语法脱敏、旧图显式升级操作。
+  宿主渲染覆盖320/360/800宽与1.0/1.5字体，按钮保持在视口内；这不是手机视觉验收。
+  日志`work/anima/output-layout-jvm-turbo-01.log`，原XML摘要已保存至
+  `work/anima/output-layout-jvm-turbo-results.json`，避免随后单包回归覆盖测试结果。
+- Base r2真实ZIP单独安装/校验/lease/删除回归1项通过、0跳过，
+  `work/anima/output-layout-jvm-base-01.log`；这是宿主临时目录测试，没有安装或操作手机。
+- 串行`:app:assembleDebug --no-daemon --console=plain`成功，使用工具链JDK27+35；
+  `work/anima/output-layout-assemble-debug-01.log`。产品版本保持`0.1.0 / 1`。
+  实际APK607446340字节，SHA-256
+  `30edc4185104626e27ff01795dfe578938d4514711506f443b32bb225b0db180`，
+  核验后复制至`work/anima/app-debug-anima-r2-20261024.apk`，副本摘要一致。
+- `audit_android.py`通过签名锚点/v2、全部ELF与ZIP16KiB对齐、JNI/DEX、系统Neuron可选依赖、
+  worker与传输接线；`work/anima/android-debug-audit-output-layout-r2-20261024.json`，
+  `deviceVerified=false`。另外直接核对APK内MNNWrapper的新数值边界字符串，
+  以及DEX的两个r2模型身份和旧图拒绝码，确认交付包含本轮实现。
+- 文档589文件、0问题，差异检查通过；根README、参考APK、模型与运行产物不进入提交。
+
+2026-10-25用户反馈已能成功出图，并提供10月24日晚的Turbo r2 / Neuron8.2.26日志：
+去噪672/672完成，保存后`complete`；总耗时929092ms，去噪867954ms，解码44223ms，
+模型校验10120ms。这为该设备、该包的一次完整生成提供用户现场证据；未独立查看最终PNG，
+不能推广为Base包、1MP、画质或连续稳定性验收。用户要求继续解决性能及1MP适配，进入后续专项增量。
+
 ## 2026-10-24 真机失败诊断与三页体验完善
 
 起点 `main@9640e0c0a9dd961c3bfae59564986bd1505cc7f4`，工作区干净。用户手动导入

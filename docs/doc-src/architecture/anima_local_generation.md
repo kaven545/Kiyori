@@ -17,6 +17,19 @@ self.post、cross.pre、cross.post、mlp 五图；FP32 Q/K norm、self RoPE、mo
 gate 和 residual 在主机执行，其余明确图在 Neuron 执行。线性权重 W8、激活 A16；
 Qwen、Adapter、VAE 明确采用 MNN FP32 CPU，并非全链 NPU。
 
+QKV 前半图 r2 外部输出为连续 FP32 三维张量：self.pre `[1,3072,2048]`，
+cross.pre `[1,2048,2048]`。顺序仍为Q、K、V；host按相同元素偏移拆分，不改数值。
+原r1一维输出在锁定SDK中可出现padded-size查询成功但返回0；编译器现在在存储DLA前
+核对全部输入/输出的FP32逻辑字节数与驱动要求字节数，任何差异均拒绝，运行时同样严格检查。
+边界错误仅携带方向、索引、expected/actual字节数、block/graph编号；Java必须严格解析后
+才允许进入共享日志、IPC和用户导出，不原样转发未知异常。
+
+模型目录继续保留r1身份供检查和显式删除，历史与预设的r1参数仍可读取；开始生成时，
+Coordinator和worker各自拒绝r1并提示安装独立r2包。新包不覆盖旧目录，不自动删除旧文件。
+`repair_output_layout.py` 只接受显式固定清单摘要与匹配的开发图证据，逐文件校验原包、
+对照ANIMANG2二进制与JSON后追加reshape、重编译56图，保留原量化尺度和其余文件。
+该修复合同不授予模型真机或质量放行；编译阶段查询与Android恢复/执行分别验收。
+
 禁止静默修改 shape、步数、精度、模型或设备。Neuron 恢复/执行失败直接报告，不切换
 CPU/GPU 继续生成。CPU 阶段只接纳固定 MNN 定义的 CPU 或内部 CPU_EXTENSION。
 Adapter 保留精确 ERF GELU，转换参数 `--useGeluApproximation 0`；DiT 的 TANH

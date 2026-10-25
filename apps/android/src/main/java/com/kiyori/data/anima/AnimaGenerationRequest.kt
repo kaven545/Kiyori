@@ -14,6 +14,12 @@ internal data class AnimaGenerationRequest(
         require(steps == 8 || steps == 12) { "ANIMA_STEPS_INVALID" }
         require(cpuThreads in 1..8 && AnimaModelCatalog.entries.any { it.id == modelId }) { "ANIMA_REQUEST_INVALID" }
     }
+
+    fun validateForGeneration() {
+        validate()
+        // 历史作品和预设仍能读取旧身份，但已证实有输出边界问题的 r1 不再启动昂贵计算。
+        require(AnimaModelCatalog.entries.single { it.id == modelId }.generationSupported) { "ANIMA_MODEL_GRAPH_REVISION_REQUIRED" }
+    }
 }
 
 /** 自有 seed 合同：SplitMix64 + Box–Muller。相同 seed 可重现，不声称与 PyTorch seed 等价。 */

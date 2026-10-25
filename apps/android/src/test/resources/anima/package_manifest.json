@@ -2,7 +2,7 @@
   "format": "kiyori.anima.package",
   "schema_version": 1,
   "engine": "anima2b_host_qk_v1",
-  "model_id": "anima-turbo11-mt6991-hostqk-512-r1",
+  "model_id": "anima-turbo11-mt6991-hostqk-512-r2",
   "title": "Anima Turbo v1.1 · W8A16 · 512×512",
   "target": {
     "soc": "mt6991",
@@ -49,7 +49,7 @@
     "device_executed": false,
     "quality_accepted": false,
     "evidence_sha256": {
-      "dit": "4d1f3b3a2dd316970e10533b38b7343f1a024200dd5f249f6b65bc8f1079d084",
+      "dit": "349bb528fb300bb09ac0b57c85da4626a05dc6e2aa92468f0d5c736f86941fa2",
       "qwen": "791060f77737a587f226f9de3327d2663e308ad7f597ddcc5aa8bda2f318698d",
       "adapter": "23a25200d2591cd4511898f405f7d74655efa00df02278c1e3f8406d7d9959e0",
       "vae": "f4ced5f17ad8e5c132a3dba8035c9794f0a54f890464e5a966e5bfc32082d3b8",
@@ -109,8 +109,8 @@
     },
     {
       "path": "dit/block-00/cross_attn.pre.dla",
-      "bytes": 8508980,
-      "sha256": "99482abf6461bf069af5b034cde0de1f9ecf6fe18f9fa65c6012a3417cd5f393"
+      "bytes": 8509306,
+      "sha256": "71845604759bbb622029fd9e76442c7ccd2d27c02216327f8baff2a3d9959158"
     },
     {
       "path": "dit/block-00/host.bin",
@@ -129,8 +129,8 @@
     },
     {
       "path": "dit/block-00/self_attn.pre.dla",
-      "bytes": 12698086,
-      "sha256": "8d0e898309253d3cff5adfce3ea1d6639291a3867bd208cddad5a7038cae0209"
+      "bytes": 12698412,
+      "sha256": "1223138a6b0b3ea22aa26d0431f4c0c4d19bb9e7515e13ca5d4b74045b7a4570"
     },
     {
       "path": "dit/block-01/cross_attn.post.dla",
@@ -139,8 +139,8 @@
     },
     {
       "path": "dit/block-01/cross_attn.pre.dla",
-      "bytes": 8508980,
-      "sha256": "f72da4b69810ba4ccb405f2871edd8a5f3a9680ab6069352eae33de595942f6d"
+      "bytes": 8509306,
+      "sha256": "5b6c12b66e8a6dac0ef39db5d70a918cb89e8d6c7dfd9acbd6e3dd99ec826744"
     },
     {
       "path": "dit/block-01/host.bin",
@@ -159,8 +159,8 @@
     },
     {
       "path": "dit/block-01/self_attn.pre.dla",
-      "bytes": 12698086,
-      "sha256": "cd16fc8fe26a2229ceccd3da7316712e1fa6e3e4d5672802b0f753dc523e3a73"
+      "bytes": 12698412,
+      "sha256": "62a5d4e3e91b0fcb67734626372d86fffe056784cb136e35893f8cd307bc3891"
     },
     {
       "path": "dit/block-02/cross_attn.post.dla",
@@ -169,8 +169,8 @@
     },
     {
       "path": "dit/block-02/cross_attn.pre.dla",
-      "bytes": 8508980,
-      "sha256": "eec786efd53a71ac7bf6278323ff7732f3017db6448774787b486d6c78cc1506"
+      "bytes": 8509306,
+      "sha256": "f04c3f5f151813d0cd549887cb179f4512298ea68d6407a86dc4365edb7e490f"
     },
     {
       "path": "dit/block-02/host.bin",
@@ -189,8 +189,8 @@
     },
     {
       "path": "dit/block-02/self_attn.pre.dla",
-      "bytes": 12698086,
-      "sha256": "78ebea3db25b448f6b7c6d8698e30fbf49d5a5c750849b62e60f82a44b0ca795"
+      "bytes": 12698412,
+      "sha256": "7de382f824645d0a40cf34550070613316924e579851f5b184dcb21ed2e3929f"
     },
     {
       "path": "dit/block-03/cross_attn.post.dla",
@@ -199,8 +199,8 @@
     },
     {
       "path": "dit/block-03/cross_attn.pre.dla",
-      "bytes": 8508980,
-      "sha256": "55310ea251b0bb2db52789d1c68cc6c9d1d938fb8f9207f1363858970297f286"
+      "bytes": 8509306,
+      "sha256": "02ef98af967a66d34eb5146c191ee940fb51823c6b7507947296ad5e5d8c0768"
     },
     {
       "path": "dit/block-03/host.bin",
@@ -219,8 +219,8 @@
     },
     {
       "path": "dit/block-03/self_attn.pre.dla",
-      "bytes": 12698086,
-      "sha256": "a25ee48764b44eadf80a275389fd5b527abaa60b787f8b4d910f70cabc3b9121"
+      "bytes": 12698412,
+      "sha256": "5b832ba3ebc1ed196e2fba440000dc20ece2014d6adb994505d9bcc0c8bb6fa1"
     },
     {
       "path": "dit/block-04/cross_attn.post.dla",
@@ -229,8 +229,8 @@
     },
     {
       "path": "dit/block-04/cross_attn.pre.dla",
-      "bytes": 8508980,
-      "sha256": "fb0bfbdad16b2e88ac86a1d1e306ee3d6bf91963495ee4ca91b251b5a05f708e"
+      "bytes": 8509306,
+      "sha256": "cc1eeed8377fc3e9db463319edfff03ef34038ed9652ea8beac15c1d3a2b4994"
     },
     {
       "path": "dit/block-04/host.bin",
@@ -249,8 +249,8 @@
     },
     {
       "path": "dit/block-04/self_attn.pre.dla",
-      "bytes": 12698086,
-      "sha256": "e87b192f9d9328c2f0820c7e5344ab51b6d9d23e742b6481731a7246aeb76769"
+      "bytes": 12698412,
+      "sha256": "f25c18affb232d1718ff62093d390817797e9d2158beace33afd2a9cb749425e"
     },
     {
       "path": "dit/block-05/cross_attn.post.dla",
@@ -259,8 +259,8 @@
     },
     {
       "path": "dit/block-05/cross_attn.pre.dla",
-      "bytes": 8508980,
-      "sha256": "17ffa71495a872b25058d5ae1a1d9214665bc3e15e130b44973253220ebbfbcd"
+      "bytes": 8509306,
+      "sha256": "6f55c3d2f5cadac2d85df3d5cc7614a3894a1dc633226bce58ad225f35752516"
     },
     {
       "path": "dit/block-05/host.bin",
@@ -279,8 +279,8 @@
     },
     {
       "path": "dit/block-05/self_attn.pre.dla",
-      "bytes": 12698086,
-      "sha256": "08bf1df1ff2be0b8c6faa1f9552cee7e8fd34e24258e64bb62b2f6c98468773a"
+      "bytes": 12698412,
+      "sha256": "333730e2f38b46ffdd68cdbfedf35b6a739a669e1cd33532eee6e2a27df8b97b"
     },
     {
       "path": "dit/block-06/cross_attn.post.dla",
@@ -289,8 +289,8 @@
     },
     {
       "path": "dit/block-06/cross_attn.pre.dla",
-      "bytes": 8508980,
-      "sha256": "70ab02eefc07118aa8adde42288105c03d24d1f599675e3ac184ce3834bc6225"
+      "bytes": 8509306,
+      "sha256": "9c43c830481a39f226d5d8af5ce102882bcb4f1357865d04b06d6fa780f0ce54"
     },
     {
       "path": "dit/block-06/host.bin",
@@ -309,8 +309,8 @@
     },
     {
       "path": "dit/block-06/self_attn.pre.dla",
-      "bytes": 12698086,
-      "sha256": "d5660f5113fa54efeb863852c7932140d3504c64a7e744927aca8ed636c13491"
+      "bytes": 12698412,
+      "sha256": "0251d681cc607784d649f5b800008b61133daa8dbc0e0b39a401b541e47e267c"
     },
     {
       "path": "dit/block-07/cross_attn.post.dla",
@@ -319,8 +319,8 @@
     },
     {
       "path": "dit/block-07/cross_attn.pre.dla",
-      "bytes": 8508980,
-      "sha256": "84f82a975d4bfb9917c6b3cef2137c7cc0985f1bd5c7c578d459fe761cfc5fa6"
+      "bytes": 8509306,
+      "sha256": "5abfa44a961368edd9813b73609ac8403f2554d80240799a2b23a042546fca9e"
     },
     {
       "path": "dit/block-07/host.bin",
@@ -339,8 +339,8 @@
     },
     {
       "path": "dit/block-07/self_attn.pre.dla",
-      "bytes": 12698086,
-      "sha256": "5ebc16f7523909f44e71905e550600bcb2c2f7ec21342ee6c4f3fc6f3c62099a"
+      "bytes": 12698412,
+      "sha256": "83f123833e168af111613fc306fb145058771f0b02ef3e601632e3a616a7978c"
     },
     {
       "path": "dit/block-08/cross_attn.post.dla",
@@ -349,8 +349,8 @@
     },
     {
       "path": "dit/block-08/cross_attn.pre.dla",
-      "bytes": 8508980,
-      "sha256": "904eeba46a1524773266503b1c47172cbab15640432f3e6c2417541a7207d4a1"
+      "bytes": 8509306,
+      "sha256": "e85dc43c0cf14c350a45421a5f6740b16c24138bfc54a6a10573c204eb84c23c"
     },
     {
       "path": "dit/block-08/host.bin",
@@ -369,8 +369,8 @@
     },
     {
       "path": "dit/block-08/self_attn.pre.dla",
-      "bytes": 12698086,
-      "sha256": "ec7a88f3ed3285494fc099c8fb331b53b00f2aa1aa4d698fc19835b24f39017f"
+      "bytes": 12698412,
+      "sha256": "70cae63359e9abb550ccae23e8afed815828c78b37a9ec24836b5367d0b34526"
     },
     {
       "path": "dit/block-09/cross_attn.post.dla",
@@ -379,8 +379,8 @@
     },
     {
       "path": "dit/block-09/cross_attn.pre.dla",
-      "bytes": 8508980,
-      "sha256": "208876af3a587f50109ab85b56d395c193ea627cdf5ddc91cf387fe66c21a04c"
+      "bytes": 8509306,
+      "sha256": "3c44f8c1b8697c3f4002bb16e9921ca4fd972a56bade4f5a3bf04c7861aec66b"
     },
     {
       "path": "dit/block-09/host.bin",
@@ -399,8 +399,8 @@
     },
     {
       "path": "dit/block-09/self_attn.pre.dla",
-      "bytes": 12698086,
-      "sha256": "6eae9f89ec447399d6bd18c71fb801e7d5032adcca5f0e3ed1b3a185f7c2bce6"
+      "bytes": 12698412,
+      "sha256": "a2ca643a257bd01ce6f12a251bcf5c6438a11ffacf594e47d5a718cd1f405279"
     },
     {
       "path": "dit/block-10/cross_attn.post.dla",
@@ -409,8 +409,8 @@
     },
     {
       "path": "dit/block-10/cross_attn.pre.dla",
-      "bytes": 8508980,
-      "sha256": "426071969baa3f2f500e91bdf77e3e2d978131857a0897afe94eaa8fe8484eb0"
+      "bytes": 8509306,
+      "sha256": "98ee79b204b7d91f7177475412cacdaaa4cbbed418824a3ae071ed18206b8d6c"
     },
     {
       "path": "dit/block-10/host.bin",
@@ -429,8 +429,8 @@
     },
     {
       "path": "dit/block-10/self_attn.pre.dla",
-      "bytes": 12698086,
-      "sha256": "df865b7aa166b0992b0b507cd964767dd4154a7ba0e53064826824b0cd7ff8eb"
+      "bytes": 12698412,
+      "sha256": "32709e65debebdeabbaca290d5fbbabd40a287e161603407fa6e52c20f177ff2"
     },
     {
       "path": "dit/block-11/cross_attn.post.dla",
@@ -439,8 +439,8 @@
     },
     {
       "path": "dit/block-11/cross_attn.pre.dla",
-      "bytes": 8508980,
-      "sha256": "58b50f246fd5a92cc122aae624899674b2b769331c8507931a8a54fb7a1f68b6"
+      "bytes": 8509306,
+      "sha256": "69ed18b74651ca2e692d554f11b80b207bd85c22769626be31ace54b6645fdeb"
     },
     {
       "path": "dit/block-11/host.bin",
@@ -459,8 +459,8 @@
     },
     {
       "path": "dit/block-11/self_attn.pre.dla",
-      "bytes": 12698086,
-      "sha256": "07d74adff96f14479eaed720ac7fc92a4bfab9bba83ea6eee8afcf6ab3b322f7"
+      "bytes": 12698412,
+      "sha256": "b2cd2474d831fc67426cde6c562bae09208c4e37d43bcbb7d64bb04ec30b59f8"
     },
     {
       "path": "dit/block-12/cross_attn.post.dla",
@@ -469,8 +469,8 @@
     },
     {
       "path": "dit/block-12/cross_attn.pre.dla",
-      "bytes": 8508980,
-      "sha256": "971a7eb980bb10ec30b8c56aad18c13548f627d903a889aa34566bbbaf2b4c37"
+      "bytes": 8509306,
+      "sha256": "b4b8ef7599bf6f063f05505957c9e62600284a6df48b8e741164159176f214c5"
     },
     {
       "path": "dit/block-12/host.bin",
@@ -489,8 +489,8 @@
     },
     {
       "path": "dit/block-12/self_attn.pre.dla",
-      "bytes": 12698086,
-      "sha256": "2be2ab7b181a254d33fcfd7f396aff4fd69b3bad5414f8e1d0c0492b688873fa"
+      "bytes": 12698412,
+      "sha256": "5c3aa1e46269b0f5520313dd581aaae4134f6d5f71ebd4f5c4dbe600f9163f3f"
     },
     {
       "path": "dit/block-13/cross_attn.post.dla",
@@ -499,8 +499,8 @@
     },
     {
       "path": "dit/block-13/cross_attn.pre.dla",
-      "bytes": 8508980,
-      "sha256": "c0d4a193eab9c38fd2f73fb1764dfe46313dcf31b95a6967bf6a8f5b00b5a4fa"
+      "bytes": 8509306,
+      "sha256": "eeff46b8f57206b383eaf61fba9a8c66e58cd81882cd38d76aa2eabc2fef445d"
     },
     {
       "path": "dit/block-13/host.bin",
@@ -519,8 +519,8 @@
     },
     {
       "path": "dit/block-13/self_attn.pre.dla",
-      "bytes": 12698086,
-      "sha256": "79171dabbedc98e581c85ee8f2b56843f76016a8864de572df2d47854e567c49"
+      "bytes": 12698412,
+      "sha256": "9602d9634e7aace572a1633f3416941e7f5c85d76d9f4fa1550590e69fe97b77"
     },
     {
       "path": "dit/block-14/cross_attn.post.dla",
@@ -529,8 +529,8 @@
     },
     {
       "path": "dit/block-14/cross_attn.pre.dla",
-      "bytes": 8508980,
-      "sha256": "884f7e18eff2a9ae48b33cd219246cd14faf8a8c12744cd1c30677b252c36c75"
+      "bytes": 8509306,
+      "sha256": "c1e7cd8e063ec40d94c112550472560a38ad379b29d9a996e647e0f801690ac3"
     },
     {
       "path": "dit/block-14/host.bin",
@@ -549,8 +549,8 @@
     },
     {
       "path": "dit/block-14/self_attn.pre.dla",
-      "bytes": 12698086,
-      "sha256": "d4968482591992de2395c7ed6460f07d411d017dc89bc7d532c1f60b9ee8ad2c"
+      "bytes": 12698412,
+      "sha256": "61f930b41e105fbe14138acc66aee0df0dbf281929189e575e9527b157642a2b"
     },
     {
       "path": "dit/block-15/cross_attn.post.dla",
@@ -559,8 +559,8 @@
     },
     {
       "path": "dit/block-15/cross_attn.pre.dla",
-      "bytes": 8508980,
-      "sha256": "580fb060cee88eb5a3f98cbae9c72d1b7f88b169afb205dc94f8730c7e7aeb75"
+      "bytes": 8509306,
+      "sha256": "fa2e7e06ebd8f53af5e2cd73abce66d863ce27f1e97536c367f025aa534a1fa1"
     },
     {
       "path": "dit/block-15/host.bin",
@@ -579,8 +579,8 @@
     },
     {
       "path": "dit/block-15/self_attn.pre.dla",
-      "bytes": 12698086,
-      "sha256": "153b8c7fc480dab63a9ae23f7470e223065e4e4e40537ad2a47fa7d792feb151"
+      "bytes": 12698412,
+      "sha256": "d45043a5ba1155ef135c39d87ba4ccf7e5ad640991733532306b75fc5a72c63f"
     },
     {
       "path": "dit/block-16/cross_attn.post.dla",
@@ -589,8 +589,8 @@
     },
     {
       "path": "dit/block-16/cross_attn.pre.dla",
-      "bytes": 8508980,
-      "sha256": "c49a84bcbf979d95efeac1a0764bd55b116511df61ddb7b350bd0876a1e96ce3"
+      "bytes": 8509306,
+      "sha256": "a45c87a9db23a555f78a5b085e5e17d407bf0f0e478390aac8afdf7fa3455b8c"
     },
     {
       "path": "dit/block-16/host.bin",
@@ -609,8 +609,8 @@
     },
     {
       "path": "dit/block-16/self_attn.pre.dla",
-      "bytes": 12698086,
-      "sha256": "3420b564e3c1c02b84ccdfa41b388e6aecf33da4e0e90081dff0f6f34daab320"
+      "bytes": 12698412,
+      "sha256": "cd225988bd1dc5f4324959aca826bece8db3b89f1851c3d59418b5aeb451efc7"
     },
     {
       "path": "dit/block-17/cross_attn.post.dla",
@@ -619,8 +619,8 @@
     },
     {
       "path": "dit/block-17/cross_attn.pre.dla",
-      "bytes": 8508980,
-      "sha256": "17b7146c71bec0d82dc79323e49ac841d07931e93d6c987d1d1d9b0801607ef3"
+      "bytes": 8509306,
+      "sha256": "a378bbc7f749992ce814ba33a4db9dd14c51229d122a53561c911eff9c173771"
     },
     {
       "path": "dit/block-17/host.bin",
@@ -639,8 +639,8 @@
     },
     {
       "path": "dit/block-17/self_attn.pre.dla",
-      "bytes": 12698086,
-      "sha256": "448febced28b5190da4d0c34bc80ab6d91a643b348655bbba848eddad59d7dc0"
+      "bytes": 12698412,
+      "sha256": "5c3fe8ae729c652151b7fd94e4f255c9405b5f6bfe35db376a2b4b465b09ae00"
     },
     {
       "path": "dit/block-18/cross_attn.post.dla",
@@ -649,8 +649,8 @@
     },
     {
       "path": "dit/block-18/cross_attn.pre.dla",
-      "bytes": 8508980,
-      "sha256": "12bffc3b57a8fb3d63a7188046dbc8bd885a0cfc9d5ac22be5fa39a765ffbc63"
+      "bytes": 8509306,
+      "sha256": "28df2c200fc6a6606acc78dd5c3b48b25814f7746bb55f7a3d0dbc23a95f79d7"
     },
     {
       "path": "dit/block-18/host.bin",
@@ -669,8 +669,8 @@
     },
     {
       "path": "dit/block-18/self_attn.pre.dla",
-      "bytes": 12698086,
-      "sha256": "977811dd57f004a59a410c45b54ff4f19050dd06a776f02c7b22adfdb5a009cd"
+      "bytes": 12698412,
+      "sha256": "e627b6568f3fca680fcf02519703d57eac36137b46b92b9b768c951cdaedd72b"
     },
     {
       "path": "dit/block-19/cross_attn.post.dla",
@@ -679,8 +679,8 @@
     },
     {
       "path": "dit/block-19/cross_attn.pre.dla",
-      "bytes": 8508980,
-      "sha256": "a50da630e3f8838829f7caefa416a1995a43778db79a8778b09ab76b78847195"
+      "bytes": 8509306,
+      "sha256": "d9ba0920f32b1dd425a2b8f277508f2dfe5eac64a2e47744db4f18580c92c47e"
     },
     {
       "path": "dit/block-19/host.bin",
@@ -699,8 +699,8 @@
     },
     {
       "path": "dit/block-19/self_attn.pre.dla",
-      "bytes": 12698086,
-      "sha256": "64ef4d0d1b879e91c6e793b2148426b48b2496861f5b7f1491dc882181defd54"
+      "bytes": 12698412,
+      "sha256": "b9810b00700cf06c14ae8cfdd5d16e02757f8386761f1951f3124ad472eaaea6"
     },
     {
       "path": "dit/block-20/cross_attn.post.dla",
@@ -709,8 +709,8 @@
     },
     {
       "path": "dit/block-20/cross_attn.pre.dla",
-      "bytes": 8508980,
-      "sha256": "fe8a0d52131db1eeae2379844fa67979a752d798f450fcc8e919b4243c2c1ebb"
+      "bytes": 8509306,
+      "sha256": "5efc35e9a5174b7c429e58f78e1ddfa4a7d74762472a8dba5aeb959cf444d7c3"
     },
     {
       "path": "dit/block-20/host.bin",
@@ -729,8 +729,8 @@
     },
     {
       "path": "dit/block-20/self_attn.pre.dla",
-      "bytes": 12698086,
-      "sha256": "7c1a2941b0e7b098ea5355ff80c75e34ebf3ba48aed83563d0d2910c5415a3e4"
+      "bytes": 12698412,
+      "sha256": "038c9e9aa59da2990a4dc6f2e3d71db292679c9f6335f9e43faf482bf34aef5c"
     },
     {
       "path": "dit/block-21/cross_attn.post.dla",
@@ -739,8 +739,8 @@
     },
     {
       "path": "dit/block-21/cross_attn.pre.dla",
-      "bytes": 8508980,
-      "sha256": "da094a1f36f7f0a1bfa7cca3ac7162ea021b38a25d5f2e617d26908571a48fb1"
+      "bytes": 8509306,
+      "sha256": "dec83fb28134de60a282156a56d583f478739e6136a712c8dea973da48104439"
     },
     {
       "path": "dit/block-21/host.bin",
@@ -759,8 +759,8 @@
     },
     {
       "path": "dit/block-21/self_attn.pre.dla",
-      "bytes": 12698086,
-      "sha256": "c827586293f062de0e872434e4e68cab72a19e5e0eaaae0a85ec770fdbca96b0"
+      "bytes": 12698412,
+      "sha256": "031ae4df3d70a7ee95cb7d354a3958666815023818a069d2f2a1b4a441b096eb"
     },
     {
       "path": "dit/block-22/cross_attn.post.dla",
@@ -769,8 +769,8 @@
     },
     {
       "path": "dit/block-22/cross_attn.pre.dla",
-      "bytes": 8508980,
-      "sha256": "b49dd7f33094659115c218452bf9c52ff841158a92abb94f2fdbb00e36c9a732"
+      "bytes": 8509306,
+      "sha256": "ea33795c4609a5d20a945feb730530733a8b8ccc43bc70c18510fb200b73cf8b"
     },
     {
       "path": "dit/block-22/host.bin",
@@ -789,8 +789,8 @@
     },
     {
       "path": "dit/block-22/self_attn.pre.dla",
-      "bytes": 12698086,
-      "sha256": "711466e7aaf81d7764b312f4d594396e7346c5f8cceba12f9bea4c7b330ba9cd"
+      "bytes": 12698412,
+      "sha256": "e02229faca3e847d7586807abbe9422e0897fe0515d1c7f228b8c7086078925c"
     },
     {
       "path": "dit/block-23/cross_attn.post.dla",
@@ -799,8 +799,8 @@
     },
     {
       "path": "dit/block-23/cross_attn.pre.dla",
-      "bytes": 8508980,
-      "sha256": "b9fbe36df879a5cb53f38f931127b44f7105eb214c5ce295f92e5b1637bc21c9"
+      "bytes": 8509306,
+      "sha256": "2993b57f844c186374f3a00a5dfa54353afcd39ee1def86762c955b2d3a5618e"
     },
     {
       "path": "dit/block-23/host.bin",
@@ -819,8 +819,8 @@
     },
     {
       "path": "dit/block-23/self_attn.pre.dla",
-      "bytes": 12698086,
-      "sha256": "877b493ad998ff72a4fe3d7db32b689a0778602083dae1b4b5b0e97acddd593b"
+      "bytes": 12698412,
+      "sha256": "381fd932cca42781fddbdaf69a4bf9d8bf40d7ffd103fb26c6b37d9f74a4c816"
     },
     {
       "path": "dit/block-24/cross_attn.post.dla",
@@ -829,8 +829,8 @@
     },
     {
       "path": "dit/block-24/cross_attn.pre.dla",
-      "bytes": 8508980,
-      "sha256": "65fae5cbcd3812ef2c385e65edaac6dc1e6a0b9337c10f34151cbf4bd7aa9ffd"
+      "bytes": 8509306,
+      "sha256": "51c65419a447ed50cf5cb60a66b85c5533a361aa454f2d05c8c9f0352b76f7f6"
     },
     {
       "path": "dit/block-24/host.bin",
@@ -849,8 +849,8 @@
     },
     {
       "path": "dit/block-24/self_attn.pre.dla",
-      "bytes": 12698086,
-      "sha256": "90e0a45e32943c150c53faddd8dc8434550f323e9b22776a709ff27af0987c97"
+      "bytes": 12698412,
+      "sha256": "e8148693e1223e1395af118cf8048719af1d2746f0a15bce6206f0e18cea8602"
     },
     {
       "path": "dit/block-25/cross_attn.post.dla",
@@ -859,8 +859,8 @@
     },
     {
       "path": "dit/block-25/cross_attn.pre.dla",
-      "bytes": 8508980,
-      "sha256": "bfc4632a0c4b9553a655c7c4c5fecf2a011174175ab6369a86048ca1445fc158"
+      "bytes": 8509306,
+      "sha256": "7ca2568b2db2eb21820f86bbb4149617834d9048b3774a399bd915ffa7009331"
     },
     {
       "path": "dit/block-25/host.bin",
@@ -879,8 +879,8 @@
     },
     {
       "path": "dit/block-25/self_attn.pre.dla",
-      "bytes": 12698086,
-      "sha256": "216da4cde37d4f841ebbc7f34ba4d9f9708ddcb2e5b27db17bc9ba932aaccba9"
+      "bytes": 12698412,
+      "sha256": "cd3f31bf3bd981842c8d03be2089fa32719da2aaabaee54a41a3e08f24e5ee26"
     },
     {
       "path": "dit/block-26/cross_attn.post.dla",
@@ -889,8 +889,8 @@
     },
     {
       "path": "dit/block-26/cross_attn.pre.dla",
-      "bytes": 8508980,
-      "sha256": "8af44b010f461f8b118cbde383a6b8e921f05971f40e256fdf6e235b485bd40f"
+      "bytes": 8509306,
+      "sha256": "5b385c8f4c74f914ebea9d8b004a9ccc1513a81a12bdf5d02f242dc1b5cceb5e"
     },
     {
       "path": "dit/block-26/host.bin",
@@ -909,8 +909,8 @@
     },
     {
       "path": "dit/block-26/self_attn.pre.dla",
-      "bytes": 12698086,
-      "sha256": "7779d5c2557cc7b18d28209ac58f3b09a7527d23d9a3fff00dadfe1e8748af11"
+      "bytes": 12698412,
+      "sha256": "3bb548d497cfea7a160859322560ee7278355afa6c0d54c2abf357697f8e935d"
     },
     {
       "path": "dit/block-27/cross_attn.post.dla",
@@ -919,8 +919,8 @@
     },
     {
       "path": "dit/block-27/cross_attn.pre.dla",
-      "bytes": 8508980,
-      "sha256": "82f33c2413144c869d503a3c4670d6d4bbf19f4332cf7c85fed1272c20fd6420"
+      "bytes": 8509306,
+      "sha256": "f8187fd414143c80afff4066b7475b0c26012627de87948a86acc201ac2c4db9"
     },
     {
       "path": "dit/block-27/host.bin",
@@ -939,8 +939,8 @@
     },
     {
       "path": "dit/block-27/self_attn.pre.dla",
-      "bytes": 12698086,
-      "sha256": "cd747579e411e03be610d3f4d1c00c50d29069045f30578f4b1ab3ec3d930d42"
+      "bytes": 12698412,
+      "sha256": "0cb2b65861aa6454e137822a82456a3d075300c275412074a0aae5bee27be8a0"
     },
     {
       "path": "dit/outer.bin",
@@ -1133,5 +1133,5 @@
       "sha256": "25ec3595e6bdaba7713517cc7bac9ffa28343776f7a8ee81f62dc780cc86e8a4"
     }
   ],
-  "total_bytes": 5219507558
+  "total_bytes": 5219525814
 }

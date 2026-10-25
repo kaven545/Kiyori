@@ -11,7 +11,8 @@ import re
 
 PHASES = ("准备", "校验模型", "检查 NPU 运行时", "分词", "准备采样", "文本编码",
           "条件适配", "NPU 去噪", "图像解码", "保存图像")
-MODELS = ("anima-turbo11-mt6991-hostqk-512-r1", "anima-base10-turbolora02-mt6991-hostqk-512-r1")
+MODELS = ("anima-turbo11-mt6991-hostqk-512-r1", "anima-base10-turbolora02-mt6991-hostqk-512-r1",
+          "anima-turbo11-mt6991-hostqk-512-r2", "anima-base10-turbolora02-mt6991-hostqk-512-r2")
 MAX_BYTES = 32 * 1024 * 1024
 MAX_MS = 24 * 60 * 60 * 1000
 PREFIX = re.compile(r"^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}\.\d{3} I/AnimaTiming: (.+)$")

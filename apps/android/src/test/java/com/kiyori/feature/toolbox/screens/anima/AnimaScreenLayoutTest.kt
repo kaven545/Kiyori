@@ -36,6 +36,8 @@ import com.kiyori.integration.anima.AnimaGenerationCoordinator
 import com.kiyori.integration.anima.AnimaGenerationState
 import com.kiyori.data.anima.AnimaDiagnostics
 import com.kiyori.data.anima.AnimaFailure
+import com.kiyori.data.anima.AnimaModelCatalog
+import com.kiyori.data.anima.AnimaModelRepository
 
 /** 实际生产页面的测量和渲染；不启动 worker、不下载模型，也不证明真机视觉验收。 */
 @RunWith(RobolectricTestRunner::class)
@@ -71,10 +73,17 @@ class AnimaScreenLayoutTest {
         render(360, 1f, false, logs = true, failure = true)
     }
 
-    private fun render(width: Int, font: Float, settings: Boolean, library: Boolean = false, logs: Boolean = false, failure: Boolean = false) {
+    @Test fun legacySelectionOffersExplicitUpgradeInsteadOfStartingGeneration() {
+        render(320, 1.5f, false, legacy = true)
+    }
+
+    private fun render(width: Int, font: Float, settings: Boolean, library: Boolean = false, logs: Boolean = false, failure: Boolean = false, legacy: Boolean = false) {
         val controller = Robolectric.buildActivity(ComponentActivity::class.java).setup()
         val view = ComposeView(controller.get())
         val coordinator = AnimaGenerationCoordinator.get(controller.get())
+        val models = AnimaModelRepository.get(controller.get())
+        val originalModel = models.settings.value.selectedModelId
+        if (legacy) models.selectModel(AnimaModelCatalog.entries.first { !it.generationSupported }.id)
         @Suppress("UNCHECKED_CAST")
         val state = AnimaGenerationCoordinator::class.java.getDeclaredField("mutableState").apply { isAccessible = true }
             .get(coordinator) as kotlinx.coroutines.flow.MutableStateFlow<AnimaGenerationState>
@@ -181,10 +190,10 @@ class AnimaScreenLayoutTest {
             if (failure) assertTrue(labels.contains("失败阶段：NPU 去噪"))
             assertTrue(labels.contains("设置"))
             // 未安装时，页面不能发出可执行的生成命令。
-            val start = nodes.firstOrNull { it.config.getOrNull(SemanticsProperties.Text)?.any { text -> text.text == "开始生成" } == true }
+            val start = nodes.firstOrNull { it.config.getOrNull(SemanticsProperties.Text)?.any { text -> text.text == if (legacy) "安装 r2 修订模型" else "开始生成" } == true }
             if (!settings && !library && !failure) {
                 assertNotNull(start)
-                assertTrue("Uninstalled model must not enable generation",
+                if (!legacy) assertTrue("Uninstalled model must not enable generation",
                     generateSequence(start) { it.parent }.any { it.config.getOrNull(SemanticsProperties.Disabled) != null })
                 assertTrue("Primary action stays in viewport while form scrolls", start!!.boundsInRoot.height > 0 && start.boundsInRoot.top >= 0 && start.boundsInRoot.bottom <= 900)
             }
@@ -195,6 +204,12 @@ class AnimaScreenLayoutTest {
             file.parentFile!!.mkdirs()
             file.outputStream().use { assertTrue(bitmap.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it)) }
             bitmap.recycle()
-        } finally { state.value = originalState; view.disposeComposition(); recomposer.cancel(); frameScope.cancel(); controller.pause().stop().destroy() }
+            if (legacy) {
+                assertTrue(labels.contains("旧图 r1 · 需更新"))
+                assertTrue(generateSequence(start) { it.parent }.mapNotNull { it.config.getOrNull(SemanticsActions.OnClick)?.action }.first()())
+                assertTrue(AnimaModelCatalog.entries.single { it.id == models.settings.value.selectedModelId }.generationSupported)
+                assertFalse(coordinator.state.value.running)
+            }
+        } finally { models.selectModel(originalModel); state.value = originalState; view.disposeComposition(); recomposer.cancel(); frameScope.cancel(); controller.pause().stop().destroy() }
     }
 }

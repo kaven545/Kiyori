@@ -11,13 +11,15 @@ internal data class AnimaCatalogEntry(
     val manifestSha256: String,
     val turboLoraMerged: Boolean = false,
 ) {
+    val generationSupported: Boolean get() = id.endsWith("-r2")
+    val graphRevisionLabel: String get() = if (generationSupported) "图修订 r2" else "旧图 r1 · 需更新"
     val displayName: String get() = if (turboLoraMerged) "Anima Base + Turbo LoRA" else "Anima Turbo v1.1"
     val profile: String get() = "W8A16 · 512 × 512"
-    val archiveFileName: String get() = when (id) {
-        "anima-turbo11-mt6991-hostqk-512-r1" -> "anima-turbo11-mt6991-512.anima.zip"
-        "anima-base10-turbolora02-mt6991-hostqk-512-r1" -> "anima-base10-turbolora02-mt6991-512.anima.zip"
+    val archiveFileName: String get() = when (id.removeSuffix("-r1").removeSuffix("-r2")) {
+        "anima-turbo11-mt6991-hostqk-512" -> "anima-turbo11-mt6991-512.anima.zip"
+        "anima-base10-turbolora02-mt6991-hostqk-512" -> "anima-base10-turbolora02-mt6991-512.anima.zip"
         else -> error("ANIMA_UNKNOWN_MODEL")
-    }
+    }.let { if (generationSupported) it.replace(".anima.zip", "-r2.anima.zip") else it }
     val licenseName: String get() = AnimaModelManifest.LICENSE_NAME +
         if (turboLoraMerged) "; Turbo LoRA: CircleStone Labs Non-Commercial License v1.0" else ""
 }
@@ -25,13 +27,29 @@ internal data class AnimaCatalogEntry(
 /** 内容身份与下载地址分离；镜像地址不能替换清单或模型。当前未发布公共托管地址。 */
 internal object AnimaModelCatalog {
     val turbo512 = AnimaCatalogEntry(
+        id = "anima-turbo11-mt6991-hostqk-512-r2",
+        title = "Anima Turbo v1.1 · W8A16 · 512×512",
+        archiveBytes = 5_219_592_120L,
+        archiveSha256 = "82c6afdb2bbb1b4fbd279c8eb9b28a665eda1fc7eb1f7f4687a4a3baef7d92b4",
+        manifestSha256 = "004a8f12d12d288a8d3aaefb2b25cf8a91f62dc955bafe1149ef47119e650942",
+    )
+    val baseTurboLora512 = AnimaCatalogEntry(
+        id = "anima-base10-turbolora02-mt6991-hostqk-512-r2",
+        title = "Anima Base v1.0 + Turbo LoRA v0.2 · W8A16 · 512×512",
+        archiveBytes = 5_219_608_695L,
+        archiveSha256 = "d8f04982b793074a1c43b9a2df1f8223810b6164fa1f493a2c67ee316f25ca22",
+        manifestSha256 = "9bc5ba9c19e97cd149b3234db6d89c5fba5b4cc2419ca892e1e532c82ab6d68e",
+        turboLoraMerged = true,
+    )
+    // 旧身份仍供安装恢复、显式删除、历史/预设读取和既有诊断解析；不再开启新生成。
+    val legacyTurbo512 = AnimaCatalogEntry(
         id = "anima-turbo11-mt6991-hostqk-512-r1",
         title = "Anima Turbo v1.1 · W8A16 · 512×512",
         archiveBytes = 5_219_573_864L,
         archiveSha256 = "bc3dd2ea6fce2c912574003403a1734fc1ca34443a33ae8f748db84c0d85b2f4",
         manifestSha256 = "6a9d53ed94aa82db166c55b0db245d24d9ac91751c9237ee4e60d9471e99e94e",
     )
-    val baseTurboLora512 = AnimaCatalogEntry(
+    val legacyBaseTurboLora512 = AnimaCatalogEntry(
         id = "anima-base10-turbolora02-mt6991-hostqk-512-r1",
         title = "Anima Base v1.0 + Turbo LoRA v0.2 · W8A16 · 512×512",
         archiveBytes = 5_219_587_679L,
@@ -39,7 +57,7 @@ internal object AnimaModelCatalog {
         manifestSha256 = "96426ade778c64d88974f35d957a86374d6994c4f9270c3eb4e16a66fba0a43e",
         turboLoraMerged = true,
     )
-    val entries: List<AnimaCatalogEntry> = listOf(turbo512, baseTurboLora512)
+    val entries: List<AnimaCatalogEntry> = listOf(turbo512, baseTurboLora512, legacyTurbo512, legacyBaseTurboLora512)
 }
 
 internal data class AnimaModelFile(val path: String, val bytes: Long, val sha256: String)

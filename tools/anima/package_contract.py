@@ -21,13 +21,15 @@ def license_name(sources: dict) -> str:
     return LICENSE_NAME if "checkpoint" in sources else LICENSE_NAME + "; Turbo LoRA: " + LORA_LICENSE_NAME
 
 
-def package_identity(sources: dict) -> tuple[str, str, str]:
+def package_identity(sources: dict, revision: int = 1) -> tuple[str, str, str]:
+    if type(revision) is not int or revision not in (1, 2):
+        raise ContractError("unsupported package graph revision")
     recipe = validate_sampling_sources(sources, json.loads((HERE / "source_lock.json").read_text(encoding="utf-8")))
     if recipe == "anima-turbo-v1.1":
-        return ("anima-turbo11-mt6991-hostqk-512-r1", "Anima Turbo v1.1 · W8A16 · 512×512",
-                "anima-turbo11-mt6991-512.anima.zip")
-    return ("anima-base10-turbolora02-mt6991-hostqk-512-r1", "Anima Base v1.0 + Turbo LoRA v0.2 · W8A16 · 512×512",
-            "anima-base10-turbolora02-mt6991-512.anima.zip")
+        return (f"anima-turbo11-mt6991-hostqk-512-r{revision}", "Anima Turbo v1.1 · W8A16 · 512×512",
+                f"anima-turbo11-mt6991-512{'-r2' if revision == 2 else ''}.anima.zip")
+    return (f"anima-base10-turbolora02-mt6991-hostqk-512-r{revision}", "Anima Base v1.0 + Turbo LoRA v0.2 · W8A16 · 512×512",
+            f"anima-base10-turbolora02-mt6991-512{'-r2' if revision == 2 else ''}.anima.zip")
 
 
 def file_bounds(sources: dict | None = None) -> dict[str, tuple[int, int]]:
@@ -62,7 +64,7 @@ def validate_manifest(value: dict) -> None:
             json.dumps(value.get("target"), sort_keys=True) != json.dumps(TARGET, sort_keys=True) or
             json.dumps(value.get("generation"), sort_keys=True) != json.dumps(GENERATION, sort_keys=True)):
         raise ContractError("unsupported Anima package identity or execution contract")
-    model_id, title, _ = package_identity(value["sources"])
+    model_id, title, _ = package_identity(value["sources"], 2 if value["model_id"].endswith("-r2") else 1)
     if value["model_id"] != model_id or value["title"] != title:
         raise ContractError("Anima package label differs from its checkpoint/LoRA recipe")
     if value["license"] != license_name(value["sources"]):

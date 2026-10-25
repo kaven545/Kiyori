@@ -12,8 +12,8 @@ void require(bool condition, const char* message) {
 }
 class Session final : public BlockSession {
 public:
-    Session(NeuronRuntime runtime, size_t rows, LoadedBlock loaded, NeuronPartition partition)
-        : runtime_(std::move(runtime)), rows_(rows), loaded_(std::move(loaded)), partition_(partition) {
+    Session(NeuronRuntime runtime, size_t rows, LoadedBlock loaded, NeuronPartition partition, size_t block)
+        : runtime_(std::move(runtime)), rows_(rows), loaded_(std::move(loaded)), partition_(partition), block_(block) {
         for (size_t index = 0; index < 3; ++index) {
             require(loaded_.hostWeights[index].first.size() == 256 * 2048
                         && loaded_.hostWeights[index].second.size() == 3 * 2048 * 256, "invalid loaded host weights");
@@ -52,7 +52,8 @@ public:
         for (const auto* value : values) bytes.push_back(value->size() * sizeof(float));
         // 每次只恢复一个分支；同步执行及 execution 释放完成后释放 compilation/model，
         // 避免把同层三个设备图同时驻留。输入文件仍由当前层 lease 保留。
-        NeuronGraph graph(runtime_, loaded_.compiled[index], std::move(bytes), rows_ * 2048 * sizeof(float));
+        NeuronGraph graph(runtime_, loaded_.compiled[index], std::move(bytes), rows_ * 2048 * sizeof(float),
+                          {static_cast<int>(block_), static_cast<int>(index)});
         graph.execute(values, output);
         ++next_;
     }
@@ -61,7 +62,8 @@ private:
              size_t outputElements, std::vector<float>& output) {
         std::vector<size_t> bytes;
         for (const auto* value : values) bytes.push_back(value->size() * sizeof(float));
-        NeuronGraph graph(runtime_, loaded_.compiled[index], std::move(bytes), outputElements * sizeof(float));
+        NeuronGraph graph(runtime_, loaded_.compiled[index], std::move(bytes), outputElements * sizeof(float),
+                          {static_cast<int>(block_), static_cast<int>(index)});
         graph.execute(values, output);
     }
     void executeHostQk(Branch branch, const BranchInputs& inputs, std::vector<float>& output) {
@@ -97,6 +99,7 @@ private:
     size_t rows_, next_ = 0;
     LoadedBlock loaded_;
     NeuronPartition partition_;
+    size_t block_;
 };
 }  // namespace
 
@@ -111,6 +114,6 @@ NeuronBlockBackend::NeuronBlockBackend(NeuronRuntime runtime, size_t height, siz
 }
 std::unique_ptr<BlockSession> NeuronBlockBackend::open(size_t block) {
     require(block < 28, "Neuron block index exceeds official 2B structure");
-    return std::make_unique<Session>(runtime_, rows_, loader_(block), partition_);
+    return std::make_unique<Session>(runtime_, rows_, loader_(block), partition_, block);
 }
 }  // namespace kiyori::anima

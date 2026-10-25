@@ -52,6 +52,20 @@ int main(int argc, char** argv) {
             ++rejected;
         }
         fault(0);
+        for (int mode : {4, 12, 18}) {
+            fault(mode);
+            std::string detail;
+            try {
+                NeuronRuntime runtime(argv[1]);
+                NeuronGraph graph(runtime, compiled, {16}, 16, {0, 0});
+            } catch (const std::runtime_error& error) { detail = error.what(); }
+            const std::string expected = std::string("Neuron boundary ") + (mode == 4 ? "input" : "output")
+                + " index=0 expected=16 actual=" + (mode == 18 ? "0" : "32") + " block=0 graph=0";
+            check(detail == expected, "boundary diagnostics lost numeric context");
+            clear();
+            ++rejected;
+        }
+        fault(0);
         auto rejects = [&](auto operation) {
             bool threw = false;
             try { operation(); } catch (const std::runtime_error&) { threw = true; }
@@ -60,6 +74,9 @@ int main(int argc, char** argv) {
             ++rejected;
         };
         rejects([&] { NeuronRuntime runtime("relative.so"); });
+        rejects([&] { NeuronRuntime runtime(argv[1]); NeuronGraph graph(runtime, compiled, {16}, 16, {28, 0}); });
+        rejects([&] { NeuronRuntime runtime(argv[1]); NeuronGraph graph(runtime, compiled, {16}, 16, {0, 5}); });
+        rejects([&] { NeuronRuntime runtime(argv[1]); NeuronGraph graph(runtime, compiled, {16}, 16, {-1, 0}); });
         rejects([&] { NeuronRuntime runtime("/anima/not-present.so"); });
         rejects([&] { NeuronRuntime runtime(argv[1]); NeuronGraph graph(runtime, {}, {16}, 16); });
         rejects([&] { NeuronRuntime runtime(argv[1]); NeuronGraph graph(runtime, compiled, {}, 16); });

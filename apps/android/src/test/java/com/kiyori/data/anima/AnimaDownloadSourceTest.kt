@@ -7,9 +7,9 @@ class AnimaDownloadSourceTest {
     @Test fun sourceIsADirectoryAndEachArchiveKeepsItsFrozenIdentity() {
         val root = "https://mirror.example/models///"
         assertEquals("https://mirror.example/models", AnimaDownloadSource.normalize(" $root "))
-        assertEquals("https://mirror.example/models/anima-turbo11-mt6991-512.anima.zip",
+        assertEquals("https://mirror.example/models/anima-turbo11-mt6991-512-r2.anima.zip",
             AnimaDownloadSource.archiveUrl(root, AnimaModelCatalog.turbo512))
-        assertEquals("https://mirror.example/models/anima-base10-turbolora02-mt6991-512.anima.zip",
+        assertEquals("https://mirror.example/models/anima-base10-turbolora02-mt6991-512-r2.anima.zip",
             AnimaDownloadSource.archiveUrl(root, AnimaModelCatalog.baseTurboLora512))
     }
 

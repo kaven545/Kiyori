@@ -10,6 +10,25 @@ import org.robolectric.annotation.Config
 @RunWith(RobolectricTestRunner::class)
 @Config(manifest = Config.NONE, sdk = [35], application = Application::class)
 class AnimaDiagnosticsTest {
+    @Test fun neuronBoundaryReportsOnlyStrictNumericContractAndGraphLocation() {
+        val message = "Neuron boundary output index=0 expected=25165824 actual=0 block=0 graph=0"
+        val failure = AnimaFailure.classify(IllegalStateException(message), "NPU 去噪")
+        assertEquals("ANIMA_NEURON_BOUNDARY_MISMATCH", failure.code)
+        assertEquals(message, failure.reason)
+        assertTrue(AnimaFailure.safeReason(message))
+        AnimaDiagnostics.record("failure", "NPU 去噪", failure = failure)
+        val event = "2026-10-24 22:50:00.000 I/AnimaDiagnostic: " +
+            """{"event":"failure","phase":"NPU 去噪","done":0,"total":672,"elapsed_ms":0,"reason":"$message","code":"${failure.code}"}"""
+        assertTrue(AnimaDiagnostics.format(event).contains(message))
+        for (bad in listOf(message + " secret", message.replace("block=0", "block=28"),
+            message.replace("graph=0", "graph=5"), message.replace("index=0", "index=128"),
+            message.replace("actual=0", "actual=18446744073709551616"),
+            message.replace("expected=25165824", "expected=0"), message.replace("actual=0", "actual=25165824"))) {
+            assertFalse(AnimaFailure.safeReason(bad))
+            assertEquals("unknown", AnimaFailure.classify(IllegalStateException(bad), "NPU 去噪").reason)
+        }
+    }
+
     @Test fun nativeAndWrappedNumericErrorsKeepTheirStageSpecificCause() {
         val failure = AnimaFailure.classify(IllegalStateException("wrapper",
             IllegalStateException("restoreFromCompiledNetwork failed with Neuron status 8")), "NPU 去噪")

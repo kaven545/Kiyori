@@ -133,6 +133,7 @@ internal data class AnimaFailure(val code: String, val reason: String, val type:
             "invalid Neuron backend configuration",
             "invalid Neuron device count",
             "invalid Neuron device name",
+            "invalid Neuron graph location",
             "invalid Qwen MNN memory estimate",
             "invalid Qwen layer file size",
             "invalid Qwen token",
@@ -192,6 +193,17 @@ internal data class AnimaFailure(val code: String, val reason: String, val type:
             "unsupported engine latent grid",
         )
         private val neuron = Regex("([A-Za-z][A-Za-z0-9]{0,40}) failed with Neuron status ([0-9]{1,6})")
+        private val boundary = Regex("Neuron boundary (input|output) index=([0-9]{1,3}) expected=([0-9]{1,9}) actual=([0-9]{1,20}) block=(-1|[0-9]{1,2}) graph=(-1|[0-9])")
+        private fun safeBoundary(message: String): Boolean {
+            val values = boundary.matchEntire(message)?.groupValues ?: return false
+            val index = values[2].toInt()
+            val expected = values[3].toLong()
+            val actual = values[4].toULongOrNull() ?: return false
+            val block = values[5].toInt()
+            val graph = values[6].toInt()
+            return index in 0..127 && expected in 1..268_435_456L && actual != expected.toULong() &&
+                ((block == -1 && graph == -1) || (block in 0..27 && graph in 0..4))
+        }
         private val operations = setOf("getVersion", "getDeviceCount", "getDevice", "getDeviceName",
             "restoreFromCompiledNetwork", "getInputPaddedSize", "getOutputPaddedSize", "createExecution",
             "setInput", "setOutput", "compute")
@@ -200,7 +212,7 @@ internal data class AnimaFailure(val code: String, val reason: String, val type:
             val chain = generateSequence(failure) { it.cause }.take(5).toList()
             val recognized = chain.firstOrNull { candidate ->
                 val message = candidate.message.orEmpty()
-                codePattern.matches(message) || message in nativeReasons ||
+                codePattern.matches(message) || message in nativeReasons || safeBoundary(message) ||
                     neuron.matchEntire(message)?.groupValues?.get(1) in operations
             } ?: chain.last()
             val message = recognized.message.orEmpty()
@@ -210,12 +222,14 @@ internal data class AnimaFailure(val code: String, val reason: String, val type:
                 cancelled || chain.any { it is java.util.concurrent.CancellationException } -> "ANIMA_OPERATION_CANCELLED"
                 codePattern.matches(message) -> message
                 status != null -> "ANIMA_NEURON_STATUS_${status.groupValues[2]}"
+                safeBoundary(message) -> "ANIMA_NEURON_BOUNDARY_MISMATCH"
                 phase == "检查 NPU 运行时" || recognized is LinkageError -> "ANIMA_NEURON_RUNTIME_UNAVAILABLE"
                 message in nativeReasons -> "ANIMA_NATIVE_FAILURE"
                 else -> "ANIMA_GENERATION_FAILED"
             }
             val reason = when {
                 status != null -> "${status.groupValues[1]} / ${status.groupValues[2]}"
+                safeBoundary(message) -> message
                 message in nativeReasons -> message
                 codePattern.matches(message) -> message
                 else -> "unknown"
@@ -226,7 +240,7 @@ internal data class AnimaFailure(val code: String, val reason: String, val type:
             return AnimaFailure(code, reason, type, fingerprint)
         }
 
-        fun safeReason(value: String): Boolean = value == "unknown" || value in nativeReasons || codePattern.matches(value) ||
+        fun safeReason(value: String): Boolean = value == "unknown" || value in nativeReasons || codePattern.matches(value) || safeBoundary(value) ||
             value.split(" / ").let { it.size == 2 && it[0] in operations && it[1].matches(Regex("[0-9]{1,6}")) }
     }
 }

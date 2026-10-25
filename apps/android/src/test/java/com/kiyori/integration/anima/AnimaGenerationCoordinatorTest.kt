@@ -10,6 +10,7 @@ import android.os.Looper
 import android.os.Message
 import android.os.Messenger
 import com.kiyori.data.anima.AnimaGenerationRequest
+import com.kiyori.data.anima.AnimaModelCatalog
 import com.kiyori.runtime.anima.AnimaGenerationService
 import com.kiyori.runtime.anima.AnimaWorkerProtocol
 import org.junit.Assert.assertEquals
@@ -60,6 +61,15 @@ class AnimaGenerationCoordinatorTest {
         assertEquals("ANIMA_OPERATION_CANCELLED", coordinator.state.value.errorCode)
         assertTrue(takeStartRequests().isEmpty())
         assertEquals(1, shadowOf(app).unboundServiceConnections.size)
+    }
+
+    @Test fun legacyGraphIsRejectedBeforeBindingOrAllocatingNativeWork() {
+        val legacy = AnimaModelCatalog.entries.first { !it.generationSupported }
+        coordinator.start(AnimaGenerationRequest("cat", 7L, 8, modelId = legacy.id))
+        shadowOf(Looper.getMainLooper()).idle()
+        assertFalse(coordinator.state.value.running)
+        assertEquals("ANIMA_MODEL_GRAPH_REVISION_REQUIRED", coordinator.state.value.errorCode)
+        assertTrue(takeStartRequests().isEmpty())
     }
 
     @Test fun boundStartFreezesRequestAndOnlyMatchingTerminalCanCompleteIt() {

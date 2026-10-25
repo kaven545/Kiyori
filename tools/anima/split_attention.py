@@ -41,6 +41,10 @@ class SplitAttentionBlockPlan(HybridBlockPlan):
                          for value, letter in zip(raw, ("q", "k", "v"))]
             packed = complete.op(2, flattened + [complete.scalar(0, 1)],
                                  [(sum(value.shape[0] for value in flattened),)], component + ".packed_qkv")[0]
+            # 保留全部 Q/K/V 的顺序与数值；用显式三维外部边界避免 Neuron 一维
+            # 大张量的 padded-size 查询返回 0。host 消费的仍是连续 FP32 字节。
+            packed = complete.reshape(packed, (1, packed.shape[0] // module.dimension, module.dimension),
+                                      component + ".packed_qkv_boundary")
             boundaries = [normalized] + ([operand("context")] if component == "cross_attn" else [])
             self.graphs[component + ".pre"] = complete.subgraph(boundaries, packed.index)
             # Q/K 直接接收 head-major 的 host 结果；V 仍是 token-major，图内负责 transpose。
@@ -75,7 +79,7 @@ class SplitAttentionBlockPlan(HybridBlockPlan):
                 result = execute(component, (normalized,))
             else:
                 values = (normalized, context) if component == "cross_attn" else (normalized,)
-                packed = execute(component + ".pre", values)
+                packed = execute(component + ".pre", values).reshape(-1)
                 batch, query_rows, dimension = normalized.shape
                 key_rows = context.shape[1] if component == "cross_attn" else query_rows
                 q_count, k_count = batch * query_rows * dimension, batch * key_rows * dimension

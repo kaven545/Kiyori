@@ -22,6 +22,15 @@ bool boundedBytes(size_t bytes) {
     return bytes > 0 && bytes <= 256 * 1024 * 1024 && bytes % sizeof(float) == 0;
 }
 bool rawBytes(size_t bytes) { return bytes > 0 && bytes <= 256 * 1024 * 1024; }
+void boundary(bool input, size_t index, size_t expected, size_t actual, NeuronGraphLocation location = {}) {
+    if (expected != actual) {
+        // 数字直接来自已审计合同和驱动查询；不记录库、模型路径或缓冲区内容。
+        throw std::runtime_error(std::string("Neuron boundary ") + (input ? "input" : "output")
+            + " index=" + std::to_string(index) + " expected=" + std::to_string(expected)
+            + " actual=" + std::to_string(actual) + " block=" + std::to_string(location.block)
+            + " graph=" + std::to_string(location.graph));
+    }
+}
 bool disjoint(const void* first, size_t firstSize, const void* second, size_t secondSize) {
     const auto a = reinterpret_cast<uintptr_t>(first), b = reinterpret_cast<uintptr_t>(second);
     // 差值比较避免 end = pointer + size 在恶意长度下溢出。
@@ -122,13 +131,13 @@ NeuronByteGraph::NeuronByteGraph(const NeuronRuntime& runtime,
         size_t actual = 0;
         check(impl_->api->NeuronCompilation_getInputPaddedSize(impl_->compilation,
               static_cast<int32_t>(index), &actual), "getInputPaddedSize");
-        require(actual == impl_->inputs[index], "Neuron input padding differs from audited boundary");
+        boundary(true, index, impl_->inputs[index], actual);
     }
     for (size_t index = 0; index < impl_->outputs.size(); ++index) {
         size_t actual = 0;
         check(impl_->api->NeuronCompilation_getOutputPaddedSize(impl_->compilation,
               static_cast<int32_t>(index), &actual), "getOutputPaddedSize");
-        require(actual == impl_->outputs[index], "Neuron output padding differs from audited boundary");
+        boundary(false, index, impl_->outputs[index], actual);
     }
 }
 NeuronByteGraph::~NeuronByteGraph() = default;
@@ -177,7 +186,11 @@ struct NeuronGraph::Impl {
 };
 
 NeuronGraph::NeuronGraph(const NeuronRuntime& runtime, std::shared_ptr<const std::vector<uint8_t>> compiled,
-                         std::vector<size_t> inputBytes, size_t outputBytes) : impl_(std::make_unique<Impl>()) {
+                         std::vector<size_t> inputBytes, size_t outputBytes, NeuronGraphLocation location)
+    : impl_(std::make_unique<Impl>()) {
+    require((location.block == -1 && location.graph == -1)
+                || (location.block >= 0 && location.block < 28 && location.graph >= 0 && location.graph < 5),
+            "invalid Neuron graph location");
     require(compiled && !compiled->empty() && compiled->size() <= 512 * 1024 * 1024,
             "compiled Neuron graph must be nonempty and bounded");
     require(!inputBytes.empty() && inputBytes.size() <= 3 && boundedBytes(outputBytes), "invalid graph IO contract");
@@ -193,11 +206,11 @@ NeuronGraph::NeuronGraph(const NeuronRuntime& runtime, std::shared_ptr<const std
         size_t actual = 0;
         check(impl_->api->NeuronCompilation_getInputPaddedSize(impl_->compilation,
               static_cast<int32_t>(index), &actual), "getInputPaddedSize");
-        require(actual == impl_->inputBytes[index], "Neuron input padding differs from audited boundary");
+        boundary(true, index, impl_->inputBytes[index], actual, location);
     }
     size_t actual = 0;
     check(impl_->api->NeuronCompilation_getOutputPaddedSize(impl_->compilation, 0, &actual), "getOutputPaddedSize");
-    require(actual == impl_->outputBytes, "Neuron output padding differs from audited boundary");
+    boundary(false, 0, impl_->outputBytes, actual, location);
 }
 NeuronGraph::~NeuronGraph() = default;
 
