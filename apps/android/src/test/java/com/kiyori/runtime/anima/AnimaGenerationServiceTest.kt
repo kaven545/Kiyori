@@ -23,6 +23,27 @@ import org.robolectric.shadows.ShadowBuild
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [35], application = Application::class)
 class AnimaGenerationServiceTest {
+    @Test fun haremRejectsUncompiledCanvasBeforeForegroundOrNativeWork() {
+        ShadowBuild.setHardware("mt6991")
+        val controller = Robolectric.buildService(AnimaGenerationService::class.java).create()
+        val service = controller.get()
+        val received = mutableListOf<Message>()
+        val client = Messenger(Handler(Looper.getMainLooper()) { message -> received += Message.obtain(message); true })
+        try {
+            service.onStartCommand(Intent().apply {
+                action = AnimaWorkerProtocol.START
+                putExtra(AnimaWorkerProtocol.ID, UUID.randomUUID().toString()); putExtra(AnimaWorkerProtocol.CLIENT, client)
+                putExtra("prompt", "garden"); putExtra("seed", 1L); putExtra("steps", 8); putExtra("threads", 4)
+                putExtra("model_id", AnimaModelCatalog.harem1mp.id)
+                putExtra("width", 3840); putExtra("height", 2160)
+            }, 0, 1)
+            shadowOf(Looper.getMainLooper()).idle()
+            assertEquals("ANIMA_CANVAS_INVALID", received.single().data.getString(AnimaWorkerProtocol.ERROR))
+            assertNull(received.single().data.getString(AnimaWorkerProtocol.RESULT))
+            assertTrue(shadowOf(service).isStoppedBySelf)
+        } finally { controller.destroy() }
+    }
+
     @Test fun legacyGraphIsRejectedInWorkerBeforeNativeOrForegroundWork() {
         ShadowBuild.setHardware("mt6991")
         val controller = Robolectric.buildService(AnimaGenerationService::class.java).create()

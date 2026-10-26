@@ -17,6 +17,27 @@ import org.robolectric.annotation.GraphicsMode
 @Config(manifest = Config.NONE, sdk = [35], application = Application::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 class AnimaImageExportTest {
+    @Test fun haremOriginalCopiesExactBytesAndSquareExportReallyChangesDimensions() {
+        val source = Files.createTempFile("anima-harem-export", ".png").toFile()
+        try {
+            for (canvas in AnimaCanvases.harem) {
+                val bitmap = Bitmap.createBitmap(canvas.width, canvas.height, Bitmap.Config.ARGB_8888)
+                bitmap.eraseColor(Color.GREEN)
+                source.outputStream().use { assertTrue(bitmap.compress(Bitmap.CompressFormat.PNG, 100, it)) }
+                bitmap.recycle()
+                val original = source.readBytes()
+                assertEquals(AnimaExportSize(canvas.width, canvas.height), AnimaImageExport.originalSize(source))
+                val exact = ByteArrayOutputStream().also { AnimaImageExport.write(source, it, AnimaExportSize(canvas.width, canvas.height)) }.toByteArray()
+                assertArrayEquals(original, exact)
+                val square = ByteArrayOutputStream().also { AnimaImageExport.write(source, it, AnimaExportSize(512, 512)) }.toByteArray()
+                val result = BitmapFactory.decodeByteArray(square, 0, square.size)
+                assertEquals(512, result.width); assertEquals(512, result.height)
+                assertEquals(Color.GREEN, result.getPixel(256, 256)); result.recycle()
+                assertArrayEquals(original, source.readBytes())
+            }
+        } finally { source.delete() }
+    }
+
     @Test fun explicit4kExportChangesOnlyTheCopyAndOriginalExportKeepsExactBytes() {
         val source = Files.createTempFile("anima-export", ".png").toFile()
         try {

@@ -64,6 +64,7 @@ internal class AnimaGenerationCoordinator private constructor(context: Context) 
                 putExtra("prompt", request.prompt); putExtra("seed", request.seed); putExtra("steps", request.steps)
                 putExtra("threads", request.cpuThreads); putExtra("model_id", request.modelId)
                 putExtra("cache_enabled", request.cacheEnabled)
+                putExtra("width", request.width); putExtra("height", request.height)
             }
             val binding = object : ServiceConnection {
                 override fun onServiceConnected(name: ComponentName, binder: IBinder) {

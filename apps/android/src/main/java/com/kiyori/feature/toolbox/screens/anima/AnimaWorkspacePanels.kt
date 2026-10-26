@@ -112,7 +112,7 @@ internal fun AnimaHistorySheet(onDismiss: () -> Unit, onSelect: (AnimaSavedImage
                             AsyncImage(image.image, "历史作品缩略图", Modifier.size(64.dp).clip(RoundedCornerShape(12.dp)))
                             Column(Modifier.weight(1f)) {
                                 Text(java.text.DateFormat.getDateTimeInstance(java.text.DateFormat.SHORT, java.text.DateFormat.SHORT).format(java.util.Date(image.metadata.lastModified())), style = MaterialTheme.typography.titleSmall)
-                                Text("512 × 512 · 查看作品", style = MaterialTheme.typography.bodySmall)
+                                Text("查看作品与生成参数", style = MaterialTheme.typography.bodySmall)
                             }
                             TextButton(enabled = !deleting, onClick = { deleteIds = listOf(image.id) }) { Text("删除") }
                         }

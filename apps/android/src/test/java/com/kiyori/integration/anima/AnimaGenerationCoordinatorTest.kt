@@ -73,7 +73,7 @@ class AnimaGenerationCoordinatorTest {
     }
 
     @Test fun deletingPublishedResultClearsOnlyItsReferenceWithoutStartingAnotherTask() {
-        coordinator.start(AnimaGenerationRequest("cat", 19L, 8, cacheEnabled = false))
+        coordinator.start(AnimaGenerationRequest("cat", 19L, 8, modelId = AnimaModelCatalog.turbo512.id, cacheEnabled = false))
         shadowOf(Looper.getMainLooper()).idle()
         val start = takeStartRequests().single()
         assertFalse(start.getBooleanExtra("cache_enabled", true))
@@ -102,6 +102,8 @@ class AnimaGenerationCoordinatorTest {
         assertEquals(19L, start.getLongExtra("seed", 0))
         assertEquals(12, start.getIntExtra("steps", 0))
         assertTrue(start.getBooleanExtra("cache_enabled", false))
+        assertEquals(896, start.getIntExtra("width", 0))
+        assertEquals(1152, start.getIntExtra("height", 0))
         val id = requireNotNull(start.getStringExtra(AnimaWorkerProtocol.ID))
         val client = requireNotNull(start.getParcelableExtra(AnimaWorkerProtocol.CLIENT, Messenger::class.java))
         fun terminal(requestId: String) {

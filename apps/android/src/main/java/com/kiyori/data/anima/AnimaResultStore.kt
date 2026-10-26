@@ -27,13 +27,16 @@ internal class AnimaResultStore(private val root: File) {
         try {
             File(staging, "image.png").writeBytes(png)
             File(staging, "parameters.json").writeText(JSONObject().apply {
-                put("schema_version", 1); put("prompt", request.prompt); put("seed", request.seed)
+                val harem = request.modelId == AnimaModelCatalog.harem1mp.id
+                put("schema_version", if (harem) 2 else 1); put("prompt", request.prompt); put("seed", request.seed)
                 put("noise_algorithm", "splitmix64_box_muller_52_v1")
                 put("steps", request.steps); put("cpu_threads", request.cpuThreads); put("model_id", request.modelId)
                 put("cache_enabled", request.cacheEnabled)
-                put("width", 512); put("height", 512); put("elapsed_ms", elapsedMs)
+                put("width", request.width); put("height", request.height); put("elapsed_ms", elapsedMs)
                 put("experimental", true); put("quality_accepted", false)
-                put("diffusion_backend", "neuron8_host_qk"); put("text_vae_backend", "mnn_cpu_fp32")
+                put("diffusion_backend", if (harem) "neuron8_harem_fourgraph" else "neuron8_host_qk")
+                if (harem) { put("text_backend", "mnn_cpu_fp32"); put("vae_backend", "neuron8") }
+                else put("text_vae_backend", "mnn_cpu_fp32")
                 put("neuron_version", runtimeVersion)
             }.toString(), Charsets.UTF_8)
             if (cancelled()) throw CancellationException("ANIMA_OPERATION_CANCELLED")
@@ -114,12 +117,16 @@ internal class AnimaResultStore(private val root: File) {
         // 合法的16KiB提示词在JSON中可膨胀为六倍；上限须覆盖发布端的完整合法集合。
         require(metadata.length() in 1..128 * 1024) { "ANIMA_RESULT_PARAMETERS_INVALID" }
         val json = JSONObject(metadata.readText(Charsets.UTF_8))
-        require(json.getInt("schema_version") == 1 && json.getInt("width") == 512 && json.getInt("height") == 512) { "ANIMA_RESULT_PARAMETERS_INVALID" }
+        val schema = json.getInt("schema_version")
+        require(schema in 1..2 && json.opt("width") is Int && json.opt("height") is Int &&
+            (schema != 1 || json.getInt("width") == 512 && json.getInt("height") == 512)) { "ANIMA_RESULT_PARAMETERS_INVALID" }
         require(json.opt("seed") is Long || json.opt("seed") is Int) { "ANIMA_RESULT_PARAMETERS_INVALID" }
         require(json.opt("steps") is Int && json.opt("cpu_threads") is Int && json.opt("prompt") is String && json.opt("model_id") is String) { "ANIMA_RESULT_PARAMETERS_INVALID" }
         require(!json.has("cache_enabled") || json.opt("cache_enabled") is Boolean) { "ANIMA_RESULT_PARAMETERS_INVALID" }
         val request = AnimaGenerationRequest(json.getString("prompt"), json.getLong("seed"), json.getInt("steps"),
-            json.getInt("cpu_threads"), json.getString("model_id"), json.optBoolean("cache_enabled", false)).also { it.validate() }
+            json.getInt("cpu_threads"), json.getString("model_id"), json.optBoolean("cache_enabled", false),
+            json.getInt("width"), json.getInt("height")).also { it.validate() }
+        require((schema == 2) == (request.modelId == AnimaModelCatalog.harem1mp.id)) { "ANIMA_RESULT_PARAMETERS_INVALID" }
         val elapsed = json.getLong("elapsed_ms")
         val runtime = json.getString("neuron_version")
         require(elapsed >= 0 && runtime.matches(Regex("8\\.[0-9]{1,3}\\.[0-9]{1,3}"))) { "ANIMA_RESULT_PARAMETERS_INVALID" }

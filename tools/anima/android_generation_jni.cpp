@@ -1,4 +1,5 @@
 #include "generation_pipeline.h"
+#include "harem_generation_pipeline.h"
 #include "performance_counters.h"
 
 #include <jni.h>
@@ -96,9 +97,9 @@ Java_com_kiyori_platform_anima_AnimaGenerationBridge_releaseTask(JNIEnv* env, jc
         tasks.erase(found);
     } catch (const std::exception& error) { failure(env, error.what()); }
 }
-extern "C" JNIEXPORT jbyteArray JNICALL
-Java_com_kiyori_platform_anima_AnimaGenerationBridge_generate(JNIEnv* env, jclass, jlong handle, jstring path,
-    jintArray qwen, jintArray t5, jfloatArray weights, jfloatArray noise, jint steps, jint threads, jboolean cacheEnabled, jobject observer) {
+static jbyteArray generate(JNIEnv* env, jlong handle, jstring path,
+    jintArray qwen, jintArray t5, jfloatArray weights, jfloatArray noise, jint steps, jint threads, jboolean cacheEnabled,
+    jobject observer, bool harem, jint width, jint height) {
     std::shared_ptr<Task> task;
     struct RunningGuard {
         std::shared_ptr<Task> task;
@@ -128,11 +129,15 @@ Java_com_kiyori_platform_anima_AnimaGenerationBridge_generate(JNIEnv* env, jclas
             task->running.store(true);
         }
         guard.task = task;
+        if (harem) {
+            if (width <= 0 || height <= 0 || width % 8 || height % 8) throw std::runtime_error("ANIMA_CANVAS_INVALID");
+            kiyori::anima::haremCanvas(static_cast<size_t>(height / 8), static_cast<size_t>(width / 8));
+        }
         kiyori::anima::GenerationRequest request;
         request.qwenIds = ids(env, qwen);
         request.t5Ids = ids(env, t5);
-        request.t5Weights = floats(env, weights, 512);
-        request.noise = floats(env, noise, 16 * 64 * 64);
+        request.t5Weights = floats(env, weights, harem ? 256 : 512);
+        request.noise = floats(env, noise, harem ? 258048 : 16 * 64 * 64);
         request.steps = steps;
         request.threads = threads;
         request.cacheEnabled = cacheEnabled == JNI_TRUE;
@@ -142,21 +147,47 @@ Java_com_kiyori_platform_anima_AnimaGenerationBridge_generate(JNIEnv* env, jclas
         performanceCallback = env->GetMethodID(observerClass, "onPerformance", "(IJJJ)V");
         env->DeleteLocalRef(observerClass);
         if (!callback || !performanceCallback || env->ExceptionCheck()) throw std::runtime_error("ANIMA_OBSERVER_INVALID");
-        const kiyori::anima::PackageAssets assets(rootPath(env, path));
-        const auto result = kiyori::anima::generateImage(assets, request, "/system_ext/lib64/libneuronusdk_adapter.mtk.so",
-            task->cancel, [&](kiyori::anima::GenerationPhase phase, size_t done, size_t total) {
+        const kiyori::anima::GenerationObserver progress = [&](kiyori::anima::GenerationPhase phase, size_t done, size_t total) {
                 env->CallVoidMethod(observer, callback, static_cast<jint>(phase), static_cast<jint>(done), static_cast<jint>(total));
                 if (env->ExceptionCheck()) throw std::runtime_error("ANIMA_OBSERVER_FAILED");
-                if (phase == kiyori::anima::GenerationPhase::Diffusion && done > 0 && done % 84 == 0)
+                if (phase == kiyori::anima::GenerationPhase::Diffusion && done > 0 && done % (harem ? 4 : 84) == 0)
                     publishPerformance();
                 if (env->ExceptionCheck()) throw std::runtime_error("ANIMA_OBSERVER_FAILED");
-            });
+            };
+        std::optional<std::vector<uint8_t>> rgb;
+        const auto directory = rootPath(env, path);
+        if (harem) {
+            kiyori::anima::HaremGenerationRequest haremRequest;
+            haremRequest.height = static_cast<size_t>(height / 8); haremRequest.width = static_cast<size_t>(width / 8);
+            haremRequest.steps = request.steps; haremRequest.threads = request.threads;
+            haremRequest.qwenIds = std::move(request.qwenIds); haremRequest.t5Ids = std::move(request.t5Ids);
+            haremRequest.t5Weights = std::move(request.t5Weights); haremRequest.noise = std::move(request.noise);
+            const kiyori::anima::HaremAssets assets(directory, haremRequest.height, haremRequest.width, haremRequest.steps);
+            auto result = kiyori::anima::generateHaremImage(assets, haremRequest, "/system_ext/lib64/libneuronusdk_adapter.mtk.so", task->cancel, progress);
+            if (result) rgb = std::move(result->rgb);
+        } else {
+            const kiyori::anima::PackageAssets assets(directory);
+            auto result = kiyori::anima::generateImage(assets, request, "/system_ext/lib64/libneuronusdk_adapter.mtk.so", task->cancel, progress);
+            if (result) rgb = std::move(result->rgb);
+        }
         publishPerformance();
         if (env->ExceptionCheck()) throw std::runtime_error("ANIMA_OBSERVER_FAILED");
-        if (!result || task->cancel.load()) return nullptr;
-        auto output = env->NewByteArray(result->rgb.size());
+        if (!rgb || task->cancel.load()) return nullptr;
+        auto output = env->NewByteArray(static_cast<jsize>(rgb->size()));
         if (!output) throw std::runtime_error("ANIMA_JNI_OUTPUT_ALLOCATION_FAILED");
-        env->SetByteArrayRegion(output, 0, result->rgb.size(), reinterpret_cast<const jbyte*>(result->rgb.data()));
+        env->SetByteArrayRegion(output, 0, static_cast<jsize>(rgb->size()), reinterpret_cast<const jbyte*>(rgb->data()));
         return output;
     } catch (const std::exception& error) { publishPerformance(); failure(env, error.what()); return nullptr; }
+}
+
+extern "C" JNIEXPORT jbyteArray JNICALL
+Java_com_kiyori_platform_anima_AnimaGenerationBridge_generate(JNIEnv* env, jclass, jlong handle, jstring path,
+    jintArray qwen, jintArray t5, jfloatArray weights, jfloatArray noise, jint steps, jint threads, jboolean cacheEnabled, jobject observer) {
+    return generate(env, handle, path, qwen, t5, weights, noise, steps, threads, cacheEnabled, observer, false, 512, 512);
+}
+
+extern "C" JNIEXPORT jbyteArray JNICALL
+Java_com_kiyori_platform_anima_AnimaGenerationBridge_generateHarem(JNIEnv* env, jclass, jlong handle, jstring path,
+    jintArray qwen, jintArray t5, jfloatArray weights, jfloatArray noise, jint width, jint height, jint steps, jint threads, jobject observer) {
+    return generate(env, handle, path, qwen, t5, weights, noise, steps, threads, JNI_TRUE, observer, true, width, height);
 }

@@ -15,6 +15,7 @@ import java.net.URI
 import java.util.UUID
 import java.util.concurrent.CancellationException
 import java.util.concurrent.atomic.AtomicBoolean
+import java.util.zip.GZIPInputStream
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
@@ -38,7 +39,7 @@ internal data class AnimaModelLibraryState(
 
 internal data class AnimaModelSettings(
     val downloadSource: String = AnimaDownloadSource.DEFAULT,
-    val selectedModelId: String = AnimaModelCatalog.turbo512.id,
+    val selectedModelId: String = AnimaModelCatalog.harem1mp.id,
 )
 
 /** 主进程唯一模型库 owner；页面只发命令和观察状态，不随重组重复下载。 */
@@ -49,7 +50,7 @@ internal class AnimaModelRepository private constructor(context: Context) {
         downloadSource = preferences.getString("download_source", null)?.let(AnimaDownloadSource::normalize)
             ?: AnimaDownloadSource.DEFAULT,
         selectedModelId = preferences.getString("selected_model", null)
-            ?.takeIf { id -> AnimaModelCatalog.entries.any { it.id == id } } ?: AnimaModelCatalog.turbo512.id,
+            ?.takeIf { id -> AnimaModelCatalog.entries.any { it.id == id } } ?: AnimaModelCatalog.harem1mp.id,
     ))
     val settings: StateFlow<AnimaModelSettings> = mutableSettings.asStateFlow()
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
@@ -115,6 +116,10 @@ internal class AnimaModelRepository private constructor(context: Context) {
 
     fun delete(id: String) = afterRecovery { operate("删除模型") { cancel -> checkCancelled(cancel); store.delete(id) } }
 
+    fun deletePending(id: String) = afterRecovery { operate("清理未完成下载") { cancel ->
+        checkCancelled(cancel); store.deletePending(id)
+    } }
+
     @Synchronized fun selectModel(id: String) {
         require(AnimaModelCatalog.entries.any { it.id == id }) { "ANIMA_UNKNOWN_MODEL" }
         require(active == null) { "ANIMA_MODEL_BUSY" }
@@ -135,12 +140,70 @@ internal class AnimaModelRepository private constructor(context: Context) {
             return
         }
         val source = settings.value.downloadSource
+        if (catalog.directorySource) {
+            afterRecovery { downloadDirectory(catalog, source) }
+            return
+        }
         // 参考源没有本工程的归档，不发出注定 404 的多 GB 下载，更不伪装为兼容模型。
         if (AnimaDownloadSource.isReferenceDirectory(source)) {
             synchronized(this) { mutableState.value = mutableState.value.copy(errorCode = "ANIMA_SOURCE_FORMAT_UNSUPPORTED") }
             return
         }
         downloadArchive(AnimaDownloadSource.archiveUrl(source, catalog), modelId)
+    }
+
+    private fun downloadDirectory(catalog: AnimaCatalogEntry, source: String) = operate("下载并安装模型") { cancel ->
+        require(store.inspect(catalog.id) == null) { "ANIMA_MODEL_ALREADY_INSTALLED" }
+        val manifest = app.assets.open(AnimaHaremManifest.ASSET).use { AnimaModelManifest.parse(it.readBytes(), catalog) }
+        // 先检查APK配套资源存在且保持gzip格式，不能下载数GB后才发现打包处理改变了资源。
+        manifest.files.mapNotNull { it.bundledAsset }.forEach { asset ->
+            app.assets.open(asset).use { require(it.read() == 0x1f && it.read() == 0x8b) { "ANIMA_BUNDLED_ASSET_INVALID" } }
+        }
+        val pending = store.pendingBytes(catalog.id)
+        require(transferRoot.usableSpace >= manifest.totalBytes - pending + 512L * 1024 * 1024) { "ANIMA_INSTALL_SPACE_REQUIRED" }
+        val connectionFactory = KiyoriNetworkProxyManager.getInstance(app).connectionFactoryBlocking(KiyoriNetworkModule.DOWNLOADS)
+        withForegroundTransfer(cancel) {
+            store.installDirectory(manifest, cancelled = { cancel.get() }, progress = throttledProgress()) { record, output, offset, progress ->
+                checkCancelled(cancel)
+                val bundled = record.bundledAsset
+                if (bundled != null) {
+                    GZIPInputStream(app.assets.open(bundled)).use { input ->
+                        val buffer = ByteArray(64 * 1024)
+                        var skipped = 0L
+                        while (skipped < offset) {
+                            checkCancelled(cancel)
+                            val count = input.read(buffer, 0, minOf(buffer.size.toLong(), offset - skipped).toInt())
+                            require(count > 0) { "ANIMA_BUNDLED_ASSET_INVALID" }
+                            skipped += count
+                        }
+                        var count = offset
+                        java.io.FileOutputStream(output, offset > 0).buffered().use { target ->
+                            while (true) {
+                                checkCancelled(cancel)
+                                val bytes = input.read(buffer)
+                                if (bytes < 0) break
+                                count += bytes
+                                require(count <= record.bytes) { "ANIMA_MODEL_FILE_TOO_LARGE" }
+                                target.write(buffer, 0, bytes)
+                                progress(count)
+                            }
+                        }
+                    }
+                } else {
+                    val uri = downloadUri(AnimaDownloadSource.directoryFileUrl(source, record.path))
+                    val metadata = HttpMultiPartDownloader.probeDownload(uri.toASCIIString(), connectionFactory = connectionFactory)
+                    checkCancelled(cancel)
+                    require(metadata.contentLength < 0 || metadata.contentLength == record.bytes) { "ANIMA_MODEL_FILE_SIZE_MISMATCH" }
+                    var count = offset
+                    HttpMultiPartDownloader.downloadSegment(
+                        url = uri.toASCIIString(), dest = output, connectionFactory = connectionFactory,
+                        startInclusive = offset, endInclusive = if (offset > 0) record.bytes - 1 else null,
+                        append = offset > 0, isCancelled = { cancel.get() },
+                        onChunk = { bytes -> count += bytes; progress(count) },
+                    )
+                }
+            }
+        }
     }
 
     @Synchronized fun cancel() { if (mutableState.value.cancellable) {
@@ -160,6 +223,7 @@ internal class AnimaModelRepository private constructor(context: Context) {
         copy: (AnimaCatalogEntry, File, AtomicBoolean, (Long, Long) -> Unit) -> Unit) = operate(label) { cancel ->
         val catalog = AnimaModelCatalog.entries.singleOrNull { it.id == modelId }
             ?: throw IllegalArgumentException("ANIMA_MODEL_UNKNOWN")
+        require(!catalog.directorySource) { "ANIMA_DIRECTORY_MODEL_REQUIRED" }
         require(store.inspect(catalog.id) == null) { "ANIMA_MODEL_ALREADY_INSTALLED" }
         validate()
         // 归档与解包事务同时存在；先为两者留足空间，避免下载数 GB 后才发现不能安装。

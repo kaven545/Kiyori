@@ -1,12 +1,18 @@
 # Anima 本地生图运行合同
 
-本文定义首个 Android Anima 2B 实验包及其所有权。阶段结果与待验收项见
+本文定义 Android Anima 实验引擎、目录模型和兼容安装包的所有权。阶段结果与待验收项见
 [专项计划](../../TODO/anima_local_generation/index.md)，工具入口见
 [转换工具链](../../../tools/anima/README.md)。组件实现不等同于完整产品交付。
 
 ## 范围与阶段
 
-首个合同 `anima2b_host_qk_v1` 固定 MT6991、Neuron 主版本 8、512×512、batch=1，
+默认目录合同`kiyori.anima.directory` schema 2 / `anima_harem_fourgraph_v1`固定MT6991、
+Neuron主版本8、8/12步连续shift=3 Euler、CFG=1。五个约1MP编译桶默认896×1152，
+实际像素宽高贯穿草稿、请求、IPC、worker、JNI、噪声、PNG和作品参数。文本使用原始ATXW
+权重在MNN CPU计算，四图去噪与VAE调用独立编译DLA，不读取固定提示词的ctx.bin。
+完整原生数值/生命周期验证使用真实文本与明确mock图；Android接线及APK构建不等于真机NPU验收。
+
+兼容合同 `anima2b_host_qk_v1` 固定 MT6991、Neuron 主版本 8、512×512、batch=1，
 8/12 步 Euler、simple 1000 网格、shift=3、CFG=1。配方只接受来源锁中的完整 Turbo
 v1.1 或 Base v1.0 与 Turbo LoRA v0.2 预合并；完整 Turbo 不再叠加 Turbo LoRA。
 手机动态导入 LoRA/调整强度仍待独立实现与验收。
@@ -51,7 +57,7 @@ GELU 属于其单独冻结的量化合同。
 `AnimaModelTransferService`以`dataSync`类型建立通知、有限时唤醒锁及生命周期；
 不持有地址、URI或第二份任务清单。仓库先等待本次session的前台就绪信号，再打开输入，
 等待超过10秒或服务启动失败即终止。通知取消按session身份匹配；系统超时立即停止服务，
-仓库在下一取消边界退出并清理。旧完成回调不结束新session；不自动重启、断点续传
+仓库在下一取消边界退出。旧完成回调不结束新session；不自动重启
 或在终态后自动重发整个任务。网络读取仍遵循原`HttpMultiPartDownloader`的最多三次
 可重试I/O错误尝试，不新增另一套重试或绕过网络owner。
 进程结束后的事务恢复沿用模型仓库；后台/息屏运行继续`verification_pending`。
@@ -61,11 +67,28 @@ GELU 属于其单独冻结的量化合同。
 拒绝用户信息、查询参数、片段和路径跳转，拼接目录中冻结的归档文件名；
 单次完整镜像 URL 继续只存在页面内存，不保存查询凭据。设置入口和工具页复用同一仓库。
 
-默认源为用户指定 ModelScope 目录，但该目录的 Harem NPUG/DLA 分图与当前 schema 1 不同。
-`AnimaReferenceCatalog` 只承载五个参考档位的展示身份，不进入 `AnimaModelCatalog.entries`、
-安装 store 或 worker。引用档位明确显示待适配，不通过后缀放宽安装校验、不发起错误归档下载。
-非该参考仓库的其他 ModelScope 目录仍可作为兼容归档镜像；格式判定不封锁整个域名。
-要接入 Harem，必须先补齐图路由、张量量化/布局、文本/调制/RoPE/VAE 的执行合同及独立数值验证。
+默认源为用户指定ModelScope目录。独立Harem目录清单固定26份远端文件和8份APK配套资源，
+下载3429891045字节，安装3444000398字节，另预留512MiB。两份tokenizer JSON及许可无损gzip
+打包，构建脚本核对固定原文和摘要；APK审计再核对实际打包字节，不在手机转换tokenizer。
+gzip资源必须使用`.gzip`后缀，避免AAPT2对`.gz`自动解压并改名；仓库在下载远端文件前
+预检资源存在及gzip魔数，完整解压后仍由store核对原文件SHA。
+下载目录可填仓库根或`/models`，规范化后拼接同级`aot/`与`models/`，每个文件SHA固定。
+`AnimaModelStore.installDirectory`复用唯一store，先原子建立`.download-<id>`事务身份，
+文件写入`.part`，完整长度/SHA通过才原子改名；全部文件完成才发布模型目录。
+中断保留事务，用户重新发起后复核已完成文件并按实际分片长度发Range；服务器不支持或返回
+错误Content-Range则明确失败，不静默重下。错误完整分片移除后报错，用户重试才重新下载该文件。
+模型库可显式清理该事务；未知文件、链接、超长分片和伪造DTO拒绝安装。兼容ZIP仍保持原有
+非续传合同，不放宽schema 1。来源地址不能替换固定内容身份。
+
+配套资源构建要求新的输出目录，固定来源与tokenizer导出报告，独立重建后再与APK资源逐字节比较：
+
+```text
+.venv/Scripts/python.exe -B tools/anima/build_harem_android_assets.py --fixtures <冻结分词语料目录> --model-licenses <冻结Anima许可目录> --tokenizer-licenses <冻结Qwen和T5许可目录> --output <新输出目录>
+.venv/Scripts/python.exe -B tools/anima/build_harem_android_assets.py --verify --output apps/android/src/main/assets/anima/harem1mp
+```
+
+`AnimaReferenceCatalog`剩余四个档位继续仅展示待适配；1MP已通过独立目录进入正式catalog，
+不能通过近似比例或相同面积复用不同编译桶。旧Turbo/Base包及用户显式选择保留，不自动删除。
 初始化恢复由模型仓库先完成；重建期间返回的 SAF 命令在同一 owner 等待就绪，并保留
 发起时的模型身份。恢复阶段不提供取消按钮，下载、导入和安装的可取消状态显式发布，
 避免把尚未执行的回执当作普通忙碌请求丢弃。
@@ -295,8 +318,8 @@ FP16使用既有显式存储转换，拒绝NaN/Inf，保留既有BF16文本路�
 9项选定权重及2组embedding行另做逐字节FP32比较。整数指纹不是密码学摘要，来源身份另用SHA-256。
 O2及ASan/UBSan还覆盖60种拒绝路径，包含坏头、截断、替换、删除、写入、符号链接和非有限值。
 非阻塞打开后才确认regular类型，避免错误路径指向FIFO时在open阶段挂住。
-这只证明原始权重读取；其上Qwen/Adapter计算另行验证，Android安装/worker仍须接线，
-不能据此将Harem声明为可生成模型。
+这只证明原始权重读取；其上Qwen/Adapter、完整请求和Android接线分别验证，
+不能单凭此组件将Harem声明为已通过手机生图验收。
 
 `encodeHaremQwen`与`encodeHaremAdapter`直接消费上述只读权重对象，复用现有固定MNN表达式CPU API，
 无需电脑转换后的35张文本图。每个调用建立私有`ExecutorScope`（CPU、Precision_High、Memory_Low，
@@ -397,7 +420,7 @@ VaeLoad包含源加载及恢复，VaeCompute包含同步execute，和内部Resto
 并在五个真实桶尺度下分别运行O2和同时插桩的ASan/UBSan mock及封装。
 mock只用于字节接口和资源/错误/取消合同，固定输出不代表VAE模型预测。
 首层权重证据、整图数学、真实DLA/NPU执行及手机画质/速度是不同证据层，不能互相替代。
-该组件已进入Android原生构建，完整Harem模型安装和worker尚未连接，不据此开放高分辨率入口。
+该组件已进入Android原生构建及完整Harem请求；模型安装、worker和五画布入口使用上文独立合同。
 
 #### 四图采样与请求局部后端
 
@@ -428,7 +451,7 @@ context仅在准备阶段量化一次，AMOD始终借用原字节；两块4032×
 采样验证使用真实来源AMOD/RoPE及独立Torch逐步输入，显式合成图输出只用于验证调度、
 字节绑定、缓冲复用、Euler和取消/异常边界。动态ABI mock另行核验四图只恢复一次、
 execution不驻留、源限额、失败实例和析构回收。这两层都不证明Harem模型数学、真实DLA/NPU执行或手机耗时。
-当前组件已编入Android原生库并由上述完整原生请求链调用，Android模型安装/JNI/worker尚未接通。
+当前组件已编入Android原生库并由完整原生请求链及Android JNI/worker调用；真实DLA执行另待手机验收。
 
 #### 五画布主机布局、采样与量化
 
@@ -461,7 +484,7 @@ VAE复用同一处Wan mean/std进行latent仿射，随后转NHWC并按指定桶�
 对O2与ASan/UBSan下全部五桶及8/12步输出逐字节比较，并运行旧Flow回归。
 结构化输入只验证主机数据和采样内核，不是真实融合去噪预测；AMOD时间语义、噪声来源、
 整VAE、DLA执行、内存/速度/图像质量仍需完整执行链和设备证据。
-这些内核已进入Android原生请求链，但Android安装/JNI/worker尚未接通，不能据此开放1MP/2K/4K按钮。
+这些内核已进入Android原生请求链和五画布实验入口；2K/4K生成不在固定4032-token合同内。
 
 #### AMOD原生输入视图
 
@@ -543,7 +566,7 @@ Harem 的实际蒸馏/LoRA 配方独立核对，不从名称推断它可以再�
 
 | 方向 | 原生宽×高 | 像素数 | 位置网格 |
 | --- | --- | --- | --- |
-| 竖图，拟定新模型默认 | 896×1152 | 1032192 | 72×56 |
+| 竖图，新模型默认 | 896×1152 | 1032192 | 72×56 |
 | 横图 | 1152×896 | 1032192 | 56×72 |
 | 长竖图 | 768×1344 | 1032192 | 84×48 |
 | 宽横图 | 1344×768 | 1032192 | 48×84 |
@@ -560,6 +583,11 @@ Harem 的实际蒸馏/LoRA 配方独立核对，不从名称推断它可以再�
 目标包括1536×2048、2048×1536和3840×2160、2160×3840等，尺寸与patch/latent对齐约束
 必须由计划器明确处理，不能静默改变用户输入。
 
+候选融合原则参考[MultiDiffusion论文与官方工程](https://multidiffusion.github.io/)，
+其原论文实验使用Stable Diffusion，不能直接证明Harem的流匹配采样、固定AMOD或RoPE兼容。
+实现必须独立验证加权融合与全局更新，不复制未核实许可的源码；论文中的任意比例结果不构成
+本应用可用能力或MT6991耗时证据。
+
 分块方案须先证明调制时间点、全局/局部RoPE、重叠权重、图边缘上下文、VAE感受野、
 取消和内存上界；固定8/12步调制文件不能改名成10步或任意sigma文件。
 没有这些证据前，不接入面向用户的细化开关，也不以插值输出宣称增加真实细节。
@@ -571,7 +599,8 @@ Harem 的实际蒸馏/LoRA 配方独立核对，不从名称推断它可以再�
 ## 工作台、预设与作品历史
 
 工作台 UI 只持有可恢复的编辑草稿；`AnimaWorkspacePresets` 是显式单预设的私有配置 owner，
-独立于模型目录配置和运行任务，使用版本1 JSON，读取时验证类型、长度、模型、步数与线程。
+独立于模型目录配置和运行任务，新增版本2 JSON记录实际宽高；版本1继续按原512方形读取。
+读取时验证类型、长度、模型、画布、步数与线程；作品Harem使用schema 2，旧512作品schema 1不变。
 存取预设不会启动推理；生成按钮将种子模式解析成实际 seed 后创建不可变请求。
 作品历史继续由 `AnimaResultStore` 持有，最多列出最近50项（内部查询上限100），
 忽略未发布 `.save` 事务；参数读取先校验作品路径、文件大小和版本，再校验请求合同。
@@ -582,7 +611,8 @@ Harem 的实际蒸馏/LoRA 配方独立核对，不从名称推断它可以再�
 
 生成请求的`cacheEnabled`贯穿草稿、显式预设、Intent、worker、JNI和native；新请求默认开启。
 旧作品/预设缺此字段按关闭读取，保留其原执行方式；字段存在时必须为Boolean。
-开启缓存先检查系统可用内存至少3 GiB，未满足明确失败，用户可手动关闭，不静默切换模式。
+开启缓存先检查系统可用内存至少3 GiB，未满足明确失败。兼容512可手动关闭，Harem必须复用四图，
+不提供与实现不一致的关闭开关，不静默切换模式。
 `NeuronBlockBackend`按首次访问固定保留不超过512 MiB的模型源数据、最多20个graph句柄；
 完整源字节覆盖vendor model/compilation存活期，仍不能推断vendor实际分配量。
 未准入的资产和图按原同步流式生命周期释放，Session的分支次序不跨步复用。
@@ -608,9 +638,10 @@ QK按token/head、调制与残差按独立输出区域并行，完整有限值�
 部分清理必须报告未完成磁盘释放。导出的外部副本和模型不属于删除范围。
 
 `AnimaImageExport`只实现用户明确选择的PNG导出变换：宽高各64–4096，最多16777216像素；
-原始512×512直接复制字节，自定义尺寸居中裁切并过滤缩放，目标Bitmap和解码输入在finally释放。
-4K导出不改变原始作品、512生成参数和模型能力，不产生高分辨率扩散细节。
-文件选择器冻结作品ID与宽高，不能借用后来选中的作品或尺寸；原生1MP/4K执行保持独立待适配。
+先核对PNG真实尺寸为已支持画布，与目标一致时直接复制字节，自定义尺寸居中裁切并过滤缩放，
+目标Bitmap和解码输入在finally释放。2K/4K导出不改变原始作品、生成参数和模型能力，
+不产生高分辨率扩散细节。文件选择器冻结作品ID、原尺寸与目标宽高，不能借用后来选中的作品。
+原生1MP已接入实验引擎，真机验证待完成；2K/4K细节生成仍须独立算法及验收。
 
 ## 诊断状态与日志边界
 

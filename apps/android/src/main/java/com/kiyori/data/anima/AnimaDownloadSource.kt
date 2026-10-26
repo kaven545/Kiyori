@@ -21,6 +21,16 @@ internal object AnimaDownloadSource {
     fun archiveUrl(source: String, model: AnimaCatalogEntry): String =
         normalize(source) + "/" + model.archiveFileName
 
+    /** 接受仓库根目录或用户提供的models子目录；aot与models是同级目录，不能拼成models/aot。 */
+    fun directoryFileUrl(source: String, path: String): String {
+        require(path.matches(Regex("[A-Za-z0-9_./-]+")) && path.split('/').none { it.isEmpty() || it == "." || it == ".." } &&
+            (path.startsWith("aot/stub/") || path.startsWith("aot/mt6991/") || path.startsWith("models/miaomiao8/"))) {
+            "ANIMA_SOURCE_FILE_INVALID"
+        }
+        val base = normalize(source).removeSuffix("/models")
+        return "$base/$path"
+    }
+
     /** 外部目录的预编译图与本工程宿主分图不同，不能用文件后缀推断执行兼容。 */
     fun isReferenceDirectory(source: String): Boolean {
         val uri = URI(normalize(source))

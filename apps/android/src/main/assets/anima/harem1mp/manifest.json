@@ -1,0 +1,232 @@
+{
+  "format": "kiyori.anima.directory",
+  "schema_version": 2,
+  "engine": "anima_harem_fourgraph_v1",
+  "model_id": "anima-harem-mt6991-w8a16-1mp",
+  "title": "Anima Harem · W8A16 · 1MP",
+  "target": {
+    "soc": "mt6991",
+    "neuron_major": 8
+  },
+  "generation": {
+    "canvases": [
+      {
+        "width": 1152,
+        "height": 896
+      },
+      {
+        "width": 896,
+        "height": 1152
+      },
+      {
+        "width": 768,
+        "height": 1344
+      },
+      {
+        "width": 1344,
+        "height": 768
+      },
+      {
+        "width": 1024,
+        "height": 1008
+      }
+    ],
+    "default_width": 896,
+    "default_height": 1152,
+    "steps": [
+      8,
+      12
+    ],
+    "cfg": 1,
+    "sampler": "euler",
+    "schedule": "continuous_shift3"
+  },
+  "source_sha256": "560596d3a0f030c878874859ea5aafac16dbf0a2afe03814a520ac17458f016e",
+  "verification": {
+    "state": "experimental",
+    "device_executed": false,
+    "quality_accepted": false
+  },
+  "files": [
+    {
+      "path": "aot/stub/dva1_w8_w16L4032s4.npug",
+      "bytes": 1444160,
+      "sha256": "d216f6a3680172abac4f3db42a0a9bc7ee447b75e85bdb9f011d476a4ac7716d"
+    },
+    {
+      "path": "aot/stub/dva2_w8_w16L4032s4.npug",
+      "bytes": 1448348,
+      "sha256": "e4926cd989efa053365699a8a8e51f9d1cdc5fa984e6e85f92f998134bfbed86"
+    },
+    {
+      "path": "aot/stub/dva3_w8_w16L4032s4.npug",
+      "bytes": 1482628,
+      "sha256": "f54cb4ce454c46034d98c921a4b714959ec49eb9bb3ebac482eebb927e4c925f"
+    },
+    {
+      "path": "aot/stub/ditc1c_w8_w16L4032s4.npug",
+      "bytes": 1444112,
+      "sha256": "4f0f442f5b732a16b3eb653e5aa0694ddce9e41bfb206b013552894ea13129fe"
+    },
+    {
+      "path": "aot/stub/vaedec_112x144.npug",
+      "bytes": 114000,
+      "sha256": "af5b928a6a5eedc65913aa03bb2def85962a8348b12f840cd878ba56708238c3"
+    },
+    {
+      "path": "aot/stub/vaedec_144x112.npug",
+      "bytes": 114000,
+      "sha256": "f1be8bedccef146bb600f94de4e2ce4af879ca421fedf2a52e9109b8df2d9511"
+    },
+    {
+      "path": "aot/stub/vaedec_168x96.npug",
+      "bytes": 114000,
+      "sha256": "3bd2168faf135d323dc0cc1930c6b7856f47765f6de265af77197489616b7be0"
+    },
+    {
+      "path": "aot/stub/vaedec_96x168.npug",
+      "bytes": 114000,
+      "sha256": "1eb573b23335ace69a523952ed7b78a31d11ebec710d06c85881a60cd81da5db"
+    },
+    {
+      "path": "aot/stub/vaedec_126x128.npug",
+      "bytes": 114000,
+      "sha256": "a2f7dcf51859496ec8d08ff91a2e1c86d52c9dc96a788d2738eaf07d4813d110"
+    },
+    {
+      "path": "aot/mt6991/dva1_w8_w16L4032s4.dla",
+      "bytes": 448746864,
+      "sha256": "57f06e33a96f28139bca4a931aabb63270dc0439a69883aa041fcd8c6595a2ea"
+    },
+    {
+      "path": "aot/mt6991/dva2_w8_w16L4032s4.dla",
+      "bytes": 448673371,
+      "sha256": "db48bf01342226c5c25ce473c4db7f39c24ae84af82ee7c4f82094a97f622973"
+    },
+    {
+      "path": "aot/mt6991/dva3_w8_w16L4032s4.dla",
+      "bytes": 448984795,
+      "sha256": "116540043f13258a3e84fa61b78c6fcff8cf6488727222540d83ade095bb82ad"
+    },
+    {
+      "path": "aot/mt6991/ditc1c_w8_w16L4032s4.dla",
+      "bytes": 448790743,
+      "sha256": "8f04fa0c8e213f04291a3d15b76406ee7923c2a8e0435cdb16f3da0cd0d5ddda"
+    },
+    {
+      "path": "aot/mt6991/vaedec_112x144.dla",
+      "bytes": 27148896,
+      "sha256": "dcad7e40268ca2be5870230cf2752a6f3623b00276a5872b0f4d4dac10e5d2d4"
+    },
+    {
+      "path": "aot/mt6991/vaedec_144x112.dla",
+      "bytes": 27148896,
+      "sha256": "8693dc89109d4955ddcf40813e172878590eb9a507e856c908cc2f04f560c01c"
+    },
+    {
+      "path": "aot/mt6991/vaedec_168x96.dla",
+      "bytes": 27142912,
+      "sha256": "923bc07f17a7f8522b5d17fdfd92c9f0ef07a2f0b825d2d4a68d9632a9790936"
+    },
+    {
+      "path": "aot/mt6991/vaedec_96x168.dla",
+      "bytes": 27148896,
+      "sha256": "44f4ad02543c686b4424ad26057ceefd82fbf45137243638cdc4e320bcab7b8e"
+    },
+    {
+      "path": "aot/mt6991/vaedec_126x128.dla",
+      "bytes": 27148704,
+      "sha256": "2b9783e5fae4e9be5d57740e511ecec08fda26a3e0c1c9c5cea1ee0200e3e9cf"
+    },
+    {
+      "path": "models/miaomiao8/text.bin",
+      "bytes": 1461438080,
+      "sha256": "685e2d45d750068310a36a15de8c7b32b44312c1dc89dcaf1737bb321044e59e"
+    },
+    {
+      "path": "models/miaomiao8/modsq16s4_4032_8.bin",
+      "bytes": 8323092,
+      "sha256": "67fb80b176810bdb8f4cdfe7a03c8613cec9aac540861e8134d7c996ca1b7209"
+    },
+    {
+      "path": "models/miaomiao8/modsq16s4_4032_12.bin",
+      "bytes": 12484628,
+      "sha256": "8f76c133ea7e5fe4c5d56eaebd5c170e0689118ffac598cd412564c5372e8a02"
+    },
+    {
+      "path": "models/miaomiao8/rope_56x72.bin",
+      "bytes": 2064384,
+      "sha256": "d5cfee2b2b57d66e6326a0401d802d6e124018b04ec78f9bccc35e617f6ffbbb"
+    },
+    {
+      "path": "models/miaomiao8/rope_72x56.bin",
+      "bytes": 2064384,
+      "sha256": "d49782d7e4b6dff266b5981486d0c952ef91696472008562903e786e3b48ba76"
+    },
+    {
+      "path": "models/miaomiao8/rope_84x48.bin",
+      "bytes": 2064384,
+      "sha256": "b34e87c768534772174382741972897ab62de46a96ced33028fdc7d362f35797"
+    },
+    {
+      "path": "models/miaomiao8/rope_48x84.bin",
+      "bytes": 2064384,
+      "sha256": "f5189d91495fe2424e982358aae11564abb82d3aa24220a0fa421fa294f526be"
+    },
+    {
+      "path": "models/miaomiao8/rope_63x64.bin",
+      "bytes": 2064384,
+      "sha256": "18d1b024bcffb885a9a3f33c02e89d02145ec30cd426ac5aa0a22425758ad1d9"
+    },
+    {
+      "path": "tokenizers/qwen.json",
+      "bytes": 11422648,
+      "sha256": "3c3dfe474a8bbe89b0e83627fd9ff784ad71027f12fd8c618708c818e808789d",
+      "asset": "anima/harem1mp/tokenizers__qwen.json.gzip"
+    },
+    {
+      "path": "tokenizers/t5.json",
+      "bytes": 2553683,
+      "sha256": "d83c89be63f15850fe89464127d24e8c4b6ac688ccd58d6d2621cde703fa5d8f",
+      "asset": "anima/harem1mp/tokenizers__t5.json.gzip"
+    },
+    {
+      "path": "licenses/Anima-LICENSE.md",
+      "bytes": 18259,
+      "sha256": "ee956174133d7c2cdcf220440c7726187eaf4b50e8e48ee32194353a22164d15",
+      "asset": "anima/harem1mp/licenses__Anima-LICENSE.md.gzip"
+    },
+    {
+      "path": "licenses/Anima-README.md",
+      "bytes": 11846,
+      "sha256": "e7fe7a24e62fa12183082dac2c39ab5cb757a017d170c8cc1d0fba423c1c4b43",
+      "asset": "anima/harem1mp/licenses__Anima-README.md.gzip"
+    },
+    {
+      "path": "licenses/NVIDIA-Open-Model-License.pdf",
+      "bytes": 79005,
+      "sha256": "4d2fb590aa9b30c47f2058bff17291df7fa2aa0c1bd775a20703da9bb267cfab",
+      "asset": "anima/harem1mp/licenses__NVIDIA-Open-Model-License.pdf.gzip"
+    },
+    {
+      "path": "licenses/Qwen-LICENSE.txt",
+      "bytes": 11343,
+      "sha256": "832dd9e00a68dd83b3c3fb9f5588dad7dcf337a0db50f7d9483f310cd292e92e",
+      "asset": "anima/harem1mp/licenses__Qwen-LICENSE.txt.gzip"
+    },
+    {
+      "path": "licenses/T5-LICENSE.txt",
+      "bytes": 11358,
+      "sha256": "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30",
+      "asset": "anima/harem1mp/licenses__T5-LICENSE.txt.gzip"
+    },
+    {
+      "path": "NOTICE.txt",
+      "bytes": 1211,
+      "sha256": "e84221fd26aebc282c9d2861216c53e686c9b2e338d42920ef35b04c3db0bca3",
+      "asset": "anima/harem1mp/NOTICE.txt.gzip"
+    }
+  ],
+  "download_bytes": 3429891045,
+  "total_bytes": 3444000398
+}

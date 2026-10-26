@@ -37,7 +37,7 @@ RUNTIME_SYMBOLS |= ANIMA_SYMBOLS
 ANIMA_GENERATION_LIBRARY = "lib/arm64-v8a/libMNNWrapper.so"
 ANIMA_GENERATION_SYMBOLS = {
     f"Java_com_kiyori_platform_anima_AnimaGenerationBridge_{method}"
-    for method in ("createTask", "cancelTask", "releaseTask", "generate", "runtimeVersion")
+    for method in ("createTask", "cancelTask", "releaseTask", "generate", "generateHarem", "runtimeVersion")
 }
 LAUNCHER = "com.ai.assistance.operit.ui.main.MainActivity"
 # 已审阅预置输入的公共证书锚点；其他开发机的主应用 Debug 密钥可能不同。
@@ -326,6 +326,15 @@ def audit_apk(repository: Path, apk: Path, *, foundation: bool,
     contents = verify_native_contents(apk, foundation=foundation)
     companions = inspect_companions(apk, tools["aapt"])
     with zipfile.ZipFile(apk) as package, tempfile.TemporaryDirectory(prefix="kiyori-companion-audit-") as directory:
+        # 审计实际APK资源，防止只验证工作区清单而遗漏旧资源、重复条目或错误打包。
+        asset_root = repository / "apps/android/src/main/assets/anima/harem1mp"
+        expected_assets = {f"assets/anima/harem1mp/{path.name}": path for path in asset_root.iterdir() if path.is_file()}
+        actual_assets = [name for name in package.namelist() if name.startswith("assets/anima/harem1mp/") and not name.endswith("/")]
+        if len(expected_assets) != 10 or len(actual_assets) != len(expected_assets) or set(actual_assets) != set(expected_assets):
+            raise ValueError("Harem APK asset coverage differs from source")
+        for name, path in expected_assets.items():
+            if package.read(name) != path.read_bytes():
+                raise ValueError(f"Harem packaged asset differs: {name}")
         for name, companion_identity in companions.items():
             bundled = package.read(f"assets/{name}.apk")
             source = repository / f"apps/android/src/main/assets/{name}.apk"
@@ -342,6 +351,7 @@ def audit_apk(repository: Path, apk: Path, *, foundation: bool,
     return {"schemaVersion": 1, "observedAtUtc": datetime.now(timezone.utc).isoformat(),
             "apk": str(apk), "bytes": apk.stat().st_size, "sha256": before, **identity, **contents, **anima_manifest,
             "certificateSha256": certificate, "signatureV2": True, "zip16KB": True, "companions": companions,
+            "haremGenerationJniVerified": True, "haremPackagedAssetsVerified": True, "haremPackagedAssets": len(expected_assets),
             "tools": {name: str(path) for name, path in tools.items()}, "deviceVerified": False}
 
 

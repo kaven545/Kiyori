@@ -19,4 +19,9 @@ internal object AnimaGenerationBridge {
         handle: Long, modelDirectory: String, qwenIds: IntArray, t5Ids: IntArray,
         t5Weights: FloatArray, noise: FloatArray, steps: Int, threads: Int, cacheEnabled: Boolean, observer: Observer,
     ): ByteArray?
+
+    @JvmStatic external fun generateHarem(
+        handle: Long, modelDirectory: String, qwenIds: IntArray, t5Ids: IntArray,
+        t5Weights: FloatArray, noise: FloatArray, width: Int, height: Int, steps: Int, threads: Int, observer: Observer,
+    ): ByteArray?
 }

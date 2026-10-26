@@ -1,0 +1,76 @@
+{
+  "schema_version": 1,
+  "builder_sha256": "305432a7632eafc88363fd403de78c9dc82b9706e8ad583be5aa8591ee85cffe",
+  "tokenizer_exporter_sha256": "c72e38180365e426c4c193545e3e5cdcbd2d1215c8e1242a6a2609db3eb05467",
+  "tokenizer_source": {
+    "repository": "https://github.com/Comfy-Org/ComfyUI",
+    "commit": "8f04fd6ecf4a548937971e840af2a985529fab76",
+    "files": {
+      "comfy/text_encoders/anima.py": "7eef5186d57c7f6d4b23ecdebb454ae9b64def8117d0e7a57b0b537de64c69c5",
+      "comfy/text_encoders/llama.py": "65ce335606424358d1e16d9a69d0b58f4085c8a88b18d5e14439e381e1a208e4",
+      "comfy/sd1_clip.py": "02840bea124088477f7a5e071f1d4e0150ffc115b31864ddab9c5f130a40cb88",
+      "comfy/ldm/anima/model.py": "af8cf8bca4709b69f82e59fb24b3a893065c677951fe568f0fbf3306c6053a7f",
+      "comfy/text_encoders/qwen25_tokenizer/merges.txt": "b8e04af9c950e393054010dcef499c3f005e803e9b2da1a09b96a26c33266eb1",
+      "comfy/text_encoders/qwen25_tokenizer/tokenizer_config.json": "49292bd4a58a43382bf01311bc3ed7a151a7f16fe07d155e900ea1af281555db",
+      "comfy/text_encoders/qwen25_tokenizer/vocab.json": "ca10d7e9fb3ed18575dd1e277a2579c16d108e32f27439684afa0e10b1440910",
+      "comfy/text_encoders/t5_tokenizer/special_tokens_map.json": "65d84a9271d68f1230ab99518c00f0f7eaef95c7b363001595ba6fa662d434b1",
+      "comfy/text_encoders/t5_tokenizer/tokenizer.json": "d83c89be63f15850fe89464127d24e8c4b6ac688ccd58d6d2621cde703fa5d8f",
+      "comfy/text_encoders/t5_tokenizer/tokenizer_config.json": "391561cbd46ecf582321c6ef32f832647ae89bdd2ae7c7d536b9d22754834da2"
+    }
+  },
+  "tokenizers_version": "0.22.2",
+  "tokenizer_licenses": {
+    "Qwen-LICENSE.txt": [
+      11343,
+      "832dd9e00a68dd83b3c3fb9f5588dad7dcf337a0db50f7d9483f310cd292e92e",
+      "https://huggingface.co/Qwen/Qwen2.5-0.5B/blob/main/LICENSE"
+    ],
+    "T5-LICENSE.txt": [
+      11358,
+      "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30",
+      "https://github.com/google-research/text-to-text-transfer-transformer/blob/main/LICENSE"
+    ]
+  },
+  "bundled": {
+    "tokenizers/qwen.json": {
+      "bytes": 11422648,
+      "sha256": "3c3dfe474a8bbe89b0e83627fd9ff784ad71027f12fd8c618708c818e808789d",
+      "gzip_sha256": "f1cbfc62bb185d741e7339209c8e1e8fd5d9831c40703117d231fd1b47cb3864"
+    },
+    "tokenizers/t5.json": {
+      "bytes": 2553683,
+      "sha256": "d83c89be63f15850fe89464127d24e8c4b6ac688ccd58d6d2621cde703fa5d8f",
+      "gzip_sha256": "c307a74bfe10f766cc196f45a4ff9412b2f9432e35d2855f0a81cc78cf341d9b"
+    },
+    "licenses/Anima-LICENSE.md": {
+      "bytes": 18259,
+      "sha256": "ee956174133d7c2cdcf220440c7726187eaf4b50e8e48ee32194353a22164d15",
+      "gzip_sha256": "615b576bdabc70dadf09693b4bc4f04acaaabce6d0d2cd63143b8a620a0f4ccd"
+    },
+    "licenses/Anima-README.md": {
+      "bytes": 11846,
+      "sha256": "e7fe7a24e62fa12183082dac2c39ab5cb757a017d170c8cc1d0fba423c1c4b43",
+      "gzip_sha256": "f6223a0dcc3ea63889ae9a676b8e7673c6198383ea991dd24175a2c7acbaf8f0"
+    },
+    "licenses/NVIDIA-Open-Model-License.pdf": {
+      "bytes": 79005,
+      "sha256": "4d2fb590aa9b30c47f2058bff17291df7fa2aa0c1bd775a20703da9bb267cfab",
+      "gzip_sha256": "9e6e2c55c5f3d303167f6ab4d494e24de60d4ac85e9d9c0d79075b1bfd7e7ac1"
+    },
+    "licenses/Qwen-LICENSE.txt": {
+      "bytes": 11343,
+      "sha256": "832dd9e00a68dd83b3c3fb9f5588dad7dcf337a0db50f7d9483f310cd292e92e",
+      "gzip_sha256": "d533d0e57d6c9c8eda8bff9925c9389a829f2fa8a0c3cdfd342d7e71f086b08c"
+    },
+    "licenses/T5-LICENSE.txt": {
+      "bytes": 11358,
+      "sha256": "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30",
+      "gzip_sha256": "1b212fd92082289651393a08fceac2edb96f9e942a5c13b3e9c3c938875ed481"
+    },
+    "NOTICE.txt": {
+      "bytes": 1211,
+      "sha256": "e84221fd26aebc282c9d2861216c53e686c9b2e338d42920ef35b04c3db0bca3",
+      "gzip_sha256": "ca675d943860d3be3b52b486c08b9ccebc7864f13d40b90360e4463e1ecdeddd"
+    }
+  }
+}

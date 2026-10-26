@@ -97,6 +97,7 @@ class AnimaGenerationService : Service() {
                 steps = intent.getIntExtra("steps", 0), cpuThreads = intent.getIntExtra("threads", 4),
                 modelId = intent.getStringExtra("model_id") ?: "",
                 cacheEnabled = intent.getBooleanExtra("cache_enabled", true),
+                width = intent.getIntExtra("width", 512), height = intent.getIntExtra("height", 512),
             ).also { it.validateForGeneration() }
             val memory = ActivityManager.MemoryInfo().also { getSystemService(ActivityManager::class.java).getMemoryInfo(it) }
             require(!memory.lowMemory) { "ANIMA_DEVICE_LOW_MEMORY" }
@@ -174,40 +175,46 @@ class AnimaGenerationService : Service() {
                     File(directory, "tokenizers/qwen.json").readText(Charsets.UTF_8),
                     File(directory, "tokenizers/t5.json").readText(Charsets.UTF_8), request.prompt,
                 )
+                val harem = lease.model.manifest.catalog.directorySource
+                require(!harem || tokens.t5Ids.size <= 256) { "ANIMA_PROMPT_TOKEN_LIMIT" }
                 checkCancellation()
                 enterPhase("准备采样")
                 report(currentPhase)
                 recordResources()
-                val noise = AnimaNoise.create(request.seed)
+                val noise = AnimaNoise.create(request.seed, request.width, request.height)
                 val handle = synchronized(nativeLock) {
                     AnimaGenerationBridge.createTask().also { nativeHandle = it; if (cancelled.get()) AnimaGenerationBridge.cancelTask(it) }
                 }
                 val rgb = try {
-                    AnimaGenerationBridge.generate(handle, directory.absolutePath, tokens.qwenIds.toIntArray(), tokens.t5Ids.toIntArray(),
-                        tokens.t5Weights.toFloatArray(), noise, request.steps, request.cpuThreads, request.cacheEnabled,
-                        object : AnimaGenerationBridge.Observer {
+                    val observer = object : AnimaGenerationBridge.Observer {
                             override fun onProgress(phase: Int, completed: Int, total: Int) {
                                 enterPhase(when (phase) { 1 -> "文本编码"; 2 -> "条件适配"; 3 -> "NPU 去噪"; 4 -> "图像解码"; else -> error("ANIMA_PROGRESS_INVALID") })
                                 report(currentPhase, completed.toLong(), total.toLong())
-                                if ((phase == 3 && completed > 0 && completed % 84 == 0) || phase == 4 && completed == 0)
+                                if ((phase == 3 && completed > 0 && completed % (if (harem) 4 else 84) == 0) || phase == 4 && completed == 0)
                                     recordResources()
                             }
                             override fun onPerformance(metric: Int, microseconds: Long, calls: Long, bytes: Long) {
                                 AnimaDiagnostics.recordPerformance(currentPhase, metric, microseconds, calls, bytes, requireNotNull(requestId))
                             }
-                        }) ?: throw CancellationException("ANIMA_OPERATION_CANCELLED")
+                        }
+                    (if (harem) AnimaGenerationBridge.generateHarem(handle, directory.absolutePath,
+                        tokens.qwenIds.toIntArray(), tokens.t5Ids.toIntArray(), tokens.t5Weights.toFloatArray(), noise,
+                        request.width, request.height, request.steps, request.cpuThreads, observer)
+                    else AnimaGenerationBridge.generate(handle, directory.absolutePath, tokens.qwenIds.toIntArray(), tokens.t5Ids.toIntArray(),
+                        tokens.t5Weights.toFloatArray(), noise, request.steps, request.cpuThreads, request.cacheEnabled, observer))
+                        ?: throw CancellationException("ANIMA_OPERATION_CANCELLED")
                 } finally {
                     synchronized(nativeLock) { nativeHandle = 0; AnimaGenerationBridge.releaseTask(handle) }
                 }
                 checkCancellation()
-                require(rgb.size == 512 * 512 * 3) { "ANIMA_IMAGE_BOUNDARY_INVALID" }
+                require(rgb.size == request.width * request.height * 3) { "ANIMA_IMAGE_BOUNDARY_INVALID" }
                 enterPhase("保存图像")
                 report(currentPhase)
-                val pixels = IntArray(512 * 512) { index ->
+                val pixels = IntArray(request.width * request.height) { index ->
                     (0xff shl 24) or ((rgb[index * 3].toInt() and 255) shl 16) or
                         ((rgb[index * 3 + 1].toInt() and 255) shl 8) or (rgb[index * 3 + 2].toInt() and 255)
                 }
-                val bitmap = Bitmap.createBitmap(pixels, 512, 512, Bitmap.Config.ARGB_8888)
+                val bitmap = Bitmap.createBitmap(pixels, request.width, request.height, Bitmap.Config.ARGB_8888)
                 val png = try { ByteArrayOutputStream().use { output ->
                     require(bitmap.compress(Bitmap.CompressFormat.PNG, 100, output)) { "ANIMA_PNG_ENCODING_FAILED" }
                     output.toByteArray()

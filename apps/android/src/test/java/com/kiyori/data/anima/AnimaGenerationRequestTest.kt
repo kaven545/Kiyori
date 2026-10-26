@@ -17,7 +17,7 @@ class AnimaGenerationRequestTest {
         }
         AnimaModelCatalog.entries.filter { it.generationSupported }.forEach { model ->
             AnimaGenerationRequest("new graph", 7, 8, modelId = model.id).validateForGeneration()
-            assertTrue(model.archiveFileName.endsWith("-512.anima.zip"))
+            if (!model.directorySource) assertTrue(model.archiveFileName.endsWith("-512.anima.zip"))
         }
     }
 

@@ -3,6 +3,8 @@ package com.kiyori.data.anima
 import java.security.MessageDigest
 import org.json.JSONObject
 
+internal enum class AnimaEngine { HOST_QK_512, HAREM_1MP }
+
 internal data class AnimaCatalogEntry(
     val id: String,
     val title: String,
@@ -10,12 +12,16 @@ internal data class AnimaCatalogEntry(
     val archiveSha256: String,
     val manifestSha256: String,
     val turboLoraMerged: Boolean = false,
+    val engine: AnimaEngine = AnimaEngine.HOST_QK_512,
 ) {
-    val generationSupported: Boolean get() = id.endsWith("-r2")
+    val directorySource: Boolean get() = engine == AnimaEngine.HAREM_1MP
+    val generationSupported: Boolean get() = directorySource || id.endsWith("-r2")
     val graphRevisionLabel: String get() = if (generationSupported) "天玑 9400 / 9400+ · NPU" else "旧实验包 · 需更新"
-    val recommended: Boolean get() = id == AnimaModelCatalog.turbo512.id
-    val displayName: String get() = if (turboLoraMerged) "Anima Base + Turbo LoRA" else "Anima Turbo v1.1"
-    val profile: String get() = "W8A16 · 512 × 512"
+    val recommended: Boolean get() = directorySource
+    val displayName: String get() = if (directorySource) "Anima Harem" else if (turboLoraMerged) "Anima Base + Turbo LoRA" else "Anima Turbo v1.1"
+    val profile: String get() = if (directorySource) "W8A16 · 1MP · 多比例" else "W8A16 · 512 × 512"
+    val downloadBytes: Long get() = if (directorySource) AnimaHaremManifest.DOWNLOAD_BYTES else archiveBytes
+    val requiredSpace: Long get() = (if (directorySource) AnimaHaremManifest.TOTAL_BYTES else archiveBytes * 2) + 512L * 1024 * 1024
     val archiveFileName: String get() = when (id.removeSuffix("-r1").removeSuffix("-r2")) {
         "anima-turbo11-mt6991-hostqk-512" -> "anima-turbo11-mt6991-512.anima.zip"
         "anima-base10-turbolora02-mt6991-hostqk-512" -> "anima-base10-turbolora02-mt6991-512.anima.zip"
@@ -27,6 +33,12 @@ internal data class AnimaCatalogEntry(
 
 /** 内容身份与下载地址分离；镜像地址不能替换清单或模型。当前未发布公共托管地址。 */
 internal object AnimaModelCatalog {
+    val harem1mp = AnimaCatalogEntry(
+        id = "anima-harem-mt6991-w8a16-1mp", title = "Anima Harem · W8A16 · 1MP",
+        archiveBytes = 0, archiveSha256 = "",
+        manifestSha256 = "d05ff94fcea13023421a3b3bb52aebc0e4ebdc74bede4697c1c22523059b3c39",
+        engine = AnimaEngine.HAREM_1MP,
+    )
     val turbo512 = AnimaCatalogEntry(
         id = "anima-turbo11-mt6991-hostqk-512-r2",
         title = "Anima Turbo v1.1 · W8A16 · 512×512",
@@ -58,10 +70,10 @@ internal object AnimaModelCatalog {
         manifestSha256 = "96426ade778c64d88974f35d957a86374d6994c4f9270c3eb4e16a66fba0a43e",
         turboLoraMerged = true,
     )
-    val entries: List<AnimaCatalogEntry> = listOf(turbo512, baseTurboLora512, legacyTurbo512, legacyBaseTurboLora512)
+    val entries: List<AnimaCatalogEntry> = listOf(harem1mp, turbo512, baseTurboLora512, legacyTurbo512, legacyBaseTurboLora512)
 }
 
-internal data class AnimaModelFile(val path: String, val bytes: Long, val sha256: String)
+internal data class AnimaModelFile(val path: String, val bytes: Long, val sha256: String, val bundledAsset: String? = null)
 internal data class AnimaModelManifest(
     val catalog: AnimaCatalogEntry,
     val files: List<AnimaModelFile>,
@@ -75,6 +87,7 @@ internal data class AnimaModelManifest(
         private val digestPattern = Regex("[0-9a-f]{64}")
 
         fun parse(bytes: ByteArray, catalog: AnimaCatalogEntry): AnimaModelManifest {
+            if (catalog.directorySource) return AnimaHaremManifest.parse(bytes, catalog)
             require(bytes.size in 1..MAX_MANIFEST_BYTES && digest(bytes) == catalog.manifestSha256) {
                 "ANIMA_MANIFEST_IDENTITY_MISMATCH"
             }

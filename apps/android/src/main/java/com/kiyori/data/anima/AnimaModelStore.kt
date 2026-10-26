@@ -71,6 +71,7 @@ internal class AnimaModelStore(rootDirectory: File) {
         progress: (Long, Long) -> Unit = { _, _ -> },
     ): InstalledAnimaModel {
         require(catalog in AnimaModelCatalog.entries) { "ANIMA_UNKNOWN_MODEL" }
+        require(!catalog.directorySource) { "ANIMA_DIRECTORY_MODEL_REQUIRED" }
         val destination = child(catalog.id)
         require(!destination.exists()) { "ANIMA_MODEL_ALREADY_INSTALLED" }
         checkCancelled(cancelled)
@@ -147,6 +148,111 @@ internal class AnimaModelStore(rootDirectory: File) {
         }
     }
 
+    /** 目录源直接写入唯一store的可恢复事务；文件SHA成功才去掉.part，完整集合才一次发布。 */
+    @Synchronized fun installDirectory(
+        manifest: AnimaModelManifest,
+        cancelled: () -> Boolean = { false },
+        progress: (Long, Long) -> Unit = { _, _ -> },
+        receive: (AnimaModelFile, File, Long, (Long) -> Unit) -> Unit,
+    ): InstalledAnimaModel {
+        val catalog = manifest.catalog
+        val parsed = AnimaModelManifest.parse(manifest.json, catalog)
+        require(catalog == AnimaModelCatalog.harem1mp && catalog.directorySource &&
+            parsed.files == manifest.files && parsed.totalBytes == manifest.totalBytes) { "ANIMA_DIRECTORY_MANIFEST_INVALID" }
+        val destination = child(catalog.id)
+        require(!destination.exists()) { "ANIMA_MODEL_ALREADY_INSTALLED" }
+        val staging = child(".download-${catalog.id}")
+        if (!staging.exists()) {
+            // 先原子发布完整的事务身份，进程终止不能留下半份manifest阻止后续恢复。
+            val initial = child(".install-${UUID.randomUUID()}")
+            require(initial.mkdir()) { "ANIMA_INSTALL_STAGING_FAILED" }
+            try {
+                java.io.FileOutputStream(File(initial, "manifest.json")).use { stream ->
+                    stream.write(manifest.json); stream.fd.sync()
+                }
+                Files.move(initial.toPath(), staging.toPath(), StandardCopyOption.ATOMIC_MOVE)
+            } finally { if (initial.exists()) removeOwned(initial) }
+        }
+        require(staging.isDirectory) { "ANIMA_INSTALL_STAGING_FAILED" }
+        val manifestFile = File(staging, "manifest.json")
+        require(!Files.isSymbolicLink(manifestFile.toPath())) { "ANIMA_INSTALL_PATH_INVALID" }
+        require(manifestFile.isFile && manifestFile.length() == manifest.json.size.toLong() && manifestFile.readBytes().contentEquals(manifest.json)) {
+            "ANIMA_DIRECTORY_MANIFEST_INVALID"
+        }
+        val allowed = mutableSetOf("manifest.json")
+        manifest.files.forEach { record ->
+            allowed.add(record.path); allowed.add(record.path + ".part")
+            var parent = File(record.path).parentFile
+            while (parent != null) { allowed.add(parent.invariantSeparatorsPath); parent = parent.parentFile }
+        }
+        var pathCount = 0
+        Files.walk(staging.toPath()).use { paths -> paths.forEach { path ->
+            val relative = staging.toPath().relativize(path).toString().replace(File.separatorChar, '/')
+            require(++pathCount <= 128 && !Files.isSymbolicLink(path) && (relative.isEmpty() || relative in allowed)) { "ANIMA_INSTALL_PATH_INVALID" }
+        } }
+        var completed = 0L
+        for (record in manifest.files) {
+            checkCancelled(cancelled)
+            val output = File(staging, record.path)
+            val part = File(staging, record.path + ".part")
+            require(output.canonicalFile == output.absoluteFile && part.canonicalFile == part.absoluteFile &&
+                !Files.isSymbolicLink(output.toPath()) && !Files.isSymbolicLink(part.toPath())) { "ANIMA_INSTALL_PATH_INVALID" }
+            require(output.parentFile!!.mkdirs() || output.parentFile!!.isDirectory) { "ANIMA_INSTALL_PATH_INVALID" }
+            if (output.exists()) {
+                require(output.isFile && output.length() == record.bytes && hash(output, cancelled) == record.sha256 && !part.exists()) {
+                    "ANIMA_INSTALLED_FILE_CHANGED"
+                }
+            } else {
+                val offset = if (part.exists()) {
+                    require(part.isFile && part.length() in 0..record.bytes) { "ANIMA_DIRECTORY_PART_INVALID" }
+                    part.length()
+                } else 0L
+                require(root.usableSpace >= record.bytes - offset + 512L * 1024 * 1024) { "ANIMA_INSTALL_SPACE_REQUIRED" }
+                if (offset < record.bytes) receive(record, part, offset) { count ->
+                    checkCancelled(cancelled)
+                    require(count in offset..record.bytes) { "ANIMA_MODEL_FILE_TOO_LARGE" }
+                    progress(completed + count, manifest.totalBytes)
+                }
+                checkCancelled(cancelled)
+                require(part.isFile && !Files.isSymbolicLink(part.toPath()) && part.canonicalFile == part.absoluteFile && part.length() == record.bytes) {
+                    "ANIMA_MODEL_FILE_SIZE_MISMATCH"
+                }
+                if (hash(part, cancelled) != record.sha256) {
+                    // 只移除本事务的已知错误分片，明确失败；用户重试才会从此文件开头重新下载。
+                    Files.delete(part.toPath())
+                    error("ANIMA_MODEL_FILE_DIGEST_MISMATCH")
+                }
+                Files.move(part.toPath(), output.toPath(), StandardCopyOption.ATOMIC_MOVE)
+            }
+            completed += record.bytes
+            progress(completed, manifest.totalBytes)
+        }
+        checkCancelled(cancelled)
+        Files.move(staging.toPath(), destination.toPath(), StandardCopyOption.ATOMIC_MOVE)
+        return readInstalled(catalog, destination)
+    }
+
+    @Synchronized fun pendingBytes(id: String): Long {
+        require(AnimaModelCatalog.entries.any { it.id == id && it.directorySource }) { "ANIMA_UNKNOWN_MODEL" }
+        val staging = child(".download-$id")
+        if (!staging.exists()) return 0
+        require(staging.isDirectory) { "ANIMA_INSTALL_PATH_INVALID" }
+        var bytes = 0L
+        var count = 0
+        Files.walk(staging.toPath()).use { paths -> paths.forEach { path ->
+            require(++count <= 128 && !Files.isSymbolicLink(path)) { "ANIMA_INSTALL_PATH_INVALID" }
+            if (Files.isRegularFile(path) && path.fileName.toString() != "manifest.json") bytes += Files.size(path)
+            require(bytes <= AnimaHaremManifest.TOTAL_BYTES) { "ANIMA_DIRECTORY_PART_INVALID" }
+        } }
+        return bytes
+    }
+
+    @Synchronized fun deletePending(id: String) {
+        require(AnimaModelCatalog.entries.any { it.id == id && it.directorySource }) { "ANIMA_UNKNOWN_MODEL" }
+        val staging = child(".download-$id")
+        if (staging.exists()) removeOwned(staging)
+    }
+
     /** 首次生成前完整复核；同一 lease 内文件不可修改，worker 另持跨进程共享锁。 */
     @Synchronized fun acquire(
         id: String,
@@ -218,14 +324,16 @@ internal class AnimaModelStore(rootDirectory: File) {
     }
 
     private fun child(name: String): File {
-        require(name.matches(Regex("[a-z0-9_-]+|\\.(?:install|delete)-[a-f0-9-]+"))) { "ANIMA_MODEL_PATH_INVALID" }
+        require(name.matches(Regex("[a-z0-9_-]+|\\.(?:install|delete)-[a-f0-9-]+")) ||
+            AnimaModelCatalog.entries.any { it.directorySource && name == ".download-${it.id}" }) { "ANIMA_MODEL_PATH_INVALID" }
         val file = File(root, name)
         require(file.canonicalFile.parentFile == root && !Files.isSymbolicLink(file.toPath())) { "ANIMA_MODEL_PATH_INVALID" }
         return file
     }
 
     private fun removeOwned(directory: File) {
-        require(directory.parentFile == root && directory.name.matches(Regex("\\.(?:install|delete)-[a-f0-9-]+")) &&
+        require(directory.parentFile == root && (directory.name.matches(Regex("\\.(?:install|delete)-[a-f0-9-]+")) ||
+            AnimaModelCatalog.entries.any { it.directorySource && directory.name == ".download-${it.id}" }) &&
             !Files.isSymbolicLink(directory.toPath()) && directory.canonicalFile.parentFile == root) { "ANIMA_CLEANUP_PATH_INVALID" }
         // walkFileTree 不跟随链接；即使失败目录里出现链接，也只删除链接本身。
         if (directory.exists()) Files.walkFileTree(directory.toPath(), object : java.nio.file.SimpleFileVisitor<java.nio.file.Path>() {

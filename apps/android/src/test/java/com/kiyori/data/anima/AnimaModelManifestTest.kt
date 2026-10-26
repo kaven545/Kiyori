@@ -15,7 +15,7 @@ class AnimaModelManifestTest {
             assertTrue(manifest.totalBytes > 5_000_000_000L)
             assertTrue(!manifest.catalog.generationSupported)
         }
-        assertEquals(2, AnimaModelCatalog.entries.count { it.generationSupported })
+        assertEquals(3, AnimaModelCatalog.entries.count { it.generationSupported })
     }
 
     private fun fixture() = javaClass.getResourceAsStream("/anima/package_manifest.json")!!.use { it.readBytes() }

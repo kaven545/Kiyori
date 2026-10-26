@@ -16,6 +16,27 @@ class AnimaResultStoreTest {
     private val png = byteArrayOf(0x89.toByte(), 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0)
     private val request = AnimaGenerationRequest("猫", Long.MIN_VALUE, 8)
 
+    @Test fun canvasMetadataRoundTripsAndLegacySquareSchemaRetainsIdentity() {
+        val root = Files.createTempDirectory("anima-result-canvases").toFile()
+        try {
+            val store = AnimaResultStore(root)
+            for (canvas in AnimaCanvases.harem) {
+                val selected = request.copy(width = canvas.width, height = canvas.height)
+                val image = store.publish(png, selected, 1, "8.2.26")
+                val json = JSONObject(image.metadata.readText())
+                assertEquals(2, json.getInt("schema_version"))
+                assertEquals("neuron8", json.getString("vae_backend"))
+                assertEquals(selected, store.parameters(image.id).request)
+                image.metadata.writeText(json.put("width", 3840).toString())
+                assertThrows(IllegalArgumentException::class.java) { store.parameters(image.id) }
+            }
+            val legacy = request.copy(modelId = AnimaModelCatalog.legacyTurbo512.id, width = 512, height = 512)
+            val image = store.publish(png, legacy, 1, "8.2.26")
+            assertEquals(1, JSONObject(image.metadata.readText()).getInt("schema_version"))
+            assertEquals(legacy, store.parameters(image.id).request)
+        } finally { root.deleteRecursively() }
+    }
+
     @Test fun publicationBindsImageParametersAndActualRuntimeAndSurvivesOwnerRecreation() {
         val root = Files.createTempDirectory("anima-results").toFile()
         try {

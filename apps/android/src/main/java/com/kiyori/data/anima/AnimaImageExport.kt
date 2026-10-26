@@ -17,12 +17,17 @@ internal data class AnimaExportSize(val width: Int = 512, val height: Int = 512)
 
 /** 明确的用户导出操作，居中裁切并缩放；不改变原图/生成参数，也不冒充高分辨率扩散。 */
 internal object AnimaImageExport {
-    fun write(source: File, output: OutputStream, size: AnimaExportSize) {
-        size.validate()
-        if (size == AnimaExportSize()) { source.inputStream().use { it.copyTo(output) }; return }
+    fun originalSize(source: File): AnimaExportSize {
         val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
         BitmapFactory.decodeFile(source.absolutePath, bounds)
-        require(bounds.outWidth == 512 && bounds.outHeight == 512) { "ANIMA_IMAGE_BOUNDARY_INVALID" }
+        require(bounds.outWidth == 512 && bounds.outHeight == 512 ||
+            AnimaCanvases.harem.any { it.width == bounds.outWidth && it.height == bounds.outHeight }) { "ANIMA_IMAGE_BOUNDARY_INVALID" }
+        return AnimaExportSize(bounds.outWidth, bounds.outHeight)
+    }
+
+    fun write(source: File, output: OutputStream, size: AnimaExportSize) {
+        size.validate()
+        if (size == originalSize(source)) { source.inputStream().use { it.copyTo(output) }; return }
         val input = requireNotNull(BitmapFactory.decodeFile(source.absolutePath)) { "ANIMA_IMAGE_DECODE_FAILED" }
         try {
             val target = Bitmap.createBitmap(size.width, size.height, Bitmap.Config.ARGB_8888)
