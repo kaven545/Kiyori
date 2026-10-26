@@ -1,5 +1,35 @@
 # Anima本地生图专项
 
+## 2026-10-26 原始ATXW手机文本执行计划
+
+起点 `main@649720aac9ae128bc1d67adf02842f76babcdf48`，已推送且工作区干净。
+用户要求使用现成ModelScope目录一键下载；该目录的ATXW不能直接作为MNN模型文件加载，
+此前电脑转换的35张文本图不解决原始目录在手机上的安装缺口。本阶段不操作手机或上传转换模型。
+
+1. 先验证项目现有固定MNN的表达式CPU API、独立执行作用域及调用者恢复，避免增加第二个推理库。
+   `harem-expr-probe-20261026-01`已用固定静态库完成FP32矩阵计算与作用域恢复；仅是能力探针。
+2. 实现固定Harem ATXW v1原生有界读取：428项名称/形状、偏移、重叠、对齐与尺寸检查；
+   FP16使用既有位转换，embedding按有限token行读取，不将整份1.46GB权重展开驻留。
+   原始文件身份仍由模型lease owner核验，原生读取检测文件替换/变化，不接管安装状态。
+3. 用完整真实ATXW和独立Python参考逐值对照；坏头、错名、越界、重复、重叠、非有限权重、
+   截断/替换、错误embedding行及生命周期用O2与ASan/UBSan覆盖，保留来源哈希。
+4. 使用固定MNN表达式逐层构建Qwen/Adapter CPU计算，精度/后端/作用域明确；
+   与已有独立Harem文本参考完整链对照后，才进入模型安装及worker接线。
+5. 每个可审查增量同步文档、执行适当检查与Debug APK构建审计，精确提交推送。
+   容器读取或表达式探针不作为完整文本、Android/NPU执行或1MP出图验收。
+
+回滚为起点提交，既有512模型、作品与UI可用状态不变；不提前开放未连接的高分辨率入口。
+
+本阶段读取增量：`HaremTextWeights`已进入Android构建源列表，普通权重逐项读取、embedding按需读取，
+固定头/形状/偏移边界，检测文件替换和变化，不接管完整SHA或安装lease。
+`work/anima/harem-atxw-reader-20261026-02/report.json`使用完整真实ATXW核验来源SHA；
+O2及ASan/UBSan各完成426项非embedding数值指纹对照、11项输出逐字节对照和60种拒绝路径。
+读取结果不构成完整文本执行或手机出图；原始ATXW表达式网络、安装和worker仍待开发。
+最终源码Debug构建`harem-atxw-reader-assemble-20261026-02.log`成功（2m7s，240任务/25执行）；
+APK 607446340字节，SHA-256 `0b7c6318ed284637e4afc14c759920b4b4e065fdcf1e72580a06313bad47e378`。
+`harem-atxw-reader-apk-audit-20261026-02.json`确认0.1.0/1、arm64、71库16KiB对齐、签名/JNI/隔离worker合同；
+`deviceVerified=false`。589文档0问题、正式准备PASS。候选提交检查与远端ref在阶段交接记录核对。
+
 ## 2026-10-26 Harem NPU VAE五画布解码组件
 
 起点 `main@95358b7e3b56c78e596655b533017f70e1955786`，已推送且工作区干净，延续授权边界。

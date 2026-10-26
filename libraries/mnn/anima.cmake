@@ -36,7 +36,7 @@ set(KIYORI_ANIMA_SOURCES
     mnn_text_encoder.cpp mnn_adapter.cpp mnn_cpu_graph.cpp engine_core.cpp
     dit_host_kernels.cpp host_kernels.cpp attention_host_kernels.cpp flow_host_kernels.cpp
     neuron_runtime.cpp neuron_backend.cpp harem_modulations.cpp harem_host_kernels.cpp
-    harem_sampler.cpp neuron_harem_backend.cpp neuron_harem_vae.cpp)
+    harem_sampler.cpp neuron_harem_backend.cpp neuron_harem_vae.cpp harem_text_weights.cpp)
 list(TRANSFORM KIYORI_ANIMA_SOURCES PREPEND "${KIYORI_ANIMA_SOURCE}/")
 target_sources(MNNWrapper PRIVATE ${KIYORI_ANIMA_SOURCES})
 # Android Debug默认没有优化。CPU外层仍参与每一步，未优化循环/逐元素函数调用

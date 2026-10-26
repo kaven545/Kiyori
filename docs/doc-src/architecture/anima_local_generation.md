@@ -217,6 +217,29 @@ Adapter/256-token条件；检查实际CPU后端、FP16声明、精确零填充�
 
 宿主数学、实际文本转换、原生存储回归、Android构建和真实NPU执行分别记录，不相互替代。
 
+手机直接消费原始ATXW的权重入口为`HaremTextWeights`，固定当前Harem v1的428项名称/形状、
+10880字节头和1461438080字节完整文件长度；不通过条目顺序推断用途。
+元数据拒绝重复/未知名称、形状/版本变化、越界、重叠、非零填充和错误末端。
+底层持有只读、禁止最终路径符号链接的文件描述符，每次读取前后检查设备/inode、长度、mtime、ctime
+以及当前路径身份，构造失败和析构均关闭描述符。模型store仍负责完整SHA和安装lease，
+该读取器不新增安装状态，也不替代来源验证或父目录保护。
+
+普通权重按项FP16转FP32，单项原始读取上限8MiB、解码输出上限16MiB；
+embedding禁止整表展开，Qwen最多512行、Adapter最多256行，重复token在一次调用内复用。
+这些是读取分配上限，不能作为完整文本网络或应用的内存峰值。
+FP16使用既有显式存储转换，拒绝NaN/Inf，保留既有BF16文本路径。
+
+```powershell
+.venv/Scripts/python.exe -B tools/anima/verify_harem_text_weights.py --weights <完整text.bin> --wsl-distribution <发行版> --output <新目录>
+```
+
+验证使用完整来源SHA、独立NumPy FP16解码：426项非embedding权重逐项比较两个整数数值指纹，
+9项选定权重及2组embedding行另做逐字节FP32比较。整数指纹不是密码学摘要，来源身份另用SHA-256。
+O2及ASan/UBSan还覆盖60种拒绝路径，包含坏头、截断、替换、删除、写入、符号链接和非有限值。
+非阻塞打开后才确认regular类型，避免错误路径指向FIFO时在open阶段挂住。
+这只证明原始权重读取；尚须完成原始权重上的Qwen/Adapter计算及Android安装/worker接线，
+不能据此将Harem声明为可生成模型。
+
 | 阶段 | 实施边界 | 进入下一阶段的证据 |
 | --- | --- | --- |
 | H0 来源冻结 | 绑定仓库 revision、runtime major、档位、图与配套文件尺寸/哈希；核对模型来源和许可，区分 Neuron 8/9 清单 | 每个档位有完整文件集合；服务器存在不升级为可运行；引用缺失或哈希变化明确失败 |
