@@ -23,6 +23,7 @@ struct NeuronExecution {
     int boost = -1;
     std::array<const uint8_t*, 128> rawInput{};
     std::array<uint8_t*, 8> rawOutput{};
+    bool completed = false;
 };
 namespace {
 int fault = 0, models = 0, compilations = 0, executions = 0, calls = 0;
@@ -146,6 +147,27 @@ int NeuronCompilation_getInputPaddedSize(NeuronCompilation* compilation, int32_t
 int NeuronCompilation_getOutputPaddedSize(NeuronCompilation* compilation, int32_t index, size_t* size) {
     if (index < 0 || index >= (compilation->branch == 9 ? 2 : 1)) return NEURON_BAD_DATA;
     *size = fault == 18 ? 0 : fault == 12 || (fault == 15 && index == 1) ? 32 : outputSize(compilation, static_cast<size_t>(index));
+    if (fault == 26 && compilation->branch == 13) *size = 2080899072;
+    return NEURON_NO_ERROR;
+}
+int NeuronExecution_getOutputOperandRank(NeuronExecution* execution, int32_t index, uint32_t* rank) {
+    if (!execution->completed || fault == 29 || index < 0 || index >= (execution->compilation->branch == 9 ? 2 : 1)) return NEURON_BAD_STATE;
+    const auto branch = execution->compilation->branch;
+    *rank = branch == 13 ? 2 : branch == 9 ? 1 : 4;
+    if (fault == 27) ++*rank;
+    return NEURON_NO_ERROR;
+}
+int NeuronExecution_getOutputOperandDimensions(NeuronExecution* execution, int32_t index, uint32_t* dimensions) {
+    uint32_t rank = 0;
+    if (fault == 30 || NeuronExecution_getOutputOperandRank(execution, index, &rank) != NEURON_NO_ERROR) return NEURON_BAD_STATE;
+    const auto* compilation = execution->compilation;
+    if (compilation->branch == 13) { dimensions[0] = 4032; dimensions[1] = 64; }
+    else if (compilation->branch == 9) dimensions[0] = index == 0 ? 3 : 1;
+    else if (compilation->branch == 14) {
+        dimensions[0] = 1; dimensions[1] = compilation->rows % 256 * 8;
+        dimensions[2] = compilation->rows / 256 * 8; dimensions[3] = 3;
+    } else { dimensions[0] = 1; dimensions[1] = 56; dimensions[2] = 72; dimensions[3] = 2048; }
+    if (fault == 28) ++dimensions[0];
     return NEURON_NO_ERROR;
 }
 int NeuronExecution_create(NeuronCompilation* compilation, NeuronExecution** result) {
@@ -174,6 +196,7 @@ int NeuronExecution_compute(NeuronExecution* execution) {
     if (execution->boost != 100 || execution->compilation->preference != NEURON_PREFER_SUSTAINED_SPEED)
         return NEURON_BAD_DATA;
     ++calls;
+    execution->completed = true;
     if (execution->compilation->branch == 14) {
         if (fault == 8 || !execution->rawInput[0] || !execution->rawOutput[0]) return NEURON_BAD_DATA;
         vaeInput.assign(execution->rawInput[0], execution->rawInput[0] + inputSize(execution->compilation, 0));

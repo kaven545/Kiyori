@@ -32,15 +32,21 @@ private:
 
 struct NeuronInputBytes { const void* data; size_t size; };
 struct NeuronOutputBytes { void* data; size_t size; };
+struct NeuronLogicalOutput {
+    std::vector<uint32_t> dimensions;
+    size_t elementBytes;
+};
 
 // 给显式量化/多 IO 后端使用；上层负责已验证的 dtype、尺度、布局和图路由。
 // 此处只借用原始缓冲区，不转换精度、不自动 padding、不选择其他设备。
 class NeuronByteGraph {
 public:
     NeuronByteGraph(const NeuronRuntime& runtime, std::shared_ptr<const std::vector<uint8_t>> compiled,
-                    std::vector<size_t> inputBytes, std::vector<size_t> outputBytes);
+                    std::vector<size_t> inputBytes, std::vector<size_t> outputBytes,
+                    std::vector<NeuronLogicalOutput> logicalOutputs = {}, NeuronGraphLocation location = {});
     NeuronByteGraph(const NeuronRuntime& runtime, NeuronCompiledSource compiled,
-                    std::vector<size_t> inputBytes, std::vector<size_t> outputBytes);
+                    std::vector<size_t> inputBytes, std::vector<size_t> outputBytes,
+                    std::vector<NeuronLogicalOutput> logicalOutputs = {}, NeuronGraphLocation location = {});
     ~NeuronByteGraph();
     NeuronByteGraph(const NeuronByteGraph&) = delete;
     NeuronByteGraph& operator=(const NeuronByteGraph&) = delete;

@@ -37,6 +37,12 @@ int main(int argc, char** argv) {
             ++valid;
         }
         clear();
+        {
+            NeuronRuntime runtime(argv[1]);
+            NeuronByteGraph graph(runtime, compiled, sizes, {6, 2}, {{{3}, 2}, {{1}, 2}});
+            graph.execute(inputs, outputs); ++valid;
+        }
+        clear();
         for (int mode : {24, 25}) {
             fault(mode);
             {
@@ -57,6 +63,21 @@ int main(int argc, char** argv) {
             rejects([&] { NeuronRuntime runtime(argv[1]); NeuronByteGraph graph(runtime, compiled, sizes, {6, 2}); graph.execute(inputs, outputs); });
         }
         fault(0);
+        for (int mode : {27, 28, 29, 30}) {
+            fault(mode);
+            rejects([&] { NeuronRuntime runtime(argv[1]);
+                NeuronByteGraph graph(runtime, compiled, sizes, {6, 2}, {{{3}, 2}, {{1}, 2}});
+                graph.execute(inputs, outputs); });
+        }
+        fault(0);
+        for (const std::vector<NeuronLogicalOutput>& tensors : {
+                std::vector<NeuronLogicalOutput>{{{3}, 2}},
+                std::vector<NeuronLogicalOutput>{{{}, 2}, {{1}, 2}},
+                std::vector<NeuronLogicalOutput>{{{0}, 2}, {{1}, 2}},
+                std::vector<NeuronLogicalOutput>{{{4}, 2}, {{1}, 2}},
+                std::vector<NeuronLogicalOutput>{{{3}, 3}, {{1}, 2}}}) {
+            rejects([&] { NeuronRuntime runtime(argv[1]); NeuronByteGraph graph(runtime, compiled, sizes, {6, 2}, tensors); });
+        }
         rejects([&] { NeuronRuntime runtime(argv[1]); NeuronByteGraph graph(runtime, std::shared_ptr<const std::vector<uint8_t>>{}, sizes, {6, 2}); });
         rejects([&] { NeuronRuntime runtime(argv[1]); NeuronByteGraph graph(runtime, compiled, {}, {6, 2}); });
         rejects([&] { NeuronRuntime runtime(argv[1]); NeuronByteGraph graph(runtime, compiled, sizes, {}); });

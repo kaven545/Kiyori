@@ -27,6 +27,9 @@ public:
     size_t steps() const { return steps_; }
     const HaremDenoiseScales& denoiseScales() const { return denoise_; }
     const HaremDecodeScales& decodeScales() const { return decode_; }
+    const std::array<float, 2>& positionScales() const { return positionScales_; }
+    // 从同一已租用目录派生只读编译桶视图；不创建安装状态或公开私有路径。
+    HaremAssets canvasView(size_t height, size_t width) const { return HaremAssets(root_.string(), height, width, steps_); }
     std::unique_ptr<HaremTextWeights> textWeights() const;
     std::unique_ptr<HaremModulations> modulations() const;
     HaremPositions positions() const;
@@ -39,6 +42,7 @@ private:
     size_t steps_;
     HaremDenoiseScales denoise_{};
     HaremDecodeScales decode_{};
+    std::array<float, 2> positionScales_{};
     std::string asset(const std::string& relative, size_t bytes) const;
     HaremGraphMetadata metadata(const std::string& name, size_t bytes) const;
     std::vector<uint8_t> read(const std::string& relative, size_t bytes) const;

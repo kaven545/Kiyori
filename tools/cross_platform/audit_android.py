@@ -39,6 +39,7 @@ ANIMA_GENERATION_SYMBOLS = {
     f"Java_com_kiyori_platform_anima_AnimaGenerationBridge_{method}"
     for method in ("createTask", "cancelTask", "releaseTask", "generate", "generateHarem", "runtimeVersion")
 }
+ANIMA_TILED_FUNCTIONS = ("generateHaremHighResolutionImage", "refineHaremTiledFlow", "decodeHaremTiles")
 LAUNCHER = "com.ai.assistance.operit.ui.main.MainActivity"
 # 已审阅预置输入的公共证书锚点；其他开发机的主应用 Debug 密钥可能不同。
 COMPANION_CERTIFICATE_SHA256 = "e72ad950d07adbedfb9c909c48d922fddb3560677012da79b686a127867ae902"
@@ -270,6 +271,14 @@ def verify_cpp_closure(exports: dict[str, set[str]], imports: dict[str, set[str]
         raise ValueError(f"Unresolved C++ symbols: {missing}")
 
 
+def verify_anima_tiled_exports(symbols: set[str]) -> None:
+    # 这些是尚未开放UI的原生组件；只证明最终二进制包含唯一实现，不证明手机高分辨率可用。
+    for name in ANIMA_TILED_FUNCTIONS:
+        prefix = f"_ZN6kiyori5anima{len(name)}{name}E"
+        if sum(symbol.startswith(prefix) for symbol in symbols) != 1:
+            raise ValueError(f"APK is missing or duplicates Anima tiled native function: {name}")
+
+
 def verify_native_contents(apk: Path, *, foundation: bool) -> dict[str, object]:
     mode = verify_android_mode(apk, foundation=foundation)
     exports, imports, alignments = {}, {}, {}
@@ -291,6 +300,7 @@ def verify_native_contents(apk: Path, *, foundation: bool) -> dict[str, object]:
             raise ValueError("APK is missing the shared Responses runtime JNI export")
         if ANIMA_GENERATION_LIBRARY not in exports or not ANIMA_GENERATION_SYMBOLS <= exports[ANIMA_GENERATION_LIBRARY]:
             raise ValueError("APK is missing Anima generation JNI export")
+        verify_anima_tiled_exports(exports[ANIMA_GENERATION_LIBRARY])
         if "lib/arm64-v8a/liboperit_ripgrep.so" in names or any(name.endswith("/libsudo.so") for name in names):
             raise ValueError("APK contains a retired native input")
         dex = [package.read(name) for name in names if re.fullmatch(r"classes\d*\.dex", name)]
@@ -308,7 +318,7 @@ def verify_native_contents(apk: Path, *, foundation: bool) -> dict[str, object]:
     return {"mode": "hybrid" if foundation else "native", "nativeLibraries": len(libraries),
             "elfLoadAlignments": alignments, "allElf16KB": True, "cppRuntimeUnique": True,
             "cppUndefinedClosure": True, "searchJniVerified": True, "runtimeJniVerified": True, "dexModeVerified": True,
-            "systemNeuronRuntimeOnly": True,
+            "systemNeuronRuntimeOnly": True, "haremTiledNativeComponentsVerified": True,
             "compressedEntryBytes": mode["compressedEntryBytes"]}
 
 

@@ -38,6 +38,11 @@ bool disjoint(const void* first, size_t firstSize, const void* second, size_t se
     // 差值比较避免 end = pointer + size 在恶意长度下溢出。
     return a <= b ? firstSize <= b - a : secondSize <= a - b;
 }
+void outputShape(size_t index, int axis, uint32_t expected, uint32_t actual, int graph) {
+    if (expected != actual) throw std::runtime_error("Neuron output shape index=" + std::to_string(index) +
+        " axis=" + std::to_string(axis) + " expected=" + std::to_string(expected) +
+        " actual=" + std::to_string(actual) + " graph=" + std::to_string(graph));
+}
 template <typename Function> Function symbol(void* library, const char* name) {
     dlerror();
     void* result = dlsym(library, name);
@@ -56,7 +61,8 @@ struct NeuronRuntime::Impl {
     X(NeuronCompilation_getInputPaddedSize) X(NeuronCompilation_getOutputPaddedSize) \
     X(NeuronExecution_create) X(NeuronExecution_free) X(NeuronExecution_setInput) \
     X(NeuronExecution_setOutput) X(NeuronExecution_compute) \
-    X(NeuronCompilation_getPreference) X(NeuronExecution_setBoostHint)
+    X(NeuronCompilation_getPreference) X(NeuronExecution_setBoostHint) \
+    X(NeuronExecution_getOutputOperandRank) X(NeuronExecution_getOutputOperandDimensions)
 #define DECLARE_FUNCTION(name) decltype(&::name) name = nullptr;
     ANIMA_NEURON_FUNCTIONS(DECLARE_FUNCTION)
 #undef DECLARE_FUNCTION
@@ -106,6 +112,8 @@ struct NeuronByteGraph::Impl {
     std::shared_ptr<NeuronRuntime::Impl> api;
     NeuronCompiledSource compiled;
     std::vector<size_t> inputs, outputs;
+    std::vector<NeuronLogicalOutput> logicalOutputs;
+    NeuronGraphLocation location;
     NeuronModel* model = nullptr;
     NeuronCompilation* compilation = nullptr;
     ~Impl() {
@@ -117,11 +125,14 @@ struct NeuronByteGraph::Impl {
 
 NeuronByteGraph::NeuronByteGraph(const NeuronRuntime& runtime,
         std::shared_ptr<const std::vector<uint8_t>> compiled,
-        std::vector<size_t> inputBytes, std::vector<size_t> outputBytes)
-    : NeuronByteGraph(runtime, NeuronCompiledSource(std::move(compiled)), std::move(inputBytes), std::move(outputBytes)) {}
+        std::vector<size_t> inputBytes, std::vector<size_t> outputBytes,
+        std::vector<NeuronLogicalOutput> logicalOutputs, NeuronGraphLocation location)
+    : NeuronByteGraph(runtime, NeuronCompiledSource(std::move(compiled)), std::move(inputBytes), std::move(outputBytes),
+                      std::move(logicalOutputs), location) {}
 
 NeuronByteGraph::NeuronByteGraph(const NeuronRuntime& runtime, NeuronCompiledSource compiled,
-        std::vector<size_t> inputBytes, std::vector<size_t> outputBytes) : impl_(std::make_unique<Impl>()) {
+        std::vector<size_t> inputBytes, std::vector<size_t> outputBytes,
+        std::vector<NeuronLogicalOutput> logicalOutputs, NeuronGraphLocation location) : impl_(std::make_unique<Impl>()) {
     PerformanceScope timer(PerformanceMetric::Restore);
     require(!compiled.empty() && compiled.size() <= 512 * 1024 * 1024,
             "compiled Neuron graph must be nonempty and bounded");
@@ -129,10 +140,26 @@ NeuronByteGraph::NeuronByteGraph(const NeuronRuntime& runtime, NeuronCompiledSou
             "invalid raw graph IO count");
     for (size_t size : inputBytes) require(rawBytes(size), "invalid raw graph input size");
     for (size_t size : outputBytes) require(rawBytes(size), "invalid raw graph output size");
+    require(logicalOutputs.empty() || logicalOutputs.size() == outputBytes.size(), "invalid logical output count");
+    for (size_t index = 0; index < logicalOutputs.size(); ++index) {
+        const auto& tensor = logicalOutputs[index];
+        require(!tensor.dimensions.empty() && tensor.dimensions.size() <= 8 &&
+                (tensor.elementBytes == 1 || tensor.elementBytes == 2 || tensor.elementBytes == 4), "invalid logical output type");
+        size_t bytes = tensor.elementBytes;
+        for (auto dimension : tensor.dimensions) {
+            require(dimension > 0 && dimension <= 4096 && bytes <= outputBytes[index] / dimension, "invalid logical output extent");
+            bytes *= dimension;
+        }
+        require(bytes == outputBytes[index], "logical output byte count mismatch");
+    }
+    require(location.block >= -1 && location.block < 28 && location.graph >= -1 && location.graph < 5,
+            "invalid raw Neuron graph location");
     impl_->api = runtime.impl_;
     impl_->compiled = std::move(compiled);
     impl_->inputs = std::move(inputBytes);
     impl_->outputs = std::move(outputBytes);
+    impl_->logicalOutputs = std::move(logicalOutputs);
+    impl_->location = location;
     impl_->compiled.verifyUnchanged();
     check(impl_->api->NeuronModel_restoreFromCompiledNetwork(&impl_->model, &impl_->compilation,
           impl_->compiled.data(), impl_->compiled.size()), "restoreFromCompiledNetwork");
@@ -146,13 +173,18 @@ NeuronByteGraph::NeuronByteGraph(const NeuronRuntime& runtime, NeuronCompiledSou
         size_t actual = 0;
         check(impl_->api->NeuronCompilation_getInputPaddedSize(impl_->compilation,
               static_cast<int32_t>(index), &actual), "getInputPaddedSize");
-        boundary(true, index, impl_->inputs[index], actual);
+        boundary(true, index, impl_->inputs[index], actual, location);
     }
     for (size_t index = 0; index < impl_->outputs.size(); ++index) {
         size_t actual = 0;
         check(impl_->api->NeuronCompilation_getOutputPaddedSize(impl_->compilation,
               static_cast<int32_t>(index), &actual), "getOutputPaddedSize");
-        boundary(false, index, impl_->outputs[index], actual);
+        if (impl_->logicalOutputs.empty() || actual < impl_->outputs[index]) {
+            boundary(false, index, impl_->outputs[index], actual, location);
+        }
+        // PaddedSize描述内部对齐布局，不可当作外部逻辑tensor尺寸或据此分配数GB。
+        // 显式逻辑合同仍由setOutput(length)检查缓冲是否足够，完成后再核对完整rank/shape。
+        // 未提供逻辑合同的既有调用继续严格要求字节相等，不按错误结果自动换模式。
     }
 }
 NeuronByteGraph::~NeuronByteGraph() = default;
@@ -189,6 +221,17 @@ void NeuronByteGraph::execute(const std::vector<NeuronInputBytes>& inputs,
     {
         PerformanceScope compute(PerformanceMetric::Compute);
         check(impl_->api->NeuronExecution_compute(execution.get()), "compute");
+    }
+    for (size_t index = 0; index < impl_->logicalOutputs.size(); ++index) {
+        const auto& expected = impl_->logicalOutputs[index].dimensions;
+        uint32_t rank = 0;
+        check(impl_->api->NeuronExecution_getOutputOperandRank(execution.get(), static_cast<int32_t>(index), &rank), "getOutputOperandRank");
+        outputShape(index, -1, static_cast<uint32_t>(expected.size()), rank, impl_->location.graph);
+        std::vector<uint32_t> actual(rank);
+        check(impl_->api->NeuronExecution_getOutputOperandDimensions(execution.get(), static_cast<int32_t>(index), actual.data()),
+              "getOutputOperandDimensions");
+        for (size_t dimension = 0; dimension < expected.size(); ++dimension)
+            outputShape(index, static_cast<int>(dimension), expected[dimension], actual[dimension], impl_->location.graph);
     }
     impl_->compiled.verifyUnchanged();
 }

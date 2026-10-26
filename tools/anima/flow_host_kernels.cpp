@@ -17,12 +17,15 @@ size_t flowLatentElements(size_t height, size_t width, FlowGridContract contract
     if (contract == FlowGridContract::Legacy) {
         require(height >= 2 && width >= 2 && height <= 64 && width <= 64
                     && height % 2 == 0 && width % 2 == 0, "unsupported Flow latent grid");
-    } else {
-        require(contract == FlowGridContract::Harem1MP, "unknown Flow grid contract");
+    } else if (contract == FlowGridContract::Harem1MP) {
         // 先比较有界维度，再乘法；拒绝溢出和同面积但没有VAE/RoPE产物的画布。
         require((height == 112 && width == 144) || (height == 144 && width == 112)
                     || (height == 168 && width == 96) || (height == 96 && width == 168)
                     || (height == 126 && width == 128), "unsupported Harem 1MP latent grid");
+    } else {
+        require(contract == FlowGridContract::HaremTiled, "unknown Flow grid contract");
+        require(height >= 2 && width >= 2 && height <= 512 && width <= 512 && height % 2 == 0 && width % 2 == 0,
+                "unsupported Harem tiled latent grid");
     }
     return 16 * height * width;
 }

@@ -60,6 +60,13 @@ int main(int argc, char** argv) {
             ++accepted;
         }
         clear();
+        // 复现真实日志：末图PaddedSize膨胀4032倍，外部逻辑输出仍由setOutput长度检查。
+        fault(26);
+        {
+            NeuronRuntime runtime(argv[1]); NeuronHaremBackend backend(runtime, loader, 32);
+            backend.execute(3, inputs(3), out(3)); ++accepted;
+        }
+        fault(0); clear();
         check(counters[static_cast<size_t>(PerformanceMetric::Restore)].calls == 4
                 && counters[static_cast<size_t>(PerformanceMetric::Compute)].calls == 12
                 && counters[static_cast<size_t>(PerformanceMetric::GraphBoundary)].calls == 12
@@ -69,6 +76,13 @@ int main(int argc, char** argv) {
             try { operation(); } catch (const std::runtime_error&) { ++rejected; return; }
             throw std::runtime_error("invalid Harem backend call accepted");
         };
+        for (int mode : {27, 28, 29, 30}) {
+            fault(mode);
+            rejects([&] { NeuronRuntime runtime(argv[1]); NeuronHaremBackend backend(runtime, loader, 32);
+                backend.execute(3, inputs(3), out(3)); });
+            clear();
+        }
+        fault(0);
         for (size_t limit : {0ULL, 2ULL * 1024 * 1024 * 1024 + 1}) {
             rejects([&] { NeuronRuntime runtime(argv[1]); NeuronHaremBackend backend(runtime, loader, limit); });
             clear();

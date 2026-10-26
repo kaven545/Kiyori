@@ -47,8 +47,11 @@ void NeuronHaremBackend::execute(size_t graph, const std::vector<NeuronInputByte
             require(!compiled.empty() && compiled.size() <= limit_ - resident_,
                     "Harem graph exceeds explicit source residency limit");
             const auto size = compiled.size();
+            std::vector<NeuronLogicalOutput> logicalOutputs;
+            if (graph == 3) logicalOutputs.push_back({{4032, 64}, 2});
             cached = std::make_unique<NeuronByteGraph>(runtime_, std::move(compiled), bytes,
-                                                       std::vector<size_t>{outputBytes});
+                std::vector<size_t>{outputBytes}, std::move(logicalOutputs),
+                NeuronGraphLocation{-1, static_cast<int>(graph)});
             resident_ += size;
         } else {
             PerformanceScope hit(PerformanceMetric::GraphCacheHit);

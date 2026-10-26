@@ -4,8 +4,8 @@
 #include <vector>
 
 namespace kiyori::anima {
-enum class FlowGridContract { Legacy, Harem1MP };
-// 显式区分旧模型上限和已冻结的五个4032-token画布，不能按元素总数放行任意尺寸。
+enum class FlowGridContract { Legacy, Harem1MP, HaremTiled };
+// 显式区分旧模型、五个4032-token画布及有界全局分块网格；旧入口不接受高分辨率网格。
 size_t flowLatentElements(size_t height, size_t width, FlowGridContract contract);
 // 固定蒸馏配方：CFG=1，shift=3，1000 点离散 Flow 表，8 或 12 步 Euler。
 // 随机噪声由任务 owner 提供；这里不拥有 seed、模型或任务状态。

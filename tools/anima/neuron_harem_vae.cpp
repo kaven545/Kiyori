@@ -51,7 +51,8 @@ std::optional<std::vector<uint8_t>> NeuronHaremVae::decode(
             if (cancelled(cancel)) return std::nullopt;
             graph_ = std::make_unique<NeuronByteGraph>(runtime_, std::move(compiled),
                 std::vector<size_t>{input.size() * sizeof(int16_t)},
-                std::vector<size_t>{decoded.size() * sizeof(int16_t)});
+                std::vector<size_t>{decoded.size() * sizeof(int16_t)},
+                std::vector<NeuronLogicalOutput>{}, NeuronGraphLocation{-1, 4});
         } else {
             PerformanceScope hit(PerformanceMetric::GraphCacheHit);
         }

@@ -203,17 +203,25 @@ internal data class AnimaFailure(val code: String, val reason: String, val type:
             val block = values[5].toInt()
             val graph = values[6].toInt()
             return index in 0..127 && expected in 1..268_435_456L && actual != expected.toULong() &&
-                ((block == -1 && graph == -1) || (block in 0..27 && graph in 0..4))
+                ((block == -1 && graph in -1..4) || (block in 0..27 && graph in 0..4))
+        }
+        private val outputShape = Regex("Neuron output shape index=([0-9]{1,3}) axis=(-1|[0-9]) expected=([0-9]{1,4}) actual=([0-9]{1,10}) graph=(-1|[0-9])")
+        private fun safeOutputShape(message: String): Boolean {
+            val values = outputShape.matchEntire(message)?.groupValues ?: return false
+            val expected = values[3].toLong()
+            val actual = values[4].toLong()
+            return values[1].toInt() in 0..7 && values[2].toInt() in -1..7 && expected in 1..4096 &&
+                actual in 0..4_294_967_295L && actual != expected && values[5].toInt() in -1..4
         }
         private val operations = setOf("getVersion", "getDeviceCount", "getDevice", "getDeviceName", "getPreference", "setPreference", "setBoostHint",
             "restoreFromCompiledNetwork", "getInputPaddedSize", "getOutputPaddedSize", "createExecution",
-            "setInput", "setOutput", "compute")
+            "setInput", "setOutput", "compute", "getOutputOperandRank", "getOutputOperandDimensions")
 
         fun classify(failure: Throwable, phase: String, cancelled: Boolean = false, thermal: Boolean = false): AnimaFailure {
             val chain = generateSequence(failure) { it.cause }.take(5).toList()
             val recognized = chain.firstOrNull { candidate ->
                 val message = candidate.message.orEmpty()
-                codePattern.matches(message) || message in nativeReasons || safeBoundary(message) ||
+                codePattern.matches(message) || message in nativeReasons || safeBoundary(message) || safeOutputShape(message) ||
                     neuron.matchEntire(message)?.groupValues?.get(1) in operations
             } ?: chain.last()
             val message = recognized.message.orEmpty()
@@ -224,6 +232,7 @@ internal data class AnimaFailure(val code: String, val reason: String, val type:
                 codePattern.matches(message) -> message
                 status != null -> "ANIMA_NEURON_STATUS_${status.groupValues[2]}"
                 safeBoundary(message) -> "ANIMA_NEURON_BOUNDARY_MISMATCH"
+                safeOutputShape(message) -> "ANIMA_NEURON_OUTPUT_SHAPE_MISMATCH"
                 phase == "检查 NPU 运行时" || recognized is LinkageError -> "ANIMA_NEURON_RUNTIME_UNAVAILABLE"
                 message in nativeReasons -> "ANIMA_NATIVE_FAILURE"
                 else -> "ANIMA_GENERATION_FAILED"
@@ -231,6 +240,7 @@ internal data class AnimaFailure(val code: String, val reason: String, val type:
             val reason = when {
                 status != null -> "${status.groupValues[1]} / ${status.groupValues[2]}"
                 safeBoundary(message) -> message
+                safeOutputShape(message) -> message
                 message in nativeReasons -> message
                 codePattern.matches(message) -> message
                 else -> "unknown"
@@ -241,7 +251,7 @@ internal data class AnimaFailure(val code: String, val reason: String, val type:
             return AnimaFailure(code, reason, type, fingerprint)
         }
 
-        fun safeReason(value: String): Boolean = value == "unknown" || value in nativeReasons || codePattern.matches(value) || safeBoundary(value) ||
+        fun safeReason(value: String): Boolean = value == "unknown" || value in nativeReasons || codePattern.matches(value) || safeBoundary(value) || safeOutputShape(value) ||
             value.split(" / ").let { it.size == 2 && it[0] in operations && it[1].matches(Regex("[0-9]{1,6}")) }
     }
 }

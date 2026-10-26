@@ -36,6 +36,7 @@ HaremAssets::HaremAssets(const std::string& directory, size_t height, size_t wid
     std::array<HaremGraphMetadata, 4> graphs;
     for (size_t i = 0; i < graphs.size(); ++i) graphs[i] = metadata(Graphs[i], Stubs[i]);
     denoise_ = validateHaremDenoiseMetadata(graphs);
+    positionScales_ = {graphs[0].inputs[graphs[0].inputs.size() - 2].scale, graphs[0].inputs.back().scale};
     decode_ = validateHaremDecodeMetadata(metadata(canvas_.vae, 114000), height, width);
 }
 

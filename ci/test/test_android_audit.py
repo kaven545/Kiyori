@@ -32,6 +32,15 @@ def elf(*, alignment=16384, hidden=False):
 
 
 class AndroidAuditTest(unittest.TestCase):
+    def test_tiled_native_components_must_be_unique_actual_exports(self):
+        symbols = {f"_ZN6kiyori5anima{len(name)}{name}Efixture" for name in audit.ANIMA_TILED_FUNCTIONS}
+        audit.verify_anima_tiled_exports(symbols)
+        for symbol in symbols:
+            for invalid in (symbols - {symbol}, symbols | {symbol + "duplicate"},
+                            (symbols - {symbol}) | {symbol.replace("kiyori", "otherx")}):
+                with self.subTest(symbol=symbol), self.assertRaisesRegex(ValueError, "tiled native function"):
+                    audit.verify_anima_tiled_exports(invalid)
+
     def test_anima_services_require_exact_foreground_types_and_process_isolation(self):
         def service(name, kind, process=''):
             return ('    E: service (line=3)\n'
@@ -147,7 +156,8 @@ class AndroidAuditTest(unittest.TestCase):
                 if forbidden:
                     classes.append("Lcom/ai/assistance/operit/util/ripgrep/NativeRipgrep;")
                 package.writestr("classes.dex", "".join(classes).encode())
-        with patch.object(audit, "inspect_elf", return_value=([16384], {audit.SEARCH_SYMBOL} | audit.RUNTIME_SYMBOLS | audit.ANIMA_GENERATION_SYMBOLS, set())):
+        tiled = {f"_ZN6kiyori5anima{len(name)}{name}Efixture" for name in audit.ANIMA_TILED_FUNCTIONS}
+        with patch.object(audit, "inspect_elf", return_value=([16384], {audit.SEARCH_SYMBOL} | audit.RUNTIME_SYMBOLS | audit.ANIMA_GENERATION_SYMBOLS | tiled, set())):
             write()
             self.assertEqual(audit.verify_native_contents(self.apk, foundation=False)["nativeLibraries"], 4)
             for changes in ({"forbidden": True}, {"missing": True}, {"missing_runtime": True}, {"missing_anima": True}, {"hybrid_dex": True}, {"vendor_runtime": True}):

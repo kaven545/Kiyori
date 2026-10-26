@@ -18,7 +18,7 @@ def main() -> int:
     if args.output.exists():
         raise ContractError("runtime verification requires a new output directory")
     lock = json.loads((HERE / "source_lock.json").read_text(encoding="utf-8"))
-    tracked = ("neuron_runtime.h", "neuron_runtime.cpp", "neuron_compiled_source.h", "neuron_runtime_mock.cpp", "neuron_runtime_test.cpp", "neuron_byte_runtime_test.cpp",
+    tracked = ("neuron_runtime.h", "neuron_runtime.cpp", "neuron_compiled_source.h", "neuron_compiled_source.cpp", "neuron_runtime_mock.cpp", "neuron_runtime_test.cpp", "neuron_byte_runtime_test.cpp",
                "neuron_harem_backend.h", "neuron_harem_backend.cpp", "neuron_harem_backend_test.cpp", "harem_sampler.h", "harem_modulations.h",
                "neuron_backend.h", "neuron_backend.cpp", "neuron_backend_test.cpp", "engine_core.h", "engine_core.cpp",
                "attention_host_kernels.h", "attention_host_kernels.cpp",
@@ -35,7 +35,7 @@ def main() -> int:
     mock_build = compiler.prefix + flags + ["-fPIC", "-shared", compiler.path(HERE / "neuron_runtime_mock.cpp"),
                                            "-o", compiler.path(mock)]
     run_checked(mock_build, args.output / "mock-build.log")
-    build = compiler.prefix + flags + [compiler.path(HERE / "neuron_runtime.cpp"),
+    build = compiler.prefix + flags + [compiler.path(HERE / "neuron_runtime.cpp"), compiler.path(HERE / "neuron_compiled_source.cpp"),
         compiler.path(HERE / "neuron_runtime_test.cpp"), "-ldl", "-o", compiler.path(binary)]
     run_checked(build, args.output / "build.log")
     execute = compiler.execute(compiler.path(binary), [compiler.path(mock), compiler.path(args.output / "api-report.json")], "execute.log")
@@ -43,16 +43,16 @@ def main() -> int:
     if tests != {"valid_cases": 4, "failures_rejected": 36, "mock_runtime": True, "device_executed": False}:
         raise ContractError("runtime ABI tests did not complete every required case")
     byte_binary = args.output / "neuron_byte_runtime_test"
-    byte_build = compiler.prefix + flags + [compiler.path(HERE / "neuron_runtime.cpp"),
+    byte_build = compiler.prefix + flags + [compiler.path(HERE / "neuron_runtime.cpp"), compiler.path(HERE / "neuron_compiled_source.cpp"),
         compiler.path(HERE / "neuron_byte_runtime_test.cpp"), "-ldl", "-o", compiler.path(byte_binary)]
     run_checked(byte_build, args.output / "byte-build.log")
     byte_execute = compiler.execute(compiler.path(byte_binary),
         [compiler.path(mock), compiler.path(args.output / "byte-api-report.json")], "byte-execute.log")
     byte_tests = json.loads((args.output / "byte-api-report.json").read_text(encoding="utf-8"))
-    if byte_tests != {"valid_cases": 3, "failures_rejected": 30, "mock_runtime": True, "device_executed": False}:
+    if byte_tests != {"valid_cases": 4, "failures_rejected": 39, "mock_runtime": True, "device_executed": False}:
         raise ContractError("raw byte runtime ABI tests did not complete every required case")
     backend_binary = args.output / "neuron_backend_test"
-    backend_sources = ("neuron_backend_test.cpp", "neuron_backend.cpp", "neuron_runtime.cpp", "engine_core.cpp",
+    backend_sources = ("neuron_backend_test.cpp", "neuron_backend.cpp", "neuron_runtime.cpp", "neuron_compiled_source.cpp", "engine_core.cpp",
                        "host_kernels.cpp", "dit_host_kernels.cpp", "flow_host_kernels.cpp", "attention_host_kernels.cpp")
     backend_build = compiler.prefix + flags + [compiler.path(HERE / name) for name in backend_sources]
     backend_build += ["-ldl", "-o", compiler.path(backend_binary)]
@@ -64,13 +64,13 @@ def main() -> int:
         raise ContractError("native backend integration did not complete every required case")
     harem_binary = args.output / "neuron_harem_backend_test"
     harem_build = compiler.prefix + flags + [compiler.path(HERE / name) for name in (
-        "neuron_harem_backend_test.cpp", "neuron_harem_backend.cpp", "neuron_runtime.cpp")]
+        "neuron_harem_backend_test.cpp", "neuron_harem_backend.cpp", "neuron_runtime.cpp", "neuron_compiled_source.cpp")]
     harem_build += ["-ldl", "-o", compiler.path(harem_binary)]
     run_checked(harem_build, args.output / "harem-build.log")
     harem_execute = compiler.execute(compiler.path(harem_binary),
         [compiler.path(mock), compiler.path(args.output / "harem-api-report.json")], "harem-execute.log")
     harem_tests = json.loads((args.output / "harem-api-report.json").read_text(encoding="utf-8"))
-    if harem_tests != {"valid_cases": 1, "failures_rejected": 35, "cached_graphs": 4,
+    if harem_tests != {"valid_cases": 2, "failures_rejected": 39, "cached_graphs": 4,
                        "mock_runtime": True, "device_executed": False}:
         raise ContractError("Harem cached byte backend did not complete every required case")
     sanitizer_flags = [*flags, "-O1", "-g", "-fsanitize=address,undefined", "-fno-omit-frame-pointer"]
@@ -79,7 +79,7 @@ def main() -> int:
     run_checked(compiler.prefix + sanitizer_flags + ["-fPIC", "-shared", compiler.path(HERE / "neuron_runtime_mock.cpp"),
         "-o", compiler.path(sanitized_mock)], args.output / "sanitized-mock-build.log")
     run_checked(compiler.prefix + sanitizer_flags + [compiler.path(HERE / name) for name in (
-        "neuron_harem_backend_test.cpp", "neuron_harem_backend.cpp", "neuron_runtime.cpp")] + ["-ldl", "-o", compiler.path(sanitized_binary)],
+        "neuron_harem_backend_test.cpp", "neuron_harem_backend.cpp", "neuron_runtime.cpp", "neuron_compiled_source.cpp")] + ["-ldl", "-o", compiler.path(sanitized_binary)],
         args.output / "sanitized-harem-build.log")
     run_checked(compiler.prefix + ["env", "ASAN_OPTIONS=halt_on_error=1:detect_leaks=1",
         "UBSAN_OPTIONS=halt_on_error=1:print_stacktrace=1", compiler.path(sanitized_binary), compiler.path(sanitized_mock),
@@ -87,7 +87,7 @@ def main() -> int:
     if json.loads((args.output / "harem-sanitized-report.json").read_bytes()) != harem_tests:
         raise ContractError("sanitized Harem backend coverage mismatch")
     performance_binary = args.output / "performance_counters_test"
-    run_checked(compiler.prefix + flags + [compiler.path(HERE / "neuron_runtime.cpp"),
+    run_checked(compiler.prefix + flags + [compiler.path(HERE / "neuron_runtime.cpp"), compiler.path(HERE / "neuron_compiled_source.cpp"),
         compiler.path(HERE / "performance_counters_test.cpp"), "-ldl", "-pthread", "-o", compiler.path(performance_binary)],
         args.output / "performance-build.log")
     compiler.execute(compiler.path(performance_binary), [compiler.path(mock)], "performance-execute.log")

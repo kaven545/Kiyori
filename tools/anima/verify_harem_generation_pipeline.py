@@ -49,6 +49,8 @@ def main() -> int:
         "harem_host_kernels.h", "harem_host_kernels.cpp", "flow_host_kernels.h", "flow_host_kernels.cpp",
         "neuron_runtime.h", "neuron_runtime.cpp", "neuron_runtime_mock.cpp", "neuron_compiled_source.h", "neuron_compiled_source.cpp",
         "neuron_harem_backend.h", "neuron_harem_backend.cpp", "neuron_harem_vae.h", "neuron_harem_vae.cpp",
+        "harem_tiling.h", "harem_tiling.cpp", "harem_tiled_sampler.h", "harem_tiled_sampler.cpp",
+        "harem_tiled_decode.h", "harem_tiled_decode.cpp",
         "performance_counters.h", "host_parallel.h", "harem_1mp_source.json", "harem_extra_steps_source.json")}
     for module in tuple(sys.modules.values()):
         path = getattr(module, "__file__", None)
@@ -152,7 +154,8 @@ def main() -> int:
              "tthrow", "dthrow", "vthrow", "dfault", "vfault")
     sources = ("harem_generation_pipeline.cpp", "harem_assets.cpp", "harem_graph_metadata.cpp", "harem_text_weights.cpp",
         "harem_text_encoder.cpp", "harem_sampler.cpp", "harem_modulations.cpp", "harem_host_kernels.cpp", "flow_host_kernels.cpp",
-        "neuron_runtime.cpp", "neuron_compiled_source.cpp", "neuron_harem_backend.cpp", "neuron_harem_vae.cpp", "harem_generation_pipeline_probe.cpp")
+        "neuron_runtime.cpp", "neuron_compiled_source.cpp", "neuron_harem_backend.cpp", "neuron_harem_vae.cpp",
+        "harem_tiling.cpp", "harem_tiled_sampler.cpp", "harem_tiled_decode.cpp", "harem_generation_pipeline_probe.cpp")
     for variant, extra in (("O2", ["-O2"]), ("sanitized", ["-O1", "-g", "-fsanitize=address,undefined", "-fno-omit-frame-pointer"])):
         binary, mock = args.output / ("pipeline-" + variant), args.output / ("libpipeline-" + variant + ".so")
         flags = ["g++", "-std=c++17", "-Wall", "-Wextra", "-Werror", "-fno-rtti", "-fno-fast-math", "-ffp-contract=off", *extra,

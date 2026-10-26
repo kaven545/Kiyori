@@ -18,6 +18,7 @@ struct HaremTilingPlan {
 // 只规划五种真实编译桶。限制4096像素边长；不隐式缩放、补边或修改请求尺寸。
 HaremTilingPlan planHaremTiles(size_t height, size_t width, size_t tileHeight, size_t tileWidth, size_t overlap);
 HaremTilingPlan bestHaremTiles(size_t height, size_t width, size_t overlap = 16);
+size_t haremTiledElements(const HaremTilingPlan& plan);
 struct HaremTilePositions { std::vector<int16_t> cosine, sine; };
 // 与固定Cosmos T/H/W频率合同相同；按全局patch坐标生成，不能给每块重复局部原点。
 HaremTilePositions haremTilePositions(const HaremTilingPlan& plan, size_t tile, float cosineScale, float sineScale);

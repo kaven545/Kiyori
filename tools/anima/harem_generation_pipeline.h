@@ -2,6 +2,7 @@
 
 #include "generation_pipeline.h"
 #include "harem_assets.h"
+#include "harem_tiling.h"
 
 namespace kiyori::anima {
 struct HaremGenerationRequest {
@@ -22,4 +23,14 @@ std::optional<std::vector<float>> encodeHaremCondition(const HaremAssets& assets
 // 不接收替代执行器，不自动换模型/设备，取消与错误不返回中间图片。
 std::optional<HaremImageGeneration> generateHaremImage(const HaremAssets& assets, const HaremGenerationRequest& request,
     const std::string& adapterLibrary, const std::atomic_bool& cancel, const GenerationObserver& observer = {});
+struct HaremHighResolutionRequest {
+    HaremGenerationRequest composition;
+    HaremTilingPlan plan;
+    std::vector<float> refinementNoise;
+    size_t firstRefinementStep;  // 同一AMOD配方的尾段起点；不能替换成另一个步数配方。
+};
+// 先1MP构图，再高分辨率重叠去噪与分块VAE。当前仅原生验证入口，Android UI尚未开放。
+std::optional<HaremImageGeneration> generateHaremHighResolutionImage(const HaremAssets& assets,
+    const HaremHighResolutionRequest& request, const std::string& adapterLibrary,
+    const std::atomic_bool& cancel, const GenerationObserver& observer = {});
 }  // namespace kiyori::anima

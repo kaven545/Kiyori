@@ -106,6 +106,11 @@ HaremTilePositions haremTilePositions(const HaremTilingPlan& plan, size_t index,
     return result;
 }
 
+size_t haremTiledElements(const HaremTilingPlan& plan) {
+    validate(plan);
+    return 16 * plan.height * plan.width;
+}
+
 std::optional<std::vector<float>> blendHaremTileVelocity(const HaremTilingPlan& plan, const std::vector<float>& latent,
     const HaremTilePredictor& predict, const std::atomic_bool& cancel, const std::function<void(size_t, size_t)>& progress) {
     validate(plan);

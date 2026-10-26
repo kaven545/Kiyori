@@ -646,6 +646,7 @@ private fun errorMessage(code: String): String = when (code) {
     "ANIMA_NEURON_RUNTIME_UNAVAILABLE" -> "无法加载目标 Neuron 8 运行时，请核对设备系统与 NPU 运行时版本。"
     "ANIMA_MODEL_GRAPH_REVISION_REQUIRED" -> "此旧实验包需要更新。请在模型库安装当前可用包，旧模型可手动删除。"
     "ANIMA_NEURON_BOUNDARY_MISMATCH" -> "NPU 返回的缓冲区大小与模型合同不一致，已停止计算。请保留日志中的层号、图号及期望/实际字节数。"
+    "ANIMA_NEURON_OUTPUT_SHAPE_MISMATCH" -> "NPU 完成后的输出形状与模型合同不一致，已停止处理。请保留日志中的图号、轴号及期望/实际尺寸。"
     "ANIMA_NATIVE_FAILURE" -> "本地推理组件执行失败。请查看失败阶段，并复制诊断日志用于定位原因。"
     // 数值来自冻结 NeuronAdapter.h 的结果码；说明失败类别，不据此自动更换模型或后端。
     "ANIMA_NEURON_STATUS_1" -> "NPU 运行时内存不足（Neuron 错误码 1）。请释放内存后重新生成。"

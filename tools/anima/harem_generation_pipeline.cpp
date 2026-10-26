@@ -5,6 +5,8 @@
 #include "neuron_harem_backend.h"
 #include "neuron_harem_vae.h"
 #include "host_parallel.h"
+#include "harem_tiled_sampler.h"
+#include "harem_tiled_decode.h"
 
 #include <cmath>
 #include <stdexcept>
@@ -84,6 +86,67 @@ std::optional<HaremImageGeneration> generateHaremImage(const HaremAssets& assets
     if (observer) observer(GenerationPhase::Vae, 1, 1);
     if (cancelled(cancel)) return std::nullopt;
     require(rgb->size() == result.height * result.width * 3, "Harem completed RGB extent mismatch");
+    result.rgb = std::move(*rgb);
+    return result;
+}
+std::optional<HaremImageGeneration> generateHaremHighResolutionImage(const HaremAssets& assets,
+    const HaremHighResolutionRequest& request, const std::string& adapterLibrary,
+    const std::atomic_bool& cancel, const GenerationObserver& observer) {
+    const auto& composition = request.composition;
+    validate(assets, composition);
+    const auto elements = haremTiledElements(request.plan);
+    require(request.plan.height >= composition.height && request.plan.width >= composition.width &&
+            (request.plan.height > composition.height || request.plan.width > composition.width) &&
+            request.refinementNoise.size() == elements && request.firstRefinementStep > 0 &&
+            request.firstRefinementStep < composition.steps, "Harem high resolution request mismatch");
+    for (auto value : request.refinementNoise) require(std::isfinite(value), "Harem refinement noise invalid");
+    if (cancelled(cancel)) return std::nullopt;
+    // 派生同一lease的只读桶；文本、AMOD、四个DiT和任务状态仍只有一份。
+    const auto& tile = request.plan.tiles.front();
+    auto tileAssets = assets.canvasView(tile.height, tile.width);
+    NeuronRuntime runtime(adapterLibrary);
+    HaremImageGeneration result;
+    result.neuron = runtime.version(); result.devices = runtime.deviceNames();
+    result.height = request.plan.height * 8; result.width = request.plan.width * 8;
+    auto context = encodeHaremCondition(assets, composition, cancel, observer);
+    if (!context || cancelled(cancel)) return std::nullopt;
+    std::vector<float> latent;
+    {
+        HostParallelScope hostThreads(composition.threads);
+        auto modulations = assets.modulations();
+        auto positions = assets.positions();
+        if (cancelled(cancel)) return std::nullopt;
+        NeuronHaremBackend backend(runtime, HaremSourceLoader([&](size_t graph) { return assets.denoiseSource(graph); }),
+                                   HaremAssets::DenoiseSourceBytes);
+        const auto scales = assets.denoiseScales();
+        const auto positionScales = assets.positionScales();
+        const size_t baseGraphs = composition.steps * 4;
+        const size_t total = baseGraphs + (composition.steps - request.firstRefinementStep) * request.plan.tiles.size() * 4;
+        auto base = sampleHarem({composition.height, composition.width, composition.steps, scales.patch, scales.context, scales.velocity},
+            composition.noise, *context, *modulations, positions.cosine, positions.sine, backend, cancel,
+            [&](size_t done, size_t) { if (observer) observer(GenerationPhase::Diffusion, done, total); });
+        if (!base.completed || cancelled(cancel)) return std::nullopt;
+        // 尾段progress的0事件已由base末事件覆盖，避免进度重复/回退。
+        auto refined = refineHaremTiledFlow({request.plan, composition.steps, request.firstRefinementStep,
+                scales.patch, scales.context, scales.velocity, positionScales[0], positionScales[1]},
+            composition.height, composition.width, base.modelLatent, request.refinementNoise, *context, *modulations,
+            backend, cancel, [&](size_t done, size_t) {
+                if (done && observer) observer(GenerationPhase::Diffusion, baseGraphs + done, total);
+            });
+        if (!refined.completed || cancelled(cancel)) return std::nullopt;
+        latent = std::move(refined.modelLatent);
+        // base、AMOD、RoPE和全部DiT驱动/映射在解码之前释放，禁止与VAE峰值重叠。
+    }
+    context.reset();
+    if (cancelled(cancel)) return std::nullopt;
+    const auto scales = tileAssets.decodeScales();
+    NeuronHaremVae decoder(runtime, {tile.height, tile.width, scales.input, scales.output, tileAssets.canvas().vaeBytes},
+        HaremVaeSourceLoader([&] { return tileAssets.decodeSource(); }));
+    auto rgb = decodeHaremTiles(request.plan, latent,
+        [&](const HaremTile&, const std::vector<float>& input) { return decoder.decode(input, cancel); }, cancel,
+        [&](size_t done, size_t total) { if (observer) observer(GenerationPhase::Vae, done, total); });
+    if (!rgb || cancelled(cancel)) return std::nullopt;
+    require(rgb->size() == result.height * result.width * 3, "Harem high resolution RGB extent mismatch");
     result.rgb = std::move(*rgb);
     return result;
 }

@@ -1,5 +1,99 @@
 # Anima本地生图专项
 
+## 2026-10-26 最新真机日志与末图输出合同修复
+
+用户提供的19:44–20:44日志显示：Harem目录已安装，完整校验约6.3–6.9秒；两次请求在分词阶段
+因`ANIMA_PROMPT_TOKEN_LIMIT`退出，这是当前Qwen512/T5256的输入限制，不是NPU运行失败。
+另两次完成文本/适配并执行前三张DiT，在第四图恢复后、compute前因输出字节不匹配停止：
+期望516096，查询2080899072，恰好4032倍。暖轮只完成3/32图，总32.147秒，不能外推完整出图耗时。
+Java heap上限536870912字节不是native进程内存上限；记录中的系统可用约4.94/5.77GB，
+记录发生在准备采样，不能当作整个任务的峰值内存。
+
+本轮修复候选明确区分内部PaddedSize与外部逻辑输出：末图按已审计`[4032,64]` INT16合同
+绑定516096字节，要求`NeuronExecution_setOutput`接受长度、compute成功，并在完成态查询
+实际rank与逐轴尺寸，全部精确匹配后才接受结果。没有逻辑合同的旧路径继续严格字节相等；
+不根据失败自动切换模式、不按2.08GB查询值分配缓冲、不改dtype、不裁切未知布局或发布部分结果。
+这是待真机验证的适配候选，尚不能断言查询差异的驱动内部原因或实际输出布局已经确认。
+
+通用原始字节层显式携带逻辑形状合同，Harem只对末图选用；前三图和VAE保留原严格路径。
+完成态形状错误、查询状态错误必须传播并使Harem请求后端失效；图号现在能区分0–3和VAE4。
+诊断新增受限的形状/轴号错误与两个完成态查询API名称，不记录提示词、token内容或私有路径。
+测试复现2.08GB查询值但外部绑定合法的情况，并检查错误rank、错误轴、查询失败和非法合同。
+依据[MediaTek官方API参考](https://developer.mediatek.com/AI/6423c95ac612745b3a4baa2e.html)：
+输出绑定会检查缓冲长度，输出rank/dimensions只能在execution完成态查询。
+电脑端验证、重新构建及APK审计已完成，手机操作仍未授权，原模型不需因本轮代码修复重新下载。
+
+`harem-logical-output-runtime-20261026-02/report.json`通过：旧FP32 ABI 4有效/36拒绝，
+原始字节ABI 4/39，旧后端8/22；Harem后端O2与ASan/UBSan各2/39，
+包含2.08GB查询复现、严格缓冲绑定、完成态rank/尺寸与查询错误，所有资源释放通过。
+第一轮被`-Werror=dangling-pointer`对条件表达式临时vector的警告拦下，已改为明确局部vector，
+没有屏蔽警告或降低检查；第一轮三份编译失败记录不作为最终数值验证证据。
+
+最终树定向回归：`harem-high-resolution-20261026-03/report.json`的O2与ASan/UBSan各2条
+2K/4K完整mock链及7组错误/取消模式通过；`harem-logical-base-regression-20261026-02/report.json`
+的两种构建各10个五画布/8与12步组合、19组错误模式通过。真实CPU context误差不超过1个INT16刻度，
+其他已审计边界逐字节一致。`AnimaDiagnosticsTest`的7项测试全部通过，日志及XML已保留。
+
+`harem-logical-assemble-20261026-01.log`构建成功（3m、240任务/27执行）；
+`harem-logical-apk-audit-20261026-01.json`核对签名、71库对齐、JNI/worker、资产及3个高分辨率原生导出。
+版本仍为0.1.0/1，607447362字节，SHA-256
+`59d097656eabb56655a8dc2408df4fd3ea5baef984db5a478d2d9c9b27ff14d4`。
+最新独立副本为`work/anima/delivery-20261026-harem-logical-output/Kiyori-Anima-Harem-output-fix-debug.apk`，
+手机末图执行、完整出图、60秒性能目标与高分辨率UI/IPC仍为`verification_pending`。
+
+用户随后要求清理D盘`work`。按精确目录清单移除旧解包副本、编译/转换中间产物、已结束测试的
+可重建缓冲/可执行文件及6份旧Debug APK和2份废弃转换实验；全部保留报告、日志、图片及恢复记录。
+四份实验模型ZIP在删除解包副本前重新核对SHA-256；原始权重、当前SDK/host依赖、后续验证输入与最新APK保留。
+13个重解析点全部跳过，不删除链接目标。三份逐文件结果在`work/storage-cleanup*-result-20261026*.json`
+及`work/storage-cleanup-result-20261026*.json`；历史报告引用的大型中间产物与旧APK副本不再保证留存，
+需要时由原始输入和工具重建，不能将其视为仍存在的交付物。
+
+## 2026-10-26 高分辨率全局采样链计划
+
+起点`main@91e4eb80044030c34c9bb772d72a2370f6140022`已推送且干净。延续只构建、不操作手机的授权边界。
+
+1. 在既有Flow owner中显式新增有界高分辨率网格，不放宽旧512或五桶入口；复用唯一Euler运算次序。
+2. 实现扩散域latent的有界双线性扩展与Flow噪声混合，sigma来自真实AMOD配方的指定尾段，
+   不改名调制文件、不将任意denoise强度映射成未经验证的时间点。
+3. 接入单请求四图后端：共享context/辅助输入和桥接缓冲，按全局步索引绑定真实AMOD与全局RoPE。
+   每个sigma所有块读取同一状态，融合后仅执行一次全局Euler；取消/错误不返回中间latent。
+4. 用独立Torch/NumPy轨迹、真实AMOD和明确合成图检查全部边界、图顺序、步索引、进度、取消与异常。
+   解码逐块仿射一次与重叠边界另行接线，真实图像的接缝/主体一致性、速度和质量继续待验收。
+5. 将已验证组件纳入Android编译，定向回归旧Flow/Harem及数值基础，完成Debug APK审计和精确提交推送。
+
+回滚为阶段起点；保持现有模型/作品/历史与UI原生五画布范围。新的宿主组件不能当作完整手机4K生成已可用。
+
+实现状态：新增`harem_tiled_sampler`以同配方真实尾段AMOD驱动全局Euler，
+新增`harem_tiled_decode`在像素域以有界整数权重融合单块VAE输出。
+`generateHaremHighResolutionImage`已串行连接一次真实文本编码、同一四图缓存的构图与细化，
+随后释放DiT/AMOD/context再复用一个VAE；只提供原生验证入口，未开放Android高分辨率UI/IPC。
+目标2K/4K细节、接缝、重复主体与耗时仍须真实模型和目标手机验收，不将mock结果当作模型图片。
+
+数值证据：`harem-tiled-sampling-20261026-02/report.json`的O2与sanitizer各12例，
+覆盖6/8/10/12配方与1MP/2K/4K，扩展/加噪及全部全局轨迹字节一致，真实AMOD与NPUG摘要结束时复核。
+`harem-tiled-decode-20261026-01/report.json`各10组尺寸，包括五画布、2K/4K双向和4096方图；
+RGB对独立uint64参考逐字节一致，每组7拒绝与块数+4组取消/无结果路径通过。
+原始Flow/Harem host与tiling定向回归分别见`harem-tiled-host-regression-20261026-01/report.json`、
+`harem-tiled-tiling-regression-20261026-01/report.json`。
+
+`harem-high-resolution-20261026-01/report.json`：O2与sanitizer各2条完整2K/4K链，
+执行真实CPU文本、真实AMOD/NPUG，使用明确合成的DiT/VAE；全部patch、VAE仿射量化输入与RGB字节一致。
+每条只恢复/释放5个图，去噪4图在VAE计算之前释放；4K共122次compute，2K共68次。
+各7组模式覆盖7项请求拒绝、预取消、细化首图取消、VAE前/首块后取消、观察者异常和图故障，
+无部分图片或句柄泄漏。MNN上游静态库本身不带sanitizer，包装器和mock均带。
+旧五画布完整链`harem-highres-base-regression-20261026-01/report.json`已完成：
+O2与sanitizer各20画布/步数组合，真实context误差不超过1个INT16刻度，其他边界逐字节一致，
+各19组错误/取消模式通过。此证据早于上述日志驱动的输出合同候选，最终树另行定向回归。
+
+本轮Debug构建`harem-highres-assemble-20261026-01.log`成功（2m38s、240任务/25执行），
+`harem-highres-apk-audit-20261026-02.json`通过签名、71库对齐、JNI/worker、基础和额外步数资产检查。
+`harem-highres-apk-symbols-20261026-01.json`另核对高分辨率完整入口、细化和分块解码3个实际ELF导出。
+固定0.1.0/1，607447362字节，SHA-256
+`b05ef827e56ff460a53ed3d524f9fee005eae3e3692adde289154eea074d67f1`；
+独立副本在忽略的`work/anima/delivery-20261026-harem-highres-native/`。未安装或运行手机。
+APK审计现已固定核对3个高分辨率原生组件的唯一真实ELF导出，10项正/负向审计测试通过；
+该标志仅证明组件打包，不表示Android高分辨率UI或手机生成验收。此APK早于最新日志修复候选。
+
 ## 2026-10-26 额外步数与兼容更新计划
 
 起点`main@135ccdd3eb72fb27c7f6ede1323350909da94afd`已推送且干净。保持原Goal和只构建、不操作手机的边界。

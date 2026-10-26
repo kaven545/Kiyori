@@ -10,6 +10,23 @@ import org.robolectric.annotation.Config
 @RunWith(RobolectricTestRunner::class)
 @Config(manifest = Config.NONE, sdk = [35], application = Application::class)
 class AnimaDiagnosticsTest {
+    @Test fun logicalOutputShapeDiagnosticsRetainOnlyBoundedNumbers() {
+        val shape = "Neuron output shape index=0 axis=-1 expected=2 actual=3 graph=3"
+        val failure = AnimaFailure.classify(IllegalStateException(shape), "NPU 去噪")
+        assertEquals("ANIMA_NEURON_OUTPUT_SHAPE_MISMATCH", failure.code)
+        assertTrue(AnimaFailure.safeReason(shape))
+        assertTrue(AnimaFailure.safeReason("Neuron boundary output index=0 expected=516096 actual=2080899072 block=-1 graph=3"))
+        for (invalid in listOf(shape + " /private", shape.replace("index=0", "index=8"),
+            shape.replace("axis=-1", "axis=8"), shape.replace("actual=3", "actual=4294967296"),
+            shape.replace("graph=3", "graph=5"), shape.replace("actual=3", "actual=2"))) {
+            assertFalse(AnimaFailure.safeReason(invalid))
+        }
+        for (operation in listOf("getOutputOperandRank", "getOutputOperandDimensions")) {
+            val status = AnimaFailure.classify(IllegalStateException("$operation failed with Neuron status 4"), "NPU 去噪")
+            assertEquals("ANIMA_NEURON_STATUS_4", status.code)
+            assertTrue(AnimaFailure.safeReason(status.reason))
+        }
+    }
     @Test fun performanceAndMemorySnapshotsPreserveOnlyFixedIntegerFields() {
         val performance = """{"event":"performance","phase":"NPU 去噪","done":0,"total":0,"elapsed_ms":0,"metric":"graph_compute","microseconds":1000000,"calls":140,"bytes":0,"prompt":"secret"}"""
         val memory = """{"event":"resources","phase":"NPU 去噪","done":0,"total":0,"elapsed_ms":0,"java_heap_bytes":100,"java_heap_limit_bytes":200,"native_heap_bytes":300,"process_pss_bytes":400,"system_available_bytes":500,"path":"secret"}"""
