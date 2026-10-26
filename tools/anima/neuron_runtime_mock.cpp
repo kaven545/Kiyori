@@ -8,7 +8,13 @@
 #include <vector>
 
 struct NeuronModel {};
-struct NeuronCompilation { size_t rows = 0; uint8_t branch = 0; int preference = NEURON_PREFER_SUSTAINED_SPEED; };
+struct NeuronCompilation {
+    size_t rows = 0;
+    uint8_t branch = 0;
+    int preference = NEURON_PREFER_SUSTAINED_SPEED;
+    const uint8_t* compiled = nullptr;
+    size_t compiledBytes = 0;
+};
 struct NeuronDevice {};
 struct NeuronExecution {
     NeuronCompilation* compilation;
@@ -24,6 +30,7 @@ NeuronDevice device;
 std::vector<uint8_t> vaeInput;
 void (*computeHook)(void*) = nullptr;
 void* hookContext = nullptr;
+NeuronCompilation* latestCompilation = nullptr;
 size_t inputCount(const NeuronCompilation* compilation) {
     if (compilation->branch == 14) return 1;
     if (compilation->branch >= 10 && compilation->branch <= 13) return compilation->branch == 13 ? 70 : 68;
@@ -69,6 +76,9 @@ extern "C" int animaFakeLive(int kind) {
 }
 extern "C" void animaFakeFault(int value) { fault = value; }
 extern "C" int animaFakeCalls() { return calls; }
+extern "C" int animaFakeCompiledByte(size_t offset) {
+    return latestCompilation && offset < latestCompilation->compiledBytes ? latestCompilation->compiled[offset] : -1;
+}
 extern "C" size_t animaFakeVaeInput(void* output, size_t size) {
     if (!output || size != vaeInput.size()) return 0;
     std::memcpy(output, vaeInput.data(), size);
@@ -106,6 +116,9 @@ int NeuronModel_restoreFromCompiledNetwork(NeuronModel** model, NeuronCompilatio
     *model = new NeuronModel;
     *compilation = new NeuronCompilation;
     const auto* bytes = static_cast<const uint8_t*>(buffer);
+    (*compilation)->compiled = bytes;
+    (*compilation)->compiledBytes = size;
+    latestCompilation = *compilation;
     if (size == 8 && bytes[0] == 'A' && bytes[1] == 'N' && bytes[2] == 'I' && bytes[3] == 'M') {
         (*compilation)->branch = bytes[4];
         (*compilation)->rows = bytes[5] + 256 * bytes[6];
@@ -115,7 +128,10 @@ int NeuronModel_restoreFromCompiledNetwork(NeuronModel** model, NeuronCompilatio
     return fault == 3 ? NEURON_BAD_DATA : NEURON_NO_ERROR;
 }
 void NeuronModel_free(NeuronModel* model) { delete model; --models; }
-void NeuronCompilation_free(NeuronCompilation* compilation) { delete compilation; --compilations; }
+void NeuronCompilation_free(NeuronCompilation* compilation) {
+    if (latestCompilation == compilation) latestCompilation = nullptr;
+    delete compilation; --compilations;
+}
 int NeuronCompilation_getInputPaddedSize(NeuronCompilation* compilation, int32_t index, size_t* size) {
     if (index < 0 || static_cast<size_t>(index) >= inputCount(compilation)) return NEURON_BAD_DATA;
     *size = fault == 4 || (fault == 14 && index == 69) ? 32 : inputSize(compilation, static_cast<size_t>(index));
@@ -168,6 +184,7 @@ int NeuronExecution_compute(NeuronExecution* execution) {
             if (!execution->rawInput[index]) return NEURON_BAD_DATA;
         // 只核验原始字节ABI与句柄复用；这里不是融合图的数值替代实现。
         std::memset(execution->rawOutput[0], execution->compilation->branch, outputSize(execution->compilation));
+        if (computeHook) computeHook(hookContext);
         return NEURON_NO_ERROR;
     }
     if (execution->compilation->branch == 9) {
@@ -180,6 +197,7 @@ int NeuronExecution_compute(NeuronExecution* execution) {
             std::memcpy(execution->rawOutput[0] + index * sizeof(value), &value, sizeof(value));
         }
         std::memcpy(execution->rawOutput[1], execution->rawInput[69], 2);
+        if (computeHook) computeHook(hookContext);
         return NEURON_NO_ERROR;
     }
     if (!execution->output || fault == 8) return NEURON_BAD_DATA;

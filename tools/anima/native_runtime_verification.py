@@ -18,7 +18,7 @@ def main() -> int:
     if args.output.exists():
         raise ContractError("runtime verification requires a new output directory")
     lock = json.loads((HERE / "source_lock.json").read_text(encoding="utf-8"))
-    tracked = ("neuron_runtime.h", "neuron_runtime.cpp", "neuron_runtime_mock.cpp", "neuron_runtime_test.cpp", "neuron_byte_runtime_test.cpp",
+    tracked = ("neuron_runtime.h", "neuron_runtime.cpp", "neuron_compiled_source.h", "neuron_runtime_mock.cpp", "neuron_runtime_test.cpp", "neuron_byte_runtime_test.cpp",
                "neuron_harem_backend.h", "neuron_harem_backend.cpp", "neuron_harem_backend_test.cpp", "harem_sampler.h", "harem_modulations.h",
                "neuron_backend.h", "neuron_backend.cpp", "neuron_backend_test.cpp", "engine_core.h", "engine_core.cpp",
                "attention_host_kernels.h", "attention_host_kernels.cpp",

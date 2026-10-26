@@ -41,7 +41,7 @@ def main() -> int:
     lock = json.loads((HERE / "source_lock.json").read_text(encoding="utf-8"))
     compiler = NeuronHostCompiler(args.sdk, args.output, args.wsl_distribution, lock)
     binary = args.output / "audit_harem_dla"
-    sources = ("audit_harem_dla.cpp", "neuron_runtime.cpp", "neuron_runtime.h", "performance_counters.h", "verify_harem_dla.py")
+    sources = ("audit_harem_dla.cpp", "neuron_runtime.cpp", "neuron_runtime.h", "neuron_compiled_source.h", "performance_counters.h", "verify_harem_dla.py")
     fingerprints = {name: sha256(HERE / name) for name in sources}
     run_checked(compiler.prefix + ["g++", "-std=c++17", "-O2", "-Wall", "-Wextra", "-Werror", "-I" + compiler.include]
         + [compiler.path(HERE / name) for name in sources if name.endswith(".cpp")]

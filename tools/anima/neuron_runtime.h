@@ -1,5 +1,7 @@
 #pragma once
 
+#include "neuron_compiled_source.h"
+
 #include <cstddef>
 #include <cstdint>
 #include <memory>
@@ -36,6 +38,8 @@ struct NeuronOutputBytes { void* data; size_t size; };
 class NeuronByteGraph {
 public:
     NeuronByteGraph(const NeuronRuntime& runtime, std::shared_ptr<const std::vector<uint8_t>> compiled,
+                    std::vector<size_t> inputBytes, std::vector<size_t> outputBytes);
+    NeuronByteGraph(const NeuronRuntime& runtime, NeuronCompiledSource compiled,
                     std::vector<size_t> inputBytes, std::vector<size_t> outputBytes);
     ~NeuronByteGraph();
     NeuronByteGraph(const NeuronByteGraph&) = delete;

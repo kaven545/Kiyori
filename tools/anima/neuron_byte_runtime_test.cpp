@@ -57,7 +57,7 @@ int main(int argc, char** argv) {
             rejects([&] { NeuronRuntime runtime(argv[1]); NeuronByteGraph graph(runtime, compiled, sizes, {6, 2}); graph.execute(inputs, outputs); });
         }
         fault(0);
-        rejects([&] { NeuronRuntime runtime(argv[1]); NeuronByteGraph graph(runtime, {}, sizes, {6, 2}); });
+        rejects([&] { NeuronRuntime runtime(argv[1]); NeuronByteGraph graph(runtime, std::shared_ptr<const std::vector<uint8_t>>{}, sizes, {6, 2}); });
         rejects([&] { NeuronRuntime runtime(argv[1]); NeuronByteGraph graph(runtime, compiled, {}, {6, 2}); });
         rejects([&] { NeuronRuntime runtime(argv[1]); NeuronByteGraph graph(runtime, compiled, sizes, {}); });
         rejects([&] { NeuronRuntime runtime(argv[1]); NeuronByteGraph graph(runtime, compiled, std::vector<size_t>(129, 2), {6, 2}); });

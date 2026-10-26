@@ -9,6 +9,10 @@ namespace {
 void require(bool value, const char* message) {
     if (!value) throw std::runtime_error(message);
 }
+HaremSourceLoader ownedLoader(HaremGraphLoader loader) {
+    if (!loader) return {};
+    return [loader = std::move(loader)](size_t graph) { return NeuronCompiledSource(loader(graph)); };
+}
 std::vector<size_t> boundaries(size_t graph) {
     require(graph < 4, "invalid Harem graph index");
     std::vector<size_t> result{4032 * (graph == 0 ? 68u : 2048u) * 2, 256 * 1024 * 2, 256 * 2};
@@ -19,6 +23,9 @@ std::vector<size_t> boundaries(size_t graph) {
 }  // namespace
 
 NeuronHaremBackend::NeuronHaremBackend(NeuronRuntime runtime, HaremGraphLoader loader, size_t sourceByteLimit)
+    : NeuronHaremBackend(std::move(runtime), ownedLoader(std::move(loader)), sourceByteLimit) {}
+
+NeuronHaremBackend::NeuronHaremBackend(NeuronRuntime runtime, HaremSourceLoader loader, size_t sourceByteLimit)
     : runtime_(std::move(runtime)), loader_(std::move(loader)), limit_(sourceByteLimit) {
     require(static_cast<bool>(loader_) && limit_ > 0 && limit_ <= 2ULL * 1024 * 1024 * 1024,
             "invalid Harem source residency policy");
@@ -37,9 +44,9 @@ void NeuronHaremBackend::execute(size_t graph, const std::vector<NeuronInputByte
         auto& cached = graphs_[graph];
         if (!cached) {
             auto compiled = loader_(graph);
-            require(compiled && !compiled->empty() && compiled->size() <= limit_ - resident_,
+            require(!compiled.empty() && compiled.size() <= limit_ - resident_,
                     "Harem graph exceeds explicit source residency limit");
-            const auto size = compiled->size();
+            const auto size = compiled.size();
             cached = std::make_unique<NeuronByteGraph>(runtime_, std::move(compiled), bytes,
                                                        std::vector<size_t>{outputBytes});
             resident_ += size;

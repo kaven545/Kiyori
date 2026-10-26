@@ -73,7 +73,7 @@ int main(int argc, char** argv) {
             rejects([&] { NeuronRuntime runtime(argv[1]); NeuronHaremBackend backend(runtime, loader, limit); });
             clear();
         }
-        rejects([&] { NeuronRuntime runtime(argv[1]); NeuronHaremBackend backend(runtime, {}, 32); });
+        rejects([&] { NeuronRuntime runtime(argv[1]); NeuronHaremBackend backend(runtime, HaremGraphLoader{}, 32); });
         clear();
         for (int mode : {0, 3, 4, 5, 6, 7, 8, 12, 20, 21, 22, 23}) {
             fault(mode);

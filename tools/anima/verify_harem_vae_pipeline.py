@@ -34,7 +34,7 @@ def main() -> int:
     lock = json.loads((HERE / "source_lock.json").read_bytes())
     tracked = {name: HERE / name for name in (
         "verify_harem_vae_pipeline.py", "neuron_harem_vae.cpp", "neuron_harem_vae.h", "neuron_harem_vae_probe.cpp",
-        "neuron_runtime.cpp", "neuron_runtime.h", "neuron_runtime_mock.cpp", "host_parallel.h", "performance_counters.h",
+        "neuron_runtime.cpp", "neuron_runtime.h", "neuron_compiled_source.h", "neuron_runtime_mock.cpp", "host_parallel.h", "performance_counters.h",
         "harem_host_kernels.cpp", "harem_host_kernels.h", "flow_host_kernels.cpp", "flow_host_kernels.h",
         "source_lock.json", "harem_1mp_source.json")}
     for module in tuple(sys.modules.values()):

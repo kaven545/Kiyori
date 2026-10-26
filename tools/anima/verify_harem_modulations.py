@@ -21,7 +21,7 @@ def main() -> int:
     if args.output.exists():
         raise ContractError("requires new output directory")
     tracked = ("verify_harem_modulations.py", "harem_modulations.h", "harem_modulations.cpp", "harem_modulations_probe.cpp",
-               "neuron_runtime.h", "harem_modulation_contract.py", "harem_containers.py", "harem_1mp_contract.py",
+               "neuron_runtime.h", "neuron_compiled_source.h", "harem_modulation_contract.py", "harem_containers.py", "harem_1mp_contract.py",
                "harem_1mp_source.json", "anima_toolchain.py")
     hashes = {name: sha256(HERE / name) for name in tracked}
     cmake = HERE.parent.parent / "libraries/mnn/anima.cmake"

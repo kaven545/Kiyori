@@ -1,5 +1,34 @@
 # Anima本地生图专项
 
+## 2026-10-26 Harem DLA只读映射计划
+
+起点`main@a5ebb2343a577b50ef576674b7db52a79c6b750f`已推送，原始ATXW完整CPU文本链已验证。
+四张DiT DLA总计1795195773字节，当前字节后端以vector保留至句柄释放，形成额外堆驻留。
+本阶段增加受限只读编译源所有权，复用现有ByteGraph与四图/VAE后端，保留vector调用兼容。
+
+1. 为只读源提供vector及文件映射两种显式构造；映射精确长度、regular、最终路径不为链接，
+   只读且不复制权重，映射/fd至少覆盖compilation/model的整个生命周期。
+2. 保留模型store的完整SHA、父目录和lease责任；映射前后/执行边界检测文件身份变化，
+   不声称可抵抗root并发改写。错误原样上报、实例中止，不切换装载模式或执行设备。
+3. 四图与VAE loader显式选择映射，限额仍统计源逻辑字节；虚拟映射长度不是进程驻留峰值，
+   vendor额外内存与真实速度保留设备待验收。
+4. 用O2与ASan/UBSan验证vector兼容、映射内容/来源、引用与fd生命周期、取消/异常、
+   截断/替换/链接/FIFO和字节ABI；回归原FP32与Harem后端、VAE边界。
+5. Android Debug构建审计、文档及候选提交检查后精确推送；不操作手机，不上传模型。
+
+回滚为本阶段起点提交，不更改既有安装/作品/模型身份；完整Harem安装和worker接线仍在后续阶段。
+
+最终来源验证：`harem-mapped-source-20261026-02/report.json`的O2和ASan/UBSan各通过
+7项有效路径、30项拒绝及3项取消；真实首张DLA九个64KiB窗口逐字节一致，验证只读映射与fd/句柄寿命。
+`harem-mapped-runtime-20261026-03/report.json`通过原FP32 4/36、字节接口3/30、
+原后端8/22及Harem后端1/35项有效/拒绝路径；Harem后端及mock的ASan/UBSan通过。
+`harem-mapped-vae-20261026-02/report.json`对五画布的O2和sanitizer各完成3项有效、
+42项拒绝和3项取消，仿射、输入及RGB字节与独立参考一致。上述均不是真实NPU数学或性能实测。
+最终Debug构建`harem-mapped-assemble-20261026-02.log`成功（2m18s，240任务/20执行），
+APK 607446340字节，SHA-256 `64ec2af52b5c9f37ab7655e20361057ce88bd140259134b6b985e2150aca4c50`。
+`harem-mapped-apk-audit-20261026-02.json`通过签名、JNI、隔离worker及71库对齐合同，
+`deviceVerified=false`；589文档0问题、正式准备PASS。候选及远端ref在阶段记录核对。
+
 ## 2026-10-26 原始ATXW完整文本网络
 
 起点`main@4d5d1bceaa466053b42a23c962d478105d6662d5`已推送，原始权重读取已独立验证。

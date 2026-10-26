@@ -31,7 +31,7 @@ def main() -> int:
         "mnn_text_encoder.cpp", "mnn_adapter.h", "mnn_adapter.cpp", "engine_core.h", "engine_core.cpp",
         "dit_host_kernels.h", "dit_host_kernels.cpp", "host_kernels.h", "host_kernels.cpp", "flow_host_kernels.h",
         "flow_host_kernels.cpp", "attention_host_kernels.h", "attention_host_kernels.cpp", "neuron_backend.h",
-        "neuron_backend.cpp", "neuron_runtime.h", "neuron_runtime.cpp", "cpu_pipeline_probe.cpp", "verify_cpu_pipeline.py",
+        "neuron_backend.cpp", "neuron_runtime.h", "neuron_runtime.cpp", "neuron_compiled_source.h", "cpu_pipeline_probe.cpp", "verify_cpu_pipeline.py",
         "mnn_host_provenance.py", "package_contract.py", "source_lock.json")
     sources = {name: sha256(HERE / name) for name in source_names}
     manifest_path = args.model / "manifest.json"

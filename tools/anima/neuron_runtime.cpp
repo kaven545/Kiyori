@@ -104,7 +104,7 @@ std::vector<std::string> NeuronRuntime::deviceNames() const {
 
 struct NeuronByteGraph::Impl {
     std::shared_ptr<NeuronRuntime::Impl> api;
-    std::shared_ptr<const std::vector<uint8_t>> compiled;
+    NeuronCompiledSource compiled;
     std::vector<size_t> inputs, outputs;
     NeuronModel* model = nullptr;
     NeuronCompilation* compilation = nullptr;
@@ -117,9 +117,13 @@ struct NeuronByteGraph::Impl {
 
 NeuronByteGraph::NeuronByteGraph(const NeuronRuntime& runtime,
         std::shared_ptr<const std::vector<uint8_t>> compiled,
+        std::vector<size_t> inputBytes, std::vector<size_t> outputBytes)
+    : NeuronByteGraph(runtime, NeuronCompiledSource(std::move(compiled)), std::move(inputBytes), std::move(outputBytes)) {}
+
+NeuronByteGraph::NeuronByteGraph(const NeuronRuntime& runtime, NeuronCompiledSource compiled,
         std::vector<size_t> inputBytes, std::vector<size_t> outputBytes) : impl_(std::make_unique<Impl>()) {
     PerformanceScope timer(PerformanceMetric::Restore);
-    require(compiled && !compiled->empty() && compiled->size() <= 512 * 1024 * 1024,
+    require(!compiled.empty() && compiled.size() <= 512 * 1024 * 1024,
             "compiled Neuron graph must be nonempty and bounded");
     require(!inputBytes.empty() && inputBytes.size() <= 128 && !outputBytes.empty() && outputBytes.size() <= 8,
             "invalid raw graph IO count");
@@ -129,9 +133,11 @@ NeuronByteGraph::NeuronByteGraph(const NeuronRuntime& runtime,
     impl_->compiled = std::move(compiled);
     impl_->inputs = std::move(inputBytes);
     impl_->outputs = std::move(outputBytes);
+    impl_->compiled.verifyUnchanged();
     check(impl_->api->NeuronModel_restoreFromCompiledNetwork(&impl_->model, &impl_->compilation,
-          impl_->compiled->data(), impl_->compiled->size()), "restoreFromCompiledNetwork");
+          impl_->compiled.data(), impl_->compiled.size()), "restoreFromCompiledNetwork");
     require(impl_->model && impl_->compilation, "restore returned incomplete Neuron handles");
+    impl_->compiled.verifyUnchanged();
     int preference = -1;
     check(impl_->api->NeuronCompilation_getPreference(impl_->compilation, &preference), "getPreference");
     require(preference == NEURON_PREFER_SUSTAINED_SPEED || preference == NEURON_PREFER_FAST_SINGLE_ANSWER
@@ -166,6 +172,7 @@ void NeuronByteGraph::execute(const std::vector<NeuronInputBytes>& inputs,
         for (size_t previous = 0; previous < index; ++previous)
             require(disjoint(outputs[previous].data, outputs[previous].size, output.data, output.size), "raw graph output alias");
     }
+    impl_->compiled.verifyUnchanged();
     auto destroy = [&](NeuronExecution* execution) { if (execution) impl_->api->NeuronExecution_free(execution); };
     NeuronExecution* raw = nullptr;
     const int created = impl_->api->NeuronExecution_create(impl_->compilation, &raw);
@@ -183,6 +190,7 @@ void NeuronByteGraph::execute(const std::vector<NeuronInputBytes>& inputs,
         PerformanceScope compute(PerformanceMetric::Compute);
         check(impl_->api->NeuronExecution_compute(execution.get()), "compute");
     }
+    impl_->compiled.verifyUnchanged();
 }
 
 struct NeuronGraph::Impl {

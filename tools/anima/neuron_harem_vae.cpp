@@ -10,9 +10,16 @@ namespace kiyori::anima {
 namespace {
 void require(bool value, const char* message) { if (!value) throw std::runtime_error(message); }
 bool cancelled(const std::atomic_bool& cancel) { return cancel.load(std::memory_order_relaxed); }
+HaremVaeSourceLoader ownedLoader(HaremVaeLoader loader) {
+    if (!loader) return {};
+    return [loader = std::move(loader)] { return NeuronCompiledSource(loader()); };
+}
 }  // namespace
 
 NeuronHaremVae::NeuronHaremVae(NeuronRuntime runtime, HaremVaeConfig config, HaremVaeLoader loader)
+    : NeuronHaremVae(std::move(runtime), config, ownedLoader(std::move(loader))) {}
+
+NeuronHaremVae::NeuronHaremVae(NeuronRuntime runtime, HaremVaeConfig config, HaremVaeSourceLoader loader)
     : runtime_(std::move(runtime)), config_(config), loader_(std::move(loader)) {
     flowLatentElements(config_.height, config_.width, FlowGridContract::Harem1MP);
     validateHaremQuantizationScale(config_.inputScale);
@@ -39,7 +46,7 @@ std::optional<std::vector<uint8_t>> NeuronHaremVae::decode(
         if (!graph_) {
             PerformanceScope timer(PerformanceMetric::VaeLoad);
             auto compiled = loader_();
-            require(compiled && !compiled->empty() && compiled->size() <= config_.sourceByteLimit,
+            require(!compiled.empty() && compiled.size() <= config_.sourceByteLimit,
                     "Harem VAE exceeds explicit source residency limit");
             if (cancelled(cancel)) return std::nullopt;
             graph_ = std::make_unique<NeuronByteGraph>(runtime_, std::move(compiled),

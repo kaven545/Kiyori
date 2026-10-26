@@ -173,6 +173,31 @@ URI或私有路径，不增加另一份任务/结果状态；实际手机日志�
 提示词及条件来源，并重新判定原校准输入重合；缺失与重复项明确拒绝。它不认证原始
 执行现场，也不把完整数学覆盖升级为人工语义或设备通过，历史批次状态保持原样。
 
+## Harem 编译源的只读映射
+
+`NeuronCompiledSource`只持有不可悬空的字节所有权：既有vector通过共享alias保留，
+或由调用方显式`mapFile`选择只读`MAP_PRIVATE`文件映射。两种方式不自动切换。
+映射要求精确长度（1..512MiB）、普通文件、最终路径不为符号链接；非阻塞打开避免FIFO挂住。
+fd与映射共享寿命，构造失败关闭资源，最后引用释放时先unmap再close。
+ByteGraph先释放compilation/model，随后才释放源；恢复和同步执行边界检查路径/fd的
+device、inode、长度、mtime、ctime。模型store仍负责来源完整SHA、私有父目录与跨进程lease，
+这些stat检查不能抵抗root并发改写，不能允许模型owner在驱动仍使用时截断文件。
+
+`NeuronByteGraph`保留vector构造入口，新增显式源对象入口；`NeuronHaremBackend`及
+`NeuronHaremVae`保留vector loader，新增`HaremSourceLoader`/`HaremVaeSourceLoader`。
+四图缓存或VAE缓存持有源直到句柄释放；文件变化和驱动错误原样上报，后端失败实例不再重试。
+限额累计源逻辑字节，映射长度不是同等私有堆分配或PSS，vendor句柄实际分配另行测量。
+这可避免在Harem装载路径中额外复制四DLA的1795195773字节到vector，
+不代表手机峰值已下降同样数量或速度目标已达成；Android完整请求尚待接入此显式装载路径。
+
+```powershell
+.venv/Scripts/python.exe -B tools/anima/verify_neuron_compiled_source.py --assets <冻结Harem资产目录> --sdk <固定SDK目录> --wsl-distribution <发行版> --output <新目录>
+```
+
+该工具用`/proc/self/maps`确认只读文件映射，验证fd、源引用与模型/compilation/execution的寿命，
+覆盖文件改变、边界错误、四图/VAE复用及取消。完整真实首DLA只映射读取9个64KiB窗口，
+与独立读取逐字节对照并核对完整SHA；mock只执行受限ABI，不能作为真实DLA/NPU推理证据。
+
 ## Harem 目录源接入顺序与验收设计
 
 以下是后续实现方案，不是已支持的后端。目标是直接使用用户指定来源中与 MT6991、
