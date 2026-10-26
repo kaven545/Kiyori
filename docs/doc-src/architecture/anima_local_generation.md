@@ -269,6 +269,39 @@ Java heap上限不等于native进程总量上限；应用已有`largeHeap=true`�
 
 ### 1MP 专用合同审计
 
+#### 五画布主机布局、采样与量化
+
+`harem_host_kernels`实现五个冻结4032-token画布的数据边界。`FlowGridContract::Harem1MP`
+只接受112×144、144×112、168×96、96×168和126×128 latent；交换末桶H/W或同面积其他比例
+均不自动放行。旧Flow API仍使用`Legacy`合同和64格边界，已有512包不改变配方。
+
+Harem输入将NCHW16通道按channel-major 2×2 patch排列为4032×68，末4元素是全零mask。
+输出4032×64则按(dy,dx,channel)解包成NCHW速度，两者不是同一个reshape。
+context固定256×1024；四图的256元素辅助输入实际参与ADD，当前绑定显式提供256个INT16零，
+不会因其尺度很小而删除输入。来源证据包括真实图中各112个ADD消费者以及授权参考APK的补零打包。
+
+FP32数据先乘FP32尺度倒数，按最近整数且中点远离0舍入，再饱和至INT16；
+拒绝非有限输入、非正/溢出的尺度和错误尺寸。有限极值可饱和，不能在转整数时触发未定义行为。
+尺度来自已经验证身份的各图/各桶元数据，不从模型名称猜测。
+这是明确的本产品舍入合同，不宣称与封闭引擎所有半整数边界逐位相同。
+
+`haremSigmas`仅接受8或12步，连续shift3时间点在double计算后写FP32，
+独立参考由有理数推导。它不能复用旧512配方的1000点离散表，尤其12步不同。
+Euler仍复用`flow_host_kernels`的CONST→to_d→Euler运算次序，禁止隐式FMA/fast-math。
+VAE复用同一处Wan mean/std进行latent仿射，随后转NHWC并按指定桶的输入尺度量化；
+原始VAE输出按NHWC RGB、规范[-1,1]域钳制、舍入为RGB888。
+
+```powershell
+.venv/Scripts/python.exe -B tools/anima/verify_harem_host.py --assets <九份完整stub目录> --wsl-distribution Ubuntu-26.04 --output <新验证目录>
+.venv/Scripts/python.exe -B -m unittest discover -s tools/anima -p 'test_harem_host_reference.py'
+```
+
+验证器冻结真实stub身份与尺度，使用独立Torch张量排列、VAE数学和有理sigma，
+对O2与ASan/UBSan下全部五桶及8/12步输出逐字节比较，并运行旧Flow回归。
+结构化输入只验证主机数据和采样内核，不是真实融合去噪预测；AMOD时间语义、噪声来源、
+整VAE、DLA执行、内存/速度/图像质量仍需完整执行链和设备证据。
+这些内核已进入Android原生构建，但尚未接入Harem生成请求，不能据此开放1MP/2K/4K按钮。
+
 #### AMOD原生输入视图
 
 当前4032-token Harem的AMOD v1为20字节小端头，随后是8或12步数据；

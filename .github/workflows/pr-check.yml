@@ -86,7 +86,16 @@ jobs:
           python3 -B -m unittest discover -s tools/anima -p 'test_harem_text_contract.py'
           python3 -B -m unittest discover -s tools/anima -p 'test_harem_text_export.py'
           python3 -B -m unittest discover -s tools/anima -p 'test_harem_modulation_contract.py'
+          python3 -B -m unittest discover -s tools/anima -p 'test_harem_host_reference.py'
           python3 -B -m unittest discover -s tools/anima -p 'test_harem_vae_contract.py'
+          g++ -std=c++17 -O2 -Wall -Wextra -Werror -fno-fast-math -ffp-contract=off \
+            tools/anima/flow_host_kernels.cpp tools/anima/harem_host_kernels.cpp \
+            tools/anima/harem_host_probe.cpp -o "$RUNNER_TEMP/anima-harem-host"
+          "$RUNNER_TEMP/anima-harem-host"
+          g++ -std=c++17 -O2 -Wall -Wextra -Werror -fno-fast-math -ffp-contract=off \
+            tools/anima/flow_host_kernels.cpp tools/anima/flow_host_kernels_test.cpp \
+            -o "$RUNNER_TEMP/anima-legacy-flow"
+          "$RUNNER_TEMP/anima-legacy-flow" "$RUNNER_TEMP/anima-legacy-flow.json"
 
       - name: Check repository hygiene
         id: hygiene

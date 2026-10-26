@@ -8,15 +8,24 @@ namespace {
 void require(bool condition, const char* message) {
     if (!condition) throw std::runtime_error(message);
 }
-size_t elements(size_t height, size_t width) {
-    require(height >= 2 && width >= 2 && height <= 64 && width <= 64
-                && height % 2 == 0 && width % 2 == 0, "unsupported Flow latent grid");
-    return 16 * height * width;
-}
 void finite(const std::vector<float>& value) {
     for (float item : value) require(std::isfinite(item), "non-finite Flow tensor");
 }
 }  // namespace
+
+size_t flowLatentElements(size_t height, size_t width, FlowGridContract contract) {
+    if (contract == FlowGridContract::Legacy) {
+        require(height >= 2 && width >= 2 && height <= 64 && width <= 64
+                    && height % 2 == 0 && width % 2 == 0, "unsupported Flow latent grid");
+    } else {
+        require(contract == FlowGridContract::Harem1MP, "unknown Flow grid contract");
+        // 先比较有界维度，再乘法；拒绝溢出和同面积但没有VAE/RoPE产物的画布。
+        require((height == 112 && width == 144) || (height == 144 && width == 112)
+                    || (height == 168 && width == 96) || (height == 96 && width == 168)
+                    || (height == 126 && width == 128), "unsupported Harem 1MP latent grid");
+    }
+    return 16 * height * width;
+}
 
 std::vector<float> flowSigmas(size_t steps) {
     require(steps == 8 || steps == 12, "Flow recipe requires exactly 8 or 12 steps");
@@ -31,7 +40,13 @@ std::vector<float> flowSigmas(size_t steps) {
 void eulerFlowStep(size_t height, size_t width, const std::vector<float>& latent,
                    const std::vector<float>& velocity, float sigma, float sigmaNext,
                    std::vector<float>& output) {
-    const size_t count = elements(height, width);
+    eulerFlowStep(height, width, latent, velocity, sigma, sigmaNext, output, FlowGridContract::Legacy);
+}
+
+void eulerFlowStep(size_t height, size_t width, const std::vector<float>& latent,
+                   const std::vector<float>& velocity, float sigma, float sigmaNext,
+                   std::vector<float>& output, FlowGridContract contract) {
+    const size_t count = flowLatentElements(height, width, contract);
     require(latent.size() == count && velocity.size() == count, "Flow velocity/latent shape mismatch");
     require(std::isfinite(sigma) && std::isfinite(sigmaNext)
                 && sigma > sigmaNext && sigmaNext >= 0 && sigma <= 1, "invalid Flow sigma transition");
@@ -51,7 +66,12 @@ void eulerFlowStep(size_t height, size_t width, const std::vector<float>& latent
 
 void modelToVaeLatent(size_t height, size_t width, const std::vector<float>& latent,
                       std::vector<float>& output) {
-    const size_t count = elements(height, width);
+    modelToVaeLatent(height, width, latent, output, FlowGridContract::Legacy);
+}
+
+void modelToVaeLatent(size_t height, size_t width, const std::vector<float>& latent,
+                      std::vector<float>& output, FlowGridContract contract) {
+    const size_t count = flowLatentElements(height, width, contract);
     require(latent.size() == count && &output != &latent, "invalid VAE latent input/output");
     finite(latent);
     constexpr float mean[16] = {-.7571f, -.7089f, -.9113f, .1075f, -.1745f, .9653f, -.1517f, 1.5508f,
