@@ -10,6 +10,21 @@ import org.robolectric.annotation.Config
 @RunWith(RobolectricTestRunner::class)
 @Config(manifest = Config.NONE, sdk = [35], application = Application::class)
 class AnimaDiagnosticsTest {
+    @Test fun configurationThermalAndPerGraphCountersAreBoundedAndPrivate() {
+        val id = "5dfe42bf-cd14-4931-80ac-5b606dd4e0da"
+        val config = """{"event":"configuration","phase":"准备","request":"$id","done":0,"total":0,"elapsed_ms":0,"width":896,"height":1152,"steps":6,"cpu_threads":4,"prompt":"secret","uri":"content://private"}"""
+        val metric = """{"event":"performance","phase":"NPU 去噪","request":"$id","done":0,"total":0,"elapsed_ms":0,"metric":"dit_graph_3","microseconds":100,"calls":1,"bytes":0}"""
+        val memory = """{"event":"resources","phase":"NPU 去噪","done":0,"total":0,"elapsed_ms":0,"java_heap_bytes":100,"java_heap_limit_bytes":200,"native_heap_bytes":300,"process_pss_bytes":400,"system_available_bytes":500,"thermal_status":2,"power_save":0}"""
+        fun report(payload: String) = AnimaDiagnostics.format(payload.lineSequence().joinToString("\n") { "2026-10-26 22:00:00.000 I/AnimaDiagnostic: $it" })
+        val text = report(config + "\n" + metric + "\n" + metric.replace("100", "300").replace("\"calls\":1", "\"calls\":3") + "\n" + memory)
+        assertTrue(text.contains("\"width\":896") && text.contains("\"steps\":6") && text.contains("\"thermal_status\":2"))
+        assertFalse(text.contains("secret") || text.contains("content://"))
+        assertEquals(1, text.lineSequence().count { it.contains("dit_graph_3") })
+        assertTrue(text.contains("\"microseconds\":300"))
+        for (bad in listOf(config.replace("896", "0"), config.replace("\"steps\":6", "\"steps\":1.5"),
+            memory.replace("\"thermal_status\":2", "\"thermal_status\":7"), memory.replace("\"power_save\":0", "\"power_save\":2")))
+            assertTrue(report(bad).contains("暂无本版本诊断事件"))
+    }
     @Test fun setupAndCachePhasesRemainWithinTheClosedDiagnosticContract() {
         for (phase in listOf("安装额外采样步数", "补全 6 / 10 步配方", "读取下载缓存")) {
             assertTrue(phase in AnimaDiagnostics.phases)

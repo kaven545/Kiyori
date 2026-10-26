@@ -765,7 +765,7 @@ internal class BrowserDownloadManager private constructor(
                         settingsStore.current.musicDirectoryUri,
                         playerSettings.screenshotDirectoryUri,
                         playerSettings.videoDownloadDirectoryUri,
-                    ),
+                    ) + com.kiyori.data.anima.AnimaOutputSettingsStore.protectedDirectories(appContext),
                 taskDirectoryUris = taskDirectoryUris,
             )
         ) {

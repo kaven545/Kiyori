@@ -8,7 +8,7 @@
 namespace kiyori::anima {
 enum class PerformanceMetric : size_t {
     AssetRead, Restore, Compute, HostMath, AttentionQk, Release, GraphBoundary, VaeLoad, VaeCompute,
-    AssetCacheHit, GraphCacheHit, Count
+    AssetCacheHit, GraphCacheHit, DitGraph0, DitGraph1, DitGraph2, DitGraph3, Count
 };
 struct PerformanceValue { uint64_t microseconds = 0, calls = 0, bytes = 0; };
 using PerformanceCounters = std::array<PerformanceValue, static_cast<size_t>(PerformanceMetric::Count)>;

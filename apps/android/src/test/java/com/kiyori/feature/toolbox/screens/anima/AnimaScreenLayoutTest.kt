@@ -89,8 +89,13 @@ class AnimaScreenLayoutTest {
         render(320, 1.5f, false, library = true, oldInstalled = true)
     }
 
+    @Test fun liveProgressExplainsActualStepsWithoutStartingTheWorker() {
+        render(360, 1f, false, running = true)
+        render(320, 1.5f, false, running = true)
+    }
+
     private fun render(width: Int, font: Float, settings: Boolean, library: Boolean = false, logs: Boolean = false,
-        failure: Boolean = false, legacy: Boolean = false, chooseCanvas: Boolean = false, oldInstalled: Boolean = false) {
+        failure: Boolean = false, legacy: Boolean = false, chooseCanvas: Boolean = false, oldInstalled: Boolean = false, running: Boolean = false) {
         val controller = Robolectric.buildActivity(ComponentActivity::class.java).setup()
         val view = ComposeView(controller.get())
         val coordinator = AnimaGenerationCoordinator.get(controller.get())
@@ -111,6 +116,8 @@ class AnimaScreenLayoutTest {
         val state = AnimaGenerationCoordinator::class.java.getDeclaredField("mutableState").apply { isAccessible = true }
             .get(coordinator) as kotlinx.coroutines.flow.MutableStateFlow<AnimaGenerationState>
         val originalState = state.value
+        if (running) state.value = AnimaGenerationState(requestId = "5dfe42bf-cd14-4931-80ac-5b606dd4e0da", running = true,
+            phase = "NPU 去噪", requestedSteps = 8, startedElapsedMs = 1, completed = 10, total = 32)
         if (failure) {
             com.kiyori.platform.logging.KiyoriLogger.bindContext(controller.get()) { File(controller.get().filesDir, "package_logs") }
             state.value = AnimaGenerationState(errorCode = "ANIMA_NEURON_STATUS_8", phase = "生成失败",
@@ -235,10 +242,15 @@ class AnimaScreenLayoutTest {
                 assertTrue(labels.any { it == "刷新日志" || it == "读取中…" })
             }
             if (failure) assertTrue(labels.contains("失败阶段：NPU 去噪"))
+            if (running) {
+                assertTrue(labels.contains("已完成 2 / 8 步 · 图 10 / 32"))
+                assertTrue(labels.any { it.startsWith("已用时 ") })
+                assertFalse(labels.contains("开始生成"))
+            }
             assertTrue(labels.contains("设置"))
             // 未安装时主操作可安装，不能提交生成；旧选择也必须进入Harem这一条流程。
             val start = nodes.firstOrNull { it.config.getOrNull(SemanticsProperties.Text)?.any { text -> text.text == "一键安装模型，开始创作" } == true }
-            if (!settings && !library && !failure) {
+            if (!settings && !library && !failure && !running) {
                 assertNotNull(start)
                 assertFalse(labels.contains("开始生成"))
                 assertTrue("Primary action stays in viewport while form scrolls", start!!.boundsInRoot.height > 0 && start.boundsInRoot.top >= 0 && start.boundsInRoot.bottom <= 900)
@@ -246,7 +258,7 @@ class AnimaScreenLayoutTest {
             val bitmap = android.graphics.Bitmap.createBitmap(width, 900, android.graphics.Bitmap.Config.ARGB_8888)
             bitmap.eraseColor(android.graphics.Color.WHITE)
             view.draw(android.graphics.Canvas(bitmap))
-            val file = File("build/outputs/anima-layout-qa/${if (legacy) "legacy-generate" else if (failure) "failure-diagnostics" else if (library) "library" else if (logs) "diagnostics" else if (settings) "settings" else "generate"}-$width-$font.png")
+            val file = File("build/outputs/anima-layout-qa/${if (running) "running" else if (legacy) "legacy-generate" else if (failure) "failure-diagnostics" else if (library) "library" else if (logs) "diagnostics" else if (settings) "settings" else "generate"}-$width-$font.png")
             file.parentFile!!.mkdirs()
             file.outputStream().use { assertTrue(bitmap.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it)) }
             bitmap.recycle()

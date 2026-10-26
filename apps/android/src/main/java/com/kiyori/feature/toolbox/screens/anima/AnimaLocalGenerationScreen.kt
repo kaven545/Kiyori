@@ -220,11 +220,7 @@ fun AnimaLocalGenerationScreen(initialSettings: Boolean = false) {
             if (models.cancellable) TextButton(onClick = library::cancel) { Text("取消模型操作") }
         }
         if (generation.running) {
-            Text(generation.phase)
-            if (generation.total > 0) Text("当前阶段：${generation.completed} / ${generation.total}", style = MaterialTheme.typography.bodySmall)
-            if (generation.total > 0) LinearProgressIndicator(progress = { (generation.completed.toDouble() / generation.total).toFloat().coerceIn(0f, 1f) }, modifier = Modifier.fillMaxWidth())
-            else LinearProgressIndicator(Modifier.fillMaxWidth())
-            OutlinedButton(enabled = !generation.cancelling, onClick = coordinator::cancel) { Text(if (generation.cancelling) "正在取消" else "取消生成") }
+            AnimaGenerationProgress(generation, coordinator::cancel)
         }
         listOfNotNull(models.errorCode, generation.errorCode).distinct().forEach { code ->
             Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.errorContainer)) {
@@ -307,6 +303,7 @@ fun AnimaLocalGenerationScreen(initialSettings: Boolean = false) {
                             }) { Text("复用参数") }
                         }
                         imageExportMessage?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
+                        AnimaOutputCopyActions(image, generation, busy || imageExportBusy) { page = 2 }
                     }
                 }
             }
@@ -335,11 +332,13 @@ fun AnimaLocalGenerationScreen(initialSettings: Boolean = false) {
             Text("采样步数", style = MaterialTheme.typography.titleSmall)
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 model.supportedSteps.forEach { count -> FilterChip(selected = steps == count, enabled = !busy,
-                    onClick = { steps = count }, label = { Text("$count 步") }) }
+                    onClick = { steps = count }, label = { Text(when (count) {
+                        6 -> "6 步 · 快速"; 8 -> "8 步 · 均衡"; 10 -> "10 步 · 细化"; else -> "$count 步 · 对照"
+                    }) }) }
             }
             if (steps !in model.supportedSteps) Text("当前参数的 $steps 步配方尚未安装，请选择已有步数或前往模型库安装额外步数。",
                 style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
-            if (6 in model.supportedSteps) Text("步数越少计算次数越少，可按画面效果调整。默认 8 步；6 步适合先试构图。",
+            if (6 in model.supportedSteps) Text("默认 8 步。6 步比 8 步少 25% 图计算次数，适合先试构图；更多步可尝试细化，效果依场景而定，实际用时还受温控影响。",
                 style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 Text("每次使用随机种子", modifier = Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
@@ -409,6 +408,7 @@ fun AnimaLocalGenerationScreen(initialSettings: Boolean = false) {
             Text("生图设置", style = MaterialTheme.typography.headlineSmall)
             TextButton(onClick = { showLogs = !showLogs }) { Text(if (showLogs) "收起诊断日志" else "打开诊断日志") }
             if (showLogs) AnimaDiagnosticsPanel()
+            AnimaOutputSettingsPanel(busy || imageExportBusy)
             Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer)) {
                 Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     Text("下载源", style = MaterialTheme.typography.titleMedium)

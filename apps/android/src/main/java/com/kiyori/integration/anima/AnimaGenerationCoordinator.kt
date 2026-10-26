@@ -14,6 +14,7 @@ import androidx.core.content.ContextCompat
 import com.kiyori.data.anima.AnimaGenerationRequest
 import com.kiyori.data.anima.AnimaDiagnostics
 import com.kiyori.data.anima.AnimaFailure
+import com.kiyori.data.anima.AnimaOutputSettingsStore
 import com.kiyori.platform.logging.KiyoriLogger
 import com.kiyori.runtime.anima.AnimaGenerationService
 import com.kiyori.runtime.anima.AnimaWorkerProtocol
@@ -21,6 +22,7 @@ import java.util.UUID
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.launch
 
 internal data class AnimaGenerationState(
     val requestId: String? = null,
@@ -34,6 +36,10 @@ internal data class AnimaGenerationState(
     val runtimeVersion: String? = null,
     val failurePhase: String? = null,
     val failureDetail: String? = null,
+    val startedElapsedMs: Long = 0,
+    val requestedSteps: Int = 0,
+    val outputSaved: Boolean = false,
+    val outputError: String? = null,
 )
 
 /** 主进程持有 worker 状态投影；不自动重试、不在页面重建或进程重启后重提任务。 */
@@ -45,6 +51,8 @@ internal class AnimaGenerationCoordinator private constructor(context: Context) 
     private var worker: Messenger? = null
     private var death: IBinder.DeathRecipient? = null
     private var connection: ServiceConnection? = null
+    private var outputReservation: String? = null
+    private val cleanupScope = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.SupervisorJob() + kotlinx.coroutines.Dispatchers.IO)
     private val client = Messenger(Handler(Looper.getMainLooper()) { message ->
         if (message.what == AnimaWorkerProtocol.STATUS) receive(message)
         true
@@ -57,7 +65,10 @@ internal class AnimaGenerationCoordinator private constructor(context: Context) 
             request.validateForGeneration()
             require(isSupportedDevice()) { "ANIMA_DEVICE_UNSUPPORTED" }
             val id = UUID.randomUUID().toString()
-            mutableState.value = AnimaGenerationState(requestId = id, running = true, phase = "启动生成进程")
+            val outputDirectory = AnimaOutputSettingsStore.get(app).reserveForTask(id)
+            outputReservation = id
+            mutableState.value = AnimaGenerationState(requestId = id, running = true, phase = "启动生成进程",
+                startedElapsedMs = android.os.SystemClock.elapsedRealtime(), requestedSteps = request.steps)
             val startIntent = Intent(app, AnimaGenerationService::class.java).apply {
                 action = AnimaWorkerProtocol.START
                 putExtra(AnimaWorkerProtocol.ID, id); putExtra(AnimaWorkerProtocol.CLIENT, client)
@@ -65,6 +76,8 @@ internal class AnimaGenerationCoordinator private constructor(context: Context) 
                 putExtra("threads", request.cpuThreads); putExtra("model_id", request.modelId)
                 putExtra("cache_enabled", request.cacheEnabled)
                 putExtra("width", request.width); putExtra("height", request.height)
+                // 保存目标与本次请求一起冻结；不让worker跨进程读取偏好缓存。
+                putExtra(AnimaWorkerProtocol.OUTPUT_DIRECTORY, outputDirectory)
             }
             val binding = object : ServiceConnection {
                 override fun onServiceConnected(name: ComponentName, binder: IBinder) {
@@ -137,6 +150,8 @@ internal class AnimaGenerationCoordinator private constructor(context: Context) 
             runtimeVersion = bundle.getString("runtime_version") ?: current.runtimeVersion,
             failurePhase = bundle.getString(AnimaWorkerProtocol.FAILURE_PHASE)?.takeIf { it in AnimaDiagnostics.phases },
             failureDetail = bundle.getString(AnimaWorkerProtocol.FAILURE_DETAIL)?.takeIf(AnimaFailure::safeReason),
+            outputSaved = bundle.getBoolean(AnimaWorkerProtocol.OUTPUT_SAVED),
+            outputError = bundle.getString(AnimaWorkerProtocol.OUTPUT_ERROR)?.takeIf { it.matches(Regex("ANIMA_OUTPUT_[A-Z0-9_]+")) },
         )
         if (terminal) disconnect()
         else if (current.cancelling) {
@@ -155,6 +170,16 @@ internal class AnimaGenerationCoordinator private constructor(context: Context) 
         disconnect()
     }
     private fun disconnect() {
+        outputReservation?.let { id ->
+            outputReservation = null
+            AnimaOutputSettingsStore.get(app).finishTask(id)?.let { address -> cleanupScope.launch {
+                try {
+                    if (app.contentResolver.persistedUriPermissions.any { it.uri.toString() == address })
+                        com.kiyori.runtime.browser.browser.BrowserDownloadManager.getInstance(app).releasePersistedDirectoryPermissionIfUnused(address)
+                }
+                catch (failure: Exception) { AnimaDiagnostics.recordFailure("设置保存位置", "ANIMA_OUTPUT_PERMISSION_RELEASE_FAILED", failure) }
+            } }
+        }
         death?.let { recipient -> worker?.binder?.unlinkToDeath(recipient, 0) }
         death = null; worker = null
         connection?.let { app.unbindService(it) }

@@ -25,6 +25,7 @@ import com.kiyori.data.anima.AnimaFailure
 import com.kiyori.data.anima.AnimaModelStore
 import com.kiyori.data.anima.AnimaNoise
 import com.kiyori.data.anima.AnimaResultStore
+import com.kiyori.data.anima.AnimaOutputCopies
 import com.kiyori.platform.anima.AnimaGenerationBridge
 import com.kiyori.platform.anima.AnimaTokenizerBridge
 import com.kiyori.platform.storage.KiyoriPaths
@@ -116,7 +117,8 @@ class AnimaGenerationService : Service() {
                 setReferenceCounted(false)
                 acquire(60 * 60 * 1000L)
             }
-            scope.launch { execute(request, startId) }
+            val outputDirectory = intent.getStringExtra(AnimaWorkerProtocol.OUTPUT_DIRECTORY)
+            scope.launch { execute(request, startId, outputDirectory) }
         } catch (failure: Exception) {
             fail(failure)
             stopSelf()
@@ -124,7 +126,7 @@ class AnimaGenerationService : Service() {
         return START_NOT_STICKY
     }
 
-    private fun execute(request: AnimaGenerationRequest, startId: Int) {
+    private fun execute(request: AnimaGenerationRequest, startId: Int, outputDirectory: String?) {
         val started = SystemClock.elapsedRealtime()
         var phaseStarted = started
         var timedPhase = currentPhase
@@ -140,9 +142,12 @@ class AnimaGenerationService : Service() {
                 "native_heap_bytes" to Debug.getNativeHeapAllocatedSize(),
                 "process_pss_bytes" to process.totalPss.toLong() * 1024,
                 "system_available_bytes" to memory.availMem,
+                "thermal_status" to getSystemService(PowerManager::class.java).currentThermalStatus.toLong(),
+                "power_save" to if (getSystemService(PowerManager::class.java).isPowerSaveMode) 1L else 0L,
             ), requireNotNull(requestId))
         }
         AnimaDiagnostics.record("start", currentPhase, request.modelId, requestId = requestId)
+        AnimaDiagnostics.recordConfiguration(request, requireNotNull(requestId))
         fun enterPhase(name: String) {
             if (name != timedPhase) {
                 val now = SystemClock.elapsedRealtime()
@@ -224,7 +229,21 @@ class AnimaGenerationService : Service() {
                 val saved = AnimaResultStore(KiyoriPaths.animaResultsDir(this)).publish(png, request, SystemClock.elapsedRealtime() - started,
                     requireNotNull(runtimeVersion)) { cancelled.get() }
                 published = true
-                report("完成", terminal = true, result = saved.id)
+                var outputSaved = false
+                var outputError: String? = null
+                if (outputDirectory != null) {
+                    enterPhase("保存副本")
+                    report(currentPhase)
+                    try {
+                        AnimaOutputCopies.write(this, outputDirectory, saved) { cancelled.get() }
+                        outputSaved = true
+                    } catch (failure: Exception) {
+                        // 原作品已原子发布；副本失败必须单独反馈，不能把成功出图误报为生成失败。
+                        outputError = AnimaOutputCopies.failureCode(failure)
+                        AnimaDiagnostics.recordFailure("保存副本", outputError, failure)
+                    }
+                }
+                report("完成", terminal = true, result = saved.id, outputSaved = outputSaved, outputError = outputError)
             }
         } catch (failure: Exception) { fail(failure, SystemClock.elapsedRealtime() - phaseStarted, request.modelId) }
         catch (failure: LinkageError) { fail(failure, SystemClock.elapsedRealtime() - phaseStarted, request.modelId) }
@@ -247,7 +266,7 @@ class AnimaGenerationService : Service() {
     }
 
     private fun report(phase: String, done: Long = 0, total: Long = 0, terminal: Boolean = false, result: String? = null, error: String? = null,
-        failurePhase: String? = null, failureDetail: String? = null) {
+        failurePhase: String? = null, failureDetail: String? = null, outputSaved: Boolean = false, outputError: String? = null) {
         if (!terminal) { progressDone = done; progressTotal = total }
         val now = SystemClock.elapsedRealtime()
         if (!terminal && total > 0 && done != total && now - lastProgress < 100) return
@@ -264,6 +283,8 @@ class AnimaGenerationService : Service() {
                 putString(AnimaWorkerProtocol.ERROR, error)
                 putString(AnimaWorkerProtocol.FAILURE_PHASE, failurePhase)
                 putString(AnimaWorkerProtocol.FAILURE_DETAIL, failureDetail)
+                putBoolean(AnimaWorkerProtocol.OUTPUT_SAVED, outputSaved)
+                putString(AnimaWorkerProtocol.OUTPUT_ERROR, outputError)
                 putString("runtime_version", runtimeVersion)
             } })
         } catch (_: android.os.RemoteException) { cancelGeneration() }

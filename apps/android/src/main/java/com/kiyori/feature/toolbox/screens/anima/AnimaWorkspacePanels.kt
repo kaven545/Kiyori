@@ -1,6 +1,8 @@
 package com.kiyori.feature.toolbox.screens.anima
 
 import android.app.ActivityManager
+import android.os.Build
+import android.os.PowerManager
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -29,16 +31,20 @@ internal fun AnimaResourceCard() {
     val scope = rememberCoroutineScope()
     var memory by remember { mutableStateOf<ActivityManager.MemoryInfo?>(null) }
     var storage by remember { mutableStateOf<Long?>(null) }
+    var thermal by remember { mutableStateOf<Int?>(null) }
+    var powerSave by remember { mutableStateOf<Boolean?>(null) }
     var loading by remember { mutableStateOf(false) }
     var failed by remember { mutableStateOf(false) }
     suspend fun refresh() {
         loading = true
         try {
             val info = withContext(Dispatchers.IO) {
-                ActivityManager.MemoryInfo().also { context.getSystemService(ActivityManager::class.java).getMemoryInfo(it) } to
-                    KiyoriPaths.animaModelsDir(context).usableSpace
+                val power = context.getSystemService(PowerManager::class.java)
+                Triple(ActivityManager.MemoryInfo().also { context.getSystemService(ActivityManager::class.java).getMemoryInfo(it) },
+                    KiyoriPaths.animaModelsDir(context).usableSpace,
+                    (if (Build.VERSION.SDK_INT >= 29) power.currentThermalStatus else null) to power.isPowerSaveMode)
             }
-            memory = info.first; storage = info.second; failed = false
+            memory = info.first; storage = info.second; thermal = info.third.first; powerSave = info.third.second; failed = false
         } catch (cancelled: CancellationException) { throw cancelled }
         catch (failure: Exception) { AnimaDiagnostics.recordFailure("读取设备资源", "ANIMA_RESOURCE_READ_FAILED", failure); failed = true }
         finally { loading = false }
@@ -56,6 +62,13 @@ internal fun AnimaResourceCard() {
                 if (it.lowMemory) Text("系统报告内存紧张，请先释放内存。", color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
             }
             storage?.let { Text("应用所在存储可用 ${String.format(java.util.Locale.ROOT, "%.1f", it / 1_000_000_000.0)} GB", style = MaterialTheme.typography.bodySmall) }
+            thermal?.let { status ->
+                val name = listOf("正常", "轻度", "中度", "严重", "危急", "紧急", "关闭").getOrNull(status) ?: "未知"
+                Text("系统热状态：$name · 省电模式${if (powerSave == true) "开" else "关"}", style = MaterialTheme.typography.bodySmall,
+                    color = if (status >= PowerManager.THERMAL_STATUS_SEVERE) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant)
+                if (status >= PowerManager.THERMAL_STATUS_SEVERE) Text("请等待设备降温后再生成。", style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.error)
+            }
             if (failed) Text("资源信息读取失败，可点击刷新。", color = MaterialTheme.colorScheme.error)
             Text("这是当前快照；内存充足不代表 NPU 执行已验收。", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }

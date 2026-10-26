@@ -11,13 +11,17 @@ internal object AnimaDiagnostics {
     val phases = setOf("准备", "启动生成进程", "校验模型", "检查 NPU 运行时", "分词", "准备采样",
         "文本编码", "条件适配", "NPU 去噪", "图像解码", "保存图像", "完成", "生成失败", "生成未完成",
         "等待当前计算结束后取消", "恢复模型库", "导入模型", "下载模型", "校验并安装模型", "删除模型", "下载并安装模型", "清理未完成下载",
-        "安装额外采样步数", "补全 6 / 10 步配方", "读取下载缓存",
+        "安装额外采样步数", "补全 6 / 10 步配方", "读取下载缓存", "设置保存位置", "保存副本",
         "读取历史", "读取作品", "读取参数", "导出图片", "删除作品", "清空作品", "清空日志", "保存预设", "读取预设", "读取设备资源", "读取日志", "导出日志", "复制日志")
-    private val events = setOf("start", "phase", "complete", "failure", "cancel", "worker_stopped", "transfer_start", "transfer_complete", "performance", "resources")
+    private val events = setOf("start", "phase", "complete", "failure", "cancel", "worker_stopped", "transfer_start", "transfer_complete", "performance", "resources", "configuration")
     // 顺序与native PerformanceMetric对应；仅固定数值字段可以写入并导出。
     val performanceMetrics = listOf("asset_read", "graph_restore", "graph_compute", "host_math", "attention_qk",
-        "graph_release", "graph_execute_total", "vae_load", "vae_compute", "asset_cache_hit", "graph_cache_hit")
+        "graph_release", "graph_execute_total", "vae_load", "vae_compute", "asset_cache_hit", "graph_cache_hit",
+        "dit_graph_0", "dit_graph_1", "dit_graph_2", "dit_graph_3")
     private val resourceFields = setOf("java_heap_bytes", "java_heap_limit_bytes", "native_heap_bytes", "process_pss_bytes", "system_available_bytes")
+    private val optionalResourceBounds = mapOf("thermal_status" to 0L..6L, "power_save" to 0L..1L)
+    private val configurationBounds = mapOf("width" to 64L..4096L, "height" to 64L..4096L,
+        "steps" to 1L..64L, "cpu_threads" to 1L..8L)
     private val types = Regex("[A-Za-z][A-Za-z0-9_$]{0,79}")
     private val runtimePattern = Regex("[0-9]{1,4}\\.[0-9]{1,4}\\.[0-9]{1,4}")
     private val fingerprintPattern = Regex("[a-f0-9]{64}")
@@ -52,11 +56,22 @@ internal object AnimaDiagnostics {
     }
 
     fun recordResources(phase: String, values: Map<String, Long>, requestId: String) {
-        require(phase in phases && values.keys == resourceFields && values.values.all { it >= 0 })
+        require(phase in phases && values.keys.containsAll(resourceFields) &&
+            values.keys.all { it in resourceFields || it in optionalResourceBounds } && values.values.all { it >= 0 })
+        optionalResourceBounds.forEach { (name, range) -> require(values[name]?.let { it in range } != false) }
         require(requestId.matches(Regex("[a-f0-9-]{36}")))
         val json = JSONObject().put("event", "resources").put("phase", phase).put("request", requestId)
             .put("done", 0).put("total", 0).put("elapsed_ms", 0)
         values.forEach { (name, value) -> json.put(name, value) }
+        KiyoriLogger.i("AnimaDiagnostic", json.toString())
+    }
+
+    fun recordConfiguration(request: AnimaGenerationRequest, requestId: String) {
+        request.validateForGeneration()
+        require(requestId.matches(Regex("[a-f0-9-]{36}")))
+        val json = JSONObject().put("event", "configuration").put("phase", "准备").put("request", requestId)
+            .put("done", 0).put("total", 0).put("elapsed_ms", 0)
+            .put("width", request.width).put("height", request.height).put("steps", request.steps).put("cpu_threads", request.cpuThreads)
         KiyoriLogger.i("AnimaDiagnostic", json.toString())
     }
 
@@ -94,6 +109,18 @@ internal object AnimaDiagnostics {
                     if ((number as Number).toLong() < 0) return@mapNotNull null
                     safe.put(name, number.toLong())
                 }
+                for ((name, range) in optionalResourceBounds) if (value.has(name)) {
+                    val number = value.opt(name)
+                    if (number !is Long && number !is Int || (number as Number).toLong() !in range) return@mapNotNull null
+                    safe.put(name, number.toLong())
+                }
+            }
+            if (value.getString("event") == "configuration") {
+                for ((name, range) in configurationBounds) {
+                    val number = value.opt(name)
+                    if (number !is Long && number !is Int || (number as Number).toLong() !in range) return@mapNotNull null
+                    safe.put(name, number.toLong())
+                }
             }
             value.optString("model").takeIf { id -> AnimaModelCatalog.entries.any { it.id == id } }?.let { safe.put("model", it) }
             value.optString("runtime").takeIf(runtimePattern::matches)?.let { safe.put("runtime", it) }
@@ -102,15 +129,21 @@ internal object AnimaDiagnostics {
             value.optString("reason").takeIf(AnimaFailure::safeReason)?.let { safe.put("reason", it) }
             value.optString("type").takeIf(types::matches)?.let { safe.put("type", it) }
             value.optString("fingerprint").takeIf(fingerprintPattern::matches)?.let { safe.put("fingerprint", it) }
-            "$time/AnimaDiagnostic: $safe"
-        }.toList().takeLast(160)
+            val key = if (safe.getString("event") == "performance" && safe.has("request"))
+                "${safe.getString("request")}:${safe.getString("metric")}" else null
+            key to "$time/AnimaDiagnostic: $safe"
+        }.toList()
+        // 性能值是累计快照。报告保留每请求每项的最新值，避免重复计数挤掉配置与阶段证据。
+        val seen = mutableSetOf<String>()
+        val retained = rows.asReversed().filter { (key, _) -> key == null || seen.add(key) }
+            .asReversed().takeLast(160).map { it.second }
         var characters = 0
         // 按完整事件限长，不能把最早保留的一行 JSON 截成看似损坏的报告。
-        val bounded = rows.asReversed().takeWhile { row ->
+        val bounded = retained.asReversed().takeWhile { row ->
             characters += row.length + 1
             characters <= MAX_REPORT_CHARS - 160
         }.asReversed().joinToString("\n")
         val body = if (bounded.isEmpty()) "暂无本版本诊断事件。请在此版本手动重现一次后刷新；旧错误无法恢复已丢弃的原始异常。" else bounded
-        return "Anima 本地生图诊断\n只含阶段、进度、累计性能/内存采样及受限错误；不含提示词、token、URI 或私有路径。\n" + body
+        return "Anima 本地生图诊断\n只含数值配置、阶段、进度、累计性能/资源采样及受限错误；不含提示词、token、URI 或私有路径。\n" + body
     }
 }

@@ -38,6 +38,8 @@ class AnimaGenerationCoordinatorTest {
 
     @Before fun prepare() {
         app = RuntimeEnvironment.getApplication()
+        app.getSharedPreferences("anima_output", Context.MODE_PRIVATE).edit().clear().commit()
+        com.kiyori.data.anima.AnimaOutputSettingsStore::class.java.getDeclaredField("instance").apply { isAccessible = true }.set(null, null)
         ShadowBuild.setHardware("mt6991")
         val constructor = AnimaGenerationCoordinator::class.java.getDeclaredConstructor(Context::class.java)
         constructor.isAccessible = true
@@ -61,6 +63,31 @@ class AnimaGenerationCoordinatorTest {
         assertEquals("ANIMA_OPERATION_CANCELLED", coordinator.state.value.errorCode)
         assertTrue(takeStartRequests().isEmpty())
         assertEquals(1, shadowOf(app).unboundServiceConnections.size)
+    }
+
+    @Test fun outputDestinationIsFrozenAndItsPermissionReferenceLivesUntilTerminal() {
+        val directory = "content://test.anima.output/tree/root"
+        app.getSharedPreferences("anima_output", Context.MODE_PRIVATE).edit().putString("directory_uri", directory).commit()
+        coordinator.start(AnimaGenerationRequest("cat", 7L, 8))
+        val outputs = com.kiyori.data.anima.AnimaOutputSettingsStore.get(app)
+        outputs.useLibraryOnly()
+        assertTrue(com.kiyori.data.anima.AnimaOutputSettingsStore.protectedDirectories(app).contains(directory))
+        shadowOf(Looper.getMainLooper()).idle()
+        val start = takeStartRequests().single()
+        assertEquals(directory, start.getStringExtra(AnimaWorkerProtocol.OUTPUT_DIRECTORY))
+        val result = java.util.UUID.randomUUID().toString()
+        val client = requireNotNull(start.getParcelableExtra(AnimaWorkerProtocol.CLIENT, Messenger::class.java))
+        client.send(Message.obtain(null, AnimaWorkerProtocol.STATUS).apply { data = Bundle().apply {
+            putString(AnimaWorkerProtocol.ID, start.getStringExtra(AnimaWorkerProtocol.ID))
+            putBoolean(AnimaWorkerProtocol.TERMINAL, true); putString(AnimaWorkerProtocol.PHASE, "完成")
+            putString(AnimaWorkerProtocol.RESULT, result)
+            putString(AnimaWorkerProtocol.OUTPUT_ERROR, "ANIMA_OUTPUT_PERMISSION_REQUIRED")
+        } })
+        shadowOf(Looper.getMainLooper()).idle()
+        assertEquals(result, coordinator.state.value.resultId)
+        assertNull(coordinator.state.value.errorCode)
+        assertEquals("ANIMA_OUTPUT_PERMISSION_REQUIRED", coordinator.state.value.outputError)
+        assertFalse(com.kiyori.data.anima.AnimaOutputSettingsStore.protectedDirectories(app).contains(directory))
     }
 
     @Test fun legacyGraphIsRejectedBeforeBindingOrAllocatingNativeWork() {

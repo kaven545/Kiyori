@@ -60,6 +60,8 @@ int main(int argc, char** argv) {
             ++accepted;
         }
         clear();
+        for (size_t graph = 0; graph < 4; ++graph)
+            check(counters[static_cast<size_t>(PerformanceMetric::DitGraph0) + graph].calls == 3);
         // 复现真实日志：末图PaddedSize膨胀4032倍，外部逻辑输出仍由setOutput长度检查。
         fault(26);
         {

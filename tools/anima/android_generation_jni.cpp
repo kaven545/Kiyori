@@ -106,6 +106,7 @@ static jbyteArray generate(JNIEnv* env, jlong handle, jstring path,
         ~RunningGuard() { if (task) task->running.store(false); }
     } guard;
     kiyori::anima::PerformanceCounters counters{};
+    kiyori::anima::PerformanceCounters publishedCounters{};
     kiyori::anima::PerformanceSession performanceSession(counters);
     jmethodID performanceCallback = nullptr;
     auto publishPerformance = [&] {
@@ -114,9 +115,13 @@ static jbyteArray generate(JNIEnv* env, jlong handle, jstring path,
         for (size_t index = 0; index < counters.size(); ++index) {
             const auto value = counters[index];
             if (!value.calls) continue;
+            const auto previous = publishedCounters[index];
+            // 静态资源/恢复计数不在每步重复跨JNI与日志队列；变化项和失败终态仍发布最新累计值。
+            if (value.microseconds == previous.microseconds && value.calls == previous.calls && value.bytes == previous.bytes) continue;
             env->CallVoidMethod(observer, performanceCallback, static_cast<jint>(index),
                 static_cast<jlong>(value.microseconds), static_cast<jlong>(value.calls), static_cast<jlong>(value.bytes));
             if (env->ExceptionCheck()) break;
+            publishedCounters[index] = value;
         }
     };
     try {

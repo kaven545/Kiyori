@@ -220,7 +220,12 @@ void NeuronByteGraph::execute(const std::vector<NeuronInputBytes>& inputs,
               outputs[index].data, outputs[index].size), "setOutput");
     {
         PerformanceScope compute(PerformanceMetric::Compute);
-        check(impl_->api->NeuronExecution_compute(execution.get()), "compute");
+        // 细分已定位的Harem四图耗时；不改变boost、精度、图或执行状态。
+        if (impl_->location.graph >= 0 && impl_->location.graph < 4) {
+            PerformanceScope graphTimer(static_cast<PerformanceMetric>(
+                static_cast<size_t>(PerformanceMetric::DitGraph0) + static_cast<size_t>(impl_->location.graph)));
+            check(impl_->api->NeuronExecution_compute(execution.get()), "compute");
+        } else check(impl_->api->NeuronExecution_compute(execution.get()), "compute");
     }
     for (size_t index = 0; index < impl_->logicalOutputs.size(); ++index) {
         const auto& expected = impl_->logicalOutputs[index].dimensions;
