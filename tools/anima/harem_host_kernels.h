@@ -7,6 +7,8 @@
 namespace kiyori::anima {
 // 4032-token Harem专用连续shift=3时间表。AMOD只有8/12步，不能插值成任意步数。
 std::vector<float> haremSigmas(size_t steps);
+// 供执行入口在加载/恢复图前验证元数据，不分配虚假tensor或触发一次计算来探测尺度。
+void validateHaremQuantizationScale(float scale);
 // 所有尺度均由已经核验身份的图元数据提供，零点固定为0。
 // FP32乘倒数、最近整数且中点远离0、饱和INT16；不承诺与封闭程序浮点舍入逐位相同。
 void haremPatchInput(size_t height, size_t width, const std::vector<float>& latent,

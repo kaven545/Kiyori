@@ -5,6 +5,7 @@
 #include <array>
 #include <cmath>
 #include <cstring>
+#include <vector>
 
 struct NeuronModel {};
 struct NeuronCompilation { size_t rows = 0; uint8_t branch = 0; int preference = NEURON_PREFER_SUSTAINED_SPEED; };
@@ -20,7 +21,11 @@ struct NeuronExecution {
 namespace {
 int fault = 0, models = 0, compilations = 0, executions = 0, calls = 0;
 NeuronDevice device;
+std::vector<uint8_t> vaeInput;
+void (*computeHook)(void*) = nullptr;
+void* hookContext = nullptr;
 size_t inputCount(const NeuronCompilation* compilation) {
+    if (compilation->branch == 14) return 1;
     if (compilation->branch >= 10 && compilation->branch <= 13) return compilation->branch == 13 ? 70 : 68;
     if (compilation->branch == 9) return 70;
     if (compilation->branch >= 3 && compilation->branch <= 7) {
@@ -30,6 +35,7 @@ size_t inputCount(const NeuronCompilation* compilation) {
     return compilation->rows == 0 ? 1 : 3 - compilation->branch;
 }
 size_t inputSize(const NeuronCompilation* compilation, size_t index) {
+    if (compilation->branch == 14) return (compilation->rows % 256) * (compilation->rows / 256) * 16 * 2;
     if (compilation->branch >= 10 && compilation->branch <= 13) {
         if (index == 0) return 4032 * (compilation->branch == 10 ? 68u : 2048u) * 2;
         if (index == 1) return 256 * 1024 * 2;
@@ -49,6 +55,7 @@ size_t inputSize(const NeuronCompilation* compilation, size_t index) {
     return compilation->branch == 0 ? compilation->rows * 64 * sizeof(float) : 512 * 1024 * sizeof(float);
 }
 size_t outputSize(const NeuronCompilation* compilation, size_t index = 0) {
+    if (compilation->branch == 14) return (compilation->rows % 256) * (compilation->rows / 256) * 64 * 3 * 2;
     if (compilation->branch >= 10 && compilation->branch <= 13) return 4032 * (compilation->branch == 13 ? 64u : 2048u) * 2;
     if (compilation->branch == 9) return index == 0 ? 6 : 2;
     const size_t base = inputSize(compilation, 0);
@@ -62,6 +69,15 @@ extern "C" int animaFakeLive(int kind) {
 }
 extern "C" void animaFakeFault(int value) { fault = value; }
 extern "C" int animaFakeCalls() { return calls; }
+extern "C" size_t animaFakeVaeInput(void* output, size_t size) {
+    if (!output || size != vaeInput.size()) return 0;
+    std::memcpy(output, vaeInput.data(), size);
+    return size;
+}
+extern "C" void animaFakeComputeHook(void (*hook)(void*), void* context) {
+    computeHook = hook;
+    hookContext = context;
+}
 int NeuronCompilation_setPreference(NeuronCompilation*, int32_t) {
     // 与真实 SDK 一致：已恢复图已经 finished，禁止用一个过宽松的 mock 掩盖非法调用。
     return NEURON_BAD_STATE;
@@ -136,6 +152,16 @@ int NeuronExecution_compute(NeuronExecution* execution) {
     if (execution->boost != 100 || execution->compilation->preference != NEURON_PREFER_SUSTAINED_SPEED)
         return NEURON_BAD_DATA;
     ++calls;
+    if (execution->compilation->branch == 14) {
+        if (fault == 8 || !execution->rawInput[0] || !execution->rawOutput[0]) return NEURON_BAD_DATA;
+        vaeInput.assign(execution->rawInput[0], execution->rawInput[0] + inputSize(execution->compilation, 0));
+        for (size_t index = 0; index < outputSize(execution->compilation) / 2; ++index) {
+            const int16_t value = static_cast<int16_t>(static_cast<int32_t>((index * 347) % 65536) - 32768);
+            std::memcpy(execution->rawOutput[0] + index * 2, &value, 2);
+        }
+        if (computeHook) computeHook(hookContext);
+        return NEURON_NO_ERROR;
+    }
     if (execution->compilation->branch >= 10 && execution->compilation->branch <= 13) {
         if (fault == 8 || !execution->rawOutput[0]) return NEURON_BAD_DATA;
         for (size_t index = 0; index < inputCount(execution->compilation); ++index)

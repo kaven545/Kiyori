@@ -269,6 +269,32 @@ Java heap上限不等于native进程总量上限；应用已有`largeHeap=true`�
 
 ### 1MP 专用合同审计
 
+#### 请求局部NPU VAE解码
+
+`NeuronHaremVae`只接收扩散域NCHW latent，在`haremVaeInput`中执行一次规范Wan mean/std仿射、
+NHWC排列及该桶INT16量化。输入和输出尺度必须来自已经验证的对应VAE元数据，
+五桶均使用真实原生尺寸，不能把旧512解码器改个输出宽高代替。
+配置阶段先验证画布、尺度及显式源驻留限额；不靠虚假tensor或一次试算来探测参数是否有效。
+
+源驻留限额最多64MiB，当前五份冻结MT6991 VAE DLA约27MB。加载器必须由模型lease owner提供，
+负责完整身份及不可变文件合同。图按需恢复并在请求内复用，执行器仍每次创建/释放；
+图解码返回NHWC INT16，使用同一处`haremVaeRgb`转换规范[-1,1]域为RGB888。
+VaeLoad包含源加载及恢复，VaeCompute包含同步execute，和内部Restore/Compute统计有重叠，不能相加。
+
+取消在准备前、量化后、加载后、恢复后、compute后和RGB转换后检查；不声称中断驱动，
+取消时不返回RGB。任何异常隔离该解码器实例，禁止自动重试或换设备。
+调用者须先销毁四图去噪后端再进入此阶段，整体Android内存准入仍需结合vendor占用验证。
+
+```powershell
+.venv/Scripts/python.exe -B tools/anima/verify_harem_vae_pipeline.py --assets <完整stub目录> --sdk <固定SDK目录> --wsl-distribution Ubuntu-26.04 --output <新验证目录>
+```
+
+验证对照实际动态ABI传入的完整VAE输入和RGB，使用独立Torch仿射/排列/舍入，
+并在五个真实桶尺度下分别运行O2和同时插桩的ASan/UBSan mock及封装。
+mock只用于字节接口和资源/错误/取消合同，固定输出不代表VAE模型预测。
+首层权重证据、整图数学、真实DLA/NPU执行及手机画质/速度是不同证据层，不能互相替代。
+该组件已进入Android原生构建，完整Harem模型安装和worker尚未连接，不据此开放高分辨率入口。
+
 #### 四图采样与请求局部后端
 
 `sampleHarem`连接显式五桶主机内核和`HaremBackend`同步接口。调用者冻结noise、256-token context、

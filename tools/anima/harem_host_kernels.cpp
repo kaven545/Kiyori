@@ -31,6 +31,8 @@ size_t elements(size_t height, size_t width) {
 }
 }  // namespace
 
+void validateHaremQuantizationScale(float scale) { inverseScale(scale); }
+
 std::vector<float> haremSigmas(size_t steps) {
     require(steps == 8 || steps == 12, "Harem AMOD requires exactly 8 or 12 steps");
     std::vector<float> result(steps + 1, 0);

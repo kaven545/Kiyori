@@ -1,5 +1,48 @@
 # Anima本地生图专项
 
+## 2026-10-26 Harem NPU VAE五画布解码组件
+
+起点 `main@95358b7e3b56c78e596655b533017f70e1955786`，已推送且工作区干净，延续授权边界。
+先实现五画布的请求局部NPU VAE组件，再连接可安装模型和worker；不操作手机或上传模型。
+
+1. 解码入口只接受扩散域NCHW latent，复用唯一仿射/量化实现，按当前VAE桶的输入尺度转NHWC INT16。
+   输出按该桶尺度转RGB888，不能重复仿射、猜测尺度或复用旧CPU VAE的固定512形状。
+2. 解码图按需恢复且请求内复用，源字节显式限额；先释放四图去噪后端再创建VAE。
+   加载、恢复及compute均有计时，取消在每个同步边界检查，失败实例不继续执行或自动换设备。
+3. 九份冻结stub的五组尺度和真实尺寸驱动验证，mock只核对实际传入字节和生命周期；
+   独立Torch比较完整VAE输入和RGB，ASan/UBSan覆盖错误、取消、驻留及释放，保留原ABI回归。
+4. 更新正式合同、执行Debug构建及审计，精确提交推送；完整VAE数学、实际DLA/NPU执行、
+   手机速度/温度和生成画质仍保留`verification_pending`，不以mock产物提前开放UI。
+
+回滚为起点提交。`NeuronHaremVae`已实现并纳入Android原生构建，仍未接入Harem模型安装及生成worker。
+加载器必须来自已验证模型lease，源驻留显式限额最多64MiB，五份冻结DLA各约27MB。
+解码图请求内按需恢复和复用，错误实例被隔离；取消不提供RGB，不改走CPU/GPU。
+
+### 验证证据
+
+`harem-vae-pipeline-20261026-01/report.json`：O2及同时插桩的ASan/UBSan版各覆盖五种画布，
+每桶3个正常场景、42个错误/非法状态拒绝、3个取消不返回RGB。
+实际经动态ABI传入的完整INT16 VAE输入及RGB输出均与独立Torch参考逐字节相同。
+零latent区域同样执行mean/std，捕获省略或重复仿射；测试持续/fast/Turbo偏好、
+图及execution复用/释放、源限额、失败隔离，以及加载后和同步compute返回后取消。
+正常双解码只恢复1次，compute及execution各2次，VaeLoad1次、VaeCompute2次、缓存命中1次、释放1次。
+报告核对26份源码、Android CMake及59个夹具/产物身份；未报告内存或未定义行为问题。
+
+mock只提供固定原始INT16输出，不使用真实VAE权重；该结果不能替代完整VAE数学、
+真实DLA/NPU执行、手机速度或画质验收，也不会以这些RGB字节发布模拟出图结果。
+
+`harem-vae-runtime-20261026-01/report.json`回归原FP32 4正常/36拒绝、
+字节ABI 3正常/30拒绝、旧后端8正常/22拒绝及Harem后端1正常/35拒绝，Harem后端额外ASan/UBSan通过。
+`harem-host-20261026-04/report.json`重新通过五桶量化/布局及旧Flow；
+`harem-sampler-20261026-02/report.json`重新通过全部四图调度与取消/错误数值对照。
+`harem-vae-tests-20261026-01.log`：42项Python测试通过。
+
+`harem-vae-assemble-20261026-01.log`：Debug构建成功，2m9s、240任务、25执行/215最新。
+`harem-vae-apk-audit-20261026-01.json`：607446340字节、版本0.1.0/1、arm64-v8a、target36，
+71份native库16 KiB ELF、签名、JNI与worker边界通过，设备未执行。APK SHA-256
+`b7320567c5f4063016a1c91ce69f7504de13974031558a1118e90ac646c9972b`。
+下一步处理原始ATXW文本的手机执行/安装，避免仅支持电脑转换产物。
+
 ## 2026-10-26 Harem四图融合采样调度
 
 起点 `main@826a264d8d3308dc16a85a189c98584f18438f4c`，前一阶段已提交推送且工作区干净。
