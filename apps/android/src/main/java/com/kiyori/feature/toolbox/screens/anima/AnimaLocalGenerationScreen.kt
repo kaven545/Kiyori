@@ -15,13 +15,10 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.material3.Tab
 import androidx.compose.material3.PrimaryTabRow
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.CardDefaults
 import androidx.compose.ui.Alignment
 import com.kiyori.data.anima.AnimaDownloadSource
 import com.kiyori.data.anima.AnimaCanvases
-import com.kiyori.data.anima.AnimaHaremManifest
-import com.kiyori.data.anima.AnimaReferenceCatalog
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.aspectRatio
@@ -100,10 +97,11 @@ fun AnimaLocalGenerationScreen(initialSettings: Boolean = false) {
     var history by rememberSaveable { mutableStateOf(false) }
     var presetBusy by remember { mutableStateOf(false) }
     var presetMessage by remember { mutableStateOf<String?>(null) }
+    var parameterNotice by remember { mutableStateOf<String?>(null) }
     val presets = remember(context) { AnimaWorkspacePresets(context) }
-    // 镜像可能携带临时查询凭据；仅保存在页面内存，不写入可恢复状态。
-    var mirror by remember { mutableStateOf("") }
-    val selectedModelId = settings.selectedModelId
+    // 产品仅提供Harem；保留的旧目录身份不再决定当前创作引擎。
+    val selectedModelId = AnimaModelCatalog.harem1mp.id
+    var awaitingInstall by rememberSaveable { mutableStateOf(false) }
     var canvasWidth by rememberSaveable { mutableStateOf(AnimaCanvases.defaultFor(selectedModelId).width) }
     var canvasHeight by rememberSaveable { mutableStateOf(AnimaCanvases.defaultFor(selectedModelId).height) }
     LaunchedEffect(selectedModelId) {
@@ -113,7 +111,6 @@ fun AnimaLocalGenerationScreen(initialSettings: Boolean = false) {
         }
         if (selectedModelId == AnimaModelCatalog.harem1mp.id) cacheEnabled = true
     }
-    var pendingImportModelId by rememberSaveable { mutableStateOf<String?>(null) }
     var pendingExportResultId by rememberSaveable { mutableStateOf<String?>(null) }
     var exportWidth by rememberSaveable { mutableStateOf("512") }
     var exportHeight by rememberSaveable { mutableStateOf("512") }
@@ -129,21 +126,12 @@ fun AnimaLocalGenerationScreen(initialSettings: Boolean = false) {
     var deletePendingModelId by remember { mutableStateOf<String?>(null) }
     var diagnostics by rememberSaveable { mutableStateOf(false) }
     var showLogs by rememberSaveable { mutableStateOf(false) }
-    var installedOnly by rememberSaveable { mutableStateOf(false) }
-    var showCompatibleModels by rememberSaveable { mutableStateOf(false) }
-    var haremInfo by rememberSaveable { mutableStateOf(false) }
     var localError by remember { mutableStateOf<String?>(null) }
     var saved by remember { mutableStateOf<AnimaSavedImage?>(null) }
     var savedParameters by remember { mutableStateOf<Pair<String, AnimaResultParameters>?>(null) }
     val model = models.models.single { it.catalog.id == selectedModelId }
     val busy = generation.running || models.operation != null || presetBusy
     val supported = AnimaGenerationCoordinator.isSupportedDevice()
-    val import = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
-        // 文件选择可能跨重建；使用发起选择时的身份，不能借页面后来选中的模型安装。
-        val id = pendingImportModelId
-        pendingImportModelId = null
-        if (uri != null && id != null) library.importArchive(uri, id)
-    }
     val export = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("image/png")) { uri ->
         // 生成可能在文件选择期间结束；导出发起时的作品，不能改用后来出现的最新作品。
         val id = pendingExportResultId
@@ -191,13 +179,24 @@ fun AnimaLocalGenerationScreen(initialSettings: Boolean = false) {
             localError = "作品参数读取失败，仍可查看或导出图片。"
         }
     }
+    LaunchedEffect(model.installed, model.supportedSteps, models.operation, models.errorCode) {
+        if (awaitingInstall && models.operation == null) {
+            awaitingInstall = false
+            if (model.installed && !model.damaged && models.errorCode == null) {
+                presetMessage = "模型已准备就绪，选择比例即可开始创作。"
+                if (page == 1) page = 0
+            }
+        }
+    }
     fun applyRequest(request: AnimaGenerationRequest, useRandomSeed: Boolean) {
-        library.selectModel(request.modelId)
+        val legacy = request.modelId != selectedModelId
+        val canvas = AnimaCanvases.defaultHarem
+        library.selectModel(selectedModelId)
         prompt = request.prompt; seed = request.seed.toString(); steps = request.steps
-        cpuThreads = request.cpuThreads; randomSeed = useRandomSeed
-        // Harem只有四图驻留这一执行方式；兼容历史的可选缓存状态不控制此独立引擎。
-        cacheEnabled = if (request.modelId == AnimaModelCatalog.harem1mp.id) true else request.cacheEnabled
-        canvasWidth = request.width; canvasHeight = request.height
+        cpuThreads = request.cpuThreads; randomSeed = useRandomSeed; cacheEnabled = true
+        canvasWidth = if (legacy) canvas.width else request.width
+        canvasHeight = if (legacy) canvas.height else request.height
+        parameterNotice = if (legacy) "已载入旧作品的描述、种子与步数；当前使用 Anima Harem，画布切换为 ${canvas.width} × ${canvas.height}。原作品和预设保留。" else null
     }
     Column(Modifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally) {
         PrimaryTabRow(selectedTabIndex = page, modifier = Modifier.fillMaxWidth()) {
@@ -244,23 +243,26 @@ fun AnimaLocalGenerationScreen(initialSettings: Boolean = false) {
         }
         localError?.let { Text(it, color = MaterialTheme.colorScheme.error) }
         if (page == 0) {
-            Text("本地创作", style = MaterialTheme.typography.titleLarge)
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Text("本地创作", style = MaterialTheme.typography.titleLarge, modifier = Modifier.weight(1f))
+                TextButton(onClick = { history = true }) { Text("作品") }
+            }
             Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer)) {
-                Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Text(model.catalog.displayName, style = MaterialTheme.typography.titleMedium)
-                    Text(model.catalog.profile, style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    Text(model.catalog.graphRevisionLabel, style = MaterialTheme.typography.labelMedium)
-                    Text(when { !model.catalog.generationSupported -> "此旧实验包需要更新，旧文件保留供管理";
-                        model.damaged -> "文件损坏 · 请重新安装"; model.installed -> "模型已安装 · 实验适配"; else -> "尚未安装模型" },
+                Column(Modifier.padding(horizontal = 16.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                        Text(model.catalog.displayName, style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
+                        TextButton(enabled = !busy, onClick = { page = if (model.installed && !model.damaged) 2 else 1 }) {
+                            Text(if (model.installed && !model.damaged) "管理" else "模型库")
+                        }
+                    }
+                    Text(when { model.damaged -> "文件损坏 · 请重新安装"; model.installed -> "约 1MP · NPU · 模型已就绪"; else -> "约 1MP · NPU · 尚未安装" },
                         color = if (model.damaged) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary,
-                        style = MaterialTheme.typography.labelLarge)
-                    TextButton(enabled = !busy, onClick = { page = 1 }) { Text(if (model.installed && !model.damaged) "更换模型" else "前往安装模型") }
+                        style = MaterialTheme.typography.labelMedium)
                 }
             }
             if (!supported) Text("当前设备不在适配范围。需要 Android 15 及以上、MT6991 天玑 9400/9400+。",
                 color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
-            Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow)) {
+            if (saved != null || generation.running) Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow)) {
                 Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                         Text("作品预览", modifier = Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
@@ -314,7 +316,7 @@ fun AnimaLocalGenerationScreen(initialSettings: Boolean = false) {
             KiyoriCompactTextField(value = prompt, onValueChange = { prompt = it }, modifier = Modifier.fillMaxWidth(),
                 label = { Text("画面描述") }, placeholder = { Text("人物、场景、光线，以及你喜欢的画风…") },
                 minLines = 3, maxLines = 8, enabled = !generation.running,
-                supportingText = { Text(if (model.catalog.directorySource) "Qwen 最多 512 token，T5 最多 256 token；建议使用英文描述。" else "最多 512 token；当前建议使用英文描述。") })
+                    supportingText = { Text("Qwen 最多 512 token，T5 最多 256 token；建议使用英文描述。") })
             if (prompt.isBlank()) TextButton(enabled = !generation.running, onClick = {
                 prompt = "masterpiece, best quality, score_7, safe, 1girl, blue eyes, white dress, flower garden, soft daylight, detailed anime illustration"
             }) { Text("试试花园少女示例") }
@@ -325,14 +327,10 @@ fun AnimaLocalGenerationScreen(initialSettings: Boolean = false) {
             Text("生成参数", style = MaterialTheme.typography.titleMedium)
             Text("${canvasWidth} × ${canvasHeight} · CFG=1", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             Text("画布比例", style = MaterialTheme.typography.titleSmall)
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                AnimaCanvases.forModel(selectedModelId).forEach { canvas ->
-                    FilterChip(selected = canvasWidth == canvas.width && canvasHeight == canvas.height, enabled = !busy,
-                        onClick = { canvasWidth = canvas.width; canvasHeight = canvas.height },
-                        label = { Text("${canvas.label}\n${canvas.width} × ${canvas.height}") })
-                }
+            AnimaCanvasSelector(canvasWidth, canvasHeight, !busy) { width, height ->
+                canvasWidth = width; canvasHeight = height
             }
-            if (model.catalog.directorySource) Text("约 1MP 原生生成 · 五种已编译画布。默认竖幅适合人物创作；步数与画质、速度仍需设备验收。",
+            Text("原生约 1MP · 上方为实际输出尺寸。选择不同画布共用同一个模型；2K / 4K 缩放在作品导出中设置。",
                 style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             Text("采样步数", style = MaterialTheme.typography.titleSmall)
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -341,7 +339,7 @@ fun AnimaLocalGenerationScreen(initialSettings: Boolean = false) {
             }
             if (steps !in model.supportedSteps) Text("当前参数的 $steps 步配方尚未安装，请选择已有步数或前往模型库安装额外步数。",
                 style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
-            if (model.catalog.directorySource && 6 in model.supportedSteps) Text("6 步减少计算次数；画质与加速效果仍待真机对照。10 步可用于性能比较，不代表已达到 60 秒。",
+            if (6 in model.supportedSteps) Text("步数越少计算次数越少，可按画面效果调整。默认 8 步；6 步适合先试构图。",
                 style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 Text("每次使用随机种子", modifier = Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
@@ -356,19 +354,12 @@ fun AnimaLocalGenerationScreen(initialSettings: Boolean = false) {
                 TextButton(enabled = !generation.running, onClick = { seed = kotlin.random.Random.nextLong().toString() }) { Text("随机一个种子") }
                 Text("固定 CFG=1。当前画布 ${canvasWidth} × ${canvasHeight}。", style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant)
-                Text(if (model.catalog.directorySource) "CPU 线程 · 用于文本编码与主机计算" else "CPU 线程 · 用于编码、去噪主机计算与解码", style = MaterialTheme.typography.bodySmall)
+                Text("CPU 线程 · 用于文本编码与主机计算", style = MaterialTheme.typography.bodySmall)
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     listOf(1, 2, 4, 8).forEach { count -> FilterChip(selected = cpuThreads == count, enabled = !generation.running,
                         onClick = { cpuThreads = count }, label = { Text("$count 线程") }) }
                 }
-                if (!model.catalog.directorySource) {
-                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                    Text("复用 NPU 图 · 优先速度", modifier = Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
-                    Switch(checked = cacheEnabled, enabled = !generation.running, onCheckedChange = { cacheEnabled = it })
-                }
-                Text("开启后最多保留 512 MiB 模型源数据和 20 张已恢复图，驱动另占内存；开始时要求系统可用内存至少 3 GiB。解码前释放。关闭可对照耗时与内存。",
-                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                } else Text("Harem 复用四张去噪图，模型源文件只读映射，解码前释放去噪资源。VAE 由编译图执行；要求系统可用内存至少 3 GiB，实际占用以诊断日志为准。",
+                Text("Harem 复用四张去噪图，模型源文件只读映射，解码前释放去噪资源。VAE 由编译图执行；要求系统可用内存至少 3 GiB，实际占用以诊断日志为准。",
                     style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -399,6 +390,7 @@ fun AnimaLocalGenerationScreen(initialSettings: Boolean = false) {
             }
             }
             presetMessage?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
+            parameterNotice?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
             if (!model.installed || model.damaged) Text("请先安装模型，再填写描述开始生成。", style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant)
             if (!randomSeed && seed.toLongOrNull() == null && !advanced) TextButton(onClick = { advanced = true }) {
@@ -406,15 +398,13 @@ fun AnimaLocalGenerationScreen(initialSettings: Boolean = false) {
             }
         } else if (page == 1) {
             Text("模型库", style = MaterialTheme.typography.headlineSmall)
-            Text("选择模型与执行档位", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            Text("Harem · 约 1MP 多比例 · 8 / 12 步。原有模型在「兼容模型」中管理。",
-                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                FilterChip(selected = !installedOnly, onClick = { installedOnly = false }, label = { Text("全部模型") })
-                FilterChip(selected = installedOnly, onClick = { installedOnly = true }, label = { Text("已安装 ${models.models.count { it.installed }}") })
-                FilterChip(selected = showCompatibleModels, onClick = { showCompatibleModels = !showCompatibleModels }, label = { Text("兼容模型") })
-            }
-            if (installedOnly && models.models.none { it.installed }) Text("还没有安装模型。切换到全部模型，一键下载 Harem 并自动配置。", style = MaterialTheme.typography.bodyMedium)
+            Text("一个模型，多种画布。下载、校验与配置一次完成。", style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant)
+            AnimaPrimaryModelCard(model, busy, supported,
+                onInstall = { awaitingInstall = true; library.downloadSelected(selectedModelId) },
+                onCreate = { page = 0 }, onManage = { page = 2 },
+                onClear = { deletePendingModelId = selectedModelId })
+            TextButton(onClick = { page = 2 }) { Text("下载源与模型管理") }
         } else {
             Text("生图设置", style = MaterialTheme.typography.headlineSmall)
             TextButton(onClick = { showLogs = !showLogs }) { Text(if (showLogs) "收起诊断日志" else "打开诊断日志") }
@@ -439,108 +429,58 @@ fun AnimaLocalGenerationScreen(initialSettings: Boolean = false) {
                         }) { Text("恢复默认") }
                     }
                     if (sourceSaved) Text("下载源已保存", color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.bodySmall)
-                    Text("默认源为指定的 ModelScope 目录，Harem 将按固定清单下载 models 与 aot 文件并校验。可填仓库根目录或其 /models 目录；镜像需保留原目录结构。兼容 Turbo 使用独立 .anima.zip 安装包。",
+                    Text("默认使用 ModelScope。保存一次后，模型库可一键下载全部所需文件并自动校验；无需手动拼接链接。自定义镜像需保留 models 与 aot 目录结构。修改地址不会改变已安装模型。",
                         style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             }
             Text("模型管理", style = MaterialTheme.typography.titleLarge)
-            Text("默认使用 Harem 的独立四图 NPU 格式。Turbo v1.1 为官方少步数模型，Base + Turbo LoRA 为预合并配方；三者不能互换文件。Harem 源未提供完整训练与加速配方，当前不额外叠加 Turbo LoRA，画质高低仍需对照验收。",
-                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            Text("已安装 ${models.models.count { it.installed }} 个 · 删除模型不会删除作品", style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant)
-            OutlinedButton(modifier = Modifier.fillMaxWidth(), onClick = { page = 1 }) { Text("管理模型与档位") }
+            Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow)) {
+                Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("Anima Harem", style = MaterialTheme.typography.titleMedium)
+                    Text(if (model.installed) "已安装 · ${model.supportedSteps.joinToString(" / ")} 步 · 五种原生画布" else "尚未安装 · 一次下载，共用全部画布",
+                        style = MaterialTheme.typography.bodySmall)
+                    if (model.damaged) Text("文件损坏，请删除后重新安装。", color = MaterialTheme.colorScheme.error)
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        OutlinedButton(enabled = !busy, onClick = { page = 1 }) { Text(if (model.installed) "查看模型" else "下载安装") }
+                        if (model.installed) TextButton(enabled = !busy, onClick = { deleteModelId = selectedModelId }) { Text("删除模型") }
+                        if (model.pendingBytes > 0 || model.pendingDamaged) TextButton(enabled = !busy,
+                            onClick = { deletePendingModelId = selectedModelId }) { Text("清理下载缓存") }
+                    }
+                    Text("删除模型与清理下载缓存不会删除作品。", style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+            }
+            val oldModels = models.models.filter { !it.catalog.recommended && it.installed }
+            if (oldModels.isNotEmpty()) {
+                Text("旧模型文件", style = MaterialTheme.typography.titleMedium)
+                Text("此前的512实验文件保留供清理，不再出现在模型库。删除前可保留自己需要的原始安装包；历史图片仍可查看和导出。",
+                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                oldModels.forEach { row ->
+                    Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow)) {
+                        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Text(row.catalog.displayName, style = MaterialTheme.typography.titleSmall)
+                            Text(row.catalog.profile, style = MaterialTheme.typography.bodySmall)
+                            TextButton(enabled = !busy, onClick = { deleteModelId = row.catalog.id }) { Text("删除旧文件") }
+                        }
+                    }
+                }
+            }
             Text("作品与设备", style = MaterialTheme.typography.titleLarge)
             OutlinedButton(modifier = Modifier.fillMaxWidth(), onClick = { history = true }) { Text("查看作品历史") }
             AnimaResourceCard()
         }
         if (page == 1) {
-            models.models.filter { (!installedOnly || it.installed) &&
-                (it.catalog.recommended || showCompatibleModels && it.catalog.generationSupported || it.installed || it.catalog.id == selectedModelId) }.forEach { row ->
-                Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor =
-                    if (row.catalog.id == selectedModelId) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.surfaceContainer)) {
-                    Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                        Text(row.catalog.displayName, style = MaterialTheme.typography.titleMedium)
-                        Text(row.catalog.profile, style = MaterialTheme.typography.bodyMedium)
-                        Text(row.catalog.graphRevisionLabel, style = MaterialTheme.typography.labelMedium)
-                        if (!row.catalog.generationSupported) Text("此旧实验包的输出边界存在兼容问题，请安装当前可用包。旧文件不会自动删除。",
-                            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
-                        Text(when { row.damaged -> "文件损坏 · 请删除后重装"; row.installed -> "已安装 · 生成前校验";
-                            else -> "未安装 · 下载 ${decimalGb(row.catalog.downloadBytes)} GB" },
-                            color = if (row.damaged) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
-                            style = MaterialTheme.typography.bodySmall)
-                        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            if (!row.catalog.generationSupported) OutlinedButton(enabled = !busy, onClick = {
-                                library.selectModel(row.catalog.id.removeSuffix("-r1") + "-r2"); mirror = ""
-                            }) { Text("选择当前可用包") }
-                            if (row.catalog.generationSupported && row.catalog.id != selectedModelId) OutlinedButton(enabled = !busy, onClick = {
-                                library.selectModel(row.catalog.id); mirror = ""
-                            }) { Text("选择此档位") }
-                            else if (row.catalog.id == selectedModelId) Text("当前选择", style = MaterialTheme.typography.labelLarge, modifier = Modifier.padding(vertical = 12.dp))
-                            if (row.installed) {
-                                if (row.catalog.directorySource && !row.damaged && 6 !in row.supportedSteps)
-                                    OutlinedButton(enabled = !busy, onClick = { library.installExtraSteps() }) { Text("安装 6 / 10 步 · 16.65 MB") }
-                                if (!row.damaged && row.catalog.generationSupported) Button(enabled = !busy && supported, onClick = { library.selectModel(row.catalog.id); mirror = ""; page = 0 }) { Text("去生成") }
-                                OutlinedButton(enabled = !busy, onClick = { deleteModelId = row.catalog.id }) { Text("删除") }
-                            } else if (row.catalog.generationSupported) {
-                                if (!row.catalog.directorySource) OutlinedButton(enabled = !busy, onClick = {
-                                    pendingImportModelId = row.catalog.id
-                                    import.launch(arrayOf("application/zip", "application/octet-stream"))
-                                }) { Text("导入文件") }
-                                Button(enabled = !busy && (row.catalog.directorySource || !AnimaDownloadSource.isReferenceDirectory(settings.downloadSource)),
-                                    onClick = { library.downloadSelected(row.catalog.id) }) { Text(if (row.catalog.directorySource) "下载 / 继续下载" else "下载并安装") }
-                                if (row.catalog.directorySource) TextButton(enabled = !busy, onClick = { deletePendingModelId = row.catalog.id }) { Text("清理未完成下载") }
-                            }
-                        }
-                        if (!row.installed) {
-                            Text(if (row.catalog.directorySource) "安装约 ${decimalGb(AnimaHaremManifest.TOTAL_BYTES)} GB，另预留 512 MiB。逐文件校验；中断后可继续下载。"
-                                else "应用安装预留 ${decimalGb(row.catalog.requiredSpace)} GB；手机中原始 ZIP 另占空间。",
-                                style = MaterialTheme.typography.bodySmall)
-                            if (!row.catalog.directorySource && AnimaDownloadSource.isReferenceDirectory(settings.downloadSource)) {
-                                TextButton(onClick = { page = 2 }) { Text("此源格式待适配 · 配置兼容下载源") }
-                            }
-                        }
-                    }
-                }
-            }
-            if (!installedOnly) {
-                HorizontalDivider()
-                TextButton(onClick = { haremInfo = !haremInfo }) { Text(if (haremInfo) "收起 Harem 适配进度" else "Harem 1MP 适配进度") }
-                if (haremInfo) {
-                Text("Anima Harem · W8A16", style = MaterialTheme.typography.titleMedium)
-                Text("1MP 五种画布已接入实验引擎；其余参考档位待适配。不能将相同面积或近似比例当作可执行图。", style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant)
-                AnimaReferenceCatalog.tiers.dropLast(1).forEach { tier ->
-                    Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow)) {
-                        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                            Text(tier.resolution, style = MaterialTheme.typography.titleSmall)
-                            Text(tier.description + " · 待适配", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        }
-                    }
-                }
-                TextButton(onClick = { uriHandler.openUri(AnimaDownloadSource.DEFAULT) }) { Text("查看 ModelScope 文件") }
-                }
-            }
-            TextButton(onClick = { modelDetails = !modelDetails }) { Text(if (modelDetails) "收起安装与许可说明" else "安装与许可说明") }
+            TextButton(onClick = { modelDetails = !modelDetails }) { Text(if (modelDetails) "收起模型说明" else "模型说明与许可") }
             if (modelDetails) {
-                Text("模型逐文件校验固定 SHA-256 后原子安装。Harem 保留已校验文件和下载分片，中断后点击继续下载；服务器必须支持 Range。兼容 ZIP 安装包中断后需重新传输。通知可取消。",
+                Text("文本编码在 CPU 执行，去噪与 VAE 使用 MT6991 NPU 编译图。Harem 是当前主模型，未额外叠加 Turbo LoRA。实际速度与画质取决于设备，仍需实测。",
                     style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text("下载文件经过固定 SHA-256 校验后安装。中断后保留已校验文件与分片；补全 6 / 10 步失败不影响已安装的 8 / 12 步。",
+                    style = MaterialTheme.typography.bodySmall)
                 Text("Built on NVIDIA Cosmos\n${model.catalog.licenseName}", style = MaterialTheme.typography.bodySmall)
                 TextButton(onClick = { uriHandler.openUri("https://huggingface.co/circlestone-labs/Anima/blob/f973fc41ec7545364ac9776c2440285f43ff2a30/LICENSE.md") }) { Text("查看模型许可") }
-                if (model.catalog.turboLoraMerged) {
-                    Text("Turbo LoRA v0.2 以强度 1.0 预合并，不支持运行时调整。", style = MaterialTheme.typography.bodySmall)
-                    TextButton(onClick = { uriHandler.openUri("https://huggingface.co/circlestone-labs/Anima-Official-LoRAs/blob/218b5466a07e8a79328dd8b73ff810706d73cb86/LICENSE.md") }) { Text("查看 LoRA 许可") }
-                }
-                if (!model.catalog.directorySource) {
-                KiyoriCompactTextField(value = mirror, onValueChange = { mirror = it }, modifier = Modifier.fillMaxWidth(),
-                    label = { Text("单次模型包 HTTPS 地址") }, enabled = !busy, minLines = 2, maxLines = 4,
-                    supportingText = { Text("仅本页暂存，按当前所选模型校验。") })
-                OutlinedButton(enabled = !busy && model.catalog.generationSupported && !model.installed && mirror.isNotBlank(),
-                    onClick = { library.downloadArchive(mirror, model.catalog.id) }) { Text("从单次地址安装当前模型") }
-                }
             }
         }
-        Text(if (model.catalog.directorySource) "实验适配：文本编码在 CPU 执行，去噪和 VAE 使用 MT6991 编译图。真机画质、速度、内存与稳定性仍待验收。"
-            else "实验适配：DiT 在天玑 NPU 执行，文本编码与解码在 CPU 执行。真机画质、速度与稳定性仍待验收。",
+        if (page == 2) Text("实验适配 · 文本编码使用 CPU，去噪和 VAE 使用 MT6991 NPU 编译图。可在诊断日志查看各阶段耗时和内存采样。",
             style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         if (page == 2) TextButton(onClick = { diagnostics = !diagnostics }) { Text(if (diagnostics) "收起设备信息" else "设备信息") }
         if (page == 2 && diagnostics) {
@@ -556,10 +496,12 @@ fun AnimaLocalGenerationScreen(initialSettings: Boolean = false) {
             Column(Modifier.widthIn(max = 720.dp).fillMaxWidth().padding(horizontal = 20.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 if (generation.running) OutlinedButton(modifier = Modifier.fillMaxWidth(), enabled = !generation.cancelling, onClick = coordinator::cancel) {
                     Text(if (generation.cancelling) "等待当前计算结束后取消" else "取消本次生成")
-                } else if (!model.catalog.generationSupported) Button(modifier = Modifier.fillMaxWidth(), enabled = !busy, onClick = {
-                    library.selectModel(model.catalog.id.removeSuffix("-r1") + "-r2"); page = 1
-                }) {
-                    Text("更新实验模型")
+                } else if (!model.installed || model.damaged) Button(modifier = Modifier.fillMaxWidth(), enabled = !busy && !model.pendingDamaged,
+                    onClick = {
+                        if (model.damaged) page = 2
+                        else { awaitingInstall = true; page = 1; library.downloadSelected(selectedModelId) }
+                    }) {
+                    Text(if (model.damaged) "管理损坏的模型" else if (model.pendingBytes > 0) "继续下载并安装模型" else "一键安装模型，开始创作")
                 } else Button(modifier = Modifier.fillMaxWidth(), enabled = !busy && supported && model.installed && !model.damaged && steps in model.supportedSteps && prompt.isNotBlank() && (randomSeed || seed.toLongOrNull() != null), onClick = {
                     val actualSeed = if (randomSeed) kotlin.random.Random.nextLong() else seed.toLong()
                     seed = actualSeed.toString(); localError = null
@@ -600,7 +542,8 @@ fun AnimaLocalGenerationScreen(initialSettings: Boolean = false) {
             }) { Text("选择保存位置") } }, dismissButton = { TextButton(onClick = { exportSize = false }) { Text("取消") } })
     }
     deleteModelId?.let { id -> AlertDialog(onDismissRequest = { deleteModelId = null }, title = { Text("删除 Anima 模型？") },
-        text = { Text("删除 ${models.models.single { it.catalog.id == id }.catalog.title} 的本机文件。已生成的图片保留，之后可重新导入模型。") },
+        text = { Text("删除 ${models.models.single { it.catalog.id == id }.catalog.title} 的本机文件。已生成的图片保留。" +
+            if (id == AnimaModelCatalog.harem1mp.id) "之后可重新下载模型。" else "旧实验模型不再提供安装入口；如需保留，请先保存原始安装包。") },
         confirmButton = { TextButton(enabled = !busy, onClick = { deleteModelId = null; library.delete(id) }) { Text("删除") } },
         dismissButton = { TextButton(onClick = { deleteModelId = null }) { Text("取消") } }) }
     deletePendingModelId?.let { id -> AlertDialog(onDismissRequest = { deletePendingModelId = null }, title = { Text("清理未完成下载？") },
@@ -608,8 +551,6 @@ fun AnimaLocalGenerationScreen(initialSettings: Boolean = false) {
         confirmButton = { TextButton(enabled = !busy, onClick = { deletePendingModelId = null; library.deletePending(id) }) { Text("清理") } },
         dismissButton = { TextButton(onClick = { deletePendingModelId = null }) { Text("取消") } }) }
 }
-
-private fun decimalGb(bytes: Long): String = String.format(java.util.Locale.ROOT, "%.2f", bytes / 1_000_000_000.0)
 
 private fun errorMessage(code: String): String = when (code) {
     "ANIMA_OPERATION_CANCELLED" -> "操作已取消。"
@@ -620,9 +561,9 @@ private fun errorMessage(code: String): String = when (code) {
     "ANIMA_ARCHIVE_DIGEST_MISMATCH", "ANIMA_ARCHIVE_SIZE_MISMATCH", "ANIMA_ARCHIVE_TOO_LARGE", "ANIMA_MANIFEST_IDENTITY_MISMATCH" -> "模型包与目录中的版本不一致，请选择正确的模型包。"
     "ANIMA_INSTALLED_FILE_CHANGED" -> "模型文件已损坏，请删除后重新安装。"
     "ANIMA_DEVICE_UNSUPPORTED" -> "当前设备不支持此模型执行档。"
-    "ANIMA_CACHE_MEMORY_REQUIRED" -> "当前系统可用内存不足 3 GiB。请释放其他应用的内存后重试。兼容 Turbo 可在高级参数中关闭图复用作对照。"
-    "ANIMA_HAREM_CACHE_REQUIRED" -> "Harem 需要启用四图复用，请重新选择该模型后生成。"
-    "ANIMA_SOURCE_FORMAT_UNSUPPORTED" -> "当前选择的兼容 Turbo 需要独立 ZIP 安装包。此默认源提供 Harem 分图，请在模型库选择 Harem，或为 Turbo 配置兼容来源。"
+    "ANIMA_CACHE_MEMORY_REQUIRED" -> "当前系统可用内存不足 3 GiB。Harem 需要保留四张编译图，请释放其他应用的内存后重试。"
+    "ANIMA_HAREM_CACHE_REQUIRED" -> "图复用状态异常，请重新打开生图页后重试。Harem 使用四图复用，无需手动设置。"
+    "ANIMA_SOURCE_FORMAT_UNSUPPORTED" -> "该地址未提供兼容的模型文件，请检查下载源设置。"
     "ANIMA_MODEL_FILE_DIGEST_MISMATCH" -> "模型文件校验失败，错误分片已移除。请核对来源后点击继续下载；已校验文件保留。"
     "ANIMA_MODEL_FILE_SIZE_MISMATCH", "ANIMA_MODEL_FILE_TOO_LARGE" -> "模型文件大小与固定清单不符。请核对来源；若分片损坏，可清理未完成下载后重试。"
     "ANIMA_DIRECTORY_PART_INVALID" -> "未完成下载的分片大小异常，请在模型库清理未完成下载后重试。"

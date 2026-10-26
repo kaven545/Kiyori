@@ -11,6 +11,7 @@ internal object AnimaDiagnostics {
     val phases = setOf("准备", "启动生成进程", "校验模型", "检查 NPU 运行时", "分词", "准备采样",
         "文本编码", "条件适配", "NPU 去噪", "图像解码", "保存图像", "完成", "生成失败", "生成未完成",
         "等待当前计算结束后取消", "恢复模型库", "导入模型", "下载模型", "校验并安装模型", "删除模型", "下载并安装模型", "清理未完成下载",
+        "安装额外采样步数", "补全 6 / 10 步配方", "读取下载缓存",
         "读取历史", "读取作品", "读取参数", "导出图片", "删除作品", "清空作品", "清空日志", "保存预设", "读取预设", "读取设备资源", "读取日志", "导出日志", "复制日志")
     private val events = setOf("start", "phase", "complete", "failure", "cancel", "worker_stopped", "transfer_start", "transfer_complete", "performance", "resources")
     // 顺序与native PerformanceMetric对应；仅固定数值字段可以写入并导出。

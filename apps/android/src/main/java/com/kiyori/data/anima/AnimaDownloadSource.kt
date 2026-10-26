@@ -38,16 +38,3 @@ internal object AnimaDownloadSource {
             uri.path.trimEnd('/') == "/models/ledi123456789/anima-npu-dimensity9400/resolve/master/models"
     }
 }
-
-internal data class AnimaReferenceTier(val id: String, val resolution: String, val description: String)
-
-/** 用户指定来源的档位身份；仅用于说明适配状态，不混入已支持的执行目录。 */
-internal object AnimaReferenceCatalog {
-    val tiers = listOf(
-        AnimaReferenceTier("miaomiao8w16s4_1024", "512 × 512", "方形 · 低分辨率"),
-        AnimaReferenceTier("miaomiao8w16s4_2304", "576 × 1024 / 1024 × 576", "竖图 / 横图"),
-        AnimaReferenceTier("miaomiao8w16s4_768", "768 × 768", "方形"),
-        AnimaReferenceTier("miaomiao8w16s4_3072", "768 × 1024 / 1024 × 768", "竖图 / 横图"),
-        AnimaReferenceTier("miaomiao8w16_1mp34", "1MP · 任意比例", "多比例图形与配套 VAE"),
-    )
-}

@@ -302,16 +302,37 @@ internal class AnimaModelStore(rootDirectory: File) {
     }
 
     @Synchronized fun pendingBytes(id: String): Long {
-        require(AnimaModelCatalog.entries.any { it.id == id && it.directorySource }) { "ANIMA_UNKNOWN_MODEL" }
+        val catalog = AnimaModelCatalog.entries.singleOrNull { it.id == id && it.directorySource }
+            ?: throw IllegalArgumentException("ANIMA_UNKNOWN_MODEL")
         val staging = child(".download-$id")
         if (!staging.exists()) return 0
         require(staging.isDirectory) { "ANIMA_INSTALL_PATH_INVALID" }
+        // 状态查询只检查有界元数据，不哈希数GB权重；损坏的零字节下载也必须提供清理入口。
+        val metadata = File(staging, "manifest.json")
+        require(metadata.isFile && !Files.isSymbolicLink(metadata.toPath()) &&
+            metadata.length() in 1..AnimaModelManifest.MAX_MANIFEST_BYTES.toLong()) { "ANIMA_DIRECTORY_MANIFEST_INVALID" }
+        val manifest = AnimaModelManifest.parse(metadata.readBytes(), catalog)
+        val records = manifest.files.associateBy { it.path }
+        val directories = mutableSetOf("")
+        for (record in manifest.files) {
+            var parent = File(record.path).parentFile
+            while (parent != null) { directories.add(parent.invariantSeparatorsPath); parent = parent.parentFile }
+        }
         var bytes = 0L
         var count = 0
         Files.walk(staging.toPath()).use { paths -> paths.forEach { path ->
             require(++count <= 128 && !Files.isSymbolicLink(path)) { "ANIMA_INSTALL_PATH_INVALID" }
-            if (Files.isRegularFile(path) && path.fileName.toString() != "manifest.json") bytes += Files.size(path)
-            require(bytes <= AnimaHaremManifest.TOTAL_BYTES) { "ANIMA_DIRECTORY_PART_INVALID" }
+            val relative = staging.toPath().relativize(path).toString().replace(File.separatorChar, '/')
+            if (Files.isDirectory(path)) require(relative in directories) { "ANIMA_INSTALL_PATH_INVALID" }
+            else if (relative != "manifest.json") {
+                val partial = relative.endsWith(".part")
+                val record = records[if (partial) relative.removeSuffix(".part") else relative]
+                    ?: throw IllegalArgumentException("ANIMA_INSTALL_PATH_INVALID")
+                val size = Files.size(path)
+                require(size in 0..record.bytes && (partial || size == record.bytes)) { "ANIMA_DIRECTORY_PART_INVALID" }
+                bytes += size
+            }
+            require(bytes <= manifest.totalBytes) { "ANIMA_DIRECTORY_PART_INVALID" }
         } }
         return bytes
     }

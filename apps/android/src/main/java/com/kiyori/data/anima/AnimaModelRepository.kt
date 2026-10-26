@@ -28,7 +28,7 @@ import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
 
 internal data class AnimaModelRow(val catalog: AnimaCatalogEntry, val installed: Boolean, val damaged: Boolean = false,
-    val supportedSteps: List<Int> = listOf(8, 12))
+    val supportedSteps: List<Int> = listOf(8, 12), val pendingBytes: Long = 0, val pendingDamaged: Boolean = false)
 internal data class AnimaModelLibraryState(
     val models: List<AnimaModelRow> = AnimaModelCatalog.entries.map { AnimaModelRow(it, false) },
     val operation: String? = null,
@@ -154,16 +154,30 @@ internal class AnimaModelRepository private constructor(context: Context) {
     }
 
     private fun downloadDirectory(catalog: AnimaCatalogEntry, source: String) = operate("下载并安装模型") { cancel ->
-        require(store.inspect(catalog.id) == null) { "ANIMA_MODEL_ALREADY_INSTALLED" }
+        val installed = store.inspect(catalog.id)
         val manifest = app.assets.open(AnimaHaremManifest.ASSET).use { AnimaModelManifest.parse(it.readBytes(), catalog) }
+        val complete = app.assets.open(AnimaHaremManifest.EXTRA_ASSET).use { AnimaModelManifest.parse(it.readBytes(), catalog) }
         // 先检查APK配套资源存在且保持gzip格式，不能下载数GB后才发现打包处理改变了资源。
         manifest.files.mapNotNull { it.bundledAsset }.forEach { asset ->
             app.assets.open(asset).use { require(it.read() == 0x1f && it.read() == 0x8b) { "ANIMA_BUNDLED_ASSET_INVALID" } }
         }
-        val pending = store.pendingBytes(catalog.id)
-        require(transferRoot.usableSpace >= manifest.totalBytes - pending + 512L * 1024 * 1024) { "ANIMA_INSTALL_SPACE_REQUIRED" }
+        val pending = if (installed == null) store.pendingBytes(catalog.id) else 0L
+        val baseBytes = if (installed == null) manifest.totalBytes - pending else 0L
+        val extraBytes = if (installed?.manifest?.supportedSteps?.containsAll(complete.supportedSteps) == true) 0L else AnimaHaremManifest.EXTRA_BYTES
+        if (installed != null && extraBytes == 0L) return@operate
+        require(transferRoot.usableSpace >= baseBytes + extraBytes + 512L * 1024 * 1024) { "ANIMA_INSTALL_SPACE_REQUIRED" }
         withForegroundTransfer(cancel) {
-            store.installDirectory(manifest, cancelled = { cancel.get() }, progress = throttledProgress(), receive = directoryReceiver(source, cancel))
+            // 保持既有下载事务的34文件身份，不能直接换扩展清单而破坏断点续传。
+            // 基础模型原子发布后才追加配方；取消/失败仍保留已安装的8/12步。
+            if (installed == null) store.installDirectory(manifest, cancelled = { cancel.get() },
+                progress = throttledProgress(), receive = directoryReceiver(source, cancel))
+            if (extraBytes > 0) {
+                checkCancelled(cancel)
+                mutableState.value = mutableState.value.copy(operation = "补全 6 / 10 步配方", completedBytes = 0,
+                    totalBytes = AnimaHaremManifest.EXTRA_BYTES)
+                store.installExtraSteps(complete, cancelled = { cancel.get() }, progress = throttledProgress(),
+                    receive = directoryReceiver(source, cancel))
+            }
         }
     }
 
@@ -315,11 +329,16 @@ internal class AnimaModelRepository private constructor(context: Context) {
                 val completed = mutableState.value.completedBytes
                 val total = mutableState.value.totalBytes
                 val rows = AnimaModelCatalog.entries.map { catalog ->
-                    try {
+                    val row = try {
                         val installed = store.inspect(catalog.id)
                         AnimaModelRow(catalog, installed != null, supportedSteps = installed?.manifest?.supportedSteps ?: listOf(8, 12))
                     }
                     catch (_: Exception) { AnimaModelRow(catalog, installed = true, damaged = true) }
+                    if (catalog.directorySource) try { row.copy(pendingBytes = store.pendingBytes(catalog.id)) }
+                    catch (failure: Exception) {
+                        AnimaDiagnostics.recordFailure("读取下载缓存", "ANIMA_DIRECTORY_PART_INVALID", failure)
+                        row.copy(pendingDamaged = true)
+                    } else row
                 }
                 synchronized(this@AnimaModelRepository) {
                     active = null

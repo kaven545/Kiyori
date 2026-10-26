@@ -10,6 +10,14 @@ import org.robolectric.annotation.Config
 @RunWith(RobolectricTestRunner::class)
 @Config(manifest = Config.NONE, sdk = [35], application = Application::class)
 class AnimaDiagnosticsTest {
+    @Test fun setupAndCachePhasesRemainWithinTheClosedDiagnosticContract() {
+        for (phase in listOf("安装额外采样步数", "补全 6 / 10 步配方", "读取下载缓存")) {
+            assertTrue(phase in AnimaDiagnostics.phases)
+            AnimaDiagnostics.record("transfer_start", phase)
+            AnimaDiagnostics.recordFailure(phase, "ANIMA_DIRECTORY_PART_INVALID", IllegalArgumentException("private message"))
+        }
+        assertThrows(IllegalArgumentException::class.java) { AnimaDiagnostics.record("transfer_start", "unknown phase /private") }
+    }
     @Test fun logicalOutputShapeDiagnosticsRetainOnlyBoundedNumbers() {
         val shape = "Neuron output shape index=0 axis=-1 expected=2 actual=3 graph=3"
         val failure = AnimaFailure.classify(IllegalStateException(shape), "NPU 去噪")

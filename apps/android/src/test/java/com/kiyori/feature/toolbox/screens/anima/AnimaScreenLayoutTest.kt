@@ -32,6 +32,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.flow.first
 import com.kiyori.integration.anima.AnimaGenerationCoordinator
 import com.kiyori.integration.anima.AnimaGenerationState
 import com.kiyori.data.anima.AnimaDiagnostics
@@ -46,6 +47,7 @@ import com.kiyori.data.anima.AnimaModelRepository
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 class AnimaScreenLayoutTest {
     @Before fun initializeHostFileSystems() {
+        org.robolectric.shadows.ShadowBuild.setHardware("mt6991")
         val thread = Thread.currentThread()
         val previous = thread.contextClassLoader
         try {
@@ -64,6 +66,7 @@ class AnimaScreenLayoutTest {
     }
 
     @Test fun libraryAndDiagnosticActionsRenderAtLargeFontSizes() {
+        render(360, 1f, false, library = true)
         render(320, 1.5f, false, library = true)
         render(360, 1f, true, logs = true)
         render(320, 1.5f, true, logs = true)
@@ -73,15 +76,35 @@ class AnimaScreenLayoutTest {
         render(360, 1f, false, logs = true, failure = true)
     }
 
-    @Test fun legacySelectionOffersExplicitUpgradeInsteadOfStartingGeneration() {
+    @Test fun legacySelectionCannotExposeRetiredModelsInCreation() {
         render(320, 1.5f, false, legacy = true)
     }
 
-    private fun render(width: Int, font: Float, settings: Boolean, library: Boolean = false, logs: Boolean = false, failure: Boolean = false, legacy: Boolean = false) {
+    @Test fun allFiveCanvasCardsChangeTheCurrentGenerationDimensions() {
+        render(360, 1f, false, chooseCanvas = true)
+    }
+
+    @Test fun installedOldFilesAreManagedOnlyInSettings() {
+        render(360, 1f, true, oldInstalled = true)
+        render(320, 1.5f, false, library = true, oldInstalled = true)
+    }
+
+    private fun render(width: Int, font: Float, settings: Boolean, library: Boolean = false, logs: Boolean = false,
+        failure: Boolean = false, legacy: Boolean = false, chooseCanvas: Boolean = false, oldInstalled: Boolean = false) {
         val controller = Robolectric.buildActivity(ComponentActivity::class.java).setup()
         val view = ComposeView(controller.get())
         val coordinator = AnimaGenerationCoordinator.get(controller.get())
         val models = AnimaModelRepository.get(controller.get())
+        kotlinx.coroutines.runBlocking { kotlinx.coroutines.withTimeout(5_000) {
+            models.state.first { it.operation == null }
+        } }
+        @Suppress("UNCHECKED_CAST")
+        val modelState = AnimaModelRepository::class.java.getDeclaredField("mutableState").apply { isAccessible = true }
+            .get(models) as kotlinx.coroutines.flow.MutableStateFlow<com.kiyori.data.anima.AnimaModelLibraryState>
+        val originalModels = modelState.value
+        if (oldInstalled) modelState.value = originalModels.copy(models = originalModels.models.map {
+            if (it.catalog == AnimaModelCatalog.turbo512) it.copy(installed = true) else it
+        })
         val originalModel = models.settings.value.selectedModelId
         if (legacy) models.selectModel(AnimaModelCatalog.entries.first { !it.generationSupported }.id)
         @Suppress("UNCHECKED_CAST")
@@ -181,20 +204,43 @@ class AnimaScreenLayoutTest {
                 assertTrue("Input must fill its padded container: $bounds, placed=${it.layoutInfo.isPlaced}, size=${it.size}", bounds.width >= minOf(width, 720) - horizontalInsets)
                 assertTrue("Input must remain inside viewport horizontally", bounds.left >= 0 && bounds.right <= width + 1)
             }
-            val labels = nodes.flatMap { it.config.getOrNull(SemanticsProperties.Text).orEmpty() }.map { it.text }
-            assertTrue("Visible production labels: $labels", labels.contains(if (library) "全部模型" else if (settings || failure) "生图设置" else "本地创作"))
+            var labels = nodes.flatMap { it.config.getOrNull(SemanticsProperties.Text).orEmpty() }.map { it.text }
+            assertTrue("Visible production labels: $labels", labels.contains(if (library) "一键下载并安装" else if (settings || failure) "生图设置" else "本地创作"))
+            if (library || !settings) {
+                assertFalse(labels.contains("Anima Turbo v1.1"))
+                assertFalse(labels.contains("Anima Base + Turbo LoRA"))
+                assertFalse(labels.contains("兼容模型"))
+            }
+            if (settings && oldInstalled) assertTrue(labels.containsAll(listOf("旧模型文件", "删除旧文件", "Anima Turbo v1.1")))
+            if (chooseCanvas) {
+                val names = listOf("人像", "风景", "手机壁纸", "桌面壁纸", "近方形")
+                val canvases = listOf(896 to 1152, 1152 to 896, 768 to 1344, 1344 to 768, 1024 to 1008)
+                names.zip(canvases).forEach { (name, extent) ->
+                    val label = nodes.first { it.config.getOrNull(SemanticsProperties.Text)?.any { text -> text.text == name } == true }
+                    assertTrue(generateSequence(label) { it.parent }.mapNotNull { it.config.getOrNull(SemanticsActions.OnClick)?.action }.first()())
+                    repeat(5) {
+                        frame(); shadowOf(Looper.getMainLooper()).idle()
+                        view.measure(View.MeasureSpec.makeMeasureSpec(width, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(900, View.MeasureSpec.EXACTLY))
+                        view.layout(0, 0, width, 900)
+                    }
+                    nodes.clear(); collect((view.getChildAt(0) as ViewRootForTest).semanticsOwner.unmergedRootSemanticsNode)
+                    labels = nodes.flatMap { it.config.getOrNull(SemanticsProperties.Text).orEmpty() }.map { it.text }
+                    assertTrue(labels.contains("${extent.first} × ${extent.second} · CFG=1"))
+                    assertEquals(1, nodes.count { it.config.getOrNull(SemanticsProperties.Role) == androidx.compose.ui.semantics.Role.RadioButton &&
+                        it.config.getOrNull(SemanticsProperties.Selected) == true })
+                }
+            }
             if (logs) {
                 assertTrue("Diagnostic actions: $labels", labels.containsAll(listOf("诊断日志", "复制日志", "导出日志")))
                 assertTrue(labels.any { it == "刷新日志" || it == "读取中…" })
             }
             if (failure) assertTrue(labels.contains("失败阶段：NPU 去噪"))
             assertTrue(labels.contains("设置"))
-            // 未安装时，页面不能发出可执行的生成命令。
-            val start = nodes.firstOrNull { it.config.getOrNull(SemanticsProperties.Text)?.any { text -> text.text == if (legacy) "更新实验模型" else "开始生成" } == true }
+            // 未安装时主操作可安装，不能提交生成；旧选择也必须进入Harem这一条流程。
+            val start = nodes.firstOrNull { it.config.getOrNull(SemanticsProperties.Text)?.any { text -> text.text == "一键安装模型，开始创作" } == true }
             if (!settings && !library && !failure) {
                 assertNotNull(start)
-                if (!legacy) assertTrue("Uninstalled model must not enable generation",
-                    generateSequence(start) { it.parent }.any { it.config.getOrNull(SemanticsProperties.Disabled) != null })
+                assertFalse(labels.contains("开始生成"))
                 assertTrue("Primary action stays in viewport while form scrolls", start!!.boundsInRoot.height > 0 && start.boundsInRoot.top >= 0 && start.boundsInRoot.bottom <= 900)
             }
             val bitmap = android.graphics.Bitmap.createBitmap(width, 900, android.graphics.Bitmap.Config.ARGB_8888)
@@ -205,11 +251,10 @@ class AnimaScreenLayoutTest {
             file.outputStream().use { assertTrue(bitmap.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it)) }
             bitmap.recycle()
             if (legacy) {
-                assertTrue(labels.contains("旧实验包 · 需更新"))
-                assertTrue(generateSequence(start) { it.parent }.mapNotNull { it.config.getOrNull(SemanticsActions.OnClick)?.action }.first()())
-                assertTrue(AnimaModelCatalog.entries.single { it.id == models.settings.value.selectedModelId }.generationSupported)
+                assertTrue(labels.contains("Anima Harem"))
+                assertFalse(labels.contains("更新实验模型"))
                 assertFalse(coordinator.state.value.running)
             }
-        } finally { models.selectModel(originalModel); state.value = originalState; view.disposeComposition(); recomposer.cancel(); frameScope.cancel(); controller.pause().stop().destroy() }
+        } finally { models.selectModel(originalModel); modelState.value = originalModels; state.value = originalState; view.disposeComposition(); recomposer.cancel(); frameScope.cancel(); controller.pause().stop().destroy() }
     }
 }
