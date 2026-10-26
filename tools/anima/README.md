@@ -11,6 +11,22 @@ DiT 外层与 Flow/Euler/latent 转换通过宿主对照及 Android arm64 编译
 已有 28 层/140 图的五分支完整 DiT 开发制品导出与审计，以及两个 schema 1 实验安装包、
 Kiyori 页面、模型管理和隔离 worker 接线；尚未取得手机执行、整体画质或动态 LoRA 验收。
 投影与分支 `.dla` 均不是可安装的完整生图模型包。
+
+Harem另使用固定4032-token四图与五种原生1MP画布，Android目录安装、真实文本、AMOD/RoPE、
+去噪及NPU VAE已接线，仍需目标设备验收。额外6/10步由`harem_extra_steps_source.json`独立固定完整SHA，
+不修改基础27文件来源。`build_harem_extra_steps_manifest.py`只派生追加两份AMOD的兼容清单，
+不改权重、重命名其他步数或叠加Turbo LoRA；基础34文件身份继续有效。
+`verify_harem_modulations.py`、`verify_harem_sampling.py`和`verify_harem_generation_pipeline.py`
+可传`--extra-assets <真实6/10步AMOD目录>`，验证四种步数；不传仍验证基础8/12步资产。
+额外步数的Android事务测试可显式设置`KIYORI_ANIMA_EXTRA_ASSETS`指向该目录，
+覆盖真实新增文件校验、取消、完整文件复用及原子清单提交；不将本地权重加入测试源码。
+完整链验证使用真实CPU文本与明确mock DLA，不代表模型数学、画质、速度或2K/4K验收。
+
+`harem_tiling.h/.cpp`提供高分辨率计划、全局RoPE与单步预测融合基础，
+`verify_harem_tiling.py --assets <固定stub及RoPE目录> --wsl-distribution <发行版> --output <新目录>`
+独立对照五桶、2K/4K和4096方图的覆盖/字节/取消边界。它不执行模型、不更新sigma、
+不解码图片，也不开放用户高分辨率入口；完整尾段采样和VAE接线仍须后续验证。
+
 Turbo v1.1 原三分支范围审计发现 Q/K 平方的 FP16 风险，新增显式 FP32 Q/K 五分支
 实验及原生后端接线；新配方独立校准、AOT 审计及两条留出量化轨迹已完成。
 固定 512/T=1 VAE 的 ONNX 与 MNN 真实 CPU 对照通过；整体质量尚未批准。

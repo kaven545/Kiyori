@@ -17,7 +17,7 @@ from export_harem_text import load_fixtures, reference_inputs
 from harem_1mp_contract import SOURCE, audit
 from harem_containers import read_npug
 from harem_host_reference import continuous_sigmas, input_patches, quantize
-from harem_modulation_contract import identity
+from harem_modulation_contract import identity, source_rows, audit as modulation_audit
 from harem_text_contract import TEXT_SOURCE
 from mnn_host_provenance import MnnHost
 from sampling_reference import euler_flow_step, model_to_vae_latent
@@ -28,6 +28,7 @@ def main() -> int:
     for key in ("assets", "weights", "reference", "host-build", "sdk", "output"):
         parser.add_argument("--" + key, type=Path, required=True)
     parser.add_argument("--wsl-distribution", required=True)
+    parser.add_argument("--extra-assets", type=Path)
     args = parser.parse_args()
     if args.output.exists() or torch.__version__ != "2.14.1+cpu":
         raise ContractError("pipeline validation requires new output and pinned CPU Torch")
@@ -36,6 +37,8 @@ def main() -> int:
         raise ContractError("raw text source identity mismatch")
     metadata = audit(args.assets, args.assets)
     manifest = json.loads(SOURCE.read_bytes())
+    modulation = modulation_audit(args.assets, args.extra_assets)
+    amod_rows = source_rows(args.assets, args.extra_assets)
     reference, reference_files = reference_inputs(args.reference)
     references = load_fixtures(args.reference, reference)
     tracked = {name: HERE / name for name in ("verify_harem_generation_pipeline.py", "harem_generation_pipeline.h",
@@ -46,7 +49,7 @@ def main() -> int:
         "harem_host_kernels.h", "harem_host_kernels.cpp", "flow_host_kernels.h", "flow_host_kernels.cpp",
         "neuron_runtime.h", "neuron_runtime.cpp", "neuron_runtime_mock.cpp", "neuron_compiled_source.h", "neuron_compiled_source.cpp",
         "neuron_harem_backend.h", "neuron_harem_backend.cpp", "neuron_harem_vae.h", "neuron_harem_vae.cpp",
-        "performance_counters.h", "host_parallel.h", "harem_1mp_source.json")}
+        "performance_counters.h", "host_parallel.h", "harem_1mp_source.json", "harem_extra_steps_source.json")}
     for module in tuple(sys.modules.values()):
         path = getattr(module, "__file__", None)
         if path and Path(path).resolve().parent == HERE.resolve() and Path(path).suffix == ".py":
@@ -93,12 +96,20 @@ def main() -> int:
                 shutil.copyfile(source, target)
             identity(target, row)
             source_files.append((source, target, row))
+    for steps, (directory, row) in amod_rows.items():
+        if steps in (8, 12):
+            continue
+        source, target = directory / Path(row["path"]).name, root / row["path"]
+        identity(source, row)
+        shutil.copyfile(source, target)
+        identity(target, row)
+        source_files.append((source, target, row))
     graphs = [read_npug(args.assets / (name + ".npug"), stub_only=True) for name in manifest["graphs"]]
     patch_scale = graphs[0].operands[graphs[0].inputs[0]].scale
     context_scale = graphs[0].operands[graphs[0].inputs[1]].scale
     velocity_scale = graphs[3].operands[graphs[3].outputs[0]].scale
     cases = []
-    for steps in (8, 12):
+    for steps in amod_rows:
         for index, canvas in enumerate(manifest["canvases"]):
             directory = args.output / f"fixture-{index}-{steps}"
             directory.mkdir()
@@ -204,7 +215,7 @@ def main() -> int:
         any(sha256(args.output / name) != row["sha256"] for name, row in artifacts.items())):
         raise ContractError("full pipeline source/artifact changed during verification")
     report = {"schema_version": 1, "status": "harem_native_generation_pipeline_verified", "source_sha256": hashes,
-        "android_cmake_sha256": cmake_hash, "metadata_source_sha256": metadata["source_sha256"], "weights": TEXT_SOURCE,
+        "android_cmake_sha256": cmake_hash, "metadata_source_sha256": metadata["source_sha256"], "modulation_contract": modulation, "weights": TEXT_SOURCE,
         "mnn_inputs": host.inputs, "reference_inputs": reference_files, "records": records, "artifacts": artifacts,
         "commands": commands, "mock_runtime": True, "device_executed": False,
         "limits": ["Real raw ATXW CPU network, AMOD, RoPE and NPUG metadata; deliberately synthetic sparse ANIM graph files.",

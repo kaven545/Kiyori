@@ -5,7 +5,7 @@
 #include <vector>
 
 namespace kiyori::anima {
-// 4032-token Harem专用连续shift=3时间表。AMOD只有8/12步，不能插值成任意步数。
+// 4032-token Harem专用连续shift=3时间表。仅使用已固定6/8/10/12步AMOD，不能插值成任意步数。
 std::vector<float> haremSigmas(size_t steps);
 // 供执行入口在加载/恢复图前验证元数据，不分配虚假tensor或触发一次计算来探测尺度。
 void validateHaremQuantizationScale(float scale);

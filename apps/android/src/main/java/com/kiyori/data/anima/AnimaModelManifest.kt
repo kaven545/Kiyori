@@ -79,6 +79,7 @@ internal data class AnimaModelManifest(
     val files: List<AnimaModelFile>,
     val totalBytes: Long,
     val json: ByteArray,
+    val supportedSteps: List<Int> = listOf(8, 12),
 ) {
     companion object {
         const val MAX_MANIFEST_BYTES = 256 * 1024

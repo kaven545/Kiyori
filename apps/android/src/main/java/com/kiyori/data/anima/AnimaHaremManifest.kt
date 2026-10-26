@@ -20,13 +20,22 @@ internal object AnimaCanvases {
 /** 独立目录schema，SHA绑定随APK分发的封闭清单；不放宽旧ZIP/schema 1。 */
 internal object AnimaHaremManifest {
     const val ASSET = "anima/harem1mp/manifest.json"
+    const val EXTRA_ASSET = "anima/harem-steps/manifest.json"
+    const val EXTRA_SHA256 = "b66d470ecd639ed97d875431c6ee1b16f88e26aa2062c4a2ca59c5364171403e"
+    const val EXTRA_BYTES = 16_646_184L
     const val DOWNLOAD_BYTES = 3_429_891_045L
     const val TOTAL_BYTES = 3_444_000_398L
     private val hashPattern = Regex("[0-9a-f]{64}")
 
     fun parse(bytes: ByteArray, catalog: AnimaCatalogEntry): AnimaModelManifest {
-        require(catalog == AnimaModelCatalog.harem1mp && bytes.size in 1..AnimaModelManifest.MAX_MANIFEST_BYTES &&
-            AnimaModelManifest.digest(bytes) == catalog.manifestSha256) { "ANIMA_MANIFEST_IDENTITY_MISMATCH" }
+        require(bytes.size in 1..AnimaModelManifest.MAX_MANIFEST_BYTES) { "ANIMA_MANIFEST_IDENTITY_MISMATCH" }
+        val digest = AnimaModelManifest.digest(bytes)
+        val extra = digest == EXTRA_SHA256
+        require(catalog == AnimaModelCatalog.harem1mp &&
+            (digest == catalog.manifestSha256 || extra)) { "ANIMA_MANIFEST_IDENTITY_MISMATCH" }
+        val steps = if (extra) listOf(6, 8, 10, 12) else listOf(8, 12)
+        val totalBytes = TOTAL_BYTES + if (extra) EXTRA_BYTES else 0L
+        val downloadBytes = DOWNLOAD_BYTES + if (extra) EXTRA_BYTES else 0L
         val json = JSONObject(bytes.toString(Charsets.UTF_8))
         exact(json, setOf("format", "schema_version", "engine", "model_id", "title", "target", "generation",
             "source_sha256", "verification", "files", "download_bytes", "total_bytes"))
@@ -41,7 +50,7 @@ internal object AnimaHaremManifest {
         val canvases = generation.getJSONArray("canvases")
         require(canvases.length() == AnimaCanvases.harem.size && generation.getInt("default_width") == 896 &&
             generation.getInt("default_height") == 1152 && generation.getInt("cfg") == 1 && generation.getString("sampler") == "euler" &&
-            generation.getString("schedule") == "continuous_shift3" && generation.getJSONArray("steps").toString() == "[8,12]") {
+            generation.getString("schedule") == "continuous_shift3" && generation.getJSONArray("steps").toString() == steps.joinToString(",", "[", "]")) {
             "ANIMA_MANIFEST_GENERATION_MISMATCH"
         }
         AnimaCanvases.harem.forEachIndexed { index, canvas ->
@@ -54,7 +63,7 @@ internal object AnimaHaremManifest {
         require(verification.getString("state") == "experimental" && verification.get("device_executed") == false &&
             verification.get("quality_accepted") == false) { "ANIMA_MANIFEST_VERIFICATION_MISMATCH" }
         val records = json.getJSONArray("files")
-        require(records.length() == 34) { "ANIMA_MANIFEST_FILE_COVERAGE" }
+        require(records.length() == if (extra) 36 else 34) { "ANIMA_MANIFEST_FILE_COVERAGE" }
         val seen = mutableSetOf<String>()
         val assets = mutableSetOf<String>()
         val files = List(records.length()) { index ->
@@ -73,10 +82,10 @@ internal object AnimaHaremManifest {
             } else null
             AnimaModelFile(path, size, hash, asset)
         }
-        require(files.count { it.bundledAsset != null } == 8 && files.sumOf { it.bytes } == TOTAL_BYTES &&
-            files.filter { it.bundledAsset == null }.sumOf { it.bytes } == DOWNLOAD_BYTES &&
-            json.getLong("total_bytes") == TOTAL_BYTES && json.getLong("download_bytes") == DOWNLOAD_BYTES) { "ANIMA_MANIFEST_TOTAL_SIZE" }
-        return AnimaModelManifest(catalog, files, TOTAL_BYTES, bytes.copyOf())
+        require(files.count { it.bundledAsset != null } == 8 && files.sumOf { it.bytes } == totalBytes &&
+            files.filter { it.bundledAsset == null }.sumOf { it.bytes } == downloadBytes &&
+            json.getLong("total_bytes") == totalBytes && json.getLong("download_bytes") == downloadBytes) { "ANIMA_MANIFEST_TOTAL_SIZE" }
+        return AnimaModelManifest(catalog, files, totalBytes, bytes.copyOf(), steps)
     }
 
     private fun exact(value: JSONObject, keys: Set<String>) {

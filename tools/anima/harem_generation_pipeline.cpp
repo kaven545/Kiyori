@@ -16,7 +16,7 @@ void require(bool value, const char* reason) { if (!value) throw std::runtime_er
 void validate(const HaremAssets& assets, const HaremGenerationRequest& request) {
     const auto elements = flowLatentElements(request.height, request.width, FlowGridContract::Harem1MP);
     require(assets.canvas().height == request.height && assets.canvas().width == request.width &&
-            assets.steps() == request.steps && (request.steps == 8 || request.steps == 12) &&
+            assets.steps() == request.steps && HaremModulations::supports(request.steps) &&
             request.threads >= 1 && request.threads <= 8 && request.noise.size() == elements &&
             !request.qwenIds.empty() && request.qwenIds.size() <= 512 && !request.t5Ids.empty() &&
             request.t5Ids.size() <= 256 && request.t5Weights.size() == request.t5Ids.size(),

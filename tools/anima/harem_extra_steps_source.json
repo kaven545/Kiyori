@@ -1,0 +1,29 @@
+{
+  "schema_version": 1,
+  "status": "source_audit_only",
+  "repository": "ledi123456789/anima-npu-dimensity9400",
+  "observed_date": "2026-10-26",
+  "revision_policy": "master_content_pinned_sha256",
+  "git_revision": null,
+  "base_source_sha256": "560596d3a0f030c878874859ea5aafac16dbf0a2afe03814a520ac17458f016e",
+  "soc": "mt6991",
+  "runtime_major": 8,
+  "tokens": 4032,
+  "files": [
+    {
+      "path": "models/miaomiao8/modsq16s4_4032_6.bin",
+      "size": 6242324,
+      "sha256": "4e029cf655b5844fe1d406df1bd617c19ea3e8cd48b607ba9974381b9b45dab2"
+    },
+    {
+      "path": "models/miaomiao8/modsq16s4_4032_10.bin",
+      "size": 10403860,
+      "sha256": "73163f0a3df5166564fb4fad41448a9839ac00ca8371b0e2bb629dd9faff9e55"
+    }
+  ],
+  "limits": [
+    "Public API omitted a Git revision; complete SHA-256 pins each observed file.",
+    "Shared-time payload equality does not establish all timestep semantics, target execution or image quality.",
+    "No extra Turbo LoRA is applied and no speed or quality superiority is claimed."
+  ]
+}

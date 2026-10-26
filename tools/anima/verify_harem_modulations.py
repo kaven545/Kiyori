@@ -1,4 +1,4 @@
-"""以完整8/12步公开AMOD验证Android共用C++路由，含ASan/UBSan；不连接手机。"""
+"""以完整公开AMOD验证Android共用C++路由，含ASan/UBSan；不连接手机。"""
 
 from __future__ import annotations
 
@@ -9,12 +9,13 @@ import re
 import subprocess
 
 from anima_toolchain import ContractError, HERE, run_checked, sha256
-from harem_modulation_contract import audit, identity
+from harem_modulation_contract import audit, identity, source_rows
 
 
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--assets", type=Path, required=True)
+    parser.add_argument("--extra-assets", type=Path)
     parser.add_argument("--wsl-distribution", required=True)
     parser.add_argument("--output", type=Path, required=True)
     args = parser.parse_args()
@@ -22,11 +23,12 @@ def main() -> int:
         raise ContractError("requires new output directory")
     tracked = ("verify_harem_modulations.py", "harem_modulations.h", "harem_modulations.cpp", "harem_modulations_probe.cpp",
                "neuron_runtime.h", "neuron_compiled_source.h", "harem_modulation_contract.py", "harem_containers.py", "harem_1mp_contract.py",
-               "harem_1mp_source.json", "anima_toolchain.py")
+               "harem_1mp_source.json", "harem_extra_steps_source.json", "anima_toolchain.py")
     hashes = {name: sha256(HERE / name) for name in tracked}
     cmake = HERE.parent.parent / "libraries/mnn/anima.cmake"
     cmake_hash = sha256(cmake)
-    contract = audit(args.assets)
+    contract = audit(args.assets, args.extra_assets)
+    rows = source_rows(args.assets, args.extra_assets)
     args.output.mkdir(parents=True)
     prefix = ["wsl.exe", "-d", args.wsl_distribution, "--exec"]
     commands, records, artifacts = {}, [], {}
@@ -55,11 +57,11 @@ def main() -> int:
         if not match:
             raise ContractError("Harem AMOD native test report missing")
         tests = json.loads(match[1])
-        if tests != {"status": "harem_amod_native_tests_passed", "accepted": 2, "rejected": 19}:
+        if tests != {"status": "harem_amod_native_tests_passed", "accepted": 4, "rejected": 27}:
             raise ContractError("Harem AMOD native test coverage mismatch")
         cases = []
         for file in contract["files"]:
-            source = args.assets / Path(file["source"]["path"]).name
+            source = rows[file["steps"]][0] / Path(file["source"]["path"]).name
             name = f"real-{variant}-{file['steps']}"
             output, report = args.output / (name + ".bin"), args.output / (name + ".json")
             run(name, launch + [linux(source), linux(output), linux(report)])
@@ -77,8 +79,10 @@ def main() -> int:
             cases.append({"steps": steps, "payload_bytes": len(actual), "sha256": sha256(output), "byte_exact": True})
         records.append({"variant": variant, "tests": tests, "cases": cases})
         print(json.dumps(records[-1]), flush=True)
-    for row in contract["graph_sources"] + [file["source"] for file in contract["files"]]:
+    for row in contract["graph_sources"]:
         identity(args.assets / Path(row["path"]).name, row)
+    for directory, row in rows.values():
+        identity(directory / Path(row["path"]).name, row)
     if (hashes != {name: sha256(HERE / name) for name in tracked} or sha256(cmake) != cmake_hash or
             any(sha256(args.output / name) != row["sha256"] for name, row in artifacts.items())):
         raise ContractError("Harem AMOD verification source/artifact changed")

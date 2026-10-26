@@ -24,7 +24,7 @@ HaremModulations::HaremModulations(std::vector<uint8_t> bytes) : bytes_(std::mov
     require(bytes_[0] == 'A' && bytes_[1] == 'M' && bytes_[2] == 'O' && bytes_[3] == 'D', "Harem AMOD magic mismatch");
     require(little32(bytes_, 4) == 1, "unsupported Harem AMOD version");
     steps_ = little32(bytes_, 8);
-    require(steps_ == 8 || steps_ == 12, "Harem AMOD requires exactly 8 or 12 steps");
+    require(supports(steps_), "Harem AMOD requires exactly 6, 8, 10 or 12 steps");
     require(little32(bytes_, 12) == 2048 && little32(bytes_, 16) == 28, "Harem AMOD dimension/layers mismatch");
     require(bytes_.size() == headerBytes + steps_ * vectorsPerStep * vectorBytes, "Harem AMOD payload size mismatch");
 }

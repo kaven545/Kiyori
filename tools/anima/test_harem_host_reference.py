@@ -21,7 +21,9 @@ class HaremHostReferenceTest(unittest.TestCase):
         f32 = lambda value: struct.unpack("<f", struct.pack("<f", value))[0]
         self.assertEqual(continuous_sigmas(8)[1], f32(21 / 22))
         self.assertEqual(continuous_sigmas(12)[1], f32(33 / 34))
-        for steps in (8, 12):
+        self.assertEqual(continuous_sigmas(6)[1], f32(15 / 16))
+        self.assertEqual(continuous_sigmas(10)[1], f32(27 / 28))
+        for steps in (6, 8, 10, 12):
             sigmas = continuous_sigmas(steps)
             self.assertEqual(len(sigmas), steps + 1)
             self.assertEqual((sigmas[0], sigmas[-1]), (1., 0.))
@@ -29,7 +31,7 @@ class HaremHostReferenceTest(unittest.TestCase):
         self.assertNotEqual(continuous_sigmas(12)[1], f32(3 * .917 / (1 + 2 * .917)))
 
     def test_amod_steps_cannot_be_renamed_or_coerced(self):
-        for steps in (0, 10, 9, 1000, -8, 8., True, "8", None):
+        for steps in (0, 7, 9, 11, 1000, -8, 8., True, "8", None):
             with self.subTest(steps=steps), self.assertRaises(ContainerError):
                 continuous_sigmas(steps)
 

@@ -90,7 +90,7 @@ int main(int argc, char** argv) {
         const auto scales = read<float>(directory / "scales.f32", 5);
         const auto header = read<uint32_t>(directory / "steps.u32", 1);
         const size_t h = grid[0], w = grid[1], steps = header[0], total = steps * 4;
-        check(steps == 8 || steps == 12);
+        check(HaremModulations::supports(steps));
         check(h <= 168 && w <= 168 && h * w == 16128);
         Fixture f;
         f.request = {h, w, steps, scales[0], scales[1], scales[2]};
@@ -169,7 +169,7 @@ int main(int argc, char** argv) {
             auto noise = f.noise, context = f.context;
             auto cosine = f.cosine;
             if (kind == 0) bad.height = 128;
-            if (kind == 1) bad.steps = 10;
+            if (kind == 1) bad.steps = 9;
             if (kind == 2) bad.steps = steps == 8 ? 12 : 8;
             if (kind == 3) noise.pop_back();
             if (kind == 4) context.pop_back();

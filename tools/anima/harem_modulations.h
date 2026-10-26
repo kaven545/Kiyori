@@ -16,6 +16,9 @@ public:
     HaremModulations(HaremModulations&&) = delete;
     HaremModulations& operator=(HaremModulations&&) = delete;
     size_t steps() const noexcept { return steps_; }
+    static constexpr bool supports(size_t steps) noexcept {
+        return steps == 6 || steps == 8 || steps == 10 || steps == 12;
+    }
     // 依序对应指定图的输入3至倒数第3项；最后2项RoPE不属于AMOD。
     // 只借用本对象数据，必须在本对象析构前完成同步Neuron执行。禁止再量化或按FP16解释。
     std::vector<NeuronInputBytes> graph(size_t step, size_t graph) const;

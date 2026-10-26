@@ -14,7 +14,7 @@ internal data class AnimaGenerationRequest(
 ) {
     fun validate() {
         require(prompt.isNotBlank() && prompt.toByteArray(Charsets.UTF_8).size <= 16 * 1024 && '\u0000' !in prompt) { "ANIMA_PROMPT_INVALID" }
-        require(steps == 8 || steps == 12) { "ANIMA_STEPS_INVALID" }
+        require(steps in if (modelId == AnimaModelCatalog.harem1mp.id) listOf(6, 8, 10, 12) else listOf(8, 12)) { "ANIMA_STEPS_INVALID" }
         require(cpuThreads in 1..8 && AnimaModelCatalog.entries.any { it.id == modelId }) { "ANIMA_REQUEST_INVALID" }
         require(AnimaCanvases.forModel(modelId).any { it.width == width && it.height == height }) { "ANIMA_CANVAS_INVALID" }
     }

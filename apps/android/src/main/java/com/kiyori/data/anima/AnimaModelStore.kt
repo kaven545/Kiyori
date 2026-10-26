@@ -158,7 +158,8 @@ internal class AnimaModelStore(rootDirectory: File) {
         val catalog = manifest.catalog
         val parsed = AnimaModelManifest.parse(manifest.json, catalog)
         require(catalog == AnimaModelCatalog.harem1mp && catalog.directorySource &&
-            parsed.files == manifest.files && parsed.totalBytes == manifest.totalBytes) { "ANIMA_DIRECTORY_MANIFEST_INVALID" }
+            parsed.files == manifest.files && parsed.totalBytes == manifest.totalBytes &&
+            parsed.supportedSteps == manifest.supportedSteps) { "ANIMA_DIRECTORY_MANIFEST_INVALID" }
         val destination = child(catalog.id)
         require(!destination.exists()) { "ANIMA_MODEL_ALREADY_INSTALLED" }
         val staging = child(".download-${catalog.id}")
@@ -232,6 +233,74 @@ internal class AnimaModelStore(rootDirectory: File) {
         return readInstalled(catalog, destination)
     }
 
+    /** 追加已固定步数资产，最后一次原子替换清单；旧文件始终不改写，失败时旧模型继续可用。 */
+    @Synchronized fun installExtraSteps(
+        manifest: AnimaModelManifest,
+        cancelled: () -> Boolean = { false },
+        progress: (Long, Long) -> Unit = { _, _ -> },
+        receive: (AnimaModelFile, File, Long, (Long) -> Unit) -> Unit,
+    ): InstalledAnimaModel {
+        val catalog = manifest.catalog
+        val parsed = AnimaModelManifest.parse(manifest.json, catalog)
+        require(catalog == AnimaModelCatalog.harem1mp && parsed.files == manifest.files &&
+            parsed.totalBytes == manifest.totalBytes && parsed.supportedSteps == manifest.supportedSteps &&
+            AnimaModelManifest.digest(manifest.json) == AnimaHaremManifest.EXTRA_SHA256) { "ANIMA_DIRECTORY_MANIFEST_INVALID" }
+        require(catalog.id !in leases) { "ANIMA_MODEL_IN_USE" }
+        FileChannel.open(lockFile(catalog.id).toPath(), StandardOpenOption.CREATE, StandardOpenOption.READ, StandardOpenOption.WRITE).use { channel ->
+            val lock = try { channel.tryLock() } catch (_: OverlappingFileLockException) { null }
+            require(lock != null) { "ANIMA_MODEL_IN_USE" }
+            lock.use {
+                val old = readInstalled(catalog, child(catalog.id))
+                checkCancelled(cancelled)
+                if (old.manifest.json.contentEquals(manifest.json)) return old
+                require(AnimaModelManifest.digest(old.manifest.json) == catalog.manifestSha256 &&
+                    manifest.files.take(old.manifest.files.size) == old.manifest.files) { "ANIMA_DIRECTORY_MANIFEST_INVALID" }
+                val additions = manifest.files.drop(old.manifest.files.size)
+                require(additions.size == 2 && additions.sumOf { it.bytes } == AnimaHaremManifest.EXTRA_BYTES &&
+                    additions.all { it.bundledAsset == null }) { "ANIMA_DIRECTORY_MANIFEST_INVALID" }
+                val staging = child(".install-${UUID.randomUUID()}")
+                require(staging.mkdir()) { "ANIMA_INSTALL_STAGING_FAILED" }
+                try {
+                    var completed = 0L
+                    for (record in additions) {
+                        checkCancelled(cancelled)
+                        val target = File(old.directory, record.path)
+                        require(target.parentFile!!.isDirectory && target.canonicalFile == target.absoluteFile &&
+                            !Files.isSymbolicLink(target.toPath())) { "ANIMA_INSTALL_PATH_INVALID" }
+                        if (target.exists()) {
+                            require(target.isFile && target.length() == record.bytes && hash(target, cancelled) == record.sha256) {
+                                "ANIMA_INSTALLED_FILE_CHANGED"
+                            }
+                        } else {
+                            require(root.usableSpace >= record.bytes + 512L * 1024 * 1024) { "ANIMA_INSTALL_SPACE_REQUIRED" }
+                            val part = File(staging, File(record.path).name)
+                            receive(record, part, 0) { count ->
+                                checkCancelled(cancelled)
+                                require(count in 0..record.bytes) { "ANIMA_MODEL_FILE_TOO_LARGE" }
+                                progress(completed + count, AnimaHaremManifest.EXTRA_BYTES)
+                            }
+                            checkCancelled(cancelled)
+                            require(part.isFile && !Files.isSymbolicLink(part.toPath()) && part.canonicalFile == part.absoluteFile &&
+                                part.length() == record.bytes) { "ANIMA_MODEL_FILE_SIZE_MISMATCH" }
+                            require(hash(part, cancelled) == record.sha256) { "ANIMA_MODEL_FILE_DIGEST_MISMATCH" }
+                            java.io.RandomAccessFile(part, "rw").use { it.fd.sync() }
+                            Files.move(part.toPath(), target.toPath(), StandardCopyOption.ATOMIC_MOVE)
+                        }
+                        completed += record.bytes
+                        progress(completed, AnimaHaremManifest.EXTRA_BYTES)
+                    }
+                    checkCancelled(cancelled)
+                    val candidate = File(staging, "manifest.json")
+                    java.io.FileOutputStream(candidate).use { it.write(manifest.json); it.fd.sync() }
+                    // 全部新增文件持久化后提交身份；取消/异常绝不将半套配方变成可选步数。
+                    Files.move(candidate.toPath(), File(old.directory, "manifest.json").toPath(),
+                        StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING)
+                    return readInstalled(catalog, old.directory)
+                } finally { if (staging.exists()) removeOwned(staging) }
+            }
+        }
+    }
+
     @Synchronized fun pendingBytes(id: String): Long {
         require(AnimaModelCatalog.entries.any { it.id == id && it.directorySource }) { "ANIMA_UNKNOWN_MODEL" }
         val staging = child(".download-$id")
@@ -260,9 +329,9 @@ internal class AnimaModelStore(rootDirectory: File) {
         progress: (Long, Long) -> Unit = { _, _ -> },
     ): AnimaModelLease {
         val catalog = AnimaModelCatalog.entries.singleOrNull { it.id == id } ?: error("ANIMA_UNKNOWN_MODEL")
-        val model = readInstalled(catalog, child(id))
         val existing = leases[id]
         if (existing != null) {
+            val model = readInstalled(catalog, child(id))
             existing.references += 1
             return AnimaModelLease(model) { release(id) }
         }
@@ -270,6 +339,8 @@ internal class AnimaModelStore(rootDirectory: File) {
         var lock: FileLock? = null
         try {
             lock = channel.tryLock(0, Long.MAX_VALUE, true) ?: error("ANIMA_MODEL_BUSY")
+            // 清单读取也在共享锁内，不能与追加步数的原子提交或模型删除交错。
+            val model = readInstalled(catalog, child(id))
             var completed = 0L
             for (record in model.manifest.files) {
                 checkCancelled(cancelled)

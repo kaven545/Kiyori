@@ -335,6 +335,10 @@ def audit_apk(repository: Path, apk: Path, *, foundation: bool,
         for name, path in expected_assets.items():
             if package.read(name) != path.read_bytes():
                 raise ValueError(f"Harem packaged asset differs: {name}")
+        extra_name = "assets/anima/harem-steps/manifest.json"
+        extra_source = repository / "apps/android/src/main/assets/anima/harem-steps/manifest.json"
+        if package.namelist().count(extra_name) != 1 or package.read(extra_name) != extra_source.read_bytes():
+            raise ValueError("Harem extra steps manifest differs from source")
         for name, companion_identity in companions.items():
             bundled = package.read(f"assets/{name}.apk")
             source = repository / f"apps/android/src/main/assets/{name}.apk"
@@ -352,6 +356,7 @@ def audit_apk(repository: Path, apk: Path, *, foundation: bool,
             "apk": str(apk), "bytes": apk.stat().st_size, "sha256": before, **identity, **contents, **anima_manifest,
             "certificateSha256": certificate, "signatureV2": True, "zip16KB": True, "companions": companions,
             "haremGenerationJniVerified": True, "haremPackagedAssetsVerified": True, "haremPackagedAssets": len(expected_assets),
+            "haremExtraStepsManifestVerified": True,
             "tools": {name: str(path) for name, path in tools.items()}, "deviceVerified": False}
 
 

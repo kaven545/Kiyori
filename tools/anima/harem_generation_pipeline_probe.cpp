@@ -51,7 +51,7 @@ void assetTests(const std::filesystem::path& source, const HaremAssets& assets, 
     for (const std::string& root : {std::string{}, std::string("relative"), std::string("x\0y", 3), std::string(4097, 'x')})
         reject([&] { HaremAssets bad(root, 144, 112, 8); }, rejected);
     reject([&] { HaremAssets bad(source.string(), 128, 128, 8); }, rejected);
-    reject([&] { HaremAssets bad(source.string(), 144, 112, 10); }, rejected);
+    reject([&] { HaremAssets bad(source.string(), 144, 112, 9); }, rejected);
     reject([&] { assets.denoiseSource(4); }, rejected);
     Temporary temporary;
     const auto link = temporary.root / "linked-root";

@@ -16,13 +16,14 @@ from anima_toolchain import ContractError, HERE, run_checked, sha256
 from harem_1mp_contract import audit, SOURCE
 from harem_containers import read_npug
 from harem_host_reference import continuous_sigmas, expected, input_patches, quantize
-from harem_modulation_contract import identity
+from harem_modulation_contract import identity, source_rows, audit as modulation_audit
 from sampling_reference import euler_flow_step
 
 
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--assets", type=Path, required=True)
+    parser.add_argument("--extra-assets", type=Path)
     parser.add_argument("--wsl-distribution", required=True)
     parser.add_argument("--output", type=Path, required=True)
     args = parser.parse_args()
@@ -31,11 +32,13 @@ def main() -> int:
     torch.set_num_threads(4)
     metadata = audit(args.assets, args.assets)
     source = json.loads(SOURCE.read_bytes())
+    modulation = modulation_audit(args.assets, args.extra_assets)
+    amod_rows = source_rows(args.assets, args.extra_assets)
     graphs = [read_npug(args.assets / (name + ".npug"), stub_only=True) for name in source["graphs"]]
     tracked = {name: HERE / name for name in (
         "verify_harem_sampling.py", "harem_sampler.cpp", "harem_sampler.h", "harem_sampler_probe.cpp",
         "harem_modulations.cpp", "harem_modulations.h", "harem_host_kernels.cpp", "harem_host_kernels.h",
-        "flow_host_kernels.cpp", "flow_host_kernels.h", "neuron_runtime.h", "neuron_compiled_source.h", "performance_counters.h", "harem_1mp_source.json")}
+        "flow_host_kernels.cpp", "flow_host_kernels.h", "neuron_runtime.h", "neuron_compiled_source.h", "performance_counters.h", "harem_1mp_source.json", "harem_extra_steps_source.json")}
     for module in tuple(sys.modules.values()):
         file = getattr(module, "__file__", None)
         if file and Path(file).resolve().parent == HERE.resolve() and Path(file).suffix == ".py":
@@ -61,9 +64,8 @@ def main() -> int:
         artifacts[path.relative_to(args.output).as_posix()] = {"bytes": path.stat().st_size, "sha256": sha256(path)}
 
     fixtures, rows = [], []
-    for steps in (8, 12):
-        row = next(item for item in source["files"] if item["path"] == f"models/miaomiao8/modsq16s4_4032_{steps}.bin")
-        identity(args.assets / Path(row["path"]).name, row)
+    for steps, (source_directory, row) in amod_rows.items():
+        identity(source_directory / Path(row["path"]).name, row)
         rows.append(row)
         for index, canvas in enumerate(source["canvases"]):
             h, w = canvas["latent_height"], canvas["latent_width"]
@@ -114,7 +116,7 @@ def main() -> int:
             name = f"case-{variant}-{canvas['latent_height']}x{canvas['latent_width']}-{steps}"
             directory = args.output / name
             shutil.copytree(fixture, directory)
-            run(name, launch + [linux(directory), linux(args.assets / Path(row["path"]).name)])
+            run(name, launch + [linux(directory), linux(amod_rows[steps][0] / Path(row["path"]).name)])
             actual = directory / "sampled.f32"
             if actual.read_bytes() != (fixture / "expected.f32").read_bytes():
                 raise ContractError("Harem complete sampler differs from independent Euler trajectory")
@@ -133,12 +135,14 @@ def main() -> int:
     for row in source["files"]:
         if row in rows or row["path"].startswith("aot/stub/") or row["path"].startswith("models/miaomiao8/rope_"):
             identity(args.assets / Path(row["path"]).name, row)
+    for directory, row in amod_rows.values():
+        identity(directory / Path(row["path"]).name, row)
     if (hashes != {name: sha256(path) for name, path in tracked.items()} or sha256(cmake) != cmake_hash or
             any(sha256(args.output / name) != row["sha256"] for name, row in artifacts.items())):
         raise ContractError("Harem sampling source/artifact identity changed")
     report = {"schema_version": 1, "status": "harem_four_graph_sampling_verified", "source_sha256": hashes,
               "android_cmake_sha256": cmake_hash, "source_manifest_sha256": metadata["source_sha256"],
-              "amod_sources": rows, "records": records, "artifacts": artifacts, "commands": commands,
+              "amod_sources": rows, "modulation_contract": modulation, "records": records, "artifacts": artifacts, "commands": commands,
               "synthetic_backend": True, "device_executed": False, "execution_compatible": False,
               "limits": ["Actual frozen modulation/position assets, synthetic graph predictions; no NPU model mathematics.",
                          "No Android model installation, whole-VAE execution, image quality, phone memory/temperature/performance acceptance."]}

@@ -165,6 +165,7 @@ class AnimaGenerationService : Service() {
                 report(currentPhase, done, total)
             }).use { lease ->
                 checkCancellation()
+                require(request.steps in lease.model.manifest.supportedSteps) { "ANIMA_STEPS_ASSET_REQUIRED" }
                 enterPhase("检查 NPU 运行时")
                 runtimeVersion = AnimaGenerationBridge.runtimeVersion()
                 report(currentPhase)

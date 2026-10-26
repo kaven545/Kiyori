@@ -10,7 +10,7 @@ from harem_containers import Npug, require
 
 
 def continuous_sigmas(steps: int) -> list[float]:
-    require(type(steps) is int and steps in (8, 12), "HAREM_HOST_AMOD_STEPS_MISMATCH")
+    require(type(steps) is int and steps in (6, 8, 10, 12), "HAREM_HOST_AMOD_STEPS_MISMATCH")
     # 独立有理数推导：3*(1-i/n)/(1+2*(1-i/n))，一次舍入到FP32。
     return [struct.unpack("<f", struct.pack("<f", float(Fraction(3 * (steps - i), 3 * steps - 2 * i))))[0]
             for i in range(steps)] + [0.]
@@ -65,7 +65,7 @@ def expected(latent, context, prediction, decoded, scales: list[float]) -> dict:
     outputs = {"patch.i16": quantize(patch, scales[0]), "condition.i16": quantize(context, scales[1]),
                "auxiliary.i16": torch.zeros(256, dtype=torch.int16), "velocity.f32": velocity,
                "vae.i16": quantize(vae, scales[3]), "rgb.u8": torch.floor(pixels.double() + .5).to(torch.uint8)}
-    for steps in (8, 12):
+    for steps in (6, 8, 10, 12):
         sigmas = continuous_sigmas(steps)
         current = latent.clone()
         for sigma, sigma_next in zip(sigmas, sigmas[1:]):

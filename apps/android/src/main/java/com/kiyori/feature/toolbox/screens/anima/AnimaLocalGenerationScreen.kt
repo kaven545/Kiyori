@@ -336,9 +336,13 @@ fun AnimaLocalGenerationScreen(initialSettings: Boolean = false) {
                 style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             Text("采样步数", style = MaterialTheme.typography.titleSmall)
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                listOf(8, 12).forEach { count -> FilterChip(selected = steps == count, enabled = !generation.running,
-                    onClick = { steps = count }, label = { Text(if (count == 8) "8 步" else "12 步") }) }
+                model.supportedSteps.forEach { count -> FilterChip(selected = steps == count, enabled = !busy,
+                    onClick = { steps = count }, label = { Text("$count 步") }) }
             }
+            if (steps !in model.supportedSteps) Text("当前参数的 $steps 步配方尚未安装，请选择已有步数或前往模型库安装额外步数。",
+                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
+            if (model.catalog.directorySource && 6 in model.supportedSteps) Text("6 步减少计算次数；画质与加速效果仍待真机对照。10 步可用于性能比较，不代表已达到 60 秒。",
+                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 Text("每次使用随机种子", modifier = Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
                 Switch(checked = randomSeed, enabled = !generation.running, onCheckedChange = { randomSeed = it })
@@ -473,6 +477,8 @@ fun AnimaLocalGenerationScreen(initialSettings: Boolean = false) {
                             }) { Text("选择此档位") }
                             else if (row.catalog.id == selectedModelId) Text("当前选择", style = MaterialTheme.typography.labelLarge, modifier = Modifier.padding(vertical = 12.dp))
                             if (row.installed) {
+                                if (row.catalog.directorySource && !row.damaged && 6 !in row.supportedSteps)
+                                    OutlinedButton(enabled = !busy, onClick = { library.installExtraSteps() }) { Text("安装 6 / 10 步 · 16.65 MB") }
                                 if (!row.damaged && row.catalog.generationSupported) Button(enabled = !busy && supported, onClick = { library.selectModel(row.catalog.id); mirror = ""; page = 0 }) { Text("去生成") }
                                 OutlinedButton(enabled = !busy, onClick = { deleteModelId = row.catalog.id }) { Text("删除") }
                             } else if (row.catalog.generationSupported) {
@@ -554,7 +560,7 @@ fun AnimaLocalGenerationScreen(initialSettings: Boolean = false) {
                     library.selectModel(model.catalog.id.removeSuffix("-r1") + "-r2"); page = 1
                 }) {
                     Text("更新实验模型")
-                } else Button(modifier = Modifier.fillMaxWidth(), enabled = !busy && supported && model.installed && !model.damaged && prompt.isNotBlank() && (randomSeed || seed.toLongOrNull() != null), onClick = {
+                } else Button(modifier = Modifier.fillMaxWidth(), enabled = !busy && supported && model.installed && !model.damaged && steps in model.supportedSteps && prompt.isNotBlank() && (randomSeed || seed.toLongOrNull() != null), onClick = {
                     val actualSeed = if (randomSeed) kotlin.random.Random.nextLong() else seed.toLong()
                     seed = actualSeed.toString(); localError = null
                     coordinator.start(AnimaGenerationRequest(prompt, actualSeed, steps, cpuThreads, model.catalog.id, cacheEnabled, canvasWidth, canvasHeight))
@@ -608,7 +614,8 @@ private fun decimalGb(bytes: Long): String = String.format(java.util.Locale.ROOT
 private fun errorMessage(code: String): String = when (code) {
     "ANIMA_OPERATION_CANCELLED" -> "操作已取消。"
     "ANIMA_INSTALL_SPACE_REQUIRED" -> "存储空间不足，请按模型卡列出的安装预留空间清理后重试。"
-    "ANIMA_MODEL_IN_USE" -> "模型正在使用，请等待生成结束后再删除。"
+    "ANIMA_MODEL_IN_USE" -> "模型正在使用，请等待生成结束后再更新或删除。"
+    "ANIMA_STEPS_ASSET_REQUIRED" -> "当前模型未安装此步数配方，请到模型库安装额外步数或选择已有步数。"
     "ANIMA_MODEL_BUSY" -> "模型库正在处理另一项操作，请等待结束后重试。"
     "ANIMA_ARCHIVE_DIGEST_MISMATCH", "ANIMA_ARCHIVE_SIZE_MISMATCH", "ANIMA_ARCHIVE_TOO_LARGE", "ANIMA_MANIFEST_IDENTITY_MISMATCH" -> "模型包与目录中的版本不一致，请选择正确的模型包。"
     "ANIMA_INSTALLED_FILE_CHANGED" -> "模型文件已损坏，请删除后重新安装。"

@@ -38,7 +38,7 @@ def main() -> int:
     tracked = {path.name: path for path in (HERE / name for name in (
         "verify_harem_host.py", "harem_host_reference.py", "harem_host_kernels.cpp", "harem_host_kernels.h",
         "harem_host_probe.cpp", "flow_host_kernels.cpp", "flow_host_kernels.h", "flow_host_kernels_test.cpp",
-        "harem_1mp_source.json"))}
+        "harem_1mp_source.json", "harem_modulations.h", "neuron_runtime.h", "neuron_compiled_source.h"))}
     for module in tuple(sys.modules.values()):
         file = getattr(module, "__file__", None)
         if file and Path(file).resolve().parent == HERE.resolve() and Path(file).suffix == ".py":

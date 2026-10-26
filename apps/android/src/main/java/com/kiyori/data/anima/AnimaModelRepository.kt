@@ -27,7 +27,8 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
 
-internal data class AnimaModelRow(val catalog: AnimaCatalogEntry, val installed: Boolean, val damaged: Boolean = false)
+internal data class AnimaModelRow(val catalog: AnimaCatalogEntry, val installed: Boolean, val damaged: Boolean = false,
+    val supportedSteps: List<Int> = listOf(8, 12))
 internal data class AnimaModelLibraryState(
     val models: List<AnimaModelRow> = AnimaModelCatalog.entries.map { AnimaModelRow(it, false) },
     val operation: String? = null,
@@ -161,9 +162,24 @@ internal class AnimaModelRepository private constructor(context: Context) {
         }
         val pending = store.pendingBytes(catalog.id)
         require(transferRoot.usableSpace >= manifest.totalBytes - pending + 512L * 1024 * 1024) { "ANIMA_INSTALL_SPACE_REQUIRED" }
-        val connectionFactory = KiyoriNetworkProxyManager.getInstance(app).connectionFactoryBlocking(KiyoriNetworkModule.DOWNLOADS)
         withForegroundTransfer(cancel) {
-            store.installDirectory(manifest, cancelled = { cancel.get() }, progress = throttledProgress()) { record, output, offset, progress ->
+            store.installDirectory(manifest, cancelled = { cancel.get() }, progress = throttledProgress(), receive = directoryReceiver(source, cancel))
+        }
+    }
+
+    fun installExtraSteps() = afterRecovery { operate("安装额外采样步数") { cancel ->
+        val manifest = app.assets.open(AnimaHaremManifest.EXTRA_ASSET).use {
+            AnimaModelManifest.parse(it.readBytes(), AnimaModelCatalog.harem1mp)
+        }
+        withForegroundTransfer(cancel) {
+            store.installExtraSteps(manifest, cancelled = { cancel.get() }, progress = throttledProgress(),
+                receive = directoryReceiver(settings.value.downloadSource, cancel))
+        }
+    } }
+
+    private fun directoryReceiver(source: String, cancel: AtomicBoolean): (AnimaModelFile, File, Long, (Long) -> Unit) -> Unit {
+        val connectionFactory = KiyoriNetworkProxyManager.getInstance(app).connectionFactoryBlocking(KiyoriNetworkModule.DOWNLOADS)
+        return { record, output, offset, progress ->
                 checkCancelled(cancel)
                 val bundled = record.bundledAsset
                 if (bundled != null) {
@@ -202,7 +218,6 @@ internal class AnimaModelRepository private constructor(context: Context) {
                         onChunk = { bytes -> count += bytes; progress(count) },
                     )
                 }
-            }
         }
     }
 
@@ -300,7 +315,10 @@ internal class AnimaModelRepository private constructor(context: Context) {
                 val completed = mutableState.value.completedBytes
                 val total = mutableState.value.totalBytes
                 val rows = AnimaModelCatalog.entries.map { catalog ->
-                    try { AnimaModelRow(catalog, store.inspect(catalog.id) != null) }
+                    try {
+                        val installed = store.inspect(catalog.id)
+                        AnimaModelRow(catalog, installed != null, supportedSteps = installed?.manifest?.supportedSteps ?: listOf(8, 12))
+                    }
                     catch (_: Exception) { AnimaModelRow(catalog, installed = true, damaged = true) }
                 }
                 synchronized(this@AnimaModelRepository) {

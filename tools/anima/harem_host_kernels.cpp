@@ -1,4 +1,5 @@
 #include "harem_host_kernels.h"
+#include "harem_modulations.h"
 #include "flow_host_kernels.h"
 
 #include <algorithm>
@@ -34,7 +35,7 @@ size_t elements(size_t height, size_t width) {
 void validateHaremQuantizationScale(float scale) { inverseScale(scale); }
 
 std::vector<float> haremSigmas(size_t steps) {
-    require(steps == 8 || steps == 12, "Harem AMOD requires exactly 8 or 12 steps");
+    require(HaremModulations::supports(steps), "Harem AMOD requires exactly 6, 8, 10 or 12 steps");
     std::vector<float> result(steps + 1, 0);
     for (size_t index = 0; index < steps; ++index) {
         // 连续有理时间点在double计算后写FP32；不能用旧512的1000点取整时间表。

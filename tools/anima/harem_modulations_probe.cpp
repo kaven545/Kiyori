@@ -33,7 +33,7 @@ template<class F> void rejected(F action, size_t& count) {
 }
 void tests() {
     size_t accepted = 0, failures = 0;
-    for (size_t steps : {8, 12}) {
+    for (size_t steps : {6, 8, 10, 12}) {
         auto expected = fixture(steps);
         HaremModulations model(fixture(steps));
         require(model.steps() == steps, "AMOD step count mismatch");
@@ -58,7 +58,7 @@ void tests() {
     }
     for (size_t length : {0U, 4U, 19U})
         rejected([&] { HaremModulations model(std::vector<uint8_t>(length, 0)); }, failures);
-    for (auto change : {std::pair<size_t, uint32_t>{0, 0}, {4, 2}, {8, 10}, {8, 0xffffffffU}, {12, 1024}, {16, 27}}) {
+    for (auto change : {std::pair<size_t, uint32_t>{0, 0}, {4, 2}, {8, 9}, {8, 0xffffffffU}, {12, 1024}, {16, 27}}) {
         auto bytes = fixture(8);
         put(bytes, change.first, change.second);
         rejected([&] { HaremModulations model(std::move(bytes)); }, failures);

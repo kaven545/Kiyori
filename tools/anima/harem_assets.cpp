@@ -26,7 +26,7 @@ const HaremCanvas& haremCanvas(size_t height, size_t width) {
 
 HaremAssets::HaremAssets(const std::string& directory, size_t height, size_t width, size_t steps)
     : canvas_(haremCanvas(height, width)), steps_(steps) {
-    require(steps == 8 || steps == 12, "Harem assets require 8 or 12 step recipe");
+    require(HaremModulations::supports(steps), "Harem assets require a supported AMOD recipe");
     require(!directory.empty() && directory.size() <= 4096 && directory.find('\0') == std::string::npos,
             "Harem root invalid");
     const std::filesystem::path path(directory);
@@ -73,7 +73,7 @@ std::unique_ptr<HaremTextWeights> HaremAssets::textWeights() const {
     return std::make_unique<HaremTextWeights>(asset("models/miaomiao8/text.bin", HaremTextFileBytes));
 }
 std::unique_ptr<HaremModulations> HaremAssets::modulations() const {
-    const size_t bytes = steps_ == 8 ? 8323092 : 12484628;
+    const size_t bytes = 20 + steps_ * 254 * 2048 * sizeof(int16_t);
     return std::make_unique<HaremModulations>(read("models/miaomiao8/modsq16s4_4032_" + std::to_string(steps_) + ".bin", bytes));
 }
 HaremPositions HaremAssets::positions() const {

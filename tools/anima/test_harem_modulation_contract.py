@@ -8,7 +8,7 @@ from harem_modulation_contract import routes
 
 class HaremModulationContractTest(unittest.TestCase):
     def test_each_step_covers_entire_payload_in_graph_input_order(self):
-        for steps in (8, 12):
+        for steps in (6, 8, 10, 12):
             for step in range(steps):
                 combined = [entry for graph in range(4) for entry in routes(steps, step, graph)]
                 self.assertEqual([entry["offset"] for entry in combined], list(range(
@@ -24,7 +24,7 @@ class HaremModulationContractTest(unittest.TestCase):
             self.assertEqual(bound[-1]["step_vector"], 253 if graph == 3 else (graph + 1) * 63 - 1)
 
     def test_invalid_configuration_or_indices(self):
-        for args in ((10, 0, 0), (0, 0, 0), (8, 8, 0), (12, 12, 0), (8, -1, 0), (8, 0, 4),
+        for args in ((9, 0, 0), (0, 0, 0), (6, 6, 0), (10, 10, 0), (8, 8, 0), (12, 12, 0), (8, -1, 0), (8, 0, 4),
                      (8, 0, -1), (8, 0, 2 ** 64), (8, True, 0), (8, 0, 0.0)):
             with self.subTest(args=args), self.assertRaises(ContainerError):
                 routes(*args)

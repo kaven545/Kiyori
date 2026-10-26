@@ -40,13 +40,13 @@ void tests() {
     std::vector<float> latent(count, .25f), velocity(count, -.125f), output;
     std::vector<int16_t> integers(4032 * 64, 1), quantized;
     std::vector<uint8_t> rgb;
-    for (size_t steps : {8u, 12u}) {
+    for (size_t steps : {6u, 8u, 10u, 12u}) {
         const auto sigmas = haremSigmas(steps);
         check(sigmas.size() == steps + 1 && sigmas.front() == 1 && sigmas.back() == 0);
         for (size_t index = 0; index < steps; ++index) check(sigmas[index] > sigmas[index + 1]);
     }
     check(haremSigmas(12)[1] != flowSigmas(12)[1]);
-    for (size_t steps : {0u, 10u, 1000u}) rejects([&] { haremSigmas(steps); });
+    for (size_t steps : {0u, 9u, 1000u}) rejects([&] { haremSigmas(steps); });
     rejects([&] { haremSigmas(std::numeric_limits<size_t>::max()); });
     for (const auto& grid : std::array<std::array<size_t, 2>, 7>{{{0, 144}, {112, 143}, {128, 126},
              {128, 128}, {64, 64}, {512, 512}, {std::numeric_limits<size_t>::max(), 144}}}) {
@@ -130,7 +130,7 @@ void fixture(const std::filesystem::path& directory) {
     std::vector<uint8_t> rgb;
     haremVaeRgb(h, w, decoded, scales[4], rgb);
     write(directory / "rgb.u8", rgb);
-    for (size_t steps : {8u, 12u}) {
+    for (size_t steps : {6u, 8u, 10u, 12u}) {
         const auto sigmas = haremSigmas(steps);
         const auto suffix = std::to_string(steps) + ".f32";
         write(directory / ("sigmas" + suffix), sigmas);
