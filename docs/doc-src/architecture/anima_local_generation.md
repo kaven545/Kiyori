@@ -240,6 +240,29 @@ O2及ASan/UBSan还覆盖60种拒绝路径，包含坏头、截断、替换、删
 这只证明原始权重读取；尚须完成原始权重上的Qwen/Adapter计算及Android安装/worker接线，
 不能据此将Harem声明为可生成模型。
 
+`encodeHaremQwen`与`encodeHaremAdapter`直接消费上述只读权重对象，复用现有固定MNN表达式CPU API，
+无需电脑转换后的35张文本图。每个调用建立私有`ExecutorScope`（CPU、Precision_High、Memory_Low，
+1..8线程），结束、取消和异常退出恢复调用者；不改全局executor配置，不选择其他后端。
+Qwen固定28层GQA，KV头按相邻两个Q头重复，split-half RoPE、RMSNorm、SiLU及最终norm；
+Adapter固定6层self/cross attention、erf精确GELU和最终投影/norm。
+不复用与Harem权重不同的官方Turbo Adapter。
+
+图与本层权重在每层末退出作用域并执行私有executor的完整缓存回收后再报告进度，
+上一层只保留FP32 hidden，不把全部权重展开驻留。同步计算边界检查取消，返回空optional，
+观察者异常原样传播；成功输出先乘T5 token权重再补零至256，不能裁剪掩盖长提示词。
+原有BF16/MNN图文件入口保持独立的旧模型兼容合同，不能静默切换两条文本路径。
+
+```powershell
+.venv/Scripts/python.exe -B tools/anima/verify_harem_text_encoder.py --weights <完整text.bin> --reference <冻结Harem参考目录> --host-build <固定MNN宿主目录> --wsl-distribution <发行版> --output <新目录>
+```
+
+该验证器核对完整权重SHA、参考生产者、固定MNN库/头文件和输出身份，比较完整Qwen、Adapter及context，
+除冻结提示词外，独立Python数学还生成1/1及512/256 token边界参考；
+并检查20种非法请求、6个取消位置、2个观察者异常位置的无输出与caller恢复。
+ASan/UBSan覆盖本项目新增代码；固定上游静态库未重新插桩，且其`-fno-rtti`合同使跨库vptr检查不可用，
+宿主验证按相同ABI构建，保留其他ASan/UBSan检查。加载/图构建和求值耗时不是纯文件IO、
+手机吞吐或完整进程内存峰值；Android安装、模型路由和完整NPU出图仍须另行连接和验收。
+
 | 阶段 | 实施边界 | 进入下一阶段的证据 |
 | --- | --- | --- |
 | H0 来源冻结 | 绑定仓库 revision、runtime major、档位、图与配套文件尺寸/哈希；核对模型来源和许可，区分 Neuron 8/9 清单 | 每个档位有完整文件集合；服务器存在不升级为可运行；引用缺失或哈希变化明确失败 |

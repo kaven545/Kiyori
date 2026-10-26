@@ -1,5 +1,28 @@
 # Anima本地生图专项
 
+## 2026-10-26 原始ATXW完整文本网络
+
+起点`main@4d5d1bceaa466053b42a23c962d478105d6662d5`已推送，原始权重读取已独立验证。
+本阶段复用已有MNN表达式CPU API，逐层直接消费ATXW FP16，避免要求上传电脑转换产物。
+固定Qwen28层、GQA相邻头映射、split-half RoPE、RMSNorm/SiLU及Adapter6层/最终投影，
+使用erf精确GELU；每层释放图和权重并回收executor缓存后再报告进度。
+执行器为请求私有CPU/Precision_High/Memory_Low作用域，不修改调用者或全局配置。
+与冻结完整Harem文本参考比较Qwen、Adapter及256-token context，覆盖取消、观察者异常与输入边界；
+只有数值和构建通过后才提交。该阶段仍不接管模型安装/worker，不操作手机。
+
+`work/anima/harem-raw-text-20261026-03/report.json`已完成固定原始ATXW与MNN来源核验。
+O2及ASan/UBSan各4组完整真实权重链：两组冻结提示词、1/1 token及512/256 token；
+Qwen最大相对误差`3.431844e-6`、context最大相对误差`5.945366e-6`，padding精确为零。
+每种构建另有20种非法请求、6取消位置及2观察者异常，均恢复调用者且不发布部分结果；
+20个生产者与84个产物身份在结束时核验。固定MNN关闭RTTI，首轮sanitizer链接因缺typeinfo失败；
+最终验证匹配`-fno-rtti`，保留ASan/其它UBSan，跨上游库vptr检查不可用，不放宽数值阈值。
+Android Debug构建`harem-raw-text-assemble-20261026-01.log`成功（2m40s，240任务/25执行）；
+APK 607446340字节，SHA-256 `db57f6a931343f22e98e22e159847882f2175f6e352a787a82f1bce63d5b2f86`。
+`harem-raw-text-apk-audit-20261026-01.json`通过签名、JNI、worker与71库16KiB对齐合同，
+`deviceVerified=false`；589文档0问题、正式准备PASS。候选/远端ref在阶段交接记录核对。
+下一步连接原始文件装载、四图与VAE的请求生命周期，以及Android目录安装/worker；
+当前手机入口仍为既有512模型，不把本阶段CPU数学对照当作1MP手机执行或60秒性能验收。
+
 ## 2026-10-26 原始ATXW手机文本执行计划
 
 起点 `main@649720aac9ae128bc1d67adf02842f76babcdf48`，已推送且工作区干净。
