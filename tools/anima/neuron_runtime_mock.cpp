@@ -30,6 +30,8 @@ NeuronDevice device;
 std::vector<uint8_t> vaeInput;
 void (*computeHook)(void*) = nullptr;
 void* hookContext = nullptr;
+void (*inputHook)(uint8_t, size_t, const void*, size_t, void*) = nullptr;
+void* inputContext = nullptr;
 NeuronCompilation* latestCompilation = nullptr;
 size_t inputCount(const NeuronCompilation* compilation) {
     if (compilation->branch == 14) return 1;
@@ -88,6 +90,9 @@ extern "C" void animaFakeComputeHook(void (*hook)(void*), void* context) {
     computeHook = hook;
     hookContext = context;
 }
+extern "C" void animaFakeInputHook(void (*hook)(uint8_t, size_t, const void*, size_t, void*), void* context) {
+    inputHook = hook; inputContext = context;
+}
 int NeuronCompilation_setPreference(NeuronCompilation*, int32_t) {
     // 与真实 SDK 一致：已恢复图已经 finished，禁止用一个过宽松的 mock 掩盖非法调用。
     return NEURON_BAD_STATE;
@@ -119,7 +124,8 @@ int NeuronModel_restoreFromCompiledNetwork(NeuronModel** model, NeuronCompilatio
     (*compilation)->compiled = bytes;
     (*compilation)->compiledBytes = size;
     latestCompilation = *compilation;
-    if (size == 8 && bytes[0] == 'A' && bytes[1] == 'N' && bytes[2] == 'I' && bytes[3] == 'M') {
+    // 完整pipeline测试使用具有真实文件尺寸的稀疏fixture；ANIM仅为测试格式，不是真实DLA。
+    if (size >= 8 && bytes[0] == 'A' && bytes[1] == 'N' && bytes[2] == 'I' && bytes[3] == 'M') {
         (*compilation)->branch = bytes[4];
         (*compilation)->rows = bytes[5] + 256 * bytes[6];
     }
@@ -182,6 +188,8 @@ int NeuronExecution_compute(NeuronExecution* execution) {
         if (fault == 8 || !execution->rawOutput[0]) return NEURON_BAD_DATA;
         for (size_t index = 0; index < inputCount(execution->compilation); ++index)
             if (!execution->rawInput[index]) return NEURON_BAD_DATA;
+        if (inputHook) for (size_t index = 0; index < inputCount(execution->compilation); ++index)
+            inputHook(execution->compilation->branch, index, execution->rawInput[index], inputSize(execution->compilation, index), inputContext);
         // 只核验原始字节ABI与句柄复用；这里不是融合图的数值替代实现。
         std::memset(execution->rawOutput[0], execution->compilation->branch, outputSize(execution->compilation));
         if (computeHook) computeHook(hookContext);

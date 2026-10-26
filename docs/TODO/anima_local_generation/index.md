@@ -1,5 +1,41 @@
 # Anima本地生图专项
 
+## 2026-10-26 Harem完整原生请求链计划
+
+起点`main@9dc5c1c00f257df275189eed1daf3e79ee640997`已通过候选检查并推送，工作区干净。
+本阶段把已验证组件接成一次完整原生请求，不新增安装/任务状态owner，不操作手机。
+
+1. 原生有界读取九份NPUG stub，验证完整元数据结构、拓扑及IO身份，从真实IO读取量化尺度；
+   四图桥接、共享条件/RoPE尺度须一致，AMOD逐输入结构与五画布VAE尺寸明确，不猜测或复制尺度。
+2. 请求资产仅读取已核验SHA且持有lease的私有目录；固定路径/尺寸、拒绝链接，DLA显式只读映射，
+   原始ATXW、8/12步AMOD、五组RoPE由同一目录提供，ctx.bin不替代用户提示词编码。
+3. 原始Qwen→Adapter→四图采样→NPU VAE串行连接，报告既有阶段；文本与四图资源先释放再解码，
+   取消不返回RGB，异常原样传播。默认画布设计为896×1152，实际7:9；仅开放五份真实编译桶。
+4. 独立Python解析与原生元数据逐项比较，O2/ASan/UBSan覆盖坏元数据、资产、请求及生命周期；
+   完整真实文本和AMOD/RoPE配合明确标记的mock图验证全链绑定、阶段、取消和释放，不当作NPU画质。
+5. 同步正式合同，完成Debug构建审计和候选/远端核验后提交；Android目录下载、JNI/worker及UI
+   接线随后按同一模型store边界推进，2K/4K细节生成和60秒性能目标继续保留待验证。
+
+回滚至本阶段起点；不更改既有512模型与作品格式，不用自动降级或伪造模型包提前开放入口。
+
+`harem-native-metadata-20261026-02/report.json`：九份真实stub的原生IO与独立Python逐字节一致，
+O2/ASan/UBSan各16项有效、75项拒绝。首次验证误传SDK子目录在来源核验时失败，未进入编译；
+最终使用固定SDK根目录，不更改来源要求。
+`harem-full-pipeline-20261026-01/report.json`：每种构建完成五画布×8/12步的10条完整真实文本链；
+context对独立参考最多1个INT16刻度，其余patch/Euler/VAE输入/RGB边界逐字节一致。
+逐次核验真实AMOD/RoPE、桥接原字节及零辅助输入；每请求5次恢复/释放，DiT在VAE前全部释放。
+每种构建另有41项请求/资产拒绝、13个取消位置、3个观察者异常和2个图失败位置，均不发布输出，
+恢复调用者executor；54项生产者、469项产物及固定MNN/原始权重身份在结束时核对。
+这是实际CPU文本加明确mock图的接线验证，不是NPU模型数学、画质或性能验收。
+`harem-full-runtime-20261026-01/report.json`回归原FP32、字节接口、原后端及Harem ABI和sanitizer通过。
+Debug构建`harem-full-assemble-20261026-01.log`成功（1m9s，240任务/25执行），
+APK 607446340字节，SHA-256 `dc718796e31b20e6aee1355e11874c10afb32cc56ce7b8f36c5989c5f7a545a2`；
+`harem-full-apk-audit-20261026-01.json`通过签名、JNI、worker及71库对齐，`deviceVerified=false`。
+文档589/0、正式准备PASS。候选与远端ref在阶段交接记录核对。
+本轮只读刷新ModelScope公开文件API，27份固定来源的尺寸/SHA均未变化；目录仍缺tokenizer，
+README为通用模板，仅声明Apache元数据，不能据此替代Anima上游权重许可或推断Turbo叠加方案。
+Android下载、JNI/worker与模型选择尚待接入；当前用户入口仍为512，不能将原生组件编译当作手机1MP已可用。
+
 ## 2026-10-26 Harem DLA只读映射计划
 
 起点`main@a5ebb2343a577b50ef576674b7db52a79c6b750f`已推送，原始ATXW完整CPU文本链已验证。

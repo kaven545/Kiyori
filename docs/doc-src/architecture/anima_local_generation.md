@@ -173,6 +173,39 @@ URI或私有路径，不增加另一份任务/结果状态；实际手机日志�
 提示词及条件来源，并重新判定原校准输入重合；缺失与重复项明确拒绝。它不认证原始
 执行现场，也不把完整数学覆盖升级为人工语义或设备通过，历史批次状态保持原样。
 
+## Harem 完整原生请求链
+
+`HaremAssets`是已有模型lease的只读视图，固定目录路径与文件尺寸对应`harem_1mp_source.json`，
+不维护安装状态、下载地址或另一个模型目录。调用者先核验完整SHA并保护私有父目录；
+路径每段拒绝链接，普通文件必须精确长度。原始ATXW按需读取，AMOD与RoPE有界读取，
+四张DiT和当前桶VAE通过`NeuronCompiledSource`显式只读映射；`ctx.bin`不用于提示词编码。
+
+`parseHaremGraphStub`只接受2MiB以内完整NPUG v1 stub：操作数/操作计数、rank/维度、
+存储宽度、量化、常量范围和重叠、拓扑可用性、重复写入、外部IO身份及最终长度均检查。
+它从已经核验身份的stub提取IO形状和尺度，不解释或执行NPUG算子。
+四图合同验证68/68/68/70输入、单输出、各项INT16对称量化、4032-token布局，
+邻接输出与输入尺度完全相同，共享context/辅助/RoPE尺度一致；AMOD保持各输入原尺度。
+五桶VAE输入NHWC16、输出8倍NHWC3，不能用同面积或相近比例替代已编译画布。
+
+`generateHaremImage`先验证请求与指定adapter，随后通过`encodeHaremCondition`执行原始
+Qwen→Adapter，再执行四图Flow采样，最后NPU VAE。文本网络/权重读取器在返回context前释放，
+四图句柄、DLA映射、桥接缓冲、AMOD/RoPE在创建VAE前退出作用域，context也先释放。
+请求缺省latent144×112，对应896×1152像素（实际7:9）；仅允许五桶和8/12步。
+阶段复用既有TextEncoder/Adapter/Diffusion/Vae，图进度为steps×4；
+取消在每个同步边界生效，最终观察者返回后再核对取消，不返回部分RGB。
+异常原样传播，不切换模型、图格式或执行设备；最终尺寸明确来自当前桶。
+
+```powershell
+.venv/Scripts/python.exe -B tools/anima/verify_harem_graph_metadata.py --assets <冻结stub目录> --sdk <固定SDK根目录> --wsl-distribution <发行版> --output <新目录>
+.venv/Scripts/python.exe -B tools/anima/verify_harem_generation_pipeline.py --assets <冻结stub及AMOD及RoPE目录> --weights <完整text.bin> --reference <冻结文本参考> --host-build <固定MNN宿主目录> --sdk <固定SDK根目录> --wsl-distribution <发行版> --output <新目录>
+```
+
+前者逐字节比较原生IO与独立Python完整解析，并覆盖坏元数据和合同。
+后者实际执行原始文本权重，使用真实AMOD/RoPE和stub，明确以合成ANIM文件及mock图验证
+完整请求的阶段顺序、图复用、字节传递、取消与异常释放；mock输出不是模型生成图片。
+原生链编入Android不等于JNI/worker及目录下载已接通，不能用这些证据宣称手机1MP生图、
+60秒性能目标、真实内存峰值或2K/4K细节生成已验收。
+
 ## Harem 编译源的只读映射
 
 `NeuronCompiledSource`只持有不可悬空的字节所有权：既有vector通过共享alias保留，
@@ -262,7 +295,7 @@ FP16使用既有显式存储转换，拒绝NaN/Inf，保留既有BF16文本路�
 9项选定权重及2组embedding行另做逐字节FP32比较。整数指纹不是密码学摘要，来源身份另用SHA-256。
 O2及ASan/UBSan还覆盖60种拒绝路径，包含坏头、截断、替换、删除、写入、符号链接和非有限值。
 非阻塞打开后才确认regular类型，避免错误路径指向FIFO时在open阶段挂住。
-这只证明原始权重读取；尚须完成原始权重上的Qwen/Adapter计算及Android安装/worker接线，
+这只证明原始权重读取；其上Qwen/Adapter计算另行验证，Android安装/worker仍须接线，
 不能据此将Harem声明为可生成模型。
 
 `encodeHaremQwen`与`encodeHaremAdapter`直接消费上述只读权重对象，复用现有固定MNN表达式CPU API，
@@ -395,7 +428,7 @@ context仅在准备阶段量化一次，AMOD始终借用原字节；两块4032×
 采样验证使用真实来源AMOD/RoPE及独立Torch逐步输入，显式合成图输出只用于验证调度、
 字节绑定、缓冲复用、Euler和取消/异常边界。动态ABI mock另行核验四图只恢复一次、
 execution不驻留、源限额、失败实例和析构回收。这两层都不证明Harem模型数学、真实DLA/NPU执行或手机耗时。
-当前组件已编入Android原生库，尚未连接Harem模型安装和生成请求，不提前开放高分辨率入口。
+当前组件已编入Android原生库并由上述完整原生请求链调用，Android模型安装/JNI/worker尚未接通。
 
 #### 五画布主机布局、采样与量化
 
@@ -428,7 +461,7 @@ VAE复用同一处Wan mean/std进行latent仿射，随后转NHWC并按指定桶�
 对O2与ASan/UBSan下全部五桶及8/12步输出逐字节比较，并运行旧Flow回归。
 结构化输入只验证主机数据和采样内核，不是真实融合去噪预测；AMOD时间语义、噪声来源、
 整VAE、DLA执行、内存/速度/图像质量仍需完整执行链和设备证据。
-这些内核已进入Android原生构建，但尚未接入Harem生成请求，不能据此开放1MP/2K/4K按钮。
+这些内核已进入Android原生请求链，但Android安装/JNI/worker尚未接通，不能据此开放1MP/2K/4K按钮。
 
 #### AMOD原生输入视图
 
@@ -439,7 +472,7 @@ VAE复用同一处Wan mean/std进行latent仿射，随后转NHWC并按指定桶�
 
 `HaremModulations`独占传入字节，禁止复制/移动，校验魔数、版本、8/12步、2048维、28层及精确总长。
 `graph(step, graph)`只返回借用原始数据的`NeuronInputBytes`视图；owner必须活到同步执行返回，
-模型资产owner仍负责来源SHA校验。该类已纳入Android原生构建，尚未接入完整Harem生成请求。
+模型资产owner仍负责来源SHA校验。完整原生请求链已调用该类，Android安装/JNI/worker仍须接通。
 
 ```powershell
 .venv/Scripts/python.exe -B tools/anima/verify_harem_modulations.py --assets <完整stub及AMOD目录> --wsl-distribution Ubuntu-26.04 --output <新验证目录>
