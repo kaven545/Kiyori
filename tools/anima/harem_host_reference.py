@@ -44,14 +44,20 @@ def quantize(value, scale: float):
     return (bounded.sign().double() * torch.floor(bounded.abs().double() + .5)).to(torch.int16)
 
 
+def input_patches(latent):
+    import torch
+    _, _, height, width = latent.shape
+    # reshape/permute参考与C++的逐像素索引实现独立；mask作为第17通道参与重排。
+    masked = torch.cat((latent, torch.zeros(1, 1, height, width)), dim=1)
+    return masked.reshape(1, 17, height // 2, 2, width // 2, 2).permute(0, 2, 4, 1, 3, 5).reshape(4032, 68)
+
+
 def expected(latent, context, prediction, decoded, scales: list[float]) -> dict:
     import torch
     from sampling_reference import euler_flow_step, model_to_vae_latent
 
     _, _, height, width = latent.shape
-    # reshape/permute参考与C++的逐像素索引实现独立；mask作为第17通道参与重排。
-    masked = torch.cat((latent, torch.zeros(1, 1, height, width)), dim=1)
-    patch = masked.reshape(1, 17, height // 2, 2, width // 2, 2).permute(0, 2, 4, 1, 3, 5).reshape(4032, 68)
+    patch = input_patches(latent)
     velocity = (prediction.float() * scales[2]).reshape(height // 2, width // 2, 2, 2, 16)
     velocity = velocity.permute(4, 0, 2, 1, 3).reshape(1, 16, height, width).contiguous()
     vae = model_to_vae_latent(latent).squeeze(2).permute(0, 2, 3, 1).contiguous()

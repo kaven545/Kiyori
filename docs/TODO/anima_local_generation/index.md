@@ -1,5 +1,51 @@
 # Anima本地生图专项
 
+## 2026-10-26 Harem四图融合采样调度
+
+起点 `main@826a264d8d3308dc16a85a189c98584f18438f4c`，前一阶段已提交推送且工作区干净。
+延续原授权，继续不操作手机、不上传模型、不将合成测试或APK构建当作NPU出图验收。
+
+1. 将已验证主机内核、真实AMOD及RoPE连接为8/12步四图采样；每步输入patch只量化一次，
+   context只量化一次，AMOD借用原始INT16，两个16.5MB桥接缓冲交替传递且不复制中间结果。
+2. 新Neuron后端按需恢复四个图并在请求内复用，每调用创建并释放execution。
+   源数据驻留限额由调用者显式给出，最多2GiB；超限或驱动失败不自动重载/换后端，失败实例禁止继续。
+3. 在每个同步图边界处理取消；取消只返回进度，不提供部分latent。
+   去噪后端必须先退出作用域释放源/句柄，再进入VAE，vendor额外内存仍需设备验收。
+4. 真实AMOD/RoPE和五画布分别执行8/12步，独立参考逐步核对完整输入patch、条件、调制偏移、
+   位置编码和最终Euler latent；测试全部图边界取消、执行失败及观察者异常。
+5. 字节运行时补齐Restore/Compute/execute_total/Release计数，回归原FP32/量化ABI及旧后端；
+   同步文档、构建审计、候选检查和精确提交推送。
+
+回滚为起点提交。新增采样器和四图后端均进入Android原生构建，但Harem模型安装及生成worker
+尚未连接；NPU VAE、手机内存/速度/画质和2K/4K全局细化仍待完成，UI不提前展示可用状态。
+
+### 调度与数值证据
+
+`harem-sampler-20261026-01/report.json`：O2与ASan/UBSan各执行五桶×8/12步共10组，
+每组32/48张图的输入patch、context、全部AMOD原字节及RoPE绑定均通过；
+最终latent与独立Torch完整轨迹逐字节相等。每变体共132个取消场景均不返回latent，
+180个非法参数/图执行/观察者错误被拒绝，没有下一图执行或静默回退。
+两个桥接缓冲的地址在所有步之间复用，图间输入/输出分离，context地址保持不变。
+报告核对25份源码、Android CMake和242个夹具/产物摘要，未报告内存或未定义行为问题。
+
+预测由显式合成后端提供，用于检验完整调度、绑定和采样，不是Harem模型真实预测或NPU数值证明。
+本轮提取独立参考的patch变换供两类验证共用，已重新执行
+`harem-host-20261026-03/report.json`：两变体全部五桶十输出仍逐字节相等，
+每变体57拒绝及旧Flow3正常/14拒绝通过；42项Python Harem测试通过。
+
+`native_runtime_verification.py`另行覆盖实际动态ABI封装、四图缓存及资源回收；
+源限额只计自有编译数据，不能据此推断目标手机PSS或可驻留图的真实上限。
+`harem-sampler-runtime-20261026-02/report.json`：原FP32 ABI 4正常/36拒绝、
+字节ABI 3正常/30拒绝、旧后端8正常/22拒绝，Harem后端1正常/35拒绝均通过。
+Harem场景精确验证4次restore、12次compute、12次execution、8次缓存命中及4次release；
+execution每次返回后均为零驻留。Harem后端及其动态mock同时以ASan/UBSan重新构建执行通过。
+
+`harem-sampler-assemble-20261026-01.log`：Debug构建成功，2m11s、240任务、25执行/215最新。
+`harem-sampler-apk-audit-20261026-01.json`：607446340字节、版本0.1.0/1、arm64-v8a、target36，
+71份native库16 KiB ELF、签名、JNI和worker边界通过，设备未执行。APK SHA-256
+`11e3e30fffbf22bc8d8bd81d12e7d2b62d1e5fdc327b60b4e2e4916aecacb6e1`。
+正式准备PASS；文档检查589份、0问题。下一阶段连接NPU VAE及模型安装/生成worker。
+
 ## 2026-10-26 Harem五画布主机数据链路
 
 起点 `main@bfc390091bae2917d4e5a71228ae0e50769a7185`，工作区干净，延续提交推送授权及不操作手机约束。

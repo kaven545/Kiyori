@@ -21,6 +21,7 @@ namespace {
 int fault = 0, models = 0, compilations = 0, executions = 0, calls = 0;
 NeuronDevice device;
 size_t inputCount(const NeuronCompilation* compilation) {
+    if (compilation->branch >= 10 && compilation->branch <= 13) return compilation->branch == 13 ? 70 : 68;
     if (compilation->branch == 9) return 70;
     if (compilation->branch >= 3 && compilation->branch <= 7) {
         constexpr size_t counts[] = {1, 3, 2, 3, 1};
@@ -29,6 +30,12 @@ size_t inputCount(const NeuronCompilation* compilation) {
     return compilation->rows == 0 ? 1 : 3 - compilation->branch;
 }
 size_t inputSize(const NeuronCompilation* compilation, size_t index) {
+    if (compilation->branch >= 10 && compilation->branch <= 13) {
+        if (index == 0) return 4032 * (compilation->branch == 10 ? 68u : 2048u) * 2;
+        if (index == 1) return 256 * 1024 * 2;
+        if (index == 2) return 256 * 2;
+        return index < inputCount(compilation) - 2 ? 4096 : 4032 * 128 * 2;
+    }
     if (compilation->branch == 9) return index == 0 ? 6 : 2;
     if (!compilation->rows) return 16;
     const auto branch = compilation->branch;
@@ -42,6 +49,7 @@ size_t inputSize(const NeuronCompilation* compilation, size_t index) {
     return compilation->branch == 0 ? compilation->rows * 64 * sizeof(float) : 512 * 1024 * sizeof(float);
 }
 size_t outputSize(const NeuronCompilation* compilation, size_t index = 0) {
+    if (compilation->branch >= 10 && compilation->branch <= 13) return 4032 * (compilation->branch == 13 ? 64u : 2048u) * 2;
     if (compilation->branch == 9) return index == 0 ? 6 : 2;
     const size_t base = inputSize(compilation, 0);
     if (compilation->branch == 3) return base * 3;
@@ -112,7 +120,7 @@ int NeuronExecution_setInput(NeuronExecution* execution, int32_t index, const Ne
                              const void* buffer, size_t length) {
     if (index < 0 || static_cast<size_t>(index) >= inputCount(execution->compilation)
             || length != inputSize(execution->compilation, static_cast<size_t>(index))) return NEURON_BAD_DATA;
-    if (execution->compilation->branch == 9) execution->rawInput[static_cast<size_t>(index)] = static_cast<const uint8_t*>(buffer);
+    if (execution->compilation->branch >= 9) execution->rawInput[static_cast<size_t>(index)] = static_cast<const uint8_t*>(buffer);
     else execution->input[static_cast<size_t>(index)] = static_cast<const float*>(buffer);
     return fault == 6 || (fault == 16 && index == 69) ? NEURON_BAD_DATA : NEURON_NO_ERROR;
 }
@@ -120,7 +128,7 @@ int NeuronExecution_setOutput(NeuronExecution* execution, int32_t index, const N
                               void* buffer, size_t length) {
     if (index < 0 || index >= (execution->compilation->branch == 9 ? 2 : 1)
             || length != outputSize(execution->compilation, static_cast<size_t>(index))) return NEURON_BAD_DATA;
-    if (execution->compilation->branch == 9) execution->rawOutput[static_cast<size_t>(index)] = static_cast<uint8_t*>(buffer);
+    if (execution->compilation->branch >= 9) execution->rawOutput[static_cast<size_t>(index)] = static_cast<uint8_t*>(buffer);
     else execution->output = static_cast<float*>(buffer);
     return fault == 7 || (fault == 17 && index == 1) ? NEURON_BAD_DATA : NEURON_NO_ERROR;
 }
@@ -128,6 +136,14 @@ int NeuronExecution_compute(NeuronExecution* execution) {
     if (execution->boost != 100 || execution->compilation->preference != NEURON_PREFER_SUSTAINED_SPEED)
         return NEURON_BAD_DATA;
     ++calls;
+    if (execution->compilation->branch >= 10 && execution->compilation->branch <= 13) {
+        if (fault == 8 || !execution->rawOutput[0]) return NEURON_BAD_DATA;
+        for (size_t index = 0; index < inputCount(execution->compilation); ++index)
+            if (!execution->rawInput[index]) return NEURON_BAD_DATA;
+        // 只核验原始字节ABI与句柄复用；这里不是融合图的数值替代实现。
+        std::memset(execution->rawOutput[0], execution->compilation->branch, outputSize(execution->compilation));
+        return NEURON_NO_ERROR;
+    }
     if (execution->compilation->branch == 9) {
         if (fault == 8 || !execution->rawOutput[0] || !execution->rawOutput[1]) return NEURON_BAD_DATA;
         for (size_t index = 0; index < 70; ++index) if (!execution->rawInput[index]) return NEURON_BAD_DATA;

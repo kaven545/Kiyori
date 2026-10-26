@@ -109,6 +109,7 @@ struct NeuronByteGraph::Impl {
     NeuronModel* model = nullptr;
     NeuronCompilation* compilation = nullptr;
     ~Impl() {
+        PerformanceScope timer(PerformanceMetric::Release);
         if (compilation) api->NeuronCompilation_free(compilation);
         if (model) api->NeuronModel_free(model);
     }
@@ -117,6 +118,7 @@ struct NeuronByteGraph::Impl {
 NeuronByteGraph::NeuronByteGraph(const NeuronRuntime& runtime,
         std::shared_ptr<const std::vector<uint8_t>> compiled,
         std::vector<size_t> inputBytes, std::vector<size_t> outputBytes) : impl_(std::make_unique<Impl>()) {
+    PerformanceScope timer(PerformanceMetric::Restore);
     require(compiled && !compiled->empty() && compiled->size() <= 512 * 1024 * 1024,
             "compiled Neuron graph must be nonempty and bounded");
     require(!inputBytes.empty() && inputBytes.size() <= 128 && !outputBytes.empty() && outputBytes.size() <= 8,
@@ -151,6 +153,7 @@ NeuronByteGraph::~NeuronByteGraph() = default;
 
 void NeuronByteGraph::execute(const std::vector<NeuronInputBytes>& inputs,
                               const std::vector<NeuronOutputBytes>& outputs) {
+    PerformanceScope timer(PerformanceMetric::GraphBoundary);
     require(inputs.size() == impl_->inputs.size() && outputs.size() == impl_->outputs.size(), "raw graph IO count mismatch");
     for (size_t index = 0; index < inputs.size(); ++index) {
         require(inputs[index].data && inputs[index].size == impl_->inputs[index], "raw graph input mismatch");
@@ -176,7 +179,10 @@ void NeuronByteGraph::execute(const std::vector<NeuronInputBytes>& inputs,
     for (size_t index = 0; index < outputs.size(); ++index)
         check(impl_->api->NeuronExecution_setOutput(execution.get(), static_cast<int32_t>(index), nullptr,
               outputs[index].data, outputs[index].size), "setOutput");
-    check(impl_->api->NeuronExecution_compute(execution.get()), "compute");
+    {
+        PerformanceScope compute(PerformanceMetric::Compute);
+        check(impl_->api->NeuronExecution_compute(execution.get()), "compute");
+    }
 }
 
 struct NeuronGraph::Impl {

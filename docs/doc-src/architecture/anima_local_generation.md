@@ -269,6 +269,37 @@ Java heap上限不等于native进程总量上限；应用已有`largeHeap=true`�
 
 ### 1MP 专用合同审计
 
+#### 四图采样与请求局部后端
+
+`sampleHarem`连接显式五桶主机内核和`HaremBackend`同步接口。调用者冻结noise、256-token context、
+指定canvas的RoPE和对应8/12步AMOD，模型lease owner负责完整来源/身份校验。
+每步严格执行图0→1→2→3，末图预测解包后调用唯一Flow Euler实现；只在全部成功时返回扩散域latent。
+VAE仿射不在此提前做，避免后续解码入口重复变换。
+
+context仅在准备阶段量化一次，AMOD始终借用原字节；两块4032×2048的INT16桥接缓冲交替写入，
+邻接图直接借用上一图输出，不复制、不重新量化，也不就地覆盖设备仍借用的输入。
+取消在同步执行前后检查，不能声称打断仍在运行的驱动；回调异常、图错误直接抛出，取消不返回部分latent。
+进度统计完成的图调用，当前步Euler尚未执行时取消不会计入`completedSteps`。
+
+`NeuronHaremBackend`按需恢复并在请求内驻留四个`NeuronByteGraph`，重复步骤只创建新的execution。
+源字节限额必须显式给出且不超过2GiB；加载者仍需验证模型来源、文件和lease。
+该限额不包括vendor compilation/model的真实占用，也不代替Android内存准入。
+超限、padding差异或执行错误均失败，失败实例不能再次执行，不自动重载或切换设备。
+调用者必须先析构去噪后端，释放全部源字节和图句柄，再开始NPU VAE。
+
+字节运行时与既有FP32路径共用Restore、Compute、execute_total及Release性能累计字段，
+持续/快速/Turbo偏好仍只查询，boost=100不绕过系统热管理。完整worker接入后才能取得手机性能数据。
+
+```powershell
+.venv/Scripts/python.exe -B tools/anima/verify_harem_sampling.py --assets <完整stub及AMOD及RoPE目录> --wsl-distribution Ubuntu-26.04 --output <新验证目录>
+.venv/Scripts/python.exe -B tools/anima/native_runtime_verification.py --sdk <固定SDK目录> --wsl-distribution Ubuntu-26.04 --output <新ABI验证目录>
+```
+
+采样验证使用真实来源AMOD/RoPE及独立Torch逐步输入，显式合成图输出只用于验证调度、
+字节绑定、缓冲复用、Euler和取消/异常边界。动态ABI mock另行核验四图只恢复一次、
+execution不驻留、源限额、失败实例和析构回收。这两层都不证明Harem模型数学、真实DLA/NPU执行或手机耗时。
+当前组件已编入Android原生库，尚未连接Harem模型安装和生成请求，不提前开放高分辨率入口。
+
 #### 五画布主机布局、采样与量化
 
 `harem_host_kernels`实现五个冻结4032-token画布的数据边界。`FlowGridContract::Harem1MP`
