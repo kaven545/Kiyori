@@ -73,7 +73,8 @@ import kotlinx.coroutines.withContext
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-fun AnimaLocalGenerationScreen(initialSettings: Boolean = false) {
+internal fun AnimaLocalGenerationScreen(initialSettings: Boolean = false, pageState: androidx.compose.runtime.MutableState<Int>? = null,
+    initialRequest: AnimaGenerationRequest? = null, onRequestApplied: () -> Unit = {}, onGallery: (() -> Unit)? = null) {
     val context = LocalContext.current
     val uriHandler = LocalUriHandler.current
     val library = remember(context) { AnimaModelRepository.get(context) }
@@ -81,7 +82,8 @@ fun AnimaLocalGenerationScreen(initialSettings: Boolean = false) {
     val models by library.state.collectAsState()
     val generation by coordinator.state.collectAsState()
     val scope = rememberCoroutineScope()
-    var page by rememberSaveable { mutableStateOf(if (initialSettings) 2 else 0) }
+    val ownPage = rememberSaveable { mutableStateOf(if (initialSettings) 2 else 0) }
+    var page by (pageState ?: ownPage)
     val settings by library.settings.collectAsState()
     var sourceDraft by remember(settings.downloadSource) { mutableStateOf(settings.downloadSource) }
     var sourceError by remember { mutableStateOf(false) }
@@ -160,7 +162,9 @@ fun AnimaLocalGenerationScreen(initialSettings: Boolean = false) {
     LaunchedEffect(generation.resultId) {
             try { saved = withContext(Dispatchers.IO) {
                 val results = AnimaResultStore(KiyoriPaths.animaResultsDir(context))
-                generation.resultId?.let(results::get) ?: results.latest()
+                // 通用引擎作品由统一作品页呈现，不能让 Harem 误读 schema 3 参数。
+                generation.resultId?.let(results::get)?.takeIf { results.localParameters(it.id) == null }
+                    ?: results.list().firstOrNull { results.localParameters(it.id) == null }
             } }
             catch (cancelled: CancellationException) { throw cancelled }
             catch (failure: Exception) {
@@ -198,8 +202,9 @@ fun AnimaLocalGenerationScreen(initialSettings: Boolean = false) {
         canvasHeight = if (legacy) canvas.height else request.height
         parameterNotice = if (legacy) "已载入旧作品的描述、种子与步数；当前使用 Anima Harem，画布切换为 ${canvas.width} × ${canvas.height}。原作品和预设保留。" else null
     }
+    LaunchedEffect(initialRequest) { initialRequest?.let { applyRequest(it, false); onRequestApplied() } }
     Column(Modifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally) {
-        PrimaryTabRow(selectedTabIndex = page, modifier = Modifier.fillMaxWidth()) {
+        if (pageState == null) PrimaryTabRow(selectedTabIndex = page, modifier = Modifier.fillMaxWidth()) {
             listOf("生成", "模型库", "设置").forEachIndexed { index, title ->
                 Tab(selected = page == index, onClick = { page = index }, text = { Text(title) })
             }
@@ -241,7 +246,7 @@ fun AnimaLocalGenerationScreen(initialSettings: Boolean = false) {
         if (page == 0) {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 Text("本地创作", style = MaterialTheme.typography.titleLarge, modifier = Modifier.weight(1f))
-                TextButton(onClick = { history = true }) { Text("作品") }
+                TextButton(onClick = { if (onGallery != null) onGallery() else history = true }) { Text("作品") }
             }
             Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer)) {
                 Column(Modifier.padding(horizontal = 16.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -262,7 +267,7 @@ fun AnimaLocalGenerationScreen(initialSettings: Boolean = false) {
                 Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                         Text("作品预览", modifier = Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
-                        TextButton(onClick = { history = true }) { Text("历史") }
+                        TextButton(onClick = { if (onGallery != null) onGallery() else history = true }) { Text("历史") }
                     }
                     val image = saved
                     if (image == null) Box(Modifier.fillMaxWidth().heightIn(min = 140.dp), contentAlignment = Alignment.Center) {
@@ -307,18 +312,11 @@ fun AnimaLocalGenerationScreen(initialSettings: Boolean = false) {
                     }
                 }
             }
-            Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow)) {
-            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text("提示词", style = MaterialTheme.typography.titleMedium)
-            KiyoriCompactTextField(value = prompt, onValueChange = { prompt = it }, modifier = Modifier.fillMaxWidth(),
-                label = { Text("画面描述") }, placeholder = { Text("人物、场景、光线，以及你喜欢的画风…") },
-                minLines = 3, maxLines = 8, enabled = !generation.running,
-                    supportingText = { Text("Qwen 最多 512 token，T5 最多 256 token；建议使用英文描述。") })
+            com.kiyori.feature.toolbox.screens.imagegeneration.LocalPromptEditor(prompt, { prompt = it }, enabled = !busy)
+            Text("Qwen 最多 512 token，T5 最多 256 token；建议使用英文描述。", style = MaterialTheme.typography.bodySmall)
             if (prompt.isBlank()) TextButton(enabled = !generation.running, onClick = {
                 prompt = "masterpiece, best quality, score_7, safe, 1girl, blue eyes, white dress, flower garden, soft daylight, detailed anime illustration"
             }) { Text("试试花园少女示例") }
-            }
-            }
             Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow)) {
             Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text("生成参数", style = MaterialTheme.typography.titleMedium)
@@ -466,7 +464,7 @@ fun AnimaLocalGenerationScreen(initialSettings: Boolean = false) {
                 }
             }
             Text("作品与设备", style = MaterialTheme.typography.titleLarge)
-            OutlinedButton(modifier = Modifier.fillMaxWidth(), onClick = { history = true }) { Text("查看作品历史") }
+            OutlinedButton(modifier = Modifier.fillMaxWidth(), onClick = { if (onGallery != null) onGallery() else history = true }) { Text("查看作品历史") }
             AnimaResourceCard()
         }
         if (page == 1) {

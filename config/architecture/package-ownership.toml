@@ -10,6 +10,7 @@ phase = "anima"
 allowed_import_roots = [
   "com.kiyori.integration.anima", "com.kiyori.data.anima", "com.kiyori.runtime.anima",
   "com.kiyori.platform.logging", "com.kiyori.feature.toolbox.screens.anima",
+  "com.kiyori.data.imagegeneration", "com.kiyori.feature.toolbox.screens.imagegeneration",
 ]
 forbidden_import_roots = []
 forbid_inherited_runtime = true
@@ -23,7 +24,49 @@ phase = "anima"
 allowed_import_roots = [
   "com.kiyori.runtime.anima", "com.kiyori.data.anima", "com.kiyori.platform.anima",
   "com.kiyori.platform.storage", "com.kiyori.platform.logging",
+  "com.kiyori.data.imagegeneration", "com.kiyori.runtime.imagegeneration",
 ]
+forbidden_import_roots = ["com.kiyori.app", "com.kiyori.feature", "com.kiyori.integration"]
+forbid_inherited_runtime = true
+
+# 本地图片生成模型与提示词持久化不复制协调器或作品所有权。
+[[ownership]]
+id = "kiyori-local-image-ui"
+path = "apps/android/src/main/java/com/kiyori/feature/toolbox/screens/imagegeneration/**"
+owner = "kiyori-local-image-ui"
+sync_zone = "C"
+phase = "local-image"
+allowed_import_roots = ["com.kiyori.feature.toolbox.screens.imagegeneration", "com.kiyori.feature.toolbox.screens.anima", "com.kiyori.data.anima", "com.kiyori.data.imagegeneration", "com.kiyori.integration.anima", "com.kiyori.runtime.imagegeneration.LocalImageImportService", "com.kiyori.platform", "com.kiyori.ui.components"]
+forbidden_import_roots = ["com.kiyori.app"]
+forbid_inherited_runtime = true
+
+[[ownership]]
+id = "kiyori-anima-ui"
+path = "apps/android/src/main/java/com/kiyori/feature/toolbox/screens/anima/**"
+owner = "kiyori-anima-ui"
+sync_zone = "C"
+phase = "local-image"
+allowed_import_roots = ["com.kiyori.feature.toolbox.screens.anima", "com.kiyori.feature.toolbox.screens.imagegeneration.LocalPromptEditor", "com.kiyori.data.anima", "com.kiyori.integration.anima", "com.kiyori.platform", "com.kiyori.ui.components", "com.kiyori.runtime.browser.browser.BrowserDownloadManager"]
+forbidden_import_roots = ["com.kiyori.app"]
+forbid_inherited_runtime = false
+
+[[ownership]]
+id = "kiyori-local-image-data"
+path = "apps/android/src/main/java/com/kiyori/data/imagegeneration/**"
+owner = "kiyori-local-image-data"
+sync_zone = "C"
+phase = "local-image"
+allowed_import_roots = ["com.kiyori.data.imagegeneration", "com.kiyori.platform.storage", "com.kiyori.platform.logging"]
+forbidden_import_roots = ["com.kiyori.feature", "com.kiyori.integration", "com.kiyori.runtime"]
+forbid_inherited_runtime = true
+
+[[ownership]]
+id = "kiyori-local-image-worker"
+path = "apps/android/src/main/java/com/kiyori/runtime/imagegeneration/**"
+owner = "kiyori-local-image-runtime"
+sync_zone = "C"
+phase = "local-image"
+allowed_import_roots = ["com.kiyori.runtime.imagegeneration", "com.kiyori.data.imagegeneration", "com.kiyori.platform.storage", "com.kiyori.platform.logging"]
 forbidden_import_roots = ["com.kiyori.app", "com.kiyori.feature", "com.kiyori.integration"]
 forbid_inherited_runtime = true
 

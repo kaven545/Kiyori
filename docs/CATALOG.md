@@ -237,7 +237,8 @@
 
 | 文档 | 用途或标题 |
 | --- | --- |
-| [index.md](TODO/anima_local_generation/index.md) | Anima本地生图专项 |
+| [index.md](TODO/anima_local_generation/index.md) | 本地图片生成专项 |
+| [reference_research.md](TODO/anima_local_generation/reference_research.md) | 本地图片生成参考研究与实施取舍 |
 
 ## docs/TODO/api_key_onboarding
 
@@ -904,7 +905,7 @@
 | --- | --- |
 | [DEFAULT_TOOLS_ARCH.md](doc-src/architecture/DEFAULT_TOOLS_ARCH.md) | 默认工具架构（Default Tools）与参数变更清单 |
 | [RENDERER_ARCH.md](doc-src/architecture/RENDERER_ARCH.md) | 流式 Markdown 渲染架构 |
-| [anima_local_generation.md](doc-src/architecture/anima_local_generation.md) | Anima 本地生图运行合同 |
+| [anima_local_generation.md](doc-src/architecture/anima_local_generation.md) | 本地图片生成运行合同 |
 | [browser_extension_development.md](doc-src/architecture/browser_extension_development.md) | AI 浏览器扩展与脚本开发 |
 | [browser_plugin_platform.md](doc-src/architecture/browser_plugin_platform.md) | 浏览器插件平台与插件中心架构 |
 | [chat_runtime_foreground_service_plan.md](doc-src/architecture/chat_runtime_foreground_service_plan.md) | 双 Session 聊天 Runtime 上移到前台服务方案 |
@@ -1032,7 +1033,7 @@
 | 文档 | 用途或标题 |
 | --- | --- |
 | [README.md](user-guide/README.md) | Kiyori 使用指南 |
-| [anima_local_generation.md](user-guide/anima_local_generation.md) | Anima本地生图 |
+| [anima_local_generation.md](user-guide/anima_local_generation.md) | 本地图片生成 |
 | [bilibili_bangumi.md](user-guide/bilibili_bangumi.md) | 使用哔哩番剧 |
 | [bilibili_library.md](user-guide/bilibili_library.md) | 哔哩哔哩使用说明 |
 | [browser_page_tools.md](user-guide/browser_page_tools.md) | 浏览器显示与网页翻译 |
@@ -1178,6 +1179,12 @@
 | 文档 | 用途或标题 |
 | --- | --- |
 | [README.md](../tools/cross_platform/README.md) | 跨平台开发入口 |
+
+## tools/local_image_generation
+
+| 文档 | 用途或标题 |
+| --- | --- |
+| [README.md](../tools/local_image_generation/README.md) | Local Dream 固定运行时 |
 
 ## tools/mcp_bridge
 

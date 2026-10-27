@@ -9,6 +9,7 @@ import android.app.ActivityManager
 import android.content.Intent
 import android.content.pm.ServiceInfo
 import android.graphics.Bitmap
+import android.graphics.BitmapFactory
 import android.os.Build
 import android.os.Bundle
 import android.os.IBinder
@@ -56,6 +57,8 @@ class AnimaGenerationService : Service() {
     private var progressTotal = 0L
     private var lastProgress = 0L
     private var runtimeVersion: String? = null
+    @Volatile private var localRunner: com.kiyori.runtime.imagegeneration.LocalDreamRunner? = null
+    private var previewRevision = 0
     private var lastNotification = 0L
     @Volatile private var thermalStop = false
     private var thermalRegistered = false
@@ -89,20 +92,22 @@ class AnimaGenerationService : Service() {
         try {
             client = intent.getParcelableExtra(AnimaWorkerProtocol.CLIENT, Messenger::class.java)
             requestId = incoming
-            require(Build.VERSION.SDK_INT >= 35 &&
-                (Build.SOC_MODEL.equals("MT6991", true) || Build.HARDWARE.equals("mt6991", true))) { "ANIMA_DEVICE_UNSUPPORTED" }
+            val local = intent.getStringExtra("local_request")?.let(com.kiyori.data.imagegeneration.LocalImageRequest::parse)
+            require(Build.VERSION.SDK_INT >= 35 && (local != null ||
+                Build.SOC_MODEL.equals("MT6991", true) || Build.HARDWARE.equals("mt6991", true))) { "ANIMA_DEVICE_UNSUPPORTED" }
+            require(local == null || local.format.unsupportedReason() == null) { "ANIMA_DEVICE_UNSUPPORTED" }
             require(incoming != null && incoming.matches(Regex("[a-f0-9-]{36}"))) { "ANIMA_REQUEST_ID_INVALID" }
             require(client != null) { "ANIMA_CLIENT_REQUIRED" }
-            val request = AnimaGenerationRequest(
+            val request = if (local == null) AnimaGenerationRequest(
                 prompt = intent.getStringExtra("prompt") ?: "", seed = intent.getLongExtra("seed", 0),
                 steps = intent.getIntExtra("steps", 0), cpuThreads = intent.getIntExtra("threads", 4),
                 modelId = intent.getStringExtra("model_id") ?: "",
                 cacheEnabled = intent.getBooleanExtra("cache_enabled", true),
                 width = intent.getIntExtra("width", 512), height = intent.getIntExtra("height", 512),
-            ).also { it.validateForGeneration() }
+            ).also { it.validateForGeneration() } else null
             val memory = ActivityManager.MemoryInfo().also { getSystemService(ActivityManager::class.java).getMemoryInfo(it) }
             require(!memory.lowMemory) { "ANIMA_DEVICE_LOW_MEMORY" }
-            require(!request.cacheEnabled || memory.availMem >= 3L * 1024 * 1024 * 1024) { "ANIMA_CACHE_MEMORY_REQUIRED" }
+            require(request?.cacheEnabled != true || memory.availMem >= 3L * 1024 * 1024 * 1024) { "ANIMA_CACHE_MEMORY_REQUIRED" }
             val power = getSystemService(PowerManager::class.java)
             require(power.currentThermalStatus < PowerManager.THERMAL_STATUS_SEVERE) { "ANIMA_THERMAL_LIMIT" }
             power.addThermalStatusListener(mainExecutor, thermalListener)
@@ -111,14 +116,14 @@ class AnimaGenerationService : Service() {
             client!!.binder.linkToDeath(clientDeath!!, 0)
             clientLinked = true
             val manager = getSystemService(NotificationManager::class.java)
-            manager.createNotificationChannel(NotificationChannel(CHANNEL, "Anima 本地生图", NotificationManager.IMPORTANCE_LOW))
+            manager.createNotificationChannel(NotificationChannel(CHANNEL, "本地图片生成", NotificationManager.IMPORTANCE_LOW))
             startForeground(NOTIFICATION, notification("准备本地模型"), ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PROCESSING)
             wakeLock = getSystemService(PowerManager::class.java).newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "Kiyori:Anima").apply {
                 setReferenceCounted(false)
                 acquire(60 * 60 * 1000L)
             }
             val outputDirectory = intent.getStringExtra(AnimaWorkerProtocol.OUTPUT_DIRECTORY)
-            scope.launch { execute(request, startId, outputDirectory) }
+            scope.launch { if (local != null) executeLocal(local, outputDirectory) else execute(requireNotNull(request), startId, outputDirectory) }
         } catch (failure: Exception) {
             fail(failure)
             stopSelf()
@@ -265,8 +270,87 @@ class AnimaGenerationService : Service() {
         }
     }
 
+    private fun executeLocal(request: com.kiyori.data.imagegeneration.LocalImageRequest, outputDirectory: String?) {
+        val started = SystemClock.elapsedRealtime()
+        var saved: com.kiyori.data.anima.AnimaSavedImage? = null
+        var outputSaved = false
+        var outputError: String? = null
+        var postprocessError: String? = null
+        val preview = File(cacheDir, "local-image-preview/${requireNotNull(requestId)}.jpg")
+        fun copyOutput(image: com.kiyori.data.anima.AnimaSavedImage) {
+            if (outputDirectory == null) return
+            try { AnimaOutputCopies.write(this, outputDirectory, image) { cancelled.get() }; outputSaved = true }
+            catch (failure: Exception) {
+                outputError = AnimaOutputCopies.failureCode(failure)
+                AnimaDiagnostics.recordFailure("保存副本", outputError!!, failure)
+            }
+        }
+        try {
+            val results = AnimaResultStore(KiyoriPaths.animaResultsDir(this))
+            runtimeVersion = "3.0.0"
+            currentPhase = "启动本地引擎"; report(currentPhase)
+            AnimaDiagnostics.record("start", currentPhase, runtime = runtimeVersion, requestId = requestId)
+            val runner = com.kiyori.runtime.imagegeneration.LocalDreamRunner(this, cancelled::get)
+            localRunner = runner
+            runner.use {
+                val png = runner.generate(request) { done, total, bytes ->
+                    checkCancellation()
+                    currentPhase = "本地去噪"
+                    if (bytes != null) {
+                        require(bytes.size <= 3 * 1024 * 1024) { "ANIMA_LOCAL_PREVIEW_INVALID" }
+                        val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+                        BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
+                        require(bounds.outWidth in 1..2048 && bounds.outHeight in 1..2048) { "ANIMA_LOCAL_PREVIEW_INVALID" }
+                        preview.parentFile!!.mkdirs()
+                        val pending = File(preview.parentFile, "${preview.name}.pending")
+                        try { pending.writeBytes(bytes)
+                            java.nio.file.Files.move(pending.toPath(), preview.toPath(), java.nio.file.StandardCopyOption.ATOMIC_MOVE,
+                                java.nio.file.StandardCopyOption.REPLACE_EXISTING)
+                        } finally { pending.delete() }
+                        previewRevision++
+                    }
+                    report(currentPhase, done.toLong(), total.toLong())
+                    AnimaDiagnostics.record("phase", currentPhase, runtime = runtimeVersion, done = done.toLong(), total = total.toLong(),
+                        elapsed = SystemClock.elapsedRealtime() - started, requestId = requestId)
+                }
+                checkCancellation()
+                currentPhase = "保存图像"; report(currentPhase)
+                saved = results.publishLocal(png, request, SystemClock.elapsedRealtime() - started, cancelled = cancelled::get)
+                copyOutput(requireNotNull(saved))
+                if (request.upscale) {
+                    currentPhase = "模型超分"; report(currentPhase)
+                    try {
+                        val expanded = runner.upscale(png)
+                        saved = results.publishLocal(expanded, request, SystemClock.elapsedRealtime() - started,
+                            request.width * 4, request.height * 4, requireNotNull(saved).id, cancelled::get)
+                        copyOutput(requireNotNull(saved))
+                    } catch (failure: Exception) {
+                        // 生图成功与派生处理分开提交；超分失败/取消后仍显示原始作品。
+                        postprocessError = AnimaFailure.classify(failure, currentPhase, cancelled.get(), thermalStop).code
+                        AnimaDiagnostics.recordFailure(currentPhase, postprocessError!!, failure)
+                    }
+                }
+            }
+            report("完成", terminal = true, result = requireNotNull(saved).id, outputSaved = outputSaved,
+                outputError = outputError, postprocessError = postprocessError)
+            AnimaDiagnostics.record("complete", "完成", runtime = runtimeVersion, elapsed = SystemClock.elapsedRealtime() - started, requestId = requestId)
+        } catch (failure: Throwable) {
+            if (failure !is Exception && failure !is LinkageError && failure !is OutOfMemoryError) throw failure
+            if (saved != null) report("完成", terminal = true, result = saved!!.id, outputSaved = outputSaved,
+                outputError = outputError, postprocessError = "ANIMA_LOCAL_POSTPROCESS_FAILED")
+            else fail(failure, SystemClock.elapsedRealtime() - started)
+        } finally {
+            localRunner = null
+            preview.delete()
+            unlinkClient()
+            if (wakeLock?.isHeld == true) wakeLock?.release()
+            stopForeground(STOP_FOREGROUND_REMOVE); stopSelf()
+        }
+    }
+
     private fun report(phase: String, done: Long = 0, total: Long = 0, terminal: Boolean = false, result: String? = null, error: String? = null,
-        failurePhase: String? = null, failureDetail: String? = null, outputSaved: Boolean = false, outputError: String? = null) {
+        failurePhase: String? = null, failureDetail: String? = null, outputSaved: Boolean = false, outputError: String? = null,
+        postprocessError: String? = null) {
         if (!terminal) { progressDone = done; progressTotal = total }
         val now = SystemClock.elapsedRealtime()
         if (!terminal && total > 0 && done != total && now - lastProgress < 100) return
@@ -286,6 +370,8 @@ class AnimaGenerationService : Service() {
                 putBoolean(AnimaWorkerProtocol.OUTPUT_SAVED, outputSaved)
                 putString(AnimaWorkerProtocol.OUTPUT_ERROR, outputError)
                 putString("runtime_version", runtimeVersion)
+                putInt("preview_revision", previewRevision)
+                putString("postprocess_error", postprocessError)
             } })
         } catch (_: android.os.RemoteException) { cancelGeneration() }
     }
@@ -302,6 +388,7 @@ class AnimaGenerationService : Service() {
 
     private fun cancelGeneration() {
         cancelled.set(true)
+        localRunner?.cancel()
         synchronized(nativeLock) { if (nativeHandle != 0L) AnimaGenerationBridge.cancelTask(nativeHandle) }
     }
     private fun checkCancellation() { if (cancelled.get()) throw CancellationException("ANIMA_OPERATION_CANCELLED") }
@@ -310,7 +397,7 @@ class AnimaGenerationService : Service() {
         val cancel = PendingIntent.getService(this, 7401,
             Intent(this, AnimaGenerationService::class.java).setAction(AnimaWorkerProtocol.CANCEL)
                 .putExtra(AnimaWorkerProtocol.ID, requestId), PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
-        return Notification.Builder(this, CHANNEL).setContentTitle("Anima 本地生图").setContentText(text)
+        return Notification.Builder(this, CHANNEL).setContentTitle("本地图片生成").setContentText(text)
             .setSmallIcon(android.R.drawable.ic_menu_gallery).setOngoing(true).setOnlyAlertOnce(true)
             .addAction(Notification.Action.Builder(null, "取消", cancel).build()).build()
     }

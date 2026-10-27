@@ -12,7 +12,8 @@ internal object AnimaDiagnostics {
         "文本编码", "条件适配", "NPU 去噪", "图像解码", "保存图像", "完成", "生成失败", "生成未完成",
         "等待当前计算结束后取消", "恢复模型库", "导入模型", "下载模型", "校验并安装模型", "删除模型", "下载并安装模型", "清理未完成下载",
         "安装额外采样步数", "补全 6 / 10 步配方", "读取下载缓存", "设置保存位置", "保存副本",
-        "读取历史", "读取作品", "读取参数", "导出图片", "删除作品", "清空作品", "清空日志", "保存预设", "读取预设", "读取设备资源", "读取日志", "导出日志", "复制日志")
+        "读取历史", "读取作品", "读取参数", "导出图片", "删除作品", "清空作品", "清空日志", "保存预设", "读取预设", "读取设备资源", "读取日志", "导出日志", "复制日志",
+        "启动本地引擎", "本地去噪", "模型超分")
     private val events = setOf("start", "phase", "complete", "failure", "cancel", "worker_stopped", "transfer_start", "transfer_complete", "performance", "resources", "configuration")
     // 顺序与native PerformanceMetric对应；仅固定数值字段可以写入并导出。
     val performanceMetrics = listOf("asset_read", "graph_restore", "graph_compute", "host_math", "attention_qk",
@@ -144,6 +145,6 @@ internal object AnimaDiagnostics {
             characters <= MAX_REPORT_CHARS - 160
         }.asReversed().joinToString("\n")
         val body = if (bounded.isEmpty()) "暂无本版本诊断事件。请在此版本手动重现一次后刷新；旧错误无法恢复已丢弃的原始异常。" else bounded
-        return "Anima 本地生图诊断\n只含数值配置、阶段、进度、累计性能/资源采样及受限错误；不含提示词、token、URI 或私有路径。\n" + body
+        return "本地图片生成诊断\n只含数值配置、阶段、进度、累计性能/资源采样及受限错误；不含提示词、token、URI 或私有路径。\n" + body
     }
 }

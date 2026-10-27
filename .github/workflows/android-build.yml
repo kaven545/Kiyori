@@ -57,6 +57,7 @@ on:
       - toolchains.json
       - tools/cross_platform/**
       - tools/anima/**
+      - tools/local_image_generation/**
       - ci/test/test_android_audit.py
       - ci/test/test_android_export.py
       - ci/test/test_android_build_mode.py

@@ -133,6 +133,18 @@ object KiyoriPaths {
     fun animaResultsDir(context: Context): File =
         ensureDir(File(File(context.filesDir, PRIVATE_DIR_NAME), "anima-results"))
 
+    fun localImageModelsDir(context: Context): File =
+        ensureDir(File(File(File(context.filesDir, PRIVATE_DIR_NAME), MODELS_DIR_NAME), "local-image"))
+
+    fun localImageInputsDir(context: Context): File =
+        ensureDir(File(File(context.filesDir, PRIVATE_DIR_NAME), "local-image-inputs"))
+
+    fun localImageRuntimeDir(context: Context): File =
+        ensureDir(File(File(context.filesDir, PRIVATE_DIR_NAME), "local-image-runtime/3.0.0-alpha.6"))
+
+    fun localImagePromptLibrary(context: Context): File =
+        File(ensureDir(File(context.filesDir, PRIVATE_DIR_NAME)), "local-image-prompt-library.json")
+
     fun mcpPluginsDir(): File {
         return ensureDir(File(kiyoriRootDir(), MCP_PLUGINS_DIR_NAME))
     }

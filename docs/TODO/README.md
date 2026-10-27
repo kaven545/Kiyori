@@ -41,7 +41,7 @@
 | 双应用并存 | [Android 独立身份](android_coexistence/index.md) | 包名、终端、公共目录、服务与迁移验收 |
 | 工程基线 | [正式开发准备](formal_development_readiness/index.md) | 五份准备清单、构建、设备和发行边界 |
 | 工具箱 | [全部工具 UI 与功能完善](toolbox_refinement/index.md) | 紧凑 Material 设计、子页面审查、任务生命周期与功能修复 |
-| 本地生图 | [Anima本地生图](anima_local_generation/index.md) | MT6991/Neuron 8 来源、量化与编译链，Turbo LoRA、模型管理及真机分阶段验收 |
+| 本地图片生成 | [多模型与设备适配](anima_local_generation/index.md) | MT6991 Harem / Neuron、MNN、骁龙 QNN / DiT、模型管理、统一创作与分阶段设备验收 |
 | 音乐 | [内置音乐播放器移植](music_player_migration/index.md) | 统一播放底座、网易云、多源、本地音乐与同步分阶段实施 |
 | 番剧 | [Kazumi 番剧模块](kazumi_anime/index.md) | Bangumi 数据、Kazumi 规则、追番历史与原播放器/下载接入 |
 | 图标与色彩 | [全软件图标配色](icon_color_refinement/index.md) | 图标/颜色/资源清单、全局对比度与状态色；保留布局和空点击入口 |

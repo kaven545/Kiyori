@@ -17,5 +17,10 @@ apps/android/src/main/java/com/kiyori/platform/storage/ToolPkgLegacyImportCoordi
 apps/android/src/main/java/com/kiyori/platform/storage/ToolPkgPrivateDataLayout.kt
 apps/android/src/main/java/com/kiyori/platform/storage/ToolPkgStorageService.kt
 apps/android/src/main/java/com/kiyori/data/anima/AnimaModelRepository.kt
+apps/android/src/main/java/com/kiyori/data/imagegeneration/LocalImageLibrary.kt
+apps/android/src/main/java/com/kiyori/data/imagegeneration/LocalPromptLibrary.kt
+apps/android/src/main/java/com/kiyori/feature/toolbox/screens/imagegeneration/LocalImageGallery.kt
+apps/android/src/main/java/com/kiyori/feature/toolbox/screens/imagegeneration/LocalImageGenerationScreen.kt
+apps/android/src/main/java/com/kiyori/runtime/imagegeneration/LocalDreamRunner.kt
 apps/android/src/main/java/com/kiyori/feature/toolbox/screens/anima/AnimaLocalGenerationScreen.kt
 apps/android/src/main/java/com/kiyori/runtime/anima/AnimaGenerationService.kt

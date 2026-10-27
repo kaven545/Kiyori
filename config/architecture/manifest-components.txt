@@ -59,6 +59,7 @@ action	android.intent.action.VIEW
 process	:anima
 service	com.kiyori.runtime.anima.AnimaGenerationService
 service	com.kiyori.runtime.anima.AnimaModelTransferService
+service	com.kiyori.runtime.imagegeneration.LocalImageImportService
 action	android.intent.action.VIEW
 action	android.intent.action.VIEW
 action	android.intent.action.VIEW

@@ -1,0 +1,184 @@
+package com.kiyori.feature.toolbox.screens.imagegeneration
+
+import android.content.ContentValues
+import android.os.Build
+import android.provider.MediaStore
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.gestures.rememberTransformableState
+import androidx.compose.foundation.gestures.transformable
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
+import coil.compose.AsyncImage
+import com.kiyori.data.anima.*
+import com.kiyori.data.imagegeneration.LocalImageRequest
+import com.kiyori.data.imagegeneration.LocalImageLibrary
+import com.kiyori.platform.storage.KiyoriPaths
+import com.kiyori.integration.anima.AnimaGenerationCoordinator
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+
+@Composable
+internal fun LocalImageGallery(refreshKey: String?, initialImage: String? = null, onReuse: (LocalImageRequest?, AnimaGenerationRequest?) -> Unit,
+    onUseImage: (AnimaSavedImage) -> Unit, onSettings: () -> Unit) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val store = remember(context) { AnimaResultStore(KiyoriPaths.animaResultsDir(context)) }
+    val generation by remember(context) { AnimaGenerationCoordinator.get(context) }.state.collectAsState()
+    var images by remember { mutableStateOf<List<AnimaSavedImage>>(emptyList()) }
+    var selected by rememberSaveable { mutableStateOf(emptyList<String>()) }
+    var currentId by rememberSaveable(initialImage) { mutableStateOf(initialImage) }
+    var busy by remember { mutableStateOf(false) }
+    var error by remember { mutableStateOf<String?>(null) }
+    var deleting by remember { mutableStateOf<List<String>?>(null) }
+    var reload by remember { mutableIntStateOf(0) }
+    LaunchedEffect(refreshKey, reload) {
+        try { images = withContext(Dispatchers.IO) { store.list(100) }; selected = selected.filter { id -> images.any { it.id == id } } }
+        catch (failure: Exception) { error = localImageFailure(failure) }
+    }
+    suspend fun saveToGallery(ids: List<String>) {
+        busy = true
+        var completed = 0
+        try { withContext(Dispatchers.IO) { ids.forEach { id ->
+            val image = store.get(id)
+            val resolver = context.contentResolver
+            val uri = requireNotNull(resolver.insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, ContentValues().apply {
+                put(MediaStore.Images.Media.DISPLAY_NAME, "Kiyori-$id.png")
+                put(MediaStore.Images.Media.MIME_TYPE, "image/png")
+                put(MediaStore.Images.Media.RELATIVE_PATH, "Pictures/Kiyori")
+                put(MediaStore.Images.Media.IS_PENDING, 1)
+            }))
+            try {
+                resolver.openOutputStream(uri).use { output -> requireNotNull(output); image.image.inputStream().use { it.copyTo(output) } }
+                require(resolver.update(uri, ContentValues().apply { put(MediaStore.Images.Media.IS_PENDING, 0) }, null, null) == 1)
+                completed++
+            } catch (failure: Throwable) { resolver.delete(uri, null, null); throw failure }
+        } }; error = "已保存 $completed 张原始 PNG 到 Pictures/Kiyori。" }
+        catch (failure: Exception) { error = "已保存 $completed 张；其余保存未完成。${localImageFailure(failure)}" }
+        finally { busy = false }
+    }
+    Column(Modifier.fillMaxSize().padding(horizontal = 20.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Text("作品", style = MaterialTheme.typography.headlineSmall, modifier = Modifier.padding(top = 16.dp))
+        Text("最近 100 张 · 原始 PNG 与生成参数 · 长按多选", style = MaterialTheme.typography.bodySmall)
+        if (Build.VERSION.SDK_INT < 29) Text("保存到相册需要 Android 10；单张作品仍可保存到选定目录。", style = MaterialTheme.typography.bodySmall)
+        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            TextButton(enabled = !busy, onClick = { reload++ }) { Text("刷新") }
+            if (selected.isNotEmpty()) {
+                TextButton(enabled = !busy && Build.VERSION.SDK_INT >= 29, onClick = { val ids = selected.toList(); scope.launch { saveToGallery(ids) } }) { Text("保存 ${selected.size} 张") }
+                TextButton(enabled = !busy, onClick = { deleting = selected.toList() }) { Text("删除") }
+                TextButton(onClick = { selected = emptyList() }) { Text("取消选择") }
+            }
+        }
+        if (busy) LinearProgressIndicator(Modifier.fillMaxWidth())
+        error?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
+        if (images.isEmpty()) Text("还没有作品。成功生成后会自动保存在这里。", style = MaterialTheme.typography.bodyMedium)
+        LazyVerticalGrid(GridCells.Adaptive(140.dp), modifier = Modifier.weight(1f), contentPadding = PaddingValues(bottom = 24.dp),
+            horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            items(images, key = { it.id }) { image ->
+                Card(Modifier.fillMaxWidth().combinedClickable(enabled = !busy,
+                    onClick = { if (selected.isEmpty()) currentId = image.id else selected = if (image.id in selected) selected - image.id else selected + image.id },
+                    onLongClick = { selected = if (image.id in selected) selected - image.id else selected + image.id })) {
+                    Box {
+                        AsyncImage(image.image, "作品缩略图", Modifier.fillMaxWidth().aspectRatio(1f), contentScale = ContentScale.Crop)
+                        if (selected.isNotEmpty()) Checkbox(image.id in selected, onCheckedChange = null, modifier = Modifier.align(Alignment.TopEnd))
+                    }
+                    Text(java.text.DateFormat.getDateTimeInstance(java.text.DateFormat.SHORT, java.text.DateFormat.SHORT)
+                        .format(java.util.Date(image.metadata.lastModified())), Modifier.padding(10.dp), style = MaterialTheme.typography.labelSmall)
+                }
+            }
+        }
+    }
+    currentId?.let { id ->
+        var image by remember(id) { mutableStateOf<AnimaSavedImage?>(null) }
+        var local by remember(id) { mutableStateOf<LocalImageRequest?>(null) }
+        var harem by remember(id) { mutableStateOf<AnimaGenerationRequest?>(null) }
+        var details by remember(id) { mutableStateOf("") }
+        LaunchedEffect(id) {
+            try {
+                val found = withContext(Dispatchers.IO) { store.get(id) }
+                image = found
+                details = withContext(Dispatchers.IO) { LocalImageLibrary.resultDimensions(found.image).let { "${it.first} × ${it.second}" } }
+                withContext(Dispatchers.IO) {
+                val portable = store.localParameters(id)
+                val old = if (portable == null) store.parameters(id).request else null
+                portable to old
+                }.let { (portable, old) -> local = portable; harem = old
+                    details += " · ${portable?.steps ?: old?.steps} 步 · 种子 ${portable?.seed ?: old?.seed}" }
+            } catch (failure: Exception) { details += " · 参数不可读取"; error = localImageFailure(failure) }
+        }
+        image?.let { chosen -> LocalImageViewer(chosen, details, onDismiss = { currentId = null },
+            onSave = { currentId = null; scope.launch { saveToGallery(listOf(chosen.id)) } }, reuseEnabled = local != null || harem != null,
+            onReuse = { onReuse(local, harem); currentId = null },
+            onUseImage = { onUseImage(chosen); currentId = null }, extraActions = {
+                com.kiyori.feature.toolbox.screens.anima.AnimaOutputCopyActions(chosen, generation, generation.running || busy) {
+                    currentId = null; onSettings()
+                }
+            }) }
+    }
+    deleting?.let { ids -> AlertDialog(onDismissRequest = { if (!busy) deleting = null }, title = { Text("删除 ${ids.size} 张作品？") },
+        text = { Text("删除本机原图和参数，无法撤销。已导出的副本保留；确认后生成的新作品不在本次范围内。") },
+        confirmButton = { TextButton(enabled = !busy, onClick = { scope.launch {
+            busy = true
+            val removed = mutableSetOf<String>()
+            try { withContext(Dispatchers.IO) { ids.forEach { store.delete(it); removed += it } }; error = "已删除 ${removed.size} 张作品。" }
+            catch (failure: Exception) { if (failure is AnimaResultDeletionException) removed += failure.removedId; error = localImageFailure(failure) }
+            finally { AnimaGenerationCoordinator.get(context).forgetDeletedResults(removed); deleting = null; selected = selected.filterNot { it in removed }; busy = false; reload++ }
+        } }) { Text("确认删除") } }, dismissButton = { TextButton(enabled = !busy, onClick = { deleting = null }) { Text("取消") } }) }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+internal fun LocalImageViewer(image: AnimaSavedImage, details: String, onDismiss: () -> Unit, onSave: () -> Unit,
+    onReuse: () -> Unit, onUseImage: () -> Unit, reuseEnabled: Boolean = true, extraActions: @Composable () -> Unit = {}) {
+    var scale by remember(image.id) { mutableFloatStateOf(1f) }
+    var offset by remember(image.id) { mutableStateOf(androidx.compose.ui.geometry.Offset.Zero) }
+    val transform = rememberTransformableState { zoom, pan, _ ->
+        scale = (scale * zoom).coerceIn(1f, 8f)
+        offset = if (scale == 1f) androidx.compose.ui.geometry.Offset.Zero else (offset + pan).let {
+            androidx.compose.ui.geometry.Offset(it.x.coerceIn(-2000f, 2000f), it.y.coerceIn(-2000f, 2000f)) }
+    }
+    Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
+        Surface(Modifier.fillMaxSize()) { Column(Modifier.fillMaxSize()) {
+            Row(Modifier.fillMaxWidth().statusBarsPadding().padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+                Text("作品预览", Modifier.weight(1f), style = MaterialTheme.typography.titleLarge)
+                TextButton(onClick = onDismiss) { Text("关闭") }
+            }
+            Box(Modifier.weight(1f).fillMaxWidth().clipToBounds().transformable(transform).pointerInput(image.id) {
+                detectTapGestures(onDoubleTap = { scale = if (scale > 1f) 1f else 2.5f; offset = androidx.compose.ui.geometry.Offset.Zero })
+            }, contentAlignment = Alignment.Center) {
+                AsyncImage(image.image, "生成作品，可双指缩放和拖动，双击复位", Modifier.fillMaxSize().graphicsLayer {
+                    scaleX = scale; scaleY = scale; translationX = offset.x; translationY = offset.y
+                }, contentScale = ContentScale.Fit)
+            }
+            Column(Modifier.fillMaxWidth().navigationBarsPadding().padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Text(details, style = MaterialTheme.typography.bodySmall)
+                extraActions()
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Button(enabled = Build.VERSION.SDK_INT >= 29, onClick = onSave) { Text("保存到相册") }
+                    OutlinedButton(enabled = reuseEnabled, onClick = onReuse) { Text("复用参数") }
+                    TextButton(onClick = onUseImage) { Text("送往图生图") }
+                }
+            }
+        } }
+    }
+}

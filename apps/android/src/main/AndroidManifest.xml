@@ -599,6 +599,10 @@
             android:exported="true" />
         
         <service
+            android:name="com.kiyori.runtime.imagegeneration.LocalImageImportService"
+            android:exported="false"
+            android:foregroundServiceType="dataSync" />
+        <service
             android:name="com.kiyori.runtime.anima.AnimaModelTransferService"
             android:exported="false"
             android:foregroundServiceType="dataSync" />

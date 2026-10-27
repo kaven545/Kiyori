@@ -178,14 +178,14 @@ class AnimaScreenLayoutTest {
                 if (failure) {
                     // 等待真实日志队列与 Default/IO 调度完成，再驱动帧读取报告，而非把加载态当验收。
                     for (attempt in 0 until 100) {
-                        if (nodes.any { node -> node.config.getOrNull(SemanticsProperties.Text)?.any { it.text.contains("Anima 本地生图诊断") && it.text.contains("ANIMA_NEURON_STATUS_8") } == true }) break
+                        if (nodes.any { node -> node.config.getOrNull(SemanticsProperties.Text)?.any { it.text.contains("本地图片生成诊断") && it.text.contains("ANIMA_NEURON_STATUS_8") } == true }) break
                         Thread.sleep(10)
                         frame(); shadowOf(Looper.getMainLooper()).idle()
                         view.measure(View.MeasureSpec.makeMeasureSpec(width, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(900, View.MeasureSpec.EXACTLY))
                         view.layout(0, 0, width, 900)
                         nodes.clear(); collect((view.getChildAt(0) as ViewRootForTest).semanticsOwner.unmergedRootSemanticsNode)
                     }
-                    assertTrue(nodes.any { it.config.getOrNull(SemanticsProperties.Text)?.any { text -> text.text.contains("Anima 本地生图诊断") && text.text.contains("ANIMA_NEURON_STATUS_8") } == true })
+                    assertTrue(nodes.any { it.config.getOrNull(SemanticsProperties.Text)?.any { text -> text.text.contains("本地图片生成诊断") && text.text.contains("ANIMA_NEURON_STATUS_8") } == true })
                     val copy = nodes.first { it.config.getOrNull(SemanticsProperties.Text)?.any { text -> text.text == "复制日志" } == true }
                     assertTrue(generateSequence(copy) { it.parent }.mapNotNull { it.config.getOrNull(SemanticsActions.OnClick)?.action }.first()())
                     shadowOf(Looper.getMainLooper()).idle()

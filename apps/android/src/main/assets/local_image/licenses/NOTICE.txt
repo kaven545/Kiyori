@@ -1,0 +1,25 @@
+Kiyori local image generation adaptations (2026-10-27)
+
+Local Dream native engine:
+  https://github.com/xororz/local-dream
+  Commit db162df4d9bb6efc6595250423d8df26241f4c27, tag v3.0.0-alpha.6.
+  License: Creative Commons Attribution-NonCommercial 4.0 International.
+  Original license: LocalDream-CC-BY-NC-4.0.txt.
+  Native runtime and QNN notices extracted from the pinned official release
+  are included beside this notice. No model weights are included here.
+
+Solium's Local Dream Frontend:
+  https://github.com/335589054/Solium-s-Local-dream-Frontend
+  Commit f26557cad54d5ab09950323851755f0b27f0d9a0.
+  License: GNU General Public License v3.0 (Solium-GPL-3.0.txt).
+  PromptTokens.kt was adapted for Kiyori's package, bracket-preserving comma
+  tokenization and explicit nested-group handling. The bundled bilingual
+  prompt-library.txt is copied from this revision's prompt library resource.
+  Source attribution and original copyright/license notices are preserved.
+  The upstream library credits Physton/sd-webui-prompt-all-in-one:
+  https://github.com/Physton/sd-webui-prompt-all-in-one (GPL-3.0).
+
+Kiyori integrates the engine through an isolated per-task process and adds
+transactional model import, request validation, shared result publication,
+foreground cancellation and its own Compose workspace. Upstream software
+and model licenses continue to apply; this notice grants no extra rights.

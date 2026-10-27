@@ -40,6 +40,8 @@ internal data class AnimaGenerationState(
     val requestedSteps: Int = 0,
     val outputSaved: Boolean = false,
     val outputError: String? = null,
+    val previewRevision: Int = 0,
+    val postprocessError: String? = null,
 )
 
 /** 主进程持有 worker 状态投影；不自动重试、不在页面重建或进程重启后重提任务。 */
@@ -58,24 +60,35 @@ internal class AnimaGenerationCoordinator private constructor(context: Context) 
         true
     })
 
-    fun start(request: AnimaGenerationRequest) {
+    fun start(request: AnimaGenerationRequest) = startTask(request, null)
+
+    fun startLocalImage(request: com.kiyori.data.imagegeneration.LocalImageRequest) = startTask(null, request)
+
+    private fun startTask(request: AnimaGenerationRequest?, local: com.kiyori.data.imagegeneration.LocalImageRequest?) {
         check(Looper.myLooper() == Looper.getMainLooper())
         if (mutableState.value.running) return
         try {
-            request.validateForGeneration()
-            require(isSupportedDevice()) { "ANIMA_DEVICE_UNSUPPORTED" }
+            if (request != null) {
+                request.validateForGeneration()
+                require(isSupportedDevice()) { "ANIMA_DEVICE_UNSUPPORTED" }
+            } else {
+                requireNotNull(local).validate()
+                require(local.format.unsupportedReason() == null) { "ANIMA_DEVICE_UNSUPPORTED" }
+            }
             val id = UUID.randomUUID().toString()
             val outputDirectory = AnimaOutputSettingsStore.get(app).reserveForTask(id)
             outputReservation = id
             mutableState.value = AnimaGenerationState(requestId = id, running = true, phase = "启动生成进程",
-                startedElapsedMs = android.os.SystemClock.elapsedRealtime(), requestedSteps = request.steps)
+                startedElapsedMs = android.os.SystemClock.elapsedRealtime(), requestedSteps = request?.steps ?: requireNotNull(local).steps)
             val startIntent = Intent(app, AnimaGenerationService::class.java).apply {
                 action = AnimaWorkerProtocol.START
                 putExtra(AnimaWorkerProtocol.ID, id); putExtra(AnimaWorkerProtocol.CLIENT, client)
-                putExtra("prompt", request.prompt); putExtra("seed", request.seed); putExtra("steps", request.steps)
-                putExtra("threads", request.cpuThreads); putExtra("model_id", request.modelId)
-                putExtra("cache_enabled", request.cacheEnabled)
-                putExtra("width", request.width); putExtra("height", request.height)
+                if (request != null) {
+                    putExtra("prompt", request.prompt); putExtra("seed", request.seed); putExtra("steps", request.steps)
+                    putExtra("threads", request.cpuThreads); putExtra("model_id", request.modelId)
+                    putExtra("cache_enabled", request.cacheEnabled)
+                    putExtra("width", request.width); putExtra("height", request.height)
+                } else putExtra("local_request", requireNotNull(local).json().toString())
                 // 保存目标与本次请求一起冻结；不让worker跨进程读取偏好缓存。
                 putExtra(AnimaWorkerProtocol.OUTPUT_DIRECTORY, outputDirectory)
             }
@@ -152,6 +165,8 @@ internal class AnimaGenerationCoordinator private constructor(context: Context) 
             failureDetail = bundle.getString(AnimaWorkerProtocol.FAILURE_DETAIL)?.takeIf(AnimaFailure::safeReason),
             outputSaved = bundle.getBoolean(AnimaWorkerProtocol.OUTPUT_SAVED),
             outputError = bundle.getString(AnimaWorkerProtocol.OUTPUT_ERROR)?.takeIf { it.matches(Regex("ANIMA_OUTPUT_[A-Z0-9_]+")) },
+            previewRevision = bundle.getInt("preview_revision", current.previewRevision),
+            postprocessError = bundle.getString("postprocess_error")?.takeIf { it.matches(Regex("ANIMA_[A-Z0-9_]+")) },
         )
         if (terminal) disconnect()
         else if (current.cancelling) {

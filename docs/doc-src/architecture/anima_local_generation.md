@@ -1,13 +1,79 @@
-# Anima 本地生图运行合同
+# 本地图片生成运行合同
 
-本文定义 Android Anima 实验引擎、目录模型和兼容安装包的所有权。阶段结果与待验收项见
+本文定义 Android 本地图片生成工作台、Anima 与 Local Dream 引擎、目录模型和兼容安装包的所有权。阶段结果与待验收项见
 [专项计划](../../TODO/anima_local_generation/index.md)，工具入口见
 [转换工具链](../../../tools/anima/README.md)。组件实现不等同于完整产品交付。
 
-## 范围与阶段
+## 多模型工作台
+
+工具名称为“本地图片生成”，原 `anima_local_generation` 工具 ID、路由、设置来源返回继续稳定。
+`LocalImageGenerationScreen` 提供创作、模型、作品、设置四个页签；生成入口仍经原 Coordinator，
+不新增并行任务 owner。当前只在 Android 15+ 开启生成。
+
+| 执行档 | 模型格式 | 设备边界 | 画布与输入 |
+| --- | --- | --- | --- |
+| Harem / Neuron | 现有固定 Harem 目录 | MT6991、Neuron 8，旧设备校验不放宽 | 五个既有约 1MP 编译桶、文生图、固定 CFG=1 |
+| MNN CPU / OpenCL | SD1.5、SDXL 完整 MNN 包 | Arm64 Android，OpenCL 还依赖厂商驱动 | SD1.5 可变 8 倍数；SDXL 固定 1024；带 encoder 可图生图/蒙版 |
+| QNN HTP | SD1.5、SDXL、Anima 完整 QNN 包 | 明确芯片白名单，另要求模型编译目标与设备匹配 | SD1.5 使用 512 或包内 patch；其余固定 1024；带 encoder 可图生图/蒙版 |
+| DiT / Hexagon | Z-Image、Klein、Qwen Image 2.1、Krea 2 Turbo | SM8750 / SM8850 / SM8950 / SM8975，固定运行时含对应 DSP 组件 | 128 倍数画布；Klein/Qwen 参考图编辑，Z-Image 图生图/蒙版；Krea 仅文生图 |
+
+SM8850 是骁龙 8 Elite Gen 5 执行档，运行时包含 v81；矩阵表示已接线和前置校验，
+不表示当前 APK 已通过全部设备、模型或驱动现场验收。未知芯片不按数字大小自动放行。
+CPU/OpenCL 由用户选择；失败不自动切换后端，不更换模型或变换请求尺寸。
+Harem 模型不能作为 QNN 包导入，单个原始 safetensors 也不等于完整可运行模型。
+
+### 模型、请求与持久化
+
+`LocalImageLibrary` 为主进程模型目录投影；非导出的 `LocalImageImportService` 维持用户导入的
+前台传输。`LocalImageModelStore` 在临时目录解包、逐文件计算摘要、验证必需文件后原子发布。
+拒绝越界路径、链接、重复文件名、脚本/动态库和过量内容；取消不改变已安装模型。
+生成前重新逐文件校验 SHA-256；跨进程文件锁覆盖校验、执行与退出，管理侧无法删除在用模型。
+删除前验证整个缓存子树不含链接，不按扩展名批量删除其他目录。
+
+新私有路径由 `KiyoriPaths` 计算，既有 Harem 模型和 `anima-results` 不移动、不重建。
+新增作品参数 schema 3 保存完整 `LocalImageRequest`、运行时来源、实际尺寸和派生作品父 ID；
+历史 schema 1/2 继续由原读取器处理。新旧作品共用发布、列表、删除与 SAF 副本 owner。
+历史参数不能把另一套执行档静默转为 Harem；模型已删除时复用应提示选择/导入。
+
+请求冻结模型、提示词、负面词、种子、尺寸、步数、CFG、采样器、OpenCL、低内存选项、
+底图/蒙版私有 ID、重绘强度和超分选项。Local Dream 种子是 unsigned 32 位；Harem 保留原种子合同。
+底图最长边不超过 2048，先查尺寸再解码，不发送外部 URI 或大 Bitmap 到 Binder。
+蒙版以底图归一化坐标保存，白色重绘、黑色保留；参考图编辑不混用局部重绘。
+模型输入阶段按原生算法匹配画布，界面明确说明其变换；原底图和已有作品保留。
+
+### 运行、取消与成功边界
+
+固定原生制品由[构建任务](../../../tools/local_image_generation/README.md)准备；native 不与当前 MNNWrapper
+链接。`:anima` worker 的同步线程使用已有 parent-death launcher，子进程只监听 127.0.0.1 随机端口，
+不开放 LAN、不提供远程控制 API。模型每任务加载、结束后卸载，lease 保持至确认进程退出。
+退出页面不重发任务；取消关闭 HTTP、停止子进程，并复用 worker 的系统热状态保护。
+此处环回 HTTP 没有鉴权，不作为可暴露到局域网的服务；客户端禁用代理、重定向及自动重试。
+
+`LocalDreamStream` 有界解析 SSE。EOF、HTTP 200、进度满格均不构成成功；必须收到唯一 `complete`，
+检查 PNG 签名、实际尺寸和请求种子。上游使用 complete 后 EOF，不强求不存在的 `[DONE]`。
+原生错误正文和 stdout 可能含提示词，仅排空并丢弃；日志保留固定错误码和类型。
+预览带请求身份和单调修订，终态清理缓存。取消/异常不发布半成品。
+
+生成原始 PNG 与参数先由原 ResultStore 原子发布，再保存默认目录副本，再做可选 4× 模型超分。
+超分从最多 1MP 输入另存派生 PNG；上游超分响应为 JPEG，再编码 PNG 不代表它无损于扩散原图。
+超分、外部副本与生图成功分开报告；后处理失败或取消仍保留原图，不能覆盖原作品。
+普通导出缩放与模型超分也必须明确区分。
+
+### 交互与参考差异
+
+提示词编辑复用 Solium 的双语词库与标签权重结构，保留括号分组，支持分类搜索、词库导入、
+删除标签与完整提示词收藏。每模型参数预设保留完整请求。作品页虚拟网格显示最近 100 张，
+支持缩放、参数复用、送往图生图、多选保存原始 PNG 和精确删除确认快照。
+设备、许可与默认保存位置集中在设置，既有 Harem 下载、续传、校验与旧文件管理继续保留。
+
+本轮采用参考项目的本机创作功能；不把 Solium 的外部手机连接、Shizuku 启动宿主、
+WebUI/A1111 服务或 Local Dream 的开发者转换入口嵌入 Kiyori。任务开始/结束直接控制本应用引擎，
+无需再要求用户启动另一个 APK。完整对照和来源证据见[研究记录](../../TODO/anima_local_generation/reference_research.md)。
+
+## Harem 范围与阶段
 
 默认目录合同`kiyori.anima.directory` schema 2 / `anima_harem_fourgraph_v1`固定MT6991、
-Neuron主版本8、连续shift=3 Euler、CFG=1。产品仅提供Harem一个主模型；一次安装包含6/8/10/12步。
+Neuron主版本8、连续shift=3 Euler、CFG=1。Neuron执行档仅提供Harem一个主模型；一次安装包含6/8/10/12步。
 旧基础安装的8/12步继续可用，用户可只补全两份新增配方。
 五个约1MP编译桶默认896×1152，
 实际像素宽高贯穿草稿、请求、IPC、worker、JNI、噪声、PNG和作品参数。文本使用原始ATXW

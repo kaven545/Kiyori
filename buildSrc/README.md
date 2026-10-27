@@ -14,6 +14,7 @@
 | `BuildRustJniTask` | 根 Cargo workspace/lock/toolchain、JNI 与共享 crate 输入、固定 NDK/API；Rust linker 与 cc-rs 的 CC/CXX/AR 均绑定同一 NDK；库名显式指定 | arm64 搜索 `libkiyori_search_jni.so` 与协议/Anima 分词 `libkiyori_runtime_jni.so`，各自独立生成目录 |
 | `BuildShellIdentityLauncherTask` | 指定 C++ 源码、固定 NDK/API；验证 linker、ABI 与 16 KB 对齐 | shell asset 或 Mihomo parent-death launcher |
 | `PrepareMihomoRuntimeTask` | 固定 Go 模块/工具链、源码补丁、CA 与 NDK；验证源码和 ELF | arm64 Mihomo JNI 输入 |
+| `PrepareLocalDreamRuntimeTask` | 固定官方 APK 的源提交、长度、SHA-256；仅提取白名单 core / DiT / QNN、许可，验证 AArch64 ELF 和 16 KB LOAD 对齐 | 独立进程 arm64 JNI 输入、DSP assets 与第三方许可 |
 | `VerifySingleDebugLauncherTask` | AGP 提供的合并 Manifest | 只读验证唯一 launcher，无输出文件 |
 | `VerifyGitHubOAuthConfigurationTask` | OAuth App 公开 Client ID 是否存在的布尔值，不接收凭据 | 交付设备授权 APK 前验证 ID 存在，无输出文件 |
 
@@ -49,6 +50,8 @@ manifest 的 `distribution.include` 写了一个新目录就自动收集。随�
 行为测试使用 Gradle `ProjectBuilder` 和临时目录，覆盖真实归档内容、无效输入、Manifest 与
 Mihomo ELF ABI/PIE/对齐；不联网、不执行 native 程序、不操作设备。Go/Rust/NDK 编译及 Android Variant
 接线通过最终 `:app:assembleDebug` 验证。`buildSrc/build/`、`.gradle/` 等输出不提交。
+
+Local Dream 制品的下载、离线缓存与再现边界见[固定运行时](../tools/local_image_generation/README.md)。
 
 新增任务时必须同步 [CI 路由](../ci/script/pr_check.py)、受影响正式文档和相称的行为测试。
 本工程变更进入完整 Android 检查范围；本地测试通过不能代替 APK、设备或远端 CI 验收。

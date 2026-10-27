@@ -64,6 +64,33 @@ class AnimaGenerationCoordinatorTest {
         assertTrue(takeStartRequests().isEmpty())
         assertEquals(1, shadowOf(app).unboundServiceConnections.size)
     }
+    @Test fun portableRequestFreezesAllParametersOnTheSameWorkerAndRetainsOriginalOnPostprocessFailure() {
+        ShadowBuild.setHardware("snapdragon")
+        val request = com.kiyori.data.imagegeneration.LocalImageRequest("localdream-00000000-0000-0000-0000-000000000001",
+            com.kiyori.data.imagegeneration.LocalImageFormat.SD15_MNN, "cat", negativePrompt = "bad", seed = 0xffff_ffffL,
+            scheduler = "euler_a", useOpenCl = true, inputId = "00000000-0000-0000-0000-000000000002",
+            maskId = "00000000-0000-0000-0000-000000000003")
+        coordinator.startLocalImage(request)
+        shadowOf(Looper.getMainLooper()).idle()
+        val start = takeStartRequests().single()
+        assertEquals(request, com.kiyori.data.imagegeneration.LocalImageRequest.parse(requireNotNull(start.getStringExtra("local_request"))))
+        assertFalse(start.hasExtra("prompt"))
+        val result = java.util.UUID.randomUUID().toString()
+        val client = requireNotNull(start.getParcelableExtra(AnimaWorkerProtocol.CLIENT, Messenger::class.java))
+        client.send(Message.obtain(null, AnimaWorkerProtocol.STATUS).apply { data = Bundle().apply {
+            putString(AnimaWorkerProtocol.ID, start.getStringExtra(AnimaWorkerProtocol.ID))
+            putBoolean(AnimaWorkerProtocol.TERMINAL, true); putString(AnimaWorkerProtocol.RESULT, result)
+            putString("postprocess_error", "ANIMA_LOCAL_UPSCALE_FAILED"); putInt("preview_revision", 4)
+        } })
+        shadowOf(Looper.getMainLooper()).idle()
+        assertEquals(result, coordinator.state.value.resultId)
+        assertNull(coordinator.state.value.errorCode)
+        assertEquals("ANIMA_LOCAL_UPSCALE_FAILED", coordinator.state.value.postprocessError)
+        assertFalse(coordinator.state.value.running)
+        coordinator.start(AnimaGenerationRequest("cat", 0, 8))
+        assertEquals("ANIMA_DEVICE_UNSUPPORTED", coordinator.state.value.errorCode)
+        assertTrue(takeStartRequests().isEmpty())
+    }
 
     @Test fun outputDestinationIsFrozenAndItsPermissionReferenceLivesUntilTerminal() {
         val directory = "content://test.anima.output/tree/root"

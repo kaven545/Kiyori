@@ -20,6 +20,7 @@ apps/android/src/main/java/com/kiyori/integration/ai/onboarding/KiyoriPermission
 apps/android/src/main/java/com/kiyori/platform/network/KiyoriMihomoRuntime.kt
 apps/android/src/main/java/com/kiyori/platform/network/KiyoriNetworkProxyConfigStore.kt
 apps/android/src/main/java/com/kiyori/data/anima/AnimaModelRepository.kt
+apps/android/src/main/java/com/kiyori/data/imagegeneration/LocalImageLibrary.kt
 apps/android/src/main/java/com/kiyori/feature/toolbox/screens/anima/AnimaLocalGenerationScreen.kt
 apps/android/src/main/java/com/kiyori/integration/anima/AnimaGenerationCoordinator.kt
 apps/android/src/main/java/com/kiyori/runtime/anima/AnimaGenerationService.kt

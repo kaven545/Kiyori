@@ -1,0 +1,162 @@
+package com.kiyori.data.imagegeneration
+
+import com.kiyori.data.anima.AnimaGenerationRequest
+import com.kiyori.data.anima.AnimaModelCatalog
+import com.kiyori.data.anima.AnimaResultStore
+import com.kiyori.runtime.imagegeneration.LocalDreamStream
+import java.io.ByteArrayInputStream
+import java.io.ByteArrayOutputStream
+import java.io.StringReader
+import java.nio.ByteBuffer
+import java.nio.ByteOrder
+import java.util.Base64
+import java.util.zip.ZipEntry
+import java.util.zip.ZipOutputStream
+import org.json.JSONObject
+import org.junit.Assert.*
+import org.junit.Rule
+import org.junit.Test
+import org.junit.rules.TemporaryFolder
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+
+@RunWith(RobolectricTestRunner::class)
+@Config(manifest = Config.NONE, sdk = [35], application = android.app.Application::class)
+class LocalImageContractTest {
+    @get:Rule val folder = TemporaryFolder()
+    private val id = "localdream-00000000-0000-0000-0000-000000000001"
+    private fun request() = LocalImageRequest(id, LocalImageFormat.SD15_MNN, "a cat", seed = 0xffff_ffffL)
+    private fun archive(format: LocalImageFormat, extra: Map<String, String> = emptyMap()): ByteArray = ByteArrayOutputStream().use { output ->
+        ZipOutputStream(output).use { zip ->
+            (format.requiredFiles.associateWith { "fixture:$it" } + extra).forEach { (name, data) ->
+                zip.putNextEntry(ZipEntry(name)); zip.write(data.toByteArray()); zip.closeEntry()
+            }
+        }; output.toByteArray()
+    }
+    private fun png(width: Int, height: Int): ByteArray = ByteBuffer.allocate(32).order(ByteOrder.BIG_ENDIAN)
+        .put(byteArrayOf(0x89.toByte(),80,78,71,13,10,26,10)).putInt(13).putInt(0x49484452).putInt(width).putInt(height).array()
+    private fun complete(request: LocalImageRequest, image: ByteArray = png(request.width, request.height)) = JSONObject()
+        .put("type", "complete").put("format", "png").put("width", request.width).put("height", request.height)
+        .put("seed", request.seed).put("image", Base64.getEncoder().encodeToString(image))
+
+    @Test fun actualBundledLibraryIncludesAllTagsAndRoundTripsLongDescriptions() {
+        val tags = LocalPromptLibraryStore.parse(java.io.File("src/main/assets/local_image/prompt-library.txt").readText())
+        assertEquals(3981, tags.size)
+        assertTrue(tags.any { it.chinese.length > 200 })
+        val store = LocalPromptLibraryStore(org.robolectric.RuntimeEnvironment.getApplication())
+        val library = LocalPromptLibrary(tags, listOf(LocalPromptPreset("test", "cat", "bad")))
+        store.save(library)
+        assertEquals(library, store.load())
+    }
+
+    @Test fun chipCompatibilityDoesNotGrantNeuronOnSnapdragonOrUnknownFutureSoc() {
+        assertNull(LocalImageFormat.SD15_QNN.unsupportedReason("SM8850",35))
+        assertNull(LocalImageFormat.ZIMAGE.unsupportedReason("SM8850-AC",35))
+        assertNotNull(LocalImageFormat.ZIMAGE.unsupportedReason("MT6991",35))
+        assertNotNull(LocalImageFormat.ZIMAGE.unsupportedReason("SM9999",35))
+        assertNotNull(LocalImageFormat.ANIMA_QNN.unsupportedReason("SM8550",35))
+        assertNull(LocalImageFormat.SD15_MNN.unsupportedReason("MT6991",35))
+        assertNotNull(LocalImageFormat.SD15_MNN.unsupportedReason("MT6991",34))
+        AnimaGenerationRequest("cat", 0, 8, modelId = AnimaModelCatalog.harem1mp.id).validateForGeneration()
+    }
+    @Test fun requestsRoundTripEveryUserParameterAndRejectSilentSizeConversion() {
+        val value = request().copy(negativePrompt = "bad", cfg = 4.5f, denoise = 0.75f, useOpenCl = true,
+            scheduler = "euler_a", inputId = "00000000-0000-0000-0000-000000000002", upscale = true,
+            maskId = "00000000-0000-0000-0000-000000000003")
+        assertEquals(value, LocalImageRequest.parse(value.json().toString()))
+        listOf(request().copy(seed = -1), request().copy(seed = 0x1_0000_0000L), request().copy(cfg = Float.NaN),
+            request().copy(steps = 51), request().copy(width = 513), request().copy(scheduler = "unknown"),
+            request().copy(format = LocalImageFormat.SDXL_QNN), request().copy(modelId = "../escape"),
+            request().copy(format = LocalImageFormat.ZIMAGE, width = 1000)).forEach {
+            assertThrows(IllegalArgumentException::class.java) { it.validate() }
+        }
+    }
+    @Test fun progressCountsEncoderAndVaeStagesBeyondFiftySamplingSteps() {
+        val r = request().copy(steps = 50)
+        val input = "data: {\"type\":\"progress\",\"step\":1,\"total_steps\":53}\n\n" +
+            "data: {\"type\":\"progress\",\"step\":53,\"total_steps\":53}\n\n" + "data: ${complete(r)}\n\n"
+        val steps = mutableListOf<Pair<Int, Int>>()
+        LocalDreamStream.read(StringReader(input), r.width, r.height, r.seed, { false }) { done, total, _ -> steps += done to total }
+        assertEquals(listOf(1 to 53, 53 to 53), steps)
+        assertThrows(IllegalArgumentException::class.java) { r.copy(inputId = null, maskId = "00000000-0000-0000-0000-000000000003").validate() }
+    }
+    @Test fun atomicImportLeaseIntegrityAndIndependentDeletion() {
+        val store = LocalImageModelStore(folder.newFolder())
+        val a = store.importZip(ByteArrayInputStream(archive(LocalImageFormat.SD15_MNN, mapOf("upscaler.bin" to "fixture"))), "Alpha", LocalImageFormat.SD15_MNN, "")
+        assertFalse("A file alone must not advertise an unsupported MNN upscaler", a.upscaler)
+        val b = store.importZip(ByteArrayInputStream(archive(LocalImageFormat.SDXL_MNN)), "Beta", LocalImageFormat.SDXL_MNN, "")
+        store.acquire(a.id).use { assertThrows(IllegalArgumentException::class.java) { store.delete(a.id) } }
+        store.delete(a.id); assertEquals(listOf(b.id), store.list().map { it.id })
+        java.io.File(store.root, "${b.id}/unet.mnn").writeText("changed")
+        assertThrows(IllegalArgumentException::class.java) { store.acquire(b.id) }
+    }
+    @Test fun invalidAndCancelledImportsCannotPublishOrOverwriteExistingModels() {
+        val store = LocalImageModelStore(folder.newFolder())
+        val stable = store.importZip(ByteArrayInputStream(archive(LocalImageFormat.SD15_MNN)), "Keep", LocalImageFormat.SD15_MNN, "")
+        for (name in listOf("../escape.bin", "/absolute.bin", "evil.so", "a/../escape.bin")) {
+            assertThrows(IllegalArgumentException::class.java) {
+                store.importZip(ByteArrayInputStream(archive(LocalImageFormat.SD15_MNN, mapOf(name to "bad"))), "Bad", LocalImageFormat.SD15_MNN, "")
+            }
+        }
+        assertThrows(java.util.concurrent.CancellationException::class.java) {
+            store.importZip(ByteArrayInputStream(archive(LocalImageFormat.SD15_MNN)), "Cancel", LocalImageFormat.SD15_MNN, "", { true })
+        }
+        assertEquals(listOf(stable.id), store.list().map { it.id })
+        assertFalse(store.root.listFiles()!!.any { it.name.startsWith(".import-") })
+    }
+    @Test fun npuImportRequiresDeclaredSocAndCompleteFormat() {
+        val store = LocalImageModelStore(folder.newFolder())
+        assertThrows(IllegalArgumentException::class.java) { store.importZip(ByteArrayInputStream(archive(LocalImageFormat.SD15_QNN)), "Q", LocalImageFormat.SD15_QNN, "") }
+        assertThrows(IllegalArgumentException::class.java) { store.importZip(ByteArrayInputStream(archive(LocalImageFormat.SD15_MNN)), "Q", LocalImageFormat.SD15_QNN, "SM8850") }
+        assertTrue(store.list().isEmpty())
+    }
+    @Test fun sseRequiresOneValidTerminalAndChecksSeedAndPixelBoundary() {
+        val req = request()
+        val event = complete(req)
+        fun read(text: String) = LocalDreamStream.read(StringReader(text), req.width, req.height, req.seed, { false }) { _, _, _ -> }
+        assertArrayEquals(png(512,512), read("event: complete\ndata: $event\n\n").png)
+        assertThrows(IllegalArgumentException::class.java) { read("data: {\"type\":\"progress\",\"step\":20,\"total_steps\":20}\n\n") }
+        assertThrows(IllegalStateException::class.java) { read("data: {\"type\":\"error\",\"message\":\"private prompt\"}\n\n") }
+        assertThrows(IllegalArgumentException::class.java) { read("data: ${complete(req, png(256,512))}\n\n") }
+        assertThrows(IllegalArgumentException::class.java) { read("data: ${complete(req).put("seed", 2)}\n\n") }
+        assertThrows(IllegalArgumentException::class.java) { read("data: $event\n\ndata: $event\n\n") }
+    }
+    @Test fun sharedResultOwnerKeepsOldSchemasAndNewModelIdentity() {
+        val store = AnimaResultStore(folder.newFolder())
+        val req = request().copy(negativePrompt = "blur", scheduler = "euler_a")
+        val old = store.publish(png(512,512), AnimaGenerationRequest("old",7,8,modelId = AnimaModelCatalog.turbo512.id), 12, "8.0.10")
+        val first = store.publishLocal(png(512,512), req, 23)
+        val derived = store.publishLocal(png(2048,2048), req, 30, 2048,2048,first.id)
+        assertEquals(req, store.localParameters(first.id)); assertEquals(req, store.localParameters(derived.id))
+        assertNull(store.localParameters(old.id)); assertEquals("old",store.parameters(old.id).request.prompt)
+        assertEquals(3, store.list().size)
+        store.delete(first.id); assertTrue(store.get(derived.id).image.isFile); assertTrue(store.get(old.id).image.isFile)
+    }
+    @Test fun unifiedGalleryAcceptsOtherModelAndUpscaledPngSizesWithoutWeakeningHaremCanvas() {
+        val image = folder.newFile("result.png")
+        listOf(512 to 512, 1024 to 1024, 1280 to 768, 5120 to 3072).forEach { (width, height) ->
+            image.writeBytes(png(width, height))
+            assertEquals(width to height, LocalImageLibrary.resultDimensions(image))
+        }
+        image.writeBytes(png(8192, 8192))
+        assertThrows(IllegalArgumentException::class.java) { LocalImageLibrary.resultDimensions(image) }
+        image.writeBytes(png(1024, 1024).apply { this[12] = 0 })
+        assertThrows(IllegalArgumentException::class.java) { LocalImageLibrary.resultDimensions(image) }
+        image.writeBytes(byteArrayOf(1, 2))
+        assertThrows(java.io.EOFException::class.java) { LocalImageLibrary.resultDimensions(image) }
+        assertThrows(IllegalArgumentException::class.java) {
+            AnimaGenerationRequest("cat", 0, 8, modelId = AnimaModelCatalog.harem1mp.id, width = 1024, height = 1024).validateForGeneration()
+        }
+    }
+    @Test fun promptChipsPreserveNestedGroupsAndExplicitWeights() {
+        listOf("((cat)), blue_eyes", "(red, blue:1.2), cat", "(a)(b), cat", "\\(literal\\), cat").forEach {
+            val tokens = PromptTokens.parse(it)
+            assertEquals(it, PromptTokens.join(tokens))
+        }
+        assertEquals(2, PromptTokens.parse("((cat))").single().weight)
+        assertEquals("猫", PromptTokens.parse("cat") { "猫" }.single().zh)
+        val tags = LocalPromptLibraryStore.parse("分类 | 中文 | 英文\n人物/眼睛 | 蓝眼睛 | blue_eyes\n人物/眼睛 | 新翻译 | blue_eyes\n背景 | 空白 | \u200Bwhite_background")
+        assertEquals(2, tags.size); assertEquals("新翻译", tags.first().chinese); assertEquals("white_background", tags.last().english)
+    }
+}

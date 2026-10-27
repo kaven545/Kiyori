@@ -6,6 +6,7 @@ import java.nio.file.StandardCopyOption
 import java.util.UUID
 import java.util.concurrent.CancellationException
 import org.json.JSONObject
+import com.kiyori.data.imagegeneration.LocalImageRequest
 
 internal data class AnimaSavedImage(val id: String, val image: File, val metadata: File)
 internal data class AnimaResultParameters(val request: AnimaGenerationRequest, val elapsedMs: Long, val runtimeVersion: String)
@@ -59,6 +60,41 @@ internal class AnimaResultStore(private val root: File) {
     }
 
     fun latest(): AnimaSavedImage? = list(1).firstOrNull()
+
+    /** 新格式与旧作品共用原子目录和删除 owner；旧 schema 1/2 不改写。 */
+    fun publishLocal(png: ByteArray, request: LocalImageRequest, elapsedMs: Long, width: Int = request.width,
+        height: Int = request.height, parentId: String? = null, cancelled: () -> Boolean = { false }): AnimaSavedImage {
+        request.validate()
+        require(elapsedMs >= 0 && width in 128..8192 && height in 128..8192 && width.toLong() * height <= 16_777_216 &&
+            png.size in 24..80 * 1024 * 1024 && png.take(8).toByteArray().contentEquals(
+                byteArrayOf(0x89.toByte(), 80, 78, 71, 13, 10, 26, 10))) { "ANIMA_PNG_INVALID" }
+        val bounds = java.nio.ByteBuffer.wrap(png).order(java.nio.ByteOrder.BIG_ENDIAN)
+        require(bounds.getInt(16) == width && bounds.getInt(20) == height) { "ANIMA_IMAGE_BOUNDARY_INVALID" }
+        val id = UUID.randomUUID().toString()
+        val staging = File(root, ".save-$id")
+        require(staging.mkdir()) { "ANIMA_RESULT_STAGING_FAILED" }
+        try {
+            File(staging, "image.png").writeBytes(png)
+            File(staging, "parameters.json").writeText(JSONObject().put("schema_version", 3).put("request", request.json())
+                .put("width", width).put("height", height).put("elapsed_ms", elapsedMs).put("runtime", "localdream-3.0.0-alpha.6")
+                .put("engine_commit", "db162df4d9bb6efc6595250423d8df26241f4c27").put("parent_id", parentId)
+                .put("experimental", true).put("quality_accepted", false).toString(), Charsets.UTF_8)
+            if (cancelled()) throw CancellationException("ANIMA_OPERATION_CANCELLED")
+            Files.move(staging.toPath(), File(root, id).toPath(), StandardCopyOption.ATOMIC_MOVE)
+            return get(id)
+        } finally {
+            if (staging.exists()) { File(staging, "image.png").delete(); File(staging, "parameters.json").delete()
+                check(staging.delete()) { "ANIMA_RESULT_CLEANUP_FAILED" } }
+        }
+    }
+
+    fun localParameters(id: String): LocalImageRequest? {
+        val metadata = get(id).metadata
+        require(metadata.length() in 1..256 * 1024) { "ANIMA_RESULT_PARAMETERS_INVALID" }
+        val json = JSONObject(metadata.readText(Charsets.UTF_8))
+        if (json.getInt("schema_version") != 3) return null
+        return LocalImageRequest.parse(json.getJSONObject("request").toString())
+    }
 
     /** 删除前冻结完整 ID 集合，不能让新生成的作品落入“清空”的旧确认范围。 */
     fun snapshotIds(): List<String> = (root.listFiles() ?: error("ANIMA_HISTORY_READ_FAILED"))

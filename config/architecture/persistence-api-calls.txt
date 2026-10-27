@@ -83,3 +83,4 @@ apps/android/src/main/java/com/kiyori/runtime/tools/builtin/standard/StandardFil
 apps/android/src/main/java/com/kiyori/runtime/tools/builtin/standard/ManagedLocalFileBridge.kt	getSharedPreferences	"terminal_settings"
 apps/android/src/main/java/com/kiyori/platform/storage/KiyoriExportPreferences.kt	getSharedPreferences	"kiyori_export_storage"
 apps/android/src/main/java/com/kiyori/platform/logging/KiyoriLogger.kt	getSharedPreferences	"kiyori_diagnostics"
+apps/android/src/main/java/com/kiyori/data/imagegeneration/LocalImageWorkspaceStore.kt	getSharedPreferences	"local_image_workspace"

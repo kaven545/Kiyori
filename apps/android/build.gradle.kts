@@ -4,6 +4,7 @@ import com.kiyori.buildlogic.tasks.BuildRustJniTask
 import com.kiyori.buildlogic.tasks.BuildShellIdentityLauncherTask
 import com.kiyori.buildlogic.tasks.GenerateBundledToolPkgAssetsTask
 import com.kiyori.buildlogic.tasks.PrepareMihomoRuntimeTask
+import com.kiyori.buildlogic.tasks.PrepareLocalDreamRuntimeTask
 import com.kiyori.buildlogic.tasks.PrepareOfficeRuntimeTask
 import com.kiyori.buildlogic.tasks.VerifySingleDebugLauncherTask
 import com.kiyori.buildlogic.tasks.VerifyGitHubOAuthConfigurationTask
@@ -615,6 +616,8 @@ android {
                 setOf(
                     "**/libkiyori_mihomo.so",
                     "**/libkiyori_mihomo_launcher.so",
+                    "**/libstable_diffusion_core.so",
+                    "**/libdit_engine.so",
                 )
         }
         resources {
@@ -1214,6 +1217,13 @@ val buildMihomoParentDeathLauncher =
         componentLabel.set("Mihomo parent-death launcher")
     }
 
+val prepareLocalDreamRuntime = tasks.register<PrepareLocalDreamRuntimeTask>("prepareLocalDreamRuntime") {
+    sourceLock.set(rootProject.layout.projectDirectory.file("tools/local_image_generation/source.properties"))
+    archiveCache.set(rootProject.layout.projectDirectory.file(".cxx/android/app/sources/local-dream-3.0.0-alpha.6.apk"))
+    librariesDirectory.set(layout.buildDirectory.dir("generated/localDream/jniLibs"))
+    assetsDirectory.set(layout.buildDirectory.dir("generated/localDream/assets"))
+}
+
 androidComponents {
     // AGP 9 removes applicationVariants and its internal output types. Keeping the
     // filenames on the public Variant API prevents the nightly/clone artifact contract
@@ -1239,6 +1249,7 @@ androidComponents {
             it.outputDirectory
         }
         assets.addGeneratedSourceDirectory(prepareOfficeRuntime) { it.assetsDirectory }
+        assets.addGeneratedSourceDirectory(prepareLocalDreamRuntime) { it.assetsDirectory }
         val jniLibs =
             requireNotNull(variant.sources.jniLibs) {
                 "Android variant ${variant.name} does not expose a JNI libs source directory."
@@ -1256,6 +1267,7 @@ androidComponents {
             it.outputDirectory
         }
         jniLibs.addGeneratedSourceDirectory(prepareOfficeRuntime) { it.librariesDirectory }
+        jniLibs.addGeneratedSourceDirectory(prepareLocalDreamRuntime) { it.librariesDirectory }
         val outputFileName =
             when (variant.buildType) {
                 "nightly" -> "app-nightly.apk"

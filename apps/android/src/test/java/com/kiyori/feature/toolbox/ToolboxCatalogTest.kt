@@ -75,11 +75,11 @@ class ToolboxCatalogTest {
         val registered = entry(id).copy(routeId = "native.anima_local_generation", category = "ai")
         val catalog = buildToolboxCatalog(listOf(registered, registered))
         val anima = catalog.single { it.id == id }
-        assertEquals("Anima本地生图", anima.title)
+        assertEquals("本地图片生成", anima.title)
         assertEquals(ToolboxCategory.AI, anima.category)
         assertEquals(registered, anima.entry)
         assertTrue(anima.matches("NPU 天玑"))
-        assertEquals("Anima本地生图", toolboxRouteTitle(catalog, registered.routeId))
+        assertEquals("本地图片生成", toolboxRouteTitle(catalog, registered.routeId))
     }
 
     private fun entry(id: String, surface: NavigationSurface = NavigationSurface.TOOLBOX) =
