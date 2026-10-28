@@ -182,6 +182,8 @@ private fun LocalImageStudio(model: LocalImageModel, restore: LocalImageRequest?
     var upscale by rememberSaveable(model.id) { mutableStateOf(false) }
     var lowRam by rememberSaveable(model.id) { mutableStateOf(true) }
     var animaSequential by rememberSaveable(model.id) { mutableStateOf(false) }
+    var aspectRatio by rememberSaveable(model.id) { mutableStateOf("1:1") }
+    var previewEnabled by rememberSaveable(model.id) { mutableStateOf(false) }
     var advanced by rememberSaveable(model.id) { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
     var imageBusy by remember { mutableStateOf(false) }
@@ -191,6 +193,7 @@ private fun LocalImageStudio(model: LocalImageModel, restore: LocalImageRequest?
         width = request.width.toString(); height = request.height.toString(); seed = request.seed.toString(); random = false
         scheduler = request.scheduler; openCl = request.useOpenCl; denoise = request.denoise; upscale = request.upscale; lowRam = request.lowRam
         animaSequential = request.animaSequential
+        aspectRatio = request.aspectRatio; previewEnabled = request.previewEnabled
         img2img = request.inputId != null; maskId = request.maskId; maskSource = request.inputId; onInput(request.inputId)
     }
     LaunchedEffect(restore) { if (restore != null && restore.modelId == model.id) { apply(restore); onRestored() } }
@@ -207,8 +210,10 @@ private fun LocalImageStudio(model: LocalImageModel, restore: LocalImageRequest?
         }
     }
     fun request(seedValue: Long) = LocalImageRequest(model.id, model.format, positive, negative, seedValue, steps, cfg,
-        width.toIntOrNull() ?: 0, height.toIntOrNull() ?: 0, scheduler, openCl, denoise, if (img2img) inputId else null, upscale, lowRam, if (img2img) maskId else null, animaSequential)
-    val valid = runCatching { request(if (random) 0 else seed.toLongOrNull() ?: -1).validate() }.isSuccess && (!img2img || inputId != null)
+        width.toIntOrNull() ?: 0, height.toIntOrNull() ?: 0, scheduler, openCl, denoise, if (img2img) inputId else null, upscale, lowRam, if (img2img) maskId else null,
+        animaSequential, aspectRatio, previewEnabled)
+    val validationError = runCatching { model.validateRequest(request(if (random) 0 else seed.toLongOrNull() ?: -1)) }.exceptionOrNull()
+    val valid = validationError == null && (!img2img || inputId != null)
     val unsupported = model.unsupportedReason()
     Column(Modifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally) {
         Column(Modifier.weight(1f).widthIn(max = 900.dp).fillMaxWidth().verticalScroll(rememberScrollState()).padding(20.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
@@ -244,26 +249,14 @@ private fun LocalImageStudio(model: LocalImageModel, restore: LocalImageRequest?
             } }
             Card(Modifier.fillMaxWidth()) { Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Text("生成参数", style = MaterialTheme.typography.titleMedium)
-                Text("画布 · $width × $height", style = MaterialTheme.typography.titleSmall)
-                if (model.format.fixedCanvas) Text("此模型使用固定 1024 × 1024 画布。", style = MaterialTheme.typography.bodySmall)
-                else if (model.format == LocalImageFormat.SD15_QNN) {
-                    FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) { model.compiledCanvases.forEach { (w, h) ->
-                        FilterChip(width == "$w" && height == "$h", { width = "$w"; height = "$h" }, enabled = !busy, label = { Text("$w × $h") })
+                LocalImageCanvasPanel(model, width, height, aspectRatio, busy,
+                    onCanvas = { w, h -> width = w; height = h }, onAspect = { aspectRatio = it })
+                if (validationError != null && positive.isNotBlank()) Text(localImageError(validationError.message.orEmpty()), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
+                if (model.format == LocalImageFormat.ANIMA_QNN) {
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) { listOf(6, 8, 10, 12).forEach { count ->
+                        FilterChip(steps == count, { steps = count }, enabled = !busy, label = { Text("$count 步") })
                     } }
-                    Text("只列出模型包中已有编译图或 patch 的尺寸。", style = MaterialTheme.typography.bodySmall)
-                }
-                else {
-                    FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        (if (model.format.dit) listOf(1024 to 1024, 768 to 1024, 1024 to 768, 768 to 1280, 1280 to 768)
-                            else listOf(512 to 512, 512 to 768, 768 to 512, 768 to 768)).forEach { (w, h) ->
-                            FilterChip(width == "$w" && height == "$h", { width = "$w"; height = "$h" }, enabled = !busy, label = { Text("$w × $h") })
-                        }
-                    }
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        KiyoriCompactTextField(width, { width = it.take(4) }, label = { Text("宽度") }, modifier = Modifier.weight(1f), enabled = !busy, singleLine = true)
-                        KiyoriCompactTextField(height, { height = it.take(4) }, label = { Text("高度") }, modifier = Modifier.weight(1f), enabled = !busy, singleLine = true)
-                    }
-                    Text(if (model.format.dit) "128–2048，必须为 128 的倍数；大画布会显著增加内存与用时。" else "128–2048，必须为 8 的倍数。", style = MaterialTheme.typography.bodySmall)
+                    Text("默认 10 步 / CFG 1 / Euler。6–8 步可先试构图；减少步数可能降低细节与提示词遵循，更多步也不保证更好。", style = MaterialTheme.typography.bodySmall)
                 }
                 Text("采样步数 · $steps"); Slider(steps.toFloat(), { steps = it.toInt() }, valueRange = 1f..50f, steps = 48, enabled = !busy)
                 Text("CFG · ${String.format(java.util.Locale.ROOT, "%.1f", cfg)}"); Slider(cfg, { cfg = it }, valueRange = 1f..30f, enabled = !busy)
@@ -273,6 +266,10 @@ private fun LocalImageStudio(model: LocalImageModel, restore: LocalImageRequest?
                 if (!random) KiyoriCompactTextField(seed, { seed = it.take(10) }, label = { Text("种子 · 0–4294967295") }, modifier = Modifier.fillMaxWidth(), singleLine = true, enabled = !busy)
                 TextButton(onClick = { advanced = !advanced }) { Text(if (advanced) "收起高级设置" else "高级设置 · 采样器与执行方式") }
                 if (advanced) {
+                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                        Text("生成过程预览", Modifier.weight(1f)); Switch(previewEnabled, enabled = !busy, onCheckedChange = { previewEnabled = it })
+                    }
+                    Text("默认关闭中间预览，减少额外 VAE 解码、图片传输和页面更新；完成原图仍完整保存。实际提速需同参数对照。", style = MaterialTheme.typography.bodySmall)
                     Text("采样器", style = MaterialTheme.typography.titleSmall)
                     val schedulerOptions = if (model.format == LocalImageFormat.ANIMA_QNN) listOf("euler", "euler_a") else LocalImageRequest.schedulers
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) { schedulerOptions.forEach { value ->
@@ -316,7 +313,8 @@ private fun LocalImageStudio(model: LocalImageModel, restore: LocalImageRequest?
                     val actualSeed = if (random) kotlin.random.Random.nextLong(0, 0x1_0000_0000L) else seed.toLong()
                     seed = actualSeed.toString(); error = null; coordinator.startLocalImage(request(actualSeed))
                 }) { Text("开始生成") }
-                Text("${model.format.backend} · $steps 步 · $width × $height · ${if (img2img) "图生图" else "文生图"}", style = MaterialTheme.typography.labelSmall)
+                val output = LocalImageAspectRatio.find(aspectRatio)?.takeIf { aspectRatio != "1:1" }
+                Text("${model.format.backend} · $steps 步 · ${output?.width ?: width} × ${output?.height ?: height} · ${if (img2img) "图生图" else "文生图"}", style = MaterialTheme.typography.labelSmall)
             }
         }
     }

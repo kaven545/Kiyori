@@ -57,6 +57,61 @@ class LocalImageWorkspaceLayoutTest {
         render(360, 1f, recommended = true)
     }
 
+    @Test fun aspectControlsFitLargeFontAndChangeActualOutputAtNarrowWidths() {
+        for ((width, font) in listOf(320 to 1.5f, 360 to 1f, 800 to 1.5f)) {
+            val controller = Robolectric.buildActivity(ComponentActivity::class.java).setup()
+            val view = ComposeView(controller.get())
+            val clock = BroadcastFrameClock()
+            val scope = CoroutineScope(Dispatchers.Unconfined + clock)
+            val recomposer = Recomposer(scope.coroutineContext)
+            view.setParentCompositionContext(recomposer)
+            scope.launch { recomposer.runRecomposeAndApplyChanges() }
+            var aspect by mutableStateOf("1:1")
+            var busy by mutableStateOf(false)
+            val model = LocalImageModel("localdream-00000000-0000-0000-0000-000000000001", "Anima", LocalImageFormat.ANIMA_QNN,
+                "SM8850", 100, LocalImageFormat.ANIMA_QNN.requiredFiles + "vae_encoder.bin", "a".repeat(64))
+            view.setContent { CompositionLocalProvider(LocalDensity provides Density(1f, font)) { MaterialTheme { androidx.compose.material3.Surface {
+                androidx.compose.foundation.layout.Column(androidx.compose.ui.Modifier) {
+                    com.kiyori.feature.toolbox.screens.imagegeneration.LocalImageCanvasPanel(model, "1024", "1024", aspect, busy,
+                        { _, _ -> error("Fixed graph must not change") }, { aspect = it })
+                }
+            } } } }
+            controller.get().setContentView(view)
+            var time = System.nanoTime()
+            fun layout() { repeat(5) {
+                androidx.compose.runtime.snapshots.Snapshot.sendApplyNotifications()
+                time += 100_000_000L; clock.sendFrame(time)
+                shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(100))
+                view.measure(View.MeasureSpec.makeMeasureSpec(width, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(1000, View.MeasureSpec.EXACTLY))
+                view.layout(0, 0, width, 1000)
+            } }
+            fun nodes(): List<SemanticsNode> = buildList {
+                fun collect(node: SemanticsNode) { add(node); node.children.forEach(::collect) }
+                collect((view.getChildAt(0) as ViewRootForTest).semanticsOwner.unmergedRootSemanticsNode)
+            }
+            fun label(text: String) = nodes().first { it.config.getOrNull(SemanticsProperties.Text)?.any { value -> value.text == text } == true }
+            try {
+                layout()
+                for (ratio in LocalImageAspectRatio.entries) {
+                    val node = label("${ratio.title} ${ratio.key}")
+                    assertTrue("Chip outside narrow layout", node.boundsInRoot.left >= 0 && node.boundsInRoot.right <= width + 1 && node.boundsInRoot.bottom <= 1000)
+                    assertTrue(generateSequence(node) { it.parent }.mapNotNull { it.config.getOrNull(SemanticsActions.OnClick)?.action }.first()())
+                    layout()
+                    assertNotNull(label("输出 ${ratio.width} × ${ratio.height}"))
+                }
+                busy = true; layout()
+                assertTrue(generateSequence(label("手机壁纸 9:16")) { it.parent }.any { it.config.contains(SemanticsProperties.Disabled) })
+                busy = false; layout()
+                val bitmap = android.graphics.Bitmap.createBitmap(width, 1000, android.graphics.Bitmap.Config.ARGB_8888)
+                view.draw(android.graphics.Canvas(bitmap))
+                File("build/outputs/local-image-layout-qa/比例-$width-$font.png").apply { parentFile!!.mkdirs() }.outputStream().use {
+                    assertTrue(bitmap.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it))
+                }
+                bitmap.recycle()
+            } finally { view.disposeComposition(); recomposer.cancel(); scope.cancel(); controller.pause().stop().destroy() }
+        }
+    }
+
     private fun render(width: Int, font: Float, recommended: Boolean = false, installed: Boolean = true) {
         val controller = Robolectric.buildActivity(ComponentActivity::class.java).setup()
         val context = controller.get()
@@ -132,6 +187,10 @@ class LocalImageWorkspaceLayoutTest {
             assertTrue(start.boundsInRoot.height > 0 && start.boundsInRoot.bottom <= 1000)
             assertEquals(!recommended, generateSequence(start) { it.parent }.any { it.config.contains(SemanticsProperties.Disabled) })
             if (recommended) assertTrue(fields.any { it.config.getOrNull(SemanticsProperties.EditableText)?.text == LocalImageDownloadCatalog.initialPrompt })
+            if (recommended) {
+                click("人像 3:4")
+                assertTrue(nodes().any { it.config.getOrNull(SemanticsProperties.Text)?.any { text -> text.text == "输出 768 × 1024" } == true })
+            }
             assertTrue(requireNotNull(fields.first().config.getOrNull(SemanticsActions.SetText)?.action)(androidx.compose.ui.text.AnnotatedString("a calm cat")))
             layout()
             for ((tab, label) in listOf("模型" to if (recommended) "使用 Anima 开始创作" else "导入完整模型 ZIP", "作品" to "还没有作品。成功生成后会自动保存在这里。", "设置" to "生成设置", "创作" to "画面描述")) {
@@ -144,6 +203,8 @@ class LocalImageWorkspaceLayoutTest {
                 assertTrue("Missing $label at $width/$font: $labels", label in labels)
             }
             assertTrue("Draft must survive tab navigation", nodes().any { it.config.getOrNull(SemanticsProperties.EditableText)?.text == "a calm cat" })
+            if (recommended) assertTrue("Aspect must survive tab navigation", nodes().any {
+                it.config.getOrNull(SemanticsProperties.Text)?.any { text -> text.text == "输出 768 × 1024" } == true })
         } finally { view.disposeComposition(); recomposer.cancel(); scope.cancel(); controller.pause().stop().destroy() }
     }
 }

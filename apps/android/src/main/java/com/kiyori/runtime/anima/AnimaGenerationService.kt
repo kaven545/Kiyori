@@ -272,6 +272,30 @@ class AnimaGenerationService : Service() {
 
     private fun executeLocal(request: com.kiyori.data.imagegeneration.LocalImageRequest, outputDirectory: String?) {
         val started = SystemClock.elapsedRealtime()
+        var phaseStarted = started
+        var lastSample = 0L
+        var lastLoggedStep = -1
+        fun sampleResources(force: Boolean = false) {
+            val now = SystemClock.elapsedRealtime()
+            if (!force && now - lastSample < 5000) return
+            lastSample = now
+            val memory = ActivityManager.MemoryInfo().also { getSystemService(ActivityManager::class.java).getMemoryInfo(it) }
+            val process = Debug.MemoryInfo().also(Debug::getMemoryInfo)
+            val java = Runtime.getRuntime()
+            val power = getSystemService(PowerManager::class.java)
+            // 此PSS是worker，不是独立native子进程；系统可用内存用于观察整体压力。
+            AnimaDiagnostics.recordResources(currentPhase, mapOf(
+                "java_heap_bytes" to java.totalMemory() - java.freeMemory(), "java_heap_limit_bytes" to java.maxMemory(),
+                "native_heap_bytes" to Debug.getNativeHeapAllocatedSize(), "process_pss_bytes" to process.totalPss.toLong() * 1024,
+                "system_available_bytes" to memory.availMem, "thermal_status" to power.currentThermalStatus.toLong(),
+                "power_save" to if (power.isPowerSaveMode) 1L else 0L), requireNotNull(requestId))
+        }
+        fun enterPhase(name: String) {
+            val now = SystemClock.elapsedRealtime()
+            AnimaDiagnostics.record("phase", currentPhase, runtime = runtimeVersion, elapsed = now - phaseStarted, requestId = requestId)
+            currentPhase = name; phaseStarted = now
+            report(name); sampleResources(true)
+        }
         var saved: com.kiyori.data.anima.AnimaSavedImage? = null
         var outputSaved = false
         var outputError: String? = null
@@ -279,6 +303,8 @@ class AnimaGenerationService : Service() {
         val preview = File(cacheDir, "local-image-preview/${requireNotNull(requestId)}.jpg")
         fun copyOutput(image: com.kiyori.data.anima.AnimaSavedImage) {
             if (outputDirectory == null) return
+            enterPhase("保存副本")
+            outputSaved = false; outputError = null
             try { AnimaOutputCopies.write(this, outputDirectory, image) { cancelled.get() }; outputSaved = true }
             catch (failure: Exception) {
                 outputError = AnimaOutputCopies.failureCode(failure)
@@ -290,12 +316,18 @@ class AnimaGenerationService : Service() {
             runtimeVersion = "3.0.0"
             currentPhase = "启动本地引擎"; report(currentPhase)
             AnimaDiagnostics.record("start", currentPhase, runtime = runtimeVersion, requestId = requestId)
+            AnimaDiagnostics.recordLocalConfiguration(request, requireNotNull(requestId))
+            sampleResources(true)
             val runner = com.kiyori.runtime.imagegeneration.LocalDreamRunner(this, cancelled::get)
             localRunner = runner
             runner.use {
-                val png = runner.generate(request) { done, total, bytes ->
+                val png = runner.generate(request, ::enterPhase, { totalMs, firstMs ->
+                    listOf("local_engine_total" to totalMs, "local_first_step" to firstMs).forEach { (metric, value) ->
+                        if (value != null) AnimaDiagnostics.recordPerformance(currentPhase, AnimaDiagnostics.performanceMetrics.indexOf(metric),
+                            value * 1000, 1, 0, requireNotNull(requestId))
+                    }
+                }) { done, total, bytes ->
                     checkCancellation()
-                    currentPhase = "本地去噪"
                     if (bytes != null) {
                         require(bytes.size <= 3 * 1024 * 1024) { "ANIMA_LOCAL_PREVIEW_INVALID" }
                         val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
@@ -310,19 +342,23 @@ class AnimaGenerationService : Service() {
                         previewRevision++
                     }
                     report(currentPhase, done.toLong(), total.toLong())
-                    AnimaDiagnostics.record("phase", currentPhase, runtime = runtimeVersion, done = done.toLong(), total = total.toLong(),
-                        elapsed = SystemClock.elapsedRealtime() - started, requestId = requestId)
+                    if (done != lastLoggedStep) {
+                        lastLoggedStep = done
+                        AnimaDiagnostics.record("progress", currentPhase, runtime = runtimeVersion, done = done.toLong(), total = total.toLong(),
+                            elapsed = SystemClock.elapsedRealtime() - phaseStarted, requestId = requestId)
+                    }
+                    sampleResources()
                 }
                 checkCancellation()
-                currentPhase = "保存图像"; report(currentPhase)
+                enterPhase("保存图像")
                 saved = results.publishLocal(png, request, SystemClock.elapsedRealtime() - started, cancelled = cancelled::get)
                 copyOutput(requireNotNull(saved))
                 if (request.upscale) {
-                    currentPhase = "模型超分"; report(currentPhase)
+                    enterPhase("模型超分")
                     try {
                         val expanded = runner.upscale(png)
                         saved = results.publishLocal(expanded, request, SystemClock.elapsedRealtime() - started,
-                            request.width * 4, request.height * 4, requireNotNull(saved).id, cancelled::get)
+                            request.outputWidth * 4, request.outputHeight * 4, requireNotNull(saved).id, cancelled::get)
                         copyOutput(requireNotNull(saved))
                     } catch (failure: Exception) {
                         // 生图成功与派生处理分开提交；超分失败/取消后仍显示原始作品。
@@ -331,6 +367,7 @@ class AnimaGenerationService : Service() {
                     }
                 }
             }
+            enterPhase("完成")
             report("完成", terminal = true, result = requireNotNull(saved).id, outputSaved = outputSaved,
                 outputError = outputError, postprocessError = postprocessError)
             AnimaDiagnostics.record("complete", "完成", runtime = runtimeVersion, elapsed = SystemClock.elapsedRealtime() - started, requestId = requestId)
@@ -338,7 +375,7 @@ class AnimaGenerationService : Service() {
             if (failure !is Exception && failure !is LinkageError && failure !is OutOfMemoryError) throw failure
             if (saved != null) report("完成", terminal = true, result = saved!!.id, outputSaved = outputSaved,
                 outputError = outputError, postprocessError = "ANIMA_LOCAL_POSTPROCESS_FAILED")
-            else fail(failure, SystemClock.elapsedRealtime() - started)
+            else fail(failure, SystemClock.elapsedRealtime() - phaseStarted)
         } finally {
             localRunner = null
             preview.delete()

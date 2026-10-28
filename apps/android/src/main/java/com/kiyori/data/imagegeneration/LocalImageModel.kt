@@ -53,6 +53,13 @@ internal data class LocalImageModel(
     val img2img get() = format.referenceEdit || format != LocalImageFormat.KREA &&
         (format.dit || files.contains(if (format.qnn) "vae_encoder.bin" else "vae_encoder.mnn"))
     val upscaler get() = (format.qnn || format.dit) && files.contains("upscaler.bin")
+    val aspectCanvas get() = format in setOf(LocalImageFormat.ANIMA_QNN, LocalImageFormat.SDXL_QNN) && img2img
+    fun validateRequest(request: LocalImageRequest) {
+        request.validate()
+        require(request.modelId == id && request.format == format) { "ANIMA_LOCAL_MODEL_INVALID" }
+        require(request.aspectRatio == "1:1" || aspectCanvas) { "ANIMA_LOCAL_ASPECT_ENCODER_REQUIRED" }
+        require(format != LocalImageFormat.SD15_QNN || request.width to request.height in compiledCanvases) { "ANIMA_CANVAS_INVALID" }
+    }
     val compiledCanvases: List<Pair<Int, Int>> get() = if (format != LocalImageFormat.SD15_QNN) emptyList() else
         (listOf(512 to 512) + files.mapNotNull { name ->
             Regex("([0-9]{3,4})(?:x([0-9]{3,4}))?\\.patch").matchEntire(name)?.let { match ->
@@ -91,7 +98,11 @@ internal data class LocalImageRequest(
     val upscale: Boolean = false, val lowRam: Boolean = true,
     val maskId: String? = null,
     val animaSequential: Boolean = false,
+    val aspectRatio: String = "1:1",
+    val previewEnabled: Boolean = false,
 ) {
+    val outputWidth get() = if (aspectRatio == "1:1") width else requireNotNull(LocalImageAspectRatio.find(aspectRatio)).width
+    val outputHeight get() = if (aspectRatio == "1:1") height else requireNotNull(LocalImageAspectRatio.find(aspectRatio)).height
     fun validate() {
         require(LocalImageModel.idPattern.matches(modelId)) { "ANIMA_LOCAL_MODEL_INVALID" }
         require(prompt.isNotBlank() && prompt.toByteArray().size <= 16 * 1024 && negativePrompt.toByteArray().size <= 16 * 1024 &&
@@ -102,6 +113,8 @@ internal data class LocalImageRequest(
             height % (if (format.dit) 128 else 8) == 0 && (!format.fixedCanvas || width == 1024 && height == 1024)) { "ANIMA_CANVAS_INVALID" }
         require(!useOpenCl || !format.qnn && !format.dit) { "ANIMA_LOCAL_PARAMETERS_INVALID" }
         require(!animaSequential || format == LocalImageFormat.ANIMA_QNN && lowRam) { "ANIMA_LOCAL_PARAMETERS_INVALID" }
+        require(LocalImageAspectRatio.find(aspectRatio) != null && (aspectRatio == "1:1" ||
+            format in setOf(LocalImageFormat.ANIMA_QNN, LocalImageFormat.SDXL_QNN))) { "ANIMA_CANVAS_INVALID" }
         require(inputId == null || inputId.matches(Regex("[a-f0-9-]{36}"))) { "ANIMA_LOCAL_INPUT_INVALID" }
         require(maskId == null || inputId != null && !format.referenceEdit && format != LocalImageFormat.KREA && maskId.matches(Regex("[a-f0-9-]{36}"))) { "ANIMA_LOCAL_MASK_INVALID" }
         require(!upscale || width * height <= 1024 * 1024) { "ANIMA_LOCAL_UPSCALE_SIZE" }
@@ -110,6 +123,7 @@ internal data class LocalImageRequest(
         .put("seed", seed).put("steps", steps).put("cfg", cfg.toDouble()).put("width", width).put("height", height)
         .put("scheduler", scheduler).put("use_opencl", useOpenCl).put("denoise", denoise.toDouble()).put("input_id", inputId)
         .put("upscale", upscale).put("low_ram", lowRam).put("mask_id", maskId).put("anima_sequential", animaSequential)
+        .put("aspect_ratio", aspectRatio).put("preview_enabled", previewEnabled)
     companion object {
         val schedulers = listOf("dpm", "dpm_karras", "dpm_sde", "dpm_sde_karras", "euler", "euler_karras", "euler_a", "euler_a_karras", "lcm")
         fun parse(text: String): LocalImageRequest {
@@ -120,7 +134,8 @@ internal data class LocalImageRequest(
                 j.getInt("width"), j.getInt("height"), j.getString("scheduler"), j.getBoolean("use_opencl"), j.getDouble("denoise").toFloat(),
                 j.optString("input_id").takeIf { !j.isNull("input_id") && it.isNotEmpty() }, j.getBoolean("upscale"), j.getBoolean("low_ram"),
                 j.optString("mask_id").takeIf { j.has("mask_id") && !j.isNull("mask_id") && it.isNotEmpty() },
-                j.optBoolean("anima_sequential", false)).also { it.validate() }
+                j.optBoolean("anima_sequential", false), j.optString("aspect_ratio", "1:1"),
+                j.optBoolean("preview_enabled", true)).also { it.validate() }
         }
     }
 }

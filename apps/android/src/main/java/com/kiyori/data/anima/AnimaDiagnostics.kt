@@ -13,16 +13,19 @@ internal object AnimaDiagnostics {
         "等待当前计算结束后取消", "恢复模型库", "导入模型", "下载模型", "校验并安装模型", "删除模型", "下载并安装模型", "清理未完成下载",
         "安装额外采样步数", "补全 6 / 10 步配方", "读取下载缓存", "设置保存位置", "保存副本",
         "读取历史", "读取作品", "读取参数", "导出图片", "删除作品", "清空作品", "清空日志", "保存预设", "读取预设", "读取设备资源", "读取日志", "导出日志", "复制日志",
-        "启动本地引擎", "本地去噪", "模型超分")
-    private val events = setOf("start", "phase", "complete", "failure", "cancel", "worker_stopped", "transfer_start", "transfer_complete", "performance", "resources", "configuration")
-    // 顺序与native PerformanceMetric对应；仅固定数值字段可以写入并导出。
+        "启动本地引擎", "本地去噪", "模型超分", "校验本地模型", "准备本地运行时", "等待本地引擎", "本地推理")
+    private val events = setOf("start", "phase", "progress", "complete", "failure", "cancel", "worker_stopped", "transfer_start", "transfer_complete", "performance", "resources", "configuration", "local_configuration")
+    // 前15项顺序与Harem native枚举对应，末两项为Local Dream时间；仅固定数值字段可导出。
     val performanceMetrics = listOf("asset_read", "graph_restore", "graph_compute", "host_math", "attention_qk",
         "graph_release", "graph_execute_total", "vae_load", "vae_compute", "asset_cache_hit", "graph_cache_hit",
-        "dit_graph_0", "dit_graph_1", "dit_graph_2", "dit_graph_3")
+        "dit_graph_0", "dit_graph_1", "dit_graph_2", "dit_graph_3", "local_engine_total", "local_first_step")
     private val resourceFields = setOf("java_heap_bytes", "java_heap_limit_bytes", "native_heap_bytes", "process_pss_bytes", "system_available_bytes")
     private val optionalResourceBounds = mapOf("thermal_status" to 0L..6L, "power_save" to 0L..1L)
     private val configurationBounds = mapOf("width" to 64L..4096L, "height" to 64L..4096L,
         "steps" to 1L..64L, "cpu_threads" to 1L..8L)
+    private val localConfigurationBounds = mapOf("width" to 128L..2048L, "height" to 128L..2048L,
+        "output_width" to 128L..2048L, "output_height" to 128L..2048L, "steps" to 1L..50L,
+        "cfg_x100" to 100L..3000L) + listOf("low_ram", "sequential_dit", "preview", "upscale", "opencl", "img2img", "mask").associateWith { 0L..1L }
     private val types = Regex("[A-Za-z][A-Za-z0-9_$]{0,79}")
     private val runtimePattern = Regex("[0-9]{1,4}\\.[0-9]{1,4}\\.[0-9]{1,4}")
     private val fingerprintPattern = Regex("[a-f0-9]{64}")
@@ -79,6 +82,20 @@ internal object AnimaDiagnostics {
     fun recordFailure(phase: String, code: String, failure: Throwable) =
         record("failure", phase, failure = AnimaFailure.classify(failure, phase).copy(code = code))
 
+    fun recordLocalConfiguration(request: com.kiyori.data.imagegeneration.LocalImageRequest, requestId: String) {
+        request.validate()
+        require(requestId.matches(Regex("[a-f0-9-]{36}")))
+        val json = JSONObject().put("event", "local_configuration").put("phase", "准备").put("request", requestId)
+            .put("done", 0).put("total", 0).put("elapsed_ms", 0)
+            .put("width", request.width).put("height", request.height).put("output_width", request.outputWidth).put("output_height", request.outputHeight)
+            .put("steps", request.steps).put("cfg_x100", (request.cfg * 100).toInt())
+            .put("format", request.format.name).put("scheduler", request.scheduler).put("aspect_ratio", request.aspectRatio)
+        listOf("low_ram" to request.lowRam, "sequential_dit" to request.animaSequential, "preview" to request.previewEnabled,
+            "upscale" to request.upscale, "opencl" to request.useOpenCl, "img2img" to (request.inputId != null), "mask" to (request.maskId != null))
+            .forEach { (name, enabled) -> json.put(name, if (enabled) 1 else 0) }
+        KiyoriLogger.i("AnimaDiagnostic", json.toString())
+    }
+
     fun format(tail: String): String {
         val rows = tail.lineSequence().mapNotNull { line ->
             val marker = "/AnimaDiagnostic: "
@@ -122,6 +139,17 @@ internal object AnimaDiagnostics {
                     if (number !is Long && number !is Int || (number as Number).toLong() !in range) return@mapNotNull null
                     safe.put(name, number.toLong())
                 }
+            }
+            if (value.getString("event") == "local_configuration") {
+                for ((name, range) in localConfigurationBounds) {
+                    val number = value.opt(name)
+                    if (number !is Long && number !is Int || (number as Number).toLong() !in range) return@mapNotNull null
+                    safe.put(name, number.toLong())
+                }
+                if (value.optString("format") !in com.kiyori.data.imagegeneration.LocalImageFormat.entries.map { it.name } ||
+                    value.optString("scheduler") !in com.kiyori.data.imagegeneration.LocalImageRequest.schedulers ||
+                    com.kiyori.data.imagegeneration.LocalImageAspectRatio.find(value.optString("aspect_ratio")) == null) return@mapNotNull null
+                listOf("format", "scheduler", "aspect_ratio").forEach { safe.put(it, value.getString(it)) }
             }
             value.optString("model").takeIf { id -> AnimaModelCatalog.entries.any { it.id == id } }?.let { safe.put("model", it) }
             value.optString("runtime").takeIf(runtimePattern::matches)?.let { safe.put("runtime", it) }

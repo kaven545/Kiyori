@@ -14,7 +14,7 @@
 | --- | --- | --- | --- |
 | Harem / Neuron | 现有固定 Harem 目录 | MT6991、Neuron 8，旧设备校验不放宽 | 五个既有约 1MP 编译桶、文生图、固定 CFG=1 |
 | MNN CPU / OpenCL | SD1.5、SDXL 完整 MNN 包 | Arm64 Android，OpenCL 还依赖厂商驱动 | SD1.5 可变 8 倍数；SDXL 固定 1024；带 encoder 可图生图/蒙版 |
-| QNN HTP | SD1.5、SDXL、Anima 完整 QNN 包 | 明确芯片白名单，另要求模型编译目标与设备匹配 | SD1.5 使用 512 或包内 patch；其余固定 1024；带 encoder 可图生图/蒙版 |
+| QNN HTP | SD1.5、SDXL、Anima 完整 QNN 包 | 明确芯片白名单，另要求模型编译目标与设备匹配 | SD1.5 使用 512 或包内 patch；其余图固定 1024，带 encoder 可比例区域生成及图生图/蒙版 |
 | DiT / Hexagon | Z-Image、Klein、Qwen Image 2.1、Krea 2 Turbo | SM8750 / SM8850 / SM8950 / SM8975，固定运行时含对应 DSP 组件 | 128 倍数画布；Klein/Qwen 参考图编辑，Z-Image 图生图/蒙版；Krea 仅文生图 |
 
 SM8850 是骁龙 8 Elite Gen 5 执行档，运行时包含 v81；矩阵表示已接线和前置校验，
@@ -67,6 +67,16 @@ Anima 原生采样仅区分 Euler 与 Euler ancestral，界面只列出这两个
 
 请求冻结模型、提示词、负面词、种子、尺寸、步数、CFG、采样器、OpenCL、低内存选项、
 底图/蒙版私有 ID、重绘强度和超分选项。Local Dream 种子是 unsigned 32 位；Harem 保留原种子合同。
+
+`aspect_ratio`追加到请求，缺省1:1。`LocalImageAspectRatio`只接受七个已列出比例，按固定版本
+RequestParser的1024最长边、短边向下对齐8像素计算实际输出；不改变QNN图宽高。
+Anima/SDXL QNN仅在包内有对应VAE encoder时开放比例区域生成；runner启动前通过模型校验，
+不能依赖上游缺encoder时静默忽略比例的行为。引擎在目标区域使用遮罩生成并解码后输出该区域，
+不等同于应用后裁方图或新的任意尺寸编译图。MNN/DiT与Harem不混用该比例字段。
+`outputWidth/outputHeight`用于流complete、PNG IHDR、原作品发布及4×派生尺寸，
+`width/height`保留计算尺寸；schema3继续保存原请求及实际结果尺寸，旧作品不改写。
+`preview_enabled`新请求默认false，转换为原生`show_diffusion_process`；读取缺字段旧请求时为true，
+保留此前执行语义。关闭仅跳过过程预览，不改变完整结果、模型精度或采样设置。
 底图最长边不超过 2048，先查尺寸再解码，不发送外部 URI 或大 Bitmap 到 Binder。
 蒙版以底图归一化坐标保存，白色重绘、黑色保留；参考图编辑不混用局部重绘。
 模型输入阶段按原生算法匹配画布，界面明确说明其变换；原底图和已有作品保留。
@@ -83,6 +93,14 @@ Anima 原生采样仅区分 Euler 与 Euler ancestral，界面只列出这两个
 检查 PNG 签名、实际尺寸和请求种子。上游使用 complete 后 EOF，不强求不存在的 `[DONE]`。
 原生错误正文和 stdout 可能含提示词，仅排空并丢弃；日志保留固定错误码和类型。
 预览带请求身份和单调修订，终态清理缓存。取消/异常不发布半成品。
+
+Local Dream诊断使用独立封闭`local_configuration`，只导出格式/采样器/比例枚举、计算与输出尺寸、
+步数、CFG乘100整数及执行开关，不记录模型私有名称/路径、prompt、seed或input ID。
+runner阶段回调覆盖模型校验、运行时准备、引擎就绪和本地推理；`phase.elapsed_ms`为结束阶段耗时，
+`progress.elapsed_ms`为本地推理内累计时间，重复进度预览只更新UI而不重复记录进度事件。
+资源在阶段切换和至少5秒的进度间隔采样；worker heap/PSS不包含独立native子进程。
+complete可附`generation_time_ms/first_step_time_ms`，仅接受0–3600000整数，转换为固定微秒指标
+`local_engine_total/local_first_step`，缺字段不伪造0或设备kernel计时。
 
 生成原始 PNG 与参数先由原 ResultStore 原子发布，再保存默认目录副本，再做可选 4× 模型超分。
 超分从最多 1MP 输入另存派生 PNG；上游超分响应为 JPEG，再编码 PNG 不代表它无损于扩散原图。

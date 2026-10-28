@@ -71,7 +71,7 @@ internal fun LocalImageModelPanel(state: LocalImageLibraryState, selectedId: Str
                     Text(model.format.title, style = MaterialTheme.typography.labelLarge)
                     Text("${String.format(java.util.Locale.ROOT, "%.2f", model.bytes / 1e9)} GB · ${model.files.size} 文件" +
                         if (model.targetSoc.isNotEmpty()) " · ${model.targetSoc}" else "", style = MaterialTheme.typography.bodySmall)
-                    Text(buildList { add("文生图"); if (model.img2img) add(if (model.format.referenceEdit) "参考图编辑" else "图生图"); if (model.upscaler) add("4× 超分") }.joinToString(" · "), style = MaterialTheme.typography.bodySmall)
+                    Text(buildList { add("文生图"); if (model.aspectCanvas) add("7 种比例区域生成"); if (model.img2img) add(if (model.format.referenceEdit) "参考图编辑" else "图生图"); if (model.upscaler) add("4× 超分") }.joinToString(" · "), style = MaterialTheme.typography.bodySmall)
                     model.unsupportedReason()?.let { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall) }
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         Button(enabled = !running && !state.busy, onClick = { onSelect(model.id) }) { Text(if (selectedId == model.id) "已选用" else "选用模型") }
@@ -162,6 +162,10 @@ internal fun localImageFailure(failure: Throwable): String {
 }
 
 internal fun localImageError(code: String): String = when (code) {
+    "ANIMA_CANVAS_INVALID" -> "画布不符合此模型的尺寸要求，请选择可用比例或调整宽高。"
+    "ANIMA_LOCAL_ASPECT_ENCODER_REQUIRED" -> "此比例需要匹配的 VAE encoder；当前模型缺少该组件，请选择方形或导入完整模型。"
+    "ANIMA_LOCAL_PARAMETERS_INVALID" -> "生成参数无效，请检查步数、CFG、种子与执行选项。"
+    "ANIMA_PROMPT_INVALID" -> "请填写有效画面描述；正负描述各不超过 16 KiB。"
     "ANIMA_LOCAL_MODEL_FILES_MISSING" -> "模型文件不完整或格式选择不符，请核对模型包说明。"
     "ANIMA_LOCAL_ARCHIVE_INVALID" -> "模型包包含不允许的路径、重复文件或不支持的内容。"
     "ANIMA_LOCAL_INPUT_TOO_LARGE" -> "底图最长边需不超过 2048 像素。请先裁切或缩小图片。"

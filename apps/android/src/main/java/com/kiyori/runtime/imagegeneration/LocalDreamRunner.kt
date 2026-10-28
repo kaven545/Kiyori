@@ -30,13 +30,18 @@ internal class LocalDreamRunner(private val context: Context, private val cancel
     private var baseUrl = ""
     private var active: LocalImageModelStore.Lease? = null
 
-    fun generate(request: LocalImageRequest, progress: (Int, Int, ByteArray?) -> Unit): ByteArray {
+    fun generate(request: LocalImageRequest, stage: (String) -> Unit = {},
+        timing: (Long?, Long?) -> Unit = { _, _ -> }, progress: (Int, Int, ByteArray?) -> Unit): ByteArray {
         request.validate()
+        stage("校验本地模型")
         val lease = LocalImageLibrary.store(context).acquire(request.modelId, cancelled)
         active = lease
         require(lease.model.format == request.format && lease.model.unsupportedReason() == null) { "ANIMA_DEVICE_UNSUPPORTED" }
+        // 缺 encoder 时上游会静默忽略比例。必须在启动前拒绝，不能把方图发布为所选比例。
+        lease.model.validateRequest(request)
         require(request.inputId == null || lease.model.img2img) { "ANIMA_LOCAL_IMG2IMG_UNSUPPORTED" }
         require(!request.upscale || lease.model.upscaler && (request.format.qnn || request.format.dit)) { "ANIMA_LOCAL_UPSCALER_REQUIRED" }
+        stage("准备本地运行时")
         val runtime = prepareRuntime()
         checkCancelled()
         val nativeDir = File(context.applicationInfo.nativeLibraryDir)
@@ -67,6 +72,7 @@ internal class LocalDreamRunner(private val context: Context, private val cancel
             environment()["ADSP_LIBRARY_PATH"] = dsp; environment()["DSP_LIBRARY_PATH"] = dsp
         }.start()
         process = child
+        stage("等待本地引擎")
         // 上游 stdout 含用户提示词。只排空管道，绝不能写入应用日志或诊断导出。
         val drain = Thread({
             try { child.inputStream.use { input -> val buffer = ByteArray(8192); while (input.read(buffer) >= 0) Unit } }
@@ -84,8 +90,7 @@ internal class LocalDreamRunner(private val context: Context, private val cancel
                 require(android.os.SystemClock.elapsedRealtime() < deadline) { "ANIMA_LOCAL_START_TIMEOUT" }
                 Thread.sleep(500)
             }
-            val json = request.json().put("denoise_strength", request.denoise.toDouble())
-                .put("output_format", "png").put("preview_format", "jpeg").put("show_diffusion_process", true).put("show_diffusion_stride", 4)
+            val json = payload(request)
             request.inputId?.let { id ->
                 val file = LocalImageLibrary.input(context, id)
                 require(file.isFile && file.length() in 24..24 * 1024 * 1024) { "ANIMA_LOCAL_INPUT_INVALID" }
@@ -100,12 +105,22 @@ internal class LocalDreamRunner(private val context: Context, private val cancel
             val generation = client.newCall(Request.Builder().url("$baseUrl/generate")
                 .post(json.toString().toRequestBody("application/json".toMediaType())).build())
             call = generation
+            stage("本地推理")
             generation.execute().use { response ->
                 require(response.isSuccessful) { "ANIMA_LOCAL_HTTP_${response.code}" }
                 val source = requireNotNull(response.body) { "ANIMA_LOCAL_STREAM_INCOMPLETE" }.charStream()
-                return LocalDreamStream.read(source, request.width, request.height, request.seed, cancelled, progress).png
+                val result = LocalDreamStream.read(source, request.outputWidth, request.outputHeight, request.seed, cancelled, progress)
+                timing(result.generationTimeMs, result.firstStepTimeMs)
+                return result.png
             }
         } finally { call = null; if (!child.isAlive) drain.join(1000) }
+    }
+
+    companion object {
+        /** 计算画布保持 1024；aspect_ratio 由引擎执行遮罩生成及解码后区域输出。 */
+        internal fun payload(request: LocalImageRequest) = request.json().put("denoise_strength", request.denoise.toDouble())
+            .put("output_format", "png").put("preview_format", "jpeg")
+            .put("show_diffusion_process", request.previewEnabled).put("show_diffusion_stride", 4)
     }
 
     /** 上游超分返回 JPEG；作为派生作品保存，生成的原始 PNG 必须已先发布。 */

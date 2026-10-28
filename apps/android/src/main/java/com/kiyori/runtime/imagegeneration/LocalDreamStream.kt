@@ -8,7 +8,8 @@ import org.json.JSONObject
 /** 原生协议以 complete 事件结束，没有 [DONE]；EOF、HTTP 200 或进度 100% 都不代表成功。 */
 internal object LocalDreamStream {
     const val MAX_LINE = 96 * 1024 * 1024
-    data class Result(val png: ByteArray, val width: Int, val height: Int, val seed: Long)
+    data class Result(val png: ByteArray, val width: Int, val height: Int, val seed: Long,
+        val generationTimeMs: Long? = null, val firstStepTimeMs: Long? = null)
     fun read(reader: Reader, width: Int, height: Int, seed: Long, cancelled: () -> Boolean,
         progress: (Int, Int, ByteArray?) -> Unit): Result {
         var result: Result? = null
@@ -45,7 +46,13 @@ internal object LocalDreamStream {
                         byteArrayOf(0x89.toByte(), 80, 78, 71, 13, 10, 26, 10))) { "ANIMA_PNG_INVALID" }
                     val bounds = java.nio.ByteBuffer.wrap(bytes).order(java.nio.ByteOrder.BIG_ENDIAN)
                     require(bounds.getInt(16) == width && bounds.getInt(20) == height) { "ANIMA_IMAGE_BOUNDARY_INVALID" }
-                    result = Result(bytes, width, height, seed)
+                    fun time(name: String): Long? {
+                        if (!value.has(name)) return null
+                        val number = value.get(name)
+                        require((number is Long || number is Int) && (number as Number).toLong() in 0..3_600_000L) { "ANIMA_LOCAL_STREAM_INVALID" }
+                        return number.toLong()
+                    }
+                    result = Result(bytes, width, height, seed, time("generation_time_ms"), time("first_step_time_ms"))
                 }
                 else -> error("ANIMA_LOCAL_STREAM_INVALID")
             }

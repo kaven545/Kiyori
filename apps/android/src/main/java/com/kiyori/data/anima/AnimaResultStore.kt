@@ -62,8 +62,8 @@ internal class AnimaResultStore(private val root: File) {
     fun latest(): AnimaSavedImage? = list(1).firstOrNull()
 
     /** 新格式与旧作品共用原子目录和删除 owner；旧 schema 1/2 不改写。 */
-    fun publishLocal(png: ByteArray, request: LocalImageRequest, elapsedMs: Long, width: Int = request.width,
-        height: Int = request.height, parentId: String? = null, cancelled: () -> Boolean = { false }): AnimaSavedImage {
+    fun publishLocal(png: ByteArray, request: LocalImageRequest, elapsedMs: Long, width: Int = request.outputWidth,
+        height: Int = request.outputHeight, parentId: String? = null, cancelled: () -> Boolean = { false }): AnimaSavedImage {
         request.validate()
         require(elapsedMs >= 0 && width in 128..8192 && height in 128..8192 && width.toLong() * height <= 16_777_216 &&
             png.size in 24..80 * 1024 * 1024 && png.take(8).toByteArray().contentEquals(

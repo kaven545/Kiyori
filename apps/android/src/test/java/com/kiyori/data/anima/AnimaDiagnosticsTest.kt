@@ -10,6 +10,26 @@ import org.robolectric.annotation.Config
 @RunWith(RobolectricTestRunner::class)
 @Config(manifest = Config.NONE, sdk = [35], application = Application::class)
 class AnimaDiagnosticsTest {
+    @Test fun localConfigurationAndNativeTimingDoNotExposePromptSeedOrPaths() {
+        val json = org.json.JSONObject().put("event", "local_configuration").put("phase", "准备")
+            .put("done", 0).put("total", 0).put("elapsed_ms", 0)
+            .put("width", 1024).put("height", 1024).put("output_width", 576).put("output_height", 1024)
+            .put("steps", 10).put("cfg_x100", 100).put("format", "ANIMA_QNN").put("scheduler", "euler").put("aspect_ratio", "9:16")
+            .put("prompt", "secret").put("seed", 123456).put("uri", "content://private")
+        for (name in listOf("low_ram", "sequential_dit", "preview", "upscale", "opencl", "img2img", "mask")) json.put(name, 0)
+        fun report(value: org.json.JSONObject) = AnimaDiagnostics.format("2026-10-28 10:00:00.000 I/AnimaDiagnostic: $value")
+        val text = report(json)
+        assertTrue(text.contains("ANIMA_QNN") && text.contains("\"output_width\":576") && text.contains("9:16"))
+        assertFalse(text.contains("secret") || text.contains("content://") || text.contains("seed"))
+        for ((field, bad) in listOf("format" to "private/path", "scheduler" to "unknown", "preview" to 2,
+            "output_width" to 0, "cfg_x100" to 0, "aspect_ratio" to "0:1")) {
+            assertTrue(report(org.json.JSONObject(json.toString()).put(field, bad)).contains("暂无本版本诊断事件"))
+        }
+        AnimaDiagnostics.recordLocalConfiguration(com.kiyori.data.imagegeneration.LocalImageRequest(
+            "localdream-00000000-0000-0000-0000-000000000001", com.kiyori.data.imagegeneration.LocalImageFormat.ANIMA_QNN,
+            "private prompt", aspectRatio = "9:16"), "5dfe42bf-cd14-4931-80ac-5b606dd4e0da")
+        assertTrue("local_engine_total" in AnimaDiagnostics.performanceMetrics)
+    }
     @Test fun configurationThermalAndPerGraphCountersAreBoundedAndPrivate() {
         val id = "5dfe42bf-cd14-4931-80ac-5b606dd4e0da"
         val config = """{"event":"configuration","phase":"准备","request":"$id","done":0,"total":0,"elapsed_ms":0,"width":896,"height":1152,"steps":6,"cpu_threads":4,"prompt":"secret","uri":"content://private"}"""
