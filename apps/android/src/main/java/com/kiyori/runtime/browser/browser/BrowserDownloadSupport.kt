@@ -1557,10 +1557,7 @@ internal class BrowserDownloadManager private constructor(
     }
 
     private fun resolveTaskMimeType(task: BrowserDownloadTaskRecord): String =
-        task.mimeType?.takeIf { it.isNotBlank() }
-            ?: MimeTypeMap.getSingleton()
-                .getMimeTypeFromExtension(task.fileName.substringAfterLast('.', "").lowercase(Locale.ROOT))
-            ?: "application/octet-stream"
+        resolveBrowserDownloadMimeType(task.fileName, task.mimeType)
 
     private fun openTaskInputStream(task: BrowserDownloadTaskRecord): java.io.InputStream? {
         task.destinationUri?.takeIf { it.isNotBlank() }?.let { uriString ->
@@ -2397,7 +2394,7 @@ internal class BrowserDownloadManager private constructor(
                 MediaScannerConnection.scanFile(
                     appContext,
                     arrayOf(savedLocation.absolutePath),
-                    task.mimeType?.let { arrayOf(it) },
+                    arrayOf(resolveTaskMimeType(task)),
                     null,
                 )
             }
@@ -3171,7 +3168,7 @@ internal fun StandardBrowserSessionTools.startBrowserManagedDownload(
     require(isBrowserDownloadNetworkUrl(url)) {
         "Browser downloads require an http or https URL: $url"
     }
-    val fileName = sanitizeFileName(android.webkit.URLUtil.guessFileName(url, contentDisposition, mimeType))
+    val fileName = resolveBrowserDownloadFileName(url, contentDisposition, mimeType)
     val headers = linkedMapOf<String, String>()
     if (userAgent.isNotBlank()) {
         headers["User-Agent"] = userAgent
@@ -3213,7 +3210,7 @@ internal fun StandardBrowserSessionTools.startMediaCandidateDownload(
         "Media candidate is not an http or https download: ${candidate.url}"
     }
     val mimeType = candidate.displayMimeType
-    val fileName = sanitizeFileName(android.webkit.URLUtil.guessFileName(candidate.url, null, mimeType))
+    val fileName = resolveBrowserDownloadFileName(candidate.url, null, mimeType)
     val settings = BrowserDownloadSettingsStore.getInstance(context).current
     val request =
         PendingBrowserDownloadRequest(
@@ -3402,7 +3399,7 @@ private fun StandardBrowserSessionTools.enqueueSystemBrowserDownload(
     val settings = BrowserDownloadSettingsStore.getInstance(context).current
     val systemRequest =
         DownloadManager.Request(request.url.toUri()).apply {
-            request.mimeType?.takeIf { value -> value.isNotBlank() }?.let(::setMimeType)
+            setMimeType(resolveBrowserDownloadMimeType(request.fileName, request.mimeType))
             setAllowedOverMetered(
                 settings.networkPolicy == BrowserDownloadNetworkPolicy.ANY,
             )

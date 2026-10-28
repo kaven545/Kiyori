@@ -65,6 +65,7 @@ internal fun shouldDispatchPendingForegroundBrowserUrl(
 internal fun KiyoriBrowserHome(
     onExitBrowser: () -> Unit,
     onOpenAiDialogue: () -> Unit,
+    onAskAiAboutText: (String) -> Unit,
     onOpenSettingsHome: () -> Unit,
     onOpenDownloadSettings: () -> Unit,
     onCloseBrowser: () -> Unit,
@@ -194,6 +195,11 @@ internal fun KiyoriBrowserHome(
                             BrowserAppPresentationReleaseMode.MINIMIZE,
                             onOpenAiDialogue,
                         )
+                    },
+                    onAskAiAboutText = { text ->
+                        finishPresentation(BrowserAppPresentationReleaseMode.MINIMIZE) {
+                            onAskAiAboutText(text)
+                        }
                     },
                     onOpenSettingsHome = onOpenSettingsHome,
                     onOpenDownloadSettings = onOpenDownloadSettings,

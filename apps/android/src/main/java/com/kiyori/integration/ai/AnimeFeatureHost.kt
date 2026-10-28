@@ -41,6 +41,10 @@ import com.kiyori.runtime.player.PlayerSession
         if(episodeUrl != null) {
             val close = { episodeUrl = null; pendingUrl = null }
             KiyoriBrowserHome(onExitBrowser = close,onCloseBrowser = close,
+                onAskAiAboutText = { text ->
+                    com.kiyori.app.ai.SharedFileHandler.setSharedText(text)
+                    close(); onOpenAiDialogue()
+                },
                 onOpenAiDialogue = { close(); onOpenAiDialogue() },onOpenSettingsHome = requireNotNull(openSettings),
                 onOpenDownloadSettings = requireNotNull(openDownloadSettings),pendingForegroundUrl = pendingUrl,
                 onPendingForegroundUrlHandled = { pendingUrl = null },

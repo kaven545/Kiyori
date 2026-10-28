@@ -266,6 +266,7 @@ internal class WebSessionBrowserHost(
         webViewHost: WebSessionWebViewHost,
         onTopBarBack: () -> Unit,
         onOpenAiDialogue: () -> Unit,
+        onAskAiAboutText: (String) -> Unit,
         onOpenSettingsHome: () -> Unit,
         onOpenDownloadSettings: () -> Unit,
         onExitBrowser: () -> Unit,
@@ -345,6 +346,7 @@ internal class WebSessionBrowserHost(
             onRequestTabThumbnails = callbacks::onRequestTabThumbnails,
             onTopBarBack = onTopBarBack,
             onOpenAiDialogue = onOpenAiDialogue,
+            onAskAiAboutText = onAskAiAboutText,
             onOpenSettingsHome = onOpenSettingsHome,
             onOpenDownloadSettings = onOpenDownloadSettings,
             onExitBrowser = onExitBrowser,
@@ -448,7 +450,7 @@ internal class WebSessionBrowserHost(
             swipeHistoryNavigationEnabled = swipeHistoryNavigationEnabled,
             onCopyTextSelection = ::copyActiveWebViewSelection,
             onSelectAllTextSelection = ::selectAllActiveWebViewText,
-            onDismissTextSelection = ::dismissTextSelectionActions,
+            onUseTextSelection = ::useActiveWebViewSelection,
              onStartAdMarking = ::startAdMarking,
              onStartAdMarkingFromCurrentElement = ::startAdMarkingFromCurrentElement,
              onMoveAdMarking = ::moveAdMarking,
@@ -493,8 +495,10 @@ internal class WebSessionBrowserHost(
     ) {
         val activePageChanged =
             hostState.browserState.activeSessionId != browserState.activeSessionId ||
-                hostState.browserState.currentUrl != browserState.currentUrl
+                hostState.browserState.currentUrl != browserState.currentUrl ||
+                hostState.browserState.activeDocumentToken != browserState.activeDocumentToken
         if (activePageChanged) {
+            clearActiveWebViewSelection()
             clearWebElementTransientState()
         }
         if (downloadPrompt != null) {
@@ -529,6 +533,7 @@ internal class WebSessionBrowserHost(
             return
         }
 
+        clearActiveWebViewSelection()
         clearWebElementTransientState()
         detachPresentationWebViews()
         attachedPresentationTarget = BrowserPresentationTarget.DETACHED
@@ -569,6 +574,7 @@ internal class WebSessionBrowserHost(
             return false
         }
 
+        clearActiveWebViewSelection()
         clearWebElementTransientState()
         appPresentationActive = false
         hideTextSelectionActionsOverlay()
@@ -799,7 +805,7 @@ internal class WebSessionBrowserHost(
                 true
             }
             WebSessionBrowserBackAction.DISMISS_TEXT_SELECTION -> {
-                hideTextSelectionActionsOverlay()
+                clearActiveWebViewSelection()
                 true
             }
             WebSessionBrowserBackAction.DISMISS_PENDING_DIALOG -> {
@@ -867,34 +873,49 @@ internal class WebSessionBrowserHost(
     }
 
     fun showTextSelectionActionsOverlay(
+        webView: WebView,
+        sessionId: String,
+        documentToken: String,
+        selectionRevision: Int,
         anchorX: Double,
         anchorY: Double,
         viewportWidth: Double,
         viewportHeight: Double
     ) {
-        if (!appPresentationActive) return
-        val webView = activeWebView ?: return
-        require(viewportWidth > 0.0 && viewportHeight > 0.0) {
-            "Text selection viewport must have positive dimensions"
-        }
+        if (!appPresentationActive || activeWebView !== webView ||
+            hostState.browserState.activeSessionId != sessionId ||
+            hostState.browserState.activeDocumentToken != documentToken ||
+            !anchorX.isFinite() || !anchorY.isFinite() ||
+            !viewportWidth.isFinite() || !viewportHeight.isFinite() ||
+            viewportWidth <= 0.0 || viewportHeight <= 0.0) return
         hostState =
             hostState.copy(
                 textSelectionActions =
                     WebSessionTextSelectionActionsState(
                         anchorXPx = (anchorX * webView.width / viewportWidth).roundToInt(),
                         anchorYPx = (anchorY * webView.height / viewportHeight).roundToInt(),
+                        sessionId = sessionId,
+                        documentToken = documentToken,
+                        selectionRevision = selectionRevision,
                     ),
             )
     }
 
-    fun performTextSelectionHaptic() {
+    fun performTextSelectionHaptic(webView: WebView) {
+        if (activeWebView !== webView || !appPresentationActive) return
         activeWebView?.performHapticFeedback(
             HapticFeedbackConstants.LONG_PRESS,
             HapticFeedbackConstants.FLAG_IGNORE_VIEW_SETTING
         )
     }
 
-    fun hideTextSelectionActionsOverlay() {
+    fun setTextSelectionActive(webView: WebView, active: Boolean) {
+        if (activeWebView !== webView || !appPresentationActive) return
+        hostState = hostState.copy(textSelectionActive = active)
+    }
+
+    fun hideTextSelectionActionsOverlay(webView: WebView? = null) {
+        if (webView != null && activeWebView !== webView) return
         if (hostState.textSelectionActions != null) {
             hostState = hostState.copy(textSelectionActions = null)
         }
@@ -2277,33 +2298,44 @@ internal class WebSessionBrowserHost(
     }
 
     private fun copyActiveWebViewSelection() {
-        evaluateActiveWebViewSelectedText { selectedText ->
-            if (selectedText.isEmpty()) {
-                Toast.makeText(appContext, appContext.getString(R.string.no_text_to_copy), Toast.LENGTH_SHORT).show()
-                return@evaluateActiveWebViewSelectedText
-            }
+        useActiveWebViewSelection { selectedText ->
             val clipboard = appContext.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
             clipboard.setPrimaryClip(ClipData.newPlainText("web_selection", selectedText))
-            clearActiveWebViewSelection()
         }
     }
 
-    private fun evaluateActiveWebViewSelectedText(onResult: (String) -> Unit) {
+    private fun useActiveWebViewSelection(onResult: (String) -> Unit) {
         val webView = activeWebView ?: return
-        webView.evaluateJavascript(activeWebViewSelectionTextScript()) { rawValue ->
+        val selection = hostState.textSelectionActions ?: return
+        val documentToken = hostState.browserState.activeDocumentToken
+        webView.evaluateJavascript(activeWebViewSelectionTextScript(selection.documentToken, selection.selectionRevision)) { rawValue ->
+            // 读取选文是异步的：切页、切标签或重新拖选后不能操作新网页或外发旧选文。
+            if (activeWebView !== webView || !appPresentationActive ||
+                hostState.browserState.activeDocumentToken != documentToken ||
+                hostState.textSelectionActions != selection) return@evaluateJavascript
             try {
-                val selectedText = JSONTokener(rawValue).nextValue() as String
+                val selectedText = JSONTokener(rawValue).nextValue() as? String
+                if (selectedText.isNullOrBlank()) {
+                    Toast.makeText(appContext, appContext.getString(R.string.no_text_to_copy), Toast.LENGTH_SHORT).show()
+                    clearActiveWebViewSelection()
+                    return@evaluateJavascript
+                }
+                clearActiveWebViewSelection()
                 onResult(selectedText)
             } catch (e: Exception) {
-                AppLogger.e("WebSessionBrowserHost", "Failed to read selected WebView text", e)
+                AppLogger.w("WebSessionBrowserHost", "Selected text action failed: ${e.javaClass.simpleName}")
+                Toast.makeText(appContext, "选中文本操作失败，请重新选择或缩小选区", Toast.LENGTH_SHORT).show()
             }
         }
     }
 
-    private fun activeWebViewSelectionTextScript(): String =
+    private fun activeWebViewSelectionTextScript(documentToken: String, revision: Int): String =
         """
         (function() {
-            return String(window.__operitTextSelection.getText());
+            const selection = window.__operitTextSelection;
+            if (!selection || selection.documentToken !== ${JSONObject.quote(documentToken)} ||
+                selection.revision() !== $revision) return null;
+            return selection.getText();
         })();
         """.trimIndent()
 
@@ -2312,28 +2344,25 @@ internal class WebSessionBrowserHost(
         webView.evaluateJavascript(
             """
             (function() {
-                window.__operitTextSelection.selectAll();
+                if (window.__operitTextSelection) window.__operitTextSelection.selectAll();
             })();
             """.trimIndent(),
             null
         )
     }
 
-    private fun dismissTextSelectionActions() {
-        clearActiveWebViewSelection()
-    }
-
     private fun clearActiveWebViewSelection() {
+        hostState = hostState.copy(textSelectionActive = false)
+        hideTextSelectionActionsOverlay()
         val webView = activeWebView ?: return
         webView.evaluateJavascript(
             """
             (function() {
-                window.__operitTextSelection.clear();
+                if (window.__operitTextSelection) window.__operitTextSelection.clear();
             })();
             """.trimIndent(),
             null
         )
-        hideTextSelectionActionsOverlay()
     }
 
     private fun syncBackgroundAnchorWithIndicator() {

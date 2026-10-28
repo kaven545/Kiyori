@@ -283,7 +283,7 @@ internal fun StandardBrowserSessionTools.configureWebView(
     installBrowserPageDiagnostics(session)
 
     val adMarkingViewConfiguration = ViewConfiguration.get(session.webView.context)
-    val textSelectionBridge = BrowserTextSelectionBridge(this@configureWebView)
+    val textSelectionBridge = BrowserTextSelectionBridge(this@configureWebView, session)
     val adMarkingTouchTracker =
         BrowserAdMarkingTouchTracker(
             touchSlopPx = adMarkingViewConfiguration.scaledTouchSlop.toFloat(),

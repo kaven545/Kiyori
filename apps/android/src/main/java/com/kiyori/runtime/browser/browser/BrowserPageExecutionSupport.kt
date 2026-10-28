@@ -14,7 +14,6 @@ import android.util.Base64
 import android.view.View
 import android.webkit.DownloadListener
 import android.webkit.JavascriptInterface
-import android.webkit.URLUtil
 import android.webkit.WebView
 import android.widget.Toast
 import com.ai.assistance.operit.R
@@ -89,6 +88,7 @@ internal class BrowserAsyncBridge {
 
 internal class BrowserTextSelectionBridge(
     private val browserTools: StandardBrowserSessionTools,
+    private val session: BrowserToolSession,
 ) {
     private val editableLongPressTarget = AtomicBoolean(false)
 
@@ -100,14 +100,30 @@ internal class BrowserTextSelectionBridge(
     fun isEditableLongPressTarget(): Boolean = editableLongPressTarget.get()
 
     @JavascriptInterface
+    fun setSelectionActive(documentToken: String, active: Boolean) {
+        StandardBrowserSessionTools.mainHandler.post {
+            if (session.credentialDocumentToken == documentToken) {
+                browserTools.browserHost?.setTextSelectionActive(session.webView, active)
+            }
+        }
+    }
+
+    @JavascriptInterface
     fun showActions(
         anchorX: Double,
         anchorY: Double,
         viewportWidth: Double,
-        viewportHeight: Double
+        viewportHeight: Double,
+        documentToken: String,
+        selectionRevision: Int,
     ) {
         StandardBrowserSessionTools.mainHandler.post {
+            if (session.credentialDocumentToken != documentToken) return@post
             browserTools.browserHost?.showTextSelectionActionsOverlay(
+                webView = session.webView,
+                sessionId = session.id,
+                documentToken = documentToken,
+                selectionRevision = selectionRevision,
                 anchorX = anchorX,
                 anchorY = anchorY,
                 viewportWidth = viewportWidth,
@@ -117,16 +133,20 @@ internal class BrowserTextSelectionBridge(
     }
 
     @JavascriptInterface
-    fun performHapticFeedback() {
+    fun performHapticFeedback(documentToken: String) {
         StandardBrowserSessionTools.mainHandler.post {
-            browserTools.browserHost?.performTextSelectionHaptic()
+            if (session.credentialDocumentToken == documentToken) {
+                browserTools.browserHost?.performTextSelectionHaptic(session.webView)
+            }
         }
     }
 
     @JavascriptInterface
-    fun hideActions() {
+    fun hideActions(documentToken: String) {
         StandardBrowserSessionTools.mainHandler.post {
-            browserTools.browserHost?.hideTextSelectionActionsOverlay()
+            if (session.credentialDocumentToken == documentToken) {
+                browserTools.browserHost?.hideTextSelectionActionsOverlay(session.webView)
+            }
         }
     }
 }
@@ -248,7 +268,7 @@ internal fun StandardBrowserSessionTools.createDownloadListener(
                         if (url.startsWith("data:") || url.startsWith("blob:")) {
                             resolveInlineDownloadFileName("", mimetype.orEmpty().ifBlank { guessMimeTypeFromDataUrl(url) })
                         } else {
-                            sanitizeFileName(URLUtil.guessFileName(url, contentDisposition, mimetype))
+                            resolveBrowserDownloadFileName(url, contentDisposition, mimetype)
                         },
                     url = url,
                     mimeType = mimetype,
@@ -1228,13 +1248,29 @@ internal fun StandardBrowserSessionTools.isBrowserWebElementLongPressMenuEnabled
 }
 
 internal fun StandardBrowserSessionTools.injectTextSelectionHelper(webView: WebView) {
-    val script =
+    val session = StandardBrowserSessionTools.sessions.values.firstOrNull { it.webView === webView } ?: return
+    val script = browserTextSelectionScript(session.credentialDocumentToken)
+    runCatching { webView.evaluateJavascript(script, null) }
+        .onFailure { AppLogger.w(EXECUTION_SUPPORT_TAG, "Failed to inject text selection helper: ${it.message}") }
+}
+
+internal fun browserTextSelectionScript(documentToken: String): String =
         """
         (function() {
-            if (window.__operitTextSelectionHelperInjected) {
+            if (window.top !== window) return;
+            const documentToken = ${JSONObject.quote(documentToken)};
+            if (window.__operitTextSelectionHelperInjected &&
+                window.__operitTextSelection.documentToken === documentToken) {
                 return;
             }
+            if (window.__operitTextSelection) window.__operitTextSelection.dispose();
             window.__operitTextSelectionHelperInjected = true;
+
+            const listeners = [];
+            function listen(target, type, callback, options) {
+                target.addEventListener(type, callback, options);
+                listeners.push(function() { target.removeEventListener(type, callback, options); });
+            }
 
             const uiAttribute = "data-operit-selection-ui";
             const state = {
@@ -1253,7 +1289,13 @@ internal fun StandardBrowserSessionTools.injectTextSelectionHelper(webView: WebV
                 dragX: 0,
                 dragY: 0,
                 dragAdjustX: 0,
-                dragAdjustY: 0
+                dragAdjustY: 0,
+                fingerX: 0,
+                fingerY: 0,
+                dragTime: 0,
+                touchId: null,
+                revision: 0,
+                renderFrame: 0
             };
 
             function clearLongPressTimer() {
@@ -1304,7 +1346,7 @@ internal fun StandardBrowserSessionTools.injectTextSelectionHelper(webView: WebV
             }
 
             function performHapticFeedback() {
-                window.OperitTextSelectionBridge.performHapticFeedback();
+                window.OperitTextSelectionBridge.performHapticFeedback(documentToken);
             }
 
             function ensureOverlay() {
@@ -1352,7 +1394,10 @@ internal fun StandardBrowserSessionTools.injectTextSelectionHelper(webView: WebV
                 if (state.endHandle) {
                     state.endHandle.style.pointerEvents = previousEndPointerEvents;
                 }
-                return pointRange;
+                const node = pointRange && pointRange.startContainer;
+                const element = node && (node.nodeType === Node.TEXT_NODE ? node.parentElement : node);
+                return node && node.isConnected && !isSelectionUiTarget(element) &&
+                    !editableTextControlFor(element) ? pointRange : null;
             }
 
             function isSelectableCharacter(character) {
@@ -1536,14 +1581,21 @@ internal fun StandardBrowserSessionTools.injectTextSelectionHelper(webView: WebV
                 handle.appendChild(stem);
                 handle.appendChild(knob);
                 handle.addEventListener("touchstart", function(event) {
+                    if (!event.touches || event.touches.length !== 1 || !validRange()) {
+                        stopDragging();
+                        return;
+                    }
                     const point = eventPoint(event);
                     const rect = handle.__operitBoundaryRect;
                     const boundaryX = handle.__operitBoundaryX;
                     const boundaryY = rect.top + rect.height / 2;
                     state.draggingHandle = kind;
+                    state.touchId = event.touches[0].identifier;
                     state.dragAdjustX = boundaryX - point.x;
                     state.dragAdjustY = boundaryY - point.y;
-                    window.OperitTextSelectionBridge.hideActions();
+                    state.fingerX = point.x;
+                    state.fingerY = point.y;
+                    window.OperitTextSelectionBridge.hideActions(documentToken);
                     performHapticFeedback();
                     event.preventDefault();
                     event.stopPropagation();
@@ -1575,35 +1627,52 @@ internal fun StandardBrowserSessionTools.injectTextSelectionHelper(webView: WebV
             }
 
             function showActionsForRect(rect) {
+                const viewport = visibleViewport();
                 const anchorX = (rect.left + rect.right) / 2;
-                const anchorY = rect.top;
+                const anchorY = Math.max(viewport.top, rect.top);
                 window.OperitTextSelectionBridge.showActions(
-                    anchorX,
-                    anchorY,
-                    window.innerWidth,
-                    window.innerHeight
+                    anchorX - viewport.left,
+                    anchorY - viewport.top,
+                    viewport.right - viewport.left,
+                    viewport.bottom - viewport.top,
+                    documentToken,
+                    state.revision
                 );
             }
 
             function renderRangeSelection(showActions) {
-                if (!state.range) {
-                    clearVisuals();
-                    clearNativeSelection();
+                if (document.hidden || !document.hasFocus()) {
+                    window.OperitTextSelectionBridge.hideActions(documentToken);
+                    return;
+                }
+                if (!validRange()) {
+                    clearOperitSelection(true);
                     return;
                 }
                 const rects = selectionRects(state.range);
                 if (rects.length === 0) {
                     clearVisuals();
                     clearNativeSelection();
+                    window.OperitTextSelectionBridge.hideActions(documentToken);
                     return;
                 }
-                renderHighlights(rects);
+                const viewport = visibleViewport();
+                const visibleRects = rects.filter(function(rect) {
+                    return rect.bottom > viewport.top && rect.top < viewport.bottom &&
+                        rect.right > viewport.left && rect.left < viewport.right;
+                });
+                // 选中全文时只绘制当前可见行，避免为屏外文本创建成千上万的 DOM 节点。
+                renderHighlights(visibleRects);
                 updateHandle("start", rects[0]);
                 updateHandle("end", rects[rects.length - 1]);
+                state.startHandle.style.display = visibleRects.includes(rects[0]) ? "block" : "none";
+                state.endHandle.style.display = visibleRects.includes(rects[rects.length - 1]) ? "block" : "none";
                 state.selectedText = String(state.range.toString() || "");
                 clearNativeSelection();
-                if (showActions) {
-                    showActionsForRect(unionRects(rects));
+                if (showActions && !state.draggingHandle && visibleRects.length) {
+                    showActionsForRect(unionRects(visibleRects));
+                } else if (!state.draggingHandle && !visibleRects.length) {
+                    window.OperitTextSelectionBridge.hideActions(documentToken);
                 }
             }
 
@@ -1615,7 +1684,10 @@ internal fun StandardBrowserSessionTools.injectTextSelectionHelper(webView: WebV
                 clearOperitSelection(false);
                 state.range = range.cloneRange();
                 state.selectedText = text;
+                state.revision += 1;
+                window.OperitTextSelectionBridge.setSelectionActive(documentToken, true);
                 renderRangeSelection(true);
+                observeSelection();
                 performHapticFeedback();
                 return true;
             }
@@ -1694,23 +1766,105 @@ internal fun StandardBrowserSessionTools.injectTextSelectionHelper(webView: WebV
                         state.draggingHandle = "start";
                     }
                 }
+                if (nextRange.startContainer === current.startContainer && nextRange.startOffset === current.startOffset &&
+                    nextRange.endContainer === current.endContainer && nextRange.endOffset === current.endOffset) return;
                 if (!String(nextRange.toString() || "").trim()) {
                     return;
                 }
                 state.range = nextRange;
+                state.revision += 1;
                 renderRangeSelection(false);
             }
 
+            function validRange() {
+                return state.range && state.range.startContainer.isConnected &&
+                    state.range.endContainer.isConnected;
+            }
+
+            function visibleViewport() {
+                const view = window.visualViewport;
+                const left = view ? view.offsetLeft : 0;
+                const top = view ? view.offsetTop : 0;
+                return { left: left, top: top,
+                    right: left + (view ? view.width : window.innerWidth),
+                    bottom: top + (view ? view.height : window.innerHeight),
+                    scale: view ? view.scale : 1 };
+            }
+
+            function stopDragging() {
+                if (state.dragFrame) cancelAnimationFrame(state.dragFrame);
+                state.dragFrame = 0;
+                state.dragTime = 0;
+                state.draggingHandle = "";
+                state.touchId = null;
+            }
+
+            function edgeVelocity(y, top, bottom, scale) {
+                const band = Math.min(56 / scale, (bottom - top) / 3);
+                const distance = y < top + band ? y - top - band :
+                    y > bottom - band ? y - bottom + band : 0;
+                return Math.max(-1, Math.min(1, distance / band)) * 720 / scale;
+            }
+
+            function scrollAtFinger(elapsed) {
+                const viewport = visibleViewport();
+                const x = Math.max(viewport.left + 1, Math.min(viewport.right - 1, state.fingerX));
+                const y = Math.max(viewport.top + 1, Math.min(viewport.bottom - 1, state.fingerY));
+                let element = document.elementFromPoint(x, y);
+                if (isSelectionUiTarget(element)) element =
+                    (state.draggingHandle === "start" ? state.range.startContainer : state.range.endContainer).parentElement;
+                const root = document.scrollingElement || document.documentElement;
+                // 优先滚动手指所在的 overflow 容器，到边界后再向外层传递。
+                while (element) {
+                    if (element === root) break;
+                    const style = getComputedStyle(element);
+                    if (/(auto|scroll|overlay)/.test(style.overflowY) && element.scrollHeight > element.clientHeight) {
+                        const rect = element.getBoundingClientRect();
+                        const top = Math.max(viewport.top, rect.top);
+                        const bottom = Math.min(viewport.bottom, rect.bottom);
+                        const velocity = bottom > top ? edgeVelocity(state.fingerY, top, bottom, viewport.scale) : 0;
+                        const before = element.scrollTop;
+                        if (velocity) element.scrollBy({left: 0, top: velocity * elapsed, behavior: "instant"});
+                        if (element.scrollTop !== before) return true;
+                        if (!velocity) return false;
+                    }
+                    element = element.parentElement;
+                }
+                const velocity = edgeVelocity(state.fingerY, viewport.top, viewport.bottom, viewport.scale);
+                const before = root.scrollTop;
+                if (velocity) window.scrollBy({left: 0, top: velocity * elapsed, behavior: "instant"});
+                return root.scrollTop !== before;
+            }
+
+            function dragFrame(time) {
+                state.dragFrame = 0;
+                if (!state.draggingHandle || !validRange() || document.hidden) {
+                    stopDragging();
+                    if (!validRange()) clearOperitSelection(true);
+                    return;
+                }
+                const elapsed = state.dragTime ? Math.min(0.04, (time - state.dragTime) / 1000) : 1 / 60;
+                state.dragTime = time;
+                const scrolled = scrollAtFinger(elapsed);
+                const viewport = visibleViewport();
+                updateDraggedSelection(
+                    Math.max(viewport.left + 1, Math.min(viewport.right - 1, state.dragX)),
+                    Math.max(viewport.top + 1, Math.min(viewport.bottom - 1, state.dragY))
+                );
+                // 手指停在边缘仍要逐帧滚动，不能仅依赖 touchmove。
+                if (state.draggingHandle && scrolled) state.dragFrame = requestAnimationFrame(dragFrame);
+            }
+
             function scheduleDraggedSelection(x, y) {
+                window.OperitTextSelectionBridge.hideActions(documentToken);
+                state.fingerX = x;
+                state.fingerY = y;
                 state.dragX = x + state.dragAdjustX;
                 state.dragY = y + state.dragAdjustY;
                 if (state.dragFrame) {
                     return;
                 }
-                state.dragFrame = requestAnimationFrame(function() {
-                    state.dragFrame = 0;
-                    updateDraggedSelection(state.dragX, state.dragY);
-                });
+                state.dragFrame = requestAnimationFrame(dragFrame);
             }
 
             function eventPoint(event) {
@@ -1743,22 +1897,33 @@ internal fun StandardBrowserSessionTools.injectTextSelectionHelper(webView: WebV
             }
 
             function clearOperitSelection(hideActions) {
-                if (state.dragFrame) {
-                    cancelAnimationFrame(state.dragFrame);
-                    state.dragFrame = 0;
-                }
+                stopDragging();
+                selectionObserver.disconnect();
+                if (state.renderFrame) cancelAnimationFrame(state.renderFrame);
+                state.renderFrame = 0;
                 clearVisuals();
                 state.range = null;
                 state.selectedText = "";
+                state.revision += 1;
+                window.OperitTextSelectionBridge.setSelectionActive(documentToken, false);
                 clearNativeSelection();
                 if (hideActions) {
-                    window.OperitTextSelectionBridge.hideActions();
+                    window.OperitTextSelectionBridge.hideActions(documentToken);
                 }
             }
 
             window.__operitTextSelection = {
                 getText: function() {
-                    return state.selectedText;
+                    return validRange() ? String(state.range.toString() || "") : "";
+                },
+                revision: function() { return state.revision; },
+                documentToken: documentToken,
+                dispose: function() {
+                    clearLongPressTimer(); clearOperitSelection(true);
+                    if (state.overlay && state.overlay.parentNode) state.overlay.parentNode.removeChild(state.overlay);
+                    listeners.forEach(function(remove) { remove(); });
+                    window.__operitTextSelectionHelperInjected = false;
+                    window.__operitTextSelection = null;
                 },
                 clear: function() {
                     clearOperitSelection(true);
@@ -1771,7 +1936,7 @@ internal fun StandardBrowserSessionTools.injectTextSelectionHelper(webView: WebV
                 }
             };
 
-            document.addEventListener("touchstart", function(event) {
+            listen(document, "touchstart", function(event) {
                 if (isSelectionUiTarget(event.target)) {
                     return;
                 }
@@ -1784,6 +1949,7 @@ internal fun StandardBrowserSessionTools.injectTextSelectionHelper(webView: WebV
                     clearOperitSelection(true);
                 }
                 if (!event.touches || event.touches.length !== 1) {
+                    stopDragging();
                     return;
                 }
                 const touch = event.touches[0];
@@ -1811,13 +1977,27 @@ internal fun StandardBrowserSessionTools.injectTextSelectionHelper(webView: WebV
                         );
                     if (!handled) {
                         selectAtPoint(state.startX, state.startY);
+                        if (state.range) {
+                            state.draggingHandle = "end";
+                            state.touchId = touch.identifier;
+                            state.dragAdjustX = 0;
+                            state.dragAdjustY = 0;
+                        }
                     } else {
                         performHapticFeedback();
                     }
                 }, 560);
             }, { capture: true, passive: false });
 
-            document.addEventListener("touchmove", function(event) {
+            listen(document, "touchmove", function(event) {
+                if (!event.touches || event.touches.length !== 1 ||
+                    (state.touchId !== null && event.touches[0].identifier !== state.touchId)) {
+                    clearLongPressTimer();
+                    state.longPressArmed = false;
+                    stopDragging();
+                    if (state.range) renderRangeSelection(true);
+                    return;
+                }
                 if (state.draggingHandle) {
                     const point = eventPoint(event);
                     scheduleDraggedSelection(point.x, point.y);
@@ -1842,7 +2022,7 @@ internal fun StandardBrowserSessionTools.injectTextSelectionHelper(webView: WebV
                 }
             }, { capture: true, passive: false });
 
-            document.addEventListener("touchend", function(event) {
+            listen(document, "touchend", function(event) {
                 window.OperitTextSelectionBridge.setEditableLongPressTarget(false);
                 if (state.draggingHandle) {
                     if (state.dragFrame) {
@@ -1850,7 +2030,9 @@ internal fun StandardBrowserSessionTools.injectTextSelectionHelper(webView: WebV
                         state.dragFrame = 0;
                         updateDraggedSelection(state.dragX, state.dragY);
                     }
-                    state.draggingHandle = "";
+                    stopDragging();
+                    state.longPressArmed = false;
+                    clearLongPressTimer();
                     event.preventDefault();
                     event.stopPropagation();
                     if (state.range) {
@@ -1867,47 +2049,69 @@ internal fun StandardBrowserSessionTools.injectTextSelectionHelper(webView: WebV
                 state.longPressArmed = false;
             }, { capture: true, passive: false });
 
-            document.addEventListener("touchcancel", function() {
+            listen(document, "touchcancel", function() {
                 window.OperitTextSelectionBridge.setEditableLongPressTarget(false);
                 clearLongPressTimer();
                 state.longPressArmed = false;
-                if (state.dragFrame) {
-                    cancelAnimationFrame(state.dragFrame);
-                    state.dragFrame = 0;
-                }
-                state.draggingHandle = "";
+                stopDragging();
+                if (state.range) renderRangeSelection(true);
             }, { capture: true, passive: false });
 
-            document.addEventListener("contextmenu", function(event) {
+            listen(document, "contextmenu", function(event) {
                 if (state.selectedText) {
                     event.preventDefault();
                     event.stopPropagation();
                 }
             }, true);
 
-            document.addEventListener("selectionchange", function() {
+            listen(document, "selectionchange", function() {
                 if (state.selectedText) {
                     setTimeout(clearNativeSelection, 0);
                 }
             }, true);
 
-            document.addEventListener("scroll", function() {
-                if (state.range) {
-                    renderRangeSelection(true);
-                }
-            }, true);
-
-            window.addEventListener("resize", function() {
-                if (state.range) {
-                    renderRangeSelection(true);
-                }
-            }, true);
+            function scheduleRender() {
+                if (!state.range || state.renderFrame) return;
+                state.renderFrame = requestAnimationFrame(function() {
+                    state.renderFrame = 0;
+                    renderRangeSelection(!state.draggingHandle);
+                    if (state.draggingHandle && !state.dragFrame) state.dragFrame = requestAnimationFrame(dragFrame);
+                });
+            }
+            listen(document, "scroll", scheduleRender, true);
+            const selectionObserver = new MutationObserver(function(records) {
+                if (state.range && records.some(function(record) {
+                    return !isSelectionUiTarget(record.target.nodeType === Node.TEXT_NODE ? record.target.parentElement : record.target);
+                })) scheduleRender();
+            });
+            function observeSelection() {
+                if (state.range) selectionObserver.observe(document.documentElement, {subtree: true, childList: true, characterData: true});
+            }
+            observeSelection();
+            listen(window, "resize", scheduleRender, true);
+            listen(window, "focus", scheduleRender);
+            if (window.visualViewport) {
+                listen(window.visualViewport, "resize", scheduleRender);
+                listen(window.visualViewport, "scroll", scheduleRender);
+            }
+            listen(document, "visibilitychange", function() {
+                if (document.hidden) {
+                    clearLongPressTimer();
+                    state.longPressArmed = false;
+                    stopDragging();
+                    window.OperitTextSelectionBridge.hideActions(documentToken);
+                } else scheduleRender();
+            });
+            listen(window, "pagehide", function() {
+                clearLongPressTimer(); clearOperitSelection(true); selectionObserver.disconnect();
+            });
+            listen(window, "pageshow", observeSelection);
+            listen(window, "blur", function() {
+                clearLongPressTimer(); state.longPressArmed = false; stopDragging();
+                window.OperitTextSelectionBridge.hideActions(documentToken);
+            });
         })();
         """.trimIndent()
-
-    runCatching { webView.evaluateJavascript(script, null) }
-        .onFailure { AppLogger.w(EXECUTION_SUPPORT_TAG, "Failed to inject text selection helper: ${it.message}") }
-}
 
 internal fun StandardBrowserSessionTools.handleRegularDownload(
     session: BrowserToolSession,
@@ -2144,26 +2348,11 @@ internal fun StandardBrowserSessionTools.resolveInlineDownloadFileName(
         return sanitizeFileName(trimmed)
     }
     return sanitizeFileName(
-        "download_${SimpleDateFormat("yyyyMMdd_HHmmss", Locale.getDefault()).format(Date())}${determineExtensionFromMimeType(mimeType)}"
+        completeBrowserDownloadFileName(
+            "download_${SimpleDateFormat("yyyyMMdd_HHmmss", Locale.getDefault()).format(Date())}",
+            mimeType,
+        )
     )
-}
-
-private fun determineExtensionFromMimeType(mimeType: String): String {
-    val lowerMimeType = mimeType.lowercase(Locale.ROOT)
-    return when {
-        lowerMimeType.startsWith("image/") -> ".${lowerMimeType.substringAfter('/')}"
-        lowerMimeType.startsWith("audio/") -> ".${lowerMimeType.substringAfter('/')}"
-        lowerMimeType.startsWith("video/") -> ".${lowerMimeType.substringAfter('/')}"
-        lowerMimeType.contains("pdf") -> ".pdf"
-        lowerMimeType.contains("json") -> ".json"
-        lowerMimeType.contains("xml") -> ".xml"
-        lowerMimeType.contains("csv") -> ".csv"
-        lowerMimeType.contains("zip") -> ".zip"
-        lowerMimeType.contains("html") -> ".html"
-        lowerMimeType.contains("javascript") -> ".js"
-        lowerMimeType.contains("plain") -> ".txt"
-        else -> ".bin"
-    }
 }
 
 internal fun StandardBrowserSessionTools.sanitizeFileName(fileName: String): String {

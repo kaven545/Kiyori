@@ -1042,6 +1042,10 @@ fun KiyoriApp(
                         },
                     ) {
                     KiyoriBrowserHome(
+                        onAskAiAboutText = { text ->
+                            com.kiyori.app.ai.SharedFileHandler.setSharedText(text)
+                            openAiHome(AiHomeQuickAction.FOCUS_INPUT)
+                        },
                         onExitBrowser = {
                             updateShellState(
                                 shellState.exitBrowser(),

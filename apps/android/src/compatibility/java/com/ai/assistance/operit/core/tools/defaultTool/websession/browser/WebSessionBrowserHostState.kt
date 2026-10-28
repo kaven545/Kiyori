@@ -191,6 +191,9 @@ internal data class WebSessionPageSourceState(
 internal data class WebSessionTextSelectionActionsState(
     val anchorXPx: Int,
     val anchorYPx: Int,
+    val sessionId: String = "",
+    val documentToken: String = "",
+    val selectionRevision: Int = 0,
 )
 
 @Immutable
@@ -488,6 +491,7 @@ internal data class WebSessionBrowserHostState(
     val projectedSearchRecoveryPageIsResult: Boolean = false,
     val pageSource: WebSessionPageSourceState = WebSessionPageSourceState(),
     val textSelectionActions: WebSessionTextSelectionActionsState? = null,
+    val textSelectionActive: Boolean = false,
     val webElementAction: WebSessionWebElementActionState? = null,
     val imageViewer: BrowserImageViewerSnapshot? = null,
     val qrCode: WebSessionQrCodeState? = null,
@@ -544,7 +548,7 @@ internal fun resolveWebSessionBrowserBackAction(
             WebSessionBrowserBackAction.EXIT_AD_MARKING
         state.webElementAction != null ->
             WebSessionBrowserBackAction.DISMISS_WEB_ELEMENT_ACTION
-        state.textSelectionActions != null ->
+        state.textSelectionActive || state.textSelectionActions != null ->
             WebSessionBrowserBackAction.DISMISS_TEXT_SELECTION
         state.browserState.pendingDialog != null ->
             WebSessionBrowserBackAction.DISMISS_PENDING_DIALOG

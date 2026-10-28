@@ -58,10 +58,8 @@ import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import com.ai.assistance.operit.R
@@ -168,6 +166,7 @@ internal fun WebSessionBrowserScreen(
     onRequestTabThumbnails: () -> Unit,
     onTopBarBack: () -> Unit,
     onOpenAiDialogue: () -> Unit,
+    onAskAiAboutText: (String) -> Unit,
     onOpenSettingsHome: () -> Unit,
     onOpenDownloadSettings: () -> Unit,
     onExitBrowser: () -> Unit,
@@ -264,7 +263,7 @@ internal fun WebSessionBrowserScreen(
     swipeHistoryNavigationEnabled: Boolean,
     onCopyTextSelection: () -> Unit,
     onSelectAllTextSelection: () -> Unit,
-    onDismissTextSelection: () -> Unit,
+    onUseTextSelection: ((String) -> Unit) -> Unit,
     onStartAdMarking: () -> Unit,
     onStartAdMarkingFromCurrentElement: () -> Unit,
     onMoveAdMarking: (BrowserAdMarkingMove) -> Unit,
@@ -300,9 +299,12 @@ internal fun WebSessionBrowserScreen(
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
-    val density = LocalDensity.current
     val browserState = hostState.browserState
     val pageTools = rememberBrowserPageTools(webViewHost, browserState.activeDocumentToken, browserState.currentUrl, browserState.pageTitle)
+    var translationSelection by remember(browserState.activeSessionId, browserState.activeDocumentToken) { mutableStateOf<String?>(null) }
+    translationSelection?.let { text ->
+        BrowserSelectedTextTranslationDialog(text, onDismiss = { translationSelection = null })
+    }
     var fullscreen by remember { mutableStateOf(false) }
     var imageModeSheet by remember { mutableStateOf(false) }
     val displayScope = rememberCoroutineScope()
@@ -653,6 +655,7 @@ internal fun WebSessionBrowserScreen(
                                 hostState.isSearchEnginePanelVisible ||
                                 hostState.pageSource.exitPromptVisible ||
                                 hostState.textSelectionActions != null ||
+                                hostState.textSelectionActive ||
                                 hostState.webElementAction != null ||
                                 hostState.adMarking.active ||
                                 hostState.adMarkingOverlay != WebSessionAdMarkingOverlay.NONE ||
@@ -698,55 +701,26 @@ internal fun WebSessionBrowserScreen(
                     }
                 }
                 hostState.textSelectionActions?.let { selection ->
-                    val actionWidthPx = with(density) { 220.dp.roundToPx() }
-                    val actionHeightPx = with(density) { 46.dp.roundToPx() }
-                    val marginPx = with(density) { 10.dp.roundToPx() }
-                    val maximumX =
-                        (hostState.browserAreaWidthPx - actionWidthPx - marginPx)
-                            .coerceAtLeast(marginPx)
-                    val maximumY =
-                        (hostState.browserAreaHeightPx - actionHeightPx - marginPx)
-                            .coerceAtLeast(marginPx)
-                    val targetX =
-                        (selection.anchorXPx - actionWidthPx / 2)
-                            .coerceIn(marginPx, maximumX)
-                    val targetY =
-                        (selection.anchorYPx - actionHeightPx - marginPx)
-                            .takeIf { it >= marginPx }
-                            ?: (selection.anchorYPx + marginPx).coerceIn(marginPx, maximumY)
-
-                    Surface(
-                        modifier =
-                            Modifier
-                                .align(Alignment.TopStart)
-                                .offset { IntOffset(targetX, targetY) }
-                                .widthIn(max = 280.dp),
-                        shape = KiyoriUiShapes.control,
-                        color = MaterialTheme.colorScheme.inverseSurface,
-                        tonalElevation = 3.dp,
-                        shadowElevation = 8.dp,
-                    ) {
-                        Row {
-                            TextButton(onClick = onCopyTextSelection) {
-                                Text(
-                                    text = stringResource(R.string.copy),
-                                    color = MaterialTheme.colorScheme.inverseOnSurface,
-                                )
+                    BrowserTextSelectionToolbar(
+                        selection = selection,
+                        modifier = Modifier.align(Alignment.TopStart),
+                        onAskAi = { onUseTextSelection(onAskAiAboutText) },
+                        onCopy = onCopyTextSelection,
+                        onSelectAll = onSelectAllTextSelection,
+                        onSearch = {
+                            onUseTextSelection { text ->
+                                onSubmitSearch(text, searchEngine, browserState.activeProfile ?: browserState.defaultSessionProfile)
                             }
-                            TextButton(onClick = onSelectAllTextSelection) {
-                                Text(
-                                    text = stringResource(android.R.string.selectAll),
-                                    color = MaterialTheme.colorScheme.inverseOnSurface,
-                                )
+                        },
+                        onTranslate = { onUseTextSelection { translationSelection = it } },
+                        onShare = {
+                            onUseTextSelection { text ->
+                                val intent = android.content.Intent(android.content.Intent.ACTION_SEND)
+                                    .setType("text/plain").putExtra(android.content.Intent.EXTRA_TEXT, text)
+                                context.startActivity(android.content.Intent.createChooser(intent, "分享选中文本"))
                             }
-                            TextButton(onClick = onDismissTextSelection) {
-                                Text(
-                                    text = stringResource(R.string.cancel),
-                                    color = MaterialTheme.colorScheme.inverseOnSurface,
-                                )
-                            }
-                        }
-                    }
+                        },
+                    )
                 }
             }
 
