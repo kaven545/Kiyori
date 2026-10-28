@@ -12,7 +12,8 @@ class ToolboxRouteRegistryTest {
         val context = mock<Context>()
         whenever(context.getString(any())).thenReturn("工具")
         val ids = ScreenRouteRegistry.toolboxEntries(context).map { it.entryId }
-        assertEquals(16, ids.size)
+        assertEquals(19, ids.size)
+        assertTrue(ids.containsAll(listOf("toolbox.image_stitch", "toolbox.image_compress", "toolbox.image_upscale")))
         assertTrue(ids.contains("toolbox.auto_glm_tool"))
         listOf("toolbox.default_assistant_guide", "toolbox.shell_executor", "toolbox.auto_glm_one_click")
             .forEach { assertFalse(it, it in ids) }

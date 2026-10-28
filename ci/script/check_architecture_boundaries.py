@@ -708,7 +708,7 @@ M05B_NEW_FORMATTER_IMPORT = (
 M05B_OLD_FORMATTER_IMPORT = (
     "com.kiyori.platform.util.ThrowableTextFormatter"
 )
-M05B_KIYORI_CONSUMER_COUNT = 27
+M05B_KIYORI_CONSUMER_COUNT = 28
 M05B_HASHED_PATHS = (
     M05B_LOGGER_PATH,
     M05B_LOG_MIGRATION_PATH,
@@ -901,6 +901,9 @@ M05E_HASHED_PATHS = (
     M05E_OPERIT_BACKUP_DIRS_PATH,
 )
 M05E_DIRECT_PATH_CONSUMER_PATHS = (
+    "apps/android/src/main/java/com/kiyori/data/imageprocessing/RealSrModels.kt",
+    "apps/android/src/main/java/com/kiyori/feature/toolbox/screens/imageprocessing/ImageWorkbenchViewModel.kt",
+    "apps/android/src/main/java/com/kiyori/runtime/imageprocessing/RealSrRunner.kt",
     "apps/android/src/main/java/com/kiyori/data/imagegeneration/LocalImageLibrary.kt",
     "apps/android/src/main/java/com/kiyori/data/imagegeneration/LocalPromptLibrary.kt",
     "apps/android/src/main/java/com/kiyori/feature/toolbox/screens/imagegeneration/LocalImageGallery.kt",
@@ -9366,6 +9369,7 @@ def check_m05b_platform_logging(
                     "apps/android/src/main/java/com/kiyori/feature/anime/AnimeSourcePage.kt",
                     "apps/android/src/main/java/com/kiyori/data/anima/AnimaModelRepository.kt",
                     "apps/android/src/main/java/com/kiyori/data/imagegeneration/LocalImageLibrary.kt",
+                    "apps/android/src/main/java/com/kiyori/feature/toolbox/screens/imageprocessing/ImageWorkbenchViewModel.kt",
                     "apps/android/src/main/java/com/kiyori/feature/toolbox/screens/anima/AnimaLocalGenerationScreen.kt",
                     "apps/android/src/main/java/com/kiyori/integration/anima/AnimaGenerationCoordinator.kt",
                     "apps/android/src/main/java/com/kiyori/runtime/anima/AnimaGenerationService.kt",

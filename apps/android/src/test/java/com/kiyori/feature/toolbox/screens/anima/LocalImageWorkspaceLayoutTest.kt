@@ -31,6 +31,56 @@ import org.robolectric.annotation.*
 @LooperMode(LooperMode.Mode.PAUSED)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 class LocalImageWorkspaceLayoutTest {
+    @Test fun originalExportAndShareActionsFitNarrowLargeFontsAndDisableDuringWrites() {
+        for ((width, font) in listOf(320 to 1.5f, 360 to 1f, 800 to 1.5f)) {
+            val controller = Robolectric.buildActivity(ComponentActivity::class.java).setup()
+            val view = ComposeView(controller.get())
+            val clock = BroadcastFrameClock()
+            val scope = CoroutineScope(Dispatchers.Unconfined + clock)
+            val recomposer = Recomposer(scope.coroutineContext)
+            view.setParentCompositionContext(recomposer)
+            scope.launch { recomposer.runRecomposeAndApplyChanges() }
+            var busy by mutableStateOf(false)
+            var exports = 0; var shares = 0
+            view.setContent { CompositionLocalProvider(LocalDensity provides Density(1f, font)) { MaterialTheme { androidx.compose.material3.Surface {
+                com.kiyori.feature.toolbox.screens.imagegeneration.LocalImageViewerActions("1024 × 1024 · 原始 PNG", busy, false, true,
+                    {}, { exports++ }, { shares++ }, {}, {})
+            } } } }
+            controller.get().setContentView(view)
+            fun layout() { repeat(5) {
+                androidx.compose.runtime.snapshots.Snapshot.sendApplyNotifications()
+                clock.sendFrame(System.nanoTime())
+                shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(50))
+                view.measure(View.MeasureSpec.makeMeasureSpec(width, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(500, View.MeasureSpec.AT_MOST))
+                view.layout(0, 0, width, view.measuredHeight)
+            } }
+            fun nodes(): List<SemanticsNode> = buildList {
+                fun collect(node: SemanticsNode) { add(node); node.children.forEach(::collect) }
+                collect((view.getChildAt(0) as ViewRootForTest).semanticsOwner.unmergedRootSemanticsNode)
+            }
+            fun button(text: String): SemanticsNode {
+                val label = nodes().first { it.config.getOrNull(SemanticsProperties.Text)?.any { value -> value.text == text } == true }
+                return generateSequence(label) { it.parent }.first { it.config.getOrNull(SemanticsActions.OnClick) != null }
+            }
+            try {
+                layout()
+                for (label in listOf("另存原始 PNG", "分享")) {
+                    val node = button(label)
+                    assertTrue(node.boundsInRoot.left >= -1 && node.boundsInRoot.right <= width + 1)
+                    assertTrue(requireNotNull(node.config.getOrNull(SemanticsActions.OnClick)?.action).invoke())
+                }
+                assertEquals(1, exports); assertEquals(1, shares)
+                val bitmap = android.graphics.Bitmap.createBitmap(width, view.height, android.graphics.Bitmap.Config.ARGB_8888)
+                view.draw(android.graphics.Canvas(bitmap))
+                File("build/outputs/local-image-layout-qa/作品导出-$width-$font.png").apply { parentFile!!.mkdirs() }.outputStream().use {
+                    assertTrue(bitmap.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it))
+                }; bitmap.recycle()
+                busy = true; layout()
+                assertTrue(button("另存原始 PNG").config.contains(SemanticsProperties.Disabled))
+                assertTrue(button("分享").config.contains(SemanticsProperties.Disabled))
+            } finally { view.disposeComposition(); recomposer.cancel(); scope.cancel(); controller.pause().stop().destroy() }
+        }
+    }
     @Before fun initializeFileProviders() {
         // Robolectric 每个测试创建新 Application；不能沿用上个测试指向旧私有目录的进程单例。
         LocalImageLibrary::class.java.getDeclaredField("instance").apply { isAccessible = true }.set(null, null)
@@ -197,6 +247,8 @@ class LocalImageWorkspaceLayoutTest {
                 click(tab)
                 val bitmap = android.graphics.Bitmap.createBitmap(width, 1000, android.graphics.Bitmap.Config.ARGB_8888)
                 view.draw(android.graphics.Canvas(bitmap))
+                // TabRow 的指示器在绘制后测量位置；补帧后再捕获，避免把上个标签的动画起点当成最终截图。
+                layout(); view.draw(android.graphics.Canvas(bitmap))
                 val target = File("build/outputs/local-image-layout-qa/${if (recommended) "Anima-" else ""}$tab-$width-$font.png").apply { parentFile!!.mkdirs() }
                 target.outputStream().use { assertTrue(bitmap.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it)) }; bitmap.recycle()
                 val labels = nodes().flatMap { it.config.getOrNull(SemanticsProperties.Text).orEmpty() }.map { it.text }

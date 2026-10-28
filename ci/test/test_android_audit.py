@@ -3,6 +3,7 @@ from __future__ import annotations
 
 from pathlib import Path
 import struct
+import json
 import sys
 import tempfile
 import unittest
@@ -32,6 +33,44 @@ def elf(*, alignment=16384, hidden=False):
 
 
 class AndroidAuditTest(unittest.TestCase):
+    def test_private_runtime_proof_is_bound_to_actual_apk_and_every_verification_flag(self):
+        self.apk.write_bytes(b"APK fixture")
+        valid = dict(sha256=audit.sha256(self.apk), isolatedElfCount=13, modelPresets=30, modelWeightsBundled=False,
+                     allElf16KB=True, cppClosureVerified=True, runtimeAssetsChecksumVerified=True)
+        with patch.object(audit, "execute", return_value=json.dumps(valid)) as execute:
+            self.assertEqual(valid, audit.verify_image_process_runtime(self.apk))
+            self.assertEqual(execute.call_args.args[0][0], sys.executable)
+        for field, value in dict(sha256="a" * 64, isolatedElfCount=12, modelPresets=29, modelWeightsBundled=True,
+                                 allElf16KB=False, cppClosureVerified=False, runtimeAssetsChecksumVerified=False).items():
+            with self.subTest(field=field), patch.object(audit, "execute", return_value=json.dumps({**valid, field: value})):
+                with self.assertRaisesRegex(ValueError, "private runtime audit is incomplete"):
+                    audit.verify_image_process_runtime(self.apk)
+
+    def test_host_and_private_processes_cannot_borrow_each_others_cpp_symbols(self):
+        tiled = {f"_ZN6kiyori5anima{len(name)}{name}Efixture" for name in audit.ANIMA_TILED_FUNCTIONS}
+        exports = {audit.SEARCH_SYMBOL} | audit.RUNTIME_SYMBOLS | audit.ANIMA_GENERATION_SYMBOLS | tiled
+        with zipfile.ZipFile(self.apk, "w") as package:
+            for name in ("lib/arm64-v8a/libc++_shared.so", audit.SEARCH_LIBRARY, audit.RUNTIME_LIBRARY, audit.ANIMA_GENERATION_LIBRARY):
+                package.writestr(name, b"host")
+            for name in audit.IMAGE_PROCESS_PROGRAMS:
+                package.writestr(name, b"private")
+            package.writestr("classes.dex", "".join(f"L{name};" for name in audit.COMMON_CLASSES).encode())
+        broken_host = False
+        def symbols(payload):
+            if payload == b"private":
+                return [16384], {"_ZStprivateOnly"}, {"_ZStprivateDependency"}
+            return [16384], exports, {"_ZStprivateOnly"} if broken_host else set()
+        with patch.object(audit, "inspect_elf", side_effect=symbols), patch.object(audit, "verify_image_process_runtime", return_value={"verified": True}) as verifier:
+            result = audit.verify_native_contents(self.apk, foundation=False)
+            self.assertEqual(result["imageProcessingRuntime"], {"verified": True})
+            verifier.assert_called_once_with(self.apk)
+            broken_host = True
+            with self.assertRaisesRegex(ValueError, "Unresolved C\\+\\+"):
+                audit.verify_native_contents(self.apk, foundation=False)
+        with patch.object(audit, "inspect_elf", side_effect=symbols), patch.object(audit, "verify_image_process_runtime", side_effect=ValueError("private failure")):
+            with self.assertRaisesRegex(ValueError, "private failure"):
+                audit.verify_native_contents(self.apk, foundation=False)
+
     def test_tiled_native_components_must_be_unique_actual_exports(self):
         symbols = {f"_ZN6kiyori5anima{len(name)}{name}Efixture" for name in audit.ANIMA_TILED_FUNCTIONS}
         audit.verify_anima_tiled_exports(symbols)

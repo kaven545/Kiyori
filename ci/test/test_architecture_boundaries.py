@@ -3694,6 +3694,8 @@ class ArchitectureBoundaryTest(unittest.TestCase):
             'apps/android/src/main/java/com/kiyori/feature/anime/AnimeScreen.kt',
             'apps/android/src/main/java/com/kiyori/feature/anime/AnimeSourcePage.kt',
             'apps/android/src/main/java/com/kiyori/data/anima/AnimaModelRepository.kt',
+            'apps/android/src/main/java/com/kiyori/data/imagegeneration/LocalImageLibrary.kt',
+            'apps/android/src/main/java/com/kiyori/feature/toolbox/screens/imageprocessing/ImageWorkbenchViewModel.kt',
             'apps/android/src/main/java/com/kiyori/feature/toolbox/screens/anima/AnimaLocalGenerationScreen.kt',
             'apps/android/src/main/java/com/kiyori/integration/anima/AnimaGenerationCoordinator.kt',
             'apps/android/src/main/java/com/kiyori/runtime/anima/AnimaGenerationService.kt',

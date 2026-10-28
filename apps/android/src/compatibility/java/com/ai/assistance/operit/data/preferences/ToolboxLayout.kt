@@ -10,7 +10,8 @@ internal const val TOOLBOX_UNGROUPED = "EXTENSION" // 保留旧分组 ID，旧�
 internal data class ToolboxGroup(val id: String, val title: String)
 
 internal val defaultToolboxGroups = listOf(
-    ToolboxGroup("CONTENT", "影音阅读"), ToolboxGroup("TEXT", "文本处理"), ToolboxGroup("AI", "AI 助手"),
+    ToolboxGroup("CONTENT", "影音阅读"), ToolboxGroup("TEXT", "文本处理"),
+    ToolboxGroup("IMAGE", "图片处理"), ToolboxGroup("AI", "AI 助手"),
     ToolboxGroup("DEVELOPMENT", "开发调试"), ToolboxGroup("DEVICE", "设备管理"),
     ToolboxGroup(TOOLBOX_UNGROUPED, "未分组"),
 )
@@ -25,7 +26,16 @@ internal data class ToolboxLayout(
     fun orderedGroups(): List<ToolboxGroup> {
         val all = defaultToolboxGroups + groups
         val byId = all.associateBy { it.id }
-        return order.mapNotNull(byId::get) + all.filter { it.id !in order }
+        // 旧布局可能保存完整系统顺序；新图片组插在文本之后，而非落到末尾。
+        val effective = order.toMutableList()
+        if (effective.isNotEmpty() && "IMAGE" !in effective) {
+            // 旧顺序也允许只保存部分分组，先补全锚点再插入，避免图片组跑到文本前面。
+            effective.addAll(all.filter { it.id !in effective && it.id != "IMAGE" }.map { it.id })
+            val text = effective.indexOf("TEXT")
+            val ai = effective.indexOf("AI")
+            effective.add(if (text >= 0) text + 1 else if (ai >= 0) ai else effective.size, "IMAGE")
+        }
+        return effective.mapNotNull(byId::get) + all.filter { it.id !in effective }
     }
 
     fun validated(): ToolboxLayout = apply {

@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="image_stitch_title">图片拼接</string>
+    <string name="image_stitch_description">横向或纵向拼接多张图片，调整顺序与留白并导出</string>
+    <string name="image_compress_title">图片缩小</string>
+    <string name="image_compress_description">一键压缩，调整像素、宽高比例与图像品质</string>
+    <string name="image_upscale_title">图片放大</string>
+    <string name="image_upscale_description">修改像素放大，或下载 AI 模型本地放大与修复图片</string>
+</resources>

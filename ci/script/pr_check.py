@@ -44,6 +44,7 @@ ANDROID_FULL_PATTERNS = (
     "tools/cross_platform/**",
     "tools/anima/**",
     "tools/local_image_generation/**",
+    "tools/realsr_runtime/**",
     ".github/workflows/android-build.yml",
     ".github/workflows/pr-check.yml",
     ".gitmodules",

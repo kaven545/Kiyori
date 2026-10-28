@@ -209,6 +209,7 @@ internal fun getOpenSourceLibraries(): List<OpenSourceLibrary> {
 
         // AI & Machine Learning
         OpenSourceLibrary("MNN", "阿里巴巴轻量级深度学习推理引擎", "Apache-2.0", "https://github.com/alibaba/MNN"),
+        OpenSourceLibrary("RealSR-NCNN-Android", "图片放大的 RealSR、RealCUGAN、MNN 原生运行时与模型来源", "MIT 与第三方许可", "https://github.com/tumuyan/RealSR-NCNN-Android"),
         OpenSourceLibrary("KleidiAI", "MNN ARM CPU 内核优化组件", "Apache-2.0", "https://github.com/ARM-software/kleidiai"),
         OpenSourceLibrary("ONNX Runtime", "跨平台机器学习推理引擎", "MIT", "https://github.com/microsoft/onnxruntime"),
 

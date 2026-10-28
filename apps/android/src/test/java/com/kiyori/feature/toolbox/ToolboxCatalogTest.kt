@@ -37,7 +37,7 @@ class ToolboxCatalogTest {
         assertEquals(listOf("文档", "音乐"), tools.take(2).map { it.title })
         assertTrue(tools[0].matches("文档工作台"))
         assertTrue(tools[1].matches("音乐播放器"))
-        assertEquals(listOf("影音阅读", "文本处理", "AI 助手", "开发调试", "设备管理", "未分组"),
+        assertEquals(listOf("影音阅读", "文本处理", "图片处理", "AI 助手", "开发调试", "设备管理", "未分组"),
             ToolboxLayout().orderedGroups().map { it.title })
         assertEquals(listOf("toolbox.text_to_speech", "toolbox.speech_to_text"),
             orderedToolboxGroup(tools, "TEXT", ToolboxDisplayPreferences()).map { it.id })
@@ -75,11 +75,11 @@ class ToolboxCatalogTest {
         val registered = entry(id).copy(routeId = "native.anima_local_generation", category = "ai")
         val catalog = buildToolboxCatalog(listOf(registered, registered))
         val anima = catalog.single { it.id == id }
-        assertEquals("本地图片生成", anima.title)
-        assertEquals(ToolboxCategory.AI, anima.category)
+        assertEquals("图片生成", anima.title)
+        assertEquals(ToolboxCategory.IMAGE, anima.category)
         assertEquals(registered, anima.entry)
         assertTrue(anima.matches("NPU 天玑"))
-        assertEquals("本地图片生成", toolboxRouteTitle(catalog, registered.routeId))
+        assertEquals("图片生成", toolboxRouteTitle(catalog, registered.routeId))
     }
 
     private fun entry(id: String, surface: NavigationSurface = NavigationSurface.TOOLBOX) =

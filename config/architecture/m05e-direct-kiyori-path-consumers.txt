@@ -1,4 +1,7 @@
 apps/android/src/main/java/com/kiyori/runtime/api/chat/enhance/ToolExecutionManager.kt
+apps/android/src/main/java/com/kiyori/data/imageprocessing/RealSrModels.kt
+apps/android/src/main/java/com/kiyori/feature/toolbox/screens/imageprocessing/ImageWorkbenchViewModel.kt
+apps/android/src/main/java/com/kiyori/runtime/imageprocessing/RealSrRunner.kt
 apps/android/src/main/java/com/kiyori/runtime/browser/browser/BrowserDownloadSupport.kt
 apps/android/src/compatibility/java/com/ai/assistance/operit/core/tools/defaultTool/websession/userscript/storage/UserscriptJsonStore.kt
 apps/android/src/main/java/com/kiyori/runtime/extensions/toolpkg/PackageManager.kt

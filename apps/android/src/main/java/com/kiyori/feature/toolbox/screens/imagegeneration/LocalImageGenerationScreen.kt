@@ -6,6 +6,8 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -215,7 +217,7 @@ private fun LocalImageStudio(model: LocalImageModel, restore: LocalImageRequest?
     val validationError = runCatching { model.validateRequest(request(if (random) 0 else seed.toLongOrNull() ?: -1)) }.exceptionOrNull()
     val valid = validationError == null && (!img2img || inputId != null)
     val unsupported = model.unsupportedReason()
-    Column(Modifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally) {
+    Column(Modifier.fillMaxSize().imePadding(), horizontalAlignment = Alignment.CenterHorizontally) {
         Column(Modifier.weight(1f).widthIn(max = 900.dp).fillMaxWidth().verticalScroll(rememberScrollState()).padding(20.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
             if (generation.running) AnimaGenerationProgress(generation, coordinator::cancel)
             generation.errorCode?.let { Text(localImageError(it), color = MaterialTheme.colorScheme.error) }
@@ -233,7 +235,7 @@ private fun LocalImageStudio(model: LocalImageModel, restore: LocalImageRequest?
             if (model.img2img) Card(Modifier.fillMaxWidth()) { Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                     Text(if (model.format.referenceEdit) "参考图编辑" else "图生图", Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
-                    Switch(img2img, enabled = !busy, onCheckedChange = { img2img = it })
+                    Switch(img2img, enabled = !busy && !imageBusy, onCheckedChange = { img2img = it })
                 }
                 if (img2img) {
                     inputId?.let { AsyncImage(LocalImageLibrary.input(context, it), "已选底图", Modifier.fillMaxWidth().height(160.dp)) }
@@ -241,10 +243,10 @@ private fun LocalImageStudio(model: LocalImageModel, restore: LocalImageRequest?
                     if (!model.format.referenceEdit) { Text("重绘强度 ${String.format(java.util.Locale.ROOT, "%.2f", denoise)}"); Slider(denoise, { denoise = it }, valueRange = 0.01f..1f, enabled = !busy) }
                     else Text("底图以无损 PNG 交给模型作为参考图。描述希望如何修改画面。", style = MaterialTheme.typography.bodySmall)
                     if (!model.format.referenceEdit) {
-                        OutlinedButton(enabled = !busy && inputId != null, onClick = { drawingMask = true }) { Text(if (maskId == null) "涂抹局部重绘区域" else "重新绘制蒙版") }
+                        OutlinedButton(enabled = !busy && !imageBusy && inputId != null, onClick = { drawingMask = true }) { Text(if (maskId == null) "涂抹局部重绘区域" else "重新绘制蒙版") }
                         if (maskId != null) TextButton(enabled = !busy, onClick = { maskId = null }) { Text("移除蒙版，改为整图重绘") }
                     }
-                    TextButton(enabled = !busy, onClick = { onInput(null); maskId = null; img2img = false }) { Text("移除底图") }
+                    TextButton(enabled = !busy && !imageBusy, onClick = { onInput(null); maskId = null; img2img = false }) { Text("移除底图") }
                 }
             } }
             Card(Modifier.fillMaxWidth()) { Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -263,7 +265,7 @@ private fun LocalImageStudio(model: LocalImageModel, restore: LocalImageRequest?
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                     Text("每次使用随机种子", Modifier.weight(1f)); Switch(random, enabled = !busy, onCheckedChange = { random = it })
                 }
-                if (!random) KiyoriCompactTextField(seed, { seed = it.take(10) }, label = { Text("种子 · 0–4294967295") }, modifier = Modifier.fillMaxWidth(), singleLine = true, enabled = !busy)
+                if (!random) KiyoriCompactTextField(seed, { if (it.length <= 10 && it.all(Char::isDigit)) seed = it }, label = { Text("种子 · 0–4294967295") }, modifier = Modifier.fillMaxWidth(), singleLine = true, enabled = !busy, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number))
                 TextButton(onClick = { advanced = !advanced }) { Text(if (advanced) "收起高级设置" else "高级设置 · 采样器与执行方式") }
                 if (advanced) {
                     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
@@ -315,6 +317,17 @@ private fun LocalImageStudio(model: LocalImageModel, restore: LocalImageRequest?
                 }) { Text("开始生成") }
                 val output = LocalImageAspectRatio.find(aspectRatio)?.takeIf { aspectRatio != "1:1" }
                 Text("${model.format.backend} · $steps 步 · ${output?.width ?: width} × ${output?.height ?: height} · ${if (img2img) "图生图" else "文生图"}", style = MaterialTheme.typography.labelSmall)
+                if (!generation.running) {
+                    val reason = when {
+                        imageBusy -> "正在读取底图，请稍候。"
+                        unsupported != null -> unsupported
+                        img2img && inputId == null -> "请先选择底图，或关闭图生图。"
+                        positive.isBlank() -> "填写画面描述后即可开始创作。"
+                        validationError != null -> localImageError(validationError.message.orEmpty())
+                        else -> null
+                    }
+                    reason?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+                }
             }
         }
     }

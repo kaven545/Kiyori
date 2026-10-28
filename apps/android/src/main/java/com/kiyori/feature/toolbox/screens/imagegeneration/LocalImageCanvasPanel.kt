@@ -8,6 +8,8 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.ui.text.input.KeyboardType
 import com.kiyori.data.imagegeneration.*
 import com.kiyori.ui.components.KiyoriCompactTextField
 
@@ -54,8 +56,8 @@ internal fun LocalImageCanvasPanel(model: LocalImageModel, width: String, height
                 }
             }
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                KiyoriCompactTextField(width, { onCanvas(it.take(4), height) }, label = { Text("宽度") }, modifier = Modifier.weight(1f), enabled = !busy, singleLine = true)
-                KiyoriCompactTextField(height, { onCanvas(width, it.take(4)) }, label = { Text("高度") }, modifier = Modifier.weight(1f), enabled = !busy, singleLine = true)
+                KiyoriCompactTextField(width, { if (it.length <= 4 && it.all(Char::isDigit)) onCanvas(it, height) }, label = { Text("宽度 / px") }, modifier = Modifier.weight(1f), enabled = !busy, singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number))
+                KiyoriCompactTextField(height, { if (it.length <= 4 && it.all(Char::isDigit)) onCanvas(width, it) }, label = { Text("高度 / px") }, modifier = Modifier.weight(1f), enabled = !busy, singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number))
             }
             Text(if (model.format.dit) "128–2048，必须为 128 的倍数；大画布会增加内存与用时。" else "128–2048，必须为 8 的倍数。", style = MaterialTheme.typography.bodySmall)
         }

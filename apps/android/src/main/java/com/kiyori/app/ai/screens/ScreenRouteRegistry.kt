@@ -279,6 +279,21 @@ object ScreenRouteRegistry {
                 order = 100
             ),
             hostEntryDefinition(
+                entryId = "toolbox.image_stitch", screen = Screen.ImageStitch,
+                surface = NavigationSurface.TOOLBOX, titleResId = R.string.image_stitch_title,
+                descriptionResId = R.string.image_stitch_description, icon = Icons.Default.TableView, order = 101
+            ),
+            hostEntryDefinition(
+                entryId = "toolbox.image_compress", screen = Screen.ImageCompress,
+                surface = NavigationSurface.TOOLBOX, titleResId = R.string.image_compress_title,
+                descriptionResId = R.string.image_compress_description, icon = Icons.Default.Build, order = 102
+            ),
+            hostEntryDefinition(
+                entryId = "toolbox.image_upscale", screen = Screen.ImageUpscale,
+                surface = NavigationSurface.TOOLBOX, titleResId = R.string.image_upscale_title,
+                descriptionResId = R.string.image_upscale_description, icon = Icons.Default.AutoMode, order = 103
+            ),
+            hostEntryDefinition(
                 entryId = "toolbox.shell_executor",
                 screen = Screen.ShellExecutor,
                 titleResId = R.string.tool_shell_executor,

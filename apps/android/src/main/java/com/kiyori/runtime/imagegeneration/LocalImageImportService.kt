@@ -77,7 +77,7 @@ class LocalImageImportService : Service() {
     private fun notification(state: LocalImageLibraryState): Notification {
         val cancel = PendingIntent.getService(this, 7403, Intent(this, javaClass).setAction("cancel"), PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
         val builder = Notification.Builder(this, "local_image_import").setSmallIcon(android.R.drawable.ic_menu_gallery)
-            .setContentTitle("本地图片生成").setContentText(state.message ?: "准备传输并校验模型")
+            .setContentTitle("图片生成").setContentText(state.message ?: "准备传输并校验模型")
             .addAction(Notification.Action.Builder(null, "取消传输", cancel).build()).setOngoing(true).setOnlyAlertOnce(true)
         if (state.totalBytes > 0) builder.setProgress(1000, (state.bytes.toDouble() / state.totalBytes * 1000).toInt().coerceIn(0, 1000), false)
         else builder.setProgress(0, 0, true)

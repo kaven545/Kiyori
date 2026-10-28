@@ -4,6 +4,7 @@ import android.content.Context
 import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.edit
+import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.core.stringSetPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
@@ -42,6 +43,7 @@ internal class ToolboxPreferences(private val store: DataStore<Preferences>) {
     private val colorsKey = stringPreferencesKey("tool_colors")
     private val layoutKey = stringPreferencesKey("layout_v1")
     private val aiDrawerShortcutsKey = stringPreferencesKey("ai_drawer_shortcuts_v1")
+    private val imageGroupMigrationKey = booleanPreferencesKey("image_group_v1")
     private fun readLayout(values: Preferences): ToolboxLayout =
         values[layoutKey]?.let { Json.decodeFromString<ToolboxLayout>(it).validated() } ?: ToolboxLayout()
     private fun readDisplay(values: Preferences): ToolboxDisplayPreferences =
@@ -58,6 +60,17 @@ internal class ToolboxPreferences(private val store: DataStore<Preferences>) {
             } ?: defaultAiDrawerShortcuts,
         )
     val data = store.data.onStart {
+        val beforeMigration = store.data.first()
+        val beforeDisplay = readDisplay(beforeMigration)
+        if (beforeMigration[imageGroupMigrationKey] != true && migrateToolboxImageGroup(beforeDisplay) != beforeDisplay) store.edit { values ->
+            if (values[imageGroupMigrationKey] != true) {
+                val current = readDisplay(values)
+                val migrated = migrateToolboxImageGroup(current)
+                values[layoutKey] = Json.encodeToString(migrated.layout)
+                values[categoryOrdersKey] = Json.encodeToString(migrated.categoryOrders)
+                values[imageGroupMigrationKey] = true
+            }
+        }
         // 在首次发出偏好前原子迁移；纯函数幂等，导入旧备份后再次订阅也能正确合并。
         val initial = readDisplay(store.data.first())
         if (mergeToolboxEntryPreferences(initial) != initial) store.edit { values ->
@@ -142,6 +155,7 @@ internal class ToolboxPreferences(private val store: DataStore<Preferences>) {
             orders[group] = (orders[group].orEmpty() + visibleTargetIds.filter { it !in ids } + ids).distinct()
             values[layoutKey] = Json.encodeToString(current.copy(assignments = current.assignments + ids.associateWith { group }))
             values[categoryOrdersKey] = Json.encodeToString(orders)
+            if ("toolbox.anima_local_generation" in ids) values[imageGroupMigrationKey] = true
         }
     }
 

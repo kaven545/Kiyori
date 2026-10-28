@@ -1,5 +1,46 @@
 schema_version = 1
 
+# 图片处理：壳经 integration 装配，模型／图像数据不访问 UI，原生进程独立于宿主。
+[[ownership]]
+id = "kiyori-image-processing-integration"
+path = "apps/android/src/main/java/com/kiyori/integration/imageprocessing/**"
+owner = "kiyori-image-processing-integration"
+sync_zone = "C"
+phase = "image-processing"
+allowed_import_roots = ["com.kiyori.integration.imageprocessing", "com.kiyori.feature.toolbox.screens.imageprocessing"]
+forbidden_import_roots = ["com.kiyori.app"]
+forbid_inherited_runtime = true
+
+[[ownership]]
+id = "kiyori-image-processing-ui"
+path = "apps/android/src/main/java/com/kiyori/feature/toolbox/screens/imageprocessing/**"
+owner = "kiyori-image-processing-ui"
+sync_zone = "C"
+phase = "image-processing"
+allowed_import_roots = ["com.kiyori.feature.toolbox.screens.imageprocessing", "com.kiyori.data.imageprocessing", "com.kiyori.runtime.imageprocessing", "com.kiyori.platform.storage", "com.kiyori.platform.logging", "com.kiyori.ui.components", "com.kiyori.design.theme"]
+forbidden_import_roots = ["com.kiyori.app"]
+forbid_inherited_runtime = true
+
+[[ownership]]
+id = "kiyori-image-processing-data"
+path = "apps/android/src/main/java/com/kiyori/data/imageprocessing/**"
+owner = "kiyori-image-processing-data"
+sync_zone = "C"
+phase = "image-processing"
+allowed_import_roots = ["com.kiyori.data.imageprocessing", "com.kiyori.platform.storage", "com.kiyori.platform.network"]
+forbidden_import_roots = ["com.kiyori.app", "com.kiyori.feature", "com.kiyori.integration", "com.kiyori.runtime"]
+forbid_inherited_runtime = true
+
+[[ownership]]
+id = "kiyori-image-processing-runtime"
+path = "apps/android/src/main/java/com/kiyori/runtime/imageprocessing/**"
+owner = "kiyori-image-processing-runtime"
+sync_zone = "C"
+phase = "image-processing"
+allowed_import_roots = ["com.kiyori.runtime.imageprocessing", "com.kiyori.data.imageprocessing", "com.kiyori.platform.storage"]
+forbidden_import_roots = ["com.kiyori.app", "com.kiyori.feature", "com.kiyori.integration"]
+forbid_inherited_runtime = true
+
 # Anima 的新接线不继承历史跨层依赖；worker 不接管 UI、网络或数据库。
 [[ownership]]
 id = "kiyori-anima-integration"

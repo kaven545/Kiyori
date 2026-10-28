@@ -116,7 +116,7 @@ class AnimaGenerationService : Service() {
             client!!.binder.linkToDeath(clientDeath!!, 0)
             clientLinked = true
             val manager = getSystemService(NotificationManager::class.java)
-            manager.createNotificationChannel(NotificationChannel(CHANNEL, "本地图片生成", NotificationManager.IMPORTANCE_LOW))
+            manager.createNotificationChannel(NotificationChannel(CHANNEL, "图片生成", NotificationManager.IMPORTANCE_LOW))
             startForeground(NOTIFICATION, notification("准备本地模型"), ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PROCESSING)
             wakeLock = getSystemService(PowerManager::class.java).newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "Kiyori:Anima").apply {
                 setReferenceCounted(false)
@@ -434,7 +434,7 @@ class AnimaGenerationService : Service() {
         val cancel = PendingIntent.getService(this, 7401,
             Intent(this, AnimaGenerationService::class.java).setAction(AnimaWorkerProtocol.CANCEL)
                 .putExtra(AnimaWorkerProtocol.ID, requestId), PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
-        return Notification.Builder(this, CHANNEL).setContentTitle("本地图片生成").setContentText(text)
+        return Notification.Builder(this, CHANNEL).setContentTitle("图片生成").setContentText(text)
             .setSmallIcon(android.R.drawable.ic_menu_gallery).setOngoing(true).setOnlyAlertOnce(true)
             .addAction(Notification.Action.Builder(null, "取消", cancel).build()).build()
     }

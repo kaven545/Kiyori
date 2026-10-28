@@ -11,6 +11,10 @@ import java.io.File
  * 如果在 facade 或消费者中重新拼接路径，同一数据可能被写入两个不同目录。
  */
 object KiyoriPaths {
+    fun imageProcessingModelsDir(context: Context): File = File(context.filesDir, "Kiyori/models/image-processing").apply { mkdirs() }
+    fun imageProcessingRuntimeDir(context: Context): File = File(context.filesDir, "Kiyori/image-processing-runtime").apply { mkdirs() }
+    fun imageProcessingSessionDir(context: Context): File = File(context.cacheDir, "image-processing/${java.util.UUID.randomUUID()}").apply { mkdirs() }
+    fun imageProcessingShareDir(context: Context): File = File(context.cacheDir, "image-processing-share").apply { mkdirs() }
 
     internal const val KIYORI_DIR_NAME = "Kiyori"
     // 私有目录已由 Android UID 隔离；保留内部布局以兼容显式导入的历史快照。

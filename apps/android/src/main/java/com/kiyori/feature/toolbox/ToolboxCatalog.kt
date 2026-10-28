@@ -10,6 +10,9 @@ import androidx.compose.material.icons.outlined.Dns
 import androidx.compose.material.icons.outlined.Forum
 import androidx.compose.material.icons.outlined.Book
 import androidx.compose.material.icons.outlined.Tune
+import androidx.compose.material.icons.outlined.ViewAgenda
+import androidx.compose.material.icons.outlined.PhotoSizeSelectSmall
+import androidx.compose.material.icons.outlined.AutoAwesome
 import androidx.compose.ui.graphics.vector.ImageVector
 import com.ai.assistance.operit.data.preferences.defaultToolboxGroups
 import com.kiyori.app.ai.navigation.NavigationEntrySpec
@@ -23,7 +26,7 @@ internal const val MUSIC_TOOL_ID = "kiyori.music"
 internal const val TOOLBOX_FAVORITES_GROUP = "favorites"
 
 internal enum class ToolboxCategory {
-    CONTENT, TEXT, AI, DEVELOPMENT, DEVICE, EXTENSION;
+    CONTENT, TEXT, IMAGE, AI, DEVELOPMENT, DEVICE, EXTENSION;
     val title: String get() = defaultToolboxGroups.first { it.id == name }.title
 }
 
@@ -53,7 +56,10 @@ private val pluginPresentations = mapOf(
     "openai_web_search" to ToolPresentation("OpenAI 搜索", ToolboxCategory.AI, "联网搜索 Web Search 网页 引用 来源", "搜索网页、阅读回答并核对来源", Icons.Outlined.Language),
 )
 private val presentations = mapOf(
-    "toolbox.anima_local_generation" to ToolPresentation("本地图片生成", ToolboxCategory.AI, "Anima Harem SD1.5 SDXL Z-Image FLUX Qwen 动漫 生图 本地 离线 NPU 天玑 9400 骁龙 8 Elite Gen 5 CPU GPU 模型"),
+    "toolbox.anima_local_generation" to ToolPresentation("图片生成", ToolboxCategory.IMAGE, "本地图片生成 Anima Harem SD1.5 SDXL Z-Image FLUX Qwen 动漫 生图 本地 离线 NPU 天玑 9400 骁龙 8 Elite Gen 5 CPU GPU 模型"),
+    "toolbox.image_stitch" to ToolPresentation("图片拼接", ToolboxCategory.IMAGE, "横向 纵向 长图 合并 拼图", icon = Icons.Outlined.ViewAgenda),
+    "toolbox.image_compress" to ToolPresentation("图片缩小", ToolboxCategory.IMAGE, "图片压缩 大小 像素 尺寸 缩放 比例 重设大小 JPEG PNG WebP", icon = Icons.Outlined.PhotoSizeSelectSmall),
+    "toolbox.image_upscale" to ToolPresentation("图片放大", ToolboxCategory.IMAGE, "图片超分 AI 修改像素 RealSR NCNN MNN RealESRGAN RealCUGAN 放大 降噪 模型", icon = Icons.Outlined.AutoAwesome),
     "toolbox.memory_library" to ToolPresentation("记忆库", ToolboxCategory.AI, "记忆 日记 知识 文档 关系图谱 memory diary knowledge"),
     "toolbox.anime" to ToolPresentation("番剧", ToolboxCategory.CONTENT, "Kazumi 动漫 番组 推荐 时间表 追番 规则 搜索 历史"),
     "toolbox.bilibili" to ToolPresentation("哔哩哔哩", ToolboxCategory.CONTENT, "哔哩番剧 哔哩视频 B站 bilibili bilibilias bangumi 推荐 热门 动漫 国创 番剧 影视 电影 电视剧 纪录片 综艺 我的 搜索 点赞 投币 收藏 历史 追番 追剧 稍后再看 投稿 视频 音频 字幕 下载"),
@@ -97,6 +103,7 @@ internal fun buildToolboxCatalog(entries: List<NavigationEntrySpec>): List<Toolb
 internal fun declaredToolboxCategory(category: String): ToolboxCategory = when (category.trim().lowercase(Locale.ROOT)) {
     "content", "内容处理", "影音阅读" -> ToolboxCategory.CONTENT
     "text", "文本处理" -> ToolboxCategory.TEXT
+    "image", "图片处理" -> ToolboxCategory.IMAGE
     "ai", "ai 助手" -> ToolboxCategory.AI
     "development", "开发调试" -> ToolboxCategory.DEVELOPMENT
     "device", "设备管理" -> ToolboxCategory.DEVICE

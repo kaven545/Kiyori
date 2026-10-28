@@ -10,6 +10,7 @@ import re
 import struct
 import tempfile
 import subprocess
+import sys
 import zipfile
 
 from check_android_mode import verify_android_mode
@@ -17,6 +18,7 @@ from export_android import inspect_companions, inspect_identity, sha256
 
 
 PAGE_SIZE = 16384
+IMAGE_PROCESS_PROGRAMS = frozenset(f"lib/arm64-v8a/libkiyori_{name}.so" for name in ("realsr", "realcugan", "mnnsr"))
 SEARCH_LIBRARY = "lib/arm64-v8a/libkiyori_search_jni.so"
 SEARCH_SYMBOL = "Java_com_kiyori_platform_search_KiyoriNativeSearch_searchJson"
 RUNTIME_LIBRARY = "lib/arm64-v8a/libkiyori_runtime_jni.so"
@@ -271,6 +273,18 @@ def verify_cpp_closure(exports: dict[str, set[str]], imports: dict[str, set[str]
         raise ValueError(f"Unresolved C++ symbols: {missing}")
 
 
+def verify_image_process_runtime(apk: Path) -> dict[str, object]:
+    # 独立 CLI 使用私有 NCNN/MNN/C++，不与宿主 JNI 共享符号；先验证完整私有组才允许分组检查。
+    # 使用当前 Python 调用既有审计入口，子审计只复用本模块 ELF 函数，不递归执行完整 APK 审计。
+    verifier = Path(__file__).resolve().parents[1] / "realsr_runtime/audit_apk.py"
+    result = json.loads(execute([sys.executable, "-B", verifier, apk]))
+    if (result.get("sha256") != sha256(apk) or result.get("isolatedElfCount") != 13 or
+            result.get("modelPresets") != 30 or result.get("modelWeightsBundled") is not False or
+            any(result.get(key) is not True for key in ("allElf16KB", "cppClosureVerified", "runtimeAssetsChecksumVerified"))):
+        raise ValueError("Image-processing private runtime audit is incomplete")
+    return result
+
+
 def verify_anima_tiled_exports(symbols: set[str]) -> None:
     # 这些是尚未开放UI的原生组件；只证明最终二进制包含唯一实现，不证明手机高分辨率可用。
     for name in ANIMA_TILED_FUNCTIONS:
@@ -293,7 +307,15 @@ def verify_native_contents(apk: Path, *, foundation: bool) -> dict[str, object]:
             raise ValueError("APK must contain one shared C++ runtime")
         for name in libraries:
             alignments[name], exports[name], imports[name] = inspect_elf(package.read(name))
-        verify_cpp_closure(exports, imports)
+        image_runtime = None
+        if IMAGE_PROCESS_PROGRAMS.intersection(exports):
+            if not IMAGE_PROCESS_PROGRAMS <= exports.keys():
+                raise ValueError("Image-processing CLI group is incomplete")
+            image_runtime = verify_image_process_runtime(apk)
+        # 不把隔离程序的导出合并进宿主，也不允许其依靠宿主凑齐私有运行时。
+        host_exports = {name: values for name, values in exports.items() if name not in IMAGE_PROCESS_PROGRAMS}
+        host_imports = {name: values for name, values in imports.items() if name not in IMAGE_PROCESS_PROGRAMS}
+        verify_cpp_closure(host_exports, host_imports)
         if SEARCH_LIBRARY not in exports or SEARCH_SYMBOL not in exports[SEARCH_LIBRARY]:
             raise ValueError("APK is missing the current search JNI export")
         if RUNTIME_LIBRARY not in exports or not RUNTIME_SYMBOLS <= exports[RUNTIME_LIBRARY]:
@@ -319,6 +341,7 @@ def verify_native_contents(apk: Path, *, foundation: bool) -> dict[str, object]:
             "elfLoadAlignments": alignments, "allElf16KB": True, "cppRuntimeUnique": True,
             "cppUndefinedClosure": True, "searchJniVerified": True, "runtimeJniVerified": True, "dexModeVerified": True,
             "systemNeuronRuntimeOnly": True, "haremTiledNativeComponentsVerified": True,
+            "imageProcessingRuntime": image_runtime,
             "compressedEntryBytes": mode["compressedEntryBytes"]}
 
 
@@ -334,6 +357,8 @@ def audit_apk(repository: Path, apk: Path, *, foundation: bool,
     ]), expected_certificate)
     execute([tools["zipalign"], "-c", "-P", "16", "4", apk])
     contents = verify_native_contents(apk, foundation=foundation)
+    if contents["imageProcessingRuntime"] is None:
+        raise ValueError("APK is missing the image-processing private runtime")
     companions = inspect_companions(apk, tools["aapt"])
     with zipfile.ZipFile(apk) as package, tempfile.TemporaryDirectory(prefix="kiyori-companion-audit-") as directory:
         # 审计实际APK资源，防止只验证工作区清单而遗漏旧资源、重复条目或错误打包。

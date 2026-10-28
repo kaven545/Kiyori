@@ -5,6 +5,7 @@ import com.kiyori.buildlogic.tasks.BuildShellIdentityLauncherTask
 import com.kiyori.buildlogic.tasks.GenerateBundledToolPkgAssetsTask
 import com.kiyori.buildlogic.tasks.PrepareMihomoRuntimeTask
 import com.kiyori.buildlogic.tasks.PrepareLocalDreamRuntimeTask
+import com.kiyori.buildlogic.tasks.PrepareRealSrRuntimeTask
 import com.kiyori.buildlogic.tasks.PrepareOfficeRuntimeTask
 import com.kiyori.buildlogic.tasks.VerifySingleDebugLauncherTask
 import com.kiyori.buildlogic.tasks.VerifyGitHubOAuthConfigurationTask
@@ -1224,6 +1225,14 @@ val prepareLocalDreamRuntime = tasks.register<PrepareLocalDreamRuntimeTask>("pre
     assetsDirectory.set(layout.buildDirectory.dir("generated/localDream/assets"))
 }
 
+val prepareRealSrRuntime = tasks.register<PrepareRealSrRuntimeTask>("prepareRealSrRuntime") {
+    sourceLock.set(rootProject.layout.projectDirectory.file("tools/realsr_runtime/source.properties"))
+    noticesDirectory.set(rootProject.layout.projectDirectory.dir("tools/realsr_runtime/licenses"))
+    archiveCache.set(rootProject.layout.projectDirectory.file(".cxx/android/app/sources/realsr-1.13.2.apk"))
+    librariesDirectory.set(layout.buildDirectory.dir("generated/realSr/jniLibs"))
+    assetsDirectory.set(layout.buildDirectory.dir("generated/realSr/assets"))
+}
+
 androidComponents {
     // AGP 9 removes applicationVariants and its internal output types. Keeping the
     // filenames on the public Variant API prevents the nightly/clone artifact contract
@@ -1250,6 +1259,7 @@ androidComponents {
         }
         assets.addGeneratedSourceDirectory(prepareOfficeRuntime) { it.assetsDirectory }
         assets.addGeneratedSourceDirectory(prepareLocalDreamRuntime) { it.assetsDirectory }
+        assets.addGeneratedSourceDirectory(prepareRealSrRuntime) { it.assetsDirectory }
         val jniLibs =
             requireNotNull(variant.sources.jniLibs) {
                 "Android variant ${variant.name} does not expose a JNI libs source directory."
@@ -1268,6 +1278,7 @@ androidComponents {
         }
         jniLibs.addGeneratedSourceDirectory(prepareOfficeRuntime) { it.librariesDirectory }
         jniLibs.addGeneratedSourceDirectory(prepareLocalDreamRuntime) { it.librariesDirectory }
+        jniLibs.addGeneratedSourceDirectory(prepareRealSrRuntime) { it.librariesDirectory }
         val outputFileName =
             when (variant.buildType) {
                 "nightly" -> "app-nightly.apk"

@@ -17,7 +17,7 @@ object AnimaGenerationPlugin : NativeCapabilityPlugin {
         NativeCapabilityToolboxEntry(
             entryId = "toolbox.anima_local_generation", routeId = "native.anima_local_generation",
             title = context.getString(R.string.anima_title), description = context.getString(R.string.anima_description),
-            icon = Icons.Outlined.Image, category = "ai", order = 30,
+            icon = Icons.Outlined.Image, category = "image", order = 30,
         ),
     )
     override fun registerTools(handler: AIToolHandler, context: Context) = Unit

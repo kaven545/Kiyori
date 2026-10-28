@@ -527,6 +527,8 @@ jobs:
           signer_sha=$(sha256sum "$RUNNER_TEMP/kiyori-debug-certificate.der" | cut -d ' ' -f 1)
           python3 -B tools/cross_platform/audit_android.py build/android/app/outputs/apk/debug/app-debug.apk \
             --expected-certificate-sha256 "$signer_sha" --report build/reports/android/apk-audit.json
+          python3 -B tools/realsr_runtime/audit_apk.py build/android/app/outputs/apk/debug/app-debug.apk \
+            --report build/reports/android/image-processing-audit.json
 
       - name: Verify Mihomo interrupted TCP transfers
         if: steps.plan.outputs.android_full == 'true'
