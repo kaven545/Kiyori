@@ -45,7 +45,8 @@ internal object LocalDreamStream {
                     require(bytes.size in 24..64 * 1024 * 1024 && bytes.take(8).toByteArray().contentEquals(
                         byteArrayOf(0x89.toByte(), 80, 78, 71, 13, 10, 26, 10))) { "ANIMA_PNG_INVALID" }
                     val bounds = java.nio.ByteBuffer.wrap(bytes).order(java.nio.ByteOrder.BIG_ENDIAN)
-                    require(bounds.getInt(16) == width && bounds.getInt(20) == height) { "ANIMA_IMAGE_BOUNDARY_INVALID" }
+                    require(bounds.getInt(8) == 13 && bounds.getInt(12) == 0x49484452 &&
+                        bounds.getInt(16) == width && bounds.getInt(20) == height) { "ANIMA_IMAGE_BOUNDARY_INVALID" }
                     fun time(name: String): Long? {
                         if (!value.has(name)) return null
                         val number = value.get(name)

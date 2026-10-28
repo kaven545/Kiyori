@@ -69,7 +69,11 @@ internal class AnimaResultStore(private val root: File) {
             png.size in 24..80 * 1024 * 1024 && png.take(8).toByteArray().contentEquals(
                 byteArrayOf(0x89.toByte(), 80, 78, 71, 13, 10, 26, 10))) { "ANIMA_PNG_INVALID" }
         val bounds = java.nio.ByteBuffer.wrap(png).order(java.nio.ByteOrder.BIG_ENDIAN)
-        require(bounds.getInt(16) == width && bounds.getInt(20) == height) { "ANIMA_IMAGE_BOUNDARY_INVALID" }
+        require(bounds.getInt(8) == 13 && bounds.getInt(12) == 0x49484452 &&
+            bounds.getInt(16) == width && bounds.getInt(20) == height) { "ANIMA_IMAGE_BOUNDARY_INVALID" }
+        // 原图尺寸必须等于执行请求；只有带父作品身份的派生图才允许使用另外的尺寸。
+        require(if (parentId == null) width == request.outputWidth && height == request.outputHeight
+            else parentId.matches(Regex("[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}"))) { "ANIMA_IMAGE_BOUNDARY_INVALID" }
         val id = UUID.randomUUID().toString()
         val staging = File(root, ".save-$id")
         require(staging.mkdir()) { "ANIMA_RESULT_STAGING_FAILED" }

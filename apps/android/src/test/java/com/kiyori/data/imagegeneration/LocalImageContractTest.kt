@@ -119,6 +119,8 @@ class LocalImageContractTest {
         assertThrows(IllegalArgumentException::class.java) { read("data: {\"type\":\"progress\",\"step\":20,\"total_steps\":20}\n\n") }
         assertThrows(IllegalStateException::class.java) { read("data: {\"type\":\"error\",\"message\":\"private prompt\"}\n\n") }
         assertThrows(IllegalArgumentException::class.java) { read("data: ${complete(req, png(256,512))}\n\n") }
+        val wrongChunk = png(512, 512).also { ByteBuffer.wrap(it).putInt(12, 0x49444154) }
+        assertThrows(IllegalArgumentException::class.java) { read("data: ${complete(req, wrongChunk)}\n\n") }
         assertThrows(IllegalArgumentException::class.java) { read("data: ${complete(req).put("seed", 2)}\n\n") }
         assertThrows(IllegalArgumentException::class.java) { read("data: $event\n\ndata: $event\n\n") }
     }
@@ -128,6 +130,10 @@ class LocalImageContractTest {
         val old = store.publish(png(512,512), AnimaGenerationRequest("old",7,8,modelId = AnimaModelCatalog.turbo512.id), 12, "8.0.10")
         val first = store.publishLocal(png(512,512), req, 23)
         val derived = store.publishLocal(png(2048,2048), req, 30, 2048,2048,first.id)
+        assertThrows(IllegalArgumentException::class.java) { store.publishLocal(png(1024,1024), req, 30, 1024,1024) }
+        assertThrows(IllegalArgumentException::class.java) { store.publishLocal(png(2048,2048), req, 30, 2048,2048,"../invalid") }
+        val invalid = png(512,512).also { ByteBuffer.wrap(it).putInt(12, 0x49444154) }
+        assertThrows(IllegalArgumentException::class.java) { store.publishLocal(invalid, req, 30) }
         assertEquals(req, store.localParameters(first.id)); assertEquals(req, store.localParameters(derived.id))
         assertNull(store.localParameters(old.id)); assertEquals("old",store.parameters(old.id).request.prompt)
         assertEquals(3, store.list().size)

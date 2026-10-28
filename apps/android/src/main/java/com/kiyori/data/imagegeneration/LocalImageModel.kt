@@ -59,6 +59,8 @@ internal data class LocalImageModel(
         require(request.modelId == id && request.format == format) { "ANIMA_LOCAL_MODEL_INVALID" }
         require(request.aspectRatio == "1:1" || aspectCanvas) { "ANIMA_LOCAL_ASPECT_ENCODER_REQUIRED" }
         require(format != LocalImageFormat.SD15_QNN || request.width to request.height in compiledCanvases) { "ANIMA_CANVAS_INVALID" }
+        require(request.inputId == null || img2img) { "ANIMA_LOCAL_IMG2IMG_UNSUPPORTED" }
+        require(!request.upscale || upscaler) { "ANIMA_LOCAL_UPSCALER_REQUIRED" }
     }
     val compiledCanvases: List<Pair<Int, Int>> get() = if (format != LocalImageFormat.SD15_QNN) emptyList() else
         (listOf(512 to 512) + files.mapNotNull { name ->
@@ -109,8 +111,7 @@ internal data class LocalImageRequest(
             '\u0000' !in prompt && '\u0000' !in negativePrompt) { "ANIMA_PROMPT_INVALID" }
         require(seed in 0..0xffff_ffffL && steps in 1..50 && cfg.isFinite() && cfg in 1f..30f &&
             denoise.isFinite() && denoise in 0.01f..1f && scheduler in schedulers) { "ANIMA_LOCAL_PARAMETERS_INVALID" }
-        require(width in 128..2048 && height in 128..2048 && width % (if (format.dit) 128 else 8) == 0 &&
-            height % (if (format.dit) 128 else 8) == 0 && (!format.fixedCanvas || width == 1024 && height == 1024)) { "ANIMA_CANVAS_INVALID" }
+        require(LocalImageCanvas.error(format, width, height) == null) { "ANIMA_CANVAS_INVALID" }
         require(!useOpenCl || !format.qnn && !format.dit) { "ANIMA_LOCAL_PARAMETERS_INVALID" }
         require(!animaSequential || format == LocalImageFormat.ANIMA_QNN && lowRam) { "ANIMA_LOCAL_PARAMETERS_INVALID" }
         require(LocalImageAspectRatio.find(aspectRatio) != null && (aspectRatio == "1:1" ||

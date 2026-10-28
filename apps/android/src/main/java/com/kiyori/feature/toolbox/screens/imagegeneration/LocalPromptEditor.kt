@@ -3,13 +3,24 @@ package com.kiyori.feature.toolbox.screens.imagegeneration
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.CustomAccessibilityAction
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.customActions
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.kiyori.data.imagegeneration.*
 import com.kiyori.ui.components.KiyoriCompactTextField
@@ -33,6 +44,8 @@ internal fun LocalPromptEditor(positive: String, onPositive: (String) -> Unit, n
     var pendingDelete by remember { mutableStateOf<LocalPromptTag?>(null) }
     var presetName by rememberSaveable { mutableStateOf("") }
     var savingPreset by rememberSaveable { mutableStateOf(false) }
+    var negativeExpanded by rememberSaveable { mutableStateOf(negative?.isNotBlank() == true) }
+    LaunchedEffect(negative?.isNotBlank()) { if (negative?.isNotBlank() == true) negativeExpanded = true }
     var busy by remember { mutableStateOf(false) }
     LaunchedEffect(Unit) {
         try { library = withContext(Dispatchers.IO) { store.load() } }
@@ -71,15 +84,18 @@ internal fun LocalPromptEditor(positive: String, onPositive: (String) -> Unit, n
                 enabled = enabled, minLines = 3, maxLines = 8, placeholder = { Text("人物、场景、光线、画风…") })
             PromptChips(positive, library?.tags.orEmpty(), enabled, onPositive)
             if (negative != null) {
+                if (negativeExpanded) {
                 KiyoriCompactTextField(negative, onNegative, label = { Text("负面提示词") }, modifier = Modifier.fillMaxWidth(),
                     enabled = enabled, minLines = 2, maxLines = 5, placeholder = { Text("不希望出现的内容") })
                 PromptChips(negative, library?.tags.orEmpty(), enabled, onNegative)
+                }
             } else Text("此 Anima 执行档固定 CFG=1，不使用负面提示词。", style = MaterialTheme.typography.bodySmall)
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                TextButton(enabled = enabled && positive.isNotBlank() && library != null && !busy, onClick = { savingPreset = true }) { Text("收藏提示词") }
-                TextButton(enabled = enabled && library != null, onClick = { open = true }) { Text("${library?.presets?.size ?: 0} 个收藏 · ${library?.tags?.size ?: 0} 个标签") }
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                if (negative != null) TextButton(enabled = enabled, onClick = { negativeExpanded = !negativeExpanded }) { Text("负面提示词") }
+                TextButton(enabled = enabled && positive.isNotBlank() && library != null && !busy, onClick = { savingPreset = true }) { Text("收藏") }
+                TextButton(enabled = enabled && library != null, onClick = { open = true }) { Text("收藏夹 ${library?.presets?.size ?: 0}") }
             }
-            Text("点击标签加权，点减号逐级减权或移除。直接编辑保留原文；括号组和显式权重不会被拆散。", style = MaterialTheme.typography.bodySmall,
+            Text("点按加权 · 长按查看英文、减权或移除", style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant)
             error?.let { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall) }
         }
@@ -152,18 +168,44 @@ internal fun LocalPromptEditor(positive: String, onPositive: (String) -> Unit, n
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun PromptChips(text: String, tags: List<LocalPromptTag>, enabled: Boolean, onChange: (String) -> Unit) {
+internal fun PromptChips(text: String, tags: List<LocalPromptTag>, enabled: Boolean, onChange: (String) -> Unit) {
     val translations = remember(tags) { tags.associate { it.english to it.chinese } }
     val tokens = remember(text, translations) { PromptTokens.parse(text, translations::get) }
-    FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-        tokens.take(40).forEach { token ->
-            InputChip(selected = token.weight > 0, enabled = enabled,
-                onClick = { onChange(PromptTokens.join(PromptTokens.increaseWeight(tokens, token.id))) },
-                label = { Column { Text(PromptTokens.render(token), maxLines = 2); if (token.zh.isNotEmpty()) Text(token.zh, style = MaterialTheme.typography.labelSmall) } },
-                trailingIcon = { TextButton(enabled = enabled, contentPadding = PaddingValues(0.dp), modifier = Modifier.sizeIn(minWidth = 32.dp, minHeight = 32.dp), onClick = {
-                    onChange(PromptTokens.join(if (token.weight > 0) PromptTokens.decreaseWeight(tokens, token.id) else PromptTokens.remove(tokens, token.id)))
-                }) { Text("−") } })
-        }
+    var editing by remember { mutableStateOf<String?>(null) }
+    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+        tokens.take(40).forEach { token -> key(token.en) {
+            val decrease = { onChange(PromptTokens.join(PromptTokens.decreaseWeight(tokens, token.id))) }
+            val remove = { onChange(PromptTokens.join(PromptTokens.remove(tokens, token.id))) }
+            // 与工具箱首页相同：紧凑单行视觉、独立 48dp 触控区；双语与操作放入长按菜单。
+            Box(Modifier.heightIn(min = 48.dp).clip(CircleShape)
+                .combinedClickable(enabled = enabled, role = Role.Button,
+                    onClickLabel = "增加标签权重", onClick = { onChange(PromptTokens.join(PromptTokens.increaseWeight(tokens, token.id))) },
+                    onLongClickLabel = "编辑标签权重或移除", onLongClick = { editing = token.en })
+                .semantics {
+                    contentDescription = "${token.zh.ifBlank { token.en }}，${token.en}，权重 ${token.weight}"
+                    if (enabled) customActions = listOf(
+                        CustomAccessibilityAction("减小权重") { decrease(); true },
+                        CustomAccessibilityAction("移除标签") { remove(); true })
+                }, contentAlignment = Alignment.Center) {
+                Surface(shape = CircleShape,
+                    color = if (token.weight > 0) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.secondaryContainer,
+                    border = BorderStroke(0.5.dp, MaterialTheme.colorScheme.outlineVariant)) {
+                    Row(Modifier.padding(horizontal = 12.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Text(token.zh.ifBlank { token.en }, style = MaterialTheme.typography.labelLarge,
+                            modifier = Modifier.widthIn(max = 180.dp), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        if (token.weight > 0) Text("+${token.weight}", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
+                    }
+                }
+                DropdownMenu(expanded = editing == token.en && enabled, onDismissRequest = { editing = null }) {
+                    Text(token.en, Modifier.padding(horizontal = 12.dp, vertical = 8.dp).widthIn(max = 240.dp), style = MaterialTheme.typography.bodySmall)
+                    DropdownMenuItem(text = { Text("增加权重 · ${token.weight}/${PromptTokens.MAX_WEIGHT}") }, enabled = token.weight < PromptTokens.MAX_WEIGHT,
+                        onClick = { onChange(PromptTokens.join(PromptTokens.increaseWeight(tokens, token.id))); editing = null })
+                    DropdownMenuItem(text = { Text("减小权重") }, enabled = token.weight > 0, onClick = { decrease(); editing = null })
+                    DropdownMenuItem(text = { Text("移除标签") }, onClick = { remove(); editing = null })
+                }
+            }
+        } }
     }
     if (tokens.size > 40) Text("另有 ${tokens.size - 40} 个标签，请在描述框中编辑。", style = MaterialTheme.typography.bodySmall)
 }

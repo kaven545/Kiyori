@@ -142,7 +142,11 @@ class LocalImageWorkspaceLayoutTest {
             fun label(text: String) = nodes().first { it.config.getOrNull(SemanticsProperties.Text)?.any { value -> value.text == text } == true }
             try {
                 layout()
-                for (ratio in LocalImageAspectRatio.entries) {
+                assertFalse(nodes().any { it.config.getOrNull(SemanticsProperties.Text)?.any { value -> value.text == "人像 3:4" } == true })
+                val regionToggle = label("旧比例区域模式（含裁剪）")
+                assertTrue(generateSequence(regionToggle) { it.parent }.mapNotNull { it.config.getOrNull(SemanticsActions.OnClick)?.action }.first()())
+                layout()
+                for (ratio in LocalImageAspectRatio.entries.filterNot { it.key == "1:1" }) {
                     val node = label("${ratio.title} ${ratio.key}")
                     assertTrue("Chip outside narrow layout", node.boundsInRoot.left >= 0 && node.boundsInRoot.right <= width + 1 && node.boundsInRoot.bottom <= 1000)
                     assertTrue(generateSequence(node) { it.parent }.mapNotNull { it.config.getOrNull(SemanticsActions.OnClick)?.action }.first()())
@@ -238,6 +242,7 @@ class LocalImageWorkspaceLayoutTest {
             assertEquals(!recommended, generateSequence(start) { it.parent }.any { it.config.contains(SemanticsProperties.Disabled) })
             if (recommended) assertTrue(fields.any { it.config.getOrNull(SemanticsProperties.EditableText)?.text == LocalImageDownloadCatalog.initialPrompt })
             if (recommended) {
+                click("旧比例区域模式（含裁剪）")
                 click("人像 3:4")
                 assertTrue(nodes().any { it.config.getOrNull(SemanticsProperties.Text)?.any { text -> text.text == "输出 768 × 1024" } == true })
             }

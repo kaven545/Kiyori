@@ -68,13 +68,25 @@ Anima 原生采样仅区分 Euler 与 Euler ancestral，界面只列出这两个
 请求冻结模型、提示词、负面词、种子、尺寸、步数、CFG、采样器、OpenCL、低内存选项、
 底图/蒙版私有 ID、重绘强度和超分选项。Local Dream 种子是 unsigned 32 位；Harem 保留原种子合同。
 
+`LocalImageCanvas` 统一原生尺寸的对齐与预设；固定 Anima/SDXL 仅列出 1024 方图，
+SD1.5 QNN 只列出编译尺寸，动态 MNN/DiT 提供严格对齐的自定义画布和高分辨率预设。
+请求、页面与模型前置校验消费同一尺寸规则，错误输入不取整。当前 DiT 最大边长 2048，
+因此原生 2560×1440 不在此合同范围。高分辨率执行、画质、内存与热稳定性需按模型/设备验收。
+
 `aspect_ratio`追加到请求，缺省1:1。`LocalImageAspectRatio`只接受七个已列出比例，按固定版本
 RequestParser的1024最长边、短边向下对齐8像素计算实际输出；不改变QNN图宽高。
 Anima/SDXL QNN仅在包内有对应VAE encoder时开放比例区域生成；runner启动前通过模型校验，
 不能依赖上游缺encoder时静默忽略比例的行为。引擎在目标区域使用遮罩生成并解码后输出该区域，
-不等同于应用后裁方图或新的任意尺寸编译图。MNN/DiT与Harem不混用该比例字段。
+包含解码后裁剪，不是原生长方形生成。此旧模式默认折叠且明确标注含裁剪，历史非方形参数
+载入时保留原值并展示执行语义；不更改旧作品或 schema。MNN/DiT与Harem不混用该比例字段。
 `outputWidth/outputHeight`用于流complete、PNG IHDR、原作品发布及4×派生尺寸，
 `width/height`保留计算尺寸；schema3继续保存原请求及实际结果尺寸，旧作品不改写。
+固定来源的 [RequestParser](https://github.com/xororz/local-dream/blob/db162df4d9bb6efc6595250423d8df26241f4c27/app/src/main/cpp/src/RequestParser.hpp)
+强制 Anima 图为 1024，并明确没有 Anima UltraFix 路径；
+[PipelineAnima](https://github.com/xororz/local-dream/blob/db162df4d9bb6efc6595250423d8df26241f4c27/app/src/main/cpp/src/PipelineAnima.hpp)
+使用固定 QNN context。当前 Base v1 Turbo 包不包含其他分辨率编译图。
+原生高分辨率的后续工作必须提供新的形状导出/编译产物、执行器接线及对应 SM8850 验收；
+仅放宽请求校验、延长超时、区域裁剪、UltraFix 或超分都不能视为本包原生 1080p/2K 已实现。
 `preview_enabled`新请求默认false，转换为原生`show_diffusion_process`；读取缺字段旧请求时为true，
 保留此前执行语义。关闭仅跳过过程预览，不改变完整结果、模型精度或采样设置。
 底图最长边不超过 2048，先查尺寸再解码，不发送外部 URI 或大 Bitmap 到 Binder。
@@ -108,6 +120,14 @@ complete可附`generation_time_ms/first_step_time_ms`，仅接受0–3600000整�
 普通导出缩放与模型超分也必须明确区分。
 
 ### 交互与参考差异
+
+创作页使用 Material 3 语义颜色与卡片层级分开提示词、原生画布、采样、高级执行。
+提示词胶囊采用工具箱首页的单行视觉和独立 48dp 触控边界，长按菜单及无障碍自定义动作
+提供双语、减权和移除；不再内嵌第二个小按钮。采样滑条按最近整数取值，避免浮点截断导致
+12/14 步跳回前一步，并提供 1–50 整数草稿、加减及快捷值；无效草稿不发起请求。
+原生请求发布前进一步核对 PNG 的 IHDR 块类型与长度，不能只按固定字节偏移接受尺寸。
+原图发布尺寸必须匹配请求；其他尺寸必须显式携带合法父作品身份。作品详情区分原生、区域裁出
+和派生放大，不能只展示图片像素数就推定其为原生扩散尺寸。
 
 提示词编辑复用 Solium 的双语词库与标签权重结构，保留括号分组，支持分类搜索、词库导入、
 删除标签与完整提示词收藏。每模型参数预设保留完整请求。作品页虚拟网格显示最近 100 张，

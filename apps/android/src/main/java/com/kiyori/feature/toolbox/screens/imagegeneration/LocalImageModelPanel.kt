@@ -162,7 +162,10 @@ internal fun localImageFailure(failure: Throwable): String {
 }
 
 internal fun localImageError(code: String): String = when (code) {
-    "ANIMA_CANVAS_INVALID" -> "画布不符合此模型的尺寸要求，请选择可用比例或调整宽高。"
+    "ANIMA_CANVAS_INVALID" -> "画布不符合此模型的原生尺寸要求，请选择已编译尺寸或按要求输入宽高。"
+    "ANIMA_LOCAL_IMG2IMG_UNSUPPORTED" -> "此模型包没有匹配的图像编码组件，无法使用底图。"
+    "ANIMA_LOCAL_UPSCALER_REQUIRED" -> "此模型包没有可执行的超分组件，请关闭超分或主动选择完整模型。"
+    "ANIMA_LOCAL_UPSCALE_SIZE" -> "超分输入最多 1MP；请关闭超分以生成当前高分辨率原图。"
     "ANIMA_LOCAL_ASPECT_ENCODER_REQUIRED" -> "此比例需要匹配的 VAE encoder；当前模型缺少该组件，请选择方形或导入完整模型。"
     "ANIMA_LOCAL_PARAMETERS_INVALID" -> "生成参数无效，请检查步数、CFG、种子与执行选项。"
     "ANIMA_PROMPT_INVALID" -> "请填写有效画面描述；正负描述各不超过 16 KiB。"

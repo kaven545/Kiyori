@@ -168,7 +168,7 @@ private fun LocalImageStudio(model: LocalImageModel, restore: LocalImageRequest?
     val generation by coordinator.state.collectAsState()
     var positive by rememberSaveable(model.id) { mutableStateOf(if (model.id == LocalImageDownloadCatalog.anima.modelId) LocalImageDownloadCatalog.initialPrompt else "") }
     var negative by rememberSaveable(model.id) { mutableStateOf("") }
-    var steps by rememberSaveable(model.id) { mutableIntStateOf(model.format.defaultSteps) }
+    var steps by rememberSaveable(model.id) { mutableStateOf(model.format.defaultSteps.toString()) }
     var cfg by rememberSaveable(model.id) { mutableFloatStateOf(model.format.defaultCfg) }
     var width by rememberSaveable(model.id) { mutableStateOf(if (model.format == LocalImageFormat.SD15_MNN || model.format == LocalImageFormat.SD15_QNN) "512" else "1024") }
     var height by rememberSaveable(model.id) { mutableStateOf(width) }
@@ -191,7 +191,7 @@ private fun LocalImageStudio(model: LocalImageModel, restore: LocalImageRequest?
     var imageBusy by remember { mutableStateOf(false) }
     val preferences = remember(context) { LocalImageWorkspaceStore(context) }
     fun apply(request: LocalImageRequest) {
-        positive = request.prompt; negative = request.negativePrompt; steps = request.steps; cfg = request.cfg
+        positive = request.prompt; negative = request.negativePrompt; steps = request.steps.toString(); cfg = request.cfg
         width = request.width.toString(); height = request.height.toString(); seed = request.seed.toString(); random = false
         scheduler = request.scheduler; openCl = request.useOpenCl; denoise = request.denoise; upscale = request.upscale; lowRam = request.lowRam
         animaSequential = request.animaSequential
@@ -211,7 +211,7 @@ private fun LocalImageStudio(model: LocalImageModel, restore: LocalImageRequest?
             finally { imageBusy = false }
         }
     }
-    fun request(seedValue: Long) = LocalImageRequest(model.id, model.format, positive, negative, seedValue, steps, cfg,
+    fun request(seedValue: Long) = LocalImageRequest(model.id, model.format, positive, negative, seedValue, steps.toIntOrNull() ?: 0, cfg,
         width.toIntOrNull() ?: 0, height.toIntOrNull() ?: 0, scheduler, openCl, denoise, if (img2img) inputId else null, upscale, lowRam, if (img2img) maskId else null,
         animaSequential, aspectRatio, previewEnabled)
     val validationError = runCatching { model.validateRequest(request(if (random) 0 else seed.toLongOrNull() ?: -1)) }.exceptionOrNull()
@@ -249,23 +249,24 @@ private fun LocalImageStudio(model: LocalImageModel, restore: LocalImageRequest?
                     TextButton(enabled = !busy && !imageBusy, onClick = { onInput(null); maskId = null; img2img = false }) { Text("移除底图") }
                 }
             } }
-            Card(Modifier.fillMaxWidth()) { Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Text("生成参数", style = MaterialTheme.typography.titleMedium)
+            Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow)) {
+                Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 LocalImageCanvasPanel(model, width, height, aspectRatio, busy,
                     onCanvas = { w, h -> width = w; height = h }, onAspect = { aspectRatio = it })
-                if (validationError != null && positive.isNotBlank()) Text(localImageError(validationError.message.orEmpty()), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
-                if (model.format == LocalImageFormat.ANIMA_QNN) {
-                    FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) { listOf(6, 8, 10, 12).forEach { count ->
-                        FilterChip(steps == count, { steps = count }, enabled = !busy, label = { Text("$count 步") })
-                    } }
-                    Text("默认 10 步 / CFG 1 / Euler。6–8 步可先试构图；减少步数可能降低细节与提示词遵循，更多步也不保证更好。", style = MaterialTheme.typography.bodySmall)
-                }
-                Text("采样步数 · $steps"); Slider(steps.toFloat(), { steps = it.toInt() }, valueRange = 1f..50f, steps = 48, enabled = !busy)
+            } }
+            Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow)) {
+                Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                LocalImageSamplingPanel(steps, { steps = it }, model.format == LocalImageFormat.ANIMA_QNN, busy)
                 Text("CFG · ${String.format(java.util.Locale.ROOT, "%.1f", cfg)}"); Slider(cfg, { cfg = it }, valueRange = 1f..30f, enabled = !busy)
+                if (model.format == LocalImageFormat.ANIMA_QNN) Text(if (cfg <= 1f) "CFG 1 不启用负面提示词引导，避免额外的双分支去噪。"
+                    else "CFG 大于 1 会启用负面提示词引导，增加去噪计算；Turbo 通常从 CFG 1 开始。",
+                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                     Text("每次使用随机种子", Modifier.weight(1f)); Switch(random, enabled = !busy, onCheckedChange = { random = it })
                 }
                 if (!random) KiyoriCompactTextField(seed, { if (it.length <= 10 && it.all(Char::isDigit)) seed = it }, label = { Text("种子 · 0–4294967295") }, modifier = Modifier.fillMaxWidth(), singleLine = true, enabled = !busy, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number))
+            } }
+            OutlinedCard(Modifier.fillMaxWidth()) { Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 TextButton(onClick = { advanced = !advanced }) { Text(if (advanced) "收起高级设置" else "高级设置 · 采样器与执行方式") }
                 if (advanced) {
                     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
@@ -291,10 +292,11 @@ private fun LocalImageStudio(model: LocalImageModel, restore: LocalImageRequest?
                         }
                         Text("12GB 设备内存不足时可开启；每步都会重新加载分图，速度更慢。默认采用分阶段加载，同时保留两张 DiT 图，不自动降级。", style = MaterialTheme.typography.bodySmall)
                     }
-                    if (model.upscaler && (model.format.qnn || model.format.dit)) Row(verticalAlignment = Alignment.CenterVertically) {
+                    if (model.upscaler) Row(verticalAlignment = Alignment.CenterVertically) {
                         Text("完成后 4× 模型超分", Modifier.weight(1f)); Switch(upscale, enabled = !busy, onCheckedChange = { upscale = it })
                     }
-                    Text("超分输入最多 1MP，宽高各扩大 4 倍并另存作品，失败保留原图。GPU、NPU 与 CPU 是显式选择，不自动切换。", style = MaterialTheme.typography.bodySmall)
+                    if (model.upscaler) Text("超分输入最多 1MP，宽高各扩大 4 倍并另存作品；属于派生放大，不是原生高分辨率。失败保留原图。", style = MaterialTheme.typography.bodySmall)
+                    else Text("此模型包未包含可执行的超分组件。原始 PNG 按实际生成尺寸保存。", style = MaterialTheme.typography.bodySmall)
                 }
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     OutlinedButton(enabled = !busy && valid, onClick = { val snapshot = request(if (random) 0 else seed.toLong()); scope.launch {
@@ -316,7 +318,7 @@ private fun LocalImageStudio(model: LocalImageModel, restore: LocalImageRequest?
                     seed = actualSeed.toString(); error = null; coordinator.startLocalImage(request(actualSeed))
                 }) { Text("开始生成") }
                 val output = LocalImageAspectRatio.find(aspectRatio)?.takeIf { aspectRatio != "1:1" }
-                Text("${model.format.backend} · $steps 步 · ${output?.width ?: width} × ${output?.height ?: height} · ${if (img2img) "图生图" else "文生图"}", style = MaterialTheme.typography.labelSmall)
+                Text("${output?.width ?: width} × ${output?.height ?: height} · $steps 步 · ${if (output != null) "区域裁出" else "原生画布"} · ${if (img2img) "图生图" else "文生图"}", style = MaterialTheme.typography.labelSmall)
                 if (!generation.running) {
                     val reason = when {
                         imageBusy -> "正在读取底图，请稍候。"

@@ -151,7 +151,16 @@ internal fun LocalImageGallery(refreshKey: String?, initialImage: String? = null
                 val old = if (portable == null) store.parameters(id).request else null
                 portable to old
                 }.let { (portable, old) -> local = portable; harem = old
-                    details += " · ${portable?.steps ?: old?.steps} 步 · 种子 ${portable?.seed ?: old?.seed}" }
+                    details += " · ${portable?.steps ?: old?.steps} 步 · 种子 ${portable?.seed ?: old?.seed}"
+                    if (portable != null) {
+                        val parent = withContext(Dispatchers.IO) { org.json.JSONObject(found.metadata.readText(Charsets.UTF_8)).optString("parent_id") }
+                        details += when {
+                            parent.isNotEmpty() && parent != "null" -> " · 派生放大"
+                            portable.aspectRatio != "1:1" -> " · 比例区域裁出"
+                            else -> " · 原生画布"
+                        }
+                    }
+                }
             } catch (failure: Exception) { details += " · 参数不可读取"; error = localImageFailure(failure) }
         }
         image?.let { chosen -> LocalImageViewer(chosen, details, onDismiss = { currentId = null },

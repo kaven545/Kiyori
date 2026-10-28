@@ -1,0 +1,23 @@
+package com.kiyori.data.imagegeneration
+
+/** 原生画布只描述整张扩散图；固定图的区域输出由旧 aspectRatio 合同单独表示。 */
+internal object LocalImageCanvas {
+    fun alignment(format: LocalImageFormat) = if (format.dit) 128 else 8
+    fun custom(format: LocalImageFormat) = !format.fixedCanvas && format != LocalImageFormat.SD15_QNN
+
+    fun error(format: LocalImageFormat, width: Int?, height: Int?): String? = when {
+        width == null || height == null -> "请填写宽度和高度。"
+        width !in 128..2048 || height !in 128..2048 -> "宽高范围为 128–2048 px。"
+        width % alignment(format) != 0 || height % alignment(format) != 0 -> "宽高必须是 ${alignment(format)} 的倍数；不会自动裁剪或取整。"
+        format.fixedCanvas && (width != 1024 || height != 1024) -> "此模型只有 1024 × 1024 原生编译图。"
+        else -> null
+    }
+
+    fun presets(model: LocalImageModel): List<Pair<Int, Int>> = when {
+        model.format.fixedCanvas -> listOf(1024 to 1024)
+        model.format == LocalImageFormat.SD15_QNN -> model.compiledCanvases
+        model.format.dit -> listOf(1024 to 1024, 768 to 1024, 1024 to 768, 1152 to 768, 768 to 1152,
+            1920 to 1152, 1152 to 1920, 2048 to 2048)
+        else -> listOf(512 to 512, 512 to 768, 768 to 512, 1024 to 1024, 1920 to 1080, 1080 to 1920, 2048 to 2048)
+    }
+}
