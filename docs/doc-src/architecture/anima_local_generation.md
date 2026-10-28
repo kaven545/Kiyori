@@ -24,11 +24,41 @@ Harem 模型不能作为 QNN 包导入，单个原始 safetensors 也不等于�
 
 ### 模型、请求与持久化
 
-`LocalImageLibrary` 为主进程模型目录投影；非导出的 `LocalImageImportService` 维持用户导入的
+`LocalImageLibrary` 为主进程模型目录投影；非导出的 `LocalImageImportService` 维持用户发起的下载或导入的
 前台传输。`LocalImageModelStore` 在临时目录解包、逐文件计算摘要、验证必需文件后原子发布。
 拒绝越界路径、链接、重复文件名、脚本/动态库和过量内容；取消不改变已安装模型。
 生成前重新逐文件校验 SHA-256；跨进程文件锁覆盖校验、执行与退出，管理侧无法删除在用模型。
 删除前验证整个缓存子树不含链接，不按扩展名批量删除其他目录。
+
+#### SM8850 Anima 固定下载
+
+Android 15+ 的 SM8850 系列在创作空页和模型页提供一键安装。`LocalImageDownloadCatalog` 固定作者
+`xororz/anima-qnn@69016e97f681a6de9aa34e55222c2ba697b7ec8e` 的
+`anima_base_v1_turbo_qnn2.28_8gen3.zip`，4290828128 字节，SHA-256 为
+`c9e21f7bd437581502088af62cdd0eb3c15c51d317a81e60ee2207b6f664b942`。
+上游声明骁龙 8 Gen 3 及更新设备，本入口限定 SM8850，执行时使用固定 QNN v81；这不是设备验收结论。
+稳定模型 ID 为 `localdream-9fc7c592-ddf5-5587-bb6d-ac3d9a8586f7`，已安装时复核后复用，禁止覆盖。
+
+`LocalImageModelDownload` 只操作 ModelStore 下 `.downloads/<model-id>/<sha256>.zip.part/.zip`。
+路径检查使用规范化父子边界并拒绝缓存层级本身的链接，允许 Android `/data/user/0` 到 `/data/data`
+等系统私有根别名；不能用整个路径 absolute/canonical 不同来拒绝正常手机。
+用户明确选择 Hugging Face 或 HF-Mirror，来源保存在原 WorkspaceStore；使用应用 DOWNLOADS
+代理连接工厂，不依赖历史运行时下载器；不自动切换来源或重试。`LocalImageModelTransfer` 要求 HTTPS、
+206、与固定目录完全一致的 Content-Range 总长及范围、identity 编码，按字节上限流式写入。
+协议错误不打开输出，截断或取消保留真实已写入断点。完整长度和 SHA 通过后核对 ZIP 的十个
+文件及长度，再调用原导入事务。支持嵌套外目录与零字节 `ANIMA` 标记；权重仍须非空。
+固定 ID 的遗留 staging 仅在持有同一模型锁且内容为已知平铺文件时回收；发布目录不被替换。
+
+下载与解压共需模型 5733890440 字节、尚未下载的归档部分和 512 MiB 余量。取消保留下载用于
+显式续传；摘要错误删除该份无效包；清理仅针对这两个缓存文件。安装成功先更新可用模型，
+缓存清理失败单独报告，不能抹去成功安装。前台通知显示下载/摘要/安装阶段和字节进度、支持取消，
+持有限时 partial wake lock；系统超时或进程死亡不自动重启。真实息屏与厂商后台策略仍待验收。
+
+安装完成事件由同一 Library 一次性消费，持久化选用模型并进入创作；不自动提交生成任务。
+预置可编辑示例提示词，默认采用包内 1024×1024、10 步、CFG 1、Euler。
+Anima 原生采样仅区分 Euler 与 Euler ancestral，界面只列出这两个选项；历史参数保持可读并解释
+其实际语义。`low_ram` 控制按阶段卸载，默认开启；`anima_sequential` 独立控制逐步重载两份 DiT，
+默认关闭，仅可在低内存开启时显式选用。旧请求缺少新字段时按关闭读取，不改变旧持久化 schema。
 
 新私有路径由 `KiyoriPaths` 计算，既有 Harem 模型和 `anima-results` 不移动、不重建。
 新增作品参数 schema 3 保存完整 `LocalImageRequest`、运行时来源、实际尺寸和派生作品父 ID；

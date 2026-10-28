@@ -148,8 +148,13 @@ class AnimaModelRepositoryTest {
             val row = repository.state.value.models.single { it.catalog.recommended }
             assertFalse(row.installed); assertFalse(row.damaged); assertFalse(row.pendingDamaged)
             assertEquals(3L, row.pendingBytes)
-            repository.deletePending(row.catalog.id); awaitIdle(null)
+            repository.deletePending(row.catalog.id)
+            // afterRecovery 异步排队命令；原 idle 状态可能仍可见，必须等到删除投影真正发布。
+            runBlocking { withTimeout(5_000) { repository.state.first { state ->
+                state.operation == null && state.errorCode == null && state.models.single { it.catalog.recommended }.pendingBytes == 0L
+            } } }
             assertEquals(0L, repository.state.value.models.single { it.catalog.recommended }.pendingBytes)
+            assertFalse(pending.exists())
         } finally { pending.deleteRecursively() }
     }
 

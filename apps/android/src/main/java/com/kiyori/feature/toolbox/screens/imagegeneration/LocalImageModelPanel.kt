@@ -18,11 +18,13 @@ import androidx.core.content.ContextCompat
 import com.kiyori.data.imagegeneration.*
 import com.kiyori.ui.components.KiyoriCompactTextField
 import com.kiyori.runtime.imagegeneration.LocalImageImportService
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun LocalImageModelPanel(state: LocalImageLibraryState, selectedId: String, running: Boolean,
-    onSelect: (String) -> Unit, onHarem: () -> Unit, onDelete: (String) -> Unit) {
+    onSelect: (String) -> Unit, onHarem: () -> Unit, onDelete: (String) -> Unit, onClearDownload: () -> Unit) {
     val context = LocalContext.current
     val uriHandler = LocalUriHandler.current
     var importing by rememberSaveable { mutableStateOf(false) }
@@ -42,6 +44,9 @@ internal fun LocalImageModelPanel(state: LocalImageLibraryState, selectedId: Str
         item {
             Text("模型", style = MaterialTheme.typography.headlineSmall)
             Text("按模型格式与当前设备匹配执行方式。导入的是完整模型包，原始检查点需要先转换。", style = MaterialTheme.typography.bodyMedium)
+        }
+        item {
+            if (LocalImageDownloadCatalog.supported()) LocalImageAnimaDownloadCard(state, running, onSelect, onClearDownload)
         }
         item {
             Button(enabled = !state.busy && !running && Build.VERSION.SDK_INT >= 35, onClick = { importing = true }, modifier = Modifier.fillMaxWidth()) { Text("导入完整模型 ZIP") }
@@ -105,6 +110,49 @@ internal fun LocalImageModelPanel(state: LocalImageLibraryState, selectedId: Str
         dismissButton = { TextButton(onClick = { deleting = null }) { Text("取消") } }) }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+internal fun LocalImageAnimaDownloadCard(state: LocalImageLibraryState, running: Boolean, onSelect: (String) -> Unit, onClear: () -> Unit) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val preferences = remember(context) { LocalImageWorkspaceStore(context) }
+    var source by rememberSaveable { mutableStateOf(preferences.downloadSource()) }
+    var error by remember { mutableStateOf<String?>(null) }
+    var clearing by remember { mutableStateOf(false) }
+    val entry = LocalImageDownloadCatalog.anima
+    val installed = state.models.any { it.id == entry.modelId }
+    Card(Modifier.fillMaxWidth()) { Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Text("Anima · 骁龙 8 Elite Gen 5", style = MaterialTheme.typography.titleMedium)
+        Text("Base v1 Turbo · 本机 NPU · 1024 × 1024\n10 步 · CFG 1 · Euler，安装后可直接修改提示词并生成。", style = MaterialTheme.typography.bodyMedium)
+        if (!installed) {
+            Text("下载 4.29 GB，模型约 5.73 GB；首次安装请预留至少 10.57 GB，续传会扣除已有下载。完成后清理下载包。", style = MaterialTheme.typography.bodySmall)
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) { LocalImageDownloadSource.entries.forEach { value ->
+                FilterChip(source == value, onClick = { source = value }, enabled = !state.busy, label = { Text(value.title) })
+            } }
+            Text("只访问所选下载源，使用应用的下载代理设置；不自动切换来源。完整 SHA-256 校验通过才安装。", style = MaterialTheme.typography.bodySmall)
+        }
+        Button(enabled = !state.busy && !running, modifier = Modifier.fillMaxWidth(), onClick = {
+            if (installed) onSelect(entry.modelId) else scope.launch {
+                try {
+                    withContext(kotlinx.coroutines.Dispatchers.IO) { preferences.saveDownloadSource(source) }
+                    ContextCompat.startForegroundService(context, Intent(context, LocalImageImportService::class.java)
+                        .setAction(LocalImageImportService.DOWNLOAD_ANIMA).putExtra("source", source.name))
+                } catch (failure: Exception) { error = localImageFailure(failure) }
+            }
+        }) { Text(if (installed) "使用 Anima 开始创作" else if (state.pendingDownloadBytes > 0) "继续下载并安装 Anima" else "一键下载并安装 Anima") }
+        if (state.pendingDownloadBytes > 0 && !state.busy) {
+            Text("已保留 ${state.pendingDownloadBytes / 1_000_000} MB，可继续下载或显式清理。", style = MaterialTheme.typography.bodySmall)
+            TextButton(enabled = !running, onClick = { clearing = true }) { Text("清理未完成下载") }
+        }
+        Text("上游 Anima QNN 归档用于 8 Gen 3 及更新设备；本入口限定 SM8850 系列，使用随应用固定的 v81 运行库。引擎与模型各自许可继续适用。", style = MaterialTheme.typography.bodySmall)
+        error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+    } }
+    if (clearing) AlertDialog(onDismissRequest = { clearing = false }, title = { Text("清理 Anima 下载缓存？") },
+        text = { Text("只删除此模型未完成或保留的下载包。已安装模型和作品保持不变。") },
+        confirmButton = { TextButton(onClick = { clearing = false; onClear() }) { Text("清理") } },
+        dismissButton = { TextButton(onClick = { clearing = false }) { Text("取消") } })
+}
+
 internal val HAREM_ID = com.kiyori.data.anima.AnimaModelCatalog.harem1mp.id
 
 internal fun localImageFailure(failure: Throwable): String {
@@ -124,5 +172,11 @@ internal fun localImageError(code: String): String = when (code) {
     "ANIMA_LOCAL_INFERENCE_FAILED", "ANIMA_LOCAL_PROCESS_EXITED" -> "本地引擎执行失败，请核对格式、芯片及可用内存。"
     "ANIMA_LOCAL_UPSCALE_FAILED", "ANIMA_LOCAL_POSTPROCESS_FAILED" -> "派生处理未完成，生成的原始作品已保留。"
     "ANIMA_OPERATION_CANCELLED" -> "任务已取消。"
-    else -> "操作未完成（$code）。请检查模型、内存和设备信息。"
+    "ANIMA_LOCAL_DOWNLOAD_DIGEST_MISMATCH" -> "下载包摘要与固定来源不一致，已移除这份无效下载。请检查所选来源后重试。"
+    "ANIMA_LOCAL_DOWNLOAD_CLEANUP_FAILED" -> "模型文件保持可用，但下载缓存未能清理，可稍后在模型页重试清理。"
+    "ANIMA_LOCAL_DOWNLOAD_IO_FAILED" -> "网络传输或存储写入中断，已保留已有下载。请检查网络、下载代理及可用空间，再继续下载。"
+    "ANIMA_LOCAL_DOWNLOAD_PROTOCOL_INVALID", "ANIMA_LOCAL_DOWNLOAD_SIZE_INVALID" -> "下载源返回的范围、长度或编码不符合固定模型要求。已有断点保留，请核对所选来源后重试。"
+    "ANIMA_INSTALL_SPACE_REQUIRED" -> "可用存储空间不足。首次安装请预留至少 10.57 GB，续传会扣除已有下载部分。"
+    else -> if (code.startsWith("ANIMA_LOCAL_DOWNLOAD_HTTP_")) "下载源返回 HTTP ${code.substringAfterLast('_')}，已有断点保留。请检查网络及所选来源后继续下载。"
+        else "操作未完成（$code）。请检查模型、内存和设备信息。"
 }

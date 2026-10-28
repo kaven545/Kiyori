@@ -32,6 +32,8 @@ import org.robolectric.annotation.*
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 class LocalImageWorkspaceLayoutTest {
     @Before fun initializeFileProviders() {
+        // Robolectric 每个测试创建新 Application；不能沿用上个测试指向旧私有目录的进程单例。
+        LocalImageLibrary::class.java.getDeclaredField("instance").apply { isAccessible = true }.set(null, null)
         val thread = Thread.currentThread(); val previous = thread.contextClassLoader
         try {
             thread.contextClassLoader = Class.forName("org.apache.sshd.sftp.client.fs.SftpFileSystemProvider", false,
@@ -49,19 +51,31 @@ class LocalImageWorkspaceLayoutTest {
         render(360, 1f)
     }
 
-    private fun render(width: Int, font: Float) {
+    @Test fun sm8850FirstVisitOffersDirectDownloadAndInstalledAnimaIsReadyToGenerate() {
+        org.robolectric.util.ReflectionHelpers.setStaticField(android.os.Build::class.java, "SOC_MODEL", "SM8850")
+        render(320, 1.5f, recommended = true, installed = false)
+        render(360, 1f, recommended = true)
+    }
+
+    private fun render(width: Int, font: Float, recommended: Boolean = false, installed: Boolean = true) {
         val controller = Robolectric.buildActivity(ComponentActivity::class.java).setup()
         val context = controller.get()
         LocalPromptLibraryStore(context).save(LocalPromptLibrary(LocalPromptLibraryStore.parse(File("src/main/assets/local_image/prompt-library.txt").readText())))
-        val id = "localdream-00000000-0000-0000-0000-000000000001"
-        val model = LocalImageModel(id, "布局测试 SD1.5", LocalImageFormat.SD15_MNN, "", 1024,
-            LocalImageFormat.SD15_MNN.requiredFiles + "vae_encoder.mnn", "a".repeat(64))
-        val directory = File(LocalImageLibrary.store(context).root, id).apply { mkdirs() }
-        File(directory, ".kiyori-model.json").writeText(model.json().toString())
-        LocalImageWorkspaceStore(context).select(id)
+        val id = if (recommended) LocalImageDownloadCatalog.anima.modelId else "localdream-00000000-0000-0000-0000-000000000001"
+        val format = if (recommended) LocalImageFormat.ANIMA_QNN else LocalImageFormat.SD15_MNN
+        val model = LocalImageModel(id, "布局测试模型", format, if (recommended) "SM8850" else "", 1024,
+            format.requiredFiles + if (recommended) "vae_encoder.bin" else "vae_encoder.mnn", "a".repeat(64))
+        if (installed) {
+            val directory = File(LocalImageLibrary.store(context).root, id).apply { mkdirs() }
+            File(directory, ".kiyori-model.json").writeText(model.json().toString())
+        }
+        LocalImageWorkspaceStore(context).select(if (installed) id else "")
         val library = LocalImageLibrary.get(context)
         library.refresh()
-        runBlocking { withTimeout(5000) { library.state.first { it.models.any { value -> value.id == id } } } }
+        if (installed) runBlocking { withTimeout(5000) {
+            val state = library.state.first { it.error != null || it.models.any { value -> value.id == id } }
+            assertNull("Model refresh failed", state.error)
+        } }
         val view = ComposeView(context)
         val clock = BroadcastFrameClock()
         val scope = CoroutineScope(Dispatchers.Unconfined + clock)
@@ -96,6 +110,18 @@ class LocalImageWorkspaceLayoutTest {
         try {
             layout()
             val creation = nodes()
+            if (!installed) {
+                val labels = creation.flatMap { it.config.getOrNull(SemanticsProperties.Text).orEmpty() }.map { it.text }
+                assertTrue("一键下载并安装 Anima" in labels)
+                assertTrue("Hugging Face 官方源" in labels && "HF-Mirror 镜像" in labels)
+                assertFalse(labels.any { it == "开始生成" })
+                val bitmap = android.graphics.Bitmap.createBitmap(width, 1000, android.graphics.Bitmap.Config.ARGB_8888)
+                view.draw(android.graphics.Canvas(bitmap))
+                File("build/outputs/local-image-layout-qa/Anima下载-$width-$font.png").apply { parentFile!!.mkdirs() }
+                    .outputStream().use { assertTrue(bitmap.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it)) }
+                bitmap.recycle()
+                return
+            }
             val root = (view.getChildAt(0) as ViewRootForTest).semanticsOwner.unmergedRootSemanticsNode.layoutInfo.coordinates
             val fields = creation.filter { it.config.getOrNull(SemanticsProperties.EditableText) != null }
             assertTrue(fields.size >= 2)
@@ -104,14 +130,15 @@ class LocalImageWorkspaceLayoutTest {
             }
             val start = creation.first { it.config.getOrNull(SemanticsProperties.Text)?.any { text -> text.text == "开始生成" } == true }
             assertTrue(start.boundsInRoot.height > 0 && start.boundsInRoot.bottom <= 1000)
-            assertTrue(generateSequence(start) { it.parent }.any { it.config.contains(SemanticsProperties.Disabled) })
+            assertEquals(!recommended, generateSequence(start) { it.parent }.any { it.config.contains(SemanticsProperties.Disabled) })
+            if (recommended) assertTrue(fields.any { it.config.getOrNull(SemanticsProperties.EditableText)?.text == LocalImageDownloadCatalog.initialPrompt })
             assertTrue(requireNotNull(fields.first().config.getOrNull(SemanticsActions.SetText)?.action)(androidx.compose.ui.text.AnnotatedString("a calm cat")))
             layout()
-            for ((tab, label) in listOf("模型" to "导入完整模型 ZIP", "作品" to "还没有作品。成功生成后会自动保存在这里。", "设置" to "生成设置", "创作" to "画面描述")) {
+            for ((tab, label) in listOf("模型" to if (recommended) "使用 Anima 开始创作" else "导入完整模型 ZIP", "作品" to "还没有作品。成功生成后会自动保存在这里。", "设置" to "生成设置", "创作" to "画面描述")) {
                 click(tab)
                 val bitmap = android.graphics.Bitmap.createBitmap(width, 1000, android.graphics.Bitmap.Config.ARGB_8888)
                 view.draw(android.graphics.Canvas(bitmap))
-                val target = File("build/outputs/local-image-layout-qa/$tab-$width-$font.png").apply { parentFile!!.mkdirs() }
+                val target = File("build/outputs/local-image-layout-qa/${if (recommended) "Anima-" else ""}$tab-$width-$font.png").apply { parentFile!!.mkdirs() }
                 target.outputStream().use { assertTrue(bitmap.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it)) }; bitmap.recycle()
                 val labels = nodes().flatMap { it.config.getOrNull(SemanticsProperties.Text).orEmpty() }.map { it.text }
                 assertTrue("Missing $label at $width/$font: $labels", label in labels)

@@ -36,7 +36,7 @@ internal class LocalImageModelStore(val root: File) {
     fun acquire(id: String, cancelled: () -> Boolean = { false }): Lease {
         val directory = directory(id)
         val file = RandomAccessFile(File(root, ".$id.lock"), "rw")
-        val lock = try { file.channel.tryLock() ?: error("ANIMA_MODEL_IN_USE") }
+        val lock = try { (try { file.channel.tryLock() } catch (_: java.nio.channels.OverlappingFileLockException) { null }) ?: error("ANIMA_MODEL_IN_USE") }
         catch (failure: Exception) { file.close(); throw failure }
         try {
             val model = read(id)
@@ -55,11 +55,33 @@ internal class LocalImageModelStore(val root: File) {
     }
 
     fun importZip(input: InputStream, name: String, format: LocalImageFormat, targetSoc: String,
+        cancelled: () -> Boolean = { false }, progress: (Long, String) -> Unit = { _, _ -> }): LocalImageModel =
+        importZipWithId(input, name, format, targetSoc, "localdream-${UUID.randomUUID()}", cancelled, progress)
+
+    fun importZipWithId(input: InputStream, name: String, format: LocalImageFormat, targetSoc: String, id: String,
         cancelled: () -> Boolean = { false }, progress: (Long, String) -> Unit = { _, _ -> }): LocalImageModel {
         require(name.isNotBlank() && name.length <= 80 && '\u0000' !in name) { "ANIMA_LOCAL_NAME_INVALID" }
         require(!format.qnn || targetSoc.matches(Regex("SM[0-9]{4}[A-Z0-9-]*"))) { "ANIMA_LOCAL_SOC_REQUIRED" }
-        val id = "localdream-${UUID.randomUUID()}"
+        val destination = directory(id)
+        val resource = RandomAccessFile(File(root, ".$id.lock"), "rw")
+        val lock = try { (try { resource.channel.tryLock() } catch (_: java.nio.channels.OverlappingFileLockException) { null }) ?: error("ANIMA_MODEL_IN_USE") }
+        catch (failure: Exception) { resource.close(); throw failure }
+        try {
+            require(!destination.exists()) { "ANIMA_MODEL_ALREADY_INSTALLED" }
+            return importStaged(input, name, format, targetSoc, id, cancelled, progress)
+        } finally { lock.release(); resource.close() }
+    }
+
+    private fun importStaged(input: InputStream, name: String, format: LocalImageFormat, targetSoc: String, id: String,
+        cancelled: () -> Boolean, progress: (Long, String) -> Unit): LocalImageModel {
         val staging = File(root, ".import-$id")
+        // 固定目录模型可在进程死亡后重试；仅在持有同一模型锁时回收本 owner 的平铺导入副本。
+        if (staging.exists()) {
+            require(staging.canonicalFile.parentFile == root.canonicalFile && !Files.isSymbolicLink(staging.toPath()) &&
+                staging.isDirectory && staging.listFiles()?.all { part -> part.isFile && !Files.isSymbolicLink(part.toPath()) &&
+                    (safeFile(part.name) || part.name == ".kiyori-model.json") } == true) { "ANIMA_LOCAL_PATH_INVALID" }
+            check(staging.deleteRecursively()) { "ANIMA_LOCAL_IMPORT_CLEANUP_FAILED" }
+        }
         check(staging.mkdir()) { "ANIMA_LOCAL_IMPORT_FAILED" }
         val hashes = JSONObject()
         val names = linkedSetOf<String>()
@@ -91,7 +113,8 @@ internal class LocalImageModelStore(val root: File) {
                             progress(bytes, partName)
                         }
                     }
-                    require(partBytes > 0) { "ANIMA_LOCAL_ARCHIVE_INVALID" }
+                    // 上游格式哨兵（例如 ANIMA）确实为空；权重或配置仍必须有内容。
+                    require(partBytes > 0 || partName in markerFiles) { "ANIMA_LOCAL_ARCHIVE_INVALID" }
                     hashes.put(partName, JSONObject().put("bytes", partBytes).put("sha256", digest.digest().hex()))
                 }
             }
@@ -130,8 +153,9 @@ internal class LocalImageModelStore(val root: File) {
     }
 
     companion object {
+        private val markerFiles = setOf("V_PRED", "ANIMA", "ZIMAGE", "KLEIN", "QWEN21", "KREA2TURBO", "SDXL")
         private fun safeFile(name: String): Boolean = name.length in 1..120 && name.matches(Regex("[A-Za-z0-9_.-]+")) &&
-            !name.startsWith('.') && (name.substringAfterLast('.', "").lowercase() in setOf("json", "bin", "mnn", "weight", "gguf", "safetensors", "patch", "txt", "md") || name in setOf("V_PRED", "LICENSE", "ANIMA", "ZIMAGE", "KLEIN", "QWEN21", "KREA2TURBO", "SDXL"))
+            !name.startsWith('.') && (name.substringAfterLast('.', "").lowercase() in setOf("json", "bin", "mnn", "weight", "gguf", "safetensors", "patch", "txt", "md") || name in markerFiles || name == "LICENSE")
         private fun ByteArray.hex() = joinToString("") { "%02x".format(it) }
         private fun checkCancelled(cancelled: () -> Boolean) { if (cancelled()) throw CancellationException("ANIMA_OPERATION_CANCELLED") }
         private fun hash(input: InputStream, cancelled: () -> Boolean): String = input.use { stream ->

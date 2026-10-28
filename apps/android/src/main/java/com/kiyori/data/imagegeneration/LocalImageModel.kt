@@ -20,8 +20,9 @@ internal enum class LocalImageFormat(val backend: String, val title: String, val
 
     val fixedCanvas get() = this in setOf(SDXL_MNN, SDXL_QNN, ANIMA_QNN)
     val referenceEdit get() = this == KLEIN || this == QWEN_IMAGE
-    val defaultSteps get() = if (dit) 8 else 20
-    val defaultCfg get() = if (dit) 1f else 7f
+    val defaultSteps get() = if (this == ANIMA_QNN) 10 else if (dit) 8 else 20
+    val defaultCfg get() = if (dit || this == ANIMA_QNN) 1f else 7f
+    val defaultScheduler get() = if (dit || this == ANIMA_QNN) "euler" else "dpm"
     val requiredFiles: Set<String> get() = when {
         dit -> setOf("tokenizer.json", if (this == KREA) "dit.gguf" else "dit.safetensors", "llm.gguf", "vae.safetensors") +
             if (this == QWEN_IMAGE || this == KREA) setOf("llm_vision.gguf") else emptySet()
@@ -34,7 +35,7 @@ internal enum class LocalImageFormat(val backend: String, val title: String, val
     fun unsupportedReason(soc: String, api: Int, hardware: String = ""): String? {
         if (api < 35) return "本地生成服务需要 Android 15 及以上。"
         if (!qnn && !dit) return null
-        val part = Regex("^SM(\\d{4})(?:[A-Z0-9-]*)$").matchEntire(soc.uppercase())?.groupValues?.get(1)?.toIntOrNull()
+        val part = Regex("^SM(\\d{4})(?:-[A-Z0-9]+|[A-Z][A-Z0-9]*)?$").matchEntire(soc.uppercase())?.groupValues?.get(1)?.toIntOrNull()
         // 明确列出随固定制品提供的架构，不把未来或未知芯片按数字大小自动当作兼容。
         val supported = if (dit) setOf(8750, 8850, 8950, 8975) else if (this == SD15_QNN)
             setOf(8450, 8475, 8550, 8650, 8750, 8850, 8735, 8845, 8950, 8975)
@@ -85,10 +86,11 @@ internal data class LocalImageRequest(
     val modelId: String, val format: LocalImageFormat, val prompt: String, val negativePrompt: String = "",
     val seed: Long = 0, val steps: Int = format.defaultSteps, val cfg: Float = format.defaultCfg,
     val width: Int = if (format == LocalImageFormat.SD15_MNN) 512 else if (format == LocalImageFormat.SD15_QNN) 512 else 1024,
-    val height: Int = width, val scheduler: String = if (format.dit) "euler" else "dpm",
+    val height: Int = width, val scheduler: String = format.defaultScheduler,
     val useOpenCl: Boolean = false, val denoise: Float = 0.6f, val inputId: String? = null,
     val upscale: Boolean = false, val lowRam: Boolean = true,
     val maskId: String? = null,
+    val animaSequential: Boolean = false,
 ) {
     fun validate() {
         require(LocalImageModel.idPattern.matches(modelId)) { "ANIMA_LOCAL_MODEL_INVALID" }
@@ -99,6 +101,7 @@ internal data class LocalImageRequest(
         require(width in 128..2048 && height in 128..2048 && width % (if (format.dit) 128 else 8) == 0 &&
             height % (if (format.dit) 128 else 8) == 0 && (!format.fixedCanvas || width == 1024 && height == 1024)) { "ANIMA_CANVAS_INVALID" }
         require(!useOpenCl || !format.qnn && !format.dit) { "ANIMA_LOCAL_PARAMETERS_INVALID" }
+        require(!animaSequential || format == LocalImageFormat.ANIMA_QNN && lowRam) { "ANIMA_LOCAL_PARAMETERS_INVALID" }
         require(inputId == null || inputId.matches(Regex("[a-f0-9-]{36}"))) { "ANIMA_LOCAL_INPUT_INVALID" }
         require(maskId == null || inputId != null && !format.referenceEdit && format != LocalImageFormat.KREA && maskId.matches(Regex("[a-f0-9-]{36}"))) { "ANIMA_LOCAL_MASK_INVALID" }
         require(!upscale || width * height <= 1024 * 1024) { "ANIMA_LOCAL_UPSCALE_SIZE" }
@@ -106,7 +109,7 @@ internal data class LocalImageRequest(
     fun json() = JSONObject().put("model_id", modelId).put("format", format.name).put("prompt", prompt).put("negative_prompt", negativePrompt)
         .put("seed", seed).put("steps", steps).put("cfg", cfg.toDouble()).put("width", width).put("height", height)
         .put("scheduler", scheduler).put("use_opencl", useOpenCl).put("denoise", denoise.toDouble()).put("input_id", inputId)
-        .put("upscale", upscale).put("low_ram", lowRam).put("mask_id", maskId)
+        .put("upscale", upscale).put("low_ram", lowRam).put("mask_id", maskId).put("anima_sequential", animaSequential)
     companion object {
         val schedulers = listOf("dpm", "dpm_karras", "dpm_sde", "dpm_sde_karras", "euler", "euler_karras", "euler_a", "euler_a_karras", "lcm")
         fun parse(text: String): LocalImageRequest {
@@ -116,7 +119,8 @@ internal data class LocalImageRequest(
                 j.getString("negative_prompt"), j.getLong("seed"), j.getInt("steps"), j.getDouble("cfg").toFloat(),
                 j.getInt("width"), j.getInt("height"), j.getString("scheduler"), j.getBoolean("use_opencl"), j.getDouble("denoise").toFloat(),
                 j.optString("input_id").takeIf { !j.isNull("input_id") && it.isNotEmpty() }, j.getBoolean("upscale"), j.getBoolean("low_ram"),
-                j.optString("mask_id").takeIf { j.has("mask_id") && !j.isNull("mask_id") && it.isNotEmpty() }).also { it.validate() }
+                j.optString("mask_id").takeIf { j.has("mask_id") && !j.isNull("mask_id") && it.isNotEmpty() },
+                j.optBoolean("anima_sequential", false)).also { it.validate() }
         }
     }
 }

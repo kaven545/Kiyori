@@ -59,7 +59,7 @@ internal class LocalDreamRunner(private val context: Context, private val cancel
         else if (request.format.qnn) command += listOf("--lib_dir", runtime.absolutePath)
         if (!lease.model.img2img) command += "--no_img2img"
         if (request.lowRam && request.format.fixedCanvas) command += "--lowram"
-        if (request.lowRam && request.format == LocalImageFormat.ANIMA_QNN) command += "--anima_seq_dit"
+        if (request.animaSequential) command += "--anima_seq_dit"
         if (File(lease.directory, "V_PRED").isFile) command += "--use_v_pred"
         val child = ProcessBuilder(command).directory(nativeDir).redirectErrorStream(true).apply {
             environment()["LD_LIBRARY_PATH"] = "${runtime.absolutePath}:${nativeDir.absolutePath}:/system/lib64:/vendor/lib64:/vendor/lib64/egl"

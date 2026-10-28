@@ -56,7 +56,7 @@ path = "apps/android/src/main/java/com/kiyori/data/imagegeneration/**"
 owner = "kiyori-local-image-data"
 sync_zone = "C"
 phase = "local-image"
-allowed_import_roots = ["com.kiyori.data.imagegeneration", "com.kiyori.platform.storage", "com.kiyori.platform.logging"]
+allowed_import_roots = ["com.kiyori.data.imagegeneration", "com.kiyori.platform.storage", "com.kiyori.platform.logging", "com.kiyori.platform.network"]
 forbidden_import_roots = ["com.kiyori.feature", "com.kiyori.integration", "com.kiyori.runtime"]
 forbid_inherited_runtime = true
 

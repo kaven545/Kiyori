@@ -56,6 +56,33 @@ Solium 是连接与控制前端，本身不执行扩散：控制面端口 8808�
 参考源码实际提供 v81 组件。型号、文件存在及构建通过是不同证据层，只有真机模型加载、出图、
 取消、后台切换和热稳定性才能完成设备验收。
 
+## 2026-10-28 SM8850 Anima 下载制品
+
+作者 [Local Dream 2.8.0 发布说明](https://github.com/xororz/local-dream/releases/tag/v2.8.0)
+明确 Anima 支持骁龙 8 Gen 3 及更新设备，并说明 12 GB 的顺序加载选项。
+模型来自 [xororz/anima-qnn](https://huggingface.co/xororz/anima-qnn/tree/69016e97f681a6de9aa34e55222c2ba697b7ec8e)，
+通过公开模型 API 的 LFS 元数据固定完整归档长度和 SHA-256；读取 ZIP 中央目录与 config，
+仅进行有界 Range 调查，未在研究阶段下载或运行 4.29 GB 模型。证据保存在本地专项 work 目录。
+
+| 制品事实 | 观察结果 |
+| --- | --- |
+| 归档 | `anima_base_v1_turbo_qnn2.28_8gen3.zip`，4290828128 字节 |
+| 解压 | 10 文件、5733890440 字节，外目录 `output/qnn_models_anima_8gen3/` |
+| 组成 | VAE encoder/decoder、tokenizer/T5、token embedding、Qwen text encoder、两份 UNet、config、ANIMA 标记 |
+| 标记 | `ANIMA` 确为零字节；不能把所有空文件都当损坏，也不能据此允许空权重 |
+| 配置 | 10 步、CFG 1、Euler；固定 1024×1024 |
+| 执行 | `PipelineAnima.hpp` 的低内存按阶段加载；两份 UNet 默认同时驻留，顺序加载另由 `--anima_seq_dit` 控制 |
+| 采样 | 原生只区分 `euler` 与其他值对应的 ancestral，不把 DPM 等名称展示为实际存在的 Anima 算法 |
+
+一键入口首先限定 SM8850，使用此前固定的 v81 运行时；采用作者这套 8 Gen 3+ 模型，
+不把另一发布者仅适用于 v79 的 8 Elite 模型更改芯片标签后套用。
+两个明确下载源对应同一 revision、长度与摘要，不能因镜像可达就放松身份检查。
+Android 的 [AOSP Zygote 数据目录准备](https://android.googlesource.com/platform/frameworks/base/+/31b731c2de27/core/jni/com_android_internal_os_Zygote.cpp)
+可创建 `/data/user/0` 到 `/data/data` 的系统链接；私有缓存校验因此应核对规范化后的父子关系，
+拒绝本应用缓存层级的链接，不能要求整个私有路径 absolute 等于 canonical。
+该 HF 仓库和 ZIP 未提供独立模型 LICENSE；不据此推导商业许可，保留原 Anima、作者模型和
+引擎各自条款。制品元数据与静态目录核验不能证明 SM8850 驱动执行成功。
+
 ## 保护原有 Harem
 
 Harem 的模型目录、清单摘要、Neuron 8 校验、MT6991 设备判断、五画布、步数配方、
