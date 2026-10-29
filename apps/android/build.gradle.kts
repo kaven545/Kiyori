@@ -1,6 +1,7 @@
 import com.android.build.api.artifact.SingleArtifact
 import com.kiyori.buildlogic.GitHubOAuthBuildConfiguration
 import com.kiyori.buildlogic.tasks.BuildRustJniTask
+import com.kiyori.buildlogic.tasks.BuildAnimaQnnNativeTask
 import com.kiyori.buildlogic.tasks.BuildShellIdentityLauncherTask
 import com.kiyori.buildlogic.tasks.GenerateBundledToolPkgAssetsTask
 import com.kiyori.buildlogic.tasks.PrepareMihomoRuntimeTask
@@ -457,6 +458,10 @@ android {
     compileSdk = 37
     ndkVersion = providers.gradleProperty("kiyori.android.ndkVersion").get()
 
+    // 实际 Material 3 弹层使用库内字符串与主题；布局回归须加载合并资源，
+    // 不能靠无资源的影子字符串替代作品详情页。
+    testOptions { unitTests.isIncludeAndroidResources = true }
+
     signingConfigs {
         val releaseKeystorePath = localProperties.getProperty("RELEASE_STORE_FILE")
         val releaseStorePassword = localProperties.getProperty("RELEASE_STORE_PASSWORD")
@@ -618,6 +623,7 @@ android {
                     "**/libkiyori_mihomo.so",
                     "**/libkiyori_mihomo_launcher.so",
                     "**/libstable_diffusion_core.so",
+                    "**/libkiyori_anima_core.so",
                     "**/libdit_engine.so",
                 )
         }
@@ -1225,6 +1231,24 @@ val prepareLocalDreamRuntime = tasks.register<PrepareLocalDreamRuntimeTask>("pre
     assetsDirectory.set(layout.buildDirectory.dir("generated/localDream/assets"))
 }
 
+val buildAnimaQnnNative = tasks.register<BuildAnimaQnnNativeTask>("buildAnimaQnnNative") {
+    sourceDirectory.set(rootProject.layout.projectDirectory.dir("tools/local_image_generation/native"))
+    toolchainsFile.set(rootProject.layout.projectDirectory.file("toolchains.json"))
+    repositoryDirectory.set(rootProject.layout.projectDirectory)
+    sdkDirectory.set(androidComponents.sdkComponents.sdkDirectory)
+    ndkDirectory.set(androidComponents.sdkComponents.ndkDirectory)
+    val windows = System.getProperty("os.name").lowercase().contains("windows")
+    pythonExecutable.set(rootProject.file(if (windows) ".venv/Scripts/python.exe" else ".venv/bin/python").absolutePath)
+    ninjaExecutable.set(providers.environmentVariable("KIYORI_NINJA_EXECUTABLE").orElse(""))
+    cmakeExecutable.set(providers.provider {
+        val directory = localProperties.getProperty("cmake.dir")?.let(::File)
+            ?: androidComponents.sdkComponents.sdkDirectory.get().asFile.resolve("cmake/${providers.gradleProperty("kiyori.android.cmakeVersion").get()}")
+        directory.resolve(if (windows) "bin/cmake.exe" else "bin/cmake").absolutePath
+    })
+    librariesDirectory.set(layout.buildDirectory.dir("generated/animaQnnNative/jniLibs"))
+    assetsDirectory.set(layout.buildDirectory.dir("generated/animaQnnNative/assets"))
+}
+
 val prepareRealSrRuntime = tasks.register<PrepareRealSrRuntimeTask>("prepareRealSrRuntime") {
     sourceLock.set(rootProject.layout.projectDirectory.file("tools/realsr_runtime/source.properties"))
     noticesDirectory.set(rootProject.layout.projectDirectory.dir("tools/realsr_runtime/licenses"))
@@ -1259,6 +1283,7 @@ androidComponents {
         }
         assets.addGeneratedSourceDirectory(prepareOfficeRuntime) { it.assetsDirectory }
         assets.addGeneratedSourceDirectory(prepareLocalDreamRuntime) { it.assetsDirectory }
+        assets.addGeneratedSourceDirectory(buildAnimaQnnNative) { it.assetsDirectory }
         assets.addGeneratedSourceDirectory(prepareRealSrRuntime) { it.assetsDirectory }
         val jniLibs =
             requireNotNull(variant.sources.jniLibs) {
@@ -1278,6 +1303,7 @@ androidComponents {
         }
         jniLibs.addGeneratedSourceDirectory(prepareOfficeRuntime) { it.librariesDirectory }
         jniLibs.addGeneratedSourceDirectory(prepareLocalDreamRuntime) { it.librariesDirectory }
+        jniLibs.addGeneratedSourceDirectory(buildAnimaQnnNative) { it.librariesDirectory }
         jniLibs.addGeneratedSourceDirectory(prepareRealSrRuntime) { it.librariesDirectory }
         val outputFileName =
             when (variant.buildType) {

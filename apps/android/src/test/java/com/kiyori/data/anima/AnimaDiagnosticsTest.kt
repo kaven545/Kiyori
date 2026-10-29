@@ -10,6 +10,27 @@ import org.robolectric.annotation.Config
 @RunWith(RobolectricTestRunner::class)
 @Config(manifest = Config.NONE, sdk = [35], application = Application::class)
 class AnimaDiagnosticsTest {
+    @Test fun nativeLargeConfigurationIsExactBoundedAndPrivate() {
+        val json = org.json.JSONObject().put("event", "local_configuration").put("phase", "准备")
+            .put("done", 0).put("total", 0).put("elapsed_ms", 0)
+            .put("width", 2560).put("height", 1440).put("output_width", 2560).put("output_height", 1440)
+            .put("steps", 14).put("cfg_x100", 100).put("format", "ANIMA_QNN").put("scheduler", "euler")
+            .put("aspect_ratio", "1:1").put("anima_native_tiled", 1).put("prompt", "private prompt").put("seed", 1234)
+        for (name in listOf("low_ram", "sequential_dit", "preview", "upscale", "opencl", "img2img", "mask")) json.put(name, 0)
+        fun report(value: org.json.JSONObject) = AnimaDiagnostics.format("2026-10-29 10:00:00.000 I/AnimaDiagnostic: $value")
+        val valid = report(json)
+        assertTrue(valid.contains("\"anima_native_tiled\":1") && valid.contains("\"output_width\":2560"))
+        assertFalse(valid.contains("private prompt") || valid.contains("seed"))
+        val global = org.json.JSONObject(json.toString()).put("anima_native_tiled", 0).put("anima_native_global", 1)
+        assertTrue(report(global).contains("\"anima_native_global\":1"))
+        assertTrue(report(org.json.JSONObject(global.toString()).put("anima_native_tiled", 1)).contains("暂无本版本诊断事件"))
+        for ((field, bad) in listOf("anima_native_tiled" to 2, "anima_native_tiled" to 0, "width" to 2561,
+            "height" to 4096, "output_width" to 1024, "aspect_ratio" to "16:9", "preview" to 1,
+            "upscale" to 1, "img2img" to 1, "format" to "SDXL_QNN")) {
+            assertTrue(report(org.json.JSONObject(json.toString()).put(field, bad)).contains("暂无本版本诊断事件"))
+        }
+    }
+
     @Test fun localConfigurationAndNativeTimingDoNotExposePromptSeedOrPaths() {
         val json = org.json.JSONObject().put("event", "local_configuration").put("phase", "准备")
             .put("done", 0).put("total", 0).put("elapsed_ms", 0)

@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import argparse
+import hashlib
 from datetime import datetime, timezone
 import json
 import os
@@ -19,6 +20,7 @@ from export_android import inspect_companions, inspect_identity, sha256
 
 PAGE_SIZE = 16384
 IMAGE_PROCESS_PROGRAMS = frozenset(f"lib/arm64-v8a/libkiyori_{name}.so" for name in ("realsr", "realcugan", "mnnsr"))
+ANIMA_NATIVE_PROGRAM = "lib/arm64-v8a/libkiyori_anima_core.so"
 SEARCH_LIBRARY = "lib/arm64-v8a/libkiyori_search_jni.so"
 SEARCH_SYMBOL = "Java_com_kiyori_platform_search_KiyoriNativeSearch_searchJson"
 RUNTIME_LIBRARY = "lib/arm64-v8a/libkiyori_runtime_jni.so"
@@ -293,6 +295,45 @@ def verify_anima_tiled_exports(symbols: set[str]) -> None:
             raise ValueError(f"APK is missing or duplicates Anima tiled native function: {name}")
 
 
+def verify_anima_native_profile(apk: Path) -> dict[str, object]:
+    prefix = "assets/local_image/anima_native/"
+    with zipfile.ZipFile(apk) as package:
+        binary = package.read(ANIMA_NATIVE_PROGRAM)
+        _, exports, imports = inspect_elf(binary)
+        # 独立引擎静态持有匹配编译器的 C++，不能借宿主或其他 CLI 的导出凑闭包。
+        verify_cpp_closure({"anima": exports}, {"anima": imports})
+        identity = json.loads(package.read(prefix + "source.json"))
+        if (identity.get("profile") != "kiyori.anima.native_global.v1" or
+                identity.get("upstreamCommit") != "db162df4d9bb6efc6595250423d8df26241f4c27" or
+                identity.get("sdkVersion") != "2.51.0.260929" or
+                identity.get("cppRuntime") != "static" or
+                identity.get("ndkVersion") != json.loads((Path(__file__).resolve().parents[2] / "toolchains.json").read_text())["android"]["ndk"] or
+                identity.get("binarySha256") != hashlib.sha256(binary).hexdigest() or
+                not re.fullmatch(r"[a-f0-9]{64}", identity.get("sourceKey", "")) or
+                b"kiyori.anima.native_global.v1" not in binary):
+            raise ValueError("Anima native profile identity differs from actual ELF")
+        licenses = identity.get("licenses")
+        if not isinstance(licenses, list) or not licenses or len(licenses) != len(set(licenses)):
+            raise ValueError("Anima native profile licenses are missing or duplicated")
+        for name in licenses:
+            if not isinstance(name, str) or name.startswith("/") or ".." in name.split("/") or "\\" in name or ":" in name:
+                raise ValueError("Unsafe Anima native license path")
+            if not package.read(prefix + "licenses/" + name):
+                raise ValueError("Empty Anima native license")
+        ndk_notices = identity.get("ndkNotices", {})
+        if set(ndk_notices) != {"NOTICE", "NOTICE.toolchain"}:
+            raise ValueError("Anima static C++ attribution is incomplete")
+        for name, digest in ndk_notices.items():
+            if "ndk/" + name not in licenses or hashlib.sha256(package.read(prefix + "licenses/ndk/" + name)).hexdigest() != digest:
+                raise ValueError("Anima static C++ attribution checksum differs")
+        if any(name.startswith(prefix) and name != prefix + "source.json" and not name.startswith(prefix + "licenses/")
+               for name in package.namelist()):
+            raise ValueError("Unexpected Anima native build input in APK")
+    return {"profile": identity["profile"], "binarySha256": identity["binarySha256"],
+            "sourceKey": identity["sourceKey"], "licenseFiles": len(licenses), "cppRuntime": "static",
+            "cppUndefinedClosure": True, "deviceVerified": False}
+
+
 def verify_native_contents(apk: Path, *, foundation: bool) -> dict[str, object]:
     mode = verify_android_mode(apk, foundation=foundation)
     exports, imports, alignments = {}, {}, {}
@@ -313,8 +354,9 @@ def verify_native_contents(apk: Path, *, foundation: bool) -> dict[str, object]:
                 raise ValueError("Image-processing CLI group is incomplete")
             image_runtime = verify_image_process_runtime(apk)
         # 不把隔离程序的导出合并进宿主，也不允许其依靠宿主凑齐私有运行时。
-        host_exports = {name: values for name, values in exports.items() if name not in IMAGE_PROCESS_PROGRAMS}
-        host_imports = {name: values for name, values in imports.items() if name not in IMAGE_PROCESS_PROGRAMS}
+        isolated_programs = IMAGE_PROCESS_PROGRAMS | {ANIMA_NATIVE_PROGRAM}
+        host_exports = {name: values for name, values in exports.items() if name not in isolated_programs}
+        host_imports = {name: values for name, values in imports.items() if name not in isolated_programs}
         verify_cpp_closure(host_exports, host_imports)
         if SEARCH_LIBRARY not in exports or SEARCH_SYMBOL not in exports[SEARCH_LIBRARY]:
             raise ValueError("APK is missing the current search JNI export")
@@ -357,6 +399,7 @@ def audit_apk(repository: Path, apk: Path, *, foundation: bool,
     ]), expected_certificate)
     execute([tools["zipalign"], "-c", "-P", "16", "4", apk])
     contents = verify_native_contents(apk, foundation=foundation)
+    contents["animaNativeProfile"] = verify_anima_native_profile(apk)
     if contents["imageProcessingRuntime"] is None:
         raise ValueError("APK is missing the image-processing private runtime")
     companions = inspect_companions(apk, tools["aapt"])

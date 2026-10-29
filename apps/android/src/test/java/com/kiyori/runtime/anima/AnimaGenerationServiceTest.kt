@@ -6,7 +6,10 @@ import android.os.Handler
 import android.os.Looper
 import android.os.Message
 import android.os.Messenger
+import android.os.PowerManager
 import com.kiyori.data.anima.AnimaModelCatalog
+import com.kiyori.data.imagegeneration.LocalImageFormat
+import com.kiyori.data.imagegeneration.LocalImageRequest
 import java.util.UUID
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
@@ -23,6 +26,29 @@ import org.robolectric.shadows.ShadowBuild
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [35], application = Application::class)
 class AnimaGenerationServiceTest {
+    @Test fun severeThermalStateDoesNotPreventForegroundGenerationOrModifySystemStatus() {
+        val controller = Robolectric.buildService(AnimaGenerationService::class.java).create()
+        val service = controller.get()
+        val power = service.getSystemService(PowerManager::class.java)
+        val received = mutableListOf<Message>()
+        val client = Messenger(Handler(Looper.getMainLooper()) { message -> received += Message.obtain(message); true })
+        val request = LocalImageRequest("localdream-00000000-0000-0000-0000-000000000099", LocalImageFormat.SD15_MNN, "cat")
+        try {
+            shadowOf(power).setCurrentThermalStatus(PowerManager.THERMAL_STATUS_CRITICAL)
+            service.onStartCommand(Intent().apply {
+                action = AnimaWorkerProtocol.START
+                putExtra(AnimaWorkerProtocol.ID, UUID.randomUUID().toString())
+                putExtra(AnimaWorkerProtocol.CLIENT, client)
+                putExtra("local_request", request.json().toString())
+            }, 0, 1)
+            shadowOf(Looper.getMainLooper()).idle()
+            // 使用不存在的模型，测试不启动 native；前台已启动即证明高热状态没有被提前拒绝。
+            assertNotNull(shadowOf(service).lastForegroundNotification)
+            assertTrue(received.none { it.data.getString(AnimaWorkerProtocol.ERROR) == "ANIMA_THERMAL_LIMIT" })
+            assertEquals(PowerManager.THERMAL_STATUS_CRITICAL, power.currentThermalStatus)
+        } finally { controller.destroy() }
+    }
+
     @Test fun haremRejectsUncompiledCanvasBeforeForegroundOrNativeWork() {
         ShadowBuild.setHardware("mt6991")
         val controller = Robolectric.buildService(AnimaGenerationService::class.java).create()

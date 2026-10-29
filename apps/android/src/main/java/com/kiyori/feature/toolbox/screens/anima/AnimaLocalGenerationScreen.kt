@@ -580,7 +580,7 @@ private fun errorMessage(code: String): String = when (code) {
     "ANIMA_UNSUPPORTED_TOKEN_ID" -> "提示词包含当前执行档不支持的特殊标记，请移除后再生成。"
     "ANIMA_WORKER_DIED", "ANIMA_WORKER_CONNECTION_LOST" -> "生成进程已停止，本次任务未完成。可检查内存和系统限制后重新尝试。"
     "ANIMA_WORKER_BUSY" -> "上一任务仍在释放运行资源，请稍后重新生成。"
-    "ANIMA_THERMAL_LIMIT" -> "系统温度状态过高，本次生成已停止。请等待设备降温后再尝试。"
+    "ANIMA_THERMAL_LIMIT" -> "历史任务曾因热状态被应用停止；当前版本仅记录热状态，不再据此主动取消。"
     "ANIMA_DEVICE_LOW_MEMORY" -> "系统报告可用内存紧张，请释放内存后再生成。"
     "ANIMA_NEURON_RUNTIME_UNAVAILABLE" -> "无法加载目标 Neuron 8 运行时，请核对设备系统与 NPU 运行时版本。"
     "ANIMA_MODEL_GRAPH_REVISION_REQUIRED" -> "此旧实验包需要更新。请在模型库安装当前可用包，旧模型可手动删除。"

@@ -23,8 +23,8 @@ internal object AnimaDiagnostics {
     private val optionalResourceBounds = mapOf("thermal_status" to 0L..6L, "power_save" to 0L..1L)
     private val configurationBounds = mapOf("width" to 64L..4096L, "height" to 64L..4096L,
         "steps" to 1L..64L, "cpu_threads" to 1L..8L)
-    private val localConfigurationBounds = mapOf("width" to 128L..2048L, "height" to 128L..2048L,
-        "output_width" to 128L..2048L, "output_height" to 128L..2048L, "steps" to 1L..50L,
+    private val localConfigurationBounds = mapOf("width" to 128L..4096L, "height" to 128L..4096L,
+        "output_width" to 128L..4096L, "output_height" to 128L..4096L, "steps" to 1L..50L,
         "cfg_x100" to 100L..3000L) + listOf("low_ram", "sequential_dit", "preview", "upscale", "opencl", "img2img", "mask").associateWith { 0L..1L }
     private val types = Regex("[A-Za-z][A-Za-z0-9_$]{0,79}")
     private val runtimePattern = Regex("[0-9]{1,4}\\.[0-9]{1,4}\\.[0-9]{1,4}")
@@ -90,6 +90,8 @@ internal object AnimaDiagnostics {
             .put("width", request.width).put("height", request.height).put("output_width", request.outputWidth).put("output_height", request.outputHeight)
             .put("steps", request.steps).put("cfg_x100", (request.cfg * 100).toInt())
             .put("format", request.format.name).put("scheduler", request.scheduler).put("aspect_ratio", request.aspectRatio)
+        json.put("anima_native_tiled", if (request.animaNativeTiled) 1 else 0)
+        json.put("anima_native_global", if (request.animaNativeGlobal) 1 else 0)
         listOf("low_ram" to request.lowRam, "sequential_dit" to request.animaSequential, "preview" to request.previewEnabled,
             "upscale" to request.upscale, "opencl" to request.useOpenCl, "img2img" to (request.inputId != null), "mask" to (request.maskId != null))
             .forEach { (name, enabled) -> json.put(name, if (enabled) 1 else 0) }
@@ -141,6 +143,11 @@ internal object AnimaDiagnostics {
                 }
             }
             if (value.getString("event") == "local_configuration") {
+                for (key in listOf("anima_native_tiled", "anima_native_global")) if (value.has(key)) {
+                    val flag = value.opt(key)
+                    if (flag !is Int && flag !is Long || (flag as Number).toLong() !in 0L..1L) return@mapNotNull null
+                    safe.put(key, flag.toLong())
+                }
                 for ((name, range) in localConfigurationBounds) {
                     val number = value.opt(name)
                     if (number !is Long && number !is Int || (number as Number).toLong() !in range) return@mapNotNull null
@@ -150,6 +157,14 @@ internal object AnimaDiagnostics {
                     value.optString("scheduler") !in com.kiyori.data.imagegeneration.LocalImageRequest.schedulers ||
                     com.kiyori.data.imagegeneration.LocalImageAspectRatio.find(value.optString("aspect_ratio")) == null) return@mapNotNull null
                 listOf("format", "scheduler", "aspect_ratio").forEach { safe.put(it, value.getString(it)) }
+                if (safe.optLong("anima_native_tiled", 0) == 1L && safe.optLong("anima_native_global", 0) == 1L) return@mapNotNull null
+                if (safe.optLong("anima_native_tiled", 0) == 1L || safe.optLong("anima_native_global", 0) == 1L) {
+                    val width = safe.getLong("width"); val height = safe.getLong("height")
+                    if (safe.getString("format") != "ANIMA_QNN" || safe.getString("aspect_ratio") != "1:1" ||
+                        width !in 1024..4096 || height !in 1024..4096 || width % 8 != 0L || height % 8 != 0L ||
+                        width * height > 4L * 1024 * 1024 || safe.getLong("output_width") != width || safe.getLong("output_height") != height ||
+                        listOf("preview", "upscale", "opencl", "img2img", "mask").any { safe.getLong(it) != 0L }) return@mapNotNull null
+                } else if (listOf("width", "height", "output_width", "output_height").any { safe.getLong(it) > 2048 }) return@mapNotNull null
             }
             value.optString("model").takeIf { id -> AnimaModelCatalog.entries.any { it.id == id } }?.let { safe.put("model", it) }
             value.optString("runtime").takeIf(runtimePattern::matches)?.let { safe.put("runtime", it) }

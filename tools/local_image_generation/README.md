@@ -44,6 +44,138 @@ Hexagon DSP ELF 是另一种架构，不能用 ARM64 检查器判断其兼容性
 启动、推理与退出在同一 worker 线程完成；退出前保持模型 lease。
 上游 stdout 含用户描述，因此应用只排空管道，不写日志、不导出原生输出。
 
-完整源码自编译另需上游子模块、QNN SDK 及 Hexagon SDK；此构建不假装具备这些输入。
+原固定发行版不通过本地重编译替换。显式 Anima 大画布请求使用下述独立源码执行档。
 升级时必须重新研究对应源码、协议、依赖、许可、文件布局和设备矩阵，更新来源锁与行为测试，
 再检查实际 APK 和设备。不能仅替换 URL 或宽松接纳未知 SHA。
+
+## Anima 全局原生画布执行档
+
+`native/source-lock.json` 固定同一上游提交及 14 份公开源码归档的大小、摘要和修订，
+并记录官方 QAIRT 2.51.0.260929 ZIP 内 280 个构建输入的逐文件摘要。
+构建用严格 HTTP Range 读取所需头文件、SampleApp 和许可，不把 2.97 GB SDK 全包加入仓库。
+缓存命中仍校验摘要；不接受损坏缓存或未知来源，也不下载模型。
+
+`:app:buildAnimaQnnNative` 由 `buildSrc` 调用仓库 `.venv` Python，按 `toolchains.json`
+核验 CMake、Ninja、NDK，并选择固定 Rust 工具链与 `--locked` Cargo 依赖。
+若 Ninja 不在 PATH，可显式设置 `KIYORI_NINJA_EXECUTABLE` 指向已安装的合同版本。
+源码兼容补丁仅处理固定 SampleApp 补丁、宿主 Windows 编译命令、独立 Rust workspace
+及当前 Rust 的指针引用规则；运行算法补丁为 `native/localdream_anima_native.patch`。
+当前 profile 为 `kiyori.anima.native_global.v1`：DiT 使用另外编译的整幅目标图，
+仅 VAE 重叠解码。旧纯噪声局部 DiT 分块已因重复主体实测失败而停用；历史请求仍可读取。
+缓存按来源锁、构建脚本和补丁摘要隔离，未知暂存文件不覆盖。
+
+```powershell
+.\gradlew.bat :app:buildAnimaQnnNative :buildSrc:test --tests '*BuildAnimaQnnNativeTaskTest' --no-daemon --console=plain
+.\.venv\Scripts\python.exe -B -m unittest ci.test.test_anima_native_build
+.\.venv\Scripts\python.exe -B tools/local_image_generation/native/verify_tiles.py --wsl-distribution Ubuntu-26.04 --output work/anima-tiles-check
+```
+
+Linux 数值检查省略 `--wsl-distribution`；输出目录必须全新。检查包括完整目标解码网格的独立预期、
+16 通道、接缝覆盖、错误参数、取消，以及 ASan/UBSan。
+它不执行 QNN，不证明手机画质或性能。
+
+生成目录 `build/android/app/generated/animaQnnNative/` 只向 APK 提供独立 Arm64 ELF、
+`assets/local_image/anima_native/source.json` 和公开依赖许可。来源记录绑定实际 ELF SHA-256，
+包含固定提交、SDK 版本和 Cargo 包许可，不包含机器路径或 SDK 头文件。
+CI 先完成该独立引擎，再执行完整 Android 构建，避免与应用 Kotlin 及其他 native 编译的内存高峰叠加。
+独立执行器静态链接合同 NDK 的 C++ 运行库，并附带 `NOTICE`、`NOTICE.toolchain` 及摘要；
+APK 审计单独验证其 C++ 符号闭包，不依赖宿主 JNI 或原有共享 C++ 提供缺失符号。
+该执行档是 CC BY-NC 4.0 的 Local Dream 派生组件，与原程序一样作为独立子进程运行；
+不链接到应用 JNI，不更改模型许可。具体算法、边界和待验证事项见运行合同。
+
+## 全局 QNN 模型制作
+
+`qnn/` 将原始权重导出为完整全局 DiT，不修改既有模型。输入沿用
+[`tools/anima/source_lock.json`](../anima/source_lock.json) 的官方 Base v1.0 + Turbo LoRA v0.2，
+或显式完整 Turbo v1.1；两种配方不能混用。每个 query 访问整幅图全部 K/V，
+分批 query 不减少视野。时间编码、circular patch padding、输出还原沿用独立 FP32 参考；
+1080 高度对应 135 行 latent，补齐仅发生在 DiT 内部，不生成 1088 成品再裁剪。
+
+仓库导出器使用项目 `.venv` 与既有固定 Torch；QAIRT 官方转换工具只支持 Python 3.10/3.12，
+应另建 SDK 专用环境，不修改项目 `.venv` 或 ComfyUI 的依赖。
+本轮 Windows 转换环境为 CPython 3.12.12，实际验证的 Python 包快照见
+[`qnn/requirements-sdk.txt`](qnn/requirements-sdk.txt)；该文件仅供隔离的 SDK 环境使用，不安装 QAIRT。
+完整 SDK 官方归档为
+`v2.51.0.260929.zip`、2971497940 字节、SHA-256
+`9b4ca798902f02a2543857f5de4d233830c044d19701b92fc66a12fdc292211f`。
+`qnn/prepare_sdk.py` 校验归档后仅解出 Windows 模型工具、头文件与许可等构建输入；
+`source-audit.json` 绑定每项实际字节。不将 SDK、缓存、模型权重或编译产物提交进仓库/APK。
+
+```powershell
+.\.venv\Scripts\python.exe -B tools/local_image_generation/qnn/prepare_sdk.py --archive <官方完整SDK.zip> --output work/qnn-sdk
+.\.venv\Scripts\python.exe -B tools/local_image_generation/qnn/export_global_block.py --base <固定Base.safetensors> --lora <固定Turbo-LoRA.safetensors> --width 1920 --height 1080 --query-chunk 128 --template --output work/qnn-block-template
+.\.venv\Scripts\python.exe -B tools/local_image_generation/qnn/verify_outer.py --base <固定Base.safetensors> --lora <固定Turbo-LoRA.safetensors> --output work/qnn-outer-validation.json
+.\.venv\Scripts\python.exe -B tools/local_image_generation/qnn/export_global_dit.py --base <固定Base.safetensors> --lora <固定Turbo-LoRA.safetensors> --template work/qnn-block-template --part 1 --segment 0 --output work/qnn-part1-g00-onnx
+```
+
+分别导出 part 1 / 2，覆盖 0–13 / 14–27 层。实际交付采用每半段七个双层图，
+传入 `--segment 0` 至 `--segment 6`；单个 14 层图在本机 HTP 调度实测发生 `bad allocation`，
+不把已生成 ONNX 或 DLL 当作成功的 HTP 模型。按层分区仍保留每层的全部画布 K/V。
+模板逐项验证源配方、摘要和全部 20 项 block 权重，
+完整 ONNX 使用外部权重存储绕开 protobuf 单文件边界。不得把单 block 当作完整模型。
+在 SDK 专用 Python 中运行官方 `qnn-onnx-converter`，本轮显式使用 `--float_bitwidth 16 --preserve_io`；
+FP32 IO 与内部 FP16 分别记录，未做隐式量化或后端替换。实际 QNN/FP32 画质差异仍需验收。
+
+`qnn/compile_windows.py` 校验 SDK 来源，使用 `toolchains.json` 的 CMake、Ninja、NDK Clang 和
+MSVC SDK，显式为 x64 宿主编译；不依赖缺失的 ClangCL VS 工具集。
+仅相同字节的只读常量可以共用存储，通过链接符号别名减少重复 RoPE 等常量，
+不修改 SDK 生成的图结构、tensor 名称、维度或数值。小对象的 `.drectve` 承载别名，
+避免 Windows 命令行长度与嵌套 response file 限制。
+先实际 `LoadLibrary` 验证宿主库，再离线编译 SM8850（soc_id 87）、HTP v81。
+`--resume-link` 仅允许重新核对同一输出中的原始数据、对象覆盖和生成源码后重新链接，
+保留每次日志；未知来源或改变的原始文件明确失败。
+
+```powershell
+.\.venv\Scripts\python.exe -B tools/local_image_generation/qnn/compile_windows.py --sdk work/qnn-sdk --model <转换器输出的unet_part1.cpp> --visual-studio <合同VS目录> --output work/qnn-part1-htp
+.\.venv\Scripts\python.exe -B -m unittest discover -s tools/local_image_generation/qnn -p 'test_*.py' -v
+```
+
+输出报告绑定源 C++/权重、SDK、工具链、常量别名、实际 context 和各阶段日志摘要；
+离线 HTP 编译始终记录 `device_executed=false`。模型包另需匹配的文本组件、VAE、
+分词器和 `anima-global.json` 清单，清单逐项绑定七个必需组件的 SHA-256 及编译尺寸。
+应用导入继续使用原 ModelStore 事务，不覆盖原 1024 模型。
+
+`qnn/build_graphs.py` 按序完成双层图的导出、SDK 转换与 `--host-only` 宿主构建，
+逐图记录实际输入、输出和日志摘要。`--start-index/--stop-index` 明确限定 14 图中的非空区间，
+每个输出图目录必须全新；区间报告不表示完整模型。转换只使用显式指定的 SDK Python。
+`qnn/compile_context.py` 接受每半段七个宿主目录，以官方多图 context 入口编译，
+通过 `qnn-context-binary-utility` 读取真实元数据，核对 SM8850/v81、图名、FP32 IO 与全部桥接形状。
+1080 的 latent 高为 135，不能用一个固定 1024 图或单 block 冒充。
+
+`qnn/package_model.py` 继续核对十四图的层覆盖、来源配方、转换与宿主证明，
+再组合两份 context 与固定原始包的五项文本/VAE/分词组件。
+包内保留 Base、Turbo LoRA 各自原始许可、模型卡及 NVIDIA 许可；ZIP 内容重新逐项读回计算 SHA-256。
+输出为独立导入 ZIP，包含 `anima-global.json`、来源及实际 context 元数据。
+实验包始终标注手机执行、画质和性能 `verification_pending`，不将宿主 CUDA 参考图作为 QNN 验收。
+所有模型 ZIP 仅在本地输出，不随源码提交或打包进 APK。
+当前分段批量制作与打包器限定 Base v1.0 + Turbo LoRA v0.2；完整 Turbo v1.1
+可由单 block / DiT 导出器显式研究，不能贴用 Base 配方的来源或包名。
+
+以下流程从全部十四图的新目录制作完整包。`--start-index/--stop-index` 不用于这一完整流程，
+图证明必须齐全。`--licenses` 与 `--lora-licenses` 对应固定原始许可证/模型卡目录，
+其文件摘要沿用 [Anima 模型包许可合同](../anima/README.md#完整模型包与-android-接线)。
+在 RAM 较小的宿主上顺序编译两个 context，避免同时产生高峰；不降低模型精度。
+
+```powershell
+uv venv --python 3.12.12 work/qnn-sdk-venv
+uv pip sync --python work/qnn-sdk-venv/Scripts/python.exe tools/local_image_generation/qnn/requirements-sdk.txt
+.\.venv\Scripts\python.exe -B tools/local_image_generation/qnn/build_graphs.py --base <固定Base.safetensors> --lora <固定Turbo-LoRA.safetensors> --template work/qnn-block-template --sdk work/qnn-sdk --sdk-python work/qnn-sdk-venv/Scripts/python.exe --visual-studio <合同VS目录> --output work/qnn-graphs
+$firstHalfGraphs = 0..6 | ForEach-Object { "work/qnn-graphs/part1-g{0:D2}/host" -f $_ }
+$secondHalfGraphs = 0..6 | ForEach-Object { "work/qnn-graphs/part2-g{0:D2}/host" -f $_ }
+.\.venv\Scripts\python.exe -B tools/local_image_generation/qnn/compile_context.py --sdk work/qnn-sdk --part 1 --width 1920 --height 1080 --graphs $firstHalfGraphs --output work/qnn-part1-context
+.\.venv\Scripts\python.exe -B tools/local_image_generation/qnn/compile_context.py --sdk work/qnn-sdk --part 2 --width 1920 --height 1080 --graphs $secondHalfGraphs --output work/qnn-part2-context
+.\.venv\Scripts\python.exe -B tools/local_image_generation/qnn/package_model.py --part1 work/qnn-part1-context --part2 work/qnn-part2-context --graphs work/qnn-graphs --components <固定原包的五项组件目录> --licenses <Base许可目录> --lora-licenses <LoRA许可目录> --output work/qnn-native-model
+```
+
+2048 方图使用相应 2048 模板及 `--query-chunk 512`，两份 context 都显式传入 2048 宽高。
+不能只修改包清单宽高；模板、十四图和真实 context IO 均须匹配。
+原生输出尺寸、完整 HTP 编译、真实设备出图、构图、性能与峰值内存是不同验收层级。
+
+完整 ZIP 可以使用生产 `LocalImageModelStore` 做显式宿主导入验收。以下入口只为本次
+测试加入 `qnn/verification`，不改变普通构建或 CI；报告路径必须不存在，归档摘要必须来自
+实际制品。它核对完整归档、事务导入、持久身份、逐文件 lease 摘要、12/14 步原生请求及删除，
+并清理本次隔离目录。测试需要容纳一份解包数据的额外空间，不执行 QNN 或手机出图。
+
+```powershell
+.\gradlew.bat --init-script tools/local_image_generation/qnn/verify_import.init.gradle '-Dkiyori.nativeModelArchive=<完整ZIP绝对路径>' '-Dkiyori.nativeModelImportReport=<新报告绝对路径>' '-Dkiyori.nativeModelSha256=<实际ZIP的SHA-256>' :app:testDebugUnitTest --tests '*AnimaNativeArtifactImportTest' --no-daemon --console=plain
+```

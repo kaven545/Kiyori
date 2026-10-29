@@ -10,9 +10,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.foundation.gestures.detectTapGestures
-import androidx.compose.foundation.gestures.rememberTransformableState
-import androidx.compose.foundation.gestures.transformable
+import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
@@ -22,14 +20,9 @@ import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clipToBounds
-import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.window.Dialog
-import androidx.compose.ui.window.DialogProperties
 import coil.compose.AsyncImage
 import com.kiyori.data.anima.*
 import com.kiyori.data.imagegeneration.LocalImageRequest
@@ -124,7 +117,7 @@ internal fun LocalImageGallery(refreshKey: String?, initialImage: String? = null
             horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             items(images, key = { it.id }) { image ->
                 Card(Modifier.fillMaxWidth().combinedClickable(enabled = !busy && !pickerOpen,
-                    onClick = { if (selected.isEmpty()) currentId = image.id else selected = if (image.id in selected) selected - image.id else selected + image.id },
+                    onClick = { if (selected.isEmpty()) { error = null; currentId = image.id } else selected = if (image.id in selected) selected - image.id else selected + image.id },
                     onLongClick = { selected = if (image.id in selected) selected - image.id else selected + image.id })) {
                     Box {
                         AsyncImage(image.image, "作品缩略图", Modifier.fillMaxWidth().aspectRatio(1f), contentScale = ContentScale.Crop)
@@ -137,7 +130,8 @@ internal fun LocalImageGallery(refreshKey: String?, initialImage: String? = null
         }
     }
     currentId?.let { id ->
-        var image by remember(id) { mutableStateOf<AnimaSavedImage?>(null) }
+        // 分页时先展示列表中已知的原图，参数在后台核对；不能因参数 I/O 重建整个 Dialog。
+        var image by remember(id) { mutableStateOf(images.firstOrNull { it.id == id }) }
         var local by remember(id) { mutableStateOf<LocalImageRequest?>(null) }
         var harem by remember(id) { mutableStateOf<AnimaGenerationRequest?>(null) }
         var details by remember(id) { mutableStateOf("") }
@@ -156,6 +150,8 @@ internal fun LocalImageGallery(refreshKey: String?, initialImage: String? = null
                         val parent = withContext(Dispatchers.IO) { org.json.JSONObject(found.metadata.readText(Charsets.UTF_8)).optString("parent_id") }
                         details += when {
                             parent.isNotEmpty() && parent != "null" -> " · 派生放大"
+                            portable.animaNativeGlobal -> " · 全局原生扩散"
+                            portable.animaNativeTiled -> " · 旧局部分块"
                             portable.aspectRatio != "1:1" -> " · 比例区域裁出"
                             else -> " · 原生画布"
                         }
@@ -164,8 +160,14 @@ internal fun LocalImageGallery(refreshKey: String?, initialImage: String? = null
             } catch (failure: Exception) { details += " · 参数不可读取"; error = localImageFailure(failure) }
         }
         image?.let { chosen -> LocalImageViewer(chosen, details, onDismiss = { currentId = null },
-            onSave = { currentId = null; busy = true; scope.launch { saveToGallery(listOf(chosen.id)) } }, reuseEnabled = local != null || harem != null,
+            onSave = { busy = true; scope.launch { saveToGallery(listOf(chosen.id)) } }, reuseEnabled = local != null || harem != null,
             busy = busy || pickerOpen, saved = chosen.id in savedIds,
+            queue = images, onPage = { error = null; currentId = it }, message = error,
+            parameters = buildString {
+                local?.let { append("模型：${it.format.title}\n采样器：${it.scheduler}\nCFG：${it.cfg}\n\n画面描述\n${it.prompt}\n\n负面描述\n${it.negativePrompt.ifBlank { "未填写" }}") }
+                harem?.let { append("画面描述\n${it.prompt}") }
+            },
+            onDelete = { currentId = null; deleting = listOf(chosen.id) },
             onSaveAs = { pendingExportId = chosen.id; pickerOpen = true; export.launch("Kiyori-${chosen.id}.png") },
             onShare = {
                 busy = true
@@ -204,43 +206,13 @@ internal fun LocalImageGallery(refreshKey: String?, initialImage: String? = null
         } }) { Text("确认删除") } }, dismissButton = { TextButton(enabled = !busy, onClick = { deleting = null }) { Text("取消") } }) }
 }
 
-@OptIn(ExperimentalLayoutApi::class)
-@Composable
-internal fun LocalImageViewer(image: AnimaSavedImage, details: String, onDismiss: () -> Unit, onSave: () -> Unit,
-    onReuse: () -> Unit, onUseImage: () -> Unit, onSaveAs: () -> Unit, onShare: () -> Unit,
-    reuseEnabled: Boolean = true, busy: Boolean = false, saved: Boolean = false, extraActions: @Composable () -> Unit = {}) {
-    var scale by remember(image.id) { mutableFloatStateOf(1f) }
-    var offset by remember(image.id) { mutableStateOf(androidx.compose.ui.geometry.Offset.Zero) }
-    val transform = rememberTransformableState { zoom, pan, _ ->
-        scale = (scale * zoom).coerceIn(1f, 8f)
-        offset = if (scale == 1f) androidx.compose.ui.geometry.Offset.Zero else (offset + pan).let {
-            androidx.compose.ui.geometry.Offset(it.x.coerceIn(-2000f, 2000f), it.y.coerceIn(-2000f, 2000f)) }
-    }
-    Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
-        Surface(Modifier.fillMaxSize()) { Column(Modifier.fillMaxSize()) {
-            Row(Modifier.fillMaxWidth().statusBarsPadding().padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-                Text("作品预览", Modifier.weight(1f), style = MaterialTheme.typography.titleLarge)
-                TextButton(onClick = onDismiss) { Text("关闭") }
-            }
-            Box(Modifier.weight(1f).fillMaxWidth().clipToBounds().transformable(transform).pointerInput(image.id) {
-                detectTapGestures(onDoubleTap = { scale = if (scale > 1f) 1f else 2.5f; offset = androidx.compose.ui.geometry.Offset.Zero })
-            }, contentAlignment = Alignment.Center) {
-                AsyncImage(image.image, "生成作品，可双指缩放和拖动，双击复位", Modifier.fillMaxSize().graphicsLayer {
-                    scaleX = scale; scaleY = scale; translationX = offset.x; translationY = offset.y
-                }, contentScale = ContentScale.Fit)
-            }
-            LocalImageViewerActions(details, busy, saved, reuseEnabled, onSave, onSaveAs, onShare, onReuse, onUseImage, extraActions)
-        } }
-    }
-}
-
 @Composable
 internal fun LocalImageViewerActions(details: String, busy: Boolean, saved: Boolean, reuseEnabled: Boolean,
     onSave: () -> Unit, onSaveAs: () -> Unit, onShare: () -> Unit, onReuse: () -> Unit, onUseImage: () -> Unit,
     extraActions: @Composable () -> Unit = {}) {
     // 限制操作区高度并独立滚动，横屏或大字体时仍为图片保留预览空间。
     Column(Modifier.fillMaxWidth().heightIn(max = 280.dp).verticalScroll(rememberScrollState()).navigationBarsPadding().padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        Text(details, style = MaterialTheme.typography.bodySmall)
+        SelectionContainer { Text(details, style = MaterialTheme.typography.bodySmall) }
         extraActions()
         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Button(enabled = !busy && !saved && Build.VERSION.SDK_INT >= 29, onClick = onSave) { Text(if (saved) "已保存到相册" else "保存到相册") }

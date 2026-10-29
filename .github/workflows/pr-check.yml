@@ -40,6 +40,9 @@ jobs:
         with:
           python-version: '3.14.8'
 
+      - name: Prepare repository Python runtime
+        run: python3 -m venv .venv
+
       - name: Plan candidate checks
         id: plan
         env:
@@ -77,6 +80,7 @@ jobs:
         continue-on-error: true
         run: |
           python3 -B -m unittest discover -s ci/test -p 'test_*.py'
+          python3 -B -m unittest discover -s tools/local_image_generation/qnn -p 'test_context_contract.py'
           python3 -B -m unittest discover -s tools/anima -p 'test_quality_matrix.py'
           python3 -B -m unittest discover -s tools/anima -p 'test_analyze_worker_timings.py'
           python3 -B -m unittest discover -s tools/anima -p 'test_sampling_overlap.py'
@@ -511,6 +515,10 @@ jobs:
         run: |
           set -euo pipefail
           chmod +x ./gradlew
+          .venv/bin/python -B -m unittest ci.test.test_anima_native_build
+          .venv/bin/python -B tools/local_image_generation/native/verify_tiles.py --output build/reports/anima-native-tiles
+          # 先构建独立引擎，完整检查复用其已验证输出。
+          ./gradlew :app:buildAnimaQnnNative --stacktrace --no-daemon
           tasks=("assembleDebug" ":app:testDebugUnitTest" ":app:lintDebug" ":buildSrc:test")
           if [[ "$INSTRUMENTATION_REQUIRED" == "true" ]]; then
             tasks+=(":app:compileDebugAndroidTestKotlin" ":app:compileDebugAndroidTestJavaWithJavac")

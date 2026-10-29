@@ -1,0 +1,20 @@
+// 显式宿主制品验收入口；普通构建和 CI 不添加此数据量较大的测试源。
+def archive = System.getProperty('kiyori.nativeModelArchive')
+def report = System.getProperty('kiyori.nativeModelImportReport')
+def expected = System.getProperty('kiyori.nativeModelSha256')
+if (!archive || !report || !expected) {
+    throw new GradleException('Native model import verification requires archive, new report and SHA-256 properties')
+}
+allprojects { project ->
+    if (project.path == ':app') {
+        project.plugins.withId('com.android.application') {
+            def sources = new File(project.rootDir, 'tools/local_image_generation/qnn/verification')
+            project.android.sourceSets.getByName('test').kotlin.srcDir(sources)
+            project.tasks.withType(org.gradle.api.tasks.testing.Test).configureEach {
+                systemProperty 'kiyori.nativeModelArchive', archive
+                systemProperty 'kiyori.nativeModelImportReport', report
+                systemProperty 'kiyori.nativeModelSha256', expected
+            }
+        }
+    }
+}

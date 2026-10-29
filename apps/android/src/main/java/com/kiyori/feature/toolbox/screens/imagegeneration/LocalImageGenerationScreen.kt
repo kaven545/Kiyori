@@ -15,7 +15,6 @@ import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
@@ -35,7 +34,6 @@ import java.io.File
 @Composable
 fun LocalImageGenerationScreen(initialSettings: Boolean = false) {
     val context = LocalContext.current
-    val uriHandler = LocalUriHandler.current
     val scope = rememberCoroutineScope()
     val library = remember(context) { LocalImageLibrary.get(context) }
     val models by library.state.collectAsState()
@@ -115,18 +113,7 @@ fun LocalImageGenerationScreen(initialSettings: Boolean = false) {
                     } }, onSettings = { gallery = false; section.value = 2 })
                 section.value == 1 -> LocalImageModelPanel(models, selectedId, generation.running,
                     onSelect = ::select, onHarem = { management = 1 }, onDelete = library::delete, onClearDownload = library::clearDownload)
-                section.value == 2 -> Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(20.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
-                    Text("生成设置", style = MaterialTheme.typography.headlineSmall)
-                    AnimaOutputSettingsPanel(generation.running)
-                    AnimaResourceCard()
-                    Text("${Build.MANUFACTURER} ${Build.MODEL}\n${currentLocalImageSoc().ifBlank { "系统未提供芯片型号" }} · Android ${Build.VERSION.RELEASE}", style = MaterialTheme.typography.bodyMedium)
-                    OutlinedButton(onClick = { management = 2 }, modifier = Modifier.fillMaxWidth()) { Text("Harem 下载源与文件管理") }
-                    AnimaDiagnosticsPanel()
-                    Text("引擎与许可", style = MaterialTheme.typography.titleMedium)
-                    Text("Local Dream 3.0.0-alpha.6 · QNN 2.51.0.260929\n推理仅监听本机随机端口；每次任务独立加载并卸载，不自动切换后端或重试。\nLocal Dream 原生组件遵守 CC BY-NC 4.0 非商业许可；Solium 前端与提示词适配保留 GPL-3.0 来源。模型另遵守各自许可。", style = MaterialTheme.typography.bodySmall)
-                    TextButton(onClick = { uriHandler.openUri("https://github.com/xororz/local-dream/tree/db162df4d9bb6efc6595250423d8df26241f4c27") }) { Text("查看引擎源码与许可") }
-                    Text("设备型号和可用内存用于执行前检查。各模型的画质、速度、驱动及持续热稳定性需在对应设备上验证。", style = MaterialTheme.typography.bodySmall)
-                }
+                section.value == 2 -> LocalImageSettingsPage(generation.running, onHarem = { management = 2 })
                 selectedId == HAREM_ID -> drafts.SaveableStateProvider(HAREM_ID) {
                     AnimaLocalGenerationScreen(pageState = section, initialRequest = haremRequest, onRequestApplied = { haremRequest = null }, onGallery = { galleryImage = null; gallery = true })
                 }
@@ -166,12 +153,12 @@ private fun LocalImageStudio(model: LocalImageModel, restore: LocalImageRequest?
     val scope = rememberCoroutineScope()
     val coordinator = remember(context) { AnimaGenerationCoordinator.get(context) }
     val generation by coordinator.state.collectAsState()
-    var positive by rememberSaveable(model.id) { mutableStateOf(if (model.id == LocalImageDownloadCatalog.anima.modelId) LocalImageDownloadCatalog.initialPrompt else "") }
+    var positive by rememberSaveable(model.id) { mutableStateOf(if (model.globalAnima || model.id == LocalImageDownloadCatalog.anima.modelId) LocalImageDownloadCatalog.initialPrompt else "") }
     var negative by rememberSaveable(model.id) { mutableStateOf("") }
     var steps by rememberSaveable(model.id) { mutableStateOf(model.format.defaultSteps.toString()) }
     var cfg by rememberSaveable(model.id) { mutableFloatStateOf(model.format.defaultCfg) }
-    var width by rememberSaveable(model.id) { mutableStateOf(if (model.format == LocalImageFormat.SD15_MNN || model.format == LocalImageFormat.SD15_QNN) "512" else "1024") }
-    var height by rememberSaveable(model.id) { mutableStateOf(width) }
+    var width by rememberSaveable(model.id) { mutableStateOf(if (model.globalAnima) model.nativeWidth.toString() else if (model.format == LocalImageFormat.SD15_MNN || model.format == LocalImageFormat.SD15_QNN) "512" else "1024") }
+    var height by rememberSaveable(model.id) { mutableStateOf(if (model.globalAnima) model.nativeHeight.toString() else width) }
     var seed by rememberSaveable(model.id) { mutableStateOf("0") }
     var random by rememberSaveable(model.id) { mutableStateOf(true) }
     var scheduler by rememberSaveable(model.id) { mutableStateOf(model.format.defaultScheduler) }
@@ -183,7 +170,8 @@ private fun LocalImageStudio(model: LocalImageModel, restore: LocalImageRequest?
     var drawingMask by rememberSaveable { mutableStateOf(false) }
     var upscale by rememberSaveable(model.id) { mutableStateOf(false) }
     var lowRam by rememberSaveable(model.id) { mutableStateOf(true) }
-    var animaSequential by rememberSaveable(model.id) { mutableStateOf(false) }
+    var animaSequential by rememberSaveable(model.id) { mutableStateOf(model.globalAnima) }
+    var animaNativeTiled by rememberSaveable(model.id) { mutableStateOf(false) }
     var aspectRatio by rememberSaveable(model.id) { mutableStateOf("1:1") }
     var previewEnabled by rememberSaveable(model.id) { mutableStateOf(false) }
     var advanced by rememberSaveable(model.id) { mutableStateOf(false) }
@@ -195,6 +183,7 @@ private fun LocalImageStudio(model: LocalImageModel, restore: LocalImageRequest?
         width = request.width.toString(); height = request.height.toString(); seed = request.seed.toString(); random = false
         scheduler = request.scheduler; openCl = request.useOpenCl; denoise = request.denoise; upscale = request.upscale; lowRam = request.lowRam
         animaSequential = request.animaSequential
+        animaNativeTiled = request.animaNativeTiled
         aspectRatio = request.aspectRatio; previewEnabled = request.previewEnabled
         img2img = request.inputId != null; maskId = request.maskId; maskSource = request.inputId; onInput(request.inputId)
     }
@@ -213,13 +202,13 @@ private fun LocalImageStudio(model: LocalImageModel, restore: LocalImageRequest?
     }
     fun request(seedValue: Long) = LocalImageRequest(model.id, model.format, positive, negative, seedValue, steps.toIntOrNull() ?: 0, cfg,
         width.toIntOrNull() ?: 0, height.toIntOrNull() ?: 0, scheduler, openCl, denoise, if (img2img) inputId else null, upscale, lowRam, if (img2img) maskId else null,
-        animaSequential, aspectRatio, previewEnabled)
+        animaSequential, aspectRatio, previewEnabled, animaNativeTiled, model.globalAnima)
     val validationError = runCatching { model.validateRequest(request(if (random) 0 else seed.toLongOrNull() ?: -1)) }.exceptionOrNull()
     val valid = validationError == null && (!img2img || inputId != null)
     val unsupported = model.unsupportedReason()
     Column(Modifier.fillMaxSize().imePadding(), horizontalAlignment = Alignment.CenterHorizontally) {
         Column(Modifier.weight(1f).widthIn(max = 900.dp).fillMaxWidth().verticalScroll(rememberScrollState()).padding(20.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
-            if (generation.running) AnimaGenerationProgress(generation, coordinator::cancel)
+            if (generation.running) AnimaGenerationProgress(generation, coordinator::cancel, showCancel = false)
             generation.errorCode?.let { Text(localImageError(it), color = MaterialTheme.colorScheme.error) }
             generation.postprocessError?.let { Text("原图已生成，超分未完成：${localImageError(it)}", color = MaterialTheme.colorScheme.error) }
             generation.outputError?.let { Text("原作品已保留，默认目录副本未完成。请在作品页补存。", color = MaterialTheme.colorScheme.error) }
@@ -235,7 +224,7 @@ private fun LocalImageStudio(model: LocalImageModel, restore: LocalImageRequest?
             if (model.img2img) Card(Modifier.fillMaxWidth()) { Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                     Text(if (model.format.referenceEdit) "参考图编辑" else "图生图", Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
-                    Switch(img2img, enabled = !busy && !imageBusy, onCheckedChange = { img2img = it })
+                    Switch(img2img, enabled = !busy && !imageBusy && (!animaNativeTiled || img2img), onCheckedChange = { img2img = it })
                 }
                 if (img2img) {
                     inputId?.let { AsyncImage(LocalImageLibrary.input(context, it), "已选底图", Modifier.fillMaxWidth().height(160.dp)) }
@@ -252,7 +241,9 @@ private fun LocalImageStudio(model: LocalImageModel, restore: LocalImageRequest?
             Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow)) {
                 Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 LocalImageCanvasPanel(model, width, height, aspectRatio, busy,
-                    onCanvas = { w, h -> width = w; height = h }, onAspect = { aspectRatio = it })
+                    onCanvas = { w, h -> width = w; height = h; animaNativeTiled = !model.globalAnima && LocalImageCanvas.tiled(model.format, w.toIntOrNull(), h.toIntOrNull()) },
+                    onAspect = { aspectRatio = it; if (it != "1:1") { width = "1024"; height = "1024"; animaNativeTiled = false } },
+                    nativeTiled = animaNativeTiled)
             } }
             Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow)) {
                 Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -267,10 +258,16 @@ private fun LocalImageStudio(model: LocalImageModel, restore: LocalImageRequest?
                 if (!random) KiyoriCompactTextField(seed, { if (it.length <= 10 && it.all(Char::isDigit)) seed = it }, label = { Text("种子 · 0–4294967295") }, modifier = Modifier.fillMaxWidth(), singleLine = true, enabled = !busy, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number))
             } }
             OutlinedCard(Modifier.fillMaxWidth()) { Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                TextButton(onClick = { advanced = !advanced }) { Text(if (advanced) "收起高级设置" else "高级设置 · 采样器与执行方式") }
+                TextButton(onClick = { advanced = !advanced }, modifier = Modifier.fillMaxWidth(), contentPadding = PaddingValues(vertical = 8.dp)) {
+                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                        Text("高级参数", style = MaterialTheme.typography.titleSmall)
+                        Text("采样器、预览与内存使用", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                    Text(if (advanced) "收起" else "展开", style = MaterialTheme.typography.labelMedium)
+                }
                 if (advanced) {
                     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                        Text("生成过程预览", Modifier.weight(1f)); Switch(previewEnabled, enabled = !busy, onCheckedChange = { previewEnabled = it })
+                        Text("生成过程预览", Modifier.weight(1f)); Switch(previewEnabled, enabled = !busy && (!animaNativeTiled && !model.globalAnima || previewEnabled), onCheckedChange = { previewEnabled = it })
                     }
                     Text("默认关闭中间预览，减少额外 VAE 解码、图片传输和页面更新；完成原图仍完整保存。实际提速需同参数对照。", style = MaterialTheme.typography.bodySmall)
                     Text("采样器", style = MaterialTheme.typography.titleSmall)
@@ -293,7 +290,7 @@ private fun LocalImageStudio(model: LocalImageModel, restore: LocalImageRequest?
                         Text("12GB 设备内存不足时可开启；每步都会重新加载分图，速度更慢。默认采用分阶段加载，同时保留两张 DiT 图，不自动降级。", style = MaterialTheme.typography.bodySmall)
                     }
                     if (model.upscaler) Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text("完成后 4× 模型超分", Modifier.weight(1f)); Switch(upscale, enabled = !busy, onCheckedChange = { upscale = it })
+                        Text("完成后 4× 模型超分", Modifier.weight(1f)); Switch(upscale, enabled = !busy && (!animaNativeTiled || upscale), onCheckedChange = { upscale = it })
                     }
                     if (model.upscaler) Text("超分输入最多 1MP，宽高各扩大 4 倍并另存作品；属于派生放大，不是原生高分辨率。失败保留原图。", style = MaterialTheme.typography.bodySmall)
                     else Text("此模型包未包含可执行的超分组件。原始 PNG 按实际生成尺寸保存。", style = MaterialTheme.typography.bodySmall)
@@ -318,7 +315,7 @@ private fun LocalImageStudio(model: LocalImageModel, restore: LocalImageRequest?
                     seed = actualSeed.toString(); error = null; coordinator.startLocalImage(request(actualSeed))
                 }) { Text("开始生成") }
                 val output = LocalImageAspectRatio.find(aspectRatio)?.takeIf { aspectRatio != "1:1" }
-                Text("${output?.width ?: width} × ${output?.height ?: height} · $steps 步 · ${if (output != null) "区域裁出" else "原生画布"} · ${if (img2img) "图生图" else "文生图"}", style = MaterialTheme.typography.labelSmall)
+                Text("${output?.width ?: width} × ${output?.height ?: height} · $steps 步 · ${if (output != null) "区域裁出" else if (model.globalAnima) "全局原生" else if (animaNativeTiled) "旧分块已停用" else "原生画布"} · ${if (img2img) "图生图" else "文生图"}", style = MaterialTheme.typography.labelSmall)
                 if (!generation.running) {
                     val reason = when {
                         imageBusy -> "正在读取底图，请稍候。"

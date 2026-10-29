@@ -19,17 +19,18 @@ import com.kiyori.ui.components.KiyoriCompactTextField
 @Composable
 @OptIn(ExperimentalLayoutApi::class)
 internal fun LocalImageCanvasPanel(model: LocalImageModel, width: String, height: String, aspect: String,
-    busy: Boolean, onCanvas: (String, String) -> Unit, onAspect: (String) -> Unit) {
+    busy: Boolean, onCanvas: (String, String) -> Unit, onAspect: (String) -> Unit,
+    nativeTiled: Boolean = !model.globalAnima && LocalImageCanvas.tiled(model.format, width.toIntOrNull(), height.toIntOrNull(), aspect)) {
     // 历史非方形参数必须展示原执行语义，不能静默迁移成原生尺寸或重置成方图。
     var regionExpanded by rememberSaveable(model.id) { mutableStateOf(false) }
     val region = aspect != "1:1"
     val ratio = LocalImageAspectRatio.find(aspect)
     val actualWidth = if (region) ratio?.width else width.toIntOrNull()
     val actualHeight = if (region) ratio?.height else height.toIntOrNull()
-    val canvasError = LocalImageCanvas.error(model.format, width.toIntOrNull(), height.toIntOrNull())
+    val canvasError = LocalImageCanvas.error(model.format, width.toIntOrNull(), height.toIntOrNull(), nativeTiled, model.globalAnima)
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
         Box(Modifier.size(64.dp), contentAlignment = Alignment.Center) {
-            if (actualWidth != null && actualHeight != null && actualWidth in 128..2048 && actualHeight in 128..2048) {
+            if (actualWidth != null && actualHeight != null && actualWidth in 128..4096 && actualHeight in 128..4096) {
                 val scale = 56f / maxOf(actualWidth, actualHeight)
                 Box(Modifier.size((actualWidth * scale).dp, (actualHeight * scale).dp)
                     .background(MaterialTheme.colorScheme.secondaryContainer, MaterialTheme.shapes.extraSmall)
@@ -39,7 +40,7 @@ internal fun LocalImageCanvasPanel(model: LocalImageModel, width: String, height
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
             Text("画布与分辨率", style = MaterialTheme.typography.titleMedium)
             Text("输出 ${actualWidth ?: "—"} × ${actualHeight ?: "—"}", style = MaterialTheme.typography.titleSmall)
-            Text(if (region) "比例区域 · 解码后裁出" else "原生画布 · 无裁剪", style = MaterialTheme.typography.labelMedium,
+            Text(if (region) "比例区域 · 解码后裁出" else if (model.globalAnima) "全局原生扩散" else if (nativeTiled) "旧分块参数 · 已停用" else "原生画布 · 无裁剪", style = MaterialTheme.typography.labelMedium,
                 color = if (region) MaterialTheme.colorScheme.tertiary else MaterialTheme.colorScheme.primary)
         }
     }
@@ -50,7 +51,7 @@ internal fun LocalImageCanvasPanel(model: LocalImageModel, width: String, height
             }, enabled = !busy, label = { Text("$w × $h") })
         }
     }
-    if (LocalImageCanvas.custom(model.format)) {
+    if (LocalImageCanvas.custom(model.format) && !region) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             KiyoriCompactTextField(width, { if (it.length <= 4 && it.all(Char::isDigit)) { onAspect("1:1"); onCanvas(it, height) } },
                 label = { Text("宽 / px") }, modifier = Modifier.weight(1f), enabled = !busy, singleLine = true,
@@ -60,17 +61,21 @@ internal fun LocalImageCanvasPanel(model: LocalImageModel, width: String, height
                 label = { Text("高 / px") }, modifier = Modifier.weight(1f), enabled = !busy, singleLine = true,
                 isError = canvasError != null, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number))
         }
-        Text(canvasError ?: "自定义 128–2048 px · ${LocalImageCanvas.alignment(model.format)} 像素对齐",
+        Text(canvasError ?: if (model.format == LocalImageFormat.ANIMA_QNN) "1024 方图使用原执行档；大画布宽高 1024–4096、8 像素对齐，总像素不超过 4MP。"
+            else "自定义 128–2048 px · ${LocalImageCanvas.alignment(model.format)} 像素对齐",
             style = MaterialTheme.typography.bodySmall,
             color = if (canvasError != null) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant)
         if ((width.toIntOrNull() ?: 0).toLong() * (height.toIntOrNull() ?: 0) > 1024L * 1024)
             Text("高分辨率会显著增加内存和耗时，画质取决于模型训练范围；不会自动缩小画布。", style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant)
-    } else {
-        Text(if (model.format.fixedCanvas) "此模型仅支持原生 1024 × 1024。原生 1080p / 2K 需要新的适配模型，当前不可用。"
+    } else if (!LocalImageCanvas.custom(model.format)) {
+        Text(if (model.globalAnima) "按 ${model.nativeWidth} × ${model.nativeHeight} 原生生成，无放大或成品裁剪。其他尺寸需安装对应模型。"
+            else if (model.format.fixedCanvas) "此模型的原生图为 1024 × 1024。高分辨率需要另外编译的全局模型，不能靠局部分块可靠保留构图。"
             else "仅提供模型包内已编译的尺寸。自定义分辨率需要匹配的 patch。",
             style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
+    if (nativeTiled) Text("这份历史参数使用的局部分块方案已停用：实测会重复主体。请选择上方可用尺寸，或使用匹配目标尺寸的全局原生模型。",
+        style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
     if (model.aspectCanvas) {
         TextButton(onClick = { regionExpanded = !regionExpanded }) { Text(if (regionExpanded || region) "比例区域模式（含裁剪）" else "旧比例区域模式（含裁剪）") }
         if (regionExpanded || region) {

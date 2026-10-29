@@ -7,14 +7,14 @@
 ## 多模型工作台
 
 工具名称为“本地图片生成”，原 `anima_local_generation` 工具 ID、路由、设置来源返回继续稳定。
-`LocalImageGenerationScreen` 提供创作、模型、作品、设置四个页签；生成入口仍经原 Coordinator，
+`LocalImageGenerationScreen` 提供创作、模型、作品、设置四个页签；设置复用软件设置的主题与分组导航，详情仍委托原保存/资源/诊断 owner。作品查看复用文件管理的 OriginalImagePager 与区域解码，翻页保持视口生命周期，参数异步读取不重建 Dialog；导出、分享、删除、复用仍归原作品 owner。生成入口仍经原 Coordinator，
 不新增并行任务 owner。当前只在 Android 15+ 开启生成。
 
 | 执行档 | 模型格式 | 设备边界 | 画布与输入 |
 | --- | --- | --- | --- |
 | Harem / Neuron | 现有固定 Harem 目录 | MT6991、Neuron 8，旧设备校验不放宽 | 五个既有约 1MP 编译桶、文生图、固定 CFG=1 |
 | MNN CPU / OpenCL | SD1.5、SDXL 完整 MNN 包 | Arm64 Android，OpenCL 还依赖厂商驱动 | SD1.5 可变 8 倍数；SDXL 固定 1024；带 encoder 可图生图/蒙版 |
-| QNN HTP | SD1.5、SDXL、Anima 完整 QNN 包 | 明确芯片白名单，另要求模型编译目标与设备匹配 | SD1.5 使用 512 或包内 patch；其余图固定 1024，带 encoder 可比例区域生成及图生图/蒙版 |
+| QNN HTP | SD1.5、SDXL、Anima 完整 QNN 包 | 明确芯片白名单，另要求模型编译目标与设备匹配 | SD1.5 使用 512 或包内 patch；其余固定包为 1024；Anima 全局模型按清单的真实编译尺寸执行，固定包带 encoder 可比例区域生成及图生图/蒙版 |
 | DiT / Hexagon | Z-Image、Klein、Qwen Image 2.1、Krea 2 Turbo | SM8750 / SM8850 / SM8950 / SM8975，固定运行时含对应 DSP 组件 | 128 倍数画布；Klein/Qwen 参考图编辑，Z-Image 图生图/蒙版；Krea 仅文生图 |
 
 SM8850 是骁龙 8 Elite Gen 5 执行档，运行时包含 v81；矩阵表示已接线和前置校验，
@@ -58,7 +58,7 @@ Android 15+ 的 SM8850 系列在创作空页和模型页提供一键安装。`Lo
 预置可编辑示例提示词，默认采用包内 1024×1024、10 步、CFG 1、Euler。
 Anima 原生采样仅区分 Euler 与 Euler ancestral，界面只列出这两个选项；历史参数保持可读并解释
 其实际语义。`low_ram` 控制按阶段卸载，默认开启；`anima_sequential` 独立控制逐步重载两份 DiT，
-默认关闭，仅可在低内存开启时显式选用。旧请求缺少新字段时按关闭读取，不改变旧持久化 schema。
+普通固定包默认关闭，新全局画布模型默认明确开启以减少峰值内存，可在高级参数主动更改；旧预设保持所存值。旧请求缺字段按关闭读取，不改变旧持久化 schema。
 
 新私有路径由 `KiyoriPaths` 计算，既有 Harem 模型和 `anima-results` 不移动、不重建。
 新增作品参数 schema 3 保存完整 `LocalImageRequest`、运行时来源、实际尺寸和派生作品父 ID；
@@ -68,7 +68,8 @@ Anima 原生采样仅区分 Euler 与 Euler ancestral，界面只列出这两个
 请求冻结模型、提示词、负面词、种子、尺寸、步数、CFG、采样器、OpenCL、低内存选项、
 底图/蒙版私有 ID、重绘强度和超分选项。Local Dream 种子是 unsigned 32 位；Harem 保留原种子合同。
 
-`LocalImageCanvas` 统一原生尺寸的对齐与预设；固定 Anima/SDXL 仅列出 1024 方图，
+`LocalImageCanvas` 统一原生尺寸的对齐与预设；SDXL 仅列出 1024 方图，Anima 默认 1024，
+全局模型仅列出其清单绑定的编译尺寸，旧局部分块入口已停用；
 SD1.5 QNN 只列出编译尺寸，动态 MNN/DiT 提供严格对齐的自定义画布和高分辨率预设。
 请求、页面与模型前置校验消费同一尺寸规则，错误输入不取整。当前 DiT 最大边长 2048，
 因此原生 2560×1440 不在此合同范围。高分辨率执行、画质、内存与热稳定性需按模型/设备验收。
@@ -85,8 +86,52 @@ Anima/SDXL QNN仅在包内有对应VAE encoder时开放比例区域生成；runn
 强制 Anima 图为 1024，并明确没有 Anima UltraFix 路径；
 [PipelineAnima](https://github.com/xororz/local-dream/blob/db162df4d9bb6efc6595250423d8df26241f4c27/app/src/main/cpp/src/PipelineAnima.hpp)
 使用固定 QNN context。当前 Base v1 Turbo 包不包含其他分辨率编译图。
-原生高分辨率的后续工作必须提供新的形状导出/编译产物、执行器接线及对应 SM8850 验收；
-仅放宽请求校验、延长超时、区域裁剪、UltraFix 或超分都不能视为本包原生 1080p/2K 已实现。
+原发行版没有原生高分辨率路径。Kiyori 的全局执行档要求另外导出并编译完整 DiT，
+不能把旧固定 1024 图的局部窗口采样当成可靠的大画布构图方案。
+
+#### Anima 全局原生画布执行档
+
+旧 `anima_native_tiled` 保留历史参数和作品读取，ModelStore 请求前置检查与原生 parser
+均拒绝再次执行；该方案已在用户 1920×1080 实测中出现重复主体，不能只标为待验收。
+新 `anima_native_global` 默认为 false；仅带 `anima-global.json` 的 ANIMA_QNN 模型可使用。
+模型身份、作品 schema 3、已有目录和固定 1024 下载 ID 不变，不自动转换旧模型或参数。
+
+全局模型清单 schema 1 固定 profile `kiyori.anima.global.v1`、SM8850 / v81 / QAIRT 2.51，
+以及 width、height 和七项必需组件的 SHA-256。导入事务核对清单与实际解包摘要，保存
+`native_width/native_height`；请求必须匹配这两个值。清单只能描述已编译尺寸，
+自定义一个新数值仍须重新导出相应模型，不能在运行时静默缩放、取景或换执行档。
+宽高各 1024–4096、8 对齐、面积不超过 4194304 是外部边界，不代表每个尺寸已有模型。
+
+完整 DiT 按 14+14 层分成两个 QNN context，每个 context 含七个双层图，
+图名为 `unet_part1_g00` 至 `unet_part1_g06` 及相应 part2 名称。
+执行器按名称查找顺序，不依赖 SDK 元数据排列；切换图时释放上一图 IO，按实际图重建。
+首图由 sample 生成 hidden/emb，中间图只更新 hidden，末图还原 out_sample；
+每层的 query 都访问目标画布的全部 K/V。此分区降低单图调度规模，不切割画布视野。
+query 分批仅减少注意力中间缓冲，不改变全局位置或视野，不独立重启各区域构图。
+两段保持既有 sample/timestamp/context/hidden/emb 命名与 FP32 IO；内部精度由显式
+转换配方记录，不承诺量化或半精度模型与 FP32 像素逐字节一致。
+原 FlowMatchScheduler、16 通道 Wan 仿射与原种子噪声继续使用。非整 DiT patch 的
+latent 采用与上游一致的 circular padding，在速度输出时移除补齐边界；例如
+1920×1080 的真实 latent 为 240×135，不先生成 1920×1088 图片再裁剪。
+
+VAE 复用固定组件做重叠卷积解码并融合到精确目标像素，不放大底图或潜空间，
+不裁剪成品。此档仅文生图、aspect_ratio=1:1（表示不使用旧区域变换），
+关闭 preview/upscale。全局去噪不等于模型在训练范围外必然保持单一人物或更高画质；
+尤其 2048 方图需单独对照验收。模型制作工具与固定输入见
+[来源与构建](../../../tools/local_image_generation/README.md)。
+
+`LocalDreamRunner` 只为全局请求选择独立 `libkiyori_anima_core.so`，核验 health 的
+`kiyori.anima.native_global.v1`；普通模型仍使用原固定程序。新执行器在实际 QNN IO
+复制前校验完整 rank、每个维度及其顺序、FP32 类型和缓冲字节，不能信任清单而越界读取旧固定图。
+七图桥接、最终 latent 和 VAE 输入/输出均执行该校验；像素数相同的横竖画布或不同布局不能互换。
+独立程序静态持有合同 NDK 的 C++ 并附许可，APK 按自身符号闭包、来源、16KB 和
+许可摘要审计。作品来源为 `kiyori-anima-native-global-v1`；旧分块与派生超分分别保留标记。
+
+全局档 HTTP 不设置总时限/读取静默时限，仍保留连接、启动、取消和系统生命周期边界。
+完成事件计时允许 0–86400000 毫秒整数；有界 partial wake lock 最多六小时、终态立即释放，
+不承诺绕过 Android 前台服务时限。实际编译状态见专项，编译和宿主数值通过仍不表示
+SM8850 真机完整出图、画质、速度、内存及长时运行已验收。
+
 `preview_enabled`新请求默认false，转换为原生`show_diffusion_process`；读取缺字段旧请求时为true，
 保留此前执行语义。关闭仅跳过过程预览，不改变完整结果、模型精度或采样设置。
 底图最长边不超过 2048，先查尺寸再解码，不发送外部 URI 或大 Bitmap 到 Binder。
@@ -98,7 +143,8 @@ Anima/SDXL QNN仅在包内有对应VAE encoder时开放比例区域生成；runn
 固定原生制品由[构建任务](../../../tools/local_image_generation/README.md)准备；native 不与当前 MNNWrapper
 链接。`:anima` worker 的同步线程使用已有 parent-death launcher，子进程只监听 127.0.0.1 随机端口，
 不开放 LAN、不提供远程控制 API。模型每任务加载、结束后卸载，lease 保持至确认进程退出。
-退出页面不重发任务；取消关闭 HTTP、停止子进程，并复用 worker 的系统热状态保护。
+退出页面不重发任务；取消关闭 HTTP、停止子进程。热状态仅作诊断，不再参与 worker 启动拒绝或主动取消。
+用户取消、客户端死亡、系统超时/停止和资源释放继续沿用同一生命周期；不修改 Android/芯片自身的温控。
 此处环回 HTTP 没有鉴权，不作为可暴露到局域网的服务；客户端禁用代理、重定向及自动重试。
 
 `LocalDreamStream` 有界解析 SSE。EOF、HTTP 200、进度满格均不构成成功；必须收到唯一 `complete`，
@@ -111,7 +157,7 @@ Local Dream诊断使用独立封闭`local_configuration`，只导出格式/采�
 runner阶段回调覆盖模型校验、运行时准备、引擎就绪和本地推理；`phase.elapsed_ms`为结束阶段耗时，
 `progress.elapsed_ms`为本地推理内累计时间，重复进度预览只更新UI而不重复记录进度事件。
 资源在阶段切换和至少5秒的进度间隔采样；worker heap/PSS不包含独立native子进程。
-complete可附`generation_time_ms/first_step_time_ms`，仅接受0–3600000整数，转换为固定微秒指标
+complete可附`generation_time_ms/first_step_time_ms`，仅接受0–86400000整数，转换为固定微秒指标
 `local_engine_total/local_first_step`，缺字段不伪造0或设备kernel计时。
 
 生成原始 PNG 与参数先由原 ResultStore 原子发布，再保存默认目录副本，再做可选 4× 模型超分。
@@ -851,7 +897,8 @@ VAE按块计数；取消、观察者异常或图错误均不发布部分RGB。
 运行时使用官方adapter 8 API `NeuronCompilation_getPreference`核对其为sustained/fast/turbo，
 拒绝低功耗或未知值；每次execution调用`NeuronExecution_setBoostHint(100)`并检查状态。
 固定原因诊断允许偏好查询、性能提示及旧候选setPreference操作名；错误返回不会丢失阶段。
-性能提示不是锁定频率或温控豁免；严重温控继续沿用原worker取消机制。
+性能提示不是锁定频率或温控豁免。按用户要求，worker 不再根据热状态主动取消；
+诊断仍保留热状态，实际降频、进程终止与设备温控由系统管理。
 QK按token/head、调制与残差按独立输出区域并行，完整有限值检查也可分块。
 每个元素的归一化累加及FP32运算顺序保持不变；NaN哨兵与所有IO边界检查保留。
 新增累计数值指标`asset_cache_hit`、`graph_cache_hit`只记录命中次数，不记录私有内容。

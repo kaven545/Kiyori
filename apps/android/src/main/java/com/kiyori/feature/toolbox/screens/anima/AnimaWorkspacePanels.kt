@@ -65,12 +65,12 @@ internal fun AnimaResourceCard() {
             thermal?.let { status ->
                 val name = listOf("正常", "轻度", "中度", "严重", "危急", "紧急", "关闭").getOrNull(status) ?: "未知"
                 Text("系统热状态：$name · 省电模式${if (powerSave == true) "开" else "关"}", style = MaterialTheme.typography.bodySmall,
-                    color = if (status >= PowerManager.THERMAL_STATUS_SEVERE) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant)
-                if (status >= PowerManager.THERMAL_STATUS_SEVERE) Text("请等待设备降温后再生成。", style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.error)
+                    color = MaterialTheme.colorScheme.onSurfaceVariant)
+                if (status >= PowerManager.THERMAL_STATUS_SEVERE) Text("生成会继续，系统可能调整运行频率。", style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
             if (failed) Text("资源信息读取失败，可点击刷新。", color = MaterialTheme.colorScheme.error)
-            Text("这是当前快照；内存充足不代表 NPU 执行已验收。", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text("资源信息为读取时的快照，可点击刷新查看最新状态。", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
     }
 }

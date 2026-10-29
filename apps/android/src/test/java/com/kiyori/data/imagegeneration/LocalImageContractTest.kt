@@ -111,6 +111,29 @@ class LocalImageContractTest {
         assertThrows(IllegalArgumentException::class.java) { store.importZip(ByteArrayInputStream(archive(LocalImageFormat.SD15_MNN)), "Q", LocalImageFormat.SD15_QNN, "SM8850") }
         assertTrue(store.list().isEmpty())
     }
+    @Test fun globalAnimaImportBindsCompiledCanvasToExactComponentsAndKeepsFailedImportsAtomic() {
+        val store = LocalImageModelStore(folder.newFolder())
+        val format = LocalImageFormat.ANIMA_QNN
+        val components = JSONObject()
+        format.requiredFiles.forEach { name -> components.put(name, java.security.MessageDigest.getInstance("SHA-256")
+            .digest("fixture:$name".toByteArray()).joinToString("") { "%02x".format(it) }) }
+        val manifest = JSONObject().put("schema", 1).put("profile", "kiyori.anima.global.v1").put("soc", "SM8850")
+            .put("htp_arch", "v81").put("sdk_version", "2.51.0.260929").put("width", 1920).put("height", 1080).put("components", components)
+        fun import(value: JSONObject) = store.importZip(ByteArrayInputStream(archive(format,
+            mapOf("anima-global.json" to value.toString()))), "Global", format, "SM8850")
+        val installed = import(manifest)
+        assertTrue(installed.globalAnima); assertFalse(installed.img2img)
+        assertEquals(1920, installed.nativeWidth); assertEquals(1080, installed.nativeHeight)
+        store.acquire(installed.id).use { lease ->
+            lease.model.validateRequest(LocalImageRequest(installed.id, format, "solo cat", width = 1920, height = 1080, animaNativeGlobal = true))
+        }
+        for (bad in listOf(JSONObject(manifest.toString()).put("width", 1919), JSONObject(manifest.toString()).put("soc", "SM8750"),
+            JSONObject(manifest.toString()).put("sdk_version", "unknown"), JSONObject(manifest.toString()).put("components", JSONObject(components.toString()).put("clip.bin", "0".repeat(64))))) {
+            assertThrows(IllegalArgumentException::class.java) { import(bad) }
+        }
+        assertEquals(listOf(installed.id), store.list().map { it.id })
+        assertFalse(store.root.listFiles()!!.any { it.name.startsWith(".import-") })
+    }
     @Test fun sseRequiresOneValidTerminalAndChecksSeedAndPixelBoundary() {
         val req = request()
         val event = complete(req)

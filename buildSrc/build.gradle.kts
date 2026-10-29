@@ -21,4 +21,7 @@ dependencies {
 
 tasks.test {
     useJUnit()
+    val windows = System.getProperty("os.name").lowercase().contains("windows")
+    systemProperty("kiyori.test.python", rootProject.projectDir.parentFile.resolve(
+        if (windows) ".venv/Scripts/python.exe" else ".venv/bin/python").absolutePath)
 }

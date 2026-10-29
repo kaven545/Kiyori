@@ -80,7 +80,8 @@ internal class AnimaResultStore(private val root: File) {
         try {
             File(staging, "image.png").writeBytes(png)
             File(staging, "parameters.json").writeText(JSONObject().put("schema_version", 3).put("request", request.json())
-                .put("width", width).put("height", height).put("elapsed_ms", elapsedMs).put("runtime", "localdream-3.0.0-alpha.6")
+                .put("width", width).put("height", height).put("elapsed_ms", elapsedMs)
+                .put("runtime", if (request.animaNativeGlobal) "kiyori-anima-native-global-v1" else if (request.animaNativeTiled) "kiyori-anima-native-tiled-v1" else "localdream-3.0.0-alpha.6")
                 .put("engine_commit", "db162df4d9bb6efc6595250423d8df26241f4c27").put("parent_id", parentId)
                 .put("experimental", true).put("quality_accepted", false).toString(), Charsets.UTF_8)
             if (cancelled()) throw CancellationException("ANIMA_OPERATION_CANCELLED")

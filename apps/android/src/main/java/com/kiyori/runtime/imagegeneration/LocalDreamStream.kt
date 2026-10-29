@@ -50,7 +50,7 @@ internal object LocalDreamStream {
                     fun time(name: String): Long? {
                         if (!value.has(name)) return null
                         val number = value.get(name)
-                        require((number is Long || number is Int) && (number as Number).toLong() in 0..3_600_000L) { "ANIMA_LOCAL_STREAM_INVALID" }
+                        require((number is Long || number is Int) && (number as Number).toLong() in 0..86_400_000L) { "ANIMA_LOCAL_STREAM_INVALID" }
                         return number.toLong()
                     }
                     result = Result(bytes, width, height, seed, time("generation_time_ms"), time("first_step_time_ms"))

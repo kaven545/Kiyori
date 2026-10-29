@@ -19,7 +19,8 @@ class LocalImageNativeCanvasTest {
         for (format in LocalImageFormat.entries) {
             val model = model(format)
             for ((width, height) in LocalImageCanvas.presets(model)) {
-                val request = LocalImageRequest(id, format, "cat", steps = 14, width = width, height = height)
+                val request = LocalImageRequest(id, format, "cat", steps = 14, width = width, height = height,
+                    animaNativeTiled = LocalImageCanvas.tiled(format, width, height))
                 model.validateRequest(request)
                 assertEquals(request, LocalImageRequest.parse(request.json().toString()))
                 assertEquals(width, request.outputWidth); assertEquals(height, request.outputHeight)
@@ -30,12 +31,35 @@ class LocalImageNativeCanvasTest {
         }
     }
 
-    @Test fun fixedAnimaCannotPretendToBe1080pOr2kEvenWithEncoder() {
+    @Test fun fixedAnimaRequiresExplicitNativeProfileForHighResolution() {
         val model = model(LocalImageFormat.ANIMA_QNN).let { it.copy(files = it.files + "vae_encoder.bin") }
+        assertEquals(1024 to 1024, LocalImageCanvas.presets(model).first())
         assertEquals(listOf(1024 to 1024), LocalImageCanvas.presets(model))
         assertFalse(LocalImageCanvas.custom(model.format))
         for ((w, h) in listOf(1920 to 1080, 2048 to 2048, 768 to 1024))
             assertThrows(IllegalArgumentException::class.java) { model.validateRequest(LocalImageRequest(id, model.format, "cat", width = w, height = h)) }
+    }
+
+    @Test fun nativeProfileKeepsExactCanvasAndCannotBecomeImageUpscalingOrRegionCropping() {
+        val model = model(LocalImageFormat.ANIMA_QNN).let { it.copy(files = it.files + "anima-global.json", nativeWidth = 1920, nativeHeight = 1080) }
+        assertEquals(model, LocalImageModel.fromJson(model.json()))
+        assertEquals(listOf(1920 to 1080), LocalImageCanvas.presets(model))
+        val request = LocalImageRequest(id, model.format, "cat", steps = 12, width = 1920, height = 1080, animaNativeGlobal = true)
+        model.validateRequest(request)
+        assertEquals(request, LocalImageRequest.parse(request.json().toString()))
+        assertTrue(LocalDreamRunner.payload(request).getBoolean("anima_native_global"))
+        assertEquals(1920, request.outputWidth); assertEquals(1080, request.outputHeight)
+        for (bad in listOf(request.copy(width = 1016), request.copy(width = 4096, height = 4096), request.copy(width = 1921),
+            request.copy(aspectRatio = "16:9"), request.copy(previewEnabled = true), request.copy(upscale = true),
+            request.copy(inputId = "00000000-0000-0000-0000-000000000002"), request.copy(format = LocalImageFormat.SD15_MNN)))
+            assertThrows(IllegalArgumentException::class.java) { bad.validate() }
+        val old = LocalImageRequest(id, model.format, "cat").json().apply { remove("anima_native_tiled") }
+        assertFalse(LocalImageRequest.parse(old.toString()).animaNativeTiled)
+        assertFalse(LocalImageRequest.parse(old.toString()).animaNativeGlobal)
+        assertThrows(IllegalArgumentException::class.java) { model.validateRequest(request.copy(width = 2048)) }
+        val retired = request.copy(animaNativeGlobal = false, animaNativeTiled = true)
+        assertEquals(retired, LocalImageRequest.parse(retired.json().toString()))
+        assertEquals("ANIMA_NATIVE_GLOBAL_MODEL_REQUIRED", assertThrows(IllegalArgumentException::class.java) { model.validateRequest(retired) }.message)
     }
 
     @Test fun dynamicSizesRemainExactAndRejectMisalignmentInsteadOfRounding() {

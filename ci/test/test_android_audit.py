@@ -3,6 +3,7 @@ from __future__ import annotations
 
 from pathlib import Path
 import struct
+import hashlib
 import json
 import sys
 import tempfile
@@ -33,6 +34,50 @@ def elf(*, alignment=16384, hidden=False):
 
 
 class AndroidAuditTest(unittest.TestCase):
+    def test_host_cannot_borrow_cpp_exports_from_standalone_anima(self):
+        tiled = {f"_ZN6kiyori5anima{len(name)}{name}Efixture" for name in audit.ANIMA_TILED_FUNCTIONS}
+        defined = {audit.SEARCH_SYMBOL} | audit.RUNTIME_SYMBOLS | audit.ANIMA_GENERATION_SYMBOLS | tiled
+        with zipfile.ZipFile(self.apk, "w") as package:
+            for name in ("lib/arm64-v8a/libc++_shared.so", audit.SEARCH_LIBRARY, audit.RUNTIME_LIBRARY, audit.ANIMA_GENERATION_LIBRARY):
+                package.writestr(name, b"host")
+            package.writestr(audit.ANIMA_NATIVE_PROGRAM, b"anima")
+            package.writestr("classes.dex", "".join(f"L{name};" for name in audit.COMMON_CLASSES).encode())
+        def symbols(data):
+            return ([16384], {"_ZStanimaOnly"}, set()) if data == b"anima" else ([16384], defined, {"_ZStanimaOnly"})
+        with patch.object(audit, "inspect_elf", side_effect=symbols):
+            with self.assertRaisesRegex(ValueError, "Unresolved C\\+\\+"):
+                audit.verify_native_contents(self.apk, foundation=False)
+
+    def test_anima_native_profile_binds_actual_elf_source_and_license_files(self):
+        binary = elf() + b"kiyori.anima.native_global.v1"
+        valid = dict(profile="kiyori.anima.native_global.v1", sdkVersion="2.51.0.260929",
+                     upstreamCommit="db162df4d9bb6efc6595250423d8df26241f4c27", sourceKey="a" * 64,
+                     binarySha256=hashlib.sha256(binary).hexdigest(), cppRuntime="static", ndkVersion="30.0.16248370",
+                     ndkNotices={name: hashlib.sha256(b"NDK notice").hexdigest() for name in ("NOTICE", "NOTICE.toolchain")},
+                     licenses=["source/LICENSE", "ndk/NOTICE", "ndk/NOTICE.toolchain"])
+        def write(changes=None, *, missing=False, extra=False):
+            with zipfile.ZipFile(self.apk, "w") as package:
+                package.writestr("lib/arm64-v8a/libkiyori_anima_core.so", binary)
+                package.writestr("lib/arm64-v8a/libc++_shared.so", elf())
+                package.writestr("assets/local_image/anima_native/source.json", json.dumps({**valid, **(changes or {})}))
+                if not missing: package.writestr("assets/local_image/anima_native/licenses/source/LICENSE", b"license")
+                for name in ("NOTICE", "NOTICE.toolchain"):
+                    package.writestr("assets/local_image/anima_native/licenses/ndk/" + name, b"NDK notice")
+                if extra: package.writestr("assets/local_image/anima_native/include/QNN.h", b"private build input")
+        write()
+        self.assertEqual(3, audit.verify_anima_native_profile(self.apk)["licenseFiles"])
+        with patch.object(audit, "inspect_elf", return_value=([16384], set(), {"_ZNSt6__ndk113__hash_memoryEPKvm"})):
+            with self.assertRaisesRegex(ValueError, "Unresolved C\\+\\+"): audit.verify_anima_native_profile(self.apk)
+        for changes in (dict(profile="unknown"), dict(binarySha256="a" * 64), dict(sourceKey="invalid"),
+                        dict(cppRuntime="shared"), dict(ndkNotices={}), dict(ndkNotices={"NOTICE": "a" * 64, "NOTICE.toolchain": "b" * 64}),
+                        dict(licenses=[]), dict(licenses=["../escape"]), dict(licenses=["source/LICENSE"] * 2)):
+            write(changes)
+            with self.assertRaises(ValueError): audit.verify_anima_native_profile(self.apk)
+        write(missing=True)
+        with self.assertRaises(KeyError): audit.verify_anima_native_profile(self.apk)
+        write(extra=True)
+        with self.assertRaises(ValueError): audit.verify_anima_native_profile(self.apk)
+
     def test_private_runtime_proof_is_bound_to_actual_apk_and_every_verification_flag(self):
         self.apk.write_bytes(b"APK fixture")
         valid = dict(sha256=audit.sha256(self.apk), isolatedElfCount=13, modelPresets=30, modelWeightsBundled=False,

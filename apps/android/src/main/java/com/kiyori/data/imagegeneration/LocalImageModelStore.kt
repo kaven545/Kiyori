@@ -119,9 +119,25 @@ internal class LocalImageModelStore(val root: File) {
                 }
             }
             require(names.containsAll(format.requiredFiles)) { "ANIMA_LOCAL_MODEL_FILES_MISSING" }
+            val global = if ("anima-global.json" in names) {
+                val metadata = File(staging, "anima-global.json")
+                require(format == LocalImageFormat.ANIMA_QNN && metadata.length() in 1..256 * 1024) { "ANIMA_LOCAL_MODEL_INVALID" }
+                val config = JSONObject(metadata.readText(Charsets.UTF_8))
+                val width = config.getInt("width"); val height = config.getInt("height")
+                require(config.getInt("schema") == 1 && config.getString("profile") == "kiyori.anima.global.v1" &&
+                    config.getString("soc") == targetSoc && targetSoc == "SM8850" && config.getString("htp_arch") == "v81" &&
+                    config.getString("sdk_version") == "2.51.0.260929" &&
+                    LocalImageCanvas.error(format, width, height, nativeGlobal = true) == null) { "ANIMA_LOCAL_MODEL_INVALID" }
+                val components = config.getJSONObject("components")
+                require(components.keys().asSequence().toSet() == format.requiredFiles) { "ANIMA_LOCAL_MODEL_INVALID" }
+                format.requiredFiles.forEach { part ->
+                    require(components.getString(part) == hashes.getJSONObject(part).getString("sha256")) { "ANIMA_LOCAL_MODEL_INVALID" }
+                }
+                width to height
+            } else 0 to 0
             val identity = names.sorted().joinToString("\n") { "$it ${hashes.getJSONObject(it).getLong("bytes")} ${hashes.getJSONObject(it).getString("sha256")}" }
             val model = LocalImageModel(id, name.trim(), format, targetSoc, bytes, names,
-                MessageDigest.getInstance("SHA-256").digest(identity.toByteArray()).hex())
+                MessageDigest.getInstance("SHA-256").digest(identity.toByteArray()).hex(), global.first, global.second)
             File(staging, ".kiyori-model.json").writeText(model.json().put("hashes", hashes).toString(), Charsets.UTF_8)
             checkCancelled(cancelled)
             Files.move(staging.toPath(), directory(id).toPath(), StandardCopyOption.ATOMIC_MOVE)
@@ -155,7 +171,7 @@ internal class LocalImageModelStore(val root: File) {
     companion object {
         private val markerFiles = setOf("V_PRED", "ANIMA", "ZIMAGE", "KLEIN", "QWEN21", "KREA2TURBO", "SDXL")
         private fun safeFile(name: String): Boolean = name.length in 1..120 && name.matches(Regex("[A-Za-z0-9_.-]+")) &&
-            !name.startsWith('.') && (name.substringAfterLast('.', "").lowercase() in setOf("json", "bin", "mnn", "weight", "gguf", "safetensors", "patch", "txt", "md") || name in markerFiles || name == "LICENSE")
+            !name.startsWith('.') && (name.substringAfterLast('.', "").lowercase() in setOf("json", "bin", "mnn", "weight", "gguf", "safetensors", "patch", "txt", "md", "pdf") || name in markerFiles || name == "LICENSE")
         private fun ByteArray.hex() = joinToString("") { "%02x".format(it) }
         private fun checkCancelled(cancelled: () -> Boolean) { if (cancelled()) throw CancellationException("ANIMA_OPERATION_CANCELLED") }
         private fun hash(input: InputStream, cancelled: () -> Boolean): String = input.use { stream ->

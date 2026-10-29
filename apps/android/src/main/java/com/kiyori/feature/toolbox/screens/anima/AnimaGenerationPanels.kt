@@ -20,7 +20,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 @Composable
-internal fun AnimaGenerationProgress(state: AnimaGenerationState, onCancel: () -> Unit) {
+internal fun AnimaGenerationProgress(state: AnimaGenerationState, onCancel: () -> Unit, showCancel: Boolean = true) {
     val elapsed by produceState(0L, state.requestId, state.startedElapsedMs) {
         while (isActive) {
             value = if (state.startedElapsedMs > 0) (SystemClock.elapsedRealtime() - state.startedElapsedMs).coerceAtLeast(0) / 1000 else 0
@@ -38,8 +38,8 @@ internal fun AnimaGenerationProgress(state: AnimaGenerationState, onCancel: () -
                 LinearProgressIndicator(progress = { (state.completed.toDouble() / state.total).toFloat().coerceIn(0f, 1f) }, modifier = Modifier.fillMaxWidth())
             } else LinearProgressIndicator(Modifier.fillMaxWidth())
             if (state.phase == "保存副本") Text("原作品已保存。此时取消只停止外部副本保存。", style = MaterialTheme.typography.bodySmall)
-            Text("执行中如系统报告严重发热会停止任务；减少步数可减少图计算次数。", style = MaterialTheme.typography.bodySmall)
-            TextButton(enabled = !state.cancelling, onClick = onCancel) { Text(if (state.cancelling) "正在取消" else "取消本次任务") }
+            Text("发热状态仅用于诊断，应用不会因此主动停止生成；实际频率由系统管理。", style = MaterialTheme.typography.bodySmall)
+            if (showCancel) TextButton(enabled = !state.cancelling, onClick = onCancel) { Text(if (state.cancelling) "正在取消" else "取消本次任务") }
         }
     }
 }

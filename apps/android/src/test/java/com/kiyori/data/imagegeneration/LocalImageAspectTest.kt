@@ -100,7 +100,20 @@ class LocalImageAspectTest {
         val result = read(request, complete)
         assertEquals(71000L, result.generationTimeMs); assertEquals(7000L, result.firstStepTimeMs)
         assertNull(read(request, event(request)).generationTimeMs)
-        for (bad in listOf<Any>(-1, 3_600_001, 0.5, "secret", JSONObject.NULL))
+        // 高分辨率可以等待超过一小时，合法完成不能因旧计时上限而丢失。
+        assertEquals(7_200_000L, read(request, event(request).put("generation_time_ms", 7_200_000)).generationTimeMs)
+        for (bad in listOf<Any>(-1, 86_400_001, 0.5, "secret", JSONObject.NULL))
             assertThrows(IllegalArgumentException::class.java) { read(request, event(request).put("generation_time_ms", bad)) }
+    }
+
+    @Test fun nativeLargeResultPublishesExactPixelsAndRetainsItsExecutionProfile() {
+        val request = request().copy(width = 1920, height = 1080, animaNativeTiled = true)
+        val result = read(request, event(request))
+        assertEquals(1920, result.width); assertEquals(1080, result.height)
+        val store = AnimaResultStore(folder.newFolder())
+        val saved = store.publishLocal(result.png, request, 100)
+        assertEquals(request, store.localParameters(saved.id))
+        assertEquals("kiyori-anima-native-tiled-v1", JSONObject(saved.metadata.readText()).getString("runtime"))
+        assertThrows(IllegalArgumentException::class.java) { store.publishLocal(png(1024, 1024), request, 100) }
     }
 }

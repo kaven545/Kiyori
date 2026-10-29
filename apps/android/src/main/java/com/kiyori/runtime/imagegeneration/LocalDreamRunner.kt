@@ -45,7 +45,7 @@ internal class LocalDreamRunner(private val context: Context, private val cancel
         val runtime = prepareRuntime()
         checkCancelled()
         val nativeDir = File(context.applicationInfo.nativeLibraryDir)
-        val core = File(nativeDir, "libstable_diffusion_core.so")
+        val core = File(nativeDir, if (request.animaNativeGlobal) "libkiyori_anima_core.so" else "libstable_diffusion_core.so")
         val launcher = File(nativeDir, "libkiyori_mihomo_launcher.so")
         require(core.isFile && launcher.isFile && (!request.format.dit || File(nativeDir, "libdit_engine.so").isFile)) { "ANIMA_LOCAL_RUNTIME_MISSING" }
         val port = ServerSocket(0, 1, InetAddress.getByName("127.0.0.1")).use { it.localPort }
@@ -84,7 +84,13 @@ internal class LocalDreamRunner(private val context: Context, private val cancel
             while (true) {
                 checkCancelled()
                 require(child.isAlive) { "ANIMA_LOCAL_PROCESS_EXITED" }
-                val ready = try { health.newCall(Request.Builder().url("$baseUrl/health").build()).execute().use { it.isSuccessful } }
+                val ready = try { health.newCall(Request.Builder().url("$baseUrl/health").build()).execute().use {
+                    if (it.isSuccessful && request.animaNativeGlobal) {
+                        val status = org.json.JSONObject(it.body?.string().orEmpty())
+                        require(status.optBoolean("anima_native_global") && status.optString("profile") == "kiyori.anima.native_global.v1") { "ANIMA_LOCAL_RUNTIME_INVALID" }
+                    }
+                    it.isSuccessful
+                } }
                     catch (_: java.io.IOException) { false }
                 if (ready) break
                 require(android.os.SystemClock.elapsedRealtime() < deadline) { "ANIMA_LOCAL_START_TIMEOUT" }
@@ -102,7 +108,11 @@ internal class LocalDreamRunner(private val context: Context, private val cancel
                 require(file.isFile && file.length() in 24..24 * 1024 * 1024) { "ANIMA_LOCAL_MASK_INVALID" }
                 json.put("mask", Base64.getEncoder().encodeToString(file.readBytes()))
             }
-            val generation = client.newCall(Request.Builder().url("$baseUrl/generate")
+            // 大画布一步包含多次图执行，不能套用普通模式的 55 分钟总时限/10 分钟静默时限。
+            // 用户取消、客户端死亡和系统停止仍通过同一 call/子进程 owner 立即中止。
+            val inferenceClient = if (request.animaNativeGlobal) client.newBuilder()
+                .readTimeout(0, TimeUnit.MILLISECONDS).callTimeout(0, TimeUnit.MILLISECONDS).build() else client
+            val generation = inferenceClient.newCall(Request.Builder().url("$baseUrl/generate")
                 .post(json.toString().toRequestBody("application/json".toMediaType())).build())
             call = generation
             stage("本地推理")
@@ -117,7 +127,7 @@ internal class LocalDreamRunner(private val context: Context, private val cancel
     }
 
     companion object {
-        /** 计算画布保持 1024；aspect_ratio 由引擎执行遮罩生成及解码后区域输出。 */
+        /** 普通固定图保留区域合同；显式原生分块档直接消费目标 width/height。 */
         internal fun payload(request: LocalImageRequest) = request.json().put("denoise_strength", request.denoise.toDouble())
             .put("output_format", "png").put("preview_format", "jpeg")
             .put("show_diffusion_process", request.previewEnabled).put("show_diffusion_stride", 4)

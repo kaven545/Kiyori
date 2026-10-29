@@ -11,6 +11,11 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.Alignment
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.CheckCircle
+import androidx.compose.material.icons.outlined.DeleteOutline
+import androidx.compose.material.icons.outlined.FolderZip
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.unit.dp
@@ -33,6 +38,7 @@ internal fun LocalImageModelPanel(state: LocalImageLibraryState, selectedId: Str
     var soc by rememberSaveable { mutableStateOf(currentLocalImageSoc()) }
     var error by remember { mutableStateOf<String?>(null) }
     var deleting by remember { mutableStateOf<LocalImageModel?>(null) }
+    var showFormats by rememberSaveable { mutableStateOf(false) }
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) try {
             ContextCompat.startForegroundService(context, Intent(context, LocalImageImportService::class.java).setData(uri)
@@ -43,17 +49,50 @@ internal fun LocalImageModelPanel(state: LocalImageLibraryState, selectedId: Str
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         item {
             Text("模型", style = MaterialTheme.typography.headlineSmall)
-            Text("按模型格式与当前设备匹配执行方式。导入的是完整模型包，原始检查点需要先转换。", style = MaterialTheme.typography.bodyMedium)
+            Text("${state.models.size} 个已安装 · ${currentLocalImageSoc().ifBlank { "本机模型库" }}", style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
         item {
-            if (LocalImageDownloadCatalog.supported()) LocalImageAnimaDownloadCard(state, running, onSelect, onClearDownload)
+            if (LocalImageDownloadCatalog.supported() && state.models.none { it.format == LocalImageFormat.ANIMA_QNN && it.unsupportedReason() == null })
+                LocalImageAnimaDownloadCard(state, running, onSelect, onClearDownload)
         }
         item {
-            Button(enabled = !state.busy && !running && Build.VERSION.SDK_INT >= 35, onClick = { importing = true }, modifier = Modifier.fillMaxWidth()) { Text("导入完整模型 ZIP") }
+            OutlinedButton(enabled = !state.busy && !running && Build.VERSION.SDK_INT >= 35, onClick = { importing = true }, modifier = Modifier.fillMaxWidth()) {
+                Icon(Icons.Outlined.FolderZip, null, Modifier.size(18.dp)); Spacer(Modifier.width(8.dp)); Text("导入完整模型 ZIP")
+            }
             if (Build.VERSION.SDK_INT < 35) Text("模型导入和生成需要 Android 15 及以上；当前仍可浏览历史作品。", style = MaterialTheme.typography.bodySmall)
             TextButton(onClick = { uriHandler.openUri("https://github.com/xororz/local-dream#user-guide") }) { Text("模型格式与获取指南") }
         }
+        items(state.models.sortedByDescending { it.id == selectedId }, key = { it.id }) { model ->
+            val active = selectedId == model.id
+            val unsupported = model.unsupportedReason()
+            Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor =
+                if (active) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.surfaceContainerLow)) {
+                Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                            Text(model.name, style = MaterialTheme.typography.titleMedium)
+                            Text(model.format.title, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                        if (active) Icon(Icons.Outlined.CheckCircle, "当前创作模型", tint = MaterialTheme.colorScheme.primary)
+                    }
+                    Text("${String.format(java.util.Locale.ROOT, "%.2f", model.bytes / 1e9)} GB · ${model.files.size} 个文件" +
+                        if (model.targetSoc.isNotEmpty()) " · ${model.targetSoc}" else "", style = MaterialTheme.typography.labelMedium)
+                    if (model.globalAnima) Text("全局原生 · ${model.nativeWidth} × ${model.nativeHeight}", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
+                    Text(buildList { add("文生图"); if (model.aspectCanvas) add("比例区域"); if (model.img2img) add(if (model.format.referenceEdit) "参考图编辑" else "图生图"); if (model.upscaler) add("4× 超分") }.joinToString(" · "),
+                        style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    unsupported?.let { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall) }
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Button(enabled = !running && !state.busy && unsupported == null, onClick = { onSelect(model.id) }, modifier = Modifier.weight(1f)) {
+                            Text(if (active) "返回创作" else "使用此模型")
+                        }
+                        IconButton(enabled = !running && !state.busy, onClick = { deleting = model }) { Icon(Icons.Outlined.DeleteOutline, "删除 ${model.name}") }
+                    }
+                }
+            }
+        }
         item {
+            Text("其他执行方式", style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             OutlinedCard(Modifier.fillMaxWidth()) { Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text("Anima Harem", style = MaterialTheme.typography.titleMedium)
                 Text("天玑 9400 / 9400+ · MT6991 · Neuron 8\n原生约 1MP，多比例画布，固定清单下载与断点恢复。", style = MaterialTheme.typography.bodySmall)
@@ -63,28 +102,13 @@ internal fun LocalImageModelPanel(state: LocalImageLibraryState, selectedId: Str
                 }
             } }
         }
-        items(state.models, key = { it.id }) { model ->
-            OutlinedCard(Modifier.fillMaxWidth(), colors = CardDefaults.outlinedCardColors(containerColor =
-                if (selectedId == model.id) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.surfaceContainerLow)) {
-                Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text(model.name, style = MaterialTheme.typography.titleMedium)
-                    Text(model.format.title, style = MaterialTheme.typography.labelLarge)
-                    Text("${String.format(java.util.Locale.ROOT, "%.2f", model.bytes / 1e9)} GB · ${model.files.size} 文件" +
-                        if (model.targetSoc.isNotEmpty()) " · ${model.targetSoc}" else "", style = MaterialTheme.typography.bodySmall)
-                    Text(buildList { add("文生图"); if (model.aspectCanvas) add("7 种比例区域生成"); if (model.img2img) add(if (model.format.referenceEdit) "参考图编辑" else "图生图"); if (model.upscaler) add("4× 超分") }.joinToString(" · "), style = MaterialTheme.typography.bodySmall)
-                    model.unsupportedReason()?.let { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall) }
-                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Button(enabled = !running && !state.busy, onClick = { onSelect(model.id) }) { Text(if (selectedId == model.id) "已选用" else "选用模型") }
-                        TextButton(enabled = !running && !state.busy, onClick = { deleting = model }) { Text("删除文件") }
-                    }
-                }
-            }
-        }
         item {
-            Text("支持的格式", style = MaterialTheme.typography.titleMedium)
+            TextButton(onClick = { showFormats = !showFormats }) { Text(if (showFormats) "收起格式与运行说明" else "格式与运行说明") }
+            if (showFormats) {
             Text("SD1.5 / SDXL：MNN CPU、OpenCL GPU 或骁龙 QNN。\nAnima QNN：匹配 SoC 的骁龙模型包。\nZ-Image、FLUX.2 Klein、Qwen Image 2.1、Krea 2 Turbo：SM8750 / SM8850 等已列出的 Hexagon 执行档。",
                 style = MaterialTheme.typography.bodySmall)
             Text("本地引擎在任务开始时加载、结束后卸载，释放推理内存。不会常驻多个模型。导入时计算 SHA-256，生成前逐文件复核。", style = MaterialTheme.typography.bodySmall)
+            }
         }
     }
     if (importing) AlertDialog(onDismissRequest = { importing = false }, title = { Text("导入模型") }, text = {
@@ -162,6 +186,8 @@ internal fun localImageFailure(failure: Throwable): String {
 }
 
 internal fun localImageError(code: String): String = when (code) {
+    "ANIMA_NATIVE_GLOBAL_MODEL_REQUIRED" -> "需要匹配目标尺寸的全局原生模型。旧局部分块已停用，原有作品与参数仍保留。"
+    "ANIMA_NATIVE_PARAMETERS_INVALID" -> "全局原生模型仅支持文生图，请关闭图生图、超分和过程预览，并选择该模型的已编译尺寸。"
     "ANIMA_CANVAS_INVALID" -> "画布不符合此模型的原生尺寸要求，请选择已编译尺寸或按要求输入宽高。"
     "ANIMA_LOCAL_IMG2IMG_UNSUPPORTED" -> "此模型包没有匹配的图像编码组件，无法使用底图。"
     "ANIMA_LOCAL_UPSCALER_REQUIRED" -> "此模型包没有可执行的超分组件，请关闭超分或主动选择完整模型。"
@@ -183,7 +209,7 @@ internal fun localImageError(code: String): String = when (code) {
     "ANIMA_LOCAL_DOWNLOAD_CLEANUP_FAILED" -> "模型文件保持可用，但下载缓存未能清理，可稍后在模型页重试清理。"
     "ANIMA_LOCAL_DOWNLOAD_IO_FAILED" -> "网络传输或存储写入中断，已保留已有下载。请检查网络、下载代理及可用空间，再继续下载。"
     "ANIMA_LOCAL_DOWNLOAD_PROTOCOL_INVALID", "ANIMA_LOCAL_DOWNLOAD_SIZE_INVALID" -> "下载源返回的范围、长度或编码不符合固定模型要求。已有断点保留，请核对所选来源后重试。"
-    "ANIMA_INSTALL_SPACE_REQUIRED" -> "可用存储空间不足。首次安装请预留至少 10.57 GB，续传会扣除已有下载部分。"
+    "ANIMA_INSTALL_SPACE_REQUIRED" -> "可用存储空间不足。请为完整模型预留解压空间及余量；下载还需要同时存放模型压缩包。"
     else -> if (code.startsWith("ANIMA_LOCAL_DOWNLOAD_HTTP_")) "下载源返回 HTTP ${code.substringAfterLast('_')}，已有断点保留。请检查网络及所选来源后继续下载。"
         else "操作未完成（$code）。请检查模型、内存和设备信息。"
 }

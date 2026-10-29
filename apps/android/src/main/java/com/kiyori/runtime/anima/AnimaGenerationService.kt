@@ -60,11 +60,6 @@ class AnimaGenerationService : Service() {
     @Volatile private var localRunner: com.kiyori.runtime.imagegeneration.LocalDreamRunner? = null
     private var previewRevision = 0
     private var lastNotification = 0L
-    @Volatile private var thermalStop = false
-    private var thermalRegistered = false
-    private val thermalListener = PowerManager.OnThermalStatusChangedListener { status ->
-        if (status >= PowerManager.THERMAL_STATUS_SEVERE) { thermalStop = true; cancelGeneration() }
-    }
     private val commands = Messenger(Handler(Looper.getMainLooper()) { message ->
         if (message.what == 2 && message.data.getString(AnimaWorkerProtocol.ID) == requestId) cancelGeneration()
         true
@@ -108,10 +103,7 @@ class AnimaGenerationService : Service() {
             val memory = ActivityManager.MemoryInfo().also { getSystemService(ActivityManager::class.java).getMemoryInfo(it) }
             require(!memory.lowMemory) { "ANIMA_DEVICE_LOW_MEMORY" }
             require(request?.cacheEnabled != true || memory.availMem >= 3L * 1024 * 1024 * 1024) { "ANIMA_CACHE_MEMORY_REQUIRED" }
-            val power = getSystemService(PowerManager::class.java)
-            require(power.currentThermalStatus < PowerManager.THERMAL_STATUS_SEVERE) { "ANIMA_THERMAL_LIMIT" }
-            power.addThermalStatusListener(mainExecutor, thermalListener)
-            thermalRegistered = true
+            // 发热由系统自身管理；热状态只作遥测，不作为应用拒绝或取消长时生成的条件。
             clientDeath = IBinder.DeathRecipient { cancelGeneration() }
             client!!.binder.linkToDeath(clientDeath!!, 0)
             clientLinked = true
@@ -120,7 +112,8 @@ class AnimaGenerationService : Service() {
             startForeground(NOTIFICATION, notification("准备本地模型"), ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PROCESSING)
             wakeLock = getSystemService(PowerManager::class.java).newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "Kiyori:Anima").apply {
                 setReferenceCounted(false)
-                acquire(60 * 60 * 1000L)
+                // 原生大画布可超过一小时；有界唤醒锁覆盖媒体处理窗口，终态仍立即释放。
+                acquire((if (local?.animaNativeGlobal == true) 6L else 1L) * 60 * 60 * 1000)
             }
             val outputDirectory = intent.getStringExtra(AnimaWorkerProtocol.OUTPUT_DIRECTORY)
             scope.launch { if (local != null) executeLocal(local, outputDirectory) else execute(requireNotNull(request), startId, outputDirectory) }
@@ -362,7 +355,7 @@ class AnimaGenerationService : Service() {
                         copyOutput(requireNotNull(saved))
                     } catch (failure: Exception) {
                         // 生图成功与派生处理分开提交；超分失败/取消后仍显示原始作品。
-                        postprocessError = AnimaFailure.classify(failure, currentPhase, cancelled.get(), thermalStop).code
+                        postprocessError = AnimaFailure.classify(failure, currentPhase, cancelled.get()).code
                         AnimaDiagnostics.recordFailure(currentPhase, postprocessError!!, failure)
                     }
                 }
@@ -414,7 +407,7 @@ class AnimaGenerationService : Service() {
     }
 
     private fun fail(failure: Throwable, elapsedMillis: Long = 0, modelId: String? = null) {
-        val details = AnimaFailure.classify(failure, currentPhase, cancelled.get(), thermalStop)
+        val details = AnimaFailure.classify(failure, currentPhase, cancelled.get())
         val code = details.code
         AnimaDiagnostics.record("failure", currentPhase, modelId = modelId, runtime = runtimeVersion,
             done = progressDone, total = progressTotal, elapsed = elapsedMillis, failure = details, requestId = requestId)
@@ -454,10 +447,6 @@ class AnimaGenerationService : Service() {
     override fun onDestroy() {
         cancelGeneration(); scope.cancel()
         unlinkClient()
-        if (thermalRegistered) {
-            getSystemService(PowerManager::class.java).removeThermalStatusListener(thermalListener)
-            thermalRegistered = false
-        }
         if (wakeLock?.isHeld == true) wakeLock?.release()
         super.onDestroy()
     }

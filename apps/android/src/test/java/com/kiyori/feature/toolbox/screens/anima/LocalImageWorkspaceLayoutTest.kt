@@ -120,7 +120,11 @@ class LocalImageWorkspaceLayoutTest {
             var busy by mutableStateOf(false)
             val model = LocalImageModel("localdream-00000000-0000-0000-0000-000000000001", "Anima", LocalImageFormat.ANIMA_QNN,
                 "SM8850", 100, LocalImageFormat.ANIMA_QNN.requiredFiles + "vae_encoder.bin", "a".repeat(64))
-            view.setContent { CompositionLocalProvider(LocalDensity provides Density(1f, font)) { MaterialTheme { androidx.compose.material3.Surface {
+            val original = controller.get().resources
+            val resources = object : android.content.res.Resources(controller.get().assets, original.displayMetrics, original.configuration) {
+                override fun getText(id: Int): CharSequence = if (id == R.string.toolbox_invalid_input) "输入无效" else original.getText(id)
+            }
+            view.setContent { CompositionLocalProvider(LocalDensity provides Density(1f, font), LocalResources provides resources) { MaterialTheme { androidx.compose.material3.Surface {
                 androidx.compose.foundation.layout.Column(androidx.compose.ui.Modifier) {
                     com.kiyori.feature.toolbox.screens.imagegeneration.LocalImageCanvasPanel(model, "1024", "1024", aspect, busy,
                         { _, _ -> error("Fixed graph must not change") }, { aspect = it })
@@ -248,7 +252,7 @@ class LocalImageWorkspaceLayoutTest {
             }
             assertTrue(requireNotNull(fields.first().config.getOrNull(SemanticsActions.SetText)?.action)(androidx.compose.ui.text.AnnotatedString("a calm cat")))
             layout()
-            for ((tab, label) in listOf("模型" to if (recommended) "使用 Anima 开始创作" else "导入完整模型 ZIP", "作品" to "还没有作品。成功生成后会自动保存在这里。", "设置" to "生成设置", "创作" to "画面描述")) {
+            for ((tab, label) in listOf("模型" to if (recommended && installed) "返回创作" else "导入完整模型 ZIP", "作品" to "还没有作品。成功生成后会自动保存在这里。", "设置" to "图片生成设置", "创作" to "画面描述")) {
                 click(tab)
                 val bitmap = android.graphics.Bitmap.createBitmap(width, 1000, android.graphics.Bitmap.Config.ARGB_8888)
                 view.draw(android.graphics.Canvas(bitmap))

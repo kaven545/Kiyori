@@ -136,6 +136,33 @@ class LocalImagePrecisionControlsTest {
         }
     }
 
+    @Test fun animaGlobalCanvasUsesCompiledShapeAndRetiredWindowsRemainReadable() {
+        val original = LocalImageModel("localdream-00000000-0000-0000-0000-000000000001", "Anima", LocalImageFormat.ANIMA_QNN,
+            "", 100, LocalImageFormat.ANIMA_QNN.requiredFiles, "a".repeat(64))
+        var model by mutableStateOf(original.copy(files = original.files + "anima-global.json", nativeWidth = 1920, nativeHeight = 1080))
+        var w by mutableStateOf("1920"); var h by mutableStateOf("1080")
+        var aspect by mutableStateOf("1:1"); var busy by mutableStateOf(false)
+        ui(360, 1.5f, { LocalImageCanvasPanel(model, w, h, aspect, busy, { a, b -> w = a; h = b }, {
+            aspect = it; if (it != "1:1") { w = "1024"; h = "1024" }
+        }) }) { ui ->
+            assertNotNull(ui.text("全局原生扩散"))
+            ui.click("1920 × 1080"); assertEquals("1920", w); assertEquals("1080", h)
+            busy = true; ui.frame()
+            assertTrue(ui.actionNode(ui.text("1920 × 1080")).config.contains(SemanticsProperties.Disabled))
+            busy = false; ui.frame()
+            ui.screenshot("Anima全局原生-360-1.5")
+            model = original; ui.frame()
+            assertNotNull(ui.text("旧分块参数 · 已停用"))
+            ui.click("1024 × 1024"); assertNotNull(ui.text("原生画布 · 无裁剪"))
+            // 历史区域由显式操作进入，不能把高分辨率请求混入裁剪模式。
+            aspect = "9:16"; ui.frame()
+            assertNotNull(ui.text("比例区域 · 解码后裁出"))
+            assertEquals("1024", w)
+            ui.click("1024 × 1024"); assertEquals("1:1", aspect)
+            assertNotNull(ui.text("原生画布 · 无裁剪"))
+        }
+    }
+
     @Test fun compactPromptCapsulesPreserveTouchTargetsAndWeightRemovalActions() {
         for ((width, font) in listOf(320 to 1.5f, 360 to 1f)) {
             var prompt by mutableStateOf("cat, (garden)")
@@ -155,6 +182,37 @@ class LocalImagePrecisionControlsTest {
                 assertTrue(ui.actionNode(ui.text("garden")).config.contains(SemanticsProperties.Disabled))
                 enabled = true; ui.frame(); ui.screenshot("紧凑提示词-$width-$font")
             }
+        }
+    }
+
+    @Test fun generationSettingsUseGroupedNavigationAndReturnWithoutLosingThePage() {
+        var management = 0
+        ui(320, 1.5f, { LocalImageSettingsPage(false) { management++ } }) { ui ->
+            assertNotNull(ui.text("图片生成设置"))
+            ui.click("保存位置")
+            assertNotNull(ui.text("默认保存位置"))
+            assertTrue(requireNotNull(ui.actionNode(ui.description("返回图片生成设置")).config.getOrNull(SemanticsActions.OnClick)?.action)())
+            ui.frame()
+            assertNotNull(ui.text("图片生成设置"))
+            val power = ui.view.context.getSystemService(android.os.PowerManager::class.java)
+            shadowOf(power).setCurrentThermalStatus(android.os.PowerManager.THERMAL_STATUS_CRITICAL)
+            ui.click("设备与运行")
+            repeat(20) {
+                if (ui.nodes().none { it.config.getOrNull(SemanticsProperties.Text)?.any { text -> text.text.startsWith("系统热状态：危急") } == true }) {
+                    runBlocking { delay(5) }; ui.frame()
+                }
+            }
+            assertTrue(ui.nodes().any { it.config.getOrNull(SemanticsProperties.Text)?.any { text -> text.text.startsWith("系统热状态：危急") } == true })
+            assertNotNull(ui.text("生成会继续，系统可能调整运行频率。"))
+            assertFalse(ui.nodes().any { it.config.getOrNull(SemanticsProperties.Text)?.any { text -> text.text.contains("降温后再生成") } == true })
+            ui.screenshot("图片生成设置-热状态-320-1.5")
+            assertTrue(requireNotNull(ui.actionNode(ui.description("返回图片生成设置")).config.getOrNull(SemanticsActions.OnClick)?.action)())
+            ui.frame()
+            ui.click("引擎与许可")
+            assertNotNull(ui.text("Local Dream"))
+            assertTrue(requireNotNull(ui.actionNode(ui.description("返回图片生成设置")).config.getOrNull(SemanticsActions.OnClick)?.action)())
+            ui.frame(); ui.click("Harem 模型管理"); assertEquals(1, management)
+            ui.screenshot("图片生成设置-分组-320-1.5")
         }
     }
 
