@@ -7,14 +7,14 @@ import kotlinx.coroutines.withContext
 
 /** 无文件/任务 owner；记录和读取均复用 KiyoriLogger，导出仅含受限结构化字段。 */
 internal object AnimaDiagnostics {
-    const val MAX_REPORT_CHARS = 24_000
+    const val MAX_REPORT_CHARS = 64 * 1024
     val phases = setOf("准备", "启动生成进程", "校验模型", "检查 NPU 运行时", "分词", "准备采样",
         "文本编码", "条件适配", "NPU 去噪", "图像解码", "保存图像", "完成", "生成失败", "生成未完成",
         "等待当前计算结束后取消", "恢复模型库", "导入模型", "下载模型", "校验并安装模型", "删除模型", "下载并安装模型", "清理未完成下载",
         "安装额外采样步数", "补全 6 / 10 步配方", "读取下载缓存", "设置保存位置", "保存副本",
         "读取历史", "读取作品", "读取参数", "导出图片", "删除作品", "清空作品", "清空日志", "保存预设", "读取预设", "读取设备资源", "读取日志", "导出日志", "复制日志",
         "启动本地引擎", "本地去噪", "模型超分", "校验本地模型", "准备本地运行时", "等待本地引擎", "本地推理")
-    private val events = setOf("start", "phase", "progress", "complete", "failure", "cancel", "worker_stopped", "transfer_start", "transfer_complete", "performance", "resources", "configuration", "local_configuration")
+    private val events = setOf("start", "phase", "progress", "complete", "failure", "cancel", "worker_stopped", "transfer_start", "transfer_complete", "performance", "resources", "configuration", "local_configuration", "local_engine", "local_identity")
     // 前15项顺序与Harem native枚举对应，末两项为Local Dream时间；仅固定数值字段可导出。
     val performanceMetrics = listOf("asset_read", "graph_restore", "graph_compute", "host_math", "attention_qk",
         "graph_release", "graph_execute_total", "vae_load", "vae_compute", "asset_cache_hit", "graph_cache_hit",
@@ -82,6 +82,31 @@ internal object AnimaDiagnostics {
     fun recordFailure(phase: String, code: String, failure: Throwable) =
         record("failure", phase, failure = AnimaFailure.classify(failure, phase).copy(code = code))
 
+    fun recordLocalEngine(phase: String, diagnostic: com.kiyori.data.imagegeneration.LocalImageEngineDiagnostic, requestId: String,
+        snapshot: Boolean = false) {
+        require(phase in phases && requestId.matches(Regex("[a-f0-9-]{36}")))
+        val json = diagnostic.json().put("event", "local_engine").put("phase", phase).put("request", requestId)
+            .put("done", 0).put("total", 0).put("elapsed_ms", diagnostic.values.getValue("microseconds") / 1000)
+            .put("snapshot", if (snapshot) 1 else 0)
+        KiyoriLogger.i("AnimaDiagnostic", json.toString())
+    }
+
+    private fun identity(metadata: JSONObject): JSONObject? {
+        val profile = metadata.optString("profile"); val sdk = metadata.optString("sdkVersion")
+        val source = metadata.optString("sourceKey"); val binary = metadata.optString("binarySha256")
+        if (profile != "kiyori.anima.native_global.v1" || sdk != "2.51.0.260929" ||
+            !fingerprintPattern.matches(source) || !fingerprintPattern.matches(binary)) return null
+        return JSONObject().put("profile", profile).put("sdkVersion", sdk).put("sourceKey", source).put("binarySha256", binary)
+    }
+
+    fun recordLocalIdentity(metadata: JSONObject, requestId: String) {
+        require(requestId.matches(Regex("[a-f0-9-]{36}")))
+        val json = requireNotNull(identity(metadata)) { "ANIMA_LOCAL_RUNTIME_INVALID" }
+            .put("event", "local_identity").put("phase", "启动本地引擎").put("request", requestId)
+            .put("done", 0).put("total", 0).put("elapsed_ms", 0)
+        KiyoriLogger.i("AnimaDiagnostic", json.toString())
+    }
+
     fun recordLocalConfiguration(request: com.kiyori.data.imagegeneration.LocalImageRequest, requestId: String) {
         request.validate()
         require(requestId.matches(Regex("[a-f0-9-]{36}")))
@@ -121,6 +146,21 @@ internal object AnimaDiagnostics {
                     if ((number as Number).toLong() < (if (name == "calls") 1 else 0)) return@mapNotNull null
                     safe.put(name, number.toLong())
                 }
+            }
+            if (value.getString("event") == "local_engine") {
+                val diagnostic = try { com.kiyori.data.imagegeneration.LocalImageEngineDiagnostic.parse(value) }
+                    catch (_: IllegalArgumentException) { return@mapNotNull null }
+                diagnostic.values.forEach { (name, number) -> safe.put(name, number) }
+                safe.put("operation_name", diagnostic.operation).put("component_name", diagnostic.component)
+                if (value.has("snapshot")) {
+                    val snapshot = value.opt("snapshot")
+                    if (snapshot !is Int && snapshot !is Long || (snapshot as Number).toLong() !in 0L..1L) return@mapNotNull null
+                    safe.put("snapshot", snapshot.toLong())
+                }
+            }
+            if (value.getString("event") == "local_identity") {
+                val metadata = identity(value) ?: return@mapNotNull null
+                listOf("profile", "sdkVersion", "sourceKey", "binarySha256").forEach { safe.put(it, metadata.getString(it)) }
             }
             if (value.getString("event") == "resources") {
                 for (name in resourceFields) {
@@ -173,14 +213,19 @@ internal object AnimaDiagnostics {
             value.optString("reason").takeIf(AnimaFailure::safeReason)?.let { safe.put("reason", it) }
             value.optString("type").takeIf(types::matches)?.let { safe.put("type", it) }
             value.optString("fingerprint").takeIf(fingerprintPattern::matches)?.let { safe.put("fingerprint", it) }
-            val key = if (safe.getString("event") == "performance" && safe.has("request"))
-                "${safe.getString("request")}:${safe.getString("metric")}" else null
+            val key = if (!safe.has("request")) null else when (safe.getString("event")) {
+                "performance" -> "performance:${safe.getString("request")}:${safe.getString("metric")}"
+                "local_engine" -> "engine:${safe.getString("request")}:${safe.getLong("operation")}:${safe.getLong("component")}:${safe.getLong("graph")}"
+                "local_configuration", "configuration" -> "configuration:${safe.getString("request")}:${safe.getString("event")}"
+                "local_identity" -> "identity:${safe.getString("request")}"
+                else -> null
+            }
             key to "$time/AnimaDiagnostic: $safe"
         }.toList()
         // 性能值是累计快照。报告保留每请求每项的最新值，避免重复计数挤掉配置与阶段证据。
         val seen = mutableSetOf<String>()
         val retained = rows.asReversed().filter { (key, _) -> key == null || seen.add(key) }
-            .asReversed().takeLast(160).map { it.second }
+            .asReversed().takeLast(256).map { it.second }
         var characters = 0
         // 按完整事件限长，不能把最早保留的一行 JSON 截成看似损坏的报告。
         val bounded = retained.asReversed().takeWhile { row ->
@@ -188,6 +233,6 @@ internal object AnimaDiagnostics {
             characters <= MAX_REPORT_CHARS - 160
         }.asReversed().joinToString("\n")
         val body = if (bounded.isEmpty()) "暂无本版本诊断事件。请在此版本手动重现一次后刷新；旧错误无法恢复已丢弃的原始异常。" else bounded
-        return "本地图片生成诊断\n只含数值配置、阶段、进度、累计性能/资源采样及受限错误；不含提示词、token、URI 或私有路径。\n" + body
+        return "本地图片生成诊断\n只含构建身份、数值配置、引擎阶段/状态、进度、性能/资源采样及受限错误；不含提示词、token、URI 或私有路径。\n" + body
     }
 }

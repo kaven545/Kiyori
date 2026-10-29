@@ -40,6 +40,56 @@ class LocalImageContractTest {
         .put("type", "complete").put("format", "png").put("width", request.width).put("height", request.height)
         .put("seed", request.seed).put("image", Base64.getEncoder().encodeToString(image))
 
+    private fun engineEvent() = JSONObject().put("type", "diagnostic").put("schema", 1)
+        .put("operation", 8).put("component", 2).put("graph", -1).put("state", 2).put("sampling_step", 1)
+        .put("status", 0xffffL).put("microseconds", 600_000L).put("bytes", 2_512_814_080L)
+        .put("rss_bytes", 3_000_000_000L).put("peak_rss_bytes", 4_000_000_000L)
+
+    @Test fun engineDiagnosticsCarryLargeNumericBoundariesWithoutPrivateText() {
+        val r = request()
+        val event = engineEvent().put("prompt", "private prompt").put("path", "/private/model.bin")
+        val received = mutableListOf<LocalImageEngineDiagnostic>()
+        val input = "data: $event\n\ndata: ${complete(r)}\n\n"
+        LocalDreamStream.readWithDiagnostics(StringReader(input), r.width, r.height, r.seed, { false }, received::add) { _, _, _ -> }
+        val diagnostic = received.single()
+        assertEquals(2_512_814_080L, diagnostic.values.getValue("bytes"))
+        assertEquals("context_create", diagnostic.operation)
+        assertEquals("dit_part1", diagnostic.component)
+        val exited = LocalImageEngineDiagnostic.processExit(137)
+        assertEquals("process_exit", exited.operation)
+        assertEquals(137L, exited.values.getValue("status"))
+        assertFalse(diagnostic.json().toString().contains("private"))
+        assertThrows(UnsupportedOperationException::class.java) { (diagnostic.values as MutableMap<String, Long>)["seed"] = 1234L }
+        for ((name, value) in listOf("schema" to 2, "operation" to 99, "component" to 9, "graph" to 7,
+            "state" to 3, "sampling_step" to 51, "status" to -1, "status" to 65536, "bytes" to 0x1_0000_0000_0L,
+            "rss_bytes" to "123", "microseconds" to 1.5)) {
+            val invalid = engineEvent().put(name, value)
+            assertThrows(IllegalArgumentException::class.java) { LocalImageEngineDiagnostic.parse(invalid) }
+        }
+        assertThrows(java.util.concurrent.CancellationException::class.java) {
+            LocalDreamStream.readWithDiagnostics(StringReader(input), r.width, r.height, r.seed, { false },
+                { throw java.util.concurrent.CancellationException("ANIMA_OPERATION_CANCELLED") }) { _, _, _ -> }
+        }
+    }
+
+    @Test fun engineErrorsPreserveKnownCodesAndHashUnknownCausesWithoutRetainingText() {
+        val r = request()
+        fun failure(message: String): com.kiyori.data.anima.AnimaFailure {
+            val event = JSONObject().put("type", "error").put("message", message)
+            val error = assertThrows(LocalImageEngineFailure::class.java) {
+                LocalDreamStream.read(StringReader("data: $event\n\n"), r.width, r.height, r.seed, { false }) { _, _, _ -> }
+            }
+            assertFalse(error.toString().contains("private"))
+            return com.kiyori.data.anima.AnimaFailure.classify(error, "本地推理")
+        }
+        assertEquals("ANIMA_QNN_CONTEXT_CREATE_FAILED", failure("ANIMA_QNN_CONTEXT_CREATE_FAILED").code)
+        val first = failure("unknown private prompt /private/one.bin")
+        val second = failure("unknown private prompt /private/two.bin")
+        assertEquals("ANIMA_LOCAL_INFERENCE_FAILED", first.code)
+        assertEquals("ANIMA_LOCAL_INFERENCE_FAILED", first.reason)
+        assertNotEquals(first.fingerprint, second.fingerprint)
+    }
+
     @Test fun actualBundledLibraryIncludesAllTagsAndRoundTripsLongDescriptions() {
         val tags = LocalPromptLibraryStore.parse(java.io.File("src/main/assets/local_image/prompt-library.txt").readText())
         assertEquals(3981, tags.size)

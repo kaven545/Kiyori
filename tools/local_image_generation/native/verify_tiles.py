@@ -36,14 +36,17 @@ def main() -> int:
 
     run('compiler', prefix + [args.compiler, '--version'])
     for variant, flags in [('optimized', ['-O2']), ('sanitized', ['-O1', '-g', '-fsanitize=address,undefined', '-fno-omit-frame-pointer'])]:
-        executable = args.output / ('tiles-' + variant)
-        run('build-' + variant, prefix + [args.compiler, '-std=c++17', *flags,
-            native(here / 'anima_native_tiles_test.cpp'), '-o', native(executable)])
-        run('test-' + variant, prefix + [native(executable)])
+        for suite in ('tiles', 'mapping'):
+            executable = args.output / (suite + '-' + variant)
+            run('build-' + suite + '-' + variant, prefix + [args.compiler, '-std=c++17', '-pthread', *flags,
+                native(here / ('anima_native_' + suite + '_test.cpp')), '-o', native(executable)])
+            run('test-' + suite + '-' + variant, prefix + [native(executable)])
     sources = {p.name: hashlib.sha256(p.read_bytes()).hexdigest() for p in here.iterdir() if p.name in
-        ('anima_native_tiles.hpp', 'anima_native_tiles_test.cpp', 'verify_tiles.py')}
+        ('anima_native_tiles.hpp', 'anima_native_tiles_test.cpp', 'anima_native_mapping.hpp',
+         'anima_native_mapping_test.cpp', 'anima_native_diagnostics.hpp', 'verify_tiles.py')}
     report = {'sources': sources, 'commands': commands, 'canvases': [[1024, 1024], [1920, 1080], [2048, 2048], [2560, 1440], [1152, 2048]],
-        'optimized': 'passed', 'addressSanitizer': 'passed', 'undefinedBehaviorSanitizer': 'passed', 'deviceVerified': False}
+        'optimized': 'passed', 'addressSanitizer': 'passed', 'undefinedBehaviorSanitizer': 'passed',
+        'largeReadOnlyMapping': 'passed', 'diagnosticScope': 'passed', 'deviceVerified': False}
     (args.output / 'report.json').write_text(json.dumps(report, indent=2) + '\n', encoding='utf-8')
     print(json.dumps({key: value for key, value in report.items() if key != 'commands'}, indent=2))
     return 0

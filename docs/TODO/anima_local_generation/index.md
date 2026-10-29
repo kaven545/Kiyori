@@ -1,5 +1,48 @@
 # 本地图片生成专项
 
+## 2026-10-30 原生画布真机失败与受限诊断
+
+起点为已推送的 `c9d5e4c5c329e76009cfe6e8c6e5cfa54d566bb1`，工作区干净。
+用户在 HONOR BRT-AN00 / Android 17 / API 37 测试新 1920×1080 全局模型：
+6 步、CFG 1、低内存及顺序 DiT，文本编码进度 1/8 后在 6203ms 失败。
+本地引擎启动、模型摘要校验成功；系统可用内存从约 2.7GB 降至约 1.8GB。
+原诊断将所有 SSE 错误折叠为 `ANIMA_LOCAL_INFERENCE_FAILED`，无法证明实际失败位置。
+
+1. 修复确定存在的加载内存问题：SDK `createFromBinary` 先分配与完整 context 同大的匿名缓冲，
+   新半模型约 2.51GB；改为受控只读文件映射，通过同一 QNN API 加载，不改变模型、分辨率或精度。
+2. 沿原生引擎 → SSE → worker → 诊断导出传递受限结构化事件，覆盖模型映射、运行时初始化、
+   context 元数据/创建、图取回、IO/形状校验及执行；保留固定阶段、数值状态、耗时和子进程内存。
+3. 仅记录固定枚举、数值和允许清单错误；不记录提示词、token、张量值、URI、原始 stderr 或私有路径。
+   未知异常继续保留摘要；终态错误应保留最近引擎阶段，不能静默替换后端或重试昂贵推理。
+4. 验证大于 2GB 的映射、异常清理、SSE 协议及诊断隐私/边界/聚合，再串行构建与审计实际 APK，
+   审阅精确差异并提交推送。原 1080p ZIP 不需修改；2048 context 制作继续独立运行。
+
+边界：以上是代码证实的内存问题与诊断缺口，旧日志不足以确认本次硬件失败的唯一原因。
+本轮不操作手机、不改温控、不缩小画布、不删模型/作品。完成实现后仍需真机重试验证。
+回滚点为本轮起点；上述匿名复制与诊断缺口的实现及本地验证已完成，真机需同条件复测。
+
+### 本轮验证与制品
+
+- `native-mapping-diagnostics-oracles-03/report.json`：O2 与 ASan/UBSan 全部通过，包含五画布
+  独立预期及超过 3GiB 的稀疏文件、受限地址空间、只读映射、首尾读取、链接拒绝、异常释放、
+  线程局部作用域、采样步和 QNN 公开低16位状态码。
+- `actual-readonly-qnn-metadata-03.json`：对实际两份 1080p context（2512814080 / 2514464768 字节）
+  以 Windows PAGE_READONLY/FILE_MAP_READ 映射后调用固定官方 QNN System API，均 status 0、
+  binary info version 3，不生成整文件匿名副本，也不执行手机或 HTP 图。
+  本次旧 `binaryInfoSize` 输出为 0；不能将该字段非零作为读取成功的额外条件。
+- `native-diagnostics-regression-04.log` 与 `native-diagnostics-test-results-final-01/`：89 项 Android
+  定向回归，0 失败/错误/跳过，覆盖新协议、原始原因指纹、不可变白名单、导出聚合与隐私。
+  `native-diagnostics-builder-audit-tests-01.log`：40 项构建/审计/CI 回归通过。
+- `native-diagnostics-assemble-final-01.log`：标准 Debug 构建成功，APK 726130402 字节，SHA-256
+  `f42ecdf35d8e102173058f5ad28ef4f5017f11954351d32b10f7b4953df4aef4`。
+  `full-apk-audit-diagnostics-01.json` 与 `native-diagnostics-apk-audit-01.json` 通过真实 APK 审计；
+  来源键包含当前 Native 头文件/CMake，ELF/声明与生成物逐字节一致，16KB、签名和 C++ 闭包通过，
+  26 项原 Local Dream 与12项 Harem组件保留检查通过。
+
+现有 1080p 模型 ZIP 不变，只需由用户手动更新 APK 后沿用同组参数复测，并复制新版诊断。
+旧真机失败不能被本地检查覆盖；实际 QNN 创建/执行、画质、峰值内存和速度仍为
+`verification_pending`。精确候选提交、新鲜克隆、推送与远端 ref 由本轮收尾日记记录。
+
 ## 2026-10-29 实测构图修正与工作台体验
 
 继续 `508a70a69d59ec6808a645798bf5217fb42568bc` 后尚未提交的本任务变更。

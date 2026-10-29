@@ -293,6 +293,14 @@ class AnimaGenerationService : Service() {
         var outputSaved = false
         var outputError: String? = null
         var postprocessError: String? = null
+        val latestEngine = linkedMapOf<Triple<Long, Long, Long>, com.kiyori.data.imagegeneration.LocalImageEngineDiagnostic>()
+        var localIdentity: org.json.JSONObject? = null
+        fun diagnosticSnapshot() {
+            latestEngine.values.forEach { AnimaDiagnostics.recordLocalEngine(currentPhase, it, requireNotNull(requestId), snapshot = true) }
+            localIdentity?.let { AnimaDiagnostics.recordLocalIdentity(it, requireNotNull(requestId)) }
+            AnimaDiagnostics.recordLocalConfiguration(request, requireNotNull(requestId))
+            sampleResources(true)
+        }
         val preview = File(cacheDir, "local-image-preview/${requireNotNull(requestId)}.jpg")
         fun copyOutput(image: com.kiyori.data.anima.AnimaSavedImage) {
             if (outputDirectory == null) return
@@ -311,6 +319,10 @@ class AnimaGenerationService : Service() {
             AnimaDiagnostics.record("start", currentPhase, runtime = runtimeVersion, requestId = requestId)
             AnimaDiagnostics.recordLocalConfiguration(request, requireNotNull(requestId))
             sampleResources(true)
+            if (request.animaNativeGlobal) {
+                localIdentity = assets.open("local_image/anima_native/source.json").bufferedReader().use { org.json.JSONObject(it.readText()) }
+                AnimaDiagnostics.recordLocalIdentity(requireNotNull(localIdentity), requireNotNull(requestId))
+            }
             val runner = com.kiyori.runtime.imagegeneration.LocalDreamRunner(this, cancelled::get)
             localRunner = runner
             runner.use {
@@ -319,6 +331,10 @@ class AnimaGenerationService : Service() {
                         if (value != null) AnimaDiagnostics.recordPerformance(currentPhase, AnimaDiagnostics.performanceMetrics.indexOf(metric),
                             value * 1000, 1, 0, requireNotNull(requestId))
                     }
+                }, { diagnostic ->
+                    checkCancellation()
+                    latestEngine[Triple(diagnostic.values.getValue("operation"), diagnostic.values.getValue("component"), diagnostic.graph)] = diagnostic
+                    AnimaDiagnostics.recordLocalEngine(currentPhase, diagnostic, requireNotNull(requestId))
                 }) { done, total, bytes ->
                     checkCancellation()
                     if (bytes != null) {
@@ -361,11 +377,13 @@ class AnimaGenerationService : Service() {
                 }
             }
             enterPhase("完成")
+            diagnosticSnapshot()
             report("完成", terminal = true, result = requireNotNull(saved).id, outputSaved = outputSaved,
                 outputError = outputError, postprocessError = postprocessError)
             AnimaDiagnostics.record("complete", "完成", runtime = runtimeVersion, elapsed = SystemClock.elapsedRealtime() - started, requestId = requestId)
         } catch (failure: Throwable) {
             if (failure !is Exception && failure !is LinkageError && failure !is OutOfMemoryError) throw failure
+            if (failure !is OutOfMemoryError) diagnosticSnapshot()
             if (saved != null) report("完成", terminal = true, result = saved!!.id, outputSaved = outputSaved,
                 outputError = outputError, postprocessError = "ANIMA_LOCAL_POSTPROCESS_FAILED")
             else fail(failure, SystemClock.elapsedRealtime() - phaseStarted)

@@ -10,6 +10,40 @@ import org.robolectric.annotation.Config
 @RunWith(RobolectricTestRunner::class)
 @Config(manifest = Config.NONE, sdk = [35], application = Application::class)
 class AnimaDiagnosticsTest {
+    @Test fun nativeIdentityIsFixedAndRejectsPrivateOrUnrecognizedMetadata() {
+        val value = org.json.JSONObject().put("event", "local_identity").put("phase", "启动本地引擎")
+            .put("done", 0).put("total", 0).put("elapsed_ms", 0)
+            .put("profile", "kiyori.anima.native_global.v1").put("sdkVersion", "2.51.0.260929")
+            .put("sourceKey", "a".repeat(64)).put("binarySha256", "b".repeat(64)).put("path", "/private/model.bin")
+        fun report(json: org.json.JSONObject) = AnimaDiagnostics.format("2026-10-30 00:01:00.000 I/AnimaDiagnostic: $json")
+        val valid = report(value)
+        assertTrue(valid.contains("a".repeat(64)) && valid.contains("2.51.0.260929"))
+        assertFalse(valid.contains("private"))
+        for ((name, invalid) in listOf("sourceKey" to "private", "profile" to "private", "sdkVersion" to "unknown")) {
+            assertTrue(report(org.json.JSONObject(value.toString()).put(name, invalid)).contains("暂无本版本诊断事件"))
+        }
+    }
+
+    @Test fun engineSnapshotsAreValidatedCoalescedAndDoNotExposeNativeText() {
+        val request = "00000000-0000-0000-0000-000000000123"
+        fun event(index: Int) = org.json.JSONObject().put("event", "local_engine").put("phase", "本地推理")
+            .put("done", 0).put("total", 0).put("elapsed_ms", 1).put("request", request)
+            .put("schema", 1).put("operation", 13).put("component", 2).put("graph", 3)
+            .put("state", 1).put("sampling_step", 12).put("status", 0).put("microseconds", index)
+            .put("bytes", 2_512_814_080L).put("rss_bytes", 3_000_000_000L).put("peak_rss_bytes", 4_000_000_000L)
+            .put("snapshot", 1).put("prompt", "private prompt").put("path", "/private/model.bin")
+        fun row(json: org.json.JSONObject) = "2026-10-30 00:01:00.000 I/AnimaDiagnostic: $json"
+        val report = AnimaDiagnostics.format((1..300).joinToString("\n") { row(event(it)) })
+        assertEquals(1, Regex("\\\"event\\\":\\\"local_engine\\\"").findAll(report).count())
+        assertTrue(report.contains("\"microseconds\":300"))
+        assertTrue(report.contains("graph_execute") && report.contains("dit_part1"))
+        assertTrue(report.contains("2512814080"))
+        assertFalse(report.contains("private"))
+        for ((key, invalid) in listOf("schema" to 2, "operation" to 0, "graph" to 7, "snapshot" to "1")) {
+            assertTrue(AnimaDiagnostics.format(row(event(1).put(key, invalid))).contains("暂无本版本诊断事件"))
+        }
+    }
+
     @Test fun nativeLargeConfigurationIsExactBoundedAndPrivate() {
         val json = org.json.JSONObject().put("event", "local_configuration").put("phase", "准备")
             .put("done", 0).put("total", 0).put("elapsed_ms", 0)
@@ -162,7 +196,7 @@ class AnimaDiagnosticsTest {
         assertFalse(report.contains("secret"))
         assertTrue(report.contains("ANIMA_NEURON_STATUS_8"))
         assertTrue(report.length <= AnimaDiagnostics.MAX_REPORT_CHARS)
-        assertTrue(report.lineSequence().count() <= 162)
+        assertTrue(report.lineSequence().count() <= 258)
         assertTrue(report.lineSequence().drop(2).all { it.startsWith("2026-10-24 21:00:00.000 I/AnimaDiagnostic: ") })
         assertTrue(AnimaDiagnostics.format("unrelated private path").contains("暂无本版本诊断事件"))
     }

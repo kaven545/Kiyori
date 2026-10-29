@@ -11,6 +11,11 @@ internal object LocalDreamStream {
     data class Result(val png: ByteArray, val width: Int, val height: Int, val seed: Long,
         val generationTimeMs: Long? = null, val firstStepTimeMs: Long? = null)
     fun read(reader: Reader, width: Int, height: Int, seed: Long, cancelled: () -> Boolean,
+        progress: (Int, Int, ByteArray?) -> Unit): Result =
+        readWithDiagnostics(reader, width, height, seed, cancelled, {}, progress)
+
+    fun readWithDiagnostics(reader: Reader, width: Int, height: Int, seed: Long, cancelled: () -> Boolean,
+        diagnostic: (com.kiyori.data.imagegeneration.LocalImageEngineDiagnostic) -> Unit,
         progress: (Int, Int, ByteArray?) -> Unit): Result {
         var result: Result? = null
         val source = reader.buffered()
@@ -24,7 +29,14 @@ internal object LocalDreamStream {
             val value = JSONObject(payload)
             require(result == null) { "ANIMA_LOCAL_STREAM_INVALID" }
             when (value.getString("type")) {
-                "error" -> error("ANIMA_LOCAL_INFERENCE_FAILED")
+                "error" -> {
+                    require(payload.length <= 16 * 1024) { "ANIMA_LOCAL_STREAM_INVALID" }
+                    throw com.kiyori.data.imagegeneration.LocalImageEngineFailure(value.optString("message"))
+                }
+                "diagnostic" -> {
+                    require(payload.length <= 4096) { "ANIMA_LOCAL_DIAGNOSTIC_INVALID" }
+                    diagnostic(com.kiyori.data.imagegeneration.LocalImageEngineDiagnostic.parse(value))
+                }
                 "progress" -> {
                     val step = value.getInt("step"); val total = value.getInt("total_steps")
                     // 上游把文本编码、图像编码和 VAE 也计入进度，50 采样步可报告 53 个阶段步。

@@ -74,6 +74,11 @@ Linux 数值检查省略 `--wsl-distribution`；输出目录必须全新。检�
 16 通道、接缝覆盖、错误参数、取消，以及 ASan/UBSan。
 它不执行 QNN，不证明手机画质或性能。
 
+同一验证入口还编译 `anima_native_mapping_test.cpp`：使用 `/tmp` 下本次唯一创建的稀疏
+文件检查超过 3GiB 的只读映射、首尾读取、受限地址空间、句柄/映射释放、链接拒绝及
+线程隔离的数值诊断。稀疏文件不写入数GB测试数据；O2 与 ASan/UBSan 分别验证，
+ASan 因保留大虚拟地址区不施加该地址空间限制。它不模拟 NPU 驱动成功。
+
 生成目录 `build/android/app/generated/animaQnnNative/` 只向 APK 提供独立 Arm64 ELF、
 `assets/local_image/anima_native/source.json` 和公开依赖许可。来源记录绑定实际 ELF SHA-256，
 包含固定提交、SDK 版本和 Cargo 包许可，不包含机器路径或 SDK 头文件。

@@ -31,7 +31,9 @@ internal class LocalDreamRunner(private val context: Context, private val cancel
     private var active: LocalImageModelStore.Lease? = null
 
     fun generate(request: LocalImageRequest, stage: (String) -> Unit = {},
-        timing: (Long?, Long?) -> Unit = { _, _ -> }, progress: (Int, Int, ByteArray?) -> Unit): ByteArray {
+        timing: (Long?, Long?) -> Unit = { _, _ -> },
+        diagnostic: (com.kiyori.data.imagegeneration.LocalImageEngineDiagnostic) -> Unit = {},
+        progress: (Int, Int, ByteArray?) -> Unit): ByteArray {
         request.validate()
         stage("校验本地模型")
         val lease = LocalImageLibrary.store(context).acquire(request.modelId, cancelled)
@@ -119,10 +121,18 @@ internal class LocalDreamRunner(private val context: Context, private val cancel
             generation.execute().use { response ->
                 require(response.isSuccessful) { "ANIMA_LOCAL_HTTP_${response.code}" }
                 val source = requireNotNull(response.body) { "ANIMA_LOCAL_STREAM_INCOMPLETE" }.charStream()
-                val result = LocalDreamStream.read(source, request.outputWidth, request.outputHeight, request.seed, cancelled, progress)
+                val result = LocalDreamStream.readWithDiagnostics(source, request.outputWidth, request.outputHeight,
+                    request.seed, cancelled, diagnostic, progress)
                 timing(result.generationTimeMs, result.firstStepTimeMs)
                 return result.png
             }
+        } catch (failure: Exception) {
+            if (!child.isAlive && !cancelled()) {
+                diagnostic(com.kiyori.data.imagegeneration.LocalImageEngineDiagnostic.processExit(child.exitValue()))
+                if (failure !is com.kiyori.data.imagegeneration.LocalImageEngineFailure)
+                    throw com.kiyori.data.imagegeneration.LocalImageEngineFailure("ANIMA_LOCAL_PROCESS_EXITED")
+            }
+            throw failure
         } finally { call = null; if (!child.isAlive) drain.join(1000) }
     }
 

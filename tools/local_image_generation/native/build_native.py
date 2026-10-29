@@ -124,7 +124,8 @@ def prepare(root: Path, here: Path, cache: Path, lock: dict, rust: str) -> tuple
     sdk = cache / 'qairt-2.51.0.260929-build-inputs'
     sdk_inputs(sdk, lock['sdk'])
     key = sha((here / 'source-lock.json').read_bytes() + (here / 'localdream_anima_native.patch').read_bytes() +
-        Path(__file__).read_bytes() + rust.encode())
+        Path(__file__).read_bytes() + rust.encode() + (here / 'CMakeLists.txt').read_bytes() +
+        b''.join(path.name.encode() + b'\0' + path.read_bytes() for path in sorted(here.glob('anima_native_*.hpp'))))
     prepared = cache / ('anima-native-source-' + key[:20])
     marker = prepared / '.kiyori-prepared.json'
     if marker.is_file():

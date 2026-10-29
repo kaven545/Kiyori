@@ -245,8 +245,9 @@ internal data class AnimaFailure(val code: String, val reason: String, val type:
                 codePattern.matches(message) -> message
                 else -> "unknown"
             }
-            val fingerprint = MessageDigest.getInstance("SHA-256").digest(message.toByteArray(Charsets.UTF_8))
-                .joinToString("") { "%02x".format(it) }
+            val fingerprint = (recognized as? com.kiyori.data.imagegeneration.LocalImageEngineFailure)?.sourceFingerprint
+                ?: MessageDigest.getInstance("SHA-256").digest(message.toByteArray(Charsets.UTF_8))
+                    .joinToString("") { "%02x".format(it) }
             val type = recognized.javaClass.simpleName.takeIf { it.matches(Regex("[A-Za-z][A-Za-z0-9_$]{0,79}")) } ?: "Throwable"
             return AnimaFailure(code, reason, type, fingerprint)
         }
