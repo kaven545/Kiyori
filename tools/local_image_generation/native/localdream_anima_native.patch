@@ -76,28 +76,33 @@
    }
 --- a/app/src/main/cpp/src/QnnModel.hpp
 +++ b/app/src/main/cpp/src/QnnModel.hpp
-@@ -10,6 +10,10 @@
+@@ -10,6 +10,11 @@
  #include <QnnSampleApp.hpp>
  #include <QnnTypeMacros.hpp>
  #include <cstring>
 +#include <cstdio>
 +#include "anima_native_tiles.hpp"
 +#include "anima_native_mapping.hpp"
++#include "anima_native_context_policy.hpp"
 +#include "anima_native_diagnostics.hpp"
  #include <fstream>
  #include <iostream>
  #include <vector>
-@@ -26,6 +30,9 @@
+@@ -26,6 +31,13 @@
    Qnn_Tensor_t *outputs = nullptr;
    void *m_modelHandle = nullptr;
    bool anima_io_logged_ = false;
 +  size_t anima_io_graph_ = 0;
 +  int native_component_ = 0;
++  // Member destruction follows this destructor's freeContext: graph switching
++  // may read the binary again on every graphExecute, so a local map is unsafe.
++  std::unique_ptr<kiyori::anima_qnn::NativeMappedContext> native_binary_;
++  kiyori::anima_qnn::NativeGlobalContextPolicy native_policy_;
 +  void nativeSetComponent() { kiyori::anima_qnn::native_diagnostic_component = native_component_; }
    QnnModel(QnnFunctionPointers qnnFunctionPointers, std::string inputListPaths,
             std::string opPackagePaths, void *backendHandle,
             std::string outputPath = s_defaultOutputPath, bool debug = false,
-@@ -39,7 +46,9 @@
+@@ -39,7 +51,9 @@
        : QnnSampleApp(qnnFunctionPointers, inputListPaths, opPackagePaths,
                       backendHandle, outputPath, debug, outputDataType,
                       inputDataType, profilingLevel, dumpOutputs,
@@ -108,7 +113,7 @@
  
    // --- HTP spill-fill buffer sharing across contexts (group registration) ---
    // When enabled, this context joins a group that shares a single HTP
-@@ -100,8 +109,8 @@
+@@ -100,8 +114,8 @@
      if ((inputs != nullptr || outputs != nullptr) && m_graphsInfo != nullptr &&
          m_graphsCount > 0) {
        m_ioTensor.tearDownInputAndOutputTensors(
@@ -119,7 +124,7 @@
      }
      inputs = nullptr;
      outputs = nullptr;
-@@ -579,14 +588,27 @@
+@@ -579,14 +593,27 @@
    }
  
    // ---- shared helpers for the Anima execute paths --------------------------
@@ -155,7 +160,7 @@
      return true;
    }
  
-@@ -614,13 +636,27 @@
+@@ -614,13 +641,41 @@
        QNN_ERROR("anima: missing input tensor '%s'", name);
        return false;
      }
@@ -180,11 +185,25 @@
 +    nativeSetComponent();
 +    const int segment = nativeGraphIndex(graphInfo.graphName);
 +    const auto diagnosticStarted = nativeClockUs();
++    // API成功不保证数值有效；在首个坏图立即停止，不让NaN污染后续采样。
++    auto checkFinite = [&](Qnn_Tensor_t *values, uint32_t count, const char *failure) {
++      for (uint32_t i = 0; i < count; ++i) {
++        if (QNN_TENSOR_GET_DATA_TYPE(values[i]) != QNN_DATATYPE_FLOAT_32) continue;
++        const auto buffer = QNN_TENSOR_GET_CLIENT_BUF(values[i]);
++        const auto elements = tensorElems(values[i]);
++        const bool finite = buffer.data && buffer.dataSize >= elements * sizeof(float) &&
++            nativeFinite(static_cast<const float *>(buffer.data), elements);
++        nativeDiagnostic(NativeOperation::TensorFinite, finite ? 1 : 2, 0, 0,
++            elements * sizeof(float), segment);
++        if (!finite) throw std::runtime_error(failure);
++      }
++    };
++    checkFinite(inputs, graphInfo.numInputTensors, "ANIMA_QNN_NONFINITE_INPUT");
 +    nativeDiagnostic(NativeOperation::GraphExecute, 0, 0, 0, 0, segment);
      auto st = m_qnnFunctionPointers.qnnInterface.graphExecute(
          graphInfo.graph, inputs, graphInfo.numInputTensors, outputs,
          graphInfo.numOutputTensors, m_profileBackendHandle, nullptr);
-@@ -629,10 +665,9 @@
+@@ -629,10 +684,10 @@
          "%s graph execution time: %d ms", tag,
          (int)std::chrono::duration_cast<std::chrono::milliseconds>(end - start)
              .count());
@@ -195,10 +214,11 @@
 +    nativeDiagnostic(NativeOperation::GraphExecute, st == QNN_GRAPH_NO_ERROR ? 1 : 2,
 +        st, nativeClockUs() - diagnosticStarted, 0, segment);
 +    if (QNN_GRAPH_NO_ERROR != st) throw std::runtime_error("ANIMA_QNN_GRAPH_EXECUTE_FAILED");
++    checkFinite(outputs, graphInfo.numOutputTensors, "ANIMA_QNN_NONFINITE_OUTPUT");
      return true;
    }
  
-@@ -661,10 +696,98 @@
+@@ -661,10 +716,98 @@
    // its (ONNX) name. Matches export_onnx_anima_scaled.py PART1_OUT_NAMES.
    static constexpr const char *kAnimaPart1OutNames[2] = {"hidden", "emb"};
  
@@ -297,7 +317,7 @@
      if (!ensureIoTensors()) return StatusCode::FAILURE;
      auto graphInfo = (*m_graphsInfo)[0];
      logAnimaIoOnce("unet_part1", graphInfo);
-@@ -680,6 +803,7 @@
+@@ -680,6 +823,7 @@
  
      if (!runGraph(graphInfo, "anima unet part1")) return StatusCode::FAILURE;
  
@@ -305,7 +325,7 @@
      out2.resize(2);
      for (int k = 0; k < 2; ++k) {
        Qnn_Tensor_t *t = findTensor(outputs, graphInfo.numOutputTensors,
-@@ -689,6 +813,10 @@
+@@ -689,6 +833,10 @@
          return StatusCode::FAILURE;
        }
        size_t n = tensorElems(*t);
@@ -316,7 +336,7 @@
        out2[k].resize(n);
        memcpy(out2[k].data(), QNN_TENSOR_GET_CLIENT_BUF(*t).data,
               n * sizeof(float));
-@@ -701,6 +829,11 @@
+@@ -701,6 +849,11 @@
    StatusCode executeAnimaUnetPart2(const std::vector<std::vector<float>> &in2,
                                     float timestep, float *context,
                                     float *out_sample) {
@@ -328,7 +348,7 @@
      if (!ensureIoTensors()) return StatusCode::FAILURE;
      auto graphInfo = (*m_graphsInfo)[0];
      logAnimaIoOnce("unet_part2", graphInfo);
-@@ -717,6 +850,14 @@
+@@ -717,6 +870,14 @@
  
      const int latent_elems =
          1 * anima_latent_channels * sample_width * sample_height;
@@ -343,7 +363,7 @@
      memcpy(out_sample,
             static_cast<float *>(QNN_TENSOR_GET_CLIENT_BUF(outputs[0]).data),
             latent_elems * sizeof(float));
-@@ -732,6 +873,17 @@
+@@ -732,6 +893,17 @@
  
      const int latent_elems =
          1 * anima_latent_channels * sample_width * sample_height;
@@ -361,7 +381,7 @@
      memcpy(static_cast<float *>(QNN_TENSOR_GET_CLIENT_BUF(inputs[0]).data),
             latents, latent_elems * sizeof(float));
  
-@@ -890,99 +1042,67 @@
+@@ -890,99 +1062,100 @@
      return returnStatus;
    }
  
@@ -370,11 +390,22 @@
 +    nativeSetComponent();
 +    const auto started = nativeClockUs();
 +    nativeDiagnostic(NativeOperation::ModelMap, 0);
-+    NativeMappedContext binary(m_cachedBinaryPath);
-+    nativeDiagnostic(NativeOperation::ModelMap, binary.data() ? 1 : 2,
-+        binary.error(), nativeClockUs() - started, binary.size());
-+    if (!binary.data()) throw std::runtime_error("ANIMA_QNN_MODEL_MAP_FAILED");
-+    return createFromBuffer(binary.data(), binary.size());
++    if (native_binary_ || m_isContextCreated)
++      throw std::runtime_error("ANIMA_QNN_CONTEXT_POLICY_INVALID");
++    native_binary_ = std::make_unique<NativeMappedContext>(m_cachedBinaryPath);
++    nativeDiagnostic(NativeOperation::ModelMap, native_binary_->data() ? 1 : 2,
++        native_binary_->error(), nativeClockUs() - started, native_binary_->size());
++    if (!native_binary_->data()) throw std::runtime_error("ANIMA_QNN_MODEL_MAP_FAILED");
++    const auto result = createFromBuffer(native_binary_->data(), native_binary_->size());
++    if (native_policy_.configured()) {
++      const auto reclaimStarted = nativeClockUs();
++      const int error = native_binary_->discardResidentPages();
++      // madvise only releases reclaimable file pages, never the mapping. A hint
++      // failure is recorded and cannot invalidate an otherwise valid context.
++      nativeDiagnostic(NativeOperation::MappedPageReclaim, error ? 2 : 1, error,
++          nativeClockUs() - reclaimStarted, native_binary_->size());
++    } else native_binary_.reset();
++    return result;
 +  }
 +
    StatusCode createFromBuffer(const uint8_t *buffer, uint64_t bufferSize) {
@@ -498,15 +529,37 @@
 +    if (!copyMetadataToGraphsInfo(info, m_graphsInfo, m_graphsCount))
 +      throw std::runtime_error("ANIMA_QNN_METADATA_INVALID");
 +    guard.reset();
++    const QnnContext_Config_t **contextConfigs = (const QnnContext_Config_t **)m_contextConfig;
++    if (m_graphsCount == NativeGlobalContextPolicy::graph_count) {
++      if (!native_binary_ || native_binary_->data() != buffer || native_binary_->size() != bufferSize)
++        throw std::runtime_error("ANIMA_QNN_PERSISTENT_BINARY_REQUIRED");
++      std::vector<std::string> names;
++      for (size_t index = 0; index < m_graphsCount; ++index)
++        names.emplace_back((*m_graphsInfo)[index].graphName ? (*m_graphsInfo)[index].graphName : "");
++      native_policy_.configure(native_component_ - 1, names, contextConfigs);
++      const int removed = native_policy_.removedSharedConfig() ? 4 : 0;
++      nativeDiagnostic(NativeOperation::ContextPolicy, 0, 0, 0, 0, -1, removed);
++      if (!api.propertyHasCapability) throw std::runtime_error("ANIMA_QNN_RUNTIME_API_MISSING");
++      const auto unsupported = native_policy_.firstUnsupported(
++          [&](QnnProperty_Key_t key) { return api.propertyHasCapability(key); });
++      if (unsupported.first) {
++        nativeDiagnostic(NativeOperation::ContextPolicy, 2, unsupported.second, 0, 0, -1, removed | unsupported.first);
++        throw std::runtime_error("ANIMA_QNN_GRAPH_SWITCH_UNSUPPORTED");
++      }
++      contextConfigs = native_policy_.data();
++      nativeDiagnostic(NativeOperation::ContextPolicy, 1, 0, 0, 0, -1, removed);
++    }
 +    started = nativeClockUs();
 +    nativeDiagnostic(NativeOperation::ContextCreate, 0, 0, 0, bufferSize);
 +    status = api.contextCreateFromBinary(m_backendHandle, m_deviceHandle,
-+        (const QnnContext_Config_t **)m_contextConfig, bytes, bufferSize,
++        contextConfigs, bytes, bufferSize,
 +        &m_context, m_profileBackendHandle);
 +    m_isContextCreated = status == QNN_SUCCESS;
 +    nativeDiagnostic(NativeOperation::ContextCreate, status == QNN_SUCCESS ? 1 : 2,
 +        status, nativeClockUs() - started, bufferSize);
-+    if (status != QNN_SUCCESS) throw std::runtime_error("ANIMA_QNN_CONTEXT_CREATE_FAILED");
++    if (status != QNN_SUCCESS) throw std::runtime_error(
++        QNN_GET_ERROR_CODE(status) == QNN_CONTEXT_ERROR_MEM_ALLOC ?
++        "ANIMA_QNN_CONTEXT_ALLOCATION_FAILED" : "ANIMA_QNN_CONTEXT_CREATE_FAILED");
 +    for (size_t index = 0; index < m_graphsCount; ++index) {
 +      auto &graph = (*m_graphsInfo)[index];
 +      const int segment = nativeGraphIndex(graph.graphName);
@@ -523,7 +576,7 @@
   private:
 --- a/app/src/main/cpp/src/main.cpp
 +++ b/app/src/main/cpp/src/main.cpp
-@@ -513,6 +513,15 @@
+@@ -513,6 +513,23 @@
            [pipeline, req](intptr_t, httplib::DataSink &sink) -> bool {
              try {
                std::lock_guard<std::mutex> generation_lock(g_generation_mutex);
@@ -532,6 +585,14 @@
 +                    {"operation", d.operation}, {"component", d.component}, {"graph", d.graph},
 +                    {"state", d.state}, {"sampling_step", d.sampling_step}, {"status", d.status}, {"microseconds", d.elapsed_us},
 +                    {"bytes", d.bytes}, {"rss_bytes", d.rss_bytes}, {"peak_rss_bytes", d.peak_rss_bytes}};
++                if (d.operation == static_cast<int>(kiyori::anima_qnn::NativeOperation::ContextPolicy)) {
++                  value["graph_switching"] = 1;
++                  value["persistent_binary"] = 1;
++                  value["graph_count"] = kiyori::anima_qnn::NativeGlobalContextPolicy::graph_count;
++                  value["read_budget_mb"] = kiyori::anima_qnn::NativeGlobalContextPolicy::read_budget_mb;
++                  value["capability"] = d.detail & 3;
++                  value["removed_shared_group"] = (d.detail & 4) ? 1 : 0;
++                }
 +                const std::string event = "event: diagnostic\ndata: " + value.dump() + "\n\n";
 +                if (!sink.is_writable() || !sink.write(event.c_str(), event.size()))
 +                  throw std::runtime_error("ANIMA_OPERATION_CANCELLED");
@@ -539,7 +600,7 @@
                auto result = pipeline->generate(
                    *req, [&sink, &req](int s, int t, const std::string &img) {
                      nlohmann::json p = {
-@@ -918,6 +927,7 @@
+@@ -918,6 +935,7 @@
    });
    svr.Get("/health", [](const httplib::Request &, httplib::Response &res) {
      res.status = 200;

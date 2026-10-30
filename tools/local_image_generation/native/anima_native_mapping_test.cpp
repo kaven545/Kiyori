@@ -54,6 +54,8 @@ int main() {
     NativeMappedContext input(path);
     assert(input.data() && input.error() == 0 && input.size() == bytes);
     assert(input.data()[0] == first && input.data()[bytes - 1] == last);
+    assert(input.discardResidentPages() == 0);
+    assert(mapped(path) && input.data()[0] == first && input.data()[bytes - 1] == last);
     assert(mapped(path) && descriptors() == before);
 #if !defined(__SANITIZE_ADDRESS__)
     void *duplicate = mmap(nullptr, bytes, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANONYMOUS, -1, 0);

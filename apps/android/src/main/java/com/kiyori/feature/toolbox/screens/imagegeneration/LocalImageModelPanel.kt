@@ -208,7 +208,11 @@ internal fun localImageError(code: String): String = when (code) {
     "ANIMA_QNN_CONTEXT_CREATE_FAILED", "ANIMA_QNN_INITIALIZATION_FAILED" -> "QNN 模型加载失败，请复制诊断日志查看失败阶段、状态码及内存。"
     "ANIMA_QNN_RUNTIME_API_MISSING" -> "QNN 运行时接口不完整，请核对当前应用构建。"
     "ANIMA_QNN_GRAPH_RETRIEVE_FAILED", "ANIMA_QNN_GRAPH_INDEX_INVALID", "ANIMA_QNN_TENSOR_SHAPE_INVALID" -> "模型图或张量与编译画布不匹配，请复制诊断日志核对。"
-    "ANIMA_QNN_IO_ALLOCATION_FAILED", "ANIMA_LOCAL_ALLOCATION_FAILED" -> "引擎内存分配失败，诊断日志中包含阶段与内存采样。"
+    "ANIMA_QNN_IO_ALLOCATION_FAILED", "ANIMA_LOCAL_ALLOCATION_FAILED", "ANIMA_QNN_CONTEXT_ALLOCATION_FAILED" -> "引擎内存分配失败，诊断日志中包含载入策略、阶段与内存采样。"
+    "ANIMA_QNN_NONFINITE_INPUT", "ANIMA_QNN_NONFINITE_OUTPUT", "ANIMA_NATIVE_NONFINITE_INPUT",
+    "ANIMA_NATIVE_NONFINITE_OUTPUT" -> "模型计算产生非有限数值，请使用修正精度计算的模型包；诊断包含失败阶段。"
+    "ANIMA_QNN_GRAPH_SWITCH_UNSUPPORTED" -> "当前运行时不支持原生模型的按需载入，请提供完整诊断日志。"
+    "ANIMA_QNN_CONTEXT_POLICY_INVALID", "ANIMA_QNN_PERSISTENT_BINARY_REQUIRED" -> "原生模型的持久映射或载入配置无效，请提供完整诊断日志。"
     "ANIMA_QNN_GRAPH_EXECUTE_FAILED" -> "QNN 图执行失败，请复制诊断日志查看对应图及状态码。"
     "ANIMA_LOCAL_DIAGNOSTIC_INVALID" -> "引擎诊断协议无效，请核对应用与原生引擎构建。"
     "ANIMA_LOCAL_UPSCALE_FAILED", "ANIMA_LOCAL_POSTPROCESS_FAILED" -> "派生处理未完成，生成的原始作品已保留。"

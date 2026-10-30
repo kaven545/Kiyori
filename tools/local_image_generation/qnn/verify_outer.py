@@ -10,6 +10,7 @@ from anima_toolchain import ContractError, sha256
 from block_reference import load_tensors
 from dit_reference import OUTER_NAMES, prepare_dit_inputs, finish_dit
 from model_recipe import add_recipe_arguments, load_recipe
+from fp16_math import RESIDUAL_SCALE
 
 
 def main():
@@ -31,7 +32,7 @@ def main():
             padded = F.pad(latent, (0, latent.shape[-1] % 2, 0, latent.shape[-2] % 2), mode="circular")
             expected, emb, _, adaln, _, _ = prepare_dit_inputs(weights, padded, .317, torch.zeros(1, 512, 1024))
             actual, actual_emb, actual_adaln = Start(weights, height, width)(latent, torch.tensor([.317]))
-            for a, e in ((actual, expected), (actual_emb, emb), (actual_adaln, adaln)):
+            for a, e in ((actual * RESIDUAL_SCALE, expected), (actual_emb, emb), (actual_adaln, adaln)):
                 torch.testing.assert_close(a, e, atol=1e-5, rtol=1e-5)
             expected_output = finish_dit(weights, expected, emb, adaln, padded.shape[-2] // 2, padded.shape[-1] // 2)[:, :, :height // 8, :width // 8]
             actual_output = Finish(weights, height, width)(actual, actual_emb, actual_adaln)

@@ -10,6 +10,40 @@ import org.robolectric.annotation.Config
 @RunWith(RobolectricTestRunner::class)
 @Config(manifest = Config.NONE, sdk = [35], application = Application::class)
 class AnimaDiagnosticsTest {
+    @Test fun nonfiniteGraphFailureRetainsGraphStepWithoutTensorContents() {
+        val event = org.json.JSONObject().put("event", "local_engine").put("phase", "本地推理")
+            .put("done", 2).put("total", 8).put("elapsed_ms", 10)
+            .put("request", "00000000-0000-0000-0000-000000000123")
+            .put("schema", 1).put("operation", 18).put("component", 2).put("graph", 6)
+            .put("state", 2).put("sampling_step", 1).put("status", 0).put("microseconds", 0)
+            .put("bytes", 100).put("rss_bytes", 100).put("peak_rss_bytes", 200)
+            .put("tensor", "private contents").put("path", "/private/model.bin")
+        val report = AnimaDiagnostics.format("2026-10-30 10:00:00.000 I/AnimaDiagnostic: $event")
+        assertTrue(report.contains("tensor_finite") && report.contains("\"sampling_step\":1"))
+        assertTrue(report.contains("\"graph\":6") && report.contains("\"state\":2"))
+        assertFalse(report.contains("private"))
+    }
+
+    @Test fun graphSwitchReportKeepsPolicyAndReclaimSnapshotsWithoutPrivateFields() {
+        val policy = org.json.JSONObject().put("event", "local_engine").put("phase", "本地推理")
+            .put("done", 0).put("total", 0).put("elapsed_ms", 1)
+            .put("request", "00000000-0000-0000-0000-000000000123")
+            .put("schema", 1).put("operation", 16).put("component", 2).put("graph", -1)
+            .put("state", 1).put("sampling_step", 1).put("status", 0).put("microseconds", 0)
+            .put("bytes", 0).put("rss_bytes", 100).put("peak_rss_bytes", 200)
+            .put("graph_switching", 1).put("persistent_binary", 1).put("graph_count", 7)
+            .put("read_budget_mb", 25).put("capability", 0).put("removed_shared_group", 1)
+            .put("snapshot", 1).put("prompt", "private prompt").put("path", "/private/model.bin")
+        val reclaim = org.json.JSONObject(policy.toString()).put("operation", 17).put("bytes", 2_512_814_080L)
+        fun row(json: org.json.JSONObject) = "2026-10-30 09:00:00.000 I/AnimaDiagnostic: $json"
+        val report = AnimaDiagnostics.format(row(policy) + "\n" + row(reclaim))
+        assertTrue(report.contains("graph_switch_policy") && report.contains("mapped_page_reclaim"))
+        assertTrue(report.contains("\"read_budget_mb\":25") && report.contains("\"removed_shared_group\":1"))
+        assertEquals(1, Regex("\\\"graph_switching\\\":1").findAll(report).count())
+        assertFalse(report.contains("private"))
+        assertTrue(AnimaDiagnostics.format(row(policy.put("graph_count", 8))).contains("暂无本版本诊断事件"))
+    }
+
     @Test fun nativeIdentityIsFixedAndRejectsPrivateOrUnrecognizedMetadata() {
         val value = org.json.JSONObject().put("event", "local_identity").put("phase", "启动本地引擎")
             .put("done", 0).put("total", 0).put("elapsed_ms", 0)

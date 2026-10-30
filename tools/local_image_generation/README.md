@@ -121,6 +121,20 @@ APK 审计单独验证其 C++ 符号闭包，不依赖宿主 JNI 或原有共享
 在 SDK 专用 Python 中运行官方 `qnn-onnx-converter`，本轮显式使用 `--float_bitwidth 16 --preserve_io`；
 FP32 IO 与内部 FP16 分别记录，未做隐式量化或后端替换。实际 QNN/FP32 画质差异仍需验收。
 
+全局导出的数值合同为 `fp16_scaled_residual_128_stable_norm_v1`：hidden保存原残差/128，
+所有桥接图使用同一单位；分支gate在乘法前换算单位，最终层恢复匹配的归一化epsilon。
+Q/K与残差归一化以每行幅值缩放后再平方，避免大数平方溢出；零行epsilon保持有效。
+旧未缩放FP16图会因Anima大残差产生非有限值，不能通过更新执行器修复。
+模板、导出报告及打包器校验精度合同和数学源码摘要，不将旧模板或半段混入新包。
+`verify_fp16.py`使用真实权重和既有host context对比独立FP32、旧FP16与修正FP16的全部28层；
+它属于宿主数值验证，不执行QNN，不等同于HTP精度或画质验收。
+该对照使用宿主融合SDPA；`verify_explicit_fp16.py`另按导出器实际128-query公式重放，
+默认明确使用FP32 BMM累加、随后FP16舍入，Q/K、矩阵乘法输出及softmax仍为FP16，
+检查QK预缩放和半精度输出范围，不允许以FP32矩阵输出掩盖溢出。
+`--native-half-bmm`保留原生CPU half BMM路径；本机该路径耗时高昂，不能把未完成回放记为通过。
+报告记录累加规则与调用次数，不将此宿主优化视为HTP累加器模拟或位级一致性证明。
+两者均需结合编译后目标手机的逐图有限值事件与完整出图验收。
+
 `qnn/compile_windows.py` 校验 SDK 来源，使用 `toolchains.json` 的 CMake、Ninja、NDK Clang 和
 MSVC SDK，显式为 x64 宿主编译；不依赖缺失的 ClangCL VS 工具集。
 仅相同字节的只读常量可以共用存储，通过链接符号别名减少重复 RoPE 等常量，
@@ -172,9 +186,42 @@ $secondHalfGraphs = 0..6 | ForEach-Object { "work/qnn-graphs/part2-g{0:D2}/host"
 .\.venv\Scripts\python.exe -B tools/local_image_generation/qnn/package_model.py --part1 work/qnn-part1-context --part2 work/qnn-part2-context --graphs work/qnn-graphs --components <固定原包的五项组件目录> --licenses <Base许可目录> --lora-licenses <LoRA许可目录> --output work/qnn-native-model
 ```
 
-2048 方图使用相应 2048 模板及 `--query-chunk 512`，两份 context 都显式传入 2048 宽高。
-不能只修改包清单宽高；模板、十四图和真实 context IO 均须匹配。
+历史固定2048方图配方使用相应2048模板及 `--query-chunk 512`，两份context显式传入2048宽高。
+该旧队列已停止，不用于新统一多比例路线；不能只修改包清单宽高，模板、十四图和真实context IO均须匹配。
 原生输出尺寸、完整 HTP 编译、真实设备出图、构图、性能与峰值内存是不同验收层级。
+
+### 统一多比例研究与单图探针
+
+新路线见[正式设计](../../docs/doc-src/architecture/anima_qnn_flexible_canvas.md)，尚未接入生产模型与Android请求。
+`flexible_block.py`和`vae_spatial_reference.py`为宿主数学参考，会创建完整特征，不是手机缓冲调度实现。
+`verify_flexible_block.py`核对真实权重的小画布与选定层half；`export_token_probe.py`仅导出512-token QKV，
+二者不能代替完整模型。以下输出目录均须不存在，真实源权重仍按锁定摘要核验。
+
+```powershell
+.\.venv\Scripts\python.exe -B tools/local_image_generation/qnn/verify_flexible_block.py --base <固定Base.safetensors> --lora <固定Turbo-LoRA.safetensors> --fixture <独立文本context的trajectory.pt> --output work/flexible-reference
+.\.venv\Scripts\python.exe -B tools/local_image_generation/qnn/export_token_probe.py --base <固定Base.safetensors> --lora <固定Turbo-LoRA.safetensors> --output work/token-qkv-probe
+.\.venv\Scripts\python.exe -B tools/local_image_generation/qnn/export_attention_probe.py --capacity 16384 --query-tile 64 --output work/attention-probe
+.\.venv\Scripts\python.exe -B tools/local_image_generation/qnn/export_attention_probe.py --capacity 4096 --query-tile 64 --vae --partial --output work/vae-attention-probe
+.\.venv\Scripts\python.exe -B tools/local_image_generation/qnn/compile_attention_probe.py --probe work/attention-probe --sdk work/qnn-sdk --sdk-python work/qnn-sdk-venv/Scripts/python.exe --visual-studio <合同VS目录> --output work/attention-htp-probe --htp-timeout-seconds 600
+```
+
+注意力导出使用独立ONNX CPU参考执行核对掩码和尾块；离线编译报告另行核对真实IO与spill/fill，
+两者均记录`device_executed=false`。`--kv-half`是独立传输实验，不能自动改变生产IO合同。
+`--partial`输出单个key块的最大值、归一化和与均值，需要全局FP32在线合并，不能单独作为整个VAE注意力。
+资源探针要求至少22GiB空闲（2GiB制作配额加20GiB保护），HTP准备缺省600秒截止；超时保留失败与日志，
+不改参数重试或写成功报告。底层`compile_windows.py`的可选截止时间缺省关闭，保持既有完整制作行为。
+
+`device_attention_probe.py prepare`为固定SDK与已核验的DiT FP32、VAE partial单图准备6例合成测试，
+不调用ADB。`verify`只核验指定结果目录的完成记录、实际输出长度、有限值和数值；真实设备身份与执行过程需另外关联。
+宿主fixture测试不证明设备执行。准备包包含官方SDK运行库，保留本地、不提交Git，传输或执行前核实设备授权。
+
+```powershell
+.\.venv\Scripts\python.exe -B tools/local_image_generation/qnn/device_attention_probe.py prepare --dit <DiT离线资源目录> --vae <VAEpartial离线资源目录> --sdk-archive <固定QAIRT归档> --ndk <合同NDK目录> --output work/device-attention-probe
+.\.venv\Scripts\python.exe -B tools/local_image_generation/qnn/device_attention_probe.py verify --manifest work/device-attention-probe/manifest.json --results <手机拉取的results目录> --output work/device-attention-result.json
+```
+
+包内`run.sh`仅接受`/data/local/tmp/kiyori-anima-probe-*`工作目录，使用官方`qnn-net-run`载入两个context。
+不安装APK、不读取业务数据、不改温控、不自动删除远端文件；单图RAW IO通过仍不等于完整模型的峰值、速度或画质通过。
 
 完整 ZIP 可以使用生产 `LocalImageModelStore` 做显式宿主导入验收。以下入口只为本次
 测试加入 `qnn/verification`，不改变普通构建或 CI；报告路径必须不存在，归档摘要必须来自

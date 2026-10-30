@@ -15,11 +15,12 @@ enum class NativeOperation : int {
   RuntimeInit = 1, BackendInit = 2, DeviceCreate = 3, ProfileInit = 4, Packages = 5,
   ModelMap = 6, BinaryInfo = 7, ContextCreate = 8, GraphRetrieve = 9,
   PerformanceMode = 10, IoAllocate = 11, ShapeCheck = 12, GraphExecute = 13,
-  ModelRelease = 14
+  ModelRelease = 14, ContextPolicy = 16, MappedPageReclaim = 17, TensorFinite = 18
 };
 struct NativeDiagnostic {
   int operation, component, graph, state, sampling_step;
   uint64_t status, elapsed_us, bytes, rss_bytes, peak_rss_bytes;
+  int detail = 0;
 };
 using NativeDiagnosticSink = std::function<void(const NativeDiagnostic &)>;
 inline thread_local NativeDiagnosticSink native_diagnostic_sink;
@@ -68,7 +69,7 @@ inline uint64_t nativeClockUs() {
       std::chrono::steady_clock::now().time_since_epoch()).count();
 }
 inline void nativeDiagnostic(NativeOperation operation, int state, uint64_t status = 0,
-                             uint64_t elapsed_us = 0, uint64_t bytes = 0, int graph = -1) {
+                             uint64_t elapsed_us = 0, uint64_t bytes = 0, int graph = -1, int detail = 0) {
   if (!native_diagnostic_sink) return;
   unsigned long long pages = 0, resident = 0;
   if (auto *file = std::fopen("/proc/self/statm", "r")) {
@@ -78,9 +79,11 @@ inline void nativeDiagnostic(NativeOperation operation, int state, uint64_t stat
   const long page_size = sysconf(_SC_PAGESIZE);
   struct rusage usage{};
   getrusage(RUSAGE_SELF, &usage);
-  native_diagnostic_sink({static_cast<int>(operation), native_diagnostic_component, graph, state, native_diagnostic_sampling_step,
+  NativeDiagnostic value{static_cast<int>(operation), native_diagnostic_component, graph, state, native_diagnostic_sampling_step,
       // QNN_GET_ERROR_CODE公开的是低16位；不导出opaque error handle的其余位。
       status & 0xffffULL, elapsed_us, bytes, page_size > 0 ? resident * page_size : 0,
-      usage.ru_maxrss > 0 ? static_cast<uint64_t>(usage.ru_maxrss) * 1024 : 0});
+      usage.ru_maxrss > 0 ? static_cast<uint64_t>(usage.ru_maxrss) * 1024 : 0};
+  value.detail = detail;
+  native_diagnostic_sink(value);
 }
 }  // namespace kiyori::anima_qnn

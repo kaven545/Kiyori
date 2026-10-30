@@ -10,6 +10,7 @@ import zipfile
 from compile_context import validate_metadata
 from compile_windows import digest
 from prepare_sdk import ARCHIVE_SHA256
+from fp16_math import PRECISION, RESIDUAL_SCALE
 
 COMPONENT_ARCHIVE_SHA256 = "c9e21f7bd437581502088af62cdd0eb3c15c51d317a81e60ee2207b6f664b942"
 COMPONENTS = {
@@ -87,6 +88,9 @@ def main():
                     source_identity.get("base") != model_lock["base"] or source_identity.get("turbo_lora") != model_lock["turbo_lora"] or
                     export["source_sha256"] != digest(Path(__file__).with_name("export_global_dit.py"))):
                 raise ValueError("This package requires one verified Base + Turbo LoRA recipe")
+            if (export.get("precision_contract") != PRECISION or
+                    export.get("math_sha256") != digest(Path(__file__).with_name("fp16_math.py"))):
+                raise ValueError("Global model requires the verified stable FP16 precision contract")
             for row in export["artifacts"]:
                 checked(directory / "onnx" / row["file"], row["sha256"])
             for name, expected in conversion["input"].items():
@@ -111,7 +115,8 @@ def main():
     manifest = {"schema": 1, "profile": "kiyori.anima.global.v1", "soc": "SM8850", "htp_arch": "v81", "sdk_version": "2.51.0.260929",
         "width": width, "height": height, "dit_partition": "7x2-per-half", "components": hashes}
     provenance = {"sources": source_identity, "original_components": original, "sdk_archive_sha256": ARCHIVE_SHA256,
-        "graphs": exports, "contexts": records, "precision": {"io": "FP32", "internal": "FP16"},
+        "graphs": exports, "contexts": records, "precision": {"io": "FP32", "internal": "FP16",
+            "contract": PRECISION, "hidden_residual_scale": RESIDUAL_SCALE},
         "native_canvas": True, "image_upscale": False, "post_crop": False, "qnn_device_executed": False,
         "quality_status": "verification_pending", "packager_sha256": digest(Path(__file__))}
     generated = {"anima-global.json": json.dumps(manifest, ensure_ascii=False, indent=2),
@@ -120,6 +125,7 @@ def main():
         "实验模型，SM8850 / HTP v81 / QAIRT 2.51。28 层 DiT 在目标画布执行全局注意力；每半段 7 个双层图。\n\n"
         "按模型已编译尺寸生成；无图像放大或成品裁剪。VAE 使用原固定解码器的重叠分块。\n\n"
         "此包完成宿主编译和真实 context IO 核验，手机出图、质量、峰值内存与速度仍待验证。\n\n"
+        "本包修正了原全局 DiT 的 FP16 数值溢出计算；需要重新导入本包，仅更新 APK 不会改变旧模型图。\n\n"
         "在 Kiyori 图片生成的模型页选择导入 ZIP，格式 Anima QNN，设备 SM8850；请使用独立模型名称。\n\n"
         "模型权利由原作者依所附 Anima、Turbo LoRA、NVIDIA 许可直接授予；不得将本包描述为新训练的权重。"
         "文本/VAE/分词器来自 sources.json 中固定原始 QNN 归档，未假称其转换配方与新 DiT 完全相同。\n"}

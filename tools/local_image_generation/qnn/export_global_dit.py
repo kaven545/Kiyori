@@ -17,6 +17,7 @@ from anima_toolchain import ContractError, sha256
 from block_reference import load_block, load_tensors
 from dit_reference import OUTER_NAMES
 from model_recipe import add_recipe_arguments, load_recipe
+from fp16_math import PRECISION, RESIDUAL_SCALE, stable_layer_norm, stable_rms_norm
 
 
 class Outer(torch.nn.Module):
@@ -48,9 +49,9 @@ class Start(Outer):
         height, width = sample.shape[-2:]
         padded = torch.cat((sample, torch.zeros_like(sample[:, :1])), dim=1)
         patches = padded.reshape(1, 17, height // 2, 2, width // 2, 2).permute(0, 2, 4, 1, 3, 5).reshape(1, height * width // 4, 68)
-        hidden = F.linear(patches, self.weight("x_embedder.proj.1.weight"))
+        hidden = F.linear(patches, self.weight("x_embedder.proj.1.weight") / RESIDUAL_SCALE)
         embedding, adaln = self.time(timestamp)
-        embedding = embedding * torch.rsqrt(embedding.square().mean(-1, keepdim=True) + 1e-6) * self.weight("t_embedding_norm.weight")
+        embedding = stable_rms_norm(embedding, self.weight("t_embedding_norm.weight"))
         return hidden, embedding, adaln
 
 
@@ -63,7 +64,7 @@ class Finish(Outer):
     def forward(self, hidden, emb, adaln):
         modulation = F.linear(F.linear(F.silu(emb), self.weight("final_layer.adaln_modulation.1.weight")), self.weight("final_layer.adaln_modulation.2.weight"))
         shift, scale = (modulation + adaln[:, :, :4096]).chunk(2, -1)
-        tokens = F.linear(F.layer_norm(hidden, (2048,), eps=1e-6) * (1 + scale) + shift, self.weight("final_layer.linear.weight"))
+        tokens = F.linear(stable_layer_norm(hidden) * (1 + scale) + shift, self.weight("final_layer.linear.weight"))
         grid_h, grid_w = (self.height + 15) // 16, (self.width + 15) // 16
         latent = tokens.reshape(1, grid_h, grid_w, 2, 2, 16).permute(0, 5, 1, 3, 2, 4).reshape(1, 16, grid_h * 2, grid_w * 2)
         return latent[:, :, :self.height // 8, :self.width // 8]
@@ -105,7 +106,9 @@ def main():
     record = json.loads((args.template / "report.json").read_text(encoding="utf-8"))
     template_path = args.template / "block.onnx"
     declared = next(row for row in record["artifacts"] if row["file"] == "block.onnx")
-    if (not record.get("named_weight_template") or record["sources"] != recipe.sources or
+    if (not record.get("named_weight_template") or record.get("precision_contract") != PRECISION or record["sources"] != recipe.sources or
+            record["source_sha256"].get("export_global_block.py") != sha256(Path(__file__).with_name("export_global_block.py")) or
+            record["source_sha256"].get("fp16_math.py") != sha256(Path(__file__).with_name("fp16_math.py")) or
             declared["sha256"] != sha256(template_path)):
         raise ContractError("template identity/recipe does not match")
     height, width, tokens = record["height"], record["width"], record["global_tokens"]
@@ -174,7 +177,8 @@ def main():
     report = {"schema": 1, "sources": recipe.sources, "template_report_sha256": sha256(args.template / "report.json"),
         "width": width, "height": height, "global_tokens": tokens, "blocks": covered, "query_chunk": record["query_chunk"],
         "keys_per_query": tokens, "part": args.part, "segment": args.segment, "graph_name": graph_name, "seconds": time.perf_counter() - started,
-        "source_sha256": sha256(Path(__file__)), "qnn_compiled": False, "device_executed": False,
+        "source_sha256": sha256(Path(__file__)), "precision_contract": PRECISION,
+        "math_sha256": sha256(Path(__file__).with_name("fp16_math.py")), "qnn_compiled": False, "device_executed": False,
         "artifacts": [{"file": p.name, "bytes": p.stat().st_size, "sha256": sha256(p)} for p in sorted(args.output.iterdir())]}
     (args.output / "report.json").write_text(json.dumps(report, ensure_ascii=False, indent=2) + "\n", encoding="utf-8", newline="\n")
     print(json.dumps({"part": args.part, "seconds": report["seconds"], "blocks": covered}), flush=True)

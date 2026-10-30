@@ -13,6 +13,11 @@ template<class F> void rejects(F action, const char* expected) {
 }
 
 int main() {
+    const float valid[] = {0.f, -65504.f, 100000.f};
+    const float nan[] = {std::numeric_limits<float>::quiet_NaN()};
+    const float inf[] = {std::numeric_limits<float>::infinity()};
+    require(nativeFinite(valid, 3) && !nativeFinite(nullptr, 3) && !nativeFinite(valid, 0) &&
+        !nativeFinite(nan, 1) && !nativeFinite(inf, 1), "finite boundary accepted bad values or rejected FP32 residual");
     const std::uint32_t landscape[] = {1, 16, 135, 240};
     const std::uint32_t portrait[] = {1, 16, 240, 135};
     const std::uint32_t nhwc[] = {1, 135, 240, 16};

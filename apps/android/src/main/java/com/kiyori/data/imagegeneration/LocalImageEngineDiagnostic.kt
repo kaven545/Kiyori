@@ -6,7 +6,8 @@ import org.json.JSONObject
 internal class LocalImageEngineDiagnostic private constructor(data: Map<String, Long>) {
     val values: Map<String, Long> = java.util.Collections.unmodifiableMap(data.toMap())
     init {
-        require(values.keys == bounds.keys && values.all { (name, value) -> value in bounds.getValue(name) })
+        val allowed = ranges(values.getValue("operation"))
+        require(values.keys == allowed.keys && values.all { (name, value) -> value in allowed.getValue(name) })
         // QNN仅公开低16位错误码；process_exit为Java进程的独立整数状态。
         require(values.getValue("operation") == 15L || values.getValue("status") <= 0xffffL) { "ANIMA_LOCAL_DIAGNOSTIC_INVALID" }
     }
@@ -20,19 +21,29 @@ internal class LocalImageEngineDiagnostic private constructor(data: Map<String, 
         val operations = mapOf(1 to "runtime_init", 2 to "backend_init", 3 to "device_create", 4 to "profile_init",
             5 to "op_packages", 6 to "model_map", 7 to "binary_info", 8 to "context_create", 9 to "graph_retrieve",
             10 to "performance_mode", 11 to "io_allocate", 12 to "shape_check", 13 to "graph_execute", 14 to "model_release",
-            15 to "process_exit")
+            15 to "process_exit", 16 to "graph_switch_policy", 17 to "mapped_page_reclaim", 18 to "tensor_finite")
         val components = mapOf(0 to "unknown", 1 to "text_encoder", 2 to "dit_part1", 3 to "dit_part2", 4 to "vae_decoder")
         val failureCodes = setOf("ANIMA_QNN_MODEL_MAP_FAILED", "ANIMA_QNN_RUNTIME_API_MISSING",
             "ANIMA_QNN_BINARY_INFO_FAILED", "ANIMA_QNN_METADATA_INVALID", "ANIMA_QNN_CONTEXT_CREATE_FAILED",
             "ANIMA_QNN_GRAPH_RETRIEVE_FAILED", "ANIMA_QNN_GRAPH_INDEX_INVALID", "ANIMA_QNN_IO_ALLOCATION_FAILED",
-            "ANIMA_QNN_GRAPH_EXECUTE_FAILED", "ANIMA_QNN_TENSOR_SHAPE_INVALID", "ANIMA_QNN_INITIALIZATION_FAILED")
-        private val bounds = mapOf("schema" to 1L..1L, "operation" to 1L..15L, "component" to 0L..4L,
+            "ANIMA_QNN_GRAPH_EXECUTE_FAILED", "ANIMA_QNN_TENSOR_SHAPE_INVALID", "ANIMA_QNN_INITIALIZATION_FAILED",
+            "ANIMA_QNN_CONTEXT_POLICY_INVALID", "ANIMA_QNN_PERSISTENT_BINARY_REQUIRED",
+            "ANIMA_QNN_GRAPH_SWITCH_UNSUPPORTED", "ANIMA_QNN_CONTEXT_ALLOCATION_FAILED",
+            "ANIMA_QNN_NONFINITE_INPUT", "ANIMA_QNN_NONFINITE_OUTPUT",
+            "ANIMA_NATIVE_NONFINITE_INPUT", "ANIMA_NATIVE_NONFINITE_OUTPUT")
+        private val bounds = mapOf("schema" to 1L..1L, "operation" to 1L..18L, "component" to 0L..4L,
             "graph" to -1L..6L, "state" to 0L..2L, "sampling_step" to 0L..50L, "status" to 0L..0xffff_ffffL,
             "microseconds" to 0L..86_400_000_000L, "bytes" to 0L..(16L * 1024 * 1024 * 1024),
             "rss_bytes" to 0L..(256L * 1024 * 1024 * 1024), "peak_rss_bytes" to 0L..(256L * 1024 * 1024 * 1024))
+        private val policyBounds = mapOf("graph_switching" to 1L..1L, "persistent_binary" to 1L..1L,
+            "graph_count" to 7L..7L, "read_budget_mb" to 25L..25L, "capability" to 0L..3L,
+            "removed_shared_group" to 0L..1L)
+        private fun ranges(operation: Long) = if (operation == 16L) bounds + policyBounds else bounds
 
         fun parse(json: JSONObject): LocalImageEngineDiagnostic {
-            val values = bounds.mapValues { (name, range) ->
+            val operation = json.opt("operation")
+            require(operation is Int || operation is Long) { "ANIMA_LOCAL_DIAGNOSTIC_INVALID" }
+            val values = ranges((operation as Number).toLong()).mapValues { (name, range) ->
                 val value = json.opt(name)
                 require((value is Int || value is Long) && (value as Number).toLong() in range) { "ANIMA_LOCAL_DIAGNOSTIC_INVALID" }
                 (value as Number).toLong()

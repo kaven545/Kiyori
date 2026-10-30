@@ -25,6 +25,13 @@ inline void require(bool condition, const char* reason) {
     if (!condition) throw std::invalid_argument(reason);
 }
 
+inline bool nativeFinite(const float* values, size_t elements) {
+    if (!values || elements == 0) return false;
+    for (size_t i = 0; i < elements; ++i)
+        if (!std::isfinite(values[i])) return false;
+    return true;
+}
+
 inline bool nativeTensorShape(std::uint32_t rank, const std::uint32_t* dimensions,
     std::initializer_list<std::uint32_t> expected) {
     // 元素总数相同不代表 NCHW 语义相同，尤其是横竖画布互换。

@@ -26,7 +26,10 @@ def main():
     parser.add_argument("--output", type=Path, required=True)
     parser.add_argument("--resume-link", action="store_true", help="Recheck owned converter/raw inputs and relink a prior host build")
     parser.add_argument("--host-only", action="store_true", help="Build and verify one graph DLL for an explicit multi-graph context")
+    parser.add_argument("--htp-timeout-seconds", type=int, help="Explicit resource-probe deadline; full model builds have no default deadline")
     args = parser.parse_args()
+    if args.htp_timeout_seconds is not None and args.htp_timeout_seconds < 1:
+        raise ValueError("HTP probe timeout must be positive")
     root = Path(__file__).resolve().parents[3]
     contract = json.loads((root / "toolchains.json").read_text(encoding="utf-8"))
     sdk, cpp, output, vs = (p.resolve() for p in (args.sdk, args.model, args.output, args.visual_studio))
@@ -72,7 +75,9 @@ def main():
             path = output / f"{label}-{index:02d}.log"; index += 1
         logs[label] = path.name
         with path.open("xb") as log:
-            subprocess.run([str(arg) for arg in command], cwd=output, env=environment, stdout=log, stderr=subprocess.STDOUT, check=True)
+            # 期限作用于实际HTP子进程，避免只终止外层Python而遗留编译任务。
+            subprocess.run([str(arg) for arg in command], cwd=output, env=environment, stdout=log,
+                stderr=subprocess.STDOUT, check=True, timeout=args.htp_timeout_seconds if label == "htp" else None)
     raw, objects, source = output / "raw", output / "objects", output / "source"
     for directory in (raw, objects, source):
         directory.mkdir(exist_ok=args.resume_link)

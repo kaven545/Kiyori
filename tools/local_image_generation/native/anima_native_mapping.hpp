@@ -10,8 +10,9 @@
 #include <unistd.h>
 
 namespace kiyori::anima_qnn {
-// context 先复制到匿名堆会额外占用数GB。只读文件页可被内核回收，映射覆盖完整QNN调用，
-// 结束后立即解除；不修改已校验的模型，不在映射失败时回退到整文件堆复制。
+// context 先复制到匿名堆会额外占用数GB。只读文件页可被内核回收，映射与持有者同寿命；
+// 图切换时必须由QnnModel持有到context_free之后，不能在createFromBinary返回时解除。
+// 不修改已校验的模型，不在映射失败时回退到整文件堆复制。
 class NativeMappedContext {
  public:
   explicit NativeMappedContext(const std::string &path) {
@@ -36,6 +37,10 @@ class NativeMappedContext {
   const uint8_t *data() const { return static_cast<const uint8_t *>(data_); }
   size_t size() const { return bytes_; }
   int error() const { return error_; }
+  int discardResidentPages() const {
+    if (!data_) return EINVAL;
+    return madvise(data_, bytes_, MADV_DONTNEED) == 0 ? 0 : errno;
+  }
  private:
   void *data_ = nullptr;
   size_t bytes_ = 0;

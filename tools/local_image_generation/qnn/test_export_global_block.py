@@ -6,6 +6,16 @@ from export_global_block import global_attention
 
 
 class GlobalAttentionTest(unittest.TestCase):
+    def test_half_precision_scales_before_qk_product_overflows(self):
+        q = torch.full((1, 1, 3, 128), 30., dtype=torch.float16)
+        k = q.clone()
+        v = torch.arange(384, dtype=torch.float16).reshape(1, 1, 3, 128) / 384
+        self.assertTrue(torch.isinf(q @ k.transpose(-1, -2)).any())
+        actual = global_attention(q, k, v, 2)
+        expected = torch.nn.functional.scaled_dot_product_attention(q.float(), k.float(), v.float())
+        self.assertTrue(torch.isfinite(actual).all())
+        torch.testing.assert_close(actual.float(), expected, atol=.001, rtol=.002)
+
     def test_chunked_queries_match_independent_full_attention_including_tail(self):
         generator = torch.Generator().manual_seed(7)
         q = torch.randn((1, 3, 17, 8), generator=generator)

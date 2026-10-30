@@ -91,6 +91,9 @@ Anima/SDXL QNN仅在包内有对应VAE encoder时开放比例区域生成；runn
 
 #### Anima 全局原生画布执行档
 
+用户提出的宽高均不超过2048、同一模型任意比例目标，见[统一多比例画布设计](anima_qnn_flexible_canvas.md)。
+该方案尚未实现新的生产执行图；下述固定尺寸合同继续有效，不能据设计文档放开旧模型的宽高。
+
 旧 `anima_native_tiled` 保留历史参数和作品读取，ModelStore 请求前置检查与原生 parser
 均拒绝再次执行；该方案已在用户 1920×1080 实测中出现重复主体，不能只标为待验收。
 新 `anima_native_global` 默认为 false；仅带 `anima-global.json` 的 ANIMA_QNN 模型可使用。
@@ -110,6 +113,11 @@ Anima/SDXL QNN仅在包内有对应VAE encoder时开放比例区域生成；runn
 query 分批仅减少注意力中间缓冲，不改变全局位置或视野，不独立重启各区域构图。
 两段保持既有 sample/timestamp/context/hidden/emb 命名与 FP32 IO；内部精度由显式
 转换配方记录，不承诺量化或半精度模型与 FP32 像素逐字节一致。
+数值修订 `fp16_scaled_residual_128_stable_norm_v1` 将所有图间hidden保存为原残差/128，
+首图投影和各残差分支在溢出前换算单位；最终归一化恢复对应epsilon单位，输出仍为原速度值。
+Q/K RMSNorm与残差LayerNorm先按每行幅值归一化再平方；全零行仍保留有效epsilon，
+不截断激活或替换NaN。注意力缩放放在QK乘法前，各query仍访问全部K/V。
+这需要重新导出、编译和导入配套模型包，单独更新APK不能改变旧context中的FP16计算。
 原 FlowMatchScheduler、16 通道 Wan 仿射与原种子噪声继续使用。非整 DiT patch 的
 latent 采用与上游一致的 circular padding，在速度输出时移除补齐边界；例如
 1920×1080 的真实 latent 为 240×135，不先生成 1920×1088 图片再裁剪。
@@ -128,14 +136,29 @@ VAE 复用固定组件做重叠卷积解码并融合到精确目标像素，不�
 许可摘要审计。作品来源为 `kiyori-anima-native-global-v1`；旧分块与派生超分分别保留标记。
 
 独立执行器通过受控的只读 `mmap` 加载 context：普通文件、拒绝符号链接、64 位长度、
-上限 16GiB，映射覆盖元数据解析和 QNN context/图取回调用，作用域结束即解除。
+上限 16GiB。七图原生 DiT context 使用 QAIRT 2.51 的 Graph Switching：持久二进制、
+非零 memory hint、有序的 `g00`–`g06` 图列表，以及 25MB 文件读取预算。
+memory hint 的非零值是低内存模式开关，不是实际可用内存上限；读取预算也不是整个模型的内存上限。
+执行时由 QNN 切换当前驻留图，仍按顺序完成全部 28 层和全图注意力，禁止并发执行切换图。
+这两个 context 不加入旧固定图的共享 scratch 组，也不使用与切换不兼容的 `SHARE_RESOURCES`。
+配置与图名由同一 QnnModel 持有，先核对 SDK 三项能力；不支持或配置冲突明确失败，不回退全驻留。
+模型映射覆盖整个 context 生命周期，在 `contextFree` 调用后才能解除；创建完成后通过
+`madvise(MADV_DONTNEED)` 提示回收文件驻留页，仍保留有效映射供后续图装载。
+页回收提示失败记录数值状态，不使已创建的 context 失效；普通非切换图在加载调用结束后解除映射。
 禁止再用与完整模型同大的匿名堆缓冲读取文件，也不在映射失败时静默换用整文件复制。
 这是移除宿主加载副本；QNN context、权重、scratch 和设备内存仍可能需要额外空间，
 不能把它解释为模型运行内存降至零或手机失败已经验收修复。
+该 SDK 功能为 Beta，切换后首次执行可能更慢，实际内存、兼容性及完整出图仍需目标设备验证。
+合同见 [高通 HTP Graph Switching](https://docs.qualcomm.com/bundle/publicresource/topics/80-63442-10/htp_backend.html)。
 
 原生诊断通过同一请求的 SSE `diagnostic` 事件传给 worker，schema 1 仅包含固定操作/
 组件枚举、图号、实际采样步、开始/成功/失败状态、受限数值状态、耗时、文件字节数和
 子进程 RSS/峰值 RSS。子进程 RSS 不等于 worker PSS，也不包含全部 DSP 分配。
+七图载入另记录 `graph_switch_policy`（持久映射、图数量、读取预算、能力检查及共享组移除）
+和 `mapped_page_reclaim` 数值事件；QNN context 的内存分配失败保留独立错误码。
+`tensor_finite` 在每个图的FP32输入/输出边界检查有限值，首个坏图立即报
+`ANIMA_QNN_NONFINITE_INPUT/OUTPUT`，保留图号及采样步；不导出张量内容或坏值位置。
+VAE前后检查保留 `ANIMA_NATIVE_NONFINITE_INPUT/OUTPUT`，不再折叠为统一推理错误。
 禁止传入提示词、token、tensor 值、原始 stderr、模型名和路径。
 worker 复用 `KiyoriLogger`，在终态补记最近各操作/组件/图的快照与配置；快照明确标记，
 导出按这些键保留最新值，完整报告限长 65536 字符。阶段耗时为单次调用，不能与子步骤重复求和。

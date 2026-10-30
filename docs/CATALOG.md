@@ -906,6 +906,7 @@
 | [DEFAULT_TOOLS_ARCH.md](doc-src/architecture/DEFAULT_TOOLS_ARCH.md) | 默认工具架构（Default Tools）与参数变更清单 |
 | [RENDERER_ARCH.md](doc-src/architecture/RENDERER_ARCH.md) | 流式 Markdown 渲染架构 |
 | [anima_local_generation.md](doc-src/architecture/anima_local_generation.md) | 本地图片生成运行合同 |
+| [anima_qnn_flexible_canvas.md](doc-src/architecture/anima_qnn_flexible_canvas.md) | Anima QNN 统一多比例画布设计 |
 | [browser_extension_development.md](doc-src/architecture/browser_extension_development.md) | AI 浏览器扩展与脚本开发 |
 | [browser_plugin_platform.md](doc-src/architecture/browser_plugin_platform.md) | 浏览器插件平台与插件中心架构 |
 | [chat_runtime_foreground_service_plan.md](doc-src/architecture/chat_runtime_foreground_service_plan.md) | 双 Session 聊天 Runtime 上移到前台服务方案 |

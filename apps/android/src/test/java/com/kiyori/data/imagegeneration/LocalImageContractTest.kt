@@ -72,6 +72,40 @@ class LocalImageContractTest {
         }
     }
 
+    @Test fun graphSwitchPolicySurvivesStreamAndRejectsMissingOrInvalidNumbers() {
+        val r = request()
+        val event = engineEvent().put("operation", 16).put("state", 1).put("status", 0)
+            .put("graph_switching", 1).put("persistent_binary", 1).put("graph_count", 7)
+            .put("read_budget_mb", 25).put("capability", 0).put("removed_shared_group", 1)
+            .put("prompt", "private prompt").put("path", "/private/model.bin")
+        val received = mutableListOf<LocalImageEngineDiagnostic>()
+        LocalDreamStream.readWithDiagnostics(StringReader("data: $event\n\ndata: ${complete(r)}\n\n"),
+            r.width, r.height, r.seed, { false }, received::add) { _, _, _ -> }
+        val diagnostic = received.single()
+        assertEquals("graph_switch_policy", diagnostic.operation)
+        assertEquals(7L, diagnostic.values.getValue("graph_count"))
+        assertEquals(1L, diagnostic.values.getValue("removed_shared_group"))
+        assertFalse(diagnostic.json().toString().contains("private"))
+        for (name in listOf("graph_switching", "persistent_binary", "graph_count", "read_budget_mb", "capability", "removed_shared_group")) {
+            val missing = JSONObject(event.toString()).apply { remove(name) }
+            assertThrows(IllegalArgumentException::class.java) { LocalImageEngineDiagnostic.parse(missing) }
+        }
+        for ((name, value) in listOf("graph_switching" to 0, "persistent_binary" to 0, "graph_count" to 8,
+            "read_budget_mb" to 0, "capability" to 4, "removed_shared_group" to 2, "capability" to "1")) {
+            assertThrows(IllegalArgumentException::class.java) {
+                LocalImageEngineDiagnostic.parse(JSONObject(event.toString()).put(name, value))
+            }
+        }
+        for (capability in 1..3) {
+            val unsupported = LocalImageEngineDiagnostic.parse(JSONObject(event.toString())
+                .put("state", 2).put("capability", capability))
+            assertEquals(capability.toLong(), unsupported.values.getValue("capability"))
+        }
+        val reclaimed = LocalImageEngineDiagnostic.parse(engineEvent().put("operation", 17).put("status", 0))
+        assertEquals("mapped_page_reclaim", reclaimed.operation)
+        assertFalse(reclaimed.values.containsKey("graph_switching"))
+    }
+
     @Test fun engineErrorsPreserveKnownCodesAndHashUnknownCausesWithoutRetainingText() {
         val r = request()
         fun failure(message: String): com.kiyori.data.anima.AnimaFailure {
@@ -83,11 +117,29 @@ class LocalImageContractTest {
             return com.kiyori.data.anima.AnimaFailure.classify(error, "本地推理")
         }
         assertEquals("ANIMA_QNN_CONTEXT_CREATE_FAILED", failure("ANIMA_QNN_CONTEXT_CREATE_FAILED").code)
+        for (code in listOf("ANIMA_QNN_CONTEXT_ALLOCATION_FAILED", "ANIMA_QNN_GRAPH_SWITCH_UNSUPPORTED",
+            "ANIMA_QNN_CONTEXT_POLICY_INVALID", "ANIMA_QNN_PERSISTENT_BINARY_REQUIRED",
+            "ANIMA_QNN_NONFINITE_INPUT", "ANIMA_QNN_NONFINITE_OUTPUT",
+            "ANIMA_NATIVE_NONFINITE_INPUT", "ANIMA_NATIVE_NONFINITE_OUTPUT")) {
+            assertEquals(code, failure(code).code)
+        }
         val first = failure("unknown private prompt /private/one.bin")
         val second = failure("unknown private prompt /private/two.bin")
         assertEquals("ANIMA_LOCAL_INFERENCE_FAILED", first.code)
         assertEquals("ANIMA_LOCAL_INFERENCE_FAILED", first.reason)
         assertNotEquals(first.fingerprint, second.fingerprint)
+    }
+
+    @Test fun nonfiniteBoundaryKeepsExactGraphAndOriginalDeviceFingerprint() {
+        val event = LocalImageEngineDiagnostic.parse(engineEvent().put("operation", 18)
+            .put("component", 3).put("graph", 6).put("sampling_step", 2).put("status", 0))
+        assertEquals("tensor_finite", event.operation)
+        assertEquals("dit_part2", event.component)
+        assertEquals(6L, event.graph)
+        assertEquals(2L, event.values.getValue("sampling_step"))
+        val failure = LocalImageEngineFailure("ANIMA_NATIVE_NONFINITE_INPUT")
+        assertEquals("ANIMA_NATIVE_NONFINITE_INPUT", failure.message)
+        assertEquals("1b42aba51e72cda8f703e1e4bdaee5bb122a3826ee98bcbfd37ebbffb08c86d4", failure.sourceFingerprint)
     }
 
     @Test fun actualBundledLibraryIncludesAllTagsAndRoundTripsLongDescriptions() {
