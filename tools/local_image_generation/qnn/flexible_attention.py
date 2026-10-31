@@ -19,9 +19,13 @@ class AttentionPartialTile(torch.nn.Module):
         scores = (query * (query.shape[-1] ** -.5)) @ key.transpose(-1, -2)
         scores = torch.where(valid_keys, scores, torch.full_like(scores, -float('inf')))
         maximum = scores.amax(dim=-1, keepdim=True)
-        total = (scores - maximum).exp().sum(dim=-1, keepdim=True)
+        probability = scores.softmax(-1)
+        # max(softmax(scores)) = 1 / sum(exp(scores-max(scores)))。
+        # 真机上Exp处理被掩码的-inf得到错误的归一化和；复用已归一化的概率，
+        # 避免把排除哨兵送入Exp。至少一个有效key且块长<=8192，倒数仍在half范围内。
+        total = probability.amax(dim=-1, keepdim=True).reciprocal()
         # 输出归一化均值而非未归一化的加权和，避免后者在FP16下乘key数后溢出。
-        mean = scores.softmax(-1) @ value
+        mean = probability @ value
         return maximum, total, mean
 
 

@@ -35,6 +35,9 @@ def validate_metadata(metadata, report):
     if report.get('partial_key_block'):
         expected['graphOutputs'].update({name: ([1, heads, query, 1], 'QNN_DATATYPE_FLOAT_32')
                                          for name in ('block_max', 'block_sum')})
+    if report.get('flat_heads'):
+        expected = {field: {name: (shape[1:], dtype) for name, (shape, dtype) in tensors.items()}
+                    for field, tensors in expected.items()}
     for field, tensors in expected.items():
         actual = [row['info'] for row in graph[field]]
         if (len(actual) != len(tensors) or
@@ -101,6 +104,7 @@ def main():
                   'capacity': report['capacity'], 'query_tile': report['query_tile'], 'heads': report['heads'],
                   'dimension': report['dimension'], 'kv_io_dtype': report['kv_io_dtype'],
                   'partial_key_block': report.get('partial_key_block', False),
+                  'flat_heads': report.get('flat_heads', False),
                   'spill_fill_bytes': spill, 'context_bytes': context.stat().st_size,
                   'context_sha256': digest(context), 'metadata_sha256': digest(output / 'metadata.json'),
                   'seconds': time.perf_counter() - started, 'device_executed': False,

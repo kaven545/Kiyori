@@ -4,7 +4,7 @@ import unittest
 
 import torch
 from flexible_canvas import Canvas, plan
-from flexible_attention import AttentionTile, streamed_attention, tiled_attention, validate_inputs
+from flexible_attention import AttentionPartialTile, AttentionTile, streamed_attention, tiled_attention, validate_inputs
 from flexible_block import patchify_canvas, unpatchify_canvas
 
 
@@ -66,6 +66,21 @@ class AttentionTest(unittest.TestCase):
         expected = torch.nn.functional.scaled_dot_product_attention(q, k, v)
         actual = streamed_attention(q, k, v, query_tile=11, key_tile=7)
         torch.testing.assert_close(actual, expected, atol=1e-12, rtol=1e-12)
+
+    def test_partial_normalizer_matches_independent_global_merge_statistics(self):
+        generator = torch.Generator().manual_seed(743)
+        q = torch.randn(1, 2, 7, 16, generator=generator, dtype=torch.float64)
+        k, v = [torch.randn(1, 2, 31, 16, generator=generator, dtype=torch.float64) for _ in range(2)]
+        for count in (1, 30, 31):
+            mask = (torch.arange(31) < count).reshape(1, 1, 1, 31)
+            maximum, total, mean = AttentionPartialTile()(q, k, v, mask)
+            scores = (q @ k[:, :, :count].transpose(-1, -2)) / 4
+            reference_max = scores.amax(-1, keepdim=True)
+            reference_total = (scores - reference_max).exp().sum(-1, keepdim=True)
+            reference_mean = torch.nn.functional.scaled_dot_product_attention(q, k[:, :, :count], v[:, :, :count])
+            torch.testing.assert_close(maximum, reference_max, atol=1e-12, rtol=1e-12)
+            torch.testing.assert_close(total, reference_total, atol=1e-12, rtol=1e-12)
+            torch.testing.assert_close(mean, reference_mean, atol=1e-12, rtol=1e-12)
 
     def test_empty_mask_and_nonfinite_inputs_rejected_before_graph(self):
         q = torch.ones(1, 1, 2, 4)

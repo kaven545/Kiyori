@@ -18,21 +18,24 @@ from flexible_canvas import KEY_CAPACITIES
 
 
 def model(capacity: int, query_tile: int, heads: int = 16, dimension: int = 128,
-          kv_half: bool = False, partial: bool = False):
+          kv_half: bool = False, partial: bool = False, flat_heads: bool = False):
     def tensor(name, dtype, shape):
         return helper.make_tensor_value_info(name, dtype, shape)
     kv_dtype = TensorProto.FLOAT16 if kv_half else TensorProto.FLOAT
-    inputs = [tensor('query', TensorProto.FLOAT, [1, heads, query_tile, dimension]),
-              tensor('key', kv_dtype, [1, heads, capacity, dimension]),
-              tensor('value', kv_dtype, [1, heads, capacity, dimension]),
-              tensor('valid_keys', TensorProto.BOOL, [1, 1, 1, capacity])]
+    # rank3把固定batch=1合入head轴，保留相同内存顺序和全局语义；
+    # 用于探查转换器为rank4插入的大score NCHW/NHWC转换，不自动改变生产接口。
+    query_shape = [heads, query_tile, dimension] if flat_heads else [1, heads, query_tile, dimension]
+    key_shape = [heads, capacity, dimension] if flat_heads else [1, heads, capacity, dimension]
+    mask_shape = [1, 1, capacity] if flat_heads else [1, 1, 1, capacity]
+    inputs = [tensor('query', TensorProto.FLOAT, query_shape), tensor('key', kv_dtype, key_shape),
+              tensor('value', kv_dtype, key_shape), tensor('valid_keys', TensorProto.BOOL, mask_shape)]
     # 半精度KV只改变缓存/传输格式，独立ONNX CPU计算仍显式为FP32；
     # HTP的内部舍入和Cast消除必须另行实测，不能从CPU结果推断。
     nodes = ([helper.make_node('Cast', ['key'], ['key_math'], to=TensorProto.FLOAT),
               helper.make_node('Cast', ['value'], ['value_math'], to=TensorProto.FLOAT)] if kv_half else [])
     key_name, value_name = ('key_math', 'value_math') if kv_half else ('key', 'value')
     nodes += [helper.make_node('Mul', ['query', 'scale'], ['scaled_query']),
-             helper.make_node('Transpose', [key_name], ['transposed_key'], perm=[0, 1, 3, 2]),
+             helper.make_node('Transpose', [key_name], ['transposed_key'], perm=[0, 2, 1] if flat_heads else [0, 1, 3, 2]),
              helper.make_node('MatMul', ['scaled_query', 'transposed_key'], ['scores']),
              helper.make_node('Where', ['valid_keys', 'scores', 'excluded'], ['masked_scores']),
              helper.make_node('Softmax', ['masked_scores'], ['probability'], axis=-1),
@@ -40,14 +43,13 @@ def model(capacity: int, query_tile: int, heads: int = 16, dimension: int = 128,
     # 标量排除值避免导出一份[heads,queries,keys]的大常量。
     initializers = [numpy_helper.from_array(np.array(dimension ** -.5, dtype=np.float32), 'scale'),
                     numpy_helper.from_array(np.array(-np.inf, dtype=np.float32), 'excluded')]
-    outputs = [tensor('out_attention', TensorProto.FLOAT, [1, heads, query_tile, dimension])]
+    outputs = [tensor('out_attention', TensorProto.FLOAT, query_shape)]
     if partial:
-        initializers.append(numpy_helper.from_array(np.array([-1], dtype=np.int64), 'last_axis'))
         nodes += [helper.make_node('ReduceMax', ['masked_scores'], ['block_max'], axes=[-1], keepdims=1),
-                  helper.make_node('Sub', ['masked_scores', 'block_max'], ['centered_scores']),
-                  helper.make_node('Exp', ['centered_scores'], ['exponentials']),
-                  helper.make_node('ReduceSum', ['exponentials', 'last_axis'], ['block_sum'], keepdims=1)]
-        outputs += [tensor(name, TensorProto.FLOAT, [1, heads, query_tile, 1]) for name in ('block_max', 'block_sum')]
+                  helper.make_node('ReduceMax', ['probability'], ['peak_probability'], axes=[-1], keepdims=1),
+                  helper.make_node('Reciprocal', ['peak_probability'], ['block_sum'])]
+        stat_shape = [heads, query_tile, 1] if flat_heads else [1, heads, query_tile, 1]
+        outputs += [tensor(name, TensorProto.FLOAT, stat_shape) for name in ('block_max', 'block_sum')]
     graph = helper.make_graph(nodes, 'anima_attention_tile', inputs, outputs, initializers)
     result = helper.make_model(graph, opset_imports=[helper.make_opsetid('', 17)], ir_version=10)
     onnx.checker.check_model(result, full_check=True)
@@ -61,6 +63,7 @@ def main():
     parser.add_argument('--vae', action='store_true', help='Probe official VAE middle attention: one head, dimension 384')
     parser.add_argument('--kv-half', action='store_true', help='Explicit half KV transport experiment; not a production precision change')
     parser.add_argument('--partial', action='store_true', help='Output one key-block statistics for global online merge')
+    parser.add_argument('--flat-heads', action='store_true', help='Explicit rank3 layout experiment; not production IO')
     parser.add_argument('--output', type=Path, required=True)
     args = parser.parse_args()
     if (args.output.exists() or torch.__version__ != '2.14.1+cpu' or (not args.vae and args.capacity > 16384)
@@ -73,7 +76,7 @@ def main():
     torch.set_num_threads(8)
     path = args.output / 'anima_attention_tile.onnx'
     heads, dimension = (1, 384) if args.vae else (16, 128)
-    onnx.save(model(args.capacity, args.query_tile, heads, dimension, args.kv_half, args.partial), path)
+    onnx.save(model(args.capacity, args.query_tile, heads, dimension, args.kv_half, args.partial, args.flat_heads), path)
     session = ReferenceEvaluator(str(path))
     generator = torch.Generator().manual_seed(735)
     records = []
@@ -91,8 +94,10 @@ def main():
                 query, key[:, :, :valid_count].float(), value[:, :, :valid_count].float())
             actual_torch = AttentionTile()(query, key.float(), value.float(), mask)
             started = time.perf_counter()
-            results = session.run(None, {name: tensor.numpy() for name, tensor in
+            results = session.run(None, {name: (tensor.squeeze(0) if args.flat_heads else tensor).numpy() for name, tensor in
                 zip(('query', 'key', 'value', 'valid_keys'), (query, key, value, mask))})
+            if args.flat_heads:
+                results = [array[None] for array in results]
             actual = torch.from_numpy(results[0])
             seconds = time.perf_counter() - started
             torch.testing.assert_close(actual, expected, rtol=1e-4, atol=1e-5)
@@ -109,6 +114,7 @@ def main():
               'capacity': args.capacity, 'query_tile': args.query_tile, 'heads': heads, 'dimension': dimension,
               'kv_io_dtype': 'float16' if args.kv_half else 'float32',
               'partial_key_block': args.partial,
+              'flat_heads': args.flat_heads,
               'onnx_sha256': digest(path), 'onnx_bytes': path.stat().st_size,
               'torch_version': torch.__version__, 'onnx_version': onnx.__version__,
               'onnx_cpu_evaluator': 'onnx.reference.ReferenceEvaluator', 'records': records,

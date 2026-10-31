@@ -195,11 +195,14 @@ $secondHalfGraphs = 0..6 | ForEach-Object { "work/qnn-graphs/part2-g{0:D2}/host"
 新路线见[正式设计](../../docs/doc-src/architecture/anima_qnn_flexible_canvas.md)，尚未接入生产模型与Android请求。
 `flexible_block.py`和`vae_spatial_reference.py`为宿主数学参考，会创建完整特征，不是手机缓冲调度实现。
 `verify_flexible_block.py`核对真实权重的小画布与选定层half；`export_token_probe.py`仅导出512-token QKV，
-二者不能代替完整模型。以下输出目录均须不存在，真实源权重仍按锁定摘要核验。
+`export_token_post_probe.py`导出同批次的self输出投影、cross和MLP，文本K/V与调制作为输入，
+对照独立FP32公式及三组幅值的half有限值。这些入口不能代替完整模型。
+以下输出目录均须不存在，真实源权重仍按锁定摘要核验。
 
 ```powershell
 .\.venv\Scripts\python.exe -B tools/local_image_generation/qnn/verify_flexible_block.py --base <固定Base.safetensors> --lora <固定Turbo-LoRA.safetensors> --fixture <独立文本context的trajectory.pt> --output work/flexible-reference
 .\.venv\Scripts\python.exe -B tools/local_image_generation/qnn/export_token_probe.py --base <固定Base.safetensors> --lora <固定Turbo-LoRA.safetensors> --output work/token-qkv-probe
+.\.venv\Scripts\python.exe -B tools/local_image_generation/qnn/export_token_post_probe.py --base <固定Base.safetensors> --lora <固定Turbo-LoRA.safetensors> --output work/token-post-probe
 .\.venv\Scripts\python.exe -B tools/local_image_generation/qnn/export_attention_probe.py --capacity 16384 --query-tile 64 --output work/attention-probe
 .\.venv\Scripts\python.exe -B tools/local_image_generation/qnn/export_attention_probe.py --capacity 4096 --query-tile 64 --vae --partial --output work/vae-attention-probe
 .\.venv\Scripts\python.exe -B tools/local_image_generation/qnn/compile_attention_probe.py --probe work/attention-probe --sdk work/qnn-sdk --sdk-python work/qnn-sdk-venv/Scripts/python.exe --visual-studio <合同VS目录> --output work/attention-htp-probe --htp-timeout-seconds 600
@@ -208,6 +211,9 @@ $secondHalfGraphs = 0..6 | ForEach-Object { "work/qnn-graphs/part2-g{0:D2}/host"
 注意力导出使用独立ONNX CPU参考执行核对掩码和尾块；离线编译报告另行核对真实IO与spill/fill，
 两者均记录`device_executed=false`。`--kv-half`是独立传输实验，不能自动改变生产IO合同。
 `--partial`输出单个key块的最大值、归一化和与均值，需要全局FP32在线合并，不能单独作为整个VAE注意力。
+归一化和通过Softmax峰值倒数计算；真机证明原Exp处理被掩码负无穷的路径会给出错误统计，不能恢复该旧式。
+`--flat-heads`显式输出rank3 IO，把固定batch=1合入head轴，研究转换器插入的score布局转换；
+张量字节顺序不变，但真实图签名不同，不自动改变生产接口或设备探针打包器的rank4合同。
 资源探针要求至少22GiB空闲（2GiB制作配额加20GiB保护），HTP准备缺省600秒截止；超时保留失败与日志，
 不改参数重试或写成功报告。底层`compile_windows.py`的可选截止时间缺省关闭，保持既有完整制作行为。
 
@@ -222,6 +228,8 @@ $secondHalfGraphs = 0..6 | ForEach-Object { "work/qnn-graphs/part2-g{0:D2}/host"
 
 包内`run.sh`仅接受`/data/local/tmp/kiyori-anima-probe-*`工作目录，使用官方`qnn-net-run`载入两个context。
 不安装APK、不读取业务数据、不改温控、不自动删除远端文件；单图RAW IO通过仍不等于完整模型的峰值、速度或画质通过。
+2026-10-31原`device-probe-02`中的VAE归一化统计已被真机判错，不能沿用其旧context作为通过版本；
+修正context摘要、成功复测和速度限制见专项进度。即使当前工具重新制作了探针，也须重新核对其现场身份与输出。
 
 完整 ZIP 可以使用生产 `LocalImageModelStore` 做显式宿主导入验收。以下入口只为本次
 测试加入 `qnn/verification`，不改变普通构建或 CI；报告路径必须不存在，归档摘要必须来自

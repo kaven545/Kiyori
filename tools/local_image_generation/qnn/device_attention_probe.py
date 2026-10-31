@@ -89,7 +89,7 @@ def prepare(args):
             if name == 'vae':
                 expected.update({'block_max': {'shape': output_shapes['block_max'],
                     'value': q_value * k_value * math.sqrt(dimension), 'atol': .02, 'rtol': .005},
-                    'block_sum': {'shape': output_shapes['block_sum'], 'value': float(valid_count), 'atol': 1., 'rtol': .005}})
+                    'block_sum': {'shape': output_shapes['block_sum'], 'value': float(valid_count), 'atol': .02, 'rtol': .005}})
             cases.append({'case': case, 'context': name, 'expected': expected, 'offline_report_sha256': report_sha})
             commands.append(f'run_case {case} {name}')
     runner = '''#!/system/bin/sh
