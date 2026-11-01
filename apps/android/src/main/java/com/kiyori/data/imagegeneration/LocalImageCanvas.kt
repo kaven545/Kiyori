@@ -4,12 +4,17 @@ package com.kiyori.data.imagegeneration
 internal object LocalImageCanvas {
     fun alignment(format: LocalImageFormat) = if (format.dit) 128 else 8
     fun custom(format: LocalImageFormat) = !format.fixedCanvas && format != LocalImageFormat.SD15_QNN
+    fun custom(model: LocalImageModel) = model.flexibleAnima || custom(model.format)
 
     fun tiled(format: LocalImageFormat, width: Int?, height: Int?, aspect: String = "1:1") =
         format == LocalImageFormat.ANIMA_QNN && aspect == "1:1" && (width != 1024 || height != 1024)
 
-    fun error(format: LocalImageFormat, width: Int?, height: Int?, nativeTiled: Boolean = false, nativeGlobal: Boolean = false): String? = when {
+    fun error(format: LocalImageFormat, width: Int?, height: Int?, nativeTiled: Boolean = false, nativeGlobal: Boolean = false,
+        flexible: Boolean = false): String? = when {
         width == null || height == null -> "请填写宽度和高度。"
+        flexible && (format != LocalImageFormat.ANIMA_QNN || width !in 8..2048 || height !in 8..2048 ||
+            width % 8 != 0 || height % 8 != 0) -> "宽高分别为 8–2048 px，必须是 8 的倍数；不会自动取整。"
+        flexible -> null
         nativeGlobal && (format != LocalImageFormat.ANIMA_QNN || width !in 1024..4096 || height !in 1024..4096 ||
             width % 8 != 0 || height % 8 != 0 || width.toLong() * height > 4L * 1024 * 1024) -> "全局原生画布需匹配模型编译尺寸，宽高 1024–4096、8 对齐且不超过 4MP。"
         nativeGlobal -> null
@@ -23,6 +28,8 @@ internal object LocalImageCanvas {
     }
 
     fun presets(model: LocalImageModel): List<Pair<Int, Int>> = when {
+        model.flexibleAnima -> listOf(1024 to 1024, 1024 to 768, 768 to 1024, 1920 to 1080, 1080 to 1920,
+            1536 to 2048, 2048 to 1536, 2048 to 2048)
         model.globalAnima -> listOf(model.nativeWidth to model.nativeHeight)
         model.format == LocalImageFormat.ANIMA_QNN -> listOf(1024 to 1024)
         model.format.fixedCanvas -> listOf(1024 to 1024)

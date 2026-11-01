@@ -113,7 +113,7 @@ class AnimaGenerationService : Service() {
             wakeLock = getSystemService(PowerManager::class.java).newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "Kiyori:Anima").apply {
                 setReferenceCounted(false)
                 // 原生大画布可超过一小时；有界唤醒锁覆盖媒体处理窗口，终态仍立即释放。
-                acquire((if (local?.animaNativeGlobal == true) 6L else 1L) * 60 * 60 * 1000)
+                acquire((if (local?.animaNativeGlobal == true || local?.animaFlexible == true) 6L else 1L) * 60 * 60 * 1000)
             }
             val outputDirectory = intent.getStringExtra(AnimaWorkerProtocol.OUTPUT_DIRECTORY)
             scope.launch { if (local != null) executeLocal(local, outputDirectory) else execute(requireNotNull(request), startId, outputDirectory) }
@@ -319,8 +319,9 @@ class AnimaGenerationService : Service() {
             AnimaDiagnostics.record("start", currentPhase, runtime = runtimeVersion, requestId = requestId)
             AnimaDiagnostics.recordLocalConfiguration(request, requireNotNull(requestId))
             sampleResources(true)
-            if (request.animaNativeGlobal) {
+            if (request.animaNativeGlobal || request.animaFlexible) {
                 localIdentity = assets.open("local_image/anima_native/source.json").bufferedReader().use { org.json.JSONObject(it.readText()) }
+                if (request.animaFlexible) requireNotNull(localIdentity).put("profile", "kiyori.anima.flexible.v1")
                 AnimaDiagnostics.recordLocalIdentity(requireNotNull(localIdentity), requireNotNull(requestId))
             }
             val runner = com.kiyori.runtime.imagegeneration.LocalDreamRunner(this, cancelled::get)

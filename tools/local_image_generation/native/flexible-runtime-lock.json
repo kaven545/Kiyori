@@ -1,0 +1,11 @@
+{
+  "schema": 1,
+  "profile": "kiyori.anima.flexible.v1",
+  "attention_abi": "kiyori.hmx.attention.v1",
+  "dsp_sha256": "bbd29656553e5c9dd99666687446fe04321b6ba6fcca7cd9fcc38d9d14926c00",
+  "hexagon_sdk_audit_sha256": "f7a3c395d52081cadf8be6f585f2dcd2535dfd4990ee26397052fd5378924668",
+  "compiler_source_sha256": "5158c433798fd5debda66a2a7a5b0215d30dfcde0b24a7f77520d98341d1304d",
+  "android_api": 37,
+  "soc": "SM8850",
+  "htp_arch": "v81"
+}

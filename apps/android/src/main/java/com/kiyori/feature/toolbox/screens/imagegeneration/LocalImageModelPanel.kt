@@ -78,7 +78,8 @@ internal fun LocalImageModelPanel(state: LocalImageLibraryState, selectedId: Str
                     }
                     Text("${String.format(java.util.Locale.ROOT, "%.2f", model.bytes / 1e9)} GB · ${model.files.size} 个文件" +
                         if (model.targetSoc.isNotEmpty()) " · ${model.targetSoc}" else "", style = MaterialTheme.typography.labelMedium)
-                    if (model.globalAnima) Text("全局原生 · ${model.nativeWidth} × ${model.nativeHeight}", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
+                    if (model.flexibleAnima) Text("全局原生 · 横竖方图 · 宽高各 ≤ 2048", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
+                    else if (model.globalAnima) Text("全局原生 · ${model.nativeWidth} × ${model.nativeHeight}", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
                     Text(buildList { add("文生图"); if (model.aspectCanvas) add("比例区域"); if (model.img2img) add(if (model.format.referenceEdit) "参考图编辑" else "图生图"); if (model.upscaler) add("4× 超分") }.joinToString(" · "),
                         style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     unsupported?.let { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall) }
@@ -121,7 +122,9 @@ internal fun LocalImageModelPanel(state: LocalImageLibraryState, selectedId: Str
             val format = LocalImageFormat.valueOf(formatName)
             if (format.qnn) KiyoriCompactTextField(soc, { soc = it.uppercase().take(24) }, label = { Text("编译目标 SoC，例如 SM8850") },
                 modifier = Modifier.fillMaxWidth(), singleLine = true)
-            Text("ZIP 可有一层外目录。必需文件：\n${format.requiredFiles.sorted().joinToString(", ")}\n可附带 VAE encoder、config.json、权重分片及 upscaler.bin。不会执行包内程序或脚本。", style = MaterialTheme.typography.bodySmall)
+            Text(if (format == LocalImageFormat.ANIMA_QNN)
+                "支持固定尺寸包和原生多尺寸完整包。多尺寸包支持宽高各 8–2048、按 8 对齐；请保留模型发布者提供的完整文件。不会执行包内程序或脚本。"
+                else "ZIP 可有一层外目录。必需文件：\n${format.requiredFiles.sorted().joinToString(", ")}\n可附带 VAE encoder、config.json、权重分片及 upscaler.bin。不会执行包内程序或脚本。", style = MaterialTheme.typography.bodySmall)
             Text("请确认模型的来源与许可，并预留完整解压空间。QNN 目标芯片必须来自模型发布说明，不能仅修改名称来转换。", style = MaterialTheme.typography.bodySmall)
             error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
         }
@@ -186,6 +189,9 @@ internal fun localImageFailure(failure: Throwable): String {
 }
 
 internal fun localImageError(code: String): String = when (code) {
+    "ANIMA_FLEXIBLE_MANIFEST_INVALID" -> "统一画布模型包的组件、图元数据或摘要不匹配，请重新导入完整模型包。"
+    "ANIMA_FLEXIBLE_PROFILE_REQUIRED" -> "模型与执行档不匹配，请选择当前统一画布模型后重新生成。"
+    "ANIMA_FLEXIBLE_PARAMETERS_INVALID" -> "此统一画布模型使用 Euler 文生图，宽高各不超过 2048 且按 8 对齐；请关闭过程预览、图生图和超分。"
     "ANIMA_NATIVE_GLOBAL_MODEL_REQUIRED" -> "需要匹配目标尺寸的全局原生模型。旧局部分块已停用，原有作品与参数仍保留。"
     "ANIMA_NATIVE_PARAMETERS_INVALID" -> "全局原生模型仅支持文生图，请关闭图生图、超分和过程预览，并选择该模型的已编译尺寸。"
     "ANIMA_CANVAS_INVALID" -> "画布不符合此模型的原生尺寸要求，请选择已编译尺寸或按要求输入宽高。"

@@ -1,0 +1,262 @@
+--- a/app/src/main/cpp/src/Pipeline.hpp
++++ b/app/src/main/cpp/src/Pipeline.hpp
+@@ -35,6 +35,7 @@
+ #include "Scheduler.hpp"
+ #include "TextEncoder.hpp"
+ #include "Tiling.hpp"
++#include "anima_flexible_request.hpp"
+ #include "anima_native_tiles.hpp"
+ #include "anima_native_diagnostics.hpp"
+ 
+@@ -101,6 +102,8 @@
+   // overlapping fixed-size tiles blended back together, so the QNN graphs
+   // keep their native size while width/height describe the full image.
+   bool anima_native_global = false;
++  bool anima_flexible = false;
++  kiyori::anima_qnn::flexible::TextTokens flexible_positive, flexible_negative;
+   bool ultrafix = false;
+   // UNet tile edge in pixel space = the model's native generation size
+   // (client-provided for sd15npu, forced to 1024 for SDXL).
+@@ -187,6 +190,7 @@
+   // Anima runs the same fixed-1024 graphs as SDXL but isn't an SDXL pipeline;
+   // the request parser uses this to force the 1024 canvas.
+   virtual bool isAnima() const { return false; }
++  virtual bool isAnimaFlexible() const { return false; }
+   // Ultrafix needs the VAE encoder (img2img) plus fixed-size graphs that can
+   // be run as tiles; the MNN (CPU) format has neither constraint nor need.
+   virtual bool supportsUltrafix() const {
+@@ -438,6 +442,8 @@
+   bool pos_cache_eligible =
+       !cache_dir.empty() && !text_encoder_.promptHasEmbedding(req.prompt);
+ 
++  const std::string positive_key = req.anima_flexible ? req.flexible_positive.cacheKey(req.prompt) : req.prompt;
++  const std::string negative_key = req.anima_flexible ? req.flexible_negative.cacheKey(req.negative_prompt) : req.negative_prompt;
+   const uint32_t cache_mode =
+       isAnima() ? prompt_cache::kModeAnima
+                 : (sdxl_ ? (text_encoder_.fixed_chunks_ ? prompt_cache::kModeSdxlFixedChunks
+@@ -445,13 +451,13 @@
+                        : prompt_cache::kModeSd15);
+ 
+   bool neg_hit =
+-      neg_cache_eligible &&
+-      prompt_cache::load(cache_dir, req.negative_prompt, cache_mode,
++      (req.anima_flexible && req.cfg == 1.f) || (neg_cache_eligible &&
++      prompt_cache::load(cache_dir, negative_key, cache_mode,
+                          cond.seq_len, cond.hidden_dim, cond.pooled_dim,
+-                         cond.negHidden(), cond.negPooled());
++                         cond.negHidden(), cond.negPooled()));
+   bool pos_hit =
+       pos_cache_eligible &&
+-      prompt_cache::load(cache_dir, req.prompt, cache_mode, cond.seq_len,
++      prompt_cache::load(cache_dir, positive_key, cache_mode, cond.seq_len,
+                          cond.hidden_dim, cond.pooled_dim, cond.posHidden(),
+                          cond.posPooled());
+ 
+@@ -463,23 +469,26 @@
+     return cond;
+   }
+ 
+-  ProcessedPromptPair processed = text_encoder_.processPromptPair(
+-      req.prompt, req.negative_prompt, cond.seq_len);
+-
+-  auto parsed_input_text = text_encoder_.decode(processed.ids);
+-  QNN_INFO("Parsed Input Text: %s", parsed_input_text.c_str());
+-
+-  encodeText(processed, !neg_hit, !pos_hit, cond);
++  if (req.anima_flexible) {
++    // 新profile复用经模型租约核验的Rust前处理，不触碰旧FP16词表或Qwen输入权重。
++    encodeText(ProcessedPromptPair{}, !neg_hit, !pos_hit, cond);
++  } else {
++    ProcessedPromptPair processed = text_encoder_.processPromptPair(
++        req.prompt, req.negative_prompt, cond.seq_len);
++    auto parsed_input_text = text_encoder_.decode(processed.ids);
++    QNN_INFO("Parsed Input Text: %s", parsed_input_text.c_str());
++    encodeText(processed, !neg_hit, !pos_hit, cond);
++  }
+ 
+   // Persist freshly-computed CLIP outputs (per side). Sides that used a
+   // TI embedding stay out of disk cache.
+   if (!neg_hit && neg_cache_eligible) {
+-    prompt_cache::save(cache_dir, req.negative_prompt, cache_mode, cond.seq_len,
++    prompt_cache::save(cache_dir, negative_key, cache_mode, cond.seq_len,
+                        cond.hidden_dim, cond.pooled_dim, cond.negHidden(),
+                        cond.negPooled());
+   }
+   if (!pos_hit && pos_cache_eligible) {
+-    prompt_cache::save(cache_dir, req.prompt, cache_mode, cond.seq_len,
++    prompt_cache::save(cache_dir, positive_key, cache_mode, cond.seq_len,
+                        cond.hidden_dim, cond.pooled_dim, cond.posHidden(),
+                        cond.posPooled());
+   }
+--- a/app/src/main/cpp/src/RequestParser.hpp
++++ b/app/src/main/cpp/src/RequestParser.hpp
+@@ -24,7 +24,8 @@
+                                                 bool sdxl, bool anima,
+                                                 bool img2img_available,
+                                                 bool reference_edit_available,
+-                                                bool ultrafix_supported) {
++                                                bool ultrafix_supported,
++                                                bool flexible_available = false) {
+   GenerationRequest req;
+ 
+   if (!json.contains("prompt")) throw std::invalid_argument("Missing 'prompt'");
+@@ -58,6 +59,43 @@
+         req.show_diffusion_process)
+       throw std::invalid_argument("ANIMA_NATIVE_PARAMETERS_INVALID");
+     kiyori::anima_qnn::nativeCanvas(req.width, req.height);
++  }
++
++  req.anima_flexible = json.value("anima_flexible", false);
++  if (req.anima_flexible != flexible_available)
++    throw std::invalid_argument("ANIMA_FLEXIBLE_PROFILE_REQUIRED");
++  if (req.anima_flexible) {
++    if (!anima || req.anima_native_global || json.contains("image") || json.contains("mask") ||
++        json.contains("reference_images") || json.value("ultrafix", false) || json.value("upscale", false) ||
++        json.value("aspect_ratio", std::string("1:1")) != "1:1" || req.show_diffusion_process ||
++        req.scheduler_type != "euler" || req.use_opencl)
++      throw std::invalid_argument("ANIMA_FLEXIBLE_PARAMETERS_INVALID");
++    kiyori::anima_qnn::flexible::Canvas canvas(req.width, req.height);
++    auto tokens = [](const nlohmann::json &value) {
++      kiyori::anima_qnn::flexible::TextTokens result;
++      for (const auto &name : {"qwen_ids", "target_ids"}) {
++        const auto &ids = value.at(name);
++        const int maximum = std::string(name) == "qwen_ids" ? 151935 : 32127;
++        if (!ids.is_array() || ids.empty() || ids.size() > 512)
++          throw std::invalid_argument("ANIMA_FLEXIBLE_TEXT_TOKENS_INVALID");
++        for (const auto &id : ids)
++          if (!id.is_number_integer() || id.get<double>() < 0 || id.get<double>() > maximum)
++            throw std::invalid_argument("ANIMA_FLEXIBLE_TEXT_TOKENS_INVALID");
++      }
++      const auto &weights = value.at("target_weights");
++      if (!weights.is_array() || weights.size() != value.at("target_ids").size())
++        throw std::invalid_argument("ANIMA_FLEXIBLE_TEXT_TOKENS_INVALID");
++      result.qwen = value.at("qwen_ids").get<std::vector<uint32_t>>();
++      result.target = value.at("target_ids").get<std::vector<uint32_t>>();
++      result.weights = weights.get<std::vector<float>>();
++      return result;
++    };
++    req.flexible_positive = tokens(json.at("tokens_positive"));
++    req.flexible_positive.validate(false);
++    if (req.cfg != 1.f) {
++      req.flexible_negative = tokens(json.at("tokens_negative"));
++      req.flexible_negative.validate(req.negative_prompt.empty());
++    }
+   }
+ 
+   // --- Ultrafix: tiled img2img over a large upscaled image ----------------
+@@ -92,7 +130,7 @@
+   // SDXL and Anima both run fixed-1024 graphs; force the canvas regardless of
+   // what the client sent so a stale/wrong size can't reach the QNN graphs.
+   // (Anima has no ultrafix path, so the !ultrafix guard is moot there.)
+-  if ((sdxl || anima) && !req.ultrafix && !req.anima_native_global) {
++  if ((sdxl || anima) && !req.ultrafix && !req.anima_native_global && !req.anima_flexible) {
+     req.width = 1024;
+     req.height = 1024;
+   }
+--- a/app/src/main/cpp/src/main.cpp
++++ b/app/src/main/cpp/src/main.cpp
+@@ -12,6 +12,7 @@
+ #include "MnnUtils.hpp"
+ #include "Pipeline.hpp"
+ #include "PipelineAnima.hpp"
++#include "anima_flexible_pipeline.hpp"
+ #include "PipelineDit.hpp"
+ #include "PipelineSd15Cpu.hpp"
+ #include "PipelineSd15Npu.hpp"
+@@ -82,6 +83,7 @@
+   // VAE file, so the same switch gates img2img/inpaint requests there.
+   bool no_img2img = false;
+   bool lowram = false;
++  bool anima_flexible = false;
+   bool anima_seq_dit = false;  // (anima+lowram) never co-resident DiT halves
+   bool upscaler_mode = false;
+   bool convert_mode = false;
+@@ -177,6 +179,7 @@
+     OPT_UPSCALER_MODE,
+     OPT_LOWRAM,
+     OPT_ANIMA_SEQ_DIT,
++    OPT_ANIMA_FLEXIBLE,
+     OPT_LOG_LEVEL
+   };
+   static struct pal::Option s_longOptions[] = {
+@@ -197,6 +200,7 @@
+       {"upscaler_mode", pal::no_argument, NULL, OPT_UPSCALER_MODE},
+       {"lowram", pal::no_argument, NULL, OPT_LOWRAM},
+       {"anima_seq_dit", pal::no_argument, NULL, OPT_ANIMA_SEQ_DIT},
++      {"anima_flexible", pal::no_argument, NULL, OPT_ANIMA_FLEXIBLE},
+       {"log_level", pal::required_argument, NULL, OPT_LOG_LEVEL},
+       {NULL, 0, NULL, 0}};
+ 
+@@ -257,6 +261,9 @@
+         break;
+       case OPT_LOWRAM:
+         opts.lowram = true;
++        break;
++      case OPT_ANIMA_FLEXIBLE:
++        opts.anima_flexible = true;
+         break;
+       case OPT_ANIMA_SEQ_DIT:
+         opts.anima_seq_dit = true;
+@@ -388,6 +395,13 @@
+         opts.dit_threads, opts.dit_vae_tile_size, !opts.no_img2img);
+   }
+ 
++  if (opts.anima_flexible) {
++    if (!anima || opts.lib_dir.empty()) showHelpAndExit("ANIMA_FLEXIBLE_PROFILE_REQUIRED");
++    const auto executable = std::filesystem::canonical("/proc/self/exe");
++    return std::make_unique<PipelineAnimaFlexible>(text_encoder, opts.model_dir, opts.lib_dir,
++        (executable.parent_path() / "libkiyori_attention_client.so").string(), KIYORI_ANIMA_FLEXIBLE_DSP_SHA256);
++  }
++
+   // Anima: Qwen "CLIP" (clip.bin, QNN) + split DiT (unet_part1/2.bin) + 16-ch
+   // VAE. The Qwen text encoder uses RoPE internally, so there is no
+   // pos_emb.bin.
+@@ -494,7 +508,7 @@
+       auto req = std::make_shared<GenerationRequest>(parseGenerationRequest(
+           json, pipeline->isSdxl(), pipeline->isAnima(),
+           pipeline->supportsImg2Img(), pipeline->supportsReferenceEditing(),
+-          pipeline->supportsUltrafix()));
++          pipeline->supportsUltrafix(), pipeline->isAnimaFlexible()));
+ 
+       std::cout << "Req Rcvd: P:" << req->prompt
+                 << " NP:" << req->negative_prompt << " S:" << req->steps
+@@ -820,6 +834,9 @@
+   }
+   ServerOptions opts = processCommandLine(argc, argv);
+ 
++  if (opts.anima_flexible && (!opts.isAnima() || opts.convert_mode || opts.upscaler_mode))
++    showHelpAndExit("ANIMA_FLEXIBLE_PROFILE_REQUIRED");
++
+   if (opts.convert_mode) {
+     runConvertMode(opts);
+     return EXIT_SUCCESS;
+@@ -864,13 +881,13 @@
+     // The embedding tables and textual inversions belong to the CLIP encoders
+     // the core runs itself; a DiT package ships neither, and its text encoder
+     // lives inside the engine.
+-    if (!opts.isDit()) text_encoder->loadEmbeddingTables(opts.model_dir);
++    if (!opts.isDit() && !opts.anima_flexible) text_encoder->loadEmbeddingTables(opts.model_dir);
+ 
+     // Textual-inversion embeddings live two levels above the model dir.
+     std::filesystem::path embeddingsPath =
+         std::filesystem::path(opts.model_dir).parent_path().parent_path() /
+         "embeddings";
+-    if (opts.isDit()) {
++    if (opts.isDit() || opts.anima_flexible) {
+       // no-op: see above
+     } else if (std::filesystem::exists(embeddingsPath)) {
+       try {
+@@ -933,9 +950,11 @@
+   svr.Options(R"(.*)", [](const httplib::Request &, httplib::Response &res) {
+     res.status = 204;
+   });
+-  svr.Get("/health", [](const httplib::Request &, httplib::Response &res) {
++  svr.Get("/health", [&opts](const httplib::Request &, httplib::Response &res) {
+     res.status = 200;
+-    res.set_content("{\"anima_native_global\":true,\"profile\":\"kiyori.anima.native_global.v1\"}", "application/json");
++    res.set_content(opts.anima_flexible ?
++        "{\"anima_flexible\":true,\"profile\":\"kiyori.anima.flexible.v1\"}" :
++        "{\"anima_native_global\":true,\"profile\":\"kiyori.anima.native_global.v1\"}", "application/json");
+   });
+ 
+   if (pipeline) registerGenerateEndpoint(svr, pipeline.get());

@@ -21,6 +21,8 @@ import org.gradle.work.DisableCachingByDefault
 abstract class BuildAnimaQnnNativeTask @Inject constructor(private val execOperations: ExecOperations) : DefaultTask() {
     @get:InputDirectory @get:PathSensitive(PathSensitivity.RELATIVE)
     abstract val sourceDirectory: DirectoryProperty
+    @get:InputDirectory @get:PathSensitive(PathSensitivity.RELATIVE)
+    abstract val attentionSourceDirectory: DirectoryProperty
     @get:InputFile @get:PathSensitive(PathSensitivity.NONE)
     abstract val toolchainsFile: RegularFileProperty
     @get:Input abstract val pythonExecutable: Property<String>
@@ -50,6 +52,23 @@ abstract class BuildAnimaQnnNativeTask @Inject constructor(private val execOpera
         PrepareLocalDreamRuntimeTask.verifyArm64Elf(binary.readBytes())
         check(assetsDirectory.get().asFile.resolve("local_image/anima_native/source.json").isFile) {
             "Anima native source identity was not produced"
+        }
+        execOperations.exec {
+            workingDir(repositoryDirectory.get().asFile)
+            executable(pythonExecutable.get())
+            args("-B", sourceDirectory.file("build_flexible_runtime.py").get().asFile.absolutePath,
+                "--repository", repositoryDirectory.get().asFile.absolutePath,
+                "--ndk", ndkDirectory.get().asFile.absolutePath,
+                "--jni-output", librariesDirectory.get().asFile.absolutePath,
+                "--assets-output", assetsDirectory.get().asFile.absolutePath)
+        }.assertNormalExitValue()
+        val client = librariesDirectory.get().asFile.resolve("arm64-v8a/libkiyori_attention_client.so")
+        check(client.isFile) { "Anima flexible attention client was not produced" }
+        PrepareLocalDreamRuntimeTask.verifyArm64Elf(client.readBytes())
+        val flexibleAssets = assetsDirectory.get().asFile.resolve("local_image/anima_flexible")
+        check(flexibleAssets.resolve("source.json").isFile &&
+            flexibleAssets.resolve("libkiyori_hmx_skel.so.gzip").isFile) {
+            "Anima flexible runtime identity or kernel was not produced"
         }
     }
 }

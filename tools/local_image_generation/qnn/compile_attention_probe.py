@@ -38,6 +38,20 @@ def validate_metadata(metadata, report):
     if report.get('flat_heads'):
         expected = {field: {name: (shape[1:], dtype) for name, (shape, dtype) in tensors.items()}
                     for field, tensors in expected.items()}
+    if report.get('operator') == 'gqa_spatial_query_reindex':
+        fp32 = 'QNN_DATATYPE_FLOAT_32'
+        expected = {
+            'graphInputs': {'query': ([1, 1, heads * query * dimension], fp32),
+                            **{name: ([1, 1, heads * dimension], fp32) for name in ('key', 'value')},
+                            **{name: ([1, heads, cap - 1, dimension], fp32)
+                               for name in ('past_key', 'past_value')},
+                            'seqlens_k': ([1], 'QNN_DATATYPE_INT_32'),
+                            'total_sequence_length': ([], 'QNN_DATATYPE_INT_32')},
+            'graphOutputs': {'out_attention': ([1, 1, heads * query * dimension], fp32)},
+        }
+        if report.get('cache_outputs'):
+            expected['graphOutputs'].update({name: ([1, heads, cap, dimension], fp32)
+                                             for name in ('present_key', 'present_value')})
     for field, tensors in expected.items():
         actual = [row['info'] for row in graph[field]]
         if (len(actual) != len(tensors) or
@@ -54,6 +68,8 @@ def main():
     parser.add_argument('--visual-studio', type=Path, required=True)
     parser.add_argument('--output', type=Path, required=True)
     parser.add_argument('--htp-timeout-seconds', type=int, default=600)
+    parser.add_argument('--nontrivial-layout', action='store_true',
+                        help='Keep attention axes as NONTRIVIAL instead of image layout conversion')
     args = parser.parse_args()
     if args.htp_timeout_seconds < 1:
         raise ValueError('HTP probe timeout must be positive')
@@ -79,13 +95,21 @@ def main():
     env = dict(os.environ)
     env.update({'QNN_SDK_ROOT': str(sdk), 'QAIRT_SDK_ROOT': str(sdk), 'PYTHONPATH': str(sdk / 'lib/python')})
     env['PATH'] = str(sdk / 'lib/x86_64-windows-msvc') + os.pathsep + env['PATH']
+    # head/query/key不是图像的channel/height/width。显式声明轴没有空间布局，
+    # 避免转换器在MatMul与Where之间反复搬运整份score；仍须核对实际IO与真机数值。
+    input_names = (('query', 'key', 'value', 'past_key', 'past_value', 'seqlens_k', 'total_sequence_length')
+                   if report.get('operator') == 'gqa_spatial_query_reindex'
+                   else ('query', 'key', 'value', 'valid_keys'))
+    layout = ([item for name in input_names
+               for item in ('--input_layout', name, 'NONTRIVIAL')] if args.nontrivial_layout else [])
     commands = [
         ('convert', [args.sdk_python.resolve(), sdk / required[0], '--input_network',
             probe / 'anima_attention_tile.onnx', '--output_path', output / 'qnn/anima_attention_tile.cpp',
-            '--float_bitwidth', '16', '--preserve_io'], env),
+            '--float_bitwidth', '16', '--preserve_io', *layout], env),
         ('compile', [sys.executable, '-B', tools / 'compile_windows.py', '--sdk', sdk,
             '--model', output / 'qnn/anima_attention_tile.cpp', '--visual-studio', args.visual_studio.resolve(),
-            '--output', output / 'host', '--htp-timeout-seconds', args.htp_timeout_seconds], None),
+            '--output', output / 'host', '--htp-timeout-seconds', args.htp_timeout_seconds,
+            *(['--no-constants'] if report.get('operator') == 'gqa_spatial_query_reindex' else [])], None),
         ('metadata', [sdk / required[1], '--context_binary', output / 'host/context/anima_attention_tile.bin',
             '--json_file', output / 'metadata.json'], env),
     ]
@@ -105,6 +129,9 @@ def main():
                   'dimension': report['dimension'], 'kv_io_dtype': report['kv_io_dtype'],
                   'partial_key_block': report.get('partial_key_block', False),
                   'flat_heads': report.get('flat_heads', False),
+                  'nontrivial_layout': args.nontrivial_layout,
+                  'operator': report.get('operator', 'global_attention_matmul'),
+                  'cache_outputs': report.get('cache_outputs', False),
                   'spill_fill_bytes': spill, 'context_bytes': context.stat().st_size,
                   'context_sha256': digest(context), 'metadata_sha256': digest(output / 'metadata.json'),
                   'seconds': time.perf_counter() - started, 'device_executed': False,

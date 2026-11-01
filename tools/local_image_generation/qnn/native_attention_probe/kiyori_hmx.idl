@@ -1,0 +1,11 @@
+/* 独立正确性与性能样本，尚未接入生产生图 worker。 */
+#include "AEEStdDef.idl"
+#include "remote.idl"
+interface kiyori_hmx : remote_handle64 {
+    AEEResult capabilities(rout sequence<int32> output);
+    AEEResult attention(in sequence<float> query, in sequence<float> key, in sequence<float> value,
+                         in int32 queries, in int32 keys, in int32 heads, in int32 dimension,
+                         rout sequence<float> output);
+    AEEResult matmul(in sequence<float> left, in sequence<float> right,
+                     rout sequence<float> output);
+};

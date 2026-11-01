@@ -153,9 +153,9 @@ private fun LocalImageStudio(model: LocalImageModel, restore: LocalImageRequest?
     val scope = rememberCoroutineScope()
     val coordinator = remember(context) { AnimaGenerationCoordinator.get(context) }
     val generation by coordinator.state.collectAsState()
-    var positive by rememberSaveable(model.id) { mutableStateOf(if (model.globalAnima || model.id == LocalImageDownloadCatalog.anima.modelId) LocalImageDownloadCatalog.initialPrompt else "") }
+    var positive by rememberSaveable(model.id) { mutableStateOf(if (model.flexibleAnima || model.globalAnima || model.id == LocalImageDownloadCatalog.anima.modelId) LocalImageDownloadCatalog.initialPrompt else "") }
     var negative by rememberSaveable(model.id) { mutableStateOf("") }
-    var steps by rememberSaveable(model.id) { mutableStateOf(model.format.defaultSteps.toString()) }
+    var steps by rememberSaveable(model.id) { mutableStateOf(model.defaultSteps.toString()) }
     var cfg by rememberSaveable(model.id) { mutableFloatStateOf(model.format.defaultCfg) }
     var width by rememberSaveable(model.id) { mutableStateOf(if (model.globalAnima) model.nativeWidth.toString() else if (model.format == LocalImageFormat.SD15_MNN || model.format == LocalImageFormat.SD15_QNN) "512" else "1024") }
     var height by rememberSaveable(model.id) { mutableStateOf(if (model.globalAnima) model.nativeHeight.toString() else width) }
@@ -202,7 +202,7 @@ private fun LocalImageStudio(model: LocalImageModel, restore: LocalImageRequest?
     }
     fun request(seedValue: Long) = LocalImageRequest(model.id, model.format, positive, negative, seedValue, steps.toIntOrNull() ?: 0, cfg,
         width.toIntOrNull() ?: 0, height.toIntOrNull() ?: 0, scheduler, openCl, denoise, if (img2img) inputId else null, upscale, lowRam, if (img2img) maskId else null,
-        animaSequential, aspectRatio, previewEnabled, animaNativeTiled, model.globalAnima)
+        animaSequential, aspectRatio, previewEnabled, animaNativeTiled, model.globalAnima, model.flexibleAnima)
     val validationError = runCatching { model.validateRequest(request(if (random) 0 else seed.toLongOrNull() ?: -1)) }.exceptionOrNull()
     val valid = validationError == null && (!img2img || inputId != null)
     val unsupported = model.unsupportedReason()
@@ -241,13 +241,15 @@ private fun LocalImageStudio(model: LocalImageModel, restore: LocalImageRequest?
             Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow)) {
                 Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 LocalImageCanvasPanel(model, width, height, aspectRatio, busy,
-                    onCanvas = { w, h -> width = w; height = h; animaNativeTiled = !model.globalAnima && LocalImageCanvas.tiled(model.format, w.toIntOrNull(), h.toIntOrNull()) },
+                    onCanvas = { w, h -> width = w; height = h; animaNativeTiled = !model.flexibleAnima && !model.globalAnima && LocalImageCanvas.tiled(model.format, w.toIntOrNull(), h.toIntOrNull()) },
                     onAspect = { aspectRatio = it; if (it != "1:1") { width = "1024"; height = "1024"; animaNativeTiled = false } },
                     nativeTiled = animaNativeTiled)
             } }
             Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow)) {
                 Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 LocalImageSamplingPanel(steps, { steps = it }, model.format == LocalImageFormat.ANIMA_QNN, busy)
+                if (model.flexibleAnima) Text("初始采用 4 步；可增加步数比较细节，耗时也会增加。原生 2K 方图需要较长时间，首次建议从 1024 开始。",
+                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 Text("CFG · ${String.format(java.util.Locale.ROOT, "%.1f", cfg)}"); Slider(cfg, { cfg = it }, valueRange = 1f..30f, enabled = !busy)
                 if (model.format == LocalImageFormat.ANIMA_QNN) Text(if (cfg <= 1f) "CFG 1 不启用负面提示词引导，避免额外的双分支去噪。"
                     else "CFG 大于 1 会启用负面提示词引导，增加去噪计算；Turbo 通常从 CFG 1 开始。",
@@ -267,11 +269,11 @@ private fun LocalImageStudio(model: LocalImageModel, restore: LocalImageRequest?
                 }
                 if (advanced) {
                     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                        Text("生成过程预览", Modifier.weight(1f)); Switch(previewEnabled, enabled = !busy && (!animaNativeTiled && !model.globalAnima || previewEnabled), onCheckedChange = { previewEnabled = it })
+                        Text("生成过程预览", Modifier.weight(1f)); Switch(previewEnabled, enabled = !busy && (!animaNativeTiled && !model.globalAnima && !model.flexibleAnima || previewEnabled), onCheckedChange = { previewEnabled = it })
                     }
                     Text("默认关闭中间预览，减少额外 VAE 解码、图片传输和页面更新；完成原图仍完整保存。实际提速需同参数对照。", style = MaterialTheme.typography.bodySmall)
                     Text("采样器", style = MaterialTheme.typography.titleSmall)
-                    val schedulerOptions = if (model.format == LocalImageFormat.ANIMA_QNN) listOf("euler", "euler_a") else LocalImageRequest.schedulers
+                    val schedulerOptions = if (model.flexibleAnima) listOf("euler") else if (model.format == LocalImageFormat.ANIMA_QNN) listOf("euler", "euler_a") else LocalImageRequest.schedulers
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) { schedulerOptions.forEach { value ->
                         FilterChip(scheduler == value, { scheduler = value }, label = { Text(value) }, enabled = !busy)
                     } }
@@ -280,10 +282,10 @@ private fun LocalImageStudio(model: LocalImageModel, restore: LocalImageRequest?
                     if (!model.format.qnn && !model.format.dit) Row(verticalAlignment = Alignment.CenterVertically) {
                         Text("使用 OpenCL GPU", Modifier.weight(1f)); Switch(openCl, enabled = !busy, onCheckedChange = { openCl = it })
                     }
-                    if (model.format.fixedCanvas) Row(verticalAlignment = Alignment.CenterVertically) {
+                    if (model.format.fixedCanvas && !model.flexibleAnima) Row(verticalAlignment = Alignment.CenterVertically) {
                         Text("分阶段加载以减少内存", Modifier.weight(1f)); Switch(lowRam, enabled = !busy, onCheckedChange = { lowRam = it; if (!it) animaSequential = false })
                     }
-                    if (model.format == LocalImageFormat.ANIMA_QNN) {
+                    if (model.format == LocalImageFormat.ANIMA_QNN && !model.flexibleAnima) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Text("DiT 顺序加载", Modifier.weight(1f)); Switch(animaSequential, enabled = !busy && lowRam, onCheckedChange = { animaSequential = it })
                         }

@@ -292,6 +292,7 @@ jobs:
           esac
           chmod +x ./gradlew
           .venv/bin/python -B -m unittest ci.test.test_anima_native_build
+          .venv/bin/python -B -m unittest discover -s tools/local_image_generation/native -p 'test_*build*.py'
           .venv/bin/python -B -m unittest discover -s tools/local_image_generation/qnn -p 'test_context_contract.py'
           .venv/bin/python -B tools/local_image_generation/native/verify_tiles.py --output build/reports/anima-native-tiles
           # 独立源码引擎先完成，避免与应用 Kotlin/其他 native 的高峰内存叠加。

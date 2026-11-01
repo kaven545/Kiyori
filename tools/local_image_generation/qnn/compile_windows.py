@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import argparse
+from contextlib import nullcontext
 import hashlib
 import json
 import os
@@ -18,6 +19,16 @@ def digest(path):
         return hashlib.file_digest(source, "sha256").hexdigest()
 
 
+def verify_constant_free(cpp):
+    """不把丢失权重当作无常量：要求没有静态张量、权重包和外部raw符号。"""
+    if cpp.with_suffix('.bin').exists():
+        raise ValueError('constant-free graph must not have a model weight archive')
+    net = json.loads(cpp.with_name(cpp.stem + '_net.json').read_text(encoding='utf-8'))
+    if (any(row['type'] == 4 for row in net['graph']['tensors'].values()) or
+            '_binary_obj_binary_' in cpp.read_text(encoding='utf-8')):
+        raise ValueError('constant-free graph contains external/static tensor storage')
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--sdk", type=Path, required=True)
@@ -27,14 +38,18 @@ def main():
     parser.add_argument("--resume-link", action="store_true", help="Recheck owned converter/raw inputs and relink a prior host build")
     parser.add_argument("--host-only", action="store_true", help="Build and verify one graph DLL for an explicit multi-graph context")
     parser.add_argument("--htp-timeout-seconds", type=int, help="Explicit resource-probe deadline; full model builds have no default deadline")
+    parser.add_argument('--no-constants', action='store_true', help='Explicit audited graph without converter weight archive')
     args = parser.parse_args()
     if args.htp_timeout_seconds is not None and args.htp_timeout_seconds < 1:
         raise ValueError("HTP probe timeout must be positive")
     root = Path(__file__).resolve().parents[3]
     contract = json.loads((root / "toolchains.json").read_text(encoding="utf-8"))
     sdk, cpp, output, vs = (p.resolve() for p in (args.sdk, args.model, args.output, args.visual_studio))
-    if os.name != "nt" or output.exists() != args.resume_link or not cpp.is_file() or not cpp.with_suffix(".bin").is_file():
+    if (os.name != "nt" or output.exists() != args.resume_link or not cpp.is_file() or
+            (not args.no_constants and not cpp.with_suffix(".bin").is_file())):
         raise ValueError("Requires Windows, converter outputs and a new output directory")
+    if args.no_constants:
+        verify_constant_free(cpp)
     if not (vs / f"VC/Tools/MSVC/{contract['windows']['msvcVersion']}").is_dir():
         raise ValueError("Visual Studio does not contain the pinned MSVC SDK")
     source_audit = json.loads((sdk / "source-audit.json").read_text(encoding="utf-8"))
@@ -82,7 +97,7 @@ def main():
     for directory in (raw, objects, source):
         directory.mkdir(exist_ok=args.resume_link)
     names = set(); raw_records = {}
-    with tarfile.open(cpp.with_suffix(".bin")) as archive:
+    with (nullcontext(()) if args.no_constants else tarfile.open(cpp.with_suffix(".bin"))) as archive:
         for entry in archive:
             name = Path(entry.name)
             if not entry.isfile() or name.name != entry.name or not re.fullmatch(r"[A-Za-z0-9_]+\.raw", entry.name) or entry.name in names:
@@ -98,7 +113,7 @@ def main():
                 with archive.extractfile(entry) as value, target.open("xb") as destination:
                     shutil.copyfileobj(value, destination, 1024 * 1024)
             raw_records[name.stem] = (entry.size, expected_hash)
-    if not names:
+    if not names and not args.no_constants:
         raise ValueError("Empty model weight archive")
     # 此 SDK 工具会自行给输出路径加 cwd，传绝对路径会重复拼接盘符。
     if args.resume_link:
@@ -106,7 +121,7 @@ def main():
             raise ValueError("Owned generated model source changed")
         if {p.stem for p in objects.glob("*.o")} != set(raw_records):
             raise ValueError("Owned model object coverage changed")
-    else:
+    elif raw_records:
         run("objects", [sdk / "bin/x86_64-windows-msvc/object-generator.exe", raw, "windows-x86_64", objects.relative_to(output)])
     for relative in ("jni/QnnModel.cpp", "jni/QnnWrapperUtils.cpp", "jni/windows/QnnModelPal.cpp",
             "jni/QnnModel.hpp", "jni/QnnModelPal.hpp", "jni/QnnTypeMacros.hpp", "jni/QnnWrapperUtils.hpp"):
@@ -165,7 +180,8 @@ target_compile_options(model PRIVATE -Wno-c99-designator)
     if not binary.is_file() or binary.stat().st_size == 0:
         raise ValueError("HTP compilation did not produce a context")
     report = {"schema": 1, "sdk_archive_sha256": source_audit["archive_sha256"], "toolchains_sha256": digest(root / "toolchains.json"),
-        "model_cpp_sha256": digest(cpp), "model_data_sha256": digest(cpp.with_suffix(".bin")), "source_sha256": digest(Path(__file__)),
+        "model_cpp_sha256": digest(cpp), "model_data_sha256": None if args.no_constants else digest(cpp.with_suffix(".bin")), "source_sha256": digest(Path(__file__)),
+        "constant_free": args.no_constants,
         "soc": "SM8850", "soc_id": 87, "htp_arch": "v81", "graph_name": graph_name,
         "htp_compiled": not args.host_only, "seconds": time.perf_counter() - started,
         "constant_aliases": aliases, "constant_bytes_saved": sum(raw_records[name][0] for name in aliases),

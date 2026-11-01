@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import argparse
 import hashlib
+import gzip
 from datetime import datetime, timezone
 import json
 import os
@@ -128,7 +129,12 @@ def verify_anima_manifest(tree: str) -> dict[str, bool]:
                if re.match(r'^"libneuronusdk_adapter\.mtk\.so"(?:\s|$)', row.get("name", ""))]
     if len(matches) != 1 or not re.fullmatch(r"\(type 0x12\)0x0+", matches[0].get("required", "").strip()):
         raise ValueError("APK must declare exactly one optional Neuron adapter native library")
-    return {"neuronAdapterDeclared": True, "neuronAdapterOptional": True}
+    matches = [row for row in declarations
+               if re.match(r'^"libcdsprpc\.so"(?:\s|$)', row.get("name", ""))]
+    if len(matches) != 1 or not re.fullmatch(r"\(type 0x12\)0x0+", matches[0].get("required", "").strip()):
+        raise ValueError("APK must declare exactly one optional CDSP FastRPC native library")
+    return {"neuronAdapterDeclared": True, "neuronAdapterOptional": True,
+            "cdspFastRpcDeclared": True, "cdspFastRpcOptional": True}
 
 
 def verify_anima_services(tree: str) -> dict[str, bool]:
@@ -334,6 +340,49 @@ def verify_anima_native_profile(apk: Path) -> dict[str, object]:
             "cppUndefinedClosure": True, "deviceVerified": False}
 
 
+def flexible_runtime_lock() -> dict:
+    return json.loads((Path(__file__).resolve().parents[2] /
+                       "tools/local_image_generation/native/flexible-runtime-lock.json").read_text(encoding="utf8"))
+
+
+def verify_anima_flexible_profile(apk: Path) -> dict[str, object]:
+    prefix = "assets/local_image/anima_flexible/"
+    lock = flexible_runtime_lock()
+    with zipfile.ZipFile(apk) as package:
+        identity = json.loads(package.read(prefix + "source.json"))
+        if any(identity.get(key) != value for key, value in lock.items()):
+            raise ValueError("Anima flexible runtime differs from accepted profile")
+        client = package.read("lib/arm64-v8a/libkiyori_attention_client.so")
+        _, exports, imports = inspect_elf(client)
+        verify_cpp_closure({"attention": exports}, {"attention": imports})
+        required = {"kiyori_attention_client_" + suffix for suffix in ("open", "close", "run")}
+        if not required <= exports or hashlib.sha256(client).hexdigest() != identity.get("client_sha256"):
+            raise ValueError("Anima flexible client differs from actual ELF")
+        if not re.fullmatch(r"[a-f0-9]{64}", identity.get("sourceKey", "")):
+            raise ValueError("Anima flexible source identity is invalid")
+        packed = package.read(prefix + "libkiyori_hmx_skel.so.gzip")
+        # 有界解压，不能让受损资源分配无界宿主内存。
+        import io
+        with gzip.GzipFile(fileobj=io.BytesIO(packed)) as stream:
+            kernel = stream.read(1024 * 1024 + 1)
+        if (len(kernel) > 1024 * 1024 or len(kernel) != identity.get("dsp_bytes") or
+                kernel[:6] != b"\x7fELF\x01\x01" or len(kernel) < 64 or
+                int.from_bytes(kernel[18:20], "little") != 164 or
+                hashlib.sha256(kernel).hexdigest() != lock["dsp_sha256"] or
+                hashlib.sha256(packed).hexdigest() != identity.get("packed_dsp_sha256")):
+            raise ValueError("Anima flexible DSP resource differs from accepted kernel")
+        notice = "licenses/Hexagon-SDK-Community-Readme.pdf"
+        if identity.get("licenses") != [notice] or not package.read(prefix + notice).startswith(b"%PDF-"):
+            raise ValueError("Anima flexible runtime attribution is missing")
+        allowed = {prefix + name for name in ("source.json", "libkiyori_hmx_skel.so.gzip", notice)}
+        if any(name.startswith(prefix) and name not in allowed for name in package.namelist()):
+            raise ValueError("Unexpected Anima flexible build input in APK")
+        if b"kiyori.anima.flexible.v1" not in package.read(ANIMA_NATIVE_PROGRAM):
+            raise ValueError("Anima core does not contain the flexible profile")
+    return dict(profile=lock["profile"], clientSha256=identity["client_sha256"],
+                dspSha256=lock["dsp_sha256"], sourceKey=identity["sourceKey"], deviceVerified=False)
+
+
 def verify_native_contents(apk: Path, *, foundation: bool) -> dict[str, object]:
     mode = verify_android_mode(apk, foundation=foundation)
     exports, imports, alignments = {}, {}, {}
@@ -400,6 +449,7 @@ def audit_apk(repository: Path, apk: Path, *, foundation: bool,
     execute([tools["zipalign"], "-c", "-P", "16", "4", apk])
     contents = verify_native_contents(apk, foundation=foundation)
     contents["animaNativeProfile"] = verify_anima_native_profile(apk)
+    contents["animaFlexibleProfile"] = verify_anima_flexible_profile(apk)
     if contents["imageProcessingRuntime"] is None:
         raise ValueError("APK is missing the image-processing private runtime")
     companions = inspect_companions(apk, tools["aapt"])

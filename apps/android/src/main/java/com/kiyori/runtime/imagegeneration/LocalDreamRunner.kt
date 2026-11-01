@@ -45,9 +45,10 @@ internal class LocalDreamRunner(private val context: Context, private val cancel
         require(!request.upscale || lease.model.upscaler && (request.format.qnn || request.format.dit)) { "ANIMA_LOCAL_UPSCALER_REQUIRED" }
         stage("准备本地运行时")
         val runtime = prepareRuntime()
+        if (request.animaFlexible) prepareFlexibleRuntime(runtime, lease.directory)
         checkCancelled()
         val nativeDir = File(context.applicationInfo.nativeLibraryDir)
-        val core = File(nativeDir, if (request.animaNativeGlobal) "libkiyori_anima_core.so" else "libstable_diffusion_core.so")
+        val core = File(nativeDir, if (request.animaNativeGlobal || request.animaFlexible) "libkiyori_anima_core.so" else "libstable_diffusion_core.so")
         val launcher = File(nativeDir, "libkiyori_mihomo_launcher.so")
         require(core.isFile && launcher.isFile && (!request.format.dit || File(nativeDir, "libdit_engine.so").isFile)) { "ANIMA_LOCAL_RUNTIME_MISSING" }
         val port = ServerSocket(0, 1, InetAddress.getByName("127.0.0.1")).use { it.localPort }
@@ -67,6 +68,7 @@ internal class LocalDreamRunner(private val context: Context, private val cancel
         if (!lease.model.img2img) command += "--no_img2img"
         if (request.lowRam && request.format.fixedCanvas) command += "--lowram"
         if (request.animaSequential) command += "--anima_seq_dit"
+        if (request.animaFlexible) command += "--anima_flexible"
         if (File(lease.directory, "V_PRED").isFile) command += "--use_v_pred"
         val child = ProcessBuilder(command).directory(nativeDir).redirectErrorStream(true).apply {
             environment()["LD_LIBRARY_PATH"] = "${runtime.absolutePath}:${nativeDir.absolutePath}:/system/lib64:/vendor/lib64:/vendor/lib64/egl"
@@ -87,7 +89,10 @@ internal class LocalDreamRunner(private val context: Context, private val cancel
                 checkCancelled()
                 require(child.isAlive) { "ANIMA_LOCAL_PROCESS_EXITED" }
                 val ready = try { health.newCall(Request.Builder().url("$baseUrl/health").build()).execute().use {
-                    if (it.isSuccessful && request.animaNativeGlobal) {
+                    if (it.isSuccessful && request.animaFlexible) {
+                        val status = org.json.JSONObject(it.body?.string().orEmpty())
+                        require(status.optBoolean("anima_flexible") && status.optString("profile") == "kiyori.anima.flexible.v1") { "ANIMA_LOCAL_RUNTIME_INVALID" }
+                    } else if (it.isSuccessful && request.animaNativeGlobal) {
                         val status = org.json.JSONObject(it.body?.string().orEmpty())
                         require(status.optBoolean("anima_native_global") && status.optString("profile") == "kiyori.anima.native_global.v1") { "ANIMA_LOCAL_RUNTIME_INVALID" }
                     }
@@ -99,6 +104,21 @@ internal class LocalDreamRunner(private val context: Context, private val cancel
                 Thread.sleep(500)
             }
             val json = payload(request)
+            if (request.animaFlexible) {
+                // 两份JSON已在当前lease中逐字节校验，不能绕开模型owner读取其他分词器。
+                val qwen = File(lease.directory, "tokenizer.json").readText(Charsets.UTF_8)
+                val t5 = File(lease.directory, "tokenizer_t5.json").readText(Charsets.UTF_8)
+                fun tokens(prompt: String, negative: Boolean): org.json.JSONObject {
+                    checkCancelled()
+                    val value = if (negative && prompt.isEmpty())
+                        com.kiyori.platform.anima.AnimaTokens(listOf(151643), listOf(1), listOf(1f))
+                    else com.kiyori.platform.anima.AnimaTokenizerBridge.encode(qwen, t5, prompt)
+                    return org.json.JSONObject().put("qwen_ids", org.json.JSONArray(value.qwenIds))
+                        .put("target_ids", org.json.JSONArray(value.t5Ids)).put("target_weights", org.json.JSONArray(value.t5Weights))
+                }
+                json.put("tokens_positive", tokens(request.prompt, false))
+                if (request.cfg != 1f) json.put("tokens_negative", tokens(request.negativePrompt, true))
+            }
             request.inputId?.let { id ->
                 val file = LocalImageLibrary.input(context, id)
                 require(file.isFile && file.length() in 24..24 * 1024 * 1024) { "ANIMA_LOCAL_INPUT_INVALID" }
@@ -112,7 +132,7 @@ internal class LocalDreamRunner(private val context: Context, private val cancel
             }
             // 大画布一步包含多次图执行，不能套用普通模式的 55 分钟总时限/10 分钟静默时限。
             // 用户取消、客户端死亡和系统停止仍通过同一 call/子进程 owner 立即中止。
-            val inferenceClient = if (request.animaNativeGlobal) client.newBuilder()
+            val inferenceClient = if (request.animaNativeGlobal || request.animaFlexible) client.newBuilder()
                 .readTimeout(0, TimeUnit.MILLISECONDS).callTimeout(0, TimeUnit.MILLISECONDS).build() else client
             val generation = inferenceClient.newCall(Request.Builder().url("$baseUrl/generate")
                 .post(json.toString().toRequestBody("application/json".toMediaType())).build())
@@ -202,6 +222,42 @@ internal class LocalDreamRunner(private val context: Context, private val cancel
             }
         }
         return root
+    }
+    private fun prepareFlexibleRuntime(root: File, model: File) {
+        val assetRoot = "local_image/anima_flexible"
+        val source = context.assets.open("$assetRoot/source.json").bufferedReader().use { org.json.JSONObject(it.readText()) }
+        val manifest = org.json.JSONObject(File(model, "anima-flexible.json").readText(Charsets.UTF_8))
+        val kernelHash = source.getString("dsp_sha256")
+        require(source.getInt("schema") == 1 && source.getString("profile") == "kiyori.anima.flexible.v1" &&
+            source.getString("attention_abi") == manifest.getJSONObject("attention").getString("abi") &&
+            kernelHash == manifest.getJSONObject("attention").getString("dsp_sha256") && kernelHash.matches(Regex("[a-f0-9]{64}")) &&
+            android.os.Build.VERSION.SDK_INT >= source.getInt("android_api")) { "ANIMA_LOCAL_RUNTIME_INVALID" }
+        fun digest(file: File): String = file.inputStream().use { input ->
+            val hash = MessageDigest.getInstance("SHA-256"); val buffer = ByteArray(64 * 1024)
+            while (true) { checkCancelled(); val count = input.read(buffer); if (count < 0) break; hash.update(buffer, 0, count) }
+            hash.digest().joinToString("") { "%02x".format(it) }
+        }
+        val client = File(context.applicationInfo.nativeLibraryDir, "libkiyori_attention_client.so")
+        require(client.isFile && digest(client) == source.getString("client_sha256")) { "ANIMA_LOCAL_RUNTIME_INVALID" }
+        val coreSource = context.assets.open("local_image/anima_native/source.json").bufferedReader().use { org.json.JSONObject(it.readText()) }
+        val core = File(context.applicationInfo.nativeLibraryDir, "libkiyori_anima_core.so")
+        require(core.isFile && digest(core) == coreSource.getString("binarySha256")) { "ANIMA_LOCAL_RUNTIME_INVALID" }
+        val target = File(root, "libkiyori_hmx_skel.so")
+        require(!java.nio.file.Files.isSymbolicLink(target.toPath())) { "ANIMA_LOCAL_RUNTIME_INVALID" }
+        if (target.isFile && target.length() == source.getLong("dsp_bytes") && digest(target) == kernelHash) return
+        val pending = File.createTempFile(".anima-flexible-", ".copy", root)
+        try {
+            context.assets.open("$assetRoot/libkiyori_hmx_skel.so.gzip").use { packed ->
+                java.util.zip.GZIPInputStream(packed).use { input -> pending.outputStream().use { output ->
+                    val buffer = ByteArray(16 * 1024); var total = 0L
+                    while (true) { checkCancelled(); val count = input.read(buffer); if (count < 0) break
+                        total += count; require(total <= source.getLong("dsp_bytes")) { "ANIMA_LOCAL_RUNTIME_INVALID" }; output.write(buffer, 0, count) }
+                } }
+            }
+            require(pending.length() == source.getLong("dsp_bytes") && digest(pending) == kernelHash) { "ANIMA_LOCAL_RUNTIME_INVALID" }
+            java.nio.file.Files.move(pending.toPath(), target.toPath(), java.nio.file.StandardCopyOption.REPLACE_EXISTING,
+                java.nio.file.StandardCopyOption.ATOMIC_MOVE)
+        } finally { if (pending.exists()) check(pending.delete()) { "ANIMA_LOCAL_RUNTIME_INVALID" } }
     }
     private fun checkCancelled() { if (cancelled()) throw java.util.concurrent.CancellationException("ANIMA_OPERATION_CANCELLED") }
     fun cancel() { call?.cancel(); process?.destroy() }

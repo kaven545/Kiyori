@@ -150,7 +150,7 @@ internal fun LocalImageGallery(refreshKey: String?, initialImage: String? = null
                         val parent = withContext(Dispatchers.IO) { org.json.JSONObject(found.metadata.readText(Charsets.UTF_8)).optString("parent_id") }
                         details += when {
                             parent.isNotEmpty() && parent != "null" -> " · 派生放大"
-                            portable.animaNativeGlobal -> " · 全局原生扩散"
+                            portable.animaFlexible || portable.animaNativeGlobal -> " · 全局原生扩散"
                             portable.animaNativeTiled -> " · 旧局部分块"
                             portable.aspectRatio != "1:1" -> " · 比例区域裁出"
                             else -> " · 原生画布"

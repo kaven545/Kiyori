@@ -15,5 +15,9 @@ set(CMAKE_POLICY_VERSION_MINIMUM 3.5 CACHE STRING "Pinned dependency policy floo
 set(KLEIDIAI_SRC_DIR "${KIYORI_ANIMA_SOURCE}/extra/kleidiai")
 add_subdirectory("${KIYORI_ANIMA_SOURCE}/app/src/main/cpp" engine)
 target_include_directories(libkiyori_anima_core.so PRIVATE "${CMAKE_CURRENT_LIST_DIR}")
+file(READ "${CMAKE_CURRENT_LIST_DIR}/flexible-runtime-lock.json" KIYORI_FLEXIBLE_LOCK)
+string(JSON KIYORI_FLEXIBLE_DSP_SHA256 GET "${KIYORI_FLEXIBLE_LOCK}" dsp_sha256)
+target_compile_definitions(libkiyori_anima_core.so PRIVATE
+    KIYORI_ANIMA_FLEXIBLE_DSP_SHA256="${KIYORI_FLEXIBLE_DSP_SHA256}")
 target_link_options(libkiyori_anima_core.so PRIVATE
     "-Wl,-z,max-page-size=16384" "-Wl,-z,common-page-size=16384")

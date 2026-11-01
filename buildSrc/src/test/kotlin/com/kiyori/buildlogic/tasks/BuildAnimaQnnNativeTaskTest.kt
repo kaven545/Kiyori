@@ -32,7 +32,18 @@ class BuildAnimaQnnNativeTaskTest {
             if ${if (provenance) "True" else "False"}: (assets/'source.json').write_text('{}')
         """.trimIndent(), Charsets.UTF_8)
         val task = project.tasks.create("buildAnima", BuildAnimaQnnNativeTask::class.java)
+        source.resolve("build_flexible_runtime.py").writeText("""
+            import base64, pathlib, sys
+            def arg(name): return sys.argv[sys.argv.index(name)+1]
+            binary=pathlib.Path(arg('--jni-output'))/'arm64-v8a/libkiyori_attention_client.so'
+            binary.write_bytes(base64.b64decode('${Base64.getEncoder().encodeToString(elf)}'))
+            assets=pathlib.Path(arg('--assets-output'))/'local_image/anima_flexible'
+            assets.mkdir(parents=True)
+            (assets/'source.json').write_text('{}')
+            (assets/'libkiyori_hmx_skel.so.gzip').write_bytes(b'packed-runtime')
+        """.trimIndent(), Charsets.UTF_8)
         task.sourceDirectory.set(source)
+        task.attentionSourceDirectory.set(project.file("attention").apply { mkdirs() })
         task.toolchainsFile.set(project.file("toolchains.json").apply { writeText("{}") })
         task.repositoryDirectory.set(project.layout.projectDirectory)
         task.pythonExecutable.set(requireNotNull(System.getProperty("kiyori.test.python")))
@@ -50,6 +61,8 @@ class BuildAnimaQnnNativeTaskTest {
         assertTrue(arguments.contains("--repository") && arguments.contains("--ndk"))
         assertTrue(arguments.contains("selected-cmake") && arguments.contains("selected-ninja"))
         assertTrue(root.resolve("out/jni/arm64-v8a/libkiyori_anima_core.so").isFile)
+        assertTrue(root.resolve("out/jni/arm64-v8a/libkiyori_attention_client.so").isFile)
+        assertTrue(root.resolve("out/assets/local_image/anima_flexible/libkiyori_hmx_skel.so.gzip").isFile)
     }
 
     @Test fun rejectsWrongArchitectureAndMissingSourceIdentityAfterBuilderReturnsSuccess() {

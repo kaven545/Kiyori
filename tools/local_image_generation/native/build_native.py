@@ -120,12 +120,31 @@ def replace(path: Path, old: str, new: str) -> None:
     path.write_text(text.replace(old, new), encoding='utf-8', newline='\n')
 
 
+def publish_source(staging: Path, prepared: Path, key: str) -> None:
+    # Windows下刚解压/打补丁的目录整树rename已多次返回WinError 5。
+    # 使用唯一目标的新副本，完整逐文件核对后才发布ready标记；中途失败的目录不能被复用。
+    # copytree拒绝已有目标，因而并发调用不会合并或覆盖另一制作队列的目录。
+    shutil.copytree(staging, prepared, symlinks=True)
+    for original in staging.rglob('*'):
+        copied = prepared / original.relative_to(staging)
+        if original.is_symlink():
+            if not copied.is_symlink() or os.readlink(original) != os.readlink(copied):
+                raise ValueError('Prepared source link differs')
+        elif original.is_file():
+            if copied.is_symlink() or not copied.is_file() or sha(original.read_bytes()) != sha(copied.read_bytes()):
+                raise ValueError('Prepared source copy differs')
+    marker = prepared / '.kiyori-prepared.json'
+    with marker.open('x', encoding='utf-8', newline='\n') as output:
+        output.write(json.dumps({'key': key}))
+
+
 def prepare(root: Path, here: Path, cache: Path, lock: dict, rust: str) -> tuple[Path, Path, str]:
     sdk = cache / 'qairt-2.51.0.260929-build-inputs'
     sdk_inputs(sdk, lock['sdk'])
     key = sha((here / 'source-lock.json').read_bytes() + (here / 'localdream_anima_native.patch').read_bytes() +
+        (here / 'localdream_anima_flexible.patch').read_bytes() + (here / 'flexible-runtime-lock.json').read_bytes() +
         Path(__file__).read_bytes() + rust.encode() + (here / 'CMakeLists.txt').read_bytes() +
-        b''.join(path.name.encode() + b'\0' + path.read_bytes() for path in sorted(here.glob('anima_native_*.hpp'))))
+        b''.join(path.name.encode() + b'\0' + path.read_bytes() for path in sorted(here.glob('anima_*.hpp'))))
     prepared = cache / ('anima-native-source-' + key[:20])
     marker = prepared / '.kiyori-prepared.json'
     if marker.is_file():
@@ -156,6 +175,7 @@ def prepare(root: Path, here: Path, cache: Path, lock: dict, rust: str) -> tuple
             run([*arguments, '--check', patch_file]); run([*arguments, patch_file])
         patch(cpp, cpp / 'SampleApp.patch')
         patch(staging, here / 'localdream_anima_native.patch')
+        patch(staging, here / 'localdream_anima_flexible.patch')
         cmake = cpp / 'CMakeLists.txt'
         text = cmake.read_text(encoding='utf-8')
         start, end = text.index('file(COPY'), text.index('if(WIN32)')
@@ -176,8 +196,7 @@ def prepare(root: Path, here: Path, cache: Path, lock: dict, rust: str) -> tuple
             replace(tokenizer / 'CMakeLists.txt', '/bin/llvm-ar\n', '/bin/llvm-ar.exe\n')
             replace(tokenizer / 'CMakeLists.txt', '${ANDROID_NATIVE_API_LEVEL}-clang\n', '${ANDROID_NATIVE_API_LEVEL}-clang.cmd\n')
             replace(tokenizer / 'CMakeLists.txt', '${ANDROID_NATIVE_API_LEVEL}-clang++\n', '${ANDROID_NATIVE_API_LEVEL}-clang++.cmd\n')
-        (staging / '.kiyori-prepared.json').write_text(json.dumps({'key': key}), encoding='utf-8')
-        staging.rename(prepared)
+        publish_source(staging, prepared, key)
     return prepared, sdk, key
 
 

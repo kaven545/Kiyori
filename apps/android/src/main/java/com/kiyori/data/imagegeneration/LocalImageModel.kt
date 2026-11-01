@@ -50,9 +50,13 @@ internal data class LocalImageModel(
     val id: String, val name: String, val format: LocalImageFormat, val targetSoc: String,
     val bytes: Long, val files: Set<String>, val digest: String,
     val nativeWidth: Int = 0, val nativeHeight: Int = 0,
+    val executionProfile: String = "",
 ) {
+    val flexibleAnima get() = executionProfile == "kiyori.anima.flexible.v1"
+    // 新执行档先采用已实测完整采样的4步；旧固定图继续保持原有默认值。
+    val defaultSteps get() = if (flexibleAnima) 4 else format.defaultSteps
     val globalAnima get() = nativeWidth > 0 && nativeHeight > 0
-    val img2img get() = !globalAnima && (format.referenceEdit || format != LocalImageFormat.KREA &&
+    val img2img get() = !flexibleAnima && !globalAnima && (format.referenceEdit || format != LocalImageFormat.KREA &&
         (format.dit || files.contains(if (format.qnn) "vae_encoder.bin" else "vae_encoder.mnn")))
     val upscaler get() = (format.qnn || format.dit) && files.contains("upscaler.bin")
     val aspectCanvas get() = format in setOf(LocalImageFormat.ANIMA_QNN, LocalImageFormat.SDXL_QNN) && img2img
@@ -61,6 +65,7 @@ internal data class LocalImageModel(
         require(request.modelId == id && request.format == format) { "ANIMA_LOCAL_MODEL_INVALID" }
         // 旧纯噪声局部分块已被真机证实会复制主体，只保留历史参数读取，不再启动昂贵推理。
         require(!request.animaNativeTiled) { "ANIMA_NATIVE_GLOBAL_MODEL_REQUIRED" }
+        require(request.animaFlexible == flexibleAnima) { "ANIMA_FLEXIBLE_PROFILE_REQUIRED" }
         require(request.animaNativeGlobal == globalAnima && (!globalAnima ||
             request.width == nativeWidth && request.height == nativeHeight)) { "ANIMA_NATIVE_GLOBAL_MODEL_REQUIRED" }
         require(request.aspectRatio == "1:1" || aspectCanvas) { "ANIMA_LOCAL_ASPECT_ENCODER_REQUIRED" }
@@ -75,12 +80,14 @@ internal data class LocalImageModel(
                 if (width in 128..2048 && height in 128..2048 && width % 8 == 0 && height % 8 == 0) width to height else null
             }
         }).distinct().sortedBy { it.first * it.second }
-    fun unsupportedReason(): String? = format.unsupportedReason() ?: if (format.qnn && targetSoc != currentLocalImageSoc())
+    fun unsupportedReason(): String? = if (flexibleAnima && Build.VERSION.SDK_INT < 37)
+        "此统一画布执行档需要 Android 17 及以上。" else format.unsupportedReason() ?: if (format.qnn && targetSoc != currentLocalImageSoc())
         "此模型标注为 $targetSoc，当前设备为 ${currentLocalImageSoc()}。请导入匹配芯片的 QNN 模型包。" else null
 
     fun json(): JSONObject = JSONObject().put("schema", 1).put("id", id).put("name", name).put("format", format.name)
         .put("soc", targetSoc).put("bytes", bytes).put("files", org.json.JSONArray(files.sorted())).put("digest", digest)
         .put("native_width", nativeWidth).put("native_height", nativeHeight)
+        .put("execution_profile", executionProfile)
 
     companion object {
         val idPattern = Regex("localdream-[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}")
@@ -90,9 +97,13 @@ internal data class LocalImageModel(
             require(array.length() in 1..512)
             return LocalImageModel(json.getString("id"), json.getString("name"), LocalImageFormat.valueOf(json.getString("format")),
                 json.getString("soc"), json.getLong("bytes"), (0 until array.length()).map { array.getString(it) }.toSet(),
-                json.getString("digest"), json.optInt("native_width", 0), json.optInt("native_height", 0)).also {
+                json.getString("digest"), json.optInt("native_width", 0), json.optInt("native_height", 0), json.optString("execution_profile", "")).also {
                 require(idPattern.matches(it.id) && it.name.isNotBlank() && it.name.length <= 80 && it.bytes > 0 &&
-                    it.digest.matches(Regex("[a-f0-9]{64}")) && it.files.containsAll(it.format.requiredFiles)) { "ANIMA_LOCAL_MODEL_INVALID" }
+                    it.digest.matches(Regex("[a-f0-9]{64}")) &&
+                    (if (it.flexibleAnima) it.format == LocalImageFormat.ANIMA_QNN && it.targetSoc == "SM8850" &&
+                        it.files.containsAll(LocalImageFlexibleManifest.requiredFiles) else it.files.containsAll(it.format.requiredFiles))) { "ANIMA_LOCAL_MODEL_INVALID" }
+                require(it.executionProfile.isEmpty() || it.flexibleAnima) { "ANIMA_LOCAL_MODEL_INVALID" }
+                require(("anima-flexible.json" in it.files) == it.flexibleAnima) { "ANIMA_LOCAL_MODEL_INVALID" }
                 require(if ("anima-global.json" in it.files) it.format == LocalImageFormat.ANIMA_QNN &&
                     LocalImageCanvas.error(it.format, it.nativeWidth, it.nativeHeight, nativeGlobal = true) == null
                     else it.nativeWidth == 0 && it.nativeHeight == 0) { "ANIMA_LOCAL_MODEL_INVALID" }
@@ -114,6 +125,7 @@ internal data class LocalImageRequest(
     val previewEnabled: Boolean = false,
     val animaNativeTiled: Boolean = false,
     val animaNativeGlobal: Boolean = false,
+    val animaFlexible: Boolean = false,
 ) {
     val outputWidth get() = if (aspectRatio == "1:1") width else requireNotNull(LocalImageAspectRatio.find(aspectRatio)).width
     val outputHeight get() = if (aspectRatio == "1:1") height else requireNotNull(LocalImageAspectRatio.find(aspectRatio)).height
@@ -123,7 +135,10 @@ internal data class LocalImageRequest(
             '\u0000' !in prompt && '\u0000' !in negativePrompt) { "ANIMA_PROMPT_INVALID" }
         require(seed in 0..0xffff_ffffL && steps in 1..50 && cfg.isFinite() && cfg in 1f..30f &&
             denoise.isFinite() && denoise in 0.01f..1f && scheduler in schedulers) { "ANIMA_LOCAL_PARAMETERS_INVALID" }
-        require(LocalImageCanvas.error(format, width, height, animaNativeTiled, animaNativeGlobal) == null) { "ANIMA_CANVAS_INVALID" }
+        require(LocalImageCanvas.error(format, width, height, animaNativeTiled, animaNativeGlobal, animaFlexible) == null) { "ANIMA_CANVAS_INVALID" }
+        require(!animaFlexible || format == LocalImageFormat.ANIMA_QNN && !animaNativeGlobal && !animaNativeTiled &&
+            aspectRatio == "1:1" && inputId == null && maskId == null && !upscale && !previewEnabled &&
+            !useOpenCl && !animaSequential && scheduler == "euler") { "ANIMA_FLEXIBLE_PARAMETERS_INVALID" }
         require(!animaNativeGlobal || !animaNativeTiled && format == LocalImageFormat.ANIMA_QNN && aspectRatio == "1:1" &&
             inputId == null && maskId == null && !upscale && !previewEnabled) { "ANIMA_NATIVE_PARAMETERS_INVALID" }
         require(!animaNativeTiled || format == LocalImageFormat.ANIMA_QNN && aspectRatio == "1:1" &&
@@ -142,6 +157,7 @@ internal data class LocalImageRequest(
         .put("upscale", upscale).put("low_ram", lowRam).put("mask_id", maskId).put("anima_sequential", animaSequential)
         .put("aspect_ratio", aspectRatio).put("preview_enabled", previewEnabled).put("anima_native_tiled", animaNativeTiled)
         .put("anima_native_global", animaNativeGlobal)
+        .put("anima_flexible", animaFlexible)
     companion object {
         val schedulers = listOf("dpm", "dpm_karras", "dpm_sde", "dpm_sde_karras", "euler", "euler_karras", "euler_a", "euler_a_karras", "lcm")
         fun parse(text: String): LocalImageRequest {
@@ -153,7 +169,8 @@ internal data class LocalImageRequest(
                 j.optString("input_id").takeIf { !j.isNull("input_id") && it.isNotEmpty() }, j.getBoolean("upscale"), j.getBoolean("low_ram"),
                 j.optString("mask_id").takeIf { j.has("mask_id") && !j.isNull("mask_id") && it.isNotEmpty() },
                 j.optBoolean("anima_sequential", false), j.optString("aspect_ratio", "1:1"),
-                j.optBoolean("preview_enabled", true), j.optBoolean("anima_native_tiled", false), j.optBoolean("anima_native_global", false)).also { it.validate() }
+                j.optBoolean("preview_enabled", true), j.optBoolean("anima_native_tiled", false), j.optBoolean("anima_native_global", false),
+                j.optBoolean("anima_flexible", false)).also { it.validate() }
         }
     }
 }

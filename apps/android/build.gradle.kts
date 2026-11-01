@@ -624,6 +624,7 @@ android {
                     "**/libkiyori_mihomo_launcher.so",
                     "**/libstable_diffusion_core.so",
                     "**/libkiyori_anima_core.so",
+                    "**/libkiyori_attention_client.so",
                     "**/libdit_engine.so",
                 )
         }
@@ -1232,6 +1233,7 @@ val prepareLocalDreamRuntime = tasks.register<PrepareLocalDreamRuntimeTask>("pre
 }
 
 val buildAnimaQnnNative = tasks.register<BuildAnimaQnnNativeTask>("buildAnimaQnnNative") {
+    attentionSourceDirectory.set(rootProject.layout.projectDirectory.dir("tools/local_image_generation/qnn"))
     sourceDirectory.set(rootProject.layout.projectDirectory.dir("tools/local_image_generation/native"))
     toolchainsFile.set(rootProject.layout.projectDirectory.file("toolchains.json"))
     repositoryDirectory.set(rootProject.layout.projectDirectory)

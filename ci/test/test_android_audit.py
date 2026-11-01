@@ -4,6 +4,7 @@ from __future__ import annotations
 from pathlib import Path
 import struct
 import hashlib
+import gzip
 import json
 import sys
 import tempfile
@@ -15,6 +16,42 @@ TOOLS = Path(__file__).resolve().parents[2] / "tools/cross_platform"
 sys.path.insert(0, str(TOOLS))
 import audit_android as audit
 sys.path.remove(str(TOOLS))
+
+
+class FlexibleRuntimeAuditTest(unittest.TestCase):
+    def test_client_kernel_binding_and_no_private_build_inputs(self):
+        kernel = bytearray(80)
+        kernel[:6] = b'\x7fELF\x01\x01'
+        struct.pack_into('<H', kernel, 18, 164)
+        kernel = bytes(kernel)
+        client = b'owned-client'
+        packed = gzip.compress(kernel, mtime=0)
+        lock = dict(schema=1, profile='kiyori.anima.flexible.v1', dsp_sha256=hashlib.sha256(kernel).hexdigest())
+        identity = dict(**lock, client_sha256=hashlib.sha256(client).hexdigest(),
+                        packed_dsp_sha256=hashlib.sha256(packed).hexdigest(), dsp_bytes=len(kernel), sourceKey='a'*64,
+                        licenses=['licenses/Hexagon-SDK-Community-Readme.pdf'])
+        prefix = 'assets/local_image/anima_flexible/'
+        with tempfile.TemporaryDirectory() as directory:
+            apk = Path(directory)/'test.apk'
+            def write(changes=None, broken=False, extra=False):
+                with zipfile.ZipFile(apk, 'w') as package:
+                    package.writestr(audit.ANIMA_NATIVE_PROGRAM, b'kiyori.anima.flexible.v1')
+                    package.writestr('lib/arm64-v8a/libkiyori_attention_client.so', client)
+                    package.writestr(prefix+'source.json', json.dumps({**identity, **(changes or {})}))
+                    package.writestr(prefix+'libkiyori_hmx_skel.so.gzip', gzip.compress(kernel+b'changed') if broken else packed)
+                    package.writestr(prefix+'licenses/Hexagon-SDK-Community-Readme.pdf', b'%PDF-notice')
+                    if extra: package.writestr(prefix+'SDK-private.h', b'input')
+            exports = {'kiyori_attention_client_'+suffix for suffix in ('open','close','run')}
+            with patch.object(audit, 'flexible_runtime_lock', return_value=lock), patch.object(audit, 'inspect_elf', return_value=([16384],exports,set())):
+                write()
+                self.assertEqual(lock['dsp_sha256'], audit.verify_anima_flexible_profile(apk)['dspSha256'])
+                for changes in (dict(client_sha256='b'*64), dict(dsp_sha256='c'*64), dict(sourceKey='invalid'), dict(licenses=[])):
+                    write(changes)
+                    with self.assertRaises(ValueError): audit.verify_anima_flexible_profile(apk)
+                write(broken=True)
+                with self.assertRaises(ValueError): audit.verify_anima_flexible_profile(apk)
+                write(extra=True)
+                with self.assertRaises(ValueError): audit.verify_anima_flexible_profile(apk)
 
 
 def elf(*, alignment=16384, hidden=False):
@@ -155,11 +192,18 @@ class AndroidAuditTest(unittest.TestCase):
                  '    E: uses-native-library (line=3)\n'
                  '      A: android:name(0x01010003)="libneuronusdk_adapter.mtk.so" (Raw: "libneuronusdk_adapter.mtk.so")\n'
                  '      A: android:required(0x0101028e)=(type 0x12)0x0\n'
+                 '    E: uses-native-library (line=4)\n'
+                 '      A: android:name(0x01010003)="libcdsprpc.so" (Raw: "libcdsprpc.so")\n'
+                 '      A: android:required(0x0101028e)=(type 0x12)0x0\n'
                  '    E: service (line=4)\n')
-        self.assertEqual(audit.verify_anima_manifest(valid), {'neuronAdapterDeclared': True, 'neuronAdapterOptional': True})
+        self.assertEqual(audit.verify_anima_manifest(valid), {'neuronAdapterDeclared': True, 'neuronAdapterOptional': True,
+                                                            'cdspFastRpcDeclared': True, 'cdspFastRpcOptional': True})
         for invalid in ('', valid.replace('0x12)0x0', '0x12)0xffffffff'),
                         valid.replace('  E: application', '  E: activity'),
                         valid.replace('libneuronusdk_adapter.mtk.so', 'libOther.so'),
+                        valid.replace('libcdsprpc.so', 'libOther.so'),
+                        valid.replace('"libcdsprpc.so")\n      A: android:required(0x0101028e)=(type 0x12)0x0',
+                                      '"libcdsprpc.so")\n      A: android:required(0x0101028e)=(type 0x12)0xffffffff'),
                         valid + valid, valid.replace('      A: android:required(0x0101028e)=(type 0x12)0x0\n', '')):
             with self.subTest(tree=invalid[:100]), self.assertRaises(ValueError):
                 audit.verify_anima_manifest(invalid)

@@ -118,7 +118,9 @@ internal class LocalImageModelStore(val root: File) {
                     hashes.put(partName, JSONObject().put("bytes", partBytes).put("sha256", digest.digest().hex()))
                 }
             }
-            require(names.containsAll(format.requiredFiles)) { "ANIMA_LOCAL_MODEL_FILES_MISSING" }
+            val flexible = "anima-flexible.json" in names
+            if (flexible) LocalImageFlexibleManifest.validate(staging, format, targetSoc, names, hashes)
+            else require(names.containsAll(format.requiredFiles)) { "ANIMA_LOCAL_MODEL_FILES_MISSING" }
             val global = if ("anima-global.json" in names) {
                 val metadata = File(staging, "anima-global.json")
                 require(format == LocalImageFormat.ANIMA_QNN && metadata.length() in 1..256 * 1024) { "ANIMA_LOCAL_MODEL_INVALID" }
@@ -137,7 +139,8 @@ internal class LocalImageModelStore(val root: File) {
             } else 0 to 0
             val identity = names.sorted().joinToString("\n") { "$it ${hashes.getJSONObject(it).getLong("bytes")} ${hashes.getJSONObject(it).getString("sha256")}" }
             val model = LocalImageModel(id, name.trim(), format, targetSoc, bytes, names,
-                MessageDigest.getInstance("SHA-256").digest(identity.toByteArray()).hex(), global.first, global.second)
+                MessageDigest.getInstance("SHA-256").digest(identity.toByteArray()).hex(), global.first, global.second,
+                if (flexible) LocalImageFlexibleManifest.profile else "")
             File(staging, ".kiyori-model.json").writeText(model.json().put("hashes", hashes).toString(), Charsets.UTF_8)
             checkCancelled(cancelled)
             Files.move(staging.toPath(), directory(id).toPath(), StandardCopyOption.ATOMIC_MOVE)
