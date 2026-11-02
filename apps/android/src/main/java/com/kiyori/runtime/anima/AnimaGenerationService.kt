@@ -321,7 +321,11 @@ class AnimaGenerationService : Service() {
             sampleResources(true)
             run {
                 localIdentity = assets.open("local_image/anima_native/source.json").bufferedReader().use { org.json.JSONObject(it.readText()) }
-                if (request.animaFlexible) requireNotNull(localIdentity).put("profile", "kiyori.anima.flexible.v1")
+                if (request.animaFlexible) {
+                    val attention = assets.open("local_image/anima_flexible/source.json").bufferedReader().use { org.json.JSONObject(it.readText()) }
+                    requireNotNull(localIdentity).put("profile", "kiyori.anima.flexible.v1")
+                        .put("attentionClientSha256", attention.getString("client_sha256"))
+                }
                 else if (!request.animaNativeGlobal) requireNotNull(localIdentity).put("profile", "kiyori.localdream.v1")
                 AnimaDiagnostics.recordLocalIdentity(requireNotNull(localIdentity), requireNotNull(requestId))
             }

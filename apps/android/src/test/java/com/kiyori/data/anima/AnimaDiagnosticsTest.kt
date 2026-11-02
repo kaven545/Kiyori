@@ -10,6 +10,22 @@ import org.robolectric.annotation.Config
 @RunWith(RobolectricTestRunner::class)
 @Config(manifest = Config.NONE, sdk = [35], application = Application::class)
 class AnimaDiagnosticsTest {
+    @Test fun flexibleIdentityDistinguishesAttentionClientWithoutPrivateMetadata() {
+        val event = org.json.JSONObject().put("event", "local_identity").put("phase", "启动本地引擎")
+            .put("done", 0).put("total", 0).put("elapsed_ms", 0)
+            .put("request", "00000000-0000-0000-0000-000000000123")
+            .put("profile", "kiyori.anima.flexible.v1").put("sdkVersion", "2.51.0.260929")
+            .put("sourceKey", "a".repeat(64)).put("binarySha256", "b".repeat(64))
+            .put("attentionClientSha256", "c".repeat(64)).put("path", "/private/client.so")
+        fun report(value: org.json.JSONObject) = AnimaDiagnostics.format("2026-11-02 15:15:00.000 I/AnimaDiagnostic: $value")
+        assertTrue(report(event).contains("\"attentionClientSha256\":\"${"c".repeat(64)}\""))
+        assertFalse(report(event).contains("private"))
+        assertTrue(report(org.json.JSONObject(event.toString()).put("attentionClientSha256", "/private/client.so")).contains("暂无本版本诊断事件"))
+        assertTrue(report(org.json.JSONObject(event.toString()).put("profile", "kiyori.localdream.v1")).contains("暂无本版本诊断事件"))
+        event.remove("attentionClientSha256")
+        assertTrue(report(event).contains("local_identity")) // 兼容既有报告。
+    }
+
     @Test fun attentionRpcBusySurvivesReportExportWithoutPrivateData() {
         val event = org.json.JSONObject().put("event", "local_engine").put("phase", "本地推理")
             .put("done", 1).put("total", 8).put("elapsed_ms", 10)

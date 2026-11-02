@@ -46,7 +46,7 @@ EXPORTED int kiyori_attention_client_open(uint64_t *result) {
     if (!error && !client->rpc) error=14;
     if (error) {
         if (client->rpc) kiyori_hmx_close(client->rpc);
-        close_session(client->domain);
+        else close_session(client->domain);
         free(client);
         return error;
     }
@@ -57,10 +57,12 @@ EXPORTED int kiyori_attention_client_open(uint64_t *result) {
 EXPORTED int kiyori_attention_client_close(uint64_t handle) {
     if (!handle) return 14;
     attention_client *client=(attention_client *)(uintptr_t)handle;
+    // 最后一个remote_handle64由FastRPC自动销毁其会话并解除预留。
+    // 成功返回后再发SESSION_CLOSE会二次关闭，造成整次成图在complete前被误判失败。
+    // 仅尚未获得RPC句柄的初始化失败路径需要显式关闭预留会话。
     int error=kiyori_hmx_close(client->rpc);
-    int session_error=close_session(client->domain);
     free(client);
-    return error?error:session_error;
+    return error;
 }
 
 EXPORTED int kiyori_attention_client_run(uint64_t handle,const float *query,const float *key,

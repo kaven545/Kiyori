@@ -1,5 +1,40 @@
 # 本地图片生成专项
 
+## 2026-11-02 r4最后句柄重复关闭修复
+
+用户在本轮执行期间手动测试r4并提供新报告；core `c7be3ffa` 匹配，1024×1024、6步、CFG1、adaptive，
+已跑完六步采样与VAE。推理失败记录为93802ms、done=8/8，但没有合法complete，未发布图像。
+指纹精确匹配 `ANIMA_FLEXIBLE_HMX_CLOSE_FAILED:-1`；op29状态4294967295。不能将此次记录当作成功成图。
+采样期间系统可用最低1030041600字节，图缓存常驻增长到1833177088字节，说明该次已实际使用加速缓存。
+
+根因已由源码与设备错误对上：独立会话只有一个用户RPC句柄；FastRPC关闭最后句柄时自动
+`domain_deinit`，r4随后又显式发送SESSION_CLOSE，因此把已完成的推理误判为关闭失败。
+本轮修正只在“未获得RPC句柄”的初始化失败路径显式关闭会话；正常结束和已有句柄的错误清理
+均让唯一句柄关闭拥有会话结束，不忽略关闭错误，不取消complete之前的清理检查。
+为诊断补充注意力client摘要，避免core不变时无法区分r4与后续client修复。
+
+证据与验收计划：
+
+- `work/local-image-failure-20261102d/r4-device-evidence.json`：新报告摘要、真实指纹匹配、六步与VAE及终态失败。
+- `r4-close-reproduction/report.json`：旧r4生产C client在符合SDK自动销毁合同的测试中稳定触发断言失败；
+  `hmx-client-r5-final-01/report.json`：修正代码在优化、ASan/UBSan下通过同一生命周期及错误/释放测试。
+- r5保持同一core、DSP内核、模型与采样参数，仅更新client及身份诊断。原104项JVM与生产模型导入
+  已通过；身份改动另行定向验证，重新标准构建、审计实际APK并核对最终源码候选及远端ref。
+- 回滚保留r3/r4产物，但r4收尾失败已被设备证明，交付以修正后的新APK为准；不操作手机、不清数据。
+  r5合法complete、实际PNG发布、连续生成及性能仍由用户手动验收，状态 `verification_pending`。
+
+2026-11-02 r5本地交付验证：
+
+- `build/local-image-d-jvm-r5-01.log`及`jvm-r5-summary.json`：35项定向回归通过，0失败、0错误、0跳过，
+  含新增client身份导出、隐私过滤与旧报告兼容测试；不与此前104项完整回归混算为一次执行。
+- `build/local-image-d-build-r5-final-01.log`：标准 `:app:assembleDebug` 成功；
+  `apk-audit-r5-final-01.json`核验包名、0.1.0/code1、签名、78个原生库及16KiB对齐、链接闭包、实际core/client/DSP摘要。
+- `work/deliverables/Kiyori-0.1.0-local-image-20261102-r5.apk`：730397403字节，
+  SHA-256 `9142b3b2078e33681c015046d0e5bdc06454f5bed64f051d09402e9df9219b04`。
+  core仍为`c7be3ffa36c8e4c7503d07562bb1cb6e3f7cbf6b552795a1d5cd8dda909d48f8`；
+  client更新为`8b9f09f82659539606a31c9912b8f1496c62d5c14571dfc35a04be9cce76677b`，DSP内核不变。
+  `delivery-r5-final.json`保留最终APK与嵌入身份核对；以上均不代替r5手机成图与耗时验收。
+
 ## 2026-11-02 r3首步注意力RPC失败修复
 
 起点 `main / 11d25ef4b73fc5f0a7cf56b4244a636f0331a746`，工作树干净。目标为修复用户

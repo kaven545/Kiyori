@@ -41,7 +41,8 @@ def main():
     args.output.mkdir(parents=True, exist_ok=False)
     def native(path):
         if prefix:
-            return subprocess.check_output(prefix + ['wslpath', '-a', str(path.resolve())], text=True, stderr=subprocess.PIPE).strip()
+            # WSL启动提示的stderr可能为UTF-16；路径stdout单独解码，避免读取线程解码失败。
+            return subprocess.check_output(prefix + ['wslpath', '-a', str(path.resolve())], stderr=subprocess.PIPE).decode('utf8').strip()
         return str(path.resolve())
 
     commands = []

@@ -96,7 +96,13 @@ internal object AnimaDiagnostics {
         val source = metadata.optString("sourceKey"); val binary = metadata.optString("binarySha256")
         if (profile !in setOf("kiyori.anima.native_global.v1", "kiyori.anima.flexible.v1", "kiyori.localdream.v1") || sdk != "2.51.0.260929" ||
             !fingerprintPattern.matches(source) || !fingerprintPattern.matches(binary)) return null
-        return JSONObject().put("profile", profile).put("sdkVersion", sdk).put("sourceKey", source).put("binarySha256", binary)
+        val result = JSONObject().put("profile", profile).put("sdkVersion", sdk).put("sourceKey", source).put("binarySha256", binary)
+        if (metadata.has("attentionClientSha256")) {
+            val client = metadata.optString("attentionClientSha256")
+            if (profile != "kiyori.anima.flexible.v1" || !fingerprintPattern.matches(client)) return null
+            result.put("attentionClientSha256", client)
+        }
+        return result
     }
 
     fun recordLocalIdentity(metadata: JSONObject, requestId: String) {
@@ -165,6 +171,7 @@ internal object AnimaDiagnostics {
             if (value.getString("event") == "local_identity") {
                 val metadata = identity(value) ?: return@mapNotNull null
                 listOf("profile", "sdkVersion", "sourceKey", "binarySha256").forEach { safe.put(it, metadata.getString(it)) }
+                if (metadata.has("attentionClientSha256")) safe.put("attentionClientSha256", metadata.getString("attentionClientSha256"))
             }
             if (value.getString("event") == "resources") {
                 for (name in resourceFields) {
