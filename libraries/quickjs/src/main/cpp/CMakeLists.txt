@@ -4,23 +4,28 @@ project(quickjsjni)
 
 include("${CMAKE_CURRENT_LIST_DIR}/../../../../../tools/cmake/kiyori-git-source.cmake")
 
+# 该提交的 Android JSValue 布局由下方兼容头适配，不能随 master 或旧 CMakeCache 漂移。
+set(OPERIT_QUICKJS_GIT_REF "2833510432045f72915919cef680ba59e5153b16"
+    CACHE STRING "Reviewed QuickJS source revision" FORCE)
+
 kiyori_prepare_git_source(
     QUICKJS_DIR
     OPERIT_QUICKJS_BINARY_DIR
     quickjs
     "https://github.com/bellard/quickjs.git"
-    "master"
+    "2833510432045f72915919cef680ba59e5153b16"
 )
 
 file(READ "${QUICKJS_DIR}/VERSION" QUICKJS_VERSION_RAW)
 string(STRIP "${QUICKJS_VERSION_RAW}" QUICKJS_VERSION)
 
 set(OPERIT_QUICKJS_GENERATED_DIR "${CMAKE_CURRENT_BINARY_DIR}/generated")
-file(MAKE_DIRECTORY "${OPERIT_QUICKJS_GENERATED_DIR}")
-file(WRITE
-    "${OPERIT_QUICKJS_GENERATED_DIR}/kiyori_quickjs.h"
-    "#pragma once\n#include \"${QUICKJS_DIR}/quickjs.h\"\n"
-)
+include("${CMAKE_CURRENT_LIST_DIR}/prepare_quickjs_header.cmake")
+kiyori_prepare_quickjs_header("${QUICKJS_DIR}" "${OPERIT_QUICKJS_GENERATED_DIR}")
+# quickjs.c 的同目录 include 会优先找到原头；预包含生成头后由 QUICKJS_H 防止二次定义。
+# 只修 JNI 或只修核心会造成 JSValue 调用 ABI 不一致，因此二者必须同时使用生成头。
+set_source_files_properties("${QUICKJS_DIR}/quickjs.c" PROPERTIES
+    COMPILE_OPTIONS "-include;${OPERIT_QUICKJS_GENERATED_DIR}/kiyori_quickjs.h")
 
 add_library(
     quickjsjni

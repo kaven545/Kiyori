@@ -27,6 +27,9 @@ release gitlink 已退役；当前构建不读取上游发布仓库。
 - JNI API 敏感的 llama.cpp 与 MNN 分别锁定到精确 commit
   `885c5bbe8e04dc78db25beb911a2715312ad7b54` 与
   `ea44a3ebd5dd6348eea501047b17c43aa3ecccb6`；不得改回会随时间漂移的 `master`/`main`
+- QuickJS 固定 `2833510432045f72915919cef680ba59e5153b16`；Android 64 位使用保留完整
+  堆指针的 16 字节 `JSValue`，生成头同时应用于引擎 C 与 JNI C++，不得关闭系统指针标签
+  检查或只修改其中一侧 ABI。下载缓存保持上游原样；兼容生成规则在上游布局变化时明确失败。
 - `tools/cmake/kiyori-git-source.cmake` 对 40 位十六进制 commit 直接进行内容寻址，不执行远端 ref
   解析；长度错误或非十六进制 token 不得伪装成固定 commit
 - 代码搜索由 `crates/kiyori_search` 唯一算法、`kiyori_search_jni` Kotlin 适配与 `kiyori_ffi`

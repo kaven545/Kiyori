@@ -70,6 +70,20 @@ PR 的 Markdown 步骤使用同一个 base 执行结构及说明检查，规则�
 使用 CMake 自身验证 40 位十六进制 SHA 的识别边界，避免固定 commit 被错误地当作移动
 远端 ref 解析。
 
+QuickJS 的 `ci.test.test_quickjs_header` 使用离线夹具检查生成头只排除 Android 的 47 位
+指针压缩、保持下载缓存不变，并拒绝未知布局。真实引擎回归使用已下载的固定源码：
+
+```bash
+cmake -S libraries/quickjs/src/test/cpp -B work/quickjs-host \
+  -DQUICKJS_SOURCE_DIR=/absolute/path/to/quickjs-2833510432045f72915919cef680ba59e5153b16-src
+cmake --build work/quickjs-host
+ctest --test-dir work/quickjs-host --output-on-failure
+```
+
+该 Linux 宿主回归覆盖 C/C++ 的完整指针表示、JSON、BigInt、GC、Promise、内存限制、中断与恢复；
+可给生成的 `quickjs_pointer_regression` 传入生产兼容层 JS 文件验证启动脚本。它模拟 Android
+头文件选择，不替代 Android ARM64 覆盖安装和启动验收。
+
 ## PR 检查分层
 
 每个 PR 只产生一个 `Candidate checks` 技术状态。快速检查会先收集全部诊断，失败后不启动耗时阶段。
