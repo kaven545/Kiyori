@@ -28,7 +28,14 @@ struct Canvas {
 
 inline void finite(const float *data, size_t count) {
   if (!data || !count) throw std::runtime_error("ANIMA_FLEXIBLE_BUFFER_INVALID");
-  for (size_t i = 0; i < count; ++i)
+  // 批内归约允许编译器向量化完整检查；仍拒绝每一个NaN/Inf，包括非整批尾部。
+  size_t i = 0;
+  for (; count - i >= 8; i += 8) {
+    bool valid = true;
+    for (size_t lane = 0; lane < 8; ++lane) valid &= std::isfinite(data[i + lane]);
+    if (!valid) throw std::runtime_error("ANIMA_FLEXIBLE_NONFINITE");
+  }
+  for (; i < count; ++i)
     if (!std::isfinite(data[i])) throw std::runtime_error("ANIMA_FLEXIBLE_NONFINITE");
 }
 
@@ -94,10 +101,23 @@ inline void unpatch(const Canvas &c, size_t begin, const float *prediction, floa
   }
 }
 
+// CFG分支的条件KV独立，但大图工作区按严格串行调用共享，避免两份峰值缓冲叠加。
+struct DitWorkspace {
+  std::vector<float> features = std::vector<float>(2048), embedding = std::vector<float>(2048),
+      adaln = std::vector<float>(6144), hidden, attended;
+  std::vector<float> tile = std::vector<float>(512 * 2048), patch = std::vector<float>(512 * 68),
+      prediction = std::vector<float>(512 * 64);
+  std::array<std::vector<float>, 9> mod;
+  std::array<std::vector<float>, 3> qkv;
+  std::array<std::vector<float>, 3> local_qkv{std::vector<float>(512 * 2048),
+      std::vector<float>(512 * 2048), std::vector<float>(512 * 2048)};
+};
+
 class Dit {
  public:
-  Dit(OpenGraph open, Attention attention, Checkpoint check)
-      : open_(std::move(open)), attention_(std::move(attention)), check_(std::move(check)) {}
+  Dit(OpenGraph open, Attention attention, Checkpoint check, std::shared_ptr<DitWorkspace> workspace = {})
+      : workspace_(workspace ? std::move(workspace) : std::make_shared<DitWorkspace>()),
+        open_(std::move(open)), attention_(std::move(attention)), check_(std::move(check)) {}
 
   void prepareText(const float *context, size_t count) {
     if (prepared_ || count != 512 * 1024) throw std::runtime_error("ANIMA_FLEXIBLE_TEXT_INVALID");
@@ -131,7 +151,7 @@ class Dit {
       }
       rope_width_ = c.width; rope_height_ = c.height;
     }
-    std::vector<float> features(2048), embedding(2048), adaln(6144);
+    auto &features = workspace_->features; auto &embedding = workspace_->embedding; auto &adaln = workspace_->adaln;
     for (size_t i = 0; i < 1024; ++i) {
       const double angle = timestamp * std::exp(-std::log(10000.) * i / 1024.);
       features[i] = static_cast<float>(std::cos(angle));
@@ -143,9 +163,12 @@ class Dit {
           {{"embedding", {embedding.data(), {1, 1, 2048}}}, {"adaln", {adaln.data(), {1, 1, 6144}}}});
       finite(embedding.data(), embedding.size()); finite(adaln.data(), adaln.size());
     }
-    constexpr size_t tile_elems = 512 * 2048;
     const size_t full = c.tokens * 2048;
-    std::vector<float> hidden(full), tile(tile_elems), patch(512 * 68);
+    auto &hidden = workspace_->hidden; auto &tile = workspace_->tile; auto &patch = workspace_->patch;
+    hidden.resize(full);
+    auto &qkv = workspace_->qkv; auto &local_qkv = workspace_->local_qkv;
+    for (auto &value : qkv) value.resize(full);
+    auto &attended = workspace_->attended; attended.resize(full);
     {
       auto graph = open_("aux-input");
       for (size_t begin = 0; begin < c.tokens; begin += 512) {
@@ -157,7 +180,7 @@ class Dit {
     }
     for (size_t block = 0; block < 28; ++block) {
       check_();
-      std::array<std::vector<float>, 9> mod;
+      auto &mod = workspace_->mod;
       Outputs mod_outputs;
       static const char *mod_names[] = {"self_shift", "self_scale", "self_gate", "cross_shift", "cross_scale",
                                        "cross_gate", "mlp_shift", "mlp_scale", "mlp_gate"};
@@ -169,10 +192,6 @@ class Dit {
         graph->execute({{"embedding", {embedding.data(), {1, 1, 2048}}}, {"adaln", {adaln.data(), {1, 1, 6144}}}}, mod_outputs);
         for (const auto &value : mod) finite(value.data(), value.size());
       }
-      std::array<std::vector<float>, 3> qkv;
-      for (auto &value : qkv) value.resize(full);
-      std::array<std::vector<float>, 3> local_qkv;
-      for (auto &value : local_qkv) value.resize(tile_elems);
       {
         auto graph = open_(blockName(block, "qkv"));
         for (size_t begin = 0; begin < c.tokens; begin += 512) {
@@ -193,10 +212,8 @@ class Dit {
           }
         }
       }
-      std::vector<float> attended(full);
       check_(); attention_(qkv[0].data(), qkv[1].data(), qkv[2].data(), c.tokens, c.tokens, 16, 128, attended.data());
       finite(attended.data(), attended.size());
-      for (auto &value : qkv) std::vector<float>().swap(value);
       {
         auto graph = open_(blockName(block, "post"));
         for (size_t begin = 0; begin < c.tokens; begin += 512) {
@@ -219,7 +236,7 @@ class Dit {
       }
     }
     auto graph = open_("aux-finish");
-    std::vector<float> prediction(512 * 64);
+    auto &prediction = workspace_->prediction;
     for (size_t begin = 0; begin < c.tokens; begin += 512) {
       check_(); const size_t valid = std::min(size_t(512), c.tokens - begin);
       std::fill(tile.begin(), tile.end(), 0.f);
@@ -233,6 +250,8 @@ class Dit {
   }
 
  private:
+  // 全部输出在使用前完整写入；去噪结束释放，VAE不会与工作区同时驻留。
+  std::shared_ptr<DitWorkspace> workspace_;
   OpenGraph open_;
   Attention attention_;
   Checkpoint check_;

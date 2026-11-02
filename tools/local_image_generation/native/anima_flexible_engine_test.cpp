@@ -1,6 +1,7 @@
 #include "anima_flexible_engine.hpp"
 #include <fstream>
 #include <iostream>
+#include <limits>
 
 using namespace kiyori::anima_qnn::flexible;
 
@@ -25,6 +26,67 @@ struct LifetimeGraph final : Graph {
     }
   }
 };
+
+// 完整走过预测调度；不同CFG分支的文本标记不能被共享工作区覆盖。
+struct WorkspaceGraph final : Graph {
+  float branch;
+  explicit WorkspaceGraph(float value) : branch(value) {}
+  void execute(const Inputs &inputs, const Outputs &outputs) override {
+    for (const auto &[name, input] : inputs) {
+      size_t count = 1;
+      for (auto dimension : input.shape) count *= dimension;
+      finite(input.data, count);
+      if (name == "text_key" || name == "text_value")
+        require(std::all_of(input.data, input.data + count, [&](float x) { return x == branch; }));
+    }
+    for (const auto &[name, output] : outputs) {
+      size_t count = 1;
+      for (auto dimension : output.shape) count *= dimension;
+      std::fill_n(output.data, count, branch);
+    }
+  }
+};
+
+static void workspaceReuse() {
+  auto workspace = std::make_shared<DitWorkspace>();
+  bool cancel = false;
+  auto checkpoint = [&] { if (cancel) throw std::runtime_error("cancelled"); };
+  auto attention = [](const float *q, const float *k, const float *v, size_t nq, size_t nk,
+                      size_t heads, size_t dim, float *output) {
+    finite(q, nq * heads * dim); finite(k, nk * heads * dim); finite(v, nk * heads * dim);
+    std::fill_n(output, nq * heads * dim, .25f);
+  };
+  Dit positive([](const std::string &) { return std::make_unique<WorkspaceGraph>(.5f); }, attention, checkpoint, workspace);
+  Dit negative([](const std::string &) { return std::make_unique<WorkspaceGraph>(-.5f); }, attention, checkpoint, workspace);
+  std::vector<float> context(512 * 1024, .125f);
+  positive.prepareText(context.data(), context.size());
+  negative.prepareText(context.data(), context.size());
+  const Canvas canvas(24, 40); // 不足整图块且latent有奇数边，验证尾部完整覆盖。
+  std::vector<float> latent(16 * canvas.latent_w * canvas.latent_h, .25f), output(latent.size());
+  positive.predict(canvas, latent.data(), latent.size(), .8f, output.data());
+  require(std::all_of(output.begin(), output.end(), [](float x) { return x == .5f; }));
+  const auto hidden = workspace->hidden.data(), q = workspace->qkv[0].data(), attended = workspace->attended.data();
+  auto poison = [](std::vector<float> &values) {
+    std::fill(values.begin(), values.end(), std::numeric_limits<float>::quiet_NaN());
+  };
+  poison(workspace->features); poison(workspace->embedding); poison(workspace->adaln);
+  poison(workspace->hidden); poison(workspace->attended); poison(workspace->tile);
+  poison(workspace->patch); poison(workspace->prediction);
+  for (auto &value : workspace->qkv) poison(value);
+  for (auto &value : workspace->local_qkv) poison(value);
+  for (auto &value : workspace->mod) poison(value);
+  negative.predict(canvas, latent.data(), latent.size(), .6f, output.data());
+  require(std::all_of(output.begin(), output.end(), [](float x) { return x == -.5f; }));
+  positive.predict(canvas, latent.data(), latent.size(), .4f, output.data());
+  require(std::all_of(output.begin(), output.end(), [](float x) { return x == .5f; }));
+  require(hidden == workspace->hidden.data() && q == workspace->qkv[0].data() && attended == workspace->attended.data());
+  cancel = true;
+  bool cancelled = false;
+  try { positive.predict(canvas, latent.data(), latent.size(), .2f, output.data()); }
+  catch (const std::runtime_error &error) { cancelled = std::string(error.what()) == "cancelled"; }
+  require(cancelled);
+  std::cout << "shared_workspace_reuse_overwrite_cfg_and_cancellation_passed\n";
+}
 
 int main(int argc, char **argv) {
   if (argc != 4) return 2;
@@ -55,6 +117,7 @@ int main(int argc, char **argv) {
   }
   require(max_rope_error < 2e-5f);
   require(out == expected_output);
+  if (c.width == 8 && c.height == 8) workspaceReuse();
   size_t opened = 0, closed = 0, checks = 0;
   {
     Dit dit([&](const std::string &) -> std::unique_ptr<Graph> {

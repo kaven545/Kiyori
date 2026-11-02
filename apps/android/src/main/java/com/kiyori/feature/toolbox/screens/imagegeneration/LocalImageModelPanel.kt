@@ -192,7 +192,7 @@ internal fun localImageError(code: String): String = when (code) {
     "ANIMA_LOCAL_SAMPLER_UNSUPPORTED" -> "此 DiT 执行档目前只使用 Euler，请选择 Euler 后生成。历史参数仍可查看。"
     "ANIMA_LOCAL_MODEL_CONFIG_INVALID" -> "模型包的 config.json 无法读取，请检查配置格式和大小后重新导入。"
     "ANIMA_LOCAL_LARGE_MEMORY_DEVICE_REQUIRED" -> "此加速模式需要 16GB 及以上物理内存。请在性能设置中关闭常驻模式。"
-    "ANIMA_LOCAL_ACCELERATION_MEMORY_LOW", "ANIMA_FLEXIBLE_CACHE_MEMORY_LOW" -> "当前可用内存不足以运行所选加速策略。请关闭其他应用或在性能设置中启用低内存模式。"
+    "ANIMA_LOCAL_ACCELERATION_MEMORY_LOW", "ANIMA_FLEXIBLE_CACHE_MEMORY_LOW" -> "当前可用内存不足：通用 Anima 图复用需要至少2 GiB，固定模型或其他DiT整组常驻需要6 GiB。请关闭其他应用，或关闭对应加速选项后重试。"
     "ANIMA_FLEXIBLE_CACHE_BUDGET_EXCEEDED" -> "模型图超过所选缓存预算，请启用低内存模式。"
     "ANIMA_FLEXIBLE_MANIFEST_INVALID" -> "统一画布模型包的组件、图元数据或摘要不匹配，请重新导入完整模型包。"
     "ANIMA_FLEXIBLE_PROFILE_REQUIRED" -> "模型与执行档不匹配，请选择当前统一画布模型后重新生成。"

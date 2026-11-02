@@ -231,6 +231,7 @@ class LocalImageWorkspaceLayoutTest {
             for (tab in tabs) {
                 assertTrue(tab.boundsInRoot.left >= -1 && tab.boundsInRoot.right <= width + 1)
                 assertTrue("Navigation must be at bottom", tab.boundsInRoot.top >= 900)
+                assertEquals("Same content height as Bilibili", 50f, tab.boundsInRoot.height, 1f)
             }
             if (!installed) {
                 val labels = creation.flatMap { it.config.getOrNull(SemanticsProperties.Text).orEmpty() }.map { it.text }
@@ -274,7 +275,11 @@ class LocalImageWorkspaceLayoutTest {
                 if (tab == "设置") {
                     click("性能与内存")
                     val options = nodes().flatMap { it.config.getOrNull(SemanticsProperties.Text).orEmpty() }.map { it.text }
-                    assertTrue("SDXL 低内存模式" in options && "Anima 低内存模式" in options && "DiT 加速（16GB 内存）" in options)
+                    assertTrue("SDXL 低内存模式" in options && "Anima 低内存模式" in options && "DiT 加速" in options)
+                    for (name in listOf("大内存加速模式", "DiT 加速")) {
+                        assertTrue(nodes().any { it.config.getOrNull(SemanticsProperties.ContentDescription)?.contains(name) == true &&
+                            !it.config.contains(SemanticsProperties.Disabled) })
+                    }
                     val performance = android.graphics.Bitmap.createBitmap(width, 1000, android.graphics.Bitmap.Config.ARGB_8888)
                     view.draw(android.graphics.Canvas(performance))
                     File("build/outputs/local-image-layout-qa/性能-$width-$font.png").outputStream().use {

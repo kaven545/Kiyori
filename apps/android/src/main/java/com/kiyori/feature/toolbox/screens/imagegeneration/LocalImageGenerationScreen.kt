@@ -12,7 +12,6 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.material3.*
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.*
-import androidx.compose.material.icons.automirrored.outlined.ReceiptLong
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
@@ -164,24 +163,6 @@ fun LocalImageGenerationScreen(initialSettings: Boolean = false) {
     }
 }
 
-@Composable
-internal fun LocalImageBottomBar(selected: LocalImageTab, onSelect: (LocalImageTab) -> Unit) {
-    // 保持哔哩哔哩的图标加文字结构；使用Material导航，避免依赖历史runtime底栏owner。
-    NavigationBar(tonalElevation = 0.dp) {
-        LocalImageTab.entries.forEach { page ->
-            val icon = when (page) {
-                LocalImageTab.GENERATE -> Icons.Outlined.AutoAwesome
-                LocalImageTab.HISTORY -> Icons.Outlined.History
-                LocalImageTab.MODELS -> Icons.Outlined.Widgets
-                LocalImageTab.LOGS -> Icons.AutoMirrored.Outlined.ReceiptLong
-                LocalImageTab.SETTINGS -> Icons.Outlined.Settings
-            }
-            NavigationBarItem(selected = selected == page, onClick = { onSelect(page) },
-                icon = { Icon(icon, null) }, label = { Text(page.label, maxLines = 1) })
-        }
-    }
-}
-
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun LocalImageStudio(model: LocalImageModel, restore: LocalImageRequest?, inputId: String?, onInput: (String?) -> Unit,
@@ -253,6 +234,11 @@ private fun LocalImageStudio(model: LocalImageModel, restore: LocalImageRequest?
             generation.outputError?.let { Text("原作品已保留，默认目录副本未完成。请在作品页补存。", color = MaterialTheme.colorScheme.error) }
             error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
             notice?.let { Text(it, color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.bodySmall) }
+            if (model.flexibleAnima) Text(when (request(0).animaGraphCache) {
+                "bounded" -> "通用画布 · 扩散图复用已启用；按可用内存确定常驻范围，解码前释放。"
+                "aux" -> "通用画布 · 辅助图复用；扩散主图按需加载。"
+                else -> "通用画布 · 低内存模式；扩散图逐次加载。可在设置中开启 DiT 加速。"
+            }, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             unsupported?.let { Text(it, color = MaterialTheme.colorScheme.error) }
             if (generation.running && generation.previewRevision > 0) key(generation.requestId, generation.previewRevision) {
                 AsyncImage(coil.request.ImageRequest.Builder(context).data(File(context.cacheDir, "local-image-preview/${generation.requestId}.jpg"))

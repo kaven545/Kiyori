@@ -16,7 +16,8 @@ enum class NativeOperation : int {
   ModelMap = 6, BinaryInfo = 7, ContextCreate = 8, GraphRetrieve = 9,
   PerformanceMode = 10, IoAllocate = 11, ShapeCheck = 12, GraphExecute = 13,
   ModelRelease = 14, ContextPolicy = 16, MappedPageReclaim = 17, TensorFinite = 18,
-  FlexibleLoad = 19, FlexibleExecute = 20, FlexibleRelease = 21, FlexibleAttention = 22, FlexibleCacheHit = 23
+  FlexibleLoad = 19, FlexibleExecute = 20, FlexibleRelease = 21, FlexibleAttention = 22, FlexibleCacheHit = 23,
+  FlexibleIoValidation = 24, FlexibleCacheBudget = 25, FlexibleCacheResident = 26
 };
 struct NativeDiagnostic {
   int operation, component, graph, state, sampling_step;

@@ -175,13 +175,17 @@ class QnnGraph final : public Graph {
     runtime_->healthy();
     if (inputs.size() != inputs_.size() || outputs.size() != outputs_.size())
       throw std::runtime_error("ANIMA_FLEXIBLE_QNN_IO_COUNT_INVALID");
-    for (auto &tensor : inputs_) bind(tensor, inputs, true);
-    for (auto &tensor : outputs_) bind(tensor, outputs, false);
+    {
+      Measure measurement(5);
+      for (auto &tensor : inputs_) bind(tensor, inputs, true);
+      for (auto &tensor : outputs_) bind(tensor, outputs, false);
+    }
     const auto started = nativeClockUs();
     const auto status = runtime_->api_.graphExecute(graph_, inputs_.data(), static_cast<uint32_t>(inputs_.size()),
                                        outputs_.data(), static_cast<uint32_t>(outputs_.size()), nullptr, nullptr);
     metrics.us[1] += nativeClockUs() - started;
     checked(status, "graph_execute");
+    Measure validation(5);
     for (const auto &[name, output] : outputs) {
       size_t count = 1;
       for (auto dimension : output.shape) count *= dimension;

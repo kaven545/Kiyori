@@ -7,7 +7,9 @@
 ## 多模型工作台
 
 工具名称为“本地图片生成”，原 `anima_local_generation` 工具 ID、路由、设置来源返回继续稳定。
-`LocalImageGenerationScreen` 提供生图、历史、模型、日志、设置五个底栏入口，参考哔哩哔哩的图标加下方文字结构，采用Material NavigationBar与选择指示。
+`LocalImageGenerationScreen` 提供生图、历史、模型、日志、设置五个底栏入口。
+`LocalImageBottomBar` 对照哔哩哔哩的50dp内容行、22dp图标、11sp标签及16dp横边距，
+使用Material颜色、Tab语义与选中色；文字按真实字体高度测量，系统导航安全区只消费一次。
 单一 `LocalImageTab` 持有导航，模型草稿由 SaveableStateHolder 保留；Harem 详情仍委托原页面。
 设置复用软件设置的主题与分组导航，详情仍委托原保存/资源/诊断 owner。作品查看复用文件管理的 OriginalImagePager 与区域解码，翻页保持视口生命周期，参数异步读取不重建 Dialog；导出、分享、删除、复用仍归原作品 owner。生成入口仍经原 Coordinator，
 不新增并行任务 owner。当前只在 Android 15+ 开启生成。
@@ -41,27 +43,43 @@ Harem 模型不能作为 QNN 包导入，单个原始 safetensors 也不等于�
 ### 性能策略与观测
 
 `LocalImageWorkspaceStore` 是性能偏好的唯一持久化入口；UI在提交时应用 `LocalImagePerformance`，
-请求快照连同历史记录保存生效配置，worker启动前重新检查真实物理内存与可用内存。
+请求快照连同历史记录保存生效配置，worker启动前重新检查实际可用内存。
 SDXL与Anima分别默认低内存，关闭中间预览；不以更少步数、变换尺寸或精度替代执行优化。
-大内存模式需要至少14GiB系统物理内存（覆盖16GB标称设备的系统预留），覆盖低内存开关；
+大内存与DiT加速均允许12GB设备主动选择，不按标称物理容量禁用。大内存覆盖低内存开关；
 旧固定图在本次任务内保持模型，统一Anima仅在去噪阶段保留图，进入VAE前释放。
 任务结束仍释放原生进程，不在页面空闲时预载全部权重。
 
 统一Anima低内存关闭后，`PhaseGraphCache` 保留31个重复辅助context，源二进制预算384MiB；
-大内存档保留56张主图及辅助图，源二进制预算4GiB。文本及VAE图不缓存，不采用顺序扫描会抖动的LRU。
-缓存预算不是实际RAM/DSP总占用：辅助档开始前至少2GiB可用、完整去噪档至少7GiB可用，
-每次新增context还须保留1GiB系统可用内存及当前二进制的两倍余量。超预算/低内存明确失败，
-不自动改策略或重新生成；引用存活期间保留映射，失败和取消统一释放。
+大内存或DiT加速对通用Anima选择 `bounded`，覆盖其低内存设置，保留部分主图及辅助图。
+预算为 `min(4GiB, (MemAvailable - 1GiB) / 2)`；第一步按预算和实际余量确定固定常驻集合，
+其余图按需加载，不在后续步骤反复尝试改变集合。文本及VAE图不缓存，不采用顺序扫描会抖动的LRU。
+缓存预算不是实际RAM/DSP总占用：辅助及有界档开始前至少2GiB可用，每次新增context仍检查
+1GiB系统余量及当前二进制的两倍余量。选中的图加载失败仍中止，不吞错或重启生成。
+旧请求的显式 `denoise` 整组策略保持7GiB准入；固定模型与普通DiT整组常驻需6GiB。
+引用存活期间保留映射，失败和取消统一释放；原生进程结束不保留常驻权重。
+
+通用DiT在一次请求内复用时间嵌入、图块、调制、全图Q/K/V及注意力缓冲；CFG正负分支严格串行，
+共享同一个工作区，各自保留独立文本KV及RoPE缓存。每次使用前完整覆盖工作区，去噪结束与取消时
+随两个DiT实例释放，不与VAE重叠，不跨模型或任务保留。宿主测试以NaN污染旧工作区，验证后续完整预测、
+分支文本隔离、指针复用及取消；这类mock调度证据不代表学习权重的手机数值和性能验收。
+
+固定1024执行图每分支每步只执行两个UNet分区；通用512-token图在1024×1024时有4096个token，
+每分支每步执行493次图：时间1、输入8、调制28、QKV224、后处理224、输出8，另有28次全局注意力。
+默认不缓存时每步打开87个context；文本准备的28次context另计一次。Turbo不能消除这些调度差异。
+这些是源码调用计数，不可直接换算为提速倍数；恢复旧模型约60秒的目标仍须相同手机与参数实测。
 
 统一QNN运行时建立并持有一个性能配置ID，使用驱动DCVS性能请求与RPC控制延迟，
 退出时显式销毁再释放device/backend；不修改温控或系统频率。该API语义见
 [Qualcomm HTP文档](https://docs.qualcomm.com/bundle/publicresource/topics/80-63442-10/htp_backend.html)。
 数值诊断增加 `flexible_load`、`flexible_execute`、`flexible_release`、`flexible_attention`、`flexible_cache_hit`，
 按文本阶段、去噪步、VAE阶段聚合，携带推理子进程RSS/峰值RSS。缓存命中的bytes表示避免重复装载的源字节数。
+另增加 `flexible_io_validation`、`flexible_cache_budget`、`flexible_cache_resident`，
+记录IO绑定及有限值检查耗时、源文件预算和当前常驻源文件字节。有限值检查按批归约以允许向量化，
+仍拒绝所有位置的NaN与Inf，包括不足整批的尾部。
 这些计时不包含全部宿主张量整理，也不代表DSP硬件忙碌率；实测加速仍须同参数手机对比。
 
-DiT加速保持原HTP计算，仅将 `params_backend` 从 `all=disk` 改为
-`diffusion=CPU,te=disk,vae=disk`，由固定DitEngine ABI传给其模型管理器；至少14GiB物理、6GiB可用内存。
+普通DiT加速保持原HTP计算，仅将 `params_backend` 从 `all=disk` 改为
+`diffusion=CPU,te=disk,vae=disk`，由固定DitEngine ABI传给其模型管理器；开始前至少6GiB可用内存。
 SDXL QNN可选1–3档Lab黑位/色度/色相校正，原PNG先发布，校正结果带父作品身份另存。
 它是显式观感变换，尚无与用户PC参考图的色彩匹配证明；其他模型不应用。后处理失败保留原图。
 

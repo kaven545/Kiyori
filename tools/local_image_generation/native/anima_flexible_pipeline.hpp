@@ -95,28 +95,29 @@ class PipelineAnimaFlexible final : public PipelineAnima {
   void beginDenoise(const GenerationRequest &request) override {
     const char *mode = std::getenv("KIYORI_ANIMA_GRAPH_CACHE");
     const std::string policy = mode ? mode : "off";
-    if (policy != "off" && policy != "aux" && policy != "denoise")
+    if (policy != "off" && policy != "aux" && policy != "denoise" && policy != "bounded")
       throw std::runtime_error("ANIMA_FLEXIBLE_CACHE_POLICY_INVALID");
     if (policy != "off") {
+      const bool bounded = policy == "bounded";
+      const uint64_t budget = bounded ? kiyori::anima_qnn::flexible::phaseCacheBudget(availableMemory()) :
+          policy == "aux" ? 384ULL << 20 : 4ULL << 30;
+      if (bounded && availableMemory() < (2ULL << 30))
+        throw std::runtime_error("ANIMA_FLEXIBLE_CACHE_MEMORY_LOW");
+      kiyori::anima_qnn::nativeDiagnostic(kiyori::anima_qnn::NativeOperation::FlexibleCacheBudget, 1, 0, 0, budget);
       cache_ = std::make_unique<kiyori::anima_qnn::flexible::PhaseGraphCache>(uncachedGraphs(),
           [this](const std::string &name) { return std::filesystem::file_size(model_dir_ + "/" + name + ".bin"); },
           [this](uint64_t bytes) {
             check();
             // 文件预算无法约束vendor/DSP内部副本；每次新增前还保留至少1GiB系统可用内存。
-            std::ifstream memory("/proc/meminfo"); std::string line; uint64_t available = 0;
-            while (std::getline(memory, line)) {
-              unsigned long long kb = 0;
-              if (std::sscanf(line.c_str(), "MemAvailable: %llu kB", &kb) == 1) { available = kb * 1024; break; }
-            }
-            if (available < (1ULL << 30) + bytes * 2)
-              throw std::runtime_error("ANIMA_FLEXIBLE_CACHE_MEMORY_LOW");
+            return availableMemory() >= (1ULL << 30) + bytes * 2;
           }, [](uint64_t bytes) { kiyori::anima_qnn::flexible::metrics.bytes[4] += bytes; },
-          policy == "aux" ? 384ULL << 20 : 4ULL << 30, policy == "denoise");
+          budget, policy != "aux", bounded);
     }
     hmx_ = Hmx::open(client_);
-    positive_ = std::make_unique<Dit>(graphs(), attention(), [this] { check(); });
+    auto workspace = std::make_shared<kiyori::anima_qnn::flexible::DitWorkspace>();
+    positive_ = std::make_unique<Dit>(graphs(), attention(), [this] { check(); }, workspace);
     // 条件指针来自base本轮Conditioning，runUnetStep首次使用时准备；不能跨请求缓存。
-    if (request.cfg != 1.f) negative_ = std::make_unique<Dit>(graphs(), attention(), [this] { check(); });
+    if (request.cfg != 1.f) negative_ = std::make_unique<Dit>(graphs(), attention(), [this] { check(); }, workspace);
     text_prepared_ = false;
   }
   void runUnetStep(const GenerationRequest &request, const float *latents, float timestamp, bool skip_negative,
@@ -131,6 +132,8 @@ class PipelineAnimaFlexible final : public PipelineAnima {
     }
     if (!skip_negative) negative_->predict(canvas, latents, count, timestamp, output);
     positive_->predict(canvas, latents + count, count, timestamp, output + count);
+    if (cache_) kiyori::anima_qnn::nativeDiagnostic(kiyori::anima_qnn::NativeOperation::FlexibleCacheResident,
+        1, 0, 0, cache_->bytes());
     kiyori::anima_qnn::flexible::metrics.flush(2);
   }
   void endDenoise() override { releaseTransientModels(); kiyori::anima_qnn::flexible::metrics.flush(2); }
@@ -145,6 +148,14 @@ class PipelineAnimaFlexible final : public PipelineAnima {
   }
 
  private:
+  static uint64_t availableMemory() {
+    std::ifstream memory("/proc/meminfo"); std::string line;
+    while (std::getline(memory, line)) {
+      unsigned long long kb = 0;
+      if (std::sscanf(line.c_str(), "MemAvailable: %llu kB", &kb) == 1) return kb * 1024;
+    }
+    throw std::runtime_error("ANIMA_FLEXIBLE_CACHE_MEMORY_LOW");
+  }
   void check() const {
     if (!active_ || !runtime_) throw std::runtime_error("ANIMA_FLEXIBLE_REQUEST_INACTIVE");
     runtime_->healthy();

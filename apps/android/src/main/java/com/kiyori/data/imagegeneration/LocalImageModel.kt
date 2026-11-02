@@ -140,7 +140,7 @@ internal data class LocalImageRequest(
     val outputWidth get() = if (aspectRatio == "1:1") width else requireNotNull(LocalImageAspectRatio.find(aspectRatio)).width
     val outputHeight get() = if (aspectRatio == "1:1") height else requireNotNull(LocalImageAspectRatio.find(aspectRatio)).height
     fun validate() {
-        require(animaGraphCache in setOf("off", "aux", "denoise") && (animaGraphCache == "off" || animaFlexible && !lowRam) &&
+        require(animaGraphCache in setOf("off", "aux", "denoise", "bounded") && (animaGraphCache == "off" || animaFlexible && !lowRam) &&
             (!ditResident || format.dit) && (!residentModels || format.fixedCanvas && !lowRam) &&
             colorCorrection in 0..3 && (colorCorrection == 0 || format == LocalImageFormat.SDXL_QNN)) {
             "ANIMA_LOCAL_PARAMETERS_INVALID"

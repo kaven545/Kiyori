@@ -37,7 +37,7 @@ internal class LocalDreamRunner(private val context: Context, private val cancel
         request.validate()
         val memory = android.app.ActivityManager.MemoryInfo()
         context.getSystemService(android.app.ActivityManager::class.java).getMemoryInfo(memory)
-        com.kiyori.data.imagegeneration.LocalImagePerformance.validateMemory(request, memory.totalMem, memory.availMem)
+        com.kiyori.data.imagegeneration.LocalImagePerformance.validateMemory(request, memory.availMem)
         stage("校验本地模型")
         val lease = LocalImageLibrary.store(context).acquire(request.modelId, cancelled)
         active = lease

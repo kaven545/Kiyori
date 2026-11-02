@@ -1,6 +1,7 @@
 #include "anima_flexible_cache.hpp"
 #include <cassert>
 #include <iostream>
+#include <limits>
 
 using namespace kiyori::anima_qnn::flexible;
 
@@ -21,7 +22,7 @@ int main() {
   auto loader = [&](const std::string &) -> std::unique_ptr<Graph> {
     ++opens; if (fail_open) throw std::runtime_error("load"); return std::make_unique<Probe>(live);
   };
-  auto admit = [&](uint64_t) { ++admissions; if (fail_admission) throw std::runtime_error("memory"); };
+  auto admit = [&](uint64_t) { ++admissions; if (fail_admission) throw std::runtime_error("memory"); return true; };
   PhaseGraphCache cache(loader, [](const std::string &) { return 10; }, admit,
       [&](uint64_t bytes) { hits += bytes; }, 310, false);
   float input[]{1.f, -2.f, 3.25f}, output[3]{};
@@ -59,5 +60,32 @@ int main() {
   assert(large.size() == 56 && live == 56); large.clear(); assert(live == 0);
   PhaseGraphCache disabled(loader, [](const std::string &) -> uint64_t { assert(false); return 0; }, admit, [](uint64_t) {}, 0, false);
   disabled.open("aux-time"); assert(disabled.size() == 0 && live == 0);
+  assert(phaseCacheBudget(0) == 0 && phaseCacheBudget(1ULL << 30) == 0);
+  assert(phaseCacheBudget(3ULL << 30) == 1ULL << 30);
+  assert(phaseCacheBudget(32ULL << 30) == 4ULL << 30);
+  int checks = 0; bool pressure = true;
+  PhaseGraphCache bounded(loader, [](const std::string &) { return 10; },
+      [&](uint64_t) { ++checks; return !pressure; }, [](uint64_t) {}, 20, true, true);
+  bounded.open("b00-qkv"); // 余量不足的图确定为流式，不能下一步反复尝试改变集合。
+  pressure = false;
+  bounded.open("b01-qkv"); bounded.open("b01-post"); bounded.open("b02-qkv");
+  const auto checks_after_first = checks;
+  for (int step = 0; step < 5; ++step) {
+    bounded.open("b00-qkv"); bounded.open("b01-qkv"); bounded.open("b01-post"); bounded.open("b02-qkv");
+  }
+  assert(checks == checks_after_first && bounded.size() == 2 && bounded.bytes() == 20 && live == 2);
+  fail_open = true;
+  try { bounded.open("b03-post"); assert(false); } catch (const std::runtime_error &) {}
+  fail_open = false; bounded.clear(); assert(live == 0);
+  // 覆盖每个向量化批次与尾部；NaN、正负Inf都不能漏检，有限极值和负零合法。
+  for (size_t count = 1; count <= 25; ++count) {
+    std::vector<float> values(count, std::numeric_limits<float>::max()); finite(values.data(), values.size());
+    for (size_t index = 0; index < count; ++index) for (float bad : {std::numeric_limits<float>::infinity(),
+        -std::numeric_limits<float>::infinity(), std::numeric_limits<float>::quiet_NaN()}) {
+      values[index] = bad; bool failed = false;
+      try { finite(values.data(), values.size()); } catch (const std::runtime_error &) { failed = true; }
+      assert(failed); values[index] = -0.f;
+    }
+  }
   std::cout << "phase graph cache: six-step reuse, exact outputs, lifetime, budget and failure tests passed\n";
 }

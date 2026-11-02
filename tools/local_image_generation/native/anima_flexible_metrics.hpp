@@ -6,7 +6,7 @@
 namespace kiyori::anima_qnn::flexible {
 // 每阶段/每步聚合后发送，避免数千次执行分别写SSE和读取/proc引入测量开销。
 struct Metrics {
-  std::array<uint64_t, 5> us{}, bytes{};
+  std::array<uint64_t, 6> us{}, bytes{};
   void reset() { us.fill(0); bytes.fill(0); }
   void flush(int component) {
     const int previous = native_diagnostic_component;

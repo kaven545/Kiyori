@@ -142,6 +142,16 @@ class LocalImageContractTest {
         assertEquals("1b42aba51e72cda8f703e1e4bdaee5bb122a3826ee98bcbfd37ebbffb08c86d4", failure.sourceFingerprint)
     }
 
+    @Test fun flexibleIoAndCacheBudgetEventsRemainNumericAndBounded() {
+        for ((operation, name) in listOf(24 to "flexible_io_validation", 25 to "flexible_cache_budget", 26 to "flexible_cache_resident")) {
+            val event = LocalImageEngineDiagnostic.parse(engineEvent().put("operation", operation).put("status", 0)
+                .put("bytes", 1L shl 30).put("microseconds", 2000))
+            assertEquals(name, event.operation)
+            assertEquals(1L shl 30, event.values.getValue("bytes"))
+        }
+        assertThrows(IllegalArgumentException::class.java) { LocalImageEngineDiagnostic.parse(engineEvent().put("operation", 27)) }
+    }
+
     @Test fun actualBundledLibraryIncludesAllTagsAndRoundTripsLongDescriptions() {
         val tags = LocalPromptLibraryStore.parse(java.io.File("src/main/assets/local_image/prompt-library.txt").readText())
         assertEquals(3981, tags.size)
