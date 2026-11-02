@@ -82,4 +82,20 @@ class LocalImageModelTransferTest {
         }
         assertEquals("prefix", output.readText())
     }
+
+    @Test fun smallNonLfsFileAcceptsFullResponseAndVerifiesResumePrefixBeforeAppending() {
+        for (offset in listOf(0, 3)) {
+            val output = folder.newFile().apply { writeBytes(ByteArray(offset) { it.toByte() }) }
+            val response = Response(200, mapOf("Content-Length" to "10"), ByteArray(10) { it.toByte() })
+            LocalImageModelTransfer.receive(url, output, offset.toLong(), 10, { false }, {}, allowSmallFullResponse = true) { response }
+            assertArrayEquals(ByteArray(10) { it.toByte() }, output.readBytes())
+        }
+        val output = folder.newFile().apply { writeBytes(byteArrayOf(9, 9, 9)) }
+        assertThrows(IllegalArgumentException::class.java) {
+            LocalImageModelTransfer.receive(url, output, 3, 10, { false }, {}, allowSmallFullResponse = true) {
+                Response(200, mapOf("Content-Length" to "10"), ByteArray(10) { it.toByte() })
+            }
+        }
+        assertArrayEquals(byteArrayOf(9, 9, 9), output.readBytes())
+    }
 }

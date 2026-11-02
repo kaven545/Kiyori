@@ -21,8 +21,8 @@ class LocalImageFlexibleCanvasTest {
     @Test fun sameModelAcceptsPortraitLandscapeSquareAndAlignedBoundariesWithoutOutputResize() {
         assertEquals(172, LocalImageFlexibleManifest.graphKeys.size)
         assertEquals(176, LocalImageFlexibleManifest.componentFiles.size)
-        assertEquals(4, model.defaultSteps)
-        assertEquals(10, model.copy(executionProfile = "").defaultSteps)
+        assertEquals(6, model.defaultSteps)
+        assertEquals(6, model.copy(executionProfile = "").defaultSteps)
         assertTrue(LocalImageCanvas.custom(model)); assertFalse(model.img2img)
         (LocalImageCanvas.presets(model) + listOf(8 to 2048, 2048 to 8, 520 to 776)).forEach { (width, height) ->
             val original = request(width, height)

@@ -225,6 +225,14 @@ class LocalImageWorkspaceLayoutTest {
         context.setContentView(view)
         try {
             layout()
+            if (installed) {
+                val compact = android.graphics.Bitmap.createBitmap(width, 1000, android.graphics.Bitmap.Config.ARGB_8888)
+                view.draw(android.graphics.Canvas(compact))
+                File("build/outputs/local-image-layout-qa/紧凑生图-$width-$font.png").apply { parentFile!!.mkdirs() }.outputStream().use {
+                    assertTrue(compact.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it))
+                }; compact.recycle()
+            }
+            if (installed) { click("画布与尺寸"); layout() }
             val creation = nodes()
             val tabs = creation.filter { it.config.getOrNull(SemanticsProperties.Role) == Role.Tab }
             assertEquals(5, tabs.size)
@@ -247,13 +255,18 @@ class LocalImageWorkspaceLayoutTest {
             }
             val root = (view.getChildAt(0) as ViewRootForTest).semanticsOwner.unmergedRootSemanticsNode.layoutInfo.coordinates
             val fields = creation.filter { it.config.getOrNull(SemanticsProperties.EditableText) != null }
-            assertTrue(fields.size >= 2)
+            assertTrue("Collapsed sampling panel must leave the prompt editable", fields.isNotEmpty())
             fields.forEach { node -> val bounds = root.localBoundingBoxOf(node.layoutInfo.coordinates, clipBounds = false)
                 assertTrue("Field outside viewport: $bounds", bounds.left >= 0 && bounds.right <= width + 1)
             }
             val start = creation.first { it.config.getOrNull(SemanticsProperties.Text)?.any { text -> text.text == "开始生成" } == true }
-            assertTrue(start.boundsInRoot.height > 0 && start.boundsInRoot.bottom <= 1000)
+            assertTrue("Generate must scroll with the form", generateSequence(start) { it.parent }.any {
+                it.config.getOrNull(SemanticsProperties.VerticalScrollAxisRange) != null })
             assertEquals(!recommended, generateSequence(start) { it.parent }.any { it.config.contains(SemanticsProperties.Disabled) })
+            click("高级参数")
+            assertTrue(nodes().any { it.config.getOrNull(SemanticsProperties.Text)?.any { text -> text.text == "保存参数预设" } == true })
+            click("高级参数")
+            assertFalse(nodes().any { it.config.getOrNull(SemanticsProperties.Text)?.any { text -> text.text == "保存参数预设" } == true })
             if (recommended) assertTrue(fields.any { it.config.getOrNull(SemanticsProperties.EditableText)?.text == LocalImageDownloadCatalog.initialPrompt })
             if (recommended) {
                 click("旧比例区域模式（含裁剪）")

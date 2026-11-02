@@ -96,7 +96,7 @@ class LocalImageModelDownloadTest {
         var cancel = false
         assertThrows(CancellationException::class.java) {
             download.install("SM8850", LocalImageDownloadSource.HUGGING_FACE, { cancel }, { phase, _, _ ->
-                if (phase == "安装 Anima 模型") cancel = true
+                if (phase == "安装 Fixture Anima") cancel = true
             }) { _, output, _, total, _, update -> output.writeBytes(zip()); update(total) }
         }
         assertTrue(store.list().isEmpty()); assertEquals(zip().size.toLong(), download.pendingBytes())
@@ -184,7 +184,7 @@ class LocalImageModelDownloadTest {
 
     @Test fun animaDefaultsAndExplicitSequentialModeKeepLegacyParametersReadable() {
         val request = LocalImageRequest(id, LocalImageFormat.ANIMA_QNN, "a cat")
-        request.validate(); assertEquals(10, request.steps); assertEquals(1f, request.cfg, 0f); assertEquals("euler", request.scheduler)
+        request.validate(); assertEquals(6, request.steps); assertEquals(1f, request.cfg, 0f); assertEquals("euler", request.scheduler)
         assertTrue(request.lowRam); assertFalse(request.animaSequential)
         val sequential = request.copy(animaSequential = true)
         assertEquals(sequential, LocalImageRequest.parse(sequential.json().toString()))

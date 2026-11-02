@@ -23,8 +23,8 @@ internal object AnimaDiagnostics {
     private val optionalResourceBounds = mapOf("thermal_status" to 0L..6L, "power_save" to 0L..1L)
     private val configurationBounds = mapOf("width" to 64L..4096L, "height" to 64L..4096L,
         "steps" to 1L..64L, "cpu_threads" to 1L..8L)
-    private val localConfigurationBounds = mapOf("width" to 128L..4096L, "height" to 128L..4096L,
-        "output_width" to 128L..4096L, "output_height" to 128L..4096L, "steps" to 1L..50L,
+    private val localConfigurationBounds = mapOf("width" to 8L..4096L, "height" to 8L..4096L,
+        "output_width" to 8L..4096L, "output_height" to 8L..4096L, "steps" to 1L..50L,
         "cfg_x100" to 100L..3000L) + listOf("low_ram", "sequential_dit", "preview", "upscale", "opencl", "img2img", "mask").associateWith { 0L..1L }
     private val types = Regex("[A-Za-z][A-Za-z0-9_$]{0,79}")
     private val runtimePattern = Regex("[0-9]{1,4}\\.[0-9]{1,4}\\.[0-9]{1,4}")
@@ -188,7 +188,7 @@ internal object AnimaDiagnostics {
             }
             if (value.getString("event") == "local_configuration") {
                 if (value.has("anima_graph_cache")) {
-                    if (value.optString("anima_graph_cache") !in setOf("off", "aux", "denoise")) return@mapNotNull null
+                    if (value.optString("anima_graph_cache") !in setOf("off", "aux", "denoise", "bounded", "adaptive")) return@mapNotNull null
                     safe.put("anima_graph_cache", value.getString("anima_graph_cache"))
                 }
                 for ((key, range) in mapOf("dit_resident" to 0L..1L, "resident_models" to 0L..1L, "color_correction" to 0L..3L)) if (value.has(key)) {
@@ -228,14 +228,14 @@ internal object AnimaDiagnostics {
             value.optString("fingerprint").takeIf(fingerprintPattern::matches)?.let { safe.put("fingerprint", it) }
             val key = if (!safe.has("request")) null else when (safe.getString("event")) {
                 "performance" -> "performance:${safe.getString("request")}:${safe.getString("metric")}"
-                "local_engine" -> "engine:${safe.getString("request")}:${safe.getLong("operation")}:${safe.getLong("component")}:${safe.getLong("graph")}"
+                "local_engine" -> "engine:${safe.getString("request")}:${safe.getLong("operation")}:${safe.getLong("component")}:${safe.getLong("graph")}:${safe.getLong("sampling_step")}"
                 "local_configuration", "configuration" -> "configuration:${safe.getString("request")}:${safe.getString("event")}"
                 "local_identity" -> "identity:${safe.getString("request")}"
                 else -> null
             }
             key to "$time/AnimaDiagnostic: $safe"
         }.toList()
-        // 性能值是累计快照。报告保留每请求每项的最新值，避免重复计数挤掉配置与阶段证据。
+        // performance为累计快照；local_engine按步聚合，必须保留不同sampling_step，快照重发只去重同一步。
         val seen = mutableSetOf<String>()
         val retained = rows.asReversed().filter { (key, _) -> key == null || seen.add(key) }
             .asReversed().takeLast(256).map { it.second }

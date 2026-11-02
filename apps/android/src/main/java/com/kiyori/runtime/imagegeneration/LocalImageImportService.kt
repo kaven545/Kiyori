@@ -43,8 +43,8 @@ class LocalImageImportService : Service() {
             wakeLock = getSystemService(PowerManager::class.java).newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "Kiyori:LocalImageTransfer").apply {
                 setReferenceCounted(false); acquire(6 * 60 * 60 * 1000L)
             }
-            ownsTransfer = if (intent?.action == DOWNLOAD_ANIMA) library.downloadAnima(
-                LocalImageDownloadSource.valueOf(requireNotNull(intent.getStringExtra("source"))))
+            ownsTransfer = if (intent?.action in setOf(DOWNLOAD_ANIMA, DOWNLOAD_MODEL)) library.download(intent?.getStringExtra("model_id") ?: com.kiyori.data.imagegeneration.LocalImageDownloadCatalog.anima.modelId,
+                LocalImageDownloadSource.valueOf(requireNotNull(intent?.getStringExtra("source"))))
             else library.import(requireNotNull(intent?.data), requireNotNull(intent.getStringExtra("name")),
                 LocalImageFormat.valueOf(requireNotNull(intent.getStringExtra("format"))), intent.getStringExtra("soc").orEmpty())
             if (!ownsTransfer) { releaseWakeLock(); stopForeground(STOP_FOREGROUND_REMOVE); stopSelf(); return START_NOT_STICKY }
@@ -85,5 +85,8 @@ class LocalImageImportService : Service() {
     }
     override fun onTimeout(startId: Int, fgsType: Int) { if (ownsTransfer) LocalImageLibrary.get(this).cancel(); releaseWakeLock(); stopForeground(STOP_FOREGROUND_REMOVE); stopSelf() }
     override fun onDestroy() { if (ownsTransfer) LocalImageLibrary.get(this).cancel(); releaseWakeLock(); scope.cancel(); super.onDestroy() }
-    companion object { const val DOWNLOAD_ANIMA = "download_anima_sm8850" }
+    companion object {
+        const val DOWNLOAD_ANIMA = "download_anima_sm8850"
+        const val DOWNLOAD_MODEL = "download_model"
+    }
 }

@@ -54,6 +54,9 @@ class LocalImageRuntimeFeaturesTest {
         val accelerated = LocalImagePerformance(ditResident = true).apply(request)
         assertEquals("bounded", accelerated.animaGraphCache)
         assertEquals(accelerated, LocalImageRequest.parse(accelerated.json().toString()))
+        val adaptive = LocalImagePerformance(largeMemory = true, ditResident = true).apply(request)
+        assertEquals("adaptive", adaptive.animaGraphCache)
+        assertEquals(adaptive, LocalImageRequest.parse(adaptive.json().toString()))
         val legacy = request.json().also { it.remove("anima_graph_cache"); it.remove("dit_resident"); it.remove("color_correction"); it.remove("resident_models") }
         assertEquals("off", LocalImageRequest.parse(legacy.toString()).animaGraphCache)
     }

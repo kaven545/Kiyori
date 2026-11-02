@@ -43,13 +43,13 @@ internal fun LocalImagePerformancePanel(busy: Boolean) {
             MemorySwitch("Anima 低内存模式", "默认逐图释放。关闭后复用辅助图；开启大内存或 DiT 加速时，统一画布改为按预算保留扩散图。",
                 settings.animaLowRam, !busy && !saving && !settings.largeMemory) { save(settings.copy(animaLowRam = it)) }
             HorizontalDivider()
-            MemorySwitch("大内存加速模式", "允许12GB设备开启。通用 Anima 至少需要2 GiB可用内存，按余量保留部分扩散图，其余按需加载；解码前释放。固定 SDXL / Anima 整组常驻需6 GiB可用内存。",
+            MemorySwitch("大内存加速模式", "允许12GB设备开启。通用 Anima 至少需要2 GiB可用内存；每步根据当前余量继续增加常驻图，源文件预算上限4 GiB，并为运行和解码保留余量。固定 SDXL / Anima 整组常驻需6 GiB可用内存。",
                 settings.largeMemory, !busy && !saving) { save(settings.copy(largeMemory = it)) }
             HorizontalDivider()
             MemorySwitch("DiT 加速", "通用 Anima：按可用内存复用扩散图，覆盖其低内存设置。Z-Image / Klein / Qwen Image / Krea：扩散权重常驻，需6 GiB可用内存。计算仍使用HTP，任务结束释放。",
                 settings.ditResident, !busy && !saving) { save(settings.copy(ditResident = it)) }
         } }
-        Text("通用 Anima 两个加速开关启用同一套有界复用，不重复分配。实际常驻预算和命中记录在诊断中；不以占满内存作为加速目标。",
+        Text("通用 Anima：大内存模式优先采用动态扩容，单开 DiT 加速采用启动时的均衡预算。两者共用同一缓存；解码前和任务结束释放。预算按模型源文件计算，不等于实际 DSP 占用；实际命中与常驻量记录在日志。",
             style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         Card { Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text("色彩校正", style = MaterialTheme.typography.titleMedium)

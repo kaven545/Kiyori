@@ -95,11 +95,12 @@ class PipelineAnimaFlexible final : public PipelineAnima {
   void beginDenoise(const GenerationRequest &request) override {
     const char *mode = std::getenv("KIYORI_ANIMA_GRAPH_CACHE");
     const std::string policy = mode ? mode : "off";
-    if (policy != "off" && policy != "aux" && policy != "denoise" && policy != "bounded")
+    if (policy != "off" && policy != "aux" && policy != "denoise" && policy != "bounded" && policy != "adaptive")
       throw std::runtime_error("ANIMA_FLEXIBLE_CACHE_POLICY_INVALID");
     if (policy != "off") {
-      const bool bounded = policy == "bounded";
-      const uint64_t budget = bounded ? kiyori::anima_qnn::flexible::phaseCacheBudget(availableMemory()) :
+      const bool adaptive = policy == "adaptive";
+      const bool bounded = policy == "bounded" || adaptive;
+      const uint64_t budget = adaptive ? 4ULL << 30 : bounded ? kiyori::anima_qnn::flexible::phaseCacheBudget(availableMemory()) :
           policy == "aux" ? 384ULL << 20 : 4ULL << 30;
       if (bounded && availableMemory() < (2ULL << 30))
         throw std::runtime_error("ANIMA_FLEXIBLE_CACHE_MEMORY_LOW");
@@ -111,7 +112,7 @@ class PipelineAnimaFlexible final : public PipelineAnima {
             // 文件预算无法约束vendor/DSP内部副本；每次新增前还保留至少1GiB系统可用内存。
             return availableMemory() >= (1ULL << 30) + bytes * 2;
           }, [](uint64_t bytes) { kiyori::anima_qnn::flexible::metrics.bytes[4] += bytes; },
-          budget, policy != "aux", bounded);
+          budget, policy != "aux", bounded, adaptive);
     }
     hmx_ = Hmx::open(client_);
     auto workspace = std::make_shared<kiyori::anima_qnn::flexible::DitWorkspace>();
@@ -124,6 +125,7 @@ class PipelineAnimaFlexible final : public PipelineAnima {
                    Conditioning &condition, float *output) override {
     Canvas canvas(request.width, request.height);
     const size_t count = 16 * canvas.latent_h * canvas.latent_w;
+    if (cache_) cache_->beginStep();
     if (!positive_ || (!skip_negative && !negative_)) throw std::runtime_error("ANIMA_FLEXIBLE_DENOISE_INACTIVE");
     if (!text_prepared_) {
       positive_->prepareText(condition.posHidden(), 512 * 1024);

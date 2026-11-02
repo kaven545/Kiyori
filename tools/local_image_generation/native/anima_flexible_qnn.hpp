@@ -153,6 +153,7 @@ class QnnRuntime : public std::enable_shared_from_this<QnnRuntime> {
 
 class QnnGraph final : public Graph {
  public:
+  bool validatesOutputs() const override { return true; }
   static std::unique_ptr<QnnGraph> open(std::shared_ptr<QnnRuntime> runtime, const std::string &path,
                                         const std::string &name) {
     runtime->healthy();

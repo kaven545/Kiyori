@@ -31,6 +31,7 @@ struct LifetimeGraph final : Graph {
 struct WorkspaceGraph final : Graph {
   float branch;
   explicit WorkspaceGraph(float value) : branch(value) {}
+  bool validatesOutputs() const override { return branch < 0; }
   void execute(const Inputs &inputs, const Outputs &outputs) override {
     for (const auto &[name, input] : inputs) {
       size_t count = 1;
@@ -43,6 +44,7 @@ struct WorkspaceGraph final : Graph {
       size_t count = 1;
       for (auto dimension : output.shape) count *= dimension;
       std::fill_n(output.data, count, branch);
+      if (validatesOutputs()) finite(output.data, count);
     }
   }
 };

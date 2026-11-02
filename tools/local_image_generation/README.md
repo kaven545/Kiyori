@@ -68,9 +68,10 @@ Hexagon DSP ELF 是另一种架构，不能用 ARM64 检查器判断其兼容性
 缓存按来源锁、构建脚本和补丁摘要隔离，未知暂存文件不覆盖。
 
 统一画布的性能策略通过请求冻结后传入独立子进程：`KIYORI_ANIMA_GRAPH_CACHE` 为
-`off` / `aux` / `denoise` / `bounded`。辅助图按组复用，源文件预算384MiB；
+`off` / `aux` / `denoise` / `bounded` / `adaptive`。辅助图按组复用，源文件预算384MiB；
 有界策略预算 `min(4GiB,(MemAvailable-1GiB)/2)`，固定常驻部分图，其余明确流式执行。
-旧显式整组去噪策略预算4GiB并保持原准入。
+大内存adaptive使用4GiB源文件预算，每个新步骤重新检查未准入的图，满足1GiB加该图二倍文件余量时增加常驻；
+已有图不驱逐，解码前释放。旧显式整组去噪策略预算4GiB并保持原准入。
 不使用逐层顺序扫描必然抖动的LRU，阶段结束释放。预算不代表真实DSP内存；worker与原生层
 分别检查可用内存。加载、执行、释放、HMX注意力、IO检查及命中字节按阶段/采样步聚合为数值诊断，
 另记录图文件预算和当前常驻文件字节，不将它们称为真实DSP或进程内存。
@@ -82,7 +83,7 @@ DiT的 `KIYORI_DIT_RESIDENT=1` 使用固定ABI已有的
 常驻只持续当前任务，不跨请求预加载。开关、预算与设备验收边界见正式运行合同。
 
 `verify_tiles.py` 同时以优化模式和 `-fsanitize=address,undefined` 运行
-`native/anima_flexible_cache_test.cpp`，检查借用者生命周期、阶段清理、加载/准入失败与缓存字节预算。
+`native/anima_flexible_cache_test.cpp`，检查借用者生命周期、阶段清理、加载/准入失败、缓存字节预算、跨步动态增长和已驻留图保留。
 其mock图结果核对不证明QNN数值或手机加速；最终需同权重、画布、seed、步数、线程及相近热状态实测。
 
 ```powershell

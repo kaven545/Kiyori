@@ -53,6 +53,7 @@ internal fun LocalImageGallery(refreshKey: String?, initialImage: String? = null
     var deleting by remember { mutableStateOf<List<String>?>(null) }
     var reload by remember { mutableIntStateOf(0) }
     var loading by remember { mutableStateOf(true) }
+    var newestFirst by rememberSaveable { mutableStateOf(true) }
     var savedIds by rememberSaveable { mutableStateOf(emptyList<String>()) }
     var pendingExportId by rememberSaveable { mutableStateOf<String?>(null) }
     var pickerOpen by rememberSaveable { mutableStateOf(false) }
@@ -97,11 +98,12 @@ internal fun LocalImageGallery(refreshKey: String?, initialImage: String? = null
         catch (failure: Exception) { error = "本次已保存 $completed 张；其余保存未完成，可重试。${localImageFailure(failure)}" }
         finally { busy = false }
     }
-    Column(Modifier.fillMaxSize().padding(horizontal = 20.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        Text("历史", style = MaterialTheme.typography.headlineSmall, modifier = Modifier.padding(top = 16.dp))
+    Column(Modifier.fillMaxSize().padding(horizontal = 12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Text("历史 · ${images.size}", style = MaterialTheme.typography.headlineSmall, modifier = Modifier.padding(top = 12.dp))
         Text("最近 100 张 · 原始 PNG 与生成参数 · 长按多选", style = MaterialTheme.typography.bodySmall)
         if (Build.VERSION.SDK_INT < 29) Text("保存到相册需要 Android 10；单张作品仍可保存到选定目录。", style = MaterialTheme.typography.bodySmall)
         FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            TextButton(onClick = { newestFirst = !newestFirst }) { Text(if (newestFirst) "最新在前 ↓" else "最早在前 ↑") }
             TextButton(enabled = !busy && !pickerOpen && !loading, onClick = { reload++ }) { Text("刷新") }
             if (images.isNotEmpty()) TextButton(enabled = !busy && !pickerOpen, onClick = { selected = images.map { it.id } }) { Text("全选") }
             if (selected.isNotEmpty()) {
@@ -115,7 +117,7 @@ internal fun LocalImageGallery(refreshKey: String?, initialImage: String? = null
         if (images.isEmpty() && !loading) Text("还没有作品。成功生成后会自动保存在这里。", style = MaterialTheme.typography.bodyMedium)
         LazyVerticalGrid(GridCells.Adaptive(140.dp), modifier = Modifier.weight(1f), contentPadding = PaddingValues(bottom = 24.dp),
             horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            items(images, key = { it.id }) { image ->
+            items(if (newestFirst) images else images.reversed(), key = { it.id }) { image ->
                 Card(Modifier.fillMaxWidth().combinedClickable(enabled = !busy && !pickerOpen,
                     onClick = { if (selected.isEmpty()) { error = null; currentId = image.id } else selected = if (image.id in selected) selected - image.id else selected + image.id },
                     onLongClick = { selected = if (image.id in selected) selected - image.id else selected + image.id })) {

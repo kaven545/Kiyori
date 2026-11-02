@@ -20,7 +20,7 @@ internal enum class LocalImageFormat(val backend: String, val title: String, val
 
     val fixedCanvas get() = this in setOf(SDXL_MNN, SDXL_QNN, ANIMA_QNN)
     val referenceEdit get() = this == KLEIN || this == QWEN_IMAGE
-    val defaultSteps get() = if (this == ANIMA_QNN) 10 else if (dit) 8 else 20
+    val defaultSteps get() = if (this == ANIMA_QNN) 6 else if (dit) 8 else 20
     val defaultCfg get() = if (dit || this == ANIMA_QNN) 1f else 7f
     val defaultScheduler get() = if (dit || this == ANIMA_QNN) "euler" else "dpm"
     val requiredFiles: Set<String> get() = when {
@@ -54,8 +54,8 @@ internal data class LocalImageModel(
     val defaults: LocalImageModelDefaults = LocalImageModelDefaults(),
 ) {
     val flexibleAnima get() = executionProfile == "kiyori.anima.flexible.v1"
-    // 新执行档先采用已实测完整采样的4步；旧固定图继续保持原有默认值。
-    val defaultSteps get() = defaults.steps ?: if (flexibleAnima) 4 else format.defaultSteps
+    // Anima新请求统一6步；恢复历史/预设时仍使用其具体参数，不重写已保存请求。
+    val defaultSteps get() = if (format == LocalImageFormat.ANIMA_QNN) 6 else defaults.steps ?: format.defaultSteps
     val defaultCfg get() = defaults.cfg ?: format.defaultCfg
     val defaultScheduler get() = if (flexibleAnima || format.dit) "euler" else defaults.scheduler ?: format.defaultScheduler
     val globalAnima get() = nativeWidth > 0 && nativeHeight > 0
@@ -140,7 +140,7 @@ internal data class LocalImageRequest(
     val outputWidth get() = if (aspectRatio == "1:1") width else requireNotNull(LocalImageAspectRatio.find(aspectRatio)).width
     val outputHeight get() = if (aspectRatio == "1:1") height else requireNotNull(LocalImageAspectRatio.find(aspectRatio)).height
     fun validate() {
-        require(animaGraphCache in setOf("off", "aux", "denoise", "bounded") && (animaGraphCache == "off" || animaFlexible && !lowRam) &&
+        require(animaGraphCache in setOf("off", "aux", "denoise", "bounded", "adaptive") && (animaGraphCache == "off" || animaFlexible && !lowRam) &&
             (!ditResident || format.dit) && (!residentModels || format.fixedCanvas && !lowRam) &&
             colorCorrection in 0..3 && (colorCorrection == 0 || format == LocalImageFormat.SDXL_QNN)) {
             "ANIMA_LOCAL_PARAMETERS_INVALID"

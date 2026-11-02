@@ -193,6 +193,8 @@ private fun LocalImageStudio(model: LocalImageModel, restore: LocalImageRequest?
     var aspectRatio by rememberSaveable(model.id) { mutableStateOf("1:1") }
     var previewEnabled by rememberSaveable(model.id) { mutableStateOf(false) }
     var advanced by rememberSaveable(model.id) { mutableStateOf(false) }
+    var canvasExpanded by rememberSaveable(model.id) { mutableStateOf(false) }
+    var samplingExpanded by rememberSaveable(model.id) { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
     var imageBusy by remember { mutableStateOf(false) }
     var notice by remember { mutableStateOf<String?>(null) }
@@ -227,18 +229,13 @@ private fun LocalImageStudio(model: LocalImageModel, restore: LocalImageRequest?
     val valid = validationError == null && (!img2img || inputId != null)
     val unsupported = model.unsupportedReason()
     Column(Modifier.fillMaxSize().imePadding(), horizontalAlignment = Alignment.CenterHorizontally) {
-        Column(Modifier.weight(1f).widthIn(max = 900.dp).fillMaxWidth().verticalScroll(rememberScrollState()).padding(20.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+        Column(Modifier.weight(1f).widthIn(max = 900.dp).fillMaxWidth().verticalScroll(rememberScrollState()).padding(12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             if (generation.running) AnimaGenerationProgress(generation, coordinator::cancel, showCancel = false)
             generation.errorCode?.let { Text(localImageError(it), color = MaterialTheme.colorScheme.error) }
             generation.postprocessError?.let { Text("原图已生成，后处理未完成：${localImageError(it)}", color = MaterialTheme.colorScheme.error) }
             generation.outputError?.let { Text("原作品已保留，默认目录副本未完成。请在作品页补存。", color = MaterialTheme.colorScheme.error) }
             error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
             notice?.let { Text(it, color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.bodySmall) }
-            if (model.flexibleAnima) Text(when (request(0).animaGraphCache) {
-                "bounded" -> "通用画布 · 扩散图复用已启用；按可用内存确定常驻范围，解码前释放。"
-                "aux" -> "通用画布 · 辅助图复用；扩散主图按需加载。"
-                else -> "通用画布 · 低内存模式；扩散图逐次加载。可在设置中开启 DiT 加速。"
-            }, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             unsupported?.let { Text(it, color = MaterialTheme.colorScheme.error) }
             if (generation.running && generation.previewRevision > 0) key(generation.requestId, generation.previewRevision) {
                 AsyncImage(coil.request.ImageRequest.Builder(context).data(File(context.cacheDir, "local-image-preview/${generation.requestId}.jpg"))
@@ -264,17 +261,17 @@ private fun LocalImageStudio(model: LocalImageModel, restore: LocalImageRequest?
                     TextButton(enabled = !busy && !imageBusy, onClick = { onInput(null); maskId = null; img2img = false }) { Text("移除底图") }
                 }
             } }
-            Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow)) {
-                Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            LocalImageSection("画布与尺寸", "$width × $height · ${if (model.flexibleAnima || !model.format.fixedCanvas) "原生画布" else "固定执行画布"}",
+                canvasExpanded, { canvasExpanded = !canvasExpanded }) {
                 LocalImageCanvasPanel(model, width, height, aspectRatio, busy,
                     onCanvas = { w, h -> width = w; height = h; animaNativeTiled = !model.flexibleAnima && !model.globalAnima && LocalImageCanvas.tiled(model.format, w.toIntOrNull(), h.toIntOrNull()) },
                     onAspect = { aspectRatio = it; if (it != "1:1") { width = "1024"; height = "1024"; animaNativeTiled = false } },
                     nativeTiled = animaNativeTiled)
-            } }
-            Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow)) {
-                Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            }
+            LocalImageSection("采样参数", "$steps 步 · CFG ${String.format(java.util.Locale.ROOT, "%.1f", cfg)} · ${if (random) "随机" else "种子 $seed"}",
+                samplingExpanded, { samplingExpanded = !samplingExpanded }) {
                 LocalImageSamplingPanel(steps, { steps = it }, model.format == LocalImageFormat.ANIMA_QNN, busy, model.defaultSteps)
-                if (model.flexibleAnima) Text("初始采用 4 步；可增加步数比较细节，耗时也会增加。原生 2K 方图需要较长时间，首次建议从 1024 开始。",
+                if (model.flexibleAnima) Text("默认 6 步 / CFG 1。增加步数会延长耗时；建议先用 1024 画布比较效果。",
                     style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 Text("CFG · ${String.format(java.util.Locale.ROOT, "%.1f", cfg)}"); Slider(cfg, { cfg = it }, valueRange = 1f..30f, enabled = !busy)
                 if (model.format == LocalImageFormat.ANIMA_QNN) Text(if (cfg <= 1f) "CFG 1 不启用负面提示词引导，避免额外的双分支去噪。"
@@ -284,16 +281,14 @@ private fun LocalImageStudio(model: LocalImageModel, restore: LocalImageRequest?
                     Text("每次使用随机种子", Modifier.weight(1f)); Switch(random, enabled = !busy, onCheckedChange = { random = it })
                 }
                 if (!random) KiyoriCompactTextField(seed, { if (it.length <= 10 && it.all(Char::isDigit)) seed = it }, label = { Text("种子 · 0–4294967295") }, modifier = Modifier.fillMaxWidth(), singleLine = true, enabled = !busy, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number))
-            } }
-            OutlinedCard(Modifier.fillMaxWidth()) { Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                TextButton(onClick = { advanced = !advanced }, modifier = Modifier.fillMaxWidth(), contentPadding = PaddingValues(vertical = 8.dp)) {
-                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                        Text("高级参数", style = MaterialTheme.typography.titleSmall)
-                        Text("采样器、预览与内存使用", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    }
-                    Text(if (advanced) "收起" else "展开", style = MaterialTheme.typography.labelMedium)
-                }
-                if (advanced) {
+            }
+            LocalImageSection("高级参数", "$scheduler · 预览、加速与参数预设", advanced, { advanced = !advanced }) {
+                    if (model.flexibleAnima) Text(when (request(0).animaGraphCache) {
+                        "adaptive" -> "大内存加速：随运行余量扩大常驻图集合，解码前释放。"
+                        "bounded" -> "DiT 加速：启动时确定图复用预算，解码前释放。"
+                        "aux" -> "辅助图复用：扩散主图按需加载。"
+                        else -> "低内存模式：扩散图逐次加载。可在性能设置开启加速。"
+                    }, style = MaterialTheme.typography.bodySmall)
                     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                         Text("生成过程预览", Modifier.weight(1f)); Switch(request(0).previewEnabled,
                             enabled = !busy && !animaNativeTiled && !model.globalAnima && !model.flexibleAnima && !(model.format.fixedCanvas && request(0).lowRam),
@@ -324,7 +319,6 @@ private fun LocalImageStudio(model: LocalImageModel, restore: LocalImageRequest?
                     }
                     if (model.upscaler) Text("超分输入最多 1MP，宽高各扩大 4 倍并另存作品；属于派生放大，不是原生高分辨率。失败保留原图。", style = MaterialTheme.typography.bodySmall)
                     else Text("此模型包未包含可执行的超分组件。原始 PNG 按实际生成尺寸保存。", style = MaterialTheme.typography.bodySmall)
-                }
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     OutlinedButton(enabled = !busy && valid, onClick = { val snapshot = request(if (random) 0 else seed.toLong()); scope.launch {
                         try { withContext(Dispatchers.IO) { preferences.savePreset(snapshot) }; error = null; notice = "已保存此模型的生成预设。" }
@@ -335,10 +329,9 @@ private fun LocalImageStudio(model: LocalImageModel, restore: LocalImageRequest?
                         catch (failure: Exception) { error = localImageFailure(failure) }
                     } }) { Text("读取参数预设") }
                 }
-            } }
-        }
-        Surface(tonalElevation = 3.dp, modifier = Modifier.fillMaxWidth()) {
-            Column(Modifier.widthIn(max = 900.dp).fillMaxWidth().padding(horizontal = 20.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            }
+            // 生成与取消属于表单的滚动内容，不占用底栏上方的固定区域。
+            Column(Modifier.fillMaxWidth().padding(vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 if (generation.running) OutlinedButton(onClick = coordinator::cancel, enabled = !generation.cancelling, modifier = Modifier.fillMaxWidth()) { Text(if (generation.cancelling) "正在取消并释放资源" else "取消生成") }
                 else Button(enabled = !busy && !imageBusy && valid && unsupported == null, modifier = Modifier.fillMaxWidth(), onClick = {
                     val actualSeed = if (random) kotlin.random.Random.nextLong(0, 0x1_0000_0000L) else seed.toLong()

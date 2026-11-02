@@ -5,6 +5,8 @@ import android.os.Looper
 import android.view.View
 import androidx.activity.ComponentActivity
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.*
@@ -32,6 +34,24 @@ import org.robolectric.annotation.*
 @LooperMode(LooperMode.Mode.PAUSED)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 class LocalImagePrecisionControlsTest {
+    @Test fun structuredLogsKeepStepsAndFiltersReadableAtNarrowLargeFonts() {
+        val request = "5dfe42bf-cd14-4931-80ac-5b606dd4e0da"
+        val report = (1..6).joinToString("\n") { step ->
+            """{"event":"local_engine","request":"$request","operation":20,"component":2,"graph":-1,"sampling_step":$step,"microseconds":5000000,"status":0,"peak_rss_bytes":1000000000}"""
+        }
+        for ((width, font) in listOf(320 to 1.5f, 360 to 1f)) {
+            ui(width, font, { Column(androidx.compose.ui.Modifier.verticalScroll(rememberScrollState())) { LocalImageLogContent(report) } }) { ui ->
+                assertNotNull(ui.text("图执行"))
+                assertNotNull(ui.text("30.00 秒"))
+                ui.click("逐步")
+                assertNotNull(ui.text("第 1 步")); assertNotNull(ui.text("第 6 步"))
+                ui.screenshot("日志逐步-$width-$font")
+                ui.click("错误"); assertNotNull(ui.text("当前任务未记录错误"))
+                ui.click("概览"); ui.screenshot("日志概览-$width-$font")
+            }
+        }
+    }
+
     private class Ui(val view: ComposeView, val frame: () -> Unit) {
         fun nodes(): List<SemanticsNode> = buildList {
             fun collect(node: SemanticsNode) { add(node); node.children.forEach(::collect) }

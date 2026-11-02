@@ -22,9 +22,9 @@ class LocalImagePerformanceTest {
         LocalImagePerformance.validateMemory(result, 3 * gib)
         assertThrows(IllegalArgumentException::class.java) { LocalImagePerformance.validateMemory(result, gib) }
     }
-    @Test fun largeModeUsesAvailableMemoryForBoundedAnimaOnTwelveGb() {
+    @Test fun largeModeExpandsAdaptiveAnimaCacheOnTwelveGb() {
         val result = LocalImagePerformance(largeMemory = true).apply(anima())
-        assertEquals("bounded", result.animaGraphCache); assertFalse(result.lowRam); assertFalse(result.residentModels)
+        assertEquals("adaptive", result.animaGraphCache); assertFalse(result.lowRam); assertFalse(result.residentModels)
         result.validate(); LocalImagePerformance.validateMemory(result, 3 * gib)
         assertThrows(IllegalArgumentException::class.java) { LocalImagePerformance.validateMemory(result, gib) }
         val dit = LocalImagePerformance(ditResident = true).apply(LocalImageRequest(id, LocalImageFormat.ZIMAGE, "cat"))

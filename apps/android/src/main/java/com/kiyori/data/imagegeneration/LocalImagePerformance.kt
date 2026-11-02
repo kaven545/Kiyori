@@ -19,7 +19,7 @@ internal data class LocalImagePerformance(
         return request.copy(lowRam = low,
             previewEnabled = request.previewEnabled && !(request.format.fixedCanvas && low),
             animaSequential = request.animaSequential && low,
-            animaGraphCache = if (!request.animaFlexible || low) "off" else if (largeMemory || ditResident) "bounded" else "aux",
+            animaGraphCache = if (!request.animaFlexible || low) "off" else if (largeMemory) "adaptive" else if (ditResident) "bounded" else "aux",
             ditResident = request.format.dit && ditResident,
             colorCorrection = if (request.format == LocalImageFormat.SDXL_QNN) colorCorrection else 0,
             residentModels = largeMemory && request.format.fixedCanvas && !request.animaFlexible)
@@ -32,7 +32,7 @@ internal data class LocalImagePerformance(
                 request.animaGraphCache == "denoise" -> 7 * GIB
                 request.ditResident -> 6 * GIB
                 request.residentModels -> 6 * GIB
-                request.animaGraphCache in setOf("aux", "bounded") -> 2 * GIB
+                request.animaGraphCache in setOf("aux", "bounded", "adaptive") -> 2 * GIB
                 else -> 0
             }
             require(available >= needed) { "ANIMA_LOCAL_ACCELERATION_MEMORY_LOW" }

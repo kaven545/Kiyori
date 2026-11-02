@@ -60,34 +60,9 @@ internal class LocalImageModelStore(val root: File) {
         importZipWithId(input, name, format, targetSoc, "localdream-${UUID.randomUUID()}", cancelled, progress)
 
     fun importZipWithId(input: InputStream, name: String, format: LocalImageFormat, targetSoc: String, id: String,
-        cancelled: () -> Boolean = { false }, progress: (Long, String) -> Unit = { _, _ -> }): LocalImageModel {
-        require(name.isNotBlank() && name.length <= 80 && '\u0000' !in name) { "ANIMA_LOCAL_NAME_INVALID" }
-        require(!format.qnn || targetSoc.matches(Regex("SM[0-9]{4}[A-Z0-9-]*"))) { "ANIMA_LOCAL_SOC_REQUIRED" }
-        val destination = directory(id)
-        val resource = RandomAccessFile(File(root, ".$id.lock"), "rw")
-        val lock = try { (try { resource.channel.tryLock() } catch (_: java.nio.channels.OverlappingFileLockException) { null }) ?: error("ANIMA_MODEL_IN_USE") }
-        catch (failure: Exception) { resource.close(); throw failure }
-        try {
-            require(!destination.exists()) { "ANIMA_MODEL_ALREADY_INSTALLED" }
-            return importStaged(input, name, format, targetSoc, id, cancelled, progress)
-        } finally { lock.release(); resource.close() }
-    }
-
-    private fun importStaged(input: InputStream, name: String, format: LocalImageFormat, targetSoc: String, id: String,
-        cancelled: () -> Boolean, progress: (Long, String) -> Unit): LocalImageModel {
-        val staging = File(root, ".import-$id")
-        // 固定目录模型可在进程死亡后重试；仅在持有同一模型锁时回收本 owner 的平铺导入副本。
-        if (staging.exists()) {
-            require(staging.canonicalFile.parentFile == root.canonicalFile && !Files.isSymbolicLink(staging.toPath()) &&
-                staging.isDirectory && staging.listFiles()?.all { part -> part.isFile && !Files.isSymbolicLink(part.toPath()) &&
-                    (safeFile(part.name) || part.name == ".kiyori-model.json") } == true) { "ANIMA_LOCAL_PATH_INVALID" }
-            check(staging.deleteRecursively()) { "ANIMA_LOCAL_IMPORT_CLEANUP_FAILED" }
-        }
-        check(staging.mkdir()) { "ANIMA_LOCAL_IMPORT_FAILED" }
-        val hashes = JSONObject()
-        val names = linkedSetOf<String>()
-        var bytes = 0L
-        try {
+        cancelled: () -> Boolean = { false }, progress: (Long, String) -> Unit = { _, _ -> }): LocalImageModel =
+        importWithId(name, format, targetSoc, id, cancelled) { staging, names, hashes ->
+            var bytes = 0L
             ZipInputStream(input.buffered()).use { zip ->
                 var entries = 0
                 while (true) {
@@ -119,6 +94,70 @@ internal class LocalImageModelStore(val root: File) {
                     hashes.put(partName, JSONObject().put("bytes", partBytes).put("sha256", digest.digest().hex()))
                 }
             }
+            bytes
+        }
+
+    /** 已校验的多文件包仍进入同一导入事务；复制时再次核验，避免下载缓存变化后发布错误权重。 */
+    fun importFilesWithId(parts: Map<String, File>, expected: Map<String, String>, name: String,
+        format: LocalImageFormat, targetSoc: String, id: String, cancelled: () -> Boolean,
+        defaults: LocalImageModelDefaults? = null,
+        progress: (Long, String) -> Unit): LocalImageModel = importWithId(name, format, targetSoc, id, cancelled, defaults) { staging, names, hashes ->
+        require(parts.isNotEmpty() && parts.size <= 512 && parts.keys == expected.keys) { "ANIMA_LOCAL_ARCHIVE_INVALID" }
+        var bytes = 0L
+        for ((partName, source) in parts) {
+            checkCancelled(cancelled)
+            require(safeFile(partName) && names.add(partName) && source.isFile && !Files.isSymbolicLink(source.toPath())) { "ANIMA_LOCAL_ARCHIVE_INVALID" }
+            val digest = MessageDigest.getInstance("SHA-256")
+            var count = 0L
+            source.inputStream().use { input -> File(staging, partName).outputStream().use { output ->
+                val buffer = ByteArray(256 * 1024)
+                while (true) {
+                    checkCancelled(cancelled)
+                    val read = input.read(buffer); if (read < 0) break
+                    count += read; bytes += read
+                    require(count <= 32L * 1024 * 1024 * 1024 && bytes <= 64L * 1024 * 1024 * 1024 &&
+                        staging.usableSpace > 128L * 1024 * 1024) { "ANIMA_INSTALL_SPACE_REQUIRED" }
+                    output.write(buffer, 0, read); digest.update(buffer, 0, read); progress(bytes, partName)
+                }
+            } }
+            val sha = digest.digest().hex()
+            require((count > 0 || partName in markerFiles) && sha == expected.getValue(partName)) { "ANIMA_LOCAL_DOWNLOAD_DIGEST_MISMATCH" }
+            hashes.put(partName, JSONObject().put("bytes", count).put("sha256", sha))
+        }
+        bytes
+    }
+
+    private fun importWithId(name: String, format: LocalImageFormat, targetSoc: String, id: String,
+        cancelled: () -> Boolean, defaults: LocalImageModelDefaults? = null,
+        load: (File, MutableSet<String>, JSONObject) -> Long): LocalImageModel {
+        require(name.isNotBlank() && name.length <= 80 && '\u0000' !in name) { "ANIMA_LOCAL_NAME_INVALID" }
+        require(!format.qnn || targetSoc.matches(Regex("SM[0-9]{4}[A-Z0-9-]*"))) { "ANIMA_LOCAL_SOC_REQUIRED" }
+        val destination = directory(id)
+        val resource = RandomAccessFile(File(root, ".$id.lock"), "rw")
+        val lock = try { (try { resource.channel.tryLock() } catch (_: java.nio.channels.OverlappingFileLockException) { null }) ?: error("ANIMA_MODEL_IN_USE") }
+        catch (failure: Exception) { resource.close(); throw failure }
+        try {
+            require(!destination.exists()) { "ANIMA_MODEL_ALREADY_INSTALLED" }
+            return importStaged(name, format, targetSoc, id, cancelled, defaults, load)
+        } finally { lock.release(); resource.close() }
+    }
+
+    private fun importStaged(name: String, format: LocalImageFormat, targetSoc: String, id: String,
+        cancelled: () -> Boolean, defaults: LocalImageModelDefaults?, load: (File, MutableSet<String>, JSONObject) -> Long): LocalImageModel {
+        val staging = File(root, ".import-$id")
+        // 固定目录模型可在进程死亡后重试；仅在持有同一模型锁时回收本 owner 的平铺导入副本。
+        if (staging.exists()) {
+            require(staging.canonicalFile.parentFile == root.canonicalFile && !Files.isSymbolicLink(staging.toPath()) &&
+                staging.isDirectory && staging.listFiles()?.all { part -> part.isFile && !Files.isSymbolicLink(part.toPath()) &&
+                    (safeFile(part.name) || part.name == ".kiyori-model.json") } == true) { "ANIMA_LOCAL_PATH_INVALID" }
+            check(staging.deleteRecursively()) { "ANIMA_LOCAL_IMPORT_CLEANUP_FAILED" }
+        }
+        check(staging.mkdir()) { "ANIMA_LOCAL_IMPORT_FAILED" }
+        val hashes = JSONObject()
+        val names = linkedSetOf<String>()
+        var bytes = 0L
+        try {
+            bytes = load(staging, names, hashes)
             val flexible = "anima-flexible.json" in names
             if (flexible) LocalImageFlexibleManifest.validate(staging, format, targetSoc, names, hashes)
             else require(names.containsAll(format.requiredFiles)) { "ANIMA_LOCAL_MODEL_FILES_MISSING" }
@@ -141,7 +180,7 @@ internal class LocalImageModelStore(val root: File) {
             val identity = names.sorted().joinToString("\n") { "$it ${hashes.getJSONObject(it).getLong("bytes")} ${hashes.getJSONObject(it).getString("sha256")}" }
             val model = LocalImageModel(id, name.trim(), format, targetSoc, bytes, names,
                 MessageDigest.getInstance("SHA-256").digest(identity.toByteArray()).hex(), global.first, global.second,
-                if (flexible) LocalImageFlexibleManifest.profile else "", LocalImageModelDefaults.read(staging))
+                if (flexible) LocalImageFlexibleManifest.profile else "", defaults ?: LocalImageModelDefaults.read(staging))
             File(staging, ".kiyori-model.json").writeText(model.json().put("hashes", hashes).toString(), Charsets.UTF_8)
             checkCancelled(cancelled)
             Files.move(staging.toPath(), directory(id).toPath(), StandardCopyOption.ATOMIC_MOVE)

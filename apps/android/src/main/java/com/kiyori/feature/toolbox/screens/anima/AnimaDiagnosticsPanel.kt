@@ -38,7 +38,7 @@ import kotlinx.coroutines.withContext
 /** 文件选择期间冻结内容；刷新日志或页面重建不能悄悄改变本次导出的报告。 */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-internal fun AnimaDiagnosticsPanel() {
+internal fun AnimaDiagnosticsPanel(autoRefresh: Boolean = false, content: (@Composable (String) -> Unit)? = null) {
     val context = LocalContext.current
     val clipboard = LocalClipboard.current
     val scope = rememberCoroutineScope()
@@ -67,14 +67,17 @@ internal fun AnimaDiagnosticsPanel() {
         try {
             val snapshot = AnimaDiagnostics.snapshot()
             report = "设备：${Build.MANUFACTURER} ${Build.MODEL} / ${Build.HARDWARE}\nAndroid ${Build.VERSION.RELEASE} / API ${Build.VERSION.SDK_INT}\n" + snapshot
-            status = if (KiyoriLogger.enableFileLogging) "已刷新 · 最多显示最近 160 条事件" else "当前进程文件日志已关闭，只能读取此前记录。"
+            status = if (KiyoriLogger.enableFileLogging) "已刷新 · 最多显示最近 256 条事件" else "当前进程文件日志已关闭，只能读取此前记录。"
         } catch (cancelled: CancellationException) { throw cancelled }
         catch (failure: Exception) { AnimaDiagnostics.recordFailure("读取日志", "ANIMA_LOG_READ_FAILED", failure); status = "日志读取失败，请稍后刷新。" }
         finally { loading = false }
     }
-    LaunchedEffect(Unit) { refresh() }
+    LaunchedEffect(autoRefresh) {
+        refresh()
+        while (autoRefresh) { kotlinx.coroutines.delay(2000); refresh() }
+    }
     Card(Modifier.fillMaxWidth()) {
-        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Text("诊断日志", style = MaterialTheme.typography.titleMedium)
             Text("生成失败后刷新，再复制或导出给开发者。包含阶段、进度、运行时版本与错误原因；不会上传。",
                 style = MaterialTheme.typography.bodySmall)
@@ -96,7 +99,8 @@ internal fun AnimaDiagnosticsPanel() {
                 TextButton(enabled = !loading && pending == null, onClick = { confirmClear = true }) { Text("清空日志") }
             }
             status?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
-            if (report.isNotBlank()) SelectionContainer {
+            if (report.isNotBlank() && content != null) content(report)
+            else if (report.isNotBlank()) SelectionContainer {
                 Text(report, modifier = Modifier.fillMaxWidth().heightIn(max = 280.dp).verticalScroll(rememberScrollState()),
                     style = MaterialTheme.typography.bodySmall, fontFamily = FontFamily.Monospace)
             }

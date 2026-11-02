@@ -50,6 +50,8 @@ class Graph {
   virtual ~Graph() = default;
   // 适配器必须同时核对名称、维度、dtype与buffer字节数；不能只检查相同元素总数。
   virtual void execute(const Inputs &, const Outputs &) = 0;
+  // true仅用于已在execute中逐个验证完整输出的适配器，调度层无需再扫同一块内存。
+  virtual bool validatesOutputs() const { return false; }
 };
 using OpenGraph = std::function<std::unique_ptr<Graph>(const std::string &)>;
 using Attention = std::function<void(const float *, const float *, const float *,
@@ -130,8 +132,10 @@ class Dit {
       graph->execute({{"context", {context, {1, 512, 1024}}}},
           {{"text_key", {text_[block][0].data(), {1, 16, 512, 128}}},
            {"text_value", {text_[block][1].data(), {1, 16, 512, 128}}}});
-      finite(text_[block][0].data(), text_[block][0].size());
-      finite(text_[block][1].data(), text_[block][1].size());
+      if (!graph->validatesOutputs()) {
+        finite(text_[block][0].data(), text_[block][0].size());
+        finite(text_[block][1].data(), text_[block][1].size());
+      }
     }
     // Dit对象每请求新建，不能让不同提示词、模型或CFG分支错误复用文本KV。
     prepared_ = true;
@@ -161,7 +165,7 @@ class Dit {
       auto graph = open_("aux-time");
       graph->execute({{"time_features", {features.data(), {1, 1, 2048}}}},
           {{"embedding", {embedding.data(), {1, 1, 2048}}}, {"adaln", {adaln.data(), {1, 1, 6144}}}});
-      finite(embedding.data(), embedding.size()); finite(adaln.data(), adaln.size());
+      if (!graph->validatesOutputs()) { finite(embedding.data(), embedding.size()); finite(adaln.data(), adaln.size()); }
     }
     const size_t full = c.tokens * 2048;
     auto &hidden = workspace_->hidden; auto &tile = workspace_->tile; auto &patch = workspace_->patch;
@@ -174,7 +178,7 @@ class Dit {
       for (size_t begin = 0; begin < c.tokens; begin += 512) {
         check_(); patches(c, latent, begin, patch.data());
         graph->execute({{"patches", {patch.data(), {1, 512, 68}}}}, {{"out_hidden", {tile.data(), {1, 512, 2048}}}});
-        finite(tile.data(), tile.size());
+        if (!graph->validatesOutputs()) finite(tile.data(), tile.size());
         std::copy_n(tile.data(), std::min(size_t(512), c.tokens - begin) * 2048, hidden.data() + begin * 2048);
       }
     }
@@ -190,7 +194,7 @@ class Dit {
       {
         auto graph = open_("aux-" + blockName(block, "modulation"));
         graph->execute({{"embedding", {embedding.data(), {1, 1, 2048}}}, {"adaln", {adaln.data(), {1, 1, 6144}}}}, mod_outputs);
-        for (const auto &value : mod) finite(value.data(), value.size());
+        if (!graph->validatesOutputs()) for (const auto &value : mod) finite(value.data(), value.size());
       }
       {
         auto graph = open_(blockName(block, "qkv"));
@@ -205,7 +209,7 @@ class Dit {
                {"key", {local_qkv[1].data(), {1, 16, 512, 128}}},
                {"value", {local_qkv[2].data(), {1, 16, 512, 128}}}});
           for (size_t item = 0; item < 3; ++item) {
-            finite(local_qkv[item].data(), local_qkv[item].size());
+            if (!graph->validatesOutputs()) finite(local_qkv[item].data(), local_qkv[item].size());
             for (size_t head = 0; head < 16; ++head)
               std::copy_n(local_qkv[item].data() + head * 512 * 128, valid * 128,
                           qkv[item].data() + (head * c.tokens + begin) * 128);
@@ -230,7 +234,7 @@ class Dit {
               {"text_value", {text_[block][1].data(), {1, 16, 512, 128}}}};
           for (size_t i = 2; i < 9; ++i) inputs[mod_names[i]] = {mod[i].data(), {1, 1, 2048}};
           graph->execute(inputs, {{"out_hidden", {local_qkv[1].data(), {1, 512, 2048}}}});
-          finite(local_qkv[1].data(), local_qkv[1].size());
+          if (!graph->validatesOutputs()) finite(local_qkv[1].data(), local_qkv[1].size());
           std::copy_n(local_qkv[1].data(), valid * 2048, hidden.data() + begin * 2048);
         }
       }
@@ -244,7 +248,8 @@ class Dit {
       graph->execute({{"hidden", {tile.data(), {1, 512, 2048}}}, {"embedding", {embedding.data(), {1, 1, 2048}}},
                       {"adaln", {adaln.data(), {1, 1, 6144}}}},
                      {{"prediction_patches", {prediction.data(), {1, 512, 64}}}});
-      finite(prediction.data(), prediction.size()); unpatch(c, begin, prediction.data(), out);
+      if (!graph->validatesOutputs()) finite(prediction.data(), prediction.size());
+      unpatch(c, begin, prediction.data(), out);
     }
     finite(out, count);
   }

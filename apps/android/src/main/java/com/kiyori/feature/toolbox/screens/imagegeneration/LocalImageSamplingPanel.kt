@@ -16,9 +16,8 @@ import kotlin.math.roundToInt
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-internal fun LocalImageSamplingPanel(steps: String, onSteps: (String) -> Unit, turbo: Boolean, busy: Boolean, defaultSteps: Int = if (turbo) 10 else 20) {
+internal fun LocalImageSamplingPanel(steps: String, onSteps: (String) -> Unit, turbo: Boolean, busy: Boolean, defaultSteps: Int = if (turbo) 6 else 20) {
     val count = steps.toIntOrNull()
-    Text("采样与细节", style = MaterialTheme.typography.titleMedium)
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         FilledTonalIconButton(enabled = !busy && count != null && count > 1, onClick = { onSteps("${requireNotNull(count) - 1}") }) {
             Icon(Icons.Outlined.Remove, "减少一步")

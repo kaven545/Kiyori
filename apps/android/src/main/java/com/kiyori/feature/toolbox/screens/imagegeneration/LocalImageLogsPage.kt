@@ -20,11 +20,11 @@ internal fun LocalImageLogsPage(state: AnimaGenerationState) {
             delay(1000)
         }
     }
-    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(20.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Text("日志", style = MaterialTheme.typography.headlineSmall)
         Text("运行阶段、耗时与资源", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
         Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow)) {
-            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text(state.phase, style = MaterialTheme.typography.titleMedium)
                 if (state.running) {
                     Text("已运行 ${elapsed / 60000} 分 ${(elapsed / 1000) % 60} 秒 · ${state.requestedSteps} 个采样步")
@@ -37,6 +37,6 @@ internal fun LocalImageLogsPage(state: AnimaGenerationState) {
                     color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }
-        AnimaDiagnosticsPanel()
+        AnimaDiagnosticsPanel(autoRefresh = state.running) { report -> LocalImageLogContent(report) }
     }
 }

@@ -77,6 +77,18 @@ int main() {
   fail_open = true;
   try { bounded.open("b03-post"); assert(false); } catch (const std::runtime_error &) {}
   fail_open = false; bounded.clear(); assert(live == 0);
+  bool room = false; int dynamic_checks = 0;
+  PhaseGraphCache adaptive(loader, [](const std::string &) { return 10; }, [&](uint64_t) {
+    ++dynamic_checks; return room;
+  }, [](uint64_t) {}, 30, true, true, true);
+  adaptive.beginStep(); adaptive.open("b00-qkv"); adaptive.open("b00-qkv");
+  assert(dynamic_checks == 1 && adaptive.size() == 0);
+  room = true; adaptive.beginStep(); adaptive.open("b00-qkv"); adaptive.open("b01-qkv");
+  assert(adaptive.size() == 2 && adaptive.bytes() == 20);
+  room = false; adaptive.beginStep(); adaptive.open("b00-qkv"); adaptive.open("b01-qkv"); adaptive.open("b02-qkv");
+  assert(adaptive.size() == 2 && adaptive.bytes() == 20); // 压力下不新增，不驱逐或重新加载命中图。
+  room = true; adaptive.beginStep(); adaptive.open("b02-qkv"); assert(adaptive.size() == 3);
+  adaptive.clear(); assert(live == 0);
   // 覆盖每个向量化批次与尾部；NaN、正负Inf都不能漏检，有限极值和负零合法。
   for (size_t count = 1; count <= 25; ++count) {
     std::vector<float> values(count, std::numeric_limits<float>::max()); finite(values.data(), values.size());

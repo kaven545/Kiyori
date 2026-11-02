@@ -19,7 +19,8 @@ import com.kiyori.platform.network.KiyoriNetworkProxyManager
 
 internal data class LocalImageLibraryState(val models: List<LocalImageModel> = emptyList(), val busy: Boolean = false,
     val bytes: Long = 0, val message: String? = null, val error: String? = null,
-    val totalBytes: Long = 0, val pendingDownloadBytes: Long = 0, val installedModelId: String? = null)
+    val totalBytes: Long = 0, val pendingDownloadBytes: Long = 0, val installedModelId: String? = null,
+    val downloadModelId: String? = null, val pendingDownloads: Map<String, Long> = emptyMap())
 
 /** 主进程唯一模型目录投影；传输服务调用同一 owner，worker 从固定目录获取加锁快照。 */
 internal class LocalImageLibrary private constructor(context: Context) {
@@ -27,6 +28,7 @@ internal class LocalImageLibrary private constructor(context: Context) {
     private val mutableState = MutableStateFlow(LocalImageLibraryState())
     val state = mutableState.asStateFlow()
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    val catalog: List<LocalImageDownloadSpec> = LocalImageDownloadCatalog.all(app)
     private val cancelled = AtomicBoolean(false)
     private var revision = 0L
     init { refresh() }
@@ -36,9 +38,9 @@ internal class LocalImageLibrary private constructor(context: Context) {
         scope.launch {
             try {
                 val models = store(app).list()
-                val pending = downloader().pendingBytes()
+                val pending = pendingDownloads()
                 synchronized(this@LocalImageLibrary) {
-                    if (revision == expected) mutableState.value = mutableState.value.copy(models = models, error = null, pendingDownloadBytes = pending)
+                    if (revision == expected) mutableState.value = mutableState.value.copy(models = models, error = null, pendingDownloadBytes = pending[LocalImageDownloadCatalog.anima.modelId] ?: 0, pendingDownloads = pending)
                 }
             } catch (failure: Exception) {
                 synchronized(this@LocalImageLibrary) { if (revision == expected) fail(failure) }
@@ -60,37 +62,41 @@ internal class LocalImageLibrary private constructor(context: Context) {
                     }
                 }
                 mutableState.value = LocalImageLibraryState(store(app).list(), message = "已导入 ${model.name}", installedModelId = model.id,
-                    pendingDownloadBytes = downloader().pendingBytes())
+                    pendingDownloadBytes = downloader().pendingBytes(), pendingDownloads = pendingDownloads())
             } catch (failure: Exception) { fail(failure); mutableState.value = mutableState.value.copy(busy = false) }
         }
         return true
     }
     fun cancel() { cancelled.set(true) }
-    private fun downloader() = LocalImageModelDownload(store(app), LocalImageDownloadCatalog.anima)
+    private fun downloader(spec: LocalImageDownloadSpec = LocalImageDownloadCatalog.anima) = LocalImageModelDownload(store(app), spec)
+    private fun pendingDownloads() = catalog.associate { it.modelId to downloader(it).pendingBytes() }.filterValues { it > 0 }
     @Synchronized fun consumeInstalled(id: String) {
         if (mutableState.value.installedModelId == id) mutableState.value = mutableState.value.copy(installedModelId = null)
     }
-    @Synchronized fun downloadAnima(source: LocalImageDownloadSource): Boolean {
-        require(LocalImageDownloadCatalog.supported()) { "ANIMA_DEVICE_UNSUPPORTED" }
+    fun downloadAnima(source: LocalImageDownloadSource): Boolean = download(LocalImageDownloadCatalog.anima.modelId, source)
+    @Synchronized fun download(modelId: String, source: LocalImageDownloadSource): Boolean {
+        val spec = catalog.singleOrNull { it.modelId == modelId } ?: error("ANIMA_LOCAL_CATALOG_INVALID")
+        require(spec.unsupportedReason() == null) { "ANIMA_DEVICE_UNSUPPORTED" }
         if (mutableState.value.busy) return false
         revision++; cancelled.set(false)
-        mutableState.value = mutableState.value.copy(busy = true, bytes = 0, totalBytes = LocalImageDownloadCatalog.anima.archiveBytes,
-            message = "准备下载 Anima", error = null, installedModelId = null)
+        mutableState.value = mutableState.value.copy(busy = true, bytes = 0, totalBytes = spec.archiveBytes, downloadModelId = modelId,
+            message = "准备下载 ${spec.name}", error = null, installedModelId = null)
         scope.launch {
             try {
                 val factory = KiyoriNetworkProxyManager.getInstance(app).connectionFactoryBlocking(KiyoriNetworkModule.DOWNLOADS)
                 var last = 0L
-                val result = downloader().install(currentLocalImageSoc(), source, cancelled::get, { phase, done, total ->
+                val result = downloader(spec).install(currentLocalImageSoc(), source, cancelled::get, { phase, done, total ->
                     val now = android.os.SystemClock.elapsedRealtime()
                     if (now - last >= 200 || mutableState.value.message != phase || done == total) {
                         last = now; mutableState.value = mutableState.value.copy(message = phase, bytes = done, totalBytes = total)
                     }
                 }) { url, output, offset, total, stop, update ->
-                    LocalImageModelTransfer.receive(url, output, offset, total, stop, update, factory)
+                    LocalImageModelTransfer.receive(url, output, offset, total, stop, update,
+                        allowSmallFullResponse = spec.resources.isNotEmpty(), connectionFactory = factory)
                 }
-                mutableState.value = LocalImageLibraryState(store(app).list(), message = "Anima 已安装，可以开始创作。",
+                mutableState.value = LocalImageLibraryState(store(app).list(), message = "${spec.name} 已安装，可以开始生图。",
                     error = if (result.cleanupPending) "ANIMA_LOCAL_DOWNLOAD_CLEANUP_FAILED" else null,
-                    pendingDownloadBytes = downloader().pendingBytes(), installedModelId = result.model.id)
+                    pendingDownloadBytes = downloader().pendingBytes(), installedModelId = result.model.id, pendingDownloads = pendingDownloads())
             } catch (failure: Exception) {
                 fail(if (cancelled.get()) java.util.concurrent.CancellationException("ANIMA_OPERATION_CANCELLED") else failure)
                 refreshPending()
@@ -99,17 +105,18 @@ internal class LocalImageLibrary private constructor(context: Context) {
         }
         return true
     }
-    @Synchronized fun clearDownload() {
+    @Synchronized fun clearDownload(modelId: String = LocalImageDownloadCatalog.anima.modelId) {
+        val spec = catalog.singleOrNull { it.modelId == modelId } ?: return
         if (mutableState.value.busy) return
         revision++; mutableState.value = mutableState.value.copy(busy = true, error = null, installedModelId = null)
         scope.launch {
-            try { downloader().clear(); mutableState.value = mutableState.value.copy(busy = false, pendingDownloadBytes = 0,
+            try { downloader(spec).clear(); mutableState.value = mutableState.value.copy(busy = false, pendingDownloadBytes = downloader().pendingBytes(), pendingDownloads = pendingDownloads(),
                 message = "未完成下载已清理，已安装模型和作品保留。") }
             catch (failure: Exception) { fail(failure); mutableState.value = mutableState.value.copy(busy = false) }
         }
     }
     private fun refreshPending() {
-        try { mutableState.value = mutableState.value.copy(pendingDownloadBytes = downloader().pendingBytes()) }
+        try { mutableState.value = mutableState.value.copy(pendingDownloadBytes = downloader().pendingBytes(), pendingDownloads = pendingDownloads()) }
         catch (failure: Exception) { fail(failure) }
     }
     @Synchronized fun delete(id: String) {
@@ -117,7 +124,8 @@ internal class LocalImageLibrary private constructor(context: Context) {
         revision++
         mutableState.value = mutableState.value.copy(busy = true, error = null)
         scope.launch {
-            try { store(app).delete(id); mutableState.value = LocalImageLibraryState(store(app).list(), message = "模型文件已删除，作品保留") }
+            try { store(app).delete(id); mutableState.value = LocalImageLibraryState(store(app).list(), message = "模型文件已删除，作品保留",
+                pendingDownloadBytes = downloader().pendingBytes(), pendingDownloads = pendingDownloads()) }
             catch (failure: Exception) { fail(failure); mutableState.value = mutableState.value.copy(busy = false) }
         }
     }

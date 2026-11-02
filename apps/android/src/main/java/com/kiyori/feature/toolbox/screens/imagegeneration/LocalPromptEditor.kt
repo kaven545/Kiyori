@@ -75,13 +75,13 @@ internal fun LocalPromptEditor(positive: String, onPositive: (String) -> Unit, n
         }
     }
     Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow)) {
-        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                 Text("提示词", style = MaterialTheme.typography.titleMedium)
                 TextButton(enabled = enabled && library != null, onClick = { open = true }) { Text("标签库") }
             }
             KiyoriCompactTextField(positive, onPositive, label = { Text("画面描述") }, modifier = Modifier.fillMaxWidth(),
-                enabled = enabled, minLines = 3, maxLines = 8, placeholder = { Text("人物、场景、光线、画风…") })
+                enabled = enabled, minLines = 2, maxLines = 8, placeholder = { Text("人物、场景、光线、画风…") })
             PromptChips(positive, library?.tags.orEmpty(), enabled, onPositive)
             if (negative != null) {
                 if (negativeExpanded) {
@@ -95,8 +95,6 @@ internal fun LocalPromptEditor(positive: String, onPositive: (String) -> Unit, n
                 TextButton(enabled = enabled && positive.isNotBlank() && library != null && !busy, onClick = { savingPreset = true }) { Text("收藏") }
                 TextButton(enabled = enabled && library != null, onClick = { open = true }) { Text("收藏夹 ${library?.presets?.size ?: 0}") }
             }
-            Text("点按加权 · 长按查看英文、减权或移除", style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant)
             error?.let { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall) }
         }
     }

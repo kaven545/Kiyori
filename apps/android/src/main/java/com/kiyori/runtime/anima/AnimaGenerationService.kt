@@ -293,7 +293,7 @@ class AnimaGenerationService : Service() {
         var outputSaved = false
         var outputError: String? = null
         var postprocessError: String? = null
-        val latestEngine = linkedMapOf<Triple<Long, Long, Long>, com.kiyori.data.imagegeneration.LocalImageEngineDiagnostic>()
+        val latestEngine = linkedMapOf<List<Long>, com.kiyori.data.imagegeneration.LocalImageEngineDiagnostic>()
         var localIdentity: org.json.JSONObject? = null
         fun diagnosticSnapshot() {
             latestEngine.values.forEach { AnimaDiagnostics.recordLocalEngine(currentPhase, it, requireNotNull(requestId), snapshot = true) }
@@ -335,7 +335,10 @@ class AnimaGenerationService : Service() {
                     }
                 }, { diagnostic ->
                     checkCancellation()
-                    latestEngine[Triple(diagnostic.values.getValue("operation"), diagnostic.values.getValue("component"), diagnostic.graph)] = diagnostic
+                    // 计时在每步开始时归零；完成快照必须保留步骤，不能用最后一步冒充整次汇总。
+                    latestEngine[listOf(diagnostic.values.getValue("operation"), diagnostic.values.getValue("component"), diagnostic.graph,
+                        diagnostic.values.getValue("sampling_step"))] = diagnostic
+                    if (latestEngine.size > 512) latestEngine.remove(latestEngine.keys.first())
                     AnimaDiagnostics.recordLocalEngine(currentPhase, diagnostic, requireNotNull(requestId))
                 }) { done, total, bytes ->
                     checkCancellation()
