@@ -2,6 +2,7 @@ package com.kiyori.feature.toolbox.screens.imagegeneration
 
 import android.os.Build
 import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.compose.BackHandler
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
@@ -9,6 +10,9 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.material3.*
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.*
+import androidx.compose.material.icons.automirrored.outlined.ReceiptLong
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
@@ -31,6 +35,10 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.File
 
+internal enum class LocalImageTab(val label: String) {
+    GENERATE("生图"), HISTORY("历史"), MODELS("模型"), LOGS("日志"), SETTINGS("设置")
+}
+
 @Composable
 fun LocalImageGenerationScreen(initialSettings: Boolean = false) {
     val context = LocalContext.current
@@ -40,9 +48,13 @@ fun LocalImageGenerationScreen(initialSettings: Boolean = false) {
     val coordinator = remember(context) { AnimaGenerationCoordinator.get(context) }
     val generation by coordinator.state.collectAsState()
     val preferences = remember(context) { LocalImageWorkspaceStore(context) }
-    val section = rememberSaveable { mutableStateOf(if (initialSettings) 2 else 0) }
+    var lanEnabled by remember { mutableStateOf(preferences.lanEnabled()) }
+    val results = remember(context) { AnimaResultStore(KiyoriPaths.animaResultsDir(context)) }
+    val lan by rememberLocalImageLan(lanEnabled, coordinator, results)
+    var tab by rememberSaveable { mutableStateOf(if (initialSettings) LocalImageTab.SETTINGS else LocalImageTab.GENERATE) }
+    // Harem的内部页号仅交给原有页面使用，不再兼任工作台导航。
+    val haremPage = rememberSaveable { mutableStateOf(0) }
     val drafts = rememberSaveableStateHolder()
-    var gallery by rememberSaveable { mutableStateOf(false) }
     var selectedId by rememberSaveable { mutableStateOf(preferences.selectedModelId() ?: if (AnimaGenerationCoordinator.isSupportedDevice()) HAREM_ID else "") }
     var management by rememberSaveable { mutableStateOf<Int?>(null) }
     var error by remember { mutableStateOf<String?>(null) }
@@ -50,35 +62,33 @@ fun LocalImageGenerationScreen(initialSettings: Boolean = false) {
     var haremRequest by remember { mutableStateOf<AnimaGenerationRequest?>(null) }
     var imageInput by rememberSaveable { mutableStateOf<String?>(null) }
     var galleryImage by rememberSaveable { mutableStateOf<String?>(null) }
+    BackHandler(tab != LocalImageTab.GENERATE) { tab = LocalImageTab.GENERATE }
+    LaunchedEffect(haremPage.value) {
+        if (haremPage.value != 0) { management = haremPage.value; haremPage.value = 0 }
+    }
     val selected = models.models.firstOrNull { it.id == selectedId }
     fun select(id: String) {
-        selectedId = id; section.value = 0; gallery = false; localRequest = null; haremRequest = null
+        selectedId = id; tab = LocalImageTab.GENERATE; localRequest = null; haremRequest = null; error = null
         scope.launch { try { withContext(Dispatchers.IO) { preferences.select(id) } }
             catch (failure: Exception) { error = localImageFailure(failure) } }
     }
     LaunchedEffect(models.installedModelId) {
         models.installedModelId?.let { id ->
             selectedId = id
-            if (!gallery && section.value == 1) section.value = 0
+            if (tab == LocalImageTab.MODELS) tab = LocalImageTab.GENERATE
             try { withContext(Dispatchers.IO) { preferences.select(id) } }
             catch (failure: Exception) { error = localImageFailure(failure) }
             library.consumeInstalled(id)
         }
     }
     Surface(Modifier.fillMaxSize()) { Column(Modifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally) {
-        PrimaryTabRow(selectedTabIndex = if (gallery) 2 else if (section.value == 2) 3 else section.value) {
-            listOf("创作", "模型", "作品", "设置").forEachIndexed { index, label ->
-                Tab(selected = if (gallery) index == 2 else index == if (section.value == 2) 3 else section.value,
-                    onClick = { gallery = index == 2; if (!gallery) section.value = if (index == 3) 2 else index }, text = { Text(label) })
-            }
-        }
-        if (!gallery && section.value == 0) Row(Modifier.widthIn(max = 900.dp).fillMaxWidth().padding(horizontal = 20.dp, vertical = 8.dp),
+        if (tab == LocalImageTab.GENERATE) Row(Modifier.widthIn(max = 900.dp).fillMaxWidth().padding(horizontal = 20.dp, vertical = 8.dp),
             verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
                 Text(if (selectedId == HAREM_ID) "Anima Harem" else selected?.name ?: "选择创作模型", style = MaterialTheme.typography.titleMedium)
                 Text(if (selectedId == HAREM_ID) "天玑 9400 · Neuron" else selected?.format?.title ?: "先导入与设备匹配的模型", style = MaterialTheme.typography.labelSmall)
             }
-            TextButton(enabled = !generation.running, onClick = { section.value = 1 }) { Text("更换模型") }
+            TextButton(enabled = !generation.running, onClick = { tab = LocalImageTab.MODELS }) { Text("更换模型") }
         }
         if (models.busy) Column(Modifier.fillMaxWidth().padding(12.dp)) {
             Text("${models.message.orEmpty()} · ${models.bytes / 1_000_000} MB" +
@@ -87,12 +97,12 @@ fun LocalImageGenerationScreen(initialSettings: Boolean = false) {
             else LinearProgressIndicator(Modifier.fillMaxWidth())
             TextButton(onClick = library::cancel) { Text("取消传输") }
         }
-        if (generation.running && (gallery || section.value != 0)) {
+        if (generation.running && tab != LocalImageTab.GENERATE) {
             Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 8.dp)) {
                 Text(generation.phase, style = MaterialTheme.typography.labelLarge)
                 LinearProgressIndicator(Modifier.fillMaxWidth())
                 Row {
-                    TextButton(onClick = { gallery = false; section.value = 0 }) { Text("返回生成") }
+                    TextButton(onClick = { tab = LocalImageTab.GENERATE }) { Text("返回生成") }
                     TextButton(enabled = !generation.cancelling, onClick = coordinator::cancel) { Text("取消生成") }
                 }
             }
@@ -100,34 +110,43 @@ fun LocalImageGenerationScreen(initialSettings: Boolean = false) {
         (error ?: models.error?.let(::localImageError))?.let { Text(it, Modifier.padding(horizontal = 20.dp), color = MaterialTheme.colorScheme.error) }
         Box(Modifier.weight(1f).widthIn(max = 1100.dp).fillMaxWidth()) {
             when {
-                gallery -> LocalImageGallery(generation.resultId, galleryImage,
+                tab == LocalImageTab.HISTORY -> LocalImageGallery(generation.resultId, galleryImage,
                     onReuse = { local, harem ->
                         if (local != null) { selectedId = local.modelId; localRequest = local; imageInput = local.inputId }
                         else if (harem != null) { selectedId = HAREM_ID; haremRequest = harem }
-                        gallery = false; section.value = 0
+                        tab = LocalImageTab.GENERATE
                     }, onUseImage = { image -> scope.launch {
                         try { imageInput = withContext(Dispatchers.IO) { LocalImageLibrary.importImage(context, android.net.Uri.fromFile(image.image)) }
-                            gallery = false; section.value = 0
-                            if (selectedId == HAREM_ID || selected?.img2img != true) { section.value = 1; error = "底图已准备，请选择支持图生图或参考图编辑的模型。" }
+                            tab = LocalImageTab.GENERATE
+                            if (selectedId == HAREM_ID || selected?.img2img != true) { tab = LocalImageTab.MODELS; error = "底图已准备，请选择支持图生图或参考图编辑的模型。" }
                         } catch (failure: Exception) { error = localImageFailure(failure) }
-                    } }, onSettings = { gallery = false; section.value = 2 })
-                section.value == 1 -> LocalImageModelPanel(models, selectedId, generation.running,
+                    } }, onSettings = { tab = LocalImageTab.SETTINGS })
+                tab == LocalImageTab.MODELS -> LocalImageModelPanel(models, selectedId, generation.running,
                     onSelect = ::select, onHarem = { management = 1 }, onDelete = library::delete, onClearDownload = library::clearDownload)
-                section.value == 2 -> LocalImageSettingsPage(generation.running, onHarem = { management = 2 })
+                tab == LocalImageTab.LOGS -> LocalImageLogsPage(generation)
+                tab == LocalImageTab.SETTINGS -> LocalImageSettingsPage(generation.running, onHarem = { management = 2 },
+                    onLogs = { tab = LocalImageTab.LOGS }, lanEnabled = lanEnabled, lan = lan, onLanEnabled = { enabled ->
+                        scope.launch { try { withContext(Dispatchers.IO) { preferences.saveLanEnabled(enabled) }; lanEnabled = enabled }
+                            catch (failure: Exception) { error = localImageFailure(failure) } }
+                    })
                 selectedId == HAREM_ID -> drafts.SaveableStateProvider(HAREM_ID) {
-                    AnimaLocalGenerationScreen(pageState = section, initialRequest = haremRequest, onRequestApplied = { haremRequest = null }, onGallery = { galleryImage = null; gallery = true })
+                    AnimaLocalGenerationScreen(pageState = haremPage, initialRequest = haremRequest, onRequestApplied = { haremRequest = null }, onGallery = { galleryImage = null; tab = LocalImageTab.HISTORY })
                 }
                 selected != null -> drafts.SaveableStateProvider(selected.id) {
                     LocalImageStudio(selected, localRequest, imageInput, { imageInput = it }, generation.running || models.busy,
-                        onResult = { galleryImage = it; gallery = true }, onRestored = { localRequest = null })
+                        onResult = { galleryImage = it; tab = LocalImageTab.HISTORY }, onRestored = { localRequest = null })
                 }
                 else -> Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(24.dp), verticalArrangement = Arrangement.spacedBy(16.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                     Text("开始本地创作", style = MaterialTheme.typography.headlineSmall)
                     if (LocalImageDownloadCatalog.supported()) LocalImageAnimaDownloadCard(models, generation.running, ::select, library::clearDownload)
                     Text("在模型页选择适配本机的模型，或导入 SD1.5、SDXL、Anima QNN 与 DiT 模型。设备和模型格式需要匹配。")
-                    Button(onClick = { section.value = 1 }) { Text("前往模型页") }
+                    Button(onClick = { tab = LocalImageTab.MODELS }) { Text("前往模型页") }
                 }
             }
+        }
+        LocalImageBottomBar(tab) { destination ->
+            if (destination == LocalImageTab.HISTORY && tab != destination) galleryImage = null
+            tab = destination
         }
     }
     }
@@ -139,8 +158,26 @@ fun LocalImageGenerationScreen(initialSettings: Boolean = false) {
                     TextButton(onClick = { management = null }) { Text("返回") }
                 }
                 val managedPage = remember { mutableStateOf(page) }
-                AnimaLocalGenerationScreen(pageState = managedPage, onGallery = { management = null; galleryImage = null; gallery = true })
+                AnimaLocalGenerationScreen(pageState = managedPage, onGallery = { management = null; galleryImage = null; tab = LocalImageTab.HISTORY })
             } }
+        }
+    }
+}
+
+@Composable
+internal fun LocalImageBottomBar(selected: LocalImageTab, onSelect: (LocalImageTab) -> Unit) {
+    // 保持哔哩哔哩的图标加文字结构；使用Material导航，避免依赖历史runtime底栏owner。
+    NavigationBar(tonalElevation = 0.dp) {
+        LocalImageTab.entries.forEach { page ->
+            val icon = when (page) {
+                LocalImageTab.GENERATE -> Icons.Outlined.AutoAwesome
+                LocalImageTab.HISTORY -> Icons.Outlined.History
+                LocalImageTab.MODELS -> Icons.Outlined.Widgets
+                LocalImageTab.LOGS -> Icons.AutoMirrored.Outlined.ReceiptLong
+                LocalImageTab.SETTINGS -> Icons.Outlined.Settings
+            }
+            NavigationBarItem(selected = selected == page, onClick = { onSelect(page) },
+                icon = { Icon(icon, null) }, label = { Text(page.label, maxLines = 1) })
         }
     }
 }
@@ -153,15 +190,15 @@ private fun LocalImageStudio(model: LocalImageModel, restore: LocalImageRequest?
     val scope = rememberCoroutineScope()
     val coordinator = remember(context) { AnimaGenerationCoordinator.get(context) }
     val generation by coordinator.state.collectAsState()
-    var positive by rememberSaveable(model.id) { mutableStateOf(if (model.flexibleAnima || model.globalAnima || model.id == LocalImageDownloadCatalog.anima.modelId) LocalImageDownloadCatalog.initialPrompt else "") }
-    var negative by rememberSaveable(model.id) { mutableStateOf("") }
+    var positive by rememberSaveable(model.id) { mutableStateOf(model.defaults.prompt ?: if (model.flexibleAnima || model.globalAnima || model.id == LocalImageDownloadCatalog.anima.modelId) LocalImageDownloadCatalog.initialPrompt else "") }
+    var negative by rememberSaveable(model.id) { mutableStateOf(model.defaults.negative ?: "") }
     var steps by rememberSaveable(model.id) { mutableStateOf(model.defaultSteps.toString()) }
-    var cfg by rememberSaveable(model.id) { mutableFloatStateOf(model.format.defaultCfg) }
+    var cfg by rememberSaveable(model.id) { mutableFloatStateOf(model.defaultCfg) }
     var width by rememberSaveable(model.id) { mutableStateOf(if (model.globalAnima) model.nativeWidth.toString() else if (model.format == LocalImageFormat.SD15_MNN || model.format == LocalImageFormat.SD15_QNN) "512" else "1024") }
     var height by rememberSaveable(model.id) { mutableStateOf(if (model.globalAnima) model.nativeHeight.toString() else width) }
     var seed by rememberSaveable(model.id) { mutableStateOf("0") }
     var random by rememberSaveable(model.id) { mutableStateOf(true) }
-    var scheduler by rememberSaveable(model.id) { mutableStateOf(model.format.defaultScheduler) }
+    var scheduler by rememberSaveable(model.id) { mutableStateOf(model.defaultScheduler) }
     var openCl by rememberSaveable(model.id) { mutableStateOf(false) }
     var denoise by rememberSaveable(model.id) { mutableFloatStateOf(0.6f) }
     var img2img by rememberSaveable(model.id) { mutableStateOf(inputId != null && model.img2img) }
@@ -177,7 +214,9 @@ private fun LocalImageStudio(model: LocalImageModel, restore: LocalImageRequest?
     var advanced by rememberSaveable(model.id) { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
     var imageBusy by remember { mutableStateOf(false) }
+    var notice by remember { mutableStateOf<String?>(null) }
     val preferences = remember(context) { LocalImageWorkspaceStore(context) }
+    val performance = remember(model.id) { preferences.performance() }
     fun apply(request: LocalImageRequest) {
         positive = request.prompt; negative = request.negativePrompt; steps = request.steps.toString(); cfg = request.cfg
         width = request.width.toString(); height = request.height.toString(); seed = request.seed.toString(); random = false
@@ -202,7 +241,7 @@ private fun LocalImageStudio(model: LocalImageModel, restore: LocalImageRequest?
     }
     fun request(seedValue: Long) = LocalImageRequest(model.id, model.format, positive, negative, seedValue, steps.toIntOrNull() ?: 0, cfg,
         width.toIntOrNull() ?: 0, height.toIntOrNull() ?: 0, scheduler, openCl, denoise, if (img2img) inputId else null, upscale, lowRam, if (img2img) maskId else null,
-        animaSequential, aspectRatio, previewEnabled, animaNativeTiled, model.globalAnima, model.flexibleAnima)
+        animaSequential, aspectRatio, previewEnabled, animaNativeTiled, model.globalAnima, model.flexibleAnima).let(performance::apply)
     val validationError = runCatching { model.validateRequest(request(if (random) 0 else seed.toLongOrNull() ?: -1)) }.exceptionOrNull()
     val valid = validationError == null && (!img2img || inputId != null)
     val unsupported = model.unsupportedReason()
@@ -210,9 +249,10 @@ private fun LocalImageStudio(model: LocalImageModel, restore: LocalImageRequest?
         Column(Modifier.weight(1f).widthIn(max = 900.dp).fillMaxWidth().verticalScroll(rememberScrollState()).padding(20.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
             if (generation.running) AnimaGenerationProgress(generation, coordinator::cancel, showCancel = false)
             generation.errorCode?.let { Text(localImageError(it), color = MaterialTheme.colorScheme.error) }
-            generation.postprocessError?.let { Text("原图已生成，超分未完成：${localImageError(it)}", color = MaterialTheme.colorScheme.error) }
+            generation.postprocessError?.let { Text("原图已生成，后处理未完成：${localImageError(it)}", color = MaterialTheme.colorScheme.error) }
             generation.outputError?.let { Text("原作品已保留，默认目录副本未完成。请在作品页补存。", color = MaterialTheme.colorScheme.error) }
             error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+            notice?.let { Text(it, color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.bodySmall) }
             unsupported?.let { Text(it, color = MaterialTheme.colorScheme.error) }
             if (generation.running && generation.previewRevision > 0) key(generation.requestId, generation.previewRevision) {
                 AsyncImage(coil.request.ImageRequest.Builder(context).data(File(context.cacheDir, "local-image-preview/${generation.requestId}.jpg"))
@@ -247,7 +287,7 @@ private fun LocalImageStudio(model: LocalImageModel, restore: LocalImageRequest?
             } }
             Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow)) {
                 Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                LocalImageSamplingPanel(steps, { steps = it }, model.format == LocalImageFormat.ANIMA_QNN, busy)
+                LocalImageSamplingPanel(steps, { steps = it }, model.format == LocalImageFormat.ANIMA_QNN, busy, model.defaultSteps)
                 if (model.flexibleAnima) Text("初始采用 4 步；可增加步数比较细节，耗时也会增加。原生 2K 方图需要较长时间，首次建议从 1024 开始。",
                     style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 Text("CFG · ${String.format(java.util.Locale.ROOT, "%.1f", cfg)}"); Slider(cfg, { cfg = it }, valueRange = 1f..30f, enabled = !busy)
@@ -269,11 +309,13 @@ private fun LocalImageStudio(model: LocalImageModel, restore: LocalImageRequest?
                 }
                 if (advanced) {
                     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                        Text("生成过程预览", Modifier.weight(1f)); Switch(previewEnabled, enabled = !busy && (!animaNativeTiled && !model.globalAnima && !model.flexibleAnima || previewEnabled), onCheckedChange = { previewEnabled = it })
+                        Text("生成过程预览", Modifier.weight(1f)); Switch(request(0).previewEnabled,
+                            enabled = !busy && !animaNativeTiled && !model.globalAnima && !model.flexibleAnima && !(model.format.fixedCanvas && request(0).lowRam),
+                            onCheckedChange = { previewEnabled = it })
                     }
                     Text("默认关闭中间预览，减少额外 VAE 解码、图片传输和页面更新；完成原图仍完整保存。实际提速需同参数对照。", style = MaterialTheme.typography.bodySmall)
                     Text("采样器", style = MaterialTheme.typography.titleSmall)
-                    val schedulerOptions = if (model.flexibleAnima) listOf("euler") else if (model.format == LocalImageFormat.ANIMA_QNN) listOf("euler", "euler_a") else LocalImageRequest.schedulers
+                    val schedulerOptions = if (model.flexibleAnima || model.format.dit) listOf("euler") else if (model.format == LocalImageFormat.ANIMA_QNN) listOf("euler", "euler_a") else LocalImageRequest.schedulers
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) { schedulerOptions.forEach { value ->
                         FilterChip(scheduler == value, { scheduler = value }, label = { Text(value) }, enabled = !busy)
                     } }
@@ -282,12 +324,12 @@ private fun LocalImageStudio(model: LocalImageModel, restore: LocalImageRequest?
                     if (!model.format.qnn && !model.format.dit) Row(verticalAlignment = Alignment.CenterVertically) {
                         Text("使用 OpenCL GPU", Modifier.weight(1f)); Switch(openCl, enabled = !busy, onCheckedChange = { openCl = it })
                     }
-                    if (model.format.fixedCanvas && !model.flexibleAnima) Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text("分阶段加载以减少内存", Modifier.weight(1f)); Switch(lowRam, enabled = !busy, onCheckedChange = { lowRam = it; if (!it) animaSequential = false })
-                    }
+                    if (model.format.fixedCanvas) Text(if (request(0).lowRam) "已启用低内存模式：按阶段释放，关闭中间预览。可在设置 → 性能与内存更改。"
+                        else "已启用模型复用。可在设置 → 性能与内存更改。", style = MaterialTheme.typography.bodySmall)
                     if (model.format == LocalImageFormat.ANIMA_QNN && !model.flexibleAnima) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
-                            Text("DiT 顺序加载", Modifier.weight(1f)); Switch(animaSequential, enabled = !busy && lowRam, onCheckedChange = { animaSequential = it })
+                            Text("DiT 顺序加载", Modifier.weight(1f)); Switch(animaSequential && request(0).lowRam,
+                                enabled = !busy && request(0).lowRam, onCheckedChange = { animaSequential = it })
                         }
                         Text("12GB 设备内存不足时可开启；每步都会重新加载分图，速度更慢。默认采用分阶段加载，同时保留两张 DiT 图，不自动降级。", style = MaterialTheme.typography.bodySmall)
                     }
@@ -299,7 +341,7 @@ private fun LocalImageStudio(model: LocalImageModel, restore: LocalImageRequest?
                 }
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     OutlinedButton(enabled = !busy && valid, onClick = { val snapshot = request(if (random) 0 else seed.toLong()); scope.launch {
-                        try { withContext(Dispatchers.IO) { preferences.savePreset(snapshot) }; error = "已保存此模型的生成预设。" }
+                        try { withContext(Dispatchers.IO) { preferences.savePreset(snapshot) }; error = null; notice = "已保存此模型的生成预设。" }
                         catch (failure: Exception) { error = localImageFailure(failure) }
                     } }) { Text("保存参数预设") }
                     OutlinedButton(enabled = !busy, onClick = { scope.launch {

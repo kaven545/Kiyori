@@ -1,6 +1,7 @@
 #pragma once
 
 #include "anima_flexible_engine.hpp"
+#include "anima_flexible_metrics.hpp"
 #include <cstdint>
 #include <cstdio>
 #include <dlfcn.h>
@@ -47,8 +48,10 @@ class HmxAttention {
     const size_t count = queries * heads * dimension, kv_count = keys * heads * dimension;
     finite(query, count); finite(key, kv_count); finite(value, kv_count);
     buffer_.resize(count + 14);
+    const auto started = nativeClockUs();
     const auto error = run_(handle_, query, key, value, static_cast<int>(queries), static_cast<int>(keys),
                             static_cast<int>(heads), static_cast<int>(dimension), buffer_.data(), static_cast<int>(buffer_.size()));
+    metrics.us[3] += nativeClockUs() - started;
     if (error) throw std::runtime_error("ANIMA_FLEXIBLE_HMX_EXECUTE_FAILED:" + std::to_string(error));
     finite(buffer_.data(), buffer_.size());
     if (buffer_[count + 1] != 1.f) throw std::runtime_error("ANIMA_FLEXIBLE_HMX_COMPLETION_INVALID");

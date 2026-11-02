@@ -7,7 +7,8 @@ Android 侧运行合同见[本地图片生成](../../docs/doc-src/architecture/a
 
 `source.properties` 固定官方 `xororz/local-dream` 的 `v3.0.0-alpha.6` 发布制品，
 源码提交为 `db162df4d9bb6efc6595250423d8df26241f4c27`。构建同时验证长度和 SHA-256。
-本轮研究的本地仓库 HEAD 与该 tag 指向同一提交；上游后续变化不自动进入构建。
+2026-11-02核对的本地参考仓库 HEAD 为 `770edfca979306471d37cb72e2ff1727534bf5ac`；
+构建仍使用上述固定提交，上游后续变化不自动进入构建。
 
 上游源码和发布组件适用 **CC BY-NC 4.0**，包含非商业使用限制；APK 中保留原许可、
 QNN 2.51.0.260929 的 LICENSE、NOTICE、QNN_NOTICE、SHA256SUMS 和来源锁。
@@ -44,7 +45,9 @@ Hexagon DSP ELF 是另一种架构，不能用 ARM64 检查器判断其兼容性
 启动、推理与退出在同一 worker 线程完成；退出前保持模型 lease。
 上游 stdout 含用户描述，因此应用只排空管道，不写日志、不导出原生输出。
 
-原固定发行版不通过本地重编译替换。显式 Anima 大画布请求使用下述独立源码执行档。
+九种 Local Dream 格式均通过下述固定源码编译的 `libkiyori_anima_core.so` 执行；
+固定发布包继续提供 QNN、DiT 依赖及许可，原 `libstable_diffusion_core.so` 保留为来源制品。
+不通过文件存在或请求失败切换执行档。MT6991 Harem 使用自己的 Neuron 执行链。
 升级时必须重新研究对应源码、协议、依赖、许可、文件布局和设备矩阵，更新来源锁与行为测试，
 再检查实际 APK 和设备。不能仅替换 URL 或宽松接纳未知 SHA。
 
@@ -63,6 +66,20 @@ Hexagon DSP ELF 是另一种架构，不能用 ARM64 检查器判断其兼容性
 当前 profile 为 `kiyori.anima.native_global.v1`：DiT 使用另外编译的整幅目标图，
 仅 VAE 重叠解码。旧纯噪声局部 DiT 分块已因重复主体实测失败而停用；历史请求仍可读取。
 缓存按来源锁、构建脚本和补丁摘要隔离，未知暂存文件不覆盖。
+
+统一画布的性能策略通过请求冻结后传入独立子进程：`KIYORI_ANIMA_GRAPH_CACHE` 为
+`off` / `aux` / `denoise`。辅助图按组复用，源文件预算384MiB；去噪图预算4GiB，
+不使用逐层顺序扫描必然抖动的LRU，阶段结束释放。预算不代表真实DSP内存；worker与原生层
+分别检查可用内存。加载、执行、释放、HMX注意力及命中字节按阶段/采样步聚合为数值诊断，
+不记录用户文本。QNN性能请求使用官方HTP接口，并在释放设备前销毁power配置，不修改系统温控。
+
+DiT的 `KIYORI_DIT_RESIDENT=1` 使用固定ABI已有的
+`diffusion=CPU,te=disk,vae=disk` 参数存储策略，计算后端保持HTP。16GB准入与可用内存限制
+在应用侧执行；常驻只持续当前任务，不跨请求预加载。开关、预算与设备验收边界见正式运行合同。
+
+`verify_tiles.py` 同时以优化模式和 `-fsanitize=address,undefined` 运行
+`native/anima_flexible_cache_test.cpp`，检查借用者生命周期、阶段清理、加载/准入失败与缓存字节预算。
+其mock图结果核对不证明QNN数值或手机加速；最终需同权重、画布、seed、步数、线程及相近热状态实测。
 
 ```powershell
 .\gradlew.bat :app:buildAnimaQnnNative :buildSrc:test --tests '*BuildAnimaQnnNativeTaskTest' --no-daemon --console=plain

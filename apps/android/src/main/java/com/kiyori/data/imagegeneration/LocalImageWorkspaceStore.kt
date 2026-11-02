@@ -6,6 +6,18 @@ import android.content.Context
 internal class LocalImageWorkspaceStore(context: Context) {
     private val preferences = context.applicationContext.getSharedPreferences("local_image_workspace", Context.MODE_PRIVATE)
     fun selectedModelId(): String? = preferences.getString("selected_local_image_model", null)
+    fun lanEnabled(): Boolean = preferences.getBoolean("lan_enabled", false)
+    fun saveLanEnabled(enabled: Boolean) {
+        check(preferences.edit().putBoolean("lan_enabled", enabled).commit()) { "ANIMA_LOCAL_SETTINGS_SAVE_FAILED" }
+    }
+    fun performance() = LocalImagePerformance(preferences.getBoolean("sdxl_low_ram", true),
+        preferences.getBoolean("anima_low_ram", true), preferences.getBoolean("large_memory", false),
+        preferences.getBoolean("dit_resident", false), preferences.getInt("sdxl_color", 0).coerceIn(0, 3))
+    fun savePerformance(value: LocalImagePerformance) {
+        check(preferences.edit().putBoolean("sdxl_low_ram", value.sdxlLowRam).putBoolean("anima_low_ram", value.animaLowRam)
+            .putBoolean("large_memory", value.largeMemory).putBoolean("dit_resident", value.ditResident)
+            .putInt("sdxl_color", value.colorCorrection).commit()) { "ANIMA_LOCAL_SETTINGS_SAVE_FAILED" }
+    }
     fun downloadSource(): LocalImageDownloadSource = LocalImageDownloadSource.valueOf(
         preferences.getString("local_image_download_source", LocalImageDownloadSource.HUGGING_FACE.name)!!)
     fun saveDownloadSource(source: LocalImageDownloadSource) {

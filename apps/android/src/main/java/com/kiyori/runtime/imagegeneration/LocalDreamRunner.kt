@@ -35,6 +35,9 @@ internal class LocalDreamRunner(private val context: Context, private val cancel
         diagnostic: (com.kiyori.data.imagegeneration.LocalImageEngineDiagnostic) -> Unit = {},
         progress: (Int, Int, ByteArray?) -> Unit): ByteArray {
         request.validate()
+        val memory = android.app.ActivityManager.MemoryInfo()
+        context.getSystemService(android.app.ActivityManager::class.java).getMemoryInfo(memory)
+        com.kiyori.data.imagegeneration.LocalImagePerformance.validateMemory(request, memory.totalMem, memory.availMem)
         stage("校验本地模型")
         val lease = LocalImageLibrary.store(context).acquire(request.modelId, cancelled)
         active = lease
@@ -48,7 +51,7 @@ internal class LocalDreamRunner(private val context: Context, private val cancel
         if (request.animaFlexible) prepareFlexibleRuntime(runtime, lease.directory)
         checkCancelled()
         val nativeDir = File(context.applicationInfo.nativeLibraryDir)
-        val core = File(nativeDir, if (request.animaNativeGlobal || request.animaFlexible) "libkiyori_anima_core.so" else "libstable_diffusion_core.so")
+        val core = File(nativeDir, "libkiyori_anima_core.so")
         val launcher = File(nativeDir, "libkiyori_mihomo_launcher.so")
         require(core.isFile && launcher.isFile && (!request.format.dit || File(nativeDir, "libdit_engine.so").isFile)) { "ANIMA_LOCAL_RUNTIME_MISSING" }
         val port = ServerSocket(0, 1, InetAddress.getByName("127.0.0.1")).use { it.localPort }
@@ -74,6 +77,8 @@ internal class LocalDreamRunner(private val context: Context, private val cancel
             environment()["LD_LIBRARY_PATH"] = "${runtime.absolutePath}:${nativeDir.absolutePath}:/system/lib64:/vendor/lib64:/vendor/lib64/egl"
             val dsp = "${runtime.absolutePath};/vendor/lib/rfsa/adsp;/vendor/dsp/cdsp;/dsp"
             environment()["ADSP_LIBRARY_PATH"] = dsp; environment()["DSP_LIBRARY_PATH"] = dsp
+            environment()["KIYORI_ANIMA_GRAPH_CACHE"] = request.animaGraphCache
+            environment()["KIYORI_DIT_RESIDENT"] = if (request.ditResident) "1" else "0"
         }.start()
         process = child
         stage("等待本地引擎")

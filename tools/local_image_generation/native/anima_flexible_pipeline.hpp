@@ -6,6 +6,8 @@
 #include "anima_flexible_text.hpp"
 #include "anima_flexible_vae.hpp"
 #include "anima_flexible_hmx.hpp"
+#include "anima_flexible_cache.hpp"
+#include <cstdlib>
 #include <filesystem>
 #include <fstream>
 #include <nlohmann/json.hpp>
@@ -56,6 +58,7 @@ class PipelineAnimaFlexible final : public PipelineAnima {
     request.flexible_positive.validate(false);
     if (request.cfg != 1.f) request.flexible_negative.validate(request.negative_prompt.empty());
     active_ = &request;
+    kiyori::anima_qnn::flexible::metrics.reset();
     try {
       runtime_ = Runtime::create(libraries_);
       auto result = PipelineAnima::generate(request, progress);
@@ -63,6 +66,7 @@ class PipelineAnimaFlexible final : public PipelineAnima {
       check();
       if (hmx_) hmx_->close();
       runtime_->close();
+      kiyori::anima_qnn::flexible::metrics.flush(0);
       cleanup();
       return result;
     } catch (...) {
@@ -86,8 +90,29 @@ class PipelineAnimaFlexible final : public PipelineAnima {
     };
     if (negative) encode(active_->flexible_negative, condition.negHidden());
     if (positive) encode(active_->flexible_positive, condition.posHidden());
+    kiyori::anima_qnn::flexible::metrics.flush(1);
   }
   void beginDenoise(const GenerationRequest &request) override {
+    const char *mode = std::getenv("KIYORI_ANIMA_GRAPH_CACHE");
+    const std::string policy = mode ? mode : "off";
+    if (policy != "off" && policy != "aux" && policy != "denoise")
+      throw std::runtime_error("ANIMA_FLEXIBLE_CACHE_POLICY_INVALID");
+    if (policy != "off") {
+      cache_ = std::make_unique<kiyori::anima_qnn::flexible::PhaseGraphCache>(uncachedGraphs(),
+          [this](const std::string &name) { return std::filesystem::file_size(model_dir_ + "/" + name + ".bin"); },
+          [this](uint64_t bytes) {
+            check();
+            // 文件预算无法约束vendor/DSP内部副本；每次新增前还保留至少1GiB系统可用内存。
+            std::ifstream memory("/proc/meminfo"); std::string line; uint64_t available = 0;
+            while (std::getline(memory, line)) {
+              unsigned long long kb = 0;
+              if (std::sscanf(line.c_str(), "MemAvailable: %llu kB", &kb) == 1) { available = kb * 1024; break; }
+            }
+            if (available < (1ULL << 30) + bytes * 2)
+              throw std::runtime_error("ANIMA_FLEXIBLE_CACHE_MEMORY_LOW");
+          }, [](uint64_t bytes) { kiyori::anima_qnn::flexible::metrics.bytes[4] += bytes; },
+          policy == "aux" ? 384ULL << 20 : 4ULL << 30, policy == "denoise");
+    }
     hmx_ = Hmx::open(client_);
     positive_ = std::make_unique<Dit>(graphs(), attention(), [this] { check(); });
     // 条件指针来自base本轮Conditioning，runUnetStep首次使用时准备；不能跨请求缓存。
@@ -106,15 +131,17 @@ class PipelineAnimaFlexible final : public PipelineAnima {
     }
     if (!skip_negative) negative_->predict(canvas, latents, count, timestamp, output);
     positive_->predict(canvas, latents + count, count, timestamp, output + count);
+    kiyori::anima_qnn::flexible::metrics.flush(2);
   }
-  void endDenoise() override { releaseTransientModels(); }
+  void endDenoise() override { releaseTransientModels(); kiyori::anima_qnn::flexible::metrics.flush(2); }
   void vaeDecode(const GenerationRequest &request, const float *latents, float *pixels) override {
     Canvas canvas(request.width, request.height);
     Vae vae(graphs(), attention(), [this] { check(); });
     vae.decode(canvas, latents, 16 * canvas.latent_h * canvas.latent_w, pixels);
+    kiyori::anima_qnn::flexible::metrics.flush(4);
   }
   void releaseTransientModels() override {
-    positive_.reset(); negative_.reset(); text_prepared_ = false;
+    positive_.reset(); negative_.reset(); cache_.reset(); text_prepared_ = false;
   }
 
  private:
@@ -123,6 +150,11 @@ class PipelineAnimaFlexible final : public PipelineAnima {
     runtime_->healthy();
   }
   kiyori::anima_qnn::flexible::OpenGraph graphs() {
+    return [this](const std::string &name) {
+      return cache_ ? cache_->open(name) : uncachedGraphs()(name);
+    };
+  }
+  kiyori::anima_qnn::flexible::OpenGraph uncachedGraphs() {
     return [this](const std::string &name) -> std::unique_ptr<kiyori::anima_qnn::flexible::Graph> {
       check();
       if (name.empty() || name.find_first_not_of("abcdefghijklmnopqrstuvwxyz0123456789_-") != std::string::npos)
@@ -153,5 +185,6 @@ class PipelineAnimaFlexible final : public PipelineAnima {
   std::shared_ptr<Runtime> runtime_;
   std::unique_ptr<Hmx> hmx_;
   std::unique_ptr<Dit> positive_, negative_;
+  std::unique_ptr<kiyori::anima_qnn::flexible::PhaseGraphCache> cache_;
   bool text_prepared_ = false;
 };

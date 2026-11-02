@@ -30,6 +30,7 @@ internal class LocalImageModelStore(val root: File) {
     fun read(id: String): LocalImageModel {
         val file = File(directory(id), ".kiyori-model.json")
         require(file.isFile && file.length() in 1..256 * 1024 && !Files.isSymbolicLink(file.toPath())) { "ANIMA_LOCAL_MODEL_INVALID" }
+        // 旧清单没有defaults时保持原格式默认值；不在升级后的普通读取中重新解释旧辅助文件。
         return LocalImageModel.fromJson(JSONObject(file.readText())).also { require(it.id == id) }
     }
 
@@ -140,7 +141,7 @@ internal class LocalImageModelStore(val root: File) {
             val identity = names.sorted().joinToString("\n") { "$it ${hashes.getJSONObject(it).getLong("bytes")} ${hashes.getJSONObject(it).getString("sha256")}" }
             val model = LocalImageModel(id, name.trim(), format, targetSoc, bytes, names,
                 MessageDigest.getInstance("SHA-256").digest(identity.toByteArray()).hex(), global.first, global.second,
-                if (flexible) LocalImageFlexibleManifest.profile else "")
+                if (flexible) LocalImageFlexibleManifest.profile else "", LocalImageModelDefaults.read(staging))
             File(staging, ".kiyori-model.json").writeText(model.json().put("hashes", hashes).toString(), Charsets.UTF_8)
             checkCancelled(cancelled)
             Files.move(staging.toPath(), directory(id).toPath(), StandardCopyOption.ATOMIC_MOVE)

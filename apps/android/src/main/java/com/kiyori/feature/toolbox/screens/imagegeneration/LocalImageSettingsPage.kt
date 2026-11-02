@@ -30,7 +30,9 @@ import com.kiyori.ui.components.kiyoriIconColors
 
 /** 只持有详情导航；保存授权、诊断和设备资源仍由既有面板及其 owner 管理。 */
 @Composable
-internal fun LocalImageSettingsPage(busy: Boolean, onHarem: () -> Unit) {
+internal fun LocalImageSettingsPage(busy: Boolean, onLogs: () -> Unit = {},
+    lanEnabled: Boolean = false, lan: LocalImageLanState = LocalImageLanState(), onLanEnabled: (Boolean) -> Unit = {},
+    onHarem: () -> Unit) {
     var page by rememberSaveable { mutableStateOf<String?>(null) }
     val uri = LocalUriHandler.current
     BackHandler(page != null) { page = null }
@@ -46,9 +48,13 @@ internal fun LocalImageSettingsPage(busy: Boolean, onHarem: () -> Unit) {
                 if (page == null) {
                     Column(Modifier.padding(horizontal = 20.dp, vertical = 18.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                         Text("图片生成设置", style = MaterialTheme.typography.headlineSmall, color = colors.primaryText)
-                        Text("保存、设备与运行信息", style = MaterialTheme.typography.bodyMedium, color = colors.secondaryText)
+                        Text("性能、连接与作品保存", style = MaterialTheme.typography.bodyMedium, color = colors.secondaryText)
                     }
                     KiyoriSettingsGroupCard(Modifier.fillMaxWidth().padding(horizontal = 16.dp)) {
+                        LocalImageSettingsEntry("性能与内存", "按模型设置加载策略与色彩校正", Icons.Outlined.Speed) { page = "性能与内存" }
+                        KiyoriSettingsDivider()
+                        LocalImageSettingsEntry("局域网访问", if (lan.active) "已开启 · 仅工作台前台运行" else "浏览器连接手机生图", Icons.Outlined.Wifi) { page = "局域网访问" }
+                        KiyoriSettingsDivider()
                         LocalImageSettingsEntry("保存位置", "作品库与自动保存副本", Icons.Outlined.Folder) { page = "保存位置" }
                         KiyoriSettingsDivider()
                         LocalImageSettingsEntry("设备与运行", "内存、存储和系统热状态", Icons.Outlined.Memory) { page = "设备与运行" }
@@ -56,24 +62,25 @@ internal fun LocalImageSettingsPage(busy: Boolean, onHarem: () -> Unit) {
                     KiyoriSettingsGroupCard(Modifier.fillMaxWidth().padding(horizontal = 16.dp)) {
                         LocalImageSettingsEntry("Harem 模型管理", "下载源、模型文件与校验", Icons.Outlined.Download, onHarem)
                         KiyoriSettingsDivider()
-                        LocalImageSettingsEntry("诊断日志", "查看、复制或导出本地诊断", Icons.Outlined.BugReport) { page = "诊断日志" }
+                        LocalImageSettingsEntry("诊断日志", "查看、复制或导出本地诊断", Icons.Outlined.BugReport, onLogs)
                         KiyoriSettingsDivider()
                         LocalImageSettingsEntry("引擎与许可", "运行方式与开源来源", Icons.Outlined.Info) { page = "引擎与许可" }
                     }
                 } else Column(Modifier.padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
                     when (page) {
+                        "性能与内存" -> LocalImagePerformancePanel(busy)
+                        "局域网访问" -> LocalImageLanPanel(lanEnabled, busy, lan, onLanEnabled)
                         "保存位置" -> AnimaOutputSettingsPanel(busy)
                         "设备与运行" -> {
                             AnimaResourceCard()
                             Text("${Build.MANUFACTURER} ${Build.MODEL}\n${currentLocalImageSoc().ifBlank { "系统未提供芯片型号" }} · Android ${Build.VERSION.RELEASE}", style = MaterialTheme.typography.bodyMedium)
                             Text("应用记录热状态，不因发热主动限制或取消生成。系统自身的温控和进程管理仍然生效。", style = MaterialTheme.typography.bodyMedium)
                         }
-                        "诊断日志" -> AnimaDiagnosticsPanel()
                         "引擎与许可" -> KiyoriSettingsGroupCard {
                             Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                                 Text("Local Dream", style = MaterialTheme.typography.titleMedium)
                                 Text("3.0.0-alpha.6 · QNN 2.51.0.260929", style = MaterialTheme.typography.bodyMedium)
-                                Text("推理仅监听本机随机端口。任务结束后卸载模型；不自动切换执行后端或重新生成。", style = MaterialTheme.typography.bodyMedium)
+                                Text("推理引擎监听本机随机端口，任务结束释放模型。可单独开启带会话密钥的前台局域网工作台；离开应用即关闭访问。", style = MaterialTheme.typography.bodyMedium)
                                 Text("Local Dream 原生组件：CC BY-NC 4.0 非商业许可。Solium 前端与提示词适配保留 GPL-3.0 来源。模型另遵守各自许可。", style = MaterialTheme.typography.bodySmall)
                                 TextButton(onClick = { uri.openUri("https://github.com/xororz/local-dream/tree/db162df4d9bb6efc6595250423d8df26241f4c27") }) { Text("查看源码与许可") }
                             }

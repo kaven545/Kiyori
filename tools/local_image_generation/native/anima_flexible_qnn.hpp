@@ -2,8 +2,10 @@
 
 #include "anima_flexible_engine.hpp"
 #include "anima_native_mapping.hpp"
+#include "anima_flexible_metrics.hpp"
 #include <QnnInterface.h>
 #include <HTP/QnnHtpCommon.h>
+#include <HTP/QnnHtpDevice.h>
 #include <System/QnnSystemInterface.h>
 #include <dlfcn.h>
 #include <cstdio>
@@ -50,6 +52,9 @@ class QnnRuntime : public std::enable_shared_from_this<QnnRuntime> {
   void release() noexcept {
     if (closed_) return;
     closed_ = true;
+    if (power_active_) {
+      record(performance_.destroyPowerConfigId(power_id_), "performance_release"); power_active_ = false;
+    }
     if (device_) { record(api_.deviceFree(device_), "device_free"); device_ = nullptr; }
     if (backend_) { record(api_.backendFree(backend_), "backend_free"); backend_ = nullptr; }
     if (system_library_) { dlclose(system_library_); system_library_ = nullptr; }
@@ -94,6 +99,38 @@ class QnnRuntime : public std::enable_shared_from_this<QnnRuntime> {
       throw std::runtime_error("ANIMA_FLEXIBLE_QNN_API_MISSING");
     checked(api_.backendCreate(nullptr, nullptr, &backend_), "backend_create");
     checked(api_.deviceCreate(nullptr, nullptr, &device_), "device_create");
+    // 旧Pipeline会设置性能请求，新统一图此前遗漏。仅向驱动投票，不修改系统温控或频率文件。
+    if (!api_.deviceGetInfrastructure) throw std::runtime_error("ANIMA_FLEXIBLE_QNN_PERFORMANCE_API_MISSING");
+    QnnDevice_Infrastructure_t infrastructure = nullptr;
+    checked(api_.deviceGetInfrastructure(&infrastructure), "performance_infrastructure");
+    auto *htp = static_cast<QnnHtpDevice_Infrastructure_t *>(infrastructure);
+    if (!htp || htp->infraType != QNN_HTP_DEVICE_INFRASTRUCTURE_TYPE_PERF ||
+        !htp->perfInfra.createPowerConfigId || !htp->perfInfra.destroyPowerConfigId || !htp->perfInfra.setPowerConfig)
+      throw std::runtime_error("ANIMA_FLEXIBLE_QNN_PERFORMANCE_API_MISSING");
+    performance_ = htp->perfInfra;
+    checked(performance_.createPowerConfigId(0, 0, &power_id_), "performance_create"); power_active_ = true;
+    QnnHtpPerfInfrastructure_PowerConfig_t dcvs{};
+    dcvs.option = QNN_HTP_PERF_INFRASTRUCTURE_POWER_CONFIGOPTION_DCVS_V3;
+    auto &config = dcvs.dcvsV3Config;
+    config.contextId = power_id_;
+    config.setDcvsEnable = 1; config.dcvsEnable = 1;
+    config.powerMode = QNN_HTP_PERF_INFRASTRUCTURE_POWERMODE_PERFORMANCE_MODE;
+    config.setSleepLatency = 1; config.sleepLatency = 40;
+    config.setSleepDisable = 1; config.sleepDisable = 1;
+    config.setBusParams = 1; config.setCoreParams = 1;
+    config.busVoltageCornerMin = DCVS_VOLTAGE_VCORNER_SVS2;
+    config.coreVoltageCornerMin = DCVS_VOLTAGE_VCORNER_SVS2;
+    config.busVoltageCornerTarget = DCVS_VOLTAGE_VCORNER_TURBO;
+    config.coreVoltageCornerTarget = DCVS_VOLTAGE_VCORNER_TURBO;
+    config.busVoltageCornerMax = DCVS_VOLTAGE_VCORNER_MAX_VOLTAGE_CORNER;
+    config.coreVoltageCornerMax = DCVS_VOLTAGE_VCORNER_MAX_VOLTAGE_CORNER;
+    QnnHtpPerfInfrastructure_PowerConfig_t latency{};
+    latency.option = QNN_HTP_PERF_INFRASTRUCTURE_POWER_CONFIGOPTION_RPC_CONTROL_LATENCY;
+    latency.rpcControlLatencyConfig = 100;
+    const QnnHtpPerfInfrastructure_PowerConfig_t *settings[]{&dcvs, &latency, nullptr};
+    const auto status = performance_.setPowerConfig(power_id_, settings);
+    nativeDiagnostic(NativeOperation::PerformanceMode, status == QNN_SUCCESS ? 1 : 2, status);
+    checked(status, "performance_configure");
   }
   void record(Qnn_ErrorHandle_t status, const char *operation) {
     if (status != QNN_SUCCESS) {
@@ -108,6 +145,9 @@ class QnnRuntime : public std::enable_shared_from_this<QnnRuntime> {
   Qnn_DeviceHandle_t device_ = nullptr;
   Qnn_ErrorHandle_t cleanup_error_ = 0;
   size_t active_contexts_ = 0;
+  QnnHtpDevice_PerfInfrastructure_t performance_{};
+  uint32_t power_id_ = 0;
+  bool power_active_ = false;
   bool closed_ = false;
 };
 
@@ -116,13 +156,16 @@ class QnnGraph final : public Graph {
   static std::unique_ptr<QnnGraph> open(std::shared_ptr<QnnRuntime> runtime, const std::string &path,
                                         const std::string &name) {
     runtime->healthy();
-    if (runtime->active_contexts_) throw std::runtime_error("ANIMA_FLEXIBLE_QNN_CONCURRENT_CONTEXT");
+    // 缓存只延长上下文生命期，仍在唯一采样线程串行执行；禁止无限上下文增长。
+    if (runtime->active_contexts_ >= 96) throw std::runtime_error("ANIMA_FLEXIBLE_QNN_CONTEXT_LIMIT");
+    Measure measurement(0);
     auto graph = std::unique_ptr<QnnGraph>(new QnnGraph(std::move(runtime), path));
     graph->initialize(name);
     graph->counted_ = true; ++graph->runtime_->active_contexts_;
     return graph;
   }
   ~QnnGraph() override {
+    Measure measurement(2);
     // metadata借用的名称/维度由system context持有；context先释放，再解除二进制映射。
     if (context_) runtime_->record(runtime_->api_.contextFree(context_, nullptr), "context_free");
     if (system_context_) runtime_->record(runtime_->system_.systemContextFree(system_context_), "system_context_free");
@@ -134,8 +177,11 @@ class QnnGraph final : public Graph {
       throw std::runtime_error("ANIMA_FLEXIBLE_QNN_IO_COUNT_INVALID");
     for (auto &tensor : inputs_) bind(tensor, inputs, true);
     for (auto &tensor : outputs_) bind(tensor, outputs, false);
-    checked(runtime_->api_.graphExecute(graph_, inputs_.data(), static_cast<uint32_t>(inputs_.size()),
-                                       outputs_.data(), static_cast<uint32_t>(outputs_.size()), nullptr, nullptr), "graph_execute");
+    const auto started = nativeClockUs();
+    const auto status = runtime_->api_.graphExecute(graph_, inputs_.data(), static_cast<uint32_t>(inputs_.size()),
+                                       outputs_.data(), static_cast<uint32_t>(outputs_.size()), nullptr, nullptr);
+    metrics.us[1] += nativeClockUs() - started;
+    checked(status, "graph_execute");
     for (const auto &[name, output] : outputs) {
       size_t count = 1;
       for (auto dimension : output.shape) count *= dimension;
@@ -147,6 +193,7 @@ class QnnGraph final : public Graph {
   QnnGraph(std::shared_ptr<QnnRuntime> runtime, const std::string &path)
       : runtime_(std::move(runtime)), mapping_(path) {
     if (!mapping_.data()) throw std::runtime_error("ANIMA_FLEXIBLE_QNN_MAPPING_FAILED:" + std::to_string(mapping_.error()));
+    metrics.bytes[0] += mapping_.size();
   }
   template <typename Info> void setMetadata(const Info &info, const std::string &name) {
     if (!info.graphName || name != info.graphName || !info.numGraphInputs || !info.numGraphOutputs ||

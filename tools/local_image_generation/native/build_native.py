@@ -138,6 +138,16 @@ def publish_source(staging: Path, prepared: Path, key: str) -> None:
         output.write(json.dumps({'key': key}))
 
 
+def configure_dit_storage(cpp: Path) -> None:
+    # ABI可在整个context生命周期借用该指针；在构造期选择原有const成员，不能借用initialize的局部字符串。
+    replace(cpp / 'src/PipelineDit.hpp', 'params_backend_(std::move(params_backend))',
+        'params_backend_([&] {\n'
+        '          const char *resident = std::getenv("KIYORI_DIT_RESIDENT");\n'
+        '          return resident && std::string(resident) == "1" ? std::string("diffusion=CPU,te=disk,vae=disk") : std::move(params_backend);\n'
+        '        }())')
+    replace(cpp / 'src/PipelineDit.hpp', '#include <dlfcn.h>', '#include <dlfcn.h>\n#include <cstdlib>')
+
+
 def prepare(root: Path, here: Path, cache: Path, lock: dict, rust: str) -> tuple[Path, Path, str]:
     sdk = cache / 'qairt-2.51.0.260929-build-inputs'
     sdk_inputs(sdk, lock['sdk'])
@@ -176,6 +186,9 @@ def prepare(root: Path, here: Path, cache: Path, lock: dict, rust: str) -> tuple
         patch(cpp, cpp / 'SampleApp.patch')
         patch(staging, here / 'localdream_anima_native.patch')
         patch(staging, here / 'localdream_anima_flexible.patch')
+        # 固定上游ABI已经支持CPU常驻权重，但CLI未暴露params_backend。只修改既有字段，
+        # 不改变引擎ABI/计算后端；默认保持磁盘流式，显式16GB模式只常驻diffusion权重。
+        configure_dit_storage(cpp)
         cmake = cpp / 'CMakeLists.txt'
         text = cmake.read_text(encoding='utf-8')
         start, end = text.index('file(COPY'), text.index('if(WIN32)')

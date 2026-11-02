@@ -94,7 +94,7 @@ internal object AnimaDiagnostics {
     private fun identity(metadata: JSONObject): JSONObject? {
         val profile = metadata.optString("profile"); val sdk = metadata.optString("sdkVersion")
         val source = metadata.optString("sourceKey"); val binary = metadata.optString("binarySha256")
-        if (profile !in setOf("kiyori.anima.native_global.v1", "kiyori.anima.flexible.v1") || sdk != "2.51.0.260929" ||
+        if (profile !in setOf("kiyori.anima.native_global.v1", "kiyori.anima.flexible.v1", "kiyori.localdream.v1") || sdk != "2.51.0.260929" ||
             !fingerprintPattern.matches(source) || !fingerprintPattern.matches(binary)) return null
         return JSONObject().put("profile", profile).put("sdkVersion", sdk).put("sourceKey", source).put("binarySha256", binary)
     }
@@ -118,6 +118,9 @@ internal object AnimaDiagnostics {
         json.put("anima_native_tiled", if (request.animaNativeTiled) 1 else 0)
         json.put("anima_native_global", if (request.animaNativeGlobal) 1 else 0)
         json.put("anima_flexible", if (request.animaFlexible) 1 else 0)
+        json.put("anima_graph_cache", request.animaGraphCache).put("dit_resident", if (request.ditResident) 1 else 0)
+            .put("color_correction", request.colorCorrection)
+            .put("resident_models", if (request.residentModels) 1 else 0)
         listOf("low_ram" to request.lowRam, "sequential_dit" to request.animaSequential, "preview" to request.previewEnabled,
             "upscale" to request.upscale, "opencl" to request.useOpenCl, "img2img" to (request.inputId != null), "mask" to (request.maskId != null))
             .forEach { (name, enabled) -> json.put(name, if (enabled) 1 else 0) }
@@ -184,6 +187,15 @@ internal object AnimaDiagnostics {
                 }
             }
             if (value.getString("event") == "local_configuration") {
+                if (value.has("anima_graph_cache")) {
+                    if (value.optString("anima_graph_cache") !in setOf("off", "aux", "denoise")) return@mapNotNull null
+                    safe.put("anima_graph_cache", value.getString("anima_graph_cache"))
+                }
+                for ((key, range) in mapOf("dit_resident" to 0L..1L, "resident_models" to 0L..1L, "color_correction" to 0L..3L)) if (value.has(key)) {
+                    val flag = value.opt(key)
+                    if (flag !is Int && flag !is Long || (flag as Number).toLong() !in range) return@mapNotNull null
+                    safe.put(key, flag.toLong())
+                }
                 for (key in listOf("anima_native_tiled", "anima_native_global")) if (value.has(key)) {
                     val flag = value.opt(key)
                     if (flag !is Int && flag !is Long || (flag as Number).toLong() !in 0L..1L) return@mapNotNull null

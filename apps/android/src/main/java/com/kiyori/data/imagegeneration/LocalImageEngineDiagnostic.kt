@@ -21,7 +21,8 @@ internal class LocalImageEngineDiagnostic private constructor(data: Map<String, 
         val operations = mapOf(1 to "runtime_init", 2 to "backend_init", 3 to "device_create", 4 to "profile_init",
             5 to "op_packages", 6 to "model_map", 7 to "binary_info", 8 to "context_create", 9 to "graph_retrieve",
             10 to "performance_mode", 11 to "io_allocate", 12 to "shape_check", 13 to "graph_execute", 14 to "model_release",
-            15 to "process_exit", 16 to "graph_switch_policy", 17 to "mapped_page_reclaim", 18 to "tensor_finite")
+            15 to "process_exit", 16 to "graph_switch_policy", 17 to "mapped_page_reclaim", 18 to "tensor_finite",
+            19 to "flexible_load", 20 to "flexible_execute", 21 to "flexible_release", 22 to "flexible_attention", 23 to "flexible_cache_hit")
         val components = mapOf(0 to "unknown", 1 to "text_encoder", 2 to "dit_part1", 3 to "dit_part2", 4 to "vae_decoder")
         val failureCodes = setOf("ANIMA_QNN_MODEL_MAP_FAILED", "ANIMA_QNN_RUNTIME_API_MISSING",
             "ANIMA_QNN_BINARY_INFO_FAILED", "ANIMA_QNN_METADATA_INVALID", "ANIMA_QNN_CONTEXT_CREATE_FAILED",
@@ -30,15 +31,22 @@ internal class LocalImageEngineDiagnostic private constructor(data: Map<String, 
             "ANIMA_QNN_CONTEXT_POLICY_INVALID", "ANIMA_QNN_PERSISTENT_BINARY_REQUIRED",
             "ANIMA_QNN_GRAPH_SWITCH_UNSUPPORTED", "ANIMA_QNN_CONTEXT_ALLOCATION_FAILED",
             "ANIMA_QNN_NONFINITE_INPUT", "ANIMA_QNN_NONFINITE_OUTPUT",
-            "ANIMA_NATIVE_NONFINITE_INPUT", "ANIMA_NATIVE_NONFINITE_OUTPUT")
-        private val bounds = mapOf("schema" to 1L..1L, "operation" to 1L..18L, "component" to 0L..4L,
+            "ANIMA_NATIVE_NONFINITE_INPUT", "ANIMA_NATIVE_NONFINITE_OUTPUT") +
+            setOf("ANIMA_FLEXIBLE_CACHE_MEMORY_LOW", "ANIMA_FLEXIBLE_CACHE_BUDGET_EXCEEDED",
+                "ANIMA_FLEXIBLE_QNN_PERFORMANCE_API_MISSING")
+        private val bounds = mapOf("schema" to 1L..1L, "operation" to 1L..23L, "component" to 0L..4L,
             "graph" to -1L..6L, "state" to 0L..2L, "sampling_step" to 0L..50L, "status" to 0L..0xffff_ffffL,
             "microseconds" to 0L..86_400_000_000L, "bytes" to 0L..(16L * 1024 * 1024 * 1024),
-            "rss_bytes" to 0L..(256L * 1024 * 1024 * 1024), "peak_rss_bytes" to 0L..(256L * 1024 * 1024 * 1024))
+            "rss_bytes" to 0L..(16L * 1024 * 1024 * 1024), "peak_rss_bytes" to 0L..(16L * 1024 * 1024 * 1024))
         private val policyBounds = mapOf("graph_switching" to 1L..1L, "persistent_binary" to 1L..1L,
             "graph_count" to 7L..7L, "read_budget_mb" to 25L..25L, "capability" to 0L..3L,
             "removed_shared_group" to 0L..1L)
-        private fun ranges(operation: Long) = if (operation == 16L) bounds + policyBounds else bounds
+        private fun ranges(operation: Long) = when (operation) {
+            16L -> bounds + policyBounds
+            // 聚合阶段内累计加载/执行字节，可能超过单个映射或进程的 16 GiB 上限。
+            in 19L..23L -> bounds + ("bytes" to 0L..(256L * 1024 * 1024 * 1024))
+            else -> bounds
+        }
 
         fun parse(json: JSONObject): LocalImageEngineDiagnostic {
             val operation = json.opt("operation")

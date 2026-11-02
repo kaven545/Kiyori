@@ -40,6 +40,7 @@ internal object LocalDreamStream {
                 "progress" -> {
                     val step = value.getInt("step"); val total = value.getInt("total_steps")
                     // 上游把文本编码、图像编码和 VAE 也计入进度，50 采样步可报告 53 个阶段步。
+                    // 图生图完成输入编码后按 strength 缩短采样计划，因此分母可变；成功仍只认 complete。
                     require(total in 1..53 && step in lastStep..total) { "ANIMA_LOCAL_STREAM_INVALID" }
                     lastStep = step
                     val preview = value.optString("image").takeIf { it.isNotEmpty() }?.let {

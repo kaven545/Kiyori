@@ -21,6 +21,25 @@ class Response(io.BytesIO):
 
 
 class AnimaNativeBuildTest(unittest.TestCase):
+    def test_dit_storage_pointer_stays_owned_by_pipeline_and_changed_source_is_rejected(self):
+        source = ('#include <dlfcn.h>\n'
+                  'PipelineDit(std::string params_backend) : params_backend_(std::move(params_backend)) {}\n'
+                  'void initialize() { params.params_backend = params_backend_.c_str(); }\n'
+                  'const std::string params_backend_;\n')
+        with tempfile.TemporaryDirectory() as root:
+            cpp = Path(root); (cpp / 'src').mkdir()
+            header = cpp / 'src/PipelineDit.hpp'; header.write_text(source, encoding='utf-8')
+            builder.configure_dit_storage(cpp)
+            patched = header.read_text(encoding='utf-8')
+            self.assertIn('params.params_backend = params_backend_.c_str();', patched)
+            self.assertIn('const std::string params_backend_;', patched)
+            self.assertNotIn('storage.c_str()', patched)
+            self.assertIn('KIYORI_DIT_RESIDENT', patched)
+            self.assertIn('diffusion=CPU,te=disk,vae=disk', patched)
+            self.assertIn('params_backend_([&]', patched)
+            header.write_text(source.replace('params_backend_(std::move(params_backend))', 'changed_constructor()'), encoding='utf-8')
+            with self.assertRaises(ValueError): builder.configure_dit_storage(cpp)
+
     def record(self, data=b'source'):
         return {'url': 'https://codeload.github.com/owner/repo/tar.gz/' + 'a' * 40,
                 'bytes': len(data), 'sha256': hashlib.sha256(data).hexdigest()}

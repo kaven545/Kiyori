@@ -63,7 +63,7 @@
 | AI 产物 | `KiyoriArtifactStoragePolicy` 持有默认保存偏好；`ArtifactStorageAccess` 只投影已有对话工作区，工具不复制路径状态 | [产物存储](docs/doc-src/contracts/artifact_storage.md) |
 | 文档工作台 | `DocumentWorkspace` 持有活动正文、后台窗口快照、修订、阅读进度与草稿；Shell 挂载一次模态 Host 并提供文件管理原索引；单个 Office 引擎只服务活动文档 | [文档工作台](docs/doc-src/architecture/document_workbench.md) |
 | 记忆与知识 | 内置 `MemoryLibraryPlugin` 组合工具箱入口、工具与后台任务；`MemoryRepository` 持有同一空间内的事实与派生向量；Rust `memory` 持有分块与图扩展算法，日记结构由 `MemoryDiaryPolicy` 解析；`user.md` 仍由用户档案所有者维护 | [记忆与知识](docs/doc-src/architecture/memory_knowledge.md) |
-| 图片生成 | 稳定 Anima 路由投影多模型工作台；`AnimaGenerationCoordinator` 串行调度同一 `:anima` worker，`AnimaResultStore` 继续持有全部作品；MT6991 Harem / Neuron 与 Local Dream MNN、QNN、DiT 执行档显式分离，模型由各自唯一仓库持有 | [本地图片生成](docs/doc-src/architecture/anima_local_generation.md) |
+| 图片生成 | 稳定 Anima 路由投影生图/历史/模型/日志/设置五栏工作台；`AnimaGenerationCoordinator` 串行调度同一 `:anima` worker，`AnimaResultStore` 持有作品与派生关系；性能策略在请求开始时冻结；MT6991 Harem / Neuron 与 Local Dream MNN、QNN、DiT 执行档显式分离；可选LAN仅在工作台前台会话监听 | [本地图片生成](docs/doc-src/architecture/anima_local_generation.md) |
 | 图片处理 | 工具箱 IMAGE 组位于文本处理与 AI 助手之间；`ImageWorkbenchViewModel` 持有拼接、缩小、放大会话，`ImageFiles` 处理副本与导出，`RealSrModels` 持有按需下载的超分模型；不接管生成作品或模型 | [图片处理](docs/doc-src/contracts/image_processing.md) |
 
 GitHub 默认使用 Kiyori 公开 Client ID 的设备验证码授权，普通用户无需 secret 或自建 PAT；

@@ -98,7 +98,7 @@ internal fun LocalImageGallery(refreshKey: String?, initialImage: String? = null
         finally { busy = false }
     }
     Column(Modifier.fillMaxSize().padding(horizontal = 20.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        Text("作品", style = MaterialTheme.typography.headlineSmall, modifier = Modifier.padding(top = 16.dp))
+        Text("历史", style = MaterialTheme.typography.headlineSmall, modifier = Modifier.padding(top = 16.dp))
         Text("最近 100 张 · 原始 PNG 与生成参数 · 长按多选", style = MaterialTheme.typography.bodySmall)
         if (Build.VERSION.SDK_INT < 29) Text("保存到相册需要 Android 10；单张作品仍可保存到选定目录。", style = MaterialTheme.typography.bodySmall)
         FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -147,8 +147,11 @@ internal fun LocalImageGallery(refreshKey: String?, initialImage: String? = null
                 }.let { (portable, old) -> local = portable; harem = old
                     details += " · ${portable?.steps ?: old?.steps} 步 · 种子 ${portable?.seed ?: old?.seed}"
                     if (portable != null) {
-                        val parent = withContext(Dispatchers.IO) { org.json.JSONObject(found.metadata.readText(Charsets.UTF_8)).optString("parent_id") }
+                        val metadata = withContext(Dispatchers.IO) { org.json.JSONObject(found.metadata.readText(Charsets.UTF_8)) }
+                        val parent = metadata.optString("parent_id")
                         details += when {
+                            parent.isNotEmpty() && parent != "null" && metadata.optInt("width") == portable.outputWidth &&
+                                metadata.optInt("height") == portable.outputHeight && portable.colorCorrection > 0 -> " · 色彩校正 ${portable.colorCorrection}"
                             parent.isNotEmpty() && parent != "null" -> " · 派生放大"
                             portable.animaFlexible || portable.animaNativeGlobal -> " · 全局原生扩散"
                             portable.animaNativeTiled -> " · 旧局部分块"

@@ -319,9 +319,10 @@ class AnimaGenerationService : Service() {
             AnimaDiagnostics.record("start", currentPhase, runtime = runtimeVersion, requestId = requestId)
             AnimaDiagnostics.recordLocalConfiguration(request, requireNotNull(requestId))
             sampleResources(true)
-            if (request.animaNativeGlobal || request.animaFlexible) {
+            run {
                 localIdentity = assets.open("local_image/anima_native/source.json").bufferedReader().use { org.json.JSONObject(it.readText()) }
                 if (request.animaFlexible) requireNotNull(localIdentity).put("profile", "kiyori.anima.flexible.v1")
+                else if (!request.animaNativeGlobal) requireNotNull(localIdentity).put("profile", "kiyori.localdream.v1")
                 AnimaDiagnostics.recordLocalIdentity(requireNotNull(localIdentity), requireNotNull(requestId))
             }
             val runner = com.kiyori.runtime.imagegeneration.LocalDreamRunner(this, cancelled::get)
@@ -361,19 +362,32 @@ class AnimaGenerationService : Service() {
                 }
                 checkCancellation()
                 enterPhase("保存图像")
-                saved = results.publishLocal(png, request, SystemClock.elapsedRealtime() - started, cancelled = cancelled::get)
+                saved = results.publishLocal(png, request.copy(colorCorrection = 0), SystemClock.elapsedRealtime() - started, cancelled = cancelled::get)
                 copyOutput(requireNotNull(saved))
-                if (request.upscale) {
+                var processed = png
+                if (request.colorCorrection > 0) {
+                    enterPhase("色彩校正")
+                    try {
+                        processed = com.kiyori.runtime.imagegeneration.LocalImageColorCorrection.apply(png, request.colorCorrection, cancelled::get)
+                        saved = results.publishLocal(processed, request, SystemClock.elapsedRealtime() - started,
+                            parentId = requireNotNull(saved).id, cancelled = cancelled::get)
+                        copyOutput(requireNotNull(saved))
+                    } catch (failure: Exception) {
+                        postprocessError = AnimaFailure.classify(failure, currentPhase, cancelled.get()).code
+                        AnimaDiagnostics.recordFailure(currentPhase, postprocessError, failure)
+                    }
+                }
+                if (request.upscale && postprocessError == null) {
                     enterPhase("模型超分")
                     try {
-                        val expanded = runner.upscale(png)
+                        val expanded = runner.upscale(processed)
                         saved = results.publishLocal(expanded, request, SystemClock.elapsedRealtime() - started,
                             request.outputWidth * 4, request.outputHeight * 4, requireNotNull(saved).id, cancelled::get)
                         copyOutput(requireNotNull(saved))
                     } catch (failure: Exception) {
                         // 生图成功与派生处理分开提交；超分失败/取消后仍显示原始作品。
                         postprocessError = AnimaFailure.classify(failure, currentPhase, cancelled.get()).code
-                        AnimaDiagnostics.recordFailure(currentPhase, postprocessError!!, failure)
+                        AnimaDiagnostics.recordFailure(currentPhase, postprocessError, failure)
                     }
                 }
             }
@@ -385,7 +399,7 @@ class AnimaGenerationService : Service() {
         } catch (failure: Throwable) {
             if (failure !is Exception && failure !is LinkageError && failure !is OutOfMemoryError) throw failure
             if (failure !is OutOfMemoryError) diagnosticSnapshot()
-            if (saved != null) report("完成", terminal = true, result = saved!!.id, outputSaved = outputSaved,
+            if (saved != null) report("完成", terminal = true, result = saved.id, outputSaved = outputSaved,
                 outputError = outputError, postprocessError = "ANIMA_LOCAL_POSTPROCESS_FAILED")
             else fail(failure, SystemClock.elapsedRealtime() - phaseStarted)
         } finally {

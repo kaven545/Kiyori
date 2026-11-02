@@ -65,7 +65,9 @@ internal class AnimaResultStore(private val root: File) {
     fun publishLocal(png: ByteArray, request: LocalImageRequest, elapsedMs: Long, width: Int = request.outputWidth,
         height: Int = request.outputHeight, parentId: String? = null, cancelled: () -> Boolean = { false }): AnimaSavedImage {
         request.validate()
-        require(elapsedMs >= 0 && width in 128..8192 && height in 128..8192 && width.toLong() * height <= 16_777_216 &&
+        // 统一画布允许8px窄边；发布边界须与已验证请求一致，不能在推理成功后套回旧128px下限。
+        val minimum = if (request.animaFlexible) 8 else 128
+        require(elapsedMs >= 0 && width in minimum..8192 && height in minimum..8192 && width.toLong() * height <= 16_777_216 &&
             png.size in 24..80 * 1024 * 1024 && png.take(8).toByteArray().contentEquals(
                 byteArrayOf(0x89.toByte(), 80, 78, 71, 13, 10, 26, 10))) { "ANIMA_PNG_INVALID" }
         val bounds = java.nio.ByteBuffer.wrap(png).order(java.nio.ByteOrder.BIG_ENDIAN)

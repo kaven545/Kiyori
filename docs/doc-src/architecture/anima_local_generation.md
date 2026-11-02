@@ -7,7 +7,9 @@
 ## 多模型工作台
 
 工具名称为“本地图片生成”，原 `anima_local_generation` 工具 ID、路由、设置来源返回继续稳定。
-`LocalImageGenerationScreen` 提供创作、模型、作品、设置四个页签；设置复用软件设置的主题与分组导航，详情仍委托原保存/资源/诊断 owner。作品查看复用文件管理的 OriginalImagePager 与区域解码，翻页保持视口生命周期，参数异步读取不重建 Dialog；导出、分享、删除、复用仍归原作品 owner。生成入口仍经原 Coordinator，
+`LocalImageGenerationScreen` 提供生图、历史、模型、日志、设置五个底栏入口，参考哔哩哔哩的图标加下方文字结构，采用Material NavigationBar与选择指示。
+单一 `LocalImageTab` 持有导航，模型草稿由 SaveableStateHolder 保留；Harem 详情仍委托原页面。
+设置复用软件设置的主题与分组导航，详情仍委托原保存/资源/诊断 owner。作品查看复用文件管理的 OriginalImagePager 与区域解码，翻页保持视口生命周期，参数异步读取不重建 Dialog；导出、分享、删除、复用仍归原作品 owner。生成入口仍经原 Coordinator，
 不新增并行任务 owner。当前只在 Android 15+ 开启生成。
 
 | 执行档 | 模型格式 | 设备边界 | 画布与输入 |
@@ -29,6 +31,53 @@ Harem 模型不能作为 QNN 包导入，单个原始 safetensors 也不等于�
 拒绝越界路径、链接、重复文件名、脚本/动态库和过量内容；取消不改变已安装模型。
 生成前重新逐文件校验 SHA-256；跨进程文件锁覆盖校验、执行与退出，管理侧无法删除在用模型。
 删除前验证整个缓存子树不含链接，不按扩展名批量删除其他目录。
+
+包内可选 `config.json` 的 `default_prompt`、`default_negative_prompt`、`default_steps`、`default_cfg`、
+`default_scheduler` 由 `LocalImageModelDefaults` 在导入时读取并保存到本地清单；旧清单缺该字段时
+保持原格式默认值，不在普通读取中重新解释旧辅助文件或改写既有清单。
+步数舍入并限制1–50、CFG限制1–30，非数值字段和未知采样器不成为默认值；已有草稿和显式预设优先。
+配置文件同样受逐文件摘要、路径和大小核验。统一Anima始终使用其实际支持的Euler。
+
+### 性能策略与观测
+
+`LocalImageWorkspaceStore` 是性能偏好的唯一持久化入口；UI在提交时应用 `LocalImagePerformance`，
+请求快照连同历史记录保存生效配置，worker启动前重新检查真实物理内存与可用内存。
+SDXL与Anima分别默认低内存，关闭中间预览；不以更少步数、变换尺寸或精度替代执行优化。
+大内存模式需要至少14GiB系统物理内存（覆盖16GB标称设备的系统预留），覆盖低内存开关；
+旧固定图在本次任务内保持模型，统一Anima仅在去噪阶段保留图，进入VAE前释放。
+任务结束仍释放原生进程，不在页面空闲时预载全部权重。
+
+统一Anima低内存关闭后，`PhaseGraphCache` 保留31个重复辅助context，源二进制预算384MiB；
+大内存档保留56张主图及辅助图，源二进制预算4GiB。文本及VAE图不缓存，不采用顺序扫描会抖动的LRU。
+缓存预算不是实际RAM/DSP总占用：辅助档开始前至少2GiB可用、完整去噪档至少7GiB可用，
+每次新增context还须保留1GiB系统可用内存及当前二进制的两倍余量。超预算/低内存明确失败，
+不自动改策略或重新生成；引用存活期间保留映射，失败和取消统一释放。
+
+统一QNN运行时建立并持有一个性能配置ID，使用驱动DCVS性能请求与RPC控制延迟，
+退出时显式销毁再释放device/backend；不修改温控或系统频率。该API语义见
+[Qualcomm HTP文档](https://docs.qualcomm.com/bundle/publicresource/topics/80-63442-10/htp_backend.html)。
+数值诊断增加 `flexible_load`、`flexible_execute`、`flexible_release`、`flexible_attention`、`flexible_cache_hit`，
+按文本阶段、去噪步、VAE阶段聚合，携带推理子进程RSS/峰值RSS。缓存命中的bytes表示避免重复装载的源字节数。
+这些计时不包含全部宿主张量整理，也不代表DSP硬件忙碌率；实测加速仍须同参数手机对比。
+
+DiT加速保持原HTP计算，仅将 `params_backend` 从 `all=disk` 改为
+`diffusion=CPU,te=disk,vae=disk`，由固定DitEngine ABI传给其模型管理器；至少14GiB物理、6GiB可用内存。
+SDXL QNN可选1–3档Lab黑位/色度/色相校正，原PNG先发布，校正结果带父作品身份另存。
+它是显式观感变换，尚无与用户PC参考图的色彩匹配证明；其他模型不应用。后处理失败保留原图。
+
+### 前台局域网工作台
+
+局域网默认关闭。显式开启后 `LocalImageLanServer` 在0.0.0.0:8081提供浏览器页面，
+所有模型/状态/生成/取消/结果接口须本次会话Bearer密钥；公共页面不含密钥，拒绝跨Origin调用，
+限制请求长度、连接线程和排队数量，不接受路径或执行参数。仅允许局域网/回环客户端。
+HTTP入口调用原Coordinator，不暴露原生随机端口；一次只运行原协调器的单个任务，
+结果接口仅返回本LAN会话提交的当前结果，不能按任意作品ID枚举历史。
+
+服务器随工作台 `Lifecycle.STARTED` 运行，离开应用或工作台、关闭开关、重建会话时停止并更换密钥；
+已开始的生成仍由worker持有。开启状态可保存，密钥不持久化或写日志；再次进入前台建立新会话。
+当前targetSdk36按Android官方规则由INTERNET提供局域网权限，不提前请求target37专用权限；
+将来升级targetSdk37需同时接入ACCESS_LOCAL_NETWORK运行时授权，见
+[Android局域网权限](https://developer.android.com/privacy-and-security/local-network-permission)。
 
 #### SM8850 Anima 固定下载
 

@@ -49,6 +49,20 @@ class LocalImageFlexibleCanvasTest {
         legacy.validateRequest(request(1024, 1024).copy(animaFlexible = false))
     }
 
+    @Test fun alignedNarrowOutputCanBePublishedReadAndReusedAfterInference() {
+        val results = com.kiyori.data.anima.AnimaResultStore(temporary.newFolder())
+        for ((width, height) in listOf(8 to 2048, 2048 to 8, 8 to 8, 120 to 768)) {
+            val request = request(width, height)
+            val png = java.nio.ByteBuffer.allocate(24).order(java.nio.ByteOrder.BIG_ENDIAN)
+                .put(byteArrayOf(0x89.toByte(), 80, 78, 71, 13, 10, 26, 10))
+                .putInt(13).putInt(0x49484452).putInt(width).putInt(height).array()
+            val saved = results.publishLocal(png, request, 1)
+            assertEquals(width to height, LocalImageLibrary.resultDimensions(saved.image))
+            assertEquals(request, results.localParameters(saved.id))
+        }
+        assertEquals(4, results.list().size)
+    }
+
     @Test fun actualPackageUsesProductionImportLeaseAndDeletionWhenExplicitlyProvided() {
         val path = System.getProperty("kiyori.anima.archive")
         assumeTrue("Full model is a private explicit input", path != null)

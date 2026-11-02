@@ -266,7 +266,7 @@ class LocalImageContractTest {
     }
     @Test fun unifiedGalleryAcceptsOtherModelAndUpscaledPngSizesWithoutWeakeningHaremCanvas() {
         val image = folder.newFile("result.png")
-        listOf(512 to 512, 1024 to 1024, 1280 to 768, 5120 to 3072).forEach { (width, height) ->
+        listOf(8 to 2048, 2048 to 8, 512 to 512, 1024 to 1024, 1280 to 768, 5120 to 3072).forEach { (width, height) ->
             image.writeBytes(png(width, height))
             assertEquals(width to height, LocalImageLibrary.resultDimensions(image))
         }

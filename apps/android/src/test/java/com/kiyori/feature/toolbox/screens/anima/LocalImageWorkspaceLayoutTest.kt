@@ -92,7 +92,7 @@ class LocalImageWorkspaceLayoutTest {
         } finally { thread.contextClassLoader = previous }
     }
 
-    @Test fun modelCreationAndFourTabNavigationAtPhoneAndTabletWidths() {
+    @Test fun modelCreationAndFiveTabNavigationAtPhoneAndTabletWidths() {
         listOf(320 to 1.5f, 360 to 1f, 800 to 1.5f).forEach { (width, font) -> render(width, font) }
     }
 
@@ -208,7 +208,10 @@ class LocalImageWorkspaceLayoutTest {
             collect((view.getChildAt(0) as ViewRootForTest).semanticsOwner.unmergedRootSemanticsNode)
         }
         fun click(text: String) {
-            val node = nodes().first { it.config.getOrNull(SemanticsProperties.Text)?.any { value -> value.text == text } == true }
+            val node = nodes().first { candidate ->
+                candidate.config.getOrNull(SemanticsProperties.Text)?.any { value -> value.text == text } == true &&
+                    generateSequence(candidate) { it.parent }.any { it.config.getOrNull(SemanticsActions.OnClick) != null }
+            }
             assertTrue(generateSequence(node) { it.parent }.mapNotNull { it.config.getOrNull(SemanticsActions.OnClick)?.action }.first()())
             layout()
         }
@@ -223,6 +226,12 @@ class LocalImageWorkspaceLayoutTest {
         try {
             layout()
             val creation = nodes()
+            val tabs = creation.filter { it.config.getOrNull(SemanticsProperties.Role) == Role.Tab }
+            assertEquals(5, tabs.size)
+            for (tab in tabs) {
+                assertTrue(tab.boundsInRoot.left >= -1 && tab.boundsInRoot.right <= width + 1)
+                assertTrue("Navigation must be at bottom", tab.boundsInRoot.top >= 900)
+            }
             if (!installed) {
                 val labels = creation.flatMap { it.config.getOrNull(SemanticsProperties.Text).orEmpty() }.map { it.text }
                 assertTrue("一键下载并安装 Anima" in labels)
@@ -252,7 +261,7 @@ class LocalImageWorkspaceLayoutTest {
             }
             assertTrue(requireNotNull(fields.first().config.getOrNull(SemanticsActions.SetText)?.action)(androidx.compose.ui.text.AnnotatedString("a calm cat")))
             layout()
-            for ((tab, label) in listOf("模型" to if (recommended && installed) "返回创作" else "导入完整模型 ZIP", "作品" to "还没有作品。成功生成后会自动保存在这里。", "设置" to "图片生成设置", "创作" to "画面描述")) {
+            for ((tab, label) in listOf("模型" to if (recommended && installed) "返回生图" else "导入完整模型 ZIP", "历史" to "还没有作品。成功生成后会自动保存在这里。", "日志" to "诊断日志", "设置" to "图片生成设置", "生图" to "画面描述")) {
                 click(tab)
                 val bitmap = android.graphics.Bitmap.createBitmap(width, 1000, android.graphics.Bitmap.Config.ARGB_8888)
                 view.draw(android.graphics.Canvas(bitmap))
@@ -262,6 +271,25 @@ class LocalImageWorkspaceLayoutTest {
                 target.outputStream().use { assertTrue(bitmap.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it)) }; bitmap.recycle()
                 val labels = nodes().flatMap { it.config.getOrNull(SemanticsProperties.Text).orEmpty() }.map { it.text }
                 assertTrue("Missing $label at $width/$font: $labels", label in labels)
+                if (tab == "设置") {
+                    click("性能与内存")
+                    val options = nodes().flatMap { it.config.getOrNull(SemanticsProperties.Text).orEmpty() }.map { it.text }
+                    assertTrue("SDXL 低内存模式" in options && "Anima 低内存模式" in options && "DiT 加速（16GB 内存）" in options)
+                    val performance = android.graphics.Bitmap.createBitmap(width, 1000, android.graphics.Bitmap.Config.ARGB_8888)
+                    view.draw(android.graphics.Canvas(performance))
+                    File("build/outputs/local-image-layout-qa/性能-$width-$font.png").outputStream().use {
+                        assertTrue(performance.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it))
+                    }; performance.recycle()
+                    context.onBackPressedDispatcher.onBackPressed(); layout()
+                    click("局域网访问")
+                    assertTrue(nodes().any { it.config.getOrNull(SemanticsProperties.Text)?.any { label -> label.text == "允许局域网访问" } == true })
+                    val lan = android.graphics.Bitmap.createBitmap(width, 1000, android.graphics.Bitmap.Config.ARGB_8888)
+                    view.draw(android.graphics.Canvas(lan))
+                    File("build/outputs/local-image-layout-qa/局域网-$width-$font.png").outputStream().use {
+                        assertTrue(lan.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it))
+                    }; lan.recycle()
+                    context.onBackPressedDispatcher.onBackPressed(); layout()
+                }
             }
             assertTrue("Draft must survive tab navigation", nodes().any { it.config.getOrNull(SemanticsProperties.EditableText)?.text == "a calm cat" })
             if (recommended) assertTrue("Aspect must survive tab navigation", nodes().any {

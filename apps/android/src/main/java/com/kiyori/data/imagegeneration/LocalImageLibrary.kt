@@ -140,7 +140,7 @@ internal class LocalImageLibrary private constructor(context: Context) {
             require(header.take(8).toByteArray().contentEquals(byteArrayOf(0x89.toByte(), 80, 78, 71, 13, 10, 26, 10)) &&
                 data.getInt(8) == 13 && data.getInt(12) == 0x49484452) { "ANIMA_PNG_INVALID" }
             val width = data.getInt(16); val height = data.getInt(20)
-            require(width in 128..8192 && height in 128..8192 && width.toLong() * height <= 16_777_216) { "ANIMA_IMAGE_BOUNDARY_INVALID" }
+            require(width in 8..8192 && height in 8..8192 && width.toLong() * height <= 16_777_216) { "ANIMA_IMAGE_BOUNDARY_INVALID" }
             return width to height
         }
         fun input(context: Context, id: String): File {

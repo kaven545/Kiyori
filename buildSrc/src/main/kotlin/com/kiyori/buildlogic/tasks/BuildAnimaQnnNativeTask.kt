@@ -16,7 +16,7 @@ import org.gradle.api.tasks.TaskAction
 import org.gradle.process.ExecOperations
 import org.gradle.work.DisableCachingByDefault
 
-/** 单独构建显式的大画布执行档；不替换固定发行版或原 Harem 组件。 */
+/** 从固定Local Dream输入构建统一core与显式大画布执行档；Harem仍保持独立组件。 */
 @DisableCachingByDefault(because = "Builds pinned native sources with the selected Android toolchain.")
 abstract class BuildAnimaQnnNativeTask @Inject constructor(private val execOperations: ExecOperations) : DefaultTask() {
     @get:InputDirectory @get:PathSensitive(PathSensitivity.RELATIVE)

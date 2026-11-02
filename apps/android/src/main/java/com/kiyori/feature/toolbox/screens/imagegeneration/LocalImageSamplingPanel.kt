@@ -16,7 +16,7 @@ import kotlin.math.roundToInt
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-internal fun LocalImageSamplingPanel(steps: String, onSteps: (String) -> Unit, turbo: Boolean, busy: Boolean) {
+internal fun LocalImageSamplingPanel(steps: String, onSteps: (String) -> Unit, turbo: Boolean, busy: Boolean, defaultSteps: Int = if (turbo) 10 else 20) {
     val count = steps.toIntOrNull()
     Text("采样与细节", style = MaterialTheme.typography.titleMedium)
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -35,11 +35,11 @@ internal fun LocalImageSamplingPanel(steps: String, onSteps: (String) -> Unit, t
     Slider((count ?: 1).coerceIn(1, 50).toFloat(), { onSteps(it.roundToInt().coerceIn(1, 50).toString()) },
         valueRange = 1f..50f, steps = 48, enabled = !busy)
     FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-        (if (turbo) listOf(6, 8, 10, 12, 14, 16) else listOf(8, 12, 14, 20, 30)).forEach { value ->
+        (if (turbo) listOf(defaultSteps, 4, 6, 8, 10, 12, 14, 16).distinct().sorted() else listOf(8, 12, 14, 20, 30)).forEach { value ->
             FilterChip(count == value, { onSteps(value.toString()) }, enabled = !busy, label = { Text("$value 步") })
         }
     }
-    Text(if (turbo) "Base v1 Turbo 起点为 10 步 / CFG 1 / Euler。可自由调整步数；更多步不保证画质更好。"
+    Text(if (turbo) "此模型默认 $defaultSteps 步 / CFG 1 / Euler。可自由调整步数；更多步不保证画质更好。"
         else "增加步数会延长生成时间，最佳值取决于模型与采样器。",
         style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
 }

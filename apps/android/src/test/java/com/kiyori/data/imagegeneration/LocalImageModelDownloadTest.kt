@@ -22,7 +22,7 @@ class LocalImageModelDownloadTest {
     @get:Rule val folder = TemporaryFolder()
     private val id = "localdream-00000000-0000-0000-0000-000000000009"
     private val files = (LocalImageFormat.ANIMA_QNN.requiredFiles + "vae_encoder.bin" + "config.json" + "ANIMA")
-        .associateWith { if (it == "ANIMA") byteArrayOf() else "fixture:$it".toByteArray() }
+        .associateWith { when (it) { "ANIMA" -> byteArrayOf(); "config.json" -> "{}".toByteArray(); else -> "fixture:$it".toByteArray() } }
     private fun zip(values: Map<String, ByteArray> = files): ByteArray = ByteArrayOutputStream().use { output ->
         ZipOutputStream(output).use { stream -> values.forEach { (name, bytes) ->
             stream.putNextEntry(ZipEntry("output/qnn_models_anima_8gen3/$name").apply { time = 0 }); stream.write(bytes); stream.closeEntry()
