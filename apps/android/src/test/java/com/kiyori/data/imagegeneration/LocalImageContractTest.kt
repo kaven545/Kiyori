@@ -149,7 +149,26 @@ class LocalImageContractTest {
             assertEquals(name, event.operation)
             assertEquals(1L shl 30, event.values.getValue("bytes"))
         }
-        assertThrows(IllegalArgumentException::class.java) { LocalImageEngineDiagnostic.parse(engineEvent().put("operation", 27)) }
+        assertThrows(IllegalArgumentException::class.java) { LocalImageEngineDiagnostic.parse(engineEvent().put("operation", 30)) }
+    }
+
+    @Test fun attentionRpcFailureKeepsFullStatusAndOriginalDeviceFingerprint() {
+        val raw = "ANIMA_FLEXIBLE_HMX_EXECUTE_FAILED:-2147482237"
+        val failure = LocalImageEngineFailure(raw)
+        assertEquals("ANIMA_FLEXIBLE_HMX_RPC_BUSY", failure.message)
+        assertEquals("df32b8e79f00cebcc29949fb5cdeabb91413adcc4d39b64564ce3ec74642911f", failure.sourceFingerprint)
+        assertEquals("ANIMA_FLEXIBLE_HMX_RPC_BUSY", com.kiyori.data.anima.AnimaFailure.classify(failure, "本地推理").code)
+        for ((op, name) in listOf(27 to "flexible_attention_open", 28 to "flexible_attention_execute", 29 to "flexible_attention_close")) {
+            val event = LocalImageEngineDiagnostic.parse(engineEvent().put("operation", op).put("status", 0x80000583L).put("sampling_step", 1))
+            assertEquals(name, event.operation)
+            assertEquals(0x80000583L, event.values.getValue("status"))
+            assertEquals(1L, event.values.getValue("sampling_step"))
+        }
+        assertThrows(IllegalArgumentException::class.java) { LocalImageEngineDiagnostic.parse(engineEvent().put("operation", 28).put("status", 0x100000000L)) }
+        assertThrows(IllegalArgumentException::class.java) { LocalImageEngineDiagnostic.parse(engineEvent().put("operation", 13).put("status", 0x80000583L)) }
+        assertEquals("ANIMA_FLEXIBLE_HMX_OPEN_FAILED", LocalImageEngineFailure("ANIMA_FLEXIBLE_HMX_OPEN_FAILED:14").message)
+        for (unsafe in listOf("ANIMA_FLEXIBLE_HMX_EXECUTE_FAILED:14 /private/prompt", "ANIMA_FLEXIBLE_HMX_EXECUTE_FAILED:4294967296"))
+            assertEquals("ANIMA_LOCAL_INFERENCE_FAILED", LocalImageEngineFailure(unsafe).message)
     }
 
     @Test fun actualBundledLibraryIncludesAllTagsAndRoundTripsLongDescriptions() {

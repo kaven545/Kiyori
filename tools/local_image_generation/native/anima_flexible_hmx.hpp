@@ -18,6 +18,7 @@ class HmxAttention {
     owner->close_ = owner->symbol<Close>("kiyori_attention_client_close");
     owner->run_ = owner->symbol<Run>("kiyori_attention_client_run");
     const auto result = owner->open_(&owner->handle_);
+    nativeDiagnostic(NativeOperation::FlexibleAttentionOpen, result ? 2 : 1, static_cast<uint32_t>(result));
     if (result || !owner->handle_)
       throw std::runtime_error("ANIMA_FLEXIBLE_HMX_OPEN_FAILED:" + std::to_string(result));
     return owner;
@@ -36,6 +37,7 @@ class HmxAttention {
     const auto error = close_(handle_);
     // 关闭失败不重试同一个可能已经失效的DSP句柄；显式调用方必须中止本次完成发布。
     handle_ = 0;
+    nativeDiagnostic(NativeOperation::FlexibleAttentionClose, error ? 2 : 1, static_cast<uint32_t>(error));
     if (error) throw std::runtime_error("ANIMA_FLEXIBLE_HMX_CLOSE_FAILED:" + std::to_string(error));
   }
   void execute(const float *query, const float *key, const float *value,
@@ -52,7 +54,10 @@ class HmxAttention {
     const auto error = run_(handle_, query, key, value, static_cast<int>(queries), static_cast<int>(keys),
                             static_cast<int>(heads), static_cast<int>(dimension), buffer_.data(), static_cast<int>(buffer_.size()));
     metrics.us[3] += nativeClockUs() - started;
-    if (error) throw std::runtime_error("ANIMA_FLEXIBLE_HMX_EXECUTE_FAILED:" + std::to_string(error));
+    if (error) {
+      nativeDiagnostic(NativeOperation::FlexibleAttentionExecute, 2, static_cast<uint32_t>(error), nativeClockUs() - started);
+      throw std::runtime_error("ANIMA_FLEXIBLE_HMX_EXECUTE_FAILED:" + std::to_string(error));
+    }
     finite(buffer_.data(), buffer_.size());
     if (buffer_[count + 1] != 1.f) throw std::runtime_error("ANIMA_FLEXIBLE_HMX_COMPLETION_INVALID");
     std::copy_n(buffer_.data(), count, output);

@@ -95,9 +95,11 @@ int main() {
     }
     nativeDiagnostic(NativeOperation::ContextCreate, 2, 0x123456789ULL);
     assert(records.size() == 2 && records.back().status == 0x6789ULL && records.back().sampling_step == 12);
+    nativeDiagnostic(NativeOperation::FlexibleAttentionExecute, 2, 0x80000583ULL);
+    assert(records.size() == 3 && records.back().status == 0x80000583ULL && records.back().sampling_step == 12);
   }
   nativeDiagnostic(NativeOperation::ModelRelease, 1);
-  assert(records.size() == 2);
+  assert(records.size() == 3);
   assert(nativeComponent("/private/model/unet_part2.bin") == 3);
   assert(nativeGraphIndex("unet_part1_g06") == 6 && nativeGraphIndex("private") == -1);
   assert(unlink(link.c_str()) == 0 && unlink(empty.c_str()) == 0 && unlink(path.c_str()) == 0);

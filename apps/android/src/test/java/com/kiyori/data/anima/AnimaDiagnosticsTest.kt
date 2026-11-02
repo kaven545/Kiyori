@@ -10,6 +10,20 @@ import org.robolectric.annotation.Config
 @RunWith(RobolectricTestRunner::class)
 @Config(manifest = Config.NONE, sdk = [35], application = Application::class)
 class AnimaDiagnosticsTest {
+    @Test fun attentionRpcBusySurvivesReportExportWithoutPrivateData() {
+        val event = org.json.JSONObject().put("event", "local_engine").put("phase", "本地推理")
+            .put("done", 1).put("total", 8).put("elapsed_ms", 10)
+            .put("request", "00000000-0000-0000-0000-000000000123")
+            .put("schema", 1).put("operation", 28).put("component", 0).put("graph", -1)
+            .put("state", 2).put("sampling_step", 1).put("status", 0x80000583L).put("microseconds", 100)
+            .put("bytes", 0).put("rss_bytes", 100).put("peak_rss_bytes", 200)
+            .put("prompt", "private prompt").put("path", "/private/model.bin")
+        val report = AnimaDiagnostics.format("2026-11-02 14:30:00.000 I/AnimaDiagnostic: $event")
+        assertTrue(report.contains("flexible_attention_execute") && report.contains("\"status\":2147485059"))
+        assertTrue(report.contains("\"sampling_step\":1"))
+        assertFalse(report.contains("private"))
+    }
+
     @Test fun nonfiniteGraphFailureRetainsGraphStepWithoutTensorContents() {
         val event = org.json.JSONObject().put("event", "local_engine").put("phase", "本地推理")
             .put("done", 2).put("total", 8).put("elapsed_ms", 10)

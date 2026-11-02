@@ -58,6 +58,7 @@ class PipelineAnimaFlexible final : public PipelineAnima {
     request.flexible_positive.validate(false);
     if (request.cfg != 1.f) request.flexible_negative.validate(request.negative_prompt.empty());
     active_ = &request;
+    active_component_ = 0;
     kiyori::anima_qnn::flexible::metrics.reset();
     try {
       runtime_ = Runtime::create(libraries_);
@@ -71,6 +72,8 @@ class PipelineAnimaFlexible final : public PipelineAnima {
       return result;
     } catch (...) {
       cleanup();
+      // 失败也发布已完成工作；否则首步故障会丢失全部加载/执行/注意力证据。
+      kiyori::anima_qnn::flexible::metrics.flush(active_component_);
       throw;
     }
   }
@@ -78,6 +81,7 @@ class PipelineAnimaFlexible final : public PipelineAnima {
  protected:
   bool previewSupported() const override { return false; }
   void encodeText(const ProcessedPromptPair &, bool negative, bool positive, Conditioning &condition) override {
+    active_component_ = 1;
     if (!active_ || !runtime_) throw std::runtime_error("ANIMA_FLEXIBLE_REQUEST_INACTIVE");
     kiyori::anima_qnn::NativeMappedContext qwen(model_dir_ + "/token_emb.bin"), adapter(model_dir_ + "/adapter_emb.bin");
     if (!qwen.data() || !adapter.data() || qwen.size() != 151936ULL * 1024 * 2 || adapter.size() != 32128ULL * 1024 * 2)
@@ -93,6 +97,7 @@ class PipelineAnimaFlexible final : public PipelineAnima {
     kiyori::anima_qnn::flexible::metrics.flush(1);
   }
   void beginDenoise(const GenerationRequest &request) override {
+    active_component_ = 2;
     const char *mode = std::getenv("KIYORI_ANIMA_GRAPH_CACHE");
     const std::string policy = mode ? mode : "off";
     if (policy != "off" && policy != "aux" && policy != "denoise" && policy != "bounded" && policy != "adaptive")
@@ -140,6 +145,7 @@ class PipelineAnimaFlexible final : public PipelineAnima {
   }
   void endDenoise() override { releaseTransientModels(); kiyori::anima_qnn::flexible::metrics.flush(2); }
   void vaeDecode(const GenerationRequest &request, const float *latents, float *pixels) override {
+    active_component_ = 4;
     Canvas canvas(request.width, request.height);
     Vae vae(graphs(), attention(), [this] { check(); });
     vae.decode(canvas, latents, 16 * canvas.latent_h * canvas.latent_w, pixels);
@@ -195,6 +201,7 @@ class PipelineAnimaFlexible final : public PipelineAnima {
   }
   std::string libraries_, client_, accepted_kernel_;
   const GenerationRequest *active_ = nullptr;
+  int active_component_ = 0;
   std::shared_ptr<Runtime> runtime_;
   std::unique_ptr<Hmx> hmx_;
   std::unique_ptr<Dit> positive_, negative_;

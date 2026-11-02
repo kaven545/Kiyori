@@ -1,5 +1,54 @@
 # 本地图片生成专项
 
+## 2026-11-02 r3首步注意力RPC失败修复
+
+起点 `main / 11d25ef4b73fc5f0a7cf56b4244a636f0331a746`，工作树干净。目标为修复用户
+r3统一Anima在1024×1024、6步、CFG1、adaptive下失败；保留模型、缓存开关、参数与五页功能。
+不操作手机，不清数据，不重新导出权重；按持续任务授权交付APK及提交推送main。
+
+已核实用户错误指纹对应 `ANIMA_FLEXIBLE_HMX_EXECUTE_FAILED:-2147482237`，即
+`0x80000583`。固定Hexagon SDK的 `AEEStdErr.h` 定义该值为DSP `AEE_EBUSY`。
+它来自注意力RPC调用，不能据此宣称普通RAM不足，也不能仅据错误名证明具体驱动内部原因。
+调查时HMX和QNN使用默认CDSP session；本轮为HMX预留独立session，避免共享PD中的待处理RPC互相影响。
+会话隔离是否消除这台手机上的故障仍需现场验证，不把宿主模拟写成真机通过。
+
+计划：
+
+1. 生产client经SDK预留session、取得effective domain与URI；unsigned设置和关闭仅作用于自己拥有的session。
+   初始化失败、调用错误、正常结束和取消释放RPC句柄及会话，不重试、不关闭默认会话、不切换后端。
+2. 注意力open/execute/close失败发送独立数值状态；失败时刷新已完成阶段计数，保留原始错误指纹。
+   应用仅允许固定错误码与32位RPC状态，仍不导出提示词、路径或stderr。
+3. 用生产C client与SDK头文件验证共享会话忙、独立会话、错误透传及各阶段资源释放；
+   执行原生与JVM定向回归、标准串行Debug构建、实际APK审计和生产模型导入回归。
+4. 审阅精确差异后提交推送并核对ref。回滚点为r3源码与保留的r3 APK；手机成图、速度、内存
+   和持续热稳定性保留 `verification_pending`，由用户手动安装新APK验收。
+
+实现与宿主证据：
+
+- `work/local-image-failure-20261102d/failure-evidence.json` 记录输入摘要、原始错误指纹匹配及数值状态；
+  驱动内部具体忙状态的原因仍未证明。
+- `hmx-client-final-01/report.json`：生产C client配实际SDK与固定QAIC生成头，优化及ASan/UBSan通过。
+  覆盖非第一预留session、unsigned/URI/open各阶段失败、原始busy透传、无重试、close错误及128次释放。
+  RPC传输为模拟，不能证明目标手机驱动兼容性。
+- `native-01/report.json`：映射、缓存及数值诊断范围在优化、ASan、UBSan下通过；旧QNN状态仍只公开低16位，
+  新FastRPC操作保留32位整数。Python构建及CI范围测试共31项通过，CI已接入生产client回归。
+- `build/local-image-d-native-01.log`、`build/local-image-d-attention-runtime-01.log`：核心及注意力客户端编译成功。
+  core为 `c7be3ffa36c8e4c7503d07562bb1cb6e3f7cbf6b552795a1d5cd8dda909d48f8`，
+  client为 `176d16e78956569a0c4f705a78c68e8b85b8b676e5df96d255eafc9d9a2074aa`；
+  DSP内核摘要仍为原包要求的 `bbd29656553e5c9dd99666687446fe04321b6ba6fcca7cd9fcc38d9d14926c00`。
+  不更改模型manifest、权重、采样参数或持久化格式，无需重新导入原模型。
+- `build/local-image-d-jvm-01.log`：104项定向JVM测试通过，0失败/错误/跳过；显式提供原5.71GB ZIP，
+  实际执行生产导入、lease、回读及占用期间禁止删除的回归。新增测试复核本次真实指纹、32位RPC状态导出及隐私边界。
+- `build/local-image-d-build-final-01.log`：标准串行 `:app:assembleDebug --no-daemon --console=plain` 成功。
+  `apk-audit-final-01.json` 核验原签名、78个原生库、16KiB对齐和依赖闭包通过；再次直接读取APK内的core及client
+  验证其摘要均为本轮产物。保留r3，交付 `work/deliverables/Kiyori-0.1.0-local-image-20261102-r4.apk`，
+  730397403字节，SHA-256 `f447c6bcd5d911d3611fda356336ff887184cb33e36d793198b5cd84ab9b78e1`。
+
+交付状态为 `verification_pending`：实现、宿主及构建/包体检查完成；没有安装或操作手机，也未证明驱动内部忙状态
+已在目标设备消失。最短验收为保留数据覆盖安装r4，沿用原统一模型，以1024×1024、6步、CFG1、adaptive及同提示词/
+种子复测；若失败，导出新诊断核对core `c7be3ffa`、注意力open/execute/close数值状态及首次失败采样步。
+同参数速度、内存和热稳定性仍需真机结果；不以模型导入或宿主RPC模拟通过宣称成图通过。
+
 ## 2026-11-02 Local Dream紧凑五页、多模型目录与继续提速
 
 起点 `main / f6c9a0191194424fab49517c7cff342a9bb901bb`，工作树干净。用户新诊断确认同一新core，

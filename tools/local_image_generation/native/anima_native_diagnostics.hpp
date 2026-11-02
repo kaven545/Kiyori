@@ -17,7 +17,8 @@ enum class NativeOperation : int {
   PerformanceMode = 10, IoAllocate = 11, ShapeCheck = 12, GraphExecute = 13,
   ModelRelease = 14, ContextPolicy = 16, MappedPageReclaim = 17, TensorFinite = 18,
   FlexibleLoad = 19, FlexibleExecute = 20, FlexibleRelease = 21, FlexibleAttention = 22, FlexibleCacheHit = 23,
-  FlexibleIoValidation = 24, FlexibleCacheBudget = 25, FlexibleCacheResident = 26
+  FlexibleIoValidation = 24, FlexibleCacheBudget = 25, FlexibleCacheResident = 26,
+  FlexibleAttentionOpen = 27, FlexibleAttentionExecute = 28, FlexibleAttentionClose = 29
 };
 struct NativeDiagnostic {
   int operation, component, graph, state, sampling_step;
@@ -83,7 +84,9 @@ inline void nativeDiagnostic(NativeOperation operation, int state, uint64_t stat
   getrusage(RUSAGE_SELF, &usage);
   NativeDiagnostic value{static_cast<int>(operation), native_diagnostic_component, graph, state, native_diagnostic_sampling_step,
       // QNN_GET_ERROR_CODE公开的是低16位；不导出opaque error handle的其余位。
-      status & 0xffffULL, elapsed_us, bytes, page_size > 0 ? resident * page_size : 0,
+      // FastRPC返回明确的32位整数（含DSP错误域）；它不是QNN opaque handle。
+      status & (static_cast<int>(operation) >= 27 && static_cast<int>(operation) <= 29 ? 0xffffffffULL : 0xffffULL),
+      elapsed_us, bytes, page_size > 0 ? resident * page_size : 0,
       usage.ru_maxrss > 0 ? static_cast<uint64_t>(usage.ru_maxrss) * 1024 : 0};
   value.detail = detail;
   native_diagnostic_sink(value);

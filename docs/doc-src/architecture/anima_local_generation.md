@@ -99,6 +99,16 @@ QNN适配器声明在execute内已完整检查所有输出；DiT调用侧不再�
 另增加 `flexible_io_validation`、`flexible_cache_budget`、`flexible_cache_resident`，
 记录IO绑定及有限值检查耗时、源文件预算和当前常驻源文件字节。有限值检查按批归约以允许向量化，
 仍拒绝所有位置的NaN与Inf，包括不足整批的尾部。
+HMX注意力通过 `FASTRPC_RESERVE_NEW_SESSION` 预留独立CDSP会话，使用返回的effective domain
+设置unsigned模块权限，通过 `FASTRPC_GET_URI` 获取带session的模块URI；不再与QNN默认session 0共用PD。
+会话结构与API依据固定SDK头文件及[Qualcomm FastRPC源码](https://github.com/qualcomm/fastrpc/blob/a56e9d4de3614a8d8f4b0e15ff561350c4b686e3/inc/remote.h)。
+句柄关闭及初始化失败只关闭自己拥有的会话，绝不向默认domain或所有domain发送关闭。
+DSP内核、注意力ABI、模型权重和数学路径保持一致。该隔离用于消除默认会话共用造成的干扰来源，
+不能在缺少设备复测时宣称已解决所有驱动忙状态。
+`flexible_attention_open/execute/close` 数值事件保留完整32位FastRPC状态；其值是公开整数，
+与QNN opaque handle仅公开低16位的规则区分。`0x80000583`映射为固定错误码
+`ANIMA_FLEXIBLE_HMX_RPC_BUSY`，其他RPC失败保留固定阶段码及原始消息摘要，不导出任意错误文本。
+失败路径释放阶段资源后也刷新已有聚合计数；不重试失败注意力，不重新启动生成或切换后端。
 这些计时不包含全部宿主张量整理，也不代表DSP硬件忙碌率；实测加速仍须同参数手机对比。
 
 普通DiT加速保持原HTP计算，仅将 `params_backend` 从 `all=disk` 改为
