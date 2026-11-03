@@ -10,10 +10,10 @@ import android.net.Uri
 import android.view.MotionEvent
 import android.view.View
 import org.robolectric.RuntimeEnvironment
-import com.kiyori.feature.files.components.OriginalImagePage
-import com.kiyori.feature.files.components.OriginalImagePager
-import com.kiyori.feature.files.components.OriginalImageView
-import com.kiyori.feature.files.models.ImageViewport
+import com.kiyori.ui.media.OriginalImagePage
+import com.kiyori.ui.media.OriginalImagePager
+import com.kiyori.ui.media.OriginalImageView
+import com.kiyori.ui.media.ImageViewport
 import org.junit.Assert.*
 import org.junit.Before
 import org.junit.Test
@@ -58,6 +58,13 @@ class OriginalImagePagerTest {
     }
     private fun event(action: Int, x: Float, y: Float, time: Long = 100) =
         MotionEvent.obtain(0, time, action, x, y, 0)
+
+    @Test fun `accessibility click invokes the shared image tap action once`() = withPager { pager, _ ->
+        var taps = 0
+        pager.onTap = { taps++ }
+        assertTrue(pager.performClick())
+        assertEquals(1, taps)
+    }
 
     @Test fun `drag displays adjacent pages touching at one boundary before release`() = withPager { pager, _ ->
         event(MotionEvent.ACTION_DOWN, 700f, 900f, 0).let { pager.dispatchTouchEvent(it); it.recycle() }

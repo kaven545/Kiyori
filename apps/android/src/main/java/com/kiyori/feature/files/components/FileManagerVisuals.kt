@@ -14,7 +14,6 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.ai.assistance.operit.ui.features.toolbox.screens.filemanager.models.*
 import com.kiyori.design.theme.*
-import com.kiyori.design.theme.KiyoriBrowserTheme
 import com.kiyori.design.theme.KiyoriSemanticTone
 import com.kiyori.design.theme.KiyoriUiShapes
 import com.kiyori.design.theme.resolveColors
@@ -27,14 +26,7 @@ import com.kiyori.ui.components.kiyoriIconColors
 /** 白色浏览表面与彩色控件分开定义，避免中性浏览器 primary 把选择框和确认按钮染黑。 */
 @Composable
 internal fun FileManagerCategoryTheme(content: @Composable () -> Unit) {
-    KiyoriBrowserTheme {
-        val accent = KiyoriSemanticTone.BLUE.resolveColors()
-        MaterialTheme(colorScheme = MaterialTheme.colorScheme.copy(
-            primary = accent.icon, onPrimary = if (MaterialTheme.colorScheme.background.luminance() < 0.5f) Color(0xFF102A43) else Color.White,
-            primaryContainer = accent.container, onPrimaryContainer = accent.icon,
-            secondary = accent.icon, secondaryContainer = accent.container, onSecondaryContainer = accent.icon,
-        ), content = content)
-    }
+    com.kiyori.ui.components.KiyoriContentTheme(content)
 }
 
 internal fun FileManagerFileKind.iconTone(): KiyoriSemanticTone = when (this) {

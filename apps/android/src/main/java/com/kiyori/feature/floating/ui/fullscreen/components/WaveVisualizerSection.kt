@@ -1,5 +1,6 @@
 package com.kiyori.feature.floating.ui.fullscreen.components
 
+import androidx.compose.ui.unit.IntOffset
 import android.net.Uri
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.LinearEasing
@@ -85,7 +86,7 @@ fun WaveVisualizerSection(
     )
 
     Box(
-        modifier = modifier.offset(y = waveOffsetY),
+        modifier = modifier.offset { IntOffset(0, waveOffsetY.roundToPx()) },
         contentAlignment = Alignment.Center
     ) {
         WaveVisualizer(

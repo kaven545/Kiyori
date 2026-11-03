@@ -13,16 +13,18 @@ class WebSessionEntryIdentityTest {
         .first { it.isDirectory }.resolve("com/kiyori/feature")
 
     @Test
-    fun `file and toolbox menus declare distinct functional roles instead of browser slot colors`() {
+    fun `file and toolbox menus declare functional roles instead of browser slot colors`() {
         mapOf(
-            "files/components/FileContextMenu.kt" to 15,
-            "files/components/FileManagerToolboxDrawer.kt" to 7,
-            "browser/BrowserToolboxDrawer.kt" to 9,
+            "files/components/FileContextMenu.kt" to listOf("DOCUMENT", "FOLDER", "DOWNLOAD", "DANGER",
+                "SITE_SETTINGS", "BACKUP", "UPLOAD", "LINK", "STORAGE", "TOOLS", "SECURITY", "AUTOMATION", "BROWSER", "FAVORITE", "ACCOUNT"),
+            "files/components/FileManagerToolboxDrawer.kt" to listOf("AI", "BROWSER", "DANGER", "SECURITY", "AUTOMATION", "NETWORK", "HISTORY"),
+            // 同一功能类别共用语义色；按菜单槽位强求全异会破坏阅读/浏览角色的一致性。
+            "browser/BrowserToolboxDrawer.kt" to listOf("AI", "FOLDER", "BROWSER", "READING", "READING", "SECURITY",
+                "READING", "AUDIO", "BROWSER", "DOWNLOAD", "DANGER", "ACCOUNT"),
         ).forEach { (file, expected) ->
             val roles = Regex("KiyoriIconRole\\.(\\w+)").findAll(sources().resolve(file).readText())
                 .map { it.groupValues[1] }.toList()
-            assertEquals(file, expected, roles.size)
-            assertEquals(file, expected, roles.toSet().size)
+            assertEquals(file, expected, roles)
         }
     }
 

@@ -1,4 +1,4 @@
-978D7A14095BECD36044E5FB0E266C674060E999D0741E371E15FA3081F968C7	apps/android/src/main/java/com/kiyori/platform/logging/KiyoriLogger.kt
+183BBACDC7C0CA89730728DEDAE69B186E71BD0529720C29B213ABA3BA3EB3FC	apps/android/src/main/java/com/kiyori/platform/logging/KiyoriLogger.kt
 A9D43FDD1D7A703D3A9A808C32F0F50AAE08EEA5CA6C4DA3D2B39121B2B4A348	apps/android/src/main/java/com/kiyori/platform/logging/KiyoriLogFileMigration.kt
 1665ECEC8BA13D15414A0A7E76FDB859A4E227DAAFCA72A96D8CD314DBEB3F02	apps/android/src/main/java/com/kiyori/platform/logging/KiyoriLogTextFormatter.kt
 5E354E65EEEDF6C728B3F5E08D24C49D8C06CC38C5AF8067CF1D8DA3BE1EF65C	apps/android/src/main/java/com/kiyori/platform/util/AppLogger.kt

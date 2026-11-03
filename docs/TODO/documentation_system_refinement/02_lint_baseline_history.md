@@ -3,6 +3,27 @@
 本文保留已记录的基线演进，2026-09-12 从 CI 入口迁入并补充本轮交集证据。
 版本、数量与摘要只描述各次观察，不是当前报告。现行维护入口见 [CI 指南](../../../ci/README.md#android-lint-基线)。
 
+## 2026-11-03 至 04 全项目质量轮次
+
+起点为 `main@c0ec15bb53d3e384ea853b84e324f532b6e11ab0`，固定 AGP 9.4.1 / Gradle 9.8.1。
+本轮修复源码、翻译、资源与架构位置后，以临时空基线运行九模块完整 `lintDebug`，
+应用报告为 0 errors、913 warnings、4 hints；terminal 16 warnings，其余七模块零诊断。
+这份完整快照不依赖正式 baseline 的过滤结果，不能将后续门槛通过解释为零警告。
+
+官方 `:app:updateLintBaseline` 在冻结源码下生成
+`build/android/app/lint-baseline-current.xml`，耗时 20m47s，917 项。
+正式基线只求交集：第一轮 `retained=1093 / stale=1900 / current-only=252`；
+继续修复后的最终交集为 `retained=702 / stale=391 / current-only=215`。
+相对起点 2993 项共删除 2291 条失效记录，未吸收新增签名、未新增 suppression。
+失效项包含源码修复、无消费者资源删除及旧路径/旧诊断签名变化，不能全部归因为缺陷修复。
+
+最终归一化 SHA-256 为
+`22364ca95ca4e553a35ad06553fbb2fa8dd4234e303284beba7444ca1bc9d145`，
+`normalize_lint_baseline.py` 的预期摘要同步更新。完整快照后又修复两处 ViewModel factory
+保留页面 Context 的问题；最终源码的正式 Lint、应用测试及 APK 证据见
+[本轮审阅](../kiyori_architecture_refactor/26_project_quality_20261103.md)。
+保留警告及安全、设备与真实服务边界也在该记录中逐类说明。
+
 ## 2026-10-08 工程路径迁移后的校验记录
 
 深度检查发现 `cc34e0ecf` 将原 `app/lint-baseline.xml` 移至

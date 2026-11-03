@@ -100,6 +100,17 @@ test('real search module and configuration render through Android execution and 
   assert.ok(host.reads.some(read => read.path === 'dist/shared.js'));
 });
 
+test('connection details preserve credential revision and all authentication presence states', async () => {
+  for (const [present, label] of [[true, '是'], [false, '否'], [null, '未报告']]) {
+    const host = searchHost({});
+    const rendered = await host.start({ workbenchTab: 1, configurationDetails: true,
+      status: { ...status, api_key_revision: 'fixture-revision', auth_scheme_present: present } });
+    assert.equal(rendered.success, true, JSON.stringify(rendered));
+    const texts = nodes(rendered.result.tree).filter(node => node.type === 'Text').map(node => node.props.text);
+    for (const text of ['密钥配置版本', 'fixture-revision', '认证方案已配置', label]) assert.ok(texts.includes(text), text);
+  }
+});
+
 test('root lifecycle initializes either search tab exactly once without running a search or probe', async () => {
   for (const workbenchTab of [0, 1]) {
     let reads = 0;

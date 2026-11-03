@@ -69,8 +69,8 @@
     <string name="operation_success">Operasi berhasil</string>
     <string name="error_occurred_simple">Terjadi kesalahan</string>
     <string name="not_configured">Belum dikonfigurasi</string>
-    <string name="importing_model">Mengimpor model...</string>
-    <string name="processing">Memproses...</string>
+    <string name="importing_model">Mengimpor model…</string>
+    <string name="processing">Memproses…</string>
     <string name="error_occurred">Terjadi kesalahan: %1$s</string>
     <string name="avatar_config">Konfigurasi avatar virtual</string>
 
@@ -97,7 +97,6 @@
     <string name="chathistory_internal_storage">Penyimpanan internal</string>
     <string name="chathistory_external_storage">Penyimpanan eksternal</string>
     <string name="nav_workflow">Alur kerja</string>
-    <string name="nav_group_ai_features">Fitur AI</string>
     <string name="menu">Menu</string>
     <string name="token_config">Dapatkan kunci</string>
     <string name="workflow_create">Buat alur kerja</string>
@@ -159,27 +158,27 @@
     <string name="floating_edit_recording">Edit rekaman</string>
     <string name="floating_hold_to_speak">Tahan untuk berbicara</string>
     <string name="floating_edit_your_message">Edit pesan Anda</string>
-    <string name="floating_enter_or_edit_message">Ketik atau edit pesan Anda di sini...</string>
+    <string name="floating_enter_or_edit_message">Ketik atau edit pesan Anda di sini…</string>
     <string name="floating_fullscreen">Layar penuh</string>
     <string name="floating_back_to_main">Kembali ke aplikasi utama</string>
     <string name="floating_minimize">Minimalkan</string>
     <string name="floating_close">Tutup</string>
-    <string name="floating_enter_your_question">Silakan masukkan pertanyaan Anda...</string>
+    <string name="floating_enter_your_question">Silakan masukkan pertanyaan Anda…</string>
     <string name="floating_using_tool">Sedang menggunakan alat: %1$s</string>
     <string name="floating_processing_tool_result">Sedang memproses hasil alat: %1$s</string>
     <string name="floating_error">Kesalahan: %1$s</string>
-    <string name="floating_processing">Memproses...</string>
+    <string name="floating_processing">Memproses…</string>
     <string name="floating_hold_microphone_to_speak">Tahan mikrofon di bawah untuk mulai berbicara</string>
-    <string name="floating_thinking">Sedang berpikir...</string>
+    <string name="floating_thinking">Sedang berpikir…</string>
     <string name="floating_cannot_get_input_service">Tidak dapat memperoleh layanan metode input</string>
     <string name="floating_close_floating_window">Tutup jendela mengambang</string>
     <string name="floating_add_attachment">Tambahkan lampiran</string>
     <string name="floating_cannot_get_focus">Tidak dapat memperoleh fokus</string>
-    <string name="floating_listening">Sedang mendengarkan...</string>
+    <string name="floating_listening">Sedang mendengarkan…</string>
     <string name="floating_hold_microphone">Tahan mikrofon</string>
     <string name="floating_start_recording_failed">Gagal memulai rekaman</string>
-    <string name="floating_recognizing">Sedang mengenali...</string>
-    <string name="floating_thinking_2">Sedang berpikir...</string>
+    <string name="floating_recognizing">Sedang mengenali…</string>
+    <string name="floating_thinking_2">Sedang berpikir…</string>
     <string name="floating_didnt_hear_clearly">Tidak terdengar jelas</string>
     <string name="floating_hello">Halo</string>
     <string name="nav_help">Panduan Penggunaan</string>
@@ -187,7 +186,6 @@
     <string name="colorpicker_select_secondary">Pilih warna sekunder</string>
 
     <string name="app_name">Kiyori</string>
-    <string name="accessibility_service_description">Digunakan untuk mendapatkan hierarki UI, memberikan kemampuan analisis antarmuka yang lebih cepat untuk asisten AI, tidak akan mengumpulkan atau menyimpan informasi pribadi apa pun.</string>
     <string name="model">Model</string>
     <string name="nav_ai_chat">Obrolan AI</string>
     <string name="nav_settings">Pengaturan</string>
@@ -201,7 +199,7 @@
     <string name="chat_display_mode">Mode Tampilan</string>
     <string name="chat_autoglm_warning">Dilarang menggunakan autoglm sebagai model utama untuk obrolan. Model obrolan dan model kontrol UI terpisah, silakan pilih model besar cerdas lainnya. Jika ada pertanyaan, harap baca dokumentasi dengan cermat untuk mempelajari mekanisme konfigurasi model perangkat lunak.</string>
     <string name="chat_model_count">%d model</string>
-    <string name="chat_starting_export">Memulai ekspor...</string>
+    <string name="chat_starting_export">Memulai ekspor…</string>
     <string name="chat_reply_instruction">Pengguna sedang membalas pesan Anda sebelumnya ini:</string>
     <string name="chat_workspace_status">Status Ruang Kerja</string>
     <string name="floating_screen_content">Konten Layar</string>
@@ -244,7 +242,6 @@
     <string name="voice_keyword_attachments_type_label">Tipe</string>
     <string name="shizuku_commands">Pemberian izin</string>
     <string name="tool_permissions">Pengaturan izin alat</string>
-    <string name="about">Tentang</string>
     <string name="terminal">Terminal</string>
     <string name="toolbox">Kotak alat</string>
     <string name="mcp">MCP</string>
@@ -439,7 +436,6 @@
     <string name="about_description">Kiyori adalah aplikasi asisten cerdas yang membantu pengguna menggunakan perangkat dengan lebih efisien, menyediakan analisis antarmuka, percakapan obrolan, dan fungsi lainnya.</string>
     <string name="about_copyright">© 2025 - 2026 Kiyori. Hak cipta dilindungi undang-undang.</string>
     <string name="app_logo_description">Ikon Aplikasi</string>
-    <string name="ai_chat">Percakapan AI</string>
     <string name="send">Kirim</string>
     <string name="network_status_label">Status Jaringan</string>
 
@@ -465,9 +461,9 @@
     <string name="history_auto_switch_chat">Alihkan Obrolan Otomatis</string>
     <string name="history_auto_switch_chat_desc">Secara otomatis masuk ke percakapan terbaru yang sesuai saat beralih kartu karakter atau grup, buat jika tidak ada</string>
 
-    <string name="plugin_checking_env">Memeriksa lingkungan...</string>
-    <string name="plugin_starting_plugins">Mempersiapkan untuk memulai plugin...</string>
-    <string name="plugin_starting_number">Memulai plugin (%1$d/%2$d)%3$s...</string>
+    <string name="plugin_checking_env">Memeriksa lingkungan…</string>
+    <string name="plugin_starting_plugins">Mempersiapkan untuk memulai plugin…</string>
+    <string name="plugin_starting_number">Memulai plugin (%1$d/%2$d)%3$s…</string>
     <string name="plugin_disabled_suffix"> (Plugin dinonaktifkan)</string>
     <string name="plugin_nodejs_missing">Lingkungan terminal bawaan tidak memiliki pnpm (membutuhkan Node.js), harap instal terlebih dahulu sebelum menggunakan plugin</string>
     <string name="plugin_bridge_failed">Inisialisasi bridge gagal, tidak dapat memulai plugin</string>
@@ -500,20 +496,14 @@
     <string name="theme_dark">Tema Gelap</string>
 
     <string name="settings_cached_tokens">(Cache: %1$d)</string>
-    <string name="device_info">Informasi Perangkat</string>
     <string name="refresh">Segarkan</string>
     <string name="installed">Terinstal</string>
-    <string name="service_running">Layanan berjalan: %1$s</string>
     <string name="yes">Ya</string>
     <string name="no">Tidak</string>
-    <string name="authorized">Telah diizinkan</string>
     <string name="screen_title_html_packager">HTML Packager</string>
-    <string name="execute_shell">Jalankan perintah shell</string>
     <string name="execute_command">Jalankan perintah</string>
 
-    <string name="executing">Menjalankan...</string>
     <string name="thinking_process">Proses berpikir</string>
-    <string name="user_preferences">Preferensi pengguna</string>
     <string name="user_preferences_settings">Profil Pengguna (user.md)</string>
     <string name="user_md_description">Satu-satunya berkas profil pengguna. Saat diaktifkan, Markdown ini dikirim ke AI sebagai konteks pengguna.</string>
     <string name="user_md_edit_tab">Edit</string>
@@ -527,20 +517,10 @@
     <string name="user_md_reset_message">Draf saat ini akan diganti dengan template default user.md. Tinjau dan simpan agar perubahan berlaku.</string>
     <string name="user_md_editor_placeholder">Jelaskan latar belakang, kebiasaan, dan cara AI berkomunikasi dengan Anda…</string>
     <string name="user_md_preview_empty">user.md masih kosong. Tambahkan konten untuk melihat pratinjau.</string>
-    <string name="gender">Jenis kelamin</string>
-    <string name="occupation">Pekerjaan</string>
-    <string name="age">Tahun lahir</string>
-    <string name="birth_date">Tanggal lahir</string>
-    <string name="complete">Selesai</string>
-    <string name="imported_packages">Paket yang diimpor</string>
-    <string name="import_package">Impor paket</string>
 
     <string name="close_floating_window">Tutup Jendela Mengambang</string>
-    <string name="microphone_permission_required">Diperlukan Izin Mikrofon</string>
     <string name="microphone_permission_denied">Izin mikrofon tidak diberikan, tidak dapat mengaktifkan fitur jendela mengambang</string>
-    <string name="tool_result">Hasil eksekusi alat</string>
-    <string name="references">Referensi:</string>
-    <string name="ui_automation_in_progress">Menjalankan tugas antarmuka...</string>
+    <string name="ui_automation_in_progress">Menjalankan tugas antarmuka…</string>
     <string name="settings">Pengaturan</string>
     <string name="settings_saved">Pengaturan telah disimpan</string>
     <string name="show_fps_counter">Tampilkan frame rate</string>
@@ -555,16 +535,16 @@
     <string name="plugin_loading_status_title">Status Pemuatan Plugin</string>
     <string name="plugin_loading_success">Pemuatan berhasil</string>
     <string name="plugin_loading_failed">Pemuatan gagal</string>
-    <string name="plugin_loading">Sedang memuat...</string>
+    <string name="plugin_loading">Sedang memuat…</string>
     <string name="plugin_loading_timeout">Pemuatan timeout, Anda dapat mengeklik \"Lewati\" di kanan atas untuk melanjutkan</string>
-    <string name="plugin_initializing">Sedang menginisialisasi...</string>
-    <string name="plugin_starting_server">Sedang memulai server MCP...</string>
-    <string name="plugin_configuring_server">Mengonfigurasi server MCP...</string>
+    <string name="plugin_initializing">Sedang menginisialisasi…</string>
+    <string name="plugin_starting_server">Sedang memulai server MCP…</string>
+    <string name="plugin_configuring_server">Mengonfigurasi server MCP…</string>
     <string name="plugin_server_success">Server MCP berhasil dimulai</string>
-    <string name="plugin_server_initializing">Server MCP sedang diinisialisasi...</string>
-    <string name="plugin_loading_list">Sedang memuat daftar plugin...</string>
+    <string name="plugin_server_initializing">Server MCP sedang diinisialisasi…</string>
+    <string name="plugin_loading_list">Sedang memuat daftar plugin…</string>
     <string name="plugin_no_plugins">Tidak ada plugin terinstal yang terdeteksi</string>
-    <string name="plugin_preparing">Sedang menyiapkan %1$d plugin...</string>
+    <string name="plugin_preparing">Sedang menyiapkan %1$d plugin…</string>
 
     <string name="reset_successful">Reset Berhasil</string>
     <string name="reset_default_character">Reset Kartu Karakter Default</string>
@@ -579,7 +559,6 @@
     <string name="notification_ai_reply_content">AI telah menyelesaikan balasan</string>
 
     <string name="no_script_packages_available">Tidak ada paket skrip yang tersedia</string>
-    <string name="remove_package">Hapus Paket</string>
     <string name="copy_path">Salin Jalur</string>
     <string name="pkg_toolpkg_subpackages">Subpaket ToolPkg</string>
     <string name="pkg_toolpkg_version">Versi: %1$s</string>
@@ -649,7 +628,7 @@
     <string name="voice_wakeup_personal_config_recording">Sedang merekam…</string>
 
     <string name="rename">Ganti Nama</string>
-    <string name="loading_files">Memuat file...</string>
+    <string name="loading_files">Memuat file…</string>
     <string name="request_failed">Permintaan gagal</string>
     <string name="confirm">Konfirmasi</string>
 
@@ -690,7 +669,6 @@
     <string name="permission_level_admin_desc">Menambahkan izin administrator perangkat, dapat mengakses lebih banyak fungsi sistem</string>
     <string name="permission_level_debugger_desc">Menyediakan akses sistem tingkat ADB melalui Shizuku</string>
 
-    <string name="config_name">Nama konfigurasi</string>
     <string name="create">Buat</string>
     <string name="config_saved">Konfigurasi telah disimpan</string>
 
@@ -716,12 +694,10 @@
     <string name="ok">OK</string>
     <string name="dialog_title_prompt">Peringatan</string>
     <string name="ai_computer">Komputer AI</string>
-    <string name="export_starting">Mulai mengekspor...</string>
+    <string name="export_starting">Mulai mengekspor…</string>
     <string name="floating_window_permission_denied">Izin jendela mengambang tidak diberikan, mode jendela mengambang telah dimatikan</string>
     <string name="main_github_login_success">Login berhasil, selamat datang %1$s!</string>
     <string name="main_github_login_failed">Login gagal: %1$s</string>
-    <string name="main_github_login_error">Terjadi kesalahan selama proses login: %1$s</string>
-    <string name="beta_plan_enabled">Telah bergabung dengan Rencana Beta</string>
 
     <string name="project_url">Alamat Proyek</string>
     <string name="open_source_licenses">Pernyataan Lisensi Sumber Terbuka</string>
@@ -730,7 +706,6 @@
     <string name="accessibility_wizard_title">Panduan Pengaturan Layanan Aksesibilitas</string>
     <string name="accessibility_wizard_step1">Langkah 1: Instal aplikasi penyedia layanan</string>
 
-    <string name="open_settings">Buka pengaturan</string>
     <string name="title_activity_crash_report">Kesalahan Aplikasi</string>
     <string name="crash_report_header">Aplikasi mengalami kesalahan yang tidak dapat dipulihkan dan perlu dimulai ulang.</string>
     <string name="crash_report_player_header">Runtime pemutar video telah berhenti. Kiyori masih berjalan.</string>
@@ -781,7 +756,6 @@
     <string name="rollback_to_here">Kembalikan ke Sini</string>
     <string name="insert_summary">Sisipkan Ringkasan</string>
     <string name="create_branch">Buat Cabang</string>
-    <string name="branch">Cabang</string>
     <string name="confirm_rollback_title">Konfirmasi Pengembalian</string>
 
     <string name="permission_level_root_desc">Hak akses pengguna super, dapat menjalankan operasi sistem apa pun</string>
@@ -806,10 +780,8 @@
     <string name="chat_shared_file_target_recent_section">5 percakapan terbaru</string>
     <string name="chat_shared_file_target_current_badge">Percakapan saat ini</string>
     <string name="chat_shared_file_target_no_recent">Belum ada percakapan terbaru yang dapat dipilih, Anda dapat langsung membuat percakapan baru.</string>
-    <string name="total">Total</string>
     <string name="auto_approve_desc">Digunakan untuk mengontrol kebijakan default global saat pemanggilan alat AI: jika diaktifkan, semua pemanggilan alat akan dieksekusi langsung tanpa konfirmasi pop-up; aturan pengecualian yang Anda atur untuk alat individual di "Pengaturan - Manajemen Izin Alat" akan tetap berlaku lebih dulu. Jika dinonaktifkan, konfirmasi pop-up akan muncul untuk semua pemanggilan alat secara default.</string>
     <string name="enabled">Diaktifkan</string>
-    <string name="ask">Tanyakan</string>
     <string name="disabled">Dinonaktifkan</string>
 
     <string name="shizuku_wizard_update_title">Panduan Pembaruan Shizuku</string>
@@ -844,7 +816,6 @@
     <string name="theme_background_blur">Blur Latar Belakang</string>
     <string name="theme_background_blur_desc">Tambahkan efek blur Gaussian untuk gambar atau video latar belakang</string>
     <string name="theme_background_blur_radius">Radius Blur</string>
-    <string name="please_input_command">Silakan masukkan perintah</string>
     <string name="background_image_migrated">Gambar latar belakang telah dipindahkan ke penyimpanan internal</string>
     <string name="background_image_access_failed">Tidak dapat mengakses gambar latar belakang lama, fitur gambar latar belakang telah dimatikan</string>
     <string name="avatar_updated">Avatar telah diperbarui</string>
@@ -868,20 +839,20 @@
 
     <string name="script_code">Kode Skrip</string>
     <string name="script_params_config">Konfigurasi Parameter</string>
-    <string name="script_code_placeholder">Tulis kode JavaScript...</string>
+    <string name="script_code_placeholder">Tulis kode JavaScript…</string>
     <string name="execution_result">Hasil Eksekusi</string>
-    <string name="script_executing">Menjalankan skrip...</string>
+    <string name="script_executing">Menjalankan skrip…</string>
     <string name="script_execution_error">Kesalahan eksekusi skrip: %1$s</string>
     <string name="select_language">Pilih Bahasa</string>
     <string name="language_info">Setelah mengubah bahasa, aplikasi akan otomatis dimulai ulang untuk menerapkan pengaturan bahasa baru</string>
-    <string name="language_changing">Mengganti bahasa...</string>
+    <string name="language_changing">Mengganti bahasa…</string>
     <string name="language_changed">Bahasa telah diubah, memulai ulang aplikasi</string>
     <string name="agreement_accept">Saya telah membaca dan menyetujui</string>
-    <string name="agreement_wait">Harap tunggu... (%1$d)</string>
+    <string name="agreement_wait">Harap tunggu… (%1$d)</string>
     <string name="file_count">%1$d item</string>
     <string name="copy">Salin</string>
 
-    <string name="requesting_root_permission">Meminta izin Root...</string>
+    <string name="requesting_root_permission">Meminta izin Root…</string>
     <string name="root_permission_granted">Izin Root telah diberikan</string>
     <string name="root_permission_denied">Permintaan izin Root ditolak</string>
     <string name="command_execution_success">Perintah berhasil dieksekusi</string>
@@ -921,7 +892,7 @@
     <string name="floating_window_attachment_note">Catatan: Hanya lampiran khusus yang didukung di jendela mengambang\nUntuk menambahkan file atau gambar, buka antarmuka obrolan lengkap</string>
     <string name="send_message">Kirim Pesan</string>
     <string name="loading_failed">Gagal memuat: %1$s</string>
-    <string name="loading">Sedang memuat...</string>
+    <string name="loading">Sedang memuat…</string>
     <string name="floating_service_description">Layanan jendela mengambang untuk menampilkan Asisten AI</string>
     <string name="undo">Batalkan</string>
     <string name="redo">Ulangi</string>
@@ -929,8 +900,6 @@
     <string name="export">Ekspor</string>
     <string name="setup_workspace">Atur Ruang Kerja</string>
 
-    <string name="circular">Bundar</string>
-    <string name="square">Kotak</string>
     <string name="repo">Repositori</string>
     <string name="uninstall">Hapus Instalasi</string>
     <string name="install">Instal</string>
@@ -948,42 +917,8 @@
     <string name="tool_test_center_desc">Uji ketersediaan dan status fungsi alat AI</string>
     <string name="tool_tts">Teks ke Ucapan</string>
     <string name="tool_tts_desc">Konversi teks menjadi ucapan, mendukung penyesuaian kecepatan dan nada</string>
-    <string name="tts_title">Demo Teks ke Ucapan</string>
-    <string name="tts_input_text">Masukkan Teks</string>
-    <string name="tts_input_hint">Masukkan teks untuk dikonversi menjadi ucapan</string>
-    <string name="tts_speech_settings">Pengaturan Ucapan</string>
-    <string name="tts_speech_rate">Kecepatan: %sx</string>
-    <string name="tts_speech_pitch">Nada: %sx</string>
-    <string name="tts_play">Putar</string>
-    <string name="tts_play_speech">Putar Ucapan</string>
-    <string name="tts_stop">Berhenti</string>
-    <string name="tts_stop_speech">Hentikan Pemutaran</string>
-    <string name="tts_engine_initialized">Mesin ucapan telah diinisialisasi</string>
 
-    <string name="recognition_language">Bahasa Pengenalan</string>
-    <string name="start_recording">Mulai Rekam</string>
-    <string name="stop_recording">Hentikan Rekam</string>
-    <string name="start_recognition">Mulai Pengenalan</string>
-    <string name="stop_recognition">Hentikan Pengenalan</string>
-    <string name="speech_engine_initialized">Mesin pengenalan suara telah diinisialisasi</string>
-    <string name="speech_engine_not_initialized">Mesin pengenalan suara belum diinisialisasi</string>
-    <string name="recognizing">Sedang mengenali...</string>
-    <string name="not_recognizing">Tidak dikenali</string>
-    <string name="engine_init_failed">Inisialisasi mesin %s gagal.</string>
-    <string name="recognition_error">Kesalahan pengenalan: %s</string>
-    <string name="start_recognition_error">Kesalahan mulai pengenalan: %s</string>
-    <string name="stop_recognition_error">Kesalahan hentikan pengenalan: %s</string>
-    <string name="speech_usage_steps">1. Pilih mesin suara\n2. Klik tombol mulai rekam\n3. Bicaralah dengan jelas\n4. Klik hentikan rekam\n5. Tunggu hasil transkripsi</string>
-    <string name="speech_engine_note">Catatan: Mesin suara yang berbeda mungkin memiliki akurasi dan dukungan bahasa yang berbeda</string>
-    <string name="usage_instructions">Petunjuk Penggunaan</string>
-    <string name="target_app">Target: %1$s</string>
-    <string name="edges">Sisi: %1$d</string>
-    <string name="path">Jalur</string>
 
-    <string name="input_text">Masukkan Teks</string>
-    <string name="speech_rate">Kecepatan Bicara: %1$sx</string>
-    <string name="package_name">Nama Paket</string>
-    <string name="dimensions">Dimensi: %1$d×%2$dpx</string>
     <string name="ffmpeg_command">Perintah FFmpeg</string>
     <string name="common_command_templates">Template Perintah Umum</string>
     <string name="ffmpeg_template_note">Catatan: Saat menggunakan template, ganti input.mp4 dan output.mp4 dengan jalur file sebenarnya</string>
@@ -999,10 +934,7 @@
     <string name="ffmpeg_create_gif">Pembuatan GIF</string>
     <string name="ffmpeg_create_gif_desc">Konversi video ke GIF</string>
     <string name="ffmpeg_input_placeholder">Masukkan perintah FFmpeg, tidak perlu menyertakan awalan \'ffmpeg\'</string>
-    <string name="ffmpeg_common_parameters">Parameter Umum</string>
-    <string name="ffmpeg_get_info_failed">Gagal mendapatkan informasi</string>
     <string name="ffmpeg_view_more_info">Lihat informasi lebih lanjut</string>
-    <string name="ffmpeg_executing_command">Menjalankan perintah, harap tunggu...</string>
 
     <string name="workspace_description">Menyediakan lingkungan file khusus untuk proyek AI Anda</string>
     <string name="workspace_select_language_type_title">Pilih Jenis Bahasa</string>
@@ -1028,22 +960,11 @@
     <string name="workspace_project_type_go_title">Proyek Go</string>
     <string name="workspace_project_type_go_description">Cocok untuk pengembangan Go, menyediakan perintah go mod dan build</string>
     <string name="please_select_or_create_conversation">Silakan pilih atau buat percakapan terlebih dahulu</string>
-    <string name="latest">Terbaru</string>
-    <string name="microphone_permission_description">Fitur pengenalan suara memerlukan mikrofon untuk merekam suara Anda. Harap berikan izin mikrofon untuk terus menggunakan fitur ini.</string>
-    <string name="speech_recognition_demo">Demo Pengenalan Suara</string>
-    <string name="request_microphone_permission">Minta Izin Mikrofon</string>
-    <string name="recognition_result">Hasil Pengenalan</string>
-    <string name="speech_recognition_result_placeholder">Hasil pengenalan suara akan ditampilkan di sini</string>
-    <string name="copy_text">Salin Teks</string>
     <string name="no_text_to_copy">Tidak ada teks yang dapat disalin</string>
-    <string name="recognition_settings">Pengaturan Pengenalan</string>
-    <string name="recognition_engine">Mesin Pengenalan</string>
-    <string name="sherpa_ncnn_best">Sherpa-ncnn (Terbaik)</string>
-    <string name="switch_engine">Ganti Mesin</string>
 
     <string name="ai_tools_availability_test">Tes Ketersediaan Alat AI</string>
     <string name="test_input_field">Kolom input tes (untuk pengujian UI)</string>
-    <string name="batch_testing_in_progress">Sedang menjalankan pengujian batch...</string>
+    <string name="batch_testing_in_progress">Sedang menjalankan pengujian batch…</string>
     <string name="start_comprehensive_test">Mulai pengujian otomatis komprehensif</string>
     <string name="cannot_decode_bitmap_from_uri">Tidak dapat mendekode Bitmap dari URI</string>
     <string name="cannot_open_uri_input_stream">Tidak dapat membuka aliran input URI</string>
@@ -1052,10 +973,6 @@
     <string name="ethernet">Ethernet</string>
     <string name="other_network">Lainnya</string>
     <string name="crop_avatar">Pangkas avatar</string>
-    <string name="auto">Otomatis</string>
-    <string name="light">Terang</string>
-    <string name="dark">Gelap</string>
-    <string name="chat_style">Gaya obrolan</string>
 
     <string name="confirm_rollback_message">Semua pesan setelah pesan ini akan dihapus, dan ruang kerja yang terikat akan dikembalikan ke keadaan sebelum pesan ini. Tindakan ini tidak dapat dibatalkan. Yakin ingin melanjutkan?</string>
     <string name="confirm_rollback_confirm">Konfirmasi Pengembalian</string>
@@ -1093,7 +1010,7 @@
     <string name="shell_executor_clear_history">Hapus Riwayat</string>
     <string name="shell_executor_show_presets">Tampilkan Perintah Preset</string>
     <string name="shell_executor_hide_presets">Sembunyikan Perintah Preset</string>
-    <string name="shell_executor_executing">Menjalankan perintah...</string>
+    <string name="shell_executor_executing">Menjalankan perintah…</string>
     <string name="shell_executor_common_commands">Perintah Umum</string>
     <string name="shell_executor_category_system">Informasi Sistem</string>
     <string name="shell_executor_category_file">Operasi File</string>
@@ -1107,7 +1024,6 @@
     <string name="shell_executor_confirm">OK</string>
     <string name="shell_executor_stdout">Output Standar:</string>
     <string name="shell_executor_stderr">Kesalahan Standar:</string>
-    <string name="shell_executor_output">Output</string>
     <string name="shell_executor_exit_code">Kode Keluar: %s</string>
     <string name="shell_executor_re_execute">Jalankan Ulang</string>
     <string name="shell_executor_expand">Bentangkan</string>
@@ -1120,28 +1036,6 @@
     <string name="screen_title_sql_viewer">Penampil SQL</string>
     <string name="sql_viewer_title">Penampil SQL</string>
 
-    <string name="tts_engine_not_initialized">Mesin TTS belum diinisialisasi</string>
-    <string name="tts_playing">Sedang diputar...</string>
-    <string name="tts_not_playing">Tidak diputar</string>
-    <string name="tts_error">Kesalahan</string>
-    <string name="tts_error_details">Detail kesalahan:</string>
-    <string name="tts_debug_info">Info debug:</string>
-    <string name="tts_clear_error">Hapus kesalahan</string>
-    <string name="tts_clear_error_message">Hapus pesan kesalahan</string>
-    <string name="tts_usage_instructions">Petunjuk penggunaan</string>
-    <string name="tts_accessibility_note">Catatan: Saat pertama kali digunakan, perlu mengaktifkan layanan aksesibilitas di pengaturan sistem</string>
-    <string name="tts_init_failed">Gagal menginisialisasi mesin TTS</string>
-    <string name="tts_init_error">Kesalahan inisialisasi mesin TTS</string>
-    <string name="tts_init_error_details">Metode inisialisasi layanan mengembalikan false, tetapi tidak ada pengecualian yang dilemparkan</string>
-    <string name="tts_speak_failed">Gagal memutar teks</string>
-    <string name="tts_speak_error">Kesalahan pemutaran teks: %s</string>
-    <string name="tts_speak_error_details">Layanan TTS mengembalikan status gagal, periksa konfigurasi dan koneksi jaringan</string>
-    <string name="tts_stop_error">Kesalahan penghentian pemutaran: %s</string>
-    <string name="tts_input_empty">Masukkan teks yang akan dikonversi menjadi ucapan</string>
-    <string name="tts_debug_service_type">Jenis layanan: %s</string>
-    <string name="tts_debug_params">Parameter permintaan: teks=\'%1$s\', kecepatan=%2$sx, nada=%3$sx</string>
-    <string name="tts_debug_params_with_service">Parameter permintaan: teks=\'%1$s\', kecepatan=%2$sx, nada=%3$sx\nJenis layanan: %4$s</string>
-    <string name="tts_usage_instructions_content">1. Masukkan teks yang akan dikonversi menjadi ucapan di kotak input\n2. Sesuaikan pengaturan kecepatan dan nada\n3. Klik tombol "Putar Ucapan" untuk mulai memutar\n4. Klik tombol "Hentikan Pemutaran" untuk menghentikan pemutaran\n5. Jika terjadi kesalahan, lihat informasi kesalahan dan debug yang detail\n6. Gunakan tombol "Hapus Pesan Kesalahan" untuk menghapus tampilan kesalahan</string>
     <string name="tool_speech_recognition">Pengenalan Ucapan</string>
     <string name="tool_speech_recognition_desc">Mengonversi ucapan menjadi teks, mendukung berbagai mesin dan bahasa</string>
     <string name="tool_permission_manager">Manajer Izin Aplikasi</string>
@@ -1150,12 +1044,9 @@
     <string name="tool_default_assistant_guide_desc">Atur Kiyori Voice Floating sebagai asisten bawaan sistem</string>
     <string name="tool_terminal">Terminal Perintah</string>
     <string name="tool_terminal_desc">Terminal baris perintah yang kuat, jalankan instruksi sistem</string>
-    <string name="tool_terminal_auto_config_under_construction">Fitur konfigurasi otomatis terminal sedang direstrukturisasi...</string>
     <string name="tool_ui_debugger">Alat Debug UI</string>
     <string name="tool_ui_debugger_desc">Debug dan analisis elemen antarmuka, dukung pencarian dan interaksi elemen</string>
-    <string name="ui_debugger_title">Alat Debug UI</string>
     <string name="ui_debugger_description">Klik tombol di sudut kanan bawah untuk meluncurkan jendela mengambang untuk debug UI</string>
-    <string name="ui_debugger_launch_floating">Luncurkan Jendela Mengambang</string>
 
     <string name="mcp_remote_remove_header">Hapus Header Permintaan</string>
     <string name="service_metadata">Metadata Layanan</string>
@@ -1170,7 +1061,6 @@
     <string name="import_action">Impor</string>
     <string name="start_plugin">Mulai Plugin</string>
     <string name="mcp_management">Manajemen MCP</string>
-    <string name="running">Sedang Berjalan</string>
     <string name="no_plugins">Belum Ada Plugin</string>
     <string name="use_import_function_to_add">Gunakan fungsi impor untuk menambahkan plugin MCP</string>
     <string name="local_installed_plugin">Plugin Terinstal Lokal</string>
@@ -1185,24 +1075,21 @@
     <string name="edit_plugin_info">Edit Informasi Plugin</string>
     <string name="name">Nama</string>
     <string name="description">Deskripsi</string>
-    <string name="author">Penulis</string>
 
     <string name="stream_markdown_demo_title">Demo Rendering Markdown Aliran</string>
     <string name="back">Kembali</string>
     <string name="pause">Jeda</string>
     <string name="continue_action">Lanjutkan</string>
-    <string name="start">Mulai</string>
     <string name="open_file">Buka File</string>
     <string name="dangerous_permission">Izin Berbahaya</string>
     <string name="granted">Telah Diizinkan</string>
     <string name="not_granted">Belum Diizinkan</string>
     <string name="file_manager_title">Manajer File</string>
-    <string name="file_manager_search_hint">Masukkan nama file atau kata kunci</string>
     <string name="file_manager_delete">Hapus</string>
     <string name="file_manager_refresh">Segarkan</string>
     <string name="file_manager_sort_name">Berdasarkan Nama</string>
     <string name="file_manager_sort_size">Berdasarkan Ukuran</string>
-    <string name="file_manager_loading">Memuat daftar file...</string>
+    <string name="file_manager_loading">Memuat daftar file…</string>
     <string name="file_manager_empty_folder">Folder ini kosong</string>
     <string name="file_manager_permission_denied">Izin tidak cukup, tidak dapat mengakses direktori ini</string>
     <string name="file_manager_operation_failed">Operasi file gagal</string>
@@ -1244,7 +1131,6 @@
     <string name="sql_viewer_page_size">Per halaman</string>
     <string name="sql_viewer_paging">Paginasi</string>
     <string name="sql_viewer_tables_chip">Daftar Tabel</string>
-    <string name="sql_viewer_schema_chip">Struktur Tabel</string>
     <string name="sql_viewer_row_count">Total %1$d baris / %2$d kolom</string>
     <string name="sql_viewer_affected_rows">Baris yang terpengaruh: %1$d</string>
     <string name="sql_viewer_load_more">Muat lebih banyak</string>
@@ -1266,19 +1152,14 @@
     <string name="autoglm_open_apikey_tip">Setelah login, buat dan salin API Key di platform Zhipu</string>
     <string name="autoglm_api_key_placeholder">Tempel API Key Zhipu Anda di sini</string>
     <string name="autoglm_one_click_button">Konfigurasi AutoGLM Satu Klik</string>
-    <string name="process_limit_title">Hapus Batas Proses Phantom</string>
     <string name="process_limit_subtitle">Kelola batas jumlah proses phantom di Android 12+</string>
     <string name="process_limit_info_title">Tentang Batas Proses Phantom</string>
-    <string name="process_limit_what_is_title">Apa itu batas proses phantom?</string>
     <string name="process_limit_what_is_desc">Android 12+ memperkenalkan mekanisme proses phantom (Phantom Processes) untuk membatasi jumlah proses latar belakang, mencegah aplikasi mengonsumsi sumber daya sistem dengan membuat banyak proses anak.</string>
-    <string name="process_limit_benefits_title">Manfaat Menghapus Batas</string>
     <string name="process_limit_benefits_desc">• Izinkan aplikasi membuat lebih banyak proses latar belakang\n• Tingkatkan kemampuan eksekusi tugas latar belakang\n• Hindari proses anak yang dihentikan sistem secara tidak sengaja\n• Cocok untuk aplikasi yang memerlukan pemrosesan multi-proses</string>
-    <string name="process_limit_warnings_title">Peringatan</string>
     <string name="process_limit_warnings_desc">• Hanya mendukung Android 12 ke atas\n• Dapat meningkatkan konsumsi daya dan penggunaan memori\n• Memerlukan izin ADB Shell atau Root\n• Pengaturan akan hilang setelah perangkat dihidupkan ulang, perlu dieksekusi ulang</string>
     <string name="process_limit_action_remove">Hapus Batas</string>
     <string name="process_limit_action_restore">Pulihkan Batas</string>
 
-    <string name="file_manager_show_hidden">Tampilkan file tersembunyi</string>
     <string name="file_manager_create_new_file">Buat file baru</string>
     <string name="file_manager_file_name">Nama file</string>
     <string name="file_manager_create_file">Buat file</string>
@@ -1299,12 +1180,7 @@
     <string name="process_limit_status_default">Batas default (nilai kustom belum diatur)</string>
     <string name="process_limit_status_unknown">Status tidak diketahui</string>
     <string name="process_limit_current_status">Status saat ini</string>
-    <string name="process_limit_success_title">Berhasil dijalankan</string>
-    <string name="process_limit_error_title">Gagal dijalankan</string>
-    <string name="process_limit_execution_history">Riwayat eksekusi</string>
-    <string name="process_limit_no_history">Belum ada riwayat eksekusi</string>
-    <string name="process_limit_error_output">Output kesalahan</string>
-    <string name="autoglm_status_running">Sedang menjalankan konfigurasi satu klik, harap tunggu...</string>
+    <string name="autoglm_status_running">Sedang menjalankan konfigurasi satu klik, harap tunggu…</string>
     <string name="autoglm_status_success">Konfigurasi satu klik AutoGLM telah selesai:
 - Konfigurasi model pengontrol UI AutoGLM telah dibuat atau diperbarui (autoglm-phone, Zhipu)
 - Fitur "Pengontrol UI" telah dialihkan ke konfigurasi ini
@@ -1319,7 +1195,6 @@ Sekarang Anda dapat menggunakan mode AutoGLM di antarmuka percakapan.</string>
     <string name="select_file">Pilih file</string>
     <string name="enter_remote_service_info">Masukkan alamat layanan jarak jauh dan informasi terkait</string>
     <string name="host_address">Alamat host</string>
-    <string name="port">Port</string>
     <string name="connection_type">Jenis koneksi</string>
     <string name="mcp_remote_bearer_token">Bearer Token (opsional)</string>
     <string name="mcp_remote_bearer_token_hint">Masukkan Bearer Token untuk menghasilkan header permintaan Authorization</string>
@@ -1329,7 +1204,6 @@ Sekarang Anda dapat menggunakan mode AutoGLM di antarmuka percakapan.</string>
     <string name="mcp_remote_header_value">Nilai header</string>
     <string name="mcp_remote_add_header">Tambahkan header</string>
 
-    <string name="wifi">WiFi</string>
     <string name="file_open_failed">Tidak dapat membuka file: %1$s</string>
     <string name="tools_load_error">Kesalahan saat mengambil daftar alat: %1$s</string>
     <string name="plugin_deployed_success">Plugin %1$s telah berhasil diterapkan</string>
@@ -1338,39 +1212,11 @@ Sekarang Anda dapat menggunakan mode AutoGLM di antarmuka percakapan.</string>
     <string name="mcp_plugin">Plugin MCP</string>
     <string name="toolbox_permissions_system_apps">Aplikasi sistem</string>
 
-    <string name="terminal_settings">Pengaturan</string>
 
     <string name="ffmpeg_video_conversion">Konversi video</string>
 
-    <string name="ffmpeg_processing">Sedang memproses...</string>
-    <string name="logcat_management">Manajemen Log Aplikasi</string>
-    <string name="logcat_description">Anda dapat mengekspor semua log internal selama aplikasi berjalan ke dalam satu berkas, untuk keperluan debug dan analisis masalah.</string>
-    <string name="logcat_save_to_file">Simpan Log ke Berkas</string>
+    <string name="ffmpeg_processing">Sedang memproses…</string>
 
-    <string name="speech_services_tts_title">Pengaturan Teks ke Ucapan (TTS)</string>
-    <string name="speech_services_tts_desc">Konfigurasikan cara mengubah teks menjadi keluaran suara</string>
-    <string name="speech_services_stt_title">Pengaturan Ucapan ke Teks (STT)</string>
-    <string name="speech_services_stt_desc">Konfigurasikan cara mengubah ucapan menjadi teks</string>
-    <string name="speech_services_tts_speech_rate_value">Kecepatan bicara: %1$.2fx</string>
-    <string name="speech_services_tts_pitch_value">Nada: %1$.2fx</string>
-    <string name="speech_services_service_type">Jenis Layanan</string>
-    <string name="speech_services_tts_engine">Mesin TTS</string>
-    <string name="speech_services_stt_engine">Mesin STT</string>
-    <string name="speech_services_dropdown_expand">Perluas menu tarik-turun</string>
-    <string name="speech_services_tts_type_simple">TTS Sistem (Sederhana)</string>
-    <string name="speech_services_simple_tts_settings">Pengaturan TTS Sistem</string>
-    <string name="speech_services_simple_tts_desc">Dapat memilih bahasa dan suara spesifik untuk TTS Sistem, menghindari situasi di mana bahasa default perangkat tidak didukung oleh mesin saat ini.</string>
-    <string name="speech_services_simple_tts_locale">Bahasa</string>
-    <string name="speech_services_simple_tts_locale_follow_system">Ikuti bahasa sistem</string>
-    <string name="speech_services_simple_tts_voice">Suara Sistem</string>
-    <string name="speech_services_simple_tts_voice_default">Gunakan suara default sistem</string>
-    <string name="speech_services_simple_tts_voice_select">Pilih suara sistem</string>
-    <string name="speech_services_simple_tts_voice_clear">Hapus suara sistem</string>
-    <string name="speech_services_simple_tts_loading">Membaca suara TTS Sistem…</string>
-    <string name="speech_services_tts_type_http">HTTP API (Jarak Jauh)</string>
-    <string name="speech_services_tts_type_siliconflow">TTS SiliconFlow</string>
-    <string name="speech_services_tts_type_minimax">TTS MiniMax</string>
-    <string name="speech_services_tts_type_openai_ws">OpenAI Realtime (WebSocket)</string>
 
     <string name="perm_default_desc">Izinkan aplikasi mengakses fungsi sistem</string>
     <string name="debug_info">Informasi debug</string>
@@ -1452,45 +1298,9 @@ Sekarang Anda dapat menggunakan mode AutoGLM di antarmuka percakapan.</string>
     <string name="perm_desc_write_call_log">Izinkan aplikasi menulis ke riwayat panggilan Anda</string>
     <string name="perm_desc_process_outgoing_calls">Izinkan aplikasi memproses panggilan keluar</string>
 
-    <string name="speech_services_tts_type_openai">OpenAI Suara (HTTP)</string>
     <string name="speech_services_stt_type_sherpa">Sherpa NCNN (Lokal)</string>
     <string name="speech_services_stt_type_openai">OpenAI STT (Jarak Jauh)</string>
     <string name="speech_services_stt_type_deepgram">Deepgram STT (Jarak Jauh)</string>
-    <string name="speech_services_tts_cleaner_title">Daftar Ekspresi Reguler Pembersih TTS</string>
-    <string name="speech_services_tts_cleaner_desc">Sebelum membacakan, gunakan ekspresi reguler ini untuk menghapus teks yang cocok.</string>
-    <string name="speech_services_tts_cleaner_placeholder">Contoh: \\[.*?\\]</string>
-    <string name="speech_services_tts_cleaner_delete">Hapus Ekspresi Reguler</string>
-    <string name="speech_services_tts_cleaner_add">Tambah</string>
-    <string name="speech_services_tts_cleaner_template">Templat</string>
-    <string name="speech_services_tts_cleaner_template_asterisk">Hapus *xxxx*</string>
-    <string name="speech_services_tts_cleaner_template_double_asterisk">Hapus **xxxx**</string>
-    <string name="speech_services_tts_cleaner_template_parenthesis">Hapus (xxx)</string>
-    <string name="speech_services_tts_cleaner_template_chinese_parenthesis">Hapus （xxxx）</string>
-    <string name="speech_services_tts_cleaner_template_xml">Hapus Tag XML</string>
-    <string name="speech_services_http_tts_config">Konfigurasi HTTP TTS</string>
-    <string name="speech_services_http_url_template">Templat URL</string>
-    <string name="speech_services_http_url_placeholder">Contoh: https://api.example.com/tts?text={text}</string>
-    <string name="speech_services_http_api_key">Kunci API</string>
-    <string name="speech_services_http_api_key_placeholder">Opsional, diperlukan oleh beberapa layanan</string>
-    <string name="speech_services_http_headers">Header HTTP (JSON)</string>
-    <string name="speech_services_http_headers_placeholder">{\"Content-Type\": \"application/json\"}</string>
-    <string name="speech_services_http_headers_error">Format JSON tidak valid</string>
-    <string name="speech_services_http_response_pipeline">Pipeline Pemrosesan Respons</string>
-    <string name="speech_services_http_response_pipeline_placeholder">[\n  { "type": "parse_json" },\n  { "type": "pick", "path": "audio_uri" },\n  { "type": "http_get" }\n]</string>
-    <string name="speech_services_http_response_pipeline_hint">Kosongkan atau [] untuk langsung menggunakan isi respons sebagai audio. Mendukung parse_json, pick, parse_json_string, http_get, http_request_from_object, base64_decode.</string>
-    <string name="speech_services_http_response_pipeline_error">Array JSON pipeline pemrosesan respons tidak valid</string>
-    <string name="speech_services_http_method">Metode HTTP</string>
-    <string name="speech_services_http_method_select">Pilih Metode HTTP</string>
-    <string name="speech_services_http_content_type">Content-Type</string>
-    <string name="speech_services_http_content_type_placeholder">application/json</string>
-    <string name="speech_services_http_request_body">Templat Isi Permintaan</string>
-    <string name="speech_services_http_request_body_placeholder">{\"text\": \"{text}\"}</string>
-    <string name="speech_services_siliconflow_config">Konfigurasi TTS SiliconFlow</string>
-    <string name="speech_services_siliconflow_api_key">Kunci API</string>
-    <string name="speech_services_siliconflow_api_key_placeholder">Masukkan kunci API SiliconFlow Anda</string>
-    <string name="speech_services_siliconflow_model_settings">Pengaturan Model</string>
-    <string name="speech_services_siliconflow_model_name">Model TTS</string>
-    <string name="speech_services_siliconflow_model_name_placeholder">Contoh: FunAudioLLM/CosyVoice2-0.5B</string>
 
     <string name="list_apps_test">Daftar Aplikasi</string>
     <string name="get_notifications_test">Dapatkan Notifikasi</string>
@@ -1537,7 +1347,7 @@ Sekarang Anda dapat menggunakan mode AutoGLM di antarmuka percakapan.</string>
     <string name="simulate_tap_test_desc">Ketuk di (1,1), diharapkan gagal</string>
     <string name="simulate_swipe_test_desc">Geser jarak pendek di tengah layar</string>
     <string name="cleanup_test_dir_desc">Hapus semua file dan direktori uji.</string>
-    <string name="loading_app_state">Memuat status aplikasi...</string>
+    <string name="loading_app_state">Memuat status aplikasi…</string>
     <string name="setup_wizard">Panduan pengaturan</string>
     <string name="setup_wizard_icon_desc">Ikon panduan pengaturan</string>
     <string name="cannot_start_shizuku_app">Tidak dapat memulai aplikasi Shizuku</string>
@@ -1585,36 +1395,6 @@ Sekarang Anda dapat menggunakan mode AutoGLM di antarmuka percakapan.</string>
     <string name="manage_model_configs_desc">Kelola konfigurasi model</string>
     <string name="reset_all_functions_to_default">Setel ulang semua fungsi ke konfigurasi default</string>
 
-    <string name="speech_services_openai_models_fetch_failed">Gagal mengambil daftar model: %1$s</string>
-    <string name="speech_services_openai_voice_settings">Pengaturan warna suara</string>
-    <string name="speech_services_openai_voice_select">Pilih warna suara preset</string>
-    <string name="speech_services_openai_voice_select_icon">Pilih warna suara</string>
-    <string name="speech_services_openai_voices_refresh">Segarkan daftar warna suara</string>
-    <string name="speech_services_openai_voices_fetch_failed">Gagal mengambil daftar warna suara: %1$s</string>
-    <string name="speech_services_openai_voice_id">voice</string>
-    <string name="speech_services_openai_voice_id_placeholder">Contoh: alloy</string>
-    <string name="speech_services_openai_stt_config">Konfigurasi OpenAI STT</string>
-    <string name="speech_services_openai_stt_url">URL</string>
-    <string name="speech_services_openai_stt_url_placeholder">Contoh: https://api.openai.com/v1/audio/transcriptions</string>
-    <string name="speech_services_openai_stt_url_hint">Harap isi alamat antarmuka lengkap, harus mengandung /v1/audio/transcriptions</string>
-    <string name="speech_services_openai_stt_api_key">Kunci API</string>
-    <string name="speech_services_openai_stt_api_key_placeholder">Contoh: sk-xxxxxx</string>
-    <string name="speech_services_openai_stt_model">model</string>
-    <string name="speech_services_openai_stt_model_placeholder">Contoh: whisper-1 atau gpt-4o-mini-transcribe</string>
-    <string name="speech_services_deepgram_stt_config">Konfigurasi Deepgram STT</string>
-    <string name="speech_services_deepgram_stt_url">URL</string>
-    <string name="speech_services_deepgram_stt_url_placeholder">Contoh: https://api.deepgram.com/v1/listen</string>
-    <string name="speech_services_deepgram_stt_url_hint">Harap isi alamat antarmuka lengkap (contoh: https://api.deepgram.com/v1/listen).</string>
-    <string name="speech_services_deepgram_stt_api_key">Kunci API</string>
-    <string name="speech_services_deepgram_stt_api_key_placeholder">Contoh: dg_******</string>
-    <string name="speech_services_deepgram_stt_model">model</string>
-    <string name="speech_services_deepgram_stt_model_placeholder">Contoh: nova-2</string>
-    <string name="speech_services_stt_info">Mendukung mesin Sherpa lokal serta OpenAI / Deepgram STT (jarak jauh).</string>
-    <string name="speech_services_test_tts">Uji fungsi TTS</string>
-    <string name="speech_services_info_tts_title">Teks ke Ucapan (TTS)</string>
-    <string name="speech_services_info_tts_desc">Layanan TTS mengubah teks menjadi ucapan. Anda dapat menggunakan TTS sistem bawaan, atau menghubungkan ke antarmuka suara HTTP / WebSocket jarak jauh.</string>
-    <string name="speech_services_info_stt_title">Ucapan ke Teks (STT)</string>
-    <string name="speech_services_info_stt_desc">Layanan STT mengubah ucapan menjadi teks. Mendukung mesin Sherpa NCNN dan Sherpa MNN bawaan, keduanya dapat berjalan di perangkat lokal tanpa memerlukan koneksi jaringan. Sherpa MNN mengintegrasikan fungsi VAD (Deteksi Aktivitas Suara) untuk meningkatkan akurasi pengenalan dan efisiensi penggunaan sumber daya.</string>
     <string name="perm_name_camera">Kamera</string>
     <string name="perm_name_read_contacts">Baca kontak</string>
     <string name="perm_name_write_contacts">Tulis kontak</string>
@@ -1634,13 +1414,12 @@ Sekarang Anda dapat menggunakan mode AutoGLM di antarmuka percakapan.</string>
     <string name="thinking_quality_max">Maksimum</string>
     <string name="model_config">Konfigurasi Model</string>
     <string name="model_config_desc">Pilih model yang sudah dikonfigurasi di sini, atau ketuk kelola konfigurasi di bawah untuk membuat atau mengubah model</string>
-    <string name="prompt">Prompt</string>
     <string name="memory">Memori</string>
     <string name="memory_desc">Pilih ruang memori terisolasi untuk percakapan saat ini</string>
     <string name="memory_auto_update">Pembaruan Memori Otomatis</string>
-    <string name="chat_summarizing_memory">Meringkas memori...</string>
+    <string name="chat_summarizing_memory">Meringkas memori…</string>
     <string name="chat_input_processing_collect_failed">Pengumpulan status pemrosesan input gagal: %1$s</string>
-    <string name="chat_input_hint">Ketik pesan...</string>
+    <string name="chat_input_hint">Ketik pesan…</string>
     <string name="chat_pending_queue_title">Antrian Tertunda (%1$d)</string>
     <string name="chat_queue_add_message">Tambahkan ke antrian pengiriman</string>
     <string name="chat_queue_added">Ditambahkan ke antrian pengiriman</string>
@@ -1650,7 +1429,7 @@ Sekarang Anda dapat menggunakan mode AutoGLM di antarmuka percakapan.</string>
     <string name="chat_cleared">Riwayat obrolan telah dibersihkan</string>
     <string name="chat_branch_created">Cabang percakapan telah dibuat</string>
     <string name="chat_no_active_conversation">Tidak ada percakapan aktif saat ini</string>
-    <string name="chat_summarizing_generating">Membuat ringkasan...</string>
+    <string name="chat_summarizing_generating">Membuat ringkasan…</string>
     <string name="chat_no_messages_to_summarize">Tidak ada pesan yang dapat diringkas</string>
     <string name="chat_summary_inserted">Ringkasan telah disisipkan</string>
     <string name="chat_summary_generation_failed">Gagal membuat ringkasan</string>
@@ -1661,55 +1440,17 @@ Sekarang Anda dapat menggunakan mode AutoGLM di antarmuka percakapan.</string>
     <string name="chat_only_user_message_allowed">Operasi ini hanya dapat dilakukan pada pesan pengguna</string>
     <string name="chat_rewind_failed">Gagal mundur: %1$s</string>
 
-    <string name="speech_services_siliconflow_model_name_hint">Biarkan kosong untuk menggunakan model default FunAudioLLM/CosyVoice2-0.5B, mendukung model seperti fishaudio/fish-speech-1.4</string>
-    <string name="speech_services_siliconflow_voice_settings">Pengaturan Timbre Suara</string>
-    <string name="speech_services_siliconflow_voice_select">Pilih Timbre Suara Preset</string>
-    <string name="speech_services_siliconflow_voice_select_icon">Pilih Timbre Suara</string>
-    <string name="speech_services_siliconflow_voice_custom">Timbre Suara Kustom</string>
-    <string name="speech_services_siliconflow_voice_id">ID Timbre Suara</string>
-    <string name="speech_services_siliconflow_voice_id_placeholder">Contoh: charles atau speech:kll:32w2b3aj5b:orvmnmpjkqchqalegwvi</string>
-    <string name="speech_services_siliconflow_voice_id_hint">Timbre suara preset (alex/benjamin/charles, dll.) atau timbre suara kustom (URI yang diawali dengan speech:)</string>
-    <string name="speech_services_minimax_config">Konfigurasi MiniMax TTS</string>
-    <string name="speech_services_minimax_url">URL</string>
-    <string name="speech_services_minimax_url_placeholder">Contoh: https://api.minimaxi.com/v1/t2a_v2</string>
-    <string name="speech_services_minimax_url_hint">Jika dikosongkan, akan menggunakan antarmuka MiniMax TTS resmi secara default; di dalamnya akan tetap menggunakan output_format=url dan secara otomatis mengurai data.audio.</string>
-    <string name="speech_services_minimax_api_key">Kunci API</string>
-    <string name="speech_services_minimax_api_key_placeholder">Masukkan Kunci API MiniMax Anda</string>
-    <string name="speech_services_minimax_model_name">model</string>
-    <string name="speech_services_minimax_model_name_placeholder">Contoh: speech-2.8-hd</string>
-    <string name="speech_services_minimax_model_name_hint">Jika dikosongkan, secara default akan menggunakan speech-2.8-hd.</string>
-    <string name="speech_services_minimax_voice_id">voice_id</string>
-    <string name="speech_services_minimax_voice_id_placeholder">Contoh: male-qn-qingse</string>
-    <string name="speech_services_minimax_voice_id_hint">Jika dikosongkan, secara default akan menggunakan male-qn-qingse; akan dikirim sesuai dengan voice_setting.voice_id dari MiniMax.</string>
-    <string name="speech_services_openai_ws_config">Konfigurasi OpenAI Realtime</string>
-    <string name="speech_services_openai_ws_url">Realtime WebSocket URL</string>
-    <string name="speech_services_openai_ws_url_placeholder">Contoh: wss://api.openai.com/v1/realtime</string>
-    <string name="speech_services_openai_ws_url_hint">Isi alamat Realtime WebSocket; model akan secara otomatis ditambahkan ke URL koneksi melalui kolom model di bawah.</string>
-    <string name="speech_services_openai_ws_model_placeholder">Contoh: gpt-realtime</string>
-    <string name="speech_services_openai_ws_model_hint">Disarankan menggunakan gpt-realtime; implementasi saat ini menerima audio PCM sesuai protokol peristiwa keluaran suara OpenAI Realtime.</string>
-    <string name="speech_services_openai_ws_voice_id_placeholder">Contoh: alloy atau voice_1234</string>
-    <string name="speech_services_openai_ws_voice_id_hint">Mendukung timbre suara preset resmi, juga mendukung pengisian voice_id kustom (misalnya voice_1234).</string>
-    <string name="speech_services_openai_config">Konfigurasi Suara OpenAI</string>
-    <string name="speech_services_openai_url">URL</string>
-    <string name="speech_services_openai_url_placeholder">Contoh: https://api.example.com/v1/audio/speech</string>
-    <string name="speech_services_openai_url_hint">Perlu mengisi alamat antarmuka lengkap, harus mengandung /v1/audio/speech (tidak menyediakan nilai default)</string>
-    <string name="speech_services_openai_api_key">Kunci API</string>
-    <string name="speech_services_openai_api_key_placeholder">Contoh: sk-xxxxxx</string>
-    <string name="speech_services_openai_model">model</string>
-    <string name="speech_services_openai_model_placeholder">Contoh: tts-1</string>
-    <string name="speech_services_openai_model_select">Pilih Model</string>
-    <string name="speech_services_openai_models_refresh">Segarkan Daftar Model</string>
 
     <string name="chat_rolled_back_message_in_input">Telah dikembalikan, konten pesan telah dimasukkan ke kotak input</string>
     <string name="chat_rollback_failed">Gagal mengembalikan: %1$s</string>
     <string name="chat_inserted_attachment_ref">Referensi lampiran telah dimasukkan: %1$s</string>
-    <string name="chat_fetching_screen_content">Mengambil konten layar...</string>
+    <string name="chat_fetching_screen_content">Mengambil konten layar…</string>
     <string name="chat_capture_screen_failed">Gagal menangkap konten layar: %1$s</string>
-    <string name="chat_fetching_notifications">Mengambil notifikasi saat ini...</string>
+    <string name="chat_fetching_notifications">Mengambil notifikasi saat ini…</string>
     <string name="chat_fetch_notifications_failed">Gagal mengambil data notifikasi: %1$s</string>
-    <string name="chat_fetching_location">Mengambil informasi lokasi...</string>
+    <string name="chat_fetching_location">Mengambil informasi lokasi…</string>
     <string name="chat_fetch_location_failed">Gagal mengambil lokasi: %1$s</string>
-    <string name="chat_attaching_memory_folders">Melampirkan folder memori...</string>
+    <string name="chat_attaching_memory_folders">Melampirkan folder memori…</string>
     <string name="chat_attach_memory_folders_failed">Gagal melampirkan folder memori: %1$s</string>
     <string name="chat_voice_service_init_failed">Inisialisasi layanan suara gagal, periksa pengaturan</string>
     <string name="chat_speak_failed">Gagal membaca</string>
@@ -1800,7 +1541,6 @@ Sekarang Anda dapat menggunakan mode AutoGLM di antarmuka percakapan.</string>
     <string name="batch_assign_description">Secara massal mengikat percakapan yang dipilih ke kartu karakter atau grup tertentu. Dapat hanya mengubah grup tanpa mengganti kartu karakter, atau mengubah keduanya sekaligus.</string>
     <string name="batch_assign_title">Klasifikasi massal riwayat</string>
     <string name="batch_assign_subtitle">Pilih beberapa riwayat obrolan dan sesuaikan pengikatan kartu karakter atau pengelompokan secara massal</string>
-    <string name="reorder">Susun ulang</string>
     <string name="choose_delete_method">Silakan pilih metode penghapusan:</string>
     <string name="history_fast_scroll">Gulir cepat riwayat</string>
     <string name="history_scroll_to_top">Gulir ke atas</string>
@@ -1818,25 +1558,20 @@ Sekarang Anda dapat menggunakan mode AutoGLM di antarmuka percakapan.</string>
     <string name="set_active">Atur sebagai Aktif</string>
     <string name="rename_action">Ganti Nama</string>
     <string name="delete_action">Hapus</string>
-    <string name="identity">Identitas</string>
-    <string name="ai_style">Gaya AI</string>
     <string name="currently_active">Saat Ini Aktif</string>
-    <string name="locked">Terkunci</string>
     <string name="lock_chat">Kunci Obrolan</string>
     <string name="unlock_chat">Buka Kunci</string>
-    <string name="profile_name">Nama Profil</string>
-    <string name="profile_name_placeholder">Contoh: Kerja, Belajar, Hiburan...</string>
 
     <string name="chat_start_workspace_server_failed">Gagal memulai layanan ruang kerja</string>
-    <string name="workspace_opening">Membuka ruang kerja...</string>
+    <string name="workspace_opening">Membuka ruang kerja…</string>
     <string name="workspace_opening_hint">Memulai layanan pratinjau lokal, harap tunggu</string>
     <string name="chat_update_workspace_server_failed">Gagal memperbarui ruang kerja web: %1$s</string>
     <string name="chat_terminal_requires_android_8">Fitur terminal memerlukan Android 8.0 atau lebih tinggi</string>
     <string name="chat_execute_command_failed">Eksekusi perintah gagal: %1$s</string>
     <string name="workspace_command_already_running">Sudah ada perintah ruang kerja yang sedang berjalan</string>
     <string name="workspace_command_running">Perintah sedang berjalan</string>
-    <string name="workspace_command_cancelling">Membatalkan perintah...</string>
-    <string name="workspace_command_waiting_output">Menunggu output perintah...</string>
+    <string name="workspace_command_cancelling">Membatalkan perintah…</string>
+    <string name="workspace_command_waiting_output">Menunggu output perintah…</string>
     <string name="workspace_command_no_output">Perintah tidak memiliki output</string>
     <string name="workspace_command_hide">Sembunyikan</string>
     <string name="chat_start_ai_computer_failed">Gagal memulai komputer AI: %1$s</string>
@@ -1868,28 +1603,28 @@ Sekarang Anda dapat menggunakan mode AutoGLM di antarmuka percakapan.</string>
     <string name="chat_ai_service_init_failed">Gagal menginisialisasi layanan AI: %1$s</string>
     <string name="chat_need_overlay_permission_start_voice_assistant">Diperlukan izin jendela mengambang untuk memulai asisten suara</string>
     <string name="export_in_progress_title">Sedang Mengekspor</string>
-    <string name="export_prepare_base_apk">Mempersiapkan file APK dasar...</string>
-    <string name="export_modify_app_info">Memodifikasi informasi aplikasi...</string>
-    <string name="export_change_app_icon">Mengganti ikon aplikasi...</string>
-    <string name="export_pack_web_content">Mengemas konten web...</string>
-    <string name="export_prepare_signing">Mempersiapkan penandatanganan...</string>
-    <string name="export_signing_apk">Menandatangani APK...</string>
-    <string name="export_finish_packaging">Menyelesaikan pengemasan...</string>
+    <string name="export_prepare_base_apk">Mempersiapkan file APK dasar…</string>
+    <string name="export_modify_app_info">Memodifikasi informasi aplikasi…</string>
+    <string name="export_change_app_icon">Mengganti ikon aplikasi…</string>
+    <string name="export_pack_web_content">Mengemas konten web…</string>
+    <string name="export_prepare_signing">Mempersiapkan penandatanganan…</string>
+    <string name="export_signing_apk">Menandatangani APK…</string>
+    <string name="export_finish_packaging">Menyelesaikan pengemasan…</string>
     <string name="export_completed">Ekspor selesai!</string>
     <string name="export_failed_with_reason">Ekspor gagal: %1$s</string>
-    <string name="export_prepare_windows_template">Mempersiapkan templat aplikasi Windows...</string>
-    <string name="export_copy_template">Menyalin templat aplikasi...</string>
-    <string name="export_extract_template">Mengekstrak templat aplikasi...</string>
-    <string name="export_copy_web_content">Menyalin konten web...</string>
-    <string name="export_pack_app">Mengemas aplikasi...</string>
+    <string name="export_prepare_windows_template">Mempersiapkan templat aplikasi Windows…</string>
+    <string name="export_copy_template">Menyalin templat aplikasi…</string>
+    <string name="export_extract_template">Mengekstrak templat aplikasi…</string>
+    <string name="export_copy_web_content">Menyalin konten web…</string>
+    <string name="export_pack_app">Mengemas aplikasi…</string>
     <string name="export_invalid_package_name_format">Format tidak benar, harus seperti com.example.app</string>
     <string name="export_invalid_version_format">Format tidak benar, harus seperti 1.0.0</string>
     <string name="chat_generate_share_image_failed">Gagal membuat gambar: %1$s</string>
-    <string name="chat_processing_attachment">Memproses lampiran...</string>
+    <string name="chat_processing_attachment">Memproses lampiran…</string>
     <string name="chat_attachment_processing_failed">Gagal memproses lampiran: %1$s</string>
     <string name="chat_prepare_shared_target_failed">Gagal mempersiapkan obrolan target untuk lampiran</string>
     <string name="chat_please_create_new_chat">Silakan buat obrolan baru</string>
-    <string name="chat_processing_shared_files">Memproses file yang dibagikan...</string>
+    <string name="chat_processing_shared_files">Memproses file yang dibagikan…</string>
 
     <string name="workspace_close_preview">Tutup Pratinjau</string>
     <string name="workspace_project_suffix">Proyek</string>
@@ -2105,7 +1840,7 @@ Sekarang Anda dapat menggunakan mode AutoGLM di antarmuka percakapan.</string>
     <string name="new_model_config">Konfigurasi Model Baru</string>
     <string name="new_model_config_desc">Buat konfigurasi model baru, kustomisasi API dan pengaturan parameter</string>
     <string name="model_config_name">Nama Konfigurasi</string>
-    <string name="model_config_name_placeholder">Contoh: Konfigurasi GPT-4, Konfigurasi Claude...</string>
+    <string name="model_config_name_placeholder">Contoh: Konfigurasi GPT-4, Konfigurasi Claude…</string>
     <string name="create_action">Buat</string>
     <string name="new_config_created">Konfigurasi baru telah dibuat</string>
     <string name="rename_model_config">Ganti Nama Konfigurasi Model</string>
@@ -2239,9 +1974,9 @@ Sekarang Anda dapat menggunakan mode AutoGLM di antarmuka percakapan.</string>
     <string name="edit">Edit</string>
     <string name="duplicate">Buat Salinan</string>
     <string name="delete">Hapus</string>
-    <string name="character_setting_preview">Pengaturan Karakter: %1$s...</string>
-    <string name="other_content_chat_preview">Konten Lainnya (Obrolan): %1$s...</string>
-    <string name="advanced_custom_preview">Kustomisasi Lanjutan: %1$s...</string>
+    <string name="character_setting_preview">Pengaturan Karakter: %1$s…</string>
+    <string name="other_content_chat_preview">Konten Lainnya (Obrolan): %1$s…</string>
+    <string name="advanced_custom_preview">Kustomisasi Lanjutan: %1$s…</string>
     <string name="tag_management">Manajemen Tag</string>
     <string name="create_new_tag">Buat Tag Baru</string>
     <string name="tag_market">Pasar Tag</string>
@@ -2252,8 +1987,7 @@ Sekarang Anda dapat menggunakan mode AutoGLM di antarmuka percakapan.</string>
     <string name="tag_export_select_at_least_one">Harap pilih setidaknya satu tag</string>
     <string name="tag_import_invalid_format">Format file tag tidak valid</string>
     <string name="tag_import_summary">Impor tag selesai: Baru %1$d, Diperbarui %2$d, Dilewati %3$d</string>
-    <string name="content_preview">Konten: %1$s...</string>
-    <string name="create_character_card">Buat Kartu Karakter Baru</string>
+    <string name="content_preview">Konten: %1$s…</string>
     <string name="edit_character_card">Edit Kartu Karakter</string>
 
     <string name="api_settings">Pengaturan API</string>
@@ -2264,7 +1998,7 @@ Sekarang Anda dapat menggunakan mode AutoGLM di antarmuka percakapan.</string>
     <string name="api_key">Kunci API</string>
     <string name="api_key_placeholder_default">Masukkan kunci API atau konfigurasikan kumpulan kunci</string>
     <string name="api_key_placeholder_custom">Masukkan kunci API</string>
-    <string name="getting_models_list">Mendapatkan daftar model...</string>
+    <string name="getting_models_list">Mendapatkan daftar model…</string>
     <string name="models_list_success">Berhasil mendapatkan %d model</string>
     <string name="get_models_list_failed">Gagal mendapatkan daftar model: %s</string>
     <string name="default_config_no_models_list">Tidak dapat mendapatkan daftar model saat menggunakan konfigurasi default</string>
@@ -2286,7 +2020,6 @@ Sekarang Anda dapat menggunakan mode AutoGLM di antarmuka percakapan.</string>
     <string name="enable_tool_call_desc">Aktif: kirim definisi alat melalui protokol API yang dipilih; endpoint dan model harus mendukungnya. Nonaktif: gunakan panggilan XML; alat tetap tersedia. Aktifkan paket sebelum memakai alat ekstensi. Uji koneksi memverifikasi panggilan dan respons lanjutan dengan pengaturan streaming dan penalaran saat ini. Uji ulang setelah mengganti mode.</string>
     <string name="search_sources">Sumber pencarian</string>
     <string name="api_settings_saved">Pengaturan API telah disimpan</string>
-    <string name="available_models_list">Daftar model yang tersedia</string>
     <string name="refresh_models_list_failed">Gagal menyegarkan daftar model: %s</string>
     <string name="refresh_models_list">Segarkan daftar model</string>
     <string name="search_models">Cari model</string>
@@ -2323,7 +2056,7 @@ Sekarang Anda dapat menggunakan mode AutoGLM di antarmuka percakapan.</string>
     <string name="character_card_edit_other_content_voice">Edit konten lainnya (suara)</string>
     <string name="character_card_edit_custom_prompt">Edit prompt kustom</string>
     <string name="character_card_edit_marks">Edit catatan</string>
-    <string name="character_card_fullscreen_edit_placeholder">Masukkan konten di sini...</string>
+    <string name="character_card_fullscreen_edit_placeholder">Masukkan konten di sini…</string>
     <string name="character_card_fullscreen_edit">Edit layar penuh</string>
     <string name="character_card_avatar">Avatar</string>
     <string name="character_group_avatar">Avatar grup chat</string>
@@ -2351,7 +2084,6 @@ Sekarang Anda dapat menggunakan mode AutoGLM di antarmuka percakapan.</string>
     <string name="custom_url_config">Konfigurasi URL kustom</string>
     <string name="config_name_label">Nama konfigurasi</string>
     <string name="signin_url">URL halaman login</string>
-    <string name="tab_config">Konfigurasi Tab</string>
     <string name="tab_number">Tab %1$d</string>
     <string name="title_label">Judul</string>
     <string name="url_label">URL</string>
@@ -2365,9 +2097,6 @@ Sekarang Anda dapat menggunakan mode AutoGLM di antarmuka percakapan.</string>
     <string name="add_action">Tambahkan</string>
     <string name="confirm_action">Konfirmasi</string>
 
-    <string name="logout">Keluar</string>
-    <string name="available">Tersedia</string>
-    <string name="closed">Ditutup</string>
     <string name="github_account">Akun GitHub</string>
     <string name="login_github">Masuk ke GitHub</string>
     <string name="edit_description">Edit deskripsi</string>
@@ -2390,7 +2119,6 @@ Sekarang Anda dapat menggunakan mode AutoGLM di antarmuka percakapan.</string>
     <string name="market_review_approved">Telah disetujui</string>
     <string name="market_review_pending">Menunggu tinjauan</string>
     <string name="remove">Hapus</string>
-    <string name="republish">Terbitkan ulang</string>
     <string name="try_changing_keywords">Coba ganti kata kunci</string>
     <string name="refresh_or_try_again_later">Segarkan atau coba lagi nanti</string>
 
@@ -2398,7 +2126,6 @@ Sekarang Anda dapat menggunakan mode AutoGLM di antarmuka percakapan.</string>
     <string name="create_and_publish">Buat dan Publikasikan</string>
     <string name="artifact_type_script">Skrip</string>
     <string name="artifact_type_package">Plugin</string>
-    <string name="downloading">Mengunduh</string>
     <string name="metadata_title">Metadata</string>
     <string name="type_label">Jenis</string>
     <string name="updated_at_label">Waktu Pembaruan</string>
@@ -2409,8 +2136,8 @@ Sekarang Anda dapat menggunakan mode AutoGLM di antarmuka percakapan.</string>
     <string name="character_group_member_count">Anggota: %1$d</string>
     <string name="delete_character_group">Hapus grup</string>
     <string name="delete_character_group_confirm">Yakin ingin menghapus grup "%1$s"?</string>
-    <string name="role_response_planner_planning">Merencanakan urutan bicara grup...</string>
-    <string name="role_response_planner_member_replying">Membuat balasan untuk "%1$s"...</string>
+    <string name="role_response_planner_planning">Merencanakan urutan bicara grup…</string>
+    <string name="role_response_planner_member_replying">Membuat balasan untuk "%1$s"…</string>
     <string name="role_response_planner_failed">Perencanaan grup gagal</string>
     <string name="group_members">Daftar anggota</string>
     <string name="group_add_member">Tambahkan anggota</string>
@@ -2437,9 +2164,9 @@ Sekarang Anda dapat menggunakan mode AutoGLM di antarmuka percakapan.</string>
     <string name="character_card_tool_access_requires_use_package">Paket / Skill / MCP saat ini diizinkan, tetapi use_package belum diizinkan. Harap aktifkan use_package di alat bawaan terlebih dahulu</string>
     <string name="character_card_tool_access_denied_runtime">Kartu karakter ini tidak mengizinkan penggunaan alat/sumber ini</string>
     <string name="character_card_custom_prompt">Prompt kustom</string>
-    <string name="character_card_custom_prompt_placeholder">Prompt kustom lanjutan...</string>
+    <string name="character_card_custom_prompt_placeholder">Prompt kustom lanjutan…</string>
     <string name="character_card_marks">Catatan</string>
-    <string name="character_card_marks_placeholder">Catatan pribadi, tidak memengaruhi AI...</string>
+    <string name="character_card_marks_placeholder">Catatan pribadi, tidak memengaruhi AI…</string>
     <string name="character_card_edit_name">Edit nama</string>
     <string name="character_card_edit_description">Edit deskripsi</string>
     <string name="character_card_edit_character_setting">Edit pengaturan karakter</string>
@@ -2452,13 +2179,12 @@ Sekarang Anda dapat menggunakan mode AutoGLM di antarmuka percakapan.</string>
     <string name="go_to_terminal_config">Pergi ke konfigurasi terminal</string>
     <string name="nodejs_pip_environment_configured">Lingkungan NodeJS dan pip sudah dikonfigurasi, fungsi plugin MCP dapat digunakan dengan normal.</string>
     <string name="open_terminal">Buka terminal</string>
-    <string name="browse">Jelajahi</string>
     <string name="user_avatar">Avatar pengguna</string>
     <string name="clear_search">Hapus pencarian</string>
     <string name="no_matching_plugins_found">Tidak ditemukan plugin yang cocok</string>
     <string name="no_matching_skills_found">Tidak ditemukan Skill yang cocok</string>
     <string name="no_matching_packages_found">Tidak ditemukan paket skrip yang cocok</string>
-    <string name="skill_market_search_placeholder">Cari nama Skill, deskripsi, penulis...</string>
+    <string name="skill_market_search_placeholder">Cari nama Skill, deskripsi, penulis…</string>
     <string name="package_market_search_placeholder">Cari paket skrip</string>
     <string name="please_login_github_first">Harap login ke GitHub terlebih dahulu</string>
 
@@ -2469,29 +2195,21 @@ Sekarang Anda dapat menggunakan mode AutoGLM di antarmuka percakapan.</string>
     <string name="appearance_prompt">Prompt penampilan</string>
     <string name="appearance_prompt_desc">Jelaskan ciri-ciri fisik karakter, digunakan untuk menghasilkan gambar selfie</string>
     <string name="appearance_description_label">Deskripsi penampilan</string>
-    <string name="appearance_prompt_placeholder">Contoh: rambut panjang, mata ungu, rompi sweater...</string>
+    <string name="appearance_prompt_placeholder">Contoh: rambut panjang, mata ungu, rompi sweater…</string>
     <string name="appearance_prompt_tip">Tip: Gunakan kata kunci bahasa Inggris untuk mendeskripsikan ciri fisik, pisahkan beberapa kata kunci dengan koma</string>
     <string name="feature_explanation">Penjelasan fitur</string>
     <string name="waifu_mode_explanation">• Mode biasa: Balasan AI dikirim sekaligus\n• Mode Waifu: Balasan AI dipisah per kalimat, setiap kalimat dalam gelembung terpisah\n• Penundaan cerdas: Waktu tunda dihitung berdasarkan panjang kalimat\n• Pembersihan otomatis: Hapus label status, hanya tampilkan teks biasa\n• Fitur opsional: Hapus tanda baca di akhir kalimat, edit prompt Waifu, aktifkan stiker\n• Skenario yang cocok: Simulasi ritme percakapan yang lebih alami\n• Catatan: Mode ini mungkin kurang cocok untuk adaptasi panggilan alat</string>
     <string name="settings_saved_message">Pengaturan telah disimpan</string>
-    <string name="github_account_not_logged_in">Belum masuk</string>
-    <string name="github_account_info_title">Informasi akun</string>
-    <string name="github_account_info_id">ID</string>
-    <string name="github_account_info_public_repos">Repositori publik</string>
-    <string name="github_account_info_followers">Pengikut</string>
-    <string name="github_account_info_following">Mengikuti</string>
-    <string name="github_account_info_not_available">Informasi akun dapat dilihat setelah masuk</string>
-    <string name="github_account_not_logged_in_desc">Silakan masuk ke akun GitHub terlebih dahulu</string>
     <string name="character_card_description">Deskripsi</string>
     <string name="character_card_character_setting">Pengaturan karakter</string>
-    <string name="character_card_character_setting_placeholder">Jelaskan ciri-ciri kepribadian karakter...</string>
+    <string name="character_card_character_setting_placeholder">Jelaskan ciri-ciri kepribadian karakter…</string>
     <string name="character_card_opening_statement">Pembukaan</string>
-    <string name="character_card_opening_statement_placeholder">Pembukaan atau sapaan karakter...</string>
+    <string name="character_card_opening_statement_placeholder">Pembukaan atau sapaan karakter…</string>
     <string name="character_card_translate_opening_statement">Terjemahkan pembukaan</string>
     <string name="character_card_other_content_chat">Konten lainnya (obrolan)</string>
     <string name="character_card_other_content_voice">Konten lainnya (suara)</string>
-    <string name="character_card_other_content_chat_placeholder">Latar belakang karakter, pengalaman, dll...</string>
-    <string name="character_card_other_content_voice_placeholder">Tulis tambahan untuk suara di sini...</string>
+    <string name="character_card_other_content_chat_placeholder">Latar belakang karakter, pengalaman, dll…</string>
+    <string name="character_card_other_content_voice_placeholder">Tulis tambahan untuk suara di sini…</string>
     <string name="character_card_tags">Tag</string>
     <string name="character_card_no_custom_tags">Tidak ada tag yang tersedia. Silakan buat di pengaturan.</string>
     <string name="character_groups">Grup</string>
@@ -2499,11 +2217,11 @@ Sekarang Anda dapat menggunakan mode AutoGLM di antarmuka percakapan.</string>
 
     <string name="need_login_github_manage_artifacts">Perlu login ke GitHub untuk mengelola skrip dan paket alat yang Anda terbitkan</string>
     <string name="available_artifacts_market">Skrip dan paket alat yang tersedia</string>
-    <string name="artifact_market_search_placeholder">Cari nama, deskripsi, penulis...</string>
+    <string name="artifact_market_search_placeholder">Cari nama, deskripsi, penulis…</string>
     <string name="no_matching_artifacts_found">Tidak ditemukan entri yang cocok</string>
     <string name="no_artifacts_available">Belum ada skrip atau paket alat yang tersedia</string>
     <string name="publish_new_artifact">Terbitkan entri baru</string>
-    <string name="loading_your_artifacts">Memuat konten terbitan Anda...</string>
+    <string name="loading_your_artifacts">Memuat konten terbitan Anda…</string>
     <string name="no_published_artifacts_yet">Belum menerbitkan skrip atau paket alat apa pun</string>
     <string name="click_button_publish_first_artifact">Klik tombol di atas untuk menerbitkan skrip atau paket alat pertama Anda</string>
     <string name="confirm_remove_artifact_from_market">Yakin ingin menghapus entri "%1$s" dari pasar? Tindakan ini akan menutup Issue terkait, tetapi tidak menghapus repositori terbitan Anda.</string>
@@ -2551,8 +2269,8 @@ Sekarang Anda dapat menggunakan mode AutoGLM di antarmuka percakapan.</string>
     <string name="install_config_example">{"mcpServers": {"example": {"command": "npx", "args": ["example@latest"]}}}</string>
     <string name="install_config_optional_description">Berikan konfigurasi MCP JSON, pengguna dapat langsung mengimpornya. Opsional.</string>
     <string name="install_config_colon">Konfigurasi instalasi: %1$s</string>
-    <string name="updating_progress">Memperbarui...</string>
-    <string name="publishing_progress">Mempublikasikan...</string>
+    <string name="updating_progress">Memperbarui…</string>
+    <string name="publishing_progress">Mempublikasikan…</string>
     <string name="please_check_submitted_info">Silakan periksa informasi yang Anda kirim:</string>
     <string name="name_colon">Nama: %1$s</string>
     <string name="description_colon">Deskripsi: %1$s</string>
@@ -2603,12 +2321,12 @@ Sekarang Anda dapat menggunakan mode AutoGLM di antarmuka percakapan.</string>
     <string name="mnn_refresh_models">Segarkan daftar model</string>
     <string name="mnn_delete_model_done">Model lokal telah dihapus</string>
     <string name="mnn_delete_model_failed">Model lokal tidak dapat dihapus. Periksa log.</string>
-    <string name="mnn_loading_models">Memuat daftar model...</string>
-    <string name="mnn_connecting">Menghubungkan...</string>
+    <string name="mnn_loading_models">Memuat daftar model…</string>
+    <string name="mnn_connecting">Menghubungkan…</string>
     <string name="mnn_load_failed">Gagal memuat</string>
     <string name="mnn_retry">Coba lagi</string>
     <string name="mnn_start_download">Mulai unduh</string>
-    <string name="mnn_search_models">Cari model...</string>
+    <string name="mnn_search_models">Cari model…</string>
     <string name="mnn_no_search_results">Tidak ditemukan model yang cocok</string>
     <string name="error_unsupported_field">Bidang tidak didukung: %1$s</string>
     <string name="no_character_card">Tidak ada kartu karakter</string>
@@ -2628,7 +2346,7 @@ Sekarang Anda dapat menggunakan mode AutoGLM di antarmuka percakapan.</string>
     <string name="mcp_plugin_no_comments">Belum ada komentar</string>
     <string name="mcp_plugin_be_first_comment">Jadilah orang pertama yang berkomentar!</string>
     <string name="mcp_plugin_add_comment">Tambahkan Komentar</string>
-    <string name="mcp_plugin_comment_hint">Bagikan pemikiran Anda atau ajukan pertanyaan...</string>
+    <string name="mcp_plugin_comment_hint">Bagikan pemikiran Anda atau ajukan pertanyaan…</string>
     <string name="mcp_plugin_post_comment">Publikasikan</string>
     <string name="mcp_plugin_cancel">Batal</string>
     <string name="advanced_settings">Pengaturan Lanjutan</string>
@@ -2723,10 +2441,6 @@ Sekarang Anda dapat menggunakan mode AutoGLM di antarmuka percakapan.</string>
     <string name="dialog_button_confirm">Muat Ulang</string>
     <string name="dialog_button_dismiss">Batal</string>
     <string name="llama_gpu_layers_subtitle">Hanya berlaku jika build saat ini memiliki backend GPU, 0 berarti CPU murni</string>
-    <string name="llama_use_mmap">Gunakan mmap</string>
-    <string name="llama_flash_attention">Aktifkan Flash Attention</string>
-    <string name="llama_kv_unified">Cache KV terpadu</string>
-    <string name="llama_offload_kqv">Offload KQV ke GPU</string>
     <string name="workflow_execution_running">Sedang dieksekusi…</string>
     <string name="workflow_execution_success">Eksekusi berhasil</string>
     <string name="workflow_execution_failed">Eksekusi gagal</string>
@@ -2789,8 +2503,6 @@ Sekarang Anda dapat menggunakan mode AutoGLM di antarmuka percakapan.</string>
     <string name="llama_thread_count">Jumlah thread</string>
     <string name="llama_context_size">Panjang konteks</string>
     <string name="llama_context_size_subtitle">Di Android, disarankan untuk mulai dari 2048, terlalu besar dapat menyebabkan kegagalan inisialisasi karena tekanan memori</string>
-    <string name="llama_batch_size">Ukuran batch</string>
-    <string name="llama_ubatch_size">Ukuran batch mikro</string>
     <string name="llama_gpu_layers">Jumlah lapisan GPU</string>
 
     <string name="text_label">Teks</string>
@@ -2821,7 +2533,6 @@ Sekarang Anda dapat menggunakan mode AutoGLM di antarmuka percakapan.</string>
     <string name="version_code">Kode Versi</string>
     <string name="app_icon">Ikon aplikasi:</string>
     <string name="click_select_icon">Klik untuk memilih ikon</string>
-    <string name="exporting">Sedang Mengekspor</string>
     <string name="export_failed">Ekspor Gagal</string>
     <string name="file_saved_to">File telah disimpan ke:</string>
     <string name="token_limit_warning">Peringatan Batas Token</string>
@@ -2831,7 +2542,7 @@ Sekarang Anda dapat menggunakan mode AutoGLM di antarmuka percakapan.</string>
     <string name="microphone_permission_denied_toast">Izin mikrofon ditolak</string>
     <string name="executing_tool">Sedang menjalankan alat: %1$s</string>
     <string name="processing_tool_result">Sedang memproses hasil alat: %1$s</string>
-    <string name="input_question_hint">Silakan masukkan pertanyaan Anda...</string>
+    <string name="input_question_hint">Silakan masukkan pertanyaan Anda…</string>
 
     <string name="settings_context_card_content">· Panjang Konteks: Disarankan diatur ke nilai maksimum yang Anda gunakan sehari-hari.\n· Panjang Konteks Maksimum: Disarankan diatur ke nilai maksimum yang didukung oleh API model.\nPerangkat lunak akan secara otomatis mengompresi konteks saat mencapai ambang batas, untuk mencegah melebihi batas. Harap diperhatikan, konteks yang lebih besar tidak selalu lebih baik, memerlukan kerja sama antara pengguna dan perangkat lunak.</string>
     <string name="reply">Balas</string>
@@ -2855,7 +2566,7 @@ Sekarang Anda dapat menggunakan mode AutoGLM di antarmuka percakapan.</string>
     <string name="visual">Visual</string>
     <string name="plain_text">Teks Biasa</string>
     <string name="plain_text_content">Konten Teks Biasa</string>
-    <string name="input_text_content">Masukkan konten teks...</string>
+    <string name="input_text_content">Masukkan konten teks…</string>
 
     <string name="api_key_pool_test_pause">Jeda</string>
     <string name="api_key_pool_clear_marks">Hapus Tanda</string>
@@ -3123,7 +2834,6 @@ Sekarang Anda dapat menggunakan mode AutoGLM di antarmuka percakapan.</string>
     <string name="ffmpeg_param_framerate">-r: Frame rate</string>
     <string name="ffmpeg_command_success">Perintah berhasil dieksekusi</string>
     <string name="ffmpeg_command_failed">Perintah gagal dieksekusi</string>
-    <string name="ffmpeg_command_label">Perintah: %1$s</string>
     <string name="ffmpeg_return_code">Kode kembali: %1$s</string>
     <string name="ffmpeg_processing_time">Waktu pemrosesan: %1$sms</string>
     <string name="uidebugger_current_interface">Antarmuka analisis saat ini</string>
@@ -3135,7 +2845,7 @@ Sekarang Anda dapat menggunakan mode AutoGLM di antarmuka percakapan.</string>
     <string name="uidebugger_activity_monitor_listening">Sedang memantau peristiwa Activity</string>
     <string name="uidebugger_activity_monitor_stopped">Pemantauan dihentikan</string>
     <string name="uidebugger_activity_monitor_current_activity">Aktivitas saat ini</string>
-    <string name="uidebugger_activity_monitor_waiting">Memantau, menunggu peristiwa Activity...</string>
+    <string name="uidebugger_activity_monitor_waiting">Memantau, menunggu peristiwa Activity…</string>
     <string name="uidebugger_activity_monitor_click_to_start">Klik tombol mulai untuk memulai pemantauan peristiwa Activity</string>
     <string name="uidebugger_activity_monitor_event_log">Catatan peristiwa (%1$d)</string>
     <string name="uidebugger_activity_monitor_item_activity">Aktivitas: %1$s</string>
@@ -3192,17 +2902,17 @@ Sekarang Anda dapat menggunakan mode AutoGLM di antarmuka percakapan.</string>
     <string name="logcat_unknown_error">Kesalahan tidak diketahui</string>
     <string name="logcat_saved_to">Log telah disimpan ke: %1$s</string>
 
-    <string name="backup_raw_snapshot_progress_zipping_files">Sedang mengompresi files...</string>
-    <string name="backup_raw_snapshot_progress_zipping_shared_prefs">Sedang mengompresi shared_prefs...</string>
-    <string name="backup_raw_snapshot_progress_zipping_datastore">Sedang mengompresi datastore...</string>
-    <string name="backup_raw_snapshot_progress_zipping_databases">Sedang mengompresi databases...</string>
-    <string name="backup_raw_snapshot_progress_finalizing">Sedang menyelesaikan...</string>
-    <string name="backup_raw_snapshot_progress_reading_zip">Sedang membaca file cadangan...</string>
-    <string name="backup_raw_snapshot_progress_extracting">Sedang mengekstrak...</string>
-    <string name="backup_raw_snapshot_progress_replacing_files">Sedang menulis files...</string>
-    <string name="backup_raw_snapshot_progress_replacing_shared_prefs">Sedang menulis shared_prefs...</string>
-    <string name="backup_raw_snapshot_progress_replacing_datastore">Sedang menulis datastore...</string>
-    <string name="backup_raw_snapshot_progress_replacing_databases">Sedang menulis databases...</string>
+    <string name="backup_raw_snapshot_progress_zipping_files">Sedang mengompresi files…</string>
+    <string name="backup_raw_snapshot_progress_zipping_shared_prefs">Sedang mengompresi shared_prefs…</string>
+    <string name="backup_raw_snapshot_progress_zipping_datastore">Sedang mengompresi datastore…</string>
+    <string name="backup_raw_snapshot_progress_zipping_databases">Sedang mengompresi databases…</string>
+    <string name="backup_raw_snapshot_progress_finalizing">Sedang menyelesaikan…</string>
+    <string name="backup_raw_snapshot_progress_reading_zip">Sedang membaca file cadangan…</string>
+    <string name="backup_raw_snapshot_progress_extracting">Sedang mengekstrak…</string>
+    <string name="backup_raw_snapshot_progress_replacing_files">Sedang menulis files…</string>
+    <string name="backup_raw_snapshot_progress_replacing_shared_prefs">Sedang menulis shared_prefs…</string>
+    <string name="backup_raw_snapshot_progress_replacing_datastore">Sedang menulis datastore…</string>
+    <string name="backup_raw_snapshot_progress_replacing_databases">Sedang menulis databases…</string>
     <string name="backup_raw_snapshot_restore_confirm_title">Konfirmasi Pemulihan Snapshot File</string>
     <string name="backup_raw_snapshot_restore_confirm_message">Data aplikasi saat ini akan ditimpa dengan file cadangan berikut:\n%1$s\n\nTindakan ini tidak dapat dibatalkan. Disarankan untuk membuat cadangan terlebih dahulu sebelum memulihkan.</string>
     <string name="backup_raw_snapshot_restore_confirm_action">Konfirmasi Pemulihan</string>
@@ -3223,9 +2933,9 @@ Sekarang Anda dapat menggunakan mode AutoGLM di antarmuka percakapan.</string>
     <string name="backup_model_config">Konfigurasi Model</string>
     <string name="backup_model_config_subtitle">Cadangkan dan pulihkan semua pengaturan model, termasuk kunci API dan parameter</string>
     <string name="backup_model_config_current_count">Saat ini ada %1$d konfigurasi model.</string>
-    <string name="backup_exporting">Sedang mengekspor %1$s...</string>
-    <string name="backup_importing">Sedang mengimpor %1$s...</string>
-    <string name="backup_deleting">Sedang menghapus riwayat obrolan...</string>
+    <string name="backup_exporting">Sedang mengekspor %1$s…</string>
+    <string name="backup_importing">Sedang mengimpor %1$s…</string>
+    <string name="backup_deleting">Sedang menghapus riwayat obrolan…</string>
     <string name="backup_export_success">Ekspor Berhasil</string>
     <string name="backup_import_success">Impor Berhasil</string>
     <string name="backup_delete_success">Penghapusan Berhasil</string>
@@ -3324,8 +3034,8 @@ Sekarang Anda dapat menggunakan mode AutoGLM di antarmuka percakapan.</string>
     <string name="backup_room_db_restore_from_file">Pulihkan dari File</string>
     <string name="backup_room_db_recent_auto_backups">Tiga Cadangan Terakhir (Otomatis + Manual, hanya menampilkan 3)</string>
     <string name="backup_room_db_restore_to_day">Pulihkan ke: %1$s</string>
-    <string name="backup_room_db_backing_up">Mencadangkan basis data...</string>
-    <string name="backup_room_db_restoring">Memulihkan basis data...</string>
+    <string name="backup_room_db_backing_up">Mencadangkan basis data…</string>
+    <string name="backup_room_db_restoring">Memulihkan basis data…</string>
     <string name="backup_room_db_restore_success">Pemulihan Berhasil</string>
     <string name="backup_room_db_restore_failed">Pemulihan Gagal</string>
     <string name="backup_room_db_backup_type_auto">Otomatis</string>
@@ -3349,10 +3059,10 @@ Sekarang Anda dapat menggunakan mode AutoGLM di antarmuka percakapan.</string>
     <string name="backup_raw_snapshot_desc">Akan mengemas direktori data internal aplikasi seperti files/shared_prefs/datastore/databases (lingkungan terminal Linux volumenya sangat besar, tidak dicadangkan secara default). Pemulihan akan menimpa data saat ini dan memerlukan restart aplikasi untuk berlaku. Beberapa data terenkripsi mungkin tidak dapat digunakan setelah pindah perangkat/instal ulang.</string>
     <string name="backup_raw_snapshot_backup_now">Cadangkan Sekarang</string>
     <string name="backup_raw_snapshot_restore_from_file">Pulihkan dari File</string>
-    <string name="backup_raw_snapshot_backing_up">Membuat cadangan snapshot file...</string>
-    <string name="backup_raw_snapshot_restoring">Memulihkan cadangan snapshot file...</string>
-    <string name="backup_raw_snapshot_progress_preparing">Mempersiapkan...</string>
-    <string name="backup_raw_snapshot_progress_scanning_files">Menghitung file...</string>
+    <string name="backup_raw_snapshot_backing_up">Membuat cadangan snapshot file…</string>
+    <string name="backup_raw_snapshot_restoring">Memulihkan cadangan snapshot file…</string>
+    <string name="backup_raw_snapshot_progress_preparing">Mempersiapkan…</string>
+    <string name="backup_raw_snapshot_progress_scanning_files">Menghitung file…</string>
     <string name="backup_raw_snapshot_progress_scanning_files_with_count">Menghitung file: %1$d</string>
 
     <string name="backup_export_failed_create_file">Ekspor gagal: Tidak dapat membuat file</string>
@@ -3431,7 +3141,7 @@ Sekarang Anda dapat menggunakan mode AutoGLM di antarmuka percakapan.</string>
     <string name="backup_cancel">Batal</string>
     <string name="provider_doubao">Volcengine Ark (Doubao Series)</string>
     <string name="provider_nvidia">NVIDIA NIM (Nemotron / Multi-model)</string>
-    <string name="help_loading_message">Sedang memuat panduan penggunaan...</string>
+    <string name="help_loading_message">Sedang memuat panduan penggunaan…</string>
     <string name="vd_overlay_a11y_minimize">Minimalkan</string>
     <string name="vd_overlay_a11y_exit_fullscreen">Keluar dari Layar Penuh</string>
     <string name="vd_overlay_a11y_close">Tutup</string>
@@ -3463,7 +3173,7 @@ Sekarang Anda dapat menggunakan mode AutoGLM di antarmuka percakapan.</string>
     <string name="toolreg_link_memories_desc">Tautkan memori: "%1$s" -&gt; "%2$s" (Tipe: %3$s)</string>
     <string name="toolreg_use_package_desc">Gunakan paket alat: %1$s</string>
     <string name="toolreg_calculate_desc">Hitung ekspresi: %1$s</string>
-    <string name="toolreg_visit_web_search_link_desc">Kunjungi tautan #%1$s dari hasil pencarian sebelumnya (Visit Key: %2$s...)</string>
+    <string name="toolreg_visit_web_search_link_desc">Kunjungi tautan #%1$s dari hasil pencarian sebelumnya (Visit Key: %2$s…)</string>
     <string name="toolreg_visit_web_url_desc">Kunjungi halaman web: %1$s</string>
     <string name="toolreg_visit_web_desc">Kunjungi halaman web</string>
     <string name="toolreg_sleep_desc">Tidur %1$d milidetik</string>
@@ -3658,8 +3368,8 @@ Sekarang Anda dapat menggunakan mode AutoGLM di antarmuka percakapan.</string>
     <string name="memory_error_link_memories">Gagal menghubungkan memori: %1$s</string>
     <string name="memory_repository_folder_description_title">Deskripsi Folder</string>
     <string name="memory_repository_folder_description_content">Ini adalah deskripsi folder %1$s.</string>
-    <string name="gemini_connecting">Membuat koneksi...</string>
-    <string name="gemini_connected_success">Koneksi berhasil, memproses respons...</string>
+    <string name="gemini_connecting">Membuat koneksi…</string>
+    <string name="gemini_connected_success">Koneksi berhasil, memproses respons…</string>
     <string name="gemini_request_headers">Request headers: \n%1$s</string>
     <string name="gemini_response_empty">Respons kosong</string>
     <string name="gemini_unknown_error">Kesalahan tidak diketahui</string>
@@ -3699,15 +3409,13 @@ Sekarang Anda dapat menggunakan mode AutoGLM di antarmuka percakapan.</string>
     <string name="mcp_confirm">Konfirmasi</string>
     <string name="memory_folder_label2">Folder</string>
     <string name="memory_tags">Tag</string>
-    <string name="memory_add_tag_hint">Tambahkan tag baru...</string>
+    <string name="memory_add_tag_hint">Tambahkan tag baru…</string>
     <string name="uidebugger_stop_monitoring">Hentikan pemantauan</string>
     <string name="uidebugger_start_monitoring">Mulai pemantauan</string>
     <string name="uidebugger_clear">Hapus</string>
     <string name="autoglm_virtual_screen">Menggunakan layar virtual untuk sesi ini</string>
-    <string name="htmlpackager_step1_title">Langkah 1: Pilih folder proyek</string>
     <string name="htmlpackager_select_folder">Pilih folder</string>
     <string name="htmlpackager_selected">Dipilih: %1$s</string>
-    <string name="htmlpackager_step2_title">Langkah 2: Tentukan file entri</string>
     <string name="htmlpackager_main_html">File HTML utama</string>
     <string name="htmlpackager_generate_package">Buat paket instalasi</string>
     <string name="common_expand">Bentangkan</string>
@@ -3815,7 +3523,7 @@ Sekarang Anda dapat menggunakan mode AutoGLM di antarmuka percakapan.</string>
     <string name="mcp_deploy_in_progress">Sedang menerapkan</string>
     <string name="mcp_env_variables">Variabel lingkungan</string>
     <string name="mcp_close">Tutup</string>
-    <string name="mcp_preparing_deploy">Mempersiapkan penerapan...</string>
+    <string name="mcp_preparing_deploy">Mempersiapkan penerapan…</string>
     <string name="mcp_deploy_completed">Penerapan selesai</string>
     <string name="mcp_deploy_log">Log penerapan</string>
     <string name="mcp_lines_count">%1$d baris</string>
@@ -3829,22 +3537,22 @@ Sekarang Anda dapat menggunakan mode AutoGLM di antarmuka percakapan.</string>
     <string name="mcp_edit_deploy_commands">Edit perintah penerapan</string>
     <string name="mcp_command_hint">Satu perintah per baris, pastikan perintah benar. Perintah startup akan otomatis dilewati.</string>
     <string name="mcp_deploy_commands">Perintah penerapan</string>
-    <string name="mcp_loading_commands">Sedang memuat perintah...</string>
+    <string name="mcp_loading_commands">Sedang memuat perintah…</string>
     <string name="mcp_lines_suffix">%1$d baris</string>
     <string name="mcp_confirm_and_deploy">Konfirmasi dan terapkan</string>
     <string name="mcp_uninstall_success">Penghapusan berhasil!</string>
     <string name="mcp_operation_success">%1$s berhasil!</string>
     <string name="mcp_plugin_installed_to">Plugin telah %1$s ke:</string>
     <string name="mcp_operation_failed">%1$s gagal</string>
-    <string name="mcp_preparing_operation">Mempersiapkan %1$s...</string>
+    <string name="mcp_preparing_operation">Mempersiapkan %1$s…</string>
 
-    <string name="mcp_downloading_plugin">Mengunduh plugin...</string>
-    <string name="mcp_deleting_files">Menghapus file...</string>
-    <string name="mcp_extracting_files">Mengekstrak file...</string>
+    <string name="mcp_downloading_plugin">Mengunduh plugin…</string>
+    <string name="mcp_deleting_files">Menghapus file…</string>
+    <string name="mcp_extracting_files">Mengekstrak file…</string>
     <string name="mcp_operation_complete">%1$s selesai!</string>
-    <string name="mcp_preparing">Mempersiapkan...</string>
+    <string name="mcp_preparing">Mempersiapkan…</string>
     <string name="mcp_ok">OK</string>
-    <string name="mcp_operation_in_progress">%1$s sedang berlangsung...</string>
+    <string name="mcp_operation_in_progress">%1$s sedang berlangsung…</string>
     <string name="pkg_tip">Tips</string>
     <string name="pkg_automation_removed">Fitur konfigurasi otomatisasi UI Kotlin telah dihapus.</string>
     <string name="pkg_automation_func_removed">Eksekusi fitur otomatisasi UI Kotlin (route/config) telah dihapus.</string>
@@ -3885,9 +3593,8 @@ Sekarang Anda dapat menggunakan mode AutoGLM di antarmuka percakapan.</string>
     <string name="mcp_plugin_details">Detail Plugin</string>
     <string name="mcp_config_settings">Pengaturan Konfigurasi</string>
     <string name="mcp_no_description">Belum ada deskripsi</string>
-    <string name="usage">Pemakaian</string>
 
-    <string name="skillmgr_detail_loading">Sedang membaca detail Skill...</string>
+    <string name="skillmgr_detail_loading">Sedang membaca detail Skill…</string>
     <string name="skillmgr_detail_directory">Direktori Skill</string>
     <string name="skillmgr_detail_entry_file">File entri</string>
     <string name="skillmgr_detail_imported_contents">Konten yang telah diimpor</string>
@@ -3905,7 +3612,7 @@ Sekarang Anda dapat menggunakan mode AutoGLM di antarmuka percakapan.</string>
     <string name="theme_recrop">Potong ulang</string>
     <string name="theme_font_settings">Pengaturan font</string>
     <string name="app_content_navigate_back">Kembali</string>
-    <string name="app_content_loading">Sedang memuat...</string>
+    <string name="app_content_loading">Sedang memuat…</string>
     <string name="theme_font_default">Font default</string>
     <string name="theme_font_serif">Serif</string>
     <string name="theme_font_sans_serif">Sans Serif</string>
@@ -3926,13 +3633,10 @@ Sekarang Anda dapat menggunakan mode AutoGLM di antarmuka percakapan.</string>
     <string name="stream_markdown_rendering">Rendering streaming</string>
     <string name="virtual_display_not_ready">Layar virtual Shower belum siap</string>
     <string name="xml_content">Konten XML</string>
-    <string name="character">Karakter</string>
     <string name="character_card_model_switch_confirm_title">Ubah model yang terikat ke kartu karakter</string>
     <string name="character_card_model_switch_confirm_message">Kartu karakter saat ini telah terikat ke model percakapan. Melanjutkan akan mengubah ikatan model kartu karakter ini, tidak akan mengubah konfigurasi model percakapan global.</string>
     <string name="character_card_model_switch_confirm_action">Konfirmasi perubahan</string>
-    <string name="custom_parameters">Parameter kustom</string>
     <string name="filediff_tool_result">Hasil eksekusi alat</string>
-    <string name="ffmpeg_use_template">Gunakan templat ini</string>
     <string name="filelist_go_back">Kembali ke direktori atas</string>
     <string name="shell_cmd_test">Uji perintah</string>
 
@@ -4082,13 +3786,13 @@ Sekarang Anda dapat menggunakan mode AutoGLM di antarmuka percakapan.</string>
     <string name="workflow_error_cannot_schedule">Tidak dapat menjadwalkan alur kerja</string>
     <string name="workflow_error_schedule_failed">Gagal menjadwalkan alur kerja</string>
     <string name="workflow_error_cancel_schedule_failed">Gagal membatalkan penjadwalan</string>
-    <string name="conversation_summary_preparing">Menyiapkan ringkasan...</string>
-    <string name="conversation_summary_writing_title">Membuat judul...</string>
-    <string name="conversation_summary_core_task">Membuat status tugas inti...</string>
-    <string name="conversation_summary_interaction">Membuat alur interaksi dan pengaturan...</string>
-    <string name="conversation_summary_progress">Membuat riwayat percakapan dan ringkasan...</string>
-    <string name="conversation_summary_key_info">Membuat informasi kunci dan konteks...</string>
-    <string name="conversation_summary_finishing">Menyelesaikan...</string>
+    <string name="conversation_summary_preparing">Menyiapkan ringkasan…</string>
+    <string name="conversation_summary_writing_title">Membuat judul…</string>
+    <string name="conversation_summary_core_task">Membuat status tugas inti…</string>
+    <string name="conversation_summary_interaction">Membuat alur interaksi dan pengaturan…</string>
+    <string name="conversation_summary_progress">Membuat riwayat percakapan dan ringkasan…</string>
+    <string name="conversation_summary_key_info">Membuat informasi kunci dan konteks…</string>
+    <string name="conversation_summary_finishing">Menyelesaikan…</string>
     <string name="conversation_summary_completed">Ringkasan selesai</string>
     <string name="demo_cmd_get_android_version">Dapatkan versi Android</string>
     <string name="demo_cmd_list_packages">Daftar nama paket aplikasi yang terinstal</string>
@@ -4141,12 +3845,12 @@ Sekarang Anda dapat menggunakan mode AutoGLM di antarmuka percakapan.</string>
     <string name="mcp_deployment_create_directory_failed">Gagal membuat direktori plugin</string>
     <string name="mcp_deployment_minimal_complete">Penyebaran minimal plugin tipe %1$s selesai, siap digunakan</string>
     <string name="mcp_deployment_plugin_not_exist">Direktori plugin tidak ada: %1$s</string>
-    <string name="mcp_deployment_using_market_config">Menggunakan konfigurasi pasar untuk menyebarkan plugin...</string>
-    <string name="mcp_deployment_analyzing_structure">Menganalisis struktur proyek...</string>
-    <string name="mcp_deployment_saving_config">Menyimpan konfigurasi MCP...</string>
+    <string name="mcp_deployment_using_market_config">Menggunakan konfigurasi pasar untuk menyebarkan plugin…</string>
+    <string name="mcp_deployment_analyzing_structure">Menganalisis struktur proyek…</string>
+    <string name="mcp_deployment_saving_config">Menyimpan konfigurasi MCP…</string>
     <string name="mcp_deployment_save_config_failed">Gagal menyimpan konfigurasi MCP</string>
     <string name="mcp_deployment_error">Kesalahan penyebaran: %1$s</string>
-    <string name="mcp_deployment_copying_files">Menyalin file plugin ke direktori target...</string>
+    <string name="mcp_deployment_copying_files">Menyalin file plugin ke direktori target…</string>
     <string name="mcp_deployment_copy_failed">Gagal menyalin file ke direktori target: %1$s</string>
     <string name="mcp_deployment_switching_directory">Beralih ke direktori plugin</string>
     <string name="mcp_deployment_switch_failed">Gagal beralih ke direktori plugin</string>
@@ -4156,13 +3860,13 @@ Sekarang Anda dapat menggunakan mode AutoGLM di antarmuka percakapan.</string>
     <string name="mcp_deployment_success">Penyebaran plugin berhasil: %1$s\nJalur penyebaran: %2$s\nNama server: %3$s\nWaktu penyebaran: %4$s</string>
     <string name="mcp_repository_server_not_found">Informasi server yang sesuai tidak ditemukan</string>
     <string name="webvisit_title">Mengakses Halaman Web</string>
-    <string name="webvisit_status_loading_page">Memuat halaman...</string>
-    <string name="webvisit_status_waiting_page">Menunggu halaman dimuat sepenuhnya...</string>
+    <string name="webvisit_status_loading_page">Memuat halaman…</string>
+    <string name="webvisit_status_waiting_page">Menunggu halaman dimuat sepenuhnya…</string>
 
-    <string name="webvisit_status_captcha">Selesaikan verifikasi CAPTCHA dalam %1$d detik...</string>
-    <string name="webvisit_status_extracting">Sedang mengekstrak konten, akan dilanjutkan otomatis dalam %1$d detik...</string>
-    <string name="webvisit_status_extracted_waiting">Konten telah diekstrak, menunggu untuk dilanjutkan secara manual...</string>
-    <string name="webvisit_status_waiting_extraction">Halaman telah dimuat, menunggu untuk mengekstrak konten...</string>
+    <string name="webvisit_status_captcha">Selesaikan verifikasi CAPTCHA dalam %1$d detik…</string>
+    <string name="webvisit_status_extracting">Sedang mengekstrak konten, akan dilanjutkan otomatis dalam %1$d detik…</string>
+    <string name="webvisit_status_extracted_waiting">Konten telah diekstrak, menunggu untuk dilanjutkan secara manual…</string>
+    <string name="webvisit_status_waiting_extraction">Halaman telah dimuat, menunggu untuk mengekstrak konten…</string>
     <string name="webvisit_button_cancel_countdown">Batalkan hitung mundur</string>
     <string name="webvisit_button_cancel_auto">Batalkan otomatis</string>
     <string name="webvisit_button_cancel">Batal</string>
@@ -4173,20 +3877,9 @@ Sekarang Anda dapat menggunakan mode AutoGLM di antarmuka percakapan.</string>
     <string name="webvisit_button_extract">Ekstrak Konten</string>
     <string name="webvisit_cancelled">Operasi dibatalkan</string>
     <string name="webvisit_webview_unavailable">WebView tidak tersedia, tidak dapat mengekstrak konten.</string>
-    <string name="webvisit_help_loading_page">Sedang memuat halaman, harap tunggu...</string>
+    <string name="webvisit_help_loading_page">Sedang memuat halaman, harap tunggu…</string>
     <string name="webvisit_help_countdown">Hitung mundur otomatis sedang berjalan, klik \"Batalkan hitung mundur\" untuk menghentikan pemrosesan otomatis</string>
     <string name="webvisit_help_manual_mode">Telah beralih ke mode manual, klik \"Ekstrak Manual\" untuk melanjutkan</string>
-    <string name="siliconflow_voice_alex">Alex - Suara Pria Tenang</string>
-    <string name="siliconflow_voice_benjamin">Benjamin - Suara Pria Rendah</string>
-    <string name="siliconflow_voice_charles">Charles - Suara Pria Berkarisma</string>
-    <string name="siliconflow_voice_david">David - Suara Pria Ceria</string>
-    <string name="siliconflow_voice_anna">Anna - Suara Wanita Tenang</string>
-    <string name="siliconflow_voice_bella">Bella - Suara Wanita Bersemangat</string>
-    <string name="siliconflow_voice_claire">Claire - Suara Wanita Lembut</string>
-    <string name="siliconflow_voice_diana">Diana - Suara Wanita Ceria</string>
-    <string name="siliconflow_error_api_key_not_set">Kunci API belum diatur, harap isi di pengaturan.</string>
-    <string name="siliconflow_error_voice_id_not_set">ID Suara belum diatur, pilih suara yang valid.</string>
-    <string name="siliconflow_error_init_failed">Terjadi kesalahan tak terduga saat menginisialisasi layanan TTS SiliconFlow</string>
     <string name="modellist_error_cannot_connect">Tidak dapat terhubung ke server, periksa koneksi jaringan dan pastikan alamat API benar</string>
     <string name="modellist_error_fetch_failed">Gagal mengambil daftar model</string>
     <string name="modellist_error_missing_data">Format respons salah: bidang (data) tidak ada</string>
@@ -4202,7 +3895,7 @@ Sekarang Anda dapat menggunakan mode AutoGLM di antarmuka percakapan.</string>
     <string name="gemini_connection_success">Koneksi berhasil!</string>
     <string name="gemini_connection_test_failed">Tes koneksi gagal: %1$s</string>
     <string name="provider_error_response_empty">Respons API kosong</string>
-    <string name="provider_error_retry_message">%1$s, sedang melakukan percobaan ulang ke-%2$d...</string>
+    <string name="provider_error_retry_message">%1$s, sedang melakukan percobaan ulang ke-%2$d…</string>
     <string name="provider_error_timeout">Koneksi timeout</string>
     <string name="provider_error_unknown_host">Tidak dapat mengatasi host</string>
     <string name="provider_error_network_interrupted">Jaringan terputus</string>
@@ -4223,10 +3916,10 @@ Sekarang Anda dapat menggunakan mode AutoGLM di antarmuka percakapan.</string>
     <string name="phone_agent_virtual_screen_create_failed">Gagal membuat layar virtual.</string>
     <string name="phone_agent_virtual_screen_prewarm_failed">Gagal memanaskan layar virtual: %1$s</string>
     <string name="phone_agent_virtual_screen_not_started">Layar virtual gagal dimulai, dibatalkan untuk menghindari operasi di layar utama.</string>
-    <string name="phone_agent_thinking">Sedang berpikir...</string>
+    <string name="phone_agent_thinking">Sedang berpikir…</string>
     <string name="phone_agent_completed">Selesai</string>
-    <string name="phone_agent_executing_action">Sedang mengeksekusi %1$s...</string>
-    <string name="phone_agent_executing">Sedang mengeksekusi operasi...</string>
+    <string name="phone_agent_executing_action">Sedang mengeksekusi %1$s…</string>
+    <string name="phone_agent_executing">Sedang mengeksekusi operasi…</string>
     <string name="workflow_skip">Lewati</string>
     <string name="workflow_condition_type_mismatch">Jenis perbandingan kondisi tidak konsisten: left=\'%1$s\', right=\'%2$s\'</string>
     <string name="workflow_condition_not_met">Kondisi tidak terpenuhi</string>
@@ -4402,7 +4095,7 @@ Sekarang Anda dapat menggunakan mode AutoGLM di antarmuka percakapan.</string>
     <string name="chat_manual_update_memory_failed">Gagal memperbarui memori secara manual: %1$s</string>
     <string name="chat_summarizing_please_wait">Sedang meringkas, harap tunggu</string>
     <string name="chat_conversation_summary_generated">Ringkasan percakapan telah dibuat</string>
-    <string name="chat_compressing_history">Mengompresi riwayat...</string>
+    <string name="chat_compressing_history">Mengompresi riwayat…</string>
     <string name="chat_ai_service_unavailable_summarize">Layanan AI tidak tersedia, tidak dapat melakukan ringkasan</string>
 
     <string name="apk_unsigned_not_exist">File APK yang belum ditandatangani tidak ada: %1$s</string>
@@ -4482,18 +4175,18 @@ Sekarang Anda dapat menggunakan mode AutoGLM di antarmuka percakapan.</string>
     <string name="mnn_download_file_failed">Gagal mengunduh file: %1$s (HTTP %2$d)</string>
     <string name="mnn_download_paused">Unduhan dijeda</string>
     <string name="mcp_command_response">Respons</string>
-    <string name="enhanced_processing_message">Memproses pesan...</string>
-    <string name="enhanced_connecting_service">Menghubungkan ke layanan AI...</string>
-    <string name="enhanced_receiving_response">Menerima respons AI...</string>
+    <string name="enhanced_processing_message">Memproses pesan…</string>
+    <string name="enhanced_connecting_service">Menghubungkan ke layanan AI…</string>
+    <string name="enhanced_receiving_response">Menerima respons AI…</string>
     <string name="enhanced_error_with_message">Kesalahan: %1$s</string>
     <string name="enhanced_pure_thinking_only_warning">Peringatan: Harap keluarkan konten utama, dilarang hanya mengeluarkan konten pemikiran.</string>
     <string name="enhanced_truncated_tool_call_warning">Peringatan: Terdeteksi output panggilan alat terpotong. Semua panggilan alat pada putaran ini telah dibatalkan dan tidak akan dieksekusi. Coba kurangi output sekali pakai, pecah tugas, atau ganti model/penyedia yang lebih sesuai dan coba lagi.</string>
     <string name="status_warning_ai_error_summary">AI membuat kesalahan</string>
 
     <string name="status_warning_ai_error_detail_title">Penyebab Kesalahan AI</string>
-    <string name="enhanced_receiving_tool_result">Menerima respons AI setelah eksekusi alat...</string>
+    <string name="enhanced_receiving_tool_result">Menerima respons AI setelah eksekusi alat…</string>
     <string name="enhanced_process_tool_result_failed">Gagal memproses hasil eksekusi alat: %1$s</string>
-    <string name="openai_retry_with_count">%1$s, melakukan percobaan ulang ke-%2$d...</string>
+    <string name="openai_retry_with_count">%1$s, melakukan percobaan ulang ke-%2$d…</string>
     <string name="openai_error_timeout">Koneksi waktu habis</string>
     <string name="openai_error_cannot_resolve_host">Tidak dapat mengatasi host</string>
     <string name="openai_error_network_interrupted">Jaringan terputus</string>
@@ -4610,11 +4303,11 @@ Sekarang Anda dapat menggunakan mode AutoGLM di antarmuka percakapan.</string>
     <string name="functional_config_reset_done">Semua penetapan model fungsional dipulihkan ke default</string>
     <string name="default_character_card">Kartu karakter default</string>
     <string name="prompt_tag_unnamed">Label tanpa nama</string>
-    <string name="message_processing">Memproses pesan...</string>
+    <string name="message_processing">Memproses pesan…</string>
     <string name="message_role_user">Pengguna</string>
     <string name="role_card_chat_model_binding_parse_failed">Gagal mengurai pengikatan model percakapan kartu peran</string>
     <string name="message_workspace_sync_failed">Gagal menyinkronkan status ruang kerja: %1$s</string>
-    <string name="message_summarizing">Meringkas memori...</string>
+    <string name="message_summarizing">Meringkas memori…</string>
     <string name="message_send_failed">Gagal mengirim pesan: %1$s</string>
     <string name="message_send_interrupted_unexpected">Pengiriman pesan terhenti secara tidak terduga. Periksa log diagnostik sebelum mencoba lagi.</string>
     <string name="message_send_terminal_missing">Giliran pesan berakhir tanpa status terminal.\nKode diagnostik: %1$s\nEkspor log diagnostik.</string>
@@ -4623,7 +4316,6 @@ Sekarang Anda dapat menggunakan mode AutoGLM di antarmuka percakapan.</string>
     <string name="deepgram_stt_api_key_not_set">Kunci API Deepgram STT belum diatur, harap isi di pengaturan.</string>
     <string name="deepgram_stt_model_not_set">Model Deepgram STT belum diatur, harap isi di pengaturan (misalnya nova-2).</string>
     <string name="deepgram_stt_file_too_large">File audio terlalu besar (&gt;%1$dMB), harap persingkat durasi rekaman.</string>
-    <string name="deepgram_stt_request_failed">Gagal meminta Deepgram STT</string>
     <string name="generic_json_unsupported_format">Format JSON tidak didukung</string>
     <string name="generic_json_parse_failed">Gagal mengurai format JSON umum: %1$s</string>
     <string name="generic_json_import_from">Impor dari format umum</string>
@@ -4828,7 +4520,6 @@ Sekarang Anda dapat menggunakan mode AutoGLM di antarmuka percakapan.</string>
     <string name="web_session_userscript_private_draft">Belum dipasang; hanya disimpan di direktori privat aplikasi</string>
 
     <string name="openai_stt_error_file_too_large">File audio terlalu besar (&gt;%1$dMB), harap persingkat durasi rekaman.</string>
-    <string name="openai_stt_error_request_failed">Permintaan OpenAI STT gagal</string>
     <string name="openai_tts_error_url_not_set">URL OpenAI TTS belum diatur, harap isi alamat antarmuka lengkap (contoh: https://xxx/v1/audio/speech).</string>
     <string name="openai_tts_error_url_invalid_scheme">URL OpenAI TTS harus diawali dengan http:// atau https://.</string>
     <string name="openai_tts_error_url_invalid_path">URL OpenAI TTS harus mengandung /v1/audio/speech (harap isi lengkap hingga audio/speech).</string>
@@ -5020,7 +4711,7 @@ Sekarang Anda dapat menggunakan mode AutoGLM di antarmuka percakapan.</string>
     <string name="chat_delete_single_variant_failed">Gagal menghapus pesan tunggal: %1$s</string>
     <string name="share_preview_title">Pratinjau berbagi</string>
     <string name="share_preview_image_content_description">Pratinjau gambar berbagi</string>
-    <string name="share_preview_generating">Membuat pratinjau...</string>
+    <string name="share_preview_generating">Membuat pratinjau…</string>
     <string name="share_preview_expand_thinking">Perluas pemikiran</string>
     <string name="share_preview_expand_tools_groups">Perluas alat dan grup pemikiran</string>
     <string name="share_preview_include_background">Sertakan latar belakang</string>
@@ -5040,7 +4731,7 @@ Sekarang Anda dapat menggunakan mode AutoGLM di antarmuka percakapan.</string>
     <string name="pkg_toolpkg_workspace_templates">Jumlah template ruang kerja: %1$d</string>
     <string name="pkg_toolpkg_registered_workflow_templates">Template alur kerja</string>
     <string name="pkg_toolpkg_registered_workspace_templates">Template ruang kerja</string>
-    <string name="workspace_template_importing">Sedang mengimpor template plugin...</string>
+    <string name="workspace_template_importing">Sedang mengimpor template plugin…</string>
     <string name="workspace_project_type_toolpkg_section">Template ruang kerja plugin</string>
     <string name="workspace_template_import_failed">Gagal mengimpor template ruang kerja plugin</string>
     <string name="workflow_template_toolpkg_section">Template plugin</string>
@@ -5058,18 +4749,6 @@ Sekarang Anda dapat menggunakan mode AutoGLM di antarmuka percakapan.</string>
     <string name="web_session_dialog_title_confirm">Konfirmasi Halaman</string>
     <string name="web_session_dialog_title_prompt">Input Halaman</string>
     <string name="web_session_dialog_empty_message">(Pesan Kosong)</string>
-    <string name="speech_services_tts_type_vits">VITS/Piper TTS (Lokal)</string>
-    <string name="speech_services_vits_config">Konfigurasi VITS/Piper TTS</string>
-    <string name="speech_services_vits_package_path">Path Paket VITS/Piper</string>
-    <string name="speech_services_vits_package_path_placeholder">Contoh: /sdcard/Download/tts/voice.zip</string>
-    <string name="speech_services_vits_package_path_hint">Isi path paket model .zip atau direktori yang sudah diekstrak. Paket harus berisi .onnx, JSON konfigurasi, dan lexicon.txt bila diperlukan.</string>
-    <string name="speech_services_vits_speaker_id">ID Speaker</string>
-    <string name="speech_services_vits_speaker_id_placeholder">Contoh: 0</string>
-    <string name="speech_services_vits_speaker_id_hint">Model multi-speaker perlu mengisi ID speaker numerik; model single-speaker dapat dikosongkan.</string>
-    <string name="speech_services_vits_options">Parameter VITS/Piper (JSON)</string>
-    <string name="speech_services_vits_options_placeholder">{\"sample_rate\":\"22050\",\"noise_scale\":\"0.667\",\"length_scale\":\"1.0\",\"noise_w\":\"0.8\",\"frontend\":\"lexicon\"}</string>
-    <string name="speech_services_vits_options_hint">Opsional: sample_rate, threads, noise_scale, length_scale, noise_w, frontend, text_mode, speaker_count, nama input, token blank/bos/eos, model_path, config_path, lexicon_path, dll.</string>
-    <string name="speech_services_vits_options_error">Parameter VITS/Piper JSON tidak valid</string>
     <string name="memory_auto_update_runtime_status">Jumlah memori yang akan diekstrak %1$d, %2$d menit hingga penyimpanan berikutnya</string>
     <string name="provider_4router">4Router (Multi-model Routing)</string>
     <string name="character_card_memory_profile_binding">Ikatan Konfigurasi Memori</string>
@@ -5077,9 +4756,6 @@ Sekarang Anda dapat menggunakan mode AutoGLM di antarmuka percakapan.</string>
     <string name="character_card_memory_profile_fixed_profile">Konfigurasi Tetap</string>
     <string name="character_card_memory_profile_specify_fixed_profile">Tentukan Konfigurasi Memori Tetap</string>
     <string name="character_card_memory_profile_select">Pilih Konfigurasi Memori</string>
-    <string name="github_login_method_description">Silakan pilih metode login GitHub. Mode tertanam cocok untuk perangkat yang tidak dapat membuka browser eksternal, mode browser eksternal memiliki kompatibilitas yang lebih baik.</string>
-    <string name="github_login_method_embedded">Login dengan Halaman Tertanam</string>
-    <string name="github_login_method_external">Login dengan Browser Eksternal</string>
     <string name="github_login_external_waiting">Browser telah dibuka, silakan kembali ke aplikasi setelah menyelesaikan otorisasi.</string>
     <string name="github_login_external_cancelled">Otorisasi GitHub dibatalkan</string>
     <string name="toolpkg_widget_host_label">Widget Kustom</string>
@@ -5160,7 +4836,7 @@ Sekarang Anda dapat menggunakan mode AutoGLM di antarmuka percakapan.</string>
     <string name="mention_selector_files_idle">Masukkan nama atau jalur untuk mencari item ruang kerja</string>
     <string name="mention_selector_files_empty">Tidak ada file atau folder yang cocok</string>
     <string name="mcp_regenerate_description">Hasilkan ulang deskripsi oleh AI</string>
-    <string name="mcp_regenerating_description">AI sedang menghasilkan...</string>
+    <string name="mcp_regenerating_description">AI sedang menghasilkan…</string>
     <string name="mcp_regenerate_description_success">Deskripsi telah dihasilkan ulang, silakan konfirmasi lalu simpan</string>
     <string name="mcp_regenerate_description_failed">Gagal menghasilkan ulang deskripsi: %1$s</string>
     <string name="mcp_regenerate_description_no_tools">Plugin saat ini belum memiliki informasi alat yang tersedia, silakan mulai atau sambungkan sekali lagi</string>
@@ -5187,37 +4863,6 @@ Sekarang Anda dapat menggunakan mode AutoGLM di antarmuka percakapan.</string>
     <string name="agent_menu_behavior_streaming">Streaming</string>
     <string name="agent_menu_behavior_non_streaming">Non-streaming</string>
     <string name="add_selected_to_memory">Masukkan ke Memori Ringkasan</string>
-    <string name="speech_services_tts_type_mimo">MiMo TTS</string>
-    <string name="speech_services_tts_type_doubao">Doubao TTS</string>
-    <string name="speech_services_mimo_config">Konfigurasi MiMo TTS</string>
-    <string name="speech_services_mimo_url">URL</string>
-    <string name="speech_services_mimo_url_placeholder">Contoh: https://api.xiaomimimo.com/v1/chat/completions</string>
-    <string name="speech_services_mimo_url_hint">Biarkan kosong untuk menggunakan antarmuka sintesis suara MiMo Chat Completions; secara internal akan mengurai choices[0].message.audio.data dan melakukan decoding Base64.</string>
-    <string name="speech_services_mimo_api_key">Kunci API</string>
-    <string name="speech_services_mimo_api_key_placeholder">Silakan masukkan Kunci API MiMo Anda</string>
-    <string name="speech_services_mimo_model_name">model</string>
-    <string name="speech_services_mimo_model_name_placeholder">Contoh: mimo-v2.5-tts</string>
-    <string name="speech_services_mimo_model_name_hint">Biarkan kosong untuk menggunakan mimo-v2.5-tts secara default; suara preset menggunakan mimo-v2.5-tts, kloning suara menggunakan mimo-v2.5-tts-voiceclone.</string>
-    <string name="speech_services_mimo_voice_select">Pilih Suara Preset</string>
-    <string name="speech_services_mimo_voice_select_icon">Pilih Suara</string>
-    <string name="speech_services_mimo_voice_custom">Suara Kustom</string>
-    <string name="speech_services_mimo_voice_id">voice</string>
-    <string name="speech_services_mimo_voice_id_placeholder">Contoh: mimo_default, Bingtang, atau data:audio/mpeg;base64,...</string>
-    <string name="speech_services_mimo_voice_id_hint">Suara preset meliputi mimo_default, Bingtang, Melati, Soda, Birch, Mia, Chloe, Milo, Dean; voiceclone dapat diisi dengan sampel audio Base64 lengkap.</string>
-    <string name="speech_services_doubao_config">Konfigurasi Doubao TTS</string>
-    <string name="speech_services_doubao_url">URL</string>
-    <string name="speech_services_doubao_url_placeholder">https://openspeech.bytedance.com/api/v1/tts</string>
-    <string name="speech_services_doubao_url_hint">Alamat antarmuka HTTP sintesis suara Doubao.</string>
-    <string name="speech_services_doubao_appid">App ID</string>
-    <string name="speech_services_doubao_appid_placeholder">Silakan masukkan App ID suara Doubao</string>
-    <string name="speech_services_doubao_token">Token</string>
-    <string name="speech_services_doubao_token_placeholder">Silakan masukkan Token suara Doubao</string>
-    <string name="speech_services_doubao_voice_select">Pilih Suara</string>
-    <string name="speech_services_doubao_voice_select_icon">Pilih Suara</string>
-    <string name="speech_services_doubao_voice_custom">Suara Kustom</string>
-    <string name="speech_services_doubao_voice_id">voice_type</string>
-    <string name="speech_services_doubao_voice_id_placeholder">Contoh: BV700_V2_streaming</string>
-    <string name="speech_services_doubao_voice_id_hint">Isi voice_type yang disediakan oleh konsol suara Doubao.</string>
     <string name="chat_delete_message_confirm_message">Apakah Anda yakin ingin menghapus pesan ini? Tindakan ini tidak dapat dibatalkan.</string>
     <string name="pin_chat">Sematkan Obrolan</string>
     <string name="unpin_chat">Lepas Sematan</string>
@@ -5229,7 +4874,6 @@ Sekarang Anda dapat menggunakan mode AutoGLM di antarmuka percakapan.</string>
     <string name="waifu_merge_send_delay_format">Saat ini: %dms</string>
     <string name="plugin_market_search_placeholder">Cari plugin</string>
     <string name="mcp_market_search_placeholder">Cari MCP</string>
-    <string name="change">Ubah</string>
     <string name="comma_separator">, </string>
     <string name="github_search_failed">Pencarian GitHub gagal</string>
     <string name="artifact_market_schedule_notice">\n\nCatatan: Pasar publik memerlukan penjadwalan rilis dan tidak akan diperbarui segera. Harap tunggu hingga penjadwalan selesai sebelum memeriksa.</string>
@@ -5272,8 +4916,8 @@ Sekarang Anda dapat menggunakan mode AutoGLM di antarmuka percakapan.</string>
     <string name="artifact_publish_artifact_info_updated_success">Informasi karya berhasil diperbarui</string>
     <string name="artifact_publish_update_version_success">Versi pembaruan berhasil diterbitkan</string>
     <string name="market_detail_preview_title">Halaman Pratinjau</string>
-    <string name="backup_raw_snapshot_progress_zipping_external_files">Mengompres Android/data/nama paket/files...</string>
-    <string name="backup_raw_snapshot_progress_replacing_external_files">Menulis Android/data/nama paket/files...</string>
+    <string name="backup_raw_snapshot_progress_zipping_external_files">Mengompres Android/data/nama paket/files…</string>
+    <string name="backup_raw_snapshot_progress_replacing_external_files">Menulis Android/data/nama paket/files…</string>
     <string name="memory_auto_save_interval_value">%1$d menit · rentang %2$d-%3$d</string>
     <string name="memory_auto_save_interval_hint">Rentang yang dapat disesuaikan %1$d-%2$d menit, default %3$d menit</string>
     <string name="chat_selected_messages_no_user_for_memory">Tidak ada pesan pengguna yang dapat dimasukkan ke dalam memori di antara pesan yang dipilih</string>
@@ -5523,7 +5167,6 @@ Sekarang Anda dapat menggunakan mode AutoGLM di antarmuka percakapan.</string>
     <string name="web_session_history_delete_past_week">Seminggu terakhir</string>
     <string name="web_session_history_delete_all_time">Sepanjang waktu</string>
     <string name="web_session_history_delete_cancel">Batal</string>
-    <string name="web_session_history_replay_failed">Sesi browser saat ini tidak dapat memulihkan item media ini</string>
     <plurals name="web_session_history_selected_count">
         <item quantity="other">%1$d dipilih</item>
     </plurals>
@@ -5817,8 +5460,6 @@ Sekarang Anda dapat menggunakan mode AutoGLM di antarmuka percakapan.</string>
     <string name="kiyori_ai_settings_avatar_desc">Kelola model avatar, pratinjau, tindakan, dan pemetaan emosi</string>
     <string name="kiyori_ai_settings_reply_expression">Jawaban &amp; emote</string>
     <string name="kiyori_ai_settings_reply_expression_desc">Atur ritme jawaban, tanda baca, emote, instruksi khusus, dan selfie</string>
-    <string name="kiyori_ai_settings_group_voice">Suara</string>
-    <string name="kiyori_ai_settings_group_voice_desc">Kelola keluaran suara, pengenalan, dan aktivasi latar belakang</string>
     <string name="kiyori_ai_settings_tts">Teks ke suara</string>
     <string name="kiyori_ai_settings_tts_desc">Pilih mesin, suara, kecepatan, nada, dan aturan pembersihan teks</string>
     <string name="kiyori_ai_settings_stt">Suara ke teks</string>
@@ -5856,12 +5497,6 @@ Sekarang Anda dapat menggunakan mode AutoGLM di antarmuka percakapan.</string>
     <string name="avatar_preview_failed">Pratinjau avatar tidak dapat dimuat. Periksa berkas model lalu coba lagi.</string>
     <string name="show_api_key">Tampilkan kunci</string>
     <string name="hide_api_key">Sembunyikan kunci</string>
-    <string name="speech_services_information_title">Tentang kemampuan ini</string>
-    <string name="speech_services_information_desc">Pelajari apa yang dikendalikan konfigurasi suara saat ini dan cara kerjanya</string>
-    <string name="speech_services_tools_title">Alat suara</string>
-    <string name="speech_services_tools_desc">Uji pemutaran teks dengan konfigurasi suara saat ini</string>
-    <string name="speech_services_test_tts_desc">Buka alat pemutaran teks dan verifikasi konfigurasi sintesis suara saat ini</string>
-    <string name="speech_services_simple_tts_voice_load_failed">Suara TTS sistem tidak dapat dimuat. Periksa mesin suara perangkat.</string>
     <string name="api_protocol">Protokol API</string>
     <string name="select_api_protocol">Pilih protokol permintaan untuk penyedia ini</string>
     <string name="select_api_protocol_title">Pilih protokol API</string>
@@ -5884,14 +5519,6 @@ Sekarang Anda dapat menggunakan mode AutoGLM di antarmuka percakapan.</string>
     <string name="backup_select_chat_records">Pilih chat untuk diekspor</string>
     <string name="backup_select_chat_records_hint">Pilih riwayat chat yang akan disertakan dalam file cadangan.</string>
     <string name="backup_clear_selection">Hapus pilihan</string>
-    <string name="speech_services_profiles_title">Profil layanan suara</string>
-    <string name="speech_services_profiles_desc">Simpan dan beralih antara konfigurasi layanan teks-ke-suara dan pengenalan suara yang terpisah.</string>
-    <string name="speech_services_profile_current">Profil saat ini</string>
-    <string name="speech_services_profile_next_builtin">Suara bawaan Next</string>
-    <string name="speech_services_profile_create">Buat profil suara</string>
-    <string name="speech_services_profile_rename">Ganti nama profil suara</string>
-    <string name="speech_services_profile_delete">Hapus profil suara</string>
-    <string name="speech_services_profile_delete_message">Hapus profil suara “%1$s”? Profil aktif tidak dapat dihapus.</string>
     <string name="speech_services_profile_migrated_tts">Profil TTS yang dimigrasikan</string>
     <string name="speech_services_profile_migrated_stt">Profil STT yang dimigrasikan</string>
     <string name="chat_memory_rebuild_action">Bangun ulang memori untuk %1$d chat yang dipilih</string>
@@ -5991,8 +5618,6 @@ Sekarang Anda dapat menggunakan mode AutoGLM di antarmuka percakapan.</string>
     <string name="chat_draft_changed_before_send">Percakapan atau draf berubah. Periksa isi saat ini sebelum mengirim lagi.</string>
     <string name="shell_executor_clear_history_confirm">Hapus catatan perintah dan hasil sesi halaman ini? Perintah yang sudah dijalankan tidak dibatalkan.</string>
     <string name="sql_viewer_page_size_invalid">Ukuran halaman harus berupa bilangan bulat antara 1 dan 1000.</string>
-    <string name="logcat_clear_current">Hapus log aplikasi saat ini</string>
-    <string name="logcat_clear_current_confirm">Hapus berkas log aplikasi saat ini? Berkas ekspor dan log plugin terpisah tetap disimpan. Log baru akan dicatat selama aplikasi berjalan.</string>
     <string name="logcat_cleared">Log aplikasi saat ini dihapus</string>
     <string name="logcat_clear_failed">Gagal menghapus log: %1$s</string>
     <string name="conversation_audit_write_failed_draft_kept">Penyimpanan belum selesai. Masukan dipertahankan. Periksa kesalahan; jika pesan asli berubah, salin suntingan lalu buka kembali.</string>
@@ -6261,4 +5886,107 @@ Sekarang Anda dapat menggunakan mode AutoGLM di antarmuka percakapan.</string>
     <string name="settings_summary_token_limit_error">Masukkan ambang positif di bawah batas konteks.</string>
     <string name="settings_gpt_required_reasoning">GPT-6.1 Sol / Astra memerlukan penalaran: low, medium, high, xhigh, max. Gunakan Responses untuk alat native. Parameter sampling tidak berlaku.</string>
     <string name="chat_stats_local_estimate">Estimasi lokal; cache penyedia tidak dilaporkan</string>
+    <string name="artifact_publish_encrypt_confirmation">Publikasi yang diperkecil dan diobfuscasi: %1$s</string>
+    <string name="artifact_publish_encrypt_desc">Jika diaktifkan, JavaScript diperkecil melalui pohon sintaksnya. Hasilnya tetap dapat langsung diimpor dan dijalankan.</string>
+    <string name="artifact_publish_encrypt_title">Perkecil dan obfuscasi skrip saat publikasi</string>
+    <string name="character_card_tool_access_empty_search">Tidak ada alat yang cocok</string>
+    <string name="character_card_tool_access_search_placeholder">Cari nama, deskripsi, atau ID</string>
+    <string name="clear_cookies_confirm">Hapus</string>
+    <string name="clear_cookies_dialog_message">Cookie alat pencarian, paket Browser, dan peramban bawaan akan dihapus. Halaman yang terbuka mungkin meminta Anda masuk lagi.</string>
+    <string name="clear_cookies_dialog_title">Hapus cookie?</string>
+    <string name="clear_cookies_failed">Gagal menghapus cookie</string>
+    <string name="clear_cookies_success">Cookie dihapus</string>
+    <string name="detail_colon">Detail: %1$s</string>
+    <string name="external_http_chat_save_token">Simpan</string>
+    <string name="external_http_chat_token_length_error">Token harus memiliki setidaknya 6 karakter</string>
+    <string name="external_http_chat_token_saved">Token disimpan</string>
+    <string name="market_allow_public_updates_desc">Jika diaktifkan, pengguna lain yang sudah masuk dapat mengirim versi baru plugin ini. Hanya penerbit asli yang dapat mengubah opsi ini.</string>
+    <string name="market_allow_public_updates_title">Izinkan siapa pun memperbarui plugin ini</string>
+    <string name="market_author_profile_contributed">Plugin yang dikontribusikan</string>
+    <string name="market_author_profile_empty">Penulis ini belum memiliki publikasi atau kontribusi publik</string>
+    <string name="market_author_profile_id">ID penulis: %1$s</string>
+    <string name="market_author_profile_loading">Memuat profil penulis…</string>
+    <string name="market_author_profile_owned">Plugin yang dipublikasikan</string>
+    <string name="market_category_automation_workflow">Otomatisasi</string>
+    <string name="market_category_business_productivity">Bisnis dan produktivitas</string>
+    <string name="market_category_chat_communication">Obrolan dan komunikasi</string>
+    <string name="market_category_dev_code">Pengembangan</string>
+    <string name="market_category_docs_knowledge">Dokumen dan pengetahuan</string>
+    <string name="market_category_integration_api">Integrasi dan API</string>
+    <string name="market_category_life_entertainment">Kehidupan dan hiburan</string>
+    <string name="market_category_media_content">Media dan konten</string>
+    <string name="market_category_other">Lainnya</string>
+    <string name="market_category_search_research">Pencarian dan penelitian</string>
+    <string name="market_category_system_data">Sistem dan data</string>
+    <string name="market_category_type_all">Semua</string>
+    <string name="market_category_type_mcp">MCP</string>
+    <string name="market_category_type_package">Plugin</string>
+    <string name="market_category_type_script">Skrip</string>
+    <string name="market_category_type_skill">Skill</string>
+    <string name="market_detail_contributors">Kontributor</string>
+    <string name="market_detail_current_version">Versi saat ini</string>
+    <string name="market_detail_section_details">Detail</string>
+    <string name="market_detail_version_history_title">Riwayat versi</string>
+    <string name="market_detail_view_version_history">Lihat riwayat versi</string>
+    <string name="market_error_action_failed">Operasi gagal</string>
+    <string name="market_error_load_failed">Gagal memuat</string>
+    <string name="market_filter_featured_only">Unggulan</string>
+    <string name="market_install_checking_local">Memeriksa instalasi lokal</string>
+    <string name="market_install_connecting">Menghubungkan ke server</string>
+    <string name="market_install_downloading">Mengunduh file</string>
+    <string name="market_install_downloading_percent">Mengunduh %1$d%%</string>
+    <string name="market_install_fetching_metadata">Mengambil informasi instalasi</string>
+    <string name="market_install_importing_config">Mengimpor konfigurasi</string>
+    <string name="market_install_importing_repository">Mengimpor repositori</string>
+    <string name="market_install_installing">Memasang plugin</string>
+    <string name="market_install_recording">Menyinkronkan statistik unduhan</string>
+    <string name="market_install_switch_to_version">Beralih ke versi ini</string>
+    <string name="market_install_verifying">Memverifikasi file</string>
+    <string name="market_manage_contributed_section">Kontribusi saya</string>
+    <string name="market_manage_owned_section">Plugin milik saya</string>
+    <string name="market_manage_relation_contributor">Kontributor</string>
+    <string name="market_manage_relation_owner">Pemilik</string>
+    <string name="market_manage_review_dialog_title">Status peninjauan</string>
+    <string name="market_notifications_empty_description">Pesan pasar akan muncul di sini</string>
+    <string name="market_notifications_empty_title">Belum ada pesan</string>
+    <string name="market_notifications_title">Pesan</string>
+    <string name="market_publish_new_version">Publikasikan versi baru</string>
+    <string name="market_publish_new_version_detail_desc">Plugin ini mengizinkan pembaruan komunitas. Anda dapat mengirim versi baru yang akan dipublikasikan setelah peninjauan.</string>
+    <string name="market_publish_new_version_locked_fields_description">Anda dapat memperbarui deskripsi dan detail pada versi baru. Mengedit nama dan kategori memerlukan izin entri. Sumber repositori tidak berubah.</string>
+    <string name="market_review_step_scheduled">Menunggu publikasi</string>
+    <string name="market_review_step_submitted">Dikirim</string>
+    <string name="market_review_step_unlisted">Belum dipublikasikan</string>
+    <string name="market_tab_all">Semua</string>
+    <string name="market_tab_categories">Kategori</string>
+    <string name="memory_embedding_cloud_endpoint_error_blank">Endpoint API embedding tidak boleh kosong</string>
+    <string name="memory_embedding_cloud_endpoint_error_multiple_urls">Endpoint API embedding hanya boleh berisi satu URL</string>
+    <string name="memory_embedding_cloud_endpoint_error_scheme">Endpoint API embedding harus diawali dengan http:// atau https://</string>
+    <string name="memory_space_create">Buat ruang memori</string>
+    <string name="memory_space_delete">Hapus ruang memori</string>
+    <string name="memory_space_delete_warning">Hapus “%1$s” dan semua memori di dalamnya? Tindakan ini tidak dapat dibatalkan.</string>
+    <string name="memory_space_name">Nama ruang memori</string>
+    <string name="memory_space_rename">Ubah nama ruang memori</string>
+    <string name="memory_space_select">Pilih ruang memori</string>
+    <string name="notification_kind_comment_new">Komentar baru</string>
+    <string name="notification_kind_comment_reply">Balasan untuk komentar Anda</string>
+    <string name="notification_kind_entry_curated">Dipilih sebagai unggulan</string>
+    <string name="notification_kind_review_approved">Peninjauan disetujui</string>
+    <string name="notification_kind_review_changes">Perlu perubahan</string>
+    <string name="notification_kind_review_rejected">Peninjauan ditolak</string>
+    <string name="operit2_version_warning_message">Ini akan mengizinkan Operit 2 menggunakan plugin ini. Pastikan plugin berfungsi dengan benar di Operit 2.</string>
+    <string name="operit2_version_warning_title">Konfirmasi dukungan Operit 2?</string>
+    <string name="repo_publish_metadata_update_success_message">Metadata entri telah dikirim untuk ditinjau.</string>
+    <string name="repo_publish_new_version_label">Versi baru</string>
+    <string name="repo_publish_new_version_success_message">Versi baru telah dikirim untuk ditinjau.</string>
+    <string name="repo_publish_repository_url_description">Tempel URL repositori, subdirektori GitHub, atau file SKILL.md. Cabang dan subdirektori akan dideteksi secara otomatis.</string>
+    <string name="settings_summary_custom_rules">Aturan ringkasan khusus</string>
+    <string name="settings_summary_custom_rules_desc">Aturan tambahan saat meringkas percakapan. Kosongkan jika tidak ada.</string>
+    <string name="start_with_new_chat">Mulai dengan obrolan kosong baru</string>
+    <string name="start_with_new_chat_description">Jika diaktifkan, setiap peluncuran aplikasi membuka obrolan kosong baru alih-alih membuka percakapan terakhir.</string>
+    <string name="title_activity_data_recovery">Pemulihan data</string>
+    <string name="xml_tag_desc_details">Konten yang dapat diciutkan</string>
+    <string name="xml_tag_desc_font">Gaya teks</string>
+    <string name="xml_tag_desc_meta">Metadata</string>
+    <string name="xml_tag_menu_content_description">Pilih tag yang tersedia</string>
+    <string name="xml_tag_menu_title">Tag yang tersedia</string>
 </resources>

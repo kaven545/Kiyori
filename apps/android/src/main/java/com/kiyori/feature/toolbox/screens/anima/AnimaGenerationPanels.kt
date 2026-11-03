@@ -11,7 +11,7 @@ import com.kiyori.data.anima.AnimaDiagnostics
 import com.kiyori.data.anima.AnimaOutputCopies
 import com.kiyori.data.anima.AnimaOutputSettingsStore
 import com.kiyori.data.anima.AnimaSavedImage
-import com.kiyori.integration.anima.AnimaGenerationState
+import com.kiyori.integration.ai.anima.AnimaGenerationState
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay

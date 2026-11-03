@@ -20,7 +20,7 @@ import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.layout.positionInParent
-import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.contentDescription
@@ -207,7 +207,9 @@ private fun BrowserTranslationBar(
     onToggle: () -> Unit, onExpand: () -> Unit, onSettings: () -> Unit, onClose: () -> Unit, onDismissMenu: () -> Unit,
 ) {
     val density = LocalDensity.current
-    val screen = LocalConfiguration.current
+    val windowSize = LocalWindowInfo.current.containerSize
+    val windowWidth = with(density) { windowSize.width.toDp() }
+    val windowHeight = with(density) { windowSize.height.toDp() }
     val accent = resolveKiyoriIconColors(KiyoriIconRole.AI, MaterialTheme.colorScheme.background.luminance() < 0.5f)
     val bottom = with(density) { maxOf(76.dp.roundToPx(), WindowInsets.ime.getBottom(this) + 12.dp.roundToPx()) }
     val gap = with(density) { 8.dp.roundToPx() }
@@ -228,7 +230,7 @@ private fun BrowserTranslationBar(
                 Icon(Icons.Outlined.Translate, "展开网页翻译", tint = if (message != null) MaterialTheme.colorScheme.error else accent.icon, modifier = Modifier.size(24.dp))
                 if (running) CircularProgressIndicator(progress = { progress }, modifier = Modifier.size(37.dp), strokeWidth = 2.dp, color = accent.icon)
             }
-        } else Surface(Modifier.width((screen.screenWidthDp.dp - 24.dp).coerceAtMost(560.dp)).onSizeChanged { barSize = it },
+        } else Surface(Modifier.width((windowWidth - 24.dp).coerceIn(0.dp, 560.dp)).onSizeChanged { barSize = it },
             shape = RoundedCornerShape(24.dp), color = MaterialTheme.colorScheme.surface, shadowElevation = 7.dp,
             border = BorderStroke(0.5.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f))) {
             Column(Modifier.padding(horizontal = 8.dp, vertical = 4.dp)) {
@@ -263,7 +265,7 @@ private fun BrowserTranslationBar(
                 browserTranslationMenuOffset(windowSize, popupContentSize, barSize, bottom, center, gap)
         } }
         Popup(popupPositionProvider = position, onDismissRequest = onDismissMenu, properties = PopupProperties(focusable = true)) {
-            Surface(Modifier.width(172.dp).heightIn(max = minOf(260.dp, screen.screenHeightDp.dp * 0.34f)),
+            Surface(Modifier.width(172.dp).heightIn(max = minOf(260.dp, windowHeight * 0.34f)),
                 shape = RoundedCornerShape(18.dp), color = MaterialTheme.colorScheme.surface, shadowElevation = 6.dp,
                 border = BorderStroke(0.5.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f))) {
                 Column(Modifier.verticalScroll(rememberScrollState()).padding(vertical = 4.dp)) {

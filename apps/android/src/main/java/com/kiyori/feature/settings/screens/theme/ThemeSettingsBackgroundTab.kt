@@ -31,6 +31,7 @@ import com.kiyori.platform.util.AppLogger
 import com.kiyori.platform.util.FileUtils
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
+import androidx.compose.runtime.mutableFloatStateOf
 
 @Composable
 internal fun ThemeSettingsBackgroundTab(
@@ -52,12 +53,12 @@ internal fun ThemeSettingsBackgroundTab(
     val backgroundBlurRadius by preferencesManager.backgroundBlurRadius.collectAsState(initial = 10f)
     var useBackgroundImageInput by remember { mutableStateOf(useBackgroundImage) }
     var backgroundImageUriInput by remember { mutableStateOf(backgroundImageUri) }
-    var backgroundImageOpacityInput by remember { mutableStateOf(backgroundImageOpacity) }
+    var backgroundImageOpacityInput by remember { mutableFloatStateOf(backgroundImageOpacity) }
     var backgroundMediaTypeInput by remember { mutableStateOf(backgroundMediaType) }
     var videoBackgroundMutedInput by remember { mutableStateOf(videoBackgroundMuted) }
     var videoBackgroundLoopInput by remember { mutableStateOf(videoBackgroundLoop) }
     var useBackgroundBlurInput by remember { mutableStateOf(useBackgroundBlur) }
-    var backgroundBlurRadiusInput by remember { mutableStateOf(backgroundBlurRadius) }
+    var backgroundBlurRadiusInput by remember { mutableFloatStateOf(backgroundBlurRadius) }
 
     LaunchedEffect(
         useBackgroundImage,

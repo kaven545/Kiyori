@@ -52,13 +52,14 @@ import com.ai.assistance.operit.R
 import com.ai.assistance.operit.data.api.MarketStatsApiService
 import com.ai.assistance.operit.data.api.MarketV2Entry
 import com.ai.assistance.operit.data.api.MarketV2ManifestCategory
-import com.kiyori.app.ai.components.LocalIsCurrentScreen
+import com.kiyori.ui.components.LocalIsCurrentScreen
 import com.kiyori.app.ai.navigation.RegisterRouteBackGuard
 import com.kiyori.feature.extensions.market.MarketStatsType
 import com.kiyori.feature.extensions.screens.market.viewmodel.RepoMarketPublishViewModel
 import com.kiyori.feature.extensions.screens.market.viewmodel.RepoPublishDraft
 import com.kiyori.feature.extensions.screens.market.viewmodel.RepoPublishSuccessAction
 import kotlinx.coroutines.CancellationException
+import androidx.compose.ui.platform.LocalResources
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -74,6 +75,7 @@ fun RepoMarketPublishScreen(
     }
 
     val context = LocalContext.current
+    val localizedResources = LocalResources.current
     val isCurrentScreen = LocalIsCurrentScreen.current
     val scrollState = rememberScrollState()
     val viewModel: RepoMarketPublishViewModel =
@@ -143,11 +145,11 @@ fun RepoMarketPublishScreen(
         categoryError = null
         try {
             categories = MarketStatsApiService().getManifest().getOrThrow().categories.filter { it.id.isNotBlank() }
-            if (categories.isEmpty()) categoryError = context.getString(R.string.market_categories_empty)
+            if (categories.isEmpty()) categoryError = localizedResources.getString(R.string.market_categories_empty)
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (error: Exception) {
-            categoryError = error.message ?: context.getString(R.string.publish_failed_check_network_repo)
+            categoryError = error.message ?: localizedResources.getString(R.string.publish_failed_check_network_repo)
         } finally {
             categoryLoading = false
         }

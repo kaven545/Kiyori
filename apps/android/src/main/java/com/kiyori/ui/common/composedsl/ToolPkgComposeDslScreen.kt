@@ -163,7 +163,7 @@ import androidx.webkit.ScriptHandler
 import androidx.webkit.WebViewCompat
 import androidx.webkit.WebViewFeature
 import com.ai.assistance.operit.R
-import com.kiyori.app.ai.components.LocalIsCurrentScreen
+import com.kiyori.ui.components.LocalIsCurrentScreen
 import com.kiyori.app.ai.components.LocalSetScreenSoftInputMode
 import com.kiyori.app.ai.components.LocalSetUseScreenImePadding
 import com.kiyori.app.ai.navigation.LocalTopBarTitleContent
@@ -213,6 +213,8 @@ import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import org.json.JSONObject
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableLongStateOf
 
 private const val TAG = "ToolPkgComposeDslScreen"
 private val composeDslFilePickerMainHandler by lazy { Handler(Looper.getMainLooper()) }
@@ -785,15 +787,7 @@ private fun ToolPkgComposeDslPage(
     val setUseScreenImePadding = LocalSetUseScreenImePadding.current
     val scope = rememberCoroutineScope()
     val renderMutex = remember { Mutex() }
-    val currentLanguage =
-        (
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
-                context.resources.configuration.locales.get(0)
-            } else {
-                @Suppress("DEPRECATION")
-                context.resources.configuration.locale
-            }
-        )?.toLanguageTag()
+    val currentLanguage = LocalConfiguration.current.locales.get(0)?.toLanguageTag()
             ?.trim()
             ?.ifBlank { null }
             ?: "en"
@@ -963,7 +957,7 @@ private fun ToolPkgComposeDslPage(
             mutableStateOf(false)
         }
     val dispatchGuard = remember(containerPackageName, uiModuleId) { ComposeDslDispatchGuard() }
-    var dispatchGeneration by remember(containerPackageName, uiModuleId) { mutableStateOf(0L) }
+    var dispatchGeneration by remember(containerPackageName, uiModuleId) { mutableLongStateOf(0L) }
     var pendingTreeRerenderJob by remember(containerPackageName, uiModuleId) { mutableStateOf<Job?>(null) }
     val requiresWebViewImeResize =
         remember(renderResult?.tree) {
@@ -1434,7 +1428,7 @@ private fun ToolPkgComposeDslPage(
         }
     }
 
-    LaunchedEffect(routeInstanceId, containerPackageName, uiModuleId) {
+    LaunchedEffect(routeInstanceId, containerPackageName, uiModuleId, currentLanguage) {
         scope.launch {
             render()
         }
@@ -2636,7 +2630,7 @@ private fun RenderCanvasNode(
     val transformPivotX = (transform?.get("pivotX") as? Number)?.toFloat()
     val transformPivotY = (transform?.get("pivotY") as? Number)?.toFloat()
     var localScale by remember(transformScale, transformOffsetX, transformOffsetY) {
-        mutableStateOf(transformScale ?: 1f)
+        mutableFloatStateOf(transformScale ?: 1f)
     }
     var localOffset by remember(transformScale, transformOffsetX, transformOffsetY) {
         mutableStateOf(

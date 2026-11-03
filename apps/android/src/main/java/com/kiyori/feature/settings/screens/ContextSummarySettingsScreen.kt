@@ -69,7 +69,7 @@ import com.ai.assistance.operit.data.model.SummaryTriggerMode
 import com.ai.assistance.operit.data.preferences.ApiPreferences
 import com.ai.assistance.operit.data.preferences.FunctionConfigMapping
 import com.ai.assistance.operit.data.preferences.FunctionalConfigManager
-import com.kiyori.app.ai.shell.KiyoriSettingsWorkspacePage
+import com.kiyori.ui.components.settings.KiyoriSettingsWorkspacePage
 import com.kiyori.data.preferences.ModelConfigManager
 import com.kiyori.design.theme.LocalKiyoriSettingsColors
 import com.kiyori.platform.util.AppLogger

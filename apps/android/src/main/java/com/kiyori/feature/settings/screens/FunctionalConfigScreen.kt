@@ -35,7 +35,7 @@ import com.ai.assistance.operit.data.model.getValidModelIndex
 import com.ai.assistance.operit.data.preferences.FunctionConfigMapping
 import com.ai.assistance.operit.data.preferences.FunctionalConfigManager
 import com.ai.assistance.operit.util.AssetCopyUtils
-import com.kiyori.app.ai.shell.KiyoriSettingsWorkspacePage
+import com.kiyori.ui.components.settings.KiyoriSettingsWorkspacePage
 import com.kiyori.data.preferences.ModelConfigManager
 import com.kiyori.design.theme.LocalKiyoriSettingsColors
 import com.kiyori.feature.settings.components.ExpandableStatusText
@@ -50,6 +50,7 @@ import com.kiyori.runtime.api.chat.llmprovider.ModelConnectionTestOutcome
 import com.kiyori.runtime.config.FunctionalPrompts
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
+import androidx.compose.ui.platform.LocalResources
 
 private const val FUNCTIONAL_CONFIG_LOG_TAG = "FunctionalConfigScreen"
 
@@ -60,6 +61,7 @@ fun FunctionalConfigScreen(
         onNavigateToModelConfig: () -> Unit = {}
 ) {
     val context = LocalContext.current
+    val localizedResources = LocalResources.current
     val settingsColors = LocalKiyoriSettingsColors.current
     val scope = rememberCoroutineScope()
     val snackbarHostState = remember { SnackbarHostState() }
@@ -97,7 +99,7 @@ fun FunctionalConfigScreen(
             AppLogger.e(FUNCTIONAL_CONFIG_LOG_TAG, "Failed to load model summaries", error)
             hasLoadError = true
             snackbarHostState.showSnackbar(
-                context.getString(R.string.functional_config_load_failed)
+                localizedResources.getString(R.string.functional_config_load_failed)
             )
         } finally {
             isLoading = false
@@ -229,7 +231,7 @@ fun FunctionalConfigScreen(
                                             context,
                                             functionType
                                     )
-                                    showMessage(context.getString(R.string.config_saved))
+                                    showMessage(localizedResources.getString(R.string.config_saved))
                                 }
                             },
                             onMessage = ::showMessage,
@@ -275,7 +277,7 @@ fun FunctionalConfigScreen(
                             functionalConfigManager.resetAllFunctionConfigs()
                             EnhancedAIService.refreshAllServices(context)
                             snackbarHostState.showSnackbar(
-                                context.getString(R.string.functional_config_reset_done)
+                                localizedResources.getString(R.string.functional_config_reset_done)
                             )
                         }
                     },
@@ -309,6 +311,7 @@ fun FunctionConfigCard(
     var expanded by remember { mutableStateOf(false) }
     var expandedConfigId by remember { mutableStateOf<String?>(null) } // 记录当前展开的配置的模型列表
     val context = LocalContext.current
+    val localizedResources = LocalResources.current
     val functionalGrepIntent = stringResource(R.string.functional_config_test_grep_intent)
     val functionalGrepDisplayPath = stringResource(R.string.functional_config_test_grep_display_path)
     val functionalGrepCandidatesDigest = stringResource(R.string.functional_config_test_grep_candidates_digest)
@@ -360,7 +363,7 @@ fun FunctionConfigCard(
 
     val showAutoGlmError: () -> Unit = {
         if (functionType == FunctionType.CHAT) {
-            onMessage(context.getString(R.string.chat_autoglm_warning))
+            onMessage(localizedResources.getString(R.string.chat_autoglm_warning))
         }
     }
 
@@ -550,7 +553,7 @@ fun FunctionConfigCard(
                                                 FunctionType.TITLE_GENERATION -> {
                                                     val enhancedService = EnhancedAIService.getInstance(context)
                                                     enhancedService.generateConversationTitle(
-                                                        userText = context.getString(R.string.functional_config_test_title_generation_user_text)
+                                                        userText = localizedResources.getString(R.string.functional_config_test_title_generation_user_text)
                                                     )
                                                 }
                                                 FunctionType.TRANSLATION -> {
@@ -791,7 +794,7 @@ fun FunctionConfigCard(
                                                 FunctionTestDisplay(
                                                     outcome = ModelConnectionTestOutcome.FAILED,
                                                     message =
-                                                        context.getString(
+                                                        localizedResources.getString(
                                                             R.string.test_connection_failed,
                                                             e.message ?: ""
                                                         )

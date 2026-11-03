@@ -114,6 +114,7 @@ import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import androidx.compose.ui.platform.LocalResources
 
 private const val FILE_MANAGER_TAG = "ToolboxFileManager"
 
@@ -163,6 +164,7 @@ private fun FileManagerContent(onBack: () -> Unit, onOpenSettings: () -> Unit, m
     var taskPage by remember { mutableStateOf<Boolean?>(null) }
     KiyoriStatusBarAppearanceOverride(darkIcons = MaterialTheme.colorScheme.surface.luminance() > 0.5f)
     val context = LocalContext.current
+    val localizedResources = LocalResources.current
     val viewModel = sessionViewModel ?: rememberFileManagerViewModel(context)
     LaunchedEffect(viewModel) { viewModel.ensureDirectoriesLoaded() }
     val settingsOwner = remember(context) { com.ai.assistance.operit.data.preferences.FileManagerPreferences.getInstance(context) }
@@ -637,13 +639,13 @@ private fun FileManagerContent(onBack: () -> Unit, onOpenSettings: () -> Unit, m
                         val uri = pendingBookmarkUri ?: return@TextButton
                         val name = bookmarkName.trim()
                         if (name.isEmpty()) {
-                            bookmarkNameError = context.getString(R.string.repo_bookmark_name_empty)
+                            bookmarkNameError = localizedResources.getString(R.string.repo_bookmark_name_empty)
                             return@TextButton
                         }
                         if (safBookmarks.any { bookmark ->
                                 bookmark.uri != uri.toString() && bookmark.name.equals(name, ignoreCase = true)
                             }) {
-                            bookmarkNameError = context.getString(R.string.repo_bookmark_name_exists)
+                            bookmarkNameError = localizedResources.getString(R.string.repo_bookmark_name_exists)
                             return@TextButton
                         }
                         savingBookmark = true

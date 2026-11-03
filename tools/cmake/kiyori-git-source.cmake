@@ -20,6 +20,16 @@ function(kiyori_git_ref_var out_var dependency_name git_ref)
     set(${out_var} "${ref_var}" PARENT_SCOPE)
 endfunction()
 
+function(kiyori_migrate_git_ref_default dependency_name old_default new_default)
+    kiyori_git_ref_var(ref_var "${dependency_name}" "${new_default}")
+    if("${${ref_var}}" STREQUAL "${old_default}")
+        # CMakeCache 会保留旧默认值；只迁移已退役默认，保留显式选择的其他候选 ref。
+        message(STATUS "Migrating ${dependency_name} source default: ${old_default} -> ${new_default}")
+        set(${ref_var} "${new_default}" CACHE STRING "Git ref used to fetch ${dependency_name}" FORCE)
+        set(${ref_var} "${new_default}" PARENT_SCOPE)
+    endif()
+endfunction()
+
 function(kiyori_is_commit_sha out_var token)
     string(LENGTH "${token}" token_length)
     if(token_length EQUAL 40 AND "${token}" MATCHES "^[0-9a-fA-F]+$")
@@ -86,12 +96,19 @@ function(kiyori_declare_git_source dependency_name repository git_ref)
     # FetchContent 名称在单次配置中唯一；binary 不重复完整 SHA，给 Windows 对象路径留空间。
     set(binary_dir "${CMAKE_BINARY_DIR}/kiyori_deps/${dependency_name}")
 
+    # 解压时间作为源码 mtime，避免新归档保留旧时间戳而漏掉依赖重编译。
+    if(POLICY CMP0135)
+        cmake_policy(SET CMP0135 NEW)
+    endif()
+
     FetchContent_Declare(
         ${dependency_name}
         URL "${archive_url}"
         DOWNLOAD_DIR "${deps_root}/${source_token}-download"
         SOURCE_DIR "${source_dir}"
         BINARY_DIR "${binary_dir}"
+        # 获取与配置由各模块分别持有；MakeAvailable 不得自动 add_subdirectory。
+        SOURCE_SUBDIR "kiyori-download-only"
         ${ARGN}
     )
 endfunction()
@@ -101,7 +118,7 @@ function(kiyori_populate_git_source out_source_dir out_binary_dir dependency_nam
 
     FetchContent_GetProperties(${dependency_name})
     if(NOT ${dependency_var_prefix}_POPULATED)
-        FetchContent_Populate(${dependency_name})
+        FetchContent_MakeAvailable(${dependency_name})
     endif()
 
     set(${out_source_dir} "${${dependency_var_prefix}_SOURCE_DIR}" PARENT_SCOPE)

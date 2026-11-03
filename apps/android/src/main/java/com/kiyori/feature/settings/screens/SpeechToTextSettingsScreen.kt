@@ -18,16 +18,16 @@ import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.ai.assistance.operit.R
-import com.kiyori.app.ai.components.LocalIsCurrentScreen
-import com.kiyori.feature.toolbox.screens.speechtotext.SpeechConfigCard
-import com.kiyori.feature.toolbox.screens.speechtotext.SpeechProfileDropdown
-import com.kiyori.feature.settings.sections.SettingsTextField
-import com.kiyori.app.ai.shell.KiyoriSettingsWorkspacePage
+import com.kiyori.ui.components.LocalIsCurrentScreen
+import com.kiyori.ui.speech.SpeechConfigCard
+import com.kiyori.ui.speech.SpeechProfileDropdown
+import com.kiyori.ui.components.settings.SettingsTextField
+import com.kiyori.ui.components.settings.KiyoriSettingsWorkspacePage
 import com.kiyori.design.theme.KiyoriUiShapes
-import com.kiyori.feature.toolbox.screens.speechtotext.SpeechProfilesViewModel
-import com.kiyori.feature.toolbox.screens.speechtotext.descriptionRes
-import com.kiyori.feature.toolbox.screens.speechtotext.titleRes
-import com.kiyori.feature.toolbox.screens.speechtotext.validateSpeechProfile
+import com.kiyori.ui.speech.SpeechProfilesViewModel
+import com.kiyori.ui.speech.descriptionRes
+import com.kiyori.ui.speech.titleRes
+import com.kiyori.ui.speech.validateSpeechProfile
 import com.kiyori.runtime.api.speech.SpeechServiceFactory.SpeechServiceType
 import com.kiyori.runtime.api.speech.OfficialSttPresets
 

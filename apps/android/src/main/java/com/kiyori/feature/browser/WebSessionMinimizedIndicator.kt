@@ -1,5 +1,6 @@
 package com.kiyori.feature.browser
 
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
@@ -268,7 +269,7 @@ internal fun WebSessionMinimizedIndicator(
                 tint = primaryColor.copy(alpha = 0.76f),
                 modifier =
                     Modifier
-                        .offset(y = bobbingDp.dp)
+                        .offset { IntOffset(0, bobbingDp.dp.roundToPx()) }
                         .rotate(wiggleDeg)
             )
             if (activeDownloadCount > 0 || hasFailedDownloads) {

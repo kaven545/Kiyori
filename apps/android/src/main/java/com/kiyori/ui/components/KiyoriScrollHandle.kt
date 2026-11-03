@@ -24,9 +24,10 @@ import kotlin.math.roundToInt
 
 /** 文件管理与文档共用的白色双箭头拖柄。只有拖柄命中触摸，轨道不拦截正文手势。 */
 @Composable
-internal fun KiyoriScrollHandle(fraction: Float, onSeek: (Float) -> Unit, description: String,
+internal fun KiyoriScrollHandle(fraction: () -> Float, onSeek: (Float) -> Unit, description: String,
     modifier: Modifier = Modifier, thumbHeight: Dp = 48.dp, onDragging: (Boolean) -> Unit = {}) {
     val seek by rememberUpdatedState(onSeek)
+    val readFraction by rememberUpdatedState(fraction)
     val draggingChanged by rememberUpdatedState(onDragging)
     var dragging by remember { mutableStateOf(false) }
     var dragFraction by remember { mutableFloatStateOf(0f) }
@@ -34,17 +35,18 @@ internal fun KiyoriScrollHandle(fraction: Float, onSeek: (Float) -> Unit, descri
     BoxWithConstraints(modifier) {
         val height = minOf(thumbHeight, maxHeight)
         val travel = with(LocalDensity.current) { (maxHeight - height).toPx().coerceAtLeast(1f) }
-        val current = if (dragging) dragFraction else fraction.coerceIn(0f, 1f)
-        Surface(Modifier.align(Alignment.TopEnd).offset { IntOffset(0, (current * travel).roundToInt()) }
+        // 滚动进度在布局和语义阶段读取，避免每个像素都重组整页正文。
+        fun current() = if (dragging) dragFraction else readFraction().coerceIn(0f, 1f)
+        Surface(Modifier.align(Alignment.TopEnd).offset { IntOffset(0, (current() * travel).roundToInt()) }
             .width(32.dp).height(height).semantics {
                 contentDescription = description
-                progressBarRangeInfo = ProgressBarRangeInfo(current, 0f..1f)
+                progressBarRangeInfo = ProgressBarRangeInfo(current(), 0f..1f)
                 setProgress { if (it.isFinite()) { seek(it.coerceIn(0f, 1f)); true } else false }
             }.draggable(rememberDraggableState { delta ->
                 dragFraction = (dragFraction + delta / travel).coerceIn(0f, 1f)
                 seek(dragFraction)
             }, Orientation.Vertical,
-                onDragStarted = { dragFraction = fraction.coerceIn(0f, 1f); dragging = true; draggingChanged(true) },
+                onDragStarted = { dragFraction = readFraction().coerceIn(0f, 1f); dragging = true; draggingChanged(true) },
                 onDragStopped = { dragging = false; draggingChanged(false) }),
             shape = RoundedCornerShape(topStart = 12.dp, bottomStart = 12.dp),
             color = Color.White, contentColor = Color.Black,

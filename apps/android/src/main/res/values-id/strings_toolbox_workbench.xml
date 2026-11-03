@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="anima_title">Pembuatan gambar</string>
+    <string name="anima_description">Berkreasi offline · Multimodel · Dimensity / Snapdragon / CPU / GPU</string>
+    <string name="image_stitch_title">Gabungkan gambar</string>
+    <string name="image_stitch_description">Gabungkan beberapa gambar secara horizontal atau vertikal, atur urutan dan jarak, lalu ekspor</string>
+    <string name="image_compress_title">Perkecil gambar</string>
+    <string name="image_compress_description">Kompres dengan satu ketukan, atur piksel, rasio aspek, dan kualitas gambar</string>
+    <string name="image_upscale_title">Perbesar gambar</string>
+    <string name="image_upscale_description">Perbesar piksel atau unduh model AI untuk memperbesar dan memulihkan gambar secara lokal</string>
+    <string name="memory_library_plugin_description">Kelola dan cari memori, jurnal, serta pengetahuan dalam ruang karakter</string>
+    <string name="toolbox_show_system_apps">Aplikasi sistem</string>
+    <string name="toolbox_retry">Coba lagi</string>
+    <string name="compose_dsl_failure_title">Alat ini tidak dapat dimuat</string>
+    <string name="compose_dsl_missing_module">Modul halaman plugin tidak dapat dimuat. Coba lagi; jika masalah berlanjut, salin diagnostik untuk pemeriksaan.</string>
+    <string name="compose_dsl_failure_hint">Halaman mengalami kesalahan runtime. Coba lagi atau lihat dan salin diagnostik. Konfigurasi tersimpan Anda tidak direset.</string>
+    <string name="compose_dsl_show_diagnostic">Lihat diagnostik</string>
+    <string name="compose_dsl_hide_diagnostic">Sembunyikan diagnostik</string>
+    <string name="compose_dsl_copy_diagnostic">Salin diagnostik</string>
+    <string name="toolbox_invalid_input">Masukan tidak valid</string>
+    <string name="toolbox_permissions_search_hint">Cari nama aplikasi atau paket</string>
+</resources>

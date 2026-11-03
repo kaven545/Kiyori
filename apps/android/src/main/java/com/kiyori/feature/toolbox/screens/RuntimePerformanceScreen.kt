@@ -16,15 +16,16 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalClipboardManager
-import androidx.compose.ui.text.AnnotatedString
+import android.content.ClipData
+import androidx.compose.ui.platform.ClipEntry
+import androidx.compose.ui.platform.LocalClipboard
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.repeatOnLifecycle
 import com.ai.assistance.operit.R
-import com.kiyori.app.ai.components.LocalIsCurrentScreen
+import com.kiyori.ui.components.LocalIsCurrentScreen
 import com.kiyori.platform.util.AppLogger
 import com.kiyori.runtime.performance.RuntimeCounters
 import com.kiyori.runtime.performance.RuntimeRates
@@ -73,7 +74,8 @@ fun RuntimePerformanceScreen() {
     var uploadHistory by remember { mutableStateOf<List<Double?>>(emptyList()) }
     var csv by remember { mutableStateOf<List<String>>(emptyList()) }
     var metric by rememberSaveable { mutableIntStateOf(0) }
-    val clipboard = LocalClipboardManager.current
+    val scope = rememberCoroutineScope()
+    val clipboard = LocalClipboard.current
     var failed by remember { mutableStateOf(false) }
     LaunchedEffect(active, paused, lifecycle, retryGeneration) {
         if (!active || paused) return@LaunchedEffect
@@ -127,7 +129,7 @@ fun RuntimePerformanceScreen() {
                         Text(stringResource(if (paused) R.string.stream_markdown_resume else R.string.pause))
                     }
                     OutlinedButton(onClick = {
-                        clipboard.setText(AnnotatedString("elapsed_ms,cpu_percent,pss_kib,java_bytes,native_bytes,rx_bytes_s,tx_bytes_s\n" + csv.joinToString("\n")))
+                        scope.launch { clipboard.setClipEntry(ClipEntry(ClipData.newPlainText("Kiyori", "elapsed_ms,cpu_percent,pss_kib,java_bytes,native_bytes,rx_bytes_s,tx_bytes_s\n" + csv.joinToString("\n")))) }
                     }, enabled = csv.isNotEmpty()) { Text("复制采样 CSV") }
                     TextButton(onClick = { history = emptyList(); memoryHistory = emptyList(); networkHistory = emptyList(); uploadHistory = emptyList(); csv = emptyList() }) { Text("清空趋势") }
                 }

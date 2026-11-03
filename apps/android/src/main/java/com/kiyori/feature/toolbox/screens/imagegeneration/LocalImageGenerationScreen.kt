@@ -26,7 +26,7 @@ import com.kiyori.data.anima.AnimaGenerationRequest
 import com.kiyori.data.anima.AnimaResultStore
 import com.kiyori.data.imagegeneration.*
 import com.kiyori.feature.toolbox.screens.anima.*
-import com.kiyori.integration.anima.AnimaGenerationCoordinator
+import com.kiyori.integration.ai.anima.AnimaGenerationCoordinator
 import com.kiyori.platform.storage.KiyoriPaths
 import com.kiyori.ui.components.KiyoriCompactTextField
 import kotlinx.coroutines.Dispatchers
@@ -52,7 +52,7 @@ fun LocalImageGenerationScreen(initialSettings: Boolean = false, onBack: () -> U
     val lan by rememberLocalImageLan(lanEnabled, coordinator, results)
     var tab by rememberSaveable { mutableStateOf(if (initialSettings) LocalImageTab.SETTINGS else LocalImageTab.GENERATE) }
     // Harem的内部页号仅交给原有页面使用，不再兼任工作台导航。
-    val haremPage = rememberSaveable { mutableStateOf(0) }
+    val haremPage = rememberSaveable { mutableIntStateOf(0) }
     val drafts = rememberSaveableStateHolder()
     var selectedId by rememberSaveable { mutableStateOf(preferences.selectedModelId() ?: if (AnimaGenerationCoordinator.isSupportedDevice()) HAREM_ID else "") }
     var management by rememberSaveable { mutableStateOf<Int?>(null) }
@@ -62,8 +62,8 @@ fun LocalImageGenerationScreen(initialSettings: Boolean = false, onBack: () -> U
     var imageInput by rememberSaveable { mutableStateOf<String?>(null) }
     var galleryImage by rememberSaveable { mutableStateOf<String?>(null) }
     BackHandler(tab != LocalImageTab.GENERATE) { tab = LocalImageTab.GENERATE }
-    LaunchedEffect(haremPage.value) {
-        if (haremPage.value != 0) { management = haremPage.value; haremPage.value = 0 }
+    LaunchedEffect(haremPage.intValue) {
+        if (haremPage.intValue != 0) { management = haremPage.intValue; haremPage.intValue = 0 }
     }
     val selected = models.models.firstOrNull { it.id == selectedId }
     fun select(id: String) {
@@ -164,7 +164,7 @@ fun LocalImageGenerationScreen(initialSettings: Boolean = false, onBack: () -> U
                     Text("Anima Harem", Modifier.weight(1f), style = MaterialTheme.typography.titleLarge)
                     TextButton(onClick = { management = null }) { Text("返回") }
                 }
-                val managedPage = remember { mutableStateOf(page) }
+                val managedPage = remember { mutableIntStateOf(page) }
                 AnimaLocalGenerationScreen(pageState = managedPage, onGallery = { management = null; galleryImage = null; tab = LocalImageTab.HISTORY })
             } }
         }

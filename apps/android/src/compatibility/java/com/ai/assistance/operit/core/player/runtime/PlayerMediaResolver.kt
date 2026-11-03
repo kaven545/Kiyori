@@ -138,6 +138,8 @@ internal class PlayerMediaStreamBridge(
     private val resources = LinkedHashMap<String, MediaResource>(128, 0.75f, true)
     private val resourceIdsByUrl = HashMap<String, String>()
     private val executor: ExecutorService = Executors.newCachedThreadPool()
+    private val lifecycleLock = Any()
+    private val activeConnections = mutableSetOf<Socket>()
     // OkHttp closes pooled sockets from evictAll(). Android treats that as network I/O, so this
     // cleanup must never run from PlayerSession's main-thread lifecycle callbacks.
     private val cleanupExecutor: ExecutorService =
@@ -161,7 +163,7 @@ internal class PlayerMediaStreamBridge(
         val headers: Map<String, String>,
     )
 
-    fun start(): String {
+    fun start(): String = synchronized(lifecycleLock) {
         check(!closed.get()) { "Player media stream bridge is closed" }
         check(!started) { "Player media stream bridge has already started" }
         started = true
@@ -173,22 +175,35 @@ internal class PlayerMediaStreamBridge(
                     } catch (_: IOException) {
                         break
                     }
-                executor.execute { handle(socket) }
+                // accept 与线程池关闭之间也可能收到最后一个连接，投递和回收必须共用生命周期锁。
+                synchronized(lifecycleLock) {
+                    if (closed.get()) {
+                        closeClient(socket)
+                    } else {
+                        activeConnections += socket
+                        executor.execute { handle(socket) }
+                    }
+                }
             }
         }
-        return bridgeUrl()
+        bridgeUrl()
     }
 
     override fun close() {
-        if (!closed.compareAndSet(false, true)) return
-        runCatching { server.close() }
+        val connections = synchronized(lifecycleLock) {
+            if (!closed.compareAndSet(false, true)) return
+            runCatching { server.close() }
+            executor.shutdownNow()
+            activeConnections.toList().also { activeConnections.clear() }
+        }
         synchronized(resources) {
             resources.clear()
             resourceIdsByUrl.clear()
         }
-        executor.shutdownNow()
         cleanupExecutor.execute {
             try {
+                // shutdownNow 不能中断 Android Socket 的请求头读取；主动关闭已接收连接，且不阻塞 UI。
+                connections.forEach(::closeClient)
                 client.dispatcher.cancelAll()
                 client.connectionPool.evictAll()
                 client.dispatcher.executorService.shutdown()
@@ -201,6 +216,25 @@ internal class PlayerMediaStreamBridge(
     }
 
     private fun handle(socket: Socket) {
+        try {
+            diagnostic(PlayerDebugLogLevel.DEBUG, "桥接客户端已连接")
+            handleConnection(socket)
+        } catch (error: IOException) {
+            // 错误响应自身也可能遇到客户端 RST；不能让这个预期网络错误进入全局崩溃处理器。
+            if (!closed.get()) diagnostic(PlayerDebugLogLevel.ERROR,
+                "桥接客户端连接已结束 stage=CLIENT_CONNECTION type=${error.javaClass.simpleName}")
+        } finally {
+            synchronized(lifecycleLock) { activeConnections -= socket }
+        }
+    }
+
+    private fun closeClient(socket: Socket) {
+        try { socket.close() } catch (error: IOException) {
+            diagnostic(PlayerDebugLogLevel.WARN, "关闭桥接客户端失败 type=${error.javaClass.simpleName}")
+        }
+    }
+
+    private fun handleConnection(socket: Socket) {
         socket.use { connection ->
             connection.soTimeout = 30_000
             var responseHeadersCommitted = false

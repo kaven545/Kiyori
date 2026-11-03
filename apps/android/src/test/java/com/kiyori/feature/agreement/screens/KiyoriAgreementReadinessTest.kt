@@ -89,7 +89,7 @@ class KiyoriAgreementReadinessTest {
         assertFalse(reader.contains("AgreementVersionChip()"))
         assertFalse(reader.contains("legal_full_text"))
         assertTrue(reader.contains("KiyoriCollapsingSettingsPage("))
-        val header = repositoryFile("apps/android/src/main/java/com/kiyori/app/ai/shell/KiyoriCollapsingSettingsPage.kt").readText()
+        val header = repositoryFile("apps/android/src/main/java/com/kiyori/ui/components/settings/KiyoriCollapsingSettingsPage.kt").readText()
             .substringAfter("body: @Composable ColumnScope.() -> Unit,")
             .substringBefore("listState: LazyListState = rememberLazyListState(),")
         assertTrue(header.contains("KiyoriCollapsingSettingsHeader("))

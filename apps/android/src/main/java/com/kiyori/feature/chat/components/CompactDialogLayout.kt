@@ -9,7 +9,8 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 
@@ -29,18 +30,21 @@ fun rememberCompactDialogMetrics(
     compactHeightThreshold: Int = 560,
     maxHeightRatio: Float = 0.9f
 ): CompactDialogMetrics {
-    val configuration = LocalConfiguration.current
+    val windowSize = LocalWindowInfo.current.containerSize
+    val density = LocalDensity.current
+    val width = with(density) { windowSize.width.toDp() }
+    val height = with(density) { windowSize.height.toDp() }
     return remember(
-        configuration.screenWidthDp,
-        configuration.screenHeightDp,
+        width,
+        height,
         compactWidthThreshold,
         compactHeightThreshold,
         maxHeightRatio
     ) {
         CompactDialogMetrics(
-            isCompactWidth = configuration.screenWidthDp < compactWidthThreshold,
-            isCompactHeight = configuration.screenHeightDp < compactHeightThreshold,
-            maxHeight = configuration.screenHeightDp.dp * maxHeightRatio
+            isCompactWidth = width < compactWidthThreshold.dp,
+            isCompactHeight = height < compactHeightThreshold.dp,
+            maxHeight = height * maxHeightRatio
         )
     }
 }

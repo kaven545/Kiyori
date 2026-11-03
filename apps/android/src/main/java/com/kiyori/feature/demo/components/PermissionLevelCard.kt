@@ -56,6 +56,7 @@ import com.kiyori.runtime.tools.system.AndroidShellExecutor
 import com.kiyori.ui.components.KiyoriSemanticIconBadge
 import com.kiyori.ui.components.kiyoriIconColor
 import kotlinx.coroutines.launch
+import androidx.compose.ui.platform.LocalResources
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalAnimationApi::class)
 @Composable
@@ -88,6 +89,7 @@ fun PermissionLevelCard(
         onPermissionLevelSet: (AndroidPermissionLevel) -> Unit = {}
 ) {
     val context = LocalContext.current
+    val localizedResources = LocalResources.current
     val coroutineScope = rememberCoroutineScope()
 
     // 获取当前权限级别
@@ -120,7 +122,7 @@ fun PermissionLevelCard(
     }
 
     // 添加一个简单的刷新动画
-    var refreshRotation by remember { mutableStateOf(0f) }
+    var refreshRotation by remember { mutableFloatStateOf(0f) }
     val rotationAngle by
             animateFloatAsState(
                     targetValue = refreshRotation,
@@ -226,7 +228,7 @@ fun PermissionLevelCard(
                                     )
                                     Toast.makeText(
                                                     context,
-                                                    context.getString(R.string.permission_level_set_active, displayedPermissionLevel.name),
+                                                    localizedResources.getString(R.string.permission_level_set_active, displayedPermissionLevel.name),
                                                     Toast.LENGTH_SHORT
                                             )
                                             .show()
@@ -1355,21 +1357,22 @@ private fun PermissionLevelVisualDescription(level: AndroidPermissionLevel) {
 @Composable
 private fun FeatureGrid(level: AndroidPermissionLevel) {
     val context = LocalContext.current
+    val localizedResources = LocalResources.current
     Column(modifier = Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         // 在这里定义不同权限级别支持的功能
         val features =
                 listOf(
-                        context.getString(R.string.feature_overlay_window) to isFeatureSupported(level, true, true, true, true, true),
-                        context.getString(R.string.feature_file_operations) to isFeatureSupported(level, true, true, true, true, true),
+                        localizedResources.getString(R.string.feature_overlay_window) to isFeatureSupported(level, true, true, true, true, true),
+                        localizedResources.getString(R.string.feature_file_operations) to isFeatureSupported(level, true, true, true, true, true),
                         "Android/data" to isFeatureSupported(level, false, false, true, true, true),
                         "data/data" to isFeatureSupported(level, false, false, false, false, true),
-                        context.getString(R.string.feature_screen_auto_click) to isFeatureSupported(level, false, true, true, true, true),
-                        context.getString(R.string.feature_system_permission_modification) to isFeatureSupported(level, false, false, false, true, true),
-                        context.getString(R.string.feature_termux_support) to isFeatureSupported(level, true, true, true, true, true),
-                        context.getString(R.string.feature_run_js) to
+                        localizedResources.getString(R.string.feature_screen_auto_click) to isFeatureSupported(level, false, true, true, true, true),
+                        localizedResources.getString(R.string.feature_system_permission_modification) to isFeatureSupported(level, false, false, false, true, true),
+                        localizedResources.getString(R.string.feature_termux_support) to isFeatureSupported(level, true, true, true, true, true),
+                        localizedResources.getString(R.string.feature_run_js) to
                                 (level == AndroidPermissionLevel.DEBUGGER ||
                                         level == AndroidPermissionLevel.ROOT),
-                        context.getString(R.string.feature_plugin_market_mcp) to isFeatureSupported(level, true, true, true, true, true)
+                        localizedResources.getString(R.string.feature_plugin_market_mcp) to isFeatureSupported(level, true, true, true, true, true)
                 )
 
         // 每行3个功能项
@@ -1452,23 +1455,24 @@ private fun FeatureItem(name: String, isSupported: Boolean, modifier: Modifier =
         ) {
             // 根据功能名称显示不同的图标
             val context = LocalContext.current
+            val localizedResources = LocalResources.current
             val icon =
                     when (name) {
-                        context.getString(R.string.feature_overlay_window) -> Icons.Default.Web
-                        context.getString(R.string.feature_file_operations) -> Icons.Default.Folder
+                        localizedResources.getString(R.string.feature_overlay_window) -> Icons.Default.Web
+                        localizedResources.getString(R.string.feature_file_operations) -> Icons.Default.Folder
                         "Android/data" -> Icons.Default.Storage
                         "data/data" -> Icons.Default.Storage
-                        context.getString(R.string.feature_screen_auto_click) -> Icons.Default.TouchApp
-                        context.getString(R.string.feature_system_permission_modification) -> Icons.Outlined.Settings
-                        context.getString(R.string.feature_termux_support) -> Icons.Default.Terminal
-                        context.getString(R.string.feature_run_js) -> Icons.Default.Code
-                        context.getString(R.string.feature_plugin_market_mcp) -> Icons.Default.Store
+                        localizedResources.getString(R.string.feature_screen_auto_click) -> Icons.Default.TouchApp
+                        localizedResources.getString(R.string.feature_system_permission_modification) -> Icons.Outlined.Settings
+                        localizedResources.getString(R.string.feature_termux_support) -> Icons.Default.Terminal
+                        localizedResources.getString(R.string.feature_run_js) -> Icons.Default.Code
+                        localizedResources.getString(R.string.feature_plugin_market_mcp) -> Icons.Default.Store
                         else -> Icons.Default.CheckCircle
                     }
 
             com.kiyori.ui.components.KiyoriFolderIcon(
                     imageVector = if (isSupported) icon else Icons.Default.Lock,
-                    contentDescription = if (isSupported) context.getString(R.string.supported) else context.getString(R.string.not_supported),
+                    contentDescription = if (isSupported) localizedResources.getString(R.string.supported) else localizedResources.getString(R.string.not_supported),
                     tint =
                             if (isSupported) MaterialTheme.colorScheme.primary
                             else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.6f),

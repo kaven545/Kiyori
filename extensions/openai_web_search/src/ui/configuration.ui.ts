@@ -110,6 +110,8 @@ export default function Screen(ctx: ComposeDslContext): ComposeNode {
       line(t("最大并发", "Maximum concurrent requests"), status.max_concurrent_requests),
       line(t("每分钟请求上限", "Requests per minute"), status.requests_per_minute === 0 ? t("未设置插件级限制", "No plugin limit") : status.requests_per_minute),
       line(t("附加请求头名称", "Additional header names"), status.header_names.join(", ")), line(t("认证方式", "Authentication"), status.auth_scheme_kind),
+      line(t("密钥配置版本", "Credential revision"), status.api_key_revision),
+      line(t("认证方案已配置", "Authentication scheme configured"), status.auth_scheme_present === null ? t("未报告", "Not reported") : status.auth_scheme_present ? t("是", "Yes") : t("否", "No")),
     ]));
   } else children.push(section(t("连接状态", "Connection status"), [U.Text({ text: text.noStatus, style: "bodySmall" })]));
   children.push(section(text.localValidation, [

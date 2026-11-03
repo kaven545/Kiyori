@@ -80,7 +80,7 @@ import coil.compose.rememberAsyncImagePainter
 import com.ai.assistance.operit.R
 import com.ai.assistance.operit.data.api.MarketV2Comment
 import com.kiyori.app.ai.components.LocalAppBarContentColor
-import com.kiyori.app.ai.components.LocalIsCurrentScreen
+import com.kiyori.ui.components.LocalIsCurrentScreen
 import com.kiyori.app.ai.navigation.LocalTopBarTitleContent
 import com.kiyori.app.ai.navigation.TopBarTitleContent
 import com.kiyori.design.theme.KiyoriUiShapes

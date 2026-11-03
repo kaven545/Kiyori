@@ -36,6 +36,7 @@ import com.kiyori.ui.components.kiyoriIconColor
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.CancellationException
 import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.platform.LocalResources
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -54,6 +55,7 @@ internal fun AutoGlmConfiguration(
     onBusyChange: (Boolean) -> Unit = {},
 ) {
     val context = LocalContext.current
+    val localizedResources = LocalResources.current
     val scope = rememberCoroutineScope()
 
     val modelConfigManager = remember { ModelConfigManager(context) }
@@ -81,7 +83,7 @@ internal fun AutoGlmConfiguration(
         val useAdvanced = isAdvancedExpanded
         val endpointDraft = advancedEndpoint.trim()
         val modelDraft = advancedModelName.trim()
-        if (apiKey.isEmpty()) { errorMessage = context.getString(R.string.autoglm_error_empty_api_key); return }
+        if (apiKey.isEmpty()) { errorMessage = localizedResources.getString(R.string.autoglm_error_empty_api_key); return }
         if (useAdvanced && (endpointDraft.isBlank() || modelDraft.isBlank())) {
             errorMessage = "自定义端点和模型名称必须同时填写。"; return
         }
@@ -100,7 +102,7 @@ internal fun AutoGlmConfiguration(
                 modelConfigManager.initializeIfNeeded()
                 functionalConfigManager.initializeIfNeeded()
 
-                val configName = context.getString(R.string.autoglm_config_name)
+                val configName = localizedResources.getString(R.string.autoglm_config_name)
                 val summaries = modelConfigManager.getAllConfigSummaries()
                 val existing = summaries.find { it.name == configName }
 
@@ -211,11 +213,11 @@ internal fun AutoGlmConfiguration(
                     throw IllegalStateException("模型已保存，但自动化脚本切换未完成，请在扩展中检查启用状态。", e)
                 }
 
-                statusMessage = context.getString(R.string.autoglm_status_success)
+                statusMessage = localizedResources.getString(R.string.autoglm_status_success)
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (e: Exception) {
-                errorMessage = context.getString(
+                errorMessage = localizedResources.getString(
                     R.string.autoglm_status_error,
                     e.message ?: "unknown"
                 )
@@ -240,12 +242,12 @@ internal fun AutoGlmConfiguration(
                     packageManager.disablePackage("automatic_ui_subagent")
                 }
 
-                statusMessage = context.getString(R.string.autoglm_restore_success)
+                statusMessage = localizedResources.getString(R.string.autoglm_restore_success)
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (e: Exception) {
                 AppLogger.e("AutoGlmOneClick", "Failed to restore base packages", e)
-                errorMessage = context.getString(
+                errorMessage = localizedResources.getString(
                     R.string.autoglm_status_error,
                     e.message ?: "unknown"
                 )

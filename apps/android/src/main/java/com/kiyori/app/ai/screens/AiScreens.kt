@@ -71,7 +71,7 @@ import com.kiyori.feature.settings.screens.MnnModelDownloadScreen
 import com.kiyori.feature.settings.screens.ModelConfigScreen
 import com.kiyori.feature.settings.screens.ModelPromptsSettingsScreen
 import com.kiyori.feature.settings.screens.SpeechServicesSettingsScreen
-import com.kiyori.feature.settings.screens.SpeechToTextSettingsScreen
+import com.kiyori.integration.ai.navigation.SpeechToTextSettingsRoute
 import com.kiyori.feature.settings.screens.TagMarketScreen
 import com.kiyori.feature.settings.screens.ThemeSettingsScreen
 import com.kiyori.feature.settings.screens.TokenUsageStatisticsScreen
@@ -1023,7 +1023,7 @@ sealed class Screen(
                 onError: (String) -> Unit,
                 onGestureConsumed: (Boolean) -> Unit
         ) {
-            SpeechToTextSettingsScreen(onBack = onGoBack, onWorkbench = { navigateTo(SpeechToText) })
+            SpeechToTextSettingsRoute(onBack = onGoBack, onWorkbench = { navigateTo(SpeechToText) })
         }
     }
     
@@ -1841,8 +1841,8 @@ sealed class Screen(
             val context = androidx.compose.ui.platform.LocalContext.current
             val configuration = androidx.compose.ui.platform.LocalConfiguration.current
             val toolboxTitle = androidx.compose.runtime.remember(this, context, configuration) {
-                com.kiyori.feature.toolbox.toolboxRouteTitle(
-                    com.kiyori.feature.toolbox.buildToolboxCatalog(ScreenRouteRegistry.toolboxEntries(context)),
+                com.kiyori.integration.ai.navigation.resolveToolboxTitle(
+                    ScreenRouteRegistry.toolboxEntries(context),
                     ScreenRouteRegistry.routeIdOf(this),
                 )
             }

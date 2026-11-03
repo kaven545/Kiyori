@@ -6339,7 +6339,6 @@ com.kiyori.ui.components.KiyoriDrawerScaffold
 com.kiyori.ui.components.KiyoriDrawerStatusHeader
 com.kiyori.ui.components.KiyoriDrawerTitle
 com.kiyori.ui.components.KiyoriFolderIcon
-com.kiyori.ui.components.KiyoriModalBottomDrawer
 com.kiyori.ui.components.KiyoriModalBottomDrawerContractTest
 com.kiyori.ui.components.KiyoriModalNavigationDrawer
 com.kiyori.ui.components.KiyoriScrollHandle

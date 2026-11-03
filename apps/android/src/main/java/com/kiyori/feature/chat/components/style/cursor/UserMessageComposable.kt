@@ -78,6 +78,7 @@ import java.io.File
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import androidx.compose.ui.platform.LocalResources
 
 /**
  * A composable function for rendering user messages in a Cursor IDE style. Supports text selection
@@ -94,6 +95,7 @@ fun UserMessageComposable(
     enableDialogs: Boolean = true,
 ) {
     val context = LocalContext.current
+    val localizedResources = LocalResources.current
     val haptic = LocalHapticFeedback.current
     val scope = rememberCoroutineScope()
     val isHiddenPlaceholder =
@@ -154,7 +156,7 @@ fun UserMessageComposable(
                 ) {
                     Icon(
                         imageVector = Icons.AutoMirrored.Filled.Reply,
-                        contentDescription = context.getString(R.string.reply),
+                        contentDescription = localizedResources.getString(R.string.reply),
                         tint = MaterialTheme.colorScheme.primary,
                         modifier = Modifier.size(12.dp)
                     )
@@ -185,7 +187,7 @@ fun UserMessageComposable(
             ) {
                 // Display image links as tags
                 imageLinks.forEach { imageLink ->
-                    val displayText = if (imageLink.bitmap != null) context.getString(R.string.image) else context.getString(R.string.image_expired)
+                    val displayText = if (imageLink.bitmap != null) localizedResources.getString(R.string.image) else localizedResources.getString(R.string.image_expired)
                     AttachmentTag(
                         attachment = AttachmentData(
                             id = imageLink.id,
@@ -668,6 +670,7 @@ private fun AttachmentTag(
     onClick: (AttachmentData) -> Unit = {}
 ) {
     val context = LocalContext.current
+    val localizedResources = LocalResources.current
     // 根据附件类型选择图标
     val icon: ImageVector =
         when {
@@ -684,8 +687,8 @@ private fun AttachmentTag(
     // 根据附件类型调整显示标签
     val displayLabel =
         when {
-            attachment.type == "text/json" && attachment.filename == "screen_content.json" -> context.getString(R.string.screen_content)
-            attachment.type == "application/vnd.workspace-context+xml" -> context.getString(R.string.workspace)
+            attachment.type == "text/json" && attachment.filename == "screen_content.json" -> localizedResources.getString(R.string.screen_content)
+            attachment.type == "application/vnd.workspace-context+xml" -> localizedResources.getString(R.string.workspace)
             else -> attachment.filename
         }
 

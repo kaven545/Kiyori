@@ -17,9 +17,10 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.platform.LocalClipboardManager
+import android.content.ClipData
+import androidx.compose.ui.platform.ClipEntry
+import androidx.compose.ui.platform.LocalClipboard
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -51,7 +52,7 @@ internal fun BiliDetailContent(detail: BiliDetail, api: BiliLibraryApi, active: 
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val actions = remember { BiliLibraryActions(context.applicationContext, api) }
-    val clipboard = LocalClipboardManager.current
+    val clipboard = LocalClipboard.current
     var partIndex by rememberSaveable { mutableIntStateOf(detail.selectedPart) }
     val part = detail.parts.getOrNull(partIndex)
     val listState = rememberLazyListState()
@@ -165,8 +166,8 @@ internal fun BiliDetailContent(detail: BiliDetail, api: BiliLibraryApi, active: 
             if (detail.statistics.isNotBlank()) Text(detail.statistics, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 6.dp))
             part?.let { p ->
                 Row {
-                    TextButton(onClick = { clipboard.setText(AnnotatedString(if (p.epId > 0) "ep${p.epId}" else p.bvid)); message = "已复制资源编号" }) { Text(if (p.epId > 0) "ep${p.epId}" else p.bvid, fontSize = 12.sp) }
-                    TextButton(onClick = { clipboard.setText(AnnotatedString(p.referer)); message = "已复制当前分集链接" }) {
+                    TextButton(onClick = { scope.launch { clipboard.setClipEntry(ClipEntry(ClipData.newPlainText("Kiyori", if (p.epId > 0) "ep${p.epId}" else p.bvid))); message = "已复制资源编号" } }) { Text(if (p.epId > 0) "ep${p.epId}" else p.bvid, fontSize = 12.sp) }
+                    TextButton(onClick = { scope.launch { clipboard.setClipEntry(ClipEntry(ClipData.newPlainText("Kiyori", p.referer))); message = "已复制当前分集链接" } }) {
                         Icon(Icons.Outlined.Link, null, Modifier.size(16.dp), tint = kiyoriIconColor(Icons.Outlined.Link))
                         Spacer(Modifier.width(4.dp)); Text("复制链接", fontSize = 12.sp)
                     }

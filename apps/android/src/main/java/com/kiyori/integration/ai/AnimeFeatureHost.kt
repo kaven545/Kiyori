@@ -6,7 +6,7 @@ import androidx.compose.runtime.*
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.ui.Modifier
-import com.kiyori.app.ai.components.LocalIsCurrentScreen
+import com.kiyori.ui.components.LocalIsCurrentScreen
 import com.kiyori.app.ai.components.LocalKiyoriOpenSettingsHome
 import com.kiyori.app.ai.components.LocalKiyoriOpenDownloadSettings
 import com.kiyori.feature.browser.appshell.KiyoriBrowserHome

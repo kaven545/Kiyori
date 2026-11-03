@@ -33,7 +33,7 @@ import com.ai.assistance.operit.data.mnn.MnnModel
 import com.ai.assistance.operit.data.mnn.MnnModelDownloadManager
 import com.kiyori.ui.components.KiyoriTopBarIconButton
 import com.kiyori.app.ai.shell.KIYORI_SETTINGS_FIELD_CORNER_RADIUS_DP
-import com.kiyori.app.ai.shell.KiyoriSettingsWorkspacePage
+import com.kiyori.ui.components.settings.KiyoriSettingsWorkspacePage
 import com.kiyori.app.ai.shell.kiyoriSettingsOutlinedTextFieldColors
 import com.kiyori.design.theme.LocalKiyoriSettingsColors
 import com.kiyori.platform.util.AppLogger

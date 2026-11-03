@@ -104,6 +104,8 @@ import kotlin.math.sin
 import kotlin.random.Random
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withTimeoutOrNull
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
 
 /**
  * 底部控制栏组件
@@ -560,7 +562,7 @@ private fun AnimatedGlowBorder(
         label = "glow_bulge"
     )
     val anchors = listOf(0.08f, 0.22f, 0.35f, 0.50f, 0.64f, 0.78f, 0.92f)
-    var activeAnchorIndex by remember { mutableStateOf(0) }
+    var activeAnchorIndex by remember { mutableIntStateOf(0) }
     LaunchedEffect(Unit) {
         val random = Random(System.currentTimeMillis())
         while (true) {
@@ -750,7 +752,7 @@ private fun MicrophoneButtonWithHints(
     userMessage: String,
     modifier: Modifier = Modifier
 ) {
-    var dragOffset by remember { mutableStateOf(0f) }
+    var dragOffset by remember { mutableFloatStateOf(0f) }
     val isDraggingToCancel = remember { mutableStateOf(false) }
     val isDraggingToEdit = remember { mutableStateOf(false) }
 

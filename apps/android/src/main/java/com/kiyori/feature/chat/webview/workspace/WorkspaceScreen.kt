@@ -16,6 +16,7 @@ import com.ai.assistance.operit.data.model.ChatHistory
 import com.ai.assistance.operit.ui.features.chat.webview.workspace.WorkspaceManager
 import com.kiyori.feature.chat.viewmodel.ChatViewModel
 import java.io.File
+import androidx.compose.ui.platform.LocalResources
 
 /**
  * 主工作区屏幕组件
@@ -53,6 +54,7 @@ fun WorkspaceScreen(
         }
     } else {
         val context = LocalContext.current
+        val localizedResources = LocalResources.current
         Column(
             modifier = Modifier
                 .fillMaxSize()
@@ -61,7 +63,7 @@ fun WorkspaceScreen(
             verticalArrangement = Arrangement.Center,
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
-            Text(text = context.getString(R.string.please_select_or_create_conversation), style = MaterialTheme.typography.headlineMedium)
+            Text(text = localizedResources.getString(R.string.please_select_or_create_conversation), style = MaterialTheme.typography.headlineMedium)
         }
     }
 }

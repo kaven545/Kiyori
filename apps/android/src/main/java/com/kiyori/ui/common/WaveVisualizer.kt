@@ -34,7 +34,7 @@ fun WaveVisualizer(
     onToggleActive: () -> Unit = {}
 ) {
     // 波浪状态
-    var currentVolume by remember { mutableStateOf(0f) }
+    var currentVolume by remember { mutableFloatStateOf(0f) }
     // isExpanded is no longer used, remove it.
     
     // 从音量流收集数据，这是离散的

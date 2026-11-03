@@ -30,7 +30,7 @@ import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import com.kiyori.app.ai.components.LocalIsCurrentScreen
+import com.kiyori.ui.components.LocalIsCurrentScreen
 import com.kiyori.feature.bilibili.BiliSearchTopBar
 import com.kiyori.feature.bilibili.BiliTopBar
 import com.kiyori.feature.bilibili.bangumi.BangumiCoverCard
@@ -77,12 +77,12 @@ internal fun AnimeScreen(offlinePreview: Boolean = false,networkOverride: AnimeN
     val scope = rememberCoroutineScope()
     var tab by rememberSaveable { mutableStateOf(AnimeTab.INDEX) }
     var page by rememberSaveable { mutableStateOf<AnimePage?>(null) }
-    var indexTags by rememberSaveable { mutableStateOf(arrayListOf<String>()) }
+    var indexTags by rememberSaveable { mutableStateOf<List<String>>(emptyList()) }
     var indexYear by rememberSaveable { mutableIntStateOf(0) }
     var indexRating by rememberSaveable { mutableIntStateOf(0) }
     var indexSort by rememberSaveable { mutableStateOf("heat") }
-    var indexMonths by rememberSaveable { mutableStateOf(arrayListOf<Int>()) }
-    var indexWeekdays by rememberSaveable { mutableStateOf(arrayListOf<Int>()) }
+    var indexMonths by rememberSaveable { mutableStateOf<List<Int>>(emptyList()) }
+    var indexWeekdays by rememberSaveable { mutableStateOf<List<Int>>(emptyList()) }
     var indexExpanded by rememberSaveable { mutableStateOf(false) }
     var sourceRuleKey by rememberSaveable { mutableStateOf<String?>(null) }
     var initialSourceName by rememberSaveable { mutableStateOf("") }
@@ -132,9 +132,9 @@ internal fun AnimeScreen(offlinePreview: Boolean = false,networkOverride: AnimeN
     var total by remember { mutableIntStateOf(0) }
     var offset by remember { mutableIntStateOf(0) }
     var searchSort by rememberSaveable { mutableStateOf("heat") }
-    var searchTags by rememberSaveable { mutableStateOf(arrayListOf<String>()) }
-    var searchMonths by rememberSaveable { mutableStateOf(arrayListOf<Int>()) }
-    var searchWeekdays by rememberSaveable { mutableStateOf(arrayListOf<Int>()) }
+    var searchTags by rememberSaveable { mutableStateOf<List<String>>(emptyList()) }
+    var searchMonths by rememberSaveable { mutableStateOf<List<Int>>(emptyList()) }
+    var searchWeekdays by rememberSaveable { mutableStateOf<List<Int>>(emptyList()) }
     var searchYear by rememberSaveable { mutableIntStateOf(0) }
     var searchRating by rememberSaveable { mutableIntStateOf(0) }
     var searchFiltersVisible by rememberSaveable { mutableStateOf(false) }
@@ -142,7 +142,7 @@ internal fun AnimeScreen(offlinePreview: Boolean = false,networkOverride: AnimeN
     var searchEditing by rememberSaveable { mutableStateOf(true) }
     var historyBack by remember { mutableStateOf<(() -> Boolean)?>(null) }
     var utilityBack by remember { mutableStateOf<(() -> Boolean)?>(null) }
-    var pageParents by rememberSaveable { mutableStateOf(arrayListOf<String>()) }
+    var pageParents by rememberSaveable { mutableStateOf<List<String>>(emptyList()) }
     var calendar by remember { mutableStateOf<Map<Int,List<AnimeSubject>>>(emptyMap()) }
     var loading by remember { mutableStateOf(false) }
     var loadingMore by remember { mutableStateOf(false) }

@@ -46,8 +46,8 @@ class UIDebuggerWindowManager(
     private var isExpanded = mutableStateOf(false)
     
     // Floating ball position state
-    private var ballX = mutableStateOf(100f)
-    private var ballY = mutableStateOf(100f)
+    private var ballX = mutableFloatStateOf(100f)
+    private var ballY = mutableFloatStateOf(100f)
 
     fun show() {
         if (composeView != null) return
@@ -63,8 +63,8 @@ class UIDebuggerWindowManager(
             PixelFormat.TRANSLUCENT
         ).apply {
             gravity = Gravity.TOP or Gravity.START
-            x = ballX.value.toInt()
-            y = ballY.value.toInt()
+            x = ballX.floatValue.toInt()
+            y = ballY.floatValue.toInt()
         }
 
         composeView = ComposeView(context).apply {
@@ -76,8 +76,8 @@ class UIDebuggerWindowManager(
                 UIDebuggerFloatingContent(
                     viewModelStoreOwner = viewModelStoreOwner,
                     isExpanded = isExpanded.value,
-                    ballX = ballX.value,
-                    ballY = ballY.value,
+                    ballX = ballX.floatValue,
+                    ballY = ballY.floatValue,
                     onBallDrag = { deltaX, deltaY ->
                         ballX.value += deltaX
                         ballY.value += deltaY
@@ -98,8 +98,8 @@ class UIDebuggerWindowManager(
     
     private fun updateWindowPosition() {
         params?.let { layoutParams ->
-            layoutParams.x = ballX.value.toInt()
-            layoutParams.y = ballY.value.toInt()
+            layoutParams.x = ballX.floatValue.toInt()
+            layoutParams.y = ballY.floatValue.toInt()
             composeView?.let { view ->
                 windowManager.updateViewLayout(view, layoutParams)
             }
@@ -118,8 +118,8 @@ class UIDebuggerWindowManager(
                 // Shrink back to floating ball
                 layoutParams.width = WindowManager.LayoutParams.WRAP_CONTENT
                 layoutParams.height = WindowManager.LayoutParams.WRAP_CONTENT
-                layoutParams.x = ballX.value.toInt()
-                layoutParams.y = ballY.value.toInt()
+                layoutParams.x = ballX.floatValue.toInt()
+                layoutParams.y = ballY.floatValue.toInt()
             }
             composeView?.let { view ->
                 windowManager.updateViewLayout(view, layoutParams)

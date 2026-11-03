@@ -63,6 +63,7 @@ import com.kiyori.ui.components.kiyoriIconColor
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.CancellationException
+import androidx.compose.ui.platform.LocalResources
 
 // 角色卡名片对话框
 @OptIn(ExperimentalLayoutApi::class)
@@ -94,7 +95,7 @@ fun CharacterCardDialog(
         mutableStateOf(characterCard.chatModelConfigId ?: "")
     }
     var fixedChatModelIndex by remember(characterCard.id) {
-        mutableStateOf(characterCard.chatModelIndex.coerceAtLeast(0))
+        mutableIntStateOf(characterCard.chatModelIndex.coerceAtLeast(0))
     }
     var memoryProfileBindingMode by remember(characterCard.id) {
         mutableStateOf(CharacterCardMemoryProfileBindingMode.normalize(characterCard.memoryProfileBindingMode))
@@ -121,6 +122,7 @@ fun CharacterCardDialog(
     var fullScreenEditField by remember { mutableStateOf("") }
 
     val context = LocalContext.current
+    val localizedResources = LocalResources.current
     val toolAccessRequiredMessage = stringResource(R.string.character_card_tool_access_requires_use_package)
     val scope = rememberCoroutineScope()
     val useEnglish = remember(context) {
@@ -294,7 +296,7 @@ fun CharacterCardDialog(
                             label = stringResource(R.string.character_card_name),
                             singleLine = true,
                             onExpandClick = {
-                                fullScreenEditTitle = context.getString(R.string.character_card_edit_name)
+                                fullScreenEditTitle = localizedResources.getString(R.string.character_card_edit_name)
                                 fullScreenEditValue = name
                                 fullScreenEditField = "name"
                                 showFullScreenEdit = true
@@ -310,7 +312,7 @@ fun CharacterCardDialog(
                             label = stringResource(R.string.character_card_description),
                             maxLines = 2,
                             onExpandClick = {
-                                fullScreenEditTitle = context.getString(R.string.character_card_edit_description)
+                                fullScreenEditTitle = localizedResources.getString(R.string.character_card_edit_description)
                                 fullScreenEditValue = description
                                 fullScreenEditField = "description"
                                 showFullScreenEdit = true
@@ -345,7 +347,7 @@ fun CharacterCardDialog(
                         minLines = 2,
                         maxLines = 4,
                         onExpandClick = {
-                            fullScreenEditTitle = context.getString(R.string.character_card_edit_character_setting)
+                            fullScreenEditTitle = localizedResources.getString(R.string.character_card_edit_character_setting)
                             fullScreenEditValue = characterSetting
                             fullScreenEditField = "characterSetting"
                             showFullScreenEdit = true
@@ -380,7 +382,7 @@ fun CharacterCardDialog(
                                             throw cancelled
                                         } catch (e: Exception) {
                                             AppLogger.e("CharacterCardDialog", "Opening translation failed", e)
-                                            Toast.makeText(context, context.getString(R.string.kiyori_settings_operation_failed), Toast.LENGTH_SHORT).show()
+                                            Toast.makeText(context, localizedResources.getString(R.string.kiyori_settings_operation_failed), Toast.LENGTH_SHORT).show()
                                         } finally {
                                             isTranslating = false
                                         }
@@ -414,7 +416,7 @@ fun CharacterCardDialog(
                         minLines = 2,
                         maxLines = 4,
                         onExpandClick = {
-                            fullScreenEditTitle = context.getString(R.string.character_card_edit_opening_statement)
+                            fullScreenEditTitle = localizedResources.getString(R.string.character_card_edit_opening_statement)
                             fullScreenEditValue = openingStatement
                             fullScreenEditField = "openingStatement"
                             showFullScreenEdit = true
@@ -436,7 +438,7 @@ fun CharacterCardDialog(
                         minLines = 2,
                         maxLines = 4,
                         onExpandClick = {
-                            fullScreenEditTitle = context.getString(R.string.character_card_edit_other_content_chat)
+                            fullScreenEditTitle = localizedResources.getString(R.string.character_card_edit_other_content_chat)
                             fullScreenEditValue = otherContentChat
                             fullScreenEditField = "otherContentChat"
                             showFullScreenEdit = true
@@ -458,7 +460,7 @@ fun CharacterCardDialog(
                         minLines = 2,
                         maxLines = 4,
                         onExpandClick = {
-                            fullScreenEditTitle = context.getString(R.string.character_card_edit_other_content_voice)
+                            fullScreenEditTitle = localizedResources.getString(R.string.character_card_edit_other_content_voice)
                             fullScreenEditValue = otherContentVoice
                             fullScreenEditField = "otherContentVoice"
                             showFullScreenEdit = true
@@ -541,16 +543,16 @@ fun CharacterCardDialog(
                         val chatModelBindingSummary = if (
                             chatModelBindingMode == CharacterCardChatModelBindingMode.FOLLOW_GLOBAL
                         ) {
-                            context.getString(R.string.character_card_chat_model_follow_global)
+                            localizedResources.getString(R.string.character_card_chat_model_follow_global)
                         } else {
                             val selectedModelName = selectedFixedConfig?.let {
                                 getModelByIndex(
                                     it.modelName,
                                     effectiveFixedModelIndex
-                                ).ifBlank { context.getString(R.string.common_not_selected) }
-                            } ?: context.getString(R.string.common_not_selected)
+                                ).ifBlank { localizedResources.getString(R.string.common_not_selected) }
+                            } ?: localizedResources.getString(R.string.common_not_selected)
                             listOf(
-                                context.getString(R.string.character_card_chat_model_fixed_config),
+                                localizedResources.getString(R.string.character_card_chat_model_fixed_config),
                                 selectedFixedConfig?.name,
                                 selectedModelName
                             ).filter { !it.isNullOrBlank() }.joinToString(" · ")
@@ -558,10 +560,10 @@ fun CharacterCardDialog(
                         val memoryProfileBindingSummary = if (
                             memoryProfileBindingMode == CharacterCardMemoryProfileBindingMode.FOLLOW_GLOBAL
                         ) {
-                            context.getString(R.string.character_card_memory_profile_follow_global)
+                            localizedResources.getString(R.string.character_card_memory_profile_follow_global)
                         } else {
                             listOf(
-                                context.getString(R.string.character_card_memory_profile_fixed_profile),
+                                localizedResources.getString(R.string.character_card_memory_profile_fixed_profile),
                                 selectedFixedMemoryProfile?.name
                             ).filter { !it.isNullOrBlank() }.joinToString(" · ")
                         }
@@ -904,7 +906,7 @@ fun CharacterCardDialog(
                             minLines = 2,
                             maxLines = 3,
                             onExpandClick = {
-                                fullScreenEditTitle = context.getString(R.string.character_card_edit_custom_prompt)
+                                fullScreenEditTitle = localizedResources.getString(R.string.character_card_edit_custom_prompt)
                                 fullScreenEditValue = advancedCustomPrompt
                                 fullScreenEditField = "advancedCustomPrompt"
                                 showFullScreenEdit = true
@@ -923,7 +925,7 @@ fun CharacterCardDialog(
                             minLines = 1,
                             maxLines = 2,
                             onExpandClick = {
-                                fullScreenEditTitle = context.getString(R.string.character_card_edit_marks)
+                                fullScreenEditTitle = localizedResources.getString(R.string.character_card_edit_marks)
                                 fullScreenEditValue = marks
                                 fullScreenEditField = "marks"
                                 showFullScreenEdit = true
@@ -1113,7 +1115,7 @@ private fun CharacterCardToolAccessDialog(
 ) {
     if (!visible) return
 
-    var selectedTabIndex by remember(visible) { mutableStateOf(0) }
+    var selectedTabIndex by remember(visible) { mutableIntStateOf(0) }
     var localConfig by remember(visible, config) { mutableStateOf(config.normalized()) }
     var searchQuery by remember(visible) { mutableStateOf("") }
     val tabTitles = listOf(

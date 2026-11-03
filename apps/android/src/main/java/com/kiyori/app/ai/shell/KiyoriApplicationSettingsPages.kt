@@ -1,5 +1,6 @@
 package com.kiyori.app.ai.shell
 
+import com.kiyori.ui.components.settings.KiyoriCollapsingSettingsPage
 import com.kiyori.integration.ai.KiyoriBangumiAccountSection
 import com.kiyori.integration.ai.KiyoriGitHubAccountSection
 

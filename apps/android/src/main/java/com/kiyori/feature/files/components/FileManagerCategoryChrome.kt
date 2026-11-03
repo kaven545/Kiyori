@@ -168,21 +168,9 @@ internal data class FileManagerCategoryBarAction(val label: String, val icon: Im
 /** 文件管理、搜索与文档列表共用50dp五格带标签动作，不因文字增高。 */
 @Composable
 internal fun FileManagerCategorySelectionBar(actions: List<FileManagerCategoryBarAction>) {
-    Surface(color = MaterialTheme.colorScheme.background) {
-        KiyoriBottomBarRow {
-            actions.forEach { action ->
-                KiyoriBottomBarItem(action.label, action.onClick, label = action.label, enabled = action.enabled,
-                    contentColor = MaterialTheme.colorScheme.onBackground, iconSize = KiyoriBottomBarGeometry.labeledBadge.dp,
-                ) { modifier ->
-                    BoxWithConstraints(modifier) {
-                        // 徽标与真实图标同步缩放，避免大字体留下越界的固定32dp容器。
-                        WebSessionBrowserMenuIconBadge(imageVector = action.icon, tone = action.tone, contentDescription = null,
-                            containerSize = maxWidth, iconSize = maxWidth * KiyoriBottomBarGeometry.labeledBadgeIcon / KiyoriBottomBarGeometry.labeledBadge)
-                    }
-                }
-            }
-        }
-    }
+    com.kiyori.ui.components.KiyoriActionBar(actions.map { action ->
+        com.kiyori.ui.components.KiyoriBarAction(action.label, action.icon, action.tone.role, action.enabled, action.onClick)
+    })
 }
 
 /** 图片搜索只编辑局部草稿，关闭动画结束后一次应用。 */

@@ -12,8 +12,9 @@ import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalClipboardManager
-import androidx.compose.ui.text.AnnotatedString
+import android.content.ClipData
+import androidx.compose.ui.platform.ClipEntry
+import androidx.compose.ui.platform.LocalClipboard
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
@@ -41,7 +42,7 @@ internal fun LogConsoleScreen() {
     val scope = rememberCoroutineScope()
     val active = LocalIsCurrentScreen.current
     val lifecycle = LocalLifecycleOwner.current.lifecycle
-    val clipboard = LocalClipboardManager.current
+    val clipboard = LocalClipboard.current
     var query by rememberSaveable { mutableStateOf("") }
     var module by rememberSaveable(source) { mutableStateOf<String?>(null) }
     var level by rememberSaveable { mutableStateOf("全部") }
@@ -144,6 +145,6 @@ internal fun LogConsoleScreen() {
         dismissButton = { TextButton(onClick = { confirmClear = false }, enabled = !clearing) { Text("取消") } })
     if (active) selected?.let { record -> AlertDialog(onDismissRequest = { selected = null }, title = { Text(record.module) },
         text = { SelectionContainer { ToolboxTextOutput(record.text) } },
-        confirmButton = { TextButton(onClick = { clipboard.setText(AnnotatedString(record.text)) }) { Text("复制完整记录") } },
+        confirmButton = { TextButton(onClick = { scope.launch { clipboard.setClipEntry(ClipEntry(ClipData.newPlainText("Kiyori", record.text))) } }) { Text("复制完整记录") } },
         dismissButton = { TextButton(onClick = { selected = null }) { Text("关闭") } }) }
 }

@@ -38,7 +38,7 @@ import androidx.compose.ui.unit.dp
 import com.ai.assistance.operit.R
 import com.kiyori.ui.components.KiyoriTopBarIconButton
 import com.kiyori.app.ai.components.LocalAppBarContentColor
-import com.kiyori.app.ai.components.LocalIsCurrentScreen
+import com.kiyori.ui.components.LocalIsCurrentScreen
 import com.kiyori.app.ai.navigation.LocalTopBarActions
 import com.kiyori.app.ai.navigation.LocalTopBarTitleContent
 import com.kiyori.app.ai.navigation.TopBarTitleContent

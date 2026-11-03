@@ -27,6 +27,7 @@ import com.kiyori.feature.chat.viewmodel.ChatViewModel
 import com.kiyori.feature.floating.FloatingMode
 import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.flow.flowOf
+import androidx.compose.ui.platform.LocalResources
 
 @Composable
 fun useFloatingWindowLauncher(
@@ -58,6 +59,7 @@ fun ChatScreenHeader(
         onCharacterSwitcherClick: () -> Unit
 ) {
     val context = LocalContext.current
+    val localizedResources = LocalResources.current
     val colorScheme = MaterialTheme.colorScheme
     val typography = MaterialTheme.typography
 
@@ -126,7 +128,7 @@ fun ChatScreenHeader(
                     moveTaskToBackOnReady = true
                 )
             } else {
-                actualViewModel.showToast(context.getString(R.string.microphone_permission_denied))
+                actualViewModel.showToast(localizedResources.getString(R.string.microphone_permission_denied))
             }
         }
 

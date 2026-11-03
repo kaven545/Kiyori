@@ -77,6 +77,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.json.JSONObject
+import androidx.compose.ui.platform.LocalResources
 
 @Composable
 fun MCPPackageDetailsDialog(
@@ -85,6 +86,7 @@ fun MCPPackageDetailsDialog(
     onDismiss: () -> Unit
 ) {
     val context = LocalContext.current
+    val localizedResources = LocalResources.current
     var introText by remember(server.id, installedPath) { mutableStateOf<String?>(null) }
     var tools by remember(server.id) { mutableStateOf<List<PackageTool>>(emptyList()) }
     var isLoading by remember(server.id) { mutableStateOf(true) }
@@ -109,7 +111,7 @@ fun MCPPackageDetailsDialog(
         catch (e: Exception) {
             AppLogger.e("MCPPackageDetailsDialog", "Failed to load MCP package details for ${server.id}", e)
             introText = server.description.trim()
-            loadError = context.getString(R.string.tools_load_error, e.message ?: "")
+            loadError = localizedResources.getString(R.string.tools_load_error, e.message ?: "")
         } finally {
             isLoading = false
         }
@@ -267,6 +269,7 @@ private fun MCPPackageToolCard(
     onExecute: (PackageTool) -> Unit
 ) {
     val context = LocalContext.current
+    val localizedResources = LocalResources.current
 
     Card(
         modifier = Modifier.fillMaxWidth(),
@@ -294,7 +297,7 @@ private fun MCPPackageToolCard(
                     )
                     Text(
                         text = tool.description.resolve(context).ifBlank {
-                            context.getString(R.string.mcp_no_description)
+                            localizedResources.getString(R.string.mcp_no_description)
                         },
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
@@ -374,6 +377,7 @@ private fun MCPToolExecutionDialog(
     onDismiss: () -> Unit
 ) {
     val context = LocalContext.current
+    val localizedResources = LocalResources.current
     val toolHandler = remember { AIToolHandler.getInstance(context) }
     val scope = rememberCoroutineScope()
 
@@ -433,7 +437,7 @@ private fun MCPToolExecutionDialog(
                     ) {
                         Text(
                             text = tool.description.resolve(context).ifBlank {
-                                context.getString(R.string.mcp_no_description)
+                                localizedResources.getString(R.string.mcp_no_description)
                             },
                             style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -597,7 +601,7 @@ private fun MCPToolExecutionDialog(
                                                 toolName = "$serverId:${tool.name}",
                                                 success = false,
                                                 result = StringResultData(""),
-                                                error = context.getString(
+                                                error = localizedResources.getString(
                                                     R.string.script_missing_params,
                                                     missingParams.joinToString(", ")
                                                 )
@@ -636,7 +640,7 @@ private fun MCPToolExecutionDialog(
                                                 toolName = "$serverId:${tool.name}",
                                                 success = false,
                                                 result = StringResultData(""),
-                                                error = context.getString(
+                                                error = localizedResources.getString(
                                                     R.string.script_execution_error,
                                                     e.message ?: ""
                                                 )

@@ -26,7 +26,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
-import com.kiyori.app.ai.shell.KiyoriCollapsingSettingsPage
+import com.kiyori.ui.components.settings.KiyoriCollapsingSettingsPage
 import com.kiyori.platform.logging.KiyoriLogger
 import com.kiyori.runtime.tools.system.RootAuthorizer
 import com.kiyori.ui.components.KiyoriTopBarIconButton

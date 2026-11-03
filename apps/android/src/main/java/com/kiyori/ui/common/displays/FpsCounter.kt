@@ -29,9 +29,9 @@ fun FpsCounter(
     if (!enabled) return
     
     // FPS状态
-    var fps by remember { mutableStateOf(0) }
-    var frameCount by remember { mutableStateOf(0) }
-    var lastFrameTimeNanos by remember { mutableStateOf(0L) }
+    var fps by remember { mutableIntStateOf(0) }
+    var frameCount by remember { mutableIntStateOf(0) }
+    var lastFrameTimeNanos by remember { mutableLongStateOf(0L) }
     
     // 帧率颜色，根据帧率值动态变化
     val fpsColor by remember(fps) {

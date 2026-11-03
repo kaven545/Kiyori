@@ -1,5 +1,6 @@
 package com.kiyori.feature.settings.sections
 
+import com.kiyori.ui.components.settings.SettingsTextField
 import android.annotation.SuppressLint
 import android.content.res.Resources
 import androidx.compose.animation.AnimatedVisibility
@@ -182,7 +183,7 @@ fun ModelApiSettingsSection(
         selectedApiProviderRoute?.let(ModelApiProviderPresentationPolicy::canonicalProvider)
 
     // MNN特定配置状态
-    var mnnForwardTypeInput by remember(config.id) { mutableStateOf(config.mnnForwardType) }
+    var mnnForwardTypeInput by remember(config.id) { mutableIntStateOf(config.mnnForwardType) }
     var mnnThreadCountInput by remember(config.id) { mutableStateOf(config.mnnThreadCount.toString()) }
 
     // llama.cpp 常用配置状态
@@ -1521,131 +1522,6 @@ internal fun SettingsInfoBanner(text: String) {
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onTertiaryContainer
             )
-        }
-    }
-}
-
-@Composable
-internal fun SettingsTextField(
-    title: String,
-    subtitle: String? = null,
-    value: String,
-    onValueChange: (String) -> Unit,
-    placeholder: String = "",
-    enabled: Boolean = true,
-    readOnly: Boolean = false,
-    singleLine: Boolean = true,
-    keyboardOptions: KeyboardOptions = KeyboardOptions.Default,
-    keyboardActions: KeyboardActions = KeyboardActions.Default,
-    visualTransformation: VisualTransformation = VisualTransformation.None,
-    interactionSource: MutableInteractionSource? = null,
-    valueFilter: ((String) -> String)? = null,
-    trailingContent: @Composable (() -> Unit)? = null,
-    unitText: String? = null,
-    onClick: (() -> Unit)? = null,
-    minLines: Int = 1,
-    maxLines: Int = Int.MAX_VALUE,
-) {
-    val backgroundColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.65f)
-    val resolvedInteractionSource = interactionSource ?: remember { MutableInteractionSource() }
-    val inputEnabled = enabled && !readOnly
-
-    Surface(
-            modifier = Modifier
-                .fillMaxWidth()
-                .then(
-                    if (onClick != null) {
-                        Modifier.clickable(enabled = enabled) { onClick() }
-                    } else {
-                        Modifier
-                    }
-                ),
-            shape = RoundedCornerShape(10.dp),
-            color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.35f)
-    ) {
-        Column(modifier = Modifier.padding(10.dp)) {
-            Text(
-                    text = title,
-                    style = MaterialTheme.typography.bodyMedium,
-                    fontWeight = FontWeight.Medium
-            )
-            subtitle?.takeIf { it.isNotBlank() }?.let {
-                Spacer(modifier = Modifier.height(2.dp))
-                Text(
-                        text = it,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-            }
-            Spacer(modifier = Modifier.height(8.dp))
-            Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                Surface(
-                        modifier = Modifier.weight(1f),
-                        shape = RoundedCornerShape(6.dp),
-                        color = backgroundColor,
-                        tonalElevation = 0.dp
-                ) {
-                    BasicTextField(
-                            value = value,
-                            onValueChange = { newValue ->
-                                if (!inputEnabled) return@BasicTextField
-                                val filtered = valueFilter?.invoke(newValue) ?: newValue
-                                onValueChange(filtered)
-                            },
-                            singleLine = singleLine,
-                            minLines = if (singleLine) 1 else minLines,
-                            maxLines = if (singleLine) 1 else maxLines,
-                            enabled = enabled,
-                            readOnly = readOnly,
-                            keyboardOptions = keyboardOptions,
-                            keyboardActions = keyboardActions,
-                            visualTransformation = visualTransformation,
-                            interactionSource = resolvedInteractionSource,
-                            // BasicTextField 自身跟随宿主 IME 视口滚动；额外的聚焦请求会抢先滚动旧视口。
-                            modifier = Modifier.fillMaxWidth().heightIn(min = 40.dp),
-                            cursorBrush = androidx.compose.ui.graphics.SolidColor(MaterialTheme.colorScheme.primary),
-                            textStyle =
-                                    TextStyle(
-                                            color = if (enabled) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant,
-                                            fontSize = 14.sp,
-                                            fontWeight = FontWeight.Normal
-                                    ),
-                            decorationBox = { innerTextField ->
-                                Row(
-                                        modifier =
-                                                Modifier
-                                                        .fillMaxWidth()
-                                                        .padding(horizontal = 10.dp, vertical = 8.dp),
-                                        verticalAlignment = Alignment.CenterVertically
-                                ) {
-                                    Box(modifier = Modifier.weight(1f)) {
-                                        if (value.isEmpty()) {
-                                            Text(
-                                                    text = placeholder,
-                                                    style = MaterialTheme.typography.bodySmall,
-                                                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                                            )
-                                        }
-                                        innerTextField()
-                                    }
-                                    unitText?.let {
-                                        Spacer(modifier = Modifier.width(4.dp))
-                                        Text(
-                                                text = it,
-                                                style = MaterialTheme.typography.bodySmall,
-                                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                                fontWeight = FontWeight.Medium
-                                        )
-                                    }
-                                }
-                            }
-                    )
-                }
-                trailingContent?.invoke()
-            }
         }
     }
 }

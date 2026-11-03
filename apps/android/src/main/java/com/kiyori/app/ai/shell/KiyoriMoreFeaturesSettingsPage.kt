@@ -1,5 +1,6 @@
 package com.kiyori.app.ai.shell
 
+import com.kiyori.ui.components.settings.KiyoriCollapsingSettingsPage
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AutoAwesome

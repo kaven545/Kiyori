@@ -10,8 +10,9 @@ import org.mockito.kotlin.whenever
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.shadows.ShadowProcess
+import java.util.Properties
 
-@RunWith(RobolectricTestRunner::class)
+@RunWith(StartupPolicyTestRunner::class)
 @Config(sdk = [26, 28], manifest = Config.NONE, application = Application::class)
 class KiyoriIsolatedProcessPolicyTest {
     @Test
@@ -29,4 +30,9 @@ class KiyoriIsolatedProcessPolicyTest {
         assertSame(base, application.baseContext)
         application.onCreate()
     }
+}
+
+/** 此测试只验证隔离进程启动，不加载宿主资源 APK，避免先执行不属于该进程的清单解析。 */
+class StartupPolicyTestRunner(testClass: Class<*>) : RobolectricTestRunner(testClass) {
+    override fun getBuildSystemApiProperties(): Properties? = null
 }

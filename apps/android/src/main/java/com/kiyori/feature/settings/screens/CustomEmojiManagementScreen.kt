@@ -30,7 +30,7 @@ import coil.compose.AsyncImage
 import com.ai.assistance.operit.R
 import com.ai.assistance.operit.data.model.CustomEmoji
 import com.kiyori.app.ai.shell.KIYORI_SETTINGS_FIELD_CORNER_RADIUS_DP
-import com.kiyori.app.ai.shell.KiyoriSettingsWorkspacePage
+import com.kiyori.ui.components.settings.KiyoriSettingsWorkspacePage
 import com.kiyori.app.ai.shell.kiyoriSettingsOutlinedTextFieldColors
 import com.kiyori.data.preferences.CustomEmojiPreferences
 import com.kiyori.design.theme.LocalKiyoriSettingsColors

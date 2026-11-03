@@ -4,12 +4,14 @@ project("fbx_jni")
 
 include("${CMAKE_CURRENT_LIST_DIR}/../../tools/cmake/kiyori-git-source.cmake")
 
+set(KIYORI_UFBX_DEFAULT_GIT_REF "5955c5c0b042ac2dc6f32955ab206aaec0620cfc")
+kiyori_migrate_git_ref_default(ufbx "main" "${KIYORI_UFBX_DEFAULT_GIT_REF}")
 kiyori_prepare_git_source(
     OPERIT_UFBX_SOURCE_DIR
     OPERIT_UFBX_BINARY_DIR
     ufbx
     "https://github.com/ufbx/ufbx.git"
-    "main"
+    "${KIYORI_UFBX_DEFAULT_GIT_REF}"
 )
 
 add_library(

@@ -20,6 +20,8 @@ import android.os.Messenger
 import android.os.PowerManager
 import android.os.SystemClock
 import android.os.Debug
+import androidx.annotation.RequiresApi
+import androidx.core.content.IntentCompat
 import com.kiyori.data.anima.AnimaGenerationRequest
 import com.kiyori.data.anima.AnimaDiagnostics
 import com.kiyori.data.anima.AnimaFailure
@@ -76,7 +78,7 @@ class AnimaGenerationService : Service() {
         val incoming = intent.getStringExtra(AnimaWorkerProtocol.ID)
         if (requestId != null) {
             // 主进程重启后，旧 worker 可能仍在同步取消边界之前；明确拒绝新请求。
-            if (incoming != requestId) intent.getParcelableExtra(AnimaWorkerProtocol.CLIENT, Messenger::class.java)?.let { caller ->
+            if (incoming != requestId) IntentCompat.getParcelableExtra(intent, AnimaWorkerProtocol.CLIENT, Messenger::class.java)?.let { caller ->
                 try { caller.send(Message.obtain(null, AnimaWorkerProtocol.STATUS).apply { data = Bundle().apply {
                     putString(AnimaWorkerProtocol.ID, incoming); putString(AnimaWorkerProtocol.PHASE, "生成进程仍在结束上一任务")
                     putBoolean(AnimaWorkerProtocol.TERMINAL, true); putString(AnimaWorkerProtocol.ERROR, "ANIMA_WORKER_BUSY")
@@ -85,11 +87,12 @@ class AnimaGenerationService : Service() {
             return START_NOT_STICKY
         }
         try {
-            client = intent.getParcelableExtra(AnimaWorkerProtocol.CLIENT, Messenger::class.java)
+            client = IntentCompat.getParcelableExtra(intent, AnimaWorkerProtocol.CLIENT, Messenger::class.java)
             requestId = incoming
             val local = intent.getStringExtra("local_request")?.let(com.kiyori.data.imagegeneration.LocalImageRequest::parse)
-            require(Build.VERSION.SDK_INT >= 35 && (local != null ||
-                Build.SOC_MODEL.equals("MT6991", true) || Build.HARDWARE.equals("mt6991", true))) { "ANIMA_DEVICE_UNSUPPORTED" }
+            // Service 也必须独立执行支持边界，不能只依赖页面；旧系统仍可收到明确的拒绝消息。
+            if (Build.VERSION.SDK_INT < 35) throw IllegalArgumentException("ANIMA_DEVICE_UNSUPPORTED")
+            require(local != null || Build.SOC_MODEL.equals("MT6991", true) || Build.HARDWARE.equals("mt6991", true)) { "ANIMA_DEVICE_UNSUPPORTED" }
             require(local == null || local.format.unsupportedReason() == null) { "ANIMA_DEVICE_UNSUPPORTED" }
             require(incoming != null && incoming.matches(Regex("[a-f0-9-]{36}"))) { "ANIMA_REQUEST_ID_INVALID" }
             require(client != null) { "ANIMA_CLIENT_REQUIRED" }
@@ -124,6 +127,7 @@ class AnimaGenerationService : Service() {
         return START_NOT_STICKY
     }
 
+    @RequiresApi(35)
     private fun execute(request: AnimaGenerationRequest, startId: Int, outputDirectory: String?) {
         val started = SystemClock.elapsedRealtime()
         var phaseStarted = started
@@ -263,6 +267,7 @@ class AnimaGenerationService : Service() {
         }
     }
 
+    @RequiresApi(35)
     private fun executeLocal(request: com.kiyori.data.imagegeneration.LocalImageRequest, outputDirectory: String?) {
         val started = SystemClock.elapsedRealtime()
         var phaseStarted = started

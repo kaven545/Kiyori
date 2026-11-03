@@ -177,11 +177,11 @@ fn weighted_segments(
         if piece.len() >= 2 && piece.starts_with('(') && piece.ends_with(')') {
             let mut inside = piece[1..piece.len() - 1].to_owned();
             let mut weight = current * 1.1;
-            if let Some(index) = inside.rfind(':').filter(|index| *index > 0) {
-                if let Ok(explicit) = inside[index + 1..].trim().parse::<f64>() {
-                    weight = explicit;
-                    inside.truncate(index);
-                }
+            if let Some(index) = inside.rfind(':').filter(|index| *index > 0)
+                && let Ok(explicit) = inside[index + 1..].trim().parse::<f64>()
+            {
+                weight = explicit;
+                inside.truncate(index);
             }
             if !weight.is_finite() || !(weight as f32).is_finite() {
                 return Err("ANIMA_PROMPT_WEIGHT_INVALID");

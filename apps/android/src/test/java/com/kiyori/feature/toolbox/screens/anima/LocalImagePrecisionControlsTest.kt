@@ -20,6 +20,7 @@ import com.kiyori.feature.toolbox.screens.imagegeneration.*
 import java.io.File
 import java.time.Duration
 import kotlinx.coroutines.*
+import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import org.junit.Assert.*
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -34,6 +35,7 @@ import org.robolectric.annotation.*
 @LooperMode(LooperMode.Mode.PAUSED)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 class LocalImagePrecisionControlsTest {
+    @OptIn(ExperimentalCoroutinesApi::class)
     @Test fun galleryGroupsPublishedImagesAndFiltersPersistedFavorites() {
         val context = org.robolectric.RuntimeEnvironment.getApplication()
         val store = com.kiyori.data.anima.AnimaResultStore(com.kiyori.platform.storage.KiyoriPaths.animaResultsDir(context))
@@ -46,11 +48,12 @@ class LocalImagePrecisionControlsTest {
         store.publishLocal(png, request, 100)
         assertEquals("The production store must contain both published fixtures", 2, store.list(100).size)
         LocalImageWorkspaceStore(context).saveFavoriteImageIds(setOf(first.id))
-        ui(366, 1f, { LocalImageTheme { LocalImageGallery(null, onReuse = { _, _ -> }, onUseImage = {}, onSettings = {}) } }) { ui ->
+        val loading = UnconfinedTestDispatcher()
+        ui(366, 1f, { LocalImageTheme { LocalImageGallery(null, onReuse = { _, _ -> }, onUseImage = {}, onSettings = {}, loadDispatcher = loading) } }) { ui ->
             fun count() = ui.nodes().count { it.config.getOrNull(SemanticsProperties.ContentDescription)?.contains("作品缩略图") == true }
-            // 文件读取在IO线程完成，再由Compose提交列表；按真实完成条件等待，不能用300ms机器速度假设。
-            val deadline = System.nanoTime() + java.util.concurrent.TimeUnit.SECONDS.toNanos(5)
-            while (count() != 2 && System.nanoTime() < deadline) { Thread.sleep(20); ui.frame() }
+            // 实际读盘和 UI 提交都由测试显式推进，不能依赖其他检查并行时 IO 在几秒内完成。
+            loading.scheduler.runCurrent()
+            ui.frame()
             assertEquals("Gallery after loading: ${ui.nodes().flatMap { it.config.getOrNull(SemanticsProperties.Text).orEmpty() }.map { it.text }}", 2, count())
             assertNotNull(ui.text("今天"))
             assertTrue(requireNotNull(ui.actionNode(ui.description("搜索作品")).config.getOrNull(SemanticsActions.OnClick)?.action)()); ui.frame()

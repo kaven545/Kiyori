@@ -68,6 +68,7 @@ import java.io.File
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import androidx.compose.ui.platform.LocalResources
 
 @SuppressLint("UnusedBoxWithConstraintsScope")
 @OptIn(ExperimentalFoundationApi::class)
@@ -85,6 +86,7 @@ fun BubbleUserMessageComposable(
     enableDialogs: Boolean = true,
 ) {
     val context = LocalContext.current
+    val localizedResources = LocalResources.current
     val isHiddenPlaceholder =
         message.sender == "user" &&
             message.displayMode == ChatMessageDisplayMode.HIDDEN_PLACEHOLDER
@@ -229,7 +231,7 @@ fun BubbleUserMessageComposable(
                     ) {
                         Icon(
                             imageVector = Icons.AutoMirrored.Filled.Reply,
-                            contentDescription = context.getString(R.string.reply),
+                            contentDescription = localizedResources.getString(R.string.reply),
                             tint = MaterialTheme.colorScheme.primary,
                             modifier = Modifier.size(12.dp)
                         )
@@ -276,7 +278,7 @@ fun BubbleUserMessageComposable(
                         ) {
                             Image(
                                 bitmap = bitmap.asImageBitmap(),
-                                contentDescription = context.getString(R.string.user_uploaded_image),
+                                contentDescription = localizedResources.getString(R.string.user_uploaded_image),
                                 modifier = Modifier.fillMaxSize(),
                                 contentScale = ContentScale.Crop
                             )
@@ -286,7 +288,7 @@ fun BubbleUserMessageComposable(
                         AttachmentTag(
                             attachment = AttachmentData(
                                 id = imageLink.id,
-                                filename = context.getString(R.string.image_expired),
+                                filename = localizedResources.getString(R.string.image_expired),
                                 type = "image/*",
                                 size = 0L,
                                 content = ""
@@ -1019,6 +1021,7 @@ private fun AttachmentTag(
     onClick: (AttachmentData) -> Unit = {}
 ) {
     val context = LocalContext.current
+    val localizedResources = LocalResources.current
     // 根据附件类型选择图标
     val icon: ImageVector =
         when {
@@ -1034,8 +1037,8 @@ private fun AttachmentTag(
     // 根据附件类型调整显示标签
     val displayLabel =
         when {
-            attachment.type == "text/json" && attachment.filename == "screen_content.json" -> context.getString(R.string.screen_content)
-            attachment.type == "application/vnd.workspace-context+xml" -> context.getString(R.string.workspace)
+            attachment.type == "text/json" && attachment.filename == "screen_content.json" -> localizedResources.getString(R.string.screen_content)
+            attachment.type == "application/vnd.workspace-context+xml" -> localizedResources.getString(R.string.workspace)
             else -> attachment.filename
         }
 

@@ -67,6 +67,7 @@ import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
+import androidx.compose.runtime.mutableIntStateOf
 
 data class MarketBrowseCardModel(
     val title: String,
@@ -129,7 +130,7 @@ fun <T> MarketBrowseList(
     )
     val pullToRefreshState = rememberPullToRefreshState()
     val showInitialLoading = isLoading && items.isEmpty()
-    val lastLoadMoreIndex = remember(sortOption, searchQuery, featuredOnly) { mutableStateOf(-1) }
+    val lastLoadMoreIndex = remember(sortOption, searchQuery, featuredOnly) { mutableIntStateOf(-1) }
     val previousSort = remember { mutableStateOf(sortOption) }
     val isRefreshing = isLoading && items.isNotEmpty() && searchQuery.isBlank()
 
@@ -144,8 +145,8 @@ fun <T> MarketBrowseList(
                 if (searchQuery.isNotBlank()) return@collect
                 // 分组标题和底部操作也是LazyColumn条目，不能用数据数量代替布局索引。
                 val lastItemIndex = totalItemsCount - 1
-                if (hasMore && !isLoadingMore && items.isNotEmpty() && lastVisibleIndex >= (lastItemIndex - 2) && lastVisibleIndex != lastLoadMoreIndex.value) {
-                    lastLoadMoreIndex.value = lastVisibleIndex
+                if (hasMore && !isLoadingMore && items.isNotEmpty() && lastVisibleIndex >= (lastItemIndex - 2) && lastVisibleIndex != lastLoadMoreIndex.intValue) {
+                    lastLoadMoreIndex.intValue = lastVisibleIndex
                     onLoadMore()
                 }
             }

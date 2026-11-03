@@ -6,8 +6,6 @@
     <string name="speech_stt_preparing">Preparing speech service, please wait…</string>
     <string name="speech_stt_custom_description">Online recognition sends audio to the server in this configuration. Check the endpoint, fees, and how the provider handles your data.</string>
     <string name="speech_stt_invalid_url">Enter a complete HTTP or HTTPS transcription endpoint.</string>
-    <string name="speech_stt_invalid_path">OpenAI-compatible endpoints must end with /audio/transcriptions.</string>
-    <string name="speech_stt_missing_config">Enter an API key and model name.</string>
     <string name="speech_stt_record_tab">Record</string>
     <string name="speech_stt_file_tab">Audio file</string>
     <string name="speech_stt_service">Recognition profile</string>
@@ -16,7 +14,7 @@
     <string name="speech_stt_reload">Reload profiles</string>
     <string name="speech_stt_document">Transcript</string>
     <string name="speech_stt_placeholder">Completed transcriptions are appended here. You can also edit the text.</string>
-    <string name="speech_stt_characters">%1$d characters</string>
+    <string name="speech_stt_characters">Characters: %1$d</string>
     <string name="speech_stt_clear">Clear</string>
     <string name="speech_stt_clear_confirm">Clear the transcript?</string>
     <string name="speech_stt_clear_detail">Clear the text and reset the duration and errors. Your original audio file is preserved.</string>
@@ -42,10 +40,8 @@
     <string name="speech_stt_language">Language</string>
     <string name="speech_stt_zh">Chinese</string>
     <string name="speech_stt_en">English</string>
-    <string name="speech_stt_auto">Automatic</string>
     <string name="speech_stt_saved">Text saved</string>
     <string name="speech_stt_export_failed">Could not save the text. Select a location again.</string>
-    <string name="speech_stt_operation_failed">Profile operation failed. Try again.</string>
     <string name="speech_stt_settings_description">Profiles are shared with the toolbox workbench. The selected profile is also used for assistant voice input. Saving a profile does not verify a service connection.</string>
     <string name="speech_stt_try_workbench">Open workbench to try</string>
     <string name="speech_stt_try_detail">Uses the current saved profile. Recording or selecting a file requires your action on the workbench.</string>
@@ -61,7 +57,6 @@
     <string name="speech_stt_discard_detail">Discard unsaved speech profile changes before leaving?</string>
     <string name="speech_stt_delete_profile">Delete profile</string>
     <string name="speech_stt_delete_detail">Delete this profile? The transcript is preserved.</string>
-    <string name="speech_stt_delete_active">Select another profile before deleting this one.</string>
     <string name="speech_stt_profile_required">Enter a profile name.</string>
     <string name="speech_stt_error_dismiss">Dismiss message</string>
     <string name="speech_stt_zhipu">Zhipu GLM-ASR (official)</string>

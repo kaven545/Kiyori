@@ -7,9 +7,11 @@ import android.app.PendingIntent
 import android.app.Service
 import android.content.Intent
 import android.content.pm.ServiceInfo
+import android.os.Build
 import android.os.IBinder
 import android.os.PowerManager
 import android.os.SystemClock
+import androidx.core.app.ServiceCompat
 import com.kiyori.data.imagegeneration.LocalImageLibrary
 import com.kiyori.data.imagegeneration.LocalImageFormat
 import com.kiyori.data.imagegeneration.LocalImageDownloadSource
@@ -38,7 +40,8 @@ class LocalImageImportService : Service() {
         try {
             val manager = getSystemService(NotificationManager::class.java)
             manager.createNotificationChannel(NotificationChannel("local_image_import", "图片模型传输", NotificationManager.IMPORTANCE_LOW))
-            startForeground(7403, notification(library.state.value), ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC)
+            val serviceTypes = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC else 0
+            ServiceCompat.startForeground(this, 7403, notification(library.state.value), serviceTypes)
             releaseWakeLock()
             wakeLock = getSystemService(PowerManager::class.java).newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "Kiyori:LocalImageTransfer").apply {
                 setReferenceCounted(false); acquire(6 * 60 * 60 * 1000L)

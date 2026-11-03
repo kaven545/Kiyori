@@ -1,5 +1,6 @@
 package com.kiyori.app.ai.shell
 
+import com.kiyori.ui.components.settings.KiyoriCollapsingSettingsPage
 import android.content.ClipData
 import android.content.ClipDescription
 import android.content.ClipboardManager

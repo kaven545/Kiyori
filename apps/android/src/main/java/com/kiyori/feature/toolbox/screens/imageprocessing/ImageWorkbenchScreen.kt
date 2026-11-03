@@ -353,7 +353,7 @@ private fun ModelSection(vm: ImageWorkbenchViewModel, state: ImageWorkbenchState
             }
         }
     }
-    if (expanded) ModalBottomSheet(onDismissRequest = { expanded = false }, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
+    if (expanded) com.kiyori.ui.components.KiyoriModalBottomDrawer(onDismissRequest = { expanded = false }) { dismissDrawer ->
         Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text("选择超分模型", style = MaterialTheme.typography.titleLarge)
             KiyoriCompactTextField(query, { query = it }, Modifier.fillMaxWidth(), label = { Text("搜索模型、倍率或用途") }, singleLine = true)
@@ -364,7 +364,7 @@ private fun ModelSection(vm: ImageWorkbenchViewModel, state: ImageWorkbenchState
                 itemsIndexed(models, key = { _, value -> value.id }) { _, value ->
                     ListItem(headlineContent = { Text(value.name) }, supportingContent = { Text("${value.description} · ${value.scale}× · ${imageBytes(value.downloadBytes)}${if (value.id in state.installed) " · 已安装" else if (value.id in state.partial) " · 可继续下载" else ""}") },
                         trailingContent = { RadioButton(value.id == vm.modelId, onClick = null) },
-                        modifier = Modifier.fillMaxWidth().clip(KiyoriUiShapes.control).selectable(value.id == vm.modelId, role = Role.RadioButton, onClick = { vm.selectModel(value); expanded = false }))
+                        modifier = Modifier.fillMaxWidth().clip(KiyoriUiShapes.control).selectable(value.id == vm.modelId, role = Role.RadioButton, onClick = { vm.selectModel(value); dismissDrawer() }))
                 }
             }
         }

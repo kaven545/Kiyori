@@ -33,8 +33,8 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.flow.first
-import com.kiyori.integration.anima.AnimaGenerationCoordinator
-import com.kiyori.integration.anima.AnimaGenerationState
+import com.kiyori.integration.ai.anima.AnimaGenerationCoordinator
+import com.kiyori.integration.ai.anima.AnimaGenerationState
 import com.kiyori.data.anima.AnimaDiagnostics
 import com.kiyori.data.anima.AnimaFailure
 import com.kiyori.data.anima.AnimaModelCatalog

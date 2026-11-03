@@ -32,6 +32,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.serializer
+import androidx.compose.ui.platform.LocalResources
 
 /**
  * 文件夹树节点数据类
@@ -56,6 +57,7 @@ fun MemoryFolderSelectionDialog(
     if (!visible) return
     
     val context = LocalContext.current
+    val localizedResources = LocalResources.current
     val coroutineScope = rememberCoroutineScope()
     
     // 选中的文件夹路径
@@ -90,7 +92,7 @@ fun MemoryFolderSelectionDialog(
                 isLoading = false
             } catch (e: Exception) {
                 AppLogger.e("MemoryFolderDialog", "Failed to load folders", e)
-                errorMessage = context.getString(R.string.load_folder_failed, e.message)
+                errorMessage = localizedResources.getString(R.string.load_folder_failed, e.message)
                 isLoading = false
             }
         }
@@ -99,7 +101,7 @@ fun MemoryFolderSelectionDialog(
     AlertDialog(
         onDismissRequest = onDismiss,
         title = {
-            Text(context.getString(R.string.select_memory_folder))
+            Text(localizedResources.getString(R.string.select_memory_folder))
         },
         text = {
             Column(
@@ -108,7 +110,7 @@ fun MemoryFolderSelectionDialog(
                     .height(400.dp)
             ) {
                 Text(
-                    text = context.getString(R.string.select_memory_folder_description),
+                    text = localizedResources.getString(R.string.select_memory_folder_description),
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.padding(bottom = 16.dp)
@@ -129,7 +131,7 @@ fun MemoryFolderSelectionDialog(
                             contentAlignment = Alignment.Center
                         ) {
                             Text(
-                                text = errorMessage ?: context.getString(R.string.unknown_error),
+                                text = errorMessage ?: localizedResources.getString(R.string.unknown_error),
                                 color = MaterialTheme.colorScheme.error
                             )
                         }
@@ -140,7 +142,7 @@ fun MemoryFolderSelectionDialog(
                             contentAlignment = Alignment.Center
                         ) {
                             Text(
-                                text = context.getString(R.string.no_memory_folder),
+                                text = localizedResources.getString(R.string.no_memory_folder),
                                 style = MaterialTheme.typography.bodyMedium,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
@@ -191,12 +193,12 @@ fun MemoryFolderSelectionDialog(
                 },
                 enabled = selectedFolders.isNotEmpty()
             ) {
-                Text(context.getString(R.string.confirm_with_count, selectedFolders.size))
+                Text(localizedResources.getString(R.string.confirm_with_count, selectedFolders.size))
             }
         },
         dismissButton = {
             TextButton(onClick = onDismiss) {
-                Text(context.getString(R.string.cancel))
+                Text(localizedResources.getString(R.string.cancel))
             }
         }
     )
@@ -253,6 +255,7 @@ private fun FolderTreeItem(
     onToggleExpanded: () -> Unit
 ) {
     val context = LocalContext.current
+    val localizedResources = LocalResources.current
     val indent = (node.level * 20).dp
     
     Row(
@@ -274,7 +277,7 @@ private fun FolderTreeItem(
                     } else {
                         Icons.AutoMirrored.Filled.KeyboardArrowRight
                     },
-                    contentDescription = if (isExpanded) context.getString(R.string.collapse) else context.getString(R.string.expand),
+                    contentDescription = if (isExpanded) localizedResources.getString(R.string.collapse) else localizedResources.getString(R.string.expand),
                     tint = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.size(20.dp)
                 )

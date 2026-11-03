@@ -1,5 +1,6 @@
 package com.kiyori.runtime.tools.builtin.standard
 
+import androidx.compose.ui.unit.IntOffset
 import android.content.Context
 import android.graphics.Color as AndroidColor
 import android.graphics.PixelFormat
@@ -384,7 +385,7 @@ class StandardWebVisitTool(private val context: Context) : ToolExecutor {
                         modifier =
                                 Modifier
                                         .size(22.dp)
-                                        .offset(y = bobbingDp.value.dp)
+                                        .offset { IntOffset(0, bobbingDp.value.dp.roundToPx()) }
                                         .rotate(wiggleDeg.value)
                 )
             }
@@ -1126,14 +1127,14 @@ class StandardWebVisitTool(private val context: Context) : ToolExecutor {
         val hasExtractedContent = remember { mutableStateOf(false) } // 是否已提取内容
 
         val extractionRequested = remember { mutableStateOf(false) }
-        val loadToken = remember { mutableStateOf(0) }
+        val loadToken = remember { mutableIntStateOf(0) }
         val displayPreferencesManager = remember { DisplayPreferencesManager.getInstance(context) }
         val visitWebWaitSeconds by displayPreferencesManager.visitWebWaitSeconds.collectAsState(initial = 0)
 
         // 自动模式状态
         val autoModeEnabled = remember { mutableStateOf(true) } // 是否启用自动模式
         val autoCountdownActive = remember { mutableStateOf(false) } // 倒计时是否激活
-        val autoCountdownSeconds = remember { mutableStateOf(0) } // 倒计时秒数
+        val autoCountdownSeconds = remember { mutableIntStateOf(0) } // 倒计时秒数
         val isCaptchaVerification = remember { mutableStateOf(false) } // 是否需要人机验证
 
         LaunchedEffect(isCaptchaVerification.value) {
@@ -1144,10 +1145,10 @@ class StandardWebVisitTool(private val context: Context) : ToolExecutor {
         LaunchedEffect(autoCountdownActive.value, isCaptchaVerification.value) {
             if (autoCountdownActive.value) {
                 val countdownDuration = if (isCaptchaVerification.value) 10 else visitWebWaitSeconds
-                autoCountdownSeconds.value = countdownDuration
+                autoCountdownSeconds.intValue = countdownDuration
 
                 for (i in countdownDuration downTo 1) {
-                    autoCountdownSeconds.value = i
+                    autoCountdownSeconds.intValue = i
                     delay(1000)
 
                     if (!autoCountdownActive.value) {
@@ -1164,8 +1165,8 @@ class StandardWebVisitTool(private val context: Context) : ToolExecutor {
             }
         }
 
-        LaunchedEffect(loadToken.value) {
-            if (loadToken.value <= 0) return@LaunchedEffect
+        LaunchedEffect(loadToken.intValue) {
+            if (loadToken.intValue <= 0) return@LaunchedEffect
             delay(10_000)
             if (!pageLoaded.value &&
                             !hasExtractedContent.value &&
@@ -1214,8 +1215,8 @@ class StandardWebVisitTool(private val context: Context) : ToolExecutor {
                                 when {
                                     !pageLoaded.value -> context.getString(R.string.webvisit_status_loading_page)
                                     isLoading.value -> context.getString(R.string.webvisit_status_waiting_page)
-                                    isCaptchaVerification.value -> context.getString(R.string.webvisit_status_captcha, autoCountdownSeconds.value)
-                                    autoCountdownActive.value -> context.getString(R.string.webvisit_status_extracting, autoCountdownSeconds.value)
+                                    isCaptchaVerification.value -> context.getString(R.string.webvisit_status_captcha, autoCountdownSeconds.intValue)
+                                    autoCountdownActive.value -> context.getString(R.string.webvisit_status_extracting, autoCountdownSeconds.intValue)
                                     hasExtractedContent.value -> context.getString(R.string.webvisit_status_extracted_waiting)
                                     else -> context.getString(R.string.webvisit_status_waiting_extraction)
                                 }
@@ -1325,7 +1326,7 @@ class StandardWebVisitTool(private val context: Context) : ToolExecutor {
                                                         hasSslError.value = false
                                                         isLoading.value = true
                                                         pageLoaded.value = false
-                                                        loadToken.value = loadToken.value + 1
+                                                        loadToken.intValue = loadToken.intValue + 1
                                                     }
 
                                                     override fun onPageFinished(
@@ -1581,7 +1582,7 @@ class StandardWebVisitTool(private val context: Context) : ToolExecutor {
                                 Text(
                                         when {
                                             autoCountdownActive.value ->
-                                                    context.getString(R.string.webvisit_button_continue_now, autoCountdownSeconds.value)
+                                                    context.getString(R.string.webvisit_button_continue_now, autoCountdownSeconds.intValue)
                                             hasExtractedContent.value -> context.getString(R.string.webvisit_button_continue)
                                             !autoModeEnabled.value -> context.getString(R.string.webvisit_button_manual_extract)
                                             else -> context.getString(R.string.webvisit_button_extract)

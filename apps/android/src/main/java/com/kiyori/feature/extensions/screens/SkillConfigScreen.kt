@@ -140,7 +140,7 @@ fun SkillConfigScreen(
     var showSkillLoadErrorsDialog by remember { mutableStateOf(false) }
 
     var showImportDialog by remember { mutableStateOf(false) }
-    var importTabIndex by remember { mutableStateOf(0) }
+    var importTabIndex by remember { mutableIntStateOf(0) }
     var repoUrlInput by remember { mutableStateOf("") }
     var zipUri by remember { mutableStateOf<Uri?>(null) }
     var zipFileName by remember { mutableStateOf("") }

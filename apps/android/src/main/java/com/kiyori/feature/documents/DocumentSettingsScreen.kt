@@ -12,7 +12,7 @@ import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
-import com.kiyori.app.ai.shell.KiyoriCollapsingSettingsPage
+import com.kiyori.ui.components.settings.KiyoriCollapsingSettingsPage
 import com.kiyori.app.ai.shell.KiyoriSettingsDivider
 import com.kiyori.app.ai.shell.KiyoriSettingsGroupSection
 import com.kiyori.app.ai.shell.KiyoriSettingsRow

@@ -1,5 +1,6 @@
 package com.kiyori.feature.documents
 
+import androidx.compose.material.icons.automirrored.outlined.Send
 import android.content.ClipData
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyRow
@@ -159,7 +160,7 @@ internal fun DocumentAiPanel(workspace: DocumentWorkspace, sectionText: String, 
                         readingAnchor?.first ?: document.section, range?.start ?: excerpt?.start?.takeIf { novelReading && rangeKind == "当前选段" }
                             ?: readingAnchor?.second ?: 0, text.length, instruction)) },
                     enabled = !workspace.busy && instruction.isNotBlank() && text.isNotBlank() && text.length <= DOCUMENT_AI_LIMIT) {
-                    Icon(Icons.Outlined.Send, null, Modifier.size(18.dp)); Spacer(Modifier.width(8.dp)); Text("发送")
+                    Icon(Icons.AutoMirrored.Outlined.Send, null, Modifier.size(18.dp)); Spacer(Modifier.width(8.dp)); Text("发送")
                 }
             }
         }

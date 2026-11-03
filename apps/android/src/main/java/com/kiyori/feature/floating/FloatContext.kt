@@ -167,12 +167,12 @@ class FloatContext(
     var messages by mutableStateOf(initialMessages)
     var windowWidthState by mutableStateOf(initialWidth)
     var windowHeightState by mutableStateOf(initialHeight)
-    var windowScale by mutableStateOf(initialWindowScale)
+    var windowScale by mutableFloatStateOf(initialWindowScale)
     var currentMode by mutableStateOf(initialMode)
     var previousMode by mutableStateOf(initialPreviousMode)
     var isAtEdge by mutableStateOf(initialIsAtEdge)
-    var currentX by mutableStateOf(initialX)
-    var currentY by mutableStateOf(initialY)
+    var currentX by mutableFloatStateOf(initialX)
+    var currentY by mutableFloatStateOf(initialY)
     var attachments by mutableStateOf(initialAttachments)
     // inputProcessingState is a State object, accessed directly
 

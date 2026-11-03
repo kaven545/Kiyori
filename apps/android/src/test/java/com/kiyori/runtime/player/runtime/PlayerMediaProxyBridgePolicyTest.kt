@@ -14,8 +14,65 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
 
+// 失败分支会写 Android 日志，必须使用有 Android 实现的宿主，不能让后台线程调用 mockable stub。
+@RunWith(RobolectricTestRunner::class)
+@Config(manifest = Config.NONE, sdk = [28], application = android.app.Application::class)
 class PlayerMediaProxyBridgePolicyTest {
+    @Test
+    fun `closing bridge disconnects accepted clients that have not finished headers`() {
+        val accepted = CountDownLatch(1)
+        val bridge = PlayerMediaStreamBridge("http://127.0.0.1:1/video.mp4", emptyMap(), noProxySelector(),
+            diagnostic = { _, message -> if (message == "桥接客户端已连接") accepted.countDown() })
+        try {
+            val uri = java.net.URI(bridge.start())
+            Socket("127.0.0.1", uri.port).use { socket ->
+                socket.soTimeout = 2_000
+                socket.getOutputStream().apply { write("GET ${uri.path} HTTP/1.1\r\n".toByteArray()); flush() }
+                assertTrue(accepted.await(5, TimeUnit.SECONDS))
+                bridge.close()
+                try { assertEquals(-1, socket.getInputStream().read()) }
+                catch (_: java.net.SocketException) { /* TCP reset also confirms the accepted connection was closed. */ }
+            }
+        } finally { bridge.close() }
+    }
+
+    @Test
+    fun `client reset while an error response is written never escapes the worker`() {
+        val accepted = CountDownLatch(1)
+        val finished = CountDownLatch(1)
+        val uncaught = CopyOnWriteArrayList<Throwable>()
+        val diagnostics = CopyOnWriteArrayList<String>()
+        val bridge = PlayerMediaStreamBridge("http://127.0.0.1:1/video.mp4", emptyMap(), noProxySelector(),
+            diagnostic = { _, message ->
+                diagnostics += message
+                if (message == "桥接客户端已连接") accepted.countDown()
+                if (message.contains("stage=CLIENT_CONNECTION")) finished.countDown()
+            })
+        // 仅观察这个实例的线程，不替换进程的全局异常处理器。
+        val executor = PlayerMediaStreamBridge::class.java.getDeclaredField("executor").run {
+            isAccessible = true
+            get(bridge) as java.util.concurrent.ThreadPoolExecutor
+        }
+        executor.threadFactory = java.util.concurrent.ThreadFactory { runnable -> Thread(runnable).apply {
+            uncaughtExceptionHandler = Thread.UncaughtExceptionHandler { _, failure -> uncaught += failure; finished.countDown() }
+        } }
+        try {
+            val uri = java.net.URI(bridge.start())
+            Socket("127.0.0.1", uri.port).use { socket ->
+                socket.setSoLinger(true, 0)
+                socket.getOutputStream().apply { write("GET ${uri.path} HTTP/1.1\r\nHost:".toByteArray()); flush() }
+                assertTrue(accepted.await(5, TimeUnit.SECONDS))
+            }
+            assertTrue(finished.await(5, TimeUnit.SECONDS))
+            assertTrue("Connection errors escaped: $uncaught", uncaught.isEmpty())
+            assertTrue(diagnostics.any { it.contains("stage=CLIENT_CONNECTION") })
+        } finally { bridge.close() }
+    }
+
     @Test
     fun `only capability URLs are recognized as loopback media bridges`() {
         assertTrue(isPlayerMediaProxyBridgeTarget("http://127.0.0.1:39123/_kiyori_player/01234567890123456789012345678901"))

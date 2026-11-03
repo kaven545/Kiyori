@@ -13,8 +13,8 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.repeatOnLifecycle
-import com.kiyori.integration.anima.AnimaGenerationCoordinator
-import com.kiyori.integration.anima.LocalImageLanServer
+import com.kiyori.integration.ai.anima.AnimaGenerationCoordinator
+import com.kiyori.integration.ai.anima.LocalImageLanServer
 import kotlinx.coroutines.*
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock

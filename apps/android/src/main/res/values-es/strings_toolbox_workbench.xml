@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="anima_title">Generación de imágenes</string>
+    <string name="anima_description">Creación sin conexión · Varios modelos · Dimensity / Snapdragon / CPU / GPU</string>
+    <string name="image_stitch_title">Unir imágenes</string>
+    <string name="image_stitch_description">Une imágenes horizontal o verticalmente, ajusta su orden y separación y expórtalas</string>
+    <string name="image_compress_title">Reducir imágenes</string>
+    <string name="image_compress_description">Comprime con un toque y ajusta los píxeles, la proporción y la calidad</string>
+    <string name="image_upscale_title">Ampliar imágenes</string>
+    <string name="image_upscale_description">Amplía los píxeles o descarga modelos de IA para ampliar y restaurar imágenes localmente</string>
+    <string name="memory_library_plugin_description">Gestiona y busca recuerdos, diarios y conocimiento en espacios de personajes</string>
+    <string name="toolbox_show_system_apps">Aplicaciones del sistema</string>
+    <string name="toolbox_retry">Reintentar</string>
+    <string name="compose_dsl_failure_title">No se pudo cargar esta herramienta</string>
+    <string name="compose_dsl_missing_module">No se pudo cargar un módulo de página del complemento. Inténtalo de nuevo; si persiste el problema, copia el diagnóstico para investigarlo.</string>
+    <string name="compose_dsl_failure_hint">La página encontró un error de ejecución. Reintenta o consulta y copia el diagnóstico. Tu configuración guardada no se ha restablecido.</string>
+    <string name="compose_dsl_show_diagnostic">Ver diagnóstico</string>
+    <string name="compose_dsl_hide_diagnostic">Ocultar diagnóstico</string>
+    <string name="compose_dsl_copy_diagnostic">Copiar diagnóstico</string>
+    <string name="toolbox_invalid_input">Entrada no válida</string>
+    <string name="toolbox_permissions_search_hint">Buscar nombre de aplicación o paquete</string>
+</resources>

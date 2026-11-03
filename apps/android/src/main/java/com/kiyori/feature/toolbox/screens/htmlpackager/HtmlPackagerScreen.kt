@@ -74,7 +74,7 @@ fun HtmlPackagerScreen(onGoBack: () -> Unit) {
     var showProgressDialog by remember { mutableStateOf(false) }
     var showCompleteDialog by remember { mutableStateOf(false) }
 
-    var exportProgress by remember { mutableStateOf(0f) }
+    var exportProgress by remember { mutableFloatStateOf(0f) }
     var exportStatus by remember { mutableStateOf("") }
     var exportResult by remember { mutableStateOf<Result<String>?>(null) }
     var exportJob by remember { mutableStateOf<Job?>(null) }

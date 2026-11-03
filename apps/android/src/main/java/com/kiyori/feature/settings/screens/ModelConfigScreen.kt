@@ -47,7 +47,7 @@ import com.ai.assistance.operit.data.model.SummaryTriggerMode
 import com.ai.assistance.operit.data.model.getModelList
 import com.ai.assistance.operit.data.preferences.FunctionalConfigManager
 import com.kiyori.app.ai.shell.KIYORI_SETTINGS_FIELD_CORNER_RADIUS_DP
-import com.kiyori.app.ai.shell.KiyoriSettingsWorkspacePage
+import com.kiyori.ui.components.settings.KiyoriSettingsWorkspacePage
 import com.kiyori.app.ai.shell.kiyoriSettingsOutlinedTextFieldColors
 import com.kiyori.data.preferences.ModelConfigManager
 import com.kiyori.design.theme.KiyoriUiShapes
@@ -67,7 +67,7 @@ import com.kiyori.feature.settings.sections.ModelParametersSection
 import com.kiyori.feature.settings.sections.SettingsInfoBanner
 import com.kiyori.feature.settings.sections.SettingsSectionHeader
 import com.kiyori.feature.settings.sections.SettingsSwitchRow
-import com.kiyori.feature.settings.sections.SettingsTextField
+import com.kiyori.ui.components.settings.SettingsTextField
 import com.kiyori.platform.util.AppLogger
 import com.kiyori.runtime.api.chat.llmprovider.AIService
 import com.kiyori.runtime.api.chat.llmprovider.ApiKeyPoolAvailabilityTester

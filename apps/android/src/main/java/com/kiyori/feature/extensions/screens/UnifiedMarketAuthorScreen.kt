@@ -45,7 +45,7 @@ import coil.compose.rememberAsyncImagePainter
 import com.ai.assistance.operit.R
 import com.ai.assistance.operit.data.api.MarketV2Entry
 import com.ai.assistance.operit.data.api.MarketV2PublisherEntrySummary
-import com.kiyori.app.ai.components.LocalIsCurrentScreen
+import com.kiyori.ui.components.LocalIsCurrentScreen
 import com.kiyori.design.theme.KiyoriUiShapes
 import com.kiyori.feature.extensions.market.BindMarketSearchToTopBar
 import com.kiyori.feature.extensions.market.MarketStatsType

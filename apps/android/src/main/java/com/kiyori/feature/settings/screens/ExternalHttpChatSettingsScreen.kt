@@ -65,7 +65,7 @@ import androidx.compose.ui.unit.dp
 import com.ai.assistance.operit.R
 import com.ai.assistance.operit.api.chat.AIForegroundService
 import com.kiyori.app.ai.shell.KIYORI_SETTINGS_FIELD_CORNER_RADIUS_DP
-import com.kiyori.app.ai.shell.KiyoriSettingsWorkspacePage
+import com.kiyori.ui.components.settings.KiyoriSettingsWorkspacePage
 import com.kiyori.app.ai.shell.kiyoriSettingsOutlinedTextFieldColors
 import com.kiyori.data.preferences.ExternalHttpApiPreferences
 import com.kiyori.design.theme.LocalKiyoriSettingsColors
@@ -73,11 +73,15 @@ import com.kiyori.integration.http.ExternalChatHttpNetworkInfo
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.CancellationException
 import com.kiyori.platform.util.AppLogger
+import androidx.compose.ui.platform.LocalResources
+import androidx.compose.ui.platform.LocalConfiguration
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun ExternalHttpChatSettingsScreen(onBackPressed: () -> Unit) {
     val context = LocalContext.current
+    val localizedResources = LocalResources.current
+    val resourceConfiguration = LocalConfiguration.current
     val tokenResetMessage = stringResource(R.string.external_http_chat_token_reset)
     val scope = rememberCoroutineScope()
     val snackbarHostState = remember { SnackbarHostState() }
@@ -134,8 +138,8 @@ curl -X POST "$sampleBaseUrl/api/external-chat" \
     val healthCurl = remember(sampleBaseUrl, curlToken) {
         "curl -H \"Authorization: Bearer $curlToken\" \"$sampleBaseUrl/api/health\""
     }
-    val intentOverview = remember(context) {
-        context.getString(
+    val intentOverview = remember(context, resourceConfiguration) {
+        localizedResources.getString(
             R.string.external_http_chat_intent_overview,
             EXTERNAL_CHAT_INTENT_ACTION,
             EXTERNAL_CHAT_RESULT_ACTION
@@ -178,7 +182,7 @@ adb shell am broadcast \
             catch (cancelled: CancellationException) { throw cancelled }
             catch (error: Exception) {
                 AppLogger.e("ExternalHttpChatSettings", "Settings action failed", error)
-                showMessage(context.getString(R.string.kiyori_settings_operation_failed))
+                showMessage(localizedResources.getString(R.string.kiyori_settings_operation_failed))
             } finally { saving = false }
         }
     }
@@ -186,25 +190,25 @@ adb shell am broadcast \
     fun savePort() {
         val parsedPort = portText.toIntOrNull()
         if (parsedPort == null || !ExternalHttpApiPreferences.isValidPort(parsedPort)) {
-            showMessage(context.getString(R.string.external_http_chat_invalid_port))
+            showMessage(localizedResources.getString(R.string.external_http_chat_invalid_port))
             return
         }
         runSettingAction {
             preferences.setPort(parsedPort)
             if (enabled) AIForegroundService.ensureRunningForExternalHttp(context)
-            showMessage(context.getString(R.string.external_http_chat_port_saved))
+            showMessage(localizedResources.getString(R.string.external_http_chat_port_saved))
         }
     }
 
     fun saveToken() {
         val tokenSnapshot = bearerTokenText
         if (tokenSnapshot.length < 6) {
-            showMessage(context.getString(R.string.external_http_chat_token_length_error))
+            showMessage(localizedResources.getString(R.string.external_http_chat_token_length_error))
             return
         }
         runSettingAction {
             preferences.setBearerToken(tokenSnapshot)
-            showMessage(context.getString(R.string.external_http_chat_token_saved))
+            showMessage(localizedResources.getString(R.string.external_http_chat_token_saved))
         }
     }
 
@@ -253,13 +257,13 @@ adb shell am broadcast \
                                     preferences.setEnabled(true)
                                     AIForegroundService.ensureRunningForExternalHttp(context)
                                     snackbarHostState.showSnackbar(
-                                        context.getString(R.string.external_http_chat_service_enabled)
+                                        localizedResources.getString(R.string.external_http_chat_service_enabled)
                                     )
                                 } else {
                                     preferences.setEnabled(false)
                                     AIForegroundService.stopExternalHttp(context)
                                     snackbarHostState.showSnackbar(
-                                        context.getString(R.string.external_http_chat_service_disabled)
+                                        localizedResources.getString(R.string.external_http_chat_service_disabled)
                                     )
                                 }
                             }
@@ -364,7 +368,7 @@ adb shell am broadcast \
                         onClick = {
                             if (bearerToken.isBlank()) {
                                 showMessage(
-                                    context.getString(
+                                    localizedResources.getString(
                                         R.string.external_http_chat_token_not_generated
                                     )
                                 )
@@ -372,7 +376,7 @@ adb shell am broadcast \
                                 copyText(
                                     text = bearerToken,
                                     label = "external-http-bearer-token",
-                                    successMessage = context.getString(R.string.external_http_chat_token_copied)
+                                    successMessage = localizedResources.getString(R.string.external_http_chat_token_copied)
                                 )
                             }
                         }
@@ -443,7 +447,7 @@ adb shell am broadcast \
                         copyText(
                             text = webEntryUrl,
                             label = "external-http-web-url",
-                            successMessage = context.getString(R.string.external_http_chat_web_url_copied)
+                            successMessage = localizedResources.getString(R.string.external_http_chat_web_url_copied)
                         )
                     }
                 ) {
@@ -499,7 +503,7 @@ adb shell am broadcast \
                         copyText(
                             text = syncCurl,
                             label = "external-http-sync-curl",
-                            successMessage = context.getString(R.string.external_http_chat_example_copied)
+                            successMessage = localizedResources.getString(R.string.external_http_chat_example_copied)
                         )
                     }
                 ) {
@@ -554,7 +558,7 @@ adb shell am broadcast \
                         copyText(
                             text = intentAdbExample,
                             label = "external-intent-chat-adb",
-                            successMessage = context.getString(R.string.external_http_chat_example_copied)
+                            successMessage = localizedResources.getString(R.string.external_http_chat_example_copied)
                         )
                     }
                 ) {

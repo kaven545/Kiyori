@@ -111,7 +111,9 @@ internal fun BoxScope.PlayerBottomControls(state: PlayerSessionState, settings: 
     if (draft != null && settings.seekbarThumbnailEnabled) PlayerSeekPreviewCard(state.seekPreview, position,
         chapterAtPosition(chapters, position), Modifier.align(Alignment.BottomCenter).padding(bottom = 144.dp))
     PlayerBottomBarContainer(Modifier.align(Alignment.BottomCenter).then(modifier),
-        horizontalPadding = if (!isPortrait && androidx.compose.ui.platform.LocalConfiguration.current.screenHeightDp < 340) 60.dp else 12.dp) {
+        horizontalPadding = if (!isPortrait && with(androidx.compose.ui.platform.LocalDensity.current) {
+            androidx.compose.ui.platform.LocalWindowInfo.current.containerSize.height.toDp() < 340.dp
+        }) 60.dp else 12.dp) {
         Row(Modifier.fillMaxWidth().heightIn(min = PlayerControlGeometry.timeRow.dp), verticalAlignment = Alignment.CenterVertically) {
             Text("${formatPlayerTime(position)} / ${formatPlayerTime(duration)}", color = Color.White, fontSize = 11.sp, lineHeight = 14.sp, maxLines = 1)
             Spacer(Modifier.width(8.dp))

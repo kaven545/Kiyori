@@ -407,7 +407,7 @@ M05A1_EXPECTED_IMPORT_CONSUMERS = {
         "apps/android/src/main/java/com/kiyori/feature/files/components/FileContextMenu.kt",
         "apps/android/src/main/java/com/kiyori/feature/browser/chrome/KiyoriToolboxDrawer.kt",
         "apps/android/src/main/java/com/kiyori/feature/files/components/FileManagerChrome.kt",
-        "apps/android/src/main/java/com/kiyori/feature/files/components/FileManagerVisuals.kt",
+        "apps/android/src/main/java/com/kiyori/ui/components/KiyoriContentTheme.kt",
         "apps/android/src/main/java/com/kiyori/feature/files/components/KiyoriFileManagerMinimizedIndicator.kt",
         "apps/android/src/main/java/com/kiyori/feature/toolbox/KiyoriMusicMinimizedIndicator.kt",
         'apps/android/src/main/java/com/kiyori/app/shell/KiyoriAppShell.kt',
@@ -427,12 +427,12 @@ M05A1_EXPECTED_IMPORT_CONSUMERS = {
         'apps/android/src/main/java/com/kiyori/feature/chat/details/ConversationDetailsScreen.kt',
         'apps/android/src/main/java/com/kiyori/app/shell/KiyoriAppShell.kt',
         'apps/android/src/main/java/com/kiyori/app/ai/components/AppContent.kt',
-        'apps/android/src/main/java/com/kiyori/app/ai/shell/KiyoriCollapsingSettingsPage.kt',
+        'apps/android/src/main/java/com/kiyori/ui/components/settings/KiyoriCollapsingSettingsPage.kt',
         'apps/android/src/main/java/com/kiyori/app/ai/shell/KiyoriSettingsHomePage.kt',
         'apps/android/src/main/java/com/kiyori/app/ai/shell/KiyoriSettingsUi.kt',
         'apps/android/src/main/java/com/kiyori/app/ai/shell/KiyoriFileManagerSettingsPage.kt',
         "apps/android/src/main/java/com/kiyori/app/ai/shell/KiyoriStoragePathsPage.kt",
-        'apps/android/src/main/java/com/kiyori/app/ai/shell/KiyoriSettingsWorkspacePage.kt',
+        'apps/android/src/main/java/com/kiyori/ui/components/settings/KiyoriSettingsWorkspacePage.kt',
     },
     "LocalKiyoriSettingsColors": {
         "apps/android/src/main/java/com/kiyori/integration/ai/KiyoriGitHubAccountSection.kt",
@@ -458,10 +458,10 @@ M05A1_EXPECTED_IMPORT_CONSUMERS = {
         'apps/android/src/main/java/com/kiyori/app/ai/shell/KiyoriNetworkProxySettingsPage.kt',
         'apps/android/src/main/java/com/kiyori/app/ai/shell/KiyoriBrowserPasswordManagerPage.kt',
         'apps/android/src/main/java/com/kiyori/app/ai/shell/KiyoriBrowserTextSizePage.kt',
-        'apps/android/src/main/java/com/kiyori/app/ai/shell/KiyoriCollapsingSettingsPage.kt',
+        'apps/android/src/main/java/com/kiyori/ui/components/settings/KiyoriCollapsingSettingsPage.kt',
         'apps/android/src/main/java/com/kiyori/app/ai/shell/KiyoriSettingsHomePage.kt',
         'apps/android/src/main/java/com/kiyori/app/ai/shell/KiyoriSettingsUi.kt',
-        'apps/android/src/main/java/com/kiyori/app/ai/shell/KiyoriSettingsWorkspacePage.kt',
+        'apps/android/src/main/java/com/kiyori/ui/components/settings/KiyoriSettingsWorkspacePage.kt',
         'apps/android/src/main/java/com/kiyori/feature/settings/screens/theme/ThemeSettingsContentEditor.kt',
         'apps/android/src/main/java/com/kiyori/feature/settings/screens/theme/ThemeSettingsTabs.kt',
     },
@@ -513,7 +513,7 @@ M05A2_CONSUMER_IMPORT_SNAPSHOT = (
 M05A2_DESIGN_PACKAGE = "com.kiyori.design.theme"
 M05A2_PRODUCTION_CONSUMER_COUNT = 85
 M05A2_EXTERNAL_TEST_CONSUMER_COUNT = 5
-M05A2_CONSUMER_IMPORT_COUNT = 144
+M05A2_CONSUMER_IMPORT_COUNT = 143
 M05A2_MOVED_IMPORT_SYMBOLS = {
     "KiyoriSemanticTone",
     "kiyoriSemanticToneForStableId",
@@ -708,7 +708,7 @@ M05B_NEW_FORMATTER_IMPORT = (
 M05B_OLD_FORMATTER_IMPORT = (
     "com.kiyori.platform.util.ThrowableTextFormatter"
 )
-M05B_KIYORI_CONSUMER_COUNT = 28
+M05B_KIYORI_CONSUMER_COUNT = 30
 M05B_HASHED_PATHS = (
     M05B_LOGGER_PATH,
     M05B_LOG_MIGRATION_PATH,
@@ -911,6 +911,7 @@ M05E_DIRECT_PATH_CONSUMER_PATHS = (
     "apps/android/src/main/java/com/kiyori/runtime/imagegeneration/LocalDreamRunner.kt",
     "apps/android/src/main/java/com/kiyori/data/anima/AnimaModelRepository.kt",
     "apps/android/src/main/java/com/kiyori/feature/toolbox/screens/anima/AnimaLocalGenerationScreen.kt",
+    "apps/android/src/main/java/com/kiyori/feature/toolbox/screens/anima/AnimaWorkspacePanels.kt",
     "apps/android/src/main/java/com/kiyori/runtime/anima/AnimaGenerationService.kt",
     "apps/android/src/main/java/com/kiyori/app/ai/shell/KiyoriStoragePathsPage.kt",
     "apps/android/src/main/java/com/kiyori/runtime/api/chat/enhance/ToolExecutionManager.kt",
@@ -9371,7 +9372,9 @@ def check_m05b_platform_logging(
                     "apps/android/src/main/java/com/kiyori/data/imagegeneration/LocalImageLibrary.kt",
                     "apps/android/src/main/java/com/kiyori/feature/toolbox/screens/imageprocessing/ImageWorkbenchViewModel.kt",
                     "apps/android/src/main/java/com/kiyori/feature/toolbox/screens/anima/AnimaLocalGenerationScreen.kt",
-                    "apps/android/src/main/java/com/kiyori/integration/anima/AnimaGenerationCoordinator.kt",
+                    "apps/android/src/main/java/com/kiyori/feature/toolbox/screens/anima/AnimaDiagnosticsPanel.kt",
+                    "apps/android/src/main/java/com/kiyori/data/anima/AnimaDiagnostics.kt",
+                    "apps/android/src/main/java/com/kiyori/integration/ai/anima/AnimaGenerationCoordinator.kt",
                     "apps/android/src/main/java/com/kiyori/runtime/anima/AnimaGenerationService.kt",
                     "apps/android/src/main/java/com/kiyori/runtime/anima/AnimaModelTransferService.kt",
                 }

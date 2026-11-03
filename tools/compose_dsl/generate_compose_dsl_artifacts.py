@@ -589,7 +589,8 @@ def scope_modifier_resolver_expr(receiver_type: Optional[str]) -> str:
         return "{ base, slotProps -> rowComposeDslModifierResolver(base, slotProps) }"
     if "ColumnScope" in normalized:
         return "{ base, slotProps -> columnComposeDslModifierResolver(base, slotProps) }"
-    if "BoxScope" in normalized:
+    # BoxWithConstraintsScope 继承 BoxScope，子节点的 align / matchParentSize 同样属于父布局数据。
+    if "BoxScope" in normalized or "BoxWithConstraintsScope" in normalized:
         return "{ base, slotProps -> boxComposeDslModifierResolver(base, slotProps) }"
     return "{ base, slotProps -> defaultComposeDslModifierResolver(base, slotProps) }"
 

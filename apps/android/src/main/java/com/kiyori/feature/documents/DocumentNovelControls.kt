@@ -298,7 +298,7 @@ private fun DocumentNovelDirectoryHandle(list: LazyListState, entries: List<Docu
         if (!list.canScrollForward) 1f else list.firstVisibleItemIndex.toFloat() / entries.lastIndex
     } }
     Box(modifier) {
-        KiyoriScrollHandle(fraction, { value -> target = (value * entries.lastIndex).roundToInt().coerceIn(entries.indices) },
+        KiyoriScrollHandle({ fraction }, { value -> target = (value * entries.lastIndex).roundToInt().coerceIn(entries.indices) },
             "快速定位目录，共 ${entries.size} 项", Modifier.fillMaxSize(), onDragging = { active ->
                 if (!active) target?.let { list.requestScrollToItem(it) }
             })

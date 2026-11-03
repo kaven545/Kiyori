@@ -59,6 +59,7 @@ import com.kiyori.runtime.tools.system.action.ActionListener
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
+import androidx.compose.ui.platform.LocalResources
 
 @Composable
 fun ActivityMonitorPanel(
@@ -336,6 +337,7 @@ private fun ActivityEventItem(
     event: ActionListener.ActionEvent
 ) {
     val context = LocalContext.current
+    val localizedResources = LocalResources.current
     Card(
         modifier = Modifier.fillMaxWidth(),
         colors = CardDefaults.cardColors(
@@ -380,11 +382,11 @@ private fun ActivityEventItem(
                 Text(
                     text = buildString {
                         event.elementInfo.text?.let {
-                            append(context.getString(R.string.uidebugger_activity_monitor_item_text, it) + " ")
+                            append(localizedResources.getString(R.string.uidebugger_activity_monitor_item_text, it) + " ")
                         }
                         event.elementInfo.resourceId?.let { append("ID: $it ") }
                         event.elementInfo.packageName?.let {
-                            append(context.getString(R.string.uidebugger_activity_monitor_item_package, it))
+                            append(localizedResources.getString(R.string.uidebugger_activity_monitor_item_package, it))
                         }
                     },
                     style = MaterialTheme.typography.bodySmall,

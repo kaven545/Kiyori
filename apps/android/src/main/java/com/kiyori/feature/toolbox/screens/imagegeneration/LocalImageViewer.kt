@@ -31,8 +31,12 @@ import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
 import com.kiyori.data.anima.AnimaSavedImage
-import com.kiyori.feature.browser.WebSessionBrowserMenuTone
-import com.kiyori.feature.files.components.*
+import com.kiyori.design.theme.KiyoriIconRole
+import com.kiyori.ui.components.KiyoriActionBar
+import com.kiyori.ui.components.KiyoriBarAction
+import com.kiyori.ui.components.KiyoriContentTheme
+import com.kiyori.ui.media.OriginalImagePager
+import com.kiyori.ui.media.OriginalImagePage
 
 /** 复用文件管理的原图视口：区域解码、焦点缩放、边界拖动和相邻页预载共用一套实现。 */
 @OptIn(ExperimentalMaterial3Api::class)
@@ -48,7 +52,7 @@ internal fun LocalImageViewer(image: AnimaSavedImage, details: String, onDismiss
     val pages = if (queue.any { it.id == image.id }) queue else listOf(image) + queue
     val position = pages.indexOfFirst { it.id == image.id }
     fun page(delta: Int) { if (!busy && !info) pages.getOrNull(position + delta)?.let { onPage(it.id) } }
-    FileManagerCategoryTheme {
+    KiyoriContentTheme {
         Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
             val window = (LocalView.current.parent as DialogWindowProvider).window
             val lightNavigation = MaterialTheme.colorScheme.background.luminance() >= .5f
@@ -99,16 +103,16 @@ internal fun LocalImageViewer(image: AnimaSavedImage, details: String, onDismiss
                             IconButton(enabled = !busy && position < pages.lastIndex, onClick = { page(1) }) { Icon(Icons.AutoMirrored.Outlined.KeyboardArrowRight, "下一张作品") }
                         }
                     }
-                    FileManagerCategorySelectionBar(listOf(
-                        FileManagerCategoryBarAction("分享", Icons.Outlined.Share, WebSessionBrowserMenuTone.NETWORK_LOG, !busy, onShare),
-                        FileManagerCategoryBarAction(if (saved) "已保存" else "保存", Icons.Outlined.SaveAlt, WebSessionBrowserMenuTone.ADD_BOOKMARK, !busy && !saved && android.os.Build.VERSION.SDK_INT >= 29, onSave),
-                        FileManagerCategoryBarAction("复用", Icons.Outlined.AutoAwesome, WebSessionBrowserMenuTone.BOOKMARKS, !busy && reuseEnabled, onReuse),
-                        FileManagerCategoryBarAction("删除", Icons.Outlined.DeleteOutline, WebSessionBrowserMenuTone.AD_MARKING, !busy, onDelete),
-                        FileManagerCategoryBarAction("详情", Icons.Outlined.Info, WebSessionBrowserMenuTone.TOOLBOX, true) { info = true },
+                    KiyoriActionBar(listOf(
+                        KiyoriBarAction("分享", Icons.Outlined.Share, KiyoriIconRole.NETWORK, !busy, onShare),
+                        KiyoriBarAction(if (saved) "已保存" else "保存", Icons.Outlined.SaveAlt, KiyoriIconRole.FAVORITE, !busy && !saved && android.os.Build.VERSION.SDK_INT >= 29, onSave),
+                        KiyoriBarAction("复用", Icons.Outlined.AutoAwesome, KiyoriIconRole.BOOKMARK, !busy && reuseEnabled, onReuse),
+                        KiyoriBarAction("删除", Icons.Outlined.DeleteOutline, KiyoriIconRole.DANGER, !busy, onDelete),
+                        KiyoriBarAction("详情", Icons.Outlined.Info, KiyoriIconRole.TOOLS, true) { info = true },
                     ))
                     }
                 }
-                if (info) ModalBottomSheet(onDismissRequest = { info = false }, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
+                if (info) com.kiyori.ui.components.KiyoriModalBottomDrawer(onDismissRequest = { info = false }) { _ ->
                     Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(bottom = 24.dp)) {
                         Text("作品与生成参数", Modifier.padding(horizontal = 16.dp), style = MaterialTheme.typography.titleLarge)
                         LocalImageViewerActions(details, busy, saved, reuseEnabled, onSave, onSaveAs, onShare, onReuse, onUseImage, extraActions)

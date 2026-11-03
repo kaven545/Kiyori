@@ -85,5 +85,5 @@ internal fun DocumentViewerPartTabs(snapshot: DocumentCanvasNavigationSnapshot, 
 internal fun DocumentViewerZipper(fraction: Float, item: DocumentNavigationItem, onSeek: (Float) -> Unit,
     modifier: Modifier = Modifier) {
     if (!item.enabled) return
-    KiyoriScrollHandle(fraction, onSeek, "文档右侧快速定位", modifier.width(32.dp).fillMaxHeight())
+    KiyoriScrollHandle({ fraction }, onSeek, "文档右侧快速定位", modifier.width(32.dp).fillMaxHeight())
 }

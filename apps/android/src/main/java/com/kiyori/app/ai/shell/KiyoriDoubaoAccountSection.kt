@@ -12,8 +12,9 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import com.ai.assistance.operit.ui.main.MainActivity
-import com.kiyori.feature.settings.sections.SettingsTextField
+import com.kiyori.ui.components.settings.SettingsTextField
 import com.kiyori.platform.accounts.doubao.DoubaoAccountRepository
+import com.kiyori.integration.ai.accounts.mutateDoubaoAccount
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 
@@ -33,7 +34,7 @@ internal fun KiyoriDoubaoAccountSection() {
         if (busy) return
         busy = true; error = null
         scope.launch {
-            try { block() }
+            try { mutateDoubaoAccount(repository, block) }
             catch (cancelled: CancellationException) { throw cancelled }
             catch (failure: Exception) { error = failure.message?.takeIf { it.length < 140 && !it.contains("http", true) } ?: "豆包账号操作失败，请检查网络后重试" }
             finally { busy = false }

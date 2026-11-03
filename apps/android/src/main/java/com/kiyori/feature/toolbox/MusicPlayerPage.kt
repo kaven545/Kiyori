@@ -1,5 +1,7 @@
 package com.kiyori.feature.toolbox
 
+import android.content.ClipData
+import androidx.compose.ui.platform.ClipEntry
 import com.kiyori.ui.components.KiyoriCompactTextField
 
 import android.content.Intent
@@ -81,7 +83,7 @@ import kotlinx.coroutines.*
 @Composable
 internal fun MusicPlayerPage(onBack: () -> Unit, onClose: () -> Unit, fileManager: FileManagerViewModel?) {
     val context = LocalContext.current
-    val clipboard = androidx.compose.ui.platform.LocalClipboardManager.current
+    val clipboard = androidx.compose.ui.platform.LocalClipboard.current
     val workspace = remember(context) { MusicWorkspace.getInstance(context) }
     val session = remember(context) { PlayerSession.getInstance(context) }
     val music by session.music.collectAsState()
@@ -424,7 +426,7 @@ internal fun MusicPlayerPage(onBack: () -> Unit, onClose: () -> Unit, fileManage
                 }
                 MusicActionRow("评论", Icons.Outlined.ChatBubbleOutline, KiyoriSemanticTone.CYAN) { close(); commentsTrack = track }
                 MusicActionRow("复制歌曲信息", Icons.Outlined.ContentCopy, KiyoriSemanticTone.PURPLE) {
-                    clipboard.setText(androidx.compose.ui.text.AnnotatedString("${track.title} - ${track.artist}")); close()
+                    scope.launch { clipboard.setClipEntry(ClipEntry(ClipData.newPlainText("Kiyori", "${track.title} - ${track.artist}"))) }; close()
                 }
                 if (track.source == "wy") {
                     val info = org.json.JSONObject(track.info)

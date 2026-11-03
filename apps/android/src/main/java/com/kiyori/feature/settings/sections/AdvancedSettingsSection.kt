@@ -1,5 +1,6 @@
 package com.kiyori.feature.settings.sections
 
+import com.kiyori.ui.components.settings.SettingsTextField
 import android.content.Intent
 import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -56,6 +57,7 @@ import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import androidx.compose.ui.platform.LocalResources
 
 @OptIn(kotlinx.coroutines.FlowPreview::class)
 @Composable
@@ -68,6 +70,7 @@ fun AdvancedSettingsSection(
 ) {
     val scope = rememberCoroutineScope()
     val context = LocalContext.current
+    val localizedResources = LocalResources.current
 
     var useApiKeyPool by remember(config.id) { mutableStateOf(config.useMultipleApiKeys) }
     var apiKeyPool by remember(config.id) { mutableStateOf(config.apiKeyPool) }
@@ -126,12 +129,12 @@ fun AdvancedSettingsSection(
             try {
                 keyAvailabilityTester.pauseAndJoin()
                 persistApiKeyPool(state)
-                showNotification(context.getString(R.string.advanced_settings_saved))
+                showNotification(localizedResources.getString(R.string.advanced_settings_saved))
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
                 AppLogger.e("AdvancedSettingsSection", "保存 API Key 池失败", e)
-                showNotification(context.getString(R.string.save_failed))
+                showNotification(localizedResources.getString(R.string.save_failed))
             }
         }
     }
@@ -143,7 +146,7 @@ fun AdvancedSettingsSection(
         keyAvailabilityTester.pauseAndJoin()
         persistApiKeyPool(buildApiKeyPoolSaveState())
         if (showSuccess) {
-            showNotification(context.getString(R.string.advanced_settings_saved))
+            showNotification(localizedResources.getString(R.string.advanced_settings_saved))
         }
     }
 
@@ -175,7 +178,7 @@ fun AdvancedSettingsSection(
                 runCatching {
                     persistRequestQueueControlState(state)
                 }.onFailure { e ->
-                    showNotification(context.getString(R.string.save_failed) + ": " + (e.message ?: ""))
+                    showNotification(localizedResources.getString(R.string.save_failed) + ": " + (e.message ?: ""))
                 }
             }
     }
@@ -188,9 +191,9 @@ fun AdvancedSettingsSection(
                     outputStream.write(content.toByteArray())
                 } ?: throw IllegalStateException("openOutputStream returned null")
 
-                showNotification(context.getString(R.string.exported_keys_count, apiKeyPool.size))
+                showNotification(localizedResources.getString(R.string.exported_keys_count, apiKeyPool.size))
             } catch (e: Exception) {
-                showNotification(context.getString(R.string.export_keys_failed) + ": ${e.message}")
+                showNotification(localizedResources.getString(R.string.export_keys_failed) + ": ${e.message}")
             }
         }
     }
@@ -210,14 +213,14 @@ fun AdvancedSettingsSection(
                         .filter { it.isNotBlank() }
 
                     if (keys.isEmpty()) {
-                        showNotification(context.getString(R.string.no_valid_keys_found))
+                        showNotification(localizedResources.getString(R.string.no_valid_keys_found))
                         return@launch
                     }
 
                     val newKeys = keys.mapIndexed { _, key ->
                         ApiKeyInfo(
                             id = UUID.randomUUID().toString(),
-                            name = context.getString(R.string.advanced_import_key, key.takeLast(4)),
+                            name = localizedResources.getString(R.string.advanced_import_key, key.takeLast(4)),
                             key = key,
                             isEnabled = true
                         )
@@ -225,9 +228,9 @@ fun AdvancedSettingsSection(
 
                     apiKeyPool = apiKeyPool + newKeys
                     saveChanges()
-                    showNotification(context.getString(R.string.imported_keys_count, keys.size))
+                    showNotification(localizedResources.getString(R.string.imported_keys_count, keys.size))
                 } catch (e: Exception) {
-                    showNotification(context.getString(R.string.batch_import_failed) + ": ${e.message}")
+                    showNotification(localizedResources.getString(R.string.batch_import_failed) + ": ${e.message}")
                 }
             }
         }
@@ -593,7 +596,7 @@ fun AdvancedSettingsSection(
                         apiKeyPool = emptyList()
                         saveChanges()
                         showClearPoolConfirmDialog = false
-                        showNotification(context.getString(R.string.api_key_pool_cleared))
+                        showNotification(localizedResources.getString(R.string.api_key_pool_cleared))
                     }
                 ) {
                     Text(stringResource(R.string.confirm_delete))

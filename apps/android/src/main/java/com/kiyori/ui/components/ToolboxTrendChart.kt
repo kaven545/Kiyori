@@ -6,19 +6,20 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalLocale
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
-import java.util.Locale
 
 /** 有界趋势，null 明确保留采样间断；图线与读屏说明消费同一数据。 */
 @Composable
 internal fun ToolboxTrendChart(values: List<Double?>, unit: String, minimumPeak: Double = 1.0) {
     val finite = values.filterNotNull().filter(Double::isFinite)
     val peak = maxOf(minimumPeak, finite.maxOrNull() ?: minimumPeak)
-    val description = if (finite.isEmpty()) "暂无趋势样本" else String.format(Locale.getDefault(), "最低 %.1f，平均 %.1f，最高 %.1f %s", finite.min(), finite.average(), finite.max(), unit)
+    val locale = LocalLocale.current.platformLocale
+    val description = if (finite.isEmpty()) "暂无趋势样本" else String.format(locale, "最低 %.1f，平均 %.1f，最高 %.1f %s", finite.min(), finite.average(), finite.max(), unit)
     val line = MaterialTheme.colorScheme.primary
     val grid = MaterialTheme.colorScheme.outlineVariant
     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {

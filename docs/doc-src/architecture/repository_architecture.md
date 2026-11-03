@@ -45,6 +45,16 @@ apps/android/src/
 数量或符号漂移会失败；产品层对原运行时的限制不会因共享 `com.kiyori` 前缀而消失。
 进一步拆分与命名调整的范围、依赖和验收见架构专项，不能由目录名推断已完成解耦。
 
+设置页框架和通用输入框位于 `ui/components/settings`，设置与工具箱共用的语音资料、
+任务展示和试听位于 `ui/speech`。原图区域解码、翻页、方向与缩放模型位于 `ui/media`，
+文件页和生成作品页共用该实现；共享层不依赖具体 feature。TTS 文档只读提取位于
+`runtime/api/voice`，公开服务商站点目录/身份投影位于 `data/serviceconsole`。
+这些归位不迁移偏好、播放器、语音 service 或数据库所有权。
+
+`integration/anima` 保留应用壳使用的纯路由；同时适配 worker 与既有下载/SAF 权限仲裁的
+任务协调和局域网工作台接线位于 `integration/ai/anima`。通用有界 HTTP 读取由
+`platform/network` 提供；账号平台层只发布已提交的凭据修订，语音实例失效由集成层接线。
+
 ## 依赖与状态方向
 
 1. 应用壳装配领域能力与集成适配，持有全局导航；兼容 Activity 保留 Android 系统入口。

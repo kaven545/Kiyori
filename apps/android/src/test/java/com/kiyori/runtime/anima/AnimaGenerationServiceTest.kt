@@ -11,6 +11,10 @@ import com.kiyori.data.anima.AnimaModelCatalog
 import com.kiyori.data.imagegeneration.LocalImageFormat
 import com.kiyori.data.imagegeneration.LocalImageRequest
 import java.util.UUID
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
@@ -22,6 +26,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import org.robolectric.shadows.ShadowBuild
+import org.robolectric.android.controller.ServiceController
 
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [35], application = Application::class)
@@ -46,7 +51,7 @@ class AnimaGenerationServiceTest {
             assertNotNull(shadowOf(service).lastForegroundNotification)
             assertTrue(received.none { it.data.getString(AnimaWorkerProtocol.ERROR) == "ANIMA_THERMAL_LIMIT" })
             assertEquals(PowerManager.THERMAL_STATUS_CRITICAL, power.currentThermalStatus)
-        } finally { controller.destroy() }
+        } finally { destroyAndAwait(controller) }
     }
 
     @Test fun haremRejectsUncompiledCanvasBeforeForegroundOrNativeWork() {
@@ -67,7 +72,7 @@ class AnimaGenerationServiceTest {
             assertEquals("ANIMA_CANVAS_INVALID", received.single().data.getString(AnimaWorkerProtocol.ERROR))
             assertNull(received.single().data.getString(AnimaWorkerProtocol.RESULT))
             assertTrue(shadowOf(service).isStoppedBySelf)
-        } finally { controller.destroy() }
+        } finally { destroyAndAwait(controller) }
     }
 
     @Test fun legacyGraphIsRejectedInWorkerBeforeNativeOrForegroundWork() {
@@ -91,7 +96,7 @@ class AnimaGenerationServiceTest {
             assertTrue(status.getBoolean(AnimaWorkerProtocol.TERMINAL))
             assertNull(status.getString(AnimaWorkerProtocol.RESULT))
             assertTrue(shadowOf(service).isStoppedBySelf)
-        } finally { controller.destroy() }
+        } finally { destroyAndAwait(controller) }
     }
 
     @Test fun unsupportedDeviceReturnsTerminalFailureToExactRequestWithoutNativeOrModelWork() {
@@ -116,6 +121,16 @@ class AnimaGenerationServiceTest {
             assertEquals("ANIMA_DEVICE_UNSUPPORTED", status.getString(AnimaWorkerProtocol.ERROR))
             assertNull(status.getString(AnimaWorkerProtocol.RESULT))
             assertTrue(shadowOf(service).isStoppedBySelf)
-        } finally { controller.destroy() }
+        } finally { destroyAndAwait(controller) }
+    }
+
+    private fun destroyAndAwait(controller: ServiceController<AnimaGenerationService>) {
+        val scope = AnimaGenerationService::class.java.getDeclaredField("scope").run {
+            isAccessible = true
+            get(controller.get()) as CoroutineScope
+        }
+        controller.destroy()
+        // onDestroy 只发出取消；等待 IO finally 释放通知后再销毁 Robolectric Application。
+        runBlocking { withTimeout(5_000) { requireNotNull(scope.coroutineContext[Job]).join() } }
     }
 }

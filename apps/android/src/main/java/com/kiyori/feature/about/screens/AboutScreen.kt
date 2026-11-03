@@ -53,6 +53,8 @@ import com.kiyori.design.theme.KiyoriSemanticTone
 import com.kiyori.design.theme.KiyoriUiShapes
 import com.kiyori.ui.components.CustomScaffold
 import com.kiyori.ui.components.KiyoriSemanticIconBadge
+import androidx.compose.ui.platform.LocalResources
+import androidx.compose.ui.platform.LocalConfiguration
 
 private const val PROJECT_URL = "https://github.com/Kiyori-CN/Kiyori"
 private const val ISSUES_URL = "$PROJECT_URL/issues"
@@ -121,13 +123,15 @@ private fun SettingsRow(
 @Composable
 fun AboutScreen() {
     val context = LocalContext.current
+    val localizedResources = LocalResources.current
+    val resourceConfiguration = LocalConfiguration.current
     var showLicenseDialog by remember { mutableStateOf(false) }
-    val appVersion = remember(context) {
+    val appVersion = remember(context, resourceConfiguration) {
         try {
             context.packageManager.getPackageInfo(context.packageName, 0).versionName
-                ?: context.getString(R.string.about_version_unknown)
+                ?: localizedResources.getString(R.string.about_version_unknown)
         } catch (_: PackageManager.NameNotFoundException) {
-            context.getString(R.string.about_version_unknown)
+            localizedResources.getString(R.string.about_version_unknown)
         }
     }
 

@@ -1,5 +1,6 @@
 package com.kiyori.app.ai.shell
 
+import com.kiyori.ui.components.settings.KiyoriCollapsingSettingsPage
 import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Column

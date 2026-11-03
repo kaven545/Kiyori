@@ -68,7 +68,8 @@ class UIDebuggerViewModel : ViewModel() {
 
     /** 初始化ViewModel */
     fun initialize(context: Context) {
-        this.context = context
+        // 此实例由主页面与悬浮窗长期共享，不能把任一 Activity/窗口 Context 留在单例中。
+        this.context = context.applicationContext
         toolHandler = AIToolHandler.getInstance(context)
         val resourceId = context.resources.getIdentifier("status_bar_height", "dimen", "android")
         if (resourceId > 0) {

@@ -13,7 +13,7 @@ import androidx.compose.ui.platform.ViewRootForTest
 import androidx.compose.ui.semantics.*
 import androidx.compose.ui.unit.Density
 import com.kiyori.data.anima.AnimaSavedImage
-import com.kiyori.feature.files.components.OriginalImagePager
+import com.kiyori.ui.media.OriginalImagePager
 import com.kiyori.feature.toolbox.screens.imagegeneration.LocalImageViewer
 import java.io.File
 import java.time.Duration

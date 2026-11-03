@@ -27,6 +27,8 @@ import com.ai.assistance.operit.R
 import com.kiyori.feature.chat.components.compactDialogHeightWhenShort
 import com.kiyori.feature.chat.components.rememberCompactDialogMetrics
 import com.kiyori.ui.common.copyPlainTextToClipboard
+import androidx.compose.ui.platform.LocalResources
+import androidx.compose.ui.platform.LocalConfiguration
 
 /** 工具执行结果显示组件 简洁风格，显示工具执行结果，无边框，与CompactToolDisplay风格一致 通过缩进和特殊图标区分工具调用和执行结果 支持点击查看详细内容 */
 @Composable
@@ -39,6 +41,8 @@ fun ToolResultDisplay(
         enableDialog: Boolean = true  // 新增参数：是否启用弹窗功能，默认启用
 ) {
     val context = LocalContext.current
+    val localizedResources = LocalResources.current
+    val resourceConfiguration = LocalConfiguration.current
     val hasContent = result.isNotBlank()
 
     // 弹窗状态
@@ -62,9 +66,9 @@ fun ToolResultDisplay(
         if (hasContent) {
             result.take(200)
         } else if (isSuccess) {
-            context.getString(R.string.execution_success)
+            localizedResources.getString(R.string.execution_success)
         } else {
-            context.getString(R.string.execution_failed)
+            localizedResources.getString(R.string.execution_failed)
         }
     val semanticResultText = remember(result, hasContent) {
         if (!hasContent) {
@@ -79,10 +83,10 @@ fun ToolResultDisplay(
                 }
         }
     }
-    val semanticDescription = remember(toolName, summaryText, semanticResultText, isSuccess, hasContent) {
-        val resultLabel = context.getString(R.string.tool_execution_result)
+    val semanticDescription = remember(toolName, summaryText, semanticResultText, isSuccess, hasContent, resourceConfiguration) {
+        val resultLabel = localizedResources.getString(R.string.tool_execution_result)
         val statusLabel =
-            if (isSuccess) context.getString(R.string.success) else context.getString(R.string.failed)
+            if (isSuccess) localizedResources.getString(R.string.success) else localizedResources.getString(R.string.failed)
         if (hasContent && semanticResultText.isNotBlank()) {
             "$resultLabel: $toolName, $statusLabel, $semanticResultText"
         } else {
@@ -124,6 +128,7 @@ private fun ToolResultDetailDialog(
         onCopy: () -> Unit
 ) {
     val context = LocalContext.current
+    val localizedResources = LocalResources.current
     val dialogMetrics = rememberCompactDialogMetrics()
     val resultMaxHeight = if (dialogMetrics.isCompactHeight) 160.dp else 300.dp
     val cardModifier =
@@ -148,7 +153,7 @@ private fun ToolResultDetailDialog(
                     Icon(
                             imageVector =
                                     if (isSuccess) Icons.Default.Check else Icons.Outlined.Close,
-                            contentDescription = if (isSuccess) context.getString(R.string.success) else context.getString(R.string.failed),
+                            contentDescription = if (isSuccess) localizedResources.getString(R.string.success) else localizedResources.getString(R.string.failed),
                             tint =
                                     if (isSuccess) MaterialTheme.colorScheme.primary
                                     else MaterialTheme.colorScheme.error,
@@ -159,7 +164,7 @@ private fun ToolResultDetailDialog(
 
                     // 工具名称
                     Text(
-                            text = "$toolName ${if (isSuccess) context.getString(R.string.execution_success) else context.getString(R.string.execution_failed)}",
+                            text = "$toolName ${if (isSuccess) localizedResources.getString(R.string.execution_success) else localizedResources.getString(R.string.execution_failed)}",
                             style = MaterialTheme.typography.titleMedium,
                             fontWeight = FontWeight.Bold,
                             color = MaterialTheme.colorScheme.onSurface
@@ -171,7 +176,7 @@ private fun ToolResultDetailDialog(
                     IconButton(onClick = onCopy) {
                         Icon(
                                 imageVector = Icons.Outlined.ContentCopy,
-                                contentDescription = context.getString(R.string.copy_result),
+                                contentDescription = localizedResources.getString(R.string.copy_result),
                                 tint = MaterialTheme.colorScheme.primary
                         )
                     }
@@ -223,7 +228,7 @@ private fun ToolResultDetailDialog(
                                 ButtonDefaults.buttonColors(
                                         containerColor = MaterialTheme.colorScheme.primary
                                 )
-                ) { Text(context.getString(R.string.close)) }
+                ) { Text(localizedResources.getString(R.string.close)) }
             }
         }
     }

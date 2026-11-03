@@ -83,6 +83,7 @@ internal fun FileManagerSettings.resetDrawerLayout(): FileManagerSettings = copy
 
 /** 设置页与双栏共用显示偏好及手动隐藏路径；不保存浏览位置、选择或权限身份。 */
 class FileManagerPreferences internal constructor(private val preferences: SharedPreferences) {
+    private val json = Json { ignoreUnknownKeys = true }
     private val mutableState = MutableStateFlow(read())
     val state: StateFlow<FileManagerSettings> = mutableState.asStateFlow()
     val current: FileManagerSettings get() = state.value
@@ -113,7 +114,7 @@ class FileManagerPreferences internal constructor(private val preferences: Share
 
     private fun read(): FileManagerSettings {
         preferences.getString("settings_v2", null)?.let { stored ->
-            try { return Json { ignoreUnknownKeys = true }.decodeFromString<FileManagerSettings>(stored) }
+            try { return json.decodeFromString<FileManagerSettings>(stored) }
             catch (failure: IllegalArgumentException) {
                 com.kiyori.platform.util.AppLogger.e("FileManagerPreferences", "无法读取文件管理设置", failure)
             }

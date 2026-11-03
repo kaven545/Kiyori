@@ -45,6 +45,7 @@ import coil.compose.rememberAsyncImagePainter
 import com.ai.assistance.operit.R
 import com.ai.assistance.operit.data.model.CharacterCard
 import com.kiyori.data.preferences.UserPreferencesManager
+import androidx.compose.ui.platform.LocalResources
 
 @Composable
 fun CharacterCardAssignDialog(
@@ -57,18 +58,19 @@ fun CharacterCardAssignDialog(
     inProgress: Boolean
 ) {
     val context = LocalContext.current
+    val localizedResources = LocalResources.current
     AlertDialog(
         onDismissRequest = { if (!inProgress) onDismiss() },
-        title = { Text(context.getString(R.string.assign_to_character_card_title)) },
+        title = { Text(localizedResources.getString(R.string.assign_to_character_card_title)) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 Text(
-                    text = context.getString(R.string.unbound_chats_select_card, missingChatCount),
+                    text = localizedResources.getString(R.string.unbound_chats_select_card, missingChatCount),
                     style = MaterialTheme.typography.bodyMedium
                 )
                 if (characterCards.isEmpty()) {
                     Text(
-                        text = context.getString(R.string.no_cards_create_first),
+                        text = localizedResources.getString(R.string.no_cards_create_first),
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -104,12 +106,12 @@ fun CharacterCardAssignDialog(
                     )
                     Spacer(modifier = Modifier.width(8.dp))
                 }
-                Text(context.getString(R.string.assign_action))
+                Text(localizedResources.getString(R.string.assign_action))
             }
         },
         dismissButton = {
             TextButton(onClick = onDismiss, enabled = !inProgress) {
-                Text(context.getString(R.string.cancel))
+                Text(localizedResources.getString(R.string.cancel))
             }
         }
     )

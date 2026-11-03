@@ -30,10 +30,12 @@ import com.kiyori.ui.components.KiyoriCompactTextField
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import androidx.compose.ui.platform.LocalResources
 
 @Composable
 fun FFmpegToolboxScreen(navController: NavController) {
     val context = LocalContext.current
+    val localizedResources = LocalResources.current
     val state: FFmpegWorkbenchViewModel = viewModel {
         val handler = AIToolHandler.getInstance(context.applicationContext)
         FFmpegWorkbenchViewModel { tool -> withContext(Dispatchers.IO) { handler.executeTool(tool) } }
@@ -112,8 +114,8 @@ fun FFmpegToolboxScreen(navController: NavController) {
                 ToolboxSection(stringResource(if (result.success) R.string.ffmpeg_command_success else R.string.ffmpeg_command_failed),
                     if (result.success) Icons.Outlined.CheckCircle else Icons.Outlined.ErrorOutline) {
                     val output = (result.result as? FFmpegResultData)?.let {
-                        "${context.getString(R.string.ffmpeg_return_code, it.returnCode.toString())}\n" +
-                            "${context.getString(R.string.ffmpeg_processing_time, it.duration.toString())}\n${it.output}"
+                        "${localizedResources.getString(R.string.ffmpeg_return_code, it.returnCode.toString())}\n" +
+                            "${localizedResources.getString(R.string.ffmpeg_processing_time, it.duration.toString())}\n${it.output}"
                     } ?: result.result.toString()
                     if (!result.success) Text(result.error.orEmpty(), color = MaterialTheme.colorScheme.error,
                         style = MaterialTheme.typography.bodySmall)

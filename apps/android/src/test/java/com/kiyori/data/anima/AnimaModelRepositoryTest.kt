@@ -240,7 +240,15 @@ class AnimaModelRepositoryTest {
     }
 
     private fun awaitIdle(error: String?) = runBlocking {
-        try { withTimeout(5_000) { repository.state.first { it.operation == null && it.errorCode == error } } }
+        try { withTimeout(5_000) {
+            // operation 的空闲发布早于恢复屏障完成；先等待屏障，避免命令仍排队时误认已结束。
+            val ready = AnimaModelRepository::class.java.getDeclaredField("ready").run {
+                isAccessible = true
+                get(repository) as kotlinx.coroutines.CompletableDeferred<*>
+            }
+            ready.await()
+            repository.state.first { it.operation == null && it.errorCode == error }
+        } }
         catch (failure: kotlinx.coroutines.TimeoutCancellationException) {
             throw AssertionError("Model state did not finish: phase=${repository.state.value.operation}, error=${repository.state.value.errorCode}, expected=$error", failure)
         }

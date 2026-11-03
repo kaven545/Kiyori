@@ -33,7 +33,10 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 /** 基于Root权限的Shell命令执行器 实现ROOT权限级别的命令执行 */
-class RootShellExecutor(private val context: Context) : ShellExecutor {
+class RootShellExecutor(context: Context) : ShellExecutor {
+    // RootAuthorizer 长期持有执行器；权限页面可传入 Activity，不能沿这条引用链保留窗口。
+    private val context = context.applicationContext
+
     companion object {
         private const val TAG = "RootShellExecutor"
         private var rootAvailable: Boolean? = null

@@ -6,6 +6,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.kiyori.feature.floating.FloatingMode
+import androidx.compose.runtime.mutableFloatStateOf
 
 class FloatingWindowState(context: Context) {
     private val prefs: SharedPreferences =
@@ -20,7 +21,7 @@ class FloatingWindowState(context: Context) {
     // Window size
     val windowWidth = mutableStateOf(300.dp)
     val windowHeight = mutableStateOf(400.dp)
-    val windowScale = mutableStateOf(0.8f)
+    val windowScale = mutableFloatStateOf(0.8f)
     var lastWindowScale: Float = 0.8f
 
     // Mode state
@@ -57,7 +58,7 @@ class FloatingWindowState(context: Context) {
         // 在构建 Editor 前校验全部值，禁止把半份或非有限几何状态写入下一次启动。
         val width = FloatingWindowBounds.dimension(windowWidth.value.value, screenWidthDp.value, 200f)
         val height = FloatingWindowBounds.dimension(windowHeight.value.value, screenHeightDp.value, 250f)
-        val scale = FloatingWindowBounds.scale(windowScale.value)
+        val scale = FloatingWindowBounds.scale(windowScale.floatValue)
         val lastScale = FloatingWindowBounds.scale(lastWindowScale)
         prefs.edit().apply {
             putInt("window_x", x)
@@ -107,7 +108,7 @@ class FloatingWindowState(context: Context) {
 
         val storedScale = prefs.getFloat("window_scale", 0.8f)
         val storedLastScale = prefs.getFloat("last_window_scale", 0.8f)
-        windowScale.value = FloatingWindowBounds.scale(storedScale)
+        windowScale.floatValue = FloatingWindowBounds.scale(storedScale)
         lastWindowScale = FloatingWindowBounds.scale(storedLastScale)
     }
 }

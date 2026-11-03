@@ -67,6 +67,7 @@ import java.util.Locale
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import androidx.compose.runtime.mutableFloatStateOf
 
 private const val TAG = "MarkdownImageRenderer"
 
@@ -246,7 +247,7 @@ private fun FullScreenImageDialog(imageUrl: String, imageAlt: String, onDismiss:
     var savedSuccess by remember { mutableStateOf<Boolean?>(null) }
 
     // 缩放和平移状态
-    var scale by remember { mutableStateOf(1f) }
+    var scale by remember { mutableFloatStateOf(1f) }
     var offset by remember { mutableStateOf(Offset.Zero) }
 
     Dialog(

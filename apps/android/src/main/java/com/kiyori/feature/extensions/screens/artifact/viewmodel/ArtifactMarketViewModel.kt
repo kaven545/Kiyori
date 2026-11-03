@@ -40,6 +40,7 @@ import com.kiyori.runtime.extensions.toolpkg.PackageManager
 import com.kiyori.runtime.tools.AIToolHandler
 import java.io.File
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -56,7 +57,8 @@ class ArtifactMarketViewModel(
     private val marketStatsApiService: MarketStatsApiService = MarketStatsApiService(),
     private val githubAuth: GitHubAuthPreferences = GitHubAuthPreferences.getInstance(context),
     private val forgePublishService: GitHubForgePublishService = GitHubForgePublishService(context, GitHubApiService(context)),
-    private val packageManager: PackageManager = PackageManager.getInstance(context, AIToolHandler.getInstance(context))
+    private val packageManager: PackageManager = PackageManager.getInstance(context, AIToolHandler.getInstance(context)),
+    private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
 ) : ViewModel() {
     private val _isLoading = MutableStateFlow(false)
     val isLoading: StateFlow<Boolean> = _isLoading.asStateFlow()
@@ -144,7 +146,7 @@ class ArtifactMarketViewModel(
         viewModelScope.launch {
             try {
                 val artifacts =
-                    withContext(Dispatchers.IO) {
+                    withContext(ioDispatcher) {
                         packageManager.getPublishablePackageSources()
                             .mapNotNull { source ->
                                 val type = inferArtifactType(source.isToolPkg, source.fileExtension) ?: return@mapNotNull null

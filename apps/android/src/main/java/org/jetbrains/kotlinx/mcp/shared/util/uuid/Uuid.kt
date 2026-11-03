@@ -6,6 +6,7 @@ import java.util.UUID
  * Marker annotation for experimental UUID API
  */
 @RequiresOptIn(level = RequiresOptIn.Level.ERROR, message = "This UUID API is experimental. It may be changed in the future without notice.")
+@Retention(AnnotationRetention.BINARY)
 public annotation class ExperimentalUuidApi
 
 /**
@@ -39,4 +40,4 @@ public class Uuid(private val uuid: UUID) {
         @ExperimentalUuidApi
         public fun random(): Uuid = Uuid(UUID.randomUUID())
     }
-} 
+}

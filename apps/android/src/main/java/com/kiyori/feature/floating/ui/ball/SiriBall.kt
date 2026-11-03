@@ -31,6 +31,7 @@ import com.kiyori.feature.floating.FloatContext
 import com.kiyori.feature.floating.voice.SpeechInteractionManager
 import kotlin.math.*
 import kotlinx.coroutines.launch
+import androidx.compose.ui.platform.LocalResources
 
 // 内部状态枚举
 private const val StateIdle = 0
@@ -56,11 +57,14 @@ fun SiriBall(
     
     // 交互状态
     var ballState by remember { mutableIntStateOf(StateIdle) }
-    var pressStartTime by remember { mutableStateOf(0L) }
+    var pressStartTime by remember { mutableLongStateOf(0L) }
     val particleSystem = rememberParticleSystem()
     
     // 语音交互管理器
     val context = LocalContext.current
+    val localizedResources = LocalResources.current
+    val notHeardMessage by rememberUpdatedState(localizedResources.getString(R.string.floating_didnt_hear_clearly))
+    val sendMessage by rememberUpdatedState(floatContext.onSendMessage)
     val scope = rememberCoroutineScope()
     val speechManager = remember(context, scope) {
         SpeechInteractionManager(
@@ -68,11 +72,11 @@ fun SiriBall(
             coroutineScope = scope,
             onSpeechResult = { text, _ ->
                 // 收到语音结果，发送消息
-                floatContext.onSendMessage?.invoke(text, PromptFunctionType.VOICE)
+                sendMessage?.invoke(text, PromptFunctionType.VOICE)
             },
             onStateChange = { msg ->
                 // 根据状态消息判断是否需要重置状态
-                if (msg == context.getString(R.string.floating_didnt_hear_clearly)) {
+                if (msg == notHeardMessage) {
                     ballState = StateIdle
                 }
             }
@@ -80,14 +84,15 @@ fun SiriBall(
     }
 
     // 初始化与清理语音服务
-    DisposableEffect(Unit) {
-        scope.launch {
+    DisposableEffect(speechManager) {
+        val initializing = scope.launch {
             speechManager.initialize()
             // 尝试获取焦点以便能从麦克风录音
             val view = floatContext.chatService?.getComposeView()
             speechManager.requestFocus(view)
         }
         onDispose {
+            initializing.cancel()
             speechManager.cleanup()
         }
     }

@@ -84,7 +84,7 @@ internal class LocalDreamRunner(private val context: Context, private val cancel
         stage("等待本地引擎")
         // 上游 stdout 含用户提示词。只排空管道，绝不能写入应用日志或诊断导出。
         val drain = Thread({
-            try { child.inputStream.use { input -> val buffer = ByteArray(8192); while (input.read(buffer) >= 0) Unit } }
+            try { child.inputStream.use { input -> val buffer = ByteArray(8192); while (input.read(buffer) >= 0) { /* 持续排空子进程输出。 */ } } }
             catch (_: java.io.IOException) { /* 取消会关闭管道，用户提示词不进入日志。 */ }
         }, "local-image-output").apply { isDaemon = true; start() }
         try {

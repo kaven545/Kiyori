@@ -17,7 +17,8 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
@@ -80,10 +81,8 @@ fun EnhancedCodeBlock(code: String, language: String = "", modifier: Modifier = 
     var showFullscreenPreview by remember { mutableStateOf(false) }
     var fullscreenPreviewType by remember { mutableStateOf<CodeBlockPreviewType?>(null) }
 
-    val configuration = LocalConfiguration.current
-    val maxScrollableHeight = remember(configuration.screenHeightDp) {
-        (configuration.screenHeightDp.dp * 0.5f).coerceIn(240.dp, 560.dp)
-    }
+    val windowHeight = with(LocalDensity.current) { LocalWindowInfo.current.containerSize.height.toDp() }
+    val maxScrollableHeight = (windowHeight * 0.5f).coerceIn(240.dp, 560.dp)
 
     val isPreviewMode = (isMermaid && showRenderedMermaid) || (isHtml && showRenderedHtml)
 

@@ -1,5 +1,6 @@
 package com.kiyori.feature.bilibili
 
+import androidx.compose.material.icons.automirrored.outlined.ArrowForward
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.BasicTextField
@@ -113,7 +114,7 @@ internal fun BiliParseField(value: String, onValueChange: (String) -> Unit, bang
             trailingWidth = 30.dp,
             trailingIcon = { if (loading) CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp)
                 else IconButton(onClick = onSubmit, enabled = value.isNotBlank(), modifier = Modifier.size(30.dp)) {
-                    Icon(Icons.Outlined.ArrowForward, "解析链接", Modifier.size(20.dp), tint = if (value.isBlank()) MaterialTheme.colorScheme.onSurface.copy(alpha = 0.38f) else kiyoriIconColor(Icons.Outlined.Link))
+                    Icon(Icons.AutoMirrored.Outlined.ArrowForward, "解析链接", Modifier.size(20.dp), tint = if (value.isBlank()) MaterialTheme.colorScheme.onSurface.copy(alpha = 0.38f) else kiyoriIconColor(Icons.Outlined.Link))
                 } },
             keyboardOptions = KeyboardOptions(imeAction = ImeAction.Go), keyboardActions = KeyboardActions(onGo = { if (!loading && value.isNotBlank()) onSubmit() }))
         error?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error) }

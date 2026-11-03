@@ -2,6 +2,7 @@
 
 package com.kiyori.runtime.avatar.impl.mp4.view
 
+import androidx.compose.ui.unit.IntOffset
 import android.graphics.Color
 import android.net.Uri
 import androidx.compose.foundation.layout.offset
@@ -108,7 +109,7 @@ fun Mp4Renderer(
     AndroidView(
         modifier = modifier
             .scale(scale)
-            .offset(x = translateX.dp, y = translateY.dp),
+            .offset { IntOffset(translateX.dp.roundToPx(), translateY.dp.roundToPx()) },
         factory = { ctx ->
             PlayerView(ctx).apply {
                 player = exoPlayer

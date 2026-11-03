@@ -687,7 +687,8 @@ private fun HistorySearchField(
 ) {
     KiyoriBrowserTheme {
         val context = LocalContext.current
-        val hintDescription = context.getString(R.string.search_chat_history_hint)
+        val localizedResources = LocalResources.current
+        val hintDescription = localizedResources.getString(R.string.search_chat_history_hint)
         Column(modifier = modifier.fillMaxWidth()) {
             Surface(modifier = Modifier
                     .fillMaxWidth()
@@ -933,7 +934,7 @@ fun ChatHistorySelector(
             throw cancelled
         } catch (failure: Exception) {
             AppLogger.e("ChatHistorySelector", "Chat move failed: ${failure.javaClass.simpleName}")
-            moveError = context.getString(R.string.chat_order_move_failed)
+            moveError = observableResources.getString(R.string.chat_order_move_failed)
             false
         } finally {
             moveSaving = false
@@ -984,11 +985,11 @@ fun ChatHistorySelector(
     fun requestDeleteChat(snapshot: ChatHistory) {
         val history = latestHistoriesById[snapshot.id]
         if (history == null) {
-            chatDeleteError = context.getString(R.string.chat_delete_not_permitted)
+            chatDeleteError = observableResources.getString(R.string.chat_delete_not_permitted)
             return
         }
         if (history.locked) {
-            chatDeleteError = context.getString(R.string.chat_locked_cannot_delete)
+            chatDeleteError = observableResources.getString(R.string.chat_locked_cannot_delete)
             return
         }
         if (deletingChatIds.contains(history.id)) {
@@ -1001,15 +1002,15 @@ fun ChatHistorySelector(
                 val deleted = onDeleteChat(history.id)
                 kotlinx.coroutines.currentCoroutineContext().ensureActive()
                 if (deleted) chatToDelete = null
-                else chatDeleteError = context.getString(R.string.chat_delete_not_permitted)
+                else chatDeleteError = observableResources.getString(R.string.chat_delete_not_permitted)
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (partial: com.kiyori.data.repository.ChatDeletionCleanupException) {
                 chatDeletedWithCleanupError = true
-                chatDeleteError = context.getString(R.string.chat_delete_cleanup_failed)
+                chatDeleteError = observableResources.getString(R.string.chat_delete_cleanup_failed)
             } catch (failure: Exception) {
                 AppLogger.e("ChatHistorySelector", "Chat deletion failed: ${failure.javaClass.simpleName}")
-                chatDeleteError = context.getString(R.string.chat_delete_failed)
+                chatDeleteError = observableResources.getString(R.string.chat_delete_failed)
             } finally {
                 deletingChatIds = deletingChatIds - history.id
             }

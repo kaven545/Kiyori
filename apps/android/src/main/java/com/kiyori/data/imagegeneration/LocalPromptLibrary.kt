@@ -1,5 +1,7 @@
 package com.kiyori.data.imagegeneration
 
+import com.kiyori.platform.storage.readAtMostBytes
+
 import android.content.Context
 import android.util.AtomicFile
 import java.io.File
@@ -16,7 +18,7 @@ internal class LocalPromptLibraryStore(context: Context) {
     private val file = AtomicFile(com.kiyori.platform.storage.KiyoriPaths.localImagePromptLibrary(app))
     @Synchronized fun load(): LocalPromptLibrary {
         if (!file.baseFile.exists()) return LocalPromptLibrary(bundled())
-        val text = file.openRead().use { input -> input.readNBytes(4 * 1024 * 1024 + 1) }
+        val text = file.openRead().use { input -> input.readAtMostBytes(4 * 1024 * 1024 + 1) }
         require(text.size <= 4 * 1024 * 1024) { "ANIMA_LOCAL_TAGS_INVALID" }
         val json = JSONObject(text.toString(Charsets.UTF_8))
         require(json.getInt("schema") == 1)

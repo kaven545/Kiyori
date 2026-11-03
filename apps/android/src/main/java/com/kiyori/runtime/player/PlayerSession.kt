@@ -1096,7 +1096,7 @@ internal class PlayerSession private constructor(context: Context) {
                 }
                 var current = _state.value
                 if (current.request?.requestId != request.requestId || current.loadGeneration != loadGeneration) return@launch
-                if (current.request?.source != request.source || current.request?.isVideoListening == true) {
+                if (current.request.source != request.source || current.request.isVideoListening) {
                     _state.value = current.copy(companionLoading = false)
                     return@launch
                 }

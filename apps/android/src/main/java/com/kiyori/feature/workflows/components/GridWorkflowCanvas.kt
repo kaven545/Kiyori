@@ -221,7 +221,7 @@ fun GridWorkflowCanvas(
     var dragOffset by remember { mutableStateOf(Offset.Zero) }
 
     // 画布缩放和平移状态
-    var scale by remember { mutableStateOf(1f) }
+    var scale by remember { mutableFloatStateOf(1f) }
     var panOffset by remember { mutableStateOf(Offset.Zero) }
     var viewportSize by remember { mutableStateOf(IntSize.Zero) }
     val nodeIds = remember(nodes) { nodes.map { it.id } }

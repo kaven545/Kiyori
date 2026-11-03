@@ -41,6 +41,8 @@ import com.kiyori.feature.browser.WebSessionBrowserMenuTone
 import com.kiyori.feature.files.components.*
 import com.kiyori.feature.files.models.*
 import com.kiyori.feature.files.viewmodel.FileManagerViewModel
+import com.kiyori.ui.media.OriginalImagePager
+import com.kiyori.ui.media.OriginalImagePage
 import java.io.File
 import java.text.SimpleDateFormat
 import java.util.Date

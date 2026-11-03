@@ -48,7 +48,7 @@ import com.ai.assistance.operit.data.model.CharacterGroupChatStats
 import com.ai.assistance.operit.data.model.ChatHistory
 import com.ai.assistance.operit.data.model.ImportStrategy
 import com.ai.assistance.operit.data.model.MemorySpace
-import com.kiyori.app.ai.shell.KiyoriSettingsWorkspacePage
+import com.kiyori.ui.components.settings.KiyoriSettingsWorkspacePage
 import com.kiyori.data.preferences.CharacterCardManager
 import com.kiyori.data.preferences.CharacterGroupCardManager
 import com.kiyori.data.preferences.UserPreferencesManager
@@ -70,6 +70,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
+import androidx.compose.ui.platform.LocalResources
 
 /**
  * 无绑定工作区信息
@@ -83,6 +84,7 @@ data class UnboundWorkspaceInfo(
 @Composable
 fun ChatHistorySettingsScreen(onBackPressed: () -> Unit) {
     val context = LocalContext.current
+    val localizedResources = LocalResources.current
     val scope = rememberCoroutineScope()
 
     val chatHistoryManager = remember { ChatHistoryManager.getInstance(context) }
@@ -130,7 +132,7 @@ fun ChatHistorySettingsScreen(onBackPressed: () -> Unit) {
     }
 
     var chatHistories by remember { mutableStateOf<List<ChatHistory>>(emptyList()) }
-    var totalChatCount by remember { mutableStateOf(0) }
+    var totalChatCount by remember { mutableIntStateOf(0) }
     LaunchedEffect(Unit) {
         chatHistoryManager.chatHistoriesFlow.collect { histories ->
             chatHistories = histories
@@ -142,8 +144,8 @@ fun ChatHistorySettingsScreen(onBackPressed: () -> Unit) {
     var unboundWorkspaces by remember { mutableStateOf<List<UnboundWorkspaceInfo>>(emptyList()) }
     LaunchedEffect(chatHistories) {
         try {
-            val internalStorageLabel = context.getString(R.string.chathistory_internal_storage)
-            val externalStorageLabel = context.getString(R.string.chathistory_external_storage)
+            val internalStorageLabel = localizedResources.getString(R.string.chathistory_internal_storage)
+            val externalStorageLabel = localizedResources.getString(R.string.chathistory_external_storage)
             val result = withContext(Dispatchers.IO) {
                 val workspaces = mutableListOf<UnboundWorkspaceInfo>()
 
@@ -248,7 +250,7 @@ fun ChatHistorySettingsScreen(onBackPressed: () -> Unit) {
     }
     
     val activeProfileName =
-        allProfiles.find { it.id == activeProfileId }?.name ?: context.getString(R.string.default_profile_name)
+        allProfiles.find { it.id == activeProfileId }?.name ?: localizedResources.getString(R.string.default_profile_name)
 
     var showAssignCharacterDialog by remember { mutableStateOf(false) }
     var pendingAssignStat by remember { mutableStateOf<CharacterCardChatStats?>(null) }
@@ -319,7 +321,7 @@ fun ChatHistorySettingsScreen(onBackPressed: () -> Unit) {
                     memoryRebuildProgress = memoryRebuildProgress,
                     onApply = { selectedIds, targetCharacterName, targetCharacterGroupId, targetGroupName, shouldUnbindCharacterCard, shouldUnbindCharacterGroup ->
                         if (selectedIds.isEmpty()) {
-                            Toast.makeText(context, context.getString(R.string.please_select_chats_first), Toast.LENGTH_SHORT).show()
+                            Toast.makeText(context, localizedResources.getString(R.string.please_select_chats_first), Toast.LENGTH_SHORT).show()
                             return@ChatHistoryBatchSelectorCard false
                         }
                         try {
@@ -340,9 +342,9 @@ fun ChatHistorySettingsScreen(onBackPressed: () -> Unit) {
                                 )
                                 messageParts.add(
                                     if (targetCharacterName.isNullOrBlank()) {
-                                        context.getString(R.string.removed_character_card_binding, selectedIds.size)
+                                        localizedResources.getString(R.string.removed_character_card_binding, selectedIds.size)
                                     } else {
-                                        context.getString(R.string.assigned_chats_to_character_card, selectedIds.size, targetCharacterName)
+                                        localizedResources.getString(R.string.assigned_chats_to_character_card, selectedIds.size, targetCharacterName)
                                     }
                                 )
                             }
@@ -350,7 +352,7 @@ fun ChatHistorySettingsScreen(onBackPressed: () -> Unit) {
                             if (shouldUpdateCharacterGroup) {
                                 if (shouldUnbindCharacterGroup) {
                                     chatHistoryManager.clearCharacterGroupBindingForChats(selectedIds)
-                                    messageParts.add(context.getString(R.string.removed_character_group_binding, selectedIds.size))
+                                    messageParts.add(localizedResources.getString(R.string.removed_character_group_binding, selectedIds.size))
                                 } else if (!targetCharacterGroupId.isNullOrBlank()) {
                                     chatHistoryManager.assignCharacterGroupToChats(
                                         chatIds = selectedIds,
@@ -359,7 +361,7 @@ fun ChatHistorySettingsScreen(onBackPressed: () -> Unit) {
                                     val targetCharacterGroupName =
                                         availableCharacterGroups.firstOrNull { it.id == targetCharacterGroupId }?.name
                                     messageParts.add(
-                                        context.getString(
+                                        localizedResources.getString(
                                             R.string.assigned_chats_to_character_group,
                                             selectedIds.size,
                                             targetCharacterGroupName ?: targetCharacterGroupId
@@ -374,7 +376,7 @@ fun ChatHistorySettingsScreen(onBackPressed: () -> Unit) {
                                     chatIds = selectedIds,
                                     groupName = targetGroupName
                                 )
-                                messageParts.add(context.getString(R.string.assigned_chats_to_group, selectedIds.size, targetGroupName))
+                                messageParts.add(localizedResources.getString(R.string.assigned_chats_to_group, selectedIds.size, targetGroupName))
                             }
                             
                             val message = messageParts.joinToString("；")
@@ -383,7 +385,7 @@ fun ChatHistorySettingsScreen(onBackPressed: () -> Unit) {
                         } catch (e: Exception) {
                             Toast.makeText(
                                 context,
-                                context.getString(R.string.batch_update_failed, e.localizedMessage ?: e.toString()),
+                                localizedResources.getString(R.string.batch_update_failed, e.localizedMessage ?: e.toString()),
                                 Toast.LENGTH_LONG
                             ).show()
                             false
@@ -409,13 +411,13 @@ fun ChatHistorySettingsScreen(onBackPressed: () -> Unit) {
                                 count
                             }
 
-                            Toast.makeText(context, context.getString(R.string.deleted_unbound_workspaces, deletedCount), Toast.LENGTH_SHORT).show()
+                            Toast.makeText(context, localizedResources.getString(R.string.deleted_unbound_workspaces, deletedCount), Toast.LENGTH_SHORT).show()
 
                             // 刷新列表
                             unboundWorkspaces = unboundWorkspaces.filter { it.fullPath !in selectedWorkspacePaths }
                         } catch (e: Exception) {
                             AppLogger.e("ChatHistorySettings", "删除工作区失败", e)
-                            Toast.makeText(context, context.getString(R.string.delete_failed, e.localizedMessage ?: ""), Toast.LENGTH_LONG).show()
+                            Toast.makeText(context, localizedResources.getString(R.string.delete_failed, e.localizedMessage ?: ""), Toast.LENGTH_LONG).show()
                         }
                     }
                 )
@@ -438,7 +440,7 @@ fun ChatHistorySettingsScreen(onBackPressed: () -> Unit) {
                 ) {
                     CircularProgressIndicator()
                     Text(
-                        text = context.getString(R.string.loading_data_please_wait),
+                        text = localizedResources.getString(R.string.loading_data_please_wait),
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurface
                     )
@@ -450,19 +452,19 @@ fun ChatHistorySettingsScreen(onBackPressed: () -> Unit) {
 
     if (showMissingActionDialog && pendingMissingStat != null) {
         val stat = pendingMissingStat!!
-        val displayName = stat.characterCardName ?: context.getString(R.string.unbound_character_card)
+        val displayName = stat.characterCardName ?: localizedResources.getString(R.string.unbound_character_card)
         AlertDialog(
             onDismissRequest = {
                 showMissingActionDialog = false
                 pendingMissingStat = null
             },
             title = {
-                Text(text = context.getString(R.string.missing_card_entry_action_title))
+                Text(text = localizedResources.getString(R.string.missing_card_entry_action_title))
             },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text(
-                        text = context.getString(
+                        text = localizedResources.getString(
                             R.string.missing_card_entry_action_message,
                             displayName,
                             stat.chatCount
@@ -470,7 +472,7 @@ fun ChatHistorySettingsScreen(onBackPressed: () -> Unit) {
                     )
                     if (availableCharacterCards.isEmpty()) {
                         Text(
-                            text = context.getString(R.string.no_available_character_cards_toast),
+                            text = localizedResources.getString(R.string.no_available_character_cards_toast),
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
@@ -488,7 +490,7 @@ fun ChatHistorySettingsScreen(onBackPressed: () -> Unit) {
                     },
                     enabled = availableCharacterCards.isNotEmpty()
                 ) {
-                    Text(context.getString(R.string.action_assign_to_card))
+                    Text(localizedResources.getString(R.string.action_assign_to_card))
                 }
             },
             dismissButton = {
@@ -499,7 +501,7 @@ fun ChatHistorySettingsScreen(onBackPressed: () -> Unit) {
                     }
                 ) {
                     Text(
-                        text = context.getString(R.string.action_delete_residual_chats),
+                        text = localizedResources.getString(R.string.action_delete_residual_chats),
                         color = MaterialTheme.colorScheme.error
                     )
                 }
@@ -513,9 +515,9 @@ fun ChatHistorySettingsScreen(onBackPressed: () -> Unit) {
         val displayName = missingGroupId?.let { groupId ->
             availableCharacterGroups.firstOrNull { it.id == groupId }?.name
         } ?: if (missingGroupId.isNullOrBlank()) {
-            context.getString(R.string.unbound_character_group)
+            localizedResources.getString(R.string.unbound_character_group)
         } else {
-            context.getString(R.string.missing_character_group_id, missingGroupId)
+            localizedResources.getString(R.string.missing_character_group_id, missingGroupId)
         }
         AlertDialog(
             onDismissRequest = {
@@ -523,12 +525,12 @@ fun ChatHistorySettingsScreen(onBackPressed: () -> Unit) {
                 pendingMissingGroupStat = null
             },
             title = {
-                Text(text = context.getString(R.string.missing_group_entry_action_title))
+                Text(text = localizedResources.getString(R.string.missing_group_entry_action_title))
             },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text(
-                        text = context.getString(
+                        text = localizedResources.getString(
                             R.string.missing_group_entry_action_message,
                             displayName,
                             stat.chatCount
@@ -536,7 +538,7 @@ fun ChatHistorySettingsScreen(onBackPressed: () -> Unit) {
                     )
                     if (availableCharacterGroups.isEmpty()) {
                         Text(
-                            text = context.getString(R.string.no_available_character_groups_toast),
+                            text = localizedResources.getString(R.string.no_available_character_groups_toast),
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
@@ -554,7 +556,7 @@ fun ChatHistorySettingsScreen(onBackPressed: () -> Unit) {
                     },
                     enabled = availableCharacterGroups.isNotEmpty() && !missingGroupId.isNullOrBlank()
                 ) {
-                    Text(context.getString(R.string.action_assign_to_group))
+                    Text(localizedResources.getString(R.string.action_assign_to_group))
                 }
             },
             dismissButton = {
@@ -568,13 +570,13 @@ fun ChatHistorySettingsScreen(onBackPressed: () -> Unit) {
                                     chatHistoryManager.clearCharacterGroupBinding(missingGroupId)
                                     Toast.makeText(
                                         context,
-                                        context.getString(R.string.removed_character_group_binding, stat.chatCount),
+                                        localizedResources.getString(R.string.removed_character_group_binding, stat.chatCount),
                                         Toast.LENGTH_SHORT
                                     ).show()
                                 } catch (e: Exception) {
                                     Toast.makeText(
                                         context,
-                                        context.getString(R.string.delete_failed, e.localizedMessage ?: e.toString()),
+                                        localizedResources.getString(R.string.delete_failed, e.localizedMessage ?: e.toString()),
                                         Toast.LENGTH_LONG
                                     ).show()
                                 }
@@ -583,7 +585,7 @@ fun ChatHistorySettingsScreen(onBackPressed: () -> Unit) {
                     }
                 ) {
                     Text(
-                        text = context.getString(R.string.remove_character_group_binding),
+                        text = localizedResources.getString(R.string.remove_character_group_binding),
                         color = MaterialTheme.colorScheme.error
                     )
                 }
@@ -593,7 +595,7 @@ fun ChatHistorySettingsScreen(onBackPressed: () -> Unit) {
 
     if (showDeleteMissingDialog && pendingMissingStat != null) {
         val stat = pendingMissingStat!!
-        val displayName = stat.characterCardName ?: context.getString(R.string.unbound_character_card)
+        val displayName = stat.characterCardName ?: localizedResources.getString(R.string.unbound_character_card)
         AlertDialog(
             onDismissRequest = {
                 if (!deleteMissingInProgress) {
@@ -602,11 +604,11 @@ fun ChatHistorySettingsScreen(onBackPressed: () -> Unit) {
                 }
             },
             title = {
-                Text(text = context.getString(R.string.confirm_delete))
+                Text(text = localizedResources.getString(R.string.confirm_delete))
             },
             text = {
                 Text(
-                    text = context.getString(
+                    text = localizedResources.getString(
                         R.string.delete_residual_chats_confirmation,
                         displayName,
                         stat.chatCount
@@ -625,13 +627,13 @@ fun ChatHistorySettingsScreen(onBackPressed: () -> Unit) {
                                 val deletedCount = chatHistoryManager.deleteChatsByCharacterCardBinding(stat.characterCardName)
                                 val skippedCount = (stat.chatCount - deletedCount).coerceAtLeast(0)
                                 val toastText = if (skippedCount > 0) {
-                                    context.getString(
+                                    localizedResources.getString(
                                         R.string.deleted_residual_chats_with_skipped_locked,
                                         deletedCount,
                                         skippedCount
                                     )
                                 } else {
-                                    context.getString(R.string.deleted_residual_chats_count, deletedCount)
+                                    localizedResources.getString(R.string.deleted_residual_chats_count, deletedCount)
                                 }
                                 Toast.makeText(context, toastText, Toast.LENGTH_SHORT).show()
                                 showDeleteMissingDialog = false
@@ -639,7 +641,7 @@ fun ChatHistorySettingsScreen(onBackPressed: () -> Unit) {
                             } catch (e: Exception) {
                                 Toast.makeText(
                                     context,
-                                    context.getString(R.string.delete_failed, e.localizedMessage ?: e.toString()),
+                                    localizedResources.getString(R.string.delete_failed, e.localizedMessage ?: e.toString()),
                                     Toast.LENGTH_LONG
                                 ).show()
                             } finally {
@@ -656,7 +658,7 @@ fun ChatHistorySettingsScreen(onBackPressed: () -> Unit) {
                         )
                         Spacer(modifier = Modifier.width(8.dp))
                     }
-                    Text(context.getString(R.string.delete_action))
+                    Text(localizedResources.getString(R.string.delete_action))
                 }
             },
             dismissButton = {
@@ -669,7 +671,7 @@ fun ChatHistorySettingsScreen(onBackPressed: () -> Unit) {
                     },
                     enabled = !deleteMissingInProgress
                 ) {
-                    Text(context.getString(R.string.cancel))
+                    Text(localizedResources.getString(R.string.cancel))
                 }
             }
         )
@@ -697,13 +699,13 @@ fun ChatHistorySettingsScreen(onBackPressed: () -> Unit) {
                 }
 
                 if (stat == null) {
-                    Toast.makeText(context, context.getString(R.string.no_chat_stats_to_assign), Toast.LENGTH_SHORT).show()
+                    Toast.makeText(context, localizedResources.getString(R.string.no_chat_stats_to_assign), Toast.LENGTH_SHORT).show()
                     showAssignCharacterDialog = false
                     return@CharacterCardAssignDialog
                 }
 
                 if (targetCard == null) {
-                    Toast.makeText(context, context.getString(R.string.please_select_a_character_card), Toast.LENGTH_SHORT).show()
+                    Toast.makeText(context, localizedResources.getString(R.string.please_select_a_character_card), Toast.LENGTH_SHORT).show()
                     return@CharacterCardAssignDialog
                 }
 
@@ -716,7 +718,7 @@ fun ChatHistorySettingsScreen(onBackPressed: () -> Unit) {
                         )
                         Toast.makeText(
                             context,
-                            context.getString(R.string.assigned_to_character_card, targetCard.name),
+                            localizedResources.getString(R.string.assigned_to_character_card, targetCard.name),
                             Toast.LENGTH_SHORT
                         ).show()
                         showAssignCharacterDialog = false
@@ -725,7 +727,7 @@ fun ChatHistorySettingsScreen(onBackPressed: () -> Unit) {
                     } catch (e: Exception) {
                         Toast.makeText(
                             context,
-                            context.getString(R.string.assign_failed_error, e.localizedMessage ?: e.toString()),
+                            localizedResources.getString(R.string.assign_failed_error, e.localizedMessage ?: e.toString()),
                             Toast.LENGTH_LONG
                         ).show()
                     } finally {
@@ -745,6 +747,7 @@ private fun ChatManagementOverviewCard(
     activeProfileName: String
 ) {
     val context = LocalContext.current
+    val localizedResources = LocalResources.current
     ElevatedCard(modifier = Modifier.fillMaxWidth()) {
         Column(
             modifier = Modifier.padding(20.dp),
@@ -752,11 +755,11 @@ private fun ChatManagementOverviewCard(
         ) {
             Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
             Text(
-                    text = context.getString(R.string.chat_history_overview),
+                    text = localizedResources.getString(R.string.chat_history_overview),
                     style = MaterialTheme.typography.titleLarge
                 )
                 Text(
-                    text = context.getString(R.string.current_config_label, activeProfileName),
+                    text = localizedResources.getString(R.string.current_config_label, activeProfileName),
                 style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -764,7 +767,7 @@ private fun ChatManagementOverviewCard(
             StatChip(
                 icon = Icons.Default.History,
                 title = "$totalChatCount",
-                subtitle = context.getString(R.string.chat_records_label)
+                subtitle = localizedResources.getString(R.string.chat_records_label)
             )
         }
     }
@@ -815,6 +818,7 @@ private fun CharacterCardStatsCard(
     onAssignMissing: (CharacterCardChatStats) -> Unit
 ) {
     val context = LocalContext.current
+    val localizedResources = LocalResources.current
     val userPreferencesManager = remember { UserPreferencesManager.getInstance(context) }
 
     ElevatedCard(modifier = Modifier.fillMaxWidth()) {
@@ -823,8 +827,8 @@ private fun CharacterCardStatsCard(
             verticalArrangement = Arrangement.spacedBy(16.dp)
         ) {
             SectionHeader(
-                title = context.getString(R.string.character_card_statistics),
-                subtitle = context.getString(R.string.character_card_statistics_subtitle),
+                title = localizedResources.getString(R.string.character_card_statistics),
+                subtitle = localizedResources.getString(R.string.character_card_statistics_subtitle),
                 icon = Icons.Default.AssignmentInd
             )
 
@@ -838,14 +842,14 @@ private fun CharacterCardStatsCard(
                 ) {
                     CircularProgressIndicator()
                     Text(
-                        text = context.getString(R.string.counting_chat_data),
+                        text = localizedResources.getString(R.string.counting_chat_data),
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
             } else if (stats.isEmpty()) {
             Text(
-                    text = context.getString(R.string.no_chat_data_available),
+                    text = localizedResources.getString(R.string.no_chat_data_available),
                 style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -888,6 +892,7 @@ private fun CharacterGroupStatsCard(
     onAssignMissing: (CharacterGroupChatStats) -> Unit
 ) {
     val context = LocalContext.current
+    val localizedResources = LocalResources.current
     val userPreferencesManager = remember { UserPreferencesManager.getInstance(context) }
     val groupById = remember(characterGroups) {
         characterGroups.associateBy { it.id }
@@ -899,8 +904,8 @@ private fun CharacterGroupStatsCard(
             verticalArrangement = Arrangement.spacedBy(16.dp)
         ) {
             SectionHeader(
-                title = context.getString(R.string.character_group_statistics),
-                subtitle = context.getString(R.string.character_group_statistics_subtitle),
+                title = localizedResources.getString(R.string.character_group_statistics),
+                subtitle = localizedResources.getString(R.string.character_group_statistics_subtitle),
                 icon = Icons.Default.Groups
             )
 
@@ -914,14 +919,14 @@ private fun CharacterGroupStatsCard(
                 ) {
                     CircularProgressIndicator()
                     Text(
-                        text = context.getString(R.string.counting_chat_data),
+                        text = localizedResources.getString(R.string.counting_chat_data),
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
             } else if (stats.isEmpty()) {
                 Text(
-                    text = context.getString(R.string.no_chat_data_available),
+                    text = localizedResources.getString(R.string.no_chat_data_available),
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -970,6 +975,7 @@ private fun CharacterGroupStatRow(
     onAssignMissing: (() -> Unit)?
 ) {
     val context = LocalContext.current
+    val localizedResources = LocalResources.current
     val isMissingGroup = !stat.characterGroupId.isNullOrBlank() && characterGroup == null
     val iconBackground = if (isMissingGroup) {
         MaterialTheme.colorScheme.errorContainer
@@ -1016,14 +1022,14 @@ private fun CharacterGroupStatRow(
                 if (!avatarUri.isNullOrBlank()) {
                     Image(
                         painter = rememberAsyncImagePainter(model = Uri.parse(avatarUri)),
-                        contentDescription = context.getString(R.string.character_group_avatar),
+                        contentDescription = localizedResources.getString(R.string.character_group_avatar),
                         modifier = Modifier.fillMaxSize(),
                         contentScale = ContentScale.Crop
                     )
                 } else {
                     Text(
                         text = characterGroup.name.firstOrNull()?.toString()
-                            ?: context.getString(R.string.character_group_single_char),
+                            ?: localizedResources.getString(R.string.character_group_single_char),
                         style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Bold),
                         color = MaterialTheme.colorScheme.onSecondaryContainer
                     )
@@ -1047,9 +1053,9 @@ private fun CharacterGroupStatRow(
             val displayName = when {
                 characterGroup != null -> characterGroup.name
                 stat.characterGroupId.isNullOrBlank() ->
-                    context.getString(R.string.unbound_character_group)
+                    localizedResources.getString(R.string.unbound_character_group)
                 else ->
-                    context.getString(R.string.missing_character_group_id, stat.characterGroupId)
+                    localizedResources.getString(R.string.missing_character_group_id, stat.characterGroupId)
             }
             Text(
                 text = displayName,
@@ -1057,13 +1063,13 @@ private fun CharacterGroupStatRow(
                 fontWeight = FontWeight.SemiBold
             )
             Text(
-                text = context.getString(R.string.chats_and_messages_count, stat.chatCount, stat.messageCount),
+                text = localizedResources.getString(R.string.chats_and_messages_count, stat.chatCount, stat.messageCount),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
             if (isMissingGroup && onAssignMissing != null) {
                 Text(
-                    text = context.getString(R.string.click_to_manage_missing_group),
+                    text = localizedResources.getString(R.string.click_to_manage_missing_group),
                     style = MaterialTheme.typography.labelMedium,
                     color = MaterialTheme.colorScheme.error
                 )
@@ -1087,6 +1093,7 @@ private fun CharacterCardStatRow(
     onAssignMissing: (() -> Unit)?
 ) {
     val context = LocalContext.current
+    val localizedResources = LocalResources.current
     val isMissing = stat.characterCardName.isNullOrBlank()
     val needsAttention = characterCard == null
     val iconBackground = if (needsAttention) {
@@ -1134,13 +1141,13 @@ private fun CharacterCardStatRow(
                 if (!avatarUri.isNullOrBlank()) {
                     Image(
                         painter = rememberAsyncImagePainter(model = Uri.parse(avatarUri)),
-                        contentDescription = context.getString(R.string.character_card_avatar),
+                        contentDescription = localizedResources.getString(R.string.character_card_avatar),
                         modifier = Modifier.fillMaxSize(),
                         contentScale = ContentScale.Crop
                     )
                 } else {
             Text(
-                        text = characterCard.name.firstOrNull()?.toString() ?: context.getString(R.string.character_fallback),
+                        text = characterCard.name.firstOrNull()?.toString() ?: localizedResources.getString(R.string.character_fallback),
                         style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Bold),
                         color = MaterialTheme.colorScheme.onSecondaryContainer
                     )
@@ -1162,18 +1169,18 @@ private fun CharacterCardStatRow(
         Spacer(modifier = Modifier.width(12.dp))
         Column(modifier = Modifier.weight(1f)) {
                     Text(
-                text = stat.characterCardName ?: context.getString(R.string.unbound_character_card),
+                text = stat.characterCardName ?: localizedResources.getString(R.string.unbound_character_card),
                 style = MaterialTheme.typography.titleMedium,
                 fontWeight = FontWeight.SemiBold
                     )
                     Text(
-                text = context.getString(R.string.chats_and_messages_count, stat.chatCount, stat.messageCount),
+                text = localizedResources.getString(R.string.chats_and_messages_count, stat.chatCount, stat.messageCount),
                 style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
             )
             if (needsAttention && onAssignMissing != null) {
                 Text(
-                    text = context.getString(R.string.click_to_manage_missing_card),
+                    text = localizedResources.getString(R.string.click_to_manage_missing_card),
                     style = MaterialTheme.typography.labelMedium,
                     color = MaterialTheme.colorScheme.error
                 )
@@ -1207,6 +1214,7 @@ private fun ChatHistoryBatchSelectorCard(
     ) -> Boolean
 ) {
     val context = LocalContext.current
+    val localizedResources = LocalResources.current
     val scope = rememberCoroutineScope()
     var searchQuery by remember { mutableStateOf("") }
     var selectedChatIds by remember { mutableStateOf<Set<String>>(emptySet()) }
@@ -1310,14 +1318,14 @@ private fun ChatHistoryBatchSelectorCard(
                 onValueChange = { searchQuery = it },
                 singleLine = true,
                 leadingIcon = { Icon(Icons.Outlined.Search, contentDescription = null) },
-                placeholder = { Text(context.getString(R.string.search_by_title_group_card)) },
-                label = { Text(context.getString(R.string.filter_chat_history)) },
+                placeholder = { Text(localizedResources.getString(R.string.search_by_title_group_card)) },
+                label = { Text(localizedResources.getString(R.string.filter_chat_history)) },
                 modifier = Modifier.fillMaxWidth(),
             )
 
             if (chatHistories.isEmpty()) {
                 Text(
-                    text = context.getString(R.string.no_chat_records_for_batch),
+                    text = localizedResources.getString(R.string.no_chat_records_for_batch),
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -1326,7 +1334,7 @@ private fun ChatHistoryBatchSelectorCard(
 
             if (filteredHistories.isEmpty()) {
                 Text(
-                    text = context.getString(R.string.no_matching_chats_adjust_filter),
+                    text = localizedResources.getString(R.string.no_matching_chats_adjust_filter),
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -1337,7 +1345,7 @@ private fun ChatHistoryBatchSelectorCard(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Text(
-                        text = context.getString(R.string.selected_chats_count, selectedChatIds.size, filteredHistories.size),
+                        text = localizedResources.getString(R.string.selected_chats_count, selectedChatIds.size, filteredHistories.size),
                         style = MaterialTheme.typography.bodyMedium,
                         fontWeight = FontWeight.SemiBold,
                         modifier = Modifier.weight(1f, fill = false),
@@ -1356,13 +1364,13 @@ private fun ChatHistoryBatchSelectorCard(
                             },
                             enabled = filteredHistories.isNotEmpty() && !submitting && !deleteInProgress
                         ) {
-                            Text(context.getString(R.string.select_all_current_list))
+                            Text(localizedResources.getString(R.string.select_all_current_list))
                         }
                         TextButton(
                             onClick = { selectedChatIds = emptySet() },
                             enabled = selectedChatIds.isNotEmpty() && !submitting && !deleteInProgress
                         ) {
-                            Text(context.getString(R.string.clear_selection))
+                            Text(localizedResources.getString(R.string.clear_selection))
                         }
                     }
                 }
@@ -1418,7 +1426,7 @@ private fun ChatHistoryBatchSelectorCard(
                                     modifier = Modifier.fillMaxWidth(),
                                 )
                                 Text(
-                                    context.getString(
+                                    localizedResources.getString(
                                         R.string.chat_memory_rebuild_progress,
                                         memoryRebuildProgress.currentChatTitle,
                                         memoryRebuildProgress.completedWindows + 1,
@@ -1431,7 +1439,7 @@ private fun ChatHistoryBatchSelectorCard(
                             }
                             ChatMemoryRebuildManager.Status.COMPLETED ->
                                 Text(
-                                    context.getString(
+                                    localizedResources.getString(
                                         R.string.chat_memory_rebuild_completed,
                                         memoryRebuildProgress.completedChats,
                                         memoryRebuildProgress.completedWindows,
@@ -1440,7 +1448,7 @@ private fun ChatHistoryBatchSelectorCard(
                                 )
                             ChatMemoryRebuildManager.Status.CANCELLED ->
                                 Text(
-                                    context.getString(
+                                    localizedResources.getString(
                                         R.string.chat_memory_rebuild_cancelled,
                                         memoryRebuildProgress.completedWindows,
                                         memoryRebuildProgress.totalWindows,
@@ -1448,7 +1456,7 @@ private fun ChatHistoryBatchSelectorCard(
                                 )
                             ChatMemoryRebuildManager.Status.FAILED ->
                                 Text(
-                                    context.getString(
+                                    localizedResources.getString(
                                         R.string.chat_memory_rebuild_failed,
                                         memoryRebuildProgress.errorMessage,
                                     )
@@ -1471,7 +1479,7 @@ private fun ChatHistoryBatchSelectorCard(
             ) {
                 Icon(Icons.Outlined.Refresh, contentDescription = null, modifier = Modifier.size(18.dp))
                 Spacer(modifier = Modifier.width(8.dp))
-                Text(context.getString(R.string.chat_memory_rebuild_action, selectedChatIds.size))
+                Text(localizedResources.getString(R.string.chat_memory_rebuild_action, selectedChatIds.size))
             }
 
             Button(
@@ -1493,7 +1501,7 @@ private fun ChatHistoryBatchSelectorCard(
                     Icon(Icons.Outlined.Delete, contentDescription = null, modifier = Modifier.size(18.dp))
                 }
                 Spacer(modifier = Modifier.width(8.dp))
-                Text(context.getString(R.string.delete_selected_chats, selectedChatIds.size))
+                Text(localizedResources.getString(R.string.delete_selected_chats, selectedChatIds.size))
             }
 
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -1502,7 +1510,7 @@ private fun ChatHistoryBatchSelectorCard(
                     onExpandedChange = { dropdownExpanded = it }
                 ) {
                     val targetLabel = when {
-                        targetIsUnbind -> context.getString(R.string.remove_character_card_binding)
+                        targetIsUnbind -> localizedResources.getString(R.string.remove_character_card_binding)
                         !selectedTargetName.isNullOrBlank() -> selectedTargetName!!
                         else -> ""
                     }
@@ -1510,8 +1518,8 @@ private fun ChatHistoryBatchSelectorCard(
                         value = targetLabel,
                         onValueChange = {},
                         readOnly = true,
-                        label = { Text(context.getString(R.string.target_character_card_optional)) },
-                        placeholder = { Text(context.getString(R.string.select_card_or_unbind)) },
+                        label = { Text(localizedResources.getString(R.string.target_character_card_optional)) },
+                        placeholder = { Text(localizedResources.getString(R.string.select_card_or_unbind)) },
                         trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = dropdownExpanded) },
                         modifier = Modifier
                             .menuAnchor(ExposedDropdownMenuAnchorType.PrimaryNotEditable)
@@ -1523,7 +1531,7 @@ private fun ChatHistoryBatchSelectorCard(
                         onDismissRequest = { dropdownExpanded = false }
                     ) {
                         DropdownMenuItem(
-                            text = { Text(context.getString(R.string.remove_character_card_binding)) },
+                            text = { Text(localizedResources.getString(R.string.remove_character_card_binding)) },
                             onClick = {
                                 targetIsUnbind = true
                                 selectedTargetName = null
@@ -1534,7 +1542,7 @@ private fun ChatHistoryBatchSelectorCard(
                         )
                         if (characterCards.isEmpty()) {
                             DropdownMenuItem(
-                                text = { Text(context.getString(R.string.no_available_character_cards_dropdown), color = MaterialTheme.colorScheme.onSurfaceVariant) },
+                                text = { Text(localizedResources.getString(R.string.no_available_character_cards_dropdown), color = MaterialTheme.colorScheme.onSurfaceVariant) },
                                 enabled = false,
                                 onClick = {}
                             )
@@ -1559,7 +1567,7 @@ private fun ChatHistoryBatchSelectorCard(
                     onExpandedChange = { groupDropdownExpanded = it }
                 ) {
                     val targetGroupLabel = when {
-                        targetGroupIsUnbind -> context.getString(R.string.remove_character_group_binding)
+                        targetGroupIsUnbind -> localizedResources.getString(R.string.remove_character_group_binding)
                         !selectedTargetGroupId.isNullOrBlank() ->
                             characterGroupNameById[selectedTargetGroupId] ?: selectedTargetGroupId!!
                         else -> ""
@@ -1568,8 +1576,8 @@ private fun ChatHistoryBatchSelectorCard(
                         value = targetGroupLabel,
                         onValueChange = {},
                         readOnly = true,
-                        label = { Text(context.getString(R.string.target_character_group_optional)) },
-                        placeholder = { Text(context.getString(R.string.select_group_or_unbind)) },
+                        label = { Text(localizedResources.getString(R.string.target_character_group_optional)) },
+                        placeholder = { Text(localizedResources.getString(R.string.select_group_or_unbind)) },
                         trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = groupDropdownExpanded) },
                         modifier = Modifier
                             .menuAnchor(ExposedDropdownMenuAnchorType.PrimaryNotEditable)
@@ -1581,7 +1589,7 @@ private fun ChatHistoryBatchSelectorCard(
                         onDismissRequest = { groupDropdownExpanded = false }
                     ) {
                         DropdownMenuItem(
-                            text = { Text(context.getString(R.string.remove_character_group_binding)) },
+                            text = { Text(localizedResources.getString(R.string.remove_character_group_binding)) },
                             onClick = {
                                 targetGroupIsUnbind = true
                                 selectedTargetGroupId = null
@@ -1592,7 +1600,7 @@ private fun ChatHistoryBatchSelectorCard(
                         )
                         if (characterGroups.isEmpty()) {
                             DropdownMenuItem(
-                                text = { Text(context.getString(R.string.no_available_character_groups_dropdown), color = MaterialTheme.colorScheme.onSurfaceVariant) },
+                                text = { Text(localizedResources.getString(R.string.no_available_character_groups_dropdown), color = MaterialTheme.colorScheme.onSurfaceVariant) },
                                 enabled = false,
                                 onClick = {}
                             )
@@ -1668,13 +1676,13 @@ private fun ChatHistoryBatchSelectorCard(
                             Spacer(modifier = Modifier.width(8.dp))
                         }
                         val buttonText = when {
-                            targetGroupIsUnbind && targetGroupName.isNotBlank() -> context.getString(R.string.apply_changes)
-                            targetGroupIsUnbind -> context.getString(R.string.remove_character_group_binding)
-                            targetIsUnbind && targetGroupName.isNotBlank() -> context.getString(R.string.apply_changes)
-                            targetIsUnbind -> context.getString(R.string.remove_character_card_binding)
-                            !selectedTargetGroupId.isNullOrBlank() -> context.getString(R.string.apply_character_group)
-                            targetGroupName.isNotBlank() && selectedTargetName.isNullOrBlank() -> context.getString(R.string.apply_group)
-                            else -> context.getString(R.string.apply_character_card)
+                            targetGroupIsUnbind && targetGroupName.isNotBlank() -> localizedResources.getString(R.string.apply_changes)
+                            targetGroupIsUnbind -> localizedResources.getString(R.string.remove_character_group_binding)
+                            targetIsUnbind && targetGroupName.isNotBlank() -> localizedResources.getString(R.string.apply_changes)
+                            targetIsUnbind -> localizedResources.getString(R.string.remove_character_card_binding)
+                            !selectedTargetGroupId.isNullOrBlank() -> localizedResources.getString(R.string.apply_character_group)
+                            targetGroupName.isNotBlank() && selectedTargetName.isNullOrBlank() -> localizedResources.getString(R.string.apply_group)
+                            else -> localizedResources.getString(R.string.apply_character_card)
                         }
                         Text(buttonText)
                     }
@@ -1685,7 +1693,7 @@ private fun ChatHistoryBatchSelectorCard(
                         enabled = selectedChatIds.isNotEmpty() && !deleteInProgress,
                         modifier = Modifier.align(Alignment.CenterVertically)
                     ) {
-                        Text(context.getString(R.string.cancel_selection))
+                        Text(localizedResources.getString(R.string.cancel_selection))
                     }
                 }
             }
@@ -1699,10 +1707,10 @@ private fun ChatHistoryBatchSelectorCard(
                     showDeleteConfirmDialog = false
                 }
             },
-            title = { Text(context.getString(R.string.confirm_delete)) },
+            title = { Text(localizedResources.getString(R.string.confirm_delete)) },
             text = {
                 Text(
-                    context.getString(
+                    localizedResources.getString(
                         R.string.delete_selected_chats_confirmation,
                         selectedChatIds.size
                     )
@@ -1718,13 +1726,13 @@ private fun ChatHistoryBatchSelectorCard(
                                 val result = deleteSelectedChatHistories(context, targets)
                                 val message =
                                     if (result.skippedLockedCount > 0) {
-                                        context.getString(
+                                        localizedResources.getString(
                                             R.string.deleted_selected_chats_with_skipped_locked,
                                             result.deletedCount,
                                             result.skippedLockedCount
                                         )
                                     } else {
-                                        context.getString(
+                                        localizedResources.getString(
                                             R.string.deleted_selected_chats_count,
                                             result.deletedCount
                                         )
@@ -1735,7 +1743,7 @@ private fun ChatHistoryBatchSelectorCard(
                             } catch (e: Exception) {
                                 Toast.makeText(
                                     context,
-                                    context.getString(
+                                    localizedResources.getString(
                                         R.string.delete_failed,
                                         e.localizedMessage ?: e.toString()
                                     ),
@@ -1758,7 +1766,7 @@ private fun ChatHistoryBatchSelectorCard(
                             color = MaterialTheme.colorScheme.error
                         )
                     } else {
-                        Text(context.getString(R.string.delete))
+                        Text(localizedResources.getString(R.string.delete))
                     }
                 }
             },
@@ -1767,7 +1775,7 @@ private fun ChatHistoryBatchSelectorCard(
                     onClick = { showDeleteConfirmDialog = false },
                     enabled = !deleteInProgress
                 ) {
-                    Text(context.getString(R.string.cancel))
+                    Text(localizedResources.getString(R.string.cancel))
                 }
             }
         )
@@ -1781,7 +1789,7 @@ private fun ChatHistoryBatchSelectorCard(
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     Text(
-                        context.getString(
+                        localizedResources.getString(
                             R.string.chat_memory_rebuild_confirm_message,
                             selectedChatIds.size,
                         )
@@ -1793,7 +1801,7 @@ private fun ChatHistoryBatchSelectorCard(
                         onExpandedChange = { expanded = it },
                     ) {
                         OutlinedTextField(
-                            value = context.getString(
+                            value = localizedResources.getString(
                                 R.string.chat_memory_rebuild_window_size_value,
                                 selectedMemoryWindowSize,
                             ),
@@ -1813,7 +1821,7 @@ private fun ChatHistoryBatchSelectorCard(
                                 DropdownMenuItem(
                                     text = {
                                         Text(
-                                            context.getString(
+                                            localizedResources.getString(
                                                 R.string.chat_memory_rebuild_window_size_value,
                                                 size,
                                             )
@@ -1858,6 +1866,7 @@ private fun ChatHistorySelectableRow(
     onSelectionChange: (Boolean) -> Unit
 ) {
     val context = LocalContext.current
+    val localizedResources = LocalResources.current
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -1872,30 +1881,30 @@ private fun ChatHistorySelectableRow(
         Spacer(modifier = Modifier.width(12.dp))
         Column(modifier = Modifier.weight(1f)) {
             Text(
-                text = history.title.ifBlank { context.getString(R.string.unnamed_conversation) },
+                text = history.title.ifBlank { localizedResources.getString(R.string.unnamed_conversation) },
                 style = MaterialTheme.typography.titleSmall,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
             )
             val subtitle = buildString {
                 history.group?.let { group ->
-                    append(context.getString(R.string.group_label, group))
+                    append(localizedResources.getString(R.string.group_label, group))
                     append(" · ")
                 }
                 val groupId = history.characterGroupId?.trim()
                 if (!groupId.isNullOrBlank()) {
                     val resolvedGroupName =
                         characterGroupName
-                            ?: context.getString(R.string.missing_character_group_id, groupId)
-                    append(context.getString(R.string.character_group_label, resolvedGroupName))
+                            ?: localizedResources.getString(R.string.missing_character_group_id, groupId)
+                    append(localizedResources.getString(R.string.character_group_label, resolvedGroupName))
                     return@buildString
                 }
 
                 val cardInfo =
                     if (history.characterCardName.isNullOrBlank()) {
-                        context.getString(R.string.unbound_character_card)
+                        localizedResources.getString(R.string.unbound_character_card)
                     } else {
-                        context.getString(R.string.character_card_label, history.characterCardName)
+                        localizedResources.getString(R.string.character_card_label, history.characterCardName)
                     }
                 append(cardInfo)
             }

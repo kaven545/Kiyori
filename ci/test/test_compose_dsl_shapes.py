@@ -13,6 +13,17 @@ spec.loader.exec_module(generator)
 
 
 class ComposeDslShapesTest(unittest.TestCase):
+    def test_box_with_constraints_preserves_box_parent_data_for_children(self):
+        component = generator.ComponentSpec("BoxWithConstraints", "foundation-layout", "androidx.compose.foundation.layout", "BoxWithConstraints", ())
+        renderer = generator.build_generic_renderer_function(component, [
+            generator.Param("content", "@Composable BoxWithConstraintsScope.() -> Unit", False),
+        ])
+        self.assertIn("boxComposeDslModifierResolver(base, slotProps)", renderer)
+        self.assertNotIn("defaultComposeDslModifierResolver(base, slotProps)", renderer)
+        generated = (ROOT / "apps/android/src/main/java/com/kiyori/ui/common/composedsl/ToolPkgComposeDslGeneratedRenderers.kt").read_text(encoding="utf-8")
+        box_renderer = generated.split("internal fun renderBoxWithConstraintsNode(", 1)[1].split("\n@Composable", 1)[0]
+        self.assertIn("boxComposeDslModifierResolver(base, slotProps)", box_renderer)
+
     def test_generated_chip_exposes_shape_and_uses_material_default(self):
         component = generator.ComponentSpec("FilterChip", "material3", "androidx.compose.material3", "FilterChip", ())
         params = [generator.Param("shape", "Shape", True)]

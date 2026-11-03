@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="anima_title">Penjanaan imej</string>
+    <string name="anima_description">Ciptaan luar talian · Pelbagai model · Dimensity / Snapdragon / CPU / GPU</string>
+    <string name="image_stitch_title">Cantum imej</string>
+    <string name="image_stitch_description">Cantum beberapa imej secara mendatar atau menegak, laraskan susunan dan ruang, kemudian eksport</string>
+    <string name="image_compress_title">Kecilkan imej</string>
+    <string name="image_compress_description">Mampatkan dengan satu ketikan serta laraskan piksel, nisbah aspek dan kualiti imej</string>
+    <string name="image_upscale_title">Besarkan imej</string>
+    <string name="image_upscale_description">Besarkan piksel atau muat turun model AI untuk membesarkan dan memulihkan imej secara setempat</string>
+    <string name="memory_library_plugin_description">Urus dan cari ingatan, diari serta pengetahuan dalam ruang watak</string>
+    <string name="toolbox_show_system_apps">Aplikasi sistem</string>
+    <string name="toolbox_retry">Cuba semula</string>
+    <string name="compose_dsl_failure_title">Alat ini tidak dapat dimuatkan</string>
+    <string name="compose_dsl_missing_module">Modul halaman pemalam tidak dapat dimuatkan. Cuba lagi; jika masalah berterusan, salin diagnostik untuk siasatan.</string>
+    <string name="compose_dsl_failure_hint">Halaman mengalami ralat masa jalan. Cuba lagi atau lihat dan salin diagnostik. Konfigurasi tersimpan anda tidak ditetapkan semula.</string>
+    <string name="compose_dsl_show_diagnostic">Lihat diagnostik</string>
+    <string name="compose_dsl_hide_diagnostic">Sembunyikan diagnostik</string>
+    <string name="compose_dsl_copy_diagnostic">Salin diagnostik</string>
+    <string name="toolbox_invalid_input">Input tidak sah</string>
+    <string name="toolbox_permissions_search_hint">Cari nama aplikasi atau pakej</string>
+</resources>

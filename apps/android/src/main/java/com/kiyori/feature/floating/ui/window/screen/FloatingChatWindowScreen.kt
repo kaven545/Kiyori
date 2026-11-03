@@ -1221,11 +1221,11 @@ private fun BoxScope.CornerScaleHandle(
     onScalingChange: (Boolean) -> Unit
 ) {
     val density = LocalDensity.current
-    var dragStartScale by remember { mutableStateOf(1f) }
-    var baseWidthInPx by remember { mutableStateOf(0f) }
-    var baseHeightInPx by remember { mutableStateOf(0f) }
-    var totalDragX by remember { mutableStateOf(0f) }
-    var totalDragY by remember { mutableStateOf(0f) }
+    var dragStartScale by remember { mutableFloatStateOf(1f) }
+    var baseWidthInPx by remember { mutableFloatStateOf(0f) }
+    var baseHeightInPx by remember { mutableFloatStateOf(0f) }
+    var totalDragX by remember { mutableFloatStateOf(0f) }
+    var totalDragY by remember { mutableFloatStateOf(0f) }
     var isHovering by remember { mutableStateOf(false) }
     val primaryColor = MaterialTheme.colorScheme.primary
 

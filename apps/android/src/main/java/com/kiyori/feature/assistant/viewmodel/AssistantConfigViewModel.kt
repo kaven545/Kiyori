@@ -379,7 +379,10 @@ class AssistantConfigViewModel(
         _uiState.value = _uiState.value.copy(scrollPosition = position)
     }
 
-    class Factory(private val context: Context) : ViewModelProvider.Factory {
+    class Factory(context: Context) : ViewModelProvider.Factory {
+        // ViewModel 会跨配置切换保留；工厂与模型均不能持有旧页面的窗口 Context。
+        private val context = context.applicationContext
+
         @Suppress("UNCHECKED_CAST")
         override fun <T : ViewModel> create(modelClass: Class<T>): T {
             if (modelClass.isAssignableFrom(AssistantConfigViewModel::class.java)) {

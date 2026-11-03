@@ -1,5 +1,7 @@
 package com.kiyori.feature.toolbox.screens.imagegeneration
 
+import com.kiyori.platform.storage.readAtMostBytes
+
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.*
@@ -66,7 +68,7 @@ internal fun LocalPromptEditor(positive: String, onPositive: (String) -> Unit, n
             busy = true
             try {
                 val parsed = withContext(Dispatchers.IO) {
-                    val text = context.contentResolver.openInputStream(uri).use { input -> requireNotNull(input).readNBytes(4 * 1024 * 1024 + 1) }
+                    val text = context.contentResolver.openInputStream(uri).use { input -> requireNotNull(input).readAtMostBytes(4 * 1024 * 1024 + 1) }
                     require(text.size <= 4 * 1024 * 1024) { "ANIMA_LOCAL_TAGS_INVALID" }
                     LocalPromptLibraryStore.parse(text.toString(Charsets.UTF_8))
                 }
@@ -118,7 +120,7 @@ internal fun LocalPromptEditor(positive: String, onPositive: (String) -> Unit, n
             } else Text("此 Anima 执行档固定 CFG=1，不使用负面提示词。", style = MaterialTheme.typography.bodySmall)
             error?.let { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall) }
         }
-    if (open) ModalBottomSheet(onDismissRequest = { open = false }, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
+    if (open) com.kiyori.ui.components.KiyoriModalBottomDrawer(onDismissRequest = { open = false }) { dismissDrawer ->
         val current = library
         Column(Modifier.fillMaxWidth().heightIn(max = 720.dp).padding(horizontal = 20.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Text("提示词库", style = MaterialTheme.typography.titleLarge)
@@ -141,7 +143,7 @@ internal fun LocalPromptEditor(positive: String, onPositive: (String) -> Unit, n
                             Text(preset.name, style = MaterialTheme.typography.titleSmall)
                             Text(preset.positive, maxLines = 2, style = MaterialTheme.typography.bodySmall)
                             Row {
-                                TextButton(onClick = { onPositive(preset.positive); if (negative != null) onNegative(preset.negative); open = false }) { Text("套用收藏") }
+                                TextButton(onClick = { onPositive(preset.positive); if (negative != null) onNegative(preset.negative); dismissDrawer() }) { Text("套用收藏") }
                                 TextButton(enabled = !busy, onClick = { update(current.copy(presets = current.presets.filterNot { it.name == preset.name })) }) { Text("移除收藏") }
                             }
                         } }

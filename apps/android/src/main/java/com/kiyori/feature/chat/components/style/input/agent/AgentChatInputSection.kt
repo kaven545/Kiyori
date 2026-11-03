@@ -163,6 +163,8 @@ import com.kiyori.ui.common.icons.MaterialIconNameResolver
 import kotlin.math.roundToInt
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
+import androidx.compose.ui.platform.LocalResources
+import androidx.compose.runtime.mutableFloatStateOf
 
 @Composable
 fun AgentChatInputSection(
@@ -249,6 +251,7 @@ fun AgentChatInputSection(
     var showCharacterCardMemoryBindingSwitchConfirm by remember { mutableStateOf(false) }
     var pendingCharacterCardMemorySelection by remember { mutableStateOf<String?>(null) }
     val context = LocalContext.current
+    val localizedResources = LocalResources.current
     val uiTokens = rememberKiyoriUiTokens()
     val inputFocusRequester = remember { FocusRequester() }
     val keyboardController = LocalSoftwareKeyboardController.current
@@ -272,15 +275,15 @@ fun AgentChatInputSection(
             onDismissRequest = {
                 showTokenLimitDialog.value = false
             },
-            title = { Text(context.getString(R.string.token_limit_warning)) },
-            text = { Text(context.getString(R.string.token_limit_warning_message)) },
+            title = { Text(localizedResources.getString(R.string.token_limit_warning)) },
+            text = { Text(localizedResources.getString(R.string.token_limit_warning_message)) },
             confirmButton = {
                 TextButton(
                     onClick = {
                         showTokenLimitDialog.value = false
                         onSendMessage()
                     },
-                ) { Text(context.getString(R.string.continue_send)) }
+                ) { Text(localizedResources.getString(R.string.continue_send)) }
             },
             dismissButton = {
                 TextButton(
@@ -288,7 +291,7 @@ fun AgentChatInputSection(
                         showTokenLimitDialog.value = false
                     },
                 ) {
-                    Text(context.getString(R.string.cancel))
+                    Text(localizedResources.getString(R.string.cancel))
                 }
             },
         )
@@ -437,7 +440,7 @@ fun AgentChatInputSection(
         if (isOverTokenLimit && canSendMessage && !showQueueAction) {
             Text(
                 text =
-                    context.getString(
+                    localizedResources.getString(
                         R.string.token_limit_exceeded_message,
                         projectedTokens,
                         maxTokens,
@@ -460,7 +463,7 @@ fun AgentChatInputSection(
             if (isGranted) {
                 actualViewModel.launchFloatingModeIn(FloatingMode.FULLSCREEN, colorScheme, typography)
             } else {
-                actualViewModel.showToast(context.getString(R.string.microphone_permission_denied_toast))
+                actualViewModel.showToast(localizedResources.getString(R.string.microphone_permission_denied_toast))
             }
         }
 
@@ -551,7 +554,7 @@ fun AgentChatInputSection(
         }
     val modelLabel =
         if (displayModelName.isBlank()) {
-            context.getString(R.string.model_config)
+            localizedResources.getString(R.string.model_config)
         } else {
             if (displayModelName.length > 26) {
                 displayModelName.take(26) + "..."
@@ -621,12 +624,12 @@ fun AgentChatInputSection(
                     is InputProcessingState.Connecting -> MaterialTheme.colorScheme.tertiary to inputState.message
                     is InputProcessingState.ExecutingTool ->
                         MaterialTheme.colorScheme.secondary to
-                            context.getString(R.string.executing_tool, inputState.toolName)
+                            localizedResources.getString(R.string.executing_tool, inputState.toolName)
                     is InputProcessingState.ToolProgress -> MaterialTheme.colorScheme.secondary to inputState.message
                     is InputProcessingState.Processing -> MaterialTheme.colorScheme.primary to inputState.message
                     is InputProcessingState.ProcessingToolResult ->
                         MaterialTheme.colorScheme.tertiary.copy(alpha = 0.8f) to
-                            context.getString(R.string.processing_tool_result, inputState.toolName)
+                            localizedResources.getString(R.string.processing_tool_result, inputState.toolName)
                     is InputProcessingState.Summarizing -> MaterialTheme.colorScheme.tertiary to inputState.message
                     is InputProcessingState.Receiving -> MaterialTheme.colorScheme.secondary to inputState.message
                     else -> MaterialTheme.colorScheme.primary to ""
@@ -688,7 +691,7 @@ fun AgentChatInputSection(
                     ) {
                         Icon(
                             imageVector = Icons.AutoMirrored.Outlined.Reply,
-                            contentDescription = context.getString(R.string.reply_message),
+                            contentDescription = localizedResources.getString(R.string.reply_message),
                             tint = MaterialTheme.colorScheme.primary,
                             modifier = Modifier.size(16.dp),
                         )
@@ -712,7 +715,7 @@ fun AgentChatInputSection(
                         IconButton(onClick = { onClearReply?.invoke() }, modifier = Modifier.size(40.dp)) {
                             Icon(
                                 imageVector = Icons.Outlined.Close,
-                                contentDescription = context.getString(R.string.cancel_reply),
+                                contentDescription = localizedResources.getString(R.string.cancel_reply),
                                 tint = MaterialTheme.colorScheme.onSurfaceVariant,
                                 modifier = Modifier.size(16.dp),
                             )
@@ -856,9 +859,9 @@ fun AgentChatInputSection(
                         placeholder = {
                             Text(
                                 if (isWorkspaceOpen) {
-                                    context.getString(R.string.input_question_with_workspace)
+                                    localizedResources.getString(R.string.input_question_with_workspace)
                                 } else {
-                                    context.getString(R.string.input_question_hint)
+                                    localizedResources.getString(R.string.input_question_hint)
                                 },
                                 style = inputTextStyle,
                             )
@@ -954,7 +957,7 @@ fun AgentChatInputSection(
                                             } else {
                                                 Icons.Outlined.KeyboardArrowDown
                                             },
-                                        contentDescription = context.getString(R.string.select_model_config),
+                                        contentDescription = localizedResources.getString(R.string.select_model_config),
                                         tint = MaterialTheme.colorScheme.onSurfaceVariant,
                                         modifier = Modifier.size(18.dp),
                                     )
@@ -978,7 +981,7 @@ fun AgentChatInputSection(
                         ) {
                             Icon(
                                 imageVector = Icons.Outlined.Tune,
-                                contentDescription = context.getString(R.string.settings_options),
+                                contentDescription = localizedResources.getString(R.string.settings_options),
                                 tint =
                                     if (showExtraSettingsPopup.value) {
                                         MaterialTheme.colorScheme.primary
@@ -1006,7 +1009,7 @@ fun AgentChatInputSection(
                         ) {
                             Icon(
                                 imageVector = Icons.Outlined.Add,
-                                contentDescription = context.getString(R.string.add_attachment),
+                                contentDescription = localizedResources.getString(R.string.add_attachment),
                                 tint =
                                     if (showAttachmentPanel) {
                                         MaterialTheme.colorScheme.primary
@@ -1114,10 +1117,10 @@ fun AgentChatInputSection(
                                         },
                                     contentDescription =
                                         when {
-                                            showCancelAction -> context.getString(R.string.cancel)
-                                            showQueueAction -> context.getString(R.string.chat_queue_add_message)
-                                            canSendMessage -> context.getString(R.string.send)
-                                            else -> context.getString(R.string.voice_input)
+                                            showCancelAction -> localizedResources.getString(R.string.cancel)
+                                            showQueueAction -> localizedResources.getString(R.string.chat_queue_add_message)
+                                            canSendMessage -> localizedResources.getString(R.string.send)
+                                            else -> localizedResources.getString(R.string.voice_input)
                                         },
                                     tint = actionButtonIconTint,
                                     modifier = Modifier.size(18.dp),
@@ -1176,9 +1179,9 @@ fun AgentChatInputSection(
                             placeholder = {
                                 Text(
                                     if (isWorkspaceOpen) {
-                                        context.getString(R.string.input_question_with_workspace)
+                                        localizedResources.getString(R.string.input_question_with_workspace)
                                     } else {
-                                        context.getString(R.string.input_question_hint)
+                                        localizedResources.getString(R.string.input_question_hint)
                                     },
                                     style = inputTextStyle,
                                 )
@@ -1274,7 +1277,7 @@ fun AgentChatInputSection(
                                                 } else {
                                                     Icons.Outlined.KeyboardArrowDown
                                                 },
-                                            contentDescription = context.getString(R.string.select_model_config),
+                                            contentDescription = localizedResources.getString(R.string.select_model_config),
                                             tint = MaterialTheme.colorScheme.onSurfaceVariant,
                                             modifier = Modifier.size(18.dp),
                                         )
@@ -1298,7 +1301,7 @@ fun AgentChatInputSection(
                             ) {
                                 Icon(
                                     imageVector = Icons.Outlined.Tune,
-                                    contentDescription = context.getString(R.string.settings_options),
+                                    contentDescription = localizedResources.getString(R.string.settings_options),
                                     tint =
                                         if (showExtraSettingsPopup.value) {
                                             MaterialTheme.colorScheme.primary
@@ -1326,7 +1329,7 @@ fun AgentChatInputSection(
                             ) {
                                 Icon(
                                     imageVector = Icons.Outlined.Add,
-                                    contentDescription = context.getString(R.string.add_attachment),
+                                    contentDescription = localizedResources.getString(R.string.add_attachment),
                                     tint =
                                         if (showAttachmentPanel) {
                                             MaterialTheme.colorScheme.primary
@@ -1434,10 +1437,10 @@ fun AgentChatInputSection(
                                             },
                                         contentDescription =
                                             when {
-                                                showCancelAction -> context.getString(R.string.cancel)
-                                                showQueueAction -> context.getString(R.string.chat_queue_add_message)
-                                                canSendMessage -> context.getString(R.string.send)
-                                                else -> context.getString(R.string.voice_input)
+                                                showCancelAction -> localizedResources.getString(R.string.cancel)
+                                                showQueueAction -> localizedResources.getString(R.string.chat_queue_add_message)
+                                                canSendMessage -> localizedResources.getString(R.string.send)
+                                                else -> localizedResources.getString(R.string.voice_input)
                                             },
                                         tint = actionButtonIconTint,
                                         modifier = Modifier.size(18.dp),
@@ -1561,6 +1564,7 @@ private fun AgentModelSelectorPopup(
     var showThinkingDropdown by remember { mutableStateOf(false) }
     var infoPopupContent by remember { mutableStateOf<Pair<String, String>?>(null) }
     val context = LocalContext.current
+    val localizedResources = LocalResources.current
     val inputMenuToggles = InputMenuTogglePluginRegistry.changeVersion.collectAsState().value.let {
         InputMenuTogglePluginRegistry.createToggles(
             params = InputMenuToggleHookParams(
@@ -1645,18 +1649,18 @@ private fun AgentModelSelectorPopup(
                         onExpandedChange = { showThinkingDropdown = it },
                         onInfoClick = {
                             infoPopupContent =
-                                context.getString(R.string.thinking_settings) to
-                                    context.getString(R.string.thinking_settings_desc)
+                                localizedResources.getString(R.string.thinking_settings) to
+                                    localizedResources.getString(R.string.thinking_settings_desc)
                         },
                         onThinkingModeInfoClick = {
                             infoPopupContent =
-                                context.getString(R.string.thinking_mode) to
-                                    context.getString(R.string.thinking_mode_desc)
+                                localizedResources.getString(R.string.thinking_mode) to
+                                    localizedResources.getString(R.string.thinking_mode_desc)
                         },
                         onThinkingQualityInfoClick = {
                             infoPopupContent =
-                                context.getString(R.string.thinking_quality) to
-                                    context.getString(R.string.thinking_quality_desc)
+                                localizedResources.getString(R.string.thinking_quality) to
+                                    localizedResources.getString(R.string.thinking_quality_desc)
                         },
                         onToggleInfoClick = { title, description ->
                             infoPopupContent = title to description
@@ -1691,8 +1695,8 @@ private fun AgentModelSelectorPopup(
                         onManageClick = onManageModels,
                         onInfoClick = {
                             infoPopupContent =
-                                context.getString(R.string.model_config) to
-                                    context.getString(R.string.model_config_desc)
+                                localizedResources.getString(R.string.model_config) to
+                                    localizedResources.getString(R.string.model_config_desc)
                         },
                     )
                 }
@@ -1825,7 +1829,7 @@ private fun AgentThinkingSliderSettingItem(
     onValueChange: (Int) -> Unit,
     onInfoClick: () -> Unit,
 ) {
-    var sliderValue by remember { mutableStateOf(value.toFloat()) }
+    var sliderValue by remember { mutableFloatStateOf(value.toFloat()) }
 
     LaunchedEffect(value, maxThinkingQualityLevel) {
         sliderValue = value.toFloat().coerceIn(
@@ -1991,10 +1995,11 @@ private fun AgentModelSelectorItem(
     onInfoClick: () -> Unit,
 ) {
     val context = LocalContext.current
+    val localizedResources = LocalResources.current
     val showAutoGlmError: () -> Unit = {
         Toast.makeText(
             context,
-            context.getString(R.string.chat_autoglm_warning),
+            localizedResources.getString(R.string.chat_autoglm_warning),
             Toast.LENGTH_LONG,
         ).show()
     }
@@ -2287,6 +2292,7 @@ private fun AgentExtraSettingsPopup(
     var showToolPromptManagerDialog by remember { mutableStateOf(false) }
     var infoPopupContent by remember { mutableStateOf<Pair<String, String>?>(null) }
     val context = LocalContext.current
+    val localizedResources = LocalResources.current
     val inputMenuToggles = InputMenuTogglePluginRegistry.changeVersion.collectAsState().value.let {
         InputMenuTogglePluginRegistry.createToggles(
             params = InputMenuToggleHookParams(
@@ -2310,7 +2316,7 @@ private fun AgentExtraSettingsPopup(
         val minutesUntilNextSave =
             MemoryAutoSaveScheduler.getInstance()?.getMinutesUntilNextRun(currentProfileId)
                 ?: MemorySearchSettingsPreferences(context, currentProfileId).loadAutoSaveIntervalMinutes().toLong()
-        context.getString(
+        localizedResources.getString(
             R.string.memory_auto_update_runtime_status,
             pendingCandidateCount,
             minutesUntilNextSave
@@ -2380,25 +2386,25 @@ private fun AgentExtraSettingsPopup(
                         },
                         onInfoClick = {
                             infoPopupContent =
-                                context.getString(R.string.memory) to
-                                    context.getString(R.string.memory_desc)
+                                localizedResources.getString(R.string.memory) to
+                                    localizedResources.getString(R.string.memory_desc)
                         },
                         onMemoryAutoUpdateInfoClick = {
                             scope.launch {
                                 infoPopupContent =
-                                    context.getString(R.string.memory_auto_update) to
+                                    localizedResources.getString(R.string.memory_auto_update) to
                                         buildMemoryAutoSaveDetail()
                             }
                         },
                         onDisableUserPreferenceDescriptionInfoClick = {
                             infoPopupContent =
-                                context.getString(R.string.disable_user_preference_description) to
-                                    context.getString(R.string.disable_user_preference_description_desc)
+                                localizedResources.getString(R.string.disable_user_preference_description) to
+                                    localizedResources.getString(R.string.disable_user_preference_description_desc)
                         },
                         onManualMemoryUpdateInfoClick = {
                             infoPopupContent =
-                                context.getString(R.string.manual_memory_update) to
-                                    context.getString(R.string.manual_memory_update_desc)
+                                localizedResources.getString(R.string.manual_memory_update) to
+                                    localizedResources.getString(R.string.manual_memory_update_desc)
                         },
                     )
 
@@ -2430,8 +2436,8 @@ private fun AgentExtraSettingsPopup(
                         onManageTools = { showToolPromptManagerDialog = true },
                         onInfoClick = {
                             infoPopupContent =
-                                context.getString(R.string.agent_menu_tools) to
-                                    context.getString(R.string.auto_approve_desc)
+                                localizedResources.getString(R.string.agent_menu_tools) to
+                                    localizedResources.getString(R.string.auto_approve_desc)
                         },
                     )
 
@@ -2444,18 +2450,18 @@ private fun AgentExtraSettingsPopup(
                         onExpandedChange = { showBehaviorDropdown = it },
                         onInfoClick = {
                             infoPopupContent =
-                                context.getString(R.string.agent_menu_behavior) to
-                                    context.getString(R.string.disable_stream_output_desc)
+                                localizedResources.getString(R.string.agent_menu_behavior) to
+                                    localizedResources.getString(R.string.disable_stream_output_desc)
                         },
                         onDisableStreamOutputInfoClick = {
                             infoPopupContent =
-                                context.getString(R.string.disable_stream_output) to
-                                    context.getString(R.string.disable_stream_output_desc)
+                                localizedResources.getString(R.string.disable_stream_output) to
+                                    localizedResources.getString(R.string.disable_stream_output_desc)
                         },
                         onAutoReadInfoClick = {
                             infoPopupContent =
-                                context.getString(R.string.auto_read_message) to
-                                    context.getString(R.string.auto_read_desc)
+                                localizedResources.getString(R.string.auto_read_message) to
+                                    localizedResources.getString(R.string.auto_read_desc)
                         },
                     )
 
@@ -2466,8 +2472,8 @@ private fun AgentExtraSettingsPopup(
                         onToggleInfoClick = { title, description -> infoPopupContent = title to description },
                         onInfoClick = {
                             infoPopupContent =
-                                context.getString(R.string.agent_menu_plugins) to
-                                    context.getString(R.string.manage_packages)
+                                localizedResources.getString(R.string.agent_menu_plugins) to
+                                    localizedResources.getString(R.string.manage_packages)
                         },
                     )
                 }
@@ -3022,6 +3028,7 @@ private fun AgentInputMenuToggleSettingItem(
     onInfoClick: (String, String) -> Unit,
 ) {
     val context = LocalContext.current
+    val localizedResources = LocalResources.current
     val toggleTitle =
         if (toggle.titleRes != 0) stringResource(toggle.titleRes)
         else toggle.title.orEmpty()
@@ -3034,10 +3041,10 @@ private fun AgentInputMenuToggleSettingItem(
         onToggle = toggle.onToggle,
         onInfoClick = {
             val infoTitle =
-                if (toggle.titleRes != 0) context.getString(toggle.titleRes)
+                if (toggle.titleRes != 0) localizedResources.getString(toggle.titleRes)
                 else toggle.title.orEmpty()
             val infoDescription =
-                if (toggle.descriptionRes != 0) context.getString(toggle.descriptionRes)
+                if (toggle.descriptionRes != 0) localizedResources.getString(toggle.descriptionRes)
                 else toggle.description.orEmpty()
             onInfoClick(infoTitle, infoDescription)
         },

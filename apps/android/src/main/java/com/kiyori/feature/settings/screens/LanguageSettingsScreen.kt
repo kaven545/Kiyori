@@ -45,13 +45,14 @@ import androidx.compose.ui.unit.dp
 import androidx.core.os.LocaleListCompat
 import com.ai.assistance.operit.R
 import com.ai.assistance.operit.ui.main.MainActivity
-import com.kiyori.app.ai.shell.KiyoriSettingsWorkspacePage
+import com.kiyori.ui.components.settings.KiyoriSettingsWorkspacePage
 import com.kiyori.data.preferences.preferencesManager
 import com.kiyori.platform.util.LocaleUtils
 import com.kiyori.ui.components.kiyoriIconColor
 import java.util.Locale
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import androidx.compose.ui.platform.LocalResources
 
 /**
  * 语言设置界面
@@ -62,6 +63,7 @@ fun LanguageSettingsScreen(
     onBackPressed: () -> Unit
 ) {
     val context = LocalContext.current
+    val localizedResources = LocalResources.current
     var currentLanguage by remember { mutableStateOf(LocaleUtils.getCurrentLanguage(context)) }
     val supportedLanguages = remember { LocaleUtils.getSupportedLanguages() }
     var isChangingLanguage by remember { mutableStateOf(false) }
@@ -118,7 +120,7 @@ fun LanguageSettingsScreen(
                                     // 显示切换语言的提示
                                     Toast.makeText(
                                         context, 
-                                        context.getString(R.string.language_changed), 
+                                        localizedResources.getString(R.string.language_changed),
                                         Toast.LENGTH_SHORT
                                     ).show()
                                     

@@ -39,6 +39,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import org.json.JSONObject
+import androidx.compose.ui.platform.LocalResources
 
 /** 简洁样式的工具调用显示组件 使用箭头图标+工具名+参数的简洁行样式 */
 @Composable
@@ -50,6 +51,7 @@ fun CompactToolDisplay(
         enableDialog: Boolean = true  // 新增参数：是否启用弹窗功能，默认启用
 ) {
     val context = LocalContext.current
+    val localizedResources = LocalResources.current
     val (displayToolName, displayParams) = remember(toolName, params) {
         normalizeToolDisplayForStrictProxy(toolName, params)
     }
@@ -68,7 +70,7 @@ fun CompactToolDisplay(
     // 显示详细内容的弹窗 - 仅在启用弹窗时显示
     if (showDetailDialog && hasParams && enableDialog) {
         ContentDetailDialog(
-            title = "$displayToolName ${context.getString(R.string.tool_call_parameters)}",
+            title = "$displayToolName ${localizedResources.getString(R.string.tool_call_parameters)}",
             content = displayParams,
             icon = getToolIcon(displayToolName),
             onDismiss = { showDetailDialog = false }
@@ -104,6 +106,7 @@ fun DetailedToolDisplay(
         enableDialog: Boolean = true  // 新增参数：是否启用弹窗功能，默认启用
 ) {
     val context = LocalContext.current
+    val localizedResources = LocalResources.current
     val (displayToolName, displayParams) = remember(toolName, params) {
         normalizeToolDisplayForStrictProxy(toolName, params)
     }
@@ -123,7 +126,7 @@ fun DetailedToolDisplay(
 
     if (showDetailDialog && hasParams && enableDialog) {
         ContentDetailDialog(
-            title = "$displayToolName ${context.getString(R.string.tool_call_parameters)}",
+            title = "$displayToolName ${localizedResources.getString(R.string.tool_call_parameters)}",
             content = displayParams,
             icon = getToolIcon(displayToolName),
             onDismiss = { showDetailDialog = false }

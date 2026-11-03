@@ -81,7 +81,7 @@ import com.kiyori.app.ai.navigation.LocalTopBarTitleContent
 import com.kiyori.app.ai.navigation.RouteEntry
 import com.kiyori.app.ai.navigation.TopBarTitleContent
 import com.kiyori.app.ai.screens.Screen
-import com.kiyori.app.ai.shell.KiyoriSettingsNavigationIcon
+import com.kiyori.ui.components.settings.KiyoriSettingsNavigationIcon
 import com.kiyori.data.preferences.UserPreferencesManager
 import com.kiyori.data.repository.ChatHistoryManager
 import com.kiyori.design.theme.KiyoriSearchGeometry

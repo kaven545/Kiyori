@@ -25,7 +25,7 @@ import androidx.compose.ui.unit.dp
 import com.ai.assistance.operit.R
 import com.ai.assistance.operit.api.chat.AIForegroundService
 import com.ai.assistance.operit.data.preferences.ApiPreferences
-import com.kiyori.app.ai.shell.KiyoriSettingsWorkspacePage
+import com.kiyori.ui.components.settings.KiyoriSettingsWorkspacePage
 import com.kiyori.data.preferences.AndroidPermissionPreferences
 import com.kiyori.data.preferences.DisplayPreferencesManager
 import com.kiyori.data.preferences.RootCommandExecutionMode

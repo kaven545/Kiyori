@@ -6,9 +6,9 @@ import androidx.datastore.preferences.core.emptyPreferences
 import com.ai.assistance.operit.ui.features.token.model.TabConfig
 import com.ai.assistance.operit.ui.features.token.model.UrlConfig
 import com.kiyori.feature.token.preferences.UrlConfigManager
-import com.kiyori.feature.token.preferences.serviceConsoleOptions
-import com.kiyori.feature.token.preferences.serviceConsolePresets
-import com.kiyori.feature.token.preferences.serviceConsoleIdentity
+import com.kiyori.data.serviceconsole.serviceConsoleOptions
+import com.kiyori.data.serviceconsole.serviceConsolePresets
+import com.kiyori.data.serviceconsole.serviceConsoleIdentity
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.sync.Mutex

@@ -7,7 +7,7 @@ import android.util.AtomicFile
 import android.webkit.CookieManager
 import com.kiyori.platform.network.KiyoriNetworkModule
 import com.kiyori.platform.network.applyKiyoriNetworkProxy
-import com.kiyori.runtime.api.speech.SpeechHttpTranscription
+import com.kiyori.platform.network.readBoundedHttpText
 import java.io.File
 import java.security.KeyStore
 import java.util.concurrent.TimeUnit
@@ -34,6 +34,8 @@ internal class DoubaoAccountRepository private constructor(context: Context) {
     val account = state.asStateFlow()
     private var loaded = false
     private var cookie: String? = null
+    @Volatile var credentialRevision: Long = 0
+        private set
     private val client = OkHttpClient.Builder().applyKiyoriNetworkProxy(KiyoriNetworkModule.AI_SERVICES)
         .retryOnConnectionFailure(false).followRedirects(false).followSslRedirects(false)
         .connectTimeout(15, TimeUnit.SECONDS).readTimeout(20, TimeUnit.SECONDS).callTimeout(30, TimeUnit.SECONDS).build()
@@ -46,7 +48,7 @@ internal class DoubaoAccountRepository private constructor(context: Context) {
             val request = Request.Builder().url("https://www.doubao.com/passport/account/info/v2/?aid=497858")
                 .header("Cookie", normalized).header("User-Agent", USER_AGENT).build()
             val result = try {
-                JSONObject(SpeechHttpTranscription.readText(client, request, maxBytes = 512 * 1024L))
+                JSONObject(readBoundedHttpText(client, request, maxBytes = 512 * 1024L, label = "豆包账号验证"))
             } catch (cancelled: CancellationException) { throw cancelled
             } catch (failure: Exception) { error("豆包账号验证请求失败，请检查网络后重试") }
             val data = result.optJSONObject("data")
@@ -58,7 +60,7 @@ internal class DoubaoAccountRepository private constructor(context: Context) {
             withContext(NonCancellable) {
                 write(JSONObject().put("cookie", normalized).put("name", verified.name).put("verifiedAt", verified.verifiedAt))
                 cookie = normalized; state.value = verified; loaded = true
-                com.kiyori.runtime.api.voice.VoiceServiceFactory.resetInstance()
+                credentialRevision++
             }
         }
     }
@@ -73,7 +75,7 @@ internal class DoubaoAccountRepository private constructor(context: Context) {
                 file.delete()
                 check(!file.baseFile.exists() && !File(file.baseFile.path + ".bak").exists()) { "移除豆包账号失败" }
                 cookie = null; state.value = null; loaded = true
-                com.kiyori.runtime.api.voice.VoiceServiceFactory.resetInstance()
+                credentialRevision++
             }
         }
     }

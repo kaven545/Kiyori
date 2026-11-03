@@ -4,7 +4,6 @@
     <string name="chat_delete_selected_messages_confirmation">Delete the %1$d selected messages? This cannot be undone.</string>
     <string name="chat_draft_changed_before_send">The conversation or draft changed. Review the current content before sending again.</string>
     <string name="app_name">Kiyori</string>
-    <string name="accessibility_service_description">Used to obtain the UI hierarchy, providing faster interface analysis capabilities for AI assistants, and does not collect or store any personal information.</string>
 
     <!-- Model selector related -->
     <string name="model">Model</string>
@@ -22,7 +21,7 @@
     <string name="chat_display_mode">Display Mode</string>
     <string name="chat_autoglm_warning">Using autoglm as the main conversation model is prohibited. The conversation model and UI control model are separated. Please choose any other smart large model. If you have questions, please read the documentation carefully to learn about the model configuration mechanism.</string>
     <string name="chat_model_count">%d models</string>
-    <string name="chat_starting_export">Starting export...</string>
+    <string name="chat_starting_export">Starting export…</string>
     <string name="chat_reply_instruction">User is replying to your previous message:</string>
     <string name="chat_workspace_status">Workspace Status</string>
     <string name="chat_style_bubble_show_avatar">Show avatars</string>
@@ -64,27 +63,27 @@
     <string name="floating_edit_recording">Edit Recording</string>
     <string name="floating_hold_to_speak">Hold to Speak</string>
     <string name="floating_edit_your_message">Edit your message</string>
-    <string name="floating_enter_or_edit_message">Enter or edit your message here...</string>
+    <string name="floating_enter_or_edit_message">Enter or edit your message here…</string>
     <string name="floating_fullscreen">Fullscreen</string>
     <string name="floating_back_to_main">Back to Main App</string>
     <string name="floating_minimize">Minimize</string>
     <string name="floating_close">Close</string>
-    <string name="floating_enter_your_question">Enter your question...</string>
+    <string name="floating_enter_your_question">Enter your question…</string>
     <string name="floating_using_tool">Using tool: %1$s</string>
     <string name="floating_processing_tool_result">Processing tool result: %1$s</string>
     <string name="floating_error">Error: %1$s</string>
-    <string name="floating_processing">Processing...</string>
+    <string name="floating_processing">Processing…</string>
     <string name="floating_hold_microphone_to_speak">Hold the microphone below to start speaking</string>
-    <string name="floating_thinking">Thinking...</string>
+    <string name="floating_thinking">Thinking…</string>
     <string name="floating_cannot_get_input_service">Cannot get input method service</string>
     <string name="floating_close_floating_window">Close floating window</string>
     <string name="floating_add_attachment">Add attachment</string>
     <string name="floating_cannot_get_focus">Cannot get focus</string>
-    <string name="floating_listening">Listening...</string>
+    <string name="floating_listening">Listening…</string>
     <string name="floating_hold_microphone">Hold microphone</string>
     <string name="floating_start_recording_failed">Failed to start recording</string>
     <string name="floating_recognizing">Recognizing…</string>
-    <string name="floating_thinking_2">Thinking...</string>
+    <string name="floating_thinking_2">Thinking…</string>
     <string name="floating_didnt_hear_clearly">Didn\'t hear clearly</string>
     <string name="floating_hello">Hello</string>
 
@@ -120,7 +119,6 @@
     <string name="chathistory_external_storage">External storage</string>
 
     <string name="nav_workflow">Workflow</string>
-    <string name="nav_group_ai_features">AI Features</string>
     <string name="menu">Menu</string>
     <string name="token_config">Model providers</string>
 
@@ -339,8 +337,8 @@
     <string name="operation_success">Operation Successful</string>
     <string name="error_occurred_simple">Error Occurred</string>
     <string name="not_configured">Not Configured</string>
-    <string name="importing_model">Importing model...</string>
-    <string name="processing">Processing...</string>
+    <string name="importing_model">Importing model…</string>
+    <string name="processing">Processing…</string>
     <string name="error_occurred">Error occurred: %1$s</string>
     <string name="avatar_config">Avatar Configuration</string>
     <string name="avatar_voice_call_enable_title">Enable virtual avatar</string>
@@ -497,7 +495,6 @@
     <!-- NavItem class identifiers -->
     <string name="shizuku_commands">Permissions</string>
     <string name="tool_permissions">Tool Permission Settings</string>
-    <string name="about">About</string>
     <string name="terminal">Terminal</string>
     <string name="toolbox">Toolbox</string>
     <string name="mcp">MCP</string>
@@ -530,7 +527,6 @@
     <!-- AI Chat Screen -->
     <string name="api_endpoint">API Endpoint</string>
     <string name="api_key">API Key</string>
-    <string name="ai_chat">AI Chat</string>
     <string name="send">Send</string>
     <string name="network_status_label">Network Status</string>
 
@@ -551,19 +547,19 @@
     <string name="plugin_loading_status_title">Plugin Loading Status</string>
     <string name="plugin_loading_success">Loading successful</string>
     <string name="plugin_loading_failed">Loading failed</string>
-    <string name="plugin_loading">Loading...</string>
+    <string name="plugin_loading">Loading…</string>
     <string name="plugin_loading_timeout">Loading timeout, you can click \"Skip\" in the top right corner to continue</string>
-    <string name="plugin_initializing">Initializing...</string>
-    <string name="plugin_starting_server">Starting MCP server...</string>
-    <string name="plugin_configuring_server">Configuring MCP server...</string>
+    <string name="plugin_initializing">Initializing…</string>
+    <string name="plugin_starting_server">Starting MCP server…</string>
+    <string name="plugin_configuring_server">Configuring MCP server…</string>
     <string name="plugin_server_success">MCP server started successfully</string>
-    <string name="plugin_server_initializing">MCP server initializing...</string>
-    <string name="plugin_loading_list">Loading plugin list...</string>
+    <string name="plugin_server_initializing">MCP server initializing…</string>
+    <string name="plugin_loading_list">Loading plugin list…</string>
     <string name="plugin_no_plugins">No installed plugins detected</string>
-    <string name="plugin_preparing">Preparing %1$d plugins...</string>
-    <string name="plugin_checking_env">Checking environment...</string>
-    <string name="plugin_starting_plugins">Preparing to start plugins...</string>
-    <string name="plugin_starting_number">Starting plugin (%1$d/%2$d)%3$s...</string>
+    <string name="plugin_preparing">Preparing %1$d plugins…</string>
+    <string name="plugin_checking_env">Checking environment…</string>
+    <string name="plugin_starting_plugins">Preparing to start plugins…</string>
+    <string name="plugin_starting_number">Starting plugin (%1$d/%2$d)%3$s…</string>
     <string name="plugin_disabled_suffix"> (Plugin disabled)</string>
     <string name="plugin_nodejs_missing">pnpm is not installed in the terminal environment (Node.js required). Please install it before using plugins</string>
     <string name="plugin_bridge_failed">Bridge initialization failed, unable to start plugins</string>
@@ -621,7 +617,6 @@
     <string name="reply_message">Reply</string>
     <string name="insert_summary">Insert Summary</string>
     <string name="create_branch">Create Branch</string>
-    <string name="branch">Branch</string>
 
     <string name="confirm_rollback_title">Confirm rollback</string>
     <string name="confirm_rollback_message">This will delete all messages after this one and roll back the bound workspace to the state before this message. This action cannot be undone. Continue?</string>
@@ -642,7 +637,7 @@
     <string name="share_failed">Share failed</string>
     <string name="share_preview_title">Share Preview</string>
     <string name="share_preview_image_content_description">Shared image preview</string>
-    <string name="share_preview_generating">Generating preview...</string>
+    <string name="share_preview_generating">Generating preview…</string>
     <string name="share_preview_expand_thinking">Expand thinking</string>
     <string name="share_preview_expand_tools_groups">Expand tools and thinking groups</string>
     <string name="share_preview_include_background">Include background</string>
@@ -695,12 +690,9 @@
     <string name="close_floating_window">Close Floating Window</string>
 
     <!-- Microphone Permission -->
-    <string name="microphone_permission_required">Microphone Permission Required</string>
     <string name="microphone_permission_denied">Microphone permission denied, cannot enable floating window feature</string>
 
     <!-- AI Tools -->
-    <string name="tool_result">Tool Execution Result</string>
-    <string name="references">References:</string>
 
     <!-- Settings Screen -->
     <string name="settings">Settings</string>
@@ -732,23 +724,17 @@
     <string name="settings_cached_tokens">(Cached: %1$d)</string>
 
     <!-- Shizuku Command Screen -->
-    <string name="device_info">Device Information</string>
     <string name="refresh">Refresh</string>
     <string name="installed">Installed</string>
-    <string name="service_running">Service Running: %1$s</string>
     <string name="yes">Yes</string>
     <string name="no">No</string>
-    <string name="authorized">Authorized</string>
     <string name="screen_title_html_packager">HTML Packager</string>
-    <string name="execute_shell">Execute Shell Command</string>
     <string name="execute_command">Execute Command</string>
-    <string name="executing">Executing...</string>
     <string name="thinking_process">Thinking Process</string>
 
     <!-- Built-in Shizuku -->
 
     <!-- User Preferences -->
-    <string name="user_preferences">User Preferences</string>
     <string name="user_preferences_settings">User Profile (user.md)</string>
     <string name="user_md_description">The single user profile file. When enabled, this Markdown is sent to the AI as user context.</string>
     <string name="user_md_edit_tab">Edit</string>
@@ -762,17 +748,9 @@
     <string name="user_md_reset_message">The current draft will be replaced with the default user.md template. Review and save it before it takes effect.</string>
     <string name="user_md_editor_placeholder">Describe your background, habits, and how you want the AI to communicate…</string>
     <string name="user_md_preview_empty">user.md is empty. Add some content to preview it here.</string>
-    <string name="gender">Gender</string>
-    <string name="occupation">Occupation</string>
-    <string name="age">Birth Year</string>
-    <string name="birth_date">Birth Date</string>
-    <string name="complete">Complete</string>
 
     <!-- Package Manager Screen -->
-    <string name="imported_packages">Imported Packages</string>
-    <string name="import_package">Import Package</string>
     <string name="no_script_packages_available">No script packages available</string>
-    <string name="remove_package">Remove Package</string>
     <string name="copy_path">Copy Path</string>
     <string name="pkg_toolpkg_subpackages">ToolPkg Subpackages</string>
     <string name="pkg_toolpkg_version">Version: %1$s</string>
@@ -794,21 +772,21 @@
     <string name="script_execution">Script Execution</string>
     <string name="script_code">Script Code</string>
     <string name="script_params_config">Parameters Configuration</string>
-    <string name="script_code_placeholder">Write JavaScript code...</string>
+    <string name="script_code_placeholder">Write JavaScript code…</string>
     <string name="execution_result">Execution Result</string>
-    <string name="script_executing">Executing script...</string>
+    <string name="script_executing">Executing script…</string>
     <string name="script_execution_error">Script execution error: %1$s</string>
 
 
     <!-- Language Settings -->
     <string name="select_language">Select Language</string>
     <string name="language_info">The app will restart automatically to apply the new language setting</string>
-    <string name="language_changing">Changing language...</string>
+    <string name="language_changing">Changing language…</string>
     <string name="language_changed">Language changed, restarting app</string>
 
     <!-- User Agreement Screen -->
     <string name="agreement_accept">I have read and agree</string>
-    <string name="agreement_wait">Please wait... (%1$d)</string>
+    <string name="agreement_wait">Please wait… (%1$d)</string>
     <string name="market_agreement_title">Plugin Market Terms and Conduct</string>
     <string name="market_agreement_subtitle">Please read and accept these terms before entering the plugin market. The market is for sharing and discovering plugins, and authors are encouraged to publish source code in a public GitHub repository.</string>
     <string name="market_agreement_version">Market agreement version: %1$s</string>
@@ -822,7 +800,7 @@
 
     <!-- File Operations -->
     <string name="copy">Copy</string>
-    <string name="loading_files">Loading files...</string>
+    <string name="loading_files">Loading files…</string>
 
     <!-- ErrorDialog -->
     <string name="request_failed">Request Failed</string>
@@ -959,7 +937,6 @@
     <string name="chat_shared_file_target_no_recent">No recent conversations are available yet. You can create a new one directly.</string>
 
     <!-- Chat Screen Header -->
-    <string name="total">Total</string>
     <string name="chat_stats_title">Conversation statistics</string>
     <string name="chat_stats_current_chat">Current conversation · tokens and generation</string>
     <string name="chat_stats_open">Open conversation statistics, context usage %1$s</string>
@@ -1004,15 +981,12 @@
     <string name="chat_stats_coverage_note">Usage coverage = usage reports / model requests. Cache coverage = cache reports / usage reports. One conversation turn can contain multiple model requests.</string>
     <string name="auto_approve_desc">Safe tools will be executed automatically without prompting. For specific group approvals, please go to Settings - Tool Permission Management.</string>
     <string name="enabled">Enabled</string>
-    <string name="ask">Ask</string>
     <string name="disabled">Disabled</string>
 
     <!-- Termux Related -->
-    <string name="open_settings">Open Settings</string>
 
     <string name="title_activity_crash_report">Application Error</string>
     <string name="title_activity_data_recovery">Data Recovery</string>
-    <string name="shortcut_data_recovery">Data Recovery</string>
 
     <!-- Crash Report Screen -->
     <string name="crash_report_header">The application has encountered an unrecoverable error and needs to restart.</string>
@@ -1030,7 +1004,6 @@
     <string name="crash_report_export_failed">Export failed: %1$s</string>
 
     <!-- Model Prompts Settings Screen -->
-    <string name="config_name">Configuration Name</string>
     <string name="create">Create</string>
 
     <!-- Functional Prompt Config Screen -->
@@ -1044,11 +1017,10 @@
     <string name="ok">OK</string>
     <string name="dialog_title_prompt">Prompt</string>
     <string name="ai_computer">AI Computer</string>
-    <string name="export_starting">Starting export...</string>
+    <string name="export_starting">Starting export…</string>
     <string name="floating_window_permission_denied">Floating window permission not granted, floating window mode closed</string>
     <string name="main_github_login_success">Login successful, welcome %1$s!</string>
     <string name="main_github_login_failed">Login failed: %1$s</string>
-    <string name="main_github_login_error">Error during login: %1$s</string>
 
     <string name="project_url">Project URL</string>
     <string name="open_source_licenses">Open Source Licenses</string>
@@ -1080,7 +1052,6 @@
     <string name="accessibility_risk_warning_cancel">Cancel</string>
 
     <!-- Toast Messages -->
-    <string name="please_input_command">Please enter command</string>
     <string name="background_image_migrated">Background image migrated to internal storage</string>
     <string name="background_image_access_failed">Unable to access old background image, background image feature has been disabled</string>
     <string name="avatar_updated">Avatar updated</string>
@@ -1101,7 +1072,7 @@
     <string name="message_info_token_output_short">↓</string>
     <string name="message_info_token_cached_short">Cached</string>
     <string name="message_info_unavailable">Not recorded</string>
-    <string name="requesting_root_permission">Requesting Root permission...</string>
+    <string name="requesting_root_permission">Requesting Root permission…</string>
     <string name="root_permission_granted">Root permission granted</string>
     <string name="root_permission_denied">Root permission request denied</string>
     <string name="command_execution_success">Command execution successful</string>
@@ -1142,7 +1113,7 @@
     <string name="floating_window_attachment_note">Note: Only special attachments are supported in floating window\nTo add files or images, please open the full chat interface</string>
     <string name="send_message">Send Message</string>
     <string name="loading_failed">Loading failed: %1$s</string>
-    <string name="loading">Loading...</string>
+    <string name="loading">Loading…</string>
     <string name="floating_service_description">Display AI assistant floating window service</string>
     <string name="undo">Undo</string>
     <string name="redo">Redo</string>
@@ -1173,36 +1144,7 @@
     <string name="workspace_project_type_flutter_title">Flutter Project</string>
     <string name="workspace_project_type_flutter_description">For Flutter cross-platform development, includes the current stable app template and common command shortcuts</string>
     <string name="please_select_or_create_conversation">Please select or create a conversation first</string>
-    <string name="latest">Latest</string>
-    <string name="microphone_permission_description">Voice recognition feature requires microphone access to record your voice. Please grant microphone permission to continue using this feature.</string>
-    <string name="speech_recognition_demo">Speech Recognition Demo</string>
-    <string name="request_microphone_permission">Request Microphone Permission</string>
-    <string name="recognition_result">Recognition Result</string>
-    <string name="speech_recognition_result_placeholder">Speech recognition results will be displayed here</string>
-    <string name="copy_text">Copy Text</string>
     <string name="no_text_to_copy">No text to copy</string>
-    <string name="recognition_settings">Recognition Settings</string>
-    <string name="recognition_engine">Recognition Engine</string>
-    <string name="sherpa_ncnn_best">Sherpa-ncnn (Best)</string>
-    <string name="switch_engine">Switch Engine</string>
-    <string name="recognition_language">Recognition Language</string>
-    <string name="start_recording">Start Recording</string>
-    <string name="stop_recording">Stop Recording</string>
-    <string name="start_recognition">Start Recognition</string>
-    <string name="stop_recognition">Stop Recognition</string>
-    <string name="speech_engine_initialized">Speech recognition engine initialized</string>
-    <string name="speech_engine_not_initialized">Speech recognition engine not initialized</string>
-    <string name="recognizing">Recognizing...</string>
-    <string name="not_recognizing">Not recognizing</string>
-    <string name="engine_init_failed">Engine %s initialization failed.</string>
-    <string name="recognition_error">Recognition error: %s</string>
-    <string name="start_recognition_error">Start recognition error: %s</string>
-    <string name="stop_recognition_error">Stop recognition error: %s</string>
-    <string name="speech_usage_steps">1. Select speech engine\n2. Click start recording button\n3. Speak clearly\n4. Click stop recording\n5. Wait for transcription results</string>
-    <string name="speech_engine_note">Note: Different speech engines may have different accuracy and supported languages</string>
-    <string name="usage_instructions">Usage Instructions</string>
-    <string name="target_app">Target: %1$s</string>
-    <string name="edges">Edges: %1$d</string>
     <string name="screen_title_external_http_chat_settings">LAN &amp; Automation</string>
     <string name="external_http_chat_enable">Enable External HTTP Service</string>
     <string name="external_http_chat_enable_desc">Starts the external HTTP service and binds it to 0.0.0.0. The same port serves both the HTTP API and the browser-accessible web chat UI</string>
@@ -1249,11 +1191,6 @@
     <string name="external_http_chat_save_token">Save</string>
     <string name="external_http_chat_token_saved">Token saved</string>
     <string name="external_http_chat_token_length_error">Token must be at least 6 characters</string>
-    <string name="path">Path</string>
-    <string name="input_text">Input Text</string>
-    <string name="speech_rate">Speech Rate: %1$sx</string>
-    <string name="package_name">Package Name</string>
-    <string name="dimensions">Dimensions: %1$d×%2$dpx</string>
     <string name="ffmpeg_command">FFmpeg Command</string>
     <string name="common_command_templates">Common Command Templates</string>
     <string name="ffmpeg_template_note">Note: When using templates, please replace input.mp4 and output.mp4 with actual file paths</string>
@@ -1272,12 +1209,6 @@
     <string name="crop_avatar">Crop Avatar</string>
 
     <!-- Theme Options -->
-    <string name="auto">Auto</string>
-    <string name="light">Light</string>
-    <string name="dark">Dark</string>
-    <string name="chat_style">Chat Style</string>
-    <string name="circular">Circular</string>
-    <string name="square">Square</string>
 
     <!-- Update History -->
     <string name="common_collapse">Collapse</string>
@@ -1312,39 +1243,6 @@
     <string name="tool_test_center_desc">Test the availability and functionality of AI tools</string>
     <string name="tool_tts">Text-to-Speech</string>
     <string name="tool_tts_desc">Convert text to speech with adjustable speed and pitch</string>
-    <string name="tts_title">Text-to-Speech Demo</string>
-    <string name="tts_input_text">Input Text</string>
-    <string name="tts_input_hint">Please enter text to convert to speech</string>
-    <string name="tts_speech_settings">Speech Settings</string>
-    <string name="tts_speech_rate">Speech rate: %sx</string>
-    <string name="tts_speech_pitch">Pitch: %sx</string>
-    <string name="tts_play">Play</string>
-    <string name="tts_play_speech">Play Speech</string>
-    <string name="tts_stop">Stop</string>
-    <string name="tts_stop_speech">Stop Playback</string>
-    <string name="tts_engine_initialized">Speech engine initialized</string>
-    <string name="tts_engine_not_initialized">Speech engine not initialized</string>
-    <string name="tts_playing">Playing...</string>
-    <string name="tts_not_playing">Not playing</string>
-    <string name="tts_error">Error</string>
-    <string name="tts_error_details">Error Details:</string>
-    <string name="tts_debug_info">Debug Info:</string>
-    <string name="tts_clear_error">Clear Error</string>
-    <string name="tts_clear_error_message">Clear Error Message</string>
-    <string name="tts_usage_instructions">Usage Instructions</string>
-    <string name="tts_accessibility_note">Note: Accessibility service must be enabled in system settings on first use</string>
-    <string name="tts_init_failed">Failed to initialize speech engine</string>
-    <string name="tts_init_error">Speech engine initialization error</string>
-    <string name="tts_speak_failed">Failed to play text</string>
-    <string name="tts_speak_error">Text playback error: %s</string>
-    <string name="tts_stop_error">Stop playback error: %s</string>
-    <string name="tts_input_empty">Please enter text to convert to speech</string>
-    <string name="tts_debug_service_type">Service type: %s</string>
-    <string name="tts_debug_params">Request params: Text=\'%1$s\', Rate=%2$sx, Pitch=%3$sx</string>
-    <string name="tts_debug_params_with_service">Request params: Text=\'%1$s\', Rate=%2$sx, Pitch=%3$sx\nService type: %4$s</string>
-    <string name="tts_init_error_details">Service initialization method returned false, but no exception was thrown</string>
-    <string name="tts_speak_error_details">TTS service returned failure status, please check configuration and network connection</string>
-    <string name="tts_usage_instructions_content">1. Enter text to convert to speech in the input box\n2. Adjust speech rate and pitch settings\n3. Click \"Play Speech\" button to start playback\n4. Click \"Stop Playback\" button to stop playback\n5. If an error occurs, view detailed error information and debug info\n6. Use \"Clear Error Message\" button to clear error display</string>
     <string name="tool_speech_recognition">Speech Recognition</string>
     <string name="tool_speech_recognition_desc">Convert speech to text with multiple engines and languages support</string>
     <string name="tool_permission_manager">App Permission Manager</string>
@@ -1353,12 +1251,9 @@
     <string name="tool_default_assistant_guide_desc">Set Kiyori voice floating as system default assistant</string>
     <string name="tool_terminal">Command Terminal</string>
     <string name="tool_terminal_desc">Powerful command-line terminal for executing system commands</string>
-    <string name="tool_terminal_auto_config_under_construction">Terminal auto configuration feature is being refactored...</string>
     <string name="tool_ui_debugger">UI Debug Tool</string>
     <string name="tool_ui_debugger_desc">Debug and analyze interface elements with element search and interaction support</string>
-    <string name="ui_debugger_title">UI Debugging Tool</string>
     <string name="ui_debugger_description">Tap the button in the bottom right corner to launch the floating window for UI debugging</string>
-    <string name="ui_debugger_launch_floating">Launch Floating Window</string>
     <string name="tool_ffmpeg_toolbox">FFmpeg Toolbox</string>
     <string name="tool_ffmpeg_toolbox_desc">Powerful audio/video processing tool supporting conversion, cropping, merging and more</string>
     <string name="tool_shell_executor">Command Executor</string>
@@ -1371,7 +1266,7 @@
     <string name="shell_executor_clear_history_confirm">Clear command and result records for this page session? This does not undo commands that have already run.</string>
     <string name="shell_executor_show_presets">Show Preset Commands</string>
     <string name="shell_executor_hide_presets">Hide Preset Commands</string>
-    <string name="shell_executor_executing">Executing command...</string>
+    <string name="shell_executor_executing">Executing command…</string>
     <string name="shell_executor_common_commands">Common Commands</string>
     <string name="shell_executor_category_system">System Info</string>
     <string name="shell_executor_category_file">File Operations</string>
@@ -1385,7 +1280,6 @@
     <string name="shell_executor_confirm">Confirm</string>
     <string name="shell_executor_stdout">Stdout:</string>
     <string name="shell_executor_stderr">Stderr:</string>
-    <string name="shell_executor_output">Output</string>
     <string name="shell_executor_exit_code">Exit code: %s</string>
     <string name="shell_executor_re_execute">Re-execute</string>
     <string name="shell_executor_expand">Expand</string>
@@ -1405,7 +1299,6 @@
     <string name="sql_viewer_page_size_invalid">Page size must be an integer from 1 to 1000</string>
     <string name="sql_viewer_paging">Paging</string>
     <string name="sql_viewer_tables_chip">Tables</string>
-    <string name="sql_viewer_schema_chip">Schema</string>
     <string name="sql_viewer_row_count">%1$d rows / %2$d columns</string>
     <string name="sql_viewer_affected_rows">Affected rows: %1$d</string>
     <string name="sql_viewer_load_more">Load more</string>
@@ -1418,14 +1311,10 @@
     <string name="tool_html_packager_desc">Export a web project as an Android or Windows application</string>
 
     <!-- Process Limit Remover Screen -->
-    <string name="process_limit_title">Phantom Process Limit Remover</string>
     <string name="process_limit_subtitle">Manage Android 12+ phantom process count limits</string>
     <string name="process_limit_info_title">About Phantom Process Limits</string>
-    <string name="process_limit_what_is_title">What are Phantom Process Limits?</string>
     <string name="process_limit_what_is_desc">Android 12+ introduced the Phantom Processes mechanism to limit the number of background child processes, preventing apps from consuming system resources by creating excessive child processes.</string>
-    <string name="process_limit_benefits_title">Benefits of Removing Limits</string>
     <string name="process_limit_benefits_desc">• Allow apps to create more background child processes\n• Improve background task execution capability\n• Prevent child processes from being unexpectedly terminated\n• Suitable for apps requiring multi-process handling</string>
-    <string name="process_limit_warnings_title">Cautions</string>
     <string name="process_limit_warnings_desc">• Only supports Android 12 and above\n• May increase battery consumption and memory usage\n• Requires ADB Shell or Root privileges\n• Settings will be reset after device reboot</string>
     <string name="process_limit_action_remove">Remove Limit</string>
     <string name="process_limit_action_restore">Restore Limit</string>
@@ -1435,11 +1324,6 @@
     <string name="process_limit_status_default">Default Limit (No custom value set)</string>
     <string name="process_limit_status_unknown">Unknown Status</string>
     <string name="process_limit_current_status">Current Status</string>
-    <string name="process_limit_success_title">Success</string>
-    <string name="process_limit_error_title">Failed</string>
-    <string name="process_limit_execution_history">Execution History</string>
-    <string name="process_limit_no_history">No execution history yet</string>
-    <string name="process_limit_error_output">Error Output</string>
 
     <!-- MCP Config Screen -->
     <string name="import_or_connect_mcp_service">Import or Connect MCP Service</string>
@@ -1448,7 +1332,6 @@
     <string name="select_file">Select File</string>
     <string name="enter_remote_service_info">Please enter remote service address and related information</string>
     <string name="host_address">Host Address</string>
-    <string name="port">Port</string>
     <string name="connection_type">Connection Type</string>
     <string name="mcp_remote_bearer_token">Bearer Token (Optional)</string>
     <string name="mcp_remote_bearer_token_hint">Enter a bearer token to generate the Authorization header</string>
@@ -1471,7 +1354,6 @@
     <string name="import_action">Import</string>
     <string name="start_plugin">Start Plugin</string>
     <string name="mcp_management">MCP Management</string>
-    <string name="running">Running</string>
     <string name="no_plugins">No Plugins</string>
     <string name="use_import_function_to_add">Please use the import function to add MCP plugins</string>
     <string name="local_installed_plugin">Locally installed plugin</string>
@@ -1486,15 +1368,13 @@
     <string name="edit_plugin_info">Edit Plugin Info</string>
     <string name="name">Name</string>
     <string name="description">Description</string>
-    <string name="author">Author</string>
 
     <!-- Speech Services Settings -->
 
 
 
     <!-- Network Related -->
-    <string name="wifi">WiFi</string>
-    <string name="ui_automation_in_progress">UI automation in progress...</string>
+    <string name="ui_automation_in_progress">UI automation in progress…</string>
 
     <!-- Missing strings -->
     <string name="rename">Rename</string>
@@ -1581,7 +1461,6 @@
     <string name="back">Back</string>
     <string name="pause">Pause</string>
     <string name="continue_action">Continue</string>
-    <string name="start">Start</string>
     <string name="reset">Reset</string>
     <string name="open_file">Open file</string>
     <string name="dangerous_permission">Dangerous permission</string>
@@ -1592,16 +1471,14 @@
 
     <!-- File Manager -->
     <string name="file_manager_title">File Manager</string>
-    <string name="file_manager_search_hint">Enter filename or keywords</string>
     <string name="file_manager_delete">Delete</string>
     <string name="file_manager_refresh">Refresh</string>
     <string name="file_manager_sort_name">Name</string>
     <string name="file_manager_sort_size">Size</string>
-    <string name="file_manager_loading">Loading file list...</string>
+    <string name="file_manager_loading">Loading file list…</string>
     <string name="file_manager_empty_folder">This folder is empty</string>
     <string name="file_manager_permission_denied">Permission denied, cannot access this directory</string>
     <string name="file_manager_operation_failed">File operation failed</string>
-    <string name="file_manager_show_hidden">Show hidden files</string>
     <string name="file_manager_create_new_file">Create New File</string>
     <string name="file_manager_file_name">File Name</string>
     <string name="file_manager_create_file">Create File</string>
@@ -1619,55 +1496,22 @@
     <string name="file_dialog_new_name">New Name</string>
 
     <!-- Terminal -->
-    <string name="terminal_settings">Settings</string>
 
     <!-- Terminal Auto Config -->
 
     <!-- FFmpeg Toolbox -->
     <string name="ffmpeg_video_conversion">Video conversion</string>
-    <string name="ffmpeg_processing">Processing...</string>
+    <string name="ffmpeg_processing">Processing…</string>
 
     <!-- Log Viewer (Logcat) -->
-    <string name="logcat_management">App Log Management</string>
-    <string name="logcat_description">Export recent app logs to diagnose startup, network, proxy and terminal services. For messages, tool calls and revisions in one AI chat, open Conversation details. Clearing runtime logs does not delete conversation audits.</string>
-    <string name="logcat_save_to_file">Save logs to file</string>
-    <string name="logcat_clear_current">Clear current application log</string>
-    <string name="logcat_clear_current_confirm">Clear the current application log file? Exported files and separate plugin logs will be kept. New logs are recorded as the app continues running.</string>
     <string name="logcat_cleared">Current application log cleared</string>
     <string name="logcat_clear_failed">Failed to clear log: %1$s</string>
 
     <!-- Speech-to-Text -->
 
     <!-- Speech Services Settings -->
-    <string name="speech_services_tts_title">Text-to-Speech (TTS) Settings</string>
-    <string name="speech_services_tts_desc">Configure how text is converted to voice output</string>
-    <string name="speech_services_stt_title">Speech-to-Text (STT) Settings</string>
-    <string name="speech_services_stt_desc">Configure how speech is converted to text</string>
-    <string name="speech_services_tts_speech_rate_value">Speech rate: %1$.2fx</string>
-    <string name="speech_services_tts_pitch_value">Pitch: %1$.2fx</string>
-    <string name="speech_services_service_type">Service Type</string>
-    <string name="speech_services_tts_engine">TTS Engine</string>
-    <string name="speech_services_stt_engine">STT Engine</string>
-    <string name="speech_services_dropdown_expand">Expand dropdown</string>
 
     <!-- TTS Service Types -->
-    <string name="speech_services_tts_type_simple">System TTS (Simple)</string>
-    <string name="speech_services_simple_tts_settings">System TTS Settings</string>
-    <string name="speech_services_simple_tts_desc">Choose a specific language and voice for system TTS to avoid devices failing on the default locale.</string>
-    <string name="speech_services_simple_tts_locale">Language</string>
-    <string name="speech_services_simple_tts_locale_follow_system">Follow system language</string>
-    <string name="speech_services_simple_tts_voice">System voice</string>
-    <string name="speech_services_simple_tts_voice_default">Use system default voice</string>
-    <string name="speech_services_simple_tts_voice_select">Select system voice</string>
-    <string name="speech_services_simple_tts_voice_clear">Clear system voice</string>
-    <string name="speech_services_simple_tts_loading">Loading system TTS voices…</string>
-    <string name="speech_services_tts_type_http">HTTP API (Remote)</string>
-    <string name="speech_services_tts_type_siliconflow">SiliconFlow TTS</string>
-    <string name="speech_services_tts_type_minimax">MiniMax TTS</string>
-    <string name="speech_services_tts_type_mimo">MiMo TTS</string>
-    <string name="speech_services_tts_type_doubao">Doubao TTS</string>
-    <string name="speech_services_tts_type_openai_ws">OpenAI Realtime (WebSocket)</string>
-    <string name="speech_services_tts_type_openai">OpenAI Voice (HTTP)</string>
 
     <!-- STT Service Types -->
     <string name="speech_services_stt_type_sherpa">Sherpa NCNN (Local)</string>
@@ -1675,154 +1519,22 @@
     <string name="speech_services_stt_type_deepgram">Deepgram STT (Remote)</string>
 
     <!-- TTS Cleaner Regex -->
-    <string name="speech_services_tts_cleaner_title">TTS Cleaner Regex List</string>
-    <string name="speech_services_tts_cleaner_desc">Remove matched text using these regular expressions before speaking.</string>
-    <string name="speech_services_tts_cleaner_placeholder">e.g.: \\[.*?\\]</string>
-    <string name="speech_services_tts_cleaner_delete">Delete regex</string>
-    <string name="speech_services_tts_cleaner_add">Add</string>
-    <string name="speech_services_tts_cleaner_template">Templates</string>
-    <string name="speech_services_tts_cleaner_template_asterisk">Remove *xxxx*</string>
-    <string name="speech_services_tts_cleaner_template_double_asterisk">Remove **xxxx**</string>
-    <string name="speech_services_tts_cleaner_template_parenthesis">Remove (xxx)</string>
-    <string name="speech_services_tts_cleaner_template_chinese_parenthesis">Remove （xxxx）</string>
-    <string name="speech_services_tts_cleaner_template_xml">Remove XML tags</string>
 
     <!-- HTTP TTS Configuration -->
-    <string name="speech_services_http_tts_config">HTTP TTS Configuration</string>
-    <string name="speech_services_http_url_template">URL Template</string>
-    <string name="speech_services_http_url_placeholder">e.g.: https://api.example.com/tts?text={text}</string>
-    <string name="speech_services_http_api_key">API Key</string>
-    <string name="speech_services_http_api_key_placeholder">Optional, required by some services</string>
-    <string name="speech_services_http_headers">HTTP Headers (JSON)</string>
-    <string name="speech_services_http_headers_placeholder">{\"Content-Type\": \"application/json\"}</string>
-    <string name="speech_services_http_headers_error">Invalid JSON format</string>
-    <string name="speech_services_http_response_pipeline">Response pipeline</string>
-    <string name="speech_services_http_response_pipeline_placeholder">[\n  { &quot;type&quot;: &quot;parse_json&quot; },\n  { &quot;type&quot;: &quot;pick&quot;, &quot;path&quot;: &quot;audio_uri&quot; },\n  { &quot;type&quot;: &quot;http_get&quot; }\n]</string>
-    <string name="speech_services_http_response_pipeline_hint">Leave blank or use [] to treat the response body as audio directly. Supported steps: parse_json, pick, parse_json_string, http_get, http_request_from_object, base64_decode.</string>
-    <string name="speech_services_http_response_pipeline_error">Invalid response pipeline JSON array</string>
-    <string name="speech_services_http_method">HTTP Method</string>
-    <string name="speech_services_http_method_select">Select HTTP method</string>
-    <string name="speech_services_http_content_type">Content-Type</string>
-    <string name="speech_services_http_content_type_placeholder">application/json</string>
-    <string name="speech_services_http_request_body">Request Body Template</string>
-    <string name="speech_services_http_request_body_placeholder">{\"text\": \"{text}\"}</string>
 
     <!-- SiliconFlow TTS Configuration -->
-    <string name="speech_services_siliconflow_config">SiliconFlow TTS Configuration</string>
-    <string name="speech_services_siliconflow_api_key">API Key</string>
-    <string name="speech_services_siliconflow_api_key_placeholder">Enter your SiliconFlow API key</string>
-    <string name="speech_services_siliconflow_model_settings">Model Settings</string>
-    <string name="speech_services_siliconflow_model_name">TTS Model</string>
-    <string name="speech_services_siliconflow_model_name_placeholder">e.g.: FunAudioLLM/CosyVoice2-0.5B</string>
-    <string name="speech_services_siliconflow_model_name_hint">Leave blank to use default model FunAudioLLM/CosyVoice2-0.5B, supports fishaudio/fish-speech-1.4 and more</string>
-    <string name="speech_services_siliconflow_voice_settings">Voice Settings</string>
-    <string name="speech_services_siliconflow_voice_select">Select preset voice</string>
-    <string name="speech_services_siliconflow_voice_select_icon">Select voice</string>
-    <string name="speech_services_siliconflow_voice_custom">Custom Voice</string>
-    <string name="speech_services_siliconflow_voice_id">Voice ID</string>
-    <string name="speech_services_siliconflow_voice_id_placeholder">e.g.: charles or speech:kll:32w2b3aj5b:orvmnmpjkqchqalegwvi</string>
-    <string name="speech_services_siliconflow_voice_id_hint">Enter voice name (e.g. charles) or full voice ID (e.g. custom voice starting with speech:)</string>
 
-    <string name="speech_services_minimax_config">MiniMax TTS Configuration</string>
-    <string name="speech_services_minimax_url">URL</string>
-    <string name="speech_services_minimax_url_placeholder">e.g.: https://api.minimaxi.com/v1/t2a_v2</string>
-    <string name="speech_services_minimax_url_hint">Leave blank to use the official MiniMax TTS endpoint. This provider always requests output_format=url and automatically resolves data.audio.</string>
-    <string name="speech_services_minimax_api_key">API Key</string>
-    <string name="speech_services_minimax_api_key_placeholder">Enter your MiniMax API key</string>
-    <string name="speech_services_minimax_model_name">model</string>
-    <string name="speech_services_minimax_model_name_placeholder">e.g.: speech-2.8-hd</string>
-    <string name="speech_services_minimax_model_name_hint">Leave blank to use speech-2.8-hd.</string>
-    <string name="speech_services_minimax_voice_id">voice_id</string>
-    <string name="speech_services_minimax_voice_id_placeholder">e.g.: male-qn-qingse</string>
-    <string name="speech_services_minimax_voice_id_hint">Leave blank to use male-qn-qingse. It is sent as voice_setting.voice_id.</string>
 
-    <string name="speech_services_mimo_config">MiMo TTS Configuration</string>
-    <string name="speech_services_mimo_url">URL</string>
-    <string name="speech_services_mimo_url_placeholder">e.g.: https://api.xiaomimimo.com/v1/chat/completions</string>
-    <string name="speech_services_mimo_url_hint">Leave blank to use the MiMo Chat Completions speech synthesis endpoint. This provider reads choices[0].message.audio.data and decodes Base64 audio.</string>
-    <string name="speech_services_mimo_api_key">API Key</string>
-    <string name="speech_services_mimo_api_key_placeholder">Enter your MiMo API key</string>
-    <string name="speech_services_mimo_model_name">model</string>
-    <string name="speech_services_mimo_model_name_placeholder">e.g.: mimo-v2.5-tts</string>
-    <string name="speech_services_mimo_model_name_hint">Leave blank to use mimo-v2.5-tts. Use mimo-v2.5-tts for preset voices, or mimo-v2.5-tts-voiceclone for voice cloning.</string>
-    <string name="speech_services_mimo_voice_select">Select preset voice</string>
-    <string name="speech_services_mimo_voice_select_icon">Select voice</string>
-    <string name="speech_services_mimo_voice_custom">Custom voice</string>
-    <string name="speech_services_mimo_voice_id">voice</string>
-    <string name="speech_services_mimo_voice_id_placeholder">e.g.: mimo_default, 冰糖, or data:audio/mpeg;base64,...</string>
-    <string name="speech_services_mimo_voice_id_hint">Preset voices: mimo_default, 冰糖, 茉莉, 苏打, 白桦, Mia, Chloe, Milo, Dean. For voiceclone, enter the full Base64 audio sample.</string>
-    <string name="speech_services_doubao_config">Doubao TTS Configuration</string>
-    <string name="speech_services_doubao_url">URL</string>
-    <string name="speech_services_doubao_url_placeholder">https://openspeech.bytedance.com/api/v1/tts</string>
-    <string name="speech_services_doubao_url_hint">Doubao speech synthesis HTTP endpoint.</string>
-    <string name="speech_services_doubao_appid">App ID</string>
-    <string name="speech_services_doubao_appid_placeholder">Enter the Doubao speech App ID</string>
-    <string name="speech_services_doubao_token">Token</string>
-    <string name="speech_services_doubao_token_placeholder">Enter the Doubao speech token</string>
-    <string name="speech_services_doubao_voice_select">Select voice</string>
-    <string name="speech_services_doubao_voice_select_icon">Select voice</string>
-    <string name="speech_services_doubao_voice_custom">Custom voice</string>
-    <string name="speech_services_doubao_voice_id">voice_type</string>
-    <string name="speech_services_doubao_voice_id_placeholder">e.g.: BV700_V2_streaming</string>
-    <string name="speech_services_doubao_voice_id_hint">Use the voice_type from the Doubao speech console.</string>
 
-    <string name="speech_services_openai_ws_config">OpenAI Realtime Configuration</string>
-    <string name="speech_services_openai_ws_url">Realtime WebSocket URL</string>
-    <string name="speech_services_openai_ws_url_placeholder">e.g.: wss://api.openai.com/v1/realtime</string>
-    <string name="speech_services_openai_ws_url_hint">Enter the Realtime WebSocket endpoint; the model below will be appended to the connection URL automatically.</string>
-    <string name="speech_services_openai_ws_model_placeholder">e.g.: gpt-realtime</string>
-    <string name="speech_services_openai_ws_model_hint">Recommended: gpt-realtime. This implementation consumes PCM audio from the OpenAI Realtime audio output events.</string>
-    <string name="speech_services_openai_ws_voice_id_placeholder">e.g.: alloy or voice_1234</string>
-    <string name="speech_services_openai_ws_voice_id_hint">Supports built-in voices and custom voice IDs such as voice_1234.</string>
 
-    <string name="speech_services_openai_config">OpenAI Voice Configuration</string>
-    <string name="speech_services_openai_url">URL</string>
-    <string name="speech_services_openai_url_placeholder">e.g.: https://api.example.com/v1/audio/speech</string>
-    <string name="speech_services_openai_url_hint">You must enter the full endpoint URL, including /v1/audio/speech (no default is provided)</string>
-    <string name="speech_services_openai_api_key">API Key</string>
-    <string name="speech_services_openai_api_key_placeholder">e.g.: sk-xxxxxx</string>
-    <string name="speech_services_openai_model">model</string>
-    <string name="speech_services_openai_model_placeholder">e.g.: tts-1</string>
-    <string name="speech_services_openai_model_select">Select model</string>
-    <string name="speech_services_openai_models_refresh">Refresh model list</string>
-    <string name="speech_services_openai_models_fetch_failed">Failed to fetch model list: %1$s</string>
-    <string name="speech_services_openai_voice_settings">Voice Settings</string>
-    <string name="speech_services_openai_voice_select">Select preset voice</string>
-    <string name="speech_services_openai_voice_select_icon">Select voice</string>
-    <string name="speech_services_openai_voices_refresh">Refresh voice list</string>
-    <string name="speech_services_openai_voices_fetch_failed">Failed to fetch voice list: %1$s</string>
-    <string name="speech_services_openai_voice_id">voice</string>
-    <string name="speech_services_openai_voice_id_placeholder">e.g.: alloy</string>
 
-    <string name="speech_services_openai_stt_config">OpenAI STT Configuration</string>
-    <string name="speech_services_openai_stt_url">URL</string>
-    <string name="speech_services_openai_stt_url_placeholder">e.g.: https://api.openai.com/v1/audio/transcriptions</string>
-    <string name="speech_services_openai_stt_url_hint">You must enter the full endpoint URL, including /v1/audio/transcriptions</string>
-    <string name="speech_services_openai_stt_api_key">API Key</string>
-    <string name="speech_services_openai_stt_api_key_placeholder">e.g.: sk-xxxxxx</string>
-    <string name="speech_services_openai_stt_model">model</string>
-    <string name="speech_services_openai_stt_model_placeholder">e.g.: whisper-1 or gpt-4o-mini-transcribe</string>
 
-    <string name="speech_services_deepgram_stt_config">Deepgram STT Configuration</string>
-    <string name="speech_services_deepgram_stt_url">URL</string>
-    <string name="speech_services_deepgram_stt_url_placeholder">e.g.: https://api.deepgram.com/v1/listen</string>
-    <string name="speech_services_deepgram_stt_url_hint">You must enter the full endpoint URL (e.g. https://api.deepgram.com/v1/listen).</string>
-    <string name="speech_services_deepgram_stt_api_key">API Key</string>
-    <string name="speech_services_deepgram_stt_api_key_placeholder">e.g.: dg_******</string>
-    <string name="speech_services_deepgram_stt_model">model</string>
-    <string name="speech_services_deepgram_stt_model_placeholder">e.g.: nova-2</string>
 
     <!-- STT Configuration -->
-    <string name="speech_services_stt_info">Supports local Sherpa engines and OpenAI / Deepgram STT (remote).</string>
 
     <!-- Save Actions -->
-    <string name="speech_services_test_tts">Test TTS Feature</string>
 
     <!-- Info Card -->
-    <string name="speech_services_info_tts_title">Text-to-Speech (TTS)</string>
-    <string name="speech_services_info_tts_desc">TTS service converts text to speech. You can use the built-in system TTS engine or connect to remote HTTP / WebSocket speech APIs.</string>
-    <string name="speech_services_info_stt_title">Speech-to-Text (STT)</string>
-    <string name="speech_services_info_stt_desc">STT service converts speech to text. Supports built-in Sherpa NCNN and Sherpa MNN engines, both run on local device without network connection. Sherpa MNN integrates VAD (Voice Activity Detection) capability for improved recognition accuracy and resource efficiency.</string>
 
     <!-- Permission Names -->
     <string name="perm_name_camera">Camera</string>
@@ -2033,13 +1745,10 @@
     <!-- Additional missing strings -->
     <string name="ai_tools_availability_test">AI Tools Availability Test</string>
     <string name="batch_testing_in_progress">Batch testing in progress</string>
-    <string name="ffmpeg_common_parameters">FFmpeg Common Parameters</string>
     <string name="ffmpeg_create_gif">Create GIF</string>
     <string name="ffmpeg_create_gif_desc">Convert video to animated GIF</string>
-    <string name="ffmpeg_executing_command">Executing FFmpeg command</string>
     <string name="ffmpeg_extract_audio">Extract Audio</string>
     <string name="ffmpeg_extract_audio_desc">Extract audio track from video</string>
-    <string name="ffmpeg_get_info_failed">Failed to get video information</string>
     <string name="ffmpeg_input_placeholder">Input file path or URL</string>
     <string name="ffmpeg_video_compression">Video Compression</string>
     <string name="ffmpeg_video_compression_desc">Compress video to reduce file size</string>
@@ -2051,7 +1760,7 @@
     <string name="test_input_field">Test Input Field</string>
 
     <!-- ShizukuDemoScreen strings -->
-    <string name="loading_app_state">Loading application state...</string>
+    <string name="loading_app_state">Loading application state…</string>
     <string name="setup_wizard">Setup Wizard</string>
     <string name="setup_wizard_icon_desc">Setup wizard icon</string>
     <string name="cannot_start_shizuku_app">Cannot start Shizuku app</string>
@@ -2100,7 +1809,7 @@
     <string name="skillmgr_direct_skill_id_required">Please enter Skill ID</string>
     <string name="skillmgr_direct_skill_id_invalid">Skill ID can only contain letters, numbers, dots, underscores, and hyphens, and cannot be . or ..</string>
     <string name="skillmgr_direct_content_required">Please enter skill content</string>
-    <string name="skillmgr_detail_loading">Loading Skill details...</string>
+    <string name="skillmgr_detail_loading">Loading Skill details…</string>
     <string name="skillmgr_detail_directory">Skill Directory</string>
     <string name="skillmgr_detail_entry_file">Entry File</string>
     <string name="skillmgr_detail_imported_contents">Imported Contents</string>
@@ -2118,7 +1827,7 @@
     <string name="theme_recrop">Recrop</string>
     <string name="theme_font_settings">Font settings</string>
     <string name="app_content_navigate_back">Back</string>
-    <string name="app_content_loading">Loading...</string>
+    <string name="app_content_loading">Loading…</string>
     <string name="theme_font_default">Default Font</string>
     <string name="theme_font_serif">Serif</string>
     <string name="theme_font_sans_serif">Sans Serif</string>
@@ -2145,26 +1854,22 @@
     <string name="mcp_config_settings">Config Settings</string>
     <string name="mcp_no_description">No description</string>
     <string name="mcp_regenerate_description">Regenerate with AI</string>
-    <string name="mcp_regenerating_description">Generating with AI...</string>
+    <string name="mcp_regenerating_description">Generating with AI…</string>
     <string name="mcp_regenerate_description_success">Description regenerated. Review it and save when ready</string>
     <string name="mcp_regenerate_description_failed">Failed to regenerate description: %1$s</string>
     <string name="mcp_regenerate_description_no_tools">No tool information is available for this plugin yet. Start or connect it once, then try again</string>
     <string name="mcp_regenerate_description_empty">AI did not generate a usable description. Please try again later</string>
-    <string name="usage">Usage</string>
     <string name="mcp_uninstall_failed">Uninstall failed</string>
     <string name="stream_markdown_rendering">Streaming</string>
     <string name="virtual_display_not_ready">Shower virtual display not ready</string>
     <string name="xml_content">XML Content</string>
-    <string name="character">Char</string>
     <string name="character_card_model_switch_confirm_title">Change Character Card Bound Model</string>
     <string name="character_card_model_switch_confirm_message">This character card currently has a bound chat model. Continuing will update the model binding of this character card and will not modify the global chat model configuration.</string>
     <string name="character_card_model_switch_confirm_action">Confirm Change</string>
     <string name="character_card_memory_switch_confirm_title">Change Character Card Bound Memory Config</string>
     <string name="character_card_memory_switch_confirm_message">This character card currently has a bound memory config. Continuing will update the memory binding of this character card and will not modify the global memory configuration.</string>
     <string name="character_card_memory_switch_confirm_action">Confirm Change</string>
-    <string name="custom_parameters">Custom Parameters</string>
     <string name="filediff_tool_result">Tool execution result</string>
-    <string name="ffmpeg_use_template">Use this template</string>
     <string name="filelist_go_back">Go back to parent directory</string>
 
     <!-- Chat Components -->
@@ -2182,7 +1887,6 @@
     <string name="thinking_quality_max">Maximum</string>
     <string name="model_config">Model Configuration</string>
     <string name="model_config_desc">Select a configured model here, or click Manage Configuration below to create or modify models</string>
-    <string name="prompt">Prompt</string>
     <string name="memory">Memory</string>
     <string name="memory_desc">Select the isolated memory space used by the current conversation</string>
     <string name="memory_space_select">Select memory space</string>
@@ -2193,9 +1897,9 @@
     <string name="memory_space_delete_warning">Delete “%1$s” and all memories in it? This cannot be undone.</string>
     <string name="memory_auto_update">Auto Save Memory</string>
     <string name="memory_auto_update_runtime_status">Pending memory extraction items: %1$d, next save in %2$d minute(s)</string>
-    <string name="chat_summarizing_memory">Summarizing memory...</string>
+    <string name="chat_summarizing_memory">Summarizing memory…</string>
     <string name="chat_input_processing_collect_failed">Failed to collect input processing state: %1$s</string>
-    <string name="chat_input_hint">Type a message...</string>
+    <string name="chat_input_hint">Type a message…</string>
     <string name="chat_pasted_text_attached">Pasted text added as an attachment: %1$s</string>
     <string name="long_pasted_text_to_file">Convert long pasted text to a file</string>
     <string name="long_pasted_text_to_file_desc">Pasted text longer than the configured limit is added as a text attachment</string>
@@ -2211,7 +1915,7 @@
     <string name="chat_cleared">Chat history cleared</string>
     <string name="chat_branch_created">Chat branch created</string>
     <string name="chat_no_active_conversation">No active conversation</string>
-    <string name="chat_summarizing_generating">Generating summary...</string>
+    <string name="chat_summarizing_generating">Generating summary…</string>
     <string name="chat_no_messages_to_summarize">No messages to summarize</string>
     <string name="chat_summary_inserted">Summary inserted</string>
     <string name="chat_summary_generation_failed">Failed to generate summary</string>
@@ -2232,13 +1936,13 @@
     <string name="chat_rolled_back_message_in_input">Rolled back. Message content has been placed into the input box.</string>
     <string name="chat_rollback_failed">Rollback failed: %1$s</string>
     <string name="chat_inserted_attachment_ref">Inserted attachment reference: %1$s</string>
-    <string name="chat_fetching_screen_content">Fetching screen content...</string>
+    <string name="chat_fetching_screen_content">Fetching screen content…</string>
     <string name="chat_capture_screen_failed">Failed to capture screen content: %1$s</string>
-    <string name="chat_fetching_notifications">Fetching current notifications...</string>
+    <string name="chat_fetching_notifications">Fetching current notifications…</string>
     <string name="chat_fetch_notifications_failed">Failed to fetch notifications: %1$s</string>
-    <string name="chat_fetching_location">Fetching location information...</string>
+    <string name="chat_fetching_location">Fetching location information…</string>
     <string name="chat_fetch_location_failed">Failed to fetch location: %1$s</string>
-    <string name="chat_attaching_memory_folders">Attaching memory folders...</string>
+    <string name="chat_attaching_memory_folders">Attaching memory folders…</string>
     <string name="chat_attach_memory_folders_failed">Failed to attach memory folders: %1$s</string>
     <string name="chat_voice_service_init_failed">Voice service initialization failed, please check settings</string>
     <string name="chat_speak_failed">Speaking failed</string>
@@ -2329,38 +2033,38 @@
     <string name="chat_ai_service_init_failed">Failed to initialize AI service: %1$s</string>
     <string name="chat_need_overlay_permission_start_voice_assistant">Overlay permission is required to start the voice assistant</string>
     <string name="export_in_progress_title">Exporting</string>
-    <string name="export_prepare_base_apk">Preparing base APK...</string>
-    <string name="export_modify_app_info">Updating app info...</string>
-    <string name="export_change_app_icon">Changing app icon...</string>
-    <string name="export_pack_web_content">Packaging web content...</string>
-    <string name="export_prepare_signing">Preparing signing...</string>
-    <string name="export_signing_apk">Signing APK...</string>
-    <string name="export_finish_packaging">Finishing packaging...</string>
+    <string name="export_prepare_base_apk">Preparing base APK…</string>
+    <string name="export_modify_app_info">Updating app info…</string>
+    <string name="export_change_app_icon">Changing app icon…</string>
+    <string name="export_pack_web_content">Packaging web content…</string>
+    <string name="export_prepare_signing">Preparing signing…</string>
+    <string name="export_signing_apk">Signing APK…</string>
+    <string name="export_finish_packaging">Finishing packaging…</string>
     <string name="export_completed">Export complete!</string>
     <string name="export_failed_with_reason">Export failed: %1$s</string>
-    <string name="export_prepare_windows_template">Preparing Windows app template...</string>
-    <string name="export_copy_template">Copying app template...</string>
-    <string name="export_extract_template">Extracting app template...</string>
-    <string name="export_copy_web_content">Copying web content...</string>
-    <string name="export_pack_app">Packaging app...</string>
+    <string name="export_prepare_windows_template">Preparing Windows app template…</string>
+    <string name="export_copy_template">Copying app template…</string>
+    <string name="export_extract_template">Extracting app template…</string>
+    <string name="export_copy_web_content">Copying web content…</string>
+    <string name="export_pack_app">Packaging app…</string>
     <string name="export_invalid_package_name_format">Invalid format. Example: com.example.app</string>
     <string name="export_invalid_version_format">Invalid format. Example: 1.0.0</string>
     <string name="chat_generate_share_image_failed">Failed to generate image: %1$s</string>
-    <string name="chat_processing_attachment">Processing attachment...</string>
+    <string name="chat_processing_attachment">Processing attachment…</string>
     <string name="chat_attachment_processing_failed">Failed to process attachment: %1$s</string>
     <string name="chat_prepare_shared_target_failed">Failed to prepare the target conversation for attachments</string>
     <string name="chat_please_create_new_chat">Please create a new chat</string>
-    <string name="chat_processing_shared_files">Processing shared files...</string>
+    <string name="chat_processing_shared_files">Processing shared files…</string>
     <string name="chat_start_workspace_server_failed">Failed to start workspace service</string>
-    <string name="workspace_opening">Opening workspace...</string>
+    <string name="workspace_opening">Opening workspace…</string>
     <string name="workspace_opening_hint">Starting the local preview service, please wait</string>
     <string name="chat_update_workspace_server_failed">Failed to update web workspace: %1$s</string>
     <string name="chat_terminal_requires_android_8">Terminal features require Android 8.0 or higher</string>
     <string name="chat_execute_command_failed">Command execution failed: %1$s</string>
     <string name="workspace_command_already_running">A workspace command is already running</string>
     <string name="workspace_command_running">Command running</string>
-    <string name="workspace_command_cancelling">Cancelling command...</string>
-    <string name="workspace_command_waiting_output">Waiting for command output...</string>
+    <string name="workspace_command_cancelling">Cancelling command…</string>
+    <string name="workspace_command_waiting_output">Waiting for command output…</string>
     <string name="workspace_command_no_output">Command produced no output</string>
     <string name="workspace_command_hide">Hide</string>
     <string name="chat_start_ai_computer_failed">Failed to start AI computer: %1$s</string>
@@ -2400,7 +2104,6 @@
     <string name="batch_assign_description">Batch assign selected chats to a character card or group. You can modify the group without changing the character card, or modify both.</string>
     <string name="batch_assign_title">Batch Assign Chat History</string>
     <string name="batch_assign_subtitle">Select multiple chat records and batch adjust character card binding or grouping</string>
-    <string name="reorder">Reorder</string>
     <string name="choose_delete_method">Please choose deletion method:</string>
 
     <!-- Settings Screen Subtitles -->
@@ -2508,15 +2211,10 @@
     <string name="set_active">Set Active</string>
     <string name="rename_action">Rename</string>
     <string name="delete_action">Delete</string>
-    <string name="identity">Identity</string>
-    <string name="ai_style">AI Style</string>
     <string name="currently_active">Currently Active</string>
-    <string name="locked">Locked</string>
     <string name="lock_chat">Lock chat</string>
     <string name="unlock_chat">Unlock chat</string>
 
-    <string name="profile_name">Profile Name</string>
-    <string name="profile_name_placeholder">e.g.: Work, Study, Entertainment...</string>
     <string name="cancel_action">Cancel</string>
     <string name="confirm_rename">Confirm Rename</string>
 
@@ -2611,7 +2309,7 @@
     <string name="new_model_config">New Model Configuration</string>
     <string name="new_model_config_desc">Create a new model configuration with custom API and parameter settings</string>
     <string name="model_config_name">Configuration Name</string>
-    <string name="model_config_name_placeholder">e.g.: GPT-4 Config, Claude Config...</string>
+    <string name="model_config_name_placeholder">e.g.: GPT-4 Config, Claude Config…</string>
     <string name="create_action">Create</string>
     <string name="new_config_created">New Configuration Created</string>
     <string name="rename_model_config">Rename Model Configuration</string>
@@ -2624,7 +2322,7 @@
     <string name="endpoint_completion_hint">Hint: If you enter a base URL, the system will automatically complete the path. To disable, add # at the end of the URL.</string>
     <string name="api_key_placeholder_default">Enter an API key or configure the key pool</string>
     <string name="api_key_placeholder_custom">Enter API key</string>
-    <string name="getting_models_list">Getting models list...</string>
+    <string name="getting_models_list">Getting models list…</string>
     <string name="models_list_success">Successfully retrieved %d models</string>
     <string name="get_models_list_failed">Failed to get models list: %s</string>
     <string name="default_config_no_models_list">Cannot get models list when using default configuration</string>
@@ -2646,7 +2344,6 @@
     <string name="enable_tool_call_desc">On: sends tool definitions through the selected API protocol; both the endpoint and model must support it. Off: uses XML tool calls in the prompt; tools remain available. Activate the relevant package to discover extension tools in either mode. Connection tests verify a real call and result follow-up with your current streaming and thinking settings. Retest after changing modes.</string>
     <string name="search_sources">Search Sources</string>
     <string name="api_settings_saved">API settings saved</string>
-    <string name="available_models_list">Available Models List</string>
     <string name="refresh_models_list_failed">Failed to refresh models list: %s</string>
     <string name="refresh_models_list">Refresh Models List</string>
     <string name="search_models">Search models</string>
@@ -2749,14 +2446,8 @@
     <string name="llama_thread_count">Thread count</string>
     <string name="llama_context_size">Context size</string>
     <string name="llama_context_size_subtitle">On Android, start with 2048 first. Larger values are more likely to fail during initialization.</string>
-    <string name="llama_batch_size">Batch size</string>
-    <string name="llama_ubatch_size">Micro batch size</string>
     <string name="llama_gpu_layers">GPU layers</string>
     <string name="llama_gpu_layers_subtitle">Only works when the current build has a GPU backend. Use 0 for CPU-only.</string>
-    <string name="llama_use_mmap">Use mmap</string>
-    <string name="llama_flash_attention">Enable Flash Attention</string>
-    <string name="llama_kv_unified">Unified KV cache</string>
-    <string name="llama_offload_kqv">Offload KQV to GPU</string>
 
     <!-- ModelParametersSection strings -->
     <string name="max_tokens_name">Max Tokens</string>
@@ -2879,9 +2570,9 @@
     <string name="edit">Edit</string>
     <string name="duplicate">Duplicate</string>
     <string name="delete">Delete</string>
-    <string name="character_setting_preview">Character Setting: %1$s...</string>
-    <string name="other_content_chat_preview">Other Content (Chat): %1$s...</string>
-    <string name="advanced_custom_preview">Advanced Custom: %1$s...</string>
+    <string name="character_setting_preview">Character Setting: %1$s…</string>
+    <string name="other_content_chat_preview">Other Content (Chat): %1$s…</string>
+    <string name="advanced_custom_preview">Advanced Custom: %1$s…</string>
     <string name="tag_management">Tag Management</string>
     <string name="create_new_tag">Create Tag</string>
     <string name="tag_market">Tag Market</string>
@@ -2892,8 +2583,7 @@
     <string name="tag_export_select_at_least_one">Please select at least one tag</string>
     <string name="tag_import_invalid_format">Invalid tag file format</string>
     <string name="tag_import_summary">Tag import completed: created %1$d, updated %2$d, skipped %3$d</string>
-    <string name="content_preview">Content: %1$s...</string>
-    <string name="create_character_card">Create Character Card</string>
+    <string name="content_preview">Content: %1$s…</string>
     <string name="edit_character_card">Edit Character Card</string>
     <string name="description_optional">Description (Optional)</string>
     <string name="save">Save</string>
@@ -2935,33 +2625,25 @@
     <string name="appearance_prompt">Appearance Prompt</string>
     <string name="appearance_prompt_desc">Describe character appearance features for generating selfie images</string>
     <string name="appearance_description_label">Appearance Description</string>
-    <string name="appearance_prompt_placeholder">e.g.: long hair, purple eyes, sweater vest...</string>
+    <string name="appearance_prompt_placeholder">e.g.: long hair, purple eyes, sweater vest…</string>
     <string name="appearance_prompt_tip">Tip: Use English keywords to describe appearance features, separate multiple keywords with commas</string>
     <string name="feature_explanation">Feature Explanation</string>
     <string name="waifu_mode_explanation">• Normal Mode: AI responses sent all at once\n• Waifu Mode: AI responses split by sentences, each in separate bubbles\n• Smart Delay: Calculate delay time based on sentence length\n• Merge Send: consecutive short user messages are combined into one message after a pause\n• Auto Cleanup: Remove status tags, show only plain text\n• Optional Features: merge send, remove end punctuation, edit Waifu prompt, enable emoticons\n• Use Case: Simulate more natural conversation rhythm\n• Note: This mode may not adapt well to tool calls</string>
     <string name="settings_saved_message">Settings saved</string>
 
-    <string name="github_account_not_logged_in">Not logged in</string>
 
-    <string name="github_account_info_title">Account info</string>
-    <string name="github_account_info_id">ID</string>
-    <string name="github_account_info_public_repos">Public repos</string>
-    <string name="github_account_info_followers">Followers</string>
-    <string name="github_account_info_following">Following</string>
-    <string name="github_account_info_not_available">Login to view account info</string>
-    <string name="github_account_not_logged_in_desc">Please login to GitHub first</string>
 
     <!-- Character Card Dialog -->
     <string name="character_card_description">Description</string>
     <string name="character_card_character_setting">Character Setting</string>
-    <string name="character_card_character_setting_placeholder">Describe the character\'s personality traits...</string>
+    <string name="character_card_character_setting_placeholder">Describe the character\'s personality traits…</string>
     <string name="character_card_opening_statement">Opening Statement</string>
-    <string name="character_card_opening_statement_placeholder">Character\'s opening statement or greeting...</string>
+    <string name="character_card_opening_statement_placeholder">Character\'s opening statement or greeting…</string>
     <string name="character_card_translate_opening_statement">Translate Opening Statement</string>
     <string name="character_card_other_content_chat">Other Content (Chat)</string>
     <string name="character_card_other_content_voice">Other Content (Voice)</string>
-    <string name="character_card_other_content_chat_placeholder">Character background, experiences, etc...</string>
-    <string name="character_card_other_content_voice_placeholder">Put voice-specific additions here...</string>
+    <string name="character_card_other_content_chat_placeholder">Character background, experiences, etc…</string>
+    <string name="character_card_other_content_voice_placeholder">Put voice-specific additions here…</string>
     <string name="character_card_tags">Tags</string>
     <string name="character_card_no_custom_tags">No tags available. Please create them in settings.</string>
     <string name="character_groups">Groups</string>
@@ -3004,9 +2686,9 @@
     <string name="character_card_tool_access_requires_use_package">Package / Skill / MCP access is selected, but use_package is not allowed yet. Please enable use_package in the Built-ins tab first.</string>
     <string name="character_card_tool_access_denied_runtime">This role card is not allowed to use this tool/source</string>
     <string name="character_card_custom_prompt">Custom Prompt</string>
-    <string name="character_card_custom_prompt_placeholder">Advanced custom prompt...</string>
+    <string name="character_card_custom_prompt_placeholder">Advanced custom prompt…</string>
     <string name="character_card_marks">Notes</string>
-    <string name="character_card_marks_placeholder">Private notes, won\'t affect AI...</string>
+    <string name="character_card_marks_placeholder">Private notes, won\'t affect AI…</string>
     <string name="character_card_edit_name">Edit Name</string>
     <string name="character_card_edit_description">Edit Description</string>
     <string name="character_card_edit_character_setting">Edit Character Setting</string>
@@ -3015,7 +2697,7 @@
     <string name="character_card_edit_other_content_voice">Edit Other Content (Voice)</string>
     <string name="character_card_edit_custom_prompt">Edit Custom Prompt</string>
     <string name="character_card_edit_marks">Edit Notes</string>
-    <string name="character_card_fullscreen_edit_placeholder">Enter content here...</string>
+    <string name="character_card_fullscreen_edit_placeholder">Enter content here…</string>
     <string name="character_card_fullscreen_edit">Fullscreen Edit</string>
     <string name="character_card_avatar">Avatar</string>
     <string name="character_card_default_avatar">Default Avatar</string>
@@ -3063,7 +2745,6 @@
     <string name="custom_url_config">Custom URL Configuration</string>
     <string name="config_name_label">Configuration Name</string>
     <string name="signin_url">Sign-in URL</string>
-    <string name="tab_config">Tab Configuration</string>
     <string name="tab_number">Tab %1$d</string>
     <string name="title_label">Title</string>
     <string name="url_label">URL</string>
@@ -3081,14 +2762,10 @@
     <string name="open_terminal">Open Terminal</string>
 
     <!-- MCP Market Screen -->
-    <string name="browse">Browse</string>
     <string name="user_avatar">User Avatar</string>
     <string name="clear_search">Clear Search</string>
     <string name="no_matching_plugins_found">No matching plugins found</string>
     <string name="please_login_github_first">Please login to GitHub first</string>
-    <string name="logout">Logout</string>
-    <string name="available">Available</string>
-    <string name="closed">Closed</string>
 
     <string name="github_account">GitHub Account</string>
     <string name="login_github">Login to GitHub</string>
@@ -3118,7 +2795,6 @@
     <string name="market_review_approved">Approved</string>
     <string name="market_review_pending">Pending Review</string>
     <string name="remove">Remove</string>
-    <string name="republish">Republish</string>
 
     <!-- Additional strings -->
     <string name="try_changing_keywords">Try changing keywords</string>
@@ -3135,8 +2811,8 @@
     <string name="install_config_example">{\"mcpServers\": {\"example\": {\"command\": \"npx\", \"args\": [\"example@latest\"]}}}</string>
     <string name="install_config_optional_description">Provide MCP configuration JSON for users to import directly. Optional.</string>
     <string name="install_config_colon">Install Config: %1$s</string>
-    <string name="updating_progress">Updating...</string>
-    <string name="publishing_progress">Publishing...</string>
+    <string name="updating_progress">Updating…</string>
+    <string name="publishing_progress">Publishing…</string>
     <string name="please_check_submitted_info">Please check the information you submitted:</string>
     <string name="name_colon">Name: %1$s</string>
     <string name="description_colon">Description: %1$s</string>
@@ -3183,7 +2859,7 @@
     <string name="mcp_plugin_no_comments">No comments yet</string>
     <string name="mcp_plugin_be_first_comment">Be the first to comment!</string>
     <string name="mcp_plugin_add_comment">Add Comment</string>
-    <string name="mcp_plugin_comment_hint">Share your thoughts or ask questions...</string>
+    <string name="mcp_plugin_comment_hint">Share your thoughts or ask questions…</string>
     <string name="mcp_plugin_post_comment">Post</string>
     <string name="mcp_plugin_cancel">Cancel</string>
 
@@ -3315,12 +2991,12 @@
     <string name="mnn_refresh_models">Refresh model list</string>
     <string name="mnn_delete_model_done">Local model deleted</string>
     <string name="mnn_delete_model_failed">Could not delete the local model. Check the logs.</string>
-    <string name="mnn_loading_models">Loading model list...</string>
-    <string name="mnn_connecting">Connecting...</string>
+    <string name="mnn_loading_models">Loading model list…</string>
+    <string name="mnn_connecting">Connecting…</string>
     <string name="mnn_load_failed">Load Failed</string>
     <string name="mnn_retry">Retry</string>
     <string name="mnn_start_download">Start Download</string>
-    <string name="mnn_search_models">Search models...</string>
+    <string name="mnn_search_models">Search models…</string>
     <string name="mnn_no_search_results">No matching models found</string>
     <string name="mnn_local_model_tip">Local models have limited understanding. It\'s recommended to disable memory links and enable tool restrictions for conversations</string>
     <string name="mnn_forward_type">Forward Type</string>
@@ -3413,7 +3089,7 @@
     <string name="visual">Visual</string>
     <string name="plain_text">Plain Text</string>
     <string name="plain_text_content">Plain Text Content</string>
-    <string name="input_text_content">Enter text content...</string>
+    <string name="input_text_content">Enter text content…</string>
     <string name="text_label">Text</string>
     <string name="attributes_optional">Attributes (Optional)</string>
     <string name="content_label">Content</string>
@@ -3442,7 +3118,6 @@
     <string name="version_code">Version Code</string>
     <string name="app_icon">App Icon:</string>
     <string name="click_select_icon">Click to select icon</string>
-    <string name="exporting">Exporting</string>
     <string name="export_failed">Export Failed</string>
     <string name="file_saved_to">File saved to:</string>
     <string name="token_limit_warning">Token Limit Warning</string>
@@ -3452,7 +3127,7 @@
     <string name="microphone_permission_denied_toast">Microphone permission denied</string>
     <string name="executing_tool">Executing tool: %1$s</string>
     <string name="processing_tool_result">Processing tool result: %1$s</string>
-    <string name="input_question_hint">Enter your question...</string>
+    <string name="input_question_hint">Enter your question…</string>
     <string name="input_question_with_workspace">Enter question, use @ to reference files</string>
     <string name="add_attachment">Add Attachment</string>
     <string name="user_uploaded_image">User uploaded image</string>
@@ -3620,16 +3295,8 @@
 
     <!-- Chat History Management -->
     <string name="default_profile_name">Default Profile</string>
-    <string name="speech_services_profiles_title">Speech service profiles</string>
-    <string name="speech_services_profiles_desc">Save and switch independent text-to-speech and speech-recognition configurations.</string>
-    <string name="speech_services_profile_current">Current profile</string>
     <string name="speech_services_profile_migrated_tts">Migrated TTS profile</string>
-    <string name="speech_services_profile_next_builtin">Next built-in voice</string>
     <string name="speech_services_profile_migrated_stt">Migrated STT profile</string>
-    <string name="speech_services_profile_create">Create speech profile</string>
-    <string name="speech_services_profile_rename">Rename speech profile</string>
-    <string name="speech_services_profile_delete">Delete speech profile</string>
-    <string name="speech_services_profile_delete_message">Delete speech profile “%1$s”? The active profile cannot be deleted.</string>
     <string name="removed_character_card_binding">Removed character card binding from %1$d chat(s)</string>
     <string name="assigned_chats_to_character_card">Assigned %1$d chat(s) to \"%2$s\"</string>
     <string name="assigned_chats_to_group">Assigned %1$d chat(s) to group \"%2$s\"</string>
@@ -3712,8 +3379,8 @@
     <string name="backup_room_db_restore_from_file">Restore from file</string>
     <string name="backup_room_db_recent_auto_backups">Recent 3 backups (auto + manual, showing only 3)</string>
     <string name="backup_room_db_restore_to_day">Restore to: %1$s</string>
-    <string name="backup_room_db_backing_up">Backing up database...</string>
-    <string name="backup_room_db_restoring">Restoring database...</string>
+    <string name="backup_room_db_backing_up">Backing up database…</string>
+    <string name="backup_room_db_restoring">Restoring database…</string>
     <string name="backup_room_db_restore_success">Restore successful</string>
     <string name="backup_room_db_restore_failed">Restore failed</string>
     <string name="backup_room_db_backup_type_auto">Auto</string>
@@ -3737,24 +3404,24 @@
     <string name="backup_raw_snapshot_desc">This archives app data that is removed by Clear data: internal files/shared_prefs/datastore/databases and Android/data/package/files (the terminal Linux environment can be very large, so it is excluded by default). Restoring overwrites current data and requires an app restart. Some encrypted data may not work after device migration or reinstall.</string>
     <string name="backup_raw_snapshot_backup_now">Backup now</string>
     <string name="backup_raw_snapshot_restore_from_file">Restore from file</string>
-    <string name="backup_raw_snapshot_backing_up">Creating file snapshot backup...</string>
-    <string name="backup_raw_snapshot_restoring">Restoring file snapshot backup...</string>
+    <string name="backup_raw_snapshot_backing_up">Creating file snapshot backup…</string>
+    <string name="backup_raw_snapshot_restoring">Restoring file snapshot backup…</string>
     <string name="backup_raw_snapshot_progress_preparing">Preparing…</string>
     <string name="backup_raw_snapshot_progress_scanning_files">Scanning files…</string>
     <string name="backup_raw_snapshot_progress_scanning_files_with_count">Scanning files: %1$d</string>
-    <string name="backup_raw_snapshot_progress_zipping_files">Packaging files...</string>
-    <string name="backup_raw_snapshot_progress_zipping_external_files">Packaging Android/data/package/files...</string>
-    <string name="backup_raw_snapshot_progress_zipping_shared_prefs">Packaging shared_prefs...</string>
-    <string name="backup_raw_snapshot_progress_zipping_datastore">Packaging datastore...</string>
-    <string name="backup_raw_snapshot_progress_zipping_databases">Packaging databases...</string>
-    <string name="backup_raw_snapshot_progress_finalizing">Finalizing...</string>
-    <string name="backup_raw_snapshot_progress_reading_zip">Reading backup file...</string>
-    <string name="backup_raw_snapshot_progress_extracting">Extracting...</string>
-    <string name="backup_raw_snapshot_progress_replacing_files">Writing files...</string>
-    <string name="backup_raw_snapshot_progress_replacing_external_files">Writing Android/data/package/files...</string>
-    <string name="backup_raw_snapshot_progress_replacing_shared_prefs">Writing shared_prefs...</string>
-    <string name="backup_raw_snapshot_progress_replacing_datastore">Writing datastore...</string>
-    <string name="backup_raw_snapshot_progress_replacing_databases">Writing databases...</string>
+    <string name="backup_raw_snapshot_progress_zipping_files">Packaging files…</string>
+    <string name="backup_raw_snapshot_progress_zipping_external_files">Packaging Android/data/package/files…</string>
+    <string name="backup_raw_snapshot_progress_zipping_shared_prefs">Packaging shared_prefs…</string>
+    <string name="backup_raw_snapshot_progress_zipping_datastore">Packaging datastore…</string>
+    <string name="backup_raw_snapshot_progress_zipping_databases">Packaging databases…</string>
+    <string name="backup_raw_snapshot_progress_finalizing">Finalizing…</string>
+    <string name="backup_raw_snapshot_progress_reading_zip">Reading backup file…</string>
+    <string name="backup_raw_snapshot_progress_extracting">Extracting…</string>
+    <string name="backup_raw_snapshot_progress_replacing_files">Writing files…</string>
+    <string name="backup_raw_snapshot_progress_replacing_external_files">Writing Android/data/package/files…</string>
+    <string name="backup_raw_snapshot_progress_replacing_shared_prefs">Writing shared_prefs…</string>
+    <string name="backup_raw_snapshot_progress_replacing_datastore">Writing datastore…</string>
+    <string name="backup_raw_snapshot_progress_replacing_databases">Writing databases…</string>
     <string name="backup_raw_snapshot_restore_confirm_title">Confirm file snapshot restore</string>
     <string name="backup_raw_snapshot_restore_confirm_message">This will overwrite current app data with the following backup:\n%1$s\n\nThis action cannot be undone. It is recommended to perform a backup before restoring.</string>
     <string name="backup_raw_snapshot_restore_confirm_action">Confirm restore</string>
@@ -3780,9 +3447,9 @@
     <string name="backup_model_config_subtitle">Backup and restore all model settings, including API keys and parameters</string>
     <string name="backup_model_config_current_count">Current model configurations: %1$d.</string>
 
-    <string name="backup_exporting">Exporting %1$s...</string>
-    <string name="backup_importing">Importing %1$s...</string>
-    <string name="backup_deleting">Clearing chat history...</string>
+    <string name="backup_exporting">Exporting %1$s…</string>
+    <string name="backup_importing">Importing %1$s…</string>
+    <string name="backup_deleting">Clearing chat history…</string>
     <string name="backup_export_success">Export Successful</string>
     <string name="backup_import_success">Import Successful</string>
     <string name="backup_delete_success">Delete Successful</string>
@@ -3939,7 +3606,7 @@
     <string name="backup_cancel">Cancel</string>
 
     <!-- Help Screen - Mirror Selection Dialog -->
-    <string name="help_loading_message">Loading user guide...</string>
+    <string name="help_loading_message">Loading user guide…</string>
 
     <!-- About Screen -->
     <string name="about_version_unknown">Unknown</string>
@@ -3958,7 +3625,6 @@
     <string name="ffmpeg_param_framerate">-r: Frame rate</string>
     <string name="ffmpeg_command_success">Command executed successfully</string>
     <string name="ffmpeg_command_failed">Command execution failed</string>
-    <string name="ffmpeg_command_label">Command: %1$s</string>
     <string name="ffmpeg_return_code">Return code: %1$s</string>
     <string name="ffmpeg_processing_time">Processing time: %1$sms</string>
 
@@ -3972,7 +3638,7 @@
     <string name="uidebugger_activity_monitor_listening">Listening for Activity events</string>
     <string name="uidebugger_activity_monitor_stopped">Monitoring stopped</string>
     <string name="uidebugger_activity_monitor_current_activity">Current activity</string>
-    <string name="uidebugger_activity_monitor_waiting">Listening... waiting for Activity events</string>
+    <string name="uidebugger_activity_monitor_waiting">Listening… waiting for Activity events</string>
     <string name="uidebugger_activity_monitor_click_to_start">Click Start Monitoring to begin listening for Activity events</string>
     <string name="uidebugger_activity_monitor_event_log">Event log (%1$d)</string>
     <string name="uidebugger_activity_monitor_item_activity">Activity: %1$s</string>
@@ -4066,7 +3732,7 @@
     <string name="toolreg_link_memories_desc">Link memories: [%1$s] -&gt; [%2$s] (type: %3$s)</string>
     <string name="toolreg_use_package_desc">Use tool package: %1$s</string>
     <string name="toolreg_calculate_desc">Calculate expression: %1$s</string>
-    <string name="toolreg_visit_web_search_link_desc">Visit link #%1$s from previous search results (Visit Key: %2$s...)</string>
+    <string name="toolreg_visit_web_search_link_desc">Visit link #%1$s from previous search results (Visit Key: %2$s…)</string>
 
     <string name="toolreg_visit_web_url_desc">Visit web page: %1$s</string>
     <string name="toolreg_visit_web_desc">Visit web page</string>
@@ -4179,13 +3845,12 @@
     <string name="autoglm_open_apikey_tip">After logging in, create and copy your API Key on the Zhipu platform</string>
     <string name="autoglm_api_key_placeholder">Paste your Zhipu API Key here</string>
     <string name="autoglm_one_click_button">One-Click AutoGLM Config</string>
-    <string name="autoglm_status_running">Running one-click configuration, please wait...</string>
+    <string name="autoglm_status_running">Running one-click configuration, please wait…</string>
     <string name="autoglm_status_success">AutoGLM one-click configuration completed:\n- Created or updated the AutoGLM UI controller model configuration (autoglm-phone, Zhipu)\n- Switched the "UI Controller" feature to this configuration\n- Disabled automatic_ui_base and enabled automatic_ui_subagent\n\nYou can now use AutoGLM mode in the chat interface.</string>
     <string name="autoglm_status_error">One-click configuration failed: %1$s</string>
     <string name="autoglm_error_empty_api_key">Please fill in the Zhipu API Key first.</string>
 
     <!-- Skill Market -->
-    <string name="beta_plan_enabled">Joined Beta Program</string>
     <string name="confirm_skill_git_import_deployment">I confirm that this Skill can be properly installed and used through the app\'s Git repository import method</string>
     <string name="experimental_virtual_display">Experimental Virtual Display</string>
     <string name="experimental_virtual_display_description">Use ADB+Shizuku automation based on virtual display. This feature is still experimental and may be unstable.</string>
@@ -4382,8 +4047,8 @@
     <string name="memory_repository_folder_description_content">This is the description of the %1$s folder.</string>
 
     <!-- Gemini Provider -->
-    <string name="gemini_connecting">Connecting...</string>
-    <string name="gemini_connected_success">Connected, processing response...</string>
+    <string name="gemini_connecting">Connecting…</string>
+    <string name="gemini_connected_success">Connected, processing response…</string>
     <string name="gemini_request_headers">Request headers: \n%1$s</string>
     <string name="gemini_response_empty">Response is empty</string>
     <string name="gemini_unknown_error">Unknown error</string>
@@ -4525,7 +4190,7 @@
     <!-- Edit Memory Sheet -->
     <string name="memory_folder_label2">Folder</string>
     <string name="memory_tags">Tags</string>
-    <string name="memory_add_tag_hint">Add new tag...</string>
+    <string name="memory_add_tag_hint">Add new tag…</string>
 
     <!-- Memory App Bar -->
 
@@ -4538,10 +4203,8 @@
     <string name="autoglm_virtual_screen">Virtual screen this time</string>
 
     <!-- HTML Packager Screen -->
-    <string name="htmlpackager_step1_title">Step 1: Select project folder</string>
     <string name="htmlpackager_select_folder">Select Folder</string>
     <string name="htmlpackager_selected">Selected: %1$s</string>
-    <string name="htmlpackager_step2_title">Step 2: Specify entry file</string>
     <string name="htmlpackager_main_html">Main HTML file</string>
     <string name="htmlpackager_generate_package">Generate Package</string>
 
@@ -4590,7 +4253,7 @@
     <string name="mcp_deploy_in_progress">Deploying</string>
     <string name="mcp_env_variables">Environment Variables</string>
     <string name="mcp_close">Close</string>
-    <string name="mcp_preparing_deploy">Preparing to deploy...</string>
+    <string name="mcp_preparing_deploy">Preparing to deploy…</string>
     <string name="mcp_deploy_completed">Deployment Completed</string>
     <string name="mcp_deploy_log">Deployment Log</string>
     <string name="mcp_lines_count">%1$d lines</string>
@@ -4608,7 +4271,7 @@
     <string name="mcp_edit_deploy_commands">Edit Deployment Commands</string>
     <string name="mcp_command_hint">One command per line. Ensure correctness. Start command will be skipped.</string>
     <string name="mcp_deploy_commands">Deployment Commands</string>
-    <string name="mcp_loading_commands">Loading commands...</string>
+    <string name="mcp_loading_commands">Loading commands…</string>
     <string name="mcp_lines_suffix">%1$d lines</string>
     <string name="mcp_confirm_and_deploy">Confirm and Deploy</string>
 
@@ -4617,14 +4280,14 @@
     <string name="mcp_operation_success">%1$s successful!</string>
     <string name="mcp_plugin_installed_to">Plugin has been %1$s to:</string>
     <string name="mcp_operation_failed">%1$s failed</string>
-    <string name="mcp_preparing_operation">Preparing %1$s...</string>
-    <string name="mcp_downloading_plugin">Downloading plugin...</string>
-    <string name="mcp_deleting_files">Deleting files...</string>
-    <string name="mcp_extracting_files">Extracting files...</string>
+    <string name="mcp_preparing_operation">Preparing %1$s…</string>
+    <string name="mcp_downloading_plugin">Downloading plugin…</string>
+    <string name="mcp_deleting_files">Deleting files…</string>
+    <string name="mcp_extracting_files">Extracting files…</string>
     <string name="mcp_operation_complete">%1$s complete!</string>
-    <string name="mcp_preparing">Preparing...</string>
+    <string name="mcp_preparing">Preparing…</string>
     <string name="mcp_ok">OK</string>
-    <string name="mcp_operation_in_progress">%1$s in progress...</string>
+    <string name="mcp_operation_in_progress">%1$s in progress…</string>
 
     <!-- Shell Executor Preset Commands -->
     <string name="shell_cmd_test">Test Command</string>
@@ -4738,13 +4401,13 @@
     <!-- Plan Execution Task (UI error messages shown to users) -->
 
     <!-- Conversation Service (UI progress messages shown to users) -->
-    <string name="conversation_summary_preparing">Preparing summary...</string>
-    <string name="conversation_summary_writing_title">Writing title...</string>
-    <string name="conversation_summary_core_task">Core task status...</string>
-    <string name="conversation_summary_interaction">Interaction &amp; scenario...</string>
-    <string name="conversation_summary_progress">Conversation progress...</string>
-    <string name="conversation_summary_key_info">Key info &amp; context...</string>
-    <string name="conversation_summary_finishing">Finishing...</string>
+    <string name="conversation_summary_preparing">Preparing summary…</string>
+    <string name="conversation_summary_writing_title">Writing title…</string>
+    <string name="conversation_summary_core_task">Core task status…</string>
+    <string name="conversation_summary_interaction">Interaction &amp; scenario…</string>
+    <string name="conversation_summary_progress">Conversation progress…</string>
+    <string name="conversation_summary_key_info">Key info &amp; context…</string>
+    <string name="conversation_summary_finishing">Finishing…</string>
     <string name="conversation_summary_completed">Summary completed</string>
 
     <!-- Plan Mode Manager (UI status messages shown to users) -->
@@ -4847,12 +4510,12 @@
     <string name="mcp_deployment_create_directory_failed">Failed to create plugin directory</string>
     <string name="mcp_deployment_minimal_complete">%1$s type plugin minimal deployment complete, ready to use</string>
     <string name="mcp_deployment_plugin_not_exist">Plugin directory does not exist: %1$s</string>
-    <string name="mcp_deployment_using_market_config">Using market config to deploy plugin...</string>
-    <string name="mcp_deployment_analyzing_structure">Analyzing project structure...</string>
-    <string name="mcp_deployment_saving_config">Saving MCP config...</string>
+    <string name="mcp_deployment_using_market_config">Using market config to deploy plugin…</string>
+    <string name="mcp_deployment_analyzing_structure">Analyzing project structure…</string>
+    <string name="mcp_deployment_saving_config">Saving MCP config…</string>
     <string name="mcp_deployment_save_config_failed">Failed to save MCP config</string>
     <string name="mcp_deployment_error">Deployment error: %1$s</string>
-    <string name="mcp_deployment_copying_files">Copying plugin files to target directory...</string>
+    <string name="mcp_deployment_copying_files">Copying plugin files to target directory…</string>
     <string name="mcp_deployment_copy_failed">Failed to copy files to target directory: %1$s</string>
     <string name="mcp_deployment_switching_directory">Switching to plugin directory</string>
     <string name="mcp_deployment_switch_failed">Failed to switch to plugin directory</string>
@@ -4866,12 +4529,12 @@
 
     <!-- Web Visit Tool UI -->
     <string name="webvisit_title">Web Browsing</string>
-    <string name="webvisit_status_loading_page">Loading page...</string>
-    <string name="webvisit_status_waiting_page">Waiting for page to fully load...</string>
-    <string name="webvisit_status_captcha">Please complete CAPTCHA verification within %1$d seconds...</string>
-    <string name="webvisit_status_extracting">Extracting content, will auto-continue in %1$d seconds...</string>
-    <string name="webvisit_status_extracted_waiting">Content extracted, waiting for manual continue...</string>
-    <string name="webvisit_status_waiting_extraction">Page loaded, waiting for content extraction...</string>
+    <string name="webvisit_status_loading_page">Loading page…</string>
+    <string name="webvisit_status_waiting_page">Waiting for page to fully load…</string>
+    <string name="webvisit_status_captcha">Please complete CAPTCHA verification within %1$d seconds…</string>
+    <string name="webvisit_status_extracting">Extracting content, will auto-continue in %1$d seconds…</string>
+    <string name="webvisit_status_extracted_waiting">Content extracted, waiting for manual continue…</string>
+    <string name="webvisit_status_waiting_extraction">Page loaded, waiting for content extraction…</string>
     <string name="webvisit_button_cancel_countdown">Cancel Countdown</string>
     <string name="webvisit_button_cancel_auto">Cancel Auto</string>
     <string name="webvisit_button_cancel">Cancel</string>
@@ -4882,22 +4545,11 @@
     <string name="webvisit_button_extract">Extract Content</string>
     <string name="webvisit_cancelled">Operation cancelled</string>
     <string name="webvisit_webview_unavailable">WebView unavailable, cannot extract content.</string>
-    <string name="webvisit_help_loading_page">Loading page, please wait...</string>
+    <string name="webvisit_help_loading_page">Loading page, please wait…</string>
     <string name="webvisit_help_countdown">Auto-countdown in progress, click \"Cancel Countdown\" to stop auto-processing</string>
     <string name="webvisit_help_manual_mode">Switched to manual mode, click \"Manual Extract\" to continue</string>
 
     <!-- SiliconFlow Voice Provider -->
-    <string name="siliconflow_voice_alex">Alex - Calm Male Voice</string>
-    <string name="siliconflow_voice_benjamin">Benjamin - Deep Male Voice</string>
-    <string name="siliconflow_voice_charles">Charles - Magnetic Male Voice</string>
-    <string name="siliconflow_voice_david">David - Cheerful Male Voice</string>
-    <string name="siliconflow_voice_anna">Anna - Calm Female Voice</string>
-    <string name="siliconflow_voice_bella">Bella - Passionate Female Voice</string>
-    <string name="siliconflow_voice_claire">Claire - Gentle Female Voice</string>
-    <string name="siliconflow_voice_diana">Diana - Cheerful Female Voice</string>
-    <string name="siliconflow_error_api_key_not_set">API key not set, please fill in settings.</string>
-    <string name="siliconflow_error_voice_id_not_set">Voice ID not set, please select a valid voice.</string>
-    <string name="siliconflow_error_init_failed">Unexpected error initializing SiliconFlow TTS service</string>
 
     <!-- Model List Fetcher -->
     <string name="modellist_error_cannot_connect">Cannot connect to server, please check network connection and API address</string>
@@ -4919,7 +4571,7 @@
     <string name="gemini_connection_test_failed">Connection test failed: %1$s</string>
 
     <string name="provider_error_response_empty">API response is empty</string>
-    <string name="provider_error_retry_message">%1$s, retrying (%2$d)...</string>
+    <string name="provider_error_retry_message">%1$s, retrying (%2$d)…</string>
     <string name="provider_error_timeout">Connection timeout</string>
     <string name="provider_error_unknown_host">Unknown host</string>
     <string name="provider_error_network_interrupted">Network interrupted</string>
@@ -4930,7 +4582,7 @@
     <string name="openai_error_api_request_failed_with_status">API request failed, status code: %1$d, error: %2$s</string>
     <string name="openai_error_response_failed">Failed to get AI response: %1$s</string>
     <string name="openai_error_connection_timeout">Connection timeout or interrupted, retried %1$d times: %2$s</string>
-    <string name="openai_error_tls_connection_failed">TLS handshake or identity verification failed after %1$d retries. Check the network route, proxy, and provider connection.</string>
+    <string name="openai_error_tls_connection_failed">TLS handshake or identity verification failed. Retry count: %1$d. Check the network route, proxy, and provider connection.</string>
     <string name="openai_error_response_empty">API response is empty</string>
     <string name="openai_error_stream_output_empty">The model request ended before any visible output was received.\nDiagnostic code: %1$s\nExport the diagnostic log.</string>
     <string name="openai_error_parse_response_failed">Failed to parse response: %1$s</string>
@@ -4944,10 +4596,10 @@
     <string name="phone_agent_virtual_screen_create_failed">Failed to create virtual screen.</string>
     <string name="phone_agent_virtual_screen_prewarm_failed">Virtual screen prewarm failed: %1$s</string>
     <string name="phone_agent_virtual_screen_not_started">Virtual screen failed to start, aborted to avoid operations on main screen.</string>
-    <string name="phone_agent_thinking">Thinking...</string>
+    <string name="phone_agent_thinking">Thinking…</string>
     <string name="phone_agent_completed">Completed</string>
-    <string name="phone_agent_executing_action">Executing %1$s...</string>
-    <string name="phone_agent_executing">Executing...</string>
+    <string name="phone_agent_executing_action">Executing %1$s…</string>
+    <string name="phone_agent_executing">Executing…</string>
 
     <!-- Workflow Executor -->
     <string name="workflow_skip">Skip</string>
@@ -5169,7 +4821,7 @@
     <string name="chat_auto_update_memory_failed">Automatic memory update failed: %1$s</string>
     <string name="chat_summarizing_please_wait">Summarizing, please wait</string>
     <string name="chat_conversation_summary_generated">Conversation summary generated</string>
-    <string name="chat_compressing_history">Compressing history records...</string>
+    <string name="chat_compressing_history">Compressing history records…</string>
     <string name="chat_ai_service_unavailable_summarize">AI service unavailable, cannot summarize</string>
     <string name="chat_summarize_failed_no_valid_summary">Summarization failed: unable to generate valid summary</string>
     <string name="chat_summarize_generation_failed">Summary generation failed: %1$s</string>
@@ -5246,19 +4898,19 @@
     <string name="mcp_command_response">Response</string>
 
     <!-- EnhancedAIService -->
-    <string name="enhanced_processing_message">Processing message...</string>
-    <string name="enhanced_connecting_service">Connecting to AI service...</string>
-    <string name="enhanced_receiving_response">Receiving AI response...</string>
+    <string name="enhanced_processing_message">Processing message…</string>
+    <string name="enhanced_connecting_service">Connecting to AI service…</string>
+    <string name="enhanced_receiving_response">Receiving AI response…</string>
     <string name="enhanced_error_with_message">Error: %1$s</string>
     <string name="enhanced_pure_thinking_only_warning">Warning: Please output main content and do not output thinking-only responses.</string>
     <string name="enhanced_truncated_tool_call_warning">Warning: A tool call was truncated by the model output limit. All tool calls in this round were invalidated and will not be executed. Try reducing single-turn output, splitting the task, or switching to a more suitable model/provider.</string>
     <string name="status_warning_ai_error_summary">The AI made an error</string>
     <string name="status_warning_ai_error_detail_title">AI Error Reason</string>
-    <string name="enhanced_receiving_tool_result">Receiving AI response after tool execution...</string>
+    <string name="enhanced_receiving_tool_result">Receiving AI response after tool execution…</string>
     <string name="enhanced_process_tool_result_failed">Failed to process tool execution result: %1$s</string>
 
     <!-- OpenAIProvider -->
-    <string name="openai_retry_with_count">%1$s, retrying for the %2$d time...</string>
+    <string name="openai_retry_with_count">%1$s, retrying for the %2$d time…</string>
     <string name="openai_error_timeout">Connection timeout</string>
     <string name="openai_error_cannot_resolve_host">Cannot resolve host</string>
     <string name="openai_error_network_interrupted">Network interrupted</string>
@@ -5297,7 +4949,6 @@
     <string name="openai_stt_error_api_key_not_set">OpenAI STT API Key not set, please fill in settings.</string>
     <string name="openai_stt_error_model_not_set">OpenAI STT model not set, please fill in settings (e.g., whisper-1 or gpt-4o-mini-transcribe).</string>
     <string name="openai_stt_error_file_too_large">Audio file too large (>%1$dMB), please shorten recording duration.</string>
-    <string name="openai_stt_error_request_failed">OpenAI STT request failed</string>
 
     <!-- OpenAIVoiceProvider -->
     <string name="openai_tts_error_url_not_set">OpenAI TTS URL not set, please enter the complete interface address (e.g., https://xxx/v1/audio/speech).</string>
@@ -5526,11 +5177,11 @@
     <string name="prompt_tag_unnamed">Unnamed Tag</string>
 
     <!-- MessageProcessingDelegate -->
-    <string name="message_processing">Processing message...</string>
+    <string name="message_processing">Processing message…</string>
     <string name="message_role_user">User</string>
     <string name="role_card_chat_model_binding_parse_failed">Failed to parse role-card chat-model binding</string>
     <string name="message_workspace_sync_failed">Workspace state sync failed: %1$s</string>
-    <string name="message_summarizing">Summarizing memories...</string>
+    <string name="message_summarizing">Summarizing memories…</string>
     <string name="message_send_failed">Failed to send message: %1$s</string>
     <string name="message_send_interrupted_unexpected">Message sending was interrupted unexpectedly. Check the diagnostic log before trying again.</string>
     <string name="message_send_terminal_missing">The message turn ended without a terminal state.\nDiagnostic code: %1$s\nExport the diagnostic log.</string>
@@ -5541,7 +5192,6 @@
     <string name="deepgram_stt_api_key_not_set">Deepgram STT API Key not set, please fill in settings.</string>
     <string name="deepgram_stt_model_not_set">Deepgram STT model not set, please fill in settings (e.g., nova-2).</string>
     <string name="deepgram_stt_file_too_large">Audio file too large (>%1$dMB), please shorten recording duration.</string>
-    <string name="deepgram_stt_request_failed">Deepgram STT request failed</string>
 
     <!-- ToolRegistration -->
 
@@ -5631,7 +5281,6 @@
     <string name="web_session_history_delete_past_week">Past week</string>
     <string name="web_session_history_delete_all_time">All time</string>
     <string name="web_session_history_delete_cancel">Cancel</string>
-    <string name="web_session_history_replay_failed">The current browser session cannot restore this media item</string>
     <plurals name="web_session_history_selected_count">
         <item quantity="one">%1$d selected</item>
         <item quantity="other">%1$d selected</item>
@@ -5983,7 +5632,6 @@
     <string name="create_and_publish">Create and publish</string>
     <string name="artifact_type_script">Script</string>
     <string name="artifact_type_package">Plugin</string>
-    <string name="downloading">Downloading</string>
     <string name="market_sort_updated">Recently updated</string>
     <string name="market_sort_downloads">Downloads</string>
     <string name="market_sort_likes">Likes</string>
@@ -6063,9 +5711,9 @@
     <string name="market_publish_new_version_detail_desc">This plugin allows community updates. You can submit a new version, and it will become public after review.</string>
     <string name="market_allow_public_updates_title">Allow anyone to update this plugin</string>
     <string name="market_allow_public_updates_desc">When enabled, other signed-in users can submit new versions for this plugin. Only the original publisher can change this switch.</string>
-    <string name="artifact_publish_encrypt_title">Encrypt published asset</string>
-    <string name="artifact_publish_encrypt_desc">When enabled, scripts are AST-minified and package resources upload in Operit protected format. Install and cache stay encrypted, and runtime reads decrypt automatically.</string>
-    <string name="artifact_publish_encrypt_confirmation">Encrypted publish: %1$s</string>
+    <string name="artifact_publish_encrypt_title">Minify and obfuscate published scripts</string>
+    <string name="artifact_publish_encrypt_desc">When enabled, JavaScript is minified using its syntax tree. The resulting artifact can still be imported and run directly.</string>
+    <string name="artifact_publish_encrypt_confirmation">Minified and obfuscated publish: %1$s</string>
     <string name="market_login_required_hint">Log in to GitHub to manage and publish market content</string>
     <string name="no_matching_packages_found">No matching script packages found</string>
     <string name="package_market_search_placeholder">Search script packages</string>
@@ -6075,7 +5723,7 @@
     <string name="no_matching_artifacts_found">No matching entries found</string>
     <string name="no_artifacts_available">No scripts or plugins available</string>
     <string name="publish_new_artifact">Publish New Entry</string>
-    <string name="loading_your_artifacts">Loading your published content...</string>
+    <string name="loading_your_artifacts">Loading your published content…</string>
     <string name="no_published_artifacts_yet">No scripts or plugins published yet</string>
     <string name="click_button_publish_first_artifact">Click the button above to publish your first script or plugin</string>
     <string name="confirm_remove_artifact_from_market">Are you sure you want to remove the entry "%1$s" from the market? This will close the corresponding Issue but will not delete your publishing repository.</string>
@@ -6108,7 +5756,7 @@
     <string name="pkg_toolpkg_workspace_templates">Workspace templates: %1$d</string>
     <string name="pkg_toolpkg_registered_workflow_templates">Workflow templates</string>
     <string name="pkg_toolpkg_registered_workspace_templates">Workspace templates</string>
-    <string name="workspace_template_importing">Importing plugin template...</string>
+    <string name="workspace_template_importing">Importing plugin template…</string>
     <string name="workspace_project_type_toolpkg_section">Plugin workspace templates</string>
     <string name="workspace_template_import_failed">Failed to import plugin workspace template</string>
     <string name="workflow_template_toolpkg_section">Plugin templates</string>
@@ -6117,21 +5765,6 @@
     <string name="web_session_dialog_title_confirm">Page Confirmation</string>
     <string name="web_session_dialog_title_prompt">Page Input</string>
     <string name="web_session_dialog_empty_message">(Empty Message)</string>
-    <string name="speech_services_tts_type_vits">VITS/Piper TTS (Local)</string>
-    <string name="speech_services_vits_config">VITS/Piper TTS Configuration</string>
-    <string name="speech_services_vits_package_path">VITS/Piper Package Path</string>
-    <string name="speech_services_vits_package_path_placeholder">e.g., /sdcard/Download/tts/voice.zip</string>
-    <string name="speech_services_vits_package_path_hint">Enter a model package .zip path or extracted package directory. The package should contain a .onnx model, config JSON, and lexicon.txt when needed.</string>
-    <string name="speech_services_vits_speaker_id">Speaker ID</string>
-    <string name="speech_services_vits_speaker_id_placeholder">e.g., 0</string>
-    <string name="speech_services_vits_speaker_id_hint">For multi-speaker models, enter a numeric speaker ID; for single-speaker models, leave blank.</string>
-    <string name="speech_services_vits_options">VITS/Piper Parameters (JSON)</string>
-    <string name="speech_services_vits_options_placeholder">{\"sample_rate\":\"22050\",\"noise_scale\":\"0.667\",\"length_scale\":\"1.0\",\"noise_w\":\"0.8\",\"frontend\":\"lexicon\"}</string>
-    <string name="speech_services_vits_options_hint">Optional: sample_rate, threads, noise_scale, length_scale, noise_w, frontend, text_mode, speaker_count, input names, blank/bos/eos tokens, model_path, config_path, lexicon_path, etc.</string>
-    <string name="speech_services_vits_options_error">Invalid VITS/Piper Parameters JSON</string>
-    <string name="github_login_method_description">Please select a GitHub login method. Embedded mode is suitable for devices that cannot launch an external browser; external browser mode offers better compatibility.</string>
-    <string name="github_login_method_embedded">Login with Embedded Page</string>
-    <string name="github_login_method_external">Login with External Browser</string>
     <string name="github_login_external_waiting">Browser opened. Please return to the app after completing authorization.</string>
     <string name="github_login_external_cancelled">GitHub authorization cancelled</string>
     <string name="chat_message_locator_favorites_filter">Favorites Only</string>
@@ -6216,7 +5849,6 @@
     <string name="unpin_chat">Unpin chat</string>
     <string name="plugin_market_search_placeholder">Search plugins</string>
     <string name="mcp_market_search_placeholder">Search MCP</string>
-    <string name="change">Change</string>
     <string name="comma_separator">, </string>
     <string name="github_search_failed">GitHub search failed</string>
     <string name="artifact_market_schedule_notice">\n\nNote: The public market requires scheduled publishing and will not update immediately. Please wait for the schedule to complete before checking.</string>
@@ -6360,7 +5992,7 @@
     <string name="web_session_browser_menu_title">Browser drawer menu</string>
     <string name="web_session_network_log">Network log</string>
     <string name="web_session_diagnostics">Diagnostics</string>
-    <string name="web_session_diagnostics_capture_summary">Copy/export all %1$d entries in this scope; %2$d evicted. Tap an entry to expand; long press to select text.</string>
+    <string name="web_session_diagnostics_capture_summary">Copy/export this scope (entries: %1$d; evicted: %2$d). Tap an entry to expand; long press to select text.</string>
     <string name="web_session_diagnostics_scope_current">Current tab</string>
     <string name="web_session_diagnostics_scope_all">All sessions</string>
     <string name="web_session_diagnostics_filter_all">All</string>
@@ -6588,8 +6220,6 @@
     <string name="kiyori_ai_settings_avatar_desc">Manage avatar models, previews, actions, and emotion mappings</string>
     <string name="kiyori_ai_settings_reply_expression">Replies &amp; Emotes</string>
     <string name="kiyori_ai_settings_reply_expression_desc">Configure reply pacing, punctuation, emotes, custom instructions, and selfies</string>
-    <string name="kiyori_ai_settings_group_voice">Voice</string>
-    <string name="kiyori_ai_settings_group_voice_desc">Manage speech output, recognition, and background wake-up</string>
     <string name="kiyori_ai_settings_tts">Text to Speech</string>
     <string name="kiyori_ai_settings_tts_desc">Choose the speech engine, voice, speed, pitch, and text-cleaning rules</string>
     <string name="kiyori_ai_settings_stt">Speech to Text</string>
@@ -6627,12 +6257,6 @@
     <string name="avatar_preview_failed">Avatar preview could not be loaded. Check the model files and try again.</string>
     <string name="show_api_key">Show key</string>
     <string name="hide_api_key">Hide key</string>
-    <string name="speech_services_information_title">About these capabilities</string>
-    <string name="speech_services_information_desc">Learn what the current speech configuration controls and how it runs</string>
-    <string name="speech_services_tools_title">Speech tools</string>
-    <string name="speech_services_tools_desc">Test text playback with the current speech configuration</string>
-    <string name="speech_services_test_tts_desc">Open the text playback tool and verify the current speech synthesis configuration</string>
-    <string name="speech_services_simple_tts_voice_load_failed">System TTS voices could not be loaded. Check the device speech engine.</string>
     <string name="api_protocol">API protocol</string>
     <string name="select_api_protocol">Select the request protocol for this provider</string>
     <string name="select_api_protocol_title">Select API protocol</string>
@@ -6978,4 +6602,22 @@
     <string name="compose_dsl_copy_diagnostic">Copy diagnostics</string>
     <string name="toolbox_invalid_input">Invalid input</string>
     <string name="toolbox_permissions_search_hint">Search app name or package</string>
+    <string name="market_author_profile_contributed">Contributed plugins</string>
+    <string name="market_author_profile_empty">This author has no public publications or contributions yet</string>
+    <string name="market_author_profile_id">Author ID: %1$s</string>
+    <string name="market_author_profile_loading">Loading author profile…</string>
+    <string name="market_author_profile_owned">Published plugins</string>
+    <string name="market_detail_contributors">Contributors</string>
+    <string name="market_manage_review_dialog_title">Review status</string>
+    <string name="notification_kind_comment_new">New comment</string>
+    <string name="notification_kind_comment_reply">Replied to your comment</string>
+    <string name="notification_kind_entry_curated">Selected as featured</string>
+    <string name="notification_kind_review_approved">Review approved</string>
+    <string name="notification_kind_review_changes">Changes requested</string>
+    <string name="notification_kind_review_rejected">Review rejected</string>
+    <string name="xml_tag_desc_details">Collapsible content</string>
+    <string name="xml_tag_desc_font">Text style</string>
+    <string name="xml_tag_desc_meta">Metadata</string>
+    <string name="xml_tag_menu_content_description">Select available tags</string>
+    <string name="xml_tag_menu_title">Available tags</string>
 </resources>

@@ -1,8 +1,8 @@
 package com.kiyori.feature.files
 
-import com.kiyori.feature.files.models.ImageViewport
-import com.kiyori.feature.files.models.imageOrientationMatrix
-import com.kiyori.feature.files.models.imageSampleSize
+import com.kiyori.ui.media.ImageViewport
+import com.kiyori.ui.media.imageOrientationMatrix
+import com.kiyori.ui.media.imageSampleSize
 import org.junit.Assert.*
 import org.junit.Test
 

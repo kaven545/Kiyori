@@ -26,7 +26,7 @@ import androidx.compose.ui.platform.ViewRootForTest
 import androidx.compose.ui.semantics.*
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
-import com.kiyori.app.ai.components.LocalIsCurrentScreen
+import com.kiyori.ui.components.LocalIsCurrentScreen
 import com.kiyori.app.ai.screens.Screen
 import com.kiyori.app.ai.screens.ScreenRouteRegistry
 import com.kiyori.feature.toolbox.ToolboxCategory
@@ -397,7 +397,7 @@ class AnimeScreenTest {
             assertEquals(resolveKiyoriColorScheme(dark).onSurface,layout.single().layoutInput.style.color)
         }
     }
-    @Test fun automaticPagingUsesRawOffsetWhenResultIdsRepeat() {
+    @Test fun manualPagingUsesRawOffsetWhenResultIdsRepeat() {
         val server = okhttp3.mockwebserver.MockWebServer(); server.start()
         try {
             fun page(id: Long,name: String) = org.json.JSONObject().put("total",40).put("data",org.json.JSONArray((1..20).map { org.json.JSONObject().put("id",id).put("name",name) })).toString()
@@ -407,6 +407,9 @@ class AnimeScreenTest {
                 chain.proceed(chain.request().newBuilder().url(server.url(chain.request().url.encodedPath + "?" + chain.request().url.encodedQuery)).build())
             }.build())
             host(offline = false,network = network).use { ui ->
+                ui.awaitText("第一页")
+                assertEquals("去重后的短列表不能自动遍历所有页",1,server.requestCount)
+                ui.click("加载更多")
                 ui.awaitText("第二页")
                 val first = server.takeRequest(2,java.util.concurrent.TimeUnit.SECONDS)!!
                 val second = server.takeRequest(2,java.util.concurrent.TimeUnit.SECONDS)!!
@@ -490,7 +493,7 @@ class AnimeScreenTest {
         }
     }
 
-    @Test fun emptyFilteredPageAutomaticallyContinuesWithoutButton() {
+    @Test fun emptyFilteredPageCanContinueWithExplicitPagination() {
         var requested = 0
         host().use { ui ->
             ui.view.setContent {
@@ -498,8 +501,9 @@ class AnimeScreenTest {
                     AnimeSubjectList(emptyList(),{},false,null,"本页没有匹配结果",true,{ requested++ })
                 }
             }
-            ui.settle(); assertEquals(1,requested)
-            assertFalse(ui.texts().contains("加载更多"))
+            ui.settle(); assertEquals(0,requested)
+            assertTrue(ui.texts().contains("加载更多"))
+            ui.click("加载更多"); assertEquals(1,requested)
         }
     }
     @Test fun installedAndCatalogRuleWithSameNameRenderTogether() {
@@ -545,7 +549,11 @@ class AnimeScreenTest {
                 ui.view.setContent { CompositionLocalProvider(LocalResources provides ui.resources,LocalContext provides ui.resourceContext) {
                     KiyoriTheme(colorScheme = resolveKiyoriColorScheme(dark)) { KiyoriNetworkProxySettingsPage({}) }
                 } }
-                ui.settle(); ui.click("订阅管理"); ui.click("添加订阅地址")
+                ui.settle()
+                // 订阅操作不需要脚本/JNI；概览保持未读取状态，进入脚本规则才扫描。
+                assertTrue(ui.texts().contains("进入后读取已安装的传统脚本"))
+                assertFalse(ui.texts().contains("正在读取已安装脚本…"))
+                ui.click("订阅管理"); ui.click("添加订阅地址")
                 assertTrue(ui.texts().contains("HTTPS 订阅 URL"))
                 assertTrue(ui.texts().contains("名称（可选）"))
                 ui.click("显示订阅地址"); ui.click("隐藏订阅地址")

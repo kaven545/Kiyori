@@ -35,6 +35,7 @@ import com.ai.assistance.operit.R
 import com.ai.assistance.operit.data.model.AttachmentInfo
 import com.kiyori.feature.chat.attachments.AttachmentUtils
 import com.kiyori.ui.components.kiyoriIconColor
+import androidx.compose.ui.platform.LocalResources
 
 /** A component that shows previews of attachments to be sent with a message */
 @Composable
@@ -47,9 +48,10 @@ fun AttachmentPreview(
     if (attachments.isEmpty()) return
 
     val context = LocalContext.current
+    val localizedResources = LocalResources.current
     Column(modifier = modifier) {
         Text(
-                text = context.getString(R.string.attachments_count, attachments.size),
+                text = localizedResources.getString(R.string.attachments_count, attachments.size),
                 style = MaterialTheme.typography.labelMedium,
                 color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.7f),
                 modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp)

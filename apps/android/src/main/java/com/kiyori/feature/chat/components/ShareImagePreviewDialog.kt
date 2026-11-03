@@ -57,6 +57,7 @@ import com.kiyori.platform.util.AppLogger
 import java.io.File
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import androidx.compose.runtime.mutableFloatStateOf
 
 @Composable
 fun ShareImagePreviewDialog(
@@ -102,9 +103,9 @@ fun ShareImagePreviewDialog(
                     contentAlignment = Alignment.Center
                 ) {
                     if (imageUri != null) {
-                        var scale by remember(imageUri) { mutableStateOf(1f) }
-                        var offsetX by remember(imageUri) { mutableStateOf(0f) }
-                        var offsetY by remember(imageUri) { mutableStateOf(0f) }
+                        var scale by remember(imageUri) { mutableFloatStateOf(1f) }
+                        var offsetX by remember(imageUri) { mutableFloatStateOf(0f) }
+                        var offsetY by remember(imageUri) { mutableFloatStateOf(0f) }
                         Image(
                             painter = rememberAsyncImagePainter(imageUri),
                             contentDescription = stringResource(R.string.share_preview_image_content_description),

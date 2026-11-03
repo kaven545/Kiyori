@@ -24,6 +24,9 @@ import androidx.compose.ui.semantics.*
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import com.kiyori.app.ai.shell.*
+import com.kiyori.ui.components.settings.KiyoriCollapsingSettingsHeader
+import com.kiyori.ui.components.settings.KiyoriSettingsNavigationIcon
+import com.kiyori.ui.components.settings.calculateKiyoriSettingsHeaderFrame
 import com.ai.assistance.operit.R
 import com.kiyori.design.theme.KiyoriSettingsTheme
 import com.kiyori.feature.files.components.FileManagerTopBar

@@ -62,7 +62,7 @@ import com.ai.assistance.operit.ui.features.packages.market.PublishArtifactType
 import com.ai.assistance.operit.ui.features.packages.market.PublishProgressStage
 import com.ai.assistance.operit.ui.features.packages.market.effectiveToolPkgApiVersion
 import com.ai.assistance.operit.ui.features.packages.market.isOperit2VersionAllowed
-import com.kiyori.app.ai.components.LocalIsCurrentScreen
+import com.kiyori.ui.components.LocalIsCurrentScreen
 import com.kiyori.app.ai.navigation.RegisterRouteBackGuard
 import com.kiyori.capability.extensions.market.sameArtifactRuntimePackageId
 import com.kiyori.feature.extensions.market.GitHubForgePublishService
@@ -243,7 +243,7 @@ fun ArtifactPublishScreen(
         manifestLoadError = null
         try {
             categories = MarketStatsApiService().getManifest().getOrThrow().categories.filter { it.id.isNotBlank() }
-            if (categories.isEmpty()) manifestLoadError = context.getString(R.string.market_categories_empty)
+            if (categories.isEmpty()) manifestLoadError = observableResources.getString(R.string.market_categories_empty)
         } catch (cancelled: CancellationException) { throw cancelled
         } catch (error: Exception) {
             manifestLoadError = observableResources.getString(R.string.market_error_load_failed)

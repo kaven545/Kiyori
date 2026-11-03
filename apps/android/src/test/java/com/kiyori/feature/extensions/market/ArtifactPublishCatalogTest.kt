@@ -28,7 +28,8 @@ class ArtifactPublishCatalogTest {
             val packages = mock<PackageManager>()
             whenever(packages.getPublishablePackageSources()).thenReturn(emptyList())
             val market = mock<com.ai.assistance.operit.data.api.MarketStatsApiService>()
-            val vm = ArtifactMarketViewModel(mock(), ArtifactMarketScope.ALL, market, auth, forge, packages)
+            val vm = ArtifactMarketViewModel(mock(), ArtifactMarketScope.ALL, market, auth, forge, packages,
+                StandardTestDispatcher(testScheduler))
             store.put("vm", vm)
             vm.updatePublishedArtifact(mock(), "Name", "Description", "Detail", "tools", true, null, null)
             assertEquals(PublishProgressStage.VALIDATING, vm.publishProgressStage.value)
@@ -52,7 +53,8 @@ class ArtifactPublishCatalogTest {
             whenever(packages.getPublishablePackageSources()).thenReturn(emptyList())
             val catalog = GitHubReleaseCatalog(GitHubReleaseRepository("owner", "old"), emptyList())
             whenever(forge.loadGitHubReleaseCatalog("old")).thenReturn(Result.success(catalog))
-            val vm = ArtifactMarketViewModel(mock(), ArtifactMarketScope.ALL, mock(), auth, forge, packages)
+            val vm = ArtifactMarketViewModel(mock(), ArtifactMarketScope.ALL, mock(), auth, forge, packages,
+                StandardTestDispatcher(testScheduler))
             store.put("vm", vm)
             vm.loadGitHubReleaseCatalog("old")
             runCurrent()
@@ -80,7 +82,8 @@ class ArtifactPublishCatalogTest {
             whenever(forge.loadGitHubReleaseCatalog("new")).thenReturn(
                 Result.failure(IllegalStateException("offline")), Result.success(catalog)
             )
-            val vm = ArtifactMarketViewModel(mock(), ArtifactMarketScope.ALL, mock(), auth, forge, packages)
+            val vm = ArtifactMarketViewModel(mock(), ArtifactMarketScope.ALL, mock(), auth, forge, packages,
+                StandardTestDispatcher(testScheduler))
             store.put("vm", vm)
             vm.loadGitHubReleaseCatalog("new")
             runCurrent()

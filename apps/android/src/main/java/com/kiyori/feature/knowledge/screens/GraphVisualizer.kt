@@ -242,7 +242,7 @@ fun GraphVisualizer(
         }
     }
     var nodePositions by remember { mutableStateOf(mapOf<String, Offset>()) }
-    var scale by remember { mutableStateOf(1f) }
+    var scale by remember { mutableFloatStateOf(1f) }
     var offset by remember { mutableStateOf(Offset.Zero) }
     var selectionRect by remember { mutableStateOf<Rect?>(null) } // 用于绘制选择框
     var previousNodeIds by remember { mutableStateOf<Set<String>>(emptySet()) }

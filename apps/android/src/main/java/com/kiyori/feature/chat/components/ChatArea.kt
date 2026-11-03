@@ -1,5 +1,6 @@
 package com.kiyori.feature.chat.components
 
+import androidx.compose.ui.unit.IntOffset
 import com.ai.assistance.operit.data.model.messageTokenStatistics
 
 import android.widget.Toast
@@ -77,6 +78,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInParent
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
@@ -729,6 +731,7 @@ private fun MessageItem(
         mutableStateOf<ChatMessageMenuDialogRequest?>(null)
     }
     val context = LocalContext.current
+    val localizedResources = LocalResources.current
     val coroutineScope = rememberCoroutineScope()
     val messageInteractionSource = remember { MutableInteractionSource() }
 
@@ -958,7 +961,7 @@ private fun MessageItem(
                                     )
                                     Toast.makeText(
                                         context,
-                                        context.getString(R.string.operation_failed),
+                                        localizedResources.getString(R.string.operation_failed),
                                         Toast.LENGTH_SHORT
                                     ).show()
                                 } finally {
@@ -1326,6 +1329,7 @@ private fun MessageCopyPreviewBottomSheet(
     onDismiss: () -> Unit,
 ) {
     val context = LocalContext.current
+    val localizedResources = LocalResources.current
     var showPlainText by remember(text) { mutableStateOf(true) }
     var plainText by remember(text) { mutableStateOf<String?>(null) }
     LaunchedEffect(text, context) {
@@ -1406,7 +1410,7 @@ private fun MessageCopyPreviewBottomSheet(
                         context.copyPlainTextToClipboard("Kiyori message", displayedText)
                         Toast.makeText(
                             context,
-                            context.getString(R.string.message_copied_to_clipboard),
+                            localizedResources.getString(R.string.message_copied_to_clipboard),
                             Toast.LENGTH_SHORT
                         ).show()
                     }
@@ -1458,26 +1462,26 @@ private fun MessageFooterBar(
 ) {
     val hasPrevious = message.selectedVariantIndex > 0
     val hasNext = message.selectedVariantIndex < message.variantCount - 1
-    val context = LocalContext.current
     val observableResources = LocalResources.current
+    val configuration = LocalConfiguration.current
     val tokenSummary =
-        remember(message.inputTokens, message.outputTokens, message.providerRequestCount,
+        remember(configuration, message.inputTokens, message.outputTokens, message.providerRequestCount,
             message.providerTotalInputTokens, message.providerOutputTokens,
             message.providerCacheReadTokens, message.providerUsageRequestCount, message.providerCacheMetricRequestCount) {
             val stats = message.messageTokenStatistics()
-            val unavailable = context.getString(R.string.chat_stats_unavailable)
-            context.getString(
+            val unavailable = observableResources.getString(R.string.chat_stats_unavailable)
+            observableResources.getString(
                 R.string.chat_message_token_stats_compact,
                 stats.total?.toString() ?: unavailable,
                 stats.cached?.toString() ?: unavailable,
                 stats.input?.toString() ?: unavailable,
                 stats.output?.toString() ?: unavailable,
-            ) + if (stats.estimated) " · " + context.getString(R.string.chat_stats_local_estimate) else ""
+            ) + if (stats.estimated) " · " + observableResources.getString(R.string.chat_stats_local_estimate) else ""
         }
     val timeSummary =
-        remember(message.waitDurationMs, message.outputDurationMs) {
+        remember(configuration, message.waitDurationMs, message.outputDurationMs) {
             val totalDuration = (message.waitDurationMs + message.outputDurationMs).coerceAtLeast(0L)
-            context.getString(
+            observableResources.getString(
                 R.string.chat_message_timing_stats_compact,
                 formatCompactDuration(totalDuration),
                 formatCompactDuration(message.waitDurationMs),
@@ -1485,7 +1489,7 @@ private fun MessageFooterBar(
             )
         }
     val messageTimeSummary =
-        remember(message.completedAt) {
+        remember(configuration, message.completedAt) {
             observableResources.getString(
                 R.string.chat_message_timestamp_compact,
                 formatCompactTimestamp(message.completedAt),
@@ -1613,7 +1617,7 @@ private fun LoadingDotsIndicator(textColor: Color) {
                 modifier =
                 Modifier
                     .size(6.dp)
-                    .offset(y = offsetY.dp)
+                    .offset { IntOffset(0, offsetY.dp.roundToPx()) }
                     .background(
                         color = textColor.copy(alpha = 0.6f),
                         shape = CircleShape,

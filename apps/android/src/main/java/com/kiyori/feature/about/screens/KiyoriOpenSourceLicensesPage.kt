@@ -32,7 +32,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.net.toUri
-import com.kiyori.app.ai.shell.KiyoriCollapsingSettingsPage
+import com.kiyori.ui.components.settings.KiyoriCollapsingSettingsPage
 import com.kiyori.app.ai.shell.KiyoriSettingsGroupSection
 import com.kiyori.ui.components.KiyoriSearchField
 import com.kiyori.ui.components.kiyoriIconColor

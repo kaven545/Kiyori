@@ -4,12 +4,14 @@ project("mmd_jni")
 
 include("${CMAKE_CURRENT_LIST_DIR}/../../tools/cmake/kiyori-git-source.cmake")
 
+set(KIYORI_SABA_DEFAULT_GIT_REF "29b8efa8b31c8e746f9a88020fb0ad9dcdcf3332")
+kiyori_migrate_git_ref_default(saba "master" "${KIYORI_SABA_DEFAULT_GIT_REF}")
 kiyori_prepare_git_source(
     OPERIT_SABA_SOURCE_DIR
     OPERIT_SABA_BINARY_DIR
     saba
     "https://github.com/benikabocha/saba.git"
-    "master"
+    "${KIYORI_SABA_DEFAULT_GIT_REF}"
 )
 
 set(BUILD_SHARED_LIBS OFF CACHE BOOL "" FORCE)

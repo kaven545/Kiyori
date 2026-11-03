@@ -1,5 +1,6 @@
 package com.kiyori.feature.chat.components.style.bubble
 
+import androidx.compose.ui.unit.IntOffset
 import android.annotation.SuppressLint
 import android.content.Intent
 import android.net.Uri
@@ -285,7 +286,7 @@ fun BubbleAiMessageComposable(
                 )
                 .then(sizeTrackingModifier)
                 .alpha(alpha)
-                .offset(y = offsetY.dp),
+                .offset { IntOffset(0, offsetY.dp.roundToPx()) },
         ) {
             if (headerVisible) {
                 Row(
@@ -465,7 +466,7 @@ fun BubbleAiMessageComposable(
             .padding(horizontal = 0.dp, vertical = 4.dp)
             .then(sizeTrackingModifier)
             .alpha(alpha)
-            .offset(y = offsetY.dp),
+            .offset { IntOffset(0, offsetY.dp.roundToPx()) },
         horizontalArrangement = Arrangement.Start,
         verticalAlignment = Alignment.Top
     ) {

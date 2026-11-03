@@ -50,6 +50,7 @@ import com.kiyori.design.theme.KiyoriSemanticTone
 import com.kiyori.design.theme.resolveColors
 import com.kiyori.ui.common.rememberLocal
 import kotlinx.coroutines.flow.flowOf
+import androidx.compose.ui.platform.LocalResources
 
 private enum class CharacterSelectorSortOption {
     DEFAULT,
@@ -86,6 +87,7 @@ fun CharacterSelectorPanel(
 ) {
     val panelColors = KiyoriSemanticTone.BLUE.resolveColors()
     val context = LocalContext.current
+    val localizedResources = LocalResources.current
     val characterCardManager = remember { CharacterCardManager.getInstance(context) }
     val characterGroupCardManager = remember { CharacterGroupCardManager.getInstance(context) }
     val activePromptManager = remember { ActivePromptManager.getInstance(context) }
@@ -163,14 +165,14 @@ fun CharacterSelectorPanel(
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Text(
-                                text = context.getString(R.string.select_character),
+                                text = localizedResources.getString(R.string.select_character),
                                 style = MaterialTheme.typography.titleMedium,
                                 fontWeight = FontWeight.SemiBold,
                                 color = MaterialTheme.colorScheme.onSurface
                             )
                             Spacer(modifier = Modifier.weight(1f))
                             Text(
-                                text = context.getString(R.string.character_count, allCards.size + allGroups.size),
+                                text = localizedResources.getString(R.string.character_count, allCards.size + allGroups.size),
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
@@ -182,7 +184,7 @@ fun CharacterSelectorPanel(
                                 ) {
                                     Icon(
                                         imageVector = Icons.AutoMirrored.Outlined.Sort,
-                                        contentDescription = context.getString(R.string.character_card_sort),
+                                        contentDescription = localizedResources.getString(R.string.character_card_sort),
                                         modifier = Modifier.size(18.dp)
                                     )
                                 }
@@ -203,7 +205,7 @@ fun CharacterSelectorPanel(
                                     DropdownMenuItem(
                                         text = {
                                             Text(
-                                                text = context.getString(R.string.character_card_sort_default),
+                                                text = localizedResources.getString(R.string.character_card_sort_default),
                                                 color = MaterialTheme.colorScheme.onSurface
                                             )
                                         },
@@ -215,7 +217,7 @@ fun CharacterSelectorPanel(
                                     DropdownMenuItem(
                                         text = {
                                             Text(
-                                                text = context.getString(R.string.character_card_sort_by_name),
+                                                text = localizedResources.getString(R.string.character_card_sort_by_name),
                                                 color = MaterialTheme.colorScheme.onSurface
                                             )
                                         },
@@ -227,7 +229,7 @@ fun CharacterSelectorPanel(
                                     DropdownMenuItem(
                                         text = {
                                             Text(
-                                                text = context.getString(R.string.character_card_sort_by_created),
+                                                text = localizedResources.getString(R.string.character_card_sort_by_created),
                                                 color = MaterialTheme.colorScheme.onSurface
                                             )
                                         },
@@ -248,7 +250,7 @@ fun CharacterSelectorPanel(
                             ) {
                                 Icon(
                                     imageVector = Icons.Outlined.Edit,
-                                    contentDescription = context.getString(R.string.edit_character_card),
+                                    contentDescription = localizedResources.getString(R.string.edit_character_card),
                                     modifier = Modifier.size(18.dp)
                                 )
                             }

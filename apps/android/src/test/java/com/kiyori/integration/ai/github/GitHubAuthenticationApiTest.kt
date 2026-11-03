@@ -5,6 +5,7 @@ import kotlinx.coroutines.*
 import okhttp3.OkHttpClient
 import okhttp3.mockwebserver.MockResponse
 import okhttp3.mockwebserver.MockWebServer
+import okhttp3.mockwebserver.SocketPolicy
 import org.junit.After
 import org.junit.Assert.*
 import org.junit.Before
@@ -151,10 +152,11 @@ class GitHubAuthenticationApiTest {
     }
 
     @Test fun cancellationCancelsRequestWithoutSuccessOrRetry() = runBlocking {
-        server.enqueue(MockResponse().setHeadersDelay(5, TimeUnit.SECONDS).setBody("{}"))
+        // 固定响应延迟会与 MockWebServer 的关闭等待竞争；无响应连接应由真实取消释放。
+        server.enqueue(MockResponse().setSocketPolicy(SocketPolicy.NO_RESPONSE))
         val job = async { exchange() }
         withContext(Dispatchers.IO) { assertNotNull(server.takeRequest(5, TimeUnit.SECONDS)) }
-        job.cancelAndJoin()
+        withTimeout(3000) { job.cancelAndJoin() }
         assertTrue(job.isCancelled); assertEquals(1, server.requestCount)
     }
 

@@ -26,7 +26,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.Constraints
 import coil.compose.AsyncImage
 import kotlinx.coroutines.flow.distinctUntilChanged
-import com.kiyori.app.ai.components.LocalIsCurrentScreen
+import com.kiyori.ui.components.LocalIsCurrentScreen
 
 private val detailTabs = listOf("概览","吐槽","角色","关联","制作")
 

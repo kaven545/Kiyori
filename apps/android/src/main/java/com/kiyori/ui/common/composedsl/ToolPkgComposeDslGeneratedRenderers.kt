@@ -3273,7 +3273,7 @@ internal fun renderBoxWithConstraintsNode(
                 slotName = "content",
                 onAction = onAction,
                 nodePath = nodePath,
-                modifierResolver = { base, slotProps -> defaultComposeDslModifierResolver(base, slotProps) },
+                modifierResolver = { base, slotProps -> boxComposeDslModifierResolver(base, slotProps) },
                 fallbackToChildren = true
             )
         }

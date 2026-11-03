@@ -37,6 +37,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import androidx.compose.ui.platform.LocalResources
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -49,6 +50,7 @@ fun ScriptExecutionDialog(
         onDismiss: () -> Unit
 ) {
     val context = LocalContext.current
+    val localizedResources = LocalResources.current
     val scope = rememberCoroutineScope()
 
     var scriptText by remember(tool) { mutableStateOf(tool.script) }
@@ -250,7 +252,7 @@ fun ScriptExecutionDialog(
                                             val result = ToolResult(
                                                 toolName = "${packageName}:${tool.name}", success = false,
                                                 result = StringResultData(""),
-                                                error = context.getString(R.string.script_missing_params, missingParams.joinToString(", ")),
+                                                error = localizedResources.getString(R.string.script_missing_params, missingParams.joinToString(", ")),
                                             )
                                             executionResults = listOf(result)
                                             onExecuted(result)
@@ -274,7 +276,7 @@ fun ScriptExecutionDialog(
                                         val result = ToolResult(
                                             toolName = "${packageName}:${tool.name}", success = false,
                                             result = StringResultData(""),
-                                            error = context.getString(R.string.pkg_script_execution_failed),
+                                            error = localizedResources.getString(R.string.pkg_script_execution_failed),
                                         )
                                         executionResults = executionResults + result
                                         onExecuted(result)

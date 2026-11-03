@@ -44,6 +44,8 @@ import coil.compose.rememberAsyncImagePainter
 import coil.request.CachePolicy
 import coil.request.ImageRequest
 import com.ai.assistance.operit.R
+import androidx.compose.ui.platform.LocalResources
+import androidx.compose.runtime.mutableFloatStateOf
 
 private const val WORKSPACE_IMAGE_MIN_SCALE = 1f
 private const val WORKSPACE_IMAGE_DOUBLE_TAP_SCALE = 2.5f
@@ -58,10 +60,11 @@ internal fun WorkspaceImagePreview(
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
-    var scale by remember(previewUri) { mutableStateOf(WORKSPACE_IMAGE_MIN_SCALE) }
+    val localizedResources = LocalResources.current
+    var scale by remember(previewUri) { mutableFloatStateOf(WORKSPACE_IMAGE_MIN_SCALE) }
     var offset by remember(previewUri) { mutableStateOf(Offset.Zero) }
     var viewportSize by remember { mutableStateOf(IntSize.Zero) }
-    val resolvedErrorMessage = errorMessage ?: context.getString(R.string.cannot_open_file, fileName)
+    val resolvedErrorMessage = errorMessage ?: localizedResources.getString(R.string.cannot_open_file, fileName)
 
     val painter =
         if (previewUri != null) {

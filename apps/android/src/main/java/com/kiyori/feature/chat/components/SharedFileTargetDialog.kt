@@ -24,7 +24,9 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalLocale
+import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -33,7 +35,6 @@ import com.ai.assistance.operit.R
 import com.ai.assistance.operit.data.model.ChatHistory
 import java.time.format.DateTimeFormatter
 import java.time.format.FormatStyle
-import java.util.Locale
 
 @Composable
 fun SharedFileTargetDialog(
@@ -45,13 +46,13 @@ fun SharedFileTargetDialog(
     onSelectChat: (String) -> Unit,
     onDismiss: () -> Unit,
 ) {
-    val dateTimeFormatter = remember {
-        DateTimeFormatter.ofLocalizedDateTime(FormatStyle.SHORT).withLocale(Locale.getDefault())
+    val locale = LocalLocale.current.platformLocale
+    val dateTimeFormatter = remember(locale) {
+        DateTimeFormatter.ofLocalizedDateTime(FormatStyle.SHORT).withLocale(locale)
     }
     val newConversationText = stringResource(R.string.new_conversation)
     val currentConversationBadge = stringResource(R.string.chat_shared_file_target_current_badge)
-    val configuration = LocalConfiguration.current
-    val maxDialogHeight = configuration.screenHeightDp.dp * 0.8f
+    val maxDialogHeight = with(LocalDensity.current) { LocalWindowInfo.current.containerSize.height.toDp() * 0.8f }
     val scrollState = rememberScrollState()
 
     Dialog(onDismissRequest = onDismiss) {

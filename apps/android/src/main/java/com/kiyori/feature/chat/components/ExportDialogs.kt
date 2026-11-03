@@ -53,6 +53,7 @@ import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import androidx.compose.ui.platform.LocalResources
 
 /** 导出选择对话框，用于选择导出平台 */
 @Composable
@@ -62,6 +63,7 @@ fun ExportPlatformDialog(
         onSelectWindows: () -> Unit
 ) {
     val context = LocalContext.current
+    val localizedResources = LocalResources.current
     Dialog(
             onDismissRequest = onDismiss,
             properties = DialogProperties(dismissOnBackPress = true, dismissOnClickOutside = true)
@@ -76,7 +78,7 @@ fun ExportPlatformDialog(
                     horizontalAlignment = Alignment.CenterHorizontally
             ) {
                 Text(
-                        context.getString(R.string.select_export_platform),
+                        localizedResources.getString(R.string.select_export_platform),
                         style = MaterialTheme.typography.headlineSmall,
                         fontWeight = FontWeight.Bold,
                         textAlign = TextAlign.Center
@@ -112,7 +114,7 @@ fun ExportPlatformDialog(
                 TextButton(
                         onClick = onDismiss,
                         modifier = Modifier.align(Alignment.CenterHorizontally)
-                ) { Text(context.getString(R.string.cancel)) }
+                ) { Text(localizedResources.getString(R.string.cancel)) }
             }
         }
     }
@@ -181,6 +183,7 @@ fun AndroidExportDialog(
     val isVersionCodeError = versionCode.isNotEmpty() && !validExportVersionCode(versionCode)
 
     val context = LocalContext.current
+    val localizedResources = LocalResources.current
     val dialogMetrics = rememberCompactDialogMetrics()
     val compactScrollState = rememberCompactDialogScrollState()
     val cardModifier =
@@ -225,7 +228,7 @@ fun AndroidExportDialog(
                     horizontalAlignment = Alignment.Start
             ) {
                 Text(
-                        context.getString(R.string.configure_android_app),
+                        localizedResources.getString(R.string.configure_android_app),
                         style = MaterialTheme.typography.headlineSmall,
                         fontWeight = FontWeight.Bold
                 )
@@ -238,14 +241,14 @@ fun AndroidExportDialog(
                             // 只允许小写字母、数字和点号
                             packageName = it
                         },
-                        label = { Text(context.getString(R.string.package_name_label)) },
+                        label = { Text(localizedResources.getString(R.string.package_name_label)) },
                         placeholder = { Text("com.example.webproject") },
                         modifier = Modifier.fillMaxWidth(),
                         singleLine = true,
                         isError = isPackageNameError,
                         supportingText = { 
                             if (isPackageNameError) {
-                                Text(context.getString(R.string.export_invalid_package_name_format))
+                                Text(localizedResources.getString(R.string.export_invalid_package_name_format))
                             }
                         }
                 )
@@ -255,7 +258,7 @@ fun AndroidExportDialog(
                 OutlinedTextField(
                         value = appName,
                         onValueChange = { appName = it },
-                        label = { Text(context.getString(R.string.app_name_label)) },
+                        label = { Text(localizedResources.getString(R.string.app_name_label)) },
                         placeholder = { Text("Web Project") },
                         modifier = Modifier.fillMaxWidth(),
                         singleLine = true
@@ -269,7 +272,7 @@ fun AndroidExportDialog(
                         verticalAlignment = Alignment.CenterVertically
                 ) {
                     Text(
-                            context.getString(R.string.app_icon),
+                            localizedResources.getString(R.string.app_icon),
                             style = MaterialTheme.typography.bodyMedium,
                             modifier = Modifier.padding(end = 8.dp)
                     )
@@ -293,7 +296,7 @@ fun AndroidExportDialog(
 
                     // 提示文字
                     Text(
-                            context.getString(R.string.click_select_icon),
+                            localizedResources.getString(R.string.click_select_icon),
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             modifier = Modifier.padding(start = 8.dp)
@@ -307,14 +310,14 @@ fun AndroidExportDialog(
                         onValueChange = { 
                             versionName = it
                         },
-                        label = { Text(context.getString(R.string.version_name)) },
+                        label = { Text(localizedResources.getString(R.string.version_name)) },
                         placeholder = { Text("1.0.0") },
                         modifier = Modifier.fillMaxWidth(),
                         singleLine = true,
                         isError = isVersionNameError,
                         supportingText = {
                             if (isVersionNameError) {
-                                Text(context.getString(R.string.export_invalid_version_format))
+                                Text(localizedResources.getString(R.string.export_invalid_version_format))
                             }
                         }
                 )
@@ -324,11 +327,11 @@ fun AndroidExportDialog(
                 OutlinedTextField(
                         value = versionCode,
                         onValueChange = { versionCode = it },
-                        label = { Text(context.getString(R.string.version_code)) },
+                        label = { Text(localizedResources.getString(R.string.version_code)) },
                         placeholder = { Text("1") },
                         keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(keyboardType = androidx.compose.ui.text.input.KeyboardType.Number),
                         isError = isVersionCodeError,
-                        supportingText = { if (isVersionCodeError) Text(context.getString(R.string.export_invalid_version_code)) },
+                        supportingText = { if (isVersionCodeError) Text(localizedResources.getString(R.string.export_invalid_version_code)) },
                         modifier = Modifier.fillMaxWidth(),
                         singleLine = true
                 )
@@ -337,14 +340,14 @@ fun AndroidExportDialog(
 
                 // 按钮区域
                 Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-                    TextButton(onClick = onDismiss) { Text(context.getString(R.string.cancel)) }
+                    TextButton(onClick = onDismiss) { Text(localizedResources.getString(R.string.cancel)) }
 
                     Spacer(modifier = Modifier.width(8.dp))
 
                     Button(
                             onClick = { onExport(packageName, appName, iconUri, versionName, versionCode) },
                             enabled = validExportPackageName(packageName) && appName.isNotBlank() && validExportVersionName(versionName) && validExportVersionCode(versionCode)
-                    ) { Text(context.getString(R.string.export)) }
+                    ) { Text(localizedResources.getString(R.string.export)) }
                 }
             }
         }
@@ -362,6 +365,7 @@ fun WindowsExportDialog(
     var iconUri by remember { mutableStateOf<Uri?>(null) }
 
     val context = LocalContext.current
+    val localizedResources = LocalResources.current
     val dialogMetrics = rememberCompactDialogMetrics()
     val compactScrollState = rememberCompactDialogScrollState()
     val cardModifier =
@@ -407,7 +411,7 @@ fun WindowsExportDialog(
                     horizontalAlignment = Alignment.Start
             ) {
                 Text(
-                        context.getString(R.string.configure_windows_app),
+                        localizedResources.getString(R.string.configure_windows_app),
                         style = MaterialTheme.typography.headlineSmall,
                         fontWeight = FontWeight.Bold
                 )
@@ -417,7 +421,7 @@ fun WindowsExportDialog(
                 OutlinedTextField(
                         value = appName,
                         onValueChange = { appName = it },
-                        label = { Text(context.getString(R.string.app_name)) },
+                        label = { Text(localizedResources.getString(R.string.app_name)) },
                         placeholder = { Text("Web Project") },
                         modifier = Modifier.fillMaxWidth(),
                         singleLine = true
@@ -431,7 +435,7 @@ fun WindowsExportDialog(
                         verticalAlignment = Alignment.CenterVertically
                 ) {
                     Text(
-                            context.getString(R.string.app_icon),
+                            localizedResources.getString(R.string.app_icon),
                             style = MaterialTheme.typography.bodyMedium,
                             modifier = Modifier.padding(end = 8.dp)
                     )
@@ -455,7 +459,7 @@ fun WindowsExportDialog(
 
                     // 提示文字
                     Text(
-                            context.getString(R.string.click_select_icon),
+                            localizedResources.getString(R.string.click_select_icon),
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             modifier = Modifier.padding(start = 8.dp)
@@ -466,14 +470,14 @@ fun WindowsExportDialog(
 
                 // 按钮区域
                 Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-                    TextButton(onClick = onDismiss) { Text(context.getString(R.string.cancel)) }
+                    TextButton(onClick = onDismiss) { Text(localizedResources.getString(R.string.cancel)) }
 
                     Spacer(modifier = Modifier.width(8.dp))
 
                     Button(
                             onClick = { onExport(appName, iconUri) },
                             enabled = appName.isNotBlank()
-                    ) { Text(context.getString(R.string.export)) }
+                    ) { Text(localizedResources.getString(R.string.export)) }
                 }
             }
         }
@@ -483,14 +487,15 @@ fun WindowsExportDialog(
 @Composable
 private fun ExportIconPreview(uri: Uri?) {
     val context = LocalContext.current
+    val localizedResources = LocalResources.current
     var loading by remember(uri) { mutableStateOf(uri != null) }
     var failed by remember(uri) { mutableStateOf(false) }
     if (uri == null) {
-        Icon(Icons.Default.Image, context.getString(R.string.app_icon), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+        Icon(Icons.Default.Image, localizedResources.getString(R.string.app_icon), tint = MaterialTheme.colorScheme.onSurfaceVariant)
     } else {
         coil.compose.AsyncImage(
             model = uri,
-            contentDescription = context.getString(R.string.app_icon),
+            contentDescription = localizedResources.getString(R.string.app_icon),
             modifier = Modifier.size(70.dp).clip(RoundedCornerShape(4.dp)),
             contentScale = ContentScale.Fit,
             onLoading = { loading = true; failed = false },
@@ -498,7 +503,7 @@ private fun ExportIconPreview(uri: Uri?) {
             onError = { loading = false; failed = true },
         )
         if (loading) CircularProgressIndicator(Modifier.size(24.dp), strokeWidth = 2.dp)
-        if (failed) Icon(Icons.Default.Warning, context.getString(R.string.export_icon_load_failed), tint = MaterialTheme.colorScheme.error)
+        if (failed) Icon(Icons.Default.Warning, localizedResources.getString(R.string.export_icon_load_failed), tint = MaterialTheme.colorScheme.error)
     }
 }
 
@@ -568,6 +573,7 @@ private fun createExportIconCropOptions(context: Context, sourceUri: Uri): CropI
 @Composable
 fun ExportProgressDialog(progress: Float, status: String, onCancel: () -> Unit) {
     val context = LocalContext.current
+    val localizedResources = LocalResources.current
     Dialog(
             onDismissRequest = { /* 不允许点击外部关闭 */},
             properties = DialogProperties(dismissOnBackPress = false, dismissOnClickOutside = false)
@@ -582,7 +588,7 @@ fun ExportProgressDialog(progress: Float, status: String, onCancel: () -> Unit) 
                     horizontalAlignment = Alignment.CenterHorizontally
             ) {
                 Text(
-                        context.getString(R.string.export_in_progress_title),
+                        localizedResources.getString(R.string.export_in_progress_title),
                         style = MaterialTheme.typography.titleLarge,
                         fontWeight = FontWeight.Bold
                 )
@@ -601,7 +607,7 @@ fun ExportProgressDialog(progress: Float, status: String, onCancel: () -> Unit) 
 
                 Spacer(modifier = Modifier.height(16.dp))
 
-                TextButton(onClick = onCancel) { Text(context.getString(R.string.cancel)) }
+                TextButton(onClick = onCancel) { Text(localizedResources.getString(R.string.cancel)) }
             }
         }
     }
@@ -617,11 +623,12 @@ fun ExportCompleteDialog(
         onOpenFile: (String) -> Unit
 ) {
     val context = LocalContext.current
+    val localizedResources = LocalResources.current
     AlertDialog(
         onDismissRequest = onDismiss,
         title = {
             Text(
-                context.getString(if (success) R.string.export_success else R.string.export_failed),
+                localizedResources.getString(if (success) R.string.export_success else R.string.export_failed),
                 color = if (success) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.error
             )
         },
@@ -632,7 +639,7 @@ fun ExportCompleteDialog(
                     verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     if (success && filePath != null) {
-                        Text(context.getString(R.string.file_saved_to))
+                        Text(localizedResources.getString(R.string.file_saved_to))
                         Text(filePath, style = MaterialTheme.typography.bodySmall)
                     } else if (errorMessage != null) {
                         Text(errorMessage, color = MaterialTheme.colorScheme.error)
@@ -642,14 +649,14 @@ fun ExportCompleteDialog(
         },
         confirmButton = {
             if (success && filePath != null) {
-                TextButton(onClick = { onOpenFile(filePath) }) { Text(context.getString(R.string.open_file)) }
+                TextButton(onClick = { onOpenFile(filePath) }) { Text(localizedResources.getString(R.string.open_file)) }
             } else {
-                TextButton(onClick = onDismiss) { Text(context.getString(R.string.close)) }
+                TextButton(onClick = onDismiss) { Text(localizedResources.getString(R.string.close)) }
             }
         },
         dismissButton = {
             if (success && filePath != null) {
-                TextButton(onClick = onDismiss) { Text(context.getString(R.string.close)) }
+                TextButton(onClick = onDismiss) { Text(localizedResources.getString(R.string.close)) }
             }
         }
     )

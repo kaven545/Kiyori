@@ -1,20 +1,14 @@
 package com.kiyori.runtime.api.speech
 
 import java.io.File
-import java.io.IOException
-import kotlinx.coroutines.suspendCancellableCoroutine
-import okhttp3.Call
-import okhttp3.Callback
+import com.kiyori.platform.network.readBoundedHttpText
 import okhttp3.HttpUrl.Companion.toHttpUrl
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.MultipartBody
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.RequestBody.Companion.asRequestBody
-import okhttp3.Response
 import org.json.JSONObject
-import kotlin.coroutines.resume
-import kotlin.coroutines.resumeWithException
 
 /** 在线文件识别复用同一请求/解析路径；取消、重定向、失败均不重放录音。 */
 internal object SpeechHttpTranscription {
@@ -62,27 +56,6 @@ internal object SpeechHttpTranscription {
         return transcript
     }
 
-    internal suspend fun readText(client: OkHttpClient, request: Request, maxBytes: Long = SpeechPcmAudio.MAX_RESPONSE_BYTES): String = suspendCancellableCoroutine { continuation ->
-        val call = client.newCall(request)
-        continuation.invokeOnCancellation { call.cancel() }
-        call.enqueue(object : Callback {
-            override fun onFailure(call: Call, e: IOException) {
-                if (continuation.isActive) continuation.resumeWithException(IOException("在线语音请求失败，请检查网络与服务配置"))
-            }
-            override fun onResponse(call: Call, response: Response) {
-                try {
-                    val text = response.use {
-                        check(it.isSuccessful) { "在线语音服务返回 HTTP ${it.code}" }
-                        val source = checkNotNull(it.body).source()
-                        // 限制实际读取量，不能只相信 Content-Length。
-                        check(!source.request(maxBytes + 1)) { "在线语音响应超过大小上限" }
-                        source.readUtf8()
-                    }
-                    if (continuation.isActive) continuation.resume(text)
-                } catch (error: Exception) {
-                    if (continuation.isActive) continuation.resumeWithException(error)
-                }
-            }
-        })
-    }
+    internal suspend fun readText(client: OkHttpClient, request: Request, maxBytes: Long = SpeechPcmAudio.MAX_RESPONSE_BYTES): String =
+        readBoundedHttpText(client, request, maxBytes, label = "在线语音")
 }

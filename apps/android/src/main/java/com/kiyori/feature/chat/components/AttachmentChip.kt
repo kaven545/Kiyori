@@ -39,10 +39,12 @@ import com.ai.assistance.operit.data.model.AttachmentInfo
 import com.kiyori.design.theme.KiyoriUiShapes
 import com.kiyori.ui.components.kiyoriIconColor
 import java.io.File
+import androidx.compose.ui.platform.LocalResources
 
 @Composable
 fun AttachmentChip(attachmentInfo: AttachmentInfo, onRemove: () -> Unit, onInsert: () -> Unit) {
     val context = LocalContext.current
+    val localizedResources = LocalResources.current
     val isImage = attachmentInfo.mimeType.startsWith("image/")
     val icon: ImageVector = if (isImage) Icons.Default.Image else Icons.Default.Description
     val chipShape = KiyoriUiShapes.control
@@ -79,7 +81,7 @@ fun AttachmentChip(attachmentInfo: AttachmentInfo, onRemove: () -> Unit, onInser
                 IconButton(onClick = onRemove, modifier = Modifier.fillMaxSize()) {
                     Icon(
                         imageVector = Icons.Outlined.Close,
-                        contentDescription = context.getString(R.string.remove_attachment) + ": " + attachmentInfo.fileName,
+                        contentDescription = localizedResources.getString(R.string.remove_attachment) + ": " + attachmentInfo.fileName,
                         modifier = Modifier.size(16.dp),
                         tint = Color.White,
                     )
@@ -124,7 +126,7 @@ fun AttachmentChip(attachmentInfo: AttachmentInfo, onRemove: () -> Unit, onInser
                 IconButton(onClick = onRemove, modifier = Modifier.size(40.dp)) {
                     Icon(
                         imageVector = Icons.Outlined.Close,
-                        contentDescription = context.getString(R.string.remove_attachment) + ": " + attachmentInfo.fileName,
+                        contentDescription = localizedResources.getString(R.string.remove_attachment) + ": " + attachmentInfo.fileName,
                         modifier = Modifier.size(16.dp),
                         tint = MaterialTheme.colorScheme.onSurfaceVariant,
                     )

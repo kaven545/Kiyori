@@ -54,6 +54,7 @@ import com.kiyori.ui.common.gestures.rememberAiContentHorizontalGestureOwner
 import kotlin.math.abs
 import kotlin.math.ceil
 import kotlinx.coroutines.launch
+import androidx.compose.runtime.mutableFloatStateOf
 
 private data class CodeBlockMetrics(
     val charWidth: Float,
@@ -152,8 +153,8 @@ internal fun CanvasMonospaceCodeBlockBody(
     var isProgrammaticScroll by remember { mutableStateOf(false) }
     // Keep scroll state stable across streaming code updates; the surrounding node key
     // already scopes this state to the current markdown/code-block instance.
-    var verticalOffsetPx by remember(autoWrapEnabled) { mutableStateOf(0f) }
-    var horizontalOffsetPx by remember(autoWrapEnabled) { mutableStateOf(0f) }
+    var verticalOffsetPx by remember(autoWrapEnabled) { mutableFloatStateOf(0f) }
+    var horizontalOffsetPx by remember(autoWrapEnabled) { mutableFloatStateOf(0f) }
     var isHandlingTouch by remember { mutableStateOf(false) }
 
     val displayLines =

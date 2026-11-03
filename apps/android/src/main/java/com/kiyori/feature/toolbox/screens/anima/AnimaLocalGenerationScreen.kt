@@ -41,6 +41,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -62,7 +63,7 @@ import com.kiyori.data.anima.AnimaWorkspacePresets
 import com.kiyori.data.anima.AnimaDiagnostics
 import com.kiyori.data.anima.AnimaExportSize
 import com.kiyori.data.anima.AnimaImageExport
-import com.kiyori.integration.anima.AnimaGenerationCoordinator
+import com.kiyori.integration.ai.anima.AnimaGenerationCoordinator
 import com.kiyori.platform.storage.KiyoriPaths
 import com.kiyori.platform.logging.KiyoriLogger
 import com.kiyori.ui.components.KiyoriCompactTextField
@@ -82,7 +83,7 @@ internal fun AnimaLocalGenerationScreen(initialSettings: Boolean = false, pageSt
     val models by library.state.collectAsState()
     val generation by coordinator.state.collectAsState()
     val scope = rememberCoroutineScope()
-    val ownPage = rememberSaveable { mutableStateOf(if (initialSettings) 2 else 0) }
+    val ownPage = rememberSaveable { mutableIntStateOf(if (initialSettings) 2 else 0) }
     var page by (pageState ?: ownPage)
     val settings by library.settings.collectAsState()
     var sourceDraft by remember(settings.downloadSource) { mutableStateOf(settings.downloadSource) }
@@ -92,8 +93,8 @@ internal fun AnimaLocalGenerationScreen(initialSettings: Boolean = false, pageSt
     var modelDetails by rememberSaveable { mutableStateOf(false) }
     var prompt by rememberSaveable { mutableStateOf("") }
     var seed by rememberSaveable { mutableStateOf("0") }
-    var steps by rememberSaveable { mutableStateOf(8) }
-    var cpuThreads by rememberSaveable { mutableStateOf(4) }
+    var steps by rememberSaveable { mutableIntStateOf(8) }
+    var cpuThreads by rememberSaveable { mutableIntStateOf(4) }
     var cacheEnabled by rememberSaveable { mutableStateOf(true) }
     var randomSeed by rememberSaveable { mutableStateOf(false) }
     var history by rememberSaveable { mutableStateOf(false) }
@@ -104,8 +105,8 @@ internal fun AnimaLocalGenerationScreen(initialSettings: Boolean = false, pageSt
     // 产品仅提供Harem；保留的旧目录身份不再决定当前创作引擎。
     val selectedModelId = AnimaModelCatalog.harem1mp.id
     var awaitingInstall by rememberSaveable { mutableStateOf(false) }
-    var canvasWidth by rememberSaveable { mutableStateOf(AnimaCanvases.defaultFor(selectedModelId).width) }
-    var canvasHeight by rememberSaveable { mutableStateOf(AnimaCanvases.defaultFor(selectedModelId).height) }
+    var canvasWidth by rememberSaveable { mutableIntStateOf(AnimaCanvases.defaultFor(selectedModelId).width) }
+    var canvasHeight by rememberSaveable { mutableIntStateOf(AnimaCanvases.defaultFor(selectedModelId).height) }
     LaunchedEffect(selectedModelId) {
         if (AnimaCanvases.forModel(selectedModelId).none { it.width == canvasWidth && it.height == canvasHeight }) {
             val canvas = AnimaCanvases.defaultFor(selectedModelId)
@@ -118,12 +119,12 @@ internal fun AnimaLocalGenerationScreen(initialSettings: Boolean = false, pageSt
     var exportHeight by rememberSaveable { mutableStateOf("512") }
     var exportSize by remember { mutableStateOf(false) }
     var exportDialogResultId by rememberSaveable { mutableStateOf<String?>(null) }
-    var exportOriginalWidth by rememberSaveable { mutableStateOf(512) }
-    var exportOriginalHeight by rememberSaveable { mutableStateOf(512) }
+    var exportOriginalWidth by rememberSaveable { mutableIntStateOf(512) }
+    var exportOriginalHeight by rememberSaveable { mutableIntStateOf(512) }
     var imageExportBusy by remember { mutableStateOf(false) }
     var imageExportMessage by remember { mutableStateOf<String?>(null) }
-    var pendingExportWidth by rememberSaveable { mutableStateOf(512) }
-    var pendingExportHeight by rememberSaveable { mutableStateOf(512) }
+    var pendingExportWidth by rememberSaveable { mutableIntStateOf(512) }
+    var pendingExportHeight by rememberSaveable { mutableIntStateOf(512) }
     var deleteModelId by remember { mutableStateOf<String?>(null) }
     var deletePendingModelId by remember { mutableStateOf<String?>(null) }
     var diagnostics by rememberSaveable { mutableStateOf(false) }

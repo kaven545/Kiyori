@@ -161,7 +161,7 @@ fun ChatScreenContent(
     var sharePreviewThinkingExpanded by remember { mutableStateOf(false) }
     var sharePreviewExpandThinkToolsGroups by remember { mutableStateOf(false) }
     var sharePreviewIncludeBackground by remember { mutableStateOf(hasBackgroundImage) }
-    var sharePreviewBorderWidth by remember { mutableStateOf(1.5f) }
+    var sharePreviewBorderWidth by remember { mutableFloatStateOf(1.5f) }
 
     // Export state
     val context = LocalContext.current
@@ -171,7 +171,7 @@ fun ChatScreenContent(
     var showWindowsExportDialog by remember(currentChatId) { mutableStateOf(false) }
     var showExportProgressDialog by remember(currentChatId) { mutableStateOf(false) }
     var showExportCompleteDialog by remember(currentChatId) { mutableStateOf(false) }
-    var exportProgress by remember(currentChatId) { mutableStateOf(0f) }
+    var exportProgress by remember(currentChatId) { mutableFloatStateOf(0f) }
     var exportStatus by remember(currentChatId) { mutableStateOf("") }
     var exportSuccess by remember(currentChatId) { mutableStateOf(false) }
     var exportFilePath by remember(currentChatId) { mutableStateOf<String?>(null) }
@@ -216,7 +216,7 @@ fun ChatScreenContent(
             throw error
         } catch (error: Exception) {
             AppLogger.e("ChatScreenContent", "Failed to preview workspace rollback", error)
-            rollbackPreviewError = context.getString(R.string.workspace_rewind_preview_failed)
+            rollbackPreviewError = observableResources.getString(R.string.workspace_rewind_preview_failed)
         } finally {
             rollbackPreviewLoading = false
         }
@@ -230,7 +230,7 @@ fun ChatScreenContent(
             throw error
         } catch (error: Exception) {
             AppLogger.e("ChatScreenContent", "Failed to preview workspace resend", error)
-            rewindPreviewError = context.getString(R.string.workspace_rewind_preview_failed)
+            rewindPreviewError = observableResources.getString(R.string.workspace_rewind_preview_failed)
         } finally {
             rewindPreviewLoading = false
         }
@@ -861,14 +861,14 @@ fun ChatScreenContent(
                                 putExtra(Intent.EXTRA_STREAM, uri)
                                 addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
                             }
-                            context.startActivity(Intent.createChooser(shareIntent, context.getString(R.string.share_selected)))
+                            context.startActivity(Intent.createChooser(shareIntent, observableResources.getString(R.string.share_selected)))
                             showSharePreviewDialog = false
                             isMultiSelectMode = false
                             selectedMessageTimestamps = emptySet()
                             sharePreviewUri = null
                         } catch (e: Exception) {
                             AppLogger.e("ChatScreenContent", "Share failed", e)
-                            android.widget.Toast.makeText(context, context.getString(R.string.share_failed), android.widget.Toast.LENGTH_SHORT).show()
+                            android.widget.Toast.makeText(context, observableResources.getString(R.string.share_failed), android.widget.Toast.LENGTH_SHORT).show()
                         }
                     }
                 },
@@ -878,7 +878,7 @@ fun ChatScreenContent(
                             val saved = saveShareImageToGallery(context, uri)
                             android.widget.Toast.makeText(
                                 context,
-                                if (saved) context.getString(R.string.image_saved) else context.getString(R.string.save_failed),
+                                if (saved) observableResources.getString(R.string.image_saved) else observableResources.getString(R.string.save_failed),
                                 android.widget.Toast.LENGTH_SHORT
                             ).show()
                         }

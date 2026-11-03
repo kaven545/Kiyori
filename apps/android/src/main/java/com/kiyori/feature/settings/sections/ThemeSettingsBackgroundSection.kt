@@ -64,6 +64,7 @@ import com.kiyori.feature.settings.components.MediaTypeOption
 import com.kiyori.ui.components.kiyoriIconColor
 import kotlin.math.abs
 import kotlinx.coroutines.flow.collect
+import androidx.compose.runtime.mutableFloatStateOf
 
 private fun calculateLuminance(color: Color): Float {
     return 0.299f * color.red + 0.587f * color.green + 0.114f * color.blue
@@ -435,7 +436,7 @@ internal fun ThemeSettingsBackgroundSection(
                     modifier = Modifier.padding(bottom = 8.dp),
                 )
 
-                var lastSavedOpacity by remember { mutableStateOf(backgroundImageOpacityInput) }
+                var lastSavedOpacity by remember { mutableFloatStateOf(backgroundImageOpacityInput) }
                 var isDragging by remember { mutableStateOf(false) }
                 val interactionSource = remember { MutableInteractionSource() }
 
@@ -535,7 +536,7 @@ internal fun ThemeSettingsBackgroundSection(
                     )
 
                     var lastSavedBlurRadius by remember {
-                        mutableStateOf(backgroundBlurRadiusInput)
+                        mutableFloatStateOf(backgroundBlurRadiusInput)
                     }
                     val blurInteractionSource = remember { MutableInteractionSource() }
                     val latestBlurRadius by rememberUpdatedState(backgroundBlurRadiusInput)

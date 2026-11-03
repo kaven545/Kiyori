@@ -623,12 +623,6 @@
     },
     {
       "owner": "operit-ui--com-kiyori-app-ai",
-      "path": "apps/android/src/main/java/com/kiyori/app/ai/components/AppContent.kt",
-      "import": "com.kiyori.app.ai.shell.KiyoriSettingsNavigationIcon",
-      "count": 1
-    },
-    {
-      "owner": "operit-ui--com-kiyori-app-ai",
       "path": "apps/android/src/main/java/com/kiyori/app/ai/components/KiyoriSettingsTransitionPolicy.kt",
       "import": "com.kiyori.app.ai.navigation.RouteEntry",
       "count": 1
@@ -949,12 +943,6 @@
       "owner": "operit-ui--com-kiyori-app-ai",
       "path": "apps/android/src/main/java/com/kiyori/app/ai/screens/AiScreens.kt",
       "import": "com.kiyori.feature.settings.screens.SpeechServicesSettingsScreen",
-      "count": 1
-    },
-    {
-      "owner": "operit-ui--com-kiyori-app-ai",
-      "path": "apps/android/src/main/java/com/kiyori/app/ai/screens/AiScreens.kt",
-      "import": "com.kiyori.feature.settings.screens.SpeechSettingsSection",
       "count": 1
     },
     {
@@ -1632,19 +1620,7 @@
     {
       "owner": "operit-ui--com-kiyori-feature-about",
       "path": "apps/android/src/main/java/com/kiyori/feature/about/screens/KiyoriOpenSourceLicensesPage.kt",
-      "import": "com.kiyori.app.ai.shell.KiyoriCollapsingSettingsPage",
-      "count": 1
-    },
-    {
-      "owner": "operit-ui--com-kiyori-feature-about",
-      "path": "apps/android/src/main/java/com/kiyori/feature/about/screens/KiyoriOpenSourceLicensesPage.kt",
       "import": "com.kiyori.app.ai.shell.KiyoriSettingsGroupSection",
-      "count": 1
-    },
-    {
-      "owner": "operit-ui--com-kiyori-feature-agreement",
-      "path": "apps/android/src/main/java/com/kiyori/feature/agreement/screens/KiyoriAgreementScreen.kt",
-      "import": "com.kiyori.app.ai.shell.KiyoriCollapsingSettingsPage",
       "count": 1
     },
     {
@@ -1686,12 +1662,6 @@
     {
       "owner": "operit-ui--com-kiyori-feature-bilibili",
       "path": "apps/android/src/main/java/com/kiyori/feature/bilibili/BiliCinemaScreen.kt",
-      "import": "com.kiyori.app.ai.components.LocalIsCurrentScreen",
-      "count": 1
-    },
-    {
-      "owner": "operit-ui--com-kiyori-feature-bilibili",
-      "path": "apps/android/src/main/java/com/kiyori/feature/bilibili/BiliCinemaScreen.kt",
       "import": "com.kiyori.feature.bilibili.bangumi.BangumiChoiceChip",
       "count": 1
     },
@@ -1703,26 +1673,8 @@
     },
     {
       "owner": "operit-ui--com-kiyori-feature-bilibili",
-      "path": "apps/android/src/main/java/com/kiyori/feature/bilibili/BiliFeedScreen.kt",
-      "import": "com.kiyori.app.ai.components.LocalIsCurrentScreen",
-      "count": 1
-    },
-    {
-      "owner": "operit-ui--com-kiyori-feature-bilibili",
-      "path": "apps/android/src/main/java/com/kiyori/feature/bilibili/BiliHubScreen.kt",
-      "import": "com.kiyori.app.ai.components.LocalIsCurrentScreen",
-      "count": 1
-    },
-    {
-      "owner": "operit-ui--com-kiyori-feature-bilibili",
       "path": "apps/android/src/main/java/com/kiyori/feature/bilibili/BiliHubScreen.kt",
       "import": "com.kiyori.feature.bilibili.bangumi.BangumiScreen",
-      "count": 1
-    },
-    {
-      "owner": "operit-ui--com-kiyori-feature-bilibili",
-      "path": "apps/android/src/main/java/com/kiyori/feature/bilibili/BiliLibraryScreen.kt",
-      "import": "com.kiyori.app.ai.components.LocalIsCurrentScreen",
       "count": 1
     },
     {
@@ -1746,12 +1698,6 @@
     {
       "owner": "operit-ui--com-kiyori-feature-bilibili",
       "path": "apps/android/src/main/java/com/kiyori/feature/bilibili/BiliResourceScreen.kt",
-      "import": "com.kiyori.app.ai.components.LocalIsCurrentScreen",
-      "count": 1
-    },
-    {
-      "owner": "operit-ui--com-kiyori-feature-bilibili",
-      "path": "apps/android/src/main/java/com/kiyori/feature/bilibili/BiliResourceScreen.kt",
       "import": "com.kiyori.app.ai.navigation.LocalOpenDownloadDrawer",
       "count": 1
     },
@@ -1765,12 +1711,6 @@
       "owner": "operit-ui--com-kiyori-feature-bilibili",
       "path": "apps/android/src/main/java/com/kiyori/feature/bilibili/BiliSharedUi.kt",
       "import": "com.kiyori.app.ai.shell.KiyoriFileSearchTopBar",
-      "count": 1
-    },
-    {
-      "owner": "operit-ui--com-kiyori-feature-bilibili",
-      "path": "apps/android/src/main/java/com/kiyori/feature/bilibili/bangumi/BangumiScreen.kt",
-      "import": "com.kiyori.app.ai.components.LocalIsCurrentScreen",
       "count": 1
     },
     {
@@ -2862,12 +2802,6 @@
     {
       "owner": "operit-ui--com-kiyori-feature-chat",
       "path": "apps/android/src/main/java/com/kiyori/feature/chat/screens/AIChatScreen.kt",
-      "import": "com.kiyori.app.ai.components.LocalIsCurrentScreen",
-      "count": 1
-    },
-    {
-      "owner": "operit-ui--com-kiyori-feature-chat",
-      "path": "apps/android/src/main/java/com/kiyori/feature/chat/screens/AIChatScreen.kt",
       "import": "com.kiyori.app.ai.components.LocalKiyoriAiHostSystemBackEnabled",
       "count": 1
     },
@@ -3642,12 +3576,6 @@
     {
       "owner": "operit-ui--com-kiyori-feature-documents",
       "path": "apps/android/src/main/java/com/kiyori/feature/documents/DocumentSettingsScreen.kt",
-      "import": "com.kiyori.app.ai.shell.KiyoriCollapsingSettingsPage",
-      "count": 1
-    },
-    {
-      "owner": "operit-ui--com-kiyori-feature-documents",
-      "path": "apps/android/src/main/java/com/kiyori/feature/documents/DocumentSettingsScreen.kt",
       "import": "com.kiyori.app.ai.shell.KiyoriSettingsDivider",
       "count": 1
     },
@@ -3852,12 +3780,6 @@
     {
       "owner": "operit-ui--com-kiyori-feature-extensions",
       "path": "apps/android/src/main/java/com/kiyori/feature/extensions/market/MarketTopBarSearchSupport.kt",
-      "import": "com.kiyori.app.ai.components.LocalIsCurrentScreen",
-      "count": 1
-    },
-    {
-      "owner": "operit-ui--com-kiyori-feature-extensions",
-      "path": "apps/android/src/main/java/com/kiyori/feature/extensions/market/MarketTopBarSearchSupport.kt",
       "import": "com.kiyori.app.ai.navigation.LocalTopBarActions",
       "count": 1
     },
@@ -3882,12 +3804,6 @@
     {
       "owner": "operit-ui--com-kiyori-feature-extensions",
       "path": "apps/android/src/main/java/com/kiyori/feature/extensions/market/UnifiedMarketDetailScreen.kt",
-      "import": "com.kiyori.app.ai.components.LocalIsCurrentScreen",
-      "count": 1
-    },
-    {
-      "owner": "operit-ui--com-kiyori-feature-extensions",
-      "path": "apps/android/src/main/java/com/kiyori/feature/extensions/market/UnifiedMarketDetailScreen.kt",
       "import": "com.kiyori.app.ai.navigation.LocalTopBarTitleContent",
       "count": 1
     },
@@ -3895,12 +3811,6 @@
       "owner": "operit-ui--com-kiyori-feature-extensions",
       "path": "apps/android/src/main/java/com/kiyori/feature/extensions/market/UnifiedMarketDetailScreen.kt",
       "import": "com.kiyori.app.ai.navigation.TopBarTitleContent",
-      "count": 1
-    },
-    {
-      "owner": "operit-ui--com-kiyori-feature-extensions",
-      "path": "apps/android/src/main/java/com/kiyori/feature/extensions/screens/ArtifactPublishScreen.kt",
-      "import": "com.kiyori.app.ai.components.LocalIsCurrentScreen",
       "count": 1
     },
     {
@@ -3919,12 +3829,6 @@
       "owner": "operit-ui--com-kiyori-feature-extensions",
       "path": "apps/android/src/main/java/com/kiyori/feature/extensions/screens/ArtifactPublishScreen.kt",
       "import": "com.kiyori.feature.extensions.screens.artifact.viewmodel.ArtifactMarketViewModel",
-      "count": 1
-    },
-    {
-      "owner": "operit-ui--com-kiyori-feature-extensions",
-      "path": "apps/android/src/main/java/com/kiyori/feature/extensions/screens/MCPConfigScreen.kt",
-      "import": "com.kiyori.app.ai.components.LocalIsCurrentScreen",
       "count": 1
     },
     {
@@ -3991,12 +3895,6 @@
       "owner": "operit-ui--com-kiyori-feature-extensions",
       "path": "apps/android/src/main/java/com/kiyori/feature/extensions/screens/PackageManagerHeader.kt",
       "import": "com.kiyori.app.ai.components.LocalAppBarContentColor",
-      "count": 1
-    },
-    {
-      "owner": "operit-ui--com-kiyori-feature-extensions",
-      "path": "apps/android/src/main/java/com/kiyori/feature/extensions/screens/PackageManagerHeader.kt",
-      "import": "com.kiyori.app.ai.components.LocalIsCurrentScreen",
       "count": 1
     },
     {
@@ -4098,12 +3996,6 @@
     {
       "owner": "operit-ui--com-kiyori-feature-extensions",
       "path": "apps/android/src/main/java/com/kiyori/feature/extensions/screens/RepoMarketPublishScreen.kt",
-      "import": "com.kiyori.app.ai.components.LocalIsCurrentScreen",
-      "count": 1
-    },
-    {
-      "owner": "operit-ui--com-kiyori-feature-extensions",
-      "path": "apps/android/src/main/java/com/kiyori/feature/extensions/screens/RepoMarketPublishScreen.kt",
       "import": "com.kiyori.app.ai.navigation.RegisterRouteBackGuard",
       "count": 1
     },
@@ -4134,12 +4026,6 @@
     {
       "owner": "operit-ui--com-kiyori-feature-extensions",
       "path": "apps/android/src/main/java/com/kiyori/feature/extensions/screens/UnifiedMarketAuthorScreen.kt",
-      "import": "com.kiyori.app.ai.components.LocalIsCurrentScreen",
-      "count": 1
-    },
-    {
-      "owner": "operit-ui--com-kiyori-feature-extensions",
-      "path": "apps/android/src/main/java/com/kiyori/feature/extensions/screens/UnifiedMarketAuthorScreen.kt",
       "import": "com.kiyori.feature.extensions.market.BindMarketSearchToTopBar",
       "count": 1
     },
@@ -4159,12 +4045,6 @@
       "owner": "operit-ui--com-kiyori-feature-extensions",
       "path": "apps/android/src/main/java/com/kiyori/feature/extensions/screens/UnifiedMarketAuthorScreen.kt",
       "import": "com.kiyori.feature.extensions.screens.market.viewmodel.UnifiedMarketAuthorViewModel",
-      "count": 1
-    },
-    {
-      "owner": "operit-ui--com-kiyori-feature-extensions",
-      "path": "apps/android/src/main/java/com/kiyori/feature/extensions/screens/UnifiedMarketDetailEntryScreen.kt",
-      "import": "com.kiyori.app.ai.components.LocalIsCurrentScreen",
       "count": 1
     },
     {
@@ -4326,12 +4206,6 @@
     {
       "owner": "operit-ui--com-kiyori-feature-extensions",
       "path": "apps/android/src/main/java/com/kiyori/feature/extensions/screens/UnifiedMarketManageScreen.kt",
-      "import": "com.kiyori.app.ai.components.LocalIsCurrentScreen",
-      "count": 1
-    },
-    {
-      "owner": "operit-ui--com-kiyori-feature-extensions",
-      "path": "apps/android/src/main/java/com/kiyori/feature/extensions/screens/UnifiedMarketManageScreen.kt",
       "import": "com.kiyori.feature.extensions.components.MarketManageDangerActionButton",
       "count": 1
     },
@@ -4423,12 +4297,6 @@
       "owner": "operit-ui--com-kiyori-feature-extensions",
       "path": "apps/android/src/main/java/com/kiyori/feature/extensions/screens/UnifiedMarketManageScreen.kt",
       "import": "com.kiyori.feature.github.GitHubLoginWebViewDialog",
-      "count": 1
-    },
-    {
-      "owner": "operit-ui--com-kiyori-feature-extensions",
-      "path": "apps/android/src/main/java/com/kiyori/feature/extensions/screens/UnifiedMarketScreen.kt",
-      "import": "com.kiyori.app.ai.components.LocalIsCurrentScreen",
       "count": 1
     },
     {
@@ -5951,24 +5819,6 @@
     },
     {
       "owner": "operit-ui--com-kiyori-feature-files",
-      "path": "apps/android/src/main/java/com/kiyori/feature/files/components/OriginalImageView.kt",
-      "import": "com.kiyori.feature.files.models.ImageViewport",
-      "count": 1
-    },
-    {
-      "owner": "operit-ui--com-kiyori-feature-files",
-      "path": "apps/android/src/main/java/com/kiyori/feature/files/components/OriginalImageView.kt",
-      "import": "com.kiyori.feature.files.models.imageOrientationMatrix",
-      "count": 1
-    },
-    {
-      "owner": "operit-ui--com-kiyori-feature-files",
-      "path": "apps/android/src/main/java/com/kiyori/feature/files/components/OriginalImageView.kt",
-      "import": "com.kiyori.feature.files.models.imageSampleSize",
-      "count": 1
-    },
-    {
-      "owner": "operit-ui--com-kiyori-feature-files",
       "path": "apps/android/src/main/java/com/kiyori/feature/files/components/SearchDialogs.kt",
       "import": "com.kiyori.feature.files.models.",
       "count": 1
@@ -6816,12 +6666,6 @@
     {
       "owner": "operit-ui--com-kiyori-feature-knowledge",
       "path": "apps/android/src/main/java/com/kiyori/feature/knowledge/screens/MemoryLibraryContent.kt",
-      "import": "com.kiyori.app.ai.components.LocalIsCurrentScreen",
-      "count": 1
-    },
-    {
-      "owner": "operit-ui--com-kiyori-feature-knowledge",
-      "path": "apps/android/src/main/java/com/kiyori/feature/knowledge/screens/MemoryLibraryContent.kt",
       "import": "com.kiyori.app.ai.navigation.LocalTopBarActions",
       "count": 1
     },
@@ -6841,12 +6685,6 @@
       "owner": "operit-ui--com-kiyori-feature-knowledge",
       "path": "apps/android/src/main/java/com/kiyori/feature/knowledge/screens/MemoryLibraryContent.kt",
       "import": "com.kiyori.feature.knowledge.viewmodel.MemoryViewModel",
-      "count": 1
-    },
-    {
-      "owner": "operit-ui--com-kiyori-feature-knowledge",
-      "path": "apps/android/src/main/java/com/kiyori/feature/knowledge/screens/MemoryScreen.kt",
-      "import": "com.kiyori.app.ai.components.LocalIsCurrentScreen",
       "count": 1
     },
     {
@@ -7002,12 +6840,6 @@
     {
       "owner": "operit-ui--com-kiyori-feature-settings",
       "path": "apps/android/src/main/java/com/kiyori/feature/settings/screens/ArtifactStorageSettingsScreen.kt",
-      "import": "com.kiyori.app.ai.components.LocalIsCurrentScreen",
-      "count": 1
-    },
-    {
-      "owner": "operit-ui--com-kiyori-feature-settings",
-      "path": "apps/android/src/main/java/com/kiyori/feature/settings/screens/ArtifactStorageSettingsScreen.kt",
       "import": "com.kiyori.app.ai.components.LocalSetScreenSoftInputMode",
       "count": 1
     },
@@ -7021,18 +6853,6 @@
       "owner": "operit-ui--com-kiyori-feature-settings",
       "path": "apps/android/src/main/java/com/kiyori/feature/settings/screens/ArtifactStorageSettingsScreen.kt",
       "import": "com.kiyori.app.ai.shell.KiyoriSettingsGroupSection",
-      "count": 1
-    },
-    {
-      "owner": "operit-ui--com-kiyori-feature-settings",
-      "path": "apps/android/src/main/java/com/kiyori/feature/settings/screens/ArtifactStorageSettingsScreen.kt",
-      "import": "com.kiyori.app.ai.shell.KiyoriSettingsWorkspacePage",
-      "count": 1
-    },
-    {
-      "owner": "operit-ui--com-kiyori-feature-settings",
-      "path": "apps/android/src/main/java/com/kiyori/feature/settings/screens/ChatBackupSettingsScreen.kt",
-      "import": "com.kiyori.app.ai.shell.KiyoriSettingsWorkspacePage",
       "count": 1
     },
     {
@@ -7176,12 +6996,6 @@
     {
       "owner": "operit-ui--com-kiyori-feature-settings",
       "path": "apps/android/src/main/java/com/kiyori/feature/settings/screens/ChatHistorySettingsScreen.kt",
-      "import": "com.kiyori.app.ai.shell.KiyoriSettingsWorkspacePage",
-      "count": 1
-    },
-    {
-      "owner": "operit-ui--com-kiyori-feature-settings",
-      "path": "apps/android/src/main/java/com/kiyori/feature/settings/screens/ChatHistorySettingsScreen.kt",
       "import": "com.kiyori.feature.settings.components.CharacterCardAssignDialog",
       "count": 1
     },
@@ -7193,20 +7007,8 @@
     },
     {
       "owner": "operit-ui--com-kiyori-feature-settings",
-      "path": "apps/android/src/main/java/com/kiyori/feature/settings/screens/ContextSummarySettingsScreen.kt",
-      "import": "com.kiyori.app.ai.shell.KiyoriSettingsWorkspacePage",
-      "count": 1
-    },
-    {
-      "owner": "operit-ui--com-kiyori-feature-settings",
       "path": "apps/android/src/main/java/com/kiyori/feature/settings/screens/CustomEmojiManagementScreen.kt",
       "import": "com.kiyori.app.ai.shell.KIYORI_SETTINGS_FIELD_CORNER_RADIUS_DP",
-      "count": 1
-    },
-    {
-      "owner": "operit-ui--com-kiyori-feature-settings",
-      "path": "apps/android/src/main/java/com/kiyori/feature/settings/screens/CustomEmojiManagementScreen.kt",
-      "import": "com.kiyori.app.ai.shell.KiyoriSettingsWorkspacePage",
       "count": 1
     },
     {
@@ -7230,19 +7032,7 @@
     {
       "owner": "operit-ui--com-kiyori-feature-settings",
       "path": "apps/android/src/main/java/com/kiyori/feature/settings/screens/ExternalHttpChatSettingsScreen.kt",
-      "import": "com.kiyori.app.ai.shell.KiyoriSettingsWorkspacePage",
-      "count": 1
-    },
-    {
-      "owner": "operit-ui--com-kiyori-feature-settings",
-      "path": "apps/android/src/main/java/com/kiyori/feature/settings/screens/ExternalHttpChatSettingsScreen.kt",
       "import": "com.kiyori.app.ai.shell.kiyoriSettingsOutlinedTextFieldColors",
-      "count": 1
-    },
-    {
-      "owner": "operit-ui--com-kiyori-feature-settings",
-      "path": "apps/android/src/main/java/com/kiyori/feature/settings/screens/FunctionalConfigScreen.kt",
-      "import": "com.kiyori.app.ai.shell.KiyoriSettingsWorkspacePage",
       "count": 1
     },
     {
@@ -7253,38 +7043,8 @@
     },
     {
       "owner": "operit-ui--com-kiyori-feature-settings",
-      "path": "apps/android/src/main/java/com/kiyori/feature/settings/screens/GitHubAccountScreen.kt",
-      "import": "com.kiyori.app.ai.shell.KiyoriSettingsWorkspacePage",
-      "count": 1
-    },
-    {
-      "owner": "operit-ui--com-kiyori-feature-settings",
-      "path": "apps/android/src/main/java/com/kiyori/feature/settings/screens/GlobalDisplaySettingsScreen.kt",
-      "import": "com.kiyori.app.ai.shell.KiyoriSettingsWorkspacePage",
-      "count": 1
-    },
-    {
-      "owner": "operit-ui--com-kiyori-feature-settings",
-      "path": "apps/android/src/main/java/com/kiyori/feature/settings/screens/LanguageSettingsScreen.kt",
-      "import": "com.kiyori.app.ai.shell.KiyoriSettingsWorkspacePage",
-      "count": 1
-    },
-    {
-      "owner": "operit-ui--com-kiyori-feature-settings",
-      "path": "apps/android/src/main/java/com/kiyori/feature/settings/screens/LayoutAdjustmentSettingsScreen.kt",
-      "import": "com.kiyori.app.ai.shell.KiyoriSettingsWorkspacePage",
-      "count": 1
-    },
-    {
-      "owner": "operit-ui--com-kiyori-feature-settings",
       "path": "apps/android/src/main/java/com/kiyori/feature/settings/screens/MnnModelDownloadScreen.kt",
       "import": "com.kiyori.app.ai.shell.KIYORI_SETTINGS_FIELD_CORNER_RADIUS_DP",
-      "count": 1
-    },
-    {
-      "owner": "operit-ui--com-kiyori-feature-settings",
-      "path": "apps/android/src/main/java/com/kiyori/feature/settings/screens/MnnModelDownloadScreen.kt",
-      "import": "com.kiyori.app.ai.shell.KiyoriSettingsWorkspacePage",
       "count": 1
     },
     {
@@ -7297,12 +7057,6 @@
       "owner": "operit-ui--com-kiyori-feature-settings",
       "path": "apps/android/src/main/java/com/kiyori/feature/settings/screens/ModelConfigScreen.kt",
       "import": "com.kiyori.app.ai.shell.KIYORI_SETTINGS_FIELD_CORNER_RADIUS_DP",
-      "count": 1
-    },
-    {
-      "owner": "operit-ui--com-kiyori-feature-settings",
-      "path": "apps/android/src/main/java/com/kiyori/feature/settings/screens/ModelConfigScreen.kt",
-      "import": "com.kiyori.app.ai.shell.KiyoriSettingsWorkspacePage",
       "count": 1
     },
     {
@@ -7409,20 +7163,8 @@
     },
     {
       "owner": "operit-ui--com-kiyori-feature-settings",
-      "path": "apps/android/src/main/java/com/kiyori/feature/settings/screens/ModelConfigScreen.kt",
-      "import": "com.kiyori.feature.settings.sections.SettingsTextField",
-      "count": 1
-    },
-    {
-      "owner": "operit-ui--com-kiyori-feature-settings",
       "path": "apps/android/src/main/java/com/kiyori/feature/settings/screens/ModelPromptsSettingsScreen.kt",
       "import": "com.kiyori.app.ai.shell.KIYORI_SETTINGS_FIELD_CORNER_RADIUS_DP",
-      "count": 1
-    },
-    {
-      "owner": "operit-ui--com-kiyori-feature-settings",
-      "path": "apps/android/src/main/java/com/kiyori/feature/settings/screens/ModelPromptsSettingsScreen.kt",
-      "import": "com.kiyori.app.ai.shell.KiyoriSettingsWorkspacePage",
       "count": 1
     },
     {
@@ -7452,54 +7194,6 @@
     {
       "owner": "operit-ui--com-kiyori-feature-settings",
       "path": "apps/android/src/main/java/com/kiyori/feature/settings/screens/PersonaCardGenerationScreen.kt",
-      "import": "com.kiyori.app.ai.shell.KiyoriSettingsWorkspacePage",
-      "count": 1
-    },
-    {
-      "owner": "operit-ui--com-kiyori-feature-settings",
-      "path": "apps/android/src/main/java/com/kiyori/feature/settings/screens/PersonaCardGenerationScreen.kt",
-      "import": "com.kiyori.app.ai.shell.kiyoriSettingsOutlinedTextFieldColors",
-      "count": 1
-    },
-    {
-      "owner": "operit-ui--com-kiyori-feature-settings",
-      "path": "apps/android/src/main/java/com/kiyori/feature/settings/screens/SpeechServicesSettingsScreen.kt",
-      "import": "com.kiyori.app.ai.shell.KIYORI_SETTINGS_FIELD_CORNER_RADIUS_DP",
-      "count": 1
-    },
-    {
-      "owner": "operit-ui--com-kiyori-feature-settings",
-      "path": "apps/android/src/main/java/com/kiyori/feature/settings/screens/SpeechServicesSettingsScreen.kt",
-      "import": "com.kiyori.app.ai.shell.KIYORI_SETTINGS_FIELD_HORIZONTAL_PADDING_DP",
-      "count": 1
-    },
-    {
-      "owner": "operit-ui--com-kiyori-feature-settings",
-      "path": "apps/android/src/main/java/com/kiyori/feature/settings/screens/SpeechServicesSettingsScreen.kt",
-      "import": "com.kiyori.app.ai.shell.KiyoriCollapsingSettingsPage",
-      "count": 1
-    },
-    {
-      "owner": "operit-ui--com-kiyori-feature-settings",
-      "path": "apps/android/src/main/java/com/kiyori/feature/settings/screens/SpeechServicesSettingsScreen.kt",
-      "import": "com.kiyori.app.ai.shell.KiyoriSettingsGroupSection",
-      "count": 1
-    },
-    {
-      "owner": "operit-ui--com-kiyori-feature-settings",
-      "path": "apps/android/src/main/java/com/kiyori/feature/settings/screens/SpeechServicesSettingsScreen.kt",
-      "import": "com.kiyori.app.ai.shell.KiyoriSettingsRow",
-      "count": 1
-    },
-    {
-      "owner": "operit-ui--com-kiyori-feature-settings",
-      "path": "apps/android/src/main/java/com/kiyori/feature/settings/screens/SpeechServicesSettingsScreen.kt",
-      "import": "com.kiyori.app.ai.shell.KiyoriSettingsRowKind",
-      "count": 1
-    },
-    {
-      "owner": "operit-ui--com-kiyori-feature-settings",
-      "path": "apps/android/src/main/java/com/kiyori/feature/settings/screens/SpeechServicesSettingsScreen.kt",
       "import": "com.kiyori.app.ai.shell.kiyoriSettingsOutlinedTextFieldColors",
       "count": 1
     },
@@ -7512,19 +7206,7 @@
     {
       "owner": "operit-ui--com-kiyori-feature-settings",
       "path": "apps/android/src/main/java/com/kiyori/feature/settings/screens/TagMarketScreen.kt",
-      "import": "com.kiyori.app.ai.shell.KiyoriSettingsWorkspacePage",
-      "count": 1
-    },
-    {
-      "owner": "operit-ui--com-kiyori-feature-settings",
-      "path": "apps/android/src/main/java/com/kiyori/feature/settings/screens/TagMarketScreen.kt",
       "import": "com.kiyori.app.ai.shell.kiyoriSettingsOutlinedTextFieldColors",
-      "count": 1
-    },
-    {
-      "owner": "operit-ui--com-kiyori-feature-settings",
-      "path": "apps/android/src/main/java/com/kiyori/feature/settings/screens/ThemeSettingsScreen.kt",
-      "import": "com.kiyori.app.ai.shell.KiyoriSettingsWorkspacePage",
       "count": 1
     },
     {
@@ -7542,12 +7224,6 @@
     {
       "owner": "operit-ui--com-kiyori-feature-settings",
       "path": "apps/android/src/main/java/com/kiyori/feature/settings/screens/TokenUsageStatisticsScreen.kt",
-      "import": "com.kiyori.app.ai.shell.KiyoriSettingsWorkspacePage",
-      "count": 1
-    },
-    {
-      "owner": "operit-ui--com-kiyori-feature-settings",
-      "path": "apps/android/src/main/java/com/kiyori/feature/settings/screens/TokenUsageStatisticsScreen.kt",
       "import": "com.kiyori.app.ai.shell.kiyoriSettingsOutlinedTextFieldColors",
       "count": 1
     },
@@ -7555,12 +7231,6 @@
       "owner": "operit-ui--com-kiyori-feature-settings",
       "path": "apps/android/src/main/java/com/kiyori/feature/settings/screens/ToolPermissionSettingsScreen.kt",
       "import": "com.kiyori.app.ai.shell.KIYORI_SETTINGS_FIELD_CORNER_RADIUS_DP",
-      "count": 1
-    },
-    {
-      "owner": "operit-ui--com-kiyori-feature-settings",
-      "path": "apps/android/src/main/java/com/kiyori/feature/settings/screens/ToolPermissionSettingsScreen.kt",
-      "import": "com.kiyori.app.ai.shell.KiyoriSettingsWorkspacePage",
       "count": 1
     },
     {
@@ -7584,12 +7254,6 @@
     {
       "owner": "operit-ui--com-kiyori-feature-settings",
       "path": "apps/android/src/main/java/com/kiyori/feature/settings/screens/UserPreferencesSettingsScreen.kt",
-      "import": "com.kiyori.app.ai.components.LocalIsCurrentScreen",
-      "count": 1
-    },
-    {
-      "owner": "operit-ui--com-kiyori-feature-settings",
-      "path": "apps/android/src/main/java/com/kiyori/feature/settings/screens/UserPreferencesSettingsScreen.kt",
       "import": "com.kiyori.app.ai.components.LocalSetScreenSoftInputMode",
       "count": 1
     },
@@ -7602,12 +7266,6 @@
     {
       "owner": "operit-ui--com-kiyori-feature-settings",
       "path": "apps/android/src/main/java/com/kiyori/feature/settings/screens/UserPreferencesSettingsScreen.kt",
-      "import": "com.kiyori.app.ai.shell.KiyoriSettingsWorkspacePage",
-      "count": 1
-    },
-    {
-      "owner": "operit-ui--com-kiyori-feature-settings",
-      "path": "apps/android/src/main/java/com/kiyori/feature/settings/screens/UserPreferencesSettingsScreen.kt",
       "import": "com.kiyori.feature.settings.components.rememberMarkdownSyntaxOutputTransformation",
       "count": 1
     },
@@ -7615,12 +7273,6 @@
       "owner": "operit-ui--com-kiyori-feature-settings",
       "path": "apps/android/src/main/java/com/kiyori/feature/settings/screens/WaifuModeSettingsScreen.kt",
       "import": "com.kiyori.app.ai.shell.KIYORI_SETTINGS_FIELD_CORNER_RADIUS_DP",
-      "count": 1
-    },
-    {
-      "owner": "operit-ui--com-kiyori-feature-settings",
-      "path": "apps/android/src/main/java/com/kiyori/feature/settings/screens/WaifuModeSettingsScreen.kt",
-      "import": "com.kiyori.app.ai.shell.KiyoriSettingsWorkspacePage",
       "count": 1
     },
     {
@@ -8046,12 +7698,6 @@
     {
       "owner": "operit-ui--com-kiyori-feature-toolbox",
       "path": "apps/android/src/main/java/com/kiyori/feature/toolbox/MusicSettingsPage.kt",
-      "import": "com.kiyori.app.ai.shell.KiyoriCollapsingSettingsPage",
-      "count": 1
-    },
-    {
-      "owner": "operit-ui--com-kiyori-feature-toolbox",
-      "path": "apps/android/src/main/java/com/kiyori/feature/toolbox/MusicSettingsPage.kt",
       "import": "com.kiyori.app.ai.shell.KiyoriSettingsDivider",
       "count": 1
     },
@@ -8165,38 +7811,8 @@
     },
     {
       "owner": "operit-ui--com-kiyori-feature-toolbox",
-      "path": "apps/android/src/main/java/com/kiyori/feature/toolbox/ToolboxPage.kt",
-      "import": "com.kiyori.app.ai.shell.KiyoriCollapsingSettingsHeader",
-      "count": 1
-    },
-    {
-      "owner": "operit-ui--com-kiyori-feature-toolbox",
-      "path": "apps/android/src/main/java/com/kiyori/feature/toolbox/ToolboxPage.kt",
-      "import": "com.kiyori.app.ai.shell.KiyoriSettingsGroupCard",
-      "count": 1
-    },
-    {
-      "owner": "operit-ui--com-kiyori-feature-toolbox",
-      "path": "apps/android/src/main/java/com/kiyori/feature/toolbox/ToolboxPage.kt",
-      "import": "com.kiyori.app.ai.shell.KiyoriSettingsNavigationIcon",
-      "count": 1
-    },
-    {
-      "owner": "operit-ui--com-kiyori-feature-toolbox",
-      "path": "apps/android/src/main/java/com/kiyori/feature/toolbox/ToolboxPage.kt",
-      "import": "com.kiyori.app.ai.shell.calculateKiyoriSettingsHeaderFrame",
-      "count": 1
-    },
-    {
-      "owner": "operit-ui--com-kiyori-feature-toolbox",
       "path": "apps/android/src/main/java/com/kiyori/feature/toolbox/screens/ProcessLimitRemoverToolScreen.kt",
       "import": "com.kiyori.feature.toolbox.screens.processlimit.ProcessLimitRemoverScreen",
-      "count": 1
-    },
-    {
-      "owner": "operit-ui--com-kiyori-feature-toolbox",
-      "path": "apps/android/src/main/java/com/kiyori/feature/toolbox/screens/RuntimePerformanceScreen.kt",
-      "import": "com.kiyori.app.ai.components.LocalIsCurrentScreen",
       "count": 1
     },
     {
@@ -8297,24 +7913,6 @@
     },
     {
       "owner": "operit-ui--com-kiyori-feature-toolbox",
-      "path": "apps/android/src/main/java/com/kiyori/feature/toolbox/screens/shellexecutor/ShellExecutorScreen.kt",
-      "import": "com.kiyori.app.ai.components.LocalIsCurrentScreen",
-      "count": 1
-    },
-    {
-      "owner": "operit-ui--com-kiyori-feature-toolbox",
-      "path": "apps/android/src/main/java/com/kiyori/feature/toolbox/screens/sqlviewer/SqlViewerScreen.kt",
-      "import": "com.kiyori.app.ai.components.LocalIsCurrentScreen",
-      "count": 1
-    },
-    {
-      "owner": "operit-ui--com-kiyori-feature-toolbox",
-      "path": "apps/android/src/main/java/com/kiyori/feature/toolbox/screens/tooltester/ToolTesterScreen.kt",
-      "import": "com.kiyori.app.ai.components.LocalIsCurrentScreen",
-      "count": 1
-    },
-    {
-      "owner": "operit-ui--com-kiyori-feature-toolbox",
       "path": "apps/android/src/main/java/com/kiyori/feature/toolbox/screens/uidebugger/UIDebuggerComponents.kt",
       "import": "com.kiyori.feature.toolbox.screens.uidebugger.components.ActivityMonitorPanel",
       "count": 1
@@ -8353,12 +7951,6 @@
       "owner": "operit-ui--com-kiyori-feature-workflows",
       "path": "apps/android/src/main/java/com/kiyori/feature/workflows/screens/WorkflowListScreen.kt",
       "import": "com.kiyori.feature.workflows.viewmodel.WorkflowViewModel",
-      "count": 1
-    },
-    {
-      "owner": "operit-ui--com-kiyori-ui",
-      "path": "apps/android/src/main/java/com/kiyori/ui/common/composedsl/ToolPkgComposeDslScreen.kt",
-      "import": "com.kiyori.app.ai.components.LocalIsCurrentScreen",
       "count": 1
     },
     {

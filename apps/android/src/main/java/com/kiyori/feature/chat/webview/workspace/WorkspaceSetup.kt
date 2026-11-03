@@ -34,6 +34,7 @@ import com.kiyori.ui.components.KiyoriFolderIcon
 import com.kiyori.ui.components.kiyoriIconColor
 import java.io.File
 import kotlinx.coroutines.*
+import androidx.compose.ui.platform.LocalResources
 
 /**
  * VSCode风格的工作区设置组件
@@ -43,6 +44,7 @@ import kotlinx.coroutines.*
 @Composable
 fun WorkspaceSetup(chatId: String, isVisible: Boolean = true, onBindWorkspace: suspend (String, String?) -> Unit) {
     val context = LocalContext.current
+    val localizedResources = LocalResources.current
     val existingWorkspace = remember(chatId) { File(getWorkspacePath(context, chatId)) }
     var showFileBrowser by remember { mutableStateOf(false) }
     var showProjectTypeDialog by remember { mutableStateOf(false) }
@@ -72,8 +74,8 @@ fun WorkspaceSetup(chatId: String, isVisible: Boolean = true, onBindWorkspace: s
             } catch (error: Exception) {
                 com.kiyori.platform.util.AppLogger.e("WorkspaceSetup", "Failed to create workspace", error)
                 projectTypeDialogError = if (existingWorkspace.exists()) {
-                    context.getString(R.string.workspace_existing_preserved)
-                } else context.getString(R.string.workspace_template_import_failed)
+                    localizedResources.getString(R.string.workspace_existing_preserved)
+                } else localizedResources.getString(R.string.workspace_template_import_failed)
             } finally {
                 isImportingToolPkgTemplate = false
             }
@@ -129,7 +131,7 @@ fun WorkspaceSetup(chatId: String, isVisible: Boolean = true, onBindWorkspace: s
                     },
                     title = {
                         Text(
-                            text = context.getString(R.string.workspace_select_language_type_title),
+                            text = localizedResources.getString(R.string.workspace_select_language_type_title),
                             style = MaterialTheme.typography.headlineSmall
                         )
                     },
@@ -141,7 +143,7 @@ fun WorkspaceSetup(chatId: String, isVisible: Boolean = true, onBindWorkspace: s
                             verticalArrangement = Arrangement.spacedBy(12.dp)
                         ) {
                             Text(
-                                text = context.getString(R.string.workspace_select_language_type_prompt),
+                                text = localizedResources.getString(R.string.workspace_select_language_type_prompt),
                                 style = MaterialTheme.typography.bodyMedium,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
@@ -150,7 +152,7 @@ fun WorkspaceSetup(chatId: String, isVisible: Boolean = true, onBindWorkspace: s
                                 OutlinedButton(
                                     enabled = !isImportingToolPkgTemplate,
                                     onClick = { createAndBind { existingWorkspace } },
-                                ) { Text(context.getString(R.string.workspace_rebind_existing)) }
+                                ) { Text(localizedResources.getString(R.string.workspace_rebind_existing)) }
                             }
                             projectTypeDialogError?.let { error ->
                                 Text(
@@ -162,7 +164,7 @@ fun WorkspaceSetup(chatId: String, isVisible: Boolean = true, onBindWorkspace: s
 
                             if (isImportingToolPkgTemplate) {
                                 Text(
-                                    text = context.getString(R.string.workspace_template_importing),
+                                    text = localizedResources.getString(R.string.workspace_template_importing),
                                     style = MaterialTheme.typography.bodySmall,
                                     color = MaterialTheme.colorScheme.primary
                                 )
@@ -173,8 +175,8 @@ fun WorkspaceSetup(chatId: String, isVisible: Boolean = true, onBindWorkspace: s
                             ProjectTypeCard(
                                 enabled = !isImportingToolPkgTemplate,
                                 icon = Icons.Default.CreateNewFolder,
-                                title = context.getString(R.string.workspace_project_type_blank_title),
-                                description = context.getString(R.string.workspace_project_type_blank_description),
+                                title = localizedResources.getString(R.string.workspace_project_type_blank_title),
+                                description = localizedResources.getString(R.string.workspace_project_type_blank_description),
                                 onClick = {
                                     bindBuiltInWorkspace("blank")
                                 }
@@ -184,8 +186,8 @@ fun WorkspaceSetup(chatId: String, isVisible: Boolean = true, onBindWorkspace: s
                             ProjectTypeCard(
                                 enabled = !isImportingToolPkgTemplate,
                                 icon = Icons.Default.Description,
-                                title = context.getString(R.string.workspace_project_type_office_title),
-                                description = context.getString(R.string.workspace_project_type_office_description),
+                                title = localizedResources.getString(R.string.workspace_project_type_office_title),
+                                description = localizedResources.getString(R.string.workspace_project_type_office_description),
                                 onClick = {
                                     bindBuiltInWorkspace("office")
                                 }
@@ -195,8 +197,8 @@ fun WorkspaceSetup(chatId: String, isVisible: Boolean = true, onBindWorkspace: s
                             ProjectTypeCard(
                                 enabled = !isImportingToolPkgTemplate,
                                 icon = Icons.Default.Language,
-                                title = context.getString(R.string.workspace_project_type_web_title),
-                                description = context.getString(R.string.workspace_project_type_web_description),
+                                title = localizedResources.getString(R.string.workspace_project_type_web_title),
+                                description = localizedResources.getString(R.string.workspace_project_type_web_description),
                                 onClick = {
                                     bindBuiltInWorkspace(null)
                                 }
@@ -206,8 +208,8 @@ fun WorkspaceSetup(chatId: String, isVisible: Boolean = true, onBindWorkspace: s
                             ProjectTypeCard(
                                 enabled = !isImportingToolPkgTemplate,
                                 icon = Icons.Default.PhoneAndroid,
-                                title = context.getString(R.string.workspace_project_type_android_title),
-                                description = context.getString(R.string.workspace_project_type_android_description),
+                                title = localizedResources.getString(R.string.workspace_project_type_android_title),
+                                description = localizedResources.getString(R.string.workspace_project_type_android_description),
                                 onClick = {
                                     bindBuiltInWorkspace("android")
                                 }
@@ -217,8 +219,8 @@ fun WorkspaceSetup(chatId: String, isVisible: Boolean = true, onBindWorkspace: s
                             ProjectTypeCard(
                                 enabled = !isImportingToolPkgTemplate,
                                 icon = Icons.Default.Widgets,
-                                title = context.getString(R.string.workspace_project_type_flutter_title),
-                                description = context.getString(R.string.workspace_project_type_flutter_description),
+                                title = localizedResources.getString(R.string.workspace_project_type_flutter_title),
+                                description = localizedResources.getString(R.string.workspace_project_type_flutter_description),
                                 onClick = {
                                     bindBuiltInWorkspace("flutter")
                                 }
@@ -228,8 +230,8 @@ fun WorkspaceSetup(chatId: String, isVisible: Boolean = true, onBindWorkspace: s
                             ProjectTypeCard(
                                 enabled = !isImportingToolPkgTemplate,
                                 icon = Icons.Default.Terminal,
-                                title = context.getString(R.string.workspace_project_type_node_title),
-                                description = context.getString(R.string.workspace_project_type_node_description),
+                                title = localizedResources.getString(R.string.workspace_project_type_node_title),
+                                description = localizedResources.getString(R.string.workspace_project_type_node_description),
                                 onClick = {
                                     bindBuiltInWorkspace("node")
                                 }
@@ -239,8 +241,8 @@ fun WorkspaceSetup(chatId: String, isVisible: Boolean = true, onBindWorkspace: s
                             ProjectTypeCard(
                                 enabled = !isImportingToolPkgTemplate,
                                 icon = Icons.Default.Code,
-                                title = context.getString(R.string.workspace_project_type_typescript_title),
-                                description = context.getString(R.string.workspace_project_type_typescript_description),
+                                title = localizedResources.getString(R.string.workspace_project_type_typescript_title),
+                                description = localizedResources.getString(R.string.workspace_project_type_typescript_description),
                                 onClick = {
                                     bindBuiltInWorkspace("typescript")
                                 }
@@ -250,8 +252,8 @@ fun WorkspaceSetup(chatId: String, isVisible: Boolean = true, onBindWorkspace: s
                             ProjectTypeCard(
                                 enabled = !isImportingToolPkgTemplate,
                                 icon = Icons.Default.Code,
-                                title = context.getString(R.string.workspace_project_type_python_title),
-                                description = context.getString(R.string.workspace_project_type_python_description),
+                                title = localizedResources.getString(R.string.workspace_project_type_python_title),
+                                description = localizedResources.getString(R.string.workspace_project_type_python_description),
                                 onClick = {
                                     bindBuiltInWorkspace("python")
                                 }
@@ -261,8 +263,8 @@ fun WorkspaceSetup(chatId: String, isVisible: Boolean = true, onBindWorkspace: s
                             ProjectTypeCard(
                                 enabled = !isImportingToolPkgTemplate,
                                 icon = Icons.Outlined.Settings,
-                                title = context.getString(R.string.workspace_project_type_java_title),
-                                description = context.getString(R.string.workspace_project_type_java_description),
+                                title = localizedResources.getString(R.string.workspace_project_type_java_title),
+                                description = localizedResources.getString(R.string.workspace_project_type_java_description),
                                 onClick = {
                                     bindBuiltInWorkspace("java")
                                 }
@@ -272,8 +274,8 @@ fun WorkspaceSetup(chatId: String, isVisible: Boolean = true, onBindWorkspace: s
                             ProjectTypeCard(
                                 enabled = !isImportingToolPkgTemplate,
                                 icon = Icons.Default.Build,
-                                title = context.getString(R.string.workspace_project_type_go_title),
-                                description = context.getString(R.string.workspace_project_type_go_description),
+                                title = localizedResources.getString(R.string.workspace_project_type_go_title),
+                                description = localizedResources.getString(R.string.workspace_project_type_go_description),
                                 onClick = {
                                     bindBuiltInWorkspace("go")
                                 }
@@ -282,7 +284,7 @@ fun WorkspaceSetup(chatId: String, isVisible: Boolean = true, onBindWorkspace: s
                             if (toolPkgWorkspaceTemplates.isNotEmpty()) {
                                 Spacer(modifier = Modifier.height(8.dp))
                                 Text(
-                                    text = context.getString(R.string.workspace_project_type_toolpkg_section),
+                                    text = localizedResources.getString(R.string.workspace_project_type_toolpkg_section),
                                     style = MaterialTheme.typography.labelMedium,
                                     color = MaterialTheme.colorScheme.primary
                                 )
@@ -317,7 +319,7 @@ fun WorkspaceSetup(chatId: String, isVisible: Boolean = true, onBindWorkspace: s
                             },
                             enabled = !isImportingToolPkgTemplate
                         ) {
-                            Text(context.getString(R.string.cancel))
+                            Text(localizedResources.getString(R.string.cancel))
                         }
                     }
                 )
@@ -334,7 +336,7 @@ fun WorkspaceSetup(chatId: String, isVisible: Boolean = true, onBindWorkspace: s
             Spacer(modifier = Modifier.height(24.dp))
             
             Text(
-                text = context.getString(R.string.setup_workspace),
+                text = localizedResources.getString(R.string.setup_workspace),
                 style = MaterialTheme.typography.headlineMedium,
                 color = MaterialTheme.colorScheme.onSurface
             )
@@ -342,7 +344,7 @@ fun WorkspaceSetup(chatId: String, isVisible: Boolean = true, onBindWorkspace: s
             Spacer(modifier = Modifier.height(12.dp))
             
             Text(
-                text = context.getString(R.string.workspace_description),
+                text = localizedResources.getString(R.string.workspace_description),
                 style = MaterialTheme.typography.bodyLarge,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 textAlign = TextAlign.Center,
@@ -359,8 +361,8 @@ fun WorkspaceSetup(chatId: String, isVisible: Boolean = true, onBindWorkspace: s
             ) {
                 WorkspaceOption(
                     icon = Icons.Default.CreateNewFolder,
-                    title = context.getString(R.string.create_default_workspace),
-                    description = context.getString(R.string.create_new_workspace_in_app),
+                    title = localizedResources.getString(R.string.create_default_workspace),
+                    description = localizedResources.getString(R.string.create_new_workspace_in_app),
                     onClick = {
                         projectTypeDialogError = null
                         showProjectTypeDialog = true
@@ -369,8 +371,8 @@ fun WorkspaceSetup(chatId: String, isVisible: Boolean = true, onBindWorkspace: s
                 
                 WorkspaceOption(
                     icon = Icons.Default.FolderOpen,
-                    title = context.getString(R.string.select_existing_workspace),
-                    description = context.getString(R.string.select_folder_from_device),
+                    title = localizedResources.getString(R.string.select_existing_workspace),
+                    description = localizedResources.getString(R.string.select_folder_from_device),
                     onClick = { showFileBrowser = true }
                 )
             }

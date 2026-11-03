@@ -77,20 +77,16 @@ data class NavigationEntrySpec(
     val kind: NavigationEntryKind = NavigationEntryKind.HOST,
     val ownerPackageName: String? = null,
     val category: String = "",
-)
+) {
+    /** 导航身份的比较归声明自身持有；消费目录无需依赖应用壳的扩展函数。 */
+    fun matchesRoot(routeId: String, routeArgs: Map<String, Any?>): Boolean =
+        this.routeId == routeId && (kind == NavigationEntryKind.HOST || this.routeArgs == routeArgs)
+}
 
 fun NavigationEntrySpec.matchesNavigationRoot(
     routeId: String,
     routeArgs: Map<String, Any?>,
-): Boolean {
-    if (this.routeId != routeId) {
-        return false
-    }
-    return when (kind) {
-        NavigationEntryKind.HOST -> true
-        NavigationEntryKind.PLUGIN -> this.routeArgs == routeArgs
-    }
-}
+): Boolean = matchesRoot(routeId, routeArgs)
 
 @Immutable
 data class AppNavigationModel(

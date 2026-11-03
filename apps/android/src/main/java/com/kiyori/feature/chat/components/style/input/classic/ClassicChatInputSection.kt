@@ -83,6 +83,7 @@ import com.kiyori.feature.floating.FloatingMode
 import com.kiyori.platform.util.ChatUtils
 import com.kiyori.runtime.tools.ToolProgressBus
 import com.kiyori.ui.common.animations.SimpleAnimatedVisibility
+import androidx.compose.ui.platform.LocalResources
 
 @Composable
 fun ClassicChatInputSection(
@@ -133,6 +134,7 @@ fun ClassicChatInputSection(
     val showTokenLimitDialog = remember { mutableStateOf(false) }
     val showFullscreenInput = remember { mutableStateOf(false) }
     val context = LocalContext.current
+    val localizedResources = LocalResources.current
     val uiTokens = rememberKiyoriUiTokens()
     val inputFocusRequester = remember { FocusRequester() }
     val keyboardController = LocalSoftwareKeyboardController.current
@@ -151,15 +153,15 @@ fun ClassicChatInputSection(
             onDismissRequest = {
                 showTokenLimitDialog.value = false
             },
-            title = { Text(context.getString(R.string.token_limit_warning)) },
-            text = { Text(context.getString(R.string.token_limit_warning_message)) },
+            title = { Text(localizedResources.getString(R.string.token_limit_warning)) },
+            text = { Text(localizedResources.getString(R.string.token_limit_warning_message)) },
             confirmButton = {
                 TextButton(
                     onClick = {
                         showTokenLimitDialog.value = false
                         onSendMessage()
                     }
-                ) { Text(context.getString(R.string.continue_send)) }
+                ) { Text(localizedResources.getString(R.string.continue_send)) }
             },
             dismissButton = {
                 TextButton(
@@ -167,7 +169,7 @@ fun ClassicChatInputSection(
                         showTokenLimitDialog.value = false
                     },
                 ) {
-                    Text(context.getString(R.string.cancel))
+                    Text(localizedResources.getString(R.string.cancel))
                 }
             }
         )
@@ -215,7 +217,7 @@ fun ClassicChatInputSection(
                     typography
                 )
             } else {
-                actualViewModel.showToast(context.getString(R.string.microphone_permission_denied_toast))
+                actualViewModel.showToast(localizedResources.getString(R.string.microphone_permission_denied_toast))
             }
         }
 
@@ -354,7 +356,7 @@ fun ClassicChatInputSection(
                     ) {
                         Icon(
                             imageVector = Icons.AutoMirrored.Outlined.Reply,
-                            contentDescription = context.getString(R.string.reply_message),
+                            contentDescription = localizedResources.getString(R.string.reply_message),
                             tint = MaterialTheme.colorScheme.primary,
                             modifier = Modifier.size(16.dp)
                         )
@@ -380,7 +382,7 @@ fun ClassicChatInputSection(
                         ) {
                             Icon(
                                 imageVector = Icons.Outlined.Close,
-                                contentDescription = context.getString(R.string.cancel_reply),
+                                contentDescription = localizedResources.getString(R.string.cancel_reply),
                                 tint = MaterialTheme.colorScheme.onSurfaceVariant,
                                 modifier = Modifier.size(16.dp)
                             )
@@ -411,12 +413,12 @@ fun ClassicChatInputSection(
             ) {
                 val (progressColor, baseMessage) = when (inputState) {
                     is InputProcessingState.Connecting -> MaterialTheme.colorScheme.tertiary to inputState.message
-                    is InputProcessingState.ExecutingTool -> MaterialTheme.colorScheme.secondary to context.getString(R.string.executing_tool, inputState.toolName)
+                    is InputProcessingState.ExecutingTool -> MaterialTheme.colorScheme.secondary to localizedResources.getString(R.string.executing_tool, inputState.toolName)
                     is InputProcessingState.ToolProgress -> MaterialTheme.colorScheme.secondary to inputState.message
                     is InputProcessingState.Processing -> MaterialTheme.colorScheme.primary to inputState.message
                     is InputProcessingState.ProcessingToolResult -> MaterialTheme.colorScheme.tertiary.copy(
                         alpha = 0.8f
-                    ) to context.getString(R.string.processing_tool_result, inputState.toolName)
+                    ) to localizedResources.getString(R.string.processing_tool_result, inputState.toolName)
                     is InputProcessingState.Summarizing -> MaterialTheme.colorScheme.tertiary to inputState.message
                     is InputProcessingState.Receiving -> MaterialTheme.colorScheme.secondary to inputState.message
                     else -> MaterialTheme.colorScheme.primary to ""
@@ -596,9 +598,9 @@ fun ClassicChatInputSection(
                                     Text(
                                         text =
                                             if (isWorkspaceOpen) {
-                                                context.getString(R.string.input_question_with_workspace)
+                                                localizedResources.getString(R.string.input_question_with_workspace)
                                             } else {
-                                                context.getString(R.string.input_question_hint)
+                                                localizedResources.getString(R.string.input_question_hint)
                                             },
                                         style = modernTextStyle,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -651,7 +653,7 @@ fun ClassicChatInputSection(
                 ) {
                     Icon(
                         imageVector = Icons.Outlined.Add,
-                        contentDescription = context.getString(R.string.add_attachment),
+                        contentDescription = localizedResources.getString(R.string.add_attachment),
                         tint =
                         if (showAttachmentPanel)
                             MaterialTheme.colorScheme.onPrimary
@@ -745,10 +747,10 @@ fun ClassicChatInputSection(
                         },
                         contentDescription =
                         when {
-                            showCancelAction -> context.getString(R.string.cancel)
-                            showQueueAction -> context.getString(R.string.chat_queue_add_message)
-                            canSendMessage -> context.getString(R.string.send)
-                            else -> context.getString(R.string.voice_input)
+                            showCancelAction -> localizedResources.getString(R.string.cancel)
+                            showQueueAction -> localizedResources.getString(R.string.chat_queue_add_message)
+                            canSendMessage -> localizedResources.getString(R.string.send)
+                            else -> localizedResources.getString(R.string.voice_input)
                         },
                         tint = iconTint,
                         modifier = Modifier.size(18.dp)
@@ -763,7 +765,7 @@ fun ClassicChatInputSection(
             if (isOverTokenLimit && canSendMessage && !showQueueAction) {
                 Text(
                     text =
-                    context.getString(R.string.token_limit_exceeded_message, projectedTokens, maxTokens),
+                    localizedResources.getString(R.string.token_limit_exceeded_message, projectedTokens, maxTokens),
                     color = MaterialTheme.colorScheme.error,
                     style = MaterialTheme.typography.labelSmall,
                     modifier =

@@ -25,7 +25,7 @@ import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
 import org.robolectric.shadows.ShadowContentResolver
 import org.robolectric.Shadows.shadowOf
-import com.kiyori.integration.anima.AnimaGenerationCoordinator
+import com.kiyori.integration.ai.anima.AnimaGenerationCoordinator
 import com.kiyori.runtime.anima.AnimaWorkerProtocol
 import com.kiyori.runtime.browser.browser.shouldReleaseBrowserDownloadDirectoryPermission
 
@@ -160,9 +160,9 @@ class AnimaOutputSettingsTest {
         val coordinator = AnimaGenerationCoordinator.get(context)
         @Suppress("UNCHECKED_CAST")
         val state = AnimaGenerationCoordinator::class.java.getDeclaredField("mutableState").apply { isAccessible = true }
-            .get(coordinator) as kotlinx.coroutines.flow.MutableStateFlow<com.kiyori.integration.anima.AnimaGenerationState>
+            .get(coordinator) as kotlinx.coroutines.flow.MutableStateFlow<com.kiyori.integration.ai.anima.AnimaGenerationState>
         val original = state.value
-        state.value = com.kiyori.integration.anima.AnimaGenerationState(requestId = id, running = true)
+        state.value = com.kiyori.integration.ai.anima.AnimaGenerationState(requestId = id, running = true)
         val result = UUID.randomUUID().toString()
         val reply = android.os.Message.obtain(null, AnimaWorkerProtocol.STATUS).apply { data = android.os.Bundle().apply {
             putString(AnimaWorkerProtocol.ID, id)

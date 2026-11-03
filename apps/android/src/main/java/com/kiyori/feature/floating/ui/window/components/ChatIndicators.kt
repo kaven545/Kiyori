@@ -1,5 +1,6 @@
 package com.kiyori.feature.floating.ui.window.components
 
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.animation.core.*
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
@@ -51,7 +52,7 @@ fun LoadingDotsIndicator(textColor: Color) {
                         Box(
                                 modifier =
                                         Modifier.size(6.dp)
-                                                .offset(y = offsetY.dp)
+                                                .offset { IntOffset(0, offsetY.dp.roundToPx()) }
                                                 .background(
                                                         color = textColor.copy(alpha = 0.6f),
                                                         shape = CircleShape

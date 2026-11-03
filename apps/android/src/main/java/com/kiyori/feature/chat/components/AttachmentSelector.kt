@@ -85,6 +85,7 @@ import com.kiyori.ui.components.KiyoriSearchField
 import com.kiyori.ui.components.kiyoriIconColor
 import java.io.File
 import kotlinx.coroutines.launch
+import androidx.compose.ui.platform.LocalResources
 
 /** 简约风格的附件选择器组件 */
 @OptIn(ExperimentalFoundationApi::class)
@@ -105,6 +106,7 @@ fun AttachmentSelectorPanel(
         onDismiss: () -> Unit
 ) {
     val context = LocalContext.current
+    val localizedResources = LocalResources.current
     val coroutineScope = rememberCoroutineScope()
     val launchCameraCapture = rememberCameraCaptureLauncher(
         onTakePhoto = onTakePhoto,
@@ -190,17 +192,17 @@ fun AttachmentSelectorPanel(
                         listOf(
                                 AttachmentPanelItem(
                                         icon = Icons.Outlined.Image,
-                                        label = context.getString(R.string.attachment_photo),
+                                        label = localizedResources.getString(R.string.attachment_photo),
                                         onClick = { imagePickerLauncher.launch("image/*") }
                                 ),
                                 AttachmentPanelItem(
                                         icon = Icons.Outlined.PhotoCamera,
-                                        label = context.getString(R.string.attachment_camera),
+                                        label = localizedResources.getString(R.string.attachment_camera),
                                         onClick = launchCameraCapture
                                 ),
                                 AttachmentPanelItem(
                                         icon = Icons.Outlined.Memory,
-                                        label = context.getString(R.string.attachment_memory),
+                                        label = localizedResources.getString(R.string.attachment_memory),
                                         onClick = {
                                             onAttachMemory()
                                             onDismiss()
@@ -208,12 +210,12 @@ fun AttachmentSelectorPanel(
                                 ),
                                 AttachmentPanelItem(
                                         icon = Icons.Outlined.Description,
-                                        label = context.getString(R.string.attachment_file),
+                                        label = localizedResources.getString(R.string.attachment_file),
                                         onClick = { filePickerLauncher.launch("*/*") }
                                 ),
                                 AttachmentPanelItem(
                                         icon = Icons.Outlined.ScreenshotMonitor,
-                                        label = context.getString(R.string.attachment_screen_content),
+                                        label = localizedResources.getString(R.string.attachment_screen_content),
                                         onClick = {
                                             onAttachScreenContent()
                                             onDismiss()
@@ -221,7 +223,7 @@ fun AttachmentSelectorPanel(
                                 ),
                                 AttachmentPanelItem(
                                         icon = Icons.Outlined.Notifications,
-                                        label = context.getString(R.string.attachment_notifications),
+                                        label = localizedResources.getString(R.string.attachment_notifications),
                                         onClick = {
                                             onAttachNotifications()
                                             onDismiss()
@@ -229,7 +231,7 @@ fun AttachmentSelectorPanel(
                                 ),
                                 AttachmentPanelItem(
                                         icon = Icons.Outlined.LocationOn,
-                                        label = context.getString(R.string.attachment_location),
+                                        label = localizedResources.getString(R.string.attachment_location),
                                         onClick = {
                                             onAttachLocation()
                                             onDismiss()
@@ -237,7 +239,7 @@ fun AttachmentSelectorPanel(
                                 ),
                                 AttachmentPanelItem(
                                         icon = Icons.Outlined.AutoAwesome,
-                                        label = context.getString(R.string.attachment_package),
+                                        label = localizedResources.getString(R.string.attachment_package),
                                         onClick = { showPackageDialog = true }
                                 )
                         )
@@ -355,6 +357,7 @@ fun AttachmentSelectorPopupPanel(
     if (!visible) return
 
     val context = LocalContext.current
+    val localizedResources = LocalResources.current
     val coroutineScope = rememberCoroutineScope()
     val launchCameraCapture = rememberCameraCaptureLauncher(
             onTakePhoto = onTakePhoto,
@@ -405,17 +408,17 @@ fun AttachmentSelectorPopupPanel(
             listOf(
                     AttachmentPanelItem(
                             icon = Icons.Outlined.Image,
-                            label = context.getString(R.string.attachment_photo),
+                            label = localizedResources.getString(R.string.attachment_photo),
                             onClick = { imagePickerLauncher.launch("image/*") }
                     ),
                     AttachmentPanelItem(
                             icon = Icons.Outlined.PhotoCamera,
-                            label = context.getString(R.string.attachment_camera),
+                            label = localizedResources.getString(R.string.attachment_camera),
                             onClick = launchCameraCapture
                     ),
                     AttachmentPanelItem(
                             icon = Icons.Outlined.Memory,
-                            label = context.getString(R.string.attachment_memory),
+                            label = localizedResources.getString(R.string.attachment_memory),
                             onClick = {
                                 onAttachMemory()
                                 onDismiss()
@@ -423,12 +426,12 @@ fun AttachmentSelectorPopupPanel(
                     ),
                     AttachmentPanelItem(
                             icon = Icons.Outlined.Description,
-                            label = context.getString(R.string.attachment_file),
+                            label = localizedResources.getString(R.string.attachment_file),
                             onClick = { filePickerLauncher.launch("*/*") }
                     ),
                     AttachmentPanelItem(
                             icon = Icons.Outlined.ScreenshotMonitor,
-                            label = context.getString(R.string.attachment_screen_content),
+                            label = localizedResources.getString(R.string.attachment_screen_content),
                             onClick = {
                                 onAttachScreenContent()
                                 onDismiss()
@@ -436,7 +439,7 @@ fun AttachmentSelectorPopupPanel(
                     ),
                     AttachmentPanelItem(
                             icon = Icons.Outlined.Notifications,
-                            label = context.getString(R.string.attachment_notifications),
+                            label = localizedResources.getString(R.string.attachment_notifications),
                             onClick = {
                                 onAttachNotifications()
                                 onDismiss()
@@ -444,7 +447,7 @@ fun AttachmentSelectorPopupPanel(
                     ),
                     AttachmentPanelItem(
                             icon = Icons.Outlined.LocationOn,
-                            label = context.getString(R.string.attachment_location),
+                            label = localizedResources.getString(R.string.attachment_location),
                             onClick = {
                                 onAttachLocation()
                                 onDismiss()
@@ -452,7 +455,7 @@ fun AttachmentSelectorPopupPanel(
                     ),
                     AttachmentPanelItem(
                             icon = Icons.Outlined.AutoAwesome,
-                            label = context.getString(R.string.attachment_package),
+                            label = localizedResources.getString(R.string.attachment_package),
                             onClick = { showPackageDialog = true }
                     )
             )
@@ -562,6 +565,7 @@ private fun rememberCameraCaptureLauncher(
         onDismiss: () -> Unit
 ): () -> Unit {
     val context = LocalContext.current
+    val localizedResources = LocalResources.current
     val latestOnTakePhoto by rememberUpdatedState(onTakePhoto)
     val latestOnDismiss by rememberUpdatedState(onDismiss)
     var tempCameraUri by remember { mutableStateOf<Uri?>(null) }
@@ -589,7 +593,7 @@ private fun rememberCameraCaptureLauncher(
                 } else {
                     Toast.makeText(
                                     context,
-                                    context.getString(R.string.camera_permission_denied_toast),
+                                    localizedResources.getString(R.string.camera_permission_denied_toast),
                                     Toast.LENGTH_SHORT
                             )
                             .show()
@@ -682,6 +686,7 @@ fun PackageSelectorDialog(
     if (!visible) return
 
     val context = LocalContext.current
+    val localizedResources = LocalResources.current
     val toolHandler = remember { AIToolHandler.getInstance(context.applicationContext) }
     val packageManager = remember {
         ToolPackageManager.getInstance(context.applicationContext, toolHandler)
@@ -719,7 +724,7 @@ fun PackageSelectorDialog(
             onDismissRequest = onDismiss,
             title = {
                 Text(
-                        text = context.getString(R.string.attachment_package_select_title),
+                        text = localizedResources.getString(R.string.attachment_package_select_title),
                         style = MaterialTheme.typography.titleMedium
                 )
             },
@@ -730,7 +735,7 @@ fun PackageSelectorDialog(
                             contentAlignment = Alignment.Center
                     ) {
                         Text(
-                                text = context.getString(R.string.attachment_package_empty),
+                                text = localizedResources.getString(R.string.attachment_package_empty),
                                 style = MaterialTheme.typography.bodyMedium,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
@@ -744,12 +749,12 @@ fun PackageSelectorDialog(
                                 onValueChange = { searchQuery = it },
                                 singleLine = true,
                                 placeholder = {
-                                    Text(context.getString(R.string.attachment_package_search_placeholder))
+                                    Text(localizedResources.getString(R.string.attachment_package_search_placeholder))
                                 },
                                 leadingIcon = {
                                     Icon(
                                             imageVector = Icons.Outlined.Search,
-                                            contentDescription = context.getString(R.string.search)
+                                            contentDescription = localizedResources.getString(R.string.search)
                                     )
                                 },
                                 trailingIcon = {
@@ -757,7 +762,7 @@ fun PackageSelectorDialog(
                                         IconButton(onClick = { searchQuery = "" }) {
                                             Icon(
                                                     imageVector = Icons.Outlined.Clear,
-                                                    contentDescription = context.getString(R.string.clear_search)
+                                                    contentDescription = localizedResources.getString(R.string.clear_search)
                                             )
                                         }
                                     }
@@ -771,7 +776,7 @@ fun PackageSelectorDialog(
                                     contentAlignment = Alignment.Center
                             ) {
                                 Text(
-                                        text = context.getString(R.string.attachment_package_search_empty),
+                                        text = localizedResources.getString(R.string.attachment_package_search_empty),
                                         style = MaterialTheme.typography.bodyMedium,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
@@ -818,7 +823,7 @@ fun PackageSelectorDialog(
             },
             confirmButton = {
                 TextButton(onClick = onDismiss) {
-                    Text(context.getString(R.string.cancel))
+                    Text(localizedResources.getString(R.string.cancel))
                 }
             }
     )

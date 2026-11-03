@@ -1,5 +1,16 @@
 package com.kiyori.app.ai.shell
 
+import com.kiyori.ui.components.settings.KIYORI_SETTINGS_WORKSPACE_COLLAPSE_DISTANCE_DP
+import com.kiyori.ui.components.settings.KIYORI_SETTINGS_WORKSPACE_HORIZONTAL_PADDING_DP
+import com.kiyori.ui.components.settings.KIYORI_SETTINGS_WORKSPACE_TOP_BAR_HEIGHT_DP
+import com.kiyori.ui.components.settings.KIYORI_SETTINGS_WORKSPACE_VERTICAL_PADDING_DP
+import com.kiyori.ui.components.settings.KiyoriCollapsingSettingsHeader
+import com.kiyori.ui.components.settings.KiyoriCollapsingSettingsPage
+import com.kiyori.ui.components.settings.KiyoriSettingsWorkspacePage
+import com.kiyori.ui.components.settings.calculateKiyoriSettingsHeaderCollapseProgress
+import com.kiyori.ui.components.settings.calculateKiyoriSettingsHeaderFrame
+import com.kiyori.ui.components.settings.calculateKiyoriSettingsHeaderTitleEndPadding
+import com.kiyori.ui.components.settings.calculateKiyoriSettingsWorkspaceHeaderOffset
 import androidx.compose.ui.unit.dp
 import com.ai.assistance.operit.R
 import com.ai.assistance.operit.data.preferences.FileManagerSettings
@@ -178,7 +189,7 @@ class KiyoriSettingsPagesTest {
 
         val workspaceSource =
             repositoryFile(
-                "apps/android/src/main/java/com/kiyori/app/ai/shell/KiyoriSettingsWorkspacePage.kt",
+                "apps/android/src/main/java/com/kiyori/ui/components/settings/KiyoriSettingsWorkspacePage.kt",
             ).readText()
         assertTrue(workspaceSource.contains("nestedScroll(nestedScrollConnection)"))
         assertTrue(workspaceSource.contains("override fun onPostScroll("))

@@ -31,7 +31,7 @@ import com.ai.assistance.operit.R
 import com.ai.assistance.operit.data.model.PromptTag
 import com.ai.assistance.operit.data.model.TagType
 import com.kiyori.app.ai.shell.KIYORI_SETTINGS_FIELD_CORNER_RADIUS_DP
-import com.kiyori.app.ai.shell.KiyoriSettingsWorkspacePage
+import com.kiyori.ui.components.settings.KiyoriSettingsWorkspacePage
 import com.kiyori.app.ai.shell.kiyoriSettingsOutlinedTextFieldColors
 import com.kiyori.data.preferences.PromptTagManager
 import com.kiyori.design.theme.LocalKiyoriSettingsColors
@@ -39,6 +39,7 @@ import com.kiyori.ui.components.kiyoriIconColor
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.CancellationException
 import com.kiyori.platform.util.AppLogger
+import androidx.compose.ui.platform.LocalResources
 
 // Import bilingual preset tags
 // Note: presetTags list has been moved to TagMarketBilingualData.kt for better bilingual support
@@ -48,6 +49,7 @@ import com.kiyori.platform.util.AppLogger
 @Composable
 fun TagMarketScreen(onBackPressed: () -> Unit) {
     val context = LocalContext.current
+    val localizedResources = LocalResources.current
     val settingsColors = LocalKiyoriSettingsColors.current
     val scope = rememberCoroutineScope()
     val snackbarHostState = remember { SnackbarHostState() }
@@ -137,7 +139,7 @@ fun TagMarketScreen(onBackPressed: () -> Unit) {
                                     )
                                     showCreateDialog = false
                                     snackbarHostState.showSnackbar(
-                                        context.getString(R.string.save_successful)
+                                        localizedResources.getString(R.string.save_successful)
                                     )
                                 } catch (cancelled: CancellationException) {
                                     throw cancelled

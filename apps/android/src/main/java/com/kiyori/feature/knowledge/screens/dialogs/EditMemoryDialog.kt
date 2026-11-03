@@ -64,8 +64,8 @@ fun EditMemoryDialog(
     var contentType by rememberSaveable(memory?.id) { mutableStateOf(memory?.contentType ?: "text/plain") }
     val initialSource = memory?.source?.takeUnless { it == "user_input" }.orEmpty()
     var source by rememberSaveable(memory?.id) { mutableStateOf(initialSource) }
-    var credibility by rememberSaveable(memory?.id) { mutableStateOf(memory?.credibility ?: 0.8f) }
-    var importance by rememberSaveable(memory?.id) { mutableStateOf(memory?.importance ?: 0.5f) }
+    var credibility by rememberSaveable(memory?.id) { mutableFloatStateOf(memory?.credibility ?: 0.8f) }
+    var importance by rememberSaveable(memory?.id) { mutableFloatStateOf(memory?.importance ?: 0.5f) }
     var folderPath by rememberSaveable(memory?.id) { mutableStateOf(memory?.folderPath ?: defaultFolder) }
     var tags by rememberSaveable(memory?.id) { mutableStateOf(memory?.tags?.map { it.name } ?: emptyList<String>()) }
     var tagDraft by rememberSaveable(memory?.id) { mutableStateOf("") }

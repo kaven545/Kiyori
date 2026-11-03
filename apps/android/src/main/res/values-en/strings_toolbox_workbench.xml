@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="anima_title">Image generation</string>
+    <string name="anima_description">Offline creation · Multiple models · Dimensity / Snapdragon / CPU / GPU</string>
+    <string name="image_stitch_title">Stitch images</string>
+    <string name="image_stitch_description">Join images horizontally or vertically, adjust their order and spacing, then export</string>
+    <string name="image_compress_title">Reduce images</string>
+    <string name="image_compress_description">Compress with one tap and adjust pixels, aspect ratio and image quality</string>
+    <string name="image_upscale_title">Enlarge images</string>
+    <string name="image_upscale_description">Enlarge pixels or download AI models to upscale and restore images on this device</string>
+</resources>

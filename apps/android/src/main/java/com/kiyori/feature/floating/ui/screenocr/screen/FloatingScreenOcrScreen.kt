@@ -277,6 +277,7 @@ private enum class SelectionDragHandle {
 @Composable
 fun FloatingScreenOcrScreen(floatContext: FloatContext) {
     val context = androidx.compose.ui.platform.LocalContext.current
+    val localizedResources by androidx.compose.runtime.rememberUpdatedState(androidx.compose.ui.platform.LocalResources.current)
     val density = androidx.compose.ui.platform.LocalDensity.current
     val handleRadiusPx = with(density) { 18.dp.toPx() }
     val minSizePx = with(density) { 32.dp.toPx() }
@@ -337,13 +338,13 @@ fun FloatingScreenOcrScreen(floatContext: FloatContext) {
         }
 
         if (!result.success) {
-            captureError = result.error ?: context.getString(R.string.screen_ocr_capture_failed)
+            captureError = result.error ?: localizedResources.getString(R.string.screen_ocr_capture_failed)
             return@LaunchedEffect
         }
 
         val path = result.result.toString().trim()
         if (path.isBlank()) {
-            captureError = context.getString(R.string.screen_ocr_capture_failed)
+            captureError = localizedResources.getString(R.string.screen_ocr_capture_failed)
             return@LaunchedEffect
         }
 
@@ -352,7 +353,7 @@ fun FloatingScreenOcrScreen(floatContext: FloatContext) {
         }
 
         if (bitmap == null) {
-            captureError = context.getString(R.string.screen_ocr_load_failed)
+            captureError = localizedResources.getString(R.string.screen_ocr_load_failed)
             return@LaunchedEffect
         }
 
@@ -445,7 +446,7 @@ fun FloatingScreenOcrScreen(floatContext: FloatContext) {
                             },
                             onDragEnd = {
                                 if (points.size < 3) {
-                                    showToast(context.getString(R.string.screen_ocr_selection_too_small))
+                                    showToast(localizedResources.getString(R.string.screen_ocr_selection_too_small))
                                     points.clear()
                                     selectionRect = null
                                     showConfirm = false
@@ -460,7 +461,7 @@ fun FloatingScreenOcrScreen(floatContext: FloatContext) {
                                 val w = maxX - minX
                                 val h = maxY - minY
                                 if (w < 10f || h < 10f) {
-                                    showToast(context.getString(R.string.screen_ocr_selection_too_small))
+                                    showToast(localizedResources.getString(R.string.screen_ocr_selection_too_small))
                                     points.clear()
                                     selectionRect = null
                                     showConfirm = false
@@ -734,7 +735,7 @@ fun FloatingScreenOcrScreen(floatContext: FloatContext) {
                         containerColor = MaterialTheme.colorScheme.errorContainer,
                         contentColor = MaterialTheme.colorScheme.onErrorContainer
                     ) {
-                        Icon(Icons.Outlined.Close, context.getString(R.string.cancel))
+                        Icon(Icons.Outlined.Close, localizedResources.getString(R.string.cancel))
                     }
 
                     // 确认按钮
@@ -754,7 +755,7 @@ fun FloatingScreenOcrScreen(floatContext: FloatContext) {
                             val imgH = srcBitmap.height.toFloat().coerceAtLeast(1f)
                             val positionInfo =
                                 buildString {
-                                    append(context.getString(R.string.screen_ocr_position, "screen_selection"))
+                                    append(localizedResources.getString(R.string.screen_ocr_position, "screen_selection"))
                                     append("; image_px=${srcBitmap.width}x${srcBitmap.height}")
                                     append(
                                         "; rect_norm=${fmt4(bounds.left / imgW)},${fmt4(bounds.top / imgH)},${fmt4(cropRight / imgW)},${fmt4(cropBottom / imgH)}"
@@ -777,21 +778,21 @@ fun FloatingScreenOcrScreen(floatContext: FloatContext) {
                                     }
                                     
                                     if (ocrText.isBlank()) {
-                                        showToast(context.getString(R.string.screen_ocr_no_text_recognized))
+                                        showToast(localizedResources.getString(R.string.screen_ocr_no_text_recognized))
                                     }
 
                                     val content =
                                         buildString {
-                                            append(context.getString(R.string.screen_ocr_selection_ocr_header))
+                                            append(localizedResources.getString(R.string.screen_ocr_selection_ocr_header))
                                             append(positionInfo)
                                             append("\n\n")
                                             if (ocrText.isBlank()) {
-                                                append(context.getString(R.string.screen_ocr_no_text_recognized))
+                                                append(localizedResources.getString(R.string.screen_ocr_no_text_recognized))
                                             } else {
                                                 append(ocrText)
                                             }
                                             append("\n\n")
-                                            append(context.getString(R.string.screen_ocr_inline_instruction))
+                                            append(localizedResources.getString(R.string.screen_ocr_inline_instruction))
                                         }
                                     val textAttachment = AttachmentInfo(
                                         filePath = "screen_ocr_${System.currentTimeMillis()}",
@@ -806,14 +807,14 @@ fun FloatingScreenOcrScreen(floatContext: FloatContext) {
                                         ?.getAttachmentDelegate()
                                         ?.addAttachments(listOf(textAttachment))
                                     
-                                    showToast(context.getString(R.string.screen_ocr_selection_content_captured))
+                                    showToast(localizedResources.getString(R.string.screen_ocr_selection_content_captured))
                                     
                                     // Set pending flag for Auto-Check in Fullscreen
                                     floatContext.pendingScreenSelection = true
                                     
                                     floatContext.onModeChange(floatContext.previousMode)
                                 } catch (e: Exception) {
-                                    showToast(context.getString(R.string.screen_ocr_error_prefix, e.message ?: ""))
+                                    showToast(localizedResources.getString(R.string.screen_ocr_error_prefix, e.message ?: ""))
                                 } finally {
                                     isBusy = false
                                 }
@@ -825,7 +826,7 @@ fun FloatingScreenOcrScreen(floatContext: FloatContext) {
                         if (isBusy) {
                             androidx.compose.material3.CircularProgressIndicator(modifier = Modifier.size(24.dp))
                         } else {
-                            Icon(Icons.Default.Check, context.getString(R.string.confirm))
+                            Icon(Icons.Default.Check, localizedResources.getString(R.string.confirm))
                         }
                     }
                 }
@@ -873,7 +874,7 @@ fun FloatingScreenOcrScreen(floatContext: FloatContext) {
             ) {
                 Icon(
                     imageVector = Icons.Outlined.Close,
-                    contentDescription = context.getString(R.string.close),
+                    contentDescription = localizedResources.getString(R.string.close),
                     tint = Color.White,
                     modifier = Modifier.size(18.dp)
                 )

@@ -122,7 +122,18 @@ class FFmpegRuntimeContractTest(unittest.TestCase):
             REPO_ROOT / 'apps/android/src/main/java/com/kiyori/runtime/tools/builtin/standard/StandardFFmpegProbeTool.kt'
         ).read_text(encoding="utf-8")
 
-        self.assertGreaterEqual(toolbox.count("withContext(Dispatchers.IO)"), 2)
+        workbench = (
+            REPO_ROOT / 'apps/android/src/main/java/com/kiyori/feature/toolbox/screens/ffmpegtoolbox/FFmpegWorkbenchViewModel.kt'
+        ).read_text(encoding="utf-8")
+        # 执行和查询共用一个注入适配器；验证真实调度边界，不能按旧版重复代码数量判断。
+        self.assertIn(
+            "FFmpegWorkbenchViewModel { tool -> withContext(Dispatchers.IO) { handler.executeTool(tool) } }",
+            toolbox,
+        )
+        self.assertIn('submit(AITool("ffmpeg_execute",', workbench)
+        self.assertIn('fun inspectRuntime() = submit(AITool("ffmpeg_info", emptyList()))', workbench)
+        self.assertIn("result = execute(tool)", workbench)
+        self.assertNotIn("AIToolHandler", workbench.split("internal class", 1)[1])
         self.assertEqual(standard.count("withContext(Dispatchers.IO) { invoke(tool) }"), 3)
         self.assertEqual(probe.count("withContext(Dispatchers.IO) { invoke(tool) }"), 1)
         self.assertNotIn("com.arthenica.ffmpegkit", standard)

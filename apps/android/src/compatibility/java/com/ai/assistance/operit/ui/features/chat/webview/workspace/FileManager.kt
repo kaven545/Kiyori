@@ -128,7 +128,7 @@ fun FileBrowser(
     // 用于控制长按上下文菜单的状态
     var contextMenuExpandedFor by remember { mutableStateOf<DirectoryEntry?>(null) }
     // 排序方式：0=名称, 1=大小, 2=修改时间
-    var sortMode by remember { mutableStateOf(0) }
+    var sortMode by remember { mutableIntStateOf(0) }
     var showSortMenu by remember { mutableStateOf(false) }
     // 是否显示隐藏文件（以.开头）
     var showHiddenFiles by remember { mutableStateOf(false) }
@@ -196,7 +196,7 @@ fun FileBrowser(
     suspend fun readDirectory(path: String, targetEnvironment: String?) {
         val result = executeFileTool(AITool("list_files", withEnvParams(listOf(ToolParameter("path", path)), targetEnvironment)))
         check(result.success && result.result is DirectoryListingData) {
-            result.error ?: context.getString(R.string.file_manager_operation_failed)
+            result.error ?: observableResources.getString(R.string.file_manager_operation_failed)
         }
         val listing = result.result
         fileList = listing.entries.map { DirectoryEntry(it.name, it.isDirectory, it.size, it.lastModified, it.permissions) }
@@ -218,7 +218,7 @@ fun FileBrowser(
                 throw error
             } catch (error: Exception) {
                 AppLogger.e("WorkspaceFileBrowser", "Failed to list directory", error)
-                operationError = context.getString(R.string.file_manager_operation_failed)
+                operationError = observableResources.getString(R.string.file_manager_operation_failed)
             } finally {
                 isLoading = false
             }

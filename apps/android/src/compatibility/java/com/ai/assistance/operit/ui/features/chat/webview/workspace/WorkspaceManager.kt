@@ -211,7 +211,7 @@ fun WorkspaceManager(
             throw cancelled
         } catch (error: Exception) {
             loadedConfiguration = null
-            configError = context.getString(R.string.workspace_config_load_failed)
+            configError = observableResources.getString(R.string.workspace_config_load_failed)
             actualViewModel.updateWebServerForCurrentChat(currentChat.id)
         } finally { isConfigLoading = false }
     }
@@ -456,7 +456,7 @@ fun WorkspaceManager(
                         ToolParameter("path", snapshot.path), ToolParameter("content", snapshot.content),
                     )))
                     val result = withContext(Dispatchers.IO) { toolHandler.executeTool(tool) }
-                    check(result.success) { result.error ?: context.getString(R.string.file_manager_operation_failed) }
+                    check(result.success) { result.error ?: observableResources.getString(R.string.file_manager_operation_failed) }
                     true
                 }
                 if (saved) {
@@ -467,13 +467,13 @@ fun WorkspaceManager(
                         fileToClosePath = null
                     }
                 } else if (closeAfterSave) {
-                    actualViewModel.showToast(context.getString(R.string.workspace_save_draft_changed))
+                    actualViewModel.showToast(observableResources.getString(R.string.workspace_save_draft_changed))
                 }
             } catch (error: kotlinx.coroutines.CancellationException) {
                 throw error
             } catch (error: Exception) {
                 AppLogger.e("WorkspaceManager", "Failed to save workspace file", error)
-                actualViewModel.showToast(context.getString(R.string.workspace_save_failed, fileInfo.name))
+                actualViewModel.showToast(observableResources.getString(R.string.workspace_save_failed, fileInfo.name))
             }
         }
     }
@@ -578,7 +578,7 @@ fun WorkspaceManager(
                         ) {
                             Icon(
                                 Icons.Outlined.Save,
-                                contentDescription = context.getString(R.string.save)
+                                contentDescription = observableResources.getString(R.string.save)
                             )
                         }
                     }
@@ -827,7 +827,7 @@ fun WorkspaceManager(
                                     } else {
                                         Text(
                                             text = previewFileState.errorMessage
-                                                ?: context.getString(R.string.cannot_open_file, fileInfo.name),
+                                                ?: observableResources.getString(R.string.cannot_open_file, fileInfo.name),
                                             style = MaterialTheme.typography.bodyMedium,
                                             textAlign = TextAlign.Center
                                         )
@@ -864,7 +864,7 @@ fun WorkspaceManager(
                                     } else {
                                         Text(
                                             text = previewFileState.errorMessage
-                                                ?: context.getString(R.string.cannot_open_file, fileInfo.name),
+                                                ?: observableResources.getString(R.string.cannot_open_file, fileInfo.name),
                                             color = Color.White,
                                             style = MaterialTheme.typography.bodyMedium,
                                             textAlign = TextAlign.Center
@@ -971,9 +971,9 @@ fun WorkspaceManager(
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Text(context.getString(R.string.file_browser), style = MaterialTheme.typography.titleMedium)
+                        Text(observableResources.getString(R.string.file_browser), style = MaterialTheme.typography.titleMedium)
                         IconButton(onClick = { showFileManager = false }) {
-                            Icon(Icons.Outlined.Close, contentDescription = context.getString(R.string.close))
+                            Icon(Icons.Outlined.Close, contentDescription = observableResources.getString(R.string.close))
                         }
                     }
 
@@ -1024,14 +1024,14 @@ fun WorkspaceManager(
                 },
                 onUnbindClick = { 
                     if (editorState.unsavedFiles.isNotEmpty()) {
-                        actualViewModel.showToast(context.getString(R.string.workspace_unbind_save_first))
+                        actualViewModel.showToast(observableResources.getString(R.string.workspace_unbind_save_first))
                     } else showUnbindConfirmDialog = true
                     isFabMenuExpanded = false
                 },
                 renameEnabled = canRenameWorkspace,
                 onRenameWorkspaceClick = {
                     if (editorState.unsavedFiles.isNotEmpty()) {
-                        actualViewModel.showToast(context.getString(R.string.workspace_rename_save_first))
+                        actualViewModel.showToast(observableResources.getString(R.string.workspace_rename_save_first))
                     } else {
                         renameWorkspaceInput = File(workspacePath).name
                         renameWorkspaceError = null
@@ -1050,9 +1050,9 @@ fun WorkspaceManager(
         if (isVisible && showUnbindConfirmDialog) {
             AlertDialog(
                 onDismissRequest = { if (!isUnbinding) showUnbindConfirmDialog = false },
-                title = { Text(context.getString(R.string.unbind_workspace_title)) },
+                title = { Text(observableResources.getString(R.string.unbind_workspace_title)) },
                 text = { Column {
-                    Text(context.getString(R.string.unbind_workspace_confirm))
+                    Text(observableResources.getString(R.string.unbind_workspace_confirm))
                     unbindError?.let { Text(it, color = MaterialTheme.colorScheme.error) }
                 } },
                 confirmButton = {
@@ -1063,21 +1063,21 @@ fun WorkspaceManager(
                             unbindError = null
                             coroutineScope.launch {
                                 try {
-                                    check(editorState.unsavedFiles.isEmpty()) { context.getString(R.string.workspace_unbind_save_first) }
+                                    check(editorState.unsavedFiles.isEmpty()) { observableResources.getString(R.string.workspace_unbind_save_first) }
                                     actualViewModel.unbindChatFromWorkspace(currentChat.id, workspacePath, workspaceEnv)
                                     showUnbindConfirmDialog = false
                                 } catch (cancelled: kotlinx.coroutines.CancellationException) { throw cancelled }
-                                catch (error: Exception) { unbindError = error.message ?: context.getString(R.string.workspace_binding_failed) }
+                                catch (error: Exception) { unbindError = error.message ?: observableResources.getString(R.string.workspace_binding_failed) }
                                 finally { isUnbinding = false }
                             }
                         }
                     ) {
-                        Text(context.getString(if (isUnbinding) R.string.workspace_binding_saving else R.string.confirm_action))
+                        Text(observableResources.getString(if (isUnbinding) R.string.workspace_binding_saving else R.string.confirm_action))
                     }
                 },
                 dismissButton = {
                     TextButton(enabled = !isUnbinding, onClick = { showUnbindConfirmDialog = false }) {
-                        Text(context.getString(R.string.cancel))
+                        Text(observableResources.getString(R.string.cancel))
                     }
                 }
             )
@@ -1091,7 +1091,7 @@ fun WorkspaceManager(
                         renameWorkspaceError = null
                     }
                 },
-                title = { Text(context.getString(R.string.workspace_rename_title)) },
+                title = { Text(observableResources.getString(R.string.workspace_rename_title)) },
                 text = {
                     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                         OutlinedTextField(
@@ -1101,7 +1101,7 @@ fun WorkspaceManager(
                                 renameWorkspaceInput = it
                                 renameWorkspaceError = null
                             },
-                            label = { Text(context.getString(R.string.file_dialog_new_name)) },
+                            label = { Text(observableResources.getString(R.string.file_dialog_new_name)) },
                             singleLine = true,
                             isError = renameWorkspaceError != null,
                             supportingText = {
@@ -1109,7 +1109,7 @@ fun WorkspaceManager(
                             }
                         )
                         Text(
-                            text = context.getString(R.string.workspace_rename_hint),
+                            text = observableResources.getString(R.string.workspace_rename_hint),
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
@@ -1121,7 +1121,7 @@ fun WorkspaceManager(
                         onClick = {
                             if (editorState.unsavedFiles.isNotEmpty() || editorState.savingFiles.isNotEmpty() || editorState.isRestoring) {
                                 renameWorkspaceError =
-                                    context.getString(R.string.workspace_rename_save_first)
+                                    observableResources.getString(R.string.workspace_rename_save_first)
                                 return@TextButton
                             }
                             val requestedName = renameWorkspaceInput
@@ -1133,7 +1133,7 @@ fun WorkspaceManager(
                                         newWorkspaceName = requestedName
                                     )
                                     actualViewModel.showToast(
-                                        context.getString(
+                                        observableResources.getString(
                                             R.string.workspace_rename_success,
                                             result.workspaceName
                                         )
@@ -1145,12 +1145,12 @@ fun WorkspaceManager(
                                 } catch (error: Exception) {
                                     renameWorkspaceError =
                                         error.message
-                                            ?: context.getString(R.string.workspace_rename_failed)
+                                            ?: observableResources.getString(R.string.workspace_rename_failed)
                                 } finally { isRenamingWorkspace = false }
                             }
                         }
                     ) {
-                        Text(context.getString(R.string.confirm_action))
+                        Text(observableResources.getString(R.string.confirm_action))
                     }
                 },
                 dismissButton = {
@@ -1161,7 +1161,7 @@ fun WorkspaceManager(
                             renameWorkspaceError = null
                         }
                     ) {
-                        Text(context.getString(R.string.cancel))
+                        Text(observableResources.getString(R.string.cancel))
                     }
                 }
             )
@@ -1173,8 +1173,8 @@ fun WorkspaceManager(
             if (file != null) {
                 AlertDialog(
                     onDismissRequest = { if (file.path !in editorState.savingFiles) fileToClosePath = null },
-                    title = { Text(context.getString(R.string.save_changes_question)) },
-                    text = { Text(context.getString(R.string.file_modified_save_prompt, file.name)) },
+                    title = { Text(observableResources.getString(R.string.save_changes_question)) },
+                    text = { Text(observableResources.getString(R.string.file_modified_save_prompt, file.name)) },
                     confirmButton = {
                         TextButton(
                             enabled = file.path !in editorState.savingFiles,
@@ -1182,13 +1182,13 @@ fun WorkspaceManager(
                                 saveFile(file, closeAfterSave = true)
                             }
                         ) {
-                            Text(context.getString(R.string.save))
+                            Text(observableResources.getString(R.string.save))
                         }
                     },
                     dismissButton = {
                         Row {
                             TextButton(enabled = file.path !in editorState.savingFiles, onClick = { fileToClosePath = null }) {
-                                Text(context.getString(R.string.cancel))
+                                Text(observableResources.getString(R.string.cancel))
                             }
                             TextButton(
                                 enabled = file.path !in editorState.savingFiles,
@@ -1197,7 +1197,7 @@ fun WorkspaceManager(
                                     fileToClosePath = null
                                 }
                             ) {
-                                Text(context.getString(R.string.dont_save))
+                                Text(observableResources.getString(R.string.dont_save))
                             }
                         }
                     }

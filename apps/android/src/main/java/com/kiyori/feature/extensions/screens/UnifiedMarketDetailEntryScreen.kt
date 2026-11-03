@@ -70,7 +70,7 @@ import com.ai.assistance.operit.data.preferences.GitHubAuthPreferences
 import com.ai.assistance.operit.ui.features.packages.market.PublishArtifactType
 import com.ai.assistance.operit.ui.features.packages.market.effectiveToolPkgApiVersion
 import com.ai.assistance.operit.ui.features.packages.market.isUnsupportedByCurrentMarketCompatibility
-import com.kiyori.app.ai.components.LocalIsCurrentScreen
+import com.kiyori.ui.components.LocalIsCurrentScreen
 import com.kiyori.feature.extensions.market.MarketInstallProgress
 import com.kiyori.feature.extensions.market.MarketInstallStage
 import com.kiyori.feature.extensions.market.MarketLocalInstallState

@@ -41,6 +41,7 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -65,8 +66,8 @@ import com.kiyori.design.theme.kiyoriSemanticToneForStableId
 import com.kiyori.design.theme.resolveColors
 import com.kiyori.feature.token.components.UrlConfigDialog
 import com.kiyori.feature.token.preferences.UrlConfigManager
-import com.kiyori.feature.token.preferences.serviceConsoleIdentity
-import com.kiyori.feature.token.preferences.serviceConsoleOptions
+import com.kiyori.data.serviceconsole.serviceConsoleIdentity
+import com.kiyori.data.serviceconsole.serviceConsoleOptions
 import com.kiyori.feature.token.webview.WebViewConfig
 import com.kiyori.platform.util.AppLogger
 import com.kiyori.platform.util.RenderProcessSafeWebViewClient
@@ -89,7 +90,7 @@ fun TokenConfigWebViewScreen(onNavigateBack: () -> Unit) {
     var pageFailure by remember { mutableStateOf(false) }
     var saving by remember { mutableStateOf(false) }
     var saveError by remember { mutableStateOf<String?>(null) }
-    var reloadConfig by remember { mutableStateOf(0) }
+    var reloadConfig by remember { mutableIntStateOf(0) }
     val configFlow = remember(urlConfigManager, reloadConfig) {
         urlConfigManager.urlConfigFlow.catch { failure ->
             if (failure is CancellationException) throw failure
@@ -110,7 +111,7 @@ fun TokenConfigWebViewScreen(onNavigateBack: () -> Unit) {
     // State
     var isLoading by remember { mutableStateOf(true) }
     var clearHistoryAfterNavigation by remember { mutableStateOf(false) }
-    var selectedTabIndex by remember { mutableStateOf(0) }
+    var selectedTabIndex by remember { mutableIntStateOf(0) }
     var showConfigDialog by remember { mutableStateOf(false) }
 
     // 创建WebView实例

@@ -1,5 +1,6 @@
 package com.kiyori.feature.toolbox.screens.uidebugger
 
+import androidx.compose.material.icons.automirrored.outlined.OpenInNew
 import android.content.Intent
 import android.net.Uri
 import android.provider.Settings
@@ -50,7 +51,7 @@ fun UIDebuggerScreen(navController: NavController, viewModel: UIDebuggerViewMode
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Text(stringResource(R.string.ui_debugger_description), style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant)
-        ToolboxSection("界面检查器", Icons.Outlined.OpenInNew) {
+        ToolboxSection("界面检查器", Icons.AutoMirrored.Outlined.OpenInNew) {
             Text(if (running) "悬浮检查器正在运行" else "检查器未启动", style = MaterialTheme.typography.titleSmall)
             Text("在其他应用上方查看控件树、属性与 Activity，所有操作沿用当前工具权限。", style = MaterialTheme.typography.bodySmall)
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {

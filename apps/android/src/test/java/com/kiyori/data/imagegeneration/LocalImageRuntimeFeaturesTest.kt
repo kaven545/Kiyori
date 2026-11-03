@@ -2,8 +2,8 @@ package com.kiyori.data.imagegeneration
 
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
-import com.kiyori.integration.anima.AnimaGenerationCoordinator
-import com.kiyori.integration.anima.LocalImageLanServer
+import com.kiyori.integration.ai.anima.AnimaGenerationCoordinator
+import com.kiyori.integration.ai.anima.LocalImageLanServer
 import com.kiyori.runtime.imagegeneration.LocalImageColorCorrection
 import com.kiyori.runtime.imagegeneration.LocalDreamStream
 import java.io.ByteArrayOutputStream

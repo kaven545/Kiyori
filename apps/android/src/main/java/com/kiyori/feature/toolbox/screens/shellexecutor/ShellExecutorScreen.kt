@@ -46,7 +46,7 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.NavController
 import com.ai.assistance.operit.R
-import com.kiyori.app.ai.components.LocalIsCurrentScreen
+import com.kiyori.ui.components.LocalIsCurrentScreen
 import com.kiyori.design.theme.KiyoriSemanticTone
 import com.kiyori.design.theme.KiyoriUiShapes
 import com.kiyori.design.theme.resolveColors
@@ -55,6 +55,7 @@ import com.kiyori.ui.components.KiyoriFolderIcon
 import com.kiyori.ui.components.kiyoriIconColor
 import java.text.SimpleDateFormat
 import java.util.*
+import androidx.compose.ui.platform.LocalResources
 
 /** 命令执行记录数据类 */
 data class CommandRecord(
@@ -93,6 +94,7 @@ data class PresetCommand(
 @Composable
 fun ShellExecutorScreen(navController: NavController? = null) {
     val context = LocalContext.current
+    val localizedResources = LocalResources.current
     val isCurrentScreen = LocalIsCurrentScreen.current
     val state: ShellExecutorViewModel = viewModel { ShellExecutorViewModel(context.applicationContext) }
     val focusManager = LocalFocusManager.current
@@ -456,7 +458,7 @@ fun ShellExecutorScreen(navController: NavController? = null) {
                 }
             },
             text = { Text(
-                context.getString(R.string.shell_executor_execute_failed, errorMessage),
+                localizedResources.getString(R.string.shell_executor_execute_failed, errorMessage),
                 style = MaterialTheme.typography.bodyMedium,
                 modifier = Modifier.verticalScroll(rememberScrollState())
             ) },

@@ -78,7 +78,7 @@ import com.ai.assistance.operit.data.model.ChatHistory
 import com.ai.assistance.operit.data.model.ImportStrategy
 import com.ai.assistance.operit.data.model.MemorySpace
 import com.ai.assistance.operit.ui.main.MainActivity
-import com.kiyori.app.ai.shell.KiyoriSettingsWorkspacePage
+import com.kiyori.ui.components.settings.KiyoriSettingsWorkspacePage
 import com.kiyori.data.audit.ConversationAuditRepository
 import com.kiyori.data.audit.ConversationAuditStorageSummary
 import com.kiyori.data.backup.RoomDatabaseBackupManager
@@ -123,6 +123,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import androidx.compose.runtime.mutableIntStateOf
 
 enum class RoomDatabaseBackupOperation {
     IDLE,
@@ -162,14 +163,14 @@ fun ChatBackupSettingsScreen(onBackPressed: () -> Unit) {
     val activeProfileId by userPreferencesManager.activeMemorySpaceIdFlow.collectAsState(initial = "default")
     var memoryRepo by remember { mutableStateOf<MemoryRepository?>(null) }
 
-    var totalChatCount by remember { mutableStateOf(0) }
+    var totalChatCount by remember { mutableIntStateOf(0) }
     var chatHistories by remember { mutableStateOf<List<ChatHistory>>(emptyList()) }
     var conversationAuditStorageSummary by
         remember { mutableStateOf<ConversationAuditStorageSummary?>(null) }
-    var totalCharacterCardCount by remember { mutableStateOf(0) }
-    var totalMemoryCount by remember { mutableStateOf(0) }
-    var totalMemoryLinkCount by remember { mutableStateOf(0) }
-    var totalModelConfigCount by remember { mutableStateOf(0) }
+    var totalCharacterCardCount by remember { mutableIntStateOf(0) }
+    var totalMemoryCount by remember { mutableIntStateOf(0) }
+    var totalMemoryLinkCount by remember { mutableIntStateOf(0) }
+    var totalModelConfigCount by remember { mutableIntStateOf(0) }
     var operationState by remember { mutableStateOf(ChatHistoryOperation.IDLE) }
     var operationMessage by remember { mutableStateOf("") }
     var isLongTextExport by remember { mutableStateOf(false) }
@@ -204,11 +205,11 @@ fun ChatBackupSettingsScreen(onBackPressed: () -> Unit) {
     var exportedModelConfigPath by remember { mutableStateOf("") }
 
     // Operit 目录备份文件统计
-    var chatBackupFileCount by remember { mutableStateOf(0) }
-    var characterCardBackupFileCount by remember { mutableStateOf(0) }
-    var memoryBackupFileCount by remember { mutableStateOf(0) }
-    var modelConfigBackupFileCount by remember { mutableStateOf(0) }
-    var roomDbBackupFileCount by remember { mutableStateOf(0) }
+    var chatBackupFileCount by remember { mutableIntStateOf(0) }
+    var characterCardBackupFileCount by remember { mutableIntStateOf(0) }
+    var memoryBackupFileCount by remember { mutableIntStateOf(0) }
+    var modelConfigBackupFileCount by remember { mutableIntStateOf(0) }
+    var roomDbBackupFileCount by remember { mutableIntStateOf(0) }
     var recentRoomDbBackups by remember { mutableStateOf<List<File>>(emptyList()) }
     var isScanning by remember { mutableStateOf(false) }
 

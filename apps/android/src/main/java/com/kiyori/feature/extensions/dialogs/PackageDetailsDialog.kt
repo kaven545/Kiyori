@@ -41,6 +41,7 @@ import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import androidx.compose.ui.platform.LocalResources
 
 @Composable
 fun PackageDetailsDialog(
@@ -54,6 +55,7 @@ fun PackageDetailsDialog(
         onPackageDeleted: () -> Unit
 ) {
     val context = LocalContext.current
+    val localizedResources = LocalResources.current
     var showDeleteConfirmDialog by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
     var deleting by remember { mutableStateOf(false) }
@@ -174,7 +176,7 @@ fun PackageDetailsDialog(
             val idx = states.indexOfFirst { it.id == activeStateId }
             if (idx >= 0) idx + 1 else 0
         }
-        mutableStateOf(initialIndex)
+        mutableIntStateOf(initialIndex)
     }
 
     val selectedTabIndex = requestedTabIndex.coerceIn(0, states.size)
@@ -499,7 +501,7 @@ fun PackageDetailsDialog(
                                                         } catch (cancelled: CancellationException) {
                                                             throw cancelled
                                                         } catch (_: Exception) {
-                                                            toolPkgToggleError = context.getString(R.string.pkg_toolpkg_subpackage_toggle_failed)
+                                                            toolPkgToggleError = localizedResources.getString(R.string.pkg_toolpkg_subpackage_toggle_failed)
                                                         } finally {
                                                             togglePending = false
                                                         }

@@ -12,20 +12,23 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.platform.LocalClipboardManager
-import androidx.compose.ui.text.AnnotatedString
+import android.content.ClipData
+import androidx.compose.ui.platform.ClipEntry
+import androidx.compose.ui.platform.LocalClipboard
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
 import com.kiyori.platform.bilibili.BiliItem
 import com.kiyori.ui.components.kiyoriIconColor
 import java.util.Locale
+import kotlinx.coroutines.launch
 
 /** 用户参考图的双列卡片：封面无内边距，统计叠图，标题/作者区保持紧凑且不裁切大字体。 */
 @Composable
 internal fun BiliVideoCard(item: BiliItem, onOpen: () -> Unit) {
     var menu by remember { mutableStateOf(false) }
-    val clipboard = LocalClipboardManager.current
+    val scope = rememberCoroutineScope()
+    val clipboard = LocalClipboard.current
     Card(onClick = onOpen, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(8.dp),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
         Box(Modifier.fillMaxWidth().aspectRatio(4f / 3f).background(MaterialTheme.colorScheme.surfaceContainerHighest)) {
@@ -67,7 +70,7 @@ internal fun BiliVideoCard(item: BiliItem, onOpen: () -> Unit) {
                         onClick = {
                             val link = if (item.target.startsWith("ep") || item.target.startsWith("ss"))
                                 "https://www.bilibili.com/bangumi/play/${item.target}" else "https://www.bilibili.com/video/${item.target}"
-                            clipboard.setText(AnnotatedString(link)); menu = false
+                            scope.launch { clipboard.setClipEntry(ClipEntry(ClipData.newPlainText("Kiyori", link))) }; menu = false
                         })
                 }
             }

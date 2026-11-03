@@ -21,6 +21,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import com.ai.assistance.operit.R
 import com.ai.assistance.operit.data.model.ChatMessage
+import androidx.compose.ui.platform.LocalResources
 
 /**
  * A composable function for rendering memory summarization messages as a compact divider. This
@@ -37,6 +38,7 @@ fun SummaryMessageComposable(
     onEdit: ((ChatMessage) -> Unit)? = null
 ) {
     val context = LocalContext.current
+    val localizedResources = LocalResources.current
     // 记住展开状态
     var showSummaryDialog by remember { mutableStateOf(false) }
     var showDeleteConfirmDialog by remember { mutableStateOf(false) }
@@ -77,13 +79,13 @@ fun SummaryMessageComposable(
                 ) {
                     Icon(
                         imageVector = Icons.Default.Info,
-                        contentDescription = context.getString(R.string.history_dialog_summary),
+                        contentDescription = localizedResources.getString(R.string.history_dialog_summary),
                         tint = MaterialTheme.colorScheme.primary,
                         modifier = Modifier.size(14.dp)
                     )
                     Spacer(modifier = Modifier.width(4.dp))
                     Text(
-                        text = context.getString(R.string.history_dialog_summary),
+                        text = localizedResources.getString(R.string.history_dialog_summary),
                         color = MaterialTheme.colorScheme.primary,
                         style = MaterialTheme.typography.labelMedium,
                         fontWeight = FontWeight.Medium
@@ -109,7 +111,7 @@ fun SummaryMessageComposable(
             ) {
                 Column(modifier = Modifier.padding(16.dp).widthIn(max = 480.dp)) {
                     Text(
-                        text = context.getString(R.string.history_dialog_summary),
+                        text = localizedResources.getString(R.string.history_dialog_summary),
                         style = MaterialTheme.typography.titleMedium,
                         color = MaterialTheme.colorScheme.primary,
                         fontWeight = FontWeight.Bold,
@@ -156,7 +158,7 @@ fun SummaryMessageComposable(
                                     showSummaryDialog = false
                                 }
                             ) {
-                                Text(context.getString(R.string.edit))
+                                Text(localizedResources.getString(R.string.edit))
                             }
                         }
                         TextButton(
@@ -165,11 +167,11 @@ fun SummaryMessageComposable(
                                 showDeleteConfirmDialog = true
                             }
                         ) {
-                            Text(context.getString(R.string.delete), color = MaterialTheme.colorScheme.error)
+                            Text(localizedResources.getString(R.string.delete), color = MaterialTheme.colorScheme.error)
                         }
                         Button(
                             onClick = { showSummaryDialog = false },
-                        ) { Text(context.getString(R.string.close)) }
+                        ) { Text(localizedResources.getString(R.string.close)) }
                     }
                 }
             }
@@ -180,8 +182,8 @@ fun SummaryMessageComposable(
     if (showDeleteConfirmDialog && enableDialog) {
         AlertDialog(
             onDismissRequest = { showDeleteConfirmDialog = false },
-            title = { Text(context.getString(R.string.confirm_delete_summary)) },
-            text = { Text(context.getString(R.string.confirm_delete_summary_message)) },
+            title = { Text(localizedResources.getString(R.string.confirm_delete_summary)) },
+            text = { Text(localizedResources.getString(R.string.confirm_delete_summary_message)) },
             confirmButton = {
                 Button(
                     onClick = {
@@ -190,12 +192,12 @@ fun SummaryMessageComposable(
                     },
                     colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error)
                 ) {
-                    Text(context.getString(R.string.confirm_delete))
+                    Text(localizedResources.getString(R.string.confirm_delete))
                 }
             },
             dismissButton = {
                 TextButton(onClick = { showDeleteConfirmDialog = false }) {
-                    Text(context.getString(R.string.cancel))
+                    Text(localizedResources.getString(R.string.cancel))
                 }
             }
         )

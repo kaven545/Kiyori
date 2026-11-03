@@ -129,7 +129,7 @@ class OpenAIWebSearchToolPkgContractTest {
         val settingsSource =
             File(
                 repositoryDirectory("extensions/openai_web_search"),
-                "src/ui/index.ui.ts",
+                "src/ui/configuration.ui.ts",
             ).readText()
         val bridgeSource =
             repositoryFile(
@@ -137,16 +137,18 @@ class OpenAIWebSearchToolPkgContractTest {
             ).readText()
 
         listOf("missing", "stale", "valid", "failed").forEach { state ->
-            assertTrue(settingsSource.contains("\"$state\""))
+            assertTrue("Missing compatibility state label: $state", Regex("\\b${Regex.escape(state)}\\s*:").containsMatchIn(settingsSource))
         }
-        assertTrue(settingsSource.contains("await loadStatus();"))
+        assertTrue(settingsSource.contains("onLoad: () => initializeConfiguration(ctx)"))
+        assertTrue(settingsSource.contains("await ToolPkg.services.openAIWebSearch.getStatus()"))
         assertTrue(settingsSource.contains("compatibility.error_code"))
         assertTrue(settingsSource.contains("compatibility.provider_error_type"))
         assertTrue(settingsSource.contains("compatibility.provider_request_id"))
         assertTrue(settingsSource.contains("status.api_key_revision"))
         assertTrue(settingsSource.contains("status.auth_scheme_present"))
         assertTrue(settingsSource.contains("status.auth_scheme_kind"))
-        assertTrue(sharedSource.contains("errorWithCode.code"))
+        assertTrue(sharedSource.contains("\"code\" in error"))
+        assertTrue(sharedSource.contains("`[\${code}] \${message}`"))
         assertTrue(bridgeSource.contains("message = '[' + code + '] ' + message;"))
         assertTrue(bridgeSource.contains("error.sourceDiagnostics"))
     }
@@ -183,6 +185,7 @@ class OpenAIWebSearchToolPkgContractTest {
                         "dist/shared.js",
                         "dist/packages/openai_web_search.js",
                         "dist/ui/index.ui.js",
+                        "dist/ui/configuration.ui.js",
                     ),
                     entries,
                 )

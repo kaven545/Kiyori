@@ -21,7 +21,7 @@ apps/android/src/main/java/com/kiyori/app/ai/shell/KiyoriBookmarkDrawerHost.kt
 apps/android/src/main/java/com/kiyori/app/ai/shell/KiyoriBrowserPasswordManagerPage.kt
 apps/android/src/main/java/com/kiyori/app/ai/shell/KiyoriBrowserSettingsPage.kt
 apps/android/src/main/java/com/kiyori/app/ai/shell/KiyoriBrowserTextSizePage.kt
-apps/android/src/main/java/com/kiyori/app/ai/shell/KiyoriCollapsingSettingsPage.kt
+apps/android/src/main/java/com/kiyori/ui/components/settings/KiyoriCollapsingSettingsPage.kt
 apps/android/src/main/java/com/kiyori/app/ai/shell/KiyoriDownloadDrawerHost.kt
 apps/android/src/main/java/com/kiyori/app/ai/shell/KiyoriDownloadSettingsPage.kt
 apps/android/src/main/java/com/kiyori/app/ai/shell/KiyoriFileApplicationDirectories.kt
@@ -37,7 +37,7 @@ apps/android/src/main/java/com/kiyori/app/ai/shell/KiyoriNetworkProxySettingsPag
 apps/android/src/main/java/com/kiyori/app/ai/shell/KiyoriPlayerSettingsPage.kt
 apps/android/src/main/java/com/kiyori/app/ai/shell/KiyoriSettingsHomePage.kt
 apps/android/src/main/java/com/kiyori/app/ai/shell/KiyoriSettingsUi.kt
-apps/android/src/main/java/com/kiyori/app/ai/shell/KiyoriSettingsWorkspacePage.kt
+apps/android/src/main/java/com/kiyori/ui/components/settings/KiyoriSettingsWorkspacePage.kt
 apps/android/src/main/java/com/kiyori/app/ai/shell/KiyoriStoragePathsPage.kt
 apps/android/src/main/java/com/kiyori/app/ai/shell/KiyoriToolboxSettingsPage.kt
 apps/android/src/main/java/com/kiyori/app/ai/weather/KiyoriWeatherModels.kt
@@ -1492,7 +1492,6 @@ apps/android/src/main/java/com/kiyori/ui/components/KiyoriDrawerTitle.kt
 apps/android/src/main/java/com/kiyori/ui/components/KiyoriFolderIcon.kt
 apps/android/src/main/java/com/kiyori/ui/components/KiyoriIconColors.kt
 apps/android/src/main/java/com/kiyori/ui/components/KiyoriLoadingIndication.kt
-apps/android/src/main/java/com/kiyori/ui/components/KiyoriModalBottomDrawer.kt
 apps/android/src/main/java/com/kiyori/ui/components/KiyoriModalNavigationDrawer.kt
 apps/android/src/main/java/com/kiyori/ui/components/KiyoriNavigationDrawerContent.kt
 apps/android/src/main/java/com/kiyori/ui/components/KiyoriScrollHandle.kt

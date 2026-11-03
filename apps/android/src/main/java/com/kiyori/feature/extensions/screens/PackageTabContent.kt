@@ -34,6 +34,7 @@ import androidx.compose.ui.unit.dp
 import com.ai.assistance.operit.R
 import com.ai.assistance.operit.core.tools.ToolPackage
 import com.kiyori.feature.extensions.components.EmptyState
+import androidx.compose.ui.platform.LocalResources
 
 @OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
@@ -47,6 +48,7 @@ fun PackageTabContent(
     onPackageLongClick: (String) -> Unit = {},
 ) {
     val context = LocalContext.current
+    val localizedResources = LocalResources.current
     val enabledPackageNameSet = remember(enabledPackageNames) { enabledPackageNames.toSet() }
 
     Box(
@@ -83,7 +85,7 @@ fun PackageTabContent(
                         item(key = "empty_packages_state") {
                             EmptyState(
                                 message =
-                                    context.getString(
+                                    localizedResources.getString(
                                         if (isSearchActive) {
                                             R.string.no_matching_packages_found
                                         } else {

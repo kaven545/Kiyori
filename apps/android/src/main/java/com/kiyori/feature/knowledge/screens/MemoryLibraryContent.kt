@@ -27,7 +27,7 @@ import com.ai.assistance.operit.R
 import com.ai.assistance.operit.data.model.Memory
 import com.ai.assistance.operit.data.model.MemoryLibraryPolicy
 import com.ai.assistance.operit.ui.features.memory.screens.FolderCreateDialog
-import com.kiyori.app.ai.components.LocalIsCurrentScreen
+import com.kiyori.ui.components.LocalIsCurrentScreen
 import com.kiyori.app.ai.navigation.LocalTopBarActions
 import com.kiyori.design.theme.KiyoriUiShapes
 import com.kiyori.feature.knowledge.viewmodel.MemoryFolderBrowsePolicy

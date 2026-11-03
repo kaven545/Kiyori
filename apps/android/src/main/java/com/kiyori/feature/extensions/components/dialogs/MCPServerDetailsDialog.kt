@@ -22,7 +22,8 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -36,6 +37,7 @@ import com.kiyori.feature.extensions.components.dialogs.header.MCPServerDetailsH
 import com.kiyori.feature.extensions.components.dialogs.tabs.MCPServerDetailsTabs
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
+import androidx.compose.runtime.mutableIntStateOf
 
 /**
  * A dialog that displays detailed information about an MCP server.
@@ -62,11 +64,10 @@ fun MCPServerDetailsDialog(
         mdFontSize: Float = 14f
 ) {
     val isInstalled = server.isInstalled
-    val configuration = LocalConfiguration.current
-    val screenHeight = configuration.screenHeightDp.dp
+    val screenHeight = with(LocalDensity.current) { LocalWindowInfo.current.containerSize.height.toDp() }
 
     // 添加标签页状态
-    var selectedTabIndex by remember { mutableStateOf(0) }
+    var selectedTabIndex by remember { mutableIntStateOf(0) }
 
     // 本地编辑的配置内容
     var localPluginConfig by remember { mutableStateOf(pluginConfig) }

@@ -45,10 +45,10 @@ import com.kiyori.design.theme.KiyoriTopBarGeometry
 import com.kiyori.ui.components.KiyoriTopBarIconButton
 import com.kiyori.app.ai.navigation.LocalAppNavigationModel
 import com.kiyori.app.ai.navigation.NavigationEntrySpec
-import com.kiyori.app.ai.shell.KiyoriCollapsingSettingsHeader
-import com.kiyori.app.ai.shell.KiyoriSettingsGroupCard
-import com.kiyori.app.ai.shell.KiyoriSettingsNavigationIcon
-import com.kiyori.app.ai.shell.calculateKiyoriSettingsHeaderFrame
+import com.kiyori.ui.components.settings.KiyoriCollapsingSettingsHeader
+import com.kiyori.ui.components.settings.KiyoriSettingsGroupCard
+import com.kiyori.ui.components.settings.KiyoriSettingsNavigationIcon
+import com.kiyori.ui.components.settings.calculateKiyoriSettingsHeaderFrame
 import com.kiyori.data.preferences.ToolboxDisplayPreferences
 import com.kiyori.data.preferences.ToolboxPreferences
 import com.kiyori.design.theme.KiyoriSettingsHomeIconPalette

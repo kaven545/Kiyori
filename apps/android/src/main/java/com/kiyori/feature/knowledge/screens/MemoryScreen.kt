@@ -39,7 +39,7 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import com.ai.assistance.operit.R
 import com.ai.assistance.operit.data.model.MemoryLibraryPolicy
 import com.ai.assistance.operit.ui.features.memory.screens.FolderNavigator
-import com.kiyori.app.ai.components.LocalIsCurrentScreen
+import com.kiyori.ui.components.LocalIsCurrentScreen
 import com.kiyori.data.preferences.preferencesManager
 import com.kiyori.feature.knowledge.screens.dialogs.BatchDeleteConfirmDialog
 import com.kiyori.feature.knowledge.screens.dialogs.DiaryViewDialog

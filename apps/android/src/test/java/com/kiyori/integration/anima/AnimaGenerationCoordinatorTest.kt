@@ -10,6 +10,7 @@ import android.os.Looper
 import android.os.Message
 import android.os.Messenger
 import com.kiyori.data.anima.AnimaGenerationRequest
+import com.kiyori.integration.ai.anima.AnimaGenerationCoordinator
 import com.kiyori.data.anima.AnimaModelCatalog
 import com.kiyori.runtime.anima.AnimaGenerationService
 import com.kiyori.runtime.anima.AnimaWorkerProtocol

@@ -95,10 +95,13 @@ function(download_ncnn)
     set(WITH_LAYER_${name} OFF CACHE BOOL "" FORCE)
   endforeach()
 
+  # 固定已验证输入，避免仅重新配置就下载不同的推理后端；其他显式候选不覆盖。
+  set(KIYORI_NCNN_DEFAULT_GIT_REF "45cfde20a5acc711a86a8ddde34941b9634fc0a6")
+  kiyori_migrate_git_ref_default(ncnn "master" "${KIYORI_NCNN_DEFAULT_GIT_REF}")
   kiyori_declare_git_source(
     ncnn
     "https://github.com/Tencent/ncnn.git"
-    "master"
+    "${KIYORI_NCNN_DEFAULT_GIT_REF}"
     PATCH_COMMAND
       ${CMAKE_COMMAND}
       -DNCNN_SOURCE_DIR=<SOURCE_DIR>

@@ -20,6 +20,7 @@ import com.kiyori.data.anima.AnimaSavedImage
 import com.kiyori.data.anima.AnimaDiagnostics
 import com.kiyori.data.anima.AnimaResultDeletionException
 import com.kiyori.platform.storage.KiyoriPaths
+import com.kiyori.ui.components.KiyoriModalBottomDrawer
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -86,6 +87,7 @@ internal fun AnimaHistorySheet(onDismiss: () -> Unit, onSelect: (AnimaSavedImage
     var failed by remember { mutableStateOf(false) }
     var deleteIds by remember { mutableStateOf<List<String>?>(null) }
     var deleting by remember { mutableStateOf(false) }
+    var selectedImage by remember { mutableStateOf<AnimaSavedImage?>(null) }
     var status by remember { mutableStateOf<String?>(null) }
     suspend fun refresh() {
         loading = true
@@ -97,9 +99,10 @@ internal fun AnimaHistorySheet(onDismiss: () -> Unit, onSelect: (AnimaSavedImage
         finally { loading = false }
     }
     LaunchedEffect(Unit) { refresh() }
-    ModalBottomSheet(onDismissRequest = { if (!deleting) onDismiss() },
-        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true,
-            confirmValueChange = { !deleting })) {
+    KiyoriModalBottomDrawer(
+        onDismissRequest = { selectedImage?.let(onSelect) ?: onDismiss() },
+        confirmDismiss = { !deleting },
+    ) { dismissDrawer ->
         Column(Modifier.fillMaxWidth().heightIn(max = 640.dp).padding(horizontal = 20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Text("作品历史", style = MaterialTheme.typography.titleLarge)
             Text("最近 50 张本机作品 · 选择后可预览、导出或复用参数", style = MaterialTheme.typography.bodySmall)
@@ -120,7 +123,11 @@ internal fun AnimaHistorySheet(onDismiss: () -> Unit, onSelect: (AnimaSavedImage
             status?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
             LazyColumn(Modifier.weight(1f, fill = false), contentPadding = PaddingValues(bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 items(images, key = { it.id }) { image ->
-                    OutlinedCard(onClick = { onSelect(image) }, enabled = !deleting, modifier = Modifier.fillMaxWidth()) {
+                    OutlinedCard(onClick = {
+                        // 先完成共享抽屉的退出动画，再让页面发布选择并卸载历史面板。
+                        selectedImage = image
+                        dismissDrawer()
+                    }, enabled = !deleting, modifier = Modifier.fillMaxWidth()) {
                         Row(Modifier.padding(12.dp), horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
                             AsyncImage(image.image, "历史作品缩略图", Modifier.size(64.dp).clip(RoundedCornerShape(12.dp)))
                             Column(Modifier.weight(1f)) {

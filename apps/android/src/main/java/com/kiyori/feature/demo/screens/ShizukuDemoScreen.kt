@@ -41,6 +41,7 @@ import com.kiyori.ui.components.KiyoriSemanticIconBadge
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import androidx.compose.ui.platform.LocalResources
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -56,6 +57,7 @@ fun ShizukuDemoScreen(
         navigateTo: ScreenNavigationHandler? = null
 ) {
     val context = LocalContext.current
+    val localizedResources = LocalResources.current
     val scope = rememberCoroutineScope()
     val scrollState = rememberScrollState()
 
@@ -123,7 +125,7 @@ fun ShizukuDemoScreen(
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
                     CircularProgressIndicator()
                     Spacer(modifier = Modifier.height(16.dp))
-                    Text(context.getString(R.string.loading_app_state), style = MaterialTheme.typography.bodyMedium)
+                    Text(localizedResources.getString(R.string.loading_app_state), style = MaterialTheme.typography.bodyMedium)
                 }
             }
         }
@@ -187,7 +189,7 @@ fun ShizukuDemoScreen(
                                     )
                             context.startActivity(intent)
                         } catch (e: Exception) {
-                            Toast.makeText(context, context.getString(R.string.cannot_open_permission_settings), Toast.LENGTH_SHORT).show()
+                            Toast.makeText(context, localizedResources.getString(R.string.cannot_open_permission_settings), Toast.LENGTH_SHORT).show()
                         }
                     }
                 },
@@ -200,7 +202,7 @@ fun ShizukuDemoScreen(
                                 )
                         context.startActivity(intent)
                     } catch (e: Exception) {
-                        Toast.makeText(context, context.getString(R.string.cannot_open_overlay_settings), Toast.LENGTH_SHORT).show()
+                        Toast.makeText(context, localizedResources.getString(R.string.cannot_open_overlay_settings), Toast.LENGTH_SHORT).show()
                     }
                 },
                 onBatteryOptimizationClick = {
@@ -211,7 +213,7 @@ fun ShizukuDemoScreen(
                                 }
                         context.startActivity(intent)
                     } catch (e: Exception) {
-                                                    Toast.makeText(context, context.getString(R.string.cannot_open_battery_settings), Toast.LENGTH_SHORT).show()
+                                                    Toast.makeText(context, localizedResources.getString(R.string.cannot_open_battery_settings), Toast.LENGTH_SHORT).show()
                     }
                 },
                 onAccessibilityClick = {
@@ -219,7 +221,7 @@ fun ShizukuDemoScreen(
                         val intent = Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)
                         context.startActivity(intent)
                     } catch (e: Exception) {
-                        Toast.makeText(context, context.getString(R.string.cannot_open_accessibility_settings), Toast.LENGTH_SHORT).show()
+                        Toast.makeText(context, localizedResources.getString(R.string.cannot_open_accessibility_settings), Toast.LENGTH_SHORT).show()
                     }
                 },
                 onInstallAccessibilityProviderClick = {
@@ -228,7 +230,7 @@ fun ShizukuDemoScreen(
                             UIHierarchyManager.launchProviderInstall(context)
                         } else {
                             withContext(Dispatchers.Main) {
-                                Toast.makeText(context, context.getString(R.string.accessibility_provider_installed), Toast.LENGTH_SHORT).show()
+                                Toast.makeText(context, localizedResources.getString(R.string.accessibility_provider_installed), Toast.LENGTH_SHORT).show()
                             }
                         }
                     }
@@ -321,7 +323,7 @@ fun ShizukuDemoScreen(
                 KiyoriSemanticIconBadge(
                         imageVector = Icons.Default.Build,
                         tone = KiyoriSemanticTone.ORANGE,
-                        contentDescription = context.getString(R.string.setup_wizard_icon_desc),
+                        contentDescription = localizedResources.getString(R.string.setup_wizard_icon_desc),
                         containerSize = 34.dp,
                         iconSize = 19.dp,
                         shape = androidx.compose.foundation.shape.RoundedCornerShape(10.dp)
@@ -330,7 +332,7 @@ fun ShizukuDemoScreen(
                 Spacer(modifier = Modifier.width(10.dp))
 
                 Text(
-                        text = context.getString(R.string.setup_wizard),
+                        text = localizedResources.getString(R.string.setup_wizard),
                         style = MaterialTheme.typography.titleMedium,
                         color = MaterialTheme.colorScheme.onSurface
                 )
@@ -359,7 +361,7 @@ fun ShizukuDemoScreen(
                             val intent = Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)
                             context.startActivity(intent)
                         } catch (e: Exception) {
-                            Toast.makeText(context, context.getString(R.string.cannot_open_accessibility_settings), Toast.LENGTH_SHORT).show()
+                            Toast.makeText(context, localizedResources.getString(R.string.cannot_open_accessibility_settings), Toast.LENGTH_SHORT).show()
                         }
                     },
                     updateNeeded = isAccessibilityUpdateNeeded,
@@ -393,7 +395,7 @@ fun ShizukuDemoScreen(
                                 val intent = Intent(Intent.ACTION_VIEW, Uri.parse(videoUrl))
                                 context.startActivity(intent)
                             } catch (e: Exception) {
-                                Toast.makeText(context, context.getString(R.string.cannot_open_root_tutorial), Toast.LENGTH_SHORT).show()
+                                Toast.makeText(context, localizedResources.getString(R.string.cannot_open_root_tutorial), Toast.LENGTH_SHORT).show()
                             }
                         }
                 )
@@ -418,7 +420,7 @@ fun ShizukuDemoScreen(
                             } catch (e: Exception) {
                                 Toast.makeText(
                                                 context,
-                                                context.getString(
+                                                localizedResources.getString(
                                                         R.string.toast_download_link_failed
                                                 ),
                                                 Toast.LENGTH_SHORT
@@ -437,7 +439,7 @@ fun ShizukuDemoScreen(
                                         withContext(Dispatchers.Main) {
                                             Toast.makeText(
                                                             context,
-                                                            context.getString(
+                                                            localizedResources.getString(
                                                                     R.string
                                                                             .toast_apk_extract_failed
                                                             ),
@@ -488,7 +490,7 @@ fun ShizukuDemoScreen(
                                         context.startActivity(installIntent)
                                         Toast.makeText(
                                                         context,
-                                                        context.getString(
+                                                        localizedResources.getString(
                                                                 R.string.shizuku_demo_install_notify
                                                         ),
                                                         Toast.LENGTH_LONG
@@ -500,7 +502,7 @@ fun ShizukuDemoScreen(
                                     withContext(Dispatchers.Main) {
                                         Toast.makeText(
                                                         context,
-                                                        context.getString(
+                                                        localizedResources.getString(
                                                                 R.string.toast_operation_failed,
                                                                 e.message ?: ""
                                                         ),
@@ -522,12 +524,12 @@ fun ShizukuDemoScreen(
                                     context.startActivity(intent)
                                 } else {
                                     AppLogger.e("ShizukuDemo", "无法找到Shizuku应用")
-                                    Toast.makeText(context, context.getString(R.string.cannot_find_shizuku_app), Toast.LENGTH_SHORT)
+                                    Toast.makeText(context, localizedResources.getString(R.string.cannot_find_shizuku_app), Toast.LENGTH_SHORT)
                                             .show()
                                 }
                             } catch (e: Exception) {
                                 AppLogger.e("ShizukuDemo", "无法启动Shizuku应用", e)
-                                Toast.makeText(context, context.getString(R.string.cannot_start_shizuku_app), Toast.LENGTH_SHORT).show()
+                                Toast.makeText(context, localizedResources.getString(R.string.cannot_start_shizuku_app), Toast.LENGTH_SHORT).show()
                             }
                         },
                         onWatchTutorial = {
@@ -536,7 +538,7 @@ fun ShizukuDemoScreen(
                                 val intent = Intent(Intent.ACTION_VIEW, Uri.parse(videoUrl))
                                 context.startActivity(intent)
                             } catch (e: Exception) {
-                                Toast.makeText(context, context.getString(R.string.cannot_open_doc_link), Toast.LENGTH_SHORT).show()
+                                Toast.makeText(context, localizedResources.getString(R.string.cannot_open_doc_link), Toast.LENGTH_SHORT).show()
                             }
                         },
                         onRequestPermission = {
@@ -548,7 +550,7 @@ fun ShizukuDemoScreen(
                                         if (granted) {
                                             Toast.makeText(
                                                             context,
-                                                            context.getString(
+                                                            localizedResources.getString(
                                                                     R.string
                                                                             .shizuku_demo_shizuku_permission_granted
                                                             ),
@@ -558,7 +560,7 @@ fun ShizukuDemoScreen(
                                         } else {
                                             Toast.makeText(
                                                             context,
-                                                            context.getString(
+                                                            localizedResources.getString(
                                                                     R.string
                                                                             .shizuku_demo_shizuku_permission_denied
                                                             ),
@@ -586,7 +588,7 @@ fun ShizukuDemoScreen(
                                         withContext(Dispatchers.Main) {
                                             Toast.makeText(
                                                             context,
-                                                            context.getString(
+                                                            localizedResources.getString(
                                                                     R.string
                                                                             .toast_apk_extract_failed
                                                             ),
@@ -637,7 +639,7 @@ fun ShizukuDemoScreen(
                                         context.startActivity(installIntent)
                                         Toast.makeText(
                                                         context,
-                                                        context.getString(
+                                                        localizedResources.getString(
                                                                 R.string.shizuku_demo_update_notify
                                                         ),
                                                         Toast.LENGTH_LONG
@@ -649,7 +651,7 @@ fun ShizukuDemoScreen(
                                     withContext(Dispatchers.Main) {
                                         Toast.makeText(
                                                         context,
-                                                        context.getString(
+                                                        localizedResources.getString(
                                                                 R.string.toast_operation_failed,
                                                                 e.message ?: ""
                                                         ),

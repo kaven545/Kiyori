@@ -84,3 +84,6 @@ apps/android/src/main/java/com/kiyori/runtime/tools/builtin/standard/ManagedLoca
 apps/android/src/main/java/com/kiyori/platform/storage/KiyoriExportPreferences.kt	getSharedPreferences	"kiyori_export_storage"
 apps/android/src/main/java/com/kiyori/platform/logging/KiyoriLogger.kt	getSharedPreferences	"kiyori_diagnostics"
 apps/android/src/main/java/com/kiyori/data/imagegeneration/LocalImageWorkspaceStore.kt	getSharedPreferences	"local_image_workspace"
+apps/android/src/main/java/com/kiyori/data/anima/AnimaOutputSettingsStore.kt	getSharedPreferences	PREFERENCES
+apps/android/src/main/java/com/kiyori/data/anima/AnimaOutputSettingsStore.kt	getSharedPreferences	PREFERENCES
+apps/android/src/main/java/com/kiyori/data/anima/AnimaWorkspacePreset.kt	getSharedPreferences	"anima_workspace"

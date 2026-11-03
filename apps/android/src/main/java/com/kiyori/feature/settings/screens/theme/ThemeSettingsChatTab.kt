@@ -35,6 +35,8 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
 
 private data class NinePatchBubbleAutoParams(
     val cropLeftRatio: Float,
@@ -652,11 +654,11 @@ internal fun ThemeSettingsChatTab(
     var bubbleUserBubbleWaterGlassInput by remember { mutableStateOf(bubbleUserBubbleWaterGlass) }
     var bubbleAiBubbleLiquidGlassInput by remember { mutableStateOf(bubbleAiBubbleLiquidGlass) }
     var bubbleAiBubbleWaterGlassInput by remember { mutableStateOf(bubbleAiBubbleWaterGlass) }
-    var cursorUserBubbleColorInput by remember { mutableStateOf(cursorUserBubbleColor ?: defaultCursorUserBubbleColor) }
-    var bubbleUserBubbleColorInput by remember { mutableStateOf(userBubbleColor) }
-    var bubbleAiBubbleColorInput by remember { mutableStateOf(aiBubbleColor) }
-    var bubbleUserTextColorInput by remember { mutableStateOf(effectiveBubbleUserTextColor) }
-    var bubbleAiTextColorInput by remember { mutableStateOf(effectiveBubbleAiTextColor) }
+    var cursorUserBubbleColorInput by remember { mutableIntStateOf(cursorUserBubbleColor ?: defaultCursorUserBubbleColor) }
+    var bubbleUserBubbleColorInput by remember { mutableIntStateOf(userBubbleColor) }
+    var bubbleAiBubbleColorInput by remember { mutableIntStateOf(aiBubbleColor) }
+    var bubbleUserTextColorInput by remember { mutableIntStateOf(effectiveBubbleUserTextColor) }
+    var bubbleAiTextColorInput by remember { mutableIntStateOf(effectiveBubbleAiTextColor) }
     var bubbleUserUseCustomFontInput by remember { mutableStateOf(bubbleUserUseCustomFont) }
     var bubbleUserFontTypeInput by remember { mutableStateOf(bubbleUserFontType) }
     var bubbleUserSystemFontNameInput by remember { mutableStateOf(bubbleUserSystemFontName) }
@@ -669,37 +671,37 @@ internal fun ThemeSettingsChatTab(
     var bubbleAiUseImageInput by remember { mutableStateOf(bubbleAiUseImage) }
     var bubbleUserImageUriInput by remember { mutableStateOf(bubbleUserImageUri) }
     var bubbleAiImageUriInput by remember { mutableStateOf(bubbleAiImageUri) }
-    var bubbleUserImageCropLeftInput by remember { mutableStateOf(bubbleUserImageCropLeft) }
-    var bubbleUserImageCropTopInput by remember { mutableStateOf(bubbleUserImageCropTop) }
-    var bubbleUserImageCropRightInput by remember { mutableStateOf(bubbleUserImageCropRight) }
-    var bubbleUserImageCropBottomInput by remember { mutableStateOf(bubbleUserImageCropBottom) }
-    var bubbleUserImageRepeatStartInput by remember { mutableStateOf(bubbleUserImageRepeatStart) }
-    var bubbleUserImageRepeatEndInput by remember { mutableStateOf(bubbleUserImageRepeatEnd) }
-    var bubbleUserImageRepeatYStartInput by remember { mutableStateOf(bubbleUserImageRepeatYStart) }
-    var bubbleUserImageRepeatYEndInput by remember { mutableStateOf(bubbleUserImageRepeatYEnd) }
-    var bubbleUserImageScaleInput by remember { mutableStateOf(bubbleUserImageScale) }
-    var bubbleAiImageCropLeftInput by remember { mutableStateOf(bubbleAiImageCropLeft) }
-    var bubbleAiImageCropTopInput by remember { mutableStateOf(bubbleAiImageCropTop) }
-    var bubbleAiImageCropRightInput by remember { mutableStateOf(bubbleAiImageCropRight) }
-    var bubbleAiImageCropBottomInput by remember { mutableStateOf(bubbleAiImageCropBottom) }
-    var bubbleAiImageRepeatStartInput by remember { mutableStateOf(bubbleAiImageRepeatStart) }
-    var bubbleAiImageRepeatEndInput by remember { mutableStateOf(bubbleAiImageRepeatEnd) }
-    var bubbleAiImageRepeatYStartInput by remember { mutableStateOf(bubbleAiImageRepeatYStart) }
-    var bubbleAiImageRepeatYEndInput by remember { mutableStateOf(bubbleAiImageRepeatYEnd) }
-    var bubbleAiImageScaleInput by remember { mutableStateOf(bubbleAiImageScale) }
+    var bubbleUserImageCropLeftInput by remember { mutableFloatStateOf(bubbleUserImageCropLeft) }
+    var bubbleUserImageCropTopInput by remember { mutableFloatStateOf(bubbleUserImageCropTop) }
+    var bubbleUserImageCropRightInput by remember { mutableFloatStateOf(bubbleUserImageCropRight) }
+    var bubbleUserImageCropBottomInput by remember { mutableFloatStateOf(bubbleUserImageCropBottom) }
+    var bubbleUserImageRepeatStartInput by remember { mutableFloatStateOf(bubbleUserImageRepeatStart) }
+    var bubbleUserImageRepeatEndInput by remember { mutableFloatStateOf(bubbleUserImageRepeatEnd) }
+    var bubbleUserImageRepeatYStartInput by remember { mutableFloatStateOf(bubbleUserImageRepeatYStart) }
+    var bubbleUserImageRepeatYEndInput by remember { mutableFloatStateOf(bubbleUserImageRepeatYEnd) }
+    var bubbleUserImageScaleInput by remember { mutableFloatStateOf(bubbleUserImageScale) }
+    var bubbleAiImageCropLeftInput by remember { mutableFloatStateOf(bubbleAiImageCropLeft) }
+    var bubbleAiImageCropTopInput by remember { mutableFloatStateOf(bubbleAiImageCropTop) }
+    var bubbleAiImageCropRightInput by remember { mutableFloatStateOf(bubbleAiImageCropRight) }
+    var bubbleAiImageCropBottomInput by remember { mutableFloatStateOf(bubbleAiImageCropBottom) }
+    var bubbleAiImageRepeatStartInput by remember { mutableFloatStateOf(bubbleAiImageRepeatStart) }
+    var bubbleAiImageRepeatEndInput by remember { mutableFloatStateOf(bubbleAiImageRepeatEnd) }
+    var bubbleAiImageRepeatYStartInput by remember { mutableFloatStateOf(bubbleAiImageRepeatYStart) }
+    var bubbleAiImageRepeatYEndInput by remember { mutableFloatStateOf(bubbleAiImageRepeatYEnd) }
+    var bubbleAiImageScaleInput by remember { mutableFloatStateOf(bubbleAiImageScale) }
     var bubbleImageRenderModeInput by remember { mutableStateOf(bubbleImageRenderMode) }
     var bubbleUserRoundedCornersEnabledInput by remember { mutableStateOf(bubbleUserRoundedCornersEnabled) }
     var bubbleAiRoundedCornersEnabledInput by remember { mutableStateOf(bubbleAiRoundedCornersEnabled) }
-    var bubbleUserContentPaddingLeftInput by remember { mutableStateOf(bubbleUserContentPaddingLeft) }
-    var bubbleUserContentPaddingRightInput by remember { mutableStateOf(bubbleUserContentPaddingRight) }
-    var bubbleAiContentPaddingLeftInput by remember { mutableStateOf(bubbleAiContentPaddingLeft) }
-    var bubbleAiContentPaddingRightInput by remember { mutableStateOf(bubbleAiContentPaddingRight) }
+    var bubbleUserContentPaddingLeftInput by remember { mutableFloatStateOf(bubbleUserContentPaddingLeft) }
+    var bubbleUserContentPaddingRightInput by remember { mutableFloatStateOf(bubbleUserContentPaddingRight) }
+    var bubbleAiContentPaddingLeftInput by remember { mutableFloatStateOf(bubbleAiContentPaddingLeft) }
+    var bubbleAiContentPaddingRightInput by remember { mutableFloatStateOf(bubbleAiContentPaddingRight) }
     var userAvatarUriInput by remember { mutableStateOf(userAvatarUri) }
     var aiAvatarUriInput by remember { mutableStateOf(aiAvatarUri) }
     var globalUserAvatarUriInput by remember { mutableStateOf(globalUserAvatarUri) }
     var globalUserNameInput by remember { mutableStateOf(globalUserName) }
     var avatarShapeInput by remember { mutableStateOf(avatarShape) }
-    var avatarCornerRadiusInput by remember { mutableStateOf(avatarCornerRadius) }
+    var avatarCornerRadiusInput by remember { mutableFloatStateOf(avatarCornerRadius) }
     var showThinkingProcessInput by remember { mutableStateOf(showThinkingProcess) }
     var showStatusTagsInput by remember { mutableStateOf(showStatusTags) }
     var showModelProviderInput by remember { mutableStateOf(showModelProvider) }

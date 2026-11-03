@@ -61,10 +61,10 @@ import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.dp
 import com.ai.assistance.operit.R
-import com.kiyori.app.ai.components.LocalIsCurrentScreen
+import com.kiyori.ui.components.LocalIsCurrentScreen
 import com.kiyori.app.ai.components.LocalSetScreenSoftInputMode
 import com.kiyori.app.ai.components.LocalSetUseScreenImePadding
-import com.kiyori.app.ai.shell.KiyoriSettingsWorkspacePage
+import com.kiyori.ui.components.settings.KiyoriSettingsWorkspacePage
 import com.kiyori.data.preferences.UserProfileDocumentRepository
 import com.kiyori.design.theme.LocalKiyoriSettingsColors
 import com.kiyori.feature.settings.components.rememberMarkdownSyntaxOutputTransformation
@@ -74,12 +74,14 @@ import com.kiyori.ui.components.KiyoriModalBottomDrawer
 import com.kiyori.ui.components.kiyoriIconColor
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.CancellationException
+import androidx.compose.ui.platform.LocalResources
 
 @Suppress("DEPRECATION")
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun UserPreferencesSettingsScreen(onNavigateBack: () -> Unit) {
     val context = LocalContext.current
+    val localizedResources = LocalResources.current
     val isCurrentScreen = LocalIsCurrentScreen.current
     val setScreenSoftInputMode = LocalSetScreenSoftInputMode.current
     val setUseScreenImePadding = LocalSetUseScreenImePadding.current
@@ -216,7 +218,7 @@ fun UserPreferencesSettingsScreen(onNavigateBack: () -> Unit) {
                                         repository.save(draftMarkdown)
                                         savedMarkdown = draftMarkdown
                                         snackbarHostState.showSnackbar(
-                                            context.getString(R.string.save_successful)
+                                            localizedResources.getString(R.string.save_successful)
                                         )
                                     } catch (cancelled: CancellationException) {
                                         throw cancelled
@@ -459,7 +461,7 @@ fun UserPreferencesSettingsScreen(onNavigateBack: () -> Unit) {
                             dismissDrawer()
                             scope.launch {
                                 snackbarHostState.showSnackbar(
-                                    context.getString(R.string.copied_to_clipboard)
+                                    localizedResources.getString(R.string.copied_to_clipboard)
                                 )
                             }
                         }

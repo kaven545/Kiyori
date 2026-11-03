@@ -127,6 +127,7 @@ fun MessageEditor(
     showResendButton: Boolean
 ) {
     val context = LocalContext.current
+    val localizedResources = LocalResources.current
     val initialParts = remember {
         parseMessageContentForEditor(editingMessageContent.value)
     }
@@ -194,7 +195,7 @@ fun MessageEditor(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Text(
-                        context.getString(R.string.edit_message),
+                        localizedResources.getString(R.string.edit_message),
                         modifier = Modifier.weight(1f),
                         style = MaterialTheme.typography.titleMedium,
                         fontWeight = FontWeight.SemiBold,
@@ -206,7 +207,7 @@ fun MessageEditor(
                             if (isRawEditMode) partsState = parseMessageContentForEditor(editingMessageContent.value)
                             isRawEditMode = !isRawEditMode
                         }) {
-                            Text(if (isRawEditMode) context.getString(R.string.visual) else context.getString(R.string.plain_text))
+                            Text(if (isRawEditMode) localizedResources.getString(R.string.visual) else localizedResources.getString(R.string.plain_text))
                         }
 
                         IconButton(
@@ -218,7 +219,7 @@ fun MessageEditor(
                         ) {
                             Icon(
                                 Icons.Outlined.Close,
-                                contentDescription = context.getString(R.string.cancel),
+                                contentDescription = localizedResources.getString(R.string.cancel),
                                 tint = MaterialTheme.colorScheme.onSurfaceVariant
                             )
                         }
@@ -240,7 +241,7 @@ fun MessageEditor(
                             modifier = Modifier
                                 .fillMaxSize()
                                 .padding(horizontal = 16.dp, vertical = 8.dp),
-                            label = { Text(context.getString(R.string.plain_text_content)) },
+                            label = { Text(localizedResources.getString(R.string.plain_text_content)) },
                             textStyle = MaterialTheme.typography.bodyMedium.copy(
                                 fontFamily = FontFamily.Monospace
                             ),
@@ -267,7 +268,7 @@ fun MessageEditor(
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
                                 Text(
-                                    context.getString(R.string.content_fragment),
+                                    localizedResources.getString(R.string.content_fragment),
                                     style = MaterialTheme.typography.labelMedium,
                                     color = MaterialTheme.colorScheme.primary
                                 )
@@ -289,8 +290,8 @@ fun MessageEditor(
                                                 modifier = Modifier
                                                     .fillMaxWidth()
                                                     .heightIn(min = 56.dp, max = 260.dp),
-                                                label = { Text(context.getString(R.string.text_label), style = MaterialTheme.typography.bodySmall) },
-                                                placeholder = { Text(context.getString(R.string.input_text_content)) },
+                                                label = { Text(localizedResources.getString(R.string.text_label), style = MaterialTheme.typography.bodySmall) },
+                                                placeholder = { Text(localizedResources.getString(R.string.input_text_content)) },
                                                 shape = RoundedCornerShape(12.dp),
                                                 colors = OutlinedTextFieldDefaults.colors(
                                                     focusedBorderColor = MaterialTheme.colorScheme.primary,
@@ -304,7 +305,7 @@ fun MessageEditor(
                                             )
                                             ActionIconButton(
                                                 icon = Icons.Outlined.Delete,
-                                                contentDescription = context.getString(R.string.delete),
+                                                contentDescription = localizedResources.getString(R.string.delete),
                                                 enabled = !saving,
                                                 onClick = {
                                                     val updatedParts = partsState.toMutableList()
@@ -358,7 +359,7 @@ fun MessageEditor(
                                     )
                                     Spacer(modifier = Modifier.width(6.dp))
                                     Text(
-                                        context.getString(R.string.add_text),
+                                        localizedResources.getString(R.string.add_text),
                                         style = MaterialTheme.typography.labelMedium
                                     )
                                 }
@@ -381,7 +382,7 @@ fun MessageEditor(
                                     )
                                     Spacer(modifier = Modifier.width(6.dp))
                                     Text(
-                                        context.getString(R.string.add_tag),
+                                        localizedResources.getString(R.string.add_tag),
                                         style = MaterialTheme.typography.labelMedium
                                     )
                                 }
@@ -392,7 +393,7 @@ fun MessageEditor(
 
                 if (saveFailed) {
                     Text(
-                        context.getString(R.string.chat_message_edit_save_failed),
+                        localizedResources.getString(R.string.chat_message_edit_save_failed),
                         color = MaterialTheme.colorScheme.error,
                         modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
                     )
@@ -411,7 +412,7 @@ fun MessageEditor(
                         shape = RoundedCornerShape(16.dp)
                     ) {
                         Text(
-                            context.getString(R.string.cancel),
+                            localizedResources.getString(R.string.cancel),
                             style = MaterialTheme.typography.bodySmall,
                             fontWeight = FontWeight.Medium
                         )
@@ -429,7 +430,7 @@ fun MessageEditor(
                             )
                         ) {
                             Text(
-                                context.getString(if (saving) R.string.chat_metadata_saving else R.string.save),
+                                localizedResources.getString(if (saving) R.string.chat_metadata_saving else R.string.save),
                                 style = MaterialTheme.typography.bodySmall,
                                 fontWeight = FontWeight.Medium
                             )
@@ -447,7 +448,7 @@ fun MessageEditor(
                             )
                         ) {
                             Text(
-                                context.getString(R.string.save_and_resend),
+                                localizedResources.getString(R.string.save_and_resend),
                                 style = MaterialTheme.typography.bodySmall,
                                 fontWeight = FontWeight.Medium
                             )
@@ -465,7 +466,7 @@ fun MessageEditor(
                             shape = RoundedCornerShape(16.dp)
                         ) {
                             Text(
-                                context.getString(if (saving) R.string.chat_metadata_saving else R.string.save),
+                                localizedResources.getString(if (saving) R.string.chat_metadata_saving else R.string.save),
                                 style = MaterialTheme.typography.bodySmall,
                                 fontWeight = FontWeight.Medium
                             )
@@ -498,13 +499,13 @@ fun MessageEditor(
     if (confirmDiscard) {
         AlertDialog(
             onDismissRequest = { confirmDiscard = false },
-            title = { Text(context.getString(R.string.pkg_env_discard_title)) },
-            text = { Text(context.getString(R.string.chat_message_edit_discard)) },
+            title = { Text(localizedResources.getString(R.string.pkg_env_discard_title)) },
+            text = { Text(localizedResources.getString(R.string.chat_message_edit_discard)) },
             confirmButton = {
-                TextButton(onClick = onCancel) { Text(context.getString(R.string.pkg_env_discard)) }
+                TextButton(onClick = onCancel) { Text(localizedResources.getString(R.string.pkg_env_discard)) }
             },
             dismissButton = {
-                TextButton(onClick = { confirmDiscard = false }) { Text(context.getString(R.string.cancel)) }
+                TextButton(onClick = { confirmDiscard = false }) { Text(localizedResources.getString(R.string.cancel)) }
             },
         )
     }
@@ -518,6 +519,7 @@ private fun XmlTagItem(
     onDelete: () -> Unit
 ) {
     val context = LocalContext.current
+    val localizedResources = LocalResources.current
     var expanded by remember { mutableStateOf(false) }
     val rotationState by animateFloatAsState(
         targetValue = if (expanded) 180f else 0f,
@@ -575,20 +577,20 @@ private fun XmlTagItem(
                     ActionIconButton(
                         icon = Icons.Outlined.Edit,
                         enabled = enabled,
-                        contentDescription = context.getString(R.string.edit),
+                        contentDescription = localizedResources.getString(R.string.edit),
                         onClick = onClick
                     )
 
                     ActionIconButton(
                         icon = Icons.Outlined.Delete,
                         enabled = enabled,
-                        contentDescription = context.getString(R.string.delete),
+                        contentDescription = localizedResources.getString(R.string.delete),
                         onClick = onDelete
                     )
 
                     Icon(
                         Icons.Default.KeyboardArrowDown,
-                        contentDescription = context.getString(R.string.expand),
+                        contentDescription = localizedResources.getString(R.string.expand),
                         modifier = Modifier
                             .rotate(rotationState)
                             .size(22.dp),
@@ -679,13 +681,13 @@ private fun TagEditorDialog(
                 ) {
                     Column {
                         Text(
-                            text = if (isNewTag) context.getString(R.string.new_tag) else context.getString(R.string.edit_tag),
+                            text = if (isNewTag) observableResources.getString(R.string.new_tag) else observableResources.getString(R.string.edit_tag),
                             style = MaterialTheme.typography.titleMedium,
                             fontWeight = FontWeight.Bold
                         )
 
                         Text(
-                            text = if (isNewTag) context.getString(R.string.create_new_xml_tag) else context.getString(R.string.modify_xml_tag_content),
+                            text = if (isNewTag) observableResources.getString(R.string.create_new_xml_tag) else observableResources.getString(R.string.modify_xml_tag_content),
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             modifier = Modifier.padding(top = 2.dp)
@@ -714,14 +716,14 @@ private fun TagEditorDialog(
                 OutlinedTextField(
                     value = tagName,
                     onValueChange = { tagName = it },
-                    label = { Text(context.getString(R.string.tag_name), style=MaterialTheme.typography.bodySmall) },
-                    placeholder = { Text(context.getString(R.string.tag_example)) },
+                    label = { Text(observableResources.getString(R.string.tag_name), style=MaterialTheme.typography.bodySmall) },
+                    placeholder = { Text(observableResources.getString(R.string.tag_example)) },
                     trailingIcon = {
                         Box {
                             IconButton(onClick = { tagMenuExpanded = true }) {
                                 Icon(
                                     Icons.Default.KeyboardArrowDown,
-                                    contentDescription = context.getString(R.string.xml_tag_menu_content_description),
+                                    contentDescription = observableResources.getString(R.string.xml_tag_menu_content_description),
                                     tint = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
                             }
@@ -734,7 +736,7 @@ private fun TagEditorDialog(
                                     .heightIn(max = 360.dp)
                             ) {
                                 Text(
-                                    text = context.getString(R.string.xml_tag_menu_title),
+                                    text = observableResources.getString(R.string.xml_tag_menu_title),
                                     style = MaterialTheme.typography.labelMedium,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                                     modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)
@@ -751,7 +753,7 @@ private fun TagEditorDialog(
                                                     fontWeight = FontWeight.SemiBold
                                                 )
                                                 Text(
-                                                    text = context.getString(suggestion.descriptionRes),
+                                                    text = observableResources.getString(suggestion.descriptionRes),
                                                     style = MaterialTheme.typography.bodySmall,
                                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                                                     maxLines = 1,
@@ -783,8 +785,8 @@ private fun TagEditorDialog(
                 OutlinedTextField(
                     value = attributes,
                     onValueChange = { attributes = it },
-                    label = { Text(context.getString(R.string.attributes_optional), style=MaterialTheme.typography.bodySmall) },
-                    placeholder = { Text(context.getString(R.string.attributes_example)) },
+                    label = { Text(observableResources.getString(R.string.attributes_optional), style=MaterialTheme.typography.bodySmall) },
+                    placeholder = { Text(observableResources.getString(R.string.attributes_example)) },
                     modifier = Modifier.fillMaxWidth(),
                     shape = RoundedCornerShape(12.dp),
                     textStyle = MaterialTheme.typography.bodyMedium,

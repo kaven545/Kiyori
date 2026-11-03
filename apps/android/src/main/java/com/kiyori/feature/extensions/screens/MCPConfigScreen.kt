@@ -32,7 +32,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.scale
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
@@ -47,7 +48,7 @@ import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.ai.assistance.operit.R
 import com.ai.assistance.operit.data.mcp.MCPLocalServer
-import com.kiyori.app.ai.components.LocalIsCurrentScreen
+import com.kiyori.ui.components.LocalIsCurrentScreen
 import com.kiyori.data.mcp.InstallProgress
 import com.kiyori.data.mcp.InstallResult
 import com.kiyori.data.mcp.MCPRepository
@@ -137,7 +138,7 @@ fun MCPConfigScreen(
     var isRefreshing by remember { mutableStateOf(false) }
     var isToolsLoading by remember { mutableStateOf(true) }
     var pendingPluginId by remember { mutableStateOf<String?>(null) }
-    var toolRefreshTrigger by remember { mutableStateOf(0) }
+    var toolRefreshTrigger by remember { mutableIntStateOf(0) }
 
     // Freeze list order within this screen session (avoid jumping when status changes)
     var lockedPluginOrder by remember { mutableStateOf<List<String>?>(null) }
@@ -235,7 +236,7 @@ fun MCPConfigScreen(
     var pluginNameInput by remember { mutableStateOf("") }
     var isImporting by remember { mutableStateOf(false) }
     // 新增：导入方式选择和压缩包路径
-    var importTabIndex by remember { mutableStateOf(0) } // 0: 仓库导入, 1: 压缩包导入
+    var importTabIndex by remember { mutableIntStateOf(0) } // 0: 仓库导入, 1: 压缩包导入
     var zipFilePath by remember { mutableStateOf("") }
     var isSelectingZip by remember { mutableStateOf(false) }
 
@@ -268,12 +269,14 @@ fun MCPConfigScreen(
                     viewModel.setSelectedZipUri(uri)
                 }
             } catch (cancelled: CancellationException) { throw cancelled }
-            catch (_: Exception) { Toast.makeText(context, context.getString(R.string.mcp_zip_selection_failed), Toast.LENGTH_LONG).show() }
+            catch (_: Exception) { Toast.makeText(context, resources.getString(R.string.mcp_zip_selection_failed), Toast.LENGTH_LONG).show() }
             finally { isSelectingZip = false }
         }
     }
 
-    val importDialogMaxContentHeight = (LocalConfiguration.current.screenHeightDp * 0.65f).dp
+    val importDialogMaxContentHeight = with(LocalDensity.current) {
+        LocalWindowInfo.current.containerSize.height.toDp() * 0.65f
+    }
 
 
 
@@ -428,7 +431,7 @@ fun MCPConfigScreen(
             throw cancelled
         } catch (e: Exception) {
             AppLogger.e("MCPConfigScreen", "Error fetching tools", e)
-            Toast.makeText(context, context.getString(R.string.tools_load_error, e.message), Toast.LENGTH_SHORT).show()
+            Toast.makeText(context, resources.getString(R.string.tools_load_error, e.message), Toast.LENGTH_SHORT).show()
         } finally {
             isToolsLoading = false
         }
@@ -439,7 +442,7 @@ fun MCPConfigScreen(
     LaunchedEffect(deploymentStatus) {
         if (deploymentStatus is MCPDeployer.DeploymentStatus.Success) {
             currentDeployingPlugin?.let { pluginId ->
-                Toast.makeText(context, context.getString(R.string.plugin_deployed_success, getPluginDisplayName(pluginId, mcpRepository)), Toast.LENGTH_SHORT).show()
+                Toast.makeText(context, resources.getString(R.string.plugin_deployed_success, getPluginDisplayName(pluginId, mcpRepository)), Toast.LENGTH_SHORT).show()
             }
         }
     }
@@ -540,7 +543,7 @@ fun MCPConfigScreen(
                 viewModel.updateRemoteServer(updatedServer, editingRemoteServer!!)
                 showRemoteEditDialog = false
                 editingRemoteServer = null
-                Toast.makeText(context, context.getString(R.string.remote_service_updated, updatedServer.name), Toast.LENGTH_SHORT).show()
+                Toast.makeText(context, resources.getString(R.string.remote_service_updated, updatedServer.name), Toast.LENGTH_SHORT).show()
             },
             onRegenerateDescription = { server, pluginName ->
                 viewModel.generatePluginDescription(
@@ -753,7 +756,7 @@ fun MCPConfigScreen(
                                     try { zipPicker.launch(arrayOf("application/zip", "application/x-zip-compressed", "application/octet-stream")) }
                                     catch (_: Exception) {
                                         isSelectingZip = false
-                                        Toast.makeText(context, context.getString(R.string.mcp_zip_selection_failed), Toast.LENGTH_LONG).show()
+                                        Toast.makeText(context, resources.getString(R.string.mcp_zip_selection_failed), Toast.LENGTH_LONG).show()
                                     }
                                 }) {
                                     KiyoriFolderIcon(Icons.Outlined.Folder, contentDescription = stringResource(R.string.select_file))
@@ -861,9 +864,9 @@ fun MCPConfigScreen(
                                         fileIntent.setDataAndType(android.net.Uri.parse("file://${mcpLocalServer.getConfigFilePath()}"), "*/*")
                                         fileIntent.flags = android.content.Intent.FLAG_ACTIVITY_NEW_TASK
                                         try {
-                                            context.startActivity(android.content.Intent.createChooser(fileIntent, context.getString(R.string.mcp_open_config_file)))
+                                            context.startActivity(android.content.Intent.createChooser(fileIntent, resources.getString(R.string.mcp_open_config_file)))
                                         } catch (e2: Exception) {
-                                            Toast.makeText(context, context.getString(R.string.mcp_config_file_location, mcpLocalServer.getConfigFilePath()), Toast.LENGTH_LONG).show()
+                                            Toast.makeText(context, resources.getString(R.string.mcp_config_file_location, mcpLocalServer.getConfigFilePath()), Toast.LENGTH_LONG).show()
                                         }
                                     }
                                 },
@@ -920,31 +923,31 @@ fun MCPConfigScreen(
                                         val result = mcpLocalServer.mergeConfigFromJson(submittedConfig)
                                         result.onSuccess { count ->
                                             AppLogger.i("MCPConfigScreen", "配置导入成功，合并了 $count 个服务器")
-                                            Toast.makeText(context, context.getString(R.string.mcp_merged_servers, count), Toast.LENGTH_SHORT).show()
+                                            Toast.makeText(context, resources.getString(R.string.mcp_merged_servers, count), Toast.LENGTH_SHORT).show()
                                             refreshMcpScreen()
                                             configJsonInput = ""
                                             showImportDialog = false
                                         }.onFailure { error ->
                                             AppLogger.e("MCPConfigScreen", "配置导入失败: ${error.message}", error)
-                                            Toast.makeText(context, context.getString(R.string.mcp_merge_failed, error.message ?: context.getString(R.string.unknown_error)), Toast.LENGTH_LONG).show()
+                                            Toast.makeText(context, resources.getString(R.string.mcp_merge_failed, error.message ?: resources.getString(R.string.unknown_error)), Toast.LENGTH_LONG).show()
                                         }
                                     } catch (cancelled: CancellationException) {
                                         throw cancelled
                                     } catch (e: Exception) {
                                         AppLogger.e("MCPConfigScreen", "配置导入异常", e)
-                                        Toast.makeText(context, context.getString(R.string.mcp_import_exception, e.message ?: context.getString(R.string.unknown_error)), Toast.LENGTH_LONG).show()
+                                        Toast.makeText(context, resources.getString(R.string.mcp_import_exception, e.message ?: resources.getString(R.string.unknown_error)), Toast.LENGTH_LONG).show()
                                     } finally {
                                         isImporting = false
                                     }
                                 }
                             } else {
-                                Toast.makeText(context, context.getString(R.string.mcp_please_enter_config), Toast.LENGTH_SHORT).show()
+                                Toast.makeText(context, resources.getString(R.string.mcp_please_enter_config), Toast.LENGTH_SHORT).show()
                             }
                         } else if (isRepoImport || isZipImport || isRemoteConnect) {
                             // 检查插件ID是否冲突
                             val proposedId = pluginNameInput.trim().replace(" ", "_").lowercase(Locale.ROOT)
                             if (visiblePluginIds.contains(proposedId)) {
-                                Toast.makeText(context, context.getString(R.string.plugin_already_exists, pluginNameInput), Toast.LENGTH_SHORT).show()
+                                Toast.makeText(context, resources.getString(R.string.plugin_already_exists, pluginNameInput), Toast.LENGTH_SHORT).show()
                                 return@Button
                             }
 
@@ -953,7 +956,7 @@ fun MCPConfigScreen(
                                     validateMcpRemoteEndpoint(remoteEndpointInput.trim(), remoteConnectionType)
                                     validateMcpHeaders(remoteHeaders.map { it.key.trim() to it.value })
                                 } catch (_: IllegalArgumentException) {
-                                    Toast.makeText(context, context.getString(R.string.mcp_edit_save_failed), Toast.LENGTH_LONG).show()
+                                    Toast.makeText(context, resources.getString(R.string.mcp_edit_save_failed), Toast.LENGTH_LONG).show()
                                     return@Button
                                 }
                             }
@@ -991,10 +994,10 @@ fun MCPConfigScreen(
                                         remoteEndpointInput = ""
                                         remoteBearerToken = ""
                                         remoteHeaders = emptyList()
-                                        Toast.makeText(context, context.getString(R.string.remote_service_added, server.name), Toast.LENGTH_SHORT).show()
+                                        Toast.makeText(context, resources.getString(R.string.remote_service_added, server.name), Toast.LENGTH_SHORT).show()
                                     } catch (cancelled: CancellationException) { throw cancelled }
                                     catch (_: Exception) {
-                                        Toast.makeText(context, context.getString(R.string.mcp_edit_save_failed), Toast.LENGTH_LONG).show()
+                                        Toast.makeText(context, resources.getString(R.string.mcp_edit_save_failed), Toast.LENGTH_LONG).show()
                                     } finally { isImporting = false }
                                 }
                                 return@Button
@@ -1023,8 +1026,8 @@ fun MCPConfigScreen(
                             }
                         } else {
                             val errorMessage = when (importTabIndex) {
-                                0 -> context.getString(R.string.enter_repo_link_and_name)
-                                1 -> context.getString(R.string.select_zip_and_enter_name)
+                                0 -> resources.getString(R.string.enter_repo_link_and_name)
+                                1 -> resources.getString(R.string.select_zip_and_enter_name)
                                 else -> resources.getString(R.string.enter_complete_remote_info)
                             }
                             Toast.makeText(context, errorMessage, Toast.LENGTH_SHORT).show()

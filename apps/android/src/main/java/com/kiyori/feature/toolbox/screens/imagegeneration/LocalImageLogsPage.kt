@@ -11,7 +11,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.CheckCircle
 import androidx.compose.ui.Alignment
 import com.kiyori.feature.toolbox.screens.anima.AnimaDiagnosticsPanel
-import com.kiyori.integration.anima.AnimaGenerationState
+import com.kiyori.integration.ai.anima.AnimaGenerationState
 import kotlinx.coroutines.delay
 
 @Composable

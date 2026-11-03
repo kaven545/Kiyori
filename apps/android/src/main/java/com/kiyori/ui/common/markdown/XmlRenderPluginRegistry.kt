@@ -41,6 +41,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import androidx.compose.runtime.mutableLongStateOf
 
 sealed class XmlRenderResult {
     data class ComposableRender(
@@ -258,7 +259,7 @@ object XmlRenderPluginRegistry {
             result.containerPackageName,
             result.screenPath
         ) {
-            mutableStateOf(1L)
+            mutableLongStateOf(1L)
         }
         val pendingTextInputSyncs = remember(
             renderInstanceKey,

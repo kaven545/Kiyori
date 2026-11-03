@@ -48,7 +48,7 @@
 1	"ui_preferences"
 2	"url_config"
 1	"user_profile_document"
-8	"user_preferences"
+1	"user_preferences"
 1	"waifu_settings"
 1	"wake_word_preferences"
 1	"web_session_browser_settings"

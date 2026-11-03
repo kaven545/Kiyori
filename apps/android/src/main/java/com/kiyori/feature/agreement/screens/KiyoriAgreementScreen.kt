@@ -44,6 +44,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.key
@@ -68,7 +69,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
 import com.ai.assistance.operit.R
-import com.kiyori.app.ai.shell.KiyoriCollapsingSettingsPage
+import com.kiyori.ui.components.settings.KiyoriCollapsingSettingsPage
 import com.kiyori.data.preferences.AgreementPreferences
 import com.kiyori.design.theme.KiyoriTopBarGeometry
 import com.kiyori.design.theme.KiyoriUiShapes
@@ -403,6 +404,7 @@ internal fun KiyoriAgreementDocumentScreen(
         var showContents by rememberSaveable(document.name) { mutableStateOf(false) }
         var pendingSection by remember(contentKey) { mutableStateOf<Int?>(null) }
         val scrollState = rememberScrollState()
+        val showScrollHandle by remember(scrollState) { derivedStateOf { scrollState.maxValue > 0 } }
         // 两字动作随字体缩放扩宽，仍保留统一高度；大字体不能挤成两行或裁切。
         val contentsActionWidth = maxOf(KiyoriTopBarGeometry.action.dp, (32f * LocalDensity.current.fontScale + 16f).dp)
         // 拉链只更新真实 ScrollState；合并连续拖动，避免每个像素启动协程并在松手后积压。
@@ -454,8 +456,8 @@ internal fun KiyoriAgreementDocumentScreen(
                             }
                         }
                     }
-                    if (scrollState.maxValue > 0) KiyoriScrollHandle(
-                        fraction = scrollState.value.toFloat() / scrollState.maxValue,
+                    if (showScrollHandle) KiyoriScrollHandle(
+                        fraction = { scrollState.value.toFloat() / scrollState.maxValue.coerceAtLeast(1) },
                         onSeek = { seeks.trySend(it) },
                         description = "正文阅读进度，拖动快速定位",
                         modifier = Modifier.align(Alignment.CenterEnd).width(32.dp).fillMaxHeight(),

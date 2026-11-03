@@ -40,14 +40,16 @@ import java.io.File
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.CancellationException
 import com.kiyori.platform.storage.KiyoriPaths
-import com.kiyori.integration.anima.AnimaGenerationCoordinator
+import com.kiyori.integration.ai.anima.AnimaGenerationCoordinator
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 @Composable
 internal fun LocalImageGallery(refreshKey: String?, initialImage: String? = null, onReuse: (LocalImageRequest?, AnimaGenerationRequest?) -> Unit,
-    onUseImage: (AnimaSavedImage) -> Unit, onSettings: () -> Unit, onLogs: () -> Unit = {}, onBack: () -> Unit = {}) {
+    onUseImage: (AnimaSavedImage) -> Unit, onSettings: () -> Unit, onLogs: () -> Unit = {}, onBack: () -> Unit = {},
+    loadDispatcher: CoroutineDispatcher = Dispatchers.IO) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val store = remember(context) { AnimaResultStore(KiyoriPaths.animaResultsDir(context)) }
@@ -84,7 +86,7 @@ internal fun LocalImageGallery(refreshKey: String?, initialImage: String? = null
     }
     LaunchedEffect(refreshKey, reload) {
         loading = true
-        try { images = withContext(Dispatchers.IO) { store.list(100) }; selected = selected.filter { id -> images.any { it.id == id } } }
+        try { images = withContext(loadDispatcher) { store.list(100) }; selected = selected.filter { id -> images.any { it.id == id } } }
         catch (failure: Exception) { error = localImageFailure(failure) }
         finally { loading = false }
     }

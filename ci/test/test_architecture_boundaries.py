@@ -2315,7 +2315,7 @@ class ArchitectureBoundaryTest(unittest.TestCase):
                 "apps/android/src/main/java/com/kiyori/feature/files/components/FileContextMenu.kt",
                 "apps/android/src/main/java/com/kiyori/feature/browser/chrome/KiyoriToolboxDrawer.kt",
                 "apps/android/src/main/java/com/kiyori/feature/files/components/FileManagerChrome.kt",
-                "apps/android/src/main/java/com/kiyori/feature/files/components/FileManagerVisuals.kt",
+                "apps/android/src/main/java/com/kiyori/ui/components/KiyoriContentTheme.kt",
                 "apps/android/src/main/java/com/kiyori/feature/files/components/KiyoriFileManagerMinimizedIndicator.kt",
                 "apps/android/src/main/java/com/kiyori/feature/toolbox/KiyoriMusicMinimizedIndicator.kt",
                 'apps/android/src/main/java/com/kiyori/app/shell/KiyoriAppShell.kt',
@@ -2335,12 +2335,12 @@ class ArchitectureBoundaryTest(unittest.TestCase):
                 'apps/android/src/main/java/com/kiyori/feature/chat/details/ConversationDetailsScreen.kt',
                 'apps/android/src/main/java/com/kiyori/app/shell/KiyoriAppShell.kt',
                 'apps/android/src/main/java/com/kiyori/app/ai/components/AppContent.kt',
-                'apps/android/src/main/java/com/kiyori/app/ai/shell/KiyoriCollapsingSettingsPage.kt',
+                'apps/android/src/main/java/com/kiyori/ui/components/settings/KiyoriCollapsingSettingsPage.kt',
                 'apps/android/src/main/java/com/kiyori/app/ai/shell/KiyoriSettingsHomePage.kt',
                 'apps/android/src/main/java/com/kiyori/app/ai/shell/KiyoriSettingsUi.kt',
                 'apps/android/src/main/java/com/kiyori/app/ai/shell/KiyoriFileManagerSettingsPage.kt',
                 "apps/android/src/main/java/com/kiyori/app/ai/shell/KiyoriStoragePathsPage.kt",
-                'apps/android/src/main/java/com/kiyori/app/ai/shell/KiyoriSettingsWorkspacePage.kt',
+                'apps/android/src/main/java/com/kiyori/ui/components/settings/KiyoriSettingsWorkspacePage.kt',
             },
             "LocalKiyoriSettingsColors": {
                 "apps/android/src/main/java/com/kiyori/integration/ai/KiyoriGitHubAccountSection.kt",
@@ -2366,10 +2366,10 @@ class ArchitectureBoundaryTest(unittest.TestCase):
                 'apps/android/src/main/java/com/kiyori/app/ai/shell/KiyoriNetworkProxySettingsPage.kt',
                 'apps/android/src/main/java/com/kiyori/app/ai/shell/KiyoriBrowserPasswordManagerPage.kt',
                 'apps/android/src/main/java/com/kiyori/app/ai/shell/KiyoriBrowserTextSizePage.kt',
-                'apps/android/src/main/java/com/kiyori/app/ai/shell/KiyoriCollapsingSettingsPage.kt',
+                'apps/android/src/main/java/com/kiyori/ui/components/settings/KiyoriCollapsingSettingsPage.kt',
                 'apps/android/src/main/java/com/kiyori/app/ai/shell/KiyoriSettingsHomePage.kt',
                 'apps/android/src/main/java/com/kiyori/app/ai/shell/KiyoriSettingsUi.kt',
-                'apps/android/src/main/java/com/kiyori/app/ai/shell/KiyoriSettingsWorkspacePage.kt',
+                'apps/android/src/main/java/com/kiyori/ui/components/settings/KiyoriSettingsWorkspacePage.kt',
                 'apps/android/src/main/java/com/kiyori/feature/settings/screens/theme/ThemeSettingsContentEditor.kt',
                 'apps/android/src/main/java/com/kiyori/feature/settings/screens/theme/ThemeSettingsTabs.kt',
             },
@@ -2671,7 +2671,11 @@ class ArchitectureBoundaryTest(unittest.TestCase):
             "apps/android/src/main/java/com/kiyori/feature/toolbox/MusicNavigationDrawer.kt": ["KiyoriSemanticTone"],
             "apps/android/src/main/java/com/kiyori/feature/toolbox/KiyoriMusicMinimizedIndicator.kt": ["KiyoriSemanticTone", "resolveColors"],
         }
-        legacy_production_consumer_count = M05A2_PRODUCTION_CONSUMER_COUNT - len(drawer_paths) - 8 - len(file_manager_paths) - len(file_home_paths) - len(color_text_paths)
+        shared_ui_paths = {
+            "apps/android/src/main/java/com/kiyori/ui/components/KiyoriActionBar.kt": ["KiyoriSemanticTone"],
+            "apps/android/src/main/java/com/kiyori/ui/components/KiyoriContentTheme.kt": ["KiyoriSemanticTone", "resolveColors"],
+        }
+        legacy_production_consumer_count = M05A2_PRODUCTION_CONSUMER_COUNT - len(drawer_paths) - 8 - len(file_manager_paths) - len(file_home_paths) - len(color_text_paths) - len(shared_ui_paths)
         assistant_experience_path = (
             "apps/android/src/main/java/com/ai/assistance/operit/ui/features/"
             "semantic/AssistantExperienceSettingsPages.kt"
@@ -2700,7 +2704,7 @@ class ArchitectureBoundaryTest(unittest.TestCase):
             more_features_path,
             mini_apps_path,
             document_library_path,
-        ] + file_manager_paths + file_home_paths + [download_drawer_path, category_filter_path] + list(drawer_paths)
+        ] + file_manager_paths + file_home_paths + [download_drawer_path, category_filter_path] + list(drawer_paths) + list(shared_ui_paths)
         test_paths = [
             "apps/android/src/test/java/com/ai/assistance/operit/ui/semantic/"
             f"SemanticConsumer{index}.kt"
@@ -2757,6 +2761,7 @@ class ArchitectureBoundaryTest(unittest.TestCase):
                 symbols.append("kiyoriWeatherSunColor")
             imports_by_path[relative_path] = symbols
         imports_by_path.update(color_text_paths)
+        imports_by_path.update(shared_ui_paths)
         for relative_path in test_paths:
             imports_by_path[relative_path] = ["KiyoriSemanticTone"]
 
@@ -3697,7 +3702,9 @@ class ArchitectureBoundaryTest(unittest.TestCase):
             'apps/android/src/main/java/com/kiyori/data/imagegeneration/LocalImageLibrary.kt',
             'apps/android/src/main/java/com/kiyori/feature/toolbox/screens/imageprocessing/ImageWorkbenchViewModel.kt',
             'apps/android/src/main/java/com/kiyori/feature/toolbox/screens/anima/AnimaLocalGenerationScreen.kt',
-            'apps/android/src/main/java/com/kiyori/integration/anima/AnimaGenerationCoordinator.kt',
+            'apps/android/src/main/java/com/kiyori/feature/toolbox/screens/anima/AnimaDiagnosticsPanel.kt',
+            'apps/android/src/main/java/com/kiyori/data/anima/AnimaDiagnostics.kt',
+            'apps/android/src/main/java/com/kiyori/integration/ai/anima/AnimaGenerationCoordinator.kt',
             'apps/android/src/main/java/com/kiyori/runtime/anima/AnimaGenerationService.kt',
             'apps/android/src/main/java/com/kiyori/runtime/anima/AnimaModelTransferService.kt',
         )

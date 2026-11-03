@@ -1,5 +1,6 @@
 package com.kiyori.runtime.avatar.impl.mmd.view
 
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
@@ -79,7 +80,7 @@ fun MmdRenderer(
         modifier = modifier
             .fillMaxSize()
             .scale(safeScale)
-            .offset(x = translateX.dp, y = translateY.dp)
+            .offset { IntOffset(translateX.dp.roundToPx(), translateY.dp.roundToPx()) }
             .background(Color.Transparent)
     ) {
         AndroidView(

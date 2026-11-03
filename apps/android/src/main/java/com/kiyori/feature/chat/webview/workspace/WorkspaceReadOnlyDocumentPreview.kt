@@ -83,6 +83,7 @@ internal fun WorkspaceReadOnlyDocumentPreview(
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
+    val localizedResources = LocalResources.current
     val previewFileState by rememberWorkspacePreviewFileState(
         fileInfo = fileInfo,
         workspaceEnv = workspaceEnv,
@@ -97,7 +98,7 @@ internal fun WorkspaceReadOnlyDocumentPreview(
         previewFileState.file == null -> {
             PreviewErrorBox(
                 message = previewFileState.errorMessage
-                    ?: context.getString(R.string.cannot_open_file, fileInfo.name),
+                    ?: localizedResources.getString(R.string.cannot_open_file, fileInfo.name),
                 modifier = modifier
             )
         }
@@ -119,7 +120,7 @@ internal fun WorkspaceReadOnlyDocumentPreview(
 
         else -> {
             PreviewErrorBox(
-                message = context.getString(R.string.cannot_open_file, fileInfo.name),
+                message = localizedResources.getString(R.string.cannot_open_file, fileInfo.name),
                 modifier = modifier
             )
         }
@@ -159,6 +160,7 @@ private fun WorkspaceHtmlDocumentPreview(
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
+    val localizedResources = LocalResources.current
     val htmlPreviewState by produceState(
         initialValue = WorkspaceHtmlPreviewState(),
         key1 = sourceFile?.absolutePath,
@@ -179,7 +181,7 @@ private fun WorkspaceHtmlDocumentPreview(
         htmlPreviewState.html == null -> {
             PreviewErrorBox(
                 message = htmlPreviewState.errorMessage
-                    ?: context.getString(R.string.cannot_open_file, fileInfo.name),
+                    ?: localizedResources.getString(R.string.cannot_open_file, fileInfo.name),
                 modifier = modifier
             )
         }
@@ -199,6 +201,7 @@ private fun WorkspacePdfPreview(
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
+    val localizedResources = LocalResources.current
     val pdfPreviewState by produceState(
         initialValue = WorkspacePdfPreviewState(),
         key1 = sourceFile?.absolutePath,
@@ -218,7 +221,7 @@ private fun WorkspacePdfPreview(
         pdfPreviewState.pageCount <= 0 -> {
             PreviewErrorBox(
                 message = pdfPreviewState.errorMessage
-                    ?: context.getString(R.string.cannot_open_file, sourceFile?.name ?: ""),
+                    ?: localizedResources.getString(R.string.cannot_open_file, sourceFile?.name ?: ""),
                 modifier = modifier
             )
         }

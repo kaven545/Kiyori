@@ -99,6 +99,8 @@ import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableFloatStateOf
 
 class FileManagerViewModel(
     private val context: Context,
@@ -662,7 +664,7 @@ class FileManagerViewModel(
     var clipboardSourceEnvironment by mutableStateOf<String?>(null)
 
     // 显示状态
-    var itemSize by mutableStateOf(settingsStore?.current?.itemSize ?: 1f)
+    var itemSize by mutableFloatStateOf(settingsStore?.current?.itemSize ?: 1f)
         private set
     val minItemSize = 0.5f
     val maxItemSize = 1.3f
@@ -780,7 +782,7 @@ class FileManagerViewModel(
 
     // 标签页状态保留既有外部行为，当前活动标签跟随活动窗格路径。
     var tabs = mutableStateListOf(TabItem(initialStoragePath, context.getString(R.string.file_manager_home), null))
-    var activeTabIndex by mutableStateOf(0)
+    var activeTabIndex by mutableIntStateOf(0)
 
     // 上下文菜单状态
     var showBottomActionMenu by mutableStateOf(false)

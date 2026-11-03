@@ -1,5 +1,11 @@
 package com.kiyori.feature.toolbox.screens.speechtotext
 
+import com.kiyori.ui.speech.SpeechConfigCard
+import com.kiyori.ui.speech.SpeechProfileDropdown
+import com.kiyori.ui.speech.SpeechProfilesViewModel
+import com.kiyori.ui.speech.descriptionRes
+import com.kiyori.ui.speech.titleRes
+import com.kiyori.ui.speech.validateSpeechProfile
 import android.Manifest
 import android.content.ClipData
 import android.content.ClipboardManager
@@ -32,20 +38,22 @@ import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.ai.assistance.operit.R
-import com.kiyori.app.ai.components.LocalIsCurrentScreen
-import com.kiyori.app.ai.shell.KiyoriSettingsWorkspacePage
-import com.kiyori.feature.settings.sections.SettingsTextField
+import com.kiyori.ui.components.LocalIsCurrentScreen
+import com.kiyori.ui.components.settings.KiyoriSettingsWorkspacePage
+import com.kiyori.ui.components.settings.SettingsTextField
 import com.kiyori.design.theme.KiyoriUiShapes
 import com.kiyori.runtime.api.speech.SpeechServiceFactory.SpeechServiceType
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import androidx.compose.ui.platform.LocalResources
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun SpeechToTextScreen(onSettings: () -> Unit, onBack: () -> Unit) {
     val context = LocalContext.current
+    val localizedResources = LocalResources.current
     val scope = rememberCoroutineScope()
     val model: SpeechToTextViewModel = viewModel(key = "speech-workbench")
     val profilesModel: SpeechProfilesViewModel = viewModel(key = "speech-profiles")
@@ -79,7 +87,7 @@ internal fun SpeechToTextScreen(onSettings: () -> Unit, onBack: () -> Unit) {
         val requestedProfile = pendingPermissionProfile
         pendingPermissionProfile = null
         if (granted && currentScreen && profile?.id == requestedProfile && !state.busy) profile?.let { model.start(it, language) }
-        else if (!granted) model.reportError(context.getString(R.string.speech_stt_mic_denied))
+        else if (!granted) model.reportError(localizedResources.getString(R.string.speech_stt_mic_denied))
     }
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { selected ->
         if (selected != null && !state.busy) {
@@ -108,7 +116,7 @@ internal fun SpeechToTextScreen(onSettings: () -> Unit, onBack: () -> Unit) {
                     }
                     Toast.makeText(context, R.string.speech_stt_saved, Toast.LENGTH_SHORT).show()
                 } catch (cancelled: CancellationException) { throw cancelled
-                } catch (error: Exception) { model.reportError(context.getString(R.string.speech_stt_export_failed))
+                } catch (error: Exception) { model.reportError(localizedResources.getString(R.string.speech_stt_export_failed))
                 } finally { exporting = false }
             }
         }
@@ -187,7 +195,7 @@ internal fun SpeechToTextScreen(onSettings: () -> Unit, onBack: () -> Unit) {
                         }
                         TextButton(enabled = state.text.isNotBlank(), onClick = {
                             (context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager)
-                                .setPrimaryClip(ClipData.newPlainText(context.getString(R.string.speech_stt_document), state.text))
+                                .setPrimaryClip(ClipData.newPlainText(localizedResources.getString(R.string.speech_stt_document), state.text))
                         }) { Text(stringResource(R.string.speech_stt_copy)) }
                         TextButton(enabled = state.text.isNotBlank() && !state.busy, onClick = {
                             context.startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, state.text), null))
@@ -223,7 +231,7 @@ internal fun SpeechToTextScreen(onSettings: () -> Unit, onBack: () -> Unit) {
                             if (state.phase == TranscriptionPhase.RECORDING) model.finishRecording()
                             else profile?.let { selected ->
                                 val problem = validateSpeechProfile(selected.serviceType, selected.httpConfig)
-                                if (problem != null) model.reportError(context.getString(problem))
+                                if (problem != null) model.reportError(localizedResources.getString(problem))
                                 else if (fileMode) model.start(selected, language, uri)
                                 else if (ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) model.start(selected, language)
                                 else { pendingPermissionProfile = selected.id; permission.launch(Manifest.permission.RECORD_AUDIO) }

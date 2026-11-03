@@ -75,7 +75,7 @@ import com.kiyori.app.ai.AiHomeQuickAction
 import com.kiyori.app.ai.PendingAiHomeActionHandler
 import com.kiyori.app.ai.PendingChatDraftHandler
 import com.kiyori.app.ai.SharedFileHandler
-import com.kiyori.app.ai.components.LocalIsCurrentScreen
+import com.kiyori.ui.components.LocalIsCurrentScreen
 import com.kiyori.app.ai.components.LocalKiyoriAiHostSystemBackEnabled
 import com.kiyori.app.ai.components.LocalSetScreenSoftInputMode
 import com.kiyori.app.ai.components.LocalSetUseScreenImePadding
@@ -173,6 +173,7 @@ fun AIChatScreen(
         onGestureConsumed: (Boolean) -> Unit = {}
 ) {
     val context = LocalContext.current
+    val localizedResources = LocalResources.current
     val density = LocalDensity.current
     val colorScheme = MaterialTheme.colorScheme
     val uiTokens = rememberKiyoriUiTokens()
@@ -211,7 +212,7 @@ val actualViewModel: ChatViewModel =
                     // 权限被拒绝
                     android.widget.Toast.makeText(
                                     context,
-                                    context.getString(R.string.microphone_permission_denied),
+                                    localizedResources.getString(R.string.microphone_permission_denied),
                                     android.widget.Toast.LENGTH_SHORT
                             )
                             .show()
@@ -947,7 +948,7 @@ val actualViewModel: ChatViewModel =
     var showWindowsExportDialog by remember(currentChatId) { mutableStateOf(false) }
     var showExportProgressDialog by remember(currentChatId) { mutableStateOf(false) }
     var showExportCompleteDialog by remember(currentChatId) { mutableStateOf(false) }
-    var exportProgress by remember(currentChatId) { mutableStateOf(0f) }
+    var exportProgress by remember(currentChatId) { mutableFloatStateOf(0f) }
     var exportStatus by remember(currentChatId) { mutableStateOf("") }
     var exportSuccess by remember(currentChatId) { mutableStateOf(false) }
     var exportFilePath by remember(currentChatId) { mutableStateOf<String?>(null) }
@@ -957,7 +958,7 @@ val actualViewModel: ChatViewModel =
     DisposableEffect(currentChatId) { onDispose { exportJob?.cancel() } }
     var showCharacterSelector by remember { mutableStateOf(false) }
 
-    var bottomBarHeightPx by remember { mutableStateOf(0) }
+    var bottomBarHeightPx by remember { mutableIntStateOf(0) }
     val bottomBarHeightDp = with(density) { bottomBarHeightPx.toDp() }
     val classicSettingsBarBottomPadding =
         if (bottomBarHeightDp > 36.dp) {
@@ -1458,7 +1459,7 @@ val actualViewModel: ChatViewModel =
                         showAndroidExportDialog = false
                         showExportProgressDialog = true
                         exportProgress = 0f
-                        exportStatus = context.getString(R.string.export_starting)
+                        exportStatus = localizedResources.getString(R.string.export_starting)
 
                         // 启动导出过程
                         exportJob = coroutineScope.launch {
@@ -1498,7 +1499,7 @@ val actualViewModel: ChatViewModel =
                         showWindowsExportDialog = false
                         showExportProgressDialog = true
                         exportProgress = 0f
-                        exportStatus = context.getString(R.string.export_starting)
+                        exportStatus = localizedResources.getString(R.string.export_starting)
 
                         // 启动导出过程
                         exportJob = coroutineScope.launch {
@@ -1591,7 +1592,7 @@ val actualViewModel: ChatViewModel =
             actualViewModel.toggleFloatingMode()
             Toast.makeText(
                             context,
-                            context.getString(R.string.floating_window_permission_denied),
+                            localizedResources.getString(R.string.floating_window_permission_denied),
                             Toast.LENGTH_SHORT
                     )
                     .show()
@@ -1840,7 +1841,7 @@ private fun ChatInputBottomBar(
         if (chatId.isNullOrBlank()) {
             Toast.makeText(
                 context,
-                context.getString(R.string.chat_please_create_new_chat),
+                observableResources.getString(R.string.chat_please_create_new_chat),
                 Toast.LENGTH_SHORT,
             ).show()
             return@LaunchedEffect
@@ -1886,7 +1887,7 @@ private fun ChatInputBottomBar(
                 onFailure = { failure, dispatched ->
                     AppLogger.e("AIChatScreen", "Queued submission failed (dispatched=$dispatched): ${failure.javaClass.simpleName}")
                     if (latestCurrentChatId.value == queueChatId) {
-                        actualViewModel.showToast(context.getString(
+                        actualViewModel.showToast(observableResources.getString(
                             if (dispatched) R.string.chat_queue_dispatch_result_unconfirmed
                             else R.string.chat_input_hook_failed
                         ))
@@ -1981,7 +1982,7 @@ private fun ChatInputBottomBar(
             isQueueBlocked = isQueueBlocked
         )
         actualViewModel.updateUserMessage(TextFieldValue(""))
-        actualViewModel.showToast(context.getString(R.string.chat_queue_added))
+        actualViewModel.showToast(observableResources.getString(R.string.chat_queue_added))
     }
 
     val sendMessage: () -> Unit = send@{

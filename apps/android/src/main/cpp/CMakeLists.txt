@@ -37,12 +37,14 @@ endfunction()
 
 if(ANDROID)
     # Build sherpa-ncnn as part of Android Studio externalNativeBuild.
+    set(KIYORI_SHERPA_NCNN_DEFAULT_GIT_REF "c61e50d61e9fbed5972afa4d95bc560e168affe2")
+    kiyori_migrate_git_ref_default(sherpa_ncnn "master" "${KIYORI_SHERPA_NCNN_DEFAULT_GIT_REF}")
     kiyori_prepare_git_source(
             OPERIT_SHERPA_NCNN_SOURCE_DIR
             OPERIT_SHERPA_NCNN_BINARY_DIR
             sherpa_ncnn
             "https://github.com/k2-fsa/sherpa-ncnn.git"
-            "master"
+            "${KIYORI_SHERPA_NCNN_DEFAULT_GIT_REF}"
     )
 
     list(PREPEND CMAKE_MODULE_PATH "${CMAKE_CURRENT_SOURCE_DIR}/cmake")
@@ -101,12 +103,15 @@ find_library(
 
 if(ANDROID)
     resolve_wamr_android_target(TOOLPKG_WAMR_BUILD_TARGET)
+    # 固定本轮已使用的源码，避免重配置时 main 漂移并静默更换 ToolPkg WASM 运行时。
+    set(KIYORI_WAMR_DEFAULT_GIT_REF "48381c35ebebc5349b52b362f464874672cd38bb")
+    kiyori_migrate_git_ref_default(wamr "main" "${KIYORI_WAMR_DEFAULT_GIT_REF}")
     kiyori_prepare_git_source(
             OPERIT_WAMR_SOURCE_DIR
             OPERIT_WAMR_BINARY_DIR
             wamr
             "https://github.com/bytecodealliance/wasm-micro-runtime.git"
-            "main"
+            "${KIYORI_WAMR_DEFAULT_GIT_REF}"
     )
 
     set(WAMR_ROOT_DIR "${OPERIT_WAMR_SOURCE_DIR}")

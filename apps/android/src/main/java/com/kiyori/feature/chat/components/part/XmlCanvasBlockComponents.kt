@@ -271,7 +271,7 @@ internal fun CanvasPillLabel(
     val textMeasurer = rememberTextMeasurer()
     val textStyle = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Medium, color = textColor)
 
-    BoxWithConstraints(modifier = modifier) {
+    Box(modifier = modifier) {
         val horizontalPaddingPx = with(density) { 10.dp.roundToPx() }
         val verticalPaddingPx = with(density) { 6.dp.roundToPx() }
         val cornerRadiusPx = with(density) { 999.dp.toPx() }

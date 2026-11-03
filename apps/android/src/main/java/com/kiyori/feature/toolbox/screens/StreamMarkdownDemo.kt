@@ -55,6 +55,8 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.consumeAsFlow
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
 
 private const val TAG = "StreamMarkdownDemo"
 
@@ -64,16 +66,16 @@ private const val TAG = "StreamMarkdownDemo"
 fun StreamMarkdownDemoScreen(onBackClick: () -> Unit = {}) {
     // 状态
     var isStreaming by remember { mutableStateOf(false) }
-    var speedFactor by remember { mutableStateOf(1.0f) }
+    var speedFactor by remember { mutableFloatStateOf(1.0f) }
     var hasStarted by remember { mutableStateOf(false) }
-    var totalChars by remember { mutableStateOf(0) }
-    var processedChars by remember { mutableStateOf(0) }
+    var totalChars by remember { mutableIntStateOf(0) }
+    var processedChars by remember { mutableIntStateOf(0) }
     var autoScroll by remember { mutableStateOf(true) }
 
     val scrollState = rememberScrollState()
 
     // 用于重置渲染器的键
-    var streamKey by remember { mutableStateOf(0) }
+    var streamKey by remember { mutableIntStateOf(0) }
 
     // 为渲染器创建通道和流，使用key确保重置时能重新创建
     val (channel, markdownStream) =

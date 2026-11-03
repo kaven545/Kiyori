@@ -444,7 +444,7 @@ fun ModelParametersSection(
                             )
                     )
 
-                    var selectedTabIndex by remember(config.id) { mutableStateOf(0) }
+                    var selectedTabIndex by remember(config.id) { mutableIntStateOf(0) }
 
                     SecondaryScrollableTabRow(
                             selectedTabIndex = selectedTabIndex,

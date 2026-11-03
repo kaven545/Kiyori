@@ -22,6 +22,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import com.ai.assistance.operit.R
+import androidx.compose.ui.platform.LocalResources
 
 /**
  * 链接预览弹窗组件
@@ -34,6 +35,7 @@ fun LinkPreviewDialog(
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
+    val localizedResources = LocalResources.current
     val dialogMetrics = rememberCompactDialogMetrics(compactWidthThreshold = 360)
     val scrollState = rememberCompactDialogScrollState()
     val surfaceModifier =
@@ -63,7 +65,7 @@ fun LinkPreviewDialog(
             ) {
                 // 标题
                 Text(
-                    text = context.getString(R.string.link_preview),
+                    text = localizedResources.getString(R.string.link_preview),
                     style = MaterialTheme.typography.headlineSmall,
                     color = MaterialTheme.colorScheme.onSurface,
                     textAlign = TextAlign.Center
@@ -81,7 +83,7 @@ fun LinkPreviewDialog(
                         modifier = Modifier.padding(12.dp)
                     ) {
                         Text(
-                            text = context.getString(R.string.link_address),
+                            text = localizedResources.getString(R.string.link_address),
                             style = MaterialTheme.typography.labelMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
@@ -114,14 +116,14 @@ fun LinkPreviewDialog(
                         } else {
                             Toast.makeText(
                                 context,
-                                context.getString(R.string.no_app_found),
+                                localizedResources.getString(R.string.no_app_found),
                                 Toast.LENGTH_LONG
                             ).show()
                         }
                     } catch (e: Exception) {
                         Toast.makeText(
                             context,
-                            context.getString(R.string.open_link_failed, e.message ?: context.getString(R.string.unknown_error)),
+                            localizedResources.getString(R.string.open_link_failed, e.message ?: localizedResources.getString(R.string.unknown_error)),
                             Toast.LENGTH_LONG
                         ).show()
                     }
@@ -142,7 +144,7 @@ fun LinkPreviewDialog(
                                 modifier = Modifier.size(18.dp)
                             )
                             Spacer(modifier = Modifier.width(8.dp))
-                            Text(context.getString(R.string.cancel))
+                            Text(localizedResources.getString(R.string.cancel))
                         }
 
                         Button(
@@ -155,7 +157,7 @@ fun LinkPreviewDialog(
                                 modifier = Modifier.size(18.dp)
                             )
                             Spacer(modifier = Modifier.width(8.dp))
-                            Text(context.getString(R.string.visit))
+                            Text(localizedResources.getString(R.string.visit))
                         }
                     }
                 } else {
@@ -174,7 +176,7 @@ fun LinkPreviewDialog(
                                 modifier = Modifier.size(18.dp)
                             )
                             Spacer(modifier = Modifier.width(8.dp))
-                            Text(context.getString(R.string.cancel))
+                            Text(localizedResources.getString(R.string.cancel))
                         }
 
                         // 访问按钮
@@ -188,7 +190,7 @@ fun LinkPreviewDialog(
                                 modifier = Modifier.size(18.dp)
                             )
                             Spacer(modifier = Modifier.width(8.dp))
-                            Text(context.getString(R.string.visit))
+                            Text(localizedResources.getString(R.string.visit))
                         }
                     }
                 }
@@ -197,7 +199,7 @@ fun LinkPreviewDialog(
                 
                 // 提示文字
                 Text(
-                    text = context.getString(R.string.confirm_link_safety),
+                    text = localizedResources.getString(R.string.confirm_link_safety),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f),
                     textAlign = TextAlign.Center

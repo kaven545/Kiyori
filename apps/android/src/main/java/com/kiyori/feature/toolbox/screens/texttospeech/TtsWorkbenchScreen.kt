@@ -1,5 +1,8 @@
 package com.kiyori.feature.toolbox.screens.texttospeech
 
+import com.kiyori.ui.speech.TtsAudioPreview
+import com.kiyori.ui.speech.TtsProfilesViewModel
+import com.kiyori.ui.speech.TtsWorkbenchViewModel
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -17,12 +20,12 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.viewmodel.compose.viewModel
-import com.kiyori.app.ai.components.LocalIsCurrentScreen
-import com.kiyori.app.ai.shell.KiyoriSettingsWorkspacePage
+import com.kiyori.ui.components.LocalIsCurrentScreen
+import com.kiyori.ui.components.settings.KiyoriSettingsWorkspacePage
 import com.kiyori.design.theme.KiyoriUiShapes
-import com.kiyori.feature.settings.sections.SettingsTextField
-import com.kiyori.feature.toolbox.screens.speechtotext.SpeechConfigCard
-import com.kiyori.feature.toolbox.screens.speechtotext.SpeechProfileDropdown
+import com.kiyori.ui.components.settings.SettingsTextField
+import com.kiyori.ui.speech.SpeechConfigCard
+import com.kiyori.ui.speech.SpeechProfileDropdown
 import com.kiyori.runtime.api.voice.OfficialTtsPresets
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch

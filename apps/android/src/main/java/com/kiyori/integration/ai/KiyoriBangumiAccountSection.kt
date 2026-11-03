@@ -9,7 +9,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import com.ai.assistance.operit.ui.main.MainActivity
-import com.kiyori.app.ai.components.LocalIsCurrentScreen
+import com.kiyori.ui.components.LocalIsCurrentScreen
 import com.kiyori.feature.anime.*
 import com.kiyori.app.ai.shell.KiyoriSettingsGroupSection
 import com.kiyori.app.ai.shell.KiyoriSettingsRow

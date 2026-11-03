@@ -10,7 +10,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import com.ai.assistance.operit.core.player.*
 import com.kiyori.app.ai.shell.*
-import com.kiyori.app.ai.shell.KiyoriCollapsingSettingsPage
+import com.kiyori.ui.components.settings.KiyoriCollapsingSettingsPage
 import com.kiyori.app.ai.shell.KiyoriSettingsDivider
 import com.kiyori.app.ai.shell.KiyoriSettingsGroupSection
 import com.kiyori.app.ai.shell.KiyoriSettingsRow

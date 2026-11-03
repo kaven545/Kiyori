@@ -14,7 +14,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import com.kiyori.app.ai.components.LocalIsCurrentScreen
+import com.kiyori.ui.components.LocalIsCurrentScreen
 import com.kiyori.ui.components.KiyoriDraggableBottomDrawer
 import com.kiyori.ui.components.resolveKiyoriBottomDrawerPartialFraction
 
@@ -48,9 +48,9 @@ internal data class AnimeSearchFilters(
 
 /** 与浏览器历史/下载共用可拖动抽屉。草稿只在应用时提交，关闭不触发查询。 */
 @Composable internal fun AnimeSearchFilterDrawer(filters: AnimeSearchFilters,visible: Boolean,onDismiss: () -> Unit,onHidden: () -> Unit,onApply: (AnimeSearchFilters) -> Unit) {
-    var tags by rememberSaveable { mutableStateOf(ArrayList(filters.tags)) }
-    var months by rememberSaveable { mutableStateOf(ArrayList(filters.months)) }
-    var weekdays by rememberSaveable { mutableStateOf(ArrayList(filters.weekdays)) }
+    var tags by rememberSaveable { mutableStateOf<List<String>>(filters.tags.toList()) }
+    var months by rememberSaveable { mutableStateOf<List<Int>>(filters.months.toList()) }
+    var weekdays by rememberSaveable { mutableStateOf<List<Int>>(filters.weekdays.toList()) }
     var year by rememberSaveable { mutableIntStateOf(filters.year) }
     var rating by rememberSaveable { mutableIntStateOf(filters.rating) }
     var hideWatched by rememberSaveable { mutableStateOf(filters.hideWatched) }

@@ -111,11 +111,12 @@ internal class ImageWorkbenchViewModel(application: Application, val tool: Image
     }
 
     fun importImages(uris: List<Uri>) {
-        if (uris.isEmpty()) return
+        if (state.value.busy || uris.isEmpty()) return
         val existing = state.value.inputs
         if (existing.size + uris.size > 24) { mutable.update { it.copy(error = "每次最多选择 24 张图片，请减少选择后重试。") }; return }
         operate("读取图片") {
             val added = mutableListOf<WorkbenchImage>()
+            var published = false
             try {
                 uris.forEachIndexed { index, uri ->
                     files.checkCancelled(); progress("读取图片 ${index + 1} / ${uris.size}", index.toFloat() / uris.size)
@@ -123,13 +124,21 @@ internal class ImageWorkbenchViewModel(application: Application, val tool: Image
                     require((existing + added).sumOf { it.bytes } <= 512L * 1024 * 1024) { "本次图片累计不能超过 512 MiB。" }
                 }
                 files.checkCancelled()
-                mutable.update { it.copy(inputs = existing + added, message = "已导入 ${added.size} 张图片。动画图片按静态首帧处理。") }
-                if (existing.isEmpty()) withContext(Dispatchers.Main) {
-                    val size = added.first().size
-                    width = (size.width * if (tool == ImageTool.UPSCALE) 2 else 1).toString()
-                    height = (size.height * if (tool == ImageTool.UPSCALE) 2 else 1).toString()
+                withContext(Dispatchers.Main) {
+                    files.checkCancelled()
+                    if (existing.isEmpty()) {
+                        val size = added.first().size
+                        width = (size.width * if (tool == ImageTool.UPSCALE) 2 else 1).toString()
+                        height = (size.height * if (tool == ImageTool.UPSCALE) 2 else 1).toString()
+                    }
+                    mutable.update { it.copy(inputs = existing + added, message = "已导入 ${added.size} 张图片。动画图片按静态首帧处理。") }
+                    published = true
                 }
-            } catch (failure: Throwable) { added.forEach { it.file.delete() }; throw failure }
+            } catch (failure: Throwable) {
+                // withContext 返回时仍可能响应取消；已经交给 UI 的文件不能当作未提交临时文件删除。
+                if (!published) added.forEach { it.file.delete() }
+                throw failure
+            }
         }
     }
     fun move(id: String, delta: Int) {
@@ -193,6 +202,7 @@ internal class ImageWorkbenchViewModel(application: Application, val tool: Image
         val pixelEnlarge = tool == ImageTool.UPSCALE && enlargeMethod == EnlargeMethod.PIXELS
         operate("准备处理") {
             val products = mutableListOf<ImageProduct>()
+            var published = false
             try {
                 when {
                     tool == ImageTool.STITCH -> products += files.stitch(inputs, stitchDirection, equal,
@@ -219,14 +229,21 @@ internal class ImageWorkbenchViewModel(application: Application, val tool: Image
                     }
                 }
                 files.checkCancelled()
-                mutable.update { it.copy(products = products.toList(), completedInputs = inputs, exported = emptySet(), saved = emptySet(), completedSignature = frozenSignature,
-                    completedRecipe = if (quick) "一键压缩 · 保持原始像素 · JPEG 80%" else if (tool == ImageTool.UPSCALE && !pixelEnlarge) "${model?.name} · ${options.backend.uppercase()}" else "${resultFormat.title}${if (resultFormat == ImageOutputFormat.PNG) " · 无损" else " · $resultQuality% 品质"}",
-                    message = "处理完成，共 ${products.size} 张；确认效果后导出。") }
-                withContext(Dispatchers.Main) { selectedProduct = 0 }
+                withContext(Dispatchers.Main) {
+                    files.checkCancelled()
+                    selectedProduct = 0
+                    mutable.update { it.copy(products = products.toList(), completedInputs = inputs, exported = emptySet(), saved = emptySet(), completedSignature = frozenSignature,
+                        completedRecipe = if (quick) "一键压缩 · 保持原始像素 · JPEG 80%" else if (tool == ImageTool.UPSCALE && !pixelEnlarge) "${model?.name} · ${options.backend.uppercase()}" else "${resultFormat.title}${if (resultFormat == ImageOutputFormat.PNG) " · 无损" else " · $resultQuality% 品质"}",
+                        message = "处理完成，共 ${products.size} 张；确认效果后导出。") }
+                    published = true
+                }
                 cleanupUnusedInputs()
                 // 成功发布后才回收旧结果，失败和取消继续保留上一次完整结果。
                 root.listFiles()?.filter { it.extension in listOf("jpg", "png", "webp") && it !in products.map { product -> product.file } }?.forEach { it.delete() }
-            } catch (failure: Throwable) { products.forEach { it.file.delete() }; throw failure }
+            } catch (failure: Throwable) {
+                if (!published) products.forEach { it.file.delete() }
+                throw failure
+            }
         }
     }
 
@@ -279,7 +296,7 @@ internal class ImageWorkbenchViewModel(application: Application, val tool: Image
         stop.set(false); mutable.update { it.copy(busy = true, cancelling = false, stage = stage, progress = null, error = null, message = null) }
         job = viewModelScope.launch {
             try { withContext(Dispatchers.IO) { block() } }
-            catch (_: CancellationException) { mutable.update { it.copy(message = "已取消，原图和上次完整结果已保留。") } }
+            catch (_: CancellationException) { mutable.update { it.copy(message = "已取消，原图和已完成结果已保留。") } }
             catch (_: OutOfMemoryError) { mutable.update { it.copy(error = "设备内存不足，请减小尺寸、分块或图片数量。") } }
             catch (failure: Exception) {
                 KiyoriLogger.e("ImageWorkbench", "${tool.name} failed (${failure.javaClass.simpleName})")
@@ -293,7 +310,6 @@ internal class ImageWorkbenchViewModel(application: Application, val tool: Image
         stop.set(true); runner.cancel()
         val active = job
         CoroutineScope(Dispatchers.IO).launch { active?.join(); root.deleteRecursively() }
-        super.onCleared()
     }
 }
 

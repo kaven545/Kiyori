@@ -1,5 +1,6 @@
 package com.kiyori.runtime.avatar.impl.webp.view
 
+import androidx.compose.ui.unit.IntOffset
 import android.graphics.BitmapFactory
 import android.graphics.ImageDecoder
 import android.graphics.drawable.Animatable2
@@ -18,6 +19,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.scale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalResources
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import com.kiyori.platform.util.AppLogger
@@ -50,6 +53,8 @@ fun WebPRenderer(
         ?: throw IllegalArgumentException("WebPRenderer requires a WebPAvatarController")
 
     val context = LocalContext.current
+    val resources = LocalResources.current
+    val densityDpi = LocalConfiguration.current.densityDpi
 
     // Listen to controller state changes to get the current animation path
     val controllerState by webpController.state.collectAsState()
@@ -71,7 +76,7 @@ fun WebPRenderer(
     }
 
     // Decode animation when path changes
-    DisposableEffect(animationPath, controllerState.isLooping, controllerState.playbackNonce) {
+    DisposableEffect(animationPath, controllerState.isLooping, controllerState.playbackNonce, resources, densityDpi) {
         if (animationPath.isBlank()) {
             drawableState.value = null
             return@DisposableEffect onDispose { }
@@ -122,7 +127,7 @@ fun WebPRenderer(
                     assets.open(animationPath)
                 }
                 val bmp = inputStream.use { BitmapFactory.decodeStream(it) }
-                drawableState.value = BitmapDrawable(context.resources, bmp)
+                drawableState.value = BitmapDrawable(resources, bmp)
                 AppLogger.d("WebPRenderer", "Static fallback (API<28): $animationPath")
             }
         } catch (e: Exception) {
@@ -147,7 +152,7 @@ fun WebPRenderer(
         AndroidView(
             modifier = modifier
                 .scale(scale)
-                .offset(x = translateX.dp, y = translateY.dp),
+                .offset { IntOffset(translateX.dp.roundToPx(), translateY.dp.roundToPx()) },
             factory = { ctx ->
                 ImageView(ctx).apply {
                     scaleType = ImageView.ScaleType.CENTER_CROP

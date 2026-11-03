@@ -66,7 +66,7 @@ private fun FileManagerScrollIndicator(listState: ScrollableState, scrollToItem:
         val thumb = fileManagerScrollThumb(indicator.contentSize, indicator.viewportSize, indicator.scrollOffset,
             track, thumbLength, listState.canScrollBackward, listState.canScrollForward) ?: return@BoxWithConstraints
         val travel = (track - thumb.height).coerceAtLeast(1f)
-        KiyoriScrollHandle(thumb.top / travel, { requests.trySend(it) }, "拖动以快速滚动列表",
+        KiyoriScrollHandle({ thumb.top / travel }, { requests.trySend(it) }, "拖动以快速滚动列表",
             Modifier.fillMaxSize().graphicsLayer { alpha = thumbAlpha },
             thumbHeight = with(LocalDensity.current) { thumb.height.toDp() }, onDragging = { dragging = it })
     }

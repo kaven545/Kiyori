@@ -47,6 +47,7 @@ import com.kiyori.feature.settings.sections.ThemeSettingsThemeModeSection
 import com.kiyori.platform.util.AppLogger
 import com.kiyori.platform.util.FileUtils
 import kotlinx.coroutines.launch
+import androidx.compose.runtime.mutableFloatStateOf
 
 @Composable
 internal fun ThemeSettingsBasicTab(
@@ -80,7 +81,7 @@ internal fun ThemeSettingsBasicTab(
     var fontTypeInput by remember { mutableStateOf(fontType) }
     var systemFontNameInput by remember { mutableStateOf(systemFontName) }
     var customFontPathInput by remember { mutableStateOf(customFontPath) }
-    var fontScaleInput by remember { mutableStateOf(fontScale) }
+    var fontScaleInput by remember { mutableFloatStateOf(fontScale) }
 
     LaunchedEffect(
         useSystemTheme,

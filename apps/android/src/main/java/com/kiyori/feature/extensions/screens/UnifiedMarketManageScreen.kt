@@ -50,7 +50,7 @@ import com.ai.assistance.operit.R
 import com.ai.assistance.operit.data.api.MarketV2Entry
 import com.ai.assistance.operit.data.api.MarketV2PublisherEntrySummary
 import com.ai.assistance.operit.ui.features.packages.market.PublishArtifactType
-import com.kiyori.app.ai.components.LocalIsCurrentScreen
+import com.kiyori.ui.components.LocalIsCurrentScreen
 import com.kiyori.feature.extensions.components.MarketManageDangerActionButton
 import com.kiyori.feature.extensions.components.MarketManageDeleteDialog
 import com.kiyori.feature.extensions.components.MarketManageItemCard
@@ -67,6 +67,8 @@ import com.kiyori.feature.extensions.market.resolveMarketReviewSnapshot
 import com.kiyori.feature.extensions.screens.market.viewmodel.UnifiedMarketManageKind
 import com.kiyori.feature.extensions.screens.market.viewmodel.UnifiedMarketManageViewModel
 import com.kiyori.feature.github.GitHubLoginWebViewDialog
+import androidx.compose.ui.platform.LocalResources
+import androidx.compose.ui.platform.LocalConfiguration
 
 private enum class ManageTypeTab(val kind: UnifiedMarketManageKind, val labelRes: Int) {
     SCRIPT(UnifiedMarketManageKind.SCRIPT, R.string.market_category_type_script),
@@ -362,11 +364,13 @@ private fun MarketManageReviewDialog(
 @Composable
 private fun MarketManageReviewDialogContent(entry: MarketV2PublisherEntrySummary) {
     val context = LocalContext.current
+    val localizedResources = LocalResources.current
+    val resourceConfiguration = LocalConfiguration.current
     val review = remember(entry) { entry.resolveMarketReviewSnapshot() }
-    val stateText = remember(review.state) { context.getString(review.state.labelResId()) }
+    val stateText = remember(review.state, resourceConfiguration) { localizedResources.getString(review.state.labelResId()) }
     val reasonText =
-        remember(review.reasons) {
-            review.reasons.map { reason -> context.getString(reason.labelResId()) }.joinToString(separator = " / ")
+        remember(review.reasons, resourceConfiguration) {
+            review.reasons.map { reason -> localizedResources.getString(reason.labelResId()) }.joinToString(separator = " / ")
         }
     val reviewDetail = remember(entry.reviewDetail) { entry.reviewDetail?.trim().orEmpty() }
     Column(

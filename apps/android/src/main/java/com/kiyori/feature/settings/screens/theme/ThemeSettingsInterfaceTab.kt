@@ -34,6 +34,7 @@ import com.kiyori.feature.settings.components.ColorSelectionItem
 import com.kiyori.feature.settings.sections.ThemeSettingsCharacterBindingInfoCard
 import com.kiyori.feature.settings.sections.ThemeSettingsSectionTitle
 import kotlinx.coroutines.launch
+import androidx.compose.runtime.mutableIntStateOf
 
 @Composable
 internal fun ThemeSettingsInterfaceTab(
@@ -55,8 +56,8 @@ internal fun ThemeSettingsInterfaceTab(
     var chatHeaderTransparentInput by remember { mutableStateOf(chatHeaderTransparent) }
     var chatHeaderOverlayModeInput by remember { mutableStateOf(chatHeaderOverlayMode) }
     var historyIconColorInput by
-        remember { mutableStateOf(historyIconColor ?: defaultHeaderIconColor) }
-    var pipIconColorInput by remember { mutableStateOf(pipIconColor ?: defaultHeaderIconColor) }
+        remember { mutableIntStateOf(historyIconColor ?: defaultHeaderIconColor) }
+    var pipIconColorInput by remember { mutableIntStateOf(pipIconColor ?: defaultHeaderIconColor) }
     var currentColorPickerMode by remember { mutableStateOf("historyIcon") }
     var showColorPicker by remember { mutableStateOf(false) }
 

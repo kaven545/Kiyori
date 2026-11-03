@@ -275,9 +275,9 @@ class FloatingWindowManager(
                 messages = callback.getMessages(),
                 width = state.windowWidth.value,
                 height = state.windowHeight.value,
-                windowScale = state.windowScale.value,
+                windowScale = state.windowScale.floatValue,
                 onScaleChange = { newScale ->
-                    state.windowScale.value = newScale.coerceIn(0.5f, 1.0f)
+                    state.windowScale.floatValue = newScale.coerceIn(0.5f, 1.0f)
                     updateWindowSizeInLayoutParams()
                     callback.saveState()
                 },
@@ -537,7 +537,7 @@ class FloatingWindowManager(
                 state.y = state.y.coerceIn(safeMargin, screenHeight - minVisible - safeMargin)
             }
             FloatingMode.WINDOW -> {
-                val scale = state.windowScale.value
+                val scale = state.windowScale.floatValue
                 val windowWidthDp = state.windowWidth.value
                 val windowHeightDp = state.windowHeight.value
                 params.width = (windowWidthDp.value * density * scale).toInt()
@@ -647,7 +647,7 @@ class FloatingWindowManager(
     private fun updateWindowSizeInLayoutParams() {
         updateViewLayout { params ->
             val density = context.resources.displayMetrics.density
-            val scale = state.windowScale.value
+            val scale = state.windowScale.floatValue
             val widthDp = state.windowWidth.value
             val heightDp = state.windowHeight.value
             params.width = (widthDp.value * density * scale).toInt()
@@ -722,7 +722,7 @@ class FloatingWindowManager(
             FloatingMode.WINDOW -> {
                 state.lastWindowPositionX = currentParams.x
                 state.lastWindowPositionY = currentParams.y
-                state.lastWindowScale = state.windowScale.value
+                state.lastWindowScale = state.windowScale.floatValue
             }
             FloatingMode.FULLSCREEN -> {
                 // Leaving fullscreen, no special state to save
@@ -825,7 +825,7 @@ class FloatingWindowManager(
                     } else {
                     Pair(state.lastWindowPositionX, state.lastWindowPositionY)
                     }
-                    state.windowScale.value = state.lastWindowScale
+                    state.windowScale.floatValue = state.lastWindowScale
 
                     // Coerce position to be within screen bounds for window mode
                 val finalX: Int
@@ -1007,7 +1007,7 @@ class FloatingWindowManager(
             val screenHeight = displayMetrics.heightPixels
             val density = displayMetrics.density
 
-            state.windowScale.value = scale
+            state.windowScale.floatValue = scale
 
             val sensitivity =
                     if (state.currentMode.value == FloatingMode.BALL ||

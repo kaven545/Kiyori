@@ -39,10 +39,35 @@ native staging 与下载源码独立归根 `.cxx/android/<模块ID>/`，避免�
 依赖编译目录跟随配置与 ABI，不能与共享下载目录混用。Gradle `clean` 清理 `build`，
 不删除 `.cxx`、受保护输入或本机配置。
 
+`tools/cmake/kiyori-git-source.cmake` 按固定 Git ref 获取归档；`FetchContent_MakeAvailable`
+配合 `SOURCE_SUBDIR` 保持仅获取源码，具体模块继续持有选项设置和 `add_subdirectory` 时机。
+支持 CMP0135 的 CMake 使用 NEW 时间戳策略，避免归档旧时间戳导致依赖重编译遗漏；
+源码缓存可复用，编译目录仍随配置与 ABI 隔离。该合同由 `ci/test/test_cmake_git_source.py` 验证。
+
+原生来源默认使用固定提交，避免仅重配置就更换运行时或推理后端。此前浮动来源固定为
+helper 调整前首份完整 Debug 构建实际使用的输入：
+
+| 来源 | 固定提交 | 迁移的旧默认 |
+| --- | --- | --- |
+| ToolPkg WAMR | `48381c35ebebc5349b52b362f464874672cd38bb` | `main` |
+| Sherpa NCNN | `c61e50d61e9fbed5972afa4d95bc560e168affe2` | `master` |
+| NCNN | `45cfde20a5acc711a86a8ddde34941b9634fc0a6` | `master` |
+| Saba | `29b8efa8b31c8e746f9a88020fb0ad9dcdcf3332` | `master` |
+| UFBX | `5955c5c0b042ac2dc6f32955ab206aaec0620cfc` | `main` |
+
+对应 `OPERIT_<来源>_GIT_REF` 旧默认缓存会输出明确迁移信息后更新；其他显式候选 ref 保留。
+依赖升级仍需显式调整固定提交并独立验证，不以重新配置触发隐式升级。
+
 | 变体 | 命令 | 输出 |
 | --- | --- | --- |
 | Debug | `:app:assembleDebug` | `build/android/app/outputs/apk/debug/app-debug.apk` |
 | Clone | `assembleDebugClone` | `build/android/app/outputs/apk/clone/app-clone.apk` |
+
+做包体比较时，先固定源码、原生来源和资源输入。增量 APK 可能保留已替换条目的 ZIP 空洞；
+可执行 `./gradlew :app:packageDebug --rerun :app:assembleDebug --no-daemon --console=plain`，
+只强制重新打包任务，再完成 assemble 的打包契约核验。Windows 使用 `gradlew.bat`。
+比较压缩内容字节与 ZIP/签名/对齐开销，重新核对实际 APK 的签名和 16 KB 对齐；
+不要把清理打包空洞的收益当成运行时性能收益，也不需要为此清理原生编译缓存。
 
 当前应用 APK 只打包 `arm64-v8a`。Debug 构建、静态 APK 审计和自动化测试不能替代真机、
 Release 签名、商店发布或用户验收。

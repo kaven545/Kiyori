@@ -55,7 +55,7 @@ import androidx.compose.ui.viewinterop.AndroidView
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.NavController
 import com.ai.assistance.operit.R
-import com.kiyori.app.ai.components.LocalIsCurrentScreen
+import com.kiyori.ui.components.LocalIsCurrentScreen
 import com.kiyori.design.theme.KiyoriUiShapes
 import com.kiyori.ui.components.KiyoriDrawerScaffold
 import com.kiyori.ui.components.KiyoriModalBottomDrawer
@@ -63,8 +63,9 @@ import com.kiyori.ui.components.ToolboxSection
 import com.kiyori.ui.components.ToolboxTextOutput
 import com.kiyori.ui.components.RegisterRouteBackGuard
 import androidx.activity.compose.BackHandler
-import androidx.compose.ui.platform.LocalClipboardManager
-import androidx.compose.ui.text.AnnotatedString
+import android.content.ClipData
+import androidx.compose.ui.platform.ClipEntry
+import androidx.compose.ui.platform.LocalClipboard
 import kotlin.math.roundToInt
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
@@ -79,7 +80,8 @@ fun SqlViewerScreen(navController: NavController? = null) {
     val tables by viewModel.tables.collectAsState()
     val tableError by viewModel.tableError.collectAsState()
     val history by viewModel.history.collectAsState()
-    val clipboard = LocalClipboardManager.current
+    val scope = rememberCoroutineScope()
+    val clipboard = LocalClipboard.current
     var confirmation by remember { mutableStateOf<String?>(null) }
     var selectedCell by remember { mutableStateOf<Pair<String, String>?>(null) }
     var copyMessage by remember { mutableStateOf<String?>(null) }
@@ -190,7 +192,7 @@ fun SqlViewerScreen(navController: NavController? = null) {
                     TextButton(onClick = {
                         val csv = sqlResultCsv(result.columns, result.rows)
                         if (csv.toByteArray(Charsets.UTF_8).size > 900_000) copyMessage = "当前结果过大，请缩小查询后复制。"
-                        else { clipboard.setText(AnnotatedString(csv)); copyMessage = "已复制 ${result.rows.size} 行已载入数据（CSV）。" }
+                        else { scope.launch { clipboard.setClipEntry(ClipEntry(ClipData.newPlainText("Kiyori", csv))); copyMessage = "已复制 ${result.rows.size} 行已载入数据（CSV）。" } }
                     }) { Text("复制 CSV") }
                     TextButton(
                         onClick = viewModel::loadNextPage,
@@ -398,7 +400,7 @@ fun SqlViewerScreen(navController: NavController? = null) {
         title = { Text(title) }, text = { ToolboxTextOutput(value) },
         confirmButton = { TextButton(onClick = {
             if (value.toByteArray(Charsets.UTF_8).size > 900_000) copyMessage = "此单元格超过剪贴板限额，请缩小查询。"
-            else clipboard.setText(AnnotatedString(value))
+            else scope.launch { clipboard.setClipEntry(ClipEntry(ClipData.newPlainText("Kiyori", value))) }
         }) { Text("复制完整值") } }, dismissButton = { TextButton(onClick = { selectedCell = null }) { Text("关闭") } }) }
 }
 

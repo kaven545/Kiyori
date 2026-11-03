@@ -67,6 +67,7 @@ import kotlin.math.min
 import kotlin.math.roundToInt
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import androidx.compose.runtime.mutableFloatStateOf
 
 internal typealias SaveThemeSettingsAction = (suspend () -> Unit) -> Unit
 
@@ -1879,7 +1880,7 @@ private fun BubbleStyleSliderRow(
     onValueChangeFinished: (Float) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    var lastCommittedValue by remember { mutableStateOf(value) }
+    var lastCommittedValue by remember { mutableFloatStateOf(value) }
     val latestValue by rememberUpdatedState(value)
     val latestRange by rememberUpdatedState(range)
     val latestValueFinishCallback by rememberUpdatedState(onValueChangeFinished)
@@ -1928,7 +1929,7 @@ private fun BubbleStyleDpSliderRow(
     onValueChangeFinished: (Float) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    var lastCommittedValue by remember { mutableStateOf(value) }
+    var lastCommittedValue by remember { mutableFloatStateOf(value) }
     val latestValue by rememberUpdatedState(value)
     val latestRange by rememberUpdatedState(range)
     val latestValueFinishCallback by rememberUpdatedState(onValueChangeFinished)

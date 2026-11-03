@@ -30,6 +30,7 @@ import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalLocale
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
@@ -63,10 +64,10 @@ import com.kiyori.ui.components.CustomScaffold
 import com.kiyori.ui.components.KiyoriSemanticIconBadge
 import java.text.SimpleDateFormat
 import java.util.Date
-import java.util.Locale
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import androidx.compose.ui.platform.LocalResources
 
 @Composable
 private fun ConditionOperator.toDisplayText(): String {
@@ -613,8 +614,9 @@ private fun WorkflowExecutionLogDialog(
     nodeName: String? = null,
     onDismiss: () -> Unit
 ) {
-    val dateTimeFormatter = remember { SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.getDefault()) }
-    val timeFormatter = remember { SimpleDateFormat("HH:mm:ss.SSS", Locale.getDefault()) }
+    val formattingLocale = LocalLocale.current.platformLocale
+    val dateTimeFormatter = remember(formattingLocale) { SimpleDateFormat("yyyy-MM-dd HH:mm:ss", formattingLocale) }
+    val timeFormatter = remember(formattingLocale) { SimpleDateFormat("HH:mm:ss.SSS", formattingLocale) }
     val filteredLogs = remember(record, nodeId) {
         val allLogs = record?.logs.orEmpty()
         if (nodeId.isNullOrBlank()) {
@@ -748,6 +750,7 @@ fun NodeDialog(
     var actionTypeExpanded by remember { mutableStateOf(false) }
 
     val context = LocalContext.current
+    val localizedResources = LocalResources.current
     val toolHandler = remember(context) { AIToolHandler.getInstance(context) }
     val packageManager = remember(context) { toolHandler.getOrCreatePackageManager() }
     val allToolNames = remember(context) {
@@ -789,7 +792,8 @@ fun NodeDialog(
         toolParameterSchemas.associateBy { it.name }
     }
 
-    LaunchedEffect(actionType, nodeType) {
+    val currentLocale = LocalLocale.current.platformLocale
+    LaunchedEffect(actionType, nodeType, currentLocale) {
         if (nodeType != "execute") {
             toolDescription = null
             toolParameterSchemas = emptyList()
@@ -861,8 +865,6 @@ fun NodeDialog(
                 }
             }
         } else {
-            val currentLocale: Locale =
-                context.resources.configuration.locales.get(0) ?: Locale.getDefault()
             val isChinese = currentLocale.language.equals("zh", ignoreCase = true)
 
             val internalTool =
@@ -2054,17 +2056,17 @@ fun NodeDialog(
                                     "intent" -> triggerTypes["intent"].orEmpty()
                                     "speech" -> triggerTypes["speech"].orEmpty()
                                     "app_open" -> triggerTypes["app_open"].orEmpty()
-                                    else -> context.getString(R.string.workflow_trigger_fallback)
+                                    else -> localizedResources.getString(R.string.workflow_trigger_fallback)
                                 }
                             }
                             "execute" -> {
                                 // 根据动作类型生成名称
-                                actionType.takeIf { it.isNotBlank() } ?: context.getString(R.string.workflow_default_execute_action)
+                                actionType.takeIf { it.isNotBlank() } ?: localizedResources.getString(R.string.workflow_default_execute_action)
                             }
-                            "condition" -> context.getString(R.string.workflow_node_default_name_condition)
-                            "logic" -> context.getString(R.string.workflow_node_default_name_logic)
-                            "extract" -> context.getString(R.string.workflow_node_default_name_extract)
-                            else -> nodeTypes[nodeType] ?: context.getString(R.string.workflow_node_fallback)
+                            "condition" -> localizedResources.getString(R.string.workflow_node_default_name_condition)
+                            "logic" -> localizedResources.getString(R.string.workflow_node_default_name_logic)
+                            "extract" -> localizedResources.getString(R.string.workflow_node_default_name_extract)
+                            else -> nodeTypes[nodeType] ?: localizedResources.getString(R.string.workflow_node_fallback)
                         }
                     } else {
                         name

@@ -75,7 +75,7 @@ import com.canhub.cropper.CropImageContract
 import com.canhub.cropper.CropImageContractOptions
 import com.canhub.cropper.CropImageOptions
 import com.kiyori.app.ai.shell.KIYORI_SETTINGS_FIELD_CORNER_RADIUS_DP
-import com.kiyori.app.ai.shell.KiyoriSettingsWorkspacePage
+import com.kiyori.ui.components.settings.KiyoriSettingsWorkspacePage
 import com.kiyori.app.ai.shell.kiyoriSettingsOutlinedTextFieldColors
 import com.kiyori.data.preferences.ActivePromptManager
 import com.kiyori.data.preferences.CharacterCardBilingualData
@@ -107,6 +107,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import org.json.JSONObject
+import androidx.compose.ui.platform.LocalResources
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalAnimationApi::class, ExperimentalLayoutApi::class)
 @Composable
@@ -117,6 +118,7 @@ fun ModelPromptsSettingsScreen(
     onNavigateToChatManagement: () -> Unit = {}
 ) {
     val context = LocalContext.current
+    val localizedResources = LocalResources.current
     val scope = rememberCoroutineScope()
     val snackbarHostState = remember { SnackbarHostState() }
     val cropToolbarColor = MaterialTheme.colorScheme.primary.toArgb()
@@ -153,8 +155,8 @@ fun ModelPromptsSettingsScreen(
     )
 
     // 状态
-    var currentTab by remember { mutableStateOf(0) } // 0: 角色卡, 1: 标签, 2: 群组
-    var refreshTrigger by remember { mutableStateOf(0) }
+    var currentTab by remember { mutableIntStateOf(0) } // 0: 角色卡, 1: 标签, 2: 群组
+    var refreshTrigger by remember { mutableIntStateOf(0) }
 
     // 角色卡相关状态
     val characterCardList by characterCardManager.characterCardListFlow.collectAsState(initial = emptyList())
@@ -189,7 +191,7 @@ fun ModelPromptsSettingsScreen(
     var exportCharacterCardId by remember { mutableStateOf("") }
     var exportCharacterCardName by remember { mutableStateOf("") }
     var exportMode by remember { mutableStateOf(ExportMode.COLOR_QR) }
-    var exportColorCount by remember { mutableStateOf(8) }
+    var exportColorCount by remember { mutableIntStateOf(8) }
     var exportQrBitmap by remember { mutableStateOf<Bitmap?>(null) }
     var exportTavernJson by remember { mutableStateOf("") }
     var exportTavernPngBytes by remember { mutableStateOf<ByteArray?>(null) }
@@ -208,10 +210,10 @@ fun ModelPromptsSettingsScreen(
                         val internalUri = FileUtils.copyFileToInternalStorage(context, croppedUri, "avatar_${card.id}")
                         if (internalUri != null) {
                             userPreferencesManager.saveAiAvatarForCharacterCard(card.id, internalUri.toString())
-                            showMessage(context.getString(R.string.avatar_updated))
+                            showMessage(localizedResources.getString(R.string.avatar_updated))
                             refreshTrigger++
                         } else {
-                            showMessage(context.getString(R.string.theme_copy_failed))
+                            showMessage(localizedResources.getString(R.string.theme_copy_failed))
                         }
                     }
                 }
@@ -221,9 +223,9 @@ fun ModelPromptsSettingsScreen(
             if (cropError != null) {
                 AppLogger.e("ModelPromptsSettings", "Failed to crop character avatar", cropError)
                 showMessage(
-                    context.getString(
+                    localizedResources.getString(
                         R.string.avatar_crop_failed,
-                        context.getString(R.string.unknown_error),
+                        localizedResources.getString(R.string.unknown_error),
                     )
                 )
             }
@@ -239,10 +241,10 @@ fun ModelPromptsSettingsScreen(
                         val internalUri = FileUtils.copyFileToInternalStorage(context, croppedUri, "group_avatar_${group.id}")
                         if (internalUri != null) {
                             userPreferencesManager.saveAiAvatarForCharacterGroup(group.id, internalUri.toString())
-                            showMessage(context.getString(R.string.avatar_updated))
+                            showMessage(localizedResources.getString(R.string.avatar_updated))
                             refreshTrigger++
                         } else {
-                            showMessage(context.getString(R.string.theme_copy_failed))
+                            showMessage(localizedResources.getString(R.string.theme_copy_failed))
                         }
                     }
                 }
@@ -252,9 +254,9 @@ fun ModelPromptsSettingsScreen(
             if (cropError != null) {
                 AppLogger.e("ModelPromptsSettings", "Failed to crop group avatar", cropError)
                 showMessage(
-                    context.getString(
+                    localizedResources.getString(
                         R.string.avatar_crop_failed,
-                        context.getString(R.string.unknown_error),
+                        localizedResources.getString(R.string.unknown_error),
                     )
                 )
             }
@@ -271,8 +273,8 @@ fun ModelPromptsSettingsScreen(
                 fixAspectRatio = true
                 aspectRatioX = 1
                 aspectRatioY = 1
-                cropMenuCropButtonTitle = context.getString(R.string.theme_crop_done)
-                activityTitle = context.getString(R.string.crop_avatar)
+                cropMenuCropButtonTitle = localizedResources.getString(R.string.theme_crop_done)
+                activityTitle = localizedResources.getString(R.string.crop_avatar)
                 toolbarColor = cropToolbarColor
                 toolbarTitleColor = cropOnToolbarColor
                 toolbarBackButtonColor = cropOnToolbarColor
@@ -296,8 +298,8 @@ fun ModelPromptsSettingsScreen(
                 fixAspectRatio = true
                 aspectRatioX = 1
                 aspectRatioY = 1
-                cropMenuCropButtonTitle = context.getString(R.string.theme_crop_done)
-                activityTitle = context.getString(R.string.crop_avatar)
+                cropMenuCropButtonTitle = localizedResources.getString(R.string.theme_crop_done)
+                activityTitle = localizedResources.getString(R.string.crop_avatar)
                 toolbarColor = cropToolbarColor
                 toolbarTitleColor = cropOnToolbarColor
                 toolbarBackButtonColor = cropOnToolbarColor
@@ -329,14 +331,14 @@ fun ModelPromptsSettingsScreen(
 
     suspend fun importTavernCharacterCardPng(fileUri: Uri): Result<String> {
         val result = context.contentResolver.openInputStream(fileUri).use { inputStream ->
-            requireNotNull(inputStream) { context.getString(R.string.file_read_error_message) }
+            requireNotNull(inputStream) { localizedResources.getString(R.string.file_read_error_message) }
             characterCardManager.createCharacterCardFromTavernPng(inputStream)
         }
 
         val characterCardId = result.getOrNull() ?: return result
         runCatching {
             val internalUri = FileUtils.copyFileToInternalStorage(context, fileUri, "avatar_${characterCardId}")
-                ?: throw IllegalStateException(context.getString(R.string.theme_copy_failed))
+                ?: throw IllegalStateException(localizedResources.getString(R.string.theme_copy_failed))
             userPreferencesManager.saveAiAvatarForCharacterCard(characterCardId, internalUri.toString())
         }.onFailure { error ->
             AppLogger.w(
@@ -365,7 +367,7 @@ fun ModelPromptsSettingsScreen(
                         }
                         mimeType == "application/json" || fileName.lowercase().endsWith(".json") -> {
                             context.contentResolver.openInputStream(fileUri).use { inputStream ->
-                                requireNotNull(inputStream) { context.getString(R.string.file_read_error_message) }
+                                requireNotNull(inputStream) { localizedResources.getString(R.string.file_read_error_message) }
                                 val jsonContent = inputStream.bufferedReader().readText()
                                 characterCardManager.createCharacterCardFromTavernJson(jsonContent)
                             }
@@ -375,7 +377,7 @@ fun ModelPromptsSettingsScreen(
                             try {
                                 // Try JSON first
                                 context.contentResolver.openInputStream(fileUri).use { inputStream ->
-                                    requireNotNull(inputStream) { context.getString(R.string.file_read_error_message) }
+                                    requireNotNull(inputStream) { localizedResources.getString(R.string.file_read_error_message) }
                                     val jsonContent = inputStream.bufferedReader().readText()
                                     characterCardManager.createCharacterCardFromTavernJson(jsonContent)
                                 }
@@ -391,15 +393,15 @@ fun ModelPromptsSettingsScreen(
                         refreshTrigger++
                     }.onFailure { exception ->
                         AppLogger.e("ModelPromptsSettings", "Failed to import character card", exception)
-                        importErrorMessage = context.getString(R.string.unknown_error)
+                        importErrorMessage = localizedResources.getString(R.string.unknown_error)
                         showImportErrorMessage = true
                     }
                 } catch (e: Exception) {
                     AppLogger.e("ModelPromptsSettings", "Failed to read character card file", e)
                     importErrorMessage =
-                        context.getString(
+                        localizedResources.getString(
                             R.string.file_read_error,
-                            context.getString(R.string.unknown_error),
+                            localizedResources.getString(R.string.unknown_error),
                         )
                     showImportErrorMessage = true
                 }
@@ -411,8 +413,8 @@ fun ModelPromptsSettingsScreen(
         try {
             val bitmap = withContext(Dispatchers.IO) {
                 context.contentResolver.openInputStream(imageUri).use { inputStream ->
-                    requireNotNull(inputStream) { context.getString(R.string.image_read_error) }
-                    BitmapFactory.decodeStream(inputStream) ?: throw Exception(context.getString(R.string.image_parse_error))
+                    requireNotNull(inputStream) { localizedResources.getString(R.string.image_read_error) }
+                    BitmapFactory.decodeStream(inputStream) ?: throw Exception(localizedResources.getString(R.string.image_parse_error))
                 }
             }
 
@@ -479,7 +481,7 @@ fun ModelPromptsSettingsScreen(
                         }
                     }
                 }
-                throw (lastError ?: Exception(context.getString(R.string.color_qr_not_recognized)))
+                throw (lastError ?: Exception(localizedResources.getString(R.string.color_qr_not_recognized)))
             }
 
             val result = characterCardManager.createCharacterCardFromTavernJson(jsonContent)
@@ -488,14 +490,14 @@ fun ModelPromptsSettingsScreen(
                 refreshTrigger++
             }.onFailure { exception ->
                 AppLogger.e("ColorQrImport", "Failed to import character card JSON", exception)
-                importErrorMessage = context.getString(R.string.unknown_error)
+                importErrorMessage = localizedResources.getString(R.string.unknown_error)
                 showImportErrorMessage = true
             }
         } catch (e: Exception) {
             AppLogger.e("ColorQrImport", "Import failed", e)
-            importErrorMessage = context.getString(
+            importErrorMessage = localizedResources.getString(
                 R.string.file_read_error,
-                context.getString(R.string.unknown_error),
+                localizedResources.getString(R.string.unknown_error),
             )
             showImportErrorMessage = true
         }
@@ -548,7 +550,7 @@ fun ModelPromptsSettingsScreen(
                 try {
                     val jsonContent = withContext(Dispatchers.IO) {
                         context.contentResolver.openInputStream(fileUri).use { inputStream ->
-                            requireNotNull(inputStream) { context.getString(R.string.file_read_error_message) }
+                            requireNotNull(inputStream) { localizedResources.getString(R.string.file_read_error_message) }
                             BufferedReader(InputStreamReader(inputStream)).readText()
                         }
                     }
@@ -557,7 +559,7 @@ fun ModelPromptsSettingsScreen(
                         promptTagManager = promptTagManager
                     )
                     showMessage(
-                        context.getString(
+                        localizedResources.getString(
                             R.string.tag_import_summary,
                             result.createdCount,
                             result.updatedCount,
@@ -567,10 +569,10 @@ fun ModelPromptsSettingsScreen(
                 } catch (e: Exception) {
                     AppLogger.e("ModelPromptsSettings", "Failed to import prompt tags", e)
                     val errorMessage = when (e.message) {
-                        "invalid format", "missing tags array" -> context.getString(R.string.tag_import_invalid_format)
-                        else -> context.getString(R.string.unknown_error)
+                        "invalid format", "missing tags array" -> localizedResources.getString(R.string.tag_import_invalid_format)
+                        else -> localizedResources.getString(R.string.unknown_error)
                     }
-                    showMessage(context.getString(R.string.import_failed, errorMessage))
+                    showMessage(localizedResources.getString(R.string.import_failed, errorMessage))
                 } finally {
                     isTagImporting = false
                 }
@@ -585,13 +587,13 @@ fun ModelPromptsSettingsScreen(
             try {
                 val tags = promptTagManager.getAllTags()
                 if (tags.isEmpty()) {
-                    showMessage(context.getString(R.string.tag_export_no_custom_tags))
+                    showMessage(localizedResources.getString(R.string.tag_export_no_custom_tags))
                     return@launch
                 }
 
                 val selectedTags = tags.filter { it.id in selectedIds }
                 if (selectedTags.isEmpty()) {
-                    showMessage(context.getString(R.string.tag_export_select_at_least_one))
+                    showMessage(localizedResources.getString(R.string.tag_export_select_at_least_one))
                     return@launch
                 }
 
@@ -607,14 +609,14 @@ fun ModelPromptsSettingsScreen(
                     exportSavedPath = savedPath
                     showExportSavedDialog = true
                 } else {
-                    showMessage(context.getString(R.string.save_failed))
+                    showMessage(localizedResources.getString(R.string.save_failed))
                 }
             } catch (e: Exception) {
                 AppLogger.e("ModelPromptsSettings", "Failed to export prompt tags", e)
                 showMessage(
-                    context.getString(
+                    localizedResources.getString(
                         R.string.export_failed_with_reason,
-                        context.getString(R.string.unknown_error),
+                        localizedResources.getString(R.string.unknown_error),
                     )
                 )
             } finally {
@@ -667,7 +669,7 @@ fun ModelPromptsSettingsScreen(
             catch (cancelled: kotlinx.coroutines.CancellationException) { throw cancelled }
             catch (error: Exception) {
                 AppLogger.e("ModelPromptsSettings", "Prompt mutation failed", error)
-                promptMutationError = context.getString(R.string.kiyori_settings_operation_failed)
+                promptMutationError = localizedResources.getString(R.string.kiyori_settings_operation_failed)
                 showMessage(requireNotNull(promptMutationError))
             } finally { promptMutationBusy = false }
         }
@@ -771,7 +773,7 @@ fun ModelPromptsSettingsScreen(
             characterCardManager.resetDefaultCharacterCard()
             showResetDefaultConfirm = false
             refreshTrigger++
-            showMessage(context.getString(R.string.reset_successful))
+            showMessage(localizedResources.getString(R.string.reset_successful))
         }
     }
 
@@ -780,7 +782,7 @@ fun ModelPromptsSettingsScreen(
         runPromptMutation {
             val duplicatedCard = card.copy(
                 id = "", // 将由createCharacterCard生成新ID
-                name = "${card.name}" + context.getString(R.string.card_copy_suffix),
+                name = "${card.name}" + localizedResources.getString(R.string.card_copy_suffix),
                 isDefault = false
             )
             val newCardId = characterCardManager.createCharacterCard(duplicatedCard)
@@ -821,7 +823,7 @@ fun ModelPromptsSettingsScreen(
 
     fun duplicateGroupCard(group: CharacterGroupCard) {
         runPromptMutation {
-            val duplicatedName = group.name + context.getString(R.string.card_copy_suffix)
+            val duplicatedName = group.name + localizedResources.getString(R.string.card_copy_suffix)
             val newGroupId = characterGroupCardManager.duplicateCharacterGroupCard(group.id, duplicatedName)
             if (!newGroupId.isNullOrBlank()) {
                 userPreferencesManager.saveCustomChatTitleForCharacterGroup(
@@ -1011,7 +1013,7 @@ fun ModelPromptsSettingsScreen(
                             onImportTags = { tagImportFilePickerLauncher.launch("*/*") },
                             onExportTags = {
                                 if (customTagsForExport.isEmpty()) {
-                                    showMessage(context.getString(R.string.tag_export_no_custom_tags))
+                                    showMessage(localizedResources.getString(R.string.tag_export_no_custom_tags))
                                 } else {
                                     selectedTagExportIds = customTagsForExport.map { it.id }.toSet()
                                     showTagExportSelectionDialog = true
@@ -1366,7 +1368,7 @@ fun ModelPromptsSettingsScreen(
                 scope.launch {
                     editingGroupCard?.let { group ->
                         userPreferencesManager.saveAiAvatarForCharacterGroup(group.id, null)
-                        showMessage(context.getString(R.string.avatar_reset))
+                        showMessage(localizedResources.getString(R.string.avatar_reset))
                         refreshTrigger++
                     }
                 }
@@ -1396,7 +1398,7 @@ fun ModelPromptsSettingsScreen(
                 scope.launch {
                     editingGroupCard?.let { group ->
                         userPreferencesManager.saveAiAvatarForCharacterGroup(group.id, null)
-                        showMessage(context.getString(R.string.avatar_reset))
+                        showMessage(localizedResources.getString(R.string.avatar_reset))
                         refreshTrigger++
                     }
                 }
@@ -1718,7 +1720,7 @@ fun ModelPromptsSettingsScreen(
                                             exportSavedPath = savedPath
                                             showExportSavedDialog = true
                                         } else {
-                                            showMessage(context.getString(R.string.save_failed))
+                                            showMessage(localizedResources.getString(R.string.save_failed))
                                         }
                                     } catch (e: Exception) {
                                         AppLogger.e(
@@ -1726,7 +1728,7 @@ fun ModelPromptsSettingsScreen(
                                             "Failed to export Tavern JSON",
                                             e,
                                         )
-                                        showMessage(context.getString(R.string.save_failed))
+                                        showMessage(localizedResources.getString(R.string.save_failed))
                                     } finally {
                                         isExportGenerating = false
                                     }
@@ -1795,7 +1797,7 @@ fun ModelPromptsSettingsScreen(
                                             exportSavedPath = savedPath
                                             showExportSavedDialog = true
                                         } else {
-                                            showMessage(context.getString(R.string.save_failed))
+                                            showMessage(localizedResources.getString(R.string.save_failed))
                                         }
                                     } catch (e: Exception) {
                                         AppLogger.e(
@@ -1803,7 +1805,7 @@ fun ModelPromptsSettingsScreen(
                                             "Failed to export Tavern PNG",
                                             e,
                                         )
-                                        showMessage(context.getString(R.string.save_failed))
+                                        showMessage(localizedResources.getString(R.string.save_failed))
                                     } finally {
                                         isExportGenerating = false
                                     }
@@ -1868,7 +1870,7 @@ fun ModelPromptsSettingsScreen(
                     onClick = {
                         val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
                         cm.setPrimaryClip(ClipData.newPlainText("export_path", exportSavedPath))
-                        showMessage(context.getString(R.string.copy))
+                        showMessage(localizedResources.getString(R.string.copy))
                     }
                 ) {
                     Text(stringResource(R.string.copy))

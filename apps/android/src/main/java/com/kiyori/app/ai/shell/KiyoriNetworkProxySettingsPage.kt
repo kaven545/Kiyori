@@ -1,5 +1,7 @@
 package com.kiyori.app.ai.shell
 
+import com.kiyori.ui.components.settings.KiyoriCollapsingSettingsPage
+import com.kiyori.ui.components.settings.KiyoriSettingsGroupCard
 import android.net.Uri
 import android.provider.OpenableColumns
 import androidx.activity.compose.BackHandler
@@ -278,6 +280,7 @@ private fun KiyoriNetworkProxySettingsPageContent(
         mutableStateOf<List<ScriptPackageCatalogEntry>>(emptyList())
     }
     var scriptCatalogRefreshing by remember { mutableStateOf(false) }
+    var scriptCatalogLoaded by remember { mutableStateOf(false) }
     var customRuleEditor by remember { mutableStateOf<CustomRuleEditor?>(null) }
     var customRulePattern by remember { mutableStateOf("") }
     var customRuleType by remember { mutableStateOf(KiyoriNetworkRuleType.DOMAIN) }
@@ -358,6 +361,7 @@ private fun KiyoriNetworkProxySettingsPageContent(
                         enabledPackageNames = enabledPackageNames,
                         context = context,
                     )
+                scriptCatalogLoaded = true
             } catch (error: Exception) {
                 KiyoriLogger.e(TAG, "Failed to load installed script packages", error)
                 feedback =
@@ -370,10 +374,6 @@ private fun KiyoriNetworkProxySettingsPageContent(
                 scriptCatalogRefreshing = false
             }
         }
-    }
-
-    LaunchedEffect(Unit) {
-        refreshScriptCatalog()
     }
 
     fun runOperation(
@@ -620,7 +620,7 @@ private fun KiyoriNetworkProxySettingsPageContent(
                         icon = Icons.Default.VpnKey,
                         iconTone = KiyoriSemanticTone.CYAN,
                         checked = config?.enabled == true,
-                        enabled = controlsEnabled && config != null && (config.enabled || KiyoriNetworkProxyPolicy.canEnable(config)),
+                        enabled = controlsEnabled && (config.enabled || KiyoriNetworkProxyPolicy.canEnable(config)),
                         onClick = {
                             val nextEnabled = config?.enabled != true
                             runOperation(
@@ -717,6 +717,7 @@ private fun KiyoriNetworkProxySettingsPageContent(
                         description =
                             when {
                                 scriptCatalogRefreshing -> "正在读取已安装脚本…"
+                                !scriptCatalogLoaded -> "进入后读取已安装的传统脚本"
                                 discoveredScriptCatalog.isEmpty() -> "当前没有已安装的传统脚本"
                                 else -> "已发现 ${discoveredScriptCatalog.size} 个脚本，已配置 ${config?.scriptModes?.size ?: 0} 个规则"
                             },

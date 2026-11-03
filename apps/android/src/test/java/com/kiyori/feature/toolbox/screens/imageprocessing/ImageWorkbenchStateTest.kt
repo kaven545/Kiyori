@@ -5,9 +5,12 @@ import android.graphics.Bitmap
 import android.net.Uri
 import android.os.Looper
 import androidx.lifecycle.ViewModelStore
+import androidx.lifecycle.viewModelScope
 import com.kiyori.data.imageprocessing.*
 import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream
+import kotlinx.coroutines.*
+import kotlinx.coroutines.flow.first
 import org.junit.Assert.*
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -36,6 +39,42 @@ class ImageWorkbenchStateTest {
             Thread.sleep(10)
         } while (System.nanoTime() < deadline)
         fail("Task did not finish: ${vm.state.value}")
+    }
+    @Test fun cancellationAtImportPublicationKeepsPublishedInputsReadable() {
+        val vm = ImageWorkbenchViewModel(app, ImageTool.COMPRESS)
+        val owner = ViewModelStore().apply { put("test", vm) }
+        val observer = CoroutineScope(Dispatchers.Unconfined).launch {
+            vm.state.first { it.inputs.isNotEmpty() }
+            vm.viewModelScope.cancel()
+        }
+        try {
+            vm.importImages(listOf(uri("cancel-at-import", 40, 20)))
+            awaitIdle(vm)
+            assertEquals(1, vm.state.value.inputs.size)
+            assertTrue(vm.state.value.inputs.single().file.isFile)
+            assertEquals("40", vm.width)
+            assertEquals("20", vm.height)
+        } finally { observer.cancel(); owner.clear() }
+    }
+    @Test fun cancellationAtResultPublicationKeepsCompletedOutputsReadable() {
+        val vm = ImageWorkbenchViewModel(app, ImageTool.COMPRESS)
+        val owner = ViewModelStore().apply { put("test", vm) }
+        try {
+            vm.importImages(listOf(uri("cancel-at-result", 40, 20)))
+            awaitIdle(vm)
+            val observer = CoroutineScope(Dispatchers.Unconfined).launch {
+                vm.state.first { it.products.isNotEmpty() }
+                vm.viewModelScope.cancel()
+            }
+            try {
+                vm.process(quick = true)
+                awaitIdle(vm)
+                assertEquals(1, vm.state.value.products.size)
+                assertTrue(vm.state.value.products.single().file.isFile)
+                assertTrue(vm.state.value.completedInputs.single().file.isFile)
+                assertNotNull(vm.state.value.completedSignature)
+            } finally { observer.cancel() }
+        } finally { owner.clear() }
     }
     @Test fun batchPreflightRetainsLastResultAndQuickCompressionKeepsEveryOriginalSize() {
         val vm = ImageWorkbenchViewModel(app, ImageTool.COMPRESS)

@@ -39,6 +39,7 @@ import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import androidx.compose.ui.platform.LocalResources
 
 @Composable
 fun GitHubLoginWebViewDialog(onDismissRequest: () -> Unit, onLoginSuccess: (() -> Unit)? = null) {
@@ -53,6 +54,7 @@ fun GitHubLoginWebViewDialog(onDismissRequest: () -> Unit, onLoginSuccess: (() -
 @Composable
 private fun GitHubLoginMethodDialog(onDismissRequest: () -> Unit, onLoginSuccess: (() -> Unit)?, onUseEmbeddedLogin: () -> Unit, onUseDeviceLogin: () -> Unit) {
     val context = LocalContext.current
+    val localizedResources = LocalResources.current
     val coordinator = remember(context) { GitHubOAuthCoordinator(context) }
     val auth = remember(context) { GitHubAuthPreferences.getInstance(context) }
     val state by auth.accountState.collectAsState(initial = GitHubAccountState())
@@ -87,7 +89,7 @@ private fun GitHubLoginMethodDialog(onDismissRequest: () -> Unit, onLoginSuccess
                                 authorization = coordinator.begin(external = true)
                                 context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(authorization.url)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
                                 opened = true
-                                Toast.makeText(context, context.getString(R.string.github_login_external_waiting), Toast.LENGTH_LONG).show()
+                                Toast.makeText(context, localizedResources.getString(R.string.github_login_external_waiting), Toast.LENGTH_LONG).show()
                                 onDismissRequest()
                             } catch (cancelled: CancellationException) { throw cancelled }
                             catch (failure: Exception) { error = if (failure is GitHubAccountException) githubAccountError(failure) else "无法打开浏览器，请检查浏览器是否可用" }
@@ -228,7 +230,7 @@ private fun GitHubEmbeddedLoginWebViewDialog(onDismissRequest: () -> Unit, onLog
         onDispose {
             if (!rendererGone) {
                 webView.stopLoading()
-                webView.webViewClient = WebViewClient()
+                webView.webViewClient = RenderProcessSafeWebViewClient("GitHubLoginDisposal")
                 webView.webChromeClient = null
                 (webView.parent as? ViewGroup)?.removeView(webView)
                 webView.removeAllViews()

@@ -393,6 +393,7 @@
 | [23_repository_structure_and_build_logic.md](TODO/kiyori_architecture_refactor/23_repository_structure_and_build_logic.md) | 仓库结构与构建职责规范化 |
 | [24_repository_layout_and_cleanup.md](TODO/kiyori_architecture_refactor/24_repository_layout_and_cleanup.md) | 全项目目录架构与磁盘清理审计 |
 | [25_repository_naming_and_cleanup.md](TODO/kiyori_architecture_refactor/25_repository_naming_and_cleanup.md) | 第二轮目录与命名整理 |
+| [26_project_quality_20261103.md](TODO/kiyori_architecture_refactor/26_project_quality_20261103.md) | 2026-11-03 全项目架构与质量审阅 |
 | [index.md](TODO/kiyori_architecture_refactor/index.md) | Kiyori 项目架构与 Operit 命名重构 |
 
 ## docs/TODO/kiyori_brand_assets_and_device_paths

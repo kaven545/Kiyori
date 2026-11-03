@@ -55,6 +55,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
+import androidx.compose.ui.platform.LocalResources
 
 private const val MAX_FILE_SUGGESTIONS = 10
 
@@ -108,6 +109,7 @@ fun MentionSuggestionPanel(
     onPackageSelected: (String) -> Unit,
 ) {
     val context = LocalContext.current
+    val localizedResources = LocalResources.current
     val chatHistories by viewModel.chatHistories.collectAsState()
     val currentChatId by viewModel.currentChatId.collectAsState()
     val searchQuery by viewModel.mentionSearchQuery.collectAsState()
@@ -244,7 +246,7 @@ fun MentionSuggestionPanel(
         ) {
             item {
                 MentionSuggestionSectionHeader(
-                    title = context.getString(R.string.mention_selector_packages_section),
+                    title = localizedResources.getString(R.string.mention_selector_packages_section),
                 )
             }
 
@@ -256,9 +258,9 @@ fun MentionSuggestionPanel(
                             MentionSuggestionEmptyRow(
                                 text =
                                     if (searchQuery.isBlank()) {
-                                        context.getString(R.string.attachment_package_empty)
+                                        localizedResources.getString(R.string.attachment_package_empty)
                                     } else {
-                                        context.getString(R.string.attachment_package_search_empty)
+                                        localizedResources.getString(R.string.attachment_package_search_empty)
                                     },
                             )
                         }
@@ -285,7 +287,7 @@ fun MentionSuggestionPanel(
 
                 item {
                     MentionSuggestionSectionHeader(
-                        title = context.getString(R.string.mention_selector_files_section),
+                        title = localizedResources.getString(R.string.mention_selector_files_section),
                     )
                 }
 
@@ -293,14 +295,14 @@ fun MentionSuggestionPanel(
                     workspacePath.isNullOrBlank() -> {
                         item {
                             MentionSuggestionEmptyRow(
-                                text = context.getString(R.string.chat_not_bound_to_workspace),
+                                text = localizedResources.getString(R.string.chat_not_bound_to_workspace),
                             )
                         }
                     }
                     workspaceDir == null || !workspaceDir.exists() || !workspaceDir.isDirectory -> {
                         item {
                             MentionSuggestionEmptyRow(
-                                text = context.getString(R.string.workspace_directory_invalid),
+                                text = localizedResources.getString(R.string.workspace_directory_invalid),
                             )
                         }
                     }
@@ -316,9 +318,9 @@ fun MentionSuggestionPanel(
                                         MentionSuggestionEmptyRow(
                                             text =
                                                 if (searchQuery.isBlank()) {
-                                                    context.getString(R.string.mention_selector_files_idle)
+                                                    localizedResources.getString(R.string.mention_selector_files_idle)
                                                 } else {
-                                                    context.getString(R.string.mention_selector_files_empty)
+                                                    localizedResources.getString(R.string.mention_selector_files_empty)
                                                 },
                                         )
                                     }

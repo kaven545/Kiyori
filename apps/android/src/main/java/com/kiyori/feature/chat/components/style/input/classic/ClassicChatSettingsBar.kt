@@ -93,6 +93,7 @@ import java.text.DecimalFormat
 import kotlin.math.roundToInt
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
+import androidx.compose.ui.platform.LocalResources
 
 @Composable
 fun ClassicChatSettingsBar(
@@ -158,6 +159,7 @@ fun ClassicChatSettingsBar(
 
     // 将模型选择逻辑封装到组件内部
     val context = LocalContext.current
+    val localizedResources = LocalResources.current
     val scope = rememberCoroutineScope()
     val characterCardManager = remember { CharacterCardManager.getInstance(context) }
     val activePromptManager = remember { ActivePromptManager.getInstance(context) }
@@ -246,7 +248,7 @@ fun ClassicChatSettingsBar(
         val minutesUntilNextSave =
             MemoryAutoSaveScheduler.getInstance()?.getMinutesUntilNextRun(effectiveCurrentProfileId)
                 ?: MemorySearchSettingsPreferences(context, effectiveCurrentProfileId).loadAutoSaveIntervalMinutes().toLong()
-        context.getString(
+        localizedResources.getString(
             R.string.memory_auto_update_runtime_status,
             pendingCandidateCount,
             minutesUntilNextSave
@@ -451,7 +453,7 @@ fun ClassicChatSettingsBar(
                                 onExpandedChange = { showMemoryDropdown = it },
                                 onInfoClick = {
                                         infoPopupContent =
-                                                context.getString(R.string.memory) to context.getString(R.string.memory_desc)
+                                                localizedResources.getString(R.string.memory) to localizedResources.getString(R.string.memory_desc)
                                         showMenu = false
                                     },
                                     onManageClick = {
@@ -484,7 +486,7 @@ fun ClassicChatSettingsBar(
                                 onInfoClick = {
                                     scope.launch {
                                         infoPopupContent =
-                                            context.getString(R.string.memory_auto_update) to
+                                            localizedResources.getString(R.string.memory_auto_update) to
                                                 buildMemoryAutoSaveDetail()
                                     }
                                     showMenu = false
@@ -500,7 +502,7 @@ fun ClassicChatSettingsBar(
                                 },
                                 onInfoClick = {
                                     infoPopupContent =
-                                        context.getString(R.string.manual_memory_update) to context.getString(R.string.manual_memory_update_desc)
+                                        localizedResources.getString(R.string.manual_memory_update) to localizedResources.getString(R.string.manual_memory_update_desc)
                                     showMenu = false
                                 }
                             )
@@ -516,8 +518,8 @@ fun ClassicChatSettingsBar(
                                 onToggle = onToggleDisableUserPreferenceDescription,
                                 onInfoClick = {
                                     infoPopupContent =
-                                        context.getString(R.string.disable_user_preference_description) to
-                                            context.getString(R.string.disable_user_preference_description_desc)
+                                        localizedResources.getString(R.string.disable_user_preference_description) to
+                                            localizedResources.getString(R.string.disable_user_preference_description_desc)
                                     showMenu = false
                                 }
                             )
@@ -548,7 +550,7 @@ fun ClassicChatSettingsBar(
                                     },
                                     onInfoClick = {
                                         infoPopupContent =
-                                                context.getString(R.string.model_config) to context.getString(R.string.model_config_desc)
+                                                localizedResources.getString(R.string.model_config) to localizedResources.getString(R.string.model_config_desc)
                                         showMenu = false
                                     }
                             )
@@ -579,17 +581,17 @@ fun ClassicChatSettingsBar(
                                 onExpandedChange = { showThinkingDropdown = it },
                                 onInfoClick = {
                                     infoPopupContent =
-                                        context.getString(R.string.thinking_settings) to context.getString(R.string.thinking_settings_desc)
+                                        localizedResources.getString(R.string.thinking_settings) to localizedResources.getString(R.string.thinking_settings_desc)
                                     showMenu = false
                                 },
                                 onThinkingModeInfoClick = {
                                     infoPopupContent =
-                                        context.getString(R.string.thinking_mode) to context.getString(R.string.thinking_mode_desc)
+                                        localizedResources.getString(R.string.thinking_mode) to localizedResources.getString(R.string.thinking_mode_desc)
                                     showMenu = false
                                 },
                                 onThinkingQualityInfoClick = {
                                     infoPopupContent =
-                                        context.getString(R.string.thinking_quality) to context.getString(R.string.thinking_quality_desc)
+                                        localizedResources.getString(R.string.thinking_quality) to localizedResources.getString(R.string.thinking_quality_desc)
                                     showMenu = false
                                 },
                                 onToggleInfoClick = { title, description ->
@@ -645,8 +647,8 @@ fun ClassicChatSettingsBar(
                                 onToggle = onToggleDisableStreamOutput,
                                 onInfoClick = {
                                     infoPopupContent =
-                                        context.getString(R.string.disable_stream_output) to
-                                            context.getString(R.string.disable_stream_output_desc)
+                                        localizedResources.getString(R.string.disable_stream_output) to
+                                            localizedResources.getString(R.string.disable_stream_output_desc)
                                     showMenu = false
                                 }
                             )
@@ -666,7 +668,7 @@ fun ClassicChatSettingsBar(
                                 onToggle = onToggleAutoRead,
                                 onInfoClick = {
                                         infoPopupContent =
-                                                context.getString(R.string.auto_read_message) to context.getString(R.string.auto_read_desc)
+                                                localizedResources.getString(R.string.auto_read_message) to localizedResources.getString(R.string.auto_read_desc)
                                     showMenu = false
                                 }
                             )
@@ -786,10 +788,11 @@ private fun SettingItem(
     onInfoClick: () -> Unit
 ) {
     val context = LocalContext.current
+    val localizedResources = LocalResources.current
     val stateDescription = if (isChecked) {
-        context.getString(R.string.enabled)
+        localizedResources.getString(R.string.enabled)
     } else {
-        context.getString(R.string.disabled)
+        localizedResources.getString(R.string.disabled)
     }
     
     Row(
@@ -873,7 +876,7 @@ private fun SettingSliderItem(
     unitText: String? = null,
     valueLabel: ((Float) -> String)? = null,
 ) {
-    var sliderValue by remember { mutableStateOf(value) }
+    var sliderValue by remember { mutableFloatStateOf(value) }
     val df = remember(decimalFormatPattern) { DecimalFormat(decimalFormatPattern) }
     var textValue by remember { mutableStateOf(df.format(value)) }
     val focusManager = LocalFocusManager.current
@@ -997,6 +1000,7 @@ private fun InputMenuToggleSettingItem(
     onInfoClick: (String, String) -> Unit
 ) {
     val context = LocalContext.current
+    val localizedResources = LocalResources.current
     val toggleTitle =
         if (toggle.titleRes != 0) stringResource(toggle.titleRes)
         else toggle.title.orEmpty()
@@ -1013,10 +1017,10 @@ private fun InputMenuToggleSettingItem(
         onToggle = toggle.onToggle,
         onInfoClick = {
             val infoTitle =
-                if (toggle.titleRes != 0) context.getString(toggle.titleRes)
+                if (toggle.titleRes != 0) localizedResources.getString(toggle.titleRes)
                 else toggle.title.orEmpty()
             val infoDescription =
-                if (toggle.descriptionRes != 0) context.getString(toggle.descriptionRes)
+                if (toggle.descriptionRes != 0) localizedResources.getString(toggle.descriptionRes)
                 else toggle.description.orEmpty()
             onInfoClick(infoTitle, infoDescription)
         }
@@ -1217,6 +1221,7 @@ private fun ThinkingSettingsItem(
     onToggleInfoClick: (String, String) -> Unit
 ) {
     val context = LocalContext.current
+    val localizedResources = LocalResources.current
 
     @Composable
     fun ThinkingSubSettingItem(
@@ -1301,7 +1306,7 @@ private fun ThinkingSettingsItem(
     val stateText = buildString {
         append(stringResource(R.string.thinking_mode))
         append(": ")
-        append(if (enableThinkingMode) context.getString(R.string.enabled) else context.getString(R.string.disabled))
+        append(if (enableThinkingMode) localizedResources.getString(R.string.enabled) else localizedResources.getString(R.string.disabled))
     }
     val accessibilityDesc =
             "${stringResource(R.string.thinking_settings)}: $thinkingTypeText, $stateText, $expandStateDesc"
@@ -1578,10 +1583,11 @@ private fun ModelSelectorItem(
     onInfoClick: () -> Unit
 ) {
     val context = LocalContext.current
+    val localizedResources = LocalResources.current
     val showAutoGlmError: () -> Unit = {
         Toast.makeText(
             context,
-            context.getString(R.string.chat_autoglm_warning),
+            localizedResources.getString(R.string.chat_autoglm_warning),
             Toast.LENGTH_LONG
         ).show()
     }

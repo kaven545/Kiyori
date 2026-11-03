@@ -33,7 +33,7 @@ import com.ai.assistance.operit.data.model.BillingMode
 import com.ai.assistance.operit.data.preferences.ApiPreferences
 import com.kiyori.ui.components.KiyoriTopBarIconButton
 import com.kiyori.app.ai.shell.KIYORI_SETTINGS_FIELD_CORNER_RADIUS_DP
-import com.kiyori.app.ai.shell.KiyoriSettingsWorkspacePage
+import com.kiyori.ui.components.settings.KiyoriSettingsWorkspacePage
 import com.kiyori.app.ai.shell.kiyoriSettingsOutlinedTextFieldColors
 import com.kiyori.data.collects.DefaultModelPricingCollect
 import com.kiyori.data.collects.PricingCurrency
@@ -42,6 +42,8 @@ import com.kiyori.design.theme.LocalKiyoriSettingsColors
 import com.kiyori.platform.util.AppLogger
 import java.util.Locale
 import kotlinx.coroutines.launch
+import androidx.compose.runtime.mutableDoubleStateOf
+import androidx.compose.runtime.mutableIntStateOf
 
 private data class ModelCost(
     val amount: Double,
@@ -64,8 +66,8 @@ fun TokenUsageStatisticsScreen(
     val chatHistoryManager = remember { ChatHistoryManager.getInstance(context) }
     val usageHistoryLoadFailedMessage = stringResource(R.string.settings_usage_history_load_failed)
 
-    var totalChats by remember { mutableStateOf(0) }
-    var totalMessages by remember { mutableStateOf(0) }
+    var totalChats by remember { mutableIntStateOf(0) }
+    var totalMessages by remember { mutableIntStateOf(0) }
 
     val providerModelTokenUsage = remember { mutableStateMapOf<String, Triple<Long, Long, Long>>() }
     val providerModelRequestCounts = remember { mutableStateMapOf<String, Int>() }
@@ -80,7 +82,7 @@ fun TokenUsageStatisticsScreen(
     var showResetModelDialog by remember { mutableStateOf(false) }
     var resetModel by remember { mutableStateOf("") }
 
-    var usdToCnyRate by remember { mutableStateOf(DEFAULT_USD_TO_CNY_RATE) }
+    var usdToCnyRate by remember { mutableDoubleStateOf(DEFAULT_USD_TO_CNY_RATE) }
     var usdToCnyRateInput by remember { mutableStateOf(DEFAULT_USD_TO_CNY_RATE.toString()) }
 
     LaunchedEffect(Unit) {

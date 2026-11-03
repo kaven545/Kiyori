@@ -66,6 +66,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import androidx.compose.ui.platform.LocalResources
 
 private const val RESET_PERMISSION_OPERATION = "reset_permissions"
 
@@ -91,6 +92,7 @@ data class PermissionInfo(
 @Composable
 fun AppPermissionsScreen(navController: NavController) {
     val context = LocalContext.current
+    val localizedResources = LocalResources.current
     val packageManager = context.packageManager
     val coroutineScope = rememberCoroutineScope()
     var searchQuery by rememberSaveable { mutableStateOf("") }
@@ -204,7 +206,7 @@ fun AppPermissionsScreen(navController: NavController) {
             } catch (e: Exception) {
                 if (selectedApp?.packageName == packageName) {
                     errorMessage =
-                        context.getString(R.string.toolbox_permissions_get_error, e.message ?: "")
+                        localizedResources.getString(R.string.toolbox_permissions_get_error, e.message ?: "")
                     showError = true
                 }
             } finally {
@@ -244,7 +246,7 @@ fun AppPermissionsScreen(navController: NavController) {
                 } else {
                     if (selectedApp?.packageName == packageName) {
                         errorMessage =
-                            context.getString(
+                            localizedResources.getString(
                                 R.string.toolbox_permissions_modify_error,
                                 result.stderr,
                             )
@@ -256,7 +258,7 @@ fun AppPermissionsScreen(navController: NavController) {
             } catch (e: Exception) {
                 if (selectedApp?.packageName == packageName) {
                     errorMessage =
-                        context.getString(
+                        localizedResources.getString(
                             R.string.toolbox_permissions_modify_error,
                             e.message ?: "",
                         )
@@ -290,7 +292,7 @@ fun AppPermissionsScreen(navController: NavController) {
                 } else {
                     if (selectedApp?.packageName == packageName) {
                         errorMessage =
-                            context.getString(
+                            localizedResources.getString(
                                 R.string.toolbox_permissions_reset_error,
                                 result.stderr,
                             )
@@ -302,7 +304,7 @@ fun AppPermissionsScreen(navController: NavController) {
             } catch (e: Exception) {
                 if (selectedApp?.packageName == packageName) {
                     errorMessage =
-                        context.getString(
+                        localizedResources.getString(
                             R.string.toolbox_permissions_reset_error,
                             e.message ?: "",
                         )
@@ -346,7 +348,7 @@ fun AppPermissionsScreen(navController: NavController) {
                                 ) {
                                     // 应用计数信息
                                     Text(
-                                            text = context.getString(R.string.file_count, filteredApps.size),
+                                            text = localizedResources.getString(R.string.file_count, filteredApps.size),
                                             style = MaterialTheme.typography.labelMedium,
                                             color = colorScheme.onSurfaceVariant,
                                             modifier =
@@ -366,7 +368,7 @@ fun AppPermissionsScreen(navController: NavController) {
                                     CircularProgressIndicator()
                                     Spacer(modifier = Modifier.height(16.dp))
                                     Text(
-                                            context.getString(R.string.file_manager_loading),
+                                            localizedResources.getString(R.string.file_manager_loading),
                                             style = MaterialTheme.typography.bodyMedium,
                                             color = colorScheme.onSurfaceVariant
                                     )
@@ -390,7 +392,7 @@ fun AppPermissionsScreen(navController: NavController) {
                                     )
                                     Spacer(modifier = Modifier.height(16.dp))
                                     Text(
-                                            text = if (appListFailure) "应用列表读取失败" else context.getString(R.string.no_apps_found_anywhere),
+                                            text = if (appListFailure) "应用列表读取失败" else localizedResources.getString(R.string.no_apps_found_anywhere),
                                             style = MaterialTheme.typography.titleLarge,
                                             color = colorScheme.onSurface
                                     )
@@ -398,9 +400,9 @@ fun AppPermissionsScreen(navController: NavController) {
                                     Text(
                                             text =
                                                     if (appListFailure) "可以重试读取，现有搜索与筛选会保留。"
-                                                    else if (searchQuery.isNotEmpty()) context.getString(R.string.try_different_keywords)
-                                                    else if (!showSystemApps) context.getString(R.string.try_show_system_apps)
-                                                    else context.getString(R.string.no_apps_found_anywhere),
+                                                    else if (searchQuery.isNotEmpty()) localizedResources.getString(R.string.try_different_keywords)
+                                                    else if (!showSystemApps) localizedResources.getString(R.string.try_show_system_apps)
+                                                    else localizedResources.getString(R.string.no_apps_found_anywhere),
                                             style = MaterialTheme.typography.bodyMedium,
                                             color = colorScheme.onSurfaceVariant,
                                             textAlign = TextAlign.Center
@@ -459,7 +461,7 @@ fun AppPermissionsScreen(navController: NavController) {
                                 ) {
                                     Icon(
                                             imageVector = Icons.AutoMirrored.Filled.ArrowBack,
-                                            contentDescription = context.getString(R.string.back),
+                                            contentDescription = localizedResources.getString(R.string.back),
                                             tint = colorScheme.primary
                                     )
                                 }
@@ -525,7 +527,7 @@ fun AppPermissionsScreen(navController: NavController) {
                                 ) {
                                     Icon(
                                             imageVector = Icons.Default.RestartAlt,
-                                            contentDescription = context.getString(R.string.toolbox_permissions_reset),
+                                            contentDescription = localizedResources.getString(R.string.toolbox_permissions_reset),
                                             tint = colorScheme.onSecondaryContainer,
                                             modifier = Modifier.size(20.dp)
                                     )
@@ -555,7 +557,7 @@ fun AppPermissionsScreen(navController: NavController) {
                             ) {
                                 Column(modifier = Modifier.padding(16.dp)) {
                                     Text(
-                                            context.getString(R.string.toolbox_permissions_overview),
+                                            localizedResources.getString(R.string.toolbox_permissions_overview),
                                             style = MaterialTheme.typography.titleMedium,
                                             color = colorScheme.onSurface
                                     )
@@ -569,7 +571,7 @@ fun AppPermissionsScreen(navController: NavController) {
                                         // 总权限数
                                         PermissionStat(
                                                 count = totalPerms,
-                                                label = context.getString(R.string.toolbox_permissions_total),
+                                                label = localizedResources.getString(R.string.toolbox_permissions_total),
                                                 icon = Icons.AutoMirrored.Filled.List,
                                                 tone = KiyoriSemanticTone.BLUE,
                                         )
@@ -577,7 +579,7 @@ fun AppPermissionsScreen(navController: NavController) {
                                         // 已授权数
                                         PermissionStat(
                                                 count = grantedPerms,
-                                                label = context.getString(R.string.toolbox_permissions_granted),
+                                                label = localizedResources.getString(R.string.toolbox_permissions_granted),
                                                 icon = Icons.Default.Check,
                                                 tone = KiyoriSemanticTone.GREEN,
                                         )
@@ -585,7 +587,7 @@ fun AppPermissionsScreen(navController: NavController) {
                                         // 危险权限数
                                         PermissionStat(
                                                 count = dangerousPerms,
-                                                label = context.getString(R.string.toolbox_permissions_dangerous),
+                                                label = localizedResources.getString(R.string.toolbox_permissions_dangerous),
                                                 icon = Icons.Default.Warning,
                                                 tone = KiyoriSemanticTone.ORANGE,
                                         )
@@ -604,7 +606,7 @@ fun AppPermissionsScreen(navController: NavController) {
                                     CircularProgressIndicator()
                                     Spacer(modifier = Modifier.height(16.dp))
                                     Text(
-                                            context.getString(R.string.toolbox_permissions_loading_info),
+                                            localizedResources.getString(R.string.toolbox_permissions_loading_info),
                                             style = MaterialTheme.typography.bodyMedium,
                                             color = colorScheme.onSurfaceVariant
                                     )
@@ -627,13 +629,13 @@ fun AppPermissionsScreen(navController: NavController) {
                                     )
                                     Spacer(modifier = Modifier.height(16.dp))
                                     Text(
-                                            text = context.getString(R.string.toolbox_permissions_no_special),
+                                            text = localizedResources.getString(R.string.toolbox_permissions_no_special),
                                             style = MaterialTheme.typography.titleMedium,
                                             textAlign = TextAlign.Center
                                     )
                                     Spacer(modifier = Modifier.height(8.dp))
                                     Text(
-                                            text = context.getString(R.string.toolbox_permissions_no_special_desc),
+                                            text = localizedResources.getString(R.string.toolbox_permissions_no_special_desc),
                                             style = MaterialTheme.typography.bodyMedium,
                                             color = colorScheme.onSurfaceVariant,
                                             textAlign = TextAlign.Center
@@ -652,20 +654,20 @@ fun AppPermissionsScreen(navController: NavController) {
                                         // 权限组标题
                                         val groupName =
                                                 when (group) {
-                                                                    "ACTIVITY_RECOGNITION" -> context.getString(R.string.permission_group_activity)
-                "CALENDAR" -> context.getString(R.string.permission_group_calendar)
-                "CALL_LOG" -> context.getString(R.string.permission_group_call_log)
-                "CAMERA" -> context.getString(R.string.permission_group_camera)
-                "CONTACTS" -> context.getString(R.string.permission_group_contacts)
-                "LOCATION" -> context.getString(R.string.permission_group_location)
-                "MICROPHONE" -> context.getString(R.string.permission_group_microphone)
-                "PHONE" -> context.getString(R.string.permission_group_phone)
-                "SENSORS" -> context.getString(R.string.permission_group_sensors)
-                "SMS" -> context.getString(R.string.permission_group_sms)
-                "STORAGE" -> context.getString(R.string.permission_group_storage)
-                "OTHER_GRANTED" -> context.getString(R.string.permission_group_other_granted)
-                "OTHER_DENIED" -> context.getString(R.string.permission_group_other_denied)
-                else -> context.getString(R.string.permission_group_other)
+                                                                    "ACTIVITY_RECOGNITION" -> localizedResources.getString(R.string.permission_group_activity)
+                "CALENDAR" -> localizedResources.getString(R.string.permission_group_calendar)
+                "CALL_LOG" -> localizedResources.getString(R.string.permission_group_call_log)
+                "CAMERA" -> localizedResources.getString(R.string.permission_group_camera)
+                "CONTACTS" -> localizedResources.getString(R.string.permission_group_contacts)
+                "LOCATION" -> localizedResources.getString(R.string.permission_group_location)
+                "MICROPHONE" -> localizedResources.getString(R.string.permission_group_microphone)
+                "PHONE" -> localizedResources.getString(R.string.permission_group_phone)
+                "SENSORS" -> localizedResources.getString(R.string.permission_group_sensors)
+                "SMS" -> localizedResources.getString(R.string.permission_group_sms)
+                "STORAGE" -> localizedResources.getString(R.string.permission_group_storage)
+                "OTHER_GRANTED" -> localizedResources.getString(R.string.permission_group_other_granted)
+                "OTHER_DENIED" -> localizedResources.getString(R.string.permission_group_other_denied)
+                else -> localizedResources.getString(R.string.permission_group_other)
                                                 }
 
                                         Surface(
@@ -712,7 +714,7 @@ fun AppPermissionsScreen(navController: NavController) {
 
                                                     Text(
                                                             text =
-                                                                    "${permissions.size} ${context.getString(R.string.toolbox_permissions_count_suffix)}",
+                                                                    "${permissions.size} ${localizedResources.getString(R.string.toolbox_permissions_count_suffix)}",
                                                             style =
                                                                     MaterialTheme.typography
                                                                             .bodySmall,
@@ -764,7 +766,7 @@ fun AppPermissionsScreen(navController: NavController) {
                                 modifier = Modifier.size(28.dp)
                         )
                         Spacer(modifier = Modifier.width(8.dp))
-                        Text(context.getString(R.string.operation_failed))
+                        Text(localizedResources.getString(R.string.operation_failed))
                     }
                 },
                 text = { Text(errorMessage!!, style = MaterialTheme.typography.bodyMedium) },
@@ -775,7 +777,7 @@ fun AppPermissionsScreen(navController: NavController) {
                                     ButtonDefaults.textButtonColors(
                                             contentColor = colorScheme.primary
                                     )
-                    ) { Text(context.getString(R.string.confirm)) }
+                    ) { Text(localizedResources.getString(R.string.confirm)) }
                 },
                 shape = RoundedCornerShape(16.dp),
                 containerColor = colorScheme.surface,
@@ -823,6 +825,7 @@ fun PermissionStat(
 @Composable
 fun AppItem(app: AppInfo, onClick: () -> Unit) {
     val context = LocalContext.current
+    val localizedResources = LocalResources.current
     Card(
             onClick = onClick,
             modifier = Modifier.fillMaxWidth().padding(vertical = 6.dp),
@@ -901,7 +904,7 @@ fun AppItem(app: AppInfo, onClick: () -> Unit) {
                         )
                         Spacer(modifier = Modifier.width(4.dp))
                         Text(
-                                                                    text = context.getString(R.string.toolbox_permissions_system_apps),
+                                                                    text = localizedResources.getString(R.string.toolbox_permissions_system_apps),
                                 style = MaterialTheme.typography.labelSmall,
                                 color = colorScheme.error.copy(alpha = 0.8f),
                         )
@@ -913,7 +916,7 @@ fun AppItem(app: AppInfo, onClick: () -> Unit) {
             KiyoriSemanticIconBadge(
                     imageVector = Icons.Default.Security,
                     tone = KiyoriSemanticTone.RED,
-                    contentDescription = context.getString(R.string.toolbox_permissions_view),
+                    contentDescription = localizedResources.getString(R.string.toolbox_permissions_view),
                     containerSize = 40.dp,
                     iconSize = 19.dp,
             )
@@ -929,6 +932,7 @@ fun PermissionItem(
     enabled: Boolean,
 ) {
     val context = LocalContext.current
+    val localizedResources = LocalResources.current
     val groupColors = groupTone.resolveColors()
     val statusTone =
         if (permission.granted) KiyoriSemanticTone.GREEN else KiyoriSemanticTone.RED
@@ -992,7 +996,7 @@ fun PermissionItem(
                     if (permission.dangerous) {
                         Icon(
                                 imageVector = Icons.Default.Warning,
-                                                                            contentDescription = context.getString(R.string.dangerous_permission),
+                                                                            contentDescription = localizedResources.getString(R.string.dangerous_permission),
                                 tint =
                                         KiyoriSemanticTone.ORANGE
                                             .resolveColors()
@@ -1005,7 +1009,7 @@ fun PermissionItem(
                                 imageVector =
                                         if (permission.granted) Icons.Default.Check
                                         else Icons.Default.Lock,
-                                contentDescription = if (permission.granted) context.getString(R.string.granted) else context.getString(R.string.not_granted),
+                                contentDescription = if (permission.granted) localizedResources.getString(R.string.granted) else localizedResources.getString(R.string.not_granted),
                                 tint =
                                         statusColors.icon,
                                 modifier = Modifier.size(24.dp)

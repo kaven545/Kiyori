@@ -1,5 +1,7 @@
 package com.kiyori.feature.player
 
+import androidx.compose.material.icons.automirrored.outlined.OpenInNew
+import androidx.compose.material.icons.automirrored.outlined.Comment
 import android.provider.OpenableColumns
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -193,9 +195,9 @@ internal fun PlayerPanelHost(initial: PlayerPanel, session: PlayerSession, state
                 PlayerPanel.MORE -> {
                     if(state.request?.source == PlayerMediaSource.ANIME) PlayerPanelAction("Syncplay 一起看", "加入房间同步番剧与聊天", Icons.Outlined.Groups) { page = PlayerPanel.SYNCPLAY }
                     if(state.request?.source == PlayerMediaSource.ANIME) {
-                        PlayerPanelAction("分集资料与评论", "Bangumi 剧集简介、评论与回复", Icons.Outlined.Comment) { page = PlayerPanel.ANIME_COMMENTS }
+                        PlayerPanelAction("分集资料与评论", "Bangumi 剧集简介、评论与回复", Icons.AutoMirrored.Outlined.Comment) { page = PlayerPanel.ANIME_COMMENTS }
                         PlayerPanelAction("远程投屏", "搜索同一局域网的 DLNA 播放设备", Icons.Outlined.Cast) { page = PlayerPanel.ANIME_CAST }
-                        PlayerPanelAction("外部播放", "使用系统选择器打开当前媒体", Icons.Outlined.OpenInNew) {
+                        PlayerPanelAction("外部播放", "使用系统选择器打开当前媒体", Icons.AutoMirrored.Outlined.OpenInNew) {
                             try { com.kiyori.integration.ai.launchAnimeExternalPlayer(context,session); importError = null }
                             catch(e: Exception) { importError = e.message ?: "外部播放器打开失败" }
                         }
