@@ -4,6 +4,7 @@ import android.content.ClipData
 import android.content.Intent
 import android.os.Build
 import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.compose.BackHandler
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -15,6 +16,12 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.lazy.grid.GridItemSpan
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.*
+import androidx.compose.foundation.shape.RoundedCornerShape
+import com.kiyori.data.imagegeneration.LocalImageWorkspaceStore
+import com.kiyori.ui.components.KiyoriCompactTextField
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -40,7 +47,7 @@ import kotlinx.coroutines.withContext
 
 @Composable
 internal fun LocalImageGallery(refreshKey: String?, initialImage: String? = null, onReuse: (LocalImageRequest?, AnimaGenerationRequest?) -> Unit,
-    onUseImage: (AnimaSavedImage) -> Unit, onSettings: () -> Unit) {
+    onUseImage: (AnimaSavedImage) -> Unit, onSettings: () -> Unit, onLogs: () -> Unit = {}, onBack: () -> Unit = {}) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val store = remember(context) { AnimaResultStore(KiyoriPaths.animaResultsDir(context)) }
@@ -57,6 +64,24 @@ internal fun LocalImageGallery(refreshKey: String?, initialImage: String? = null
     var savedIds by rememberSaveable { mutableStateOf(emptyList<String>()) }
     var pendingExportId by rememberSaveable { mutableStateOf<String?>(null) }
     var pickerOpen by rememberSaveable { mutableStateOf(false) }
+    val preferences = remember(context) { LocalImageWorkspaceStore(context) }
+    var favorites by remember { mutableStateOf(preferences.favoriteImageIds()) }
+    var filter by rememberSaveable { mutableStateOf("全部") }
+    var menu by remember { mutableStateOf(false) }
+    var searching by rememberSaveable { mutableStateOf(false) }
+    var query by rememberSaveable { mutableStateOf("") }
+    BackHandler(searching) { searching = false; query = "" }
+    var favoriteBusy by remember { mutableStateOf(false) }
+    fun toggleFavorite(id: String) {
+        if (favoriteBusy) return
+        val next = if (id in favorites) favorites - id else favorites + id
+        favoriteBusy = true
+        scope.launch {
+            try { withContext(Dispatchers.IO) { preferences.saveFavoriteImageIds(next) }; favorites = next }
+            catch (failure: Exception) { error = localImageFailure(failure) }
+            finally { favoriteBusy = false }
+        }
+    }
     LaunchedEffect(refreshKey, reload) {
         loading = true
         try { images = withContext(Dispatchers.IO) { store.list(100) }; selected = selected.filter { id -> images.any { it.id == id } } }
@@ -98,14 +123,39 @@ internal fun LocalImageGallery(refreshKey: String?, initialImage: String? = null
         catch (failure: Exception) { error = "本次已保存 $completed 张；其余保存未完成，可重试。${localImageFailure(failure)}" }
         finally { busy = false }
     }
-    Column(Modifier.fillMaxSize().padding(horizontal = 12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        Text("历史 · ${images.size}", style = MaterialTheme.typography.headlineSmall, modifier = Modifier.padding(top = 12.dp))
-        Text("最近 100 张 · 原始 PNG 与生成参数 · 长按多选", style = MaterialTheme.typography.bodySmall)
+    val visible = (if (newestFirst) images else images.reversed()).filter { image ->
+        filter != "失败" && (filter != "收藏" || image.id in favorites) && (query.isBlank() || image.id.contains(query.trim(), true) ||
+            java.time.Instant.ofEpochMilli(image.metadata.lastModified()).atZone(java.time.ZoneId.systemDefault()).toLocalDate().let { day ->
+                day.toString().contains(query.trim()) || "${day.monthValue}月${day.dayOfMonth}日".contains(query.trim())
+            })
+    }
+    Column(Modifier.fillMaxSize().imePadding()) {
+        LocalImageHeader(LocalImageTab.HISTORY, onBack, {}, {}) {
+            IconButton(onClick = { searching = !searching; if (!searching) query = ""; selected = emptyList() }) {
+                Icon(Icons.Outlined.Search, "搜索作品")
+            }
+            Box {
+                IconButton(onClick = { menu = true }) { Icon(Icons.Outlined.MoreVert, "历史操作") }
+                DropdownMenu(menu, { menu = false }) {
+                    DropdownMenuItem(text = { Text(if (newestFirst) "最早在前 ↑" else "最新在前 ↓") }, onClick = { newestFirst = !newestFirst; menu = false })
+                    DropdownMenuItem(text = { Text("刷新") }, enabled = !busy && !pickerOpen && !loading, onClick = { reload++; menu = false })
+                    DropdownMenuItem(text = { Text("全选") }, enabled = visible.isNotEmpty() && !busy && !pickerOpen,
+                        onClick = { selected = visible.map { it.id }; menu = false })
+                }
+            }
+        }
+        Column(Modifier.weight(1f).padding(horizontal = 20.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        if (searching) KiyoriCompactTextField(query, { query = it.take(128); selected = emptyList() }, modifier = Modifier.fillMaxWidth(),
+            placeholder = { Text("搜索作品编号或日期") }, singleLine = true, shape = MaterialTheme.shapes.medium,
+            trailingIcon = { IconButton(onClick = { query = ""; searching = false }) { Icon(Icons.Outlined.Close, "关闭作品搜索") } })
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            listOf("全部", "成功", "失败", "收藏").forEach { value ->
+                FilterChip(filter == value, { filter = value; selected = emptyList() }, label = { Text(value) })
+            }
+        }
+        Text("最近 100 张 · 原始 PNG", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         if (Build.VERSION.SDK_INT < 29) Text("保存到相册需要 Android 10；单张作品仍可保存到选定目录。", style = MaterialTheme.typography.bodySmall)
         FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            TextButton(onClick = { newestFirst = !newestFirst }) { Text(if (newestFirst) "最新在前 ↓" else "最早在前 ↑") }
-            TextButton(enabled = !busy && !pickerOpen && !loading, onClick = { reload++ }) { Text("刷新") }
-            if (images.isNotEmpty()) TextButton(enabled = !busy && !pickerOpen, onClick = { selected = images.map { it.id } }) { Text("全选") }
             if (selected.isNotEmpty()) {
                 TextButton(enabled = !busy && !pickerOpen && Build.VERSION.SDK_INT >= 29 && selected.any { it !in savedIds }, onClick = { val ids = selected.toList(); busy = true; scope.launch { saveToGallery(ids) } }) { Text("保存 ${selected.size} 张") }
                 TextButton(enabled = !busy && !pickerOpen, onClick = { deleting = selected.toList() }) { Text("删除") }
@@ -114,23 +164,38 @@ internal fun LocalImageGallery(refreshKey: String?, initialImage: String? = null
         }
         if (busy || loading) LinearProgressIndicator(Modifier.fillMaxWidth())
         error?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
-        if (images.isEmpty() && !loading) Text("还没有作品。成功生成后会自动保存在这里。", style = MaterialTheme.typography.bodyMedium)
+        if (filter == "失败") {
+            OutlinedCard(Modifier.fillMaxWidth()) { Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text(if (generation.errorCode != null) "最近一次生成失败" else "当前没有失败任务", style = MaterialTheme.typography.titleSmall)
+                generation.errorCode?.let { Text(localImageError(it), style = MaterialTheme.typography.bodySmall) }
+                Text("失败任务没有作品图片；阶段、错误与已有记录可在诊断日志中查看。", style = MaterialTheme.typography.bodySmall)
+                TextButton(onClick = onLogs) { Text("查看失败诊断") }
+            } }
+        } else if (images.isEmpty() && !loading) Text("还没有作品。成功生成后会自动保存在这里。", style = MaterialTheme.typography.bodyMedium)
+        else if (filter == "收藏" && images.none { it.id in favorites }) Text("暂无收藏，在作品详情中点击收藏。", style = MaterialTheme.typography.bodyMedium)
+        else if (visible.isEmpty() && !loading) Text("没有匹配的作品。", style = MaterialTheme.typography.bodyMedium)
         LazyVerticalGrid(GridCells.Adaptive(140.dp), modifier = Modifier.weight(1f), contentPadding = PaddingValues(bottom = 24.dp),
-            horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            items(if (newestFirst) images else images.reversed(), key = { it.id }) { image ->
+            horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            val today = java.time.LocalDate.now()
+            visible.groupBy { java.time.Instant.ofEpochMilli(it.metadata.lastModified()).atZone(java.time.ZoneId.systemDefault()).toLocalDate() }
+                .forEach { (day, group) ->
+                item(key = "date-$day", span = { GridItemSpan(maxLineSpan) }) {
+                    Text(when (day) { today -> "今天"; today.minusDays(1) -> "昨天"; else -> "${if (day.year == today.year) "" else "${day.year}年"}${day.monthValue}月${day.dayOfMonth}日" },
+                        Modifier.padding(top = 8.dp, bottom = 4.dp), style = MaterialTheme.typography.titleSmall)
+                }
+                items(group, key = { it.id }) { image ->
                 Card(Modifier.fillMaxWidth().combinedClickable(enabled = !busy && !pickerOpen,
                     onClick = { if (selected.isEmpty()) { error = null; currentId = image.id } else selected = if (image.id in selected) selected - image.id else selected + image.id },
-                    onLongClick = { selected = if (image.id in selected) selected - image.id else selected + image.id })) {
+                    onLongClick = { selected = if (image.id in selected) selected - image.id else selected + image.id }), shape = RoundedCornerShape(14.dp)) {
                     Box {
                         AsyncImage(image.image, "作品缩略图", Modifier.fillMaxWidth().aspectRatio(1f), contentScale = ContentScale.Crop)
                         if (selected.isNotEmpty()) Checkbox(image.id in selected, onCheckedChange = null, modifier = Modifier.align(Alignment.TopEnd))
+                        else if (image.id in favorites) Icon(Icons.Outlined.Favorite, "已收藏", Modifier.align(Alignment.TopEnd).padding(8.dp).size(20.dp), tint = MaterialTheme.colorScheme.primary)
                     }
-                    Text(java.text.DateFormat.getDateTimeInstance(java.text.DateFormat.SHORT, java.text.DateFormat.SHORT)
-                        .format(java.util.Date(image.metadata.lastModified())), Modifier.padding(10.dp), style = MaterialTheme.typography.labelSmall)
                 }
-            }
+            } }
         }
-    }
+    } }
     currentId?.let { id ->
         // 分页时先展示列表中已知的原图，参数在后台核对；不能因参数 I/O 重建整个 Dialog。
         var image by remember(id) { mutableStateOf(images.firstOrNull { it.id == id }) }
@@ -195,6 +260,10 @@ internal fun LocalImageGallery(refreshKey: String?, initialImage: String? = null
             },
             onReuse = { onReuse(local, harem); currentId = null },
             onUseImage = { onUseImage(chosen); currentId = null }, extraActions = {
+                TextButton(enabled = !favoriteBusy, onClick = { toggleFavorite(chosen.id) }) {
+                    Icon(if (chosen.id in favorites) Icons.Outlined.Favorite else Icons.Outlined.FavoriteBorder, null, Modifier.size(18.dp))
+                    Spacer(Modifier.width(6.dp)); Text(if (chosen.id in favorites) "取消收藏" else "收藏作品")
+                }
                 com.kiyori.feature.toolbox.screens.anima.AnimaOutputCopyActions(chosen, generation, generation.running || busy) {
                     currentId = null; onSettings()
                 }

@@ -3,12 +3,14 @@ package com.kiyori.feature.toolbox.screens.imagegeneration
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.*
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Modifier
@@ -44,7 +46,9 @@ internal fun LocalPromptEditor(positive: String, onPositive: (String) -> Unit, n
     var pendingDelete by remember { mutableStateOf<LocalPromptTag?>(null) }
     var presetName by rememberSaveable { mutableStateOf("") }
     var savingPreset by rememberSaveable { mutableStateOf(false) }
-    var negativeExpanded by rememberSaveable { mutableStateOf(negative?.isNotBlank() == true) }
+    var negativeExpanded by rememberSaveable { mutableStateOf(true) }
+    var negativeTagsExpanded by rememberSaveable { mutableStateOf(false) }
+    var actions by remember { mutableStateOf(false) }
     LaunchedEffect(negative?.isNotBlank()) { if (negative?.isNotBlank() == true) negativeExpanded = true }
     var busy by remember { mutableStateOf(false) }
     LaunchedEffect(Unit) {
@@ -74,30 +78,46 @@ internal fun LocalPromptEditor(positive: String, onPositive: (String) -> Unit, n
             finally { busy = false }
         }
     }
-    Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow)) {
-        Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                Text("提示词", style = MaterialTheme.typography.titleMedium)
-                TextButton(enabled = enabled && library != null, onClick = { open = true }) { Text("标签库") }
+        Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Text("提示词", Modifier.weight(1f), style = MaterialTheme.typography.titleSmall)
+                TextButton(enabled = enabled && library != null, onClick = { open = true }, contentPadding = PaddingValues(horizontal = 10.dp, vertical = 0.dp)) {
+                    Icon(Icons.Outlined.Sell, null, Modifier.size(16.dp)); Spacer(Modifier.width(4.dp)); Text("标签库")
+                }
+                Box {
+                    IconButton(enabled = enabled, onClick = { actions = true }, modifier = Modifier.size(32.dp)) { Icon(Icons.Outlined.MoreVert, "提示词操作", Modifier.size(18.dp)) }
+                    DropdownMenu(actions, { actions = false }) {
+                        if (negative != null) DropdownMenuItem(text = { Text("负面提示词") }, onClick = { negativeExpanded = !negativeExpanded; actions = false })
+                        if (negative != null) DropdownMenuItem(text = { Text(if (negativeTagsExpanded) "隐藏负面标签" else "显示负面标签") },
+                            onClick = { negativeExpanded = true; negativeTagsExpanded = !negativeTagsExpanded; actions = false })
+                        DropdownMenuItem(text = { Text("收藏") }, enabled = positive.isNotBlank() && library != null && !busy,
+                            onClick = { savingPreset = true; actions = false })
+                        DropdownMenuItem(text = { Text("收藏夹 ${library?.presets?.size ?: 0}") }, enabled = library != null,
+                            onClick = { open = true; actions = false })
+                    }
+                }
             }
-            KiyoriCompactTextField(positive, onPositive, label = { Text("画面描述") }, modifier = Modifier.fillMaxWidth(),
-                enabled = enabled, minLines = 2, maxLines = 8, placeholder = { Text("人物、场景、光线、画风…") })
+            KiyoriCompactTextField(positive, onPositive, modifier = Modifier.fillMaxWidth().semantics { contentDescription = "画面描述" },
+                shape = MaterialTheme.shapes.medium, enabled = enabled, minLines = 4, maxLines = 6, placeholder = { Text("人物、场景、光线、画风…") })
             PromptChips(positive, library?.tags.orEmpty(), enabled, onPositive)
             if (negative != null) {
+                Text("负面提示词", style = MaterialTheme.typography.labelLarge,
+                    modifier = Modifier.padding(top = 6.dp).clickable(enabled = enabled, role = Role.Button) { negativeExpanded = !negativeExpanded }
+                        .semantics {
+                            if (enabled) customActions = listOf(CustomAccessibilityAction(if (negativeTagsExpanded) "隐藏负面标签" else "显示负面标签") {
+                                negativeExpanded = true; negativeTagsExpanded = !negativeTagsExpanded; true
+                            })
+                        })
                 if (negativeExpanded) {
-                KiyoriCompactTextField(negative, onNegative, label = { Text("负面提示词") }, modifier = Modifier.fillMaxWidth(),
-                    enabled = enabled, minLines = 2, maxLines = 5, placeholder = { Text("不希望出现的内容") })
-                PromptChips(negative, library?.tags.orEmpty(), enabled, onNegative)
+                KiyoriCompactTextField(negative, onNegative, modifier = Modifier.fillMaxWidth().semantics { contentDescription = "负面提示词" },
+                    shape = MaterialTheme.shapes.small, enabled = enabled, minLines = 1, maxLines = 3, placeholder = { Text("不希望出现的内容") },
+                    trailingIcon = { IconButton(enabled = enabled, onClick = { onNegative(""); negativeExpanded = false }) { Icon(Icons.Outlined.Close, "清除负面提示词", Modifier.size(18.dp)) } })
+                // 默认紧凑输入；通过菜单或读屏动作展开后，仍复用原标签权重/移除操作。
+                if (negativeTagsExpanded) PromptChips(negative, library?.tags.orEmpty(), enabled, onNegative)
                 }
             } else Text("此 Anima 执行档固定 CFG=1，不使用负面提示词。", style = MaterialTheme.typography.bodySmall)
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                if (negative != null) TextButton(enabled = enabled, onClick = { negativeExpanded = !negativeExpanded }) { Text("负面提示词") }
-                TextButton(enabled = enabled && positive.isNotBlank() && library != null && !busy, onClick = { savingPreset = true }) { Text("收藏") }
-                TextButton(enabled = enabled && library != null, onClick = { open = true }) { Text("收藏夹 ${library?.presets?.size ?: 0}") }
-            }
             error?.let { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall) }
         }
-    }
     if (open) ModalBottomSheet(onDismissRequest = { open = false }, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
         val current = library
         Column(Modifier.fillMaxWidth().heightIn(max = 720.dp).padding(horizontal = 20.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -174,7 +194,7 @@ internal fun PromptChips(text: String, tags: List<LocalPromptTag>, enabled: Bool
         tokens.take(40).forEach { token -> key(token.en) {
             val decrease = { onChange(PromptTokens.join(PromptTokens.decreaseWeight(tokens, token.id))) }
             val remove = { onChange(PromptTokens.join(PromptTokens.remove(tokens, token.id))) }
-            // 与工具箱首页相同：紧凑单行视觉、独立 48dp 触控区；双语与操作放入长按菜单。
+            // 胶囊保持紧凑视觉，独立48dp触控区保留权重/移除操作，避免缩小文字后难以点击。
             Box(Modifier.heightIn(min = 48.dp).clip(CircleShape)
                 .combinedClickable(enabled = enabled, role = Role.Button,
                     onClickLabel = "增加标签权重", onClick = { onChange(PromptTokens.join(PromptTokens.increaseWeight(tokens, token.id))) },
@@ -187,8 +207,8 @@ internal fun PromptChips(text: String, tags: List<LocalPromptTag>, enabled: Bool
                 }, contentAlignment = Alignment.Center) {
                 Surface(shape = CircleShape,
                     color = if (token.weight > 0) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.secondaryContainer,
-                    border = BorderStroke(0.5.dp, MaterialTheme.colorScheme.outlineVariant)) {
-                    Row(Modifier.padding(horizontal = 12.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically,
+                    border = null) {
+                    Row(Modifier.padding(horizontal = 12.dp, vertical = 5.dp), verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                         Text(token.zh.ifBlank { token.en }, style = MaterialTheme.typography.labelLarge,
                             modifier = Modifier.widthIn(max = 180.dp), maxLines = 1, overflow = TextOverflow.Ellipsis)

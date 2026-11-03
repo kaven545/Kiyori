@@ -96,6 +96,23 @@ class LocalImageWorkspaceLayoutTest {
         listOf(320 to 1.5f, 360 to 1f, 800 to 1.5f).forEach { (width, font) -> render(width, font) }
     }
 
+    @Test fun referenceViewportKeepsFivePagesAndPrimaryControlsReachable() {
+        org.robolectric.util.ReflectionHelpers.setStaticField(android.os.Build::class.java, "SOC_MODEL", "SM8850")
+        render(366, 1f, recommended = true, viewportHeight = 848)
+    }
+
+    @Test fun favoriteSelectionIsPersistedAsAnIndependentCopy() {
+        val context = org.robolectric.RuntimeEnvironment.getApplication()
+        val store = LocalImageWorkspaceStore(context)
+        assertTrue(store.favoriteImageIds().isEmpty())
+        val ids = mutableSetOf("a", "b")
+        store.saveFavoriteImageIds(ids)
+        ids.clear()
+        assertEquals(setOf("a", "b"), LocalImageWorkspaceStore(context).favoriteImageIds())
+        store.saveFavoriteImageIds(setOf("b"))
+        assertEquals(setOf("b"), store.favoriteImageIds())
+    }
+
     @Test @Config(sdk = [28]) fun olderAndroidCanBrowseAllTabsWithoutReadingNewSocApi() {
         assertEquals("", currentLocalImageSoc())
         render(360, 1f)
@@ -170,13 +187,13 @@ class LocalImageWorkspaceLayoutTest {
         }
     }
 
-    private fun render(width: Int, font: Float, recommended: Boolean = false, installed: Boolean = true) {
+    private fun render(width: Int, font: Float, recommended: Boolean = false, installed: Boolean = true, viewportHeight: Int = 1000) {
         val controller = Robolectric.buildActivity(ComponentActivity::class.java).setup()
         val context = controller.get()
         LocalPromptLibraryStore(context).save(LocalPromptLibrary(LocalPromptLibraryStore.parse(File("src/main/assets/local_image/prompt-library.txt").readText())))
         val id = if (recommended) LocalImageDownloadCatalog.anima.modelId else "localdream-00000000-0000-0000-0000-000000000001"
         val format = if (recommended) LocalImageFormat.ANIMA_QNN else LocalImageFormat.SD15_MNN
-        val model = LocalImageModel(id, "布局测试模型", format, if (recommended) "SM8850" else "", 1024,
+        val model = LocalImageModel(id, if (recommended) "Anima Base v1 Turbo · 骁龙 8e5" else "布局测试模型", format, if (recommended) "SM8850" else "", 1024,
             format.requiredFiles + if (recommended) "vae_encoder.bin" else "vae_encoder.mnn", "a".repeat(64))
         if (installed) {
             val directory = File(LocalImageLibrary.store(context).root, id).apply { mkdirs() }
@@ -200,8 +217,8 @@ class LocalImageWorkspaceLayoutTest {
             androidx.compose.runtime.snapshots.Snapshot.sendApplyNotifications()
             time += 100_000_000L; clock.sendFrame(time)
             shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(100))
-            view.measure(View.MeasureSpec.makeMeasureSpec(width, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(1000, View.MeasureSpec.EXACTLY))
-            view.layout(0, 0, width, 1000)
+            view.measure(View.MeasureSpec.makeMeasureSpec(width, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(viewportHeight, View.MeasureSpec.EXACTLY))
+            view.layout(0, 0, width, viewportHeight)
         } }
         fun nodes(): List<SemanticsNode> = buildList {
             fun collect(node: SemanticsNode) { add(node); node.children.forEach(::collect) }
@@ -216,29 +233,30 @@ class LocalImageWorkspaceLayoutTest {
             layout()
         }
         val original = context.resources
+        var backs = 0
         val resources = object : android.content.res.Resources(context.assets, original.displayMetrics, original.configuration) {
             override fun getText(id: Int): CharSequence = if (id == R.string.toolbox_invalid_input) "输入无效" else original.getText(id)
         }
         view.setContent { CompositionLocalProvider(LocalDensity provides Density(1f, font), LocalResources provides resources) {
-            MaterialTheme { LocalImageGenerationScreen() }
+            MaterialTheme { LocalImageGenerationScreen(onBack = { backs++ }) }
         } }
         context.setContentView(view)
         try {
             layout()
             if (installed) {
-                val compact = android.graphics.Bitmap.createBitmap(width, 1000, android.graphics.Bitmap.Config.ARGB_8888)
+                val compact = android.graphics.Bitmap.createBitmap(width, viewportHeight, android.graphics.Bitmap.Config.ARGB_8888)
                 view.draw(android.graphics.Canvas(compact))
                 File("build/outputs/local-image-layout-qa/紧凑生图-$width-$font.png").apply { parentFile!!.mkdirs() }.outputStream().use {
                     assertTrue(compact.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it))
                 }; compact.recycle()
             }
-            if (installed) { click("画布与尺寸"); layout() }
+            if (installed) { click("画布尺寸"); layout() }
             val creation = nodes()
             val tabs = creation.filter { it.config.getOrNull(SemanticsProperties.Role) == Role.Tab }
             assertEquals(5, tabs.size)
             for (tab in tabs) {
                 assertTrue(tab.boundsInRoot.left >= -1 && tab.boundsInRoot.right <= width + 1)
-                assertTrue("Navigation must be at bottom", tab.boundsInRoot.top >= 900)
+                assertTrue("Navigation must be at bottom", tab.boundsInRoot.top >= viewportHeight - 100)
                 assertEquals("Same content height as Bilibili", 50f, tab.boundsInRoot.height, 1f)
             }
             if (!installed) {
@@ -246,7 +264,7 @@ class LocalImageWorkspaceLayoutTest {
                 assertTrue("一键下载并安装 Anima" in labels)
                 assertTrue("Hugging Face 官方源" in labels && "HF-Mirror 镜像" in labels)
                 assertFalse(labels.any { it == "开始生成" })
-                val bitmap = android.graphics.Bitmap.createBitmap(width, 1000, android.graphics.Bitmap.Config.ARGB_8888)
+                val bitmap = android.graphics.Bitmap.createBitmap(width, viewportHeight, android.graphics.Bitmap.Config.ARGB_8888)
                 view.draw(android.graphics.Canvas(bitmap))
                 File("build/outputs/local-image-layout-qa/Anima下载-$width-$font.png").apply { parentFile!!.mkdirs() }
                     .outputStream().use { assertTrue(bitmap.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it)) }
@@ -269,15 +287,16 @@ class LocalImageWorkspaceLayoutTest {
             assertFalse(nodes().any { it.config.getOrNull(SemanticsProperties.Text)?.any { text -> text.text == "保存参数预设" } == true })
             if (recommended) assertTrue(fields.any { it.config.getOrNull(SemanticsProperties.EditableText)?.text == LocalImageDownloadCatalog.initialPrompt })
             if (recommended) {
+                click("画布尺寸")
                 click("旧比例区域模式（含裁剪）")
                 click("人像 3:4")
                 assertTrue(nodes().any { it.config.getOrNull(SemanticsProperties.Text)?.any { text -> text.text == "输出 768 × 1024" } == true })
             }
             assertTrue(requireNotNull(fields.first().config.getOrNull(SemanticsActions.SetText)?.action)(androidx.compose.ui.text.AnnotatedString("a calm cat")))
             layout()
-            for ((tab, label) in listOf("模型" to if (recommended && installed) "返回生图" else "导入完整模型 ZIP", "历史" to "还没有作品。成功生成后会自动保存在这里。", "日志" to "诊断日志", "设置" to "图片生成设置", "生图" to "画面描述")) {
+            for ((tab, label) in listOf("模型" to if (recommended && installed) "返回生图" else "导入完整模型 ZIP", "历史" to "还没有作品。成功生成后会自动保存在这里。", "日志" to "诊断日志", "设置" to "性能与内存", "生图" to "提示词")) {
                 click(tab)
-                val bitmap = android.graphics.Bitmap.createBitmap(width, 1000, android.graphics.Bitmap.Config.ARGB_8888)
+                val bitmap = android.graphics.Bitmap.createBitmap(width, viewportHeight, android.graphics.Bitmap.Config.ARGB_8888)
                 view.draw(android.graphics.Canvas(bitmap))
                 // TabRow 的指示器在绘制后测量位置；补帧后再捕获，避免把上个标签的动画起点当成最终截图。
                 layout(); view.draw(android.graphics.Canvas(bitmap))
@@ -285,6 +304,16 @@ class LocalImageWorkspaceLayoutTest {
                 target.outputStream().use { assertTrue(bitmap.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it)) }; bitmap.recycle()
                 val labels = nodes().flatMap { it.config.getOrNull(SemanticsProperties.Text).orEmpty() }.map { it.text }
                 assertTrue("Missing $label at $width/$font: $labels", label in labels)
+                assertTrue("Page title must track the selected tab", "图片生成 · $tab" in labels)
+                if (tab == "历史") {
+                    click("失败")
+                    assertTrue(nodes().any { it.config.getOrNull(SemanticsProperties.Text)?.any { value -> value.text == "当前没有失败任务" } == true })
+                    click("查看失败诊断")
+                    assertTrue(nodes().any { it.config.getOrNull(SemanticsProperties.Text)?.any { value -> value.text == "图片生成 · 日志" } == true })
+                    click("历史"); click("收藏")
+                    assertTrue(nodes().any { it.config.getOrNull(SemanticsProperties.Text)?.any { value -> value.text.contains("还没有作品") || value.text.contains("暂无收藏") } == true })
+                    click("全部")
+                }
                 if (tab == "设置") {
                     click("性能与内存")
                     val options = nodes().flatMap { it.config.getOrNull(SemanticsProperties.Text).orEmpty() }.map { it.text }
@@ -312,6 +341,9 @@ class LocalImageWorkspaceLayoutTest {
             assertTrue("Draft must survive tab navigation", nodes().any { it.config.getOrNull(SemanticsProperties.EditableText)?.text == "a calm cat" })
             if (recommended) assertTrue("Aspect must survive tab navigation", nodes().any {
                 it.config.getOrNull(SemanticsProperties.Text)?.any { text -> text.text == "输出 768 × 1024" } == true })
+            val back = nodes().first { it.config.getOrNull(SemanticsProperties.ContentDescription)?.contains("返回") == true }
+            assertTrue(generateSequence(back) { it.parent }.mapNotNull { it.config.getOrNull(SemanticsActions.OnClick)?.action }.first()())
+            assertEquals("Toolbar delegates to its original navigation source", 1, backs)
         } finally { view.disposeComposition(); recomposer.cancel(); scope.cancel(); controller.pause().stop().destroy() }
     }
 }

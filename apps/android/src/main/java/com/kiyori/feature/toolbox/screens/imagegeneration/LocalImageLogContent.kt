@@ -10,6 +10,9 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.Alignment
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Description
 import com.kiyori.data.imagegeneration.LocalImageLogSummary
 import java.util.Locale
 
@@ -32,7 +35,14 @@ internal fun LocalImageLogContent(report: String) {
         listOf("概览", "逐步", "错误", "原始").forEach { value -> FilterChip(tab == value, { tab = value }, label = { Text(value) }) }
     }
     when (tab) {
-        "概览" -> if (task == null) Text("暂无生成任务记录", style = MaterialTheme.typography.bodySmall) else {
+        "概览" -> if (task == null) OutlinedCard(Modifier.fillMaxWidth()) {
+            Column(Modifier.fillMaxWidth().padding(vertical = 30.dp, horizontal = 12.dp), horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Icon(Icons.Outlined.Description, null, Modifier.size(40.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text("暂无生成任务记录", style = MaterialTheme.typography.titleSmall)
+                Text("开始生成后将在此显示详细运行日志", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+        } else {
             Text(if (task.completed) "生成完成" else if (task.errors.isNotEmpty()) "存在错误记录" else "未记录完成事件", style = MaterialTheme.typography.titleSmall)
             task.configuration?.let { config ->
                 Text("${config.optString("format")} · ${config.optInt("width")} × ${config.optInt("height")} · ${config.optInt("steps")} 步\n" +

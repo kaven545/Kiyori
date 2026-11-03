@@ -185,11 +185,11 @@ sealed class Screen(
         }
     }
 
-    data object AnimaLocalGeneration : Screen(titleRes = R.string.anima_title) {
+    data object AnimaLocalGeneration : Screen(titleRes = R.string.anima_title, usesEmbeddedSettingsTopBar = true) {
         @Composable
         override fun Content(navController: NavController, navigateTo: ScreenNavigationHandler, onGoBack: () -> Unit,
             hasBackgroundImage: Boolean, onLoading: (Boolean) -> Unit, onError: (String) -> Unit, onGestureConsumed: (Boolean) -> Unit) {
-            AnimaGenerationRoute()
+            AnimaGenerationRoute(onBack = onGoBack)
         }
     }
 

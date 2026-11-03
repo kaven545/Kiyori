@@ -34,6 +34,41 @@ import org.robolectric.annotation.*
 @LooperMode(LooperMode.Mode.PAUSED)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 class LocalImagePrecisionControlsTest {
+    @Test fun galleryGroupsPublishedImagesAndFiltersPersistedFavorites() {
+        val context = org.robolectric.RuntimeEnvironment.getApplication()
+        val store = com.kiyori.data.anima.AnimaResultStore(com.kiyori.platform.storage.KiyoriPaths.animaResultsDir(context))
+        val request = LocalImageRequest("localdream-00000000-0000-0000-0000-000000000001", LocalImageFormat.SD15_MNN, "gallery fixture")
+        val bitmap = android.graphics.Bitmap.createBitmap(512, 512, android.graphics.Bitmap.Config.ARGB_8888)
+        bitmap.eraseColor(android.graphics.Color.BLUE)
+        val png = java.io.ByteArrayOutputStream().use { output -> bitmap.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, output); output.toByteArray() }
+        bitmap.recycle()
+        val first = store.publishLocal(png, request, 100)
+        store.publishLocal(png, request, 100)
+        assertEquals("The production store must contain both published fixtures", 2, store.list(100).size)
+        LocalImageWorkspaceStore(context).saveFavoriteImageIds(setOf(first.id))
+        ui(366, 1f, { LocalImageTheme { LocalImageGallery(null, onReuse = { _, _ -> }, onUseImage = {}, onSettings = {}) } }) { ui ->
+            fun count() = ui.nodes().count { it.config.getOrNull(SemanticsProperties.ContentDescription)?.contains("作品缩略图") == true }
+            // 文件读取在IO线程完成，再由Compose提交列表；按真实完成条件等待，不能用300ms机器速度假设。
+            val deadline = System.nanoTime() + java.util.concurrent.TimeUnit.SECONDS.toNanos(5)
+            while (count() != 2 && System.nanoTime() < deadline) { Thread.sleep(20); ui.frame() }
+            assertEquals("Gallery after loading: ${ui.nodes().flatMap { it.config.getOrNull(SemanticsProperties.Text).orEmpty() }.map { it.text }}", 2, count())
+            assertNotNull(ui.text("今天"))
+            assertTrue(requireNotNull(ui.actionNode(ui.description("搜索作品")).config.getOrNull(SemanticsActions.OnClick)?.action)()); ui.frame()
+            val field = ui.nodes().first { it.config.getOrNull(SemanticsProperties.EditableText) != null }
+            assertTrue(requireNotNull(field.config.getOrNull(SemanticsActions.SetText)?.action)(AnnotatedString(first.id))); ui.frame()
+            assertEquals(1, count())
+            val updatedField = ui.nodes().first { it.config.getOrNull(SemanticsProperties.EditableText) != null }
+            assertTrue(requireNotNull(updatedField.config.getOrNull(SemanticsActions.SetText)?.action)(AnnotatedString("no-matching-image"))); ui.frame()
+            assertEquals(0, count()); assertNotNull(ui.text("没有匹配的作品。"))
+            assertTrue(requireNotNull(ui.actionNode(ui.description("关闭作品搜索")).config.getOrNull(SemanticsActions.OnClick)?.action)()); ui.frame()
+            assertEquals(2, count())
+            ui.click("收藏"); assertEquals(1, count())
+            ui.click("成功"); assertEquals(2, count())
+            ui.click("失败"); assertEquals(0, count())
+            assertNotNull(ui.text("当前没有失败任务"))
+        }
+    }
+
     @Test fun structuredLogsKeepStepsAndFiltersReadableAtNarrowLargeFonts() {
         val request = "5dfe42bf-cd14-4931-80ac-5b606dd4e0da"
         val report = (1..6).joinToString("\n") { step ->
@@ -208,12 +243,12 @@ class LocalImagePrecisionControlsTest {
     @Test fun generationSettingsUseGroupedNavigationAndReturnWithoutLosingThePage() {
         var management = 0
         ui(320, 1.5f, { LocalImageSettingsPage(false) { management++ } }) { ui ->
-            assertNotNull(ui.text("图片生成设置"))
+            assertNotNull(ui.text("性能与内存"))
             ui.click("保存位置")
             assertNotNull(ui.text("默认保存位置"))
             assertTrue(requireNotNull(ui.actionNode(ui.description("返回图片生成设置")).config.getOrNull(SemanticsActions.OnClick)?.action)())
             ui.frame()
-            assertNotNull(ui.text("图片生成设置"))
+            assertNotNull(ui.text("性能与内存"))
             val power = ui.view.context.getSystemService(android.os.PowerManager::class.java)
             shadowOf(power).setCurrentThermalStatus(android.os.PowerManager.THERMAL_STATUS_CRITICAL)
             ui.click("设备与运行")
@@ -243,7 +278,20 @@ class LocalImagePrecisionControlsTest {
         ui(360, 1f, { LocalPromptEditor(positive, { positive = it }, negative, { negative = it }) }) { ui ->
             fun hasNegative() = ui.nodes().any { it.config.getOrNull(SemanticsProperties.EditableText)?.text == "blur" }
             assertTrue(hasNegative())
-            // 标签和输入框使用同一文案，精确寻找有点击语义的页脚按钮。
+            val showTags = ui.nodes().flatMap { it.config.getOrNull(SemanticsActions.CustomActions).orEmpty() }.first { it.label == "显示负面标签" }
+            assertTrue(showTags.action()); ui.frame()
+            val chip = ui.nodes().first { it.config.getOrNull(SemanticsProperties.ContentDescription)?.any { label -> label.startsWith("blur，") } == true }
+            assertTrue(requireNotNull(ui.actionNode(chip).config.getOrNull(SemanticsActions.OnClick)?.action)()); ui.frame()
+            assertNotEquals("Negative tags must retain their weight action", "blur", negative)
+            assertTrue(negative.contains("blur"))
+            negative = "blur"; ui.frame()
+            val removable = ui.nodes().first { it.config.getOrNull(SemanticsProperties.ContentDescription)?.any { label -> label.startsWith("blur，") } == true }
+            assertTrue(requireNotNull(removable.config.getOrNull(SemanticsActions.CustomActions)).first { it.label == "移除标签" }.action()); ui.frame()
+            assertEquals("", negative)
+            negative = "blur"; ui.frame()
+            val hideTags = ui.nodes().flatMap { it.config.getOrNull(SemanticsActions.CustomActions).orEmpty() }.first { it.label == "隐藏负面标签" }
+            assertTrue(hideTags.action()); ui.frame()
+            // 点击生产负面提示词标题，验证折叠仍保留原始正文。
             fun toggle() {
                 val button = ui.nodes().filter { it.config.getOrNull(SemanticsProperties.Text)?.any { value -> value.text == "负面提示词" } == true }
                     .mapNotNull { node -> generateSequence(node) { it.parent }.firstOrNull { it.config.getOrNull(SemanticsActions.OnClick) != null } }.last()

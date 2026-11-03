@@ -11,6 +11,9 @@ import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
@@ -20,9 +23,17 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.Icon
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Refresh
+import androidx.compose.material.icons.outlined.ContentCopy
+import androidx.compose.material.icons.outlined.IosShare
+import androidx.compose.material.icons.outlined.DeleteOutline
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalClipboard
 import androidx.compose.ui.platform.ClipEntry
 import androidx.compose.ui.platform.LocalContext
@@ -38,7 +49,7 @@ import kotlinx.coroutines.withContext
 /** 文件选择期间冻结内容；刷新日志或页面重建不能悄悄改变本次导出的报告。 */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-internal fun AnimaDiagnosticsPanel(autoRefresh: Boolean = false, content: (@Composable (String) -> Unit)? = null) {
+internal fun AnimaDiagnosticsPanel(autoRefresh: Boolean = false, separateContent: Boolean = false, content: (@Composable (String) -> Unit)? = null) {
     val context = LocalContext.current
     val clipboard = LocalClipboard.current
     val scope = rememberCoroutineScope()
@@ -76,37 +87,43 @@ internal fun AnimaDiagnosticsPanel(autoRefresh: Boolean = false, content: (@Comp
         refresh()
         while (autoRefresh) { kotlinx.coroutines.delay(2000); refresh() }
     }
-    Card(Modifier.fillMaxWidth()) {
+    Card(Modifier.fillMaxWidth(), colors = androidx.compose.material3.CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow)) {
         Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Text("诊断日志", style = MaterialTheme.typography.titleMedium)
             Text("生成失败后刷新，再复制或导出给开发者。包含阶段、进度、运行时版本与错误原因；不会上传。",
                 style = MaterialTheme.typography.bodySmall)
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                TextButton(enabled = !loading, onClick = { scope.launch { refresh() } }) { Text(if (loading) "读取中…" else "刷新日志") }
-                OutlinedButton(enabled = report.isNotBlank(), onClick = {
+                TextButton(enabled = !loading, contentPadding = PaddingValues(horizontal = 8.dp, vertical = 8.dp), onClick = { scope.launch { refresh() } }) {
+                    DiagnosticActionLabel(if (loading) "读取中…" else "刷新日志", Icons.Outlined.Refresh, separateContent)
+                }
+                OutlinedButton(enabled = report.isNotBlank(), contentPadding = PaddingValues(horizontal = 8.dp, vertical = 8.dp), onClick = {
                     val snapshot = report
                     scope.launch {
                         try { clipboard.setClipEntry(ClipEntry(ClipData.newPlainText("Anima 诊断日志", snapshot))); status = "诊断日志已复制" }
                         catch (cancelled: CancellationException) { throw cancelled }
                         catch (failure: Exception) { AnimaDiagnostics.recordFailure("复制日志", "ANIMA_LOG_COPY_FAILED", failure); status = "复制失败，请尝试导出日志。" }
                     }
-                }) { Text("复制日志") }
-                OutlinedButton(enabled = report.isNotBlank() && pending == null, onClick = {
+                }) { DiagnosticActionLabel("复制日志", Icons.Outlined.ContentCopy, separateContent) }
+                OutlinedButton(enabled = report.isNotBlank() && pending == null, contentPadding = PaddingValues(horizontal = 8.dp, vertical = 8.dp), onClick = {
                     pending = report
                     try { export.launch("Anima-diagnostics-${System.currentTimeMillis()}.txt") }
                     catch (failure: Exception) { AnimaDiagnostics.recordFailure("导出日志", "ANIMA_LOG_EXPORT_FAILED", failure); pending = null; status = "无法打开文件选择器，请尝试复制日志。" }
-                }) { Text("导出日志") }
-                TextButton(enabled = !loading && pending == null, onClick = { confirmClear = true }) { Text("清空日志") }
+                }) { DiagnosticActionLabel("导出日志", Icons.Outlined.IosShare, separateContent) }
+                TextButton(enabled = !loading && pending == null, onClick = { confirmClear = true }) { DiagnosticActionLabel("清空日志", Icons.Outlined.DeleteOutline, separateContent) }
             }
-            status?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
-            if (report.isNotBlank() && content != null) content(report)
-            else if (report.isNotBlank()) SelectionContainer {
+            if (!separateContent) status?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+            if (!separateContent && report.isNotBlank() && content != null) content(report)
+            else if (!separateContent && report.isNotBlank()) SelectionContainer {
                 Text(report, modifier = Modifier.fillMaxWidth().heightIn(max = 280.dp).verticalScroll(rememberScrollState()),
                     style = MaterialTheme.typography.bodySmall, fontFamily = FontFamily.Monospace)
             }
-            Text("不含画面描述、分词、下载凭据或私有路径。重启应用可能清空本次会话日志，请先导出。旧版本丢失的详情无法恢复。",
+            if (!separateContent) Text("不含画面描述、分词、下载凭据或私有路径。重启应用可能清空本次会话日志，请先导出。旧版本丢失的详情无法恢复。",
                 style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
+    }
+    if (separateContent) {
+        status?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+        if (report.isNotBlank()) content?.invoke(report)
     }
     if (confirmClear) AlertDialog(onDismissRequest = { if (!loading) confirmClear = false },
         title = { Text("清空 Anima 日志？") },
@@ -119,4 +136,12 @@ internal fun AnimaDiagnosticsPanel(autoRefresh: Boolean = false, content: (@Comp
             finally { loading = false }
         } }) { Text("确认清空") } },
         dismissButton = { TextButton(enabled = !loading, onClick = { confirmClear = false }) { Text("取消") } })
+}
+
+@Composable
+private fun DiagnosticActionLabel(text: String, icon: ImageVector, decorated: Boolean) {
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+        if (decorated) Icon(icon, null, Modifier.size(16.dp))
+        Text(text)
+    }
 }

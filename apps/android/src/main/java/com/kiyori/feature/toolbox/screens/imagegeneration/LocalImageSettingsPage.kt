@@ -30,9 +30,9 @@ internal fun LocalImageSettingsPage(busy: Boolean, onLogs: () -> Unit = {},
     var page by rememberSaveable { mutableStateOf<String?>(null) }
     val uri = LocalUriHandler.current
     BackHandler(page != null) { page = null }
-    Surface(color = MaterialTheme.colorScheme.surface) {
+    Surface(color = androidx.compose.ui.graphics.Color.Transparent) {
         val colors = MaterialTheme.colorScheme
-        Column(Modifier.fillMaxSize().background(colors.surface)) {
+        Column(Modifier.fillMaxSize()) {
             if (page != null) Row(Modifier.fillMaxWidth().heightIn(min = 56.dp), verticalAlignment = Alignment.CenterVertically) {
                 IconButton(onClick = { page = null }) { Icon(Icons.AutoMirrored.Outlined.ArrowBack, "返回图片生成设置") }
                 Text(page.orEmpty(), style = MaterialTheme.typography.titleMedium)
@@ -40,20 +40,18 @@ internal fun LocalImageSettingsPage(busy: Boolean, onLogs: () -> Unit = {},
             Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(bottom = 24.dp),
                 verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 if (page == null) {
-                    Column(Modifier.padding(horizontal = 12.dp, vertical = 10.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                        Text("图片生成设置", style = MaterialTheme.typography.headlineSmall, color = colors.onSurface)
-                        Text("性能、连接与作品保存", style = MaterialTheme.typography.bodyMedium, color = colors.onSurfaceVariant)
+                    Spacer(Modifier.height(28.dp))
+                    Card(Modifier.fillMaxWidth().padding(horizontal = 16.dp), colors = CardDefaults.cardColors(containerColor = colors.surfaceContainerLow)) {
+                        LocalImageSettingsEntry("性能与内存", "按模型设置加载策略与色彩校正", Icons.Outlined.Memory) { page = "性能与内存" }
                     }
-                    OutlinedCard(Modifier.fillMaxWidth().padding(horizontal = 12.dp)) {
-                        LocalImageSettingsEntry("性能与内存", "按模型设置加载策略与色彩校正", Icons.Outlined.Speed) { page = "性能与内存" }
-                        HorizontalDivider(Modifier.padding(horizontal = 12.dp))
+                    Card(Modifier.fillMaxWidth().padding(horizontal = 16.dp), colors = CardDefaults.cardColors(containerColor = colors.surfaceContainerLow)) {
                         LocalImageSettingsEntry("局域网访问", if (lan.active) "已开启 · 仅工作台前台运行" else "浏览器连接手机生图", Icons.Outlined.Wifi) { page = "局域网访问" }
                         HorizontalDivider(Modifier.padding(horizontal = 12.dp))
                         LocalImageSettingsEntry("保存位置", "作品库与自动保存副本", Icons.Outlined.Folder) { page = "保存位置" }
                         HorizontalDivider(Modifier.padding(horizontal = 12.dp))
                         LocalImageSettingsEntry("设备与运行", "内存、存储和系统热状态", Icons.Outlined.Memory) { page = "设备与运行" }
                     }
-                    OutlinedCard(Modifier.fillMaxWidth().padding(horizontal = 12.dp)) {
+                    Card(Modifier.fillMaxWidth().padding(horizontal = 16.dp), colors = CardDefaults.cardColors(containerColor = colors.surfaceContainerLow)) {
                         LocalImageSettingsEntry("Harem 模型管理", "下载源、模型文件与校验", Icons.Outlined.Download, onHarem)
                         HorizontalDivider(Modifier.padding(horizontal = 12.dp))
                         LocalImageSettingsEntry("诊断日志", "查看、复制或导出本地诊断", Icons.Outlined.BugReport, onLogs)
@@ -91,9 +89,7 @@ private fun LocalImageSettingsEntry(title: String, description: String, icon: Im
     val colors = MaterialTheme.colorScheme
     Row(Modifier.fillMaxWidth().clickable(onClick = onClick).heightIn(min = 56.dp).padding(horizontal = 12.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-        Box(Modifier.size(32.dp).background(colors.secondaryContainer, MaterialTheme.shapes.small), contentAlignment = Alignment.Center) {
-            Icon(icon, null, Modifier.size(18.dp), tint = colors.onSecondaryContainer)
-        }
+        LocalImageBadge(icon)
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
             Text(title, style = MaterialTheme.typography.titleSmall, color = colors.onSurface)
             Text(description, style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)

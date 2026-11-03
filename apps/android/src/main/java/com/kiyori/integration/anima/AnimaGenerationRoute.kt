@@ -5,7 +5,7 @@ import com.kiyori.feature.toolbox.screens.imagegeneration.LocalImageGenerationSc
 
 /** 应用壳只依赖 integration；模型和任务仍由领域 owner 持有。 */
 @Composable
-fun AnimaGenerationRoute() { LocalImageGenerationScreen() }
+fun AnimaGenerationRoute(onBack: () -> Unit) { LocalImageGenerationScreen(onBack = onBack) }
 
 @Composable
-fun AnimaModelSettingsRoute() { LocalImageGenerationScreen(initialSettings = true) }
+fun AnimaModelSettingsRoute(onBack: () -> Unit) { LocalImageGenerationScreen(initialSettings = true, onBack = onBack) }

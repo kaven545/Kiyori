@@ -1,5 +1,49 @@
 # 本地图片生成专项
 
+## 2026-11-03 目标图五页 UI 重做
+
+起点 `main / c5ec00be8befb9c9fb49ebb0dfad2aae67168fd6`，工作树干净。用户提供目标图与实机图，
+要求重做工具箱图片生成五页，构建标准 Debug APK 并全部提交推送。
+
+本轮任务契约：
+
+1. 直接修改现有 Compose 工作台，采用浅蓝局部主题、圆角卡片、动态单一顶栏与五栏选中底色。
+   生图使用模型卡、紧凑提示词、三列参数入口与同一滚动表单内的生成按钮；不修改引擎、模型或生成协议。
+2. 历史使用真实作品、日期分组、成功/失败/收藏入口；收藏沿用工作台偏好 owner，失败查看真实当前状态与原诊断。
+   不把目标图中的示例作品内置为用户历史，不新增虚构失败记录。
+3. 模型目录保留搜索、格式/来源筛选、导入/下载/删除及确认；日志保留原 owner、复制、冻结导出和确认清空；
+   设置按参考分组并保留所有详情。浅色对齐参考，深色沿用宿主语义色；窄屏与大字体可换行滚动。
+4. 验证生产 Compose 布局与交互，包含参考 366×848、320dp/1.5倍字体及平板；审阅实际渲染截图。
+   执行正式准备、文档检查与串行标准 Debug 构建，核验实际 APK 后审计精确清单、提交推送并核对 ref。
+
+授权边界与回滚：仅提交本轮源码/测试/契约/用户指南与专项记录，不提交 APK、缓存、私有输入或日记。
+回滚以起点提交及其原 APK 为依据，采用新 revert 提交；不安装、不操作手机、不清用户数据。
+手机视觉、系统栏、手势与真实生成仍需用户安装新 APK 验收，保留 `verification_pending`。
+2026-11-03 已验证的 UI 证据：
+
+- `build/image-ui-tests-final-02.log`：`LocalImageWorkspaceLayoutTest` 7 项、
+  `LocalImagePrecisionControlsTest` 8 项及 `LocalImageViewerTest` 1 项，共 16 项全部通过，0 失败/错误/跳过。
+  覆盖生产 Compose 五页、366×848、320dp/1.5 倍字体、平板、三列参数互斥展开、48dp 标签触控、
+  历史真实作品日期分组/编号搜索/收藏、负面标签权重/移除、返回动作、日志筛选和设置详情导航。
+  历史回归先断言生产存储存在两张作品，再按异步列表完成条件进行有上限等待；不以300ms机器速度假设验收。
+- `apps/android/build/outputs/local-image-layout-qa/` 为本轮生产 Compose 布局渲染；
+  `work/image-ui-20261103/compose-five-pages.png` 和 `reference-vs-compose.png` 保留五页与目标对照。
+  渲染使用测试模型/参数与空历史，不是实机截图，也不证明真实生成、系统栏或键盘现场已验收。
+- 正式准备检查通过。最初原生配置因未选择固定 Ninja 失败；激活 Android 工具链后继续。
+  默认 Neuron SDK 下载遇到连接中断，后续使用项目既有 `kiyori.anima.neuronSdkRoot` 入口指向本地 SDK；
+  所需头文件及许可证 SHA-256 与 `tools/anima/source_lock.json` 一致，未修改依赖版本或校验。
+  初轮回归发现标签触控区缩小与旧标题断言，修正后上述最终 16 项通过。
+  收尾回归另发现历史测试等待过短，原16项中15项通过、历史加载断言失败；修正等待与超时诊断后重新全组通过。
+- `build/image-ui-assemble-verified.log`：最终源码在串行标准 `:app:assembleDebug --no-daemon --console=plain`
+  构建成功，使用既有参数 `-Pkiyori.anima.neuronSdkRoot=work/anima/sdk`。主应用保持 `0.1.0 / code 1`。
+  产物为 `build/android/app/outputs/apk/debug/app-debug.apk`，724565198 字节，
+  SHA-256 `ec2d072389b5a2ab10cc06165ebffff843d2f590040aaf81b6234fe68252b5c7`。
+- `work/image-ui-20261103/apk-audit-final.json`：核验实际包名、版本、原签名、ARM64、完整原生库及16KiB对齐、
+  JNI与依赖闭包；`delivery.json`直接确认最终DEX包含新主题、收藏偏好、历史搜索和负面标签入口。
+  APK审计明确 `deviceVerified=false`，不能替代手机安装、五页视觉、键盘/手势、覆盖升级或真实生成验收。
+- 正式准备及文档检查通过；文档检查594文件、0问题。候选提交的新鲜克隆与最终远端ref在提交后另行核对，
+  只提交本轮21个源码/测试/权威文档文件，以上安装包与运行证据不进入Git。
+
 ## 2026-11-02 r4最后句柄重复关闭修复
 
 用户在本轮执行期间手动测试r4并提供新报告；core `c7be3ffa` 匹配，1024×1024、6步、CFG1、adaptive，

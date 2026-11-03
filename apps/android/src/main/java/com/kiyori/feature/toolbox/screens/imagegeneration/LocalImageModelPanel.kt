@@ -16,6 +16,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.CheckCircle
 import androidx.compose.material.icons.outlined.DeleteOutline
 import androidx.compose.material.icons.outlined.FolderZip
+import androidx.compose.material.icons.outlined.ViewInAr
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.unit.dp
@@ -55,12 +56,7 @@ internal fun LocalImageModelPanel(state: LocalImageLibraryState, selectedId: Str
             importing = false
         } catch (failure: Exception) { error = localImageFailure(failure) }
     }
-    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        item {
-            Text("模型", style = MaterialTheme.typography.headlineSmall)
-            Text("${state.models.size} 个已安装 · ${currentLocalImageSoc().ifBlank { "本机模型库" }}", style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant)
-        }
+    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(horizontal = 18.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         item {
             LocalImageCatalogFilters(query, { query = it }, filter, { filter = it }, source, { value ->
                 sourceName = value.name
@@ -76,15 +72,18 @@ internal fun LocalImageModelPanel(state: LocalImageLibraryState, selectedId: Str
             if (Build.VERSION.SDK_INT < 35) Text("模型导入和生成需要 Android 15 及以上；当前仍可浏览历史作品。", style = MaterialTheme.typography.bodySmall)
             TextButton(onClick = { uriHandler.openUri("https://github.com/xororz/local-dream#user-guide") }) { Text("模型格式与获取指南") }
         }
+        item { Text("已安装（${state.models.count { matches(it.name, it.format) }}）", style = MaterialTheme.typography.titleSmall) }
         items(state.models.filter { matches(it.name, it.format) }.sortedByDescending { it.id == selectedId }, key = { it.id }) { model ->
             val active = selectedId == model.id
             val unsupported = model.unsupportedReason()
             Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor =
-                if (active) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.surfaceContainerLow)) {
-                Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                if (active) MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.65f) else MaterialTheme.colorScheme.surfaceContainerLow),
+                elevation = CardDefaults.cardElevation(2.dp)) {
+                Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Icon(Icons.Outlined.ViewInAr, null, Modifier.size(28.dp), tint = MaterialTheme.colorScheme.primary)
                         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                            Text(model.name, style = MaterialTheme.typography.titleMedium)
+                            Text(model.name, style = MaterialTheme.typography.titleSmall)
                             Text(model.format.title, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
                         if (active) Icon(Icons.Outlined.CheckCircle, "当前创作模型", tint = MaterialTheme.colorScheme.primary)
@@ -97,7 +96,7 @@ internal fun LocalImageModelPanel(state: LocalImageLibraryState, selectedId: Str
                         style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     unsupported?.let { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall) }
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Button(enabled = !running && !state.busy && unsupported == null, onClick = { onSelect(model.id) }, modifier = Modifier.weight(1f)) {
+                        FilledTonalButton(enabled = !running && !state.busy && unsupported == null, onClick = { onSelect(model.id) }, modifier = Modifier.weight(1f)) {
                             Text(if (active) "返回生图" else "使用此模型")
                         }
                         IconButton(enabled = !running && !state.busy, onClick = { deleting = model }) { Icon(Icons.Outlined.DeleteOutline, "删除 ${model.name}") }

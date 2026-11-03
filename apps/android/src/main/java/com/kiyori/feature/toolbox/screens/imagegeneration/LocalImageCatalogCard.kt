@@ -13,15 +13,20 @@ import androidx.core.content.ContextCompat
 import com.kiyori.data.imagegeneration.*
 import com.kiyori.runtime.imagegeneration.LocalImageImportService
 import com.kiyori.ui.components.KiyoriCompactTextField
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Search
+import androidx.compose.material.icons.outlined.ViewInAr
+import androidx.compose.ui.Alignment
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun LocalImageCatalogFilters(query: String, onQuery: (String) -> Unit, filter: String, onFilter: (String) -> Unit,
     source: LocalImageDownloadSource, onSource: (LocalImageDownloadSource) -> Unit, enabled: Boolean) {
-    KiyoriCompactTextField(query, onQuery, Modifier.fillMaxWidth(), label = { Text("搜索名称或模型类型") }, singleLine = true)
+    KiyoriCompactTextField(query, onQuery, Modifier.fillMaxWidth(), placeholder = { Text("搜索名称或模型类型") },
+        leadingIcon = { Icon(Icons.Outlined.Search, "搜索模型", Modifier.size(20.dp)) }, shape = MaterialTheme.shapes.medium, singleLine = true)
     FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
         listOf("全部", "已安装", "MNN", "QNN", "DiT").forEach { name ->
-            FilterChip(filter == name, { onFilter(name) }, label = { Text(name) })
+            FilterChip(filter == name, { onFilter(name) }, label = { Text(name, style = MaterialTheme.typography.bodySmall) })
         }
     }
     if (filter != "已安装") FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -46,8 +51,11 @@ internal fun LocalImageCatalogCard(spec: LocalImageDownloadSpec, state: LocalIma
     val unsupported = spec.unsupportedReason()
     OutlinedCard(Modifier.fillMaxWidth()) {
         Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            Text(spec.name, style = MaterialTheme.typography.titleSmall)
-            Text("${spec.format.title} · ${String.format(java.util.Locale.ROOT, "%.2f", spec.archiveBytes / 1e9)} GB 下载",
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                Icon(Icons.Outlined.ViewInAr, null, Modifier.size(28.dp), tint = MaterialTheme.colorScheme.primary)
+                Text(spec.name, style = MaterialTheme.typography.titleSmall)
+            }
+            Text("${spec.format.title} · ${String.format(java.util.Locale.ROOT, "%.2f", spec.archiveBytes / 1e9)} GB",
                 style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
             Text(spec.description.ifBlank { "作者原版 Turbo · 固定 1024 画布，比例区域输出" }, style = MaterialTheme.typography.bodySmall)
             Text("安装需约 ${String.format(java.util.Locale.ROOT, "%.1f", (spec.archiveBytes + spec.unpackedBytes + 512L * 1024 * 1024) / 1e9)} GB 可用存储 · 遵守原模型许可",

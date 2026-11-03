@@ -7,6 +7,9 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.CheckCircle
+import androidx.compose.ui.Alignment
 import com.kiyori.feature.toolbox.screens.anima.AnimaDiagnosticsPanel
 import com.kiyori.integration.anima.AnimaGenerationState
 import kotlinx.coroutines.delay
@@ -20,12 +23,14 @@ internal fun LocalImageLogsPage(state: AnimaGenerationState) {
             delay(1000)
         }
     }
-    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        Text("日志", style = MaterialTheme.typography.headlineSmall)
-        Text("运行阶段、耗时与资源", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow)) {
-            Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text(state.phase, style = MaterialTheme.typography.titleMedium)
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 18.dp, vertical = 10.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+        Text("运行阶段、耗时与资源", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow), elevation = CardDefaults.cardElevation(2.dp)) {
+            Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    LocalImageBadge(Icons.Outlined.CheckCircle)
+                    Text(state.phase, style = MaterialTheme.typography.titleSmall)
+                }
                 if (state.running) {
                     Text("已运行 ${elapsed / 60000} 分 ${(elapsed / 1000) % 60} 秒 · ${state.requestedSteps} 个采样步")
                     if (state.total > 0) {
@@ -37,6 +42,6 @@ internal fun LocalImageLogsPage(state: AnimaGenerationState) {
                     color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }
-        AnimaDiagnosticsPanel(autoRefresh = state.running) { report -> LocalImageLogContent(report) }
+        AnimaDiagnosticsPanel(autoRefresh = state.running, separateContent = true) { report -> LocalImageLogContent(report) }
     }
 }

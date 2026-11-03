@@ -17,9 +17,10 @@ import androidx.compose.ui.unit.dp
 /** 标题始终参与正常布局，展开内容不进入按钮内部，避免居中/权重造成标题与收起文字挤压。 */
 @Composable
 internal fun LocalImageSection(title: String, summary: String, expanded: Boolean, onToggle: () -> Unit,
-    content: @Composable ColumnScope.() -> Unit) {
+    showHeader: Boolean = true, content: @Composable ColumnScope.() -> Unit) {
+    if (!showHeader && !expanded) return
     OutlinedCard(Modifier.fillMaxWidth()) {
-        Row(Modifier.fillMaxWidth().clickable(role = Role.Button, onClick = onToggle)
+        if (showHeader) Row(Modifier.fillMaxWidth().clickable(role = Role.Button, onClick = onToggle)
             .semantics { stateDescription = if (expanded) "已展开" else "已收起" }
             .heightIn(min = 56.dp).padding(horizontal = 12.dp, vertical = 10.dp),
             verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -31,7 +32,7 @@ internal fun LocalImageSection(title: String, summary: String, expanded: Boolean
             Text(if (expanded) "收起" else "展开", style = MaterialTheme.typography.labelSmall)
             Icon(if (expanded) Icons.Outlined.ExpandLess else Icons.Outlined.ExpandMore, null, Modifier.size(20.dp))
         }
-        if (expanded) Column(Modifier.fillMaxWidth().padding(start = 12.dp, end = 12.dp, bottom = 12.dp),
+        if (expanded) Column(Modifier.fillMaxWidth().padding(12.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp), content = content)
     }
 }

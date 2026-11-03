@@ -6,6 +6,10 @@ import android.content.Context
 internal class LocalImageWorkspaceStore(context: Context) {
     private val preferences = context.applicationContext.getSharedPreferences("local_image_workspace", Context.MODE_PRIVATE)
     fun selectedModelId(): String? = preferences.getString("selected_local_image_model", null)
+    fun favoriteImageIds(): Set<String> = preferences.getStringSet("favorite_image_ids", emptySet()).orEmpty().toSet()
+    fun saveFavoriteImageIds(ids: Set<String>) {
+        check(preferences.edit().putStringSet("favorite_image_ids", ids.toSet()).commit()) { "ANIMA_LOCAL_SETTINGS_SAVE_FAILED" }
+    }
     fun lanEnabled(): Boolean = preferences.getBoolean("lan_enabled", false)
     fun saveLanEnabled(enabled: Boolean) {
         check(preferences.edit().putBoolean("lan_enabled", enabled).commit()) { "ANIMA_LOCAL_SETTINGS_SAVE_FAILED" }
