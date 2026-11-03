@@ -187,6 +187,26 @@ EXTERNAL_CHAT 当前没有调用方认证，默认结果广播也不保证定向
 `Configuration.setVisible(boolean)` 弃用定位为 `com.android.internal.application`；
 仓库构建脚本无该 API 调用。保留上游插件兼容警告，不修改插件二进制或用 JVM/日志参数隐藏它。
 
+### 推送后的依赖安全告警复核
+
+2026-11-04 推送主实现 `17846b48a539cea97efb3d0eb8a35085addc03e3` 时，GitHub 提示
+默认分支存在依赖安全告警。随后以仓库 Dependabot API 只读核对：65 条 open 告警，
+18 high、38 medium、9 low；这是告警记录数，不是独立漏洞数，也不能直接等同于 APK 漏洞数。
+实时状态见 [Dependabot](https://github.com/Kiyori-CN/Kiyori/security/dependabot)。
+
+| 清单 | open 告警数 | 所属环境与治理条件 |
+| --- | --- | --- |
+| `tools/local_image_generation/qnn/requirements-sdk.txt` | 22 | QAIRT 2.51、隔离 CPython 3.12.12 的既验组合；涉及 ONNX、Mako、setuptools，升级须重做 SDK 转换/产物兼容验证 |
+| `tools/anima/requirements-reference-windows.txt` | 12 | 可选 Windows CPython 3.14 CPU 参考导出，含哈希锁；更新需闭合 wheel 哈希和真实导出回归 |
+| `tools/anima/requirements-harem-export-windows.txt` | 12 | 继承参考环境的 Harem 导出，不能将重复告警当成独立问题 |
+| `tools/mcp_bridge/package-lock.json` | 14 | 含 MCP SDK、body-parser、zod；bridge 构建会同步到 APK assets，不能笼统判作只有开发环境影响 |
+| `apps/web-chat/package-lock.json` | 5 | 含 Vite 开发服务器等依赖；需分别核对开发环境与实际分发 bundle 的可达性 |
+
+这些依赖告警本轮尚未修复或 dismiss，也未通过扩大 baseline 隐藏。主实现保持原有依赖组合；
+后续必须按 API 给出的影响范围和修复版本逐组治理，并以重锁、生成资产一致性、桥接/网页行为、
+真实模型导出及必要设备验收关闭对应问题。尤其 MCP bridge 的运行时可达性和外部 Intent
+授权边界应优先审查。本轮不能宣称全项目安全告警或所有缺陷已经清零。
+
 ## 体积与清理基线
 
 2026-11-03 初始磁盘清单：88.527 GiB、676,608 文件、166 个链接、扫描错误 0；
