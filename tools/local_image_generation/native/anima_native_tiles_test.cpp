@@ -27,6 +27,19 @@ int main() {
         !nativeTensorShape(3, landscape, {1, 16, 135, 240}) &&
         !nativeTensorShape(4, nullptr, {1, 16, 135, 240}), "same-area/layout/rank/null tensor shape accepted");
     size_t cases = 0;
+    const std::uint32_t original[] = {1, 16, 1, 128, 128};
+    const std::uint32_t video[] = {1, 16, 2, 128, 128};
+    const std::uint32_t wrongAxis[] = {1, 1, 16, 128, 128};
+    const std::uint32_t originalPortrait[] = {1, 16, 1, 240, 135};
+    require(nativeAnimaLatentShape(5, original, 128, 128, true), "original QNN single-frame DiT rejected");
+    require(nativeAnimaLatentShape(4, landscape, 135, 240, false), "global NCHW DiT rejected");
+    require(!nativeAnimaLatentShape(5, original, 128, 128, false) &&
+        !nativeAnimaLatentShape(4, landscape, 135, 240, true) &&
+        !nativeAnimaLatentShape(5, video, 128, 128, true) &&
+        !nativeAnimaLatentShape(5, wrongAxis, 128, 128, true) &&
+        !nativeAnimaLatentShape(5, originalPortrait, 135, 240, true) &&
+        !nativeAnimaLatentShape(4, nhwc, 135, 240, false) &&
+        !nativeAnimaLatentShape(5, nullptr, 128, 128, true), "wrong latent layout/frame/profile accepted");
     for (const auto [w, h] : std::vector<std::pair<size_t, size_t>>{
         {1024, 1024}, {1920, 1080}, {2048, 2048}, {2560, 1440}, {1152, 2048}}) {
         const auto plan = nativeCanvas(w, h);

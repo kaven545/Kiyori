@@ -13,7 +13,7 @@ class BuildRustJniTaskTest {
         val root = Files.createTempDirectory("rust-jni-task").toFile()
         try {
             val project = ProjectBuilder.builder().withProjectDir(root).build()
-            val task = project.tasks.create("compileRuntime", BuildRustJniTask::class.java)
+            val task = project.tasks.register("compileRuntime", BuildRustJniTask::class.java).get()
             val output = File(root, "generated/arm64-v8a/previous.so").apply {
                 parentFile.mkdirs()
                 writeText("previous-verified-build")

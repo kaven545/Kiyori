@@ -12,6 +12,7 @@ import androidx.core.graphics.createBitmap
 import java.io.ByteArrayOutputStream
 import java.nio.ByteBuffer
 import kotlin.coroutines.resume
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
@@ -214,27 +215,35 @@ class ShowerVideoRenderer {
             h = height
         }
 
-        return withContext(Dispatchers.Main) {
-            val bitmap = createBitmap(w, h)
-            suspendCancellableCoroutine { cont ->
-                val handler = Handler(Looper.getMainLooper())
-                PixelCopy.request(s, bitmap, { result ->
+        val bitmap = suspendCancellableCoroutine<Bitmap?> { cont ->
+            val captured = createBitmap(w, h)
+            try {
+                PixelCopy.request(s, captured, { result ->
                     if (result == PixelCopy.SUCCESS) {
-                        try {
-                            val baos = ByteArrayOutputStream()
-                            bitmap.compress(Bitmap.CompressFormat.PNG, 100, baos)
-                            cont.resume(baos.toByteArray())
-                        } catch (e: Exception) {
-                            cont.resume(null)
-                        } finally {
-                            bitmap.recycle()
-                        }
+                        // PixelCopy 完成前不能回收目标；取消时由晚到回调释放未交付的位图。
+                        cont.resume(captured) { _, discarded, _ -> discarded.recycle() }
                     } else {
-                        bitmap.recycle()
+                        captured.recycle()
                         cont.resume(null)
                     }
-                }, handler)
+                }, Handler(Looper.getMainLooper()))
+            } catch (error: Exception) {
+                captured.recycle()
+                throw error
             }
+        } ?: return null
+        try {
+            // 主线程回调只交付像素，PNG 编码留在后台，避免视频/浮层输入停顿。
+            return withContext(Dispatchers.Default) {
+                val output = ByteArrayOutputStream()
+                if (bitmap.compress(Bitmap.CompressFormat.PNG, 100, output)) output.toByteArray() else null
+            }
+        } catch (error: Exception) {
+            if (error is CancellationException) throw error
+            ShowerLog.e(TAG, "PNG encoding failed", error)
+            return null
+        } finally {
+            bitmap.recycle()
         }
     }
 

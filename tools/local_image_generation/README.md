@@ -120,8 +120,11 @@ APK 审计单独验证其 C++ 符号闭包，不依赖宿主 JNI 或原有共享
 
 仓库导出器使用项目 `.venv` 与既有固定 Torch；QAIRT 官方转换工具只支持 Python 3.10/3.12，
 应另建 SDK 专用环境，不修改项目 `.venv` 或 ComfyUI 的依赖。
-本轮 Windows 转换环境为 CPython 3.12.12，实际验证的 Python 包快照见
+本轮 Windows 转换环境为 CPython 3.12.14，实际验证的 Python 包快照见
 [`qnn/requirements-sdk.txt`](qnn/requirements-sdk.txt)；该文件仅供隔离的 SDK 环境使用，不安装 QAIRT。
+QAIRT 的 NumPy 1.26 ABI 要求 `ml-dtypes` 保持最高兼容稳定版 0.5.4；0.6.0 要求 NumPy 2，
+不能混装。ONNX 1.23.2 通过 `qnn/sdk_onnx_converter.py` 显式加载 `onnx.version` 后进入原厂
+转换器，不修改 SDK。准备或升级环境后须执行依赖兼容检查及真实转换，并核对输出。
 完整 SDK 官方归档为
 `v2.51.0.260929.zip`、2971497940 字节、SHA-256
 `9b4ca798902f02a2543857f5de4d233830c044d19701b92fc66a12fdc292211f`。
@@ -140,7 +143,9 @@ APK 审计单独验证其 C++ 符号闭包，不依赖宿主 JNI 或原有共享
 不把已生成 ONNX 或 DLL 当作成功的 HTP 模型。按层分区仍保留每层的全部画布 K/V。
 模板逐项验证源配方、摘要和全部 20 项 block 权重，
 完整 ONNX 使用外部权重存储绕开 protobuf 单文件边界。不得把单 block 当作完整模型。
-在 SDK 专用 Python 中运行官方 `qnn-onnx-converter`，本轮显式使用 `--float_bitwidth 16 --preserve_io`；
+仓库脚本在 SDK 专用 Python 中经 [`sdk_onnx_converter.py`](qnn/sdk_onnx_converter.py)
+调用原样的官方 `qnn-onnx-converter`。入口预加载 ONNX 1.23 的 `onnx.version`，
+兼容转换器对版本模块的访问；QAIRT 自带依赖仍要求 NumPy 1.x。导出命令显式使用 `--float_bitwidth 16 --preserve_io`；
 FP32 IO 与内部 FP16 分别记录，未做隐式量化或后端替换。实际 QNN/FP32 画质差异仍需验收。
 
 全局导出的数值合同为 `fp16_scaled_residual_128_stable_norm_v1`：hidden保存原残差/128，
@@ -198,7 +203,7 @@ MSVC SDK，显式为 x64 宿主编译；不依赖缺失的 ClangCL VS 工具集�
 在 RAM 较小的宿主上顺序编译两个 context，避免同时产生高峰；不降低模型精度。
 
 ```powershell
-uv venv --python 3.12.12 work/qnn-sdk-venv
+uv venv --python 3.12.14 work/qnn-sdk-venv
 uv pip sync --python work/qnn-sdk-venv/Scripts/python.exe tools/local_image_generation/qnn/requirements-sdk.txt
 .\.venv\Scripts\python.exe -B tools/local_image_generation/qnn/build_graphs.py --base <固定Base.safetensors> --lora <固定Turbo-LoRA.safetensors> --template work/qnn-block-template --sdk work/qnn-sdk --sdk-python work/qnn-sdk-venv/Scripts/python.exe --visual-studio <合同VS目录> --output work/qnn-graphs
 $firstHalfGraphs = 0..6 | ForEach-Object { "work/qnn-graphs/part1-g{0:D2}/host" -f $_ }

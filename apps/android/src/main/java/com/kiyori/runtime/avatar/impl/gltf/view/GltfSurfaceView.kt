@@ -1195,7 +1195,7 @@ class GltfSurfaceView @JvmOverloads constructor(
         val engine = modelViewer.engine
         val defaultLight = modelViewer.light
         if (defaultLight != 0) {
-            modelViewer.scene.removeEntity(defaultLight)
+            modelViewer.scene.remove(defaultLight)
         }
 
         sunLightEntity = createDirectionalLight(

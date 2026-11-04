@@ -248,7 +248,7 @@ class MnnModelDownloadManager private constructor(private val context: Context) 
                 return@withContext loadFromCache()
             }
             
-            val jsonString = response.body?.string() ?: ""
+            val jsonString = response.body.string()
             val marketData = json.decodeFromString<ModelMarketData>(jsonString)
             saveToCache(jsonString)
             return@withContext Result.success(marketData.models)
@@ -308,14 +308,14 @@ class MnnModelDownloadManager private constructor(private val context: Context) 
             if (!response.isSuccessful) {
                 val error = "HTTP ${response.code}: ${response.message}"
                 AppLogger.e(TAG, "获取文件列表失败: $error")
-                val body = response.body?.string() ?: ""
+                val body = response.body.string()
                 if (body.isNotEmpty()) {
                     AppLogger.e(TAG, "响应体: $body")
                 }
                 return@withContext Result.failure(Exception(error))
             }
             
-            val jsonString = response.body?.string() ?: ""
+            val jsonString = response.body.string()
             if (jsonString.isEmpty()) {
                 AppLogger.e(TAG, "响应体为空")
                 return@withContext Result.failure(Exception(context.getString(R.string.mnn_response_empty)))
@@ -477,17 +477,14 @@ class MnnModelDownloadManager private constructor(private val context: Context) 
                     return@launch
                 }
                 
-                val contentLength = response.body?.contentLength() ?: 0L
+                val contentLength = response.body.contentLength()
                 val totalBytes = if (response.code == 206) downloadedBytes + contentLength else contentLength
                 
                 AppLogger.d(TAG, "Content-Length: $contentLength 字节")
                 AppLogger.d(TAG, "总大小: $totalBytes 字节 (${formatFileSize(totalBytes)})")
                 AppLogger.d(TAG, "开始写入数据...")
 
-                val inputStream = response.body?.byteStream() ?: run {
-                    updateDownloadState(modelName, DownloadState.Failed(context.getString(R.string.mnn_response_empty)))
-                    return@launch
-                }
+                val inputStream = response.body.byteStream()
                 
                 val outputStream = FileOutputStream(tempFile, downloadedBytes > 0)
                 val buffer = ByteArray(8192)
@@ -737,7 +734,7 @@ class MnnModelDownloadManager private constructor(private val context: Context) 
                 }
                 
                 // 下载文件内容
-                response.body?.byteStream()?.use { input ->
+                response.body.byteStream().use { input ->
                     FileOutputStream(tempFile, existingBytes > 0).use { output ->
                         val buffer = ByteArray(8192)
                         var bytesRead: Int

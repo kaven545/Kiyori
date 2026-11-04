@@ -1,3 +1,4 @@
+"use strict";
 /* METADATA
 {
     "name": "12306_ticket",

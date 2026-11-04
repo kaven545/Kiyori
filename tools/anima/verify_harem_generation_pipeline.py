@@ -12,7 +12,7 @@ import sys
 
 import torch
 
-from anima_toolchain import ContractError, HERE, NeuronHostCompiler, run_checked, sha256
+from anima_toolchain import REFERENCE_TORCH_VERSION, ContractError, HERE, NeuronHostCompiler, run_checked, sha256
 from export_harem_text import load_fixtures, reference_inputs
 from harem_1mp_contract import SOURCE, audit
 from harem_containers import read_npug
@@ -30,7 +30,7 @@ def main() -> int:
     parser.add_argument("--wsl-distribution", required=True)
     parser.add_argument("--extra-assets", type=Path)
     args = parser.parse_args()
-    if args.output.exists() or torch.__version__ != "2.14.1+cpu":
+    if args.output.exists() or torch.__version__ != REFERENCE_TORCH_VERSION:
         raise ContractError("pipeline validation requires new output and pinned CPU Torch")
     torch.set_num_threads(4)
     if args.weights.stat().st_size != TEXT_SOURCE["size"] or sha256(args.weights) != TEXT_SOURCE["sha256"]:

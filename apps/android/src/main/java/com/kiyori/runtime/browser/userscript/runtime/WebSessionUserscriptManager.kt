@@ -1467,8 +1467,7 @@ internal class WebSessionUserscriptManager(
             val response = requestClient.newCall(requestBuilder.get().build()).execute()
             val bodyBytes =
                 action.responseBody?.toByteArray(Charsets.UTF_8)
-                    ?: response.body?.bytes()
-                    ?: ByteArray(0)
+                    ?: response.body.bytes()
             val responseHeaders =
                 response.headers.toMultimap()
                     .mapValues { (_, values) -> values.joinToString(", ") }
@@ -2518,42 +2517,40 @@ internal class WebSessionUserscriptManager(
                     )
                 }
                 val body = response.body
-                val total = body?.contentLength()?.takeIf { it >= 0L } ?: 0L
+                val total = body.contentLength().takeIf { it >= 0L } ?: 0L
                 val output = ByteArrayOutputStream()
-                if (body != null) {
-                    body.byteStream().use { input ->
-                        val buffer = ByteArray(8192)
-                        var loaded = 0L
-                        while (true) {
-                            val count = input.read(buffer)
-                            if (count < 0) {
-                                break
-                            }
-                            output.write(buffer, 0, count)
-                            loaded += count
-                            postXhrEvent(
-                                replyProxy = replyProxy,
-                                requestId = gmRequestId,
-                                eventType = "readystatechange",
-                                terminal = false,
-                                payload =
-                                    JSONObject()
-                                        .put("loaded", loaded)
-                                        .put("total", total)
-                                        .put("readyState", 3)
-                            )
-                            postXhrEvent(
-                                replyProxy = replyProxy,
-                                requestId = gmRequestId,
-                                eventType = "progress",
-                                terminal = false,
-                                payload =
-                                    JSONObject()
-                                        .put("loaded", loaded)
-                                        .put("total", total)
-                                        .put("readyState", 3)
-                            )
+                body.byteStream().use { input ->
+                    val buffer = ByteArray(8192)
+                    var loaded = 0L
+                    while (true) {
+                        val count = input.read(buffer)
+                        if (count < 0) {
+                            break
                         }
+                        output.write(buffer, 0, count)
+                        loaded += count
+                        postXhrEvent(
+                            replyProxy = replyProxy,
+                            requestId = gmRequestId,
+                            eventType = "readystatechange",
+                            terminal = false,
+                            payload =
+                                JSONObject()
+                                    .put("loaded", loaded)
+                                    .put("total", total)
+                                    .put("readyState", 3)
+                        )
+                        postXhrEvent(
+                            replyProxy = replyProxy,
+                            requestId = gmRequestId,
+                            eventType = "progress",
+                            terminal = false,
+                            payload =
+                                JSONObject()
+                                    .put("loaded", loaded)
+                                    .put("total", total)
+                                    .put("readyState", 3)
+                        )
                     }
                 }
                 val bytes = output.toByteArray()

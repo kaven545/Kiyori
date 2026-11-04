@@ -33,11 +33,13 @@ import com.kiyori.ui.common.displays.UIAutomationProgressOverlay
 import com.kiyori.ui.common.displays.VirtualDisplayOverlay
 import java.util.Locale
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.withContext
 
 /** Configuration for the PhoneAgent. */
 data class AgentConfig(
@@ -831,14 +833,14 @@ class ActionHandler(
 
             if (screenshotLink == null) {
                 val screenshotTool = buildScreenshotTool()
-                val (bitmap, fallbackDims) = toolImplementations.captureScreenshotBitmap(screenshotTool)
-
-                if (bitmap != null) {
-                    val (compressedLink, rawDims) = saveCompressedScreenshotFromBitmap(bitmap)
-                    screenshotLink = compressedLink
-                    dimensions = fallbackDims ?: rawDims
-                    bitmap.recycle()
-                }
+                // 截图服务自行交接 UI；解码、图片池编码和回收在同一后台作用域内完成。
+                // 不把 Bitmap 跨 withContext 交付，避免取消恢复时丢失其唯一回收责任。
+                val (compressedLink, rawDims) = captureAndRegisterAgentScreenshot(
+                    capture = { toolImplementations.captureScreenshotBitmap(screenshotTool) },
+                    register = ::saveCompressedScreenshotFromBitmap
+                )
+                screenshotLink = compressedLink
+                dimensions = rawDims
             }
         } finally {
             val hasShowerDisplayNow = try {
@@ -869,23 +871,30 @@ class ActionHandler(
 
     private suspend fun captureScreenshotViaShower(): Pair<String?, Pair<Int, Int>?> {
         return try {
-            val pngBytes = if (isMainScreenAgent()) {
-                ShowerController.requestScreenshot(agentId)
-            } else {
-                VirtualDisplayOverlay.getInstance(context, agentId).captureCurrentFramePng()
+            val pngBytes = withContext(Dispatchers.Main.immediate) {
+                if (isMainScreenAgent()) {
+                    ShowerController.requestScreenshot(agentId)
+                } else {
+                    VirtualDisplayOverlay.getInstance(context, agentId).captureCurrentFramePng()
+                }
             }
-            if (pngBytes == null || pngBytes.isEmpty()) {
-                AppLogger.w("ActionHandler", "[$agentId] Shower WS screenshot returned no data")
-                Pair(null, null)
-            } else {
-                val bitmap = BitmapFactory.decodeByteArray(pngBytes, 0, pngBytes.size)
-                if (bitmap == null) {
-                    AppLogger.e("ActionHandler", "[$agentId] Shower screenshot: failed to decode bytes")
+            // 解码、压缩与图片池写盘不能继承 Surface/浮层操作的主线程约束。
+            withContext(Dispatchers.IO) {
+                if (pngBytes == null || pngBytes.isEmpty()) {
+                    AppLogger.w("ActionHandler", "[$agentId] Shower WS screenshot returned no data")
                     Pair(null, null)
                 } else {
-                    val result = saveCompressedScreenshotFromBitmap(bitmap)
-                    bitmap.recycle()
-                    result
+                    val bitmap = BitmapFactory.decodeByteArray(pngBytes, 0, pngBytes.size)
+                    if (bitmap == null) {
+                        AppLogger.e("ActionHandler", "[$agentId] Shower screenshot: failed to decode bytes")
+                        Pair(null, null)
+                    } else {
+                        try {
+                            saveCompressedScreenshotFromBitmap(bitmap)
+                        } finally {
+                            bitmap.recycle()
+                        }
+                    }
                 }
             }
         } catch (e: Exception) {
@@ -1259,6 +1268,21 @@ class ActionHandler(
         val packageName = entry.substring(left + 1, right).trim()
         if (packageName.isBlank()) return null
         return Pair(if (appName.isBlank()) packageName else appName, packageName)
+    }
+}
+
+// 在后台作用域内持有位图直到登记完成；只向调用线程交付不可变链接和尺寸。
+internal suspend fun captureAndRegisterAgentScreenshot(
+    capture: suspend () -> Pair<Bitmap?, Pair<Int, Int>?>,
+    register: (Bitmap) -> Pair<String?, Pair<Int, Int>?>
+): Pair<String?, Pair<Int, Int>?> = withContext(Dispatchers.IO) {
+    val (bitmap, capturedDimensions) = capture()
+    if (bitmap == null) return@withContext Pair(null, null)
+    try {
+        val (link, registeredDimensions) = register(bitmap)
+        Pair(link, capturedDimensions ?: registeredDimensions)
+    } finally {
+        bitmap.recycle()
     }
 }
 

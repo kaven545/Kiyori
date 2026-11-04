@@ -12,7 +12,7 @@ import sys
 
 import torch
 
-from anima_toolchain import ContractError, HERE, run_checked, sha256
+from anima_toolchain import REFERENCE_TORCH_VERSION, ContractError, HERE, run_checked, sha256
 from harem_text_reference import compare
 from mnn_host_provenance import MnnHost
 
@@ -75,7 +75,7 @@ def main() -> int:
     parser.add_argument("--wsl-distribution", required=True)
     parser.add_argument("--output", type=Path, required=True)
     args = parser.parse_args()
-    if torch.__version__ != "2.14.1+cpu" or sys.byteorder != "little" or args.output.exists():
+    if torch.__version__ != REFERENCE_TORCH_VERSION or sys.byteorder != "little" or args.output.exists():
         raise ContractError("requires pinned little-endian CPU reference and new output directory")
     torch.set_num_threads(8)
     tracked = ("verify_text_storage.py", "embedding_storage.h", "embedding_storage_test.cpp", "mnn_text_encoder.h",

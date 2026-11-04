@@ -348,7 +348,7 @@ internal class PlayerMediaStreamBridge(
         val forwardBody = response.isSuccessful && !headOnly
         val manifestBody =
             if (forwardBody && isManifest(response)) {
-                response.body?.let { body ->
+                response.body.let { body ->
                     require(!body.source().request(8L*1024*1024+1)) { "HLS manifest exceeds 8 MB" }
                     rewriteHlsManifest(response,body.bytes())
                 }
@@ -369,10 +369,10 @@ internal class PlayerMediaStreamBridge(
             when {
                 !response.isSuccessful -> 0L
                 manifestBody != null -> manifestBody.size.toLong()
-                headOnly -> response.body?.contentLength()
-                else -> response.body?.contentLength()
+                headOnly -> response.body.contentLength()
+                else -> response.body.contentLength()
             }
-        responseBodyLength?.takeIf { it >= 0L }?.let { length ->
+        responseBodyLength.takeIf { it >= 0L }?.let { length ->
             output.write("Content-Length: $length\r\n".toByteArray(Charsets.ISO_8859_1))
         }
         output.write("Connection: close\r\n\r\n".toByteArray(Charsets.ISO_8859_1))
@@ -384,7 +384,7 @@ internal class PlayerMediaStreamBridge(
             output.flush()
             return
         }
-        val body = response.body ?: return
+        val body = response.body
         try {
             body.byteStream().use { source ->
                 val buffer = ByteArray(32 * 1024)

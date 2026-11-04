@@ -1214,7 +1214,7 @@ class GeminiProvider(
                         emitConnectionStatus(context.getString(R.string.gemini_connected_success))
 
                         if (!response.isSuccessful) {
-                            val errorBody = response.body?.string() ?: context.getString(R.string.gemini_error_no_error_details)
+                            val errorBody = response.body.string()
                             val errorSummary = LlmLogPrivacy.summarizeProviderError(errorBody)
                             logError("API请求失败: ${errorSummary.format(response.code)}")
                             // 4xx错误仍保留单独的异常类型，具体是否重试由统一策略决定
@@ -1493,7 +1493,7 @@ class GeminiProvider(
             receivedContent: StringBuilder,
             responseAttemptState: GeminiResponseAttemptState,
     ) {
-        val body = response.body ?: throw IOException("Gemini response body is empty")
+        val body = response.body
         val events = ServerSentEventReader(body.charStream().buffered())
         var finishReason: String? = null
         var emitted = false
@@ -1546,7 +1546,7 @@ class GeminiProvider(
             responseAttemptState: GeminiResponseAttemptState,
     ) {
         AppLogger.d(TAG, "开始处理非流式响应")
-        val responseBody = response.body ?: throw IOException(context.getString(R.string.gemini_response_empty))
+        val responseBody = response.body
         
         try {
             val responseText = responseBody.string()

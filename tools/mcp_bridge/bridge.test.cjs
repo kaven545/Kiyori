@@ -16,7 +16,9 @@ const { ListToolsRequestSchema, CallToolRequestSchema } = mcpRequire('@modelcont
 
 function server() {
   const instance = new Server({ name: 'local-audit-server', version: '1.0.0' }, { capabilities: { tools: {} } });
-  instance.setRequestHandler(ListToolsRequestSchema, async () => ({ tools: [{ name: 'echo', description: 'Local audit echo', inputSchema: { type: 'object', properties: { value: { type: 'string' } } } }] }));
+  instance.setRequestHandler(ListToolsRequestSchema, async request => request.params?.cursor === 'second'
+    ? { tools: [{ name: 'echo_second', inputSchema: { type: 'object' } }] }
+    : { tools: [{ name: 'echo', description: 'Local audit echo', inputSchema: { type: 'object', properties: { value: { type: 'string' } } } }], nextCursor: 'second' });
   instance.setRequestHandler(CallToolRequestSchema, async request => request.params.arguments?.value === 'fail'
     ? { content: [{ type: 'text', text: 'deliberate local tool error' }], isError: true }
     : { content: [{ type: 'text', text: String(request.params.arguments?.value ?? '') }] });
@@ -111,6 +113,7 @@ async function verifyBridge(t) {
         const listed = await command('listtools', { name });
         assert.equal(listed.success, true);
         assert.equal(listed.result.tools[0].name, 'echo');
+        assert.equal(listed.result.tools[1].name, 'echo_second');
         const value = 'verified-' + type;
         const echoed = await command('toolcall', { name, method: 'echo', params: { value } });
         assert.equal(echoed.success, true, JSON.stringify(echoed));

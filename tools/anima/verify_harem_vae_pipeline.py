@@ -11,7 +11,7 @@ import sys
 
 import torch
 
-from anima_toolchain import ContractError, HERE, NeuronHostCompiler, run_checked, sha256
+from anima_toolchain import REFERENCE_TORCH_VERSION, ContractError, HERE, NeuronHostCompiler, run_checked, sha256
 from harem_1mp_contract import audit, SOURCE
 from harem_containers import read_npug
 from harem_host_reference import quantize
@@ -26,7 +26,7 @@ def main() -> int:
     parser.add_argument("--wsl-distribution", required=True)
     parser.add_argument("--output", type=Path, required=True)
     args = parser.parse_args()
-    if args.output.exists() or torch.__version__ != "2.14.1+cpu":
+    if args.output.exists() or torch.__version__ != REFERENCE_TORCH_VERSION:
         raise ContractError("requires pinned CPU Torch and new output directory")
     torch.set_num_threads(4)
     metadata = audit(args.assets)

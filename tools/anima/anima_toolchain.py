@@ -28,6 +28,22 @@ class ContractError(ValueError):
     """输入不满足固定实验的合同，不尝试替代模型或后端。"""
 
 
+def _reference_torch_version() -> str:
+    # 固定轮子的哈希锁也是宿主运行时身份的唯一来源。
+    lock = (HERE / "requirements-reference-windows.txt").read_text(encoding="utf-8")
+    pins = re.findall(
+        r"^torch @ https://download-r2\.pytorch\.org/whl/cpu/torch-([\d.]+)%2Bcpu-"
+        r"cp\d+-cp\d+-win_amd64\.whl --hash=sha256:[0-9a-f]{64}$",
+        lock, re.MULTILINE,
+    )
+    if len(pins) != 1:
+        raise ContractError("Expected one hash-pinned Windows CPU reference Torch wheel")
+    return pins[0] + "+cpu"
+
+
+REFERENCE_TORCH_VERSION = _reference_torch_version()
+
+
 def sha256(path: Path) -> str:
     with path.open("rb") as stream:
         return hashlib.file_digest(stream, "sha256").hexdigest()

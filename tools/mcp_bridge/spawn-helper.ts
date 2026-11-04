@@ -1,34 +1,15 @@
-import { MCPClient } from 'mcp-client';
 import * as path from 'path';
 import * as os from 'os';
-import { McpServiceInfo } from './index'; // Assuming McpServiceInfo is exported from index.ts
+import type { McpServiceInfo } from './index';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { SSEClientTransport } from '@modelcontextprotocol/sdk/client/sse.js';
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js';
+import { StdioClientTransport } from '@modelcontextprotocol/sdk/client/stdio.js';
+import { CallToolResultSchema, type CallToolRequest, type Tool } from '@modelcontextprotocol/sdk/types.js';
 
 
-// 扩展 MCPClient 以支持自定义 headers
-class MCPClientWithHeaders extends MCPClient {
-    async connectWithHeaders(options: {
-        url: string;
-        headers?: Record<string, string>;
-        connectionType?: 'httpStream' | 'sse';
-    }): Promise<void> {
-        const requestInit = options.headers ? { headers: options.headers } : undefined;
-        const transport = options.connectionType === 'sse'
-            ? new SSEClientTransport(new URL(options.url), { requestInit })
-            : new StreamableHTTPClientTransport(new URL(options.url), { requestInit });
-
-        // 访问私有的 client 和 transports (使用 any 绕过类型检查)
-        const clientInstance = (this as any).client as Client;
-        const transportsArray = (this as any).transports as any[];
-
-        transportsArray.push(transport);
-        await clientInstance.connect(transport);
-    }
-}
-
-let client: MCPClientWithHeaders | null = null;
+// 直接持有官方 Client 与 transport，避免包装库的第二套 SDK 和私有字段接线。
+let client: Client | null = null;
 let serviceName: string;
 let serviceInfo: McpServiceInfo;
 
@@ -48,7 +29,7 @@ const handlers = {
         serviceName = params.serviceName;
         serviceInfo = params.serviceInfo;
 
-        client = new MCPClientWithHeaders({
+        client = new Client({
             name: `helper-for-${serviceName}`,
             version: '1.0.0',
         });
@@ -66,8 +47,12 @@ const handlers = {
                     actualArgs = ['dlx', ...filteredArgs];
                 }
 
+                const inheritedEnv: Record<string, string> = {};
+                for (const [key, value] of Object.entries(process.env)) {
+                    if (value !== undefined) inheritedEnv[key] = value;
+                }
                 const mergedEnv = {
-                    ...process.env,
+                    ...inheritedEnv,
                     ...serviceInfo.env,
                     ...(serviceInfo.env?.npm_config_cache ? {} : { npm_config_cache: path.join(workingDir, '.npm-cache') }),
                     ...(serviceInfo.env?.npm_config_prefer_offline ? {} : { npm_config_prefer_offline: 'true' }),
@@ -75,13 +60,12 @@ const handlers = {
                     ...(os.platform() === 'linux' ? { NODE_OPTIONS: '--openssl-legacy-provider' } : {}),
                 };
 
-                await client.connect({
-                    type: 'stdio',
+                await client.connect(new StdioClientTransport({
                     command: actualCommand,
                     args: actualArgs,
                     cwd: workingDir,
                     env: mergedEnv,
-                });
+                }));
 
             } else if (serviceInfo.type === 'remote') {
                 // Build headers for authentication
@@ -97,18 +81,28 @@ const handlers = {
                     Object.assign(headers, serviceInfo.headers);
                 }
 
-                // 使用扩展的 connectWithHeaders 方法传递 headers
-                await client.connectWithHeaders({
-                    url: serviceInfo.endpoint!,
-                    headers: Object.keys(headers).length > 0 ? headers : undefined,
-                    connectionType: serviceInfo.connectionType
-                });
+                const endpoint = new URL(serviceInfo.endpoint!);
+                const requestInit = { headers };
+                const transport = serviceInfo.connectionType === 'sse'
+                    ? new SSEClientTransport(endpoint, { requestInit })
+                    : new StreamableHTTPClientTransport(endpoint, { requestInit });
+                await client.connect(transport);
             }
 
             console.log(`[${serviceName}] Helper connected successfully.`);
 
             // Fetch tools and notify parent
-            const tools = await client.getAllTools();
+            const tools: Tool[] = [];
+            const cursors = new Set<string>();
+            let cursor: string | undefined;
+            do {
+                const page = await client.listTools(cursor === undefined ? undefined : { cursor });
+                tools.push(...page.tools);
+                cursor = page.nextCursor;
+                // 错误服务端不能让重复游标永久占用 helper。
+                if (cursor !== undefined && cursors.has(cursor)) throw new Error('Repeated tools pagination cursor');
+                if (cursor !== undefined) cursors.add(cursor);
+            } while (cursor !== undefined);
             process.send!({
                 event: 'ready',
                 params: { serviceName, tools }
@@ -126,7 +120,7 @@ const handlers = {
         }
     },
 
-    async toolcall(params: { id: string, name: string, args: any }) {
+    async toolcall(params: { id: string, name: string, args: CallToolRequest['params']['arguments'] }) {
         if (!client) {
             process.send!({
                 event: 'tool_result',
@@ -141,9 +135,10 @@ const handlers = {
                 arguments: params.args || {},
             });
 
-            const toolCallResult = { content: result.content };
-            const firstContent = result.content[0];
-            const toolCallError = result.isError ? {
+            const parsed = CallToolResultSchema.parse(result);
+            const toolCallResult = { content: parsed.content };
+            const firstContent = parsed.content[0];
+            const toolCallError = parsed.isError ? {
                 code: -32000,
                 message: firstContent?.type === 'text' ? firstContent.text : "Remote tool error"
             } : undefined;

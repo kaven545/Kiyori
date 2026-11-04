@@ -93,9 +93,9 @@ internal class AnimeWebDav {
             override fun onFailure(call: Call,e: IOException) { if(continuation.isActive) continuation.resumeWithException(IOException("WebDAV 请求失败",e)) }
             override fun onResponse(call: Call,response: Response) {
                 val result = runCatching { response.use {
-                    val body = it.body?.source()
-                    require(body == null || !body.request(16L*1024*1024+1)) { "WebDAV 备份超过 16 MB" }
-                    AnimeDavResponse(it.code,body?.readUtf8().orEmpty(),it.header("ETag"))
+                    val body = it.body.source()
+                    require(!body.request(16L*1024*1024+1)) { "WebDAV 备份超过 16 MB" }
+                    AnimeDavResponse(it.code,body.readUtf8(),it.header("ETag"))
                 } }
                 if(continuation.isActive) result.fold({ continuation.resume(it) },{ continuation.resumeWithException(it) })
             }

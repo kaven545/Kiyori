@@ -11,7 +11,7 @@ import torch
 from torch.nn import functional as F
 
 from flexible_text_math import TextStage, contract, selected_names, ANIMA
-from anima_toolchain import read_safetensors, sha256, verify_file
+from anima_toolchain import REFERENCE_TORCH_VERSION, read_safetensors, sha256, verify_file
 from block_reference import load_tensors
 from model_recipe import load_recipe
 from qwen_reference import QwenLayer, qwen_auxiliary
@@ -45,7 +45,7 @@ def main():
     parser.add_argument('--lora', type=Path)
     parser.add_argument('--output', type=Path, required=True)
     args = parser.parse_args()
-    if args.output.exists() or torch.__version__ != '2.14.1+cpu':
+    if args.output.exists() or torch.__version__ != REFERENCE_TORCH_VERSION:
         raise ValueError('requires a new output and pinned project Torch')
     torch.set_num_threads(8)
     lock = json.loads((ANIMA / 'source_lock.json').read_text(encoding='utf8'))

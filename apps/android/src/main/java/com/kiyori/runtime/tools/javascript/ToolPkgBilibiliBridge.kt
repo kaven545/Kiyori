@@ -461,7 +461,7 @@ internal class BilibiliToolPkgGateway(
                 }
                 val binary = currentUrl.host == BilibiliToolPkgContract.API_HOST &&
                     currentUrl.encodedPath == "/x/v2/dm/web/seg.so"
-                val jsonBinaryError = binary && it.body?.contentType()?.subtype?.contains("json") == true
+                val jsonBinaryError = binary && it.body.contentType()?.subtype?.contains("json") == true
                 val responseBody = readBoundedBody(it, binary && !jsonBinaryError)
                 if (jsonBinaryError) {
                     validateApiResponse(responseBody, it.code, currentUrl)
@@ -481,7 +481,7 @@ internal class BilibiliToolPkgGateway(
                     requestId = requestId,
                     status = it.code,
                     finalUrl = currentUrl,
-                    contentType = it.body?.contentType()?.toString(),
+                    contentType = it.body.contentType()?.toString(),
                     body = responseBody,
                     cookieConfigured = cookie != null,
                     bodyEncoding = if (binary) "base64" else "utf8",
@@ -564,13 +564,8 @@ internal class BilibiliToolPkgGateway(
     }
 
     private fun readBoundedBody(response: Response, binary: Boolean = false): String {
-        val body =
-            response.body
-                ?: throw BilibiliToolPkgException(
-                    code = BilibiliToolPkgErrorCode.HTTP_ERROR,
-                    message = "Bilibili response body is missing.",
-                    httpStatus = response.code,
-                )
+        val body = response.body
+
         val declaredLength = body.contentLength()
         if (declaredLength > MAX_RESPONSE_BYTES) {
             throw BilibiliToolPkgException(

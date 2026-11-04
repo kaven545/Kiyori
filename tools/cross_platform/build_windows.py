@@ -1,6 +1,6 @@
 """Build the foundation runner with pinned CMake and a specific stable VS instance.
 
-Flutter 3.47.6 prefers an existing IDE over newer Build Tools and calls its bundled
+Flutter can prefer an existing IDE over newer Build Tools and call its bundled
 CMake. This entry uses the project's generated CMake template and the unchanged
 SDK tool_backend.bat, while selecting CMake/VS explicitly. Recheck that interface
 when the pinned Flutter version changes; never patch the installed SDK.

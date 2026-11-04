@@ -327,12 +327,8 @@ internal class OpenAIHostedWebSearchGateway(
     }
 
     private fun readResponseBody(response: Response, requestId: String): String {
-        val body =
-            response.body
-                ?: throw OpenAIHostedWebSearchException(
-                    code = OpenAIHostedWebSearchErrorCode.RESPONSE_SCHEMA_INVALID,
-                    message = "OpenAI Web Search returned an empty response body.",
-                )
+        val body = response.body
+
         val declaredLength = body.contentLength()
         if (declaredLength > OpenAIHostedWebSearchContract.MAX_RESPONSE_BYTES) {
             throw responseTooLarge(requestId)
@@ -357,7 +353,7 @@ internal class OpenAIHostedWebSearchGateway(
     }
 
     private fun readErrorResponseBody(response: Response): String {
-        val body = response.body ?: return ""
+        val body = response.body
         val output = ByteArrayOutputStream()
         body.byteStream().use { input ->
             val buffer = ByteArray(DEFAULT_BUFFER_SIZE)

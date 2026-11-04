@@ -12,7 +12,7 @@ from torch.nn import functional as F
 
 from adapter_portable import AdapterFinal, AdapterLayer, auxiliary
 from adapter_reference import AdapterReference
-from anima_toolchain import ContractError, HERE, sha256
+from anima_toolchain import REFERENCE_TORCH_VERSION, ContractError, HERE, sha256
 from block_reference import finite_stats
 from harem_containers import read_atxw
 from harem_text_contract import TEXT_SOURCE, tensor_contract, validate_index
@@ -146,7 +146,7 @@ def main() -> int:
     parser.add_argument("--conditions", type=Path, required=True)
     parser.add_argument("--output", type=Path, required=True)
     args = parser.parse_args()
-    if torch.__version__ != "2.14.1+cpu" or args.output.exists():
+    if torch.__version__ != REFERENCE_TORCH_VERSION or args.output.exists():
         raise ContractError("requires pinned reference torch and new output directory")
     torch.set_num_threads(8)
     torch.use_deterministic_algorithms(True)

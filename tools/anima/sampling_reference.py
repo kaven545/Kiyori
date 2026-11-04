@@ -11,7 +11,7 @@ import time
 import torch
 
 from adapter_reference import load_verified_context
-from anima_toolchain import ContractError, HERE, sha256
+from anima_toolchain import REFERENCE_TORCH_VERSION, ContractError, HERE, sha256
 from block_reference import AnimaBlockReference, finite_stats, load_block, load_tensors
 from dit_reference import OUTER_NAMES, forward_dit
 from model_recipe import add_recipe_arguments, load_recipe, validate_sampling_sources
@@ -134,7 +134,7 @@ def main() -> int:
     parser.add_argument("--threads", type=int, default=8)
     parser.add_argument("--output", type=Path, required=True)
     args = parser.parse_args()
-    if torch.__version__ != "2.14.1+cpu" or not 1 <= args.threads <= 64 or args.output.exists():
+    if torch.__version__ != REFERENCE_TORCH_VERSION or not 1 <= args.threads <= 64 or args.output.exists():
         raise ContractError("requires pinned torch, 1..64 threads and new output directory")
     lock = json.loads((HERE / "source_lock.json").read_text(encoding="utf-8"))
     recipe = load_recipe(args, lock, distilled=True)

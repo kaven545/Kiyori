@@ -13,7 +13,7 @@ import onnx
 from onnx import TensorProto, helper, numpy_helper
 import torch
 from torch.nn import functional as F
-from anima_toolchain import ContractError, sha256
+from anima_toolchain import REFERENCE_TORCH_VERSION, ContractError, sha256
 from block_reference import load_block, load_tensors
 from dit_reference import OUTER_NAMES
 from model_recipe import add_recipe_arguments, load_recipe
@@ -98,7 +98,7 @@ def main():
     parser.add_argument("--part", type=int, choices=(1, 2), required=True)
     parser.add_argument("--segment", type=int, choices=range(7), help="Explicit two-layer graph within one half (0..6)")
     args = parser.parse_args()
-    if args.output.exists() or torch.__version__ != "2.14.1+cpu":
+    if args.output.exists() or torch.__version__ != REFERENCE_TORCH_VERSION:
         raise ContractError("requires a new output and pinned project Torch")
     torch.set_num_threads(8)
     lock = json.loads((ANIMA / "source_lock.json").read_text(encoding="utf-8"))

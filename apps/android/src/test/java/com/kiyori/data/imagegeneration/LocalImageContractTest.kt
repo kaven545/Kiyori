@@ -142,6 +142,23 @@ class LocalImageContractTest {
         assertEquals("1b42aba51e72cda8f703e1e4bdaee5bb122a3826ee98bcbfd37ebbffb08c86d4", failure.sourceFingerprint)
     }
 
+    @Test fun bindingAndShapeRejectionsAreDistinctFromActualGraphExecutionFailures() {
+        for (code in listOf("ANIMA_QNN_INPUT_BINDING_FAILED", "ANIMA_QNN_TENSOR_SHAPE_INVALID")) {
+            val failure = LocalImageEngineFailure(code)
+            assertEquals(code, failure.message)
+            assertEquals(code, com.kiyori.data.anima.AnimaFailure.classify(failure, "本地推理").code)
+        }
+        val rejected = LocalImageEngineDiagnostic.parse(engineEvent().put("operation", 12)
+            .put("component", 2).put("state", 2).put("status", 3).put("sampling_step", 1))
+        assertEquals("shape_check", rejected.operation)
+        assertEquals("dit_part1", rejected.component)
+        assertEquals(3L, rejected.values.getValue("status"))
+        // 旧设备日志仍可识别；新 native 在绑定失败处抛出具体错误，不再落到该泛化消息。
+        val legacy = LocalImageEngineFailure("Anima UNet part1 failed")
+        assertEquals("ANIMA_QNN_GRAPH_EXECUTE_FAILED", legacy.message)
+        assertEquals("ddaaab6c57ee84c8372af5721fb3de4a7e840dc3a80f5382d9652ebf31e8b3d6", legacy.sourceFingerprint)
+    }
+
     @Test fun flexibleIoAndCacheBudgetEventsRemainNumericAndBounded() {
         for ((operation, name) in listOf(24 to "flexible_io_validation", 25 to "flexible_cache_budget", 26 to "flexible_cache_resident")) {
             val event = LocalImageEngineDiagnostic.parse(engineEvent().put("operation", operation).put("status", 0)

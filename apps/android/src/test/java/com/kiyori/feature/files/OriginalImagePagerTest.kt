@@ -123,8 +123,8 @@ class OriginalImagePagerTest {
             awaitReady { field("preview") != null }
             assertEquals(1, field("previewSample"))
             assertNull(field("detail"))
-            // Robolectric的区域解码shadow只生成空Bitmap；用真实PNG解码像素验证生产onDraw，
-            // 不把主机shadow当作设备BitmapRegionDecoder。采样参数与异步状态仍走生产路径。
+            // 用受控 PNG 像素验证生产 onDraw；宿主区域解码实现不作为设备解码能力的证据。
+            // 采样参数与异步状态仍走生产路径，测试替换的像素不影响这些断言。
             OriginalImageView::class.java.getDeclaredField("preview").apply { isAccessible = true }
                 .set(view, BitmapFactory.decodeFile(file.path))
             val fittedRed = red()
@@ -132,7 +132,12 @@ class OriginalImagePagerTest {
             (field("viewport") as ImageViewport).doubleTap(630f, 630f)
             OriginalImageView::class.java.getDeclaredMethod("changed").apply { isAccessible = true }.invoke(view)
             awaitReady { field("detail") != null }
-            (field("detail") as Bitmap).eraseColor(Color.argb(128, 255, 0, 0))
+            val decodedDetail = field("detail") as Bitmap
+            // 正常解码结果允许只读；只给测试像素替身创建可写副本，不修改生产解码合同。
+            val detailFixture = requireNotNull(decodedDetail.copy(Bitmap.Config.ARGB_8888, true))
+            detailFixture.eraseColor(Color.argb(128, 255, 0, 0))
+            OriginalImageView::class.java.getDeclaredField("detail").apply { isAccessible = true }.set(view, detailFixture)
+            decodedDetail.recycle()
             assertTrue(kotlin.math.abs(fittedRed - red()) <= 1)
             view.resetZoom()
             assertNull(field("detail"))

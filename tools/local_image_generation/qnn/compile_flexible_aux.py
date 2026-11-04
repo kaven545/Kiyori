@@ -11,6 +11,7 @@ import sys
 import time
 
 from compile_windows import digest
+from sdk_onnx_converter import sdk_onnx_command
 from prepare_sdk import ARCHIVE_SHA256
 from export_flexible_aux import contract
 
@@ -70,7 +71,7 @@ def main():
     env['PATH'] = str(sdk / 'lib/x86_64-windows-msvc') + os.pathsep + env['PATH']
     layouts = [item for name in contract(kind)[0] for item in ('--input_layout', name, 'NONTRIVIAL')]
     commands = [
-        ('convert', [args.sdk_python, sdk / converter, '--input_network', probe / (stem + '.onnx'),
+        ('convert', [*sdk_onnx_command(args.sdk_python, sdk / converter), '--input_network', probe / (stem + '.onnx'),
                      '--output_path', output / 'qnn' / (stem + '.cpp'), '--float_bitwidth', '16',
                      '--preserve_io', *layouts], env),
         ('compile', [sys.executable, '-B', tools / 'compile_windows.py', '--sdk', sdk,

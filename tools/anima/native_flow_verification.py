@@ -9,7 +9,7 @@ import struct
 
 import torch
 
-from anima_toolchain import ContractError, HERE, NeuronHostCompiler, host_elf_dependencies, sha256
+from anima_toolchain import REFERENCE_TORCH_VERSION, ContractError, HERE, NeuronHostCompiler, host_elf_dependencies, sha256
 from native_host_verification import metrics, read_output
 from neuron_graph import write_tensor_storage
 from sampling_reference import euler_flow_step, load_sampling_trajectory, model_to_vae_latent, simple_flow_sigmas
@@ -22,7 +22,7 @@ def main() -> int:
     parser.add_argument("--wsl-distribution")
     parser.add_argument("--output", type=Path, required=True)
     args = parser.parse_args()
-    if torch.__version__ != "2.14.1+cpu" or args.output.exists() or not 1 <= len(args.trajectory) <= 8:
+    if torch.__version__ != REFERENCE_TORCH_VERSION or args.output.exists() or not 1 <= len(args.trajectory) <= 8:
         raise ContractError("requires pinned torch, 1..8 trajectories and new output directory")
     torch.set_num_threads(8)
     torch.use_deterministic_algorithms(True)

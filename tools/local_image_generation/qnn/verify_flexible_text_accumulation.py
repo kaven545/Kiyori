@@ -17,7 +17,7 @@ from compile_windows import digest
 from flexible_text_math import ANIMA, TextStage, selected_names
 from half_bmm_reference import HalfBmmWithFp32Accumulator
 from model_recipe import load_recipe
-from anima_toolchain import read_safetensors
+from anima_toolchain import REFERENCE_TORCH_VERSION, read_safetensors
 
 
 def main():
@@ -25,7 +25,7 @@ def main():
     for name in ('text-job', 'support-job', 'base', 'text-encoder', 'lora', 'conditions', 'output'):
         parser.add_argument('--' + name, type=Path, required=True)
     args = parser.parse_args()
-    if args.output.exists() or torch.__version__ != '2.14.1+cpu':
+    if args.output.exists() or torch.__version__ != REFERENCE_TORCH_VERSION:
         raise ValueError('requires new output and project Torch')
     torch.set_num_threads(8)
     source_hash = digest(Path(__file__))

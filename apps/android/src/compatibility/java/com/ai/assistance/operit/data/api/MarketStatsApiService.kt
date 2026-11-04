@@ -1046,7 +1046,7 @@ class MarketStatsApiService {
                 TAG,
                 "HTTP RESP $label code=${response.code} source=${resolveResponseSource(response)} elapsed=${SystemClock.elapsedRealtime() - startedAt}ms url=$url"
             )
-            val body = response.body?.string().orEmpty()
+            val body = response.body.string().orEmpty()
             if (response.code == 404 && notFoundValue != null) {
                 return notFoundValue
             }
@@ -1099,7 +1099,7 @@ class MarketStatsApiService {
                 TAG,
                 "HTTP RESP $label code=${response.code} elapsed=${SystemClock.elapsedRealtime() - startedAt}ms url=$url"
             )
-            val responseBody = response.body?.string().orEmpty()
+            val responseBody = response.body.string().orEmpty()
             if (!isAcceptedMarketResponse(response.code, allowDownloadRedirect)) {
                 throw MarketHttpFailure(response.code, buildHttpErrorMessage(response, responseBody))
             }
@@ -1130,7 +1130,7 @@ class MarketStatsApiService {
         val startedAt = SystemClock.elapsedRealtime()
         AppLogger.d(TAG, "HTTP POST authGithub url=${request.url}")
         dynamicClient.newCall(request).execute().use { response ->
-            val responseBody = response.body?.string().orEmpty()
+            val responseBody = response.body.string().orEmpty()
             AppLogger.d(TAG, "HTTP RESP authGithub code=${response.code} elapsed=${SystemClock.elapsedRealtime() - startedAt}ms url=${request.url}")
             if (!response.isSuccessful) {
                 error(buildHttpErrorMessage(response, responseBody))

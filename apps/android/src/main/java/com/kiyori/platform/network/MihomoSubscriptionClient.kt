@@ -38,11 +38,8 @@ class MihomoSubscriptionClient {
                     client.newCall(request).execute().use { response ->
                         when (response.code) {
                             in 200..299 -> {
-                                val body =
-                                    response.body
-                                        ?: subscriptionFailure(
-                                            "The subscription response body is empty.",
-                                        )
+                                val body = response.body
+
                                 val declaredLength = body.contentLength()
                                 if (declaredLength > MihomoConfigSanitizer.MAX_YAML_BYTES) {
                                     subscriptionFailure("The subscription exceeds the 4 MiB limit.")

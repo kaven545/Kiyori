@@ -4,6 +4,7 @@ from __future__ import annotations
 import argparse
 import json
 from pathlib import Path
+import sys
 
 import numpy as np
 import onnx
@@ -13,6 +14,9 @@ from onnx.reference.op_run import OpRun
 import torch
 
 from compile_windows import digest
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "anima"))
+from anima_toolchain import REFERENCE_TORCH_VERSION
 from flexible_canvas import KEY_CAPACITIES
 
 
@@ -95,7 +99,7 @@ def main():
     parser.add_argument('--vae', action='store_true')
     parser.add_argument('--output', type=Path, required=True)
     args = parser.parse_args()
-    if args.output.exists() or torch.__version__ != '2.14.1+cpu':
+    if args.output.exists() or torch.__version__ != REFERENCE_TORCH_VERSION:
         raise ValueError('requires new output and pinned project Torch')
     args.output.mkdir(parents=True)
     before = {Path(__file__).name: digest(Path(__file__))}

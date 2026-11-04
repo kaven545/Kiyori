@@ -160,19 +160,30 @@
      return true;
    }
  
-@@ -614,13 +641,41 @@
+@@ -614,13 +641,51 @@
        QNN_ERROR("anima: missing input tensor '%s'", name);
-       return false;
+-      return false;
++      kiyori::anima_qnn::nativeDiagnostic(kiyori::anima_qnn::NativeOperation::ShapeCheck, 2, 1,
++          0, elems * sizeof(float), kiyori::anima_qnn::nativeGraphIndex(graphInfo.graphName));
++      throw std::runtime_error("ANIMA_QNN_INPUT_BINDING_FAILED");
      }
 -    memcpy(QNN_TENSOR_GET_CLIENT_BUF(*t).data, src, elems * sizeof(float));
 +    const auto buffer = QNN_TENSOR_GET_CLIENT_BUF(*t);
 +    if (!src || !buffer.data || QNN_TENSOR_GET_DATA_TYPE(*t) != QNN_DATATYPE_FLOAT_32 ||
-+        tensorElems(*t) != elems || buffer.dataSize < elems * sizeof(float) ||
-+        (std::strcmp(name, "sample") == 0 && !kiyori::anima_qnn::nativeTensorShape(
-+            QNN_TENSOR_GET_RANK(*t), QNN_TENSOR_GET_DIMENSIONS(*t),
-+            {1, 16, static_cast<uint32_t>(sample_height), static_cast<uint32_t>(sample_width)}))) {
++        tensorElems(*t) != elems || buffer.dataSize < elems * sizeof(float)) {
 +      QNN_ERROR("anima: input tensor boundary mismatch '%s'", name);
-+      return false;
++      kiyori::anima_qnn::nativeDiagnostic(kiyori::anima_qnn::NativeOperation::ShapeCheck, 2, 2,
++          0, elems * sizeof(float), kiyori::anima_qnn::nativeGraphIndex(graphInfo.graphName));
++      throw std::runtime_error("ANIMA_QNN_INPUT_BINDING_FAILED");
++    }
++    if (std::strcmp(name, "sample") == 0) {
++      const bool valid = kiyori::anima_qnn::nativeAnimaLatentShape(
++          QNN_TENSOR_GET_RANK(*t), QNN_TENSOR_GET_DIMENSIONS(*t),
++          static_cast<uint32_t>(sample_height), static_cast<uint32_t>(sample_width), m_graphsCount == 1);
++      kiyori::anima_qnn::nativeDiagnostic(kiyori::anima_qnn::NativeOperation::ShapeCheck,
++          valid ? 1 : 2, valid ? 0 : 3, 0, elems * sizeof(float),
++          kiyori::anima_qnn::nativeGraphIndex(graphInfo.graphName));
++      if (!valid) throw std::runtime_error("ANIMA_QNN_TENSOR_SHAPE_INVALID");
 +    }
 +    memcpy(buffer.data, src, elems * sizeof(float));
      return true;
@@ -203,7 +214,7 @@
      auto st = m_qnnFunctionPointers.qnnInterface.graphExecute(
          graphInfo.graph, inputs, graphInfo.numInputTensors, outputs,
          graphInfo.numOutputTensors, m_profileBackendHandle, nullptr);
-@@ -629,10 +684,10 @@
+@@ -629,10 +694,10 @@
          "%s graph execution time: %d ms", tag,
          (int)std::chrono::duration_cast<std::chrono::milliseconds>(end - start)
              .count());
@@ -218,7 +229,7 @@
      return true;
    }
  
-@@ -661,10 +716,98 @@
+@@ -661,10 +726,98 @@
    // its (ONNX) name. Matches export_onnx_anima_scaled.py PART1_OUT_NAMES.
    static constexpr const char *kAnimaPart1OutNames[2] = {"hidden", "emb"};
  
@@ -317,7 +328,7 @@
      if (!ensureIoTensors()) return StatusCode::FAILURE;
      auto graphInfo = (*m_graphsInfo)[0];
      logAnimaIoOnce("unet_part1", graphInfo);
-@@ -680,6 +823,7 @@
+@@ -680,6 +833,7 @@
  
      if (!runGraph(graphInfo, "anima unet part1")) return StatusCode::FAILURE;
  
@@ -325,7 +336,7 @@
      out2.resize(2);
      for (int k = 0; k < 2; ++k) {
        Qnn_Tensor_t *t = findTensor(outputs, graphInfo.numOutputTensors,
-@@ -689,6 +833,10 @@
+@@ -689,6 +843,10 @@
          return StatusCode::FAILURE;
        }
        size_t n = tensorElems(*t);
@@ -336,7 +347,7 @@
        out2[k].resize(n);
        memcpy(out2[k].data(), QNN_TENSOR_GET_CLIENT_BUF(*t).data,
               n * sizeof(float));
-@@ -701,6 +849,11 @@
+@@ -701,6 +859,11 @@
    StatusCode executeAnimaUnetPart2(const std::vector<std::vector<float>> &in2,
                                     float timestep, float *context,
                                     float *out_sample) {
@@ -348,22 +359,22 @@
      if (!ensureIoTensors()) return StatusCode::FAILURE;
      auto graphInfo = (*m_graphsInfo)[0];
      logAnimaIoOnce("unet_part2", graphInfo);
-@@ -717,6 +870,14 @@
+@@ -717,6 +880,14 @@
  
      const int latent_elems =
          1 * anima_latent_channels * sample_width * sample_height;
 +    // A model manifest is not proof of the compiled tensor shape. Reject a
 +    // mismatched context before copying; never read past a fixed-1024 output.
 +    if (graphInfo.numOutputTensors != 1 || tensorElems(outputs[0]) != static_cast<size_t>(latent_elems) ||
-+        !kiyori::anima_qnn::nativeTensorShape(QNN_TENSOR_GET_RANK(outputs[0]), QNN_TENSOR_GET_DIMENSIONS(outputs[0]),
-+            {1, 16, static_cast<uint32_t>(sample_height), static_cast<uint32_t>(sample_width)}) ||
++        !kiyori::anima_qnn::nativeAnimaLatentShape(QNN_TENSOR_GET_RANK(outputs[0]), QNN_TENSOR_GET_DIMENSIONS(outputs[0]),
++            static_cast<uint32_t>(sample_height), static_cast<uint32_t>(sample_width), true) ||
 +        QNN_TENSOR_GET_DATA_TYPE(outputs[0]) != QNN_DATATYPE_FLOAT_32 ||
 +        !QNN_TENSOR_GET_CLIENT_BUF(outputs[0]).data || QNN_TENSOR_GET_CLIENT_BUF(outputs[0]).dataSize < latent_elems * sizeof(float))
 +      return StatusCode::FAILURE;
      memcpy(out_sample,
             static_cast<float *>(QNN_TENSOR_GET_CLIENT_BUF(outputs[0]).data),
             latent_elems * sizeof(float));
-@@ -732,6 +893,17 @@
+@@ -732,6 +903,17 @@
  
      const int latent_elems =
          1 * anima_latent_channels * sample_width * sample_height;
@@ -381,7 +392,7 @@
      memcpy(static_cast<float *>(QNN_TENSOR_GET_CLIENT_BUF(inputs[0]).data),
             latents, latent_elems * sizeof(float));
  
-@@ -890,99 +1062,100 @@
+@@ -890,99 +1072,100 @@
      return returnStatus;
    }
  

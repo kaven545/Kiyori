@@ -2323,6 +2323,7 @@ class ArchitectureBoundaryTest(unittest.TestCase):
                 'apps/android/src/main/java/com/kiyori/feature/browser/WebSessionBrowserScreen.kt',
             },
             "KiyoriSettingsTheme": {
+                "apps/android/src/main/java/com/kiyori/feature/toolbox/screens/imagegeneration/LocalImageStyle.kt",
                 "apps/android/src/main/java/com/kiyori/app/ai/shell/KiyoriNetworkProxySettingsPage.kt",
                 "apps/android/src/main/java/com/kiyori/app/ai/shell/KiyoriBilibiliAccountSection.kt",
                 "apps/android/src/main/java/com/kiyori/app/ai/shell/KiyoriFileHomePage.kt",
@@ -2343,6 +2344,7 @@ class ArchitectureBoundaryTest(unittest.TestCase):
                 'apps/android/src/main/java/com/kiyori/ui/components/settings/KiyoriSettingsWorkspacePage.kt',
             },
             "LocalKiyoriSettingsColors": {
+                "apps/android/src/main/java/com/kiyori/feature/toolbox/screens/imagegeneration/LocalImageStyle.kt",
                 "apps/android/src/main/java/com/kiyori/integration/ai/KiyoriGitHubAccountSection.kt",
                 "apps/android/src/main/java/com/kiyori/app/ai/shell/KiyoriFileManagerSettingsPage.kt",
                 "apps/android/src/main/java/com/kiyori/app/ai/shell/KiyoriBilibiliAccountSection.kt",

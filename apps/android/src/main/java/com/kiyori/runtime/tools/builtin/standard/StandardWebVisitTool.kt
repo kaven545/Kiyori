@@ -525,10 +525,7 @@ class StandardWebVisitTool(private val context: Context) : ToolExecutor {
                 )
             }
             val responseBody = response.body
-                ?: throw KiyoriNetworkException(
-                    KiyoriNetworkErrorCode.HTTP_FAILED,
-                    "Script web visit returned an empty response body.",
-                )
+
             val declaredLength = responseBody.contentLength()
             if (declaredLength > MAX_SCRIPT_VISIT_BODY_BYTES) {
                 throw KiyoriNetworkException(

@@ -31,7 +31,7 @@ class BuildAnimaQnnNativeTaskTest {
             (assets/'call.json').write_text(json.dumps(sys.argv))
             if ${if (provenance) "True" else "False"}: (assets/'source.json').write_text('{}')
         """.trimIndent(), Charsets.UTF_8)
-        val task = project.tasks.create("buildAnima", BuildAnimaQnnNativeTask::class.java)
+        val task = project.tasks.register("buildAnima", BuildAnimaQnnNativeTask::class.java).get()
         source.resolve("build_flexible_runtime.py").writeText("""
             import base64, pathlib, sys
             def arg(name): return sys.argv[sys.argv.index(name)+1]

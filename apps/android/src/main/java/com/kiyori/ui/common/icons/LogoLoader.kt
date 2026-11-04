@@ -163,7 +163,7 @@ object RemoteLogoLoader {
     private fun fetch(url: String): CachedRemoteLogo? {
         client.newCall(Request.Builder().url(url).get().build()).execute().use { response ->
             if (!response.isSuccessful) return null
-            val body = response.body ?: return null
+            val body = response.body
             if (body.contentLength() > MAX_LOGO_BYTES) return null
             val bytes = body.byteStream().use { input ->
                 val output = ByteArrayOutputStream()

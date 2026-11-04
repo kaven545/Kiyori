@@ -2,6 +2,7 @@ package com.kiyori.feature.player
 
 import android.content.Context
 import android.media.AudioManager
+import androidx.activity.compose.LocalActivity
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -49,7 +50,6 @@ import androidx.compose.ui.graphics.painter.Painter
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.positionChange
 import androidx.compose.ui.layout.onSizeChanged
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
@@ -98,7 +98,7 @@ internal fun PlayerGestureLayer(
     onSeekCommitted: () -> Unit,
     modifier: Modifier,
 ) {
-    val activity = LocalContext.current as PlayerActivity
+    val activity = LocalActivity.current as PlayerActivity
     val density = LocalDensity.current
     val minimumEdge = with(density) { 24.dp.toPx() }
     val topGuard by rememberUpdatedState(maxOf(minimumEdge,

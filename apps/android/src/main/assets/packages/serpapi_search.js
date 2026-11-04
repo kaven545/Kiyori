@@ -1,3 +1,4 @@
+"use strict";
 /* METADATA
 {
   "name": "serpapi_search",

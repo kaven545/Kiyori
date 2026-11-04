@@ -5,7 +5,7 @@ import { readFile, writeFile, mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import vm from 'node:vm';
-import ts from 'typescript';
+import { compileExample } from './compile_typescript.mjs';
 
 if (!process.argv.includes('--live')) throw new Error('Use --live to explicitly run public read-only 12306 queries.');
 const temporary = await mkdtemp(path.join(tmpdir(), 'kiyori-railway-live-'));
@@ -48,8 +48,7 @@ try {
     } });
     // 使用 APK 内同一 OkHttp facade，避免模拟 builder 掩盖参数映射错误。
     vm.runInContext(await readFile(new URL('../../apps/android/src/main/assets/js/OkHttp3.js', import.meta.url), 'utf8'), context);
-    const source = await readFile(new URL('../../extensions/12306.ts', import.meta.url), 'utf8');
-    vm.runInContext(ts.transpileModule(source, { compilerOptions: { target: ts.ScriptTarget.ES2020, module: ts.ModuleKind.CommonJS } }).outputText, context);
+    vm.runInContext(compileExample(new URL('../../extensions/12306.ts', import.meta.url)), context);
     async function invoke(tool, params = {}) {
         const before = completions.length;
         await context.exports[tool](params);

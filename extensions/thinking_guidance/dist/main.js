@@ -1,3 +1,4 @@
+"use strict";
 const ENV_KEY = "KIYORI_THINKING_GUIDANCE_ENABLED";
 const TOGGLE_ID = "thinking_guidance";
 const MENU_HOOK_ID = "thinking_guidance_menu";

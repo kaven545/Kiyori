@@ -989,12 +989,8 @@ class KiyoriMihomoRuntime private constructor(context: Context) {
                     "Unable to read Mihomo groups from the local controller.",
                 )
             }
-            val body =
-                response.body
-                    ?: throw KiyoriNetworkException(
-                        KiyoriNetworkErrorCode.CORE_START_FAILED,
-                        "The local Mihomo controller returned an empty response.",
-                    )
+            val body = response.body
+
             val proxies = JSONObject(body.string()).optJSONObject("proxies")
                 ?: throw KiyoriNetworkException(
                     KiyoriNetworkErrorCode.CORE_START_FAILED,
@@ -1166,12 +1162,8 @@ class KiyoriMihomoRuntime private constructor(context: Context) {
                         "Mihomo could not complete the requested delay test.",
                     )
                 }
-                val body =
-                    response.body
-                        ?: throw KiyoriNetworkException(
-                            KiyoriNetworkErrorCode.PROXY_CONNECT_FAILED,
-                            "Mihomo returned an empty delay-test response.",
-                        )
+                val body = response.body
+
                 JSONObject(body.string()).also {
                     proxyLog.info(
                         "Mihomo Controller",

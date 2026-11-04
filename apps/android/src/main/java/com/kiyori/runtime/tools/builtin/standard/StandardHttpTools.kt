@@ -321,12 +321,12 @@ class StandardHttpTools(private val context: Context) {
         return try {
             val spec = prepareHttpRequest(tool)
             val response = spec.client.newCall(spec.request).execute()
-            val responseBody = response.body ?: return errorResult(tool.name, "Response body is empty")
+            val responseBody = response.body
             val bodyBytes = responseBody.bytes()
             val contentType = response.header("Content-Type") ?: ""
             val responseBodyString =
                     try {
-                        val charset = response.body?.contentType()?.charset(Charsets.UTF_8) ?: Charsets.UTF_8
+                        val charset = response.body.contentType()?.charset(Charsets.UTF_8) ?: Charsets.UTF_8
                         String(bodyBytes, charset)
                     } catch (e: Exception) {
                         AppLogger.w(TAG, "Failed to decode response body as text for content-type $contentType", e)
@@ -352,10 +352,7 @@ class StandardHttpTools(private val context: Context) {
             val spec = prepareHttpRequest(tool)
             val response = spec.client.newCall(spec.request).execute()
             val responseBody = response.body
-                    ?: run {
-                        emit(errorResult(tool.name, "Response body is empty"))
-                        return@flow
-                    }
+
 
             val responseHeadersMap =
                     response.headers.names().associateWith { name ->
@@ -379,7 +376,7 @@ class StandardHttpTools(private val context: Context) {
                     )
             )
 
-            val charset = response.body?.contentType()?.charset(Charsets.UTF_8) ?: Charsets.UTF_8
+            val charset = response.body.contentType()?.charset(Charsets.UTF_8) ?: Charsets.UTF_8
             val reader = responseBody.charStream()
             val buffer = CharArray(1024)
             val aggregatedText = StringBuilder()
@@ -796,14 +793,8 @@ class StandardHttpTools(private val context: Context) {
             val responseCookies = cookieJar.loadForRequest(responseCookieUrl)
             val cookiesMap = responseCookies.associate { it.name to it.value }
 
-            val responseBody =
-                    response.body
-                            ?: return ToolResult(
-                                    toolName = tool.name,
-                                    success = false,
-                                    result = StringResultData(""),
-                                    error = "Response body is empty"
-                            )
+            val responseBody = response.body
+
 
             var responseBodyString: String? = null
             var responseBodyBase64: String?
@@ -811,7 +802,7 @@ class StandardHttpTools(private val context: Context) {
             val bodyBytes = responseBody.bytes()
             responseBodyBase64 = android.util.Base64.encodeToString(bodyBytes, android.util.Base64.NO_WRAP)
             try {
-                val charset = response.body?.contentType()?.charset(Charsets.UTF_8) ?: Charsets.UTF_8
+                val charset = response.body.contentType()?.charset(Charsets.UTF_8) ?: Charsets.UTF_8
                 responseBodyString = String(bodyBytes, charset)
             } catch (e: Exception) {
                 AppLogger.w(TAG, "Failed to decode response body as text for content-type $contentType", e)

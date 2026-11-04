@@ -10,7 +10,7 @@ import torch
 from torch.nn import functional as F
 
 from export_global_block import ANIMA
-from anima_toolchain import read_safetensors, sha256, verify_file
+from anima_toolchain import REFERENCE_TORCH_VERSION, read_safetensors, sha256, verify_file
 from block_reference import load_tensors
 from export_vae_local_probe import channel_norm, tiled
 
@@ -40,7 +40,7 @@ def main():
     parser.add_argument('--core', type=int, choices=(16, 32), default=32)
     parser.add_argument('--output', type=Path, required=True)
     args = parser.parse_args()
-    if args.output.exists() or torch.__version__ != '2.14.1+cpu':
+    if args.output.exists() or torch.__version__ != REFERENCE_TORCH_VERSION:
         raise ValueError('requires new output and pinned Torch')
     files = ('export_vae_attention_local.py', 'export_vae_local_probe.py')
     hashes = {name: sha256(Path(__file__).with_name(name)) for name in files}

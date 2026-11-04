@@ -305,11 +305,8 @@ internal class BrowserDownloadTransport(
                 if (!response.isSuccessful) {
                     throw browserDownloadHttpException(response.code, "reading download content")
                 }
-                val body =
-                    response.body
-                        ?: throw BrowserDownloadNonRetryableException(
-                            "The download response did not contain a body.",
-                        )
+                val body = response.body
+
                 if (body.contentLength() > maxBytes) {
                     throw BrowserDownloadNonRetryableException(
                         "The download text response exceeded $maxBytes bytes.",
@@ -369,7 +366,7 @@ internal class BrowserDownloadTransport(
                     BrowserDownloadProbeResult(
                         finalUrl = finalUrl,
                         contentLength =
-                            response.body?.contentLength()?.takeIf { it >= 0L }
+                            response.body.contentLength().takeIf { it >= 0L }
                                 ?: headResult?.contentLength
                                 ?: -1L,
                         acceptsRanges = false,
@@ -430,11 +427,8 @@ internal class BrowserDownloadTransport(
                 throw BrowserDownloadRepresentationChangedException()
             }
             val expectedLength = endInclusive - startInclusive + 1L
-            val body =
-                response.body
-                    ?: throw BrowserDownloadNonRetryableException(
-                        "The ranged download response did not contain a body.",
-                    )
+            val body = response.body
+
             return writeBody(
                 body = body,
                 destination = destination,
@@ -474,11 +468,8 @@ internal class BrowserDownloadTransport(
             if (!response.isSuccessful) {
                 throw browserDownloadHttpException(response.code, "downloading content")
             }
-            val body =
-                response.body
-                    ?: throw BrowserDownloadNonRetryableException(
-                        "The download response did not contain a body.",
-                    )
+            val body = response.body
+
             return writeBody(
                 body = body,
                 destination = destination,

@@ -9,6 +9,7 @@ import subprocess
 import sys
 
 from compile_windows import digest
+from sdk_onnx_converter import sdk_onnx_command
 from prepare_sdk import ARCHIVE_SHA256
 
 
@@ -46,7 +47,7 @@ def main():
         commands = [
             ("export", [sys.executable, "-B", str(here / "export_global_dit.py"), "--base", str(args.base.resolve()), "--lora", str(args.lora.resolve()),
                 "--template", str(args.template.resolve()), "--part", str(part), "--segment", str(segment), "--output", str(directory / "onnx")], None),
-            ("convert", [str(args.sdk_python.resolve()), str(sdk / "bin/x86_64-windows-msvc/qnn-onnx-converter"),
+            ("convert", [*sdk_onnx_command(args.sdk_python, sdk / "bin/x86_64-windows-msvc/qnn-onnx-converter"),
                 "--input_network", str(directory / "onnx" / (name + ".onnx")), "--output_path", str(directory / "qnn" / (name + ".cpp")),
                 "--float_bitwidth", "16", "--preserve_io"], environment),
             ("host", [sys.executable, "-B", str(here / "compile_windows.py"), "--sdk", str(sdk), "--model", str(directory / "qnn" / (name + ".cpp")),

@@ -54,8 +54,11 @@ class CrossPlatformToolchainsTest(unittest.TestCase):
             (root / "rust-toolchain.toml").write_text(root_input, encoding="utf-8")
             local = root / "crates/kiyori_ffi/rust-toolchain.toml"
             local.parent.mkdir(parents=True)
-            local.write_text(root_input.replace('"1.99.0"', '"1.98.0"'), encoding="utf-8")
-            reports = rust_toolchain_checks(root, read_contract(REPOSITORY))
+            contract = read_contract(REPOSITORY)
+            selected = contract["rust"]["version"]
+            self.assertIn(f'"{selected}"', root_input)
+            local.write_text(root_input.replace(f'"{selected}"', '"999.0.0"', 1), encoding="utf-8")
+            reports = rust_toolchain_checks(root, contract)
             self.assertFalse(next(item for item in reports if item["name"] == "rust.nativeAssetsToolchain")["ok"])
 
 

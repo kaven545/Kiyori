@@ -471,7 +471,7 @@ class OpenAIResponsesSubmissionFaultInjectionTest {
                 repeat(2) {
                     client.newCall(Request.Builder().url(server.url("/v1/responses"))
                         .post("{}".toRequestBody()).build()).execute().use { response ->
-                        assertEquals("ok", response.body?.string())
+                        assertEquals("ok", response.body.string())
                     }
                 }
                 assertEquals(listOf(0, 1), List(2) {
@@ -513,7 +513,7 @@ class OpenAIResponsesSubmissionFaultInjectionTest {
                         .build()
                 client.newCall(request).execute().use { response ->
                     assertEquals(200, response.code)
-                    assertEquals("ok", response.body?.string())
+                    assertEquals("ok", response.body.string())
                 }
             }
 

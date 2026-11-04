@@ -86,6 +86,16 @@ Windows 受管构建入口 `tools/cross_platform/build_android.py [--foundation]
 设置同名键；未设置时读取 `apps/android/libs/office-runtime-arm64`。缺失或不符清单会阻止构建，
 不再生成缺少办公组件的 APK。本地与 CI 均须准备该产物，Gradle 不自动下载或重新编译核心。
 
+Java 文档转换依赖 POI 6.0.0 的官方 `poi-ooxml-full` schema，与净化后的 `poi-ooxml`
+使用同一版本。该版 lite 制品包含缺少 NestHost 的嵌套枚举，无法通过 Android D8；不能
+靠删除 schema 类或禁用 desugaring 绕过。保留现有数字签名不安全实现净化规则，升级时
+同时验证嵌套类闭包、DOCX/XLSX 实际转换和完整 APK 打包。
+
+Neuron SDK 默认按固定摘要隔离在 `.cxx/android/mnn/sources/anima-neuron-<摘要前缀>/`
+输入缓存中，不能放在 AGP 会重建的 ABI 编译树内。整包下载与头文件仍按
+`tools/anima/source_lock.json` 校验；已有头文件损坏直接失败，不静默重下或换 SDK。
+显式 `-Pkiyori.anima.neuronSdkRoot=<固定 SDK 根目录>` 仍遵循同一头文件摘要合同。
+
 `apps/android/src/main/cpp/fileops/` 的最小文件提交 JNI 通过既有 CMake 入口生成 `libkiyori_fileops.so`，
 跟随 APK 打包并使用 16 KB ELF 页面对齐；不需要手动物化预编译库。它只提供原子不覆盖提交，
 具体文件系统支持与行为必须在 Android 现场验收。
@@ -97,15 +107,15 @@ Windows 受管构建入口 `tools/cross_platform/build_android.py [--foundation]
 | 工具 | 版本或约束 |
 | --- | --- |
 | JDK | 27；Java/Kotlin 字节码目标为 JVM 17 |
-| Gradle / AGP / Kotlin | Wrapper 9.8.1 / 9.4.1 / 2.4.20 |
+| Gradle / AGP / Kotlin | Wrapper 9.8.2 / 9.5.0 / 2.4.21 |
 | Android SDK | Platform 37；target SDK 36 |
 | Android Build Tools | 37.0.0 |
 | Android NDK | 30.0.16248370 |
-| CMake / Ninja | 4.4.4 / 1.13.2；Kitware / Ninja 官方发行包 |
-| Rust | 1.99.0；target `aarch64-linux-android` |
-| Node.js / Go | 26.11.1 / 1.27.2 |
-| npm | 随 Node.js 26.11.1 提供；依赖由已提交的 `package-lock.json` 冻结 |
-| Python | 3.14.8；仓库脚本使用项目 `.venv` |
+| CMake / Ninja | 4.4.5 / 1.13.2；Kitware / Ninja 官方发行包 |
+| Rust | 1.99.1；target `aarch64-linux-android` |
+| Node.js / Go | 26.13.0 / 1.27.3 |
+| npm | 随 Node.js 26.13.0 提供；依赖由已提交的 `package-lock.json` 冻结 |
+| Python | 3.15.2；仓库脚本使用项目 `.venv` |
 
 版本快照的权威入口为根 `toolchains.json` 与 [跨平台工具链合同](cross_platform_toolchains.md)。实际声明在 `.github/workflows/`、`gradle/libs.versions.toml`、
 `gradle/wrapper/gradle-wrapper.properties` 和 `gradle.properties`。本文件不应独立漂移。
@@ -134,7 +144,7 @@ git fetch upstream
 
 ### Windows
 
-安装合同中的 JDK 27、Android SDK、Node.js 26.11.1、Python 3.14.8、Go 1.27.2、Git 和 Rust 1.99.0。确保以下命令可用：
+安装合同中的 JDK 27、Android SDK、Node.js 26.13.0、Python 3.15.2、Go 1.27.3、Git 和 Rust 1.99.1。确保以下命令可用：
 
 ```powershell
 java -version
@@ -196,11 +206,11 @@ python3 -m venv .venv
 
 ### Rust target
 
-native ripgrep 构建锁定 Rust 1.99.0 和 Android arm64 target：
+native ripgrep 构建锁定 Rust 1.99.1 和 Android arm64 target：
 
 ```bash
-rustup toolchain install 1.99.0
-rustup target add aarch64-linux-android --toolchain 1.99.0
+rustup toolchain install 1.99.1
+rustup target add aarch64-linux-android --toolchain 1.99.1
 ```
 
 ### Native 源码快照
@@ -229,7 +239,7 @@ sdkmanager \
   "ndk;30.0.16248370"
 ```
 
-CMake 4.4.4 与 Ninja 1.13.2 使用各自官方发行包，不向 sdkmanager 请求不存在的 CMake 包。把准确 CMake 根写入本机 `local.properties` 的 `cmake.dir`，并将其 bin 和 Ninja 加入当前构建进程 PATH。Linux CI 由 `tools/cross_platform/prepare_ci_native.py` 校验哈希并选择准确版本。
+CMake 4.4.5 与 Ninja 1.13.2 使用各自官方发行包，不向 sdkmanager 请求不存在的 CMake 包。把准确 CMake 根写入本机 `local.properties` 的 `cmake.dir`，并将其 bin 和 Ninja 加入当前构建进程 PATH。Linux CI 由 `tools/cross_platform/prepare_ci_native.py` 校验哈希并选择准确版本。
 
 本机受管 Windows 环境先执行 `. .\tools\cross_platform\activate.ps1 -Platform Android`，无需改变全局 PATH；首次进入 Flutter/Windows 基础接入见工具链合同。
 

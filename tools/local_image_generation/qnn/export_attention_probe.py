@@ -4,6 +4,7 @@ from __future__ import annotations
 import argparse
 import json
 from pathlib import Path
+import sys
 import time
 
 import numpy as np
@@ -13,6 +14,9 @@ from onnx.reference import ReferenceEvaluator
 import torch
 
 from compile_windows import digest
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "anima"))
+from anima_toolchain import REFERENCE_TORCH_VERSION
 from flexible_attention import AttentionPartialTile, AttentionTile, validate_inputs
 from flexible_canvas import KEY_CAPACITIES
 
@@ -66,7 +70,7 @@ def main():
     parser.add_argument('--flat-heads', action='store_true', help='Explicit rank3 layout experiment; not production IO')
     parser.add_argument('--output', type=Path, required=True)
     args = parser.parse_args()
-    if (args.output.exists() or torch.__version__ != '2.14.1+cpu' or (not args.vae and args.capacity > 16384)
+    if (args.output.exists() or torch.__version__ != REFERENCE_TORCH_VERSION or (not args.vae and args.capacity > 16384)
             or (args.partial and args.capacity > 8192)):
         raise ValueError('requires new output and pinned project Torch')
     args.output.mkdir(parents=True)

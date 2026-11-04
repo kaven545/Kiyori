@@ -266,7 +266,7 @@ class ProviderLiveUsageMatrixTest {
             .addNetworkInterceptor { chain ->
                 val response = chain.proceed(chain.request())
                 wire.status = response.code
-                val body = response.body ?: return@addNetworkInterceptor response
+                val body = response.body
                 val captured = Buffer()
                 val source = object : ForwardingSource(body.source()) {
                     override fun read(sink: Buffer, byteCount: Long): Long {

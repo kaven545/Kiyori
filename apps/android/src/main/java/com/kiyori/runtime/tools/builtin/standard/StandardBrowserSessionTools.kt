@@ -38,6 +38,8 @@ import android.webkit.WebResourceRequest
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import android.widget.Toast
+import androidx.annotation.AnyThread
+import androidx.annotation.UiThread
 import androidx.core.content.ContextCompat
 import com.ai.assistance.operit.R
 import com.ai.assistance.operit.core.application.ActivityLifecycleManager
@@ -2307,9 +2309,12 @@ class StandardBrowserSessionTools private constructor(
         values.joinToString(prefix = "[", postfix = "]", separator = ", ") { quoteJsCode(it) }
 
     internal fun nextSnapshotGeneration(): Long = snapshotGenerationSeed.incrementAndGet()
-    internal fun <T> runOnMainSync(timeoutMs: Long = 8_000L, block: () -> T): T {
+    // 入口允许任意线程；回调只在主线程执行，不能把回调约束传回工具工作线程。
+    @AnyThread
+    internal fun <T> runOnMainSync(timeoutMs: Long = 8_000L, @UiThread block: () -> T): T {
         if (Looper.myLooper() == Looper.getMainLooper()) {
-            return block()
+            // Main.immediate 在当前主线程内联执行，同时保留显式的调度边界。
+            return runBlocking(Dispatchers.Main.immediate) { block() }
         }
 
         val latch = CountDownLatch(1)

@@ -151,7 +151,7 @@ internal class GitHubAuthenticationApi(
                 else -> GitHubAccountProblem.RESPONSE
             })
             onHeaders(it)
-            val source = it.body?.source() ?: throw GitHubAccountException(GitHubAccountProblem.RESPONSE)
+            val source = it.body.source()
             // 限制认证响应大小，错误正文、URL、令牌和反序列化异常从不进入日志或 UI。
             if (source.request(131_073)) throw GitHubAccountException(GitHubAccountProblem.RESPONSE)
             source.readUtf8().also { body ->

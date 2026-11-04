@@ -10,7 +10,7 @@ import okio.buffer
 
 /** 响应头返回后流仍可能断开；按需观察原 body，不能预读、重试或把 EOF 异常转换为成功。 */
 internal fun Response.observeBodyFailure(onFailure: (IOException) -> Unit): Response {
-    val original = body ?: return this
+    val original = body
     val reported = AtomicBoolean(false)
     fun report(error: IOException) {
         if (reported.compareAndSet(false, true)) onFailure(error)

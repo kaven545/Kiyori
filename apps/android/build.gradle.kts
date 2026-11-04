@@ -1131,7 +1131,7 @@ val buildNativeRipgrep =
         dependencyInputs.from(rootProject.file("crates/kiyori_search/Cargo.toml"), rootProject.file("crates/kiyori_search/src"))
         libraryName.set("kiyori_search_jni")
         rustTarget.set("aarch64-linux-android")
-        rustToolchain.set("1.99.0")
+        rustToolchain.set("1.99.1")
         androidApiLevel.set(26)
         ndkVersion.set(providers.gradleProperty("kiyori.android.ndkVersion"))
         ndkDirectory.set(androidComponents.sdkComponents.ndkDirectory)
@@ -1150,7 +1150,7 @@ val buildNativeRuntime =
         dependencyInputs.from(rootProject.file("crates/kiyori_core/Cargo.toml"), rootProject.file("crates/kiyori_core/src"), rootProject.file("tools/cross_platform/test"))
         libraryName.set("kiyori_runtime_jni")
         rustTarget.set("aarch64-linux-android")
-        rustToolchain.set("1.99.0")
+        rustToolchain.set("1.99.1")
         androidApiLevel.set(26)
         ndkVersion.set(providers.gradleProperty("kiyori.android.ndkVersion"))
         ndkDirectory.set(androidComponents.sdkComponents.ndkDirectory)
@@ -1163,7 +1163,7 @@ val hostRuntimeDirectory = layout.buildDirectory.dir("native-runtime/host")
 val buildHostRuntime = tasks.register<Exec>("buildHostRuntime") {
     workingDir(rootProject.projectDir)
     executable(if (System.getProperty("os.name").lowercase().contains("windows")) "cargo.exe" else "cargo")
-    args("+1.99.0", "build", "--locked", "-p", "kiyori_runtime_jni", "--target-dir", hostRuntimeDirectory.get().asFile.absolutePath)
+    args("+1.99.1", "build", "--locked", "-p", "kiyori_runtime_jni", "--target-dir", hostRuntimeDirectory.get().asFile.absolutePath)
     inputs.files(rootProject.file("Cargo.toml"), rootProject.file("Cargo.lock"), rootProject.file("rust-toolchain.toml"))
     inputs.dir(rootProject.file("crates/kiyori_runtime_jni"))
     inputs.dir(rootProject.file("crates/kiyori_core"))
@@ -1367,6 +1367,19 @@ val sanitizeBcpkix =
                 "org/bouncycastle/est/jcajce/JcaJceUtils\$1.class",
             ),
     )
+// OkHttp 5 的 Android 变体从 Application assets 读取 PSL；普通 JVM 测试没有 Android
+// Application，必须明确使用同版本官方 JVM 变体及其 classpath PSL。仅调整单元测试配置，
+// 主应用与 instrumentation 继续验证和打包 Android 变体，不能在业务代码里添加域名回退。
+configurations.matching {
+    it.name.endsWith("UnitTestCompileClasspath") || it.name.endsWith("UnitTestRuntimeClasspath")
+}.configureEach {
+    resolutionStrategy.dependencySubstitution {
+        substitute(module("com.squareup.okhttp3:okhttp"))
+            .using(module("com.squareup.okhttp3:okhttp-jvm:${libs.versions.okhttp.get()}"))
+            .because("Host unit tests require the official JVM public-suffix resource")
+    }
+}
+
 dependencies {
     // R1 只接入内部基础探针，未接管任何旧业务 owner，也不改变默认 APK 的入口。
     if (providers.gradleProperty("kiyori.flutter.foundation").orNull == "true") {
@@ -1546,6 +1559,17 @@ dependencies {
     implementation(libs.work.runtime.ktx)
 
     // Network dependencies
+    // 间接依赖同样处理安全公告：BOM 保持 Jackson 3 同族一致，Guava 分开保持 Android/JVM 变体。
+    // 不使用 force 或静默替代；解析图、MCP/序列化与完整 JVM 矩阵共同验证兼容性。
+    implementation(platform(libs.jackson.bom))
+    constraints {
+        implementation(libs.guava.android) {
+            because("Fix unsafe deserialization allocation in older transitive Guava versions")
+        }
+        testImplementation(libs.guava.jre) {
+            because("Keep Robolectric's JVM Guava variant on the same fixed stable release")
+        }
+    }
     implementation(libs.okhttp)
     implementation(libs.okhttp.sse)
     implementation(libs.jsoup)
@@ -1582,7 +1606,9 @@ dependencies {
     // Apache POI - for Document processing (DOC, DOCX, etc.)
     implementation(libs.poi)
     implementation(files(sanitizePoiOoxml.flatMap { it.archiveFile }).builtBy(sanitizePoiOoxml))
-    implementation(libs.poi.ooxml.lite)
+    // POI 6 lite 遗留了缺少 NestHost 的 schema 枚举，D8 无法反糖化；使用同版本
+    // 官方完整 schema，保留全部文档类型与嵌套类，不裁掉孤立类或退回旧版本。
+    implementation(libs.poi.ooxml.full)
     implementation(libs.poi.scratchpad)
     implementation(libs.xmlbeans)
     implementation(libs.curvesapi)

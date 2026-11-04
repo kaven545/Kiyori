@@ -26,7 +26,7 @@ internal object MusicHttp {
         requirePublicMusicAddresses(Dns.SYSTEM.lookup(request.url.host))
         return execute(request, sourceClient).use { response ->
             require(response.code !in setOf(301, 302, 303, 307, 308)) { "音源网络请求不允许重定向" }
-            val body = response.body ?: error("音源响应为空")
+            val body = response.body
             require(body.contentLength() <= limit)
             MusicHttpResponse(response.code, response.headers, body.byteStream().readBytesBounded(limit))
         }
@@ -49,7 +49,7 @@ internal object MusicHttp {
                         }.build()
                 } else {
                     check(it.isSuccessful) { "音乐服务 HTTP ${it.code}" }
-                    val body = it.body ?: error("音乐服务响应为空")
+                    val body = it.body
                     require(body.contentLength() <= limit) { "音乐服务响应过大" }
                     val result = body.byteStream().readBytesBounded(limit)
                     return result

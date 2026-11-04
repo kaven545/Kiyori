@@ -142,8 +142,9 @@ JVM lane 只下载 `libs.zip`，完整 Android lane 下载四个固定归档。`
 下的本地 JAR；模块物理路径与 Gradle ID 是不同合同。每个任务
 都必须：
 
-- 先确认预期的不安全入口仍存在；上游布局变化时立即失败
-- 扫描保留 class 的字节码，拒绝任何对待删除能力的引用
+- 先确认输入与上游安全合同一致：POI 和 BouncyCastle 仍需移除的入口必须完整匹配；
+  MINA 2.2.10 已移除 `BogusTrustManagerFactory*`，重新出现时直接失败
+- 扫描保留 class 的字节码，拒绝对待删除或上游已移除能力的引用
 - 只删除经源码使用面证明封闭且无消费者的 trust-all 包/类，以及失效的 JPMS
   descriptor 和 JAR 签名元数据
 - 使用可复现成员顺序和固定时间戳，并在输出端再次断言目标入口为 0

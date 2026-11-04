@@ -11,7 +11,7 @@ import time
 
 import torch
 
-from anima_toolchain import ContractError, HERE, sha256
+from anima_toolchain import REFERENCE_TORCH_VERSION, ContractError, HERE, sha256
 from block_reference import AnimaBlockReference, finite_stats, load_block, load_tensors
 from dit_reference import OUTER_NAMES, finish_dit, prepare_dit_inputs
 from hybrid_block import COMPONENTS, HybridBlockPlan
@@ -129,7 +129,7 @@ def main() -> int:
     parser.add_argument("--threads", type=int, default=8)
     parser.add_argument("--output", type=Path, required=True)
     args = parser.parse_args()
-    if (torch.__version__ != "2.14.1+cpu" or not 1 <= args.threads <= 64 or args.output.exists() or
+    if (torch.__version__ != REFERENCE_TORCH_VERSION or not 1 <= args.threads <= 64 or args.output.exists() or
             not 1 <= len(args.trajectory) <= 8 or len(set(p.resolve() for p in args.trajectory)) != len(args.trajectory) or
             not math.isfinite(args.headroom) or not 1 <= args.headroom <= 4):
         raise ContractError("requires pinned torch, new output, 1..8 unique trajectories and headroom in [1,4]")

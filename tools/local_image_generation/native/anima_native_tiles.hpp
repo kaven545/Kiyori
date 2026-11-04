@@ -39,6 +39,14 @@ inline bool nativeTensorShape(std::uint32_t rank, const std::uint32_t* dimension
         std::equal(expected.begin(), expected.end(), dimensions);
 }
 
+inline bool nativeAnimaLatentShape(std::uint32_t rank, const std::uint32_t* dimensions,
+    std::uint32_t height, std::uint32_t width, bool singleFrame) {
+    // 原始 Anima DiT 是 NCTHW 单帧，原生多图模型是 NCHW；T=1 不改变连续内存顺序。
+    // 不接受任意同元素数量的布局，也不把视频帧或转置画布当作静态图输入。
+    return singleFrame ? nativeTensorShape(rank, dimensions, {1, 16, 1, height, width}) :
+        nativeTensorShape(rank, dimensions, {1, 16, height, width});
+}
+
 inline std::vector<size_t> nativeOrigins(size_t extent, size_t tile) {
     require(extent >= tile, "ANIMA_NATIVE_CANVAS_INVALID");
     if (extent == tile) return {0};

@@ -1,3 +1,4 @@
+"use strict";
 /* METADATA
 {
     "name": "beeimg_image_uploader_v2",

@@ -6,12 +6,16 @@ export default defineConfig({
   build: {
     outDir: 'dist',
     emptyOutDir: true,
-    rollupOptions: {
+    // Preserve the browser floor from the previous build when changing bundlers.
+    target: ['chrome107', 'edge107', 'firefox104', 'safari16'],
+    rolldownOptions: {
       output: {
-        manualChunks: {
-          'react-vendor': ['react', 'react-dom'],
-          'markdown-vendor': ['react-markdown', 'remark-gfm'],
-          'liquid-glass-vendor': ['liquid-glass-react']
+        codeSplitting: {
+          groups: [
+            { name: 'react-vendor', test: /[/\\]node_modules[/\\](?:react|react-dom)[/\\]/ },
+            { name: 'markdown-vendor', test: /[/\\]node_modules[/\\](?:react-markdown|remark-gfm)[/\\]/ },
+            { name: 'liquid-glass-vendor', test: /[/\\]node_modules[/\\]liquid-glass-react[/\\]/ }
+          ]
         }
       }
     }

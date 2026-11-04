@@ -78,7 +78,7 @@ internal fun LocalImageModelPanel(state: LocalImageLibraryState, selectedId: Str
             val unsupported = model.unsupportedReason()
             Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor =
                 if (active) MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.65f) else MaterialTheme.colorScheme.surfaceContainerLow),
-                elevation = CardDefaults.cardElevation(2.dp)) {
+                shape = com.kiyori.design.theme.KiyoriUiShapes.card) {
                 Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         Icon(Icons.Outlined.ViewInAr, null, Modifier.size(28.dp), tint = MaterialTheme.colorScheme.primary)
@@ -241,6 +241,7 @@ internal fun localImageError(code: String): String = when (code) {
     "ANIMA_QNN_CONTEXT_CREATE_FAILED", "ANIMA_QNN_INITIALIZATION_FAILED" -> "QNN 模型加载失败，请复制诊断日志查看失败阶段、状态码及内存。"
     "ANIMA_QNN_RUNTIME_API_MISSING" -> "QNN 运行时接口不完整，请核对当前应用构建。"
     "ANIMA_QNN_GRAPH_RETRIEVE_FAILED", "ANIMA_QNN_GRAPH_INDEX_INVALID", "ANIMA_QNN_TENSOR_SHAPE_INVALID" -> "模型图或张量与编译画布不匹配，请复制诊断日志核对。"
+    "ANIMA_QNN_INPUT_BINDING_FAILED" -> "QNN 输入绑定校验失败，尚未执行模型图，请复制诊断日志核对张量及缓冲区。"
     "ANIMA_QNN_IO_ALLOCATION_FAILED", "ANIMA_LOCAL_ALLOCATION_FAILED", "ANIMA_QNN_CONTEXT_ALLOCATION_FAILED" -> "引擎内存分配失败，诊断日志中包含载入策略、阶段与内存采样。"
     "ANIMA_QNN_NONFINITE_INPUT", "ANIMA_QNN_NONFINITE_OUTPUT", "ANIMA_NATIVE_NONFINITE_INPUT",
     "ANIMA_NATIVE_NONFINITE_OUTPUT" -> "模型计算产生非有限数值，请使用修正精度计算的模型包；诊断包含失败阶段。"

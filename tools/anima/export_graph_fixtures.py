@@ -9,7 +9,7 @@ import sys
 
 import torch
 
-from anima_toolchain import ContractError, HERE, sha256
+from anima_toolchain import REFERENCE_TORCH_VERSION, ContractError, HERE, sha256
 from block_reference import AnimaBlockReference, finite_stats, load_block, load_tensors
 from calibrate_dit import restore_ranges, validate_calibration
 from dit_reference import OUTER_NAMES, prepare_dit_inputs
@@ -45,7 +45,7 @@ def main() -> int:
     parser.add_argument('--threads', type=int, default=2)
     parser.add_argument('--output', type=Path, required=True)
     args = parser.parse_args()
-    if args.output.exists() or torch.__version__ != '2.14.1+cpu' or not 1 <= args.threads <= 8:
+    if args.output.exists() or torch.__version__ != REFERENCE_TORCH_VERSION or not 1 <= args.threads <= 8:
         raise ContractError('requires pinned CPU Torch, 1..8 threads and a new output')
     tracked = ('export_graph_fixtures.py', 'export_calibrated_dit.py', 'verify_calibrated_dit.py',
                'calibrate_dit.py', 'dit_reference.py', 'block_reference.py', 'neuron_graph.py', 'hybrid_block.py',

@@ -467,7 +467,7 @@ open class HttpVoiceProvider(
             AppLogger.i(TAG, "Request Headers:\n${HttpLogSanitizer.headersForLog(request.headers)}")
             if (streaming) {
                 val response = executeRequest(request)
-                if (!response.isSuccessful || response.body == null) {
+                if (!response.isSuccessful) {
                     val code = response.code
                     response.close()
                     throw TtsException("HTTP TTS stream failed with code $code", httpStatusCode = code)
@@ -640,7 +640,6 @@ open class HttpVoiceProvider(
         val response = executeRequest(request)
         response.use { safeResponse ->
             val responseBody = safeResponse.body
-                ?: throw TtsException("$requestLabel returned an empty response body")
 
             if (!safeResponse.isSuccessful) {
                 throw TtsException(

@@ -24,7 +24,7 @@ class PrepareRealSrRuntimeTaskTest {
         }
         val pin = project.file("source.properties").apply { writeText("bytes=${archive.length()}\nsha256=${PrepareLocalDreamRuntimeTask.sha256(archive.readBytes())}\n") }
         val notices = project.file("notices").apply { mkdirs(); resolve("NOTICE.txt").writeText("upstream") }
-        val task = project.tasks.create("prepareRealSr", PrepareRealSrRuntimeTask::class.java)
+        val task = project.tasks.register("prepareRealSr", PrepareRealSrRuntimeTask::class.java).get()
         task.sourceLock.set(pin); task.noticesDirectory.set(notices); task.archiveCache.set(archive)
         task.assetsDirectory.set(project.file("assets")); task.librariesDirectory.set(project.file("jni")); task.prepare()
         assertEquals(setOf("libkiyori_realsr.so", "libkiyori_realcugan.so", "libkiyori_mnnsr.so"), project.file("jni/arm64-v8a").list()!!.toSet())

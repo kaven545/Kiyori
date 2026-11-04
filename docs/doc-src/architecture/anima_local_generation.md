@@ -234,7 +234,13 @@ VAE 复用固定组件做重叠卷积解码并融合到精确目标像素，不�
 [来源与构建](../../../tools/local_image_generation/README.md)。
 
 `LocalDreamRunner` 只为全局请求选择独立 `libkiyori_anima_core.so`，核验 health 的
-`kiyori.anima.native_global.v1`；普通模型仍使用原固定程序。新执行器在实际 QNN IO
+`kiyori.anima.native_global.v1`；普通模型仍使用原固定程序。原始单图 Anima DiT 的 sample
+与最终输出严格为 `[1,16,1,H,W]` 单帧 NCTHW；另行编译的全局多图模型使用
+`[1,16,H,W]` NCHW，VAE 继续使用四维输入。只接受所属执行档的真实布局，不以元素数量
+相同放行帧数、轴序或画布错配。输入缺失或缓冲区/类型不符报告
+`ANIMA_QNN_INPUT_BINDING_FAILED`，sample 布局不符报告 `ANIMA_QNN_TENSOR_SHAPE_INVALID`，
+不将尚未进入 QNN 执行的绑定失败归为 `ANIMA_QNN_GRAPH_EXECUTE_FAILED`。
+新执行器在实际 QNN IO
 复制前校验完整 rank、每个维度及其顺序、FP32 类型和缓冲字节，不能信任清单而越界读取旧固定图。
 七图桥接、最终 latent 和 VAE 输入/输出均执行该校验；像素数相同的横竖画布或不同布局不能互换。
 独立程序静态持有合同 NDK 的 C++ 并附许可，APK 按自身符号闭包、来源、16KB 和

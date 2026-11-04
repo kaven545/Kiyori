@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import vm from 'node:vm';
-import ts from 'typescript';
+import { compileExample } from './compile_typescript.mjs';
 
 export const stationSource = "var station_names='@bjn|北京南|VNP|beijingnan|bjn|1|1|北京|||@bj|北京|BJP|beijing|bj|2|1|北京|||@shhq|上海虹桥|AOH|shanghaihongqiao|shhq|3|2|上海|||@cd|成都东|ICW|chengdudong|cdd|4|3|成都|||@nn|南宁|NNZ|nanning|nn|5|4|南宁|||@test|测试站|TST|ceshizhan|csz|6|5|测试|||';";
 export const directInit = "var CLeftTicketUrl = 'leftTicket/queryG';";
@@ -54,8 +54,7 @@ export async function loadRailway(responses = [], options = {}) {
         console: Object.fromEntries(['log', 'warn', 'error'].map(key => [key, (...args) => logs.push(args)])),
         ...(options.now === undefined ? {} : { Date: class extends Date { static now() { return options.now; } } }),
     });
-    const source = await readFile(new URL('../../extensions/12306.ts', import.meta.url), 'utf8');
-    vm.runInContext(ts.transpileModule(source, { compilerOptions: { target: ts.ScriptTarget.ES2020, module: ts.ModuleKind.CommonJS } }).outputText, context, { timeout: 1000 });
+    vm.runInContext(compileExample(new URL('../../extensions/12306.ts', import.meta.url)), context, { timeout: 1000 });
     return { calls, clients, logs, completions,
         async invoke(name, params = {}) {
             const before = completions.length;

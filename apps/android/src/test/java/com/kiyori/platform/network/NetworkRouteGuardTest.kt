@@ -37,7 +37,7 @@ class NetworkRouteGuardTest {
                 }).build()
             try {
                 client.newCall(Request.Builder().url(server.url("/stream")).build()).execute().use { first ->
-                    val body = first.body!!.source()
+                    val body = first.body.source()
                     assertEquals('d'.code.toByte(), body.readByte())
                     expected.set(listOf(Proxy(Proxy.Type.HTTP, InetSocketAddress("127.0.0.1", 9))))
                     assertThrows(IOException::class.java) {
@@ -51,7 +51,7 @@ class NetworkRouteGuardTest {
                     // 退役必须同时保证下一请求获取新连接，不能以保护在途流为由留下不可用的池项。
                     expected.set(listOf(Proxy.NO_PROXY))
                     client.newCall(Request.Builder().url(server.url("/fresh")).build()).execute().use {
-                        assertEquals("fresh connection", it.body!!.string())
+                        assertEquals("fresh connection", it.body.string())
                     }
                     assertEquals(3, connections.size)
                     assertNotSame(connections[0], connections[2])
@@ -76,7 +76,7 @@ class NetworkRouteGuardTest {
                 .build()
             try {
                 client.newCall(Request.Builder().url(server.url("/pac-fallback")).build()).execute().use {
-                    assertEquals("accepted fallback", it.body!!.string())
+                    assertEquals("accepted fallback", it.body.string())
                 }
                 assertEquals(1, server.requestCount)
             } finally {

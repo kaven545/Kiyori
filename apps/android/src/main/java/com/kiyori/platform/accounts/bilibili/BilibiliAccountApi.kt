@@ -91,7 +91,7 @@ internal class BilibiliAccountApi(
                             if (!it.isSuccessful) throw BilibiliAccountException(
                                 if (it.code == 412 || it.code == 429) "哔哩哔哩暂时限制了请求，请稍后再试" else "登录服务请求失败（HTTP ${it.code}）",
                             )
-                            val body = it.body ?: throw BilibiliAccountException("登录服务返回空响应")
+                            val body = it.body
                             // 有界读取，避免错误页面或异常服务耗尽内存。
                             val source = body.source()
                             if (source.request(262_145)) throw BilibiliAccountException("登录服务响应过大")

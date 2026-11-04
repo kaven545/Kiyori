@@ -4638,10 +4638,7 @@ open class StandardFileSystemTools(protected val context: Context) {
                     )
                 }
                 val body = response.body
-                    ?: throw KiyoriNetworkException(
-                        KiyoriNetworkErrorCode.HTTP_FAILED,
-                        "Script download returned an empty response body.",
-                    )
+
                 val total = body.contentLength()
                 var downloaded = 0L
                 var lastProgressAt = 0L

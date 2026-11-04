@@ -12,7 +12,7 @@ import torch
 from torch import nn
 from torch.nn import functional as F
 
-from anima_toolchain import ContractError, HERE, sha256
+from anima_toolchain import REFERENCE_TORCH_VERSION, ContractError, HERE, sha256
 from model_recipe import add_recipe_arguments, load_recipe
 
 
@@ -197,8 +197,8 @@ def main() -> int:
     parser.add_argument("--output", type=Path, required=True)
     parser.add_argument("--export", action="store_true", help="Save a static torch.export program for later lowering")
     args = parser.parse_args()
-    if torch.__version__ != "2.14.1+cpu" or not 1 <= args.threads <= 64:
-        raise ContractError("requires pinned torch 2.14.1+cpu and 1..64 CPU threads")
+    if torch.__version__ != REFERENCE_TORCH_VERSION or not 1 <= args.threads <= 64:
+        raise ContractError(f"requires pinned torch {REFERENCE_TORCH_VERSION} and 1..64 CPU threads")
     if args.output.exists():
         raise ContractError("reference output already exists")
     lock = json.loads((HERE / "source_lock.json").read_text(encoding="utf-8"))

@@ -15,7 +15,7 @@ import block_reference
 from block_reference import AnimaBlockReference, load_block, load_tensors
 from dit_reference import OUTER_NAMES, prepare_dit_inputs
 from model_recipe import add_recipe_arguments, load_recipe
-from anima_toolchain import sha256
+from anima_toolchain import REFERENCE_TORCH_VERSION, sha256
 from fp16_math import PRECISION, RESIDUAL_SCALE
 from half_bmm_reference import HalfBmmWithFp32Accumulator
 from flexible_block import FlexibleBlock, patchify_canvas
@@ -33,7 +33,7 @@ def main():
     parser.add_argument('--fixture', type=Path, required=True)
     parser.add_argument('--output', type=Path, required=True)
     args = parser.parse_args()
-    if args.output.exists() or torch.__version__ != '2.14.1+cpu':
+    if args.output.exists() or torch.__version__ != REFERENCE_TORCH_VERSION:
         raise ValueError('requires new output and pinned project Torch')
     torch.set_num_threads(8)
     args.output.mkdir(parents=True)

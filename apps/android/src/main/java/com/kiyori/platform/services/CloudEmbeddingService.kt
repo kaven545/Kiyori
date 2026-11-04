@@ -78,7 +78,7 @@ class CloudEmbeddingService(
             .build()
 
         httpClient.newCall(request).execute().use { response ->
-            val responseBody = response.body?.string().orEmpty()
+            val responseBody = response.body.string().orEmpty()
             if (!response.isSuccessful) {
                 val detail = "嵌入服务请求失败，请检查模型与服务配置"
                 val message = context.getString(R.string.memory_embedding_error_http, response.code, detail)

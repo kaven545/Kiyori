@@ -12,7 +12,7 @@ from torch.nn import functional as F
 from export_global_block import ANIMA
 from block_reference import load_block
 from model_recipe import add_recipe_arguments, load_recipe
-from anima_toolchain import sha256
+from anima_toolchain import REFERENCE_TORCH_VERSION, sha256
 from fp16_math import RESIDUAL_SCALE, stable_layer_norm, stable_rms_norm
 from half_bmm_reference import HalfBmmWithFp32Accumulator
 
@@ -71,7 +71,7 @@ def main():
     parser.add_argument('--block', type=int, choices=range(28), default=0)
     parser.add_argument('--output', type=Path, required=True)
     args = parser.parse_args()
-    if args.output.exists() or torch.__version__ != '2.14.1+cpu':
+    if args.output.exists() or torch.__version__ != REFERENCE_TORCH_VERSION:
         raise ValueError('requires new output and pinned project Torch')
     args.output.mkdir(parents=True)
     torch.set_num_threads(8)

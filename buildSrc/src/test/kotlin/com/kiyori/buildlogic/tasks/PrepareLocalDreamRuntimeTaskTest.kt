@@ -45,7 +45,7 @@ class PrepareLocalDreamRuntimeTaskTest {
             entry("classes.dex", "must not ship".toByteArray()); entry("lib/arm64-v8a/libextra.so", elf())
         }
         val pins = project.file("source.properties").apply { writeText("bytes=${archive.length()}\nsha256=${PrepareLocalDreamRuntimeTask.sha256(archive.readBytes())}\n") }
-        val task = project.tasks.create("prepareLocalDream", PrepareLocalDreamRuntimeTask::class.java)
+        val task = project.tasks.register("prepareLocalDream", PrepareLocalDreamRuntimeTask::class.java).get()
         task.sourceLock.set(pins); task.archiveCache.set(archive)
         task.librariesDirectory.set(project.file("generated/jni")); task.assetsDirectory.set(project.file("generated/assets"))
         task.prepare()

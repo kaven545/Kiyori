@@ -76,6 +76,11 @@ npm --prefix extensions/toolpkg_wasm_demo run pack:toolpkg
 AndroidTest 编译没有在设备执行 instrumentation。检查实际 XML 的测试、失败、错误、跳过数量
 及各模块 Lint 报告；`:app:lintDebug` 单独通过不能代表全仓通过。
 
+应用的宿主单元测试显式选择同版本官方 OkHttp JVM 变体，从 classpath 加载公共后缀表；
+APK 与 instrumentation 仍使用 Android AAR 的 assets 和 AndroidX Startup 初始化。
+不能在浏览器业务逻辑中增加域名回退来掩盖测试环境缺失。离线 Lint 不证明外网版本索引
+可用；依赖版本与安全公告须独立核对，并在专项说明检查模式与边界。
+
 修复必要警告的根因；保留的依赖建议、平台限制或历史 baseline 说明原因，不扩大基线、
 新增 suppression 或降低断言。基线维护见 [CI 流程](../../../ci/README.md#android-lint-基线)。
 

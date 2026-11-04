@@ -9,7 +9,7 @@ import time
 
 import torch
 
-from anima_toolchain import ContractError, HERE, sha256
+from anima_toolchain import REFERENCE_TORCH_VERSION, ContractError, HERE, sha256
 from block_reference import AnimaBlockReference, finite_stats, load_block, load_tensors
 from calibrate_dit import (LEGACY_PROFILE, PARTITIONS, contract_hashes, error_metrics, plan_class,
                            restore_ranges, validate_calibration, write_json)
@@ -60,7 +60,7 @@ def main() -> int:
     parser.add_argument("--threads", type=int, default=8)
     parser.add_argument("--output", type=Path, required=True)
     args = parser.parse_args()
-    if torch.__version__ != "2.14.1+cpu" or not 1 <= args.threads <= 64 or args.output.exists():
+    if torch.__version__ != REFERENCE_TORCH_VERSION or not 1 <= args.threads <= 64 or args.output.exists():
         raise ContractError("requires pinned torch, 1..64 threads and new output directory")
     source_hashes = {name: sha256(HERE / name) for name in
         ("quantized_sampling.py", "quantization_ablation.py", "calibrate_dit.py", "sampling_reference.py",

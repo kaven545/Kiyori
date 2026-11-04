@@ -20,8 +20,9 @@ release gitlink 已退役；当前构建不读取上游发布仓库。
 - 2026-10-09 构建输入已统一至根 `toolchains.json`，准确版本与准备状态见
   [工具链合同](../../doc-src/dev-core/cross_platform_toolchains.md)；不要使用历史证据中的旧版本启动当前构建。
 - JDK 27 运行 Gradle；Java/Kotlin 字节码目标保持 JVM 17。
-- Gradle Wrapper 9.8.1、Android Gradle Plugin 9.4.1、Kotlin 2.4.20。
-- Android compile SDK 37、target SDK 36、Build Tools 37.0.0、CMake 4.4.4。
+- Gradle Wrapper、Android Gradle Plugin、Kotlin 与 CMake 的准确版本统一读取根
+  `toolchains.json`，不在本清单重复维护易漂移的版本号。
+- Android compile SDK 37、target SDK 36、Build Tools 37.0.0；提升 target 需单独行为审查。
 - 所有 Android native 模块通过根公共约定使用 NDK 30.0.16248370 与固定 CMake；
   16 KB 能力仍需检查实际 APK 中所有源码和预编译库。
 - JNI API 敏感的 llama.cpp 与 MNN 分别锁定到精确 commit
@@ -33,7 +34,7 @@ release gitlink 已退役；当前构建不读取上游发布仓库。
 - `tools/cmake/kiyori-git-source.cmake` 对 40 位十六进制 commit 直接进行内容寻址，不执行远端 ref
   解析；长度错误或非十六进制 token 不得伪装成固定 commit
 - 代码搜索由 `crates/kiyori_search` 唯一算法、`kiyori_search_jni` Kotlin 适配与 `kiyori_ffi`
-  Dart 桥组成；使用根 Cargo workspace/lock 和 Rust 1.99.0，Android Gradle 构建 arm64 JNI 库。
+  Dart 桥组成；使用根 Cargo workspace/lock 和 `toolchains.json` 固定的 Rust，Android Gradle 构建 arm64 JNI 库。
 - shell identity launcher 固定从 `tools/shell_identity_launcher/native-lib.cpp` 生成；Gradle 使用合同 NDK、API 26、`-nostdlib++` 和 16 KB linker 对齐参数构建并验证 ELF，源码 assets 不保留预编译副本。
 - libraries/terminal 的 `sudo` 命令由唯一 `TerminalManager` 在私有 bin 目录生成 `/system/bin/sh` shim；仓库不保留伪装成 native library 的 `libsudo.so`
 - Node.js、npm 和 Python 版本以 `.github/workflows/`、已提交 lockfile 和现有脚本为准

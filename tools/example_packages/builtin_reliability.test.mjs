@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import test from 'node:test';
 import vm from 'node:vm';
-import ts from 'typescript';
+import { compileExample } from './compile_typescript.mjs';
 
 // 在没有 Android、账号或真实网络的情况下验证脚本边界；模拟结果不代表现场功能验收。
 async function load(name, globals = {}) {
@@ -16,8 +16,7 @@ async function load(name, globals = {}) {
         getCallerName: () => '测试角色',
         ...globals,
     });
-    const source = await readFile(new URL(`../../extensions/${name}.ts`, import.meta.url), 'utf8');
-    const compiled = ts.transpileModule(source, { compilerOptions: { target: ts.ScriptTarget.ES2020, module: ts.ModuleKind.CommonJS } }).outputText;
+    const compiled = compileExample(new URL(`../../extensions/${name}.ts`, import.meta.url));
     vm.runInContext(compiled, context, { filename: `${name}.js`, timeout: 1000 });
     return {
         logs,

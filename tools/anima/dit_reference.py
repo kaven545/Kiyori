@@ -13,7 +13,7 @@ import time
 import torch
 from torch.nn import functional as F
 
-from anima_toolchain import ContractError, HERE, sha256
+from anima_toolchain import REFERENCE_TORCH_VERSION, ContractError, HERE, sha256
 from block_reference import AnimaBlockReference, finite_stats, load_block, load_tensors
 from model_recipe import add_recipe_arguments, load_recipe
 
@@ -124,8 +124,8 @@ def main() -> int:
     parser.add_argument("--threads", type=int, default=min(8, os.cpu_count() or 1))
     parser.add_argument("--output", type=Path, required=True)
     args = parser.parse_args()
-    if torch.__version__ != "2.14.1+cpu" or not 1 <= args.threads <= 64:
-        raise ContractError("requires pinned torch 2.14.1+cpu and 1..64 CPU threads")
+    if torch.__version__ != REFERENCE_TORCH_VERSION or not 1 <= args.threads <= 64:
+        raise ContractError(f"requires pinned torch {REFERENCE_TORCH_VERSION} and 1..64 CPU threads")
     time_embedding(args.timestep)
     if args.output.exists():
         raise ContractError("reference output already exists")

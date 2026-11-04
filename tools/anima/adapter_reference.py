@@ -11,7 +11,7 @@ import torch
 from torch import nn
 from torch.nn import functional as F
 
-from anima_toolchain import ContractError, HERE, sha256
+from anima_toolchain import REFERENCE_TORCH_VERSION, ContractError, HERE, sha256
 from block_reference import attention_math, finite_stats, load_tensors, rotate_split_half
 from model_recipe import add_recipe_arguments, load_recipe
 
@@ -113,7 +113,7 @@ def main() -> int:
     parser.add_argument("--conditions", type=Path, required=True)
     parser.add_argument("--output", type=Path, required=True)
     args = parser.parse_args()
-    if torch.__version__ != "2.14.1+cpu" or args.output.exists():
+    if torch.__version__ != REFERENCE_TORCH_VERSION or args.output.exists():
         raise ContractError("requires pinned reference torch and new output directory")
     lock = json.loads((HERE / "source_lock.json").read_text(encoding="utf-8"))
     recipe = load_recipe(args, lock)

@@ -20,14 +20,15 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.kiyori.design.theme.KiyoriUiShapes
 
-/** 对照BiliHubBottomBar：50dp内容、22dp图标、11sp文字。安全区仅由外层消费一次。 */
+/** 五个工作区保留紧凑导航与大字体自适应；颜色和形状沿用首页共享主题。 */
 @Composable
 internal fun LocalImageBottomBar(selected: LocalImageTab,
     insets: WindowInsets = WindowInsets.navigationBars.only(WindowInsetsSides.Horizontal + WindowInsetsSides.Bottom),
     onSelect: (LocalImageTab) -> Unit) {
-    Surface(color = MaterialTheme.colorScheme.surfaceContainerLow.copy(alpha = 0.97f), tonalElevation = 0.dp,
-        shape = RoundedCornerShape(topStart = 22.dp, topEnd = 22.dp)) {
+    Surface(color = MaterialTheme.colorScheme.surface, tonalElevation = 0.dp,
+        shape = KiyoriUiShapes.sheet) {
         Row(Modifier.fillMaxWidth().windowInsetsPadding(insets).height(50.dp).padding(horizontal = 6.dp).selectableGroup()) {
             LocalImageTab.entries.forEach { page ->
                 val active = selected == page

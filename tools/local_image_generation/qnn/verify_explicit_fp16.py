@@ -11,7 +11,7 @@ from export_global_dit import Start, Finish
 import block_reference
 from block_reference import AnimaBlockReference, load_block, load_tensors
 from dit_reference import OUTER_NAMES, prepare_dit_inputs, finish_dit
-from anima_toolchain import ContractError, sha256
+from anima_toolchain import REFERENCE_TORCH_VERSION, ContractError, sha256
 from fp16_math import PRECISION
 from model_recipe import add_recipe_arguments, load_recipe
 from half_bmm_reference import HalfBmmWithFp32Accumulator
@@ -26,7 +26,7 @@ def main():
     parser.add_argument("--native-half-bmm", action="store_true", help="Use slow CPU half BMM instead of explicit FP32 accumulation with half outputs")
     parser.add_argument("--output", type=Path, required=True)
     args = parser.parse_args()
-    if args.output.exists() or torch.__version__ != "2.14.1+cpu":
+    if args.output.exists() or torch.__version__ != REFERENCE_TORCH_VERSION:
         raise ContractError("requires new output and pinned project Torch")
     torch.set_num_threads(8)
     args.output.mkdir(parents=True)

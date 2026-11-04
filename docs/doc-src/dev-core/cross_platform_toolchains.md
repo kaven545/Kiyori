@@ -5,7 +5,7 @@
 <summary>本页导航</summary>
 
 - [版本政策](#版本政策)
-- [2026-10-09 官方稳定快照](#2026-10-09-官方稳定快照)
+- [2026-11-04 官方稳定快照](#2026-11-04-官方稳定快照)
 - [受管 Windows 环境](#受管-windows-环境)
 - [本机安装与选择例外](#本机安装与选择例外)
 - [准备步骤与可恢复点](#准备步骤与可恢复点)
@@ -27,29 +27,29 @@
 准备检查必须同时核对合同与真实输入，防止文档写了新版本而构建仍使用旧版本。
 迁移前的旧工具与产物仅作为比较和恢复点，不能算重构环境已符合最新稳定要求。
 
-## 2026-10-09 官方稳定快照
+## 2026-11-04 官方稳定快照
 
 下表是目标快照，安装/构建状态单独保存在[专项](../../TODO/kiyori_cross_platform_refactor/index.md)。
 此表不表示所有组合已实测。
 
 | 组件 | 稳定目标 | 官方依据与注意项 |
 | --- | --- | --- |
-| Flutter / Dart | `3.47.6` / 随附 `3.13.5` | [官方 archive](https://docs.flutter.dev/install/archive)及官方 release JSON；两者一起选择 |
-| Rust / edition | `1.99.0` / `2024` | [官方 release notes](https://doc.rust-lang.org/releases.html)；workspace、Native Assets 与原生 ripgrep 统一使用此版本 |
+| Flutter / Dart | `3.47.9` / 随附 `3.13.7` | [官方 archive](https://docs.flutter.dev/install/archive)及官方 release JSON；两者一起选择 |
+| Rust / edition | `1.99.1` / `2024` | [官方 release notes](https://doc.rust-lang.org/releases.html)；workspace、Native Assets 与原生 ripgrep 统一使用此版本 |
 | FRB / hooks / codegen | `2.13.0` | [FRB 发布](https://pub.dev/packages/flutter_rust_bridge)、[hooks](https://pub.dev/packages/flutter_rust_bridge_hooks)与 Cargo 发布分别核对，三个版本一致 |
-| Gradle | `9.8.1` | [官方 releases](https://gradle.org/releases/)与 current API；Wrapper 校验 distribution SHA-256 |
-| Android Gradle Plugin | `9.4.1` | [官方 AGP API 当前版本](https://developer.android.com/reference/tools/gradle-api)；全部工程统一 |
-| Kotlin 插件 | `2.4.20` | [官方版本记录](https://kotlinlang.org/docs/releases.html)；Gradle 内置 Kotlin 随 Gradle 发行，不能擅自替换其内部库 |
+| Gradle | `9.8.2` | [官方 releases](https://gradle.org/releases/)与 current API；Wrapper 校验 distribution SHA-256 |
+| Android Gradle Plugin | `9.5.0` | [官方 AGP API 当前版本](https://developer.android.com/reference/tools/gradle-api)；全部工程统一 |
+| Kotlin 插件 | `2.4.21` | [官方版本记录](https://kotlinlang.org/docs/releases.html)；Gradle 内置 Kotlin 随 Gradle 发行，不能擅自替换其内部库 |
 | Java | Temurin `27+35` | [官方 Temurin 发布](https://adoptium.net/temurin/releases)；[Gradle JVM 27 支持](https://docs.gradle.org/current/userguide/compatibility.html)自 9.8.0 起 |
 | Android compile SDK / Build Tools | `37` / `37.0.0` | [SDK 管理文档](https://developer.android.com/tools/sdkmanager)及 Google repository XML；min/target SDK 行为另行审查 |
 | Android NDK | `30.0.16248370` | [官方 NDK r30](https://developer.android.com/ndk/downloads)；JNI、C++ runtime 与预编译库另验 |
 | SDK Command-line Tools / Platform Tools | `23.0` / `37.0.1` | Google stable repository；受管环境记录过 cmdline-tools 23 的失败，必须用新 JVM 重新验证并记录结果 |
-| CMake | Kitware `4.4.4` | [官方最新 release](https://cmake.org/download/)；Android SDK 所带 CMake 和 VS 自带 CMake不是最新版本的证明 |
+| CMake | Kitware `4.4.5` | [官方最新 release](https://cmake.org/download/)；Android SDK 所带 CMake 和 VS 自带 CMake不是最新版本的证明 |
 | Ninja | `1.13.2` | [官方 Ninja](https://ninja-build.org/)与 latest release 重定向核对 |
-| Python / pip | `3.14.8` / `26.2.1` | [官方稳定发布](https://www.python.org/downloads/release/python-3148/)、[pip 发布](https://pypi.org/project/pip/)；仓库 CLI 使用基于它的 `.venv`，全局 skill 仍用各自记录的运行时 |
-| Visual Studio / MSVC | `18.10.3` / `14.51.36231` | [VS release history](https://learn.microsoft.com/en-us/visualstudio/releases/2026/release-history)及 installer catalog；正式频道与 C++ 工作负载 |
+| Python / pip | `3.15.2` / `26.3` | [官方稳定发布](https://www.python.org/downloads/release/python-3152/)、[pip 发布](https://pypi.org/project/pip/)；仓库 CLI 使用基于它的 `.venv`，全局 skill 仍用各自记录的运行时 |
+| Visual Studio / MSVC | `18.11.3` / `14.51.36231` | [VS release history](https://learn.microsoft.com/en-us/visualstudio/releases/2026/release-history)及 installer catalog；正式频道与 C++ 工作负载 |
 | Windows SDK | `10.0.28000.2957`，平台目录 `10.0.28000.0` | [官方 SDK 下载](https://learn.microsoft.com/en-us/windows/apps/windows-sdk/downloads)与安装器 manifest；VS 自带旧 SDK 不算此项就绪 |
-| Node / npm 与 Go | `26.11.1` / `11.20.0`；Go `1.27.2` | [Node 发布](https://nodejs.org/en/download/releases)、[Go 下载](https://go.dev/dl/)；用于现有 WebChat/Mihomo 构建，不与包依赖混同 |
+| Node / npm 与 Go | `26.13.0` / `11.20.0`；Go `1.27.3` | [Node 发布](https://nodejs.org/en/download/releases)、[Go 下载](https://go.dev/dl/)；用于现有 WebChat/Mihomo 构建，不与包依赖混同 |
 
 最新稳定工具链与业务依赖升级分别处理。迁入的新依赖采用实际核对的稳定版本并提交锁文件；
 已有 native 引擎的源码/制品 lock 不是可随意变更的 SDK 选择。
@@ -88,16 +88,16 @@ Flutter/Gradle 自身随发行附带的 Dart、内置 Kotlin、引擎编译库�
 ## 本机安装与选择例外
 
 - 新 JDK/CMake/Node/Go/Ninja/SDK CLI 旁装在受管版本目录，不变更全局 `current` 或 PATH。
-- Python 使用官方 NuGet SDK `Python-3.14.8-nuget/tools` 重建仓库 `.venv`；
-  原 `.venv` 保存在忽略的 `work/cross_platform/venv_before_3148`，依赖恢复后升级 pip。
-- 用户本机执行 VS 旁装脚本后，核对 `BuildTools-18.10.3` 正式频道和组件。
+- Python 使用官方 NuGet SDK `Python-3.15.2-nuget/tools` 重建仓库 `.venv`；
+  原环境保留在忽略的本轮恢复目录，依赖按哈希锁安装并执行 `pip check`。
+- VS 旁装后核对 `BuildTools-18.11.3` 正式频道和组件。
   VS 的默认 vswhere 查询不包含 Build Tools，须使用 `-products '*'`。
 - Windows SDK 安装器强制复用既有 `D:\Windows Kits\10`；最初新根目录请求返回 `1001`。
   用户明确授权在该根下增加 `10.0.28000.0`，保留旧 SDK/VS，新增 SDK 注册信息。
   此项不能伪装成完全无系统注册变化的 ZIP 旁装；实际结果记录在专项。
-- 当前 Flutter 优先使用已有 Enterprise，并固定使用 VS 自带 CMake `4.3.1-msvc1`。
+- Flutter 自身可能优先选择已有 IDE 及其自带 CMake，不能据此证明已使用项目固定工具链。
   `tools/cross_platform/build_windows.py` 通过项目 CMake、未修改的 SDK `tool_backend.bat`，
-  显式选独立 CMake `4.4.4`、新版 VS instance 与 SDK。SDK 升级时重新核对此接口。
+  显式选合同中的独立 CMake、VS instance 与 SDK。SDK 升级时重新核对此接口并重新构建。
 
 安装器脚本默认只显示计划，只有明确 `-Install` 执行对应已授权范围。
 SDK/VS 不能因安装器返回零就判定完成，必须核对注册版本、headers/libs/tools 与真实构建。
@@ -121,7 +121,7 @@ SDK/VS 不能因安装器返回零就判定完成，必须核对注册版本、h
 
 ## 平台准备矩阵
 
-本机 Android/Windows 基础组合已验证，详细产物见专项。稳定 Flutter 3.47.6 的 Add-to-app
+2026-10-09 的 Android/Windows 基础组合已验证，详细产物见专项。该轮 Flutter 3.47.6 的 Add-to-app
 插件仍调用旧 AGP DSL；混合构建使用 AGP 9.4 的公开 `android.newDsl.optOut=:app,:flutter`，
 只限定宿主和生成模块，保留 built-in Kotlin 与其余模块的新 DSL。未降低 AGP/Gradle/Kotlin 版本。
 依据 [Flutter 官方说明](https://docs.flutter.dev/release/breaking-changes/migrate-to-built-in-kotlin/for-app-developers)

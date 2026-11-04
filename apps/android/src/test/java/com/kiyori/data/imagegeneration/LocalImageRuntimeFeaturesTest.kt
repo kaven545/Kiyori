@@ -102,7 +102,7 @@ class LocalImageRuntimeFeaturesTest {
             val builder = okhttp3.Request.Builder().url("http://127.0.0.1:${server.listeningPort}$path")
             token?.let { builder.header("Authorization", "Bearer $it") }
             origin?.let { builder.header("Origin", it) }
-            return try { client.newCall(builder.build()).execute().use { it.code to it.body!!.string() } }
+            return try { client.newCall(builder.build()).execute().use { it.code to it.body.string() } }
                 finally { client.connectionPool.evictAll(); client.dispatcher.executorService.shutdown() }
         }
         try {

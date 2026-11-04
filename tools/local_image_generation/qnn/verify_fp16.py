@@ -10,7 +10,7 @@ import block_reference
 from export_global_block import GlobalBlock, ANIMA
 from export_global_dit import Start, Finish
 from fp16_math import PRECISION, RESIDUAL_SCALE
-from anima_toolchain import ContractError, sha256
+from anima_toolchain import REFERENCE_TORCH_VERSION, ContractError, sha256
 from block_reference import AnimaBlockReference, load_block, load_tensors
 from dit_reference import OUTER_NAMES, prepare_dit_inputs, finish_dit
 from model_recipe import add_recipe_arguments, load_recipe
@@ -25,7 +25,7 @@ def main():
     parser.add_argument("--timestamp", type=float, default=1.)
     parser.add_argument("--output", type=Path, required=True)
     args = parser.parse_args()
-    if args.output.exists() or torch.__version__ != "2.14.1+cpu":
+    if args.output.exists() or torch.__version__ != REFERENCE_TORCH_VERSION:
         raise ContractError("requires new output and pinned project Torch")
     torch.set_num_threads(8)
     args.output.mkdir(parents=True)

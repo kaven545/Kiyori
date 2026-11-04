@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import vm from 'node:vm';
 import test from 'node:test';
-import ts from 'typescript';
+import { compileExample } from './compile_typescript.mjs';
 
 const root = new URL('../../', import.meta.url);
 const script = await readFile(new URL('apps/android/src/main/assets/packages/music.js', root), 'utf8');
@@ -20,7 +20,7 @@ function load(native = async () => '{}') {
 const plain = value => JSON.parse(JSON.stringify(value));
 
 test('metadata, shipped script and export surface agree', async () => {
-    const compiled = ts.transpileModule(source, { compilerOptions: { target: ts.ScriptTarget.ES2020, module: ts.ModuleKind.CommonJS, alwaysStrict: false } }).outputText;
+    const compiled = compileExample(new URL('extensions/music.ts', root));
     assert.equal(compiled, script);
     assert.equal(await readFile(new URL('extensions/music.js', root), 'utf8'), script);
     const metadata = JSON.parse(source.match(/\/\* METADATA\s*([\s\S]*?)\*\//)[1]);

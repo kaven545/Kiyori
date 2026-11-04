@@ -32,7 +32,7 @@ internal class AnimeNetwork(
             override fun onResponse(call: Call,response: Response) {
                 val result = runCatching { response.use {
                     check(it.isSuccessful) { "媒体返回 HTTP ${it.code}" }
-                    val body = it.body ?: error("媒体为空")
+                    val body = it.body
                     val source=body.source(); source.request(512)
                     val sample=source.readByteArray(minOf(source.buffer.size,1024))
                     val mime=body.contentType()?.toString().orEmpty()
@@ -76,7 +76,7 @@ internal class AnimeNetwork(
             override fun onResponse(call: Call, response: Response) {
                 val result = runCatching { response.use {
                     check(it.isSuccessful) { "番剧服务返回 HTTP ${it.code}" }
-                    val body = it.body ?: error("服务返回空响应")
+                    val body = it.body
                     val source = body.source()
                     require(!source.request(8L * 1024 * 1024 + 1)) { "响应超过 8 MB 限制" }
                     // 尊重站点 charset；GBK 规则网站不能按 UTF-8 破坏条目名称。

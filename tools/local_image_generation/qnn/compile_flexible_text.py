@@ -11,6 +11,7 @@ import sys
 import time
 
 from compile_windows import digest
+from sdk_onnx_converter import sdk_onnx_command
 from prepare_sdk import ARCHIVE_SHA256
 from flexible_text_math import contract
 
@@ -69,7 +70,7 @@ def main():
     source_hashes = {name: digest(here / name) for name in ('compile_flexible_text.py', 'compile_windows.py')}
     layouts = [item for name in inputs for item in ('--input_layout', name, 'NONTRIVIAL')]
     commands = [
-        ('convert', [args.sdk_python, sdk / converter, '--input_network', probe / (stem + '.onnx'),
+        ('convert', [*sdk_onnx_command(args.sdk_python, sdk / converter), '--input_network', probe / (stem + '.onnx'),
                      '--output_path', args.output / 'qnn' / (stem + '.cpp'), '--float_bitwidth', '16', '--preserve_io', *layouts], environment),
         ('compile', [sys.executable, '-B', here / 'compile_windows.py', '--sdk', sdk,
                      '--model', args.output / 'qnn' / (stem + '.cpp'), '--visual-studio', args.visual_studio,

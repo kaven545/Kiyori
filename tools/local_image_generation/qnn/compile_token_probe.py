@@ -11,6 +11,7 @@ import sys
 import time
 
 from compile_windows import digest
+from sdk_onnx_converter import sdk_onnx_command
 from prepare_sdk import ARCHIVE_SHA256
 
 
@@ -82,7 +83,7 @@ def main():
     env['PATH'] = str(sdk / 'lib/x86_64-windows-msvc') + os.pathsep + env['PATH']
     layout = [value for name in expected_io(kind)[0] for value in ('--input_layout', name, 'NONTRIVIAL')] if kind == 'post' else []
     commands = [
-        ('convert', [args.sdk_python, sdk / converter, '--input_network', probe / (stem + '.onnx'),
+        ('convert', [*sdk_onnx_command(args.sdk_python, sdk / converter), '--input_network', probe / (stem + '.onnx'),
                      '--output_path', output / 'qnn' / (stem + '.cpp'), '--float_bitwidth', '16',
                      '--preserve_io', *layout], env),
         ('compile', [sys.executable, '-B', tools / 'compile_windows.py', '--sdk', sdk,

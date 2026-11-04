@@ -13,7 +13,7 @@ import okhttp3.Response
 /** 同一次响应按解码需求写入临时文件；回读不重发合成，内存固定 16KiB，首批字节即能播放。 */
 @androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
 internal class TtsStreamingAudio(private val response: Response, val file: File) : AutoCloseable {
-    private val input = response.body?.byteStream() ?: throw IOException("语音响应为空")
+    private val input = response.body.byteStream()
     private val disk = RandomAccessFile(file, "rw")
     private val buffer = ByteArray(16 * 1024)
     private var length = 0L

@@ -79,7 +79,7 @@ class TerminalCommandRunnerTest {
     @Test fun `already cancelled caller cannot submit a command`() = runBlocking {
         val backend = Backend()
         val cancelled = Job().apply { cancel() }
-        val running = launch(cancelled, start = CoroutineStart.UNDISPATCHED) {
+        val running = CoroutineScope(coroutineContext + cancelled).launch(start = CoroutineStart.UNDISPATCHED) {
             TerminalCommandRunner(backend).run("session", "command", null, "op")
         }
         running.join()

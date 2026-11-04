@@ -10,7 +10,7 @@ import sys
 
 import torch
 
-from anima_toolchain import ContractError, HERE, NeuronHostCompiler, sha256
+from anima_toolchain import REFERENCE_TORCH_VERSION, ContractError, HERE, NeuronHostCompiler, sha256
 from model_recipe import add_recipe_arguments, load_recipe
 from block_reference import AnimaBlockReference, fixture_inputs, load_block
 from neuron_graph import lower_block, quantize_linear_layers
@@ -39,8 +39,8 @@ def main() -> int:
     parser.add_argument("--prepare-only", action="store_true", help="Explicitly stop after lowering and CPU verification")
     parser.add_argument("--output", type=Path, required=True)
     args = parser.parse_args()
-    if torch.__version__ != "2.14.1+cpu":
-        raise ContractError("requires pinned torch 2.14.1+cpu")
+    if torch.__version__ != REFERENCE_TORCH_VERSION:
+        raise ContractError(f"requires pinned torch {REFERENCE_TORCH_VERSION}")
     if args.output.exists():
         raise ContractError("experiment output already exists")
     if not args.prepare_only and args.sdk is None:

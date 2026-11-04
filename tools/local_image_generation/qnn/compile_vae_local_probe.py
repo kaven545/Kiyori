@@ -11,6 +11,7 @@ import sys
 import time
 
 from compile_windows import digest
+from sdk_onnx_converter import sdk_onnx_command
 from prepare_sdk import ARCHIVE_SHA256
 
 
@@ -62,7 +63,7 @@ def main():
     env.update(QNN_SDK_ROOT=str(sdk), QAIRT_SDK_ROOT=str(sdk), PYTHONPATH=str(sdk / 'lib/python'))
     env['PATH'] = str(sdk / 'lib/x86_64-windows-msvc') + os.pathsep + env['PATH']
     commands = [
-        ('convert', [args.sdk_python, sdk / required[0], '--input_network', probe / 'anima_vae_local.onnx',
+        ('convert', [*sdk_onnx_command(args.sdk_python, sdk / required[0]), '--input_network', probe / 'anima_vae_local.onnx',
                      '--output_path', output / 'qnn/anima_vae_local.cpp', '--float_bitwidth', '16',
                      '--preserve_io', '--input_layout', 'feature', 'NCHW', '--input_layout', 'valid_mask', 'NCHW'], env),
         ('compile', [sys.executable, '-B', tools / 'compile_windows.py', '--sdk', sdk,

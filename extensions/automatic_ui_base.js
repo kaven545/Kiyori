@@ -1,3 +1,4 @@
+"use strict";
 /* METADATA
 {
     "name": "automatic_ui_base",

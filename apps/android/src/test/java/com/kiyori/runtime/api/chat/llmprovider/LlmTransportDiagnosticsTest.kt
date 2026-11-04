@@ -92,7 +92,7 @@ class LlmTransportDiagnosticsTest {
 
             val response = client.newCall(request).execute()
             assertNotNull(response.body)
-            assertThrowsIOException { response.body!!.bytes() }
+            assertThrowsIOException { response.body.bytes() }
             response.close()
 
             val diagnostics = state.snapshot(IOException("response body interrupted"))

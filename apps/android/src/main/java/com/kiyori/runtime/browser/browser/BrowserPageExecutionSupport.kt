@@ -36,6 +36,9 @@ import java.util.UUID
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -3707,18 +3710,20 @@ internal fun StandardBrowserSessionTools.takeScreenshot(
     type: String,
     fullPage: Boolean,
     ref: String?
-): String {
+): String = runBlocking {
     val chatId = ArtifactStorageAccess.currentChatId()
-    return runOnMainSync {
+    // 捕获使用 WebView 主线程；压缩和落盘有独立的 IO 边界，不依赖分发入口的线程。
+    val bitmap = runOnMainSync {
         ensureSessionAttachedOnMain(session.id)
-        val resolvedType = if (type == "jpg") "jpeg" else type
-        val bitmap =
-            when {
-                fullPage -> captureFullPageBitmap(session.webView)
-                ref != null -> captureElementBitmap(session.webView, ref)
-                else -> captureViewportBitmap(session.webView)
-            }
-        try {
+        when {
+            fullPage -> captureFullPageBitmap(session.webView)
+            ref != null -> captureElementBitmap(session.webView, ref)
+            else -> captureViewportBitmap(session.webView)
+        }
+    }
+    val resolvedType = if (type == "jpg") "jpeg" else type
+    try {
+        withContext(Dispatchers.IO) {
             val output = resolveBrowserOutputFile(filename, "page", if (resolvedType == "png") "png" else "jpg", chatId)
             try {
                 output.parentFile?.mkdirs()
@@ -3736,9 +3741,9 @@ internal fun StandardBrowserSessionTools.takeScreenshot(
                 }
                 throw error
             }
-        } finally {
-            bitmap.recycle()
         }
+    } finally {
+        bitmap.recycle()
     }
 }
 

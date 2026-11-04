@@ -95,10 +95,10 @@ internal class LocalDreamRunner(private val context: Context, private val cancel
                 require(child.isAlive) { "ANIMA_LOCAL_PROCESS_EXITED" }
                 val ready = try { health.newCall(Request.Builder().url("$baseUrl/health").build()).execute().use {
                     if (it.isSuccessful && request.animaFlexible) {
-                        val status = org.json.JSONObject(it.body?.string().orEmpty())
+                        val status = org.json.JSONObject(it.body.string().orEmpty())
                         require(status.optBoolean("anima_flexible") && status.optString("profile") == "kiyori.anima.flexible.v1") { "ANIMA_LOCAL_RUNTIME_INVALID" }
                     } else if (it.isSuccessful && request.animaNativeGlobal) {
-                        val status = org.json.JSONObject(it.body?.string().orEmpty())
+                        val status = org.json.JSONObject(it.body.string().orEmpty())
                         require(status.optBoolean("anima_native_global") && status.optString("profile") == "kiyori.anima.native_global.v1") { "ANIMA_LOCAL_RUNTIME_INVALID" }
                     }
                     it.isSuccessful

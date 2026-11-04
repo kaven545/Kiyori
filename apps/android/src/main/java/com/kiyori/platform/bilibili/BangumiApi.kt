@@ -146,7 +146,7 @@ internal class BangumiApi(
                 override fun onResponse(call: Call, response: Response) {
                     val result = runCatching { response.use {
                         if (!it.isSuccessful) throw BangumiException("哔哩哔哩请求失败（HTTP ${it.code}）")
-                        val source = it.body?.source() ?: throw BangumiException("服务返回空响应")
+                        val source = it.body.source()
                         if (source.request(4_194_305)) throw BangumiException("服务响应超过大小限制")
                         val json = JSONObject(source.readUtf8())
                         when (val code = json.getInt("code")) {
@@ -190,7 +190,7 @@ internal class BangumiApi(
                 override fun onResponse(call: Call, response: Response) {
                     val result = runCatching { response.use {
                         if (!it.isSuccessful) throw BangumiException("附加资源请求失败（HTTP ${it.code}）")
-                        val source = it.body?.source() ?: throw BangumiException("资源为空")
+                        val source = it.body.source()
                         if (source.request(4_194_305)) throw BangumiException("附加资源超过 4 MB 大小限制")
                         decodeBiliPublicResource(source.readByteArray(), it.header("Content-Encoding").orEmpty())
                     } }

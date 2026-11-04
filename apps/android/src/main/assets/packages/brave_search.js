@@ -1,3 +1,4 @@
+"use strict";
 /* METADATA
 {
   "name": "brave_search",

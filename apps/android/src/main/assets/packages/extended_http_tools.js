@@ -1,3 +1,4 @@
+"use strict";
 /* METADATA
 {
     "name": "extended_http_tools",

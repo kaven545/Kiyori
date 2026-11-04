@@ -9,7 +9,7 @@ import struct
 
 import torch
 
-from anima_toolchain import ContractError, HERE, NeuronHostCompiler, host_elf_dependencies, sha256
+from anima_toolchain import REFERENCE_TORCH_VERSION, ContractError, HERE, NeuronHostCompiler, host_elf_dependencies, sha256
 from model_recipe import add_recipe_arguments, load_recipe
 from block_reference import AnimaBlockReference, load_block, load_tensors
 from dit_reference import OUTER_NAMES, forward_dit, prepare_dit_inputs
@@ -28,7 +28,7 @@ def main() -> int:
     parser.add_argument("--steps", type=int, nargs="+", default=[0, 7])
     parser.add_argument("--output", type=Path, required=True)
     args = parser.parse_args()
-    if torch.__version__ != "2.14.1+cpu" or args.output.exists():
+    if torch.__version__ != REFERENCE_TORCH_VERSION or args.output.exists():
         raise ContractError("requires pinned torch and new output directory")
     lock = json.loads((HERE / "source_lock.json").read_text(encoding="utf-8"))
     recipe = load_recipe(args, lock, distilled=True)

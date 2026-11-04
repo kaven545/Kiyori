@@ -12,7 +12,7 @@ import torch
 from torch.nn import functional as F
 
 from export_global_block import ANIMA
-from anima_toolchain import sha256, verify_file
+from anima_toolchain import REFERENCE_TORCH_VERSION, sha256, verify_file
 from block_reference import AnimaBlockReference, load_block, load_tensors
 from dit_reference import OUTER_NAMES, forward_dit
 from model_recipe import load_recipe
@@ -68,7 +68,7 @@ def main():
     parser.add_argument('--comfy-python', type=Path)
     parser.add_argument('--output', type=Path, required=True)
     args = parser.parse_args()
-    if (args.output.exists() or torch.__version__ != '2.14.1+cpu' or
+    if (args.output.exists() or torch.__version__ != REFERENCE_TORCH_VERSION or
             not all(8 <= v <= 2048 and v % 8 == 0 for v in (args.width, args.height)) or
             not 0 <= args.timestamp <= 1 or
             (args.mode == 'dit' and (args.base is None) == (args.turbo is None)) or

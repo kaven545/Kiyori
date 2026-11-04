@@ -57,7 +57,7 @@
 - 动态 OkHttp 客户端发送请求前复核已复用连接的实际 proxy；若配置或 runtime endpoint 已变化，
   当前 exchange 明确失败且不发送请求。不能直接关闭池化 socket，因为 HTTP/2 上可能仍有其他
   流；先标记该连接不再接收新 exchange，再由 OkHttp 在已有流释放后关闭连接，避免旧连接
-  持续被选中。`OkHttpConnectionRetirement` 隔离固定 OkHttp 4.12.0 的内部 ABI 调用：公共
+  持续被选中。`OkHttpConnectionRetirement` 隔离固定 OkHttp 5.5.1 的内部 ABI 调用：公共
   `evictAll` 只处理空闲连接，不能完成此操作。升级依赖必须通过真实 HTTP/2 并发流与新连接回归。
 
 ## 播放器传输与诊断

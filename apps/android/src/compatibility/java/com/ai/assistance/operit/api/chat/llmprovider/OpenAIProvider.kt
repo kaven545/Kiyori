@@ -481,7 +481,7 @@ open class OpenAIProvider(
             val response = withContext(Dispatchers.IO) { client.newCall(request).execute() }
             response.use {
                 if (!it.isSuccessful) return null
-                val body = it.body ?: return null
+                val body = it.body
                 body.bytes()
             }
         } catch (_: Exception) {
@@ -2087,7 +2087,7 @@ open class OpenAIProvider(
         return withContext(Dispatchers.IO) {
             cancelCall.execute().use { response ->
                 if (!response.isSuccessful) {
-                    val errorBody = response.body?.string().orEmpty()
+                    val errorBody = response.body.string().orEmpty()
                     val errorSummary = LlmLogPrivacy.summarizeProviderError(errorBody)
                     throw OpenAiHttpResponseException(
                         message =
@@ -2096,7 +2096,7 @@ open class OpenAIProvider(
                         statusCode = response.code,
                     )
                 }
-                val receipt = response.body?.string().orEmpty()
+                val receipt = response.body.string().orEmpty()
                 JSONObject(com.kiyori.platform.ai.KiyoriResponsesCore.classifyCancellationReceipt(
                     JSONObject().put("responseId", responseId).put("receipt", receipt).toString(),
                 )).getBoolean("confirmed")
@@ -3245,8 +3245,7 @@ open class OpenAIProvider(
                             )
                             if (!response.isSuccessful) {
                                 val errorBody =
-                                    response.body?.string()
-                                        ?: context.getString(R.string.openai_error_no_error_details)
+                                    response.body.string()
                                 val errorSummary = LlmLogPrivacy.summarizeProviderError(errorBody)
                                 throw OpenAiHttpResponseException(
                                     message =
@@ -3259,11 +3258,8 @@ open class OpenAIProvider(
                                 )
                             }
 
-                            val responseBody =
-                                response.body
-                                    ?: throw IOException(
-                                        context.getString(R.string.openai_error_response_empty)
-                                    )
+                            val responseBody = response.body
+
                             recordProviderAttemptAudit(
                                 context = context,
                                 request = request,
@@ -3904,8 +3900,7 @@ open class OpenAIProvider(
                     try {
                         if (!response.isSuccessful) {
                             val errorBody =
-                                response.body?.string()
-                                    ?: context.getString(R.string.openai_error_no_error_details)
+                                response.body.string()
                             val errorSummary = LlmLogPrivacy.summarizeProviderError(errorBody)
                             AppLogger.e(
                                 "AIService",
@@ -3947,7 +3942,7 @@ open class OpenAIProvider(
                             "AIService",
                             "[req=$requestTraceId] 【发送消息】连接成功(状态码: ${response.code})，准备处理响应..."
                         )
-                        val responseBody = response.body ?: throw IOException(context.getString(R.string.openai_error_response_empty))
+                        val responseBody = response.body
 
                         // 根据stream参数处理响应
                         if (stream) {

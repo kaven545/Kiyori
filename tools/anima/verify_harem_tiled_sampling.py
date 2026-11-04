@@ -13,7 +13,7 @@ import sys
 import numpy as np
 import torch
 
-from anima_toolchain import ContractError, HERE, run_checked, sha256
+from anima_toolchain import REFERENCE_TORCH_VERSION, ContractError, HERE, run_checked, sha256
 from harem_1mp_contract import SOURCE
 from harem_containers import read_npug
 from harem_host_reference import continuous_sigmas, input_patches, quantize
@@ -42,7 +42,7 @@ def main() -> int:
     parser.add_argument('--wsl-distribution', required=True)
     parser.add_argument('--output', type=Path, required=True)
     args = parser.parse_args()
-    if args.output.exists() or torch.__version__ != '2.14.1+cpu':
+    if args.output.exists() or torch.__version__ != REFERENCE_TORCH_VERSION:
         raise ContractError('tiled sampler requires pinned Torch and new output')
     torch.set_num_threads(4)
     contract = audit(args.assets, args.extra_assets)

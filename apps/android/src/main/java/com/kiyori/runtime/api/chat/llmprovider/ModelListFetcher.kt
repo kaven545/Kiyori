@@ -409,7 +409,7 @@ object ModelListFetcher {
                     val response = client.newCall(request).execute()
 
                     if (!response.isSuccessful) {
-                        val errorBody = response.body?.string() ?: context.getString(R.string.model_fetch_no_error_details)
+                        val errorBody = response.body.string()
                         val errorSummary = LlmLogPrivacy.summarizeProviderError(errorBody)
                         val responseCode = response.code
                         response.close()
@@ -428,12 +428,8 @@ object ModelListFetcher {
                         )
                     }
 
-                    val responseBody = response.body?.string()
+                    val responseBody = response.body.string()
                     response.close()
-                    if (responseBody == null) {
-                        AppLogger.e(TAG, "响应体为空")
-                        return@withContext Result.failure(IOException(context.getString(R.string.model_fetch_response_empty)))
-                    }
 
                     AppLogger.d(
                             TAG,

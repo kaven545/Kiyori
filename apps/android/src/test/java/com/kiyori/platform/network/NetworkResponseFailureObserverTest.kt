@@ -32,8 +32,8 @@ class NetworkResponseFailureObserverTest {
             override fun close() { throw failure }
         }).observeBodyFailure(reported::add)
         assertEquals(0, reads.get())
-        assertEquals("text/event-stream".toMediaType(), response.body!!.contentType())
-        val source = response.body!!.source()
+        assertEquals("text/event-stream".toMediaType(), response.body.contentType())
+        val source = response.body.source()
         assertEquals("partial", source.readUtf8(7))
         assertTrue(reported.isEmpty())
         assertSame(failure, assertThrows(IOException::class.java) { source.readByte() })
@@ -51,7 +51,7 @@ class NetworkResponseFailureObserverTest {
             override fun read(sink: Buffer, byteCount: Long) = content.read(sink, byteCount)
             override fun close() { closed.incrementAndGet() }
         }).observeBodyFailure(reported::add).use {
-            assertEquals("data: completed\n\n", it.body!!.string())
+            assertEquals("data: completed\n\n", it.body.string())
         }
         assertTrue(reported.isEmpty())
         assertEquals(1, closed.get())

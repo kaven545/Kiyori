@@ -199,13 +199,9 @@ class GitHubApiService(private val context: Context) {
             val response = client.newCall(requestBuilder.build()).execute()
 
             if (response.isSuccessful) {
-                val responseBody = response.body?.string()
-                if (responseBody != null) {
-                    val user = json.decodeFromString<GitHubUser>(responseBody)
-                    Result.success(user)
-                } else {
-                    Result.failure(Exception("Empty response body"))
-                }
+                val responseBody = response.body.string()
+                val user = json.decodeFromString<GitHubUser>(responseBody)
+                Result.success(user)
             } else {
                 Result.failure(Exception("HTTP ${response.code}: ${response.message}"))
             }
@@ -248,17 +244,13 @@ class GitHubApiService(private val context: Context) {
             val response = client.newCall(requestBuilder.build()).execute()
 
             if (response.isSuccessful) {
-                val responseBody = response.body?.string()
-                if (responseBody != null) {
-                    val searchResult = json.parseToJsonElement(responseBody).jsonObject
-                    val itemsArray = searchResult["items"]?.jsonArray
-                    val repositories = itemsArray?.map { item ->
-                        json.decodeFromJsonElement(GitHubRepository.serializer(), item)
-                    } ?: emptyList()
-                    Result.success(repositories)
-                } else {
-                    Result.failure(Exception("Empty response body"))
-                }
+                val responseBody = response.body.string()
+                val searchResult = json.parseToJsonElement(responseBody).jsonObject
+                val itemsArray = searchResult["items"]?.jsonArray
+                val repositories = itemsArray?.map { item ->
+                    json.decodeFromJsonElement(GitHubRepository.serializer(), item)
+                } ?: emptyList()
+                Result.success(repositories)
             } else {
                 Result.failure(Exception("HTTP ${response.code}: ${response.message}"))
             }
@@ -315,13 +307,9 @@ class GitHubApiService(private val context: Context) {
             val response = client.newCall(requestBuilder.build()).execute()
             
             if (response.isSuccessful) {
-                val responseBody = response.body?.string()
-                if (responseBody != null) {
-                    val repositories = json.decodeFromString<List<GitHubRepository>>(responseBody)
-                    Result.success(repositories)
-                } else {
-                    Result.failure(Exception("Empty response body"))
-                }
+                val responseBody = response.body.string()
+                val repositories = json.decodeFromString<List<GitHubRepository>>(responseBody)
+                Result.success(repositories)
             } else {
                 Result.failure(Exception("HTTP ${response.code}: ${response.message}"))
             }
@@ -349,13 +337,9 @@ class GitHubApiService(private val context: Context) {
             val response = client.newCall(requestBuilder.build()).execute()
             
             if (response.isSuccessful) {
-                val responseBody = response.body?.string()
-                if (responseBody != null) {
-                    val repository = json.decodeFromString<GitHubRepository>(responseBody)
-                    Result.success(repository)
-                } else {
-                    Result.failure(Exception("Empty response body"))
-                }
+                val responseBody = response.body.string()
+                val repository = json.decodeFromString<GitHubRepository>(responseBody)
+                Result.success(repository)
             } else {
                 Result.failure(Exception("HTTP ${response.code}: ${response.message}"))
             }
@@ -396,13 +380,9 @@ class GitHubApiService(private val context: Context) {
             val response = client.newCall(requestBuilder.build()).execute()
             
             if (response.isSuccessful) {
-                val responseBody = response.body?.string()
-                if (responseBody != null) {
-                    val releases = json.decodeFromString<List<GitHubRelease>>(responseBody)
-                    Result.success(releases)
-                } else {
-                    Result.failure(Exception("Empty response body"))
-                }
+                val responseBody = response.body.string()
+                val releases = json.decodeFromString<List<GitHubRelease>>(responseBody)
+                Result.success(releases)
             } else {
                 Result.failure(Exception("HTTP ${response.code}: ${response.message}"))
             }
@@ -445,9 +425,9 @@ class GitHubApiService(private val context: Context) {
                     .build()
 
             val response = client.newCall(request).execute()
-            val responseBody = response.body?.string()
+            val responseBody = response.body.string()
 
-            if (response.isSuccessful && responseBody != null) {
+            if (response.isSuccessful) {
                 Result.success(json.decodeFromString(GitHubRepository.serializer(), responseBody))
             } else {
                 Result.failure(buildHttpException(response.code, response.message, responseBody))
@@ -501,7 +481,7 @@ class GitHubApiService(private val context: Context) {
                     .build()
 
             val response = client.newCall(request).execute()
-            val responseBody = response.body?.string()
+            val responseBody = response.body.string()
 
             if (response.isSuccessful) {
                 Result.success(Unit)
@@ -529,9 +509,9 @@ class GitHubApiService(private val context: Context) {
             }
 
             val response = client.newCall(requestBuilder.build()).execute()
-            val responseBody = response.body?.string()
+            val responseBody = response.body.string()
 
-            if (response.isSuccessful && responseBody != null) {
+            if (response.isSuccessful) {
                 Result.success(
                     json.decodeFromString(
                         GitHubRepositoryContentFile.serializer(),
@@ -564,9 +544,9 @@ class GitHubApiService(private val context: Context) {
             }
 
             val response = client.newCall(requestBuilder.build()).execute()
-            val responseBody = response.body?.string()
+            val responseBody = response.body.string()
 
-            if (response.isSuccessful && responseBody != null) {
+            if (response.isSuccessful) {
                 Result.success(json.decodeFromString(GitHubRelease.serializer(), responseBody))
             } else {
                 Result.failure(buildHttpException(response.code, response.message, responseBody))
@@ -629,9 +609,9 @@ class GitHubApiService(private val context: Context) {
                     .build()
 
             val response = client.newCall(request).execute()
-            val responseBody = response.body?.string()
+            val responseBody = response.body.string()
 
-            if (response.isSuccessful && responseBody != null) {
+            if (response.isSuccessful) {
                 Result.success(json.decodeFromString(GitHubRelease.serializer(), responseBody))
             } else {
                 Result.failure(buildHttpException(response.code, response.message, responseBody))
@@ -678,9 +658,9 @@ class GitHubApiService(private val context: Context) {
                     .build()
 
             val response = client.newCall(request).execute()
-            val responseBody = response.body?.string()
+            val responseBody = response.body.string()
 
-            if (response.isSuccessful && responseBody != null) {
+            if (response.isSuccessful) {
                 Result.success(json.decodeFromString(GitHubRelease.serializer(), responseBody))
             } else {
                 Result.failure(buildHttpException(response.code, response.message, responseBody))
@@ -699,7 +679,7 @@ class GitHubApiService(private val context: Context) {
 
             client.newCall(requestBuilder.build()).execute().use { response ->
                 val responseBody = response.body
-                if (response.isSuccessful && responseBody != null) {
+                if (response.isSuccessful) {
                     Result.success(responseBody.bytes())
                 } else {
                     Result.failure(Exception("HTTP ${response.code}: ${response.message}"))
@@ -728,7 +708,7 @@ class GitHubApiService(private val context: Context) {
                     .build()
 
             val response = client.newCall(request).execute()
-            val responseBody = response.body?.string()
+            val responseBody = response.body.string()
 
             if (response.isSuccessful) {
                 Result.success(Unit)
@@ -758,7 +738,7 @@ class GitHubApiService(private val context: Context) {
                     .build()
 
             val response = client.newCall(request).execute()
-            val responseBody = response.body?.string()
+            val responseBody = response.body.string()
 
             if (response.isSuccessful) {
                 Result.success(Unit)
@@ -804,9 +784,9 @@ class GitHubApiService(private val context: Context) {
                     .build()
 
             val response = client.newCall(request).execute()
-            val responseBody = response.body?.string()
+            val responseBody = response.body.string()
 
-            if (response.isSuccessful && responseBody != null) {
+            if (response.isSuccessful) {
                 Result.success(json.decodeFromString(GitHubReleaseAsset.serializer(), responseBody))
             } else {
                 Result.failure(buildHttpException(response.code, response.message, responseBody))

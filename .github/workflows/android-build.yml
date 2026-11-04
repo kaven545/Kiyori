@@ -84,7 +84,7 @@ permissions:
 
 env:
   JAVA_VERSION: '27'
-  NODE_VERSION: '26.11.1'
+  NODE_VERSION: '26.13.0'
   ANDROID_NDK_VERSION: '30.0.16248370'
   MANUAL_DEPS_DIR: manual-deps
 
@@ -106,7 +106,7 @@ jobs:
       - name: Set up Python
         uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
         with:
-          python-version: '3.14.8'
+          python-version: '3.15.2'
 
       - name: Prepare repository Python runtime
         run: python3 -m venv .venv
@@ -131,7 +131,7 @@ jobs:
       - name: Set up Go for the pinned Mihomo source build
         uses: actions/setup-go@4a3601121dd01d1626a1e23e37211e3254c1c06c # v6
         with:
-          go-version: '1.27.2'
+          go-version: '1.27.3'
           cache: false
 
       - name: Set up JDK
@@ -197,15 +197,15 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          rustup toolchain install 1.99.0 --profile minimal
-          rustup target add --toolchain 1.99.0 aarch64-linux-android
+          rustup toolchain install 1.99.1 --profile minimal
+          rustup target add --toolchain 1.99.1 aarch64-linux-android
 
       - name: Verify shared Rust core and host JNI
         shell: bash
         run: |
           set -euo pipefail
-          cargo +1.99.0 test --locked -p kiyori_search -p kiyori_core --features kiyori_core/anima-tokenizer
-          cargo +1.99.0 build --locked -p kiyori_search_jni -p kiyori_runtime_jni
+          cargo +1.99.1 test --locked -p kiyori_search -p kiyori_core --features kiyori_core/anima-tokenizer
+          cargo +1.99.1 build --locked -p kiyori_search_jni -p kiyori_runtime_jni
           java --enable-native-access=ALL-UNNAMED -Xcheck:jni \
             tools/cross_platform/test/jni_search/com/kiyori/platform/search/KiyoriNativeSearch.java \
             target/debug/libkiyori_search_jni.so

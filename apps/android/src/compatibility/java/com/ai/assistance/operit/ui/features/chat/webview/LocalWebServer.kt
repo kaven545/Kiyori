@@ -745,20 +745,15 @@ private constructor(
             val response = proxyClient.newCall(requestBuilder.build()).execute()
             val status = Response.Status.lookup(response.code) ?: Response.Status.OK
             val body = response.body
-            val mimeType = body?.contentType()?.toString() ?: "application/octet-stream"
-            val responseStream = body?.byteStream()?.let { stream ->
+            val mimeType = body.contentType()?.toString() ?: "application/octet-stream"
+            val responseStream = body.byteStream().let { stream ->
                 ResponseBodyInputStream(response, stream)
             }
-            val nanoResponse = if (responseStream != null) {
-                val contentLength = body.contentLength()
-                if (contentLength >= 0) {
-                    newFixedLengthResponse(status, mimeType, responseStream, contentLength)
-                } else {
-                    newChunkedResponse(status, mimeType, responseStream)
-                }
+            val contentLength = body.contentLength()
+            val nanoResponse = if (contentLength >= 0) {
+                newFixedLengthResponse(status, mimeType, responseStream, contentLength)
             } else {
-                response.close()
-                newFixedLengthResponse(status, mimeType, "")
+                newChunkedResponse(status, mimeType, responseStream)
             }
 
             response.headers.forEach { (name, value) ->

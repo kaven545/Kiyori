@@ -175,7 +175,7 @@ class OpenAIVoiceProvider(
                 }
 
                 if (!response.isSuccessful) {
-                    val errorBody = response.body?.string()
+                    val errorBody = response.body.string()
                     response.close()
                     throw TtsException(
                         message = "OpenAI TTS request failed with code ${response.code}",
@@ -189,7 +189,7 @@ class OpenAIVoiceProvider(
                     else -> "mp3"
                 }
                 val tempFile = File(context.cacheDir, "openai_tts_${UUID.randomUUID()}.$safeExt")
-                response.body?.byteStream()?.use { input ->
+                response.body.byteStream().use { input ->
                     FileOutputStream(tempFile).use { output ->
                         input.copyTo(output)
                     }

@@ -121,20 +121,27 @@ internal fun BrowserPageToolsUi(tools: BrowserPageTools) {
                 }
                 BrowserPageTool.SHORTCUT -> {
                     tools.selected = null
-                    val uri = tools.url.toUri()
+                    val url = tools.url
+                    val title = tools.title
+                    val uri = url.toUri()
                     check(uri.scheme in listOf("http", "https")) { "当前页面不能添加桌面" }
-                    val manager = context.getSystemService(ShortcutManager::class.java)
-                    check(manager.isRequestPinShortcutSupported) { "当前桌面不支持添加快捷方式" }
-                    val intent = requireNotNull(context.packageManager.getLaunchIntentForPackage(context.packageName))
-                        .setAction(Intent.ACTION_VIEW).setData(uri)
-                    val id = MessageDigest.getInstance("SHA-256").digest(tools.url.toByteArray()).joinToString("") { "%02x".format(it) }
-                    val shortcut = ShortcutInfo.Builder(context, "web-$id").setShortLabel(tools.title.ifBlank { uri.host ?: "网页" }.take(40))
-                        .setIntent(intent).setIcon(AndroidIcon.createWithResource(context, R.drawable.ic_kiyori_browser_bottom_home)).build()
-                    if (!manager.requestPinShortcut(shortcut, null)) notify("桌面未接受快捷方式请求")
+                    // 冻结当前文档字段后执行系统 Binder 调用，避免阻塞 Compose 主线程。
+                    val accepted = withContext(Dispatchers.IO) {
+                        val manager = context.getSystemService(ShortcutManager::class.java)
+                        check(manager.isRequestPinShortcutSupported) { "当前桌面不支持添加快捷方式" }
+                        val intent = requireNotNull(context.packageManager.getLaunchIntentForPackage(context.packageName))
+                            .setAction(Intent.ACTION_VIEW).setData(uri)
+                        val id = MessageDigest.getInstance("SHA-256").digest(url.toByteArray()).joinToString("") { "%02x".format(it) }
+                        val shortcut = ShortcutInfo.Builder(context, "web-$id").setShortLabel(title.ifBlank { uri.host ?: "网页" }.take(40))
+                            .setIntent(intent).setIcon(AndroidIcon.createWithResource(context, R.drawable.ic_kiyori_browser_bottom_home)).build()
+                        manager.requestPinShortcut(shortcut, null)
+                    }
+                    if (!accepted) notify("桌面未接受快捷方式请求")
                 }
                 else -> Unit
             }
         } catch (error: Exception) {
+            if (error is CancellationException) throw error
             tools.selected = null
             com.kiyori.platform.util.AppLogger.w("BrowserPageTools", "Page action failed", error)
             notify(error.message ?: "当前网页操作无法完成")

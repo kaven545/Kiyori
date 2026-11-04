@@ -28,7 +28,7 @@ class AnimaModelStoreTest {
             javaClass.getResourceAsStream("/anima/ModelLockProbe.java.txt")!!.use { source.writeBytes(it.readBytes()) }
             val ready = File(directory, "ready")
             val release = File(directory, "release")
-            val java = File(System.getProperty("java.home"), "bin/java" + if (System.getProperty("os.name").startsWith("Windows")) ".exe" else "")
+            val java = File(System.getProperty("java.home"), "bin/java" + if (System.getProperty("os.name", "").startsWith("Windows")) ".exe" else "")
             val output = File(directory, "process.log")
             process = ProcessBuilder(java.absolutePath, "-Xmx128m", source.absolutePath, store.lockFile(AnimaModelCatalog.turbo512.id).absolutePath,
                 ready.absolutePath, release.absolutePath).redirectErrorStream(true).redirectOutput(output).start()

@@ -12,7 +12,7 @@ import time
 
 import torch
 
-from anima_toolchain import ContractError, HERE, NeuronHostCompiler, sha256
+from anima_toolchain import REFERENCE_TORCH_VERSION, ContractError, HERE, NeuronHostCompiler, sha256
 from model_recipe import add_recipe_arguments, load_recipe
 from block_reference import AnimaBlockReference, load_block, load_tensors
 from calibrate_dit import (LEGACY_PROFILE, PARTITIONS, contract_hashes, plan_class,
@@ -162,7 +162,7 @@ def main() -> int:
     parser.add_argument("--threads", type=int, default=2)
     parser.add_argument("--output", type=Path, required=True)
     args = parser.parse_args()
-    if (torch.__version__ != "2.14.1+cpu" or not 1 <= args.threads <= 64 or args.output.exists() or
+    if (torch.__version__ != REFERENCE_TORCH_VERSION or not 1 <= args.threads <= 64 or args.output.exists() or
             (not args.prepare_only and args.sdk is None) or (args.prepare_only and args.reuse_bundle is not None)):
         raise ContractError("requires pinned torch, 1..64 threads, new output, and explicit SDK for compilation")
     source_hashes = {name: sha256(HERE / name) for name in

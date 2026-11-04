@@ -25,6 +25,11 @@ import androidx.activity.compose.LocalActivityResultRegistryOwner
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.ActivityResultLauncher
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.annotation.AnyThread
+import androidx.annotation.UiThread
+import androidx.annotation.WorkerThread
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.runBlocking
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -428,6 +433,8 @@ internal object ComposeDslWebViewHostRegistry {
             }
     }
 
+    // 同步 JS 桥包含等待 evaluateJavascript 回调的命令，入口必须在工作线程。
+    @WorkerThread
     fun handleControllerCommand(payloadJson: String): String {
         val payload = JsJavaBridgeDelegates.parseJsonObject(payloadJson)
             ?: return buildComposeDslBridgeError("invalid webview controller command payload")
@@ -659,12 +666,14 @@ internal object ComposeDslWebViewHostRegistry {
     }
 }
 
+// 此入口实际负责跨线程切换；调用线程不因内部的 WebView 操作而被限制为主线程。
+@AnyThread
 private fun runOnMainBlocking(
     timeoutMs: Long,
-    block: () -> Unit
+    @UiThread block: () -> Unit
 ) {
     if (Looper.myLooper() == Looper.getMainLooper()) {
-        block()
+        runBlocking(Dispatchers.Main.immediate) { block() }
         return
     }
     val latch = CountDownLatch(1)
@@ -684,6 +693,7 @@ private fun runOnMainBlocking(
     errorRef.get()?.let { throw it }
 }
 
+@WorkerThread
 private fun evaluateJavascriptBlocking(
     webView: WebView,
     script: String,
@@ -905,6 +915,7 @@ private fun injectComposeDslWebViewBridgeRuntimeIntoHtml(html: String): String {
     return scriptTag + html
 }
 
+@AnyThread
 private fun refreshComposeDslJavascriptInterfaces(webView: WebView) {
     val script =
         """
@@ -922,7 +933,8 @@ private fun refreshComposeDslJavascriptInterfaces(webView: WebView) {
         }
     }
     if (Looper.myLooper() == Looper.getMainLooper()) {
-        install.run()
+        // 复用显式主线程回调合同；主线程仍同步安装，后台仍异步投递。
+        runOnMainBlocking(WEBVIEW_NAVIGATION_TIMEOUT_MS) { install.run() }
     } else {
         webView.post(install)
     }

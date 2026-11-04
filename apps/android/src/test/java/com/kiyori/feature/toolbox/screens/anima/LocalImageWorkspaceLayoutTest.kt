@@ -101,6 +101,10 @@ class LocalImageWorkspaceLayoutTest {
         render(366, 1f, recommended = true, viewportHeight = 848)
     }
 
+    @Test fun darkWorkspaceKeepsFivePagesAndActionsReachableAtLargeFont() {
+        render(360, 1.5f, dark = true)
+    }
+
     @Test fun favoriteSelectionIsPersistedAsAnIndependentCopy() {
         val context = org.robolectric.RuntimeEnvironment.getApplication()
         val store = LocalImageWorkspaceStore(context)
@@ -187,7 +191,7 @@ class LocalImageWorkspaceLayoutTest {
         }
     }
 
-    private fun render(width: Int, font: Float, recommended: Boolean = false, installed: Boolean = true, viewportHeight: Int = 1000) {
+    private fun render(width: Int, font: Float, recommended: Boolean = false, installed: Boolean = true, viewportHeight: Int = 1000, dark: Boolean = false) {
         val controller = Robolectric.buildActivity(ComponentActivity::class.java).setup()
         val context = controller.get()
         LocalPromptLibraryStore(context).save(LocalPromptLibrary(LocalPromptLibraryStore.parse(File("src/main/assets/local_image/prompt-library.txt").readText())))
@@ -238,7 +242,9 @@ class LocalImageWorkspaceLayoutTest {
             override fun getText(id: Int): CharSequence = if (id == R.string.toolbox_invalid_input) "输入无效" else original.getText(id)
         }
         view.setContent { CompositionLocalProvider(LocalDensity provides Density(1f, font), LocalResources provides resources) {
-            MaterialTheme { LocalImageGenerationScreen(onBack = { backs++ }) }
+            MaterialTheme(colorScheme = if (dark) androidx.compose.material3.darkColorScheme() else androidx.compose.material3.lightColorScheme()) {
+                LocalImageGenerationScreen(onBack = { backs++ })
+            }
         } }
         context.setContentView(view)
         try {
@@ -246,18 +252,28 @@ class LocalImageWorkspaceLayoutTest {
             if (installed) {
                 val compact = android.graphics.Bitmap.createBitmap(width, viewportHeight, android.graphics.Bitmap.Config.ARGB_8888)
                 view.draw(android.graphics.Canvas(compact))
-                File("build/outputs/local-image-layout-qa/紧凑生图-$width-$font.png").apply { parentFile!!.mkdirs() }.outputStream().use {
+                File("build/outputs/local-image-layout-qa/紧凑生图-$width-$font-$dark.png").apply { parentFile!!.mkdirs() }.outputStream().use {
                     assertTrue(compact.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it))
                 }; compact.recycle()
             }
             if (installed) { click("画布尺寸"); layout() }
             val creation = nodes()
+            if (installed) {
+                val prompt = creation.first { node ->
+                    node.config.getOrNull(SemanticsProperties.Text)?.any { it.text == "提示词" } == true
+                }
+                val results = mutableListOf<androidx.compose.ui.text.TextLayoutResult>()
+                assertTrue(requireNotNull(prompt.config.getOrNull(SemanticsActions.GetTextLayoutResult)?.action).invoke(results))
+                assertEquals("Unstyled text must use the shared theme foreground",
+                    com.kiyori.design.theme.resolveKiyoriSettingsColors(dark).primaryText,
+                    results.single().layoutInput.style.color)
+            }
             val tabs = creation.filter { it.config.getOrNull(SemanticsProperties.Role) == Role.Tab }
             assertEquals(5, tabs.size)
             for (tab in tabs) {
                 assertTrue(tab.boundsInRoot.left >= -1 && tab.boundsInRoot.right <= width + 1)
                 assertTrue("Navigation must be at bottom", tab.boundsInRoot.top >= viewportHeight - 100)
-                assertEquals("Same content height as Bilibili", 50f, tab.boundsInRoot.height, 1f)
+                assertEquals("Compact workspace navigation height", 50f, tab.boundsInRoot.height, 1f)
             }
             if (!installed) {
                 val labels = creation.flatMap { it.config.getOrNull(SemanticsProperties.Text).orEmpty() }.map { it.text }
@@ -300,11 +316,11 @@ class LocalImageWorkspaceLayoutTest {
                 view.draw(android.graphics.Canvas(bitmap))
                 // TabRow 的指示器在绘制后测量位置；补帧后再捕获，避免把上个标签的动画起点当成最终截图。
                 layout(); view.draw(android.graphics.Canvas(bitmap))
-                val target = File("build/outputs/local-image-layout-qa/${if (recommended) "Anima-" else ""}$tab-$width-$font.png").apply { parentFile!!.mkdirs() }
+                val target = File("build/outputs/local-image-layout-qa/${if (recommended) "Anima-" else ""}$tab-$width-$font-$dark.png").apply { parentFile!!.mkdirs() }
                 target.outputStream().use { assertTrue(bitmap.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it)) }; bitmap.recycle()
                 val labels = nodes().flatMap { it.config.getOrNull(SemanticsProperties.Text).orEmpty() }.map { it.text }
                 assertTrue("Missing $label at $width/$font: $labels", label in labels)
-                assertTrue("Page title must track the selected tab", "图片生成 · $tab" in labels)
+                assertTrue("Page title must track the selected tab", (if (tab == "生图") "图片生成" else "图片生成 · $tab") in labels)
                 if (tab == "历史") {
                     click("失败")
                     assertTrue(nodes().any { it.config.getOrNull(SemanticsProperties.Text)?.any { value -> value.text == "当前没有失败任务" } == true })

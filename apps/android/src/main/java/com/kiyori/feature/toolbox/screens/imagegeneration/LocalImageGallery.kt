@@ -133,11 +133,11 @@ internal fun LocalImageGallery(refreshKey: String?, initialImage: String? = null
     }
     Column(Modifier.fillMaxSize().imePadding()) {
         LocalImageHeader(LocalImageTab.HISTORY, onBack, {}, {}) {
-            IconButton(onClick = { searching = !searching; if (!searching) query = ""; selected = emptyList() }) {
+            com.kiyori.ui.components.KiyoriTopBarIconButton(onClick = { searching = !searching; if (!searching) query = ""; selected = emptyList() }) {
                 Icon(Icons.Outlined.Search, "搜索作品")
             }
             Box {
-                IconButton(onClick = { menu = true }) { Icon(Icons.Outlined.MoreVert, "历史操作") }
+                com.kiyori.ui.components.KiyoriTopBarIconButton(onClick = { menu = true }) { Icon(Icons.Outlined.MoreVert, "历史操作") }
                 DropdownMenu(menu, { menu = false }) {
                     DropdownMenuItem(text = { Text(if (newestFirst) "最早在前 ↑" else "最新在前 ↓") }, onClick = { newestFirst = !newestFirst; menu = false })
                     DropdownMenuItem(text = { Text("刷新") }, enabled = !busy && !pickerOpen && !loading, onClick = { reload++; menu = false })

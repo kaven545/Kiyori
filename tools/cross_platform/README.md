@@ -119,7 +119,7 @@ Android Responses 实际 provider 的完整请求编译与能力解析由 `crate
 两者输出分别在 `build/android/app/native-runtime/`，不提交，也不依赖手工复制库。
 
 `kiyori_runtime_jni` 同时承载 `AnimaTokenizerBridge`：共享核心可选 feature
-`anima-tokenizer` 使用固定 `tokenizers 0.22.2` 的原始 JSON 规范化，默认/HTTP 功能关闭。
+`anima-tokenizer` 使用 `kiyori_core/Cargo.toml` 与根锁文件固定的 `tokenizers` 原始 JSON 规范化，默认/HTTP 功能关闭。
 Android Rust 任务为 cc-rs 的 C 依赖显式配置同一 NDK/API 的 CC/CXX/AR，避免误用宿主
 编译器。APK 审计核对该 JNI 符号与 DEX 类；分词模型由 Android 模型 owner 提供，JNI
 只执行有界文本算法。独立 JVM 边界夹具为
@@ -199,7 +199,7 @@ Windows 文件端口定向验证（在已激活的 Windows 工具环境中执行
 .venv/Scripts/python.exe tools/cross_platform/build_windows.py --file-access-probe-report work/cross_platform/windows_file_protocol.json
 .venv/Scripts/python.exe tools/cross_platform/run_windows_probe.py --report work/cross_platform/windows_file_protocol.json --file-access
 # 真实 Win32 reader 使用测试自身的临时文件；目标不进入产品安装包。
-& 'D:/01_Environment/Toolchains/CMake/4.4.4/cmake-4.4.4-windows-x86_64/bin/cmake.exe' --build build/windows/x64 --config Debug --target kiyori_file_access_tests
+& $env:KIYORI_CMAKE --build build/windows/x64 --config Debug --target kiyori_file_access_tests
 & build/windows/x64/runner/Debug/kiyori_file_access_tests.exe
 # 验证后恢复普通入口。
 .venv/Scripts/python.exe tools/cross_platform/build_windows.py

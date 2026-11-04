@@ -11,7 +11,7 @@ import time
 import torch
 from torch.nn import functional as F
 
-from anima_toolchain import ContractError, HERE, NeuronHostCompiler, host_elf_dependencies, sha256
+from anima_toolchain import REFERENCE_TORCH_VERSION, ContractError, HERE, NeuronHostCompiler, host_elf_dependencies, sha256
 from block_reference import rotate_split_half
 from native_host_verification import metrics, read_output
 from neuron_graph import write_tensor_storage
@@ -23,7 +23,7 @@ def main() -> int:
     parser.add_argument("--wsl-distribution")
     parser.add_argument("--output", type=Path, required=True)
     args = parser.parse_args()
-    if torch.__version__ != "2.14.1+cpu" or args.output.exists():
+    if torch.__version__ != REFERENCE_TORCH_VERSION or args.output.exists():
         raise ContractError("attention verification requires pinned torch and a new output directory")
     torch.set_num_threads(2)
     torch.use_deterministic_algorithms(True)

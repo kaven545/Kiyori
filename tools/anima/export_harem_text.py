@@ -9,11 +9,11 @@ from pathlib import Path
 import shutil
 import time
 
-from anima_toolchain import ContractError, HERE, sha256
+from anima_toolchain import REFERENCE_TORCH_VERSION, ContractError, HERE, sha256
 from harem_text_contract import TEXT_SOURCE
 
 
-VERSIONS = {"torch": "2.14.1+cpu", "numpy": "2.5.4", "onnx": "1.23.2",
+VERSIONS = {"torch": REFERENCE_TORCH_VERSION, "numpy": "2.5.4", "onnx": "1.23.2",
             "protobuf": "7.36.2", "ml_dtypes": "0.6.0"}
 REFERENCE_SOURCES = ("harem_text_reference.py", "harem_text_contract.py", "harem_containers.py",
                      "qwen_reference.py", "adapter_portable.py", "adapter_reference.py",

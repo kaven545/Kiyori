@@ -11,6 +11,7 @@ import sys
 import time
 
 from compile_windows import digest
+from sdk_onnx_converter import sdk_onnx_command
 from prepare_sdk import ARCHIVE_SHA256
 
 
@@ -103,7 +104,7 @@ def main():
     layout = ([item for name in input_names
                for item in ('--input_layout', name, 'NONTRIVIAL')] if args.nontrivial_layout else [])
     commands = [
-        ('convert', [args.sdk_python.resolve(), sdk / required[0], '--input_network',
+        ('convert', [*sdk_onnx_command(args.sdk_python, sdk / required[0]), '--input_network',
             probe / 'anima_attention_tile.onnx', '--output_path', output / 'qnn/anima_attention_tile.cpp',
             '--float_bitwidth', '16', '--preserve_io', *layout], env),
         ('compile', [sys.executable, '-B', tools / 'compile_windows.py', '--sdk', sdk,

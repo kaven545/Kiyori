@@ -268,7 +268,7 @@ internal class KiyoriWeatherRepository private constructor(context: Context) {
                     if (!response.isSuccessful) {
                         throw KiyoriWeatherException(KiyoriWeatherFailure.NETWORK_UNAVAILABLE)
                     }
-                    val body = response.body?.string()
+                    val body = response.body.string()
                     if (body.isNullOrBlank()) {
                         throw KiyoriWeatherException(KiyoriWeatherFailure.INVALID_RESPONSE)
                     }

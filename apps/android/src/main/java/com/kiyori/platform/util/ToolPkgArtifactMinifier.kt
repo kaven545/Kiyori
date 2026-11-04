@@ -11,6 +11,8 @@ import java.util.zip.ZipOutputStream
 
 /** Produces standard ToolPkg and script artifacts with executable JavaScript AST-minified. */
 object ToolPkgArtifactMinifier {
+    private val leadingStrictDirective = """^(["'])use strict\1[ \t]*;""".toRegex()
+
     fun minifyArtifactFile(context: Context, sourceFile: File, isToolPkg: Boolean): ByteArray {
         return ToolPkgJsAstMinifier(context).use { minifier ->
             if (isToolPkg) {
@@ -110,22 +112,27 @@ object ToolPkgArtifactMinifier {
         return minifier.minify(source, entryName)
     }
 
-    private fun splitLeadingMetadataBlock(source: String): MetadataSplit? {
+    internal fun splitLeadingMetadataBlock(source: String): MetadataSplit? {
         val trimmed = source.trimStart()
-        val leadingWhitespaceSize = source.length - trimmed.length
-        if (!trimmed.startsWith("/*")) return null
+        // TypeScript 7 can emit a strict directive before the source's METADATA comment.
+        // Move only the comment; the directive still belongs to the executable prologue.
+        val directive = leadingStrictDirective.find(trimmed)
+        val metadata = directive?.let { trimmed.substring(it.range.last + 1).trimStart() } ?: trimmed
+        if (!metadata.startsWith("/*")) return null
 
-        val commentBody = trimmed.substring(2)
+        val commentBody = metadata.substring(2)
         val label = commentBody.trimStart()
         if (!startsWithMetadataLabel(label)) return null
 
-        val commentEnd = trimmed.indexOf("*/")
+        val commentEnd = metadata.indexOf("*/")
         if (commentEnd < 0) return null
 
-        val metadataEnd = leadingWhitespaceSize + commentEnd + 2
+        val commentStart = source.length - metadata.length
+        val metadataStart = if (directive == null) 0 else commentStart
+        val metadataEnd = commentStart + commentEnd + 2
         return MetadataSplit(
-            metadataBlock = source.substring(0, metadataEnd),
-            body = source.substring(metadataEnd)
+            metadataBlock = source.substring(metadataStart, metadataEnd),
+            body = source.substring(0, metadataStart) + source.substring(metadataEnd)
         )
     }
 
@@ -149,7 +156,7 @@ object ToolPkgArtifactMinifier {
         return extension in setOf("js", "mjs", "cjs", "ts", "jsx", "tsx")
     }
 
-    private data class MetadataSplit(
+    internal data class MetadataSplit(
         val metadataBlock: String,
         val body: String
     )

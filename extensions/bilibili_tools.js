@@ -1,3 +1,4 @@
+"use strict";
 /* METADATA
 {
     "name": "bilibili_tools",

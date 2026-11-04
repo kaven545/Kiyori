@@ -1,3 +1,4 @@
+"use strict";
 /* METADATA
 {
     "name": "file_converter",

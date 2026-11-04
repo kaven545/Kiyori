@@ -171,10 +171,7 @@ internal class UserscriptRepository private constructor(
             throw IllegalStateException("Failed to load userscript: HTTP ${response.code}")
         }
         val body = response.body
-            ?: run {
-                response.close()
-                throw IllegalStateException("No response body for $normalizedUrl")
-            }
+
         val declaredLength = body.contentLength()
         if (declaredLength > MAX_SOURCE_BYTES) {
             response.close()
@@ -1066,10 +1063,7 @@ internal class UserscriptRepository private constructor(
             response.close()
             throw IllegalStateException("Failed to fetch $url: HTTP ${response.code}")
         }
-        val body = response.body ?: run {
-            response.close()
-            throw IllegalStateException("No response body for $url")
-        }
+        val body = response.body
         val declaredLength = body.contentLength()
         if (declaredLength > maxBytes) {
             response.close()

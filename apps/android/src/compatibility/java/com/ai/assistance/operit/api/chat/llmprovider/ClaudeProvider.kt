@@ -1792,7 +1792,7 @@ class ClaudeProvider(
                     streamSessionGate.bindResponse(session, response) { response.close() }
                     try {
                         if (!response.isSuccessful) {
-                            val errorBody = response.body?.string() ?: context.getString(R.string.openai_error_no_error_details)
+                            val errorBody = response.body.string()
                             val errorSummary = LlmLogPrivacy.summarizeProviderError(errorBody)
                             // 4xx错误仍保留单独的异常类型，具体是否重试由统一策略决定
                             if (response.code in 400..499) {
@@ -1815,7 +1815,7 @@ class ClaudeProvider(
                         }
 
                         AppLogger.d("AIService", "连接成功，等待响应...")
-                        val responseBody = response.body ?: throw IOException(context.getString(R.string.provider_error_response_empty))
+                        val responseBody = response.body
 
                         val contentType = response.header("Content-Type") ?: ""
                         AppLogger.d(

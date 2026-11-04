@@ -80,12 +80,12 @@ fun LocalImageGenerationScreen(initialSettings: Boolean = false, onBack: () -> U
             library.consumeInstalled(id)
         }
     }
-    LocalImageTheme { LocalImageBackdrop(tab) { Column(Modifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally) {
+    LocalImageTheme { LocalImageBackdrop { Column(Modifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally) {
         if (tab != LocalImageTab.HISTORY) LocalImageHeader(tab, onBack, { galleryImage = null; tab = LocalImageTab.HISTORY }, { tab = LocalImageTab.SETTINGS })
         if (tab == LocalImageTab.GENERATE) Card(onClick = { tab = LocalImageTab.MODELS }, enabled = !generation.running,
-            modifier = Modifier.widthIn(max = 900.dp).fillMaxWidth().padding(horizontal = 20.dp, vertical = 10.dp),
+            modifier = Modifier.widthIn(max = 900.dp).fillMaxWidth().padding(horizontal = 16.dp, vertical = 14.dp),
             colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
-            elevation = CardDefaults.cardElevation(defaultElevation = 2.dp)) {
+            shape = com.kiyori.design.theme.KiyoriUiShapes.card) {
             Row(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 12.dp),
             verticalAlignment = Alignment.CenterVertically) {
             Icon(Icons.Outlined.ViewInAr, null, Modifier.size(28.dp), tint = MaterialTheme.colorScheme.primary)
@@ -156,7 +156,7 @@ fun LocalImageGenerationScreen(initialSettings: Boolean = false, onBack: () -> U
             tab = destination
         }
     }
-    } }
+    }
     management?.let { page ->
         Dialog(onDismissRequest = { management = null }, properties = DialogProperties(usePlatformDefaultWidth = false)) {
             Surface(Modifier.fillMaxSize()) { Column(Modifier.fillMaxSize().systemBarsPadding()) {
@@ -168,6 +168,7 @@ fun LocalImageGenerationScreen(initialSettings: Boolean = false, onBack: () -> U
                 AnimaLocalGenerationScreen(pageState = managedPage, onGallery = { management = null; galleryImage = null; tab = LocalImageTab.HISTORY })
             } }
         }
+    }
     }
 }
 

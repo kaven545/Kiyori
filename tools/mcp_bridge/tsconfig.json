@@ -1,6 +1,7 @@
 {
     "compilerOptions": {
         "target": "es2020",
+        "types": ["node"],
         "module": "NodeNext",
         "outDir": "./dist",
         "rootDir": ".",
@@ -11,8 +12,7 @@
         "resolveJsonModule": true,
         "moduleResolution": "NodeNext",
         "sourceMap": true,
-        "declaration": true,
-        "downlevelIteration": true
+        "declaration": true
     },
     "include": [
         "*.ts"

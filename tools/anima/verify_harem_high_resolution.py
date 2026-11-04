@@ -12,7 +12,7 @@ import sys
 import numpy as np
 import torch
 
-from anima_toolchain import ContractError, HERE, NeuronHostCompiler, run_checked, sha256
+from anima_toolchain import REFERENCE_TORCH_VERSION, ContractError, HERE, NeuronHostCompiler, run_checked, sha256
 from harem_1mp_contract import SOURCE
 from harem_containers import read_npug
 from harem_host_reference import continuous_sigmas, input_patches, quantize
@@ -29,7 +29,7 @@ def main() -> int:
         parser.add_argument('--' + name, type=Path, required=True)
     parser.add_argument('--wsl-distribution', required=True)
     args = parser.parse_args()
-    if args.output.exists() or torch.__version__ != '2.14.1+cpu':
+    if args.output.exists() or torch.__version__ != REFERENCE_TORCH_VERSION:
         raise ContractError('high resolution verification requires new output/pinned Torch')
     torch.set_num_threads(4)
     manifest = json.loads(SOURCE.read_bytes())

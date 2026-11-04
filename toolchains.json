@@ -1,19 +1,22 @@
 {
   "schemaVersion": 1,
-  "observedOn": "2026-10-09",
+  "observedOn": "2026-11-04",
   "policy": "Latest stable releases, pinned explicitly; preview and silent downgrade are forbidden.",
   "preparationStatus": "android_windows_foundation_ready",
   "flutter": {
-    "version": "3.47.6",
-    "dartVersion": "3.13.5",
+    "version": "3.47.9",
+    "dartVersion": "3.13.7",
     "channel": "stable",
-    "windowsArchiveSha256": "a01bb0d26de91bc23c97cd9ccfaad281a612fb8304213fdd5df1119a09404796",
+    "windowsArchiveSha256": "d8e2b5977e09082c6440f89dc1aa887b94c8fbcc3b39222797046295a3f68a9e",
     "source": "https://storage.googleapis.com/flutter_infra_release/releases/releases_windows.json"
   },
   "rust": {
-    "version": "1.99.0",
+    "version": "1.99.1",
     "edition": "2024",
-    "targets": ["x86_64-pc-windows-msvc", "aarch64-linux-android"],
+    "targets": [
+      "x86_64-pc-windows-msvc",
+      "aarch64-linux-android"
+    ],
     "source": "https://doc.rust-lang.org/releases.html"
   },
   "flutterRustBridge": {
@@ -21,10 +24,10 @@
     "source": "https://pub.dev/packages/flutter_rust_bridge"
   },
   "android": {
-    "agp": "9.4.1",
-    "kotlin": "2.4.20",
-    "gradle": "9.8.1",
-    "gradleDistributionSha256": "dce76f55f8e251a3a1f130eb120f30b3d271de2b76c9b0729d316b5a1b6dc01f",
+    "agp": "9.5.0",
+    "kotlin": "2.4.21",
+    "gradle": "9.8.2",
+    "gradleDistributionSha256": "21bd5da2de49b642904077f38c0efdc7778e92b3ed0889392dca61b97e389607",
     "ndk": "30.0.16248370",
     "compileSdk": 37,
     "buildTools": "37.0.0",
@@ -43,13 +46,32 @@
     "archiveSha256": "2031c9c5c624737ed29a0624caaf5bcc25e74235834c28b4bfa88f7ba7a40e4a",
     "source": "https://adoptium.net/temurin/releases"
   },
-  "cmake": {"version": "4.4.4", "linuxArchiveSha256": "e5bb807f7728cb60cd8b27ebc97a2edb469b68655f21e844a600c3575b76f5bb", "source": "https://cmake.org/download/"},
-  "ninja": {"version": "1.13.2", "linuxArchiveSha256": "5749cbc4e668273514150a80e387a957f933c6ed3f5f11e03fb30955e2bbead6", "source": "https://ninja-build.org/"},
-  "python": {"version": "3.14.8", "pipVersion": "26.2.1", "source": "https://www.python.org/downloads/release/python-3148/"},
-  "node": {"version": "26.11.1", "npmVersion": "11.20.0", "source": "https://nodejs.org/dist/index.json"},
-  "go": {"version": "1.27.2", "source": "https://go.dev/dl/?mode=json"},
+  "cmake": {
+    "version": "4.4.5",
+    "linuxArchiveSha256": "ed85135c5a5135b45e50423cb406dea04ca3338da0b8ef3c9ede963559680be0",
+    "source": "https://cmake.org/download/"
+  },
+  "ninja": {
+    "version": "1.13.2",
+    "linuxArchiveSha256": "5749cbc4e668273514150a80e387a957f933c6ed3f5f11e03fb30955e2bbead6",
+    "source": "https://ninja-build.org/"
+  },
+  "python": {
+    "version": "3.15.2",
+    "pipVersion": "26.3",
+    "source": "https://www.python.org/downloads/release/python-3152/"
+  },
+  "node": {
+    "version": "26.13.0",
+    "npmVersion": "11.20.0",
+    "source": "https://nodejs.org/dist/index.json"
+  },
+  "go": {
+    "version": "1.27.3",
+    "source": "https://go.dev/dl/?mode=json"
+  },
   "windows": {
-    "visualStudioVersion": "18.10.3",
+    "visualStudioVersion": "18.11.3",
     "visualStudioChannel": "VisualStudio.18.Release",
     "msvcVersion": "14.51.36231",
     "sdkVersion": "10.0.28000.2957",
@@ -59,7 +81,16 @@
     "source": "https://learn.microsoft.com/en-us/visualstudio/releases/2026/release-history",
     "status": "foundation_verified_device_acceptance_separate"
   },
-  "ios": {"status": "verification_pending_no_apple_host", "versionPolicy": "Latest stable Xcode, Swift and SDK on entry to this stage."},
-  "macos": {"status": "verification_pending_no_apple_host", "versionPolicy": "Latest stable Xcode and SDK on entry to this stage."},
-  "linux": {"status": "verification_pending_no_linux_desktop_host", "initialTarget": "x86_64-unknown-linux-gnu"}
+  "ios": {
+    "status": "verification_pending_no_apple_host",
+    "versionPolicy": "Latest stable Xcode, Swift and SDK on entry to this stage."
+  },
+  "macos": {
+    "status": "verification_pending_no_apple_host",
+    "versionPolicy": "Latest stable Xcode and SDK on entry to this stage."
+  },
+  "linux": {
+    "status": "verification_pending_no_linux_desktop_host",
+    "initialTarget": "x86_64-unknown-linux-gnu"
+  }
 }

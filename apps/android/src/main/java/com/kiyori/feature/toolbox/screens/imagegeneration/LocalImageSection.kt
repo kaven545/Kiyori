@@ -13,13 +13,14 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.unit.dp
+import com.kiyori.ui.components.settings.KiyoriSettingsGroupCard
 
 /** 标题始终参与正常布局，展开内容不进入按钮内部，避免居中/权重造成标题与收起文字挤压。 */
 @Composable
 internal fun LocalImageSection(title: String, summary: String, expanded: Boolean, onToggle: () -> Unit,
     showHeader: Boolean = true, content: @Composable ColumnScope.() -> Unit) {
     if (!showHeader && !expanded) return
-    OutlinedCard(Modifier.fillMaxWidth()) {
+    KiyoriSettingsGroupCard(Modifier.fillMaxWidth()) {
         if (showHeader) Row(Modifier.fillMaxWidth().clickable(role = Role.Button, onClick = onToggle)
             .semantics { stateDescription = if (expanded) "已展开" else "已收起" }
             .heightIn(min = 56.dp).padding(horizontal = 12.dp, vertical = 10.dp),

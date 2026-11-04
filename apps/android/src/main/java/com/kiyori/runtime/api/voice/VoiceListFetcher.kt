@@ -80,7 +80,7 @@ object VoiceListFetcher {
                         continue
                     }
 
-                    val body = response.body?.string().orEmpty()
+                    val body = response.body.string().orEmpty()
                     val voices = parseVoices(body)
                     if (voices.isNotEmpty()) {
                         return@withContext Result.success(voices)

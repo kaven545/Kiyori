@@ -2,7 +2,7 @@ import com.android.build.api.variant.ApplicationAndroidComponentsExtension
 import com.android.build.api.variant.LibraryAndroidComponentsExtension
 
 buildscript {
-    val objectboxVersion = "5.3.0"
+    val objectboxVersion = "5.4.2"
     repositories {
         mavenCentral()
     }

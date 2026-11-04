@@ -91,7 +91,7 @@ Qwen 对照已有独立上游 CPU 条件，Adapter 必须读取 Harem 自身的 
 .venv/Scripts/python.exe -B -m unittest discover -s tools/anima -p 'test_harem_text*.py'
 ```
 
-此入口使用项目固定的 `2.14.1+cpu` Torch，不依赖 NumPy/ONNX。
+此入口使用项目固定的 `2.15.0+cpu` Torch，不依赖 NumPy/ONNX。
 Qwen 输入为 1..512 个非 padding ID；T5 目标为 1..256 个 ID，终端 EOS 的权重必须为 1。
 context 先按 T5 权重相乘，再补零至 `[1,256,1024]`；超长明确拒绝，不截断。
 报告绑定源码、文件、独立条件和输出摘要，结束前重新校验输入完整摘要。
@@ -166,7 +166,7 @@ INT8 权重、INT16 激活；输出通道尺度与 INT32 bias 尺度显式设置
 
 [`block_reference.py`](block_reference.py) 是自有 T=1 block 数学实现，包含三路 AdaLN、
 self/cross attention、Q/K RMSNorm、split-half RoPE、MLP 与残差。它只在宿主 CPU 运行，
-不是手机运行时的降级后端，不导入或改写 ComfyUI。Windows CPython 3.14 的可选依赖
+不是手机运行时的降级后端，不导入或改写 ComfyUI。Windows CPython 3.15 的可选依赖
 固定在 [`requirements-reference-windows.txt`](requirements-reference-windows.txt)，不进入 APK。
 
 ```powershell
