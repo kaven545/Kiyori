@@ -47,7 +47,8 @@ class AiDrawerShortcutsTest {
             val view = ComposeView(controller.get())
             val opened = mutableListOf<String>()
             val menus = mutableListOf<String>()
-            val tools = buildToolboxCatalog(emptyList()).map { it.copy(entry = NavigationEntrySpec(
+            // 明确两项交互夹具；目录新增其他工具不改变本用例的文档/音乐断言。
+            val tools = buildToolboxCatalog(emptyList()).filter { it.id in setOf(DOCUMENT_TOOL_ID, MUSIC_TOOL_ID) }.map { it.copy(entry = NavigationEntrySpec(
                 entryId = it.id, routeId = it.id, surface = NavigationSurface.TOOLBOX, title = it.title, icon = it.icon)) }
             view.setContent {
                 CompositionLocalProvider(LocalDensity provides Density(1f, font)) {

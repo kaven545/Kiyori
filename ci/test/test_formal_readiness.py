@@ -384,6 +384,27 @@ operit_prepare_git_source(
 
             self.assertEqual(errors, [])
 
+    def test_minor_sdk_requires_the_exact_platform_package(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            app_build = root / 'apps/android/build.gradle.kts'
+            app_build.parent.mkdir(parents=True)
+            app_build.write_text("android { compileSdk = 37; compileSdkMinor = 1 }\n", encoding="utf-8")
+            workflows = (".github/workflows/android-build.yml", ".github/workflows/pr-check.yml")
+            for relative in workflows:
+                path = root / relative
+                path.parent.mkdir(parents=True, exist_ok=True)
+                path.write_text('run: sdkmanager "platforms;android-37"\n', encoding="utf-8")
+            errors: list[str] = []
+            check_ci_android_toolchain(root, errors)
+            self.assertEqual(len(errors), 2)
+            self.assertTrue(all("platforms;android-37.1" in error for error in errors))
+            for relative in workflows:
+                (root / relative).write_text('run: sdkmanager "platforms;android-37.1"\n', encoding="utf-8")
+            errors.clear()
+            check_ci_android_toolchain(root, errors)
+            self.assertEqual(errors, [])
+
     def test_stale_ci_android_platform_is_rejected(self) -> None:
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)

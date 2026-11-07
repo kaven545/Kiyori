@@ -16,3 +16,8 @@
 - 仅保留 `LazyColumn/LazyList` 这条链路相关文件，没有带入 `grid` 和 `staggeredgrid`
 
 这些文件是当前聊天列表使用的本地实现；迁移沿用原布局和测量行为。验证证据由架构专项维护。
+
+2026-11-07 配合宿主 Compose ABI 修复，预取改用当前 Foundation 的可暂停组合路径，
+删除已移除的实验开关与旧同步组合分支；其余布局实现仍基于上述原始版本。
+预算耗尽后续跑、apply 和取消释放由 `LazyLayoutPrefetchStateTest` 验证，
+本轮验收见[音乐专项](../../../../../../../../../../../docs/TODO/music_player_migration/index.md)。

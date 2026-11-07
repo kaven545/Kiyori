@@ -456,6 +456,8 @@ val officeRuntimeInput = providers.gradleProperty("kiyori.office.runtimeDirector
 android {
     namespace = "com.ai.assistance.operit"
     compileSdk = 37
+    // 固定的 Compose Foundation AAR 合同要求 37.1；targetSdk 保持 36。
+    compileSdkMinor = 1
     ndkVersion = providers.gradleProperty("kiyori.android.ndkVersion").get()
 
     // 实际 Material 3 弹层使用库内字符串与主题；布局回归须加载合并资源，
@@ -1264,6 +1266,10 @@ androidComponents {
     // filenames on the public Variant API prevents the nightly/clone artifact contract
     // from depending on an implementation class that no longer exists.
     onVariants { variant ->
+        // 库的 implementation 依赖只在宿主运行时传播；独立解析会让宿主按旧 API 编译，
+        // APK 却打包新 API（如音乐 Slider 的 NoSuchMethodError）。以实际打包图约束编译图，
+        // 保留运行时所需版本；不把库的私有依赖改成 api，也不硬编码或降级版本。
+        variant.compileConfiguration.shouldResolveConsistentlyWith(variant.runtimeConfiguration)
         if (variant.name == "debug") {
             tasks.named<VerifySingleDebugLauncherTask>(
                 "verifySingleDebugLauncher"
@@ -1534,7 +1540,7 @@ dependencies {
     implementation(libs.junrar)
 
     // Compose dependencies - use BOM for version consistency
-    implementation(enforcedPlatform(libs.compose.bom))
+    implementation(platform(libs.compose.bom))
     implementation(libs.compose.ui)
     implementation(libs.compose.ui.graphics)
     implementation(libs.compose.ui.tooling.preview)
@@ -1544,6 +1550,31 @@ dependencies {
     implementation(libs.compose.material.icons.extended)
     implementation(libs.compose.animation)
     implementation(libs.compose.animation.core)
+
+    // 已打包的 Material3 beta 使用新的 Slider / 菜单 ABI；整条 Compose 线按同一
+    // 已验证版本约束，避免没有阅读模块的候选提交重新落到旧 API 或中间 alpha 版本。
+    // 稳定 BOM 继续管理其余构件；当前例外与退出条件见音乐专项 2026-11-07 记录。
+    constraints {
+        listOf(
+            "androidx.compose.runtime:runtime",
+            "androidx.compose.runtime:runtime-saveable",
+            "androidx.compose.ui:ui",
+            "androidx.compose.ui:ui-graphics",
+            "androidx.compose.ui:ui-text",
+            "androidx.compose.ui:ui-util",
+            "androidx.compose.ui:ui-tooling",
+            "androidx.compose.ui:ui-tooling-preview",
+            "androidx.compose.ui:ui-test",
+            "androidx.compose.ui:ui-test-junit4",
+            "androidx.compose.ui:ui-test-manifest",
+            "androidx.compose.foundation:foundation",
+            "androidx.compose.foundation:foundation-layout",
+            "androidx.compose.material:material",
+            "androidx.compose.material:material-ripple",
+            "androidx.compose.animation:animation",
+            "androidx.compose.animation:animation-core",
+        ).forEach { module -> implementation("$module:${libs.versions.compose.train.get()}") }
+    }
 
     // Navigation Compose
     implementation(libs.navigation.compose)
@@ -1601,7 +1632,7 @@ dependencies {
     testImplementation(libs.mockwebserver)
     androidTestImplementation(libs.androidx.junit)
     androidTestImplementation(libs.androidx.espresso.core)
-    androidTestImplementation(enforcedPlatform(libs.compose.bom))
+    androidTestImplementation(platform(libs.compose.bom))
 
     // Apache POI - for Document processing (DOC, DOCX, etc.)
     implementation(libs.poi)

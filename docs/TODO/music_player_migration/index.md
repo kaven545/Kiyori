@@ -1,5 +1,65 @@
 # 内置音乐播放器移植
 
+## 音乐设置 Slider 链接崩溃（2026-11-07）
+
+目标：修复报告 `6101b088-d6bc-4ba7-8533-671a0a908185` 中进入音乐设置时的
+`MusicThinSlider` / `SliderKt.Slider` `NoSuchMethodError`，保留原有控件外观、交互和数据。
+基线为 `main@cfdc6b6836396abed7e350204b55a636ac604005`，工作区已有阅读集成等改动；
+本轮仅提交崩溃修复所需的依赖、API、SDK/CI 配套、定向回归与文档，不提交阅读功能，
+不安装或操作设备。2026-11-07 用户明确选择完整修复并让提交独立可构建。
+
+已核实：修复前 `debugCompileClasspath` 解析 Material3 `1.4.0`，
+`debugRuntimeClasspath` 经阅读模块的 `implementation` 依赖解析为 `1.5.0-beta01`。
+宿主调用按旧 API 编译，而 APK 打包新 API；只调整 Slider 的绘制或捕获异常不能修复依赖图根因。
+
+计划与验收：
+
+1. 在实际运行时依赖上组合生产 `MusicThinSlider`，重现链接失败并检查值域、无障碍调节及禁用状态。
+2. 通过公开 Variant API，让各宿主变体的编译配置与对应运行时配置一致解析；
+   根版本目录固定当前 APK 已使用的 Compose 整线与 Material3，不降级依赖。
+3. 运行定向回归、依赖图核对和串行 `:app:assembleDebug --no-daemon --console=plain`，检查 APK 实物与 API。
+4. 审计精确暂存清单并提交推送 `origin/main`，保留设备复测 `verification_pending`。
+
+风险与回滚：一致解析可能暴露其他旧 API 调用，必须修正编译错误并按影响面验证；
+以本轮独立提交的逆向差异回滚，不清理或覆盖既有阅读工作。
+当前状态：依赖图与 API 修复、定向回归、最终 Debug APK 构建及包内链接核验通过；
+设备复测保持 `verification_pending`。本轮 22 文件候选独立于未提交的阅读功能。
+
+稳定版本例外：Compose `1.13.0-beta01` / Material3 `1.5.0-beta01` 是当前 APK
+中阅读上游 ABI 所需的既有版本，不代表常规依赖升级策略改成预发布优先。
+整线约束与 compile SDK `37.1` 必须同时存在，target SDK 保持 `36`。
+旧的自定义 Slider 重载已移除，改用 `SliderState` 与显式回调并继续同步外部值；
+下拉菜单改为显式导入同名扩展；聊天预取沿用上游可暂停组合路径并移除失效实验开关及同步分支。
+基础路径对照 [AndroidX 上游实现](https://github.com/androidx/androidx/blob/androidx-main/compose/foundation/foundation/src/commonMain/kotlin/androidx/compose/foundation/lazy/layout/LazyLayoutPrefetchState.kt)。
+退出条件：未来稳定 Compose/Material3 提供这组 API 后，整线更新、移除例外并重新通过
+滑块/菜单/聊天回归、编译打包依赖图一致性及 APK 验证；不得单独压低其中一个构件。
+
+本轮验证（2026-11-07，Asia/Shanghai）：
+
+- 修复前新增两项生产音乐滑块组合测试均重现报告中的同一 `NoSuchMethodError`。
+- 使用 `tools/cross_platform/activate.ps1 -Platform Android` 后运行
+  `:app:testDebugUnitTest --tests com.kiyori.feature.toolbox.MusicThinSliderTest --tests com.kiyori.feature.toolbox.AiDrawerShortcutsTest --tests com.kiyori.feature.chat.components.lazy.LazyLayoutPrefetchStateTest --no-daemon --console=plain`：
+  3 套件、9 项，0 失败/错误/跳过。滑块 6 项、抽屉 2 项、真实聊天列表预组合 1 项。
+  动态状态用例显式驱动快照及 Compose 帧；抽屉保留原两项及全部交互断言，输入明确为文档/音乐，
+  避免额外工具改变用例夹具。未通过降低断言或跳过失败取得成功。
+- 工作区和不含阅读功能的隔离候选均核对 Debug/Release：329 / 322 个共有模块版本一致，
+  Material3 为 `1.5.0-beta01`、Compose UI 为 `1.13.0-beta01`。候选只应用本轮允许清单，
+  不含 `:reader` 接线、desugar NIO 或 MNN 等无关变更。
+- `python -B -m unittest ci.test.test_formal_readiness`：19 项通过；工作区正式准备检查通过；
+  隔离候选正式准备与文档检查通过（595 文件、0 问题）。
+- 一次验证因未激活环境选到错误 Ninja 而中断；使用正式激活入口选择已安装的 Ninja `1.13.2`
+  后原生任务通过。未修改工具链版本、跳过任务或降低校验。
+- 最终串行 `:app:assembleDebug --no-daemon --console=plain`：3m 32s 成功，308 任务，
+  82 执行；单 launcher、脚本代理与播放器包体验证通过。
+- APK：`build/android/app/outputs/apk/debug/app-debug.apk`，776,082,448 字节，
+  生成于 22:25:34；`com.kiyori / 1 / 0.1.0`，minSdk `26`、targetSdk `36`。
+  SHA-256：`ce49ba6b4d972dbbb29f77ea4142b122e3c8cfb794003357a2d0999ce838a798`。
+  `apksigner verify --verbose` 的 v2 签名、`zipalign -c -P 16 4` 均通过；
+  `apkanalyzer dex code` 核对生产 `MusicThinSlider` 的实际调用描述符与 APK 中
+  `SliderKt` 的 `Slider(SliderState, …)` 定义完全一致。
+- 本轮没有设备安装、真机操作、完整 Lint、Release 构建或远端 CI 验收；设备触摸、菜单与聊天滚动
+  仍需复测。最终 APK 来自保留既有阅读集成的工作区，与仅含本轮修复的 Git 候选明确区分。
+
 ## 第十八轮：AI 音乐脚本与宿主能力（2026-09-29）
 
 起点：干净 `main@fdfae4981`；用户授权实现、音源联调、验证、全部提交推送。

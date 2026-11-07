@@ -360,6 +360,9 @@ def check_ci_android_toolchain(root: Path, errors: list[str]) -> None:
         return
 
     expected_platform = f"platforms;android-{compile_sdk_match.group(1)}"
+    compile_minor_match = re.search(r"\bcompileSdkMinor\s*=\s*(\d+)", app_build)
+    if compile_minor_match and int(compile_minor_match.group(1)):
+        expected_platform += f".{compile_minor_match.group(1)}"
     for workflow_relative_path in (
         ".github/workflows/android-build.yml",
         ".github/workflows/pr-check.yml",
@@ -369,7 +372,7 @@ def check_ci_android_toolchain(root: Path, errors: list[str]) -> None:
             errors.append(f"required Android workflow is missing: {workflow_relative_path}")
             continue
         workflow = workflow_path.read_text(encoding="utf-8")
-        if expected_platform not in workflow:
+        if not re.search(rf"[\"']{re.escape(expected_platform)}[\"']", workflow):
             errors.append(
                 f"{workflow_relative_path} must install {expected_platform} to match app compileSdk"
             )

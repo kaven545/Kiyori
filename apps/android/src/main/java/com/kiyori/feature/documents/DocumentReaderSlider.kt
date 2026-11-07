@@ -10,6 +10,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderDefaults
+import androidx.compose.material3.SliderState
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.pointer.PointerEventPass
@@ -33,10 +34,13 @@ internal fun DocumentReaderSlider(value: Float, onPreview: (Float) -> Unit, onCo
     val commit by rememberUpdatedState(onCommit)
     val range by rememberUpdatedState(valueRange)
     val rtl by rememberUpdatedState(LocalLayoutDirection.current == LayoutDirection.Rtl)
+    // 外部阅读事务仍是值的唯一所有者；范围/步数变化重建控件状态，普通进度更新直接同步。
+    val sliderState = remember(valueRange, steps) { SliderState(value = value, steps = steps, trackRange = valueRange) }
+    sliderState.value = value
     fun begin() { if (!active) { active = true; start() } }
     fun finish() { if (active) { active = false; commit() } }
     DisposableEffect(Unit) { onDispose { if (active) { active = false; cancel() } } }
-    Slider(value, { begin(); onPreview(it) }, modifier.pointerInput(Unit) {
+    Slider(sliderState, { begin(); onPreview(it) }, modifier.pointerInput(Unit) {
         awaitEachGesture {
             val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
             if (!latestEnabled) return@awaitEachGesture
@@ -62,7 +66,7 @@ internal fun DocumentReaderSlider(value: Float, onPreview: (Float) -> Unit, onCo
                 if (active) { active = false; cancel() }
             }
         }
-    }, enabled = enabled, valueRange = valueRange, steps = steps, interactionSource = interaction,
+    }, enabled = enabled, interactionSource = interaction,
         thumb = {
             if (compact) Box(Modifier.size(12.dp).background(MaterialTheme.colorScheme.primary, CircleShape))
             else SliderDefaults.Thumb(interactionSource = interaction, enabled = enabled)

@@ -155,7 +155,7 @@ jobs:
           sdkmanager --install \
             "platform-tools" \
             "platforms;android-34" \
-            "platforms;android-37" \
+            "platforms;android-37.1" \
             "build-tools;37.0.0" \
             "cmdline-tools;23.0" \
             "ndk;$ANDROID_NDK_VERSION"

@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "observedOn": "2026-11-04",
-  "policy": "Latest stable releases, pinned explicitly; preview and silent downgrade are forbidden.",
+  "policy": "Latest stable releases, pinned explicitly; no silent downgrade. Android Compose ABI compatibility exceptions are recorded in docs/TODO/music_player_migration/index.md (2026-11-07).",
   "preparationStatus": "android_windows_foundation_ready",
   "flutter": {
     "version": "3.47.9",
@@ -30,6 +30,7 @@
     "gradleDistributionSha256": "21bd5da2de49b642904077f38c0efdc7778e92b3ed0889392dca61b97e389607",
     "ndk": "30.0.16248370",
     "compileSdk": 37,
+    "compileSdkMinor": 1,
     "buildTools": "37.0.0",
     "commandLineTools": "23.0",
     "platformTools": "37.0.1",

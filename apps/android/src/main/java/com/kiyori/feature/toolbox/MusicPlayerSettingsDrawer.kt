@@ -89,7 +89,10 @@ internal fun MusicThinSlider(value: Float, change: (Float) -> Unit, range: Close
     val active = if (enabled || keepThemeColor) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.38f)
     val inactive = MaterialTheme.colorScheme.onSurface.copy(alpha = if (enabled || keepThemeColor) 0.14f else 0.08f)
     val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
-    Slider(value = value, onValueChange = change, valueRange = range, enabled = enabled, onValueChangeFinished = finish,
+    // SliderState 只持有控件交互；每次组合同步外部播放/设置值，不能冻结成第二份进度。
+    val sliderState = remember(range) { SliderState(value = value, trackRange = range) }
+    sliderState.value = value
+    Slider(state = sliderState, onValueChange = change, enabled = enabled, onValueChangeFinished = finish,
         modifier = modifier.fillMaxWidth(),
         // 保留圆点宽度用于端点留白及标准触摸坐标换算；不在独立 thumb 槽位绘制。
         thumb = { Spacer(Modifier.size(10.dp)) },

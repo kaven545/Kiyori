@@ -371,7 +371,7 @@ jobs:
           set -euo pipefail
           packages=("build-tools;$ANDROID_BUILD_TOOLS_VERSION")
           if [[ "$JVM_REQUIRED" == "true" || "$FULL_REQUIRED" == "true" ]]; then
-            packages+=("platform-tools" "platforms;android-34" "platforms;android-37")
+            packages+=("platform-tools" "platforms;android-34" "platforms;android-37.1")
           fi
           if [[ "$FULL_REQUIRED" == "true" ]]; then
             packages+=("ndk;$ANDROID_NDK_VERSION" "cmdline-tools;23.0")
