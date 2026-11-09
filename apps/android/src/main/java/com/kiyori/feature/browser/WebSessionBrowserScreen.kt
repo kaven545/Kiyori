@@ -300,7 +300,7 @@ internal fun WebSessionBrowserScreen(
 ) {
     val context = LocalContext.current
     val browserState = hostState.browserState
-    val pageTools = rememberBrowserPageTools(webViewHost, browserState.activeDocumentToken, browserState.currentUrl, browserState.pageTitle)
+    val pageTools = rememberBrowserPageTools(webViewHost, browserState.activeSessionId, browserState.activeDocumentToken, browserState.currentUrl, browserState.pageTitle)
     var translationSelection by remember(browserState.activeSessionId, browserState.activeDocumentToken) { mutableStateOf<String?>(null) }
     translationSelection?.let { text ->
         BrowserSelectedTextTranslationDialog(text, onDismiss = { translationSelection = null })
@@ -313,7 +313,7 @@ internal fun WebSessionBrowserScreen(
     BackHandler(enabled = fullscreen && LocalWebSessionBrowserSystemBackEnabled.current && hostState.sheetRoute == WebSessionBrowserSheetRoute.NONE && pageTools.selected == null) { fullscreen = false }
     LaunchedEffect(browserState.activeSessionId) { if (browserState.activeSessionId == null) fullscreen = false }
     if (imageModeSheet) BrowserImageModeSheet(browserSettings.imageMode, onDismiss = { imageModeSheet = false })
-    BrowserPageToolsUi(pageTools)
+    BrowserPageToolsUi(pageTools, browserState.consoleEntries)
     val homeMode = browserSettings.homeMode
     val homeUrl = browserSettings.homeUrl
     val visibleBrowserUrl = browserState.currentUrl.ifBlank { "about:blank" }

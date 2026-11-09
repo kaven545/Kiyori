@@ -5,6 +5,7 @@ import androidx.compose.runtime.Immutable
 import com.ai.assistance.operit.core.tools.defaultTool.websession.userscript.UserscriptPageMenuCommand
 import com.kiyori.capability.browser.presentation.KiyoriBrowserSearchSource
 import com.kiyori.runtime.browser.browser.BrowserDiagnosticEntry
+import com.kiyori.runtime.browser.browser.BrowserConsoleEntry
 import com.kiyori.runtime.browser.browser.BrowserDiagnosticRetention
 import com.kiyori.runtime.browser.browser.BrowserDownloadEngine
 import com.kiyori.runtime.browser.browser.BrowserHomeMode
@@ -412,6 +413,7 @@ internal data class WebSessionBrowserState(
     val tabs: List<WebSessionBrowserTab> = emptyList(),
     val userscriptMenuCommands: List<UserscriptPageMenuCommand> = emptyList(),
     val networkEntries: List<WebSessionBrowserNetworkEntry> = emptyList(),
+    val consoleEntries: List<BrowserConsoleEntry> = emptyList(),
     val diagnosticEntries: List<BrowserDiagnosticEntry> = emptyList(),
     val diagnosticRetention: BrowserDiagnosticRetention = BrowserDiagnosticRetention(),
     val mediaCandidates: List<WebSessionBrowserMediaCandidate> = emptyList(),

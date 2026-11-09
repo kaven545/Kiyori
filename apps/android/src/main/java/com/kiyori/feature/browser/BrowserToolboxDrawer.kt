@@ -30,5 +30,6 @@ internal fun BrowserToolboxDrawer(onDismiss: () -> Unit, onOpenAiDialogue: () ->
         KiyoriToolboxAction("保存网页", Icons.Outlined.SaveAlt, KiyoriIconRole.DOWNLOAD, pageTools.hasPage, onClick = { pageTools.open(BrowserPageTool.SAVE_ARCHIVE) }),
         KiyoriToolboxAction("保存PDF", Icons.Outlined.PictureAsPdf, KiyoriIconRole.DANGER, pageTools.hasPage, onClick = { pageTools.open(BrowserPageTool.PDF) }),
         KiyoriToolboxAction("添加桌面", Icons.AutoMirrored.Outlined.AddToHomeScreen, KiyoriIconRole.ACCOUNT, pageTools.hasPage, onClick = { pageTools.open(BrowserPageTool.SHORTCUT) }),
+        KiyoriToolboxAction("网页控制台", Icons.Outlined.Code, KiyoriIconRole.BROWSER, pageTools.hasPage, onClick = { pageTools.open(BrowserPageTool.CONSOLE) }),
     ))
 }

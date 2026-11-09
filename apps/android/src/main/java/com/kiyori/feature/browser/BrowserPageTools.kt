@@ -21,6 +21,7 @@ import androidx.compose.ui.unit.dp
 import androidx.core.net.toUri
 import com.ai.assistance.operit.R
 import com.kiyori.runtime.browser.browser.WebSessionWebViewHost
+import com.kiyori.runtime.browser.browser.BrowserConsoleEntry
 import com.kiyori.ui.components.KiyoriSearchField
 import java.io.File
 import java.security.MessageDigest
@@ -31,7 +32,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
 
-internal enum class BrowserPageTool { READER, SPEAK, FIND, SAVE_ARCHIVE, PDF, SHORTCUT, TRANSLATE }
+internal enum class BrowserPageTool { READER, SPEAK, FIND, SAVE_ARCHIVE, PDF, SHORTCUT, TRANSLATE, CONSOLE }
 
 /** 工具只操作宿主已持有的活动 WebView；不建立第二个页面、会话或页面导航状态。 */
 @Stable
@@ -45,11 +46,11 @@ internal class BrowserPageTools(val host: WebSessionWebViewHost) {
 }
 
 @Composable
-internal fun rememberBrowserPageTools(host: WebSessionWebViewHost, token: String?, url: String, title: String): BrowserPageTools {
+internal fun rememberBrowserPageTools(host: WebSessionWebViewHost, sessionId: String?, token: String?, url: String, title: String): BrowserPageTools {
     val tools = remember(host) { BrowserPageTools(host) }
     // 地址/文档变化立即使已捕获操作过期；异步结果不得落到后来导航的新网页上。
     SideEffect {
-        val key = "$token\n$url"
+        val key = "$sessionId\n$token\n$url"
         if (tools.documentKey != key) tools.selected = null
         tools.documentKey = key; tools.url = url; tools.title = title
     }
@@ -57,7 +58,7 @@ internal fun rememberBrowserPageTools(host: WebSessionWebViewHost, token: String
 }
 
 @Composable
-internal fun BrowserPageToolsUi(tools: BrowserPageTools) {
+internal fun BrowserPageToolsUi(tools: BrowserPageTools, consoleEntries: List<BrowserConsoleEntry> = emptyList()) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var pendingArchive by remember { mutableStateOf<Pair<WebView, String>?>(null) }
@@ -149,6 +150,9 @@ internal fun BrowserPageToolsUi(tools: BrowserPageTools) {
     }
     if (selected == BrowserPageTool.FIND && webView != null) BrowserFindDialog(webView, documentKey, onDismiss = { tools.selected = null })
     if (selected == BrowserPageTool.TRANSLATE && webView != null) BrowserTranslationUi(tools, webView, documentKey)
+    if (selected == BrowserPageTool.CONSOLE && webView != null) {
+        BrowserConsoleSheet(tools, webView, documentKey, consoleEntries, onDismiss = { tools.selected = null })
+    }
     // 阅读与朗读共用同一份正文提取与同一个整页版式；朗读只是进入时直接开始播报。
     if ((selected == BrowserPageTool.READER || selected == BrowserPageTool.SPEAK) && webView != null) {
         BrowserReaderScreen(

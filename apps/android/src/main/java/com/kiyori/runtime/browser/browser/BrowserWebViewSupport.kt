@@ -558,7 +558,8 @@ internal fun StandardBrowserSessionTools.configureWebView(
                             level = level,
                             message = consoleMessage.message().orEmpty(),
                             sourceId = consoleMessage.sourceId(),
-                            lineNumber = consoleMessage.lineNumber()
+                            lineNumber = consoleMessage.lineNumber(),
+                            documentToken = session.credentialDocumentToken,
                         )
                     )
                     run {
@@ -2960,6 +2961,11 @@ internal fun StandardBrowserSessionTools.buildBrowserState(
                     }
                 }
             } ?: emptyList(),
+        consoleEntries = activeSession?.let { session ->
+            synchronized(session.consoleEntries) {
+                projectBrowserConsoleEntries(session.consoleEntries, session.credentialDocumentToken)
+            }
+        } ?: emptyList(),
         diagnosticEntries = browserDiagnosticLog.snapshot(),
         diagnosticRetention = browserDiagnosticLog.retention(),
         mediaCandidates =

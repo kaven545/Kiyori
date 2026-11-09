@@ -37,7 +37,9 @@ internal data class BrowserConsoleEntry(
     val message: String,
     val sourceId: String? = null,
     val lineNumber: Int? = null,
-    val timestamp: Long = System.currentTimeMillis()
+    val timestamp: Long = System.currentTimeMillis(),
+    val documentToken: String? = null,
+    val id: String = java.util.UUID.randomUUID().toString(),
 )
 
 internal enum class BrowserNetworkLogEntryKind {

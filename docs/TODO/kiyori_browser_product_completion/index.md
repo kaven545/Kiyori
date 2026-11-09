@@ -10,6 +10,23 @@ hikerview_reference: 5de8809049e4710471f9f42642e54550ecf5dbe3
 
 # 浏览器产品能力连续完善
 
+## 2026-11-09 网页控制台
+
+- 目标：在一级菜单第二行第五项“工具箱”内接入可输入 JavaScript、查看结果/错误和当前页面日志的人工控制台。
+- 基线：`main@43a078dbb4c341ac6dd65344f2d95e7443dc7d95`。保留既有阅读集成、文档检查器及其他未提交修改；仅审阅、提交并推送本轮精确文件清单。
+- 设计：命名“网页控制台”，第三行第三格使用 Code 图标；沿用浏览器三态模态抽屉，分执行/日志两页，提供模式、示例、历史复用、筛选、复制、面板清空和明确超时状态。
+- 执行方案：比较直接执行、eval 完整 REPL 与嵌入第三方 DevTools 后，采用 WebView 直接编译的表达式/异步脚本两模式；避免 CSP unsafe-eval 依赖、第二状态 owner、第三方资产和重复执行副作用。保留现有 WebSession 的日志收集，通过文档 token 投影。
+- 资料：2026-11-09 核对 [Android WebView 执行接口](https://developer.android.com/reference/android/webkit/WebView#evaluateJavascript(java.lang.String,%20android.webkit.ValueCallback))、[Chrome Console 执行说明](https://developer.chrome.com/docs/devtools/console/javascript)与[功能参考](https://developer.chrome.com/docs/devtools/console/reference)；移动端采用明确模式与单次作用域，不冒充 Chrome 完整 REPL。
+- 阶段：控制面与关键调用链核实 → 生产执行协议及抽屉 → 生产 JS/页面身份/布局行为验证 → 串行 Debug 与实际 APK → 精确提交、新鲜克隆检查与远端 ref 核验。
+- 范围：当前顶层网页、一次面板内存、有界输出及异步结果。非目标为完整 DevTools、断点、frame 选择、词法 REPL、持久历史、AI 新工具及设备安装。
+- 风险与回滚：任意网页代码可有副作用；超时/结束等待不表示中止脚本，离页丢弃结果。按本增量提交回滚，无用户数据 schema 或依赖变化。
+- 定向验证（2026-11-09）：`work/browser-console-tests-final-ui.log` 为 `4 suites / 7 tests`、零失败/错误/跳过，`4m14s / 239 tasks`。生产 JS 夹具覆盖 19 场景，包含 Promise、抛错/拒绝、循环值、Getter、截断、Map/Set/Date、禁用 eval/Function、释放与导航失效；文档日志投影和剪贴板聚合边界通过。
+- UI 证据：生产 `BrowserConsoleContent` 在 `360×640`、`280×520`、`280×640 / fontScale=2`、`640×280` 下生成执行/日志八张原生内容图，核对输入、固定运行按钮、日志级别和筛选空态。公共抽屉窗口、Android 键盘、Back、严格 CSP、真实 DOM/网络和各 WebView provider 保持 `verification_pending`；本机内容渲染不代替设备验收。
+- 本地检查：formal readiness PASS，文档 `597` 文件零问题，`git diff --check` 通过。
+- 最终串行构建：`work/browser-console-assemble-final.log`，`:app:assembleDebug --no-daemon --console=plain` 成功，`21m16s / 308 tasks`。最终包 `build/android/app/outputs/apk/debug/app-debug.apk`，`2026-11-09 17:12:46 +08:00`，`783110919` bytes，`com.kiyori / 0.1.0 / 1 / arm64-v8a / native`；SHA-256 `fdb5ce3e0c3db3d0bbdd6af57bcad688f0b27acfd1e6c21712a606b3f64e7545`。
+- 实包审计：`work/browser-console-apk-audit.json` 核对既有证书、V2 签名、唯一 launcher、ZIP/全部 ELF 的 16 KB 对齐及 native 输入；三个新增控制台实现类已核实进入 DEX，`deviceVerified=false`。APK 由当前完整工作区构建，包含原有未提交阅读集成等修改；本增量提交只包含控制台精确清单，不把完整工作区包冒充为仅候选提交产物。
+- Git 验收：按本节精确文件清单提交并推送 `main`；候选提交的新鲜克隆与 terminal 固定 gitlink 检查、远端 ref 一致性在提交后核验，实际 SHA 和命令结果记录于任务日记。
+
 ## 2026-10-28 正文边缘拖选与紧凑动作菜单
 
 - 基线：`main@099eb9675c0240bd38345d815ef00af6f0fbfccf`；保留既有下载文件名修复及一个未推送提交，用户授权最终全部审阅、提交并推送 `origin/main`。
@@ -192,6 +209,7 @@ hikerview_reference: 5de8809049e4710471f9f42642e54550ecf5dbe3
 <details>
 <summary>本页导航</summary>
 
+- [2026-11-09 网页控制台](#2026-11-09-网页控制台)
 - [2026-10-28 正文边缘拖选与紧凑动作菜单](#2026-10-28-正文边缘拖选与紧凑动作菜单)
 - [2026-10-28 下载文件后缀修复](#2026-10-28-下载文件后缀修复)
 - [2026-10-23 动态翻译缓存与悬浮交互续修](#2026-10-23-动态翻译缓存与悬浮交互续修)
