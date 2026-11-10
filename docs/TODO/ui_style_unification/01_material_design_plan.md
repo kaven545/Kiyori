@@ -108,7 +108,7 @@ Screen/Page/Dialog/Drawer/Sheet/Panel/Popup/Overlay 函数。它不是可达性�
 | D | 首页/负一屏、AI/浮窗/工作流/记忆、扩展/市场 | 层次、主操作、会话恢复、子页 | shared_ui_implemented / verification_pending |
 | E | 浏览器/阅读、文件/文档、音乐/视频/番剧/哔哩哔哩 | 内容密度、列表详情、窗口/IME/返回 | shared_ui_implemented / verification_pending |
 | F | 全部设置、首启/许可/关于/帮助/系统入口 | 配置读写、全局主题与状态 | shared_ui_implemented / verification_pending |
-| G | 回归、Debug APK、精确提交推送 | 测试、产物、候选树与远端 ref | host_verified / git_delivery_pending |
+| G | 回归、Debug APK、精确提交推送 | 测试、产物、候选树与远端 ref | host_verified / git_delivered / device_pending |
 
 ## 实施与当前证据
 
@@ -167,8 +167,10 @@ Android审计中的设备能力项仍明确为未验证，不把可打包解释�
 
 提交前审计覆盖3,569个变更文件：未发现凭据候选、私密运行目录、链接或嵌套Git元数据。
 唯一超过2MB的新增文件为来源锁中的漫画检测模型（11,120,765字节）；不是构建输出。
-`libraries/terminal`工作树及gitlink保持不变。候选提交、新鲜克隆、链接和远端ref的
-实际结果在专项入口登记，不预先宣称提交或推送成功。
+`libraries/terminal`工作树及gitlink保持不变。源码提交
+`79bb92fcc59b9688b0b1d090ff397552f68e2681` 的候选链接检查为0错误/0警告，
+`check_fresh_clone.py --repository .`通过；已推送`origin/main`并核对远端ref。
+收尾文档记录随后单独补交；设备、真实服务与逐页现场不因Git交付自动通过。
 
 ### 本轮补充源码与布局审查
 
