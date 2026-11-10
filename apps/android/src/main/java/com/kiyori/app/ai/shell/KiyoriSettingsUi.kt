@@ -57,6 +57,7 @@ import com.kiyori.design.theme.KiyoriUiShapes
 import com.kiyori.design.theme.LocalKiyoriSettingsColors
 import com.kiyori.ui.components.KiyoriModalBottomDrawer
 import com.kiyori.ui.components.KiyoriSearchField
+import com.kiyori.ui.components.KiyoriSemanticIconBadge
 
 internal const val KIYORI_SETTINGS_ROW_VERTICAL_PADDING_DP = 10
 internal const val KIYORI_SETTINGS_SELECTION_CORNER_RADIUS_DP = 26
@@ -105,29 +106,28 @@ internal fun KiyoriSettingsGroupSection(
     content: @Composable ColumnScope.() -> Unit,
 ) {
     val colors = LocalKiyoriSettingsColors.current
-    Column(modifier = modifier.fillMaxWidth().padding(top = 4.dp, bottom = 4.dp)) {
-        Text(
-            text = title,
-            color = colors.primaryText,
-            style = MaterialTheme.typography.bodyMedium,
-            fontWeight = FontWeight.SemiBold,
-            modifier = Modifier.padding(horizontal = 20.dp, vertical = 6.dp).semantics { heading() },
-        )
+    Column(modifier = modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp)) {
+        KiyoriSettingsGroupCard(modifier = Modifier.fillMaxWidth()) {
+            if (title.isNotBlank()) Text(
+                text = title,
+                color = colors.accent,
+                style = MaterialTheme.typography.titleSmall,
+                fontWeight = FontWeight.SemiBold,
+                modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 8.dp)
+                    .semantics { heading() },
+            )
+            content()
+        }
         if (description.isNotBlank()) Text(
             text = description,
             color = colors.secondaryText,
             style = MaterialTheme.typography.bodySmall,
-            modifier = Modifier.padding(horizontal = 20.dp, vertical = 5.dp),
-        )
-        KiyoriSettingsGroupCard(
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
-            content = content,
+            modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
         )
     }
 }
 
 @Composable
-@Suppress("UNUSED_PARAMETER")
 internal fun KiyoriSettingsRow(
     title: String,
     description: String,
@@ -161,7 +161,11 @@ internal fun KiyoriSettingsRow(
                 ),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        // 子页面统一采用“网页浏览器”式无 leading icon 行；根设置页的 12 个入口由独立 owner 保留图标。
+        icon?.let {
+            KiyoriSemanticIconBadge(it, iconTone, contentDescription = null,
+                containerSize = 32.dp, iconSize = 20.dp, toneIsAuthoritative = true)
+            Spacer(Modifier.width(12.dp))
+        }
 
         Column(modifier = Modifier.weight(1f)) {
             Text(
@@ -187,7 +191,7 @@ internal fun KiyoriSettingsRow(
                     Text(
                         text = currentValue,
                         style = MaterialTheme.typography.bodySmall,
-                        color = colors.secondaryText,
+                        color = colors.accent,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.padding(start = 12.dp).widthIn(max = 96.dp),
@@ -223,6 +227,7 @@ internal fun KiyoriSettingsRow(
 @Composable
 internal fun KiyoriSettingsDivider() {
     HorizontalDivider(
+        modifier = Modifier.padding(start = 16.dp),
         color = LocalKiyoriSettingsColors.current.divider,
         thickness = 0.6.dp,
     )

@@ -2303,23 +2303,14 @@ class ArchitectureBoundaryTest(unittest.TestCase):
         expected_import_consumers = {
             "KiyoriBrowserTheme": {
                 "apps/android/src/main/java/com/kiyori/feature/player/PlayerFloatingWindow.kt",
-                "apps/android/src/main/java/com/kiyori/ui/components/KiyoriSearchField.kt",
-                "apps/android/src/main/java/com/kiyori/feature/chat/components/ChatHistorySelector.kt",
-                "apps/android/src/main/java/com/kiyori/feature/extensions/screens/PackageManagerHeader.kt",
                 "apps/android/src/main/java/com/kiyori/feature/browser/WebSessionBrowserDiagnosticSheet.kt",
                 "apps/android/src/main/java/com/kiyori/feature/browser/BrowserConsoleSheet.kt",
                 "apps/android/src/main/java/com/kiyori/feature/browser/WebSessionDownloadDrawer.kt",
-                "apps/android/src/main/java/com/kiyori/app/ai/shell/KiyoriFileSearchPage.kt",
-                "apps/android/src/main/java/com/kiyori/app/ai/shell/KiyoriSettingsSearchPage.kt",
                 "apps/android/src/main/java/com/kiyori/feature/documents/DocumentViewerShell.kt",
                 "apps/android/src/main/java/com/kiyori/feature/documents/DocumentTopBar.kt",
-                "apps/android/src/main/java/com/kiyori/feature/files/components/FileContextMenu.kt",
                 "apps/android/src/main/java/com/kiyori/feature/browser/chrome/KiyoriToolboxDrawer.kt",
-                "apps/android/src/main/java/com/kiyori/feature/files/components/FileManagerChrome.kt",
-                "apps/android/src/main/java/com/kiyori/ui/components/KiyoriContentTheme.kt",
                 "apps/android/src/main/java/com/kiyori/feature/files/components/KiyoriFileManagerMinimizedIndicator.kt",
                 "apps/android/src/main/java/com/kiyori/feature/toolbox/KiyoriMusicMinimizedIndicator.kt",
-                'apps/android/src/main/java/com/kiyori/app/shell/KiyoriAppShell.kt',
                 'apps/android/src/compatibility/java/com/ai/assistance/operit/ui/features/player/PlayerActivity.kt',
                 'apps/android/src/main/java/com/kiyori/feature/browser/WebSessionBrowserScreen.kt',
             },
@@ -2329,6 +2320,8 @@ class ArchitectureBoundaryTest(unittest.TestCase):
                 "apps/android/src/main/java/com/kiyori/app/ai/shell/KiyoriNetworkProxySettingsPage.kt",
                 "apps/android/src/main/java/com/kiyori/app/ai/shell/KiyoriBilibiliAccountSection.kt",
                 "apps/android/src/main/java/com/kiyori/app/ai/shell/KiyoriFileHomePage.kt",
+                "apps/android/src/main/java/com/kiyori/app/ai/shell/KiyoriFileSearchPage.kt",
+                "apps/android/src/main/java/com/kiyori/app/ai/shell/KiyoriSettingsSearchPage.kt",
                 "apps/android/src/main/java/com/kiyori/feature/toolbox/ToolboxPage.kt",
                 "apps/android/src/main/java/com/kiyori/feature/documents/DocumentSettingsScreen.kt",
                 "apps/android/src/main/java/com/kiyori/feature/toolbox/MusicSettingsPage.kt",
@@ -2594,7 +2587,7 @@ class ArchitectureBoundaryTest(unittest.TestCase):
             "    if (isDark) {\n"
             "        Color(0xFFFFD166)\n"
             "    } else {\n"
-            "        Color(0xFFC57C00)\n"
+            "        Color(0xFFB87300)\n"
             "    }\n",
             encoding="utf-8",
         )
@@ -2677,7 +2670,6 @@ class ArchitectureBoundaryTest(unittest.TestCase):
         }
         shared_ui_paths = {
             "apps/android/src/main/java/com/kiyori/ui/components/KiyoriActionBar.kt": ["KiyoriSemanticTone"],
-            "apps/android/src/main/java/com/kiyori/ui/components/KiyoriContentTheme.kt": ["KiyoriSemanticTone", "resolveColors"],
         }
         legacy_production_consumer_count = M05A2_PRODUCTION_CONSUMER_COUNT - len(drawer_paths) - 8 - len(file_manager_paths) - len(file_home_paths) - len(color_text_paths) - len(shared_ui_paths)
         assistant_experience_path = (

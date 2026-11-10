@@ -395,23 +395,14 @@ M05A1_DECLARATION_OWNERS = {
 M05A1_EXPECTED_IMPORT_CONSUMERS = {
     "KiyoriBrowserTheme": {
         "apps/android/src/main/java/com/kiyori/feature/player/PlayerFloatingWindow.kt",
-        "apps/android/src/main/java/com/kiyori/ui/components/KiyoriSearchField.kt",
-        "apps/android/src/main/java/com/kiyori/feature/chat/components/ChatHistorySelector.kt",
-        "apps/android/src/main/java/com/kiyori/feature/extensions/screens/PackageManagerHeader.kt",
         "apps/android/src/main/java/com/kiyori/feature/browser/WebSessionBrowserDiagnosticSheet.kt",
         "apps/android/src/main/java/com/kiyori/feature/browser/BrowserConsoleSheet.kt",
         "apps/android/src/main/java/com/kiyori/feature/browser/WebSessionDownloadDrawer.kt",
-        "apps/android/src/main/java/com/kiyori/app/ai/shell/KiyoriFileSearchPage.kt",
-        "apps/android/src/main/java/com/kiyori/app/ai/shell/KiyoriSettingsSearchPage.kt",
         "apps/android/src/main/java/com/kiyori/feature/documents/DocumentViewerShell.kt",
         "apps/android/src/main/java/com/kiyori/feature/documents/DocumentTopBar.kt",
-        "apps/android/src/main/java/com/kiyori/feature/files/components/FileContextMenu.kt",
         "apps/android/src/main/java/com/kiyori/feature/browser/chrome/KiyoriToolboxDrawer.kt",
-        "apps/android/src/main/java/com/kiyori/feature/files/components/FileManagerChrome.kt",
-        "apps/android/src/main/java/com/kiyori/ui/components/KiyoriContentTheme.kt",
         "apps/android/src/main/java/com/kiyori/feature/files/components/KiyoriFileManagerMinimizedIndicator.kt",
         "apps/android/src/main/java/com/kiyori/feature/toolbox/KiyoriMusicMinimizedIndicator.kt",
-        'apps/android/src/main/java/com/kiyori/app/shell/KiyoriAppShell.kt',
         'apps/android/src/compatibility/java/com/ai/assistance/operit/ui/features/player/PlayerActivity.kt',
         'apps/android/src/main/java/com/kiyori/feature/browser/WebSessionBrowserScreen.kt',
     },
@@ -421,6 +412,8 @@ M05A1_EXPECTED_IMPORT_CONSUMERS = {
         "apps/android/src/main/java/com/kiyori/app/ai/shell/KiyoriNetworkProxySettingsPage.kt",
         "apps/android/src/main/java/com/kiyori/app/ai/shell/KiyoriBilibiliAccountSection.kt",
         "apps/android/src/main/java/com/kiyori/app/ai/shell/KiyoriFileHomePage.kt",
+        "apps/android/src/main/java/com/kiyori/app/ai/shell/KiyoriFileSearchPage.kt",
+        "apps/android/src/main/java/com/kiyori/app/ai/shell/KiyoriSettingsSearchPage.kt",
         "apps/android/src/main/java/com/kiyori/feature/toolbox/ToolboxPage.kt",
         "apps/android/src/main/java/com/kiyori/feature/documents/DocumentSettingsScreen.kt",
         "apps/android/src/main/java/com/kiyori/feature/toolbox/MusicSettingsPage.kt",
@@ -515,9 +508,9 @@ M05A2_CONSUMER_IMPORT_SNAPSHOT = (
     "m05a2-semantic-consumer-imports.txt"
 )
 M05A2_DESIGN_PACKAGE = "com.kiyori.design.theme"
-M05A2_PRODUCTION_CONSUMER_COUNT = 85
+M05A2_PRODUCTION_CONSUMER_COUNT = 84
 M05A2_EXTERNAL_TEST_CONSUMER_COUNT = 5
-M05A2_CONSUMER_IMPORT_COUNT = 143
+M05A2_CONSUMER_IMPORT_COUNT = 141
 M05A2_MOVED_IMPORT_SYMBOLS = {
     "KiyoriSemanticTone",
     "kiyoriSemanticToneForStableId",
@@ -566,7 +559,7 @@ M05A2_SEMANTIC_COLOR_LITERALS = (
     "FFFCEAF2",
     "FFFFC153",
     "FFFFD166",
-    "FFC57C00",
+    "FFB87300",
 )
 M05A2_EXPECTED_QUALIFIED_REFERENCES = {
     "KiyoriSemanticColors": {
@@ -1436,11 +1429,11 @@ def check_design_theme_contracts(root: Path, errors: list[str]) -> None:
     ):
         errors.append("ARCH050 settings colors must require a provider and resolve the root palette")
     for field, role in (
-        ("pageBackground", "surface"), ("cardBackground", "surfaceContainerLow"),
+        ("pageBackground", "background"), ("cardBackground", "surfaceContainerLow"),
         ("primaryText", "onSurface"), ("secondaryText", "onSurfaceVariant"),
         ("mutedIcon", "onSurfaceVariant"), ("divider", "outlineVariant"),
         ("accent", "primary"), ("accentContent", "onPrimary"),
-        ("disabledTrack", "surfaceContainerHighest"),
+        ("disabledTrack", "outline"),
     ):
         if f"{field}=scheme.{role}," not in settings_source:
             errors.append(f"ARCH050 settings semantic projection differs: {field}")

@@ -42,12 +42,12 @@ class KiyoriDesignThemeTest {
             assertEquals(Color(0xFF536D79), secondary)
             assertEquals(Color(0xFFE4EDF1), secondaryContainer)
             assertEquals(Color(0xFF20343D), onSecondaryContainer)
-            assertEquals(Color(0xFFFFFFFF), background)
+            assertEquals(Color(0xFFF1F2F4), background)
             assertEquals(Color(0xFF202124), onBackground)
             assertEquals(Color(0xFF5F6368), onSurfaceVariant)
-            assertEquals(Color(0xFF9AA0A6), outline)
+            assertEquals(Color(0xFF858B93), outline)
             assertEquals(Color(0xFFDADCE0), outlineVariant)
-            assertEquals(Color(0xFFFAFAFA), surfaceContainerLow)
+            assertEquals(Color(0xFFFFFFFF), surfaceContainerLow)
             assertEquals(Color(0xFFF7F7F7), surfaceContainer)
             assertEquals(Color(0xFFF1F3F4), surfaceContainerHigh)
             assertEquals(Color(0xFFE8EAED), surfaceContainerHighest)
@@ -102,7 +102,7 @@ class KiyoriDesignThemeTest {
         for (scheme in listOf(KiyoriLightColorScheme, KiyoriDarkColorScheme,
             KiyoriLightColorScheme.copy(primary = Color(0xFF4F378B), onPrimary = Color.White))) {
             with(resolveKiyoriSettingsColors(scheme)) {
-                assertEquals(scheme.surface, pageBackground)
+                assertEquals(scheme.background, pageBackground)
                 assertEquals(scheme.surfaceContainerLow, cardBackground)
                 assertEquals(scheme.onSurface, primaryText)
                 assertEquals(scheme.onSurfaceVariant, secondaryText)
@@ -193,7 +193,7 @@ class KiyoriDesignThemeTest {
         val darkWeatherSun = resolveKiyoriWeatherSunColor(isDark = true)
 
         assertEquals(Color(0xFFFFC153), KiyoriBottomNavigationSelectedFillColor)
-        assertEquals(Color(0xFFC57C00), lightWeatherSun)
+        assertEquals(Color(0xFFB87300), lightWeatherSun)
         assertEquals(Color(0xFFFFD166), darkWeatherSun)
         assertNotEquals(KiyoriBottomNavigationSelectedFillColor, lightWeatherSun)
         assertNotEquals(KiyoriBottomNavigationSelectedFillColor, darkWeatherSun)

@@ -30,7 +30,6 @@ com.kiyori.app.ai.shell.KiyoriSettingsHomePage
 com.kiyori.app.ai.shell.KiyoriToolboxSettingsPage
 com.kiyori.capability.browser.presentation.KiyoriBrowserWorkspaceRoute
 com.kiyori.capability.settings.navigation.KiyoriSettingsRoute
-com.kiyori.design.theme.KiyoriBrowserTheme
 com.kiyori.design.theme.KiyoriSettingsTheme
 com.kiyori.integration.ai.onboarding.KiyoriOnboardingScreen
 com.kiyori.integration.ai.onboarding.KiyoriPermissionsSettingsPage

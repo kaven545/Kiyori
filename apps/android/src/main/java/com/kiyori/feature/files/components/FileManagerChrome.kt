@@ -43,7 +43,7 @@ import com.ai.assistance.operit.ui.features.toolbox.screens.filemanager.models.*
 import com.kiyori.design.theme.KIYORI_DRAWER_HEADER_TOP_SPACING_DP
 import com.kiyori.design.theme.KIYORI_SECONDARY_BAR_CONTENT_HEIGHT_DP
 import com.kiyori.design.theme.KIYORI_SECONDARY_BAR_VERTICAL_PADDING_DP
-import com.kiyori.design.theme.KiyoriBrowserTheme
+import com.kiyori.ui.components.KiyoriContentTheme
 import com.kiyori.design.theme.KiyoriSearchGeometry
 import com.kiyori.design.theme.KiyoriSemanticTone
 import com.kiyori.design.theme.KiyoriUiShapes
@@ -73,8 +73,8 @@ fun FileManagerTopBar(
     onExitFileManager: () -> Unit, onPathClick: () -> Unit, onOpenStorageDrawer: () -> Unit,
     onShowSearchDialog: () -> Unit, onShowFilter: () -> Unit, onShowSort: () -> Unit, onRefresh: () -> Unit,
 ) {
-    // 与 AI 使用相同的 TopAppBar 默认高度和状态栏消费方式；栏颜色隔离于设置页灰底。
-    KiyoriBrowserTheme {
+    // 文件工具继承产品画布和强调色；状态栏消费仍由原文件宿主持有。
+    KiyoriContentTheme {
         Column(Modifier.fillMaxWidth()) {
             TopAppBar(
                 windowInsets = WindowInsets.statusBars,
@@ -137,7 +137,7 @@ fun FileManagerBottomBar(
     onBack: () -> Unit, onForward: () -> Unit, onNew: () -> Unit,
     onMirrorPath: () -> Unit, onOpenMenu: () -> Unit, canCreate: Boolean,
 ) {
-    KiyoriBrowserTheme {
+    KiyoriContentTheme {
         Surface(color = MaterialTheme.colorScheme.background, contentColor = MaterialTheme.colorScheme.onSurface) {
             KiyoriBottomBarRow {
                 BrowserBottomBarAction(R.drawable.ic_kiyori_browser_bottom_back, "后退", onBack, canGoBack)
@@ -199,7 +199,7 @@ fun FileManagerStorageDrawer(
         .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal + WindowInsetsSides.Bottom))
         .padding(end = 8.dp).verticalScroll(rememberScrollState())) {
         Spacer(Modifier.height(KIYORI_DRAWER_HEADER_TOP_SPACING_DP.dp))
-        KiyoriBrowserTheme {
+        KiyoriContentTheme {
             val network = com.kiyori.ui.components.LocalKiyoriDrawerNetworkStatus.current
             com.kiyori.ui.components.KiyoriDrawerStatusHeader(
                 section = "文件管理器", isNetworkAvailable = network.isAvailable, networkType = network.type,

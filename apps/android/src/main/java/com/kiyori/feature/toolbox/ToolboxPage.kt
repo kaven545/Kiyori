@@ -16,6 +16,7 @@ import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material.icons.automirrored.outlined.DriveFileMove
 import androidx.compose.material.icons.automirrored.outlined.OpenInNew
 import androidx.compose.material.icons.automirrored.outlined.Shortcut
+import androidx.compose.material.icons.automirrored.outlined.ViewList
 import androidx.compose.material.icons.outlined.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -27,6 +28,7 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
@@ -47,6 +49,8 @@ import com.kiyori.ui.components.settings.KiyoriSettingsNavigationIcon
 import com.kiyori.ui.components.settings.calculateKiyoriSettingsHeaderFrame
 import com.kiyori.data.preferences.ToolboxDisplayPreferences
 import com.kiyori.data.preferences.ToolboxPreferences
+import com.kiyori.data.preferences.ToolboxViewMode
+import com.ai.assistance.operit.R
 import com.kiyori.design.theme.KiyoriSettingsHomeIconPalette
 import com.kiyori.design.theme.KiyoriSettingsTheme
 import com.kiyori.design.theme.LocalKiyoriSettingsColors
@@ -184,9 +188,18 @@ internal fun ToolboxPage(
                     // 外层已消费安全区；复用设置首页的固定标题几何，避免二次状态栏留白。
                     statusBarHeight = 0.dp,
                     frame = calculateKiyoriSettingsHeaderFrame(1f),
-                    headerActionWidth = (KiyoriTopBarGeometry.action * 2).dp,
+                    headerActionWidth = (KiyoriTopBarGeometry.action * 3).dp,
                     headerAction = {
                         Row {
+                            val targetMode = if (display.viewMode == ToolboxViewMode.LIST) ToolboxViewMode.CAPSULES else ToolboxViewMode.LIST
+                            val targetLabel = stringResource(if (targetMode == ToolboxViewMode.CAPSULES) R.string.toolbox_layout_capsules else R.string.toolbox_layout_list)
+                            KiyoriTopBarIconButton(
+                                enabled = preferences.value != null && !preferences.saving,
+                                onClick = { scope.launch { preferences.save { setViewMode(targetMode) } } },
+                            ) {
+                                Icon(if (targetMode == ToolboxViewMode.CAPSULES) Icons.Outlined.Apps else Icons.AutoMirrored.Outlined.ViewList,
+                                    stringResource(R.string.toolbox_switch_layout, targetLabel), tint = MaterialTheme.colorScheme.primary)
+                            }
                             KiyoriTopBarIconButton(onClick = { onSearchChange(true) }) {
                                 Icon(Icons.Outlined.Search, "搜索工具", tint = kiyoriIconColor(Icons.Outlined.Search))
                             }
@@ -229,7 +242,7 @@ internal fun ToolboxPage(
                                 badge = { Icon(Icons.Outlined.SearchOff, null, Modifier.size(32.dp), tint = kiyoriIconColor(Icons.Outlined.SearchOff)) },
                                 action = { TextButton(onClick = { query = ""; requester.requestFocus() }) { Text("查看全部工具") } },
                             )
-                            ToolboxToolList(matches, palette, open, { showMenu(it, toolboxGroupId(it, display)) })
+                            ToolboxToolCollection(matches, palette, display.viewMode, open, { showMenu(it, toolboxGroupId(it, display)) })
                         }
                     } else {
                         item("favorites") {
@@ -244,7 +257,7 @@ internal fun ToolboxPage(
                                     if (preferences.value != null && favorites.isEmpty()) OutlinedButton(onClick = { editingGroup = TOOLBOX_FAVORITES_GROUP }, enabled = !preferences.saving) {
                                         Icon(Icons.Outlined.Add, null, Modifier.size(18.dp)); Spacer(Modifier.width(6.dp)); Text("添加常用工具")
                                     }
-                                    ToolboxToolList(favorites, palette, open, { showMenu(it, TOOLBOX_FAVORITES_GROUP) })
+                                    ToolboxToolCollection(favorites, palette, display.viewMode, open, { showMenu(it, TOOLBOX_FAVORITES_GROUP) })
                                 }
                             }
                         }
@@ -257,7 +270,7 @@ internal fun ToolboxPage(
                                         enabled = preferences.value != null && !preferences.saving,
                                         onToggle = { scope.launch { preferences.save { toggleCategory(category.id) } } },
                                         onManage = { editingGroup = category.id })
-                                    if (preferences.value?.collapsed?.contains(category.id) != true) ToolboxToolList(items, palette, open,
+                                    if (preferences.value?.collapsed?.contains(category.id) != true) ToolboxToolCollection(items, palette, display.viewMode, open,
                                         { showMenu(it, category.id) })
                                 }
                             }
@@ -369,10 +382,10 @@ private fun ToolboxSectionTitle(title: String, collapsed: Boolean, count: Int, e
             onClickLabel = if (collapsed) "展开$title" else "收起$title", onClick = onToggle,
             onLongClickLabel = "管理$title", onLongClick = onManage),
         verticalAlignment = Alignment.CenterVertically) {
-        Box(Modifier.width(3.dp).height(18.dp).background(MaterialTheme.colorScheme.primary))
-        Row(Modifier.weight(1f).padding(start = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically) {
             Text(title, Modifier.weight(1f, fill = false),
-                style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+                style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold,
+                color = LocalKiyoriSettingsColors.current.accent)
             if (collapsed) Text("$count", Modifier.padding(start = 8.dp), style = MaterialTheme.typography.labelMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant)
         }

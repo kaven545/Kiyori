@@ -6623,4 +6623,8 @@
     <string name="web_session_detected_media_count">%1$d detected media resources</string>
     <string name="toolbox_open_tool">Open %1$s</string>
     <string name="toolbox_more_for_tool">More actions for %1$s</string>
+    <string name="toolbox_layout_title">Tool layout</string>
+    <string name="toolbox_layout_capsules">Capsules</string>
+    <string name="toolbox_layout_list">Compact list</string>
+    <string name="toolbox_switch_layout">Switch to %1$s layout</string>
 </resources>

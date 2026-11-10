@@ -38,7 +38,7 @@ fun KiyoriSettingsTheme(content: @Composable () -> Unit) {
 
 internal fun resolveKiyoriSettingsColors(scheme: ColorScheme): KiyoriSettingsColors =
     KiyoriSettingsColors(
-        pageBackground = scheme.surface,
+        pageBackground = scheme.background,
         cardBackground = scheme.surfaceContainerLow,
         primaryText = scheme.onSurface,
         secondaryText = scheme.onSurfaceVariant,
@@ -46,7 +46,7 @@ internal fun resolveKiyoriSettingsColors(scheme: ColorScheme): KiyoriSettingsCol
         divider = scheme.outlineVariant,
         accent = scheme.primary,
         accentContent = scheme.onPrimary,
-        disabledTrack = scheme.surfaceContainerHighest,
+        disabledTrack = scheme.outline,
         scrim = scheme.scrim.copy(alpha = KiyoriSurfaceTokens.modalScrimAlpha),
     )
 

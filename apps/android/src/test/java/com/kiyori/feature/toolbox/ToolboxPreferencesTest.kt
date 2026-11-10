@@ -9,6 +9,7 @@ import androidx.datastore.preferences.core.emptyPreferences
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.core.stringSetPreferencesKey
 import com.kiyori.data.preferences.ToolboxPreferences
+import com.kiyori.data.preferences.ToolboxViewMode
 import com.kiyori.data.preferences.defaultToolboxFavorites
 import java.io.IOException
 import kotlinx.coroutines.CoroutineScope
@@ -39,6 +40,30 @@ class ToolboxPreferencesTest {
     private val preferences = ToolboxPreferences(store)
 
     @After fun close() = runBlocking { scope.cancel(); job.join() }
+
+    @Test fun `layout defaults to list and stable names survive a new preference owner`() = runBlocking {
+        assertEquals(ToolboxViewMode.LIST, preferences.data.first().viewMode)
+        preferences.updateFavorites { listOf("test.tool") }
+        preferences.setToolColor("test.tool", "BROWSER")
+        preferences.toggleCategory("CONTENT")
+        preferences.updateCategoryOrder("CONTENT") { listOf("test.tool") }
+        val before = preferences.data.first()
+        preferences.setViewMode(ToolboxViewMode.CAPSULES)
+        assertEquals("CAPSULES", store.data.first()[stringPreferencesKey("view_mode_v1")])
+        assertEquals(before.copy(viewMode = ToolboxViewMode.CAPSULES), ToolboxPreferences(store).data.first())
+        preferences.setViewMode(ToolboxViewMode.LIST)
+        assertEquals(before, ToolboxPreferences(store).data.first())
+    }
+
+    @Test fun `layout selection persists its stable name on disk without modifying default shortcuts`() = runBlocking {
+        val disk = PreferenceDataStoreFactory.create(scope = scope) { folder.root.resolve("layout.preferences_pb") }
+        val owner = ToolboxPreferences(disk)
+        owner.setViewMode(ToolboxViewMode.CAPSULES)
+        val state = ToolboxPreferences(disk).data.first()
+        assertEquals(ToolboxViewMode.CAPSULES, state.viewMode)
+        assertEquals(listOf("toolbox.memory_library"), state.aiDrawerShortcuts)
+        assertEquals(defaultToolboxFavorites, state.favorites)
+    }
 
     @Test fun `memory is the only default drawer shortcut and explicit removal survives reload`() = runBlocking {
         assertEquals(listOf("toolbox.memory_library"), preferences.data.first().aiDrawerShortcuts)

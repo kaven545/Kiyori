@@ -33,7 +33,7 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
 import com.ai.assistance.operit.R
 import com.kiyori.data.preferences.SettingsSearchHistoryStore
-import com.kiyori.design.theme.KiyoriBrowserTheme
+import com.kiyori.design.theme.KiyoriSettingsTheme
 import com.kiyori.ui.components.CompactHistoryAction
 import com.kiyori.ui.components.SearchHistoryClearConfirmationDialog
 import com.kiyori.ui.components.SearchHistoryTag
@@ -111,7 +111,7 @@ internal fun KiyoriSettingsSearchPage(onBack: () -> Unit, onOpen: (KiyoriSetting
         }
     }
     BackHandler(onBack = ::closeSearch)
-    KiyoriBrowserTheme {
+    KiyoriSettingsTheme {
         // Shell overlay 从物理顶边开始；背景铺满屏幕，交互内容只消费一次系统安全区。
         Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
             Column(Modifier.windowInsetsPadding(WindowInsets.safeDrawing).imePadding()

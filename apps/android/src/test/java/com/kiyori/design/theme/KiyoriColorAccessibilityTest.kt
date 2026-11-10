@@ -31,6 +31,21 @@ class KiyoriColorAccessibilityTest {
         }
     }
 
+    @Test fun `field outlines and unchecked switch thumbs remain distinguishable on reference surfaces`() {
+        for (dark in listOf(false, true)) {
+            val scheme = resolveKiyoriColorScheme(dark)
+            val settings = resolveKiyoriSettingsColors(dark)
+            for (surface in listOf(scheme.background, settings.cardBackground)) {
+                val ratio = (maxOf(scheme.outline.luminance(), surface.luminance()) + 0.05f) /
+                    (minOf(scheme.outline.luminance(), surface.luminance()) + 0.05f)
+                assertTrue("field boundary contrast $ratio", ratio >= 3f)
+            }
+            val thumb = settings.cardBackground.luminance()
+            val track = settings.disabledTrack.luminance()
+            assertTrue("unchecked switch contrast", (maxOf(thumb, track) + 0.05f) / (minOf(thumb, track) + 0.05f) >= 3f)
+        }
+    }
+
     @Test fun `semantic status text remains readable in light and dark containers`() {
         for (dark in listOf(false, true)) {
             for (tone in KiyoriSemanticTone.entries) {

@@ -25,6 +25,9 @@ private val Context.toolboxDataStore by preferencesDataStore(name = "kiyori_tool
 internal val defaultToolboxFavorites = listOf("kiyori.document_workbench", "kiyori.music")
 internal val defaultAiDrawerShortcuts = listOf("toolbox.memory_library")
 
+/** 名称为持久化协议，不能保存ordinal；旧数据没有此键时保留当前列表布局。 */
+internal enum class ToolboxViewMode { LIST, CAPSULES }
+
 internal data class ToolboxDisplayPreferences(
     val favorites: List<String> = defaultToolboxFavorites,
     val collapsed: Set<String> = emptySet(),
@@ -32,6 +35,7 @@ internal data class ToolboxDisplayPreferences(
     val colors: Map<String, String> = emptyMap(),
     val layout: ToolboxLayout = ToolboxLayout(),
     val aiDrawerShortcuts: List<String> = defaultAiDrawerShortcuts,
+    val viewMode: ToolboxViewMode = ToolboxViewMode.LIST,
 )
 
 /** 常用、分类顺序与折叠共用一个持久来源；新增键缺省为空，兼容原有设置。 */
@@ -44,6 +48,7 @@ internal class ToolboxPreferences(private val store: DataStore<Preferences>) {
     private val layoutKey = stringPreferencesKey("layout_v1")
     private val aiDrawerShortcutsKey = stringPreferencesKey("ai_drawer_shortcuts_v1")
     private val imageGroupMigrationKey = booleanPreferencesKey("image_group_v1")
+    private val viewModeKey = stringPreferencesKey("view_mode_v1")
     private fun readLayout(values: Preferences): ToolboxLayout =
         values[layoutKey]?.let { Json.decodeFromString<ToolboxLayout>(it).validated() } ?: ToolboxLayout()
     private fun readDisplay(values: Preferences): ToolboxDisplayPreferences =
@@ -58,6 +63,7 @@ internal class ToolboxPreferences(private val store: DataStore<Preferences>) {
             aiDrawerShortcuts = values[aiDrawerShortcutsKey]?.let {
                 Json.decodeFromString<List<String>>(it).filter(String::isNotBlank).distinct()
             } ?: defaultAiDrawerShortcuts,
+            viewMode = values[viewModeKey]?.let(ToolboxViewMode::valueOf) ?: ToolboxViewMode.LIST,
         )
     val data = store.data.onStart {
         val beforeMigration = store.data.first()
@@ -86,6 +92,10 @@ internal class ToolboxPreferences(private val store: DataStore<Preferences>) {
         }
     }.map { values ->
         mergeToolboxEntryPreferences(readDisplay(values))
+    }
+
+    suspend fun setViewMode(mode: ToolboxViewMode) {
+        store.edit { it[viewModeKey] = mode.name }
     }
 
     /** 颜色以稳定名称保存，不能保存会随色板排序变化的 ordinal。null 表示恢复默认。 */

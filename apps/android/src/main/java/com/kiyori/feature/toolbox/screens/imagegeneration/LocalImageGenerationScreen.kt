@@ -264,7 +264,7 @@ private fun LocalImageStudio(model: LocalImageModel, restore: LocalImageRequest?
                     advanced = !advanced; canvasExpanded = false; samplingExpanded = false
                 }
             }
-            if (model.img2img && (img2img || advanced)) Card(Modifier.fillMaxWidth()) { Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            if (model.img2img && (img2img || advanced)) Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow)) { Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                     Text(if (model.format.referenceEdit) "参考图编辑" else "图生图", Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
                     Switch(img2img, enabled = !busy && !imageBusy && (!animaNativeTiled || img2img), onCheckedChange = { img2img = it })

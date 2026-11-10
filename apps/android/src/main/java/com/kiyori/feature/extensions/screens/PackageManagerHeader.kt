@@ -53,7 +53,7 @@ import com.ai.assistance.operit.R
 import com.kiyori.app.ai.components.LocalAppBarContentColor
 import com.kiyori.ui.components.LocalIsCurrentScreen
 import com.kiyori.app.ai.navigation.LocalTopBarActions
-import com.kiyori.design.theme.KiyoriBrowserTheme
+import com.kiyori.ui.components.KiyoriContentTheme
 import com.kiyori.design.theme.KiyoriSearchGeometry
 import com.kiyori.design.theme.KiyoriUiShapes
 import com.kiyori.feature.extensions.components.PackageTab
@@ -368,7 +368,7 @@ internal fun PackageManagerSearchField(
     isSearching: Boolean,
     modifier: Modifier = Modifier,
 ) {
-    KiyoriBrowserTheme {
+    KiyoriContentTheme {
         val focusManager = LocalFocusManager.current
 
         Surface(modifier =
@@ -376,7 +376,7 @@ internal fun PackageManagerSearchField(
                     .fillMaxWidth()
                     .padding(horizontal = 16.dp, vertical = 8.dp),
             shape = KiyoriUiShapes.field,
-            color = MaterialTheme.colorScheme.background,
+            color = MaterialTheme.colorScheme.surfaceContainerLow,
             border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline)) {
             Row(
                 modifier =

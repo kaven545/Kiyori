@@ -166,7 +166,7 @@ internal fun LocalImageAnimaDownloadCard(state: LocalImageLibraryState, running:
     var clearing by remember { mutableStateOf(false) }
     val entry = LocalImageDownloadCatalog.anima
     val installed = state.models.any { it.id == entry.modelId }
-    Card(Modifier.fillMaxWidth()) { Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+    Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow)) { Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Text("Anima · 骁龙 8 Elite Gen 5", style = MaterialTheme.typography.titleMedium)
         Text("Base v1 Turbo · 本机 NPU · 1024 × 1024\n6 步 · CFG 1 · Euler，安装后可直接修改提示词并生成。", style = MaterialTheme.typography.bodyMedium)
         if (!installed) {

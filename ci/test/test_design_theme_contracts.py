@@ -109,7 +109,7 @@ class DesignThemeContractsTest(unittest.TestCase):
                 self.assertTrue(any("provide colors to content" in error for error in errors))
 
     def test_settings_semantic_roles_cannot_drift(self) -> None:
-        for field, role in (("pageBackground", "surface"), ("cardBackground", "surfaceContainerLow"),
+        for field, role in (("pageBackground", "background"), ("cardBackground", "surfaceContainerLow"),
                             ("primaryText", "onSurface"), ("accentContent", "onPrimary")):
             errors = self.mutated(M05A1_SETTINGS_THEME_PATH, f"{field} = scheme.{role}", f"{field} = scheme.primary")
             self.assertTrue(any("semantic projection" in error for error in errors))

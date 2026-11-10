@@ -6630,4 +6630,8 @@
     <string name="web_session_detected_media_count">检测到 %1$d 个媒体资源</string>
     <string name="toolbox_open_tool">打开%1$s</string>
     <string name="toolbox_more_for_tool">%1$s的更多操作</string>
+    <string name="toolbox_layout_title">工具布局</string>
+    <string name="toolbox_layout_capsules">胶囊</string>
+    <string name="toolbox_layout_list">紧凑列表</string>
+    <string name="toolbox_switch_layout">切换为%1$s布局</string>
 </resources>

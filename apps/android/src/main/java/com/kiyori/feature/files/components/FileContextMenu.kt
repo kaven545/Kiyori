@@ -32,7 +32,7 @@ import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import androidx.compose.ui.window.DialogWindowProvider
 import com.ai.assistance.operit.R
-import com.kiyori.design.theme.KiyoriBrowserTheme
+import com.kiyori.ui.components.KiyoriContentTheme
 import com.kiyori.design.theme.KiyoriIconRole
 import com.kiyori.design.theme.KiyoriSemanticTone
 import com.kiyori.design.theme.KiyoriSurfaceTokens
@@ -118,7 +118,7 @@ fun FileContextMenu(
         MenuAction("加工作区", Icons.Outlined.CreateNewFolder, KiyoriIconRole.ACCOUNT, singleItem && !recycleBin && contextMenuFile.isDirectory && !indexedFiles, onWorkspace),
     )
     // 复用浏览器菜单几何和动画：无展开锚点，手势只滚动内容，不能把菜单上拉为全屏。
-    KiyoriBrowserTheme {
+    KiyoriContentTheme {
         Dialog(onDismissRequest = { close() }, properties = DialogProperties(
             usePlatformDefaultWidth = false, dismissOnBackPress = false, dismissOnClickOutside = false,
             // 全屏遮罩覆盖状态栏，避免窗口避让后露出顶部亮色条。

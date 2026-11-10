@@ -74,7 +74,7 @@ fun LayoutAdjustmentSettingsScreen(
     val aiMarkdownLetterSpacing by userPreferences.aiMarkdownLetterSpacing.collectAsState(initial = 0f)
     val aiMarkdownParagraphSpacing by userPreferences.aiMarkdownParagraphSpacing.collectAsState(initial = 12f)
 
-    val sectionContainerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.22f)
+    val sectionContainerColor = MaterialTheme.colorScheme.surfaceContainerLow
     val itemBackgroundColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.35f)
 
     KiyoriSettingsWorkspacePage(

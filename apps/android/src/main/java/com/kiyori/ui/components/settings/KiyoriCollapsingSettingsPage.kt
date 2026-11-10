@@ -10,6 +10,8 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.imePadding
@@ -24,6 +26,7 @@ import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Menu
@@ -42,6 +45,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
@@ -312,7 +316,9 @@ internal fun KiyoriCollapsingSettingsHeader(
                 modifier =
                     Modifier
                         .offset(x = 4.dp, y = statusBarHeight + KiyoriSearchGeometry.verticalPadding.dp)
-                        .size(48.dp),
+                        .size(48.dp)
+                        .clip(CircleShape)
+                        .background(colors.cardBackground),
             ) {
                 Icon(
                     imageVector =
@@ -354,7 +360,10 @@ internal fun KiyoriCollapsingSettingsHeader(
                                 headerActionWidth.takeIf { headerAction != null },
                             ),
                     )
-                    .offset(y = statusBarHeight + frame.titleTopDp.dp)
+                    // 紧凑顶栏居中容纳放大文字，不能把默认20dp顶部偏移叠到两倍行高上。
+                    .padding(top = statusBarHeight + (frame.titleTopDp - 20f).coerceAtLeast(0f).dp)
+                    .fillMaxHeight()
+                    .wrapContentHeight(Alignment.CenterVertically)
                     .semantics { heading() },
         )
         if (headerAction != null) {
@@ -363,7 +372,9 @@ internal fun KiyoriCollapsingSettingsHeader(
                     Modifier
                         .align(Alignment.TopEnd)
                         .offset(x = (-KiyoriTopBarGeometry.endPadding).dp, y = statusBarHeight + KiyoriSearchGeometry.verticalPadding.dp)
-                        .size(width = headerActionWidth, height = 48.dp),
+                        .size(width = headerActionWidth, height = 48.dp)
+                        .clip(CircleShape)
+                        .background(colors.cardBackground),
                 contentAlignment = Alignment.CenterEnd,
             ) {
                 CompositionLocalProvider(

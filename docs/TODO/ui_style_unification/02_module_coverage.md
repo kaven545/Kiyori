@@ -11,12 +11,12 @@ Activity 和 21 份扩展 UI 源码；逐项名称、来源与目标见 [入口�
 | 页面族 | 入口与唯一状态 owner | 本轮共用改造与定向处理 | 所需现场证据 |
 | --- | --- | --- | --- |
 | 首页、负一屏、主导航、AI 抽屉 | `KiyoriSoftwareHomePage`、`KiyoriMinusOnePage`、`KiyoriShellState` | 根 Expressive Theme、语义表面、用户字体、统一栏；负一屏普通文字接入角色 | 导航恢复、桌面/折叠姿态、手势返回 |
-| 全部设置 | 29 个 `KiyoriSettingsRoute`、`KiyoriSettingsNavigationState` | 域主题投影根颜色；设置行/选择/说明继承字号；首页默认54dp且允许增高 | 每项持久化、长语言、键盘、覆盖升级 |
+| 全部设置 | 29 个 `KiyoriSettingsRoute`、`KiyoriSettingsNavigationState` | 域主题投影根颜色；灰底白色分组、蓝色标题/选中值；Shell不再覆盖强调色，设置行/选择/说明继承字号；首页默认54dp且允许增高 | 每项持久化、长语言、键盘、覆盖升级 |
 | AI 会话 | `AIChatScreen`、原 ChatViewModel | 消息与设置文字角色、输入菜单排版、48dp助手设置行；定位器收藏独立48dp且长序号可增宽，历史提示关闭独立可达 | 流式回复、附件、工具审批、会话切换 |
 | 悬浮聊天与权限窗口 | 原 FloatingWindowManager、ToolPermissionSystem | 同一 Typography 默认与快照；权限详情滚动，三种决策各自可达 | OEM overlay、授权往返、焦点与读屏 |
 | 工作流与记忆 | WorkflowList/Detail、MemoryScreen 原 owner | 根主题和通用栏；工作流状态成对语义色、去掉缩小开关 | 画布拖动、任务取消、记忆导入与恢复 |
 | 扩展、MCP、市场、发布 | PackageManager、MCP、UnifiedMarket 与原发布 owner | 根主题、统一空态；插件名称与多状态换行；环境配置与普通文字接入角色 | 安装/停用、真实连接、登录与发布；本轮不执行外部发布 |
-| 工具目录 | `ToolboxCatalog`、`ToolboxPreferences` | 名称、用途、图标、独立更多按钮；字体感知列数；保留分组/顺序/长按 | 所有工具实际打开、分组编辑、快捷入口往返 |
+| 工具目录 | `ToolboxCatalog`、`ToolboxPreferences` | 胶囊/紧凑列表可切换且持久保存；列表默认56dp、名称/用途/独立更多；字体感知列数，保留分组/顺序/颜色/长按 | 所有工具实际打开、两布局现场切换、分组编辑、快捷入口往返 |
 | 图片生成、拼接、缩小、放大 | 原各 Image Route、冻结任务 owner | 三个图片工具补齐 Toolbox 归属；局部字体不重置；生成底栏复用共用组件；提示词菜单和负面折叠独立48dp，折叠不清空内容 | 原模型、精度、画布下的生成/取消/保存；不得以改参数替代 |
 | 音视频、网页打包 | FFmpegToolbox、HtmlPackager 原 owner | 表单最大840dp、16dp边距和统一字段/分组；保留执行/导出生命周期 | 文件 Provider、转码、取消、导出、IME |
 | 设备诊断与调试 | UIDebugger、RuntimePerformance、ProcessLimit | 共用 ToolboxForm 或限宽 LazyColumn；诊断字号和任务状态保持原 owner | 授权、真实采样、暂停/重试、后台生命周期 |

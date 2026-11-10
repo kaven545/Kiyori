@@ -16,6 +16,7 @@ import androidx.compose.ui.res.stringResource
 import com.ai.assistance.operit.R
 import com.kiyori.capability.settings.navigation.KiyoriSettingsDetail
 import com.kiyori.design.theme.KiyoriSemanticTone
+import com.kiyori.data.preferences.ToolboxViewMode
 import com.kiyori.feature.toolbox.ToolboxFavoritesEditor
 import com.kiyori.feature.toolbox.ToolboxGroupManager
 import com.kiyori.feature.toolbox.ToolboxPreferenceNotice
@@ -35,6 +36,7 @@ internal fun KiyoriToolboxSettingsPage(
     var editing by rememberSaveable { mutableStateOf(false) }
     var clearColors by rememberSaveable { mutableStateOf(false) }
     var groups by rememberSaveable { mutableStateOf(false) }
+    var choosingLayout by rememberSaveable { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
     BackHandler(onBack = onBack)
     KiyoriCollapsingSettingsPage(title = "工具箱", onBack = onBack, modifier = modifier) {
@@ -47,6 +49,11 @@ internal fun KiyoriToolboxSettingsPage(
         }
         item {
             KiyoriSettingsGroupSection("页面布局", "") {
+                KiyoriSettingsRow(title = stringResource(R.string.toolbox_layout_title), description = "胶囊和列表共用分组、常用工具与自定义颜色",
+                    value = stringResource(if (preferences.value?.viewMode == ToolboxViewMode.CAPSULES) R.string.toolbox_layout_capsules else R.string.toolbox_layout_list),
+                    kind = KiyoriSettingsRowKind.NAVIGATION, enabled = preferences.value != null && !preferences.saving,
+                    onClick = { choosingLayout = true })
+                KiyoriSettingsDivider()
                 KiyoriSettingsRow(title = "常用工具", description = "添加、移除与调整顺序",
                     kind = KiyoriSettingsRowKind.NAVIGATION, icon = Icons.Outlined.StarOutline,
                     iconTone = KiyoriSemanticTone.ORANGE, onClick = { editing = true })
@@ -80,6 +87,19 @@ internal fun KiyoriToolboxSettingsPage(
     }
     if (editing) ToolboxFavoritesEditor(tools, preferences, onDismiss = { editing = false })
     if (groups) ToolboxGroupManager(tools, preferences, onDismiss = { groups = false })
+    if (choosingLayout) KiyoriSettingsSelectionSheet(
+        selection = KiyoriSettingsSelection(
+            title = stringResource(R.string.toolbox_layout_title),
+            currentValue = stringResource(if (preferences.value?.viewMode == ToolboxViewMode.CAPSULES) R.string.toolbox_layout_capsules else R.string.toolbox_layout_list),
+            options = ToolboxViewMode.entries.map { mode ->
+                KiyoriSettingsSelectionOption(
+                    label = stringResource(if (mode == ToolboxViewMode.CAPSULES) R.string.toolbox_layout_capsules else R.string.toolbox_layout_list),
+                    selected = preferences.value?.viewMode == mode,
+                    onSelect = { scope.launch { preferences.save { setViewMode(mode) } } },
+                )
+            },
+        ), onDismiss = { choosingLayout = false }, onSelect = { it.onSelect() },
+    )
     if (clearColors) AlertDialog(
         onDismissRequest = { if (!preferences.saving) clearColors = false },
         title = { Text("清除所有自定义颜色？") },

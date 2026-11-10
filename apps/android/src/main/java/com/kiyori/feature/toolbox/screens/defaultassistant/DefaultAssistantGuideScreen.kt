@@ -295,7 +295,8 @@ private fun GuideStepCard(
     Card(
         modifier = Modifier.fillMaxWidth(),
         shape = KiyoriUiShapes.card,
-        elevation = CardDefaults.cardElevation(defaultElevation = 2.dp),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
+        elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
         onClick = onToggleExpanded
     ) {
         Column(

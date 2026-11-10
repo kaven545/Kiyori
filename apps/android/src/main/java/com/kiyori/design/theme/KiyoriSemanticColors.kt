@@ -72,5 +72,6 @@ internal fun resolveKiyoriWeatherSunColor(isDark: Boolean): Color =
     if (isDark) {
         Color(0xFFFFD166)
     } else {
-        Color(0xFFC57C00)
+        // 灰色页面画布上保持3:1图形对比度，底栏选中黄继续独立。
+        Color(0xFFB87300)
     }

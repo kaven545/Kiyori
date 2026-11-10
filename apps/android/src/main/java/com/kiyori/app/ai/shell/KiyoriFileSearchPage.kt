@@ -44,7 +44,7 @@ import com.ai.assistance.operit.data.preferences.FileManagerSortMode
 import com.ai.assistance.operit.ui.features.toolbox.screens.filemanager.models.*
 import com.kiyori.capability.files.FileManagerCategory
 import com.kiyori.design.theme.KiyoriBottomBarGeometry
-import com.kiyori.design.theme.KiyoriBrowserTheme
+import com.kiyori.design.theme.KiyoriSettingsTheme
 import com.kiyori.design.theme.KiyoriSearchGeometry
 import com.kiyori.design.theme.KiyoriSemanticTone
 import com.kiyori.design.theme.KiyoriUiShapes
@@ -406,7 +406,7 @@ internal fun KiyoriFileSearchPage(manager: FileManagerViewModel, active: Boolean
 @Composable
 internal fun KiyoriFileSearchTopBar(onBack: () -> Unit, backLabel: String, backEnabled: Boolean = true,
     trailingAction: @Composable () -> Unit, searchContent: @Composable () -> Unit) {
-    KiyoriBrowserTheme {
+    KiyoriSettingsTheme {
         KiyoriSearchTopBar(leading = {
             IconButton(onBack, enabled = backEnabled, modifier = Modifier.size(KiyoriSearchGeometry.leadingAction.dp)) {
                 Icon(Icons.AutoMirrored.Filled.ArrowBack, backLabel, Modifier.size(KiyoriSearchGeometry.icon.dp))

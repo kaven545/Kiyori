@@ -1,6 +1,5 @@
 package com.kiyori.ui.components
 
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -39,19 +38,19 @@ internal fun ToolboxForm(
     }
 }
 
-/** 工具与语音表单共用轻描边卡片，颜色始终来自当前 Material 主题。 */
+/** 工具与语音表单共用平面分组，灰色画布与白色内容的层次来自根主题。 */
 @Composable
 internal fun ToolboxSection(title: String? = null, icon: ImageVector? = null, content: @Composable ColumnScope.() -> Unit) {
     Card(
         modifier = Modifier.fillMaxWidth(), shape = KiyoriUiShapes.card,
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
-        border = BorderStroke(0.7.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)),
         elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
     ) {
         Column(Modifier.padding(KiyoriLayoutTokens.sectionPadding), verticalArrangement = Arrangement.spacedBy(KiyoriLayoutTokens.sectionGap)) {
             if (title != null) Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
                 icon?.let { Icon(it, null, Modifier.size(18.dp), tint = MaterialTheme.colorScheme.primary) }
-                Text(title, modifier = Modifier.semantics { heading() }, style = MaterialTheme.typography.titleSmall)
+                Text(title, modifier = Modifier.semantics { heading() }, style = MaterialTheme.typography.titleSmall,
+                    color = MaterialTheme.colorScheme.primary)
             }
             content()
         }

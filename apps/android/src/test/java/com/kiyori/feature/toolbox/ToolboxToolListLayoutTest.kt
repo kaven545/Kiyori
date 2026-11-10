@@ -7,6 +7,7 @@ import androidx.activity.ComponentActivity
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.size
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Build
 import androidx.compose.material3.MaterialTheme
@@ -14,6 +15,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.SideEffect
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.platform.ComposeView
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.ViewRootForTest
@@ -42,6 +44,140 @@ class ToolboxToolListLayoutTest {
     private val tools = (0..3).map { index ->
         ToolboxItem("test.$index", "Tool $index · Long descriptive title", "Inspect inputs, run a task and review the result.",
             Icons.Outlined.Build, ToolboxCategory.DEVELOPMENT)
+    }
+
+    @Test fun capsulesWrapAndExposeOriginalOpenAndManageActions() {
+        for (width in listOf(320, 600, 840)) for (font in listOf(1f, 2f)) for (dark in listOf(false, true)) {
+            val opened = mutableListOf<String>()
+            val managed = mutableListOf<String>()
+            render(width, font, dark) {
+                androidx.compose.foundation.layout.Box(Modifier.padding(16.dp)) {
+                    ToolboxToolCollection(tools, mapOf("test.0" to "BROWSER"),
+                        com.kiyori.data.preferences.ToolboxViewMode.CAPSULES,
+                        { opened += it.id }, { managed += it.id })
+                }
+            }.use { rendered ->
+                val actions = rendered.nodes().filter { it.config.getOrNull(SemanticsActions.OnClick) != null }
+                assertEquals(tools.size, actions.size)
+                actions.forEach { node ->
+                    val bounds = node.boundsInRoot
+                    assertTrue("capsule $width/$font: $bounds", bounds.width >= 48 && bounds.height >= 48)
+                    assertTrue(bounds.left >= 16 && bounds.right <= width - 16)
+                    assertEquals(Role.Button, node.config[SemanticsProperties.Role])
+                    assertTrue(node.config[SemanticsActions.OnClick].action!!.invoke())
+                    assertTrue(node.config[SemanticsActions.OnLongClick].action!!.invoke())
+                }
+                actions.indices.forEach { a -> (a + 1 until actions.size).forEach { b ->
+                    assertFalse("capsules overlap", actions[a].boundsInRoot.overlaps(actions[b].boundsInRoot))
+                } }
+                assertEquals(tools.map { it.id }, opened)
+                assertEquals(tools.map { it.id }, managed)
+                rendered.capture("capsules-$width-$font-$dark")
+            }
+        }
+    }
+
+    @Test fun listUsesCompactDefaultRowsWithoutShrinkingItsActions() {
+        val compact = tools.take(1).map { it.copy(title = "文件", description = "打开文档") }
+        render(360) {
+            ToolboxToolList(compact, emptyMap(), {}, {})
+        }.use { rendered ->
+            val actions = rendered.nodes().filter { it.config.getOrNull(SemanticsActions.OnClick) != null }
+            val open = actions.single { it.config.getOrNull(SemanticsActions.OnLongClick) != null }
+            assertEquals(56f, open.boundsInRoot.height, 1f)
+            assertTrue(actions.all { it.boundsInRoot.width >= 48 && it.boundsInRoot.height >= 48 })
+        }
+    }
+
+    @Test fun sharedSearchStaysCompactWithSeparateActionsAndPreservesEditingState() {
+        for (width in listOf(320, 600, 840)) for (font in listOf(1f, 1.5f, 2f)) for (dark in listOf(false, true)) {
+            var cleared = false
+            val value = androidx.compose.ui.text.input.TextFieldValue("Search text",
+                selection = androidx.compose.ui.text.TextRange(1, 4),
+                composition = androidx.compose.ui.text.TextRange(0, 6))
+            var changed: androidx.compose.ui.text.input.TextFieldValue? = null
+            render(width, font, dark) {
+                val requester = androidx.compose.runtime.remember { androidx.compose.ui.focus.FocusRequester() }
+                androidx.compose.runtime.LaunchedEffect(Unit) { requester.requestFocus() }
+                com.kiyori.ui.components.KiyoriSearchField(value, { changed = it },
+                    Modifier.fillMaxWidth().padding(16.dp).then(Modifier.focusRequester(requester)),
+                    leadingIcon = { androidx.compose.material3.Icon(Icons.Outlined.Build, null) },
+                    trailingIcon = { androidx.compose.material3.IconButton({ cleared = true }, Modifier.size(48.dp)) {
+                        androidx.compose.material3.Icon(Icons.Outlined.Build, "清除测试搜索")
+                    } },
+                )
+            }.use { rendered ->
+                val field = rendered.nodes().single { it.config.getOrNull(SemanticsActions.SetText) != null }
+                val clear = rendered.nodes().single { it.config.getOrNull(SemanticsProperties.Role) == Role.Button }
+                if (font == 1f) assertEquals("redundant icon padding", 48f, field.boundsInRoot.height, 1f)
+                assertTrue(field.boundsInRoot.height >= 48)
+                assertTrue("clear action $width/$font: ${clear.boundsInRoot}", clear.boundsInRoot.width >= 48 && clear.boundsInRoot.height >= 48)
+                assertTrue(field.boundsInRoot.contains(clear.boundsInRoot.center))
+                assertTrue(field.boundsInRoot.width - clear.boundsInRoot.width >= 80)
+                assertEquals(value.selection, field.config[SemanticsProperties.TextSelectionRange])
+                assertTrue(clear.config[SemanticsActions.OnClick].action!!.invoke())
+                assertTrue(cleared)
+                assertTrue("focus should not erase composing text", changed == null || changed!!.composition == value.composition)
+                rendered.capture("compact-search-$width-$font-$dark")
+            }
+        }
+    }
+
+    @Test fun actualShellSettingsAndContentBoundariesKeepRootAccentAndCanvas() {
+        val typography = KiyoriTypography.copy(bodyMedium = KiyoriTypography.bodyMedium.copy(fontSize = 19.sp))
+        for (dark in listOf(false, true)) for (route in listOf(null,
+            com.kiyori.capability.settings.navigation.KiyoriSettingsRoute.HOME,
+            com.kiyori.capability.settings.navigation.KiyoriSettingsRoute.BROWSER_TEXT_SIZE)) {
+            val scheme = resolveKiyoriColorScheme(dark).copy(primary = androidx.compose.ui.graphics.Color(0xFF7556A8))
+            var observed = false
+            render(360, dark = dark, scheme = scheme, typography = typography) {
+                com.kiyori.app.shell.KiyoriShellSurfaceThemeBoundary(route) {
+                    com.kiyori.ui.components.KiyoriContentTheme {
+                        val actualScheme = MaterialTheme.colorScheme
+                        val actualType = MaterialTheme.typography
+                        SideEffect {
+                            assertEquals(scheme, actualScheme)
+                            assertEquals(typography, actualType)
+                            observed = true
+                        }
+                    }
+                }
+            }.use { assertTrue(observed) }
+        }
+    }
+
+    @Test fun settingsGroupsRenderReferenceHierarchyAndSingleToggleAction() {
+        for (width in listOf(320, 600)) for (font in listOf(1f, 2f)) for (dark in listOf(false, true)) {
+            var toggled = false
+            render(width, font, dark) {
+                com.kiyori.ui.components.settings.KiyoriCollapsingSettingsPage(
+                    title = "数据和存储", onBack = {}, collapseOnScroll = false,
+                    headerAction = { com.kiyori.ui.components.KiyoriTopBarIconButton({}) {
+                        androidx.compose.material3.Icon(Icons.Outlined.Build, "页面操作")
+                    } },
+                ) {
+                    item { com.kiyori.app.ai.shell.KiyoriSettingsGroupSection("自动下载媒体", "设置立即生效") {
+                        com.kiyori.app.ai.shell.KiyoriSettingsRow("使用移动数据时", "图片、视频和文件",
+                            com.kiyori.app.ai.shell.KiyoriSettingsRowKind.TOGGLE, checked = true,
+                            icon = Icons.Outlined.Build, onClick = { toggled = true })
+                        com.kiyori.app.ai.shell.KiyoriSettingsDivider()
+                        com.kiyori.app.ai.shell.KiyoriSettingsRow("存储使用情况", "",
+                            com.kiyori.app.ai.shell.KiyoriSettingsRowKind.NAVIGATION, value = "279 MB", onClick = {})
+                    } }
+                }
+            }.use { rendered ->
+                val toggle = rendered.nodes().single { it.config.getOrNull(SemanticsProperties.Role) == Role.Switch }
+                assertTrue(toggle.boundsInRoot.height >= 48 && toggle.boundsInRoot.right <= width)
+                assertEquals(androidx.compose.ui.state.ToggleableState.On, toggle.config[SemanticsProperties.ToggleableState])
+                assertTrue(toggle.config[SemanticsActions.OnClick].action!!.invoke())
+                assertTrue(toggled)
+                val texts = rendered.nodes().filter { it.config.getOrNull(SemanticsProperties.Text) != null }
+                fun textBounds(label: String) = texts.single { it.config[SemanticsProperties.Text].any { t -> t.text == label } }.boundsInRoot
+                assertTrue(textBounds("自动下载媒体").bottom <= textBounds("使用移动数据时").top)
+                assertTrue(textBounds("存储使用情况").bottom < textBounds("设置立即生效").top)
+                rendered.capture("reference-settings-$width-$font-$dark")
+            }
+        }
     }
 
     @Test fun listKeepsDistinctAccessibleActionsAcrossWindowAndTextSizes() {

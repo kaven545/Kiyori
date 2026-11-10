@@ -67,7 +67,6 @@ import com.kiyori.feature.scanner.KiyoriCodeScannerPage
 import com.kiyori.app.ai.shell.KiyoriToolboxSettingsPage
 import com.kiyori.capability.browser.presentation.KiyoriBrowserWorkspaceRoute
 import com.kiyori.capability.settings.navigation.KiyoriSettingsRoute
-import com.kiyori.design.theme.KiyoriBrowserTheme
 import com.kiyori.design.theme.KiyoriSettingsTheme
 import com.kiyori.feature.about.screens.KiyoriOpenSourceLicensesPage
 import com.kiyori.feature.agreement.screens.KiyoriLegalDocument
@@ -91,18 +90,17 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.dropWhile
 
 @Composable
-private fun KiyoriShellSurfaceThemeBoundary(
+internal fun KiyoriShellSurfaceThemeBoundary(
     settingsRoute: KiyoriSettingsRoute?,
     content: @Composable () -> Unit,
 ) {
-    KiyoriBrowserTheme {
-        // 设置页的选择面板与折叠列表是同级节点。主题边界必须包住完整子页，
-        // 否则面板会在列表内部主题退出后读取不到 LocalKiyoriSettingsColors。
-        if (shouldProvideKiyoriSettingsTheme(settingsRoute)) {
-            KiyoriSettingsTheme(content)
-        } else {
-            content()
-        }
+    // 浏览器仅在自身工作区提供中性chrome。Shell覆盖层如果再次套浏览器主题，
+    // 设置的开关、滑块和文件操作会丢失应用强调色，嵌套设置主题也无法恢复。
+    // 同时包住设置列表和同级选择面板，确保它们共享严格的颜色provider。
+    if (shouldProvideKiyoriSettingsTheme(settingsRoute)) {
+        KiyoriSettingsTheme(content)
+    } else {
+        content()
     }
 }
 

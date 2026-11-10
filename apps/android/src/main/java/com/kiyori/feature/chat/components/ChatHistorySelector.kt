@@ -152,7 +152,7 @@ import com.kiyori.data.repository.ChatGroupTarget
 import com.kiyori.data.repository.ChatHistoryManager
 import com.kiyori.data.repository.ChatOrderMove
 import com.kiyori.data.repository.ChatPositionSnapshot
-import com.kiyori.design.theme.KiyoriBrowserTheme
+import com.kiyori.ui.components.KiyoriContentTheme
 import com.kiyori.design.theme.KiyoriSearchGeometry
 import com.kiyori.design.theme.KiyoriSemanticTone
 import com.kiyori.design.theme.KiyoriUiShapes
@@ -685,7 +685,7 @@ private fun HistorySearchField(
     onSearchAction: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    KiyoriBrowserTheme {
+    KiyoriContentTheme {
         val context = LocalContext.current
         val localizedResources = LocalResources.current
         val hintDescription = localizedResources.getString(R.string.search_chat_history_hint)
@@ -694,7 +694,7 @@ private fun HistorySearchField(
                     .fillMaxWidth()
                     .heightIn(min = KiyoriSearchGeometry.fieldHeight.dp),
             shape = KiyoriUiShapes.field,
-            color = MaterialTheme.colorScheme.background,
+            color = MaterialTheme.colorScheme.surfaceContainerLow,
             border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline)) {
                 Row(
                     modifier = Modifier

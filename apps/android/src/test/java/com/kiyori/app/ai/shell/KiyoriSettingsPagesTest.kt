@@ -392,12 +392,10 @@ class KiyoriSettingsPagesTest {
             repositoryFile(
                 "apps/android/src/main/java/com/kiyori/app/ai/shell/KiyoriSettingsUi.kt",
             ).readText()
-        assertFalse(settingsUiSource.contains("icon?.let"))
-        assertTrue(
-            settingsUiSource.contains(
-                "子页面统一采用“网页浏览器”式无 leading icon 行",
-            ),
-        )
+        // 参考图分组行仅在调用者提供图标时显示语义徽标，不能再忽略已有参数。
+        assertTrue(settingsUiSource.contains("icon?.let"))
+        assertTrue(settingsUiSource.contains("KiyoriSemanticIconBadge(it, iconTone"))
+        assertTrue(settingsUiSource.contains("containerSize = 32.dp, iconSize = 20.dp"))
 
         val userPreferencesSource =
             repositoryFile(

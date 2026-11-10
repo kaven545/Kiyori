@@ -262,9 +262,9 @@ private fun FileHomeSection(title: String, group: String, entries: List<KiyoriFi
     KiyoriSettingsGroupCard {
         Column(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp)) {
             Row(Modifier.fillMaxWidth().heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically) {
-                Box(Modifier.width(3.dp).height(18.dp).background(MaterialTheme.colorScheme.primary))
                 Text(title, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold,
-                    modifier = Modifier.weight(1f).padding(start = 10.dp).semantics { heading() })
+                    color = LocalKiyoriSettingsColors.current.accent,
+                    modifier = Modifier.weight(1f).semantics { heading() })
                 TextButton({ onPage(group) }, contentPadding = PaddingValues(start = 12.dp, end = 0.dp)) {
                     Text("全部", style = MaterialTheme.typography.bodySmall)
                     Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, "管理$title", Modifier.size(18.dp))
