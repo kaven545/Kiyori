@@ -24,6 +24,7 @@ import com.ai.assistance.operit.R
 import com.ai.assistance.operit.services.UIDebuggerService
 import com.kiyori.design.theme.KiyoriUiShapes
 import com.kiyori.ui.components.ToolboxSection
+import com.kiyori.ui.components.ToolboxForm
 import com.kiyori.platform.util.AppLogger
 
 @Composable
@@ -48,7 +49,7 @@ fun UIDebuggerScreen(navController: NavController, viewModel: UIDebuggerViewMode
             error = "操作失败，请检查悬浮窗权限和系统服务限制后重试。"
         }
     }
-    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+    ToolboxForm {
         Text(stringResource(R.string.ui_debugger_description), style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant)
         ToolboxSection("界面检查器", Icons.AutoMirrored.Outlined.OpenInNew) {

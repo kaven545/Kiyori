@@ -13,9 +13,8 @@ import androidx.compose.ui.unit.dp
 /**
  * Cross-surface UI tokens derived from the active Material theme.
  *
- * Settings already defines the product's visual hierarchy. These tokens expose that hierarchy to
- * AI, browser and media surfaces without introducing another color source or changing navigation
- * and state ownership.
+ * The root theme defines the product's visual hierarchy. Domain surfaces project its semantic
+ * roles without introducing another color source or changing navigation and state ownership.
  */
 @Immutable
 data class KiyoriUiColors(
@@ -42,7 +41,7 @@ data class KiyoriUiColors(
 @Immutable
 data class KiyoriUiTokens(
     val colors: KiyoriUiColors,
-    val touchTarget: Dp = 40.dp,
+    val touchTarget: Dp = 48.dp,
     val iconSize: Dp = 20.dp,
     val compactIconSize: Dp = 18.dp,
 )
@@ -51,16 +50,26 @@ data class KiyoriUiTokens(
 object KiyoriUiShapes {
     val card = RoundedCornerShape(16.dp)
     val control = RoundedCornerShape(12.dp)
-    val field = RoundedCornerShape(14.dp)
-    val dialog = RoundedCornerShape(20.dp)
-    val sheet = RoundedCornerShape(topStart = 16.dp, topEnd = 16.dp)
+    val field = RoundedCornerShape(12.dp)
+    val dialog = RoundedCornerShape(28.dp)
+    val sheet = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)
+}
+
+/** Shared rhythm and readable widths; media, tables and canvases own their content geometry. */
+object KiyoriLayoutTokens {
+    val pagePadding = 16.dp
+    val sectionPadding = 12.dp
+    val sectionGap = 12.dp
+    val groupGap = 24.dp
+    val formMaxWidth = 840.dp
+    val minimumTouchTarget = 48.dp
 }
 
 /** Material component shape defaults shared by every root theme, including legacy utility screens. */
 val KiyoriMaterialShapes =
     Shapes(
-        extraSmall = KiyoriUiShapes.control,
-        small = KiyoriUiShapes.control,
+        extraSmall = RoundedCornerShape(4.dp),
+        small = RoundedCornerShape(8.dp),
         medium = KiyoriUiShapes.field,
         large = KiyoriUiShapes.card,
         extraLarge = KiyoriUiShapes.dialog,

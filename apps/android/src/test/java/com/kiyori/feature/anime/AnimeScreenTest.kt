@@ -265,7 +265,7 @@ class AnimeScreenTest {
             val actions = listOf("搜索番剧","历史记录","离线下载","刷新").map { label ->
                 ui.nodes().single { it.config.getOrNull(SemanticsActions.OnClick) != null && ui.containsLabel(it,label) }.boundsInRoot
             }
-            actions.forEach { assertEquals(40f,it.width,.1f); assertEquals(40f,it.height,.1f) }
+            actions.forEach { assertEquals(48f,it.width,.1f); assertEquals(48f,it.height,.1f) }
             assertTrue(actions.zipWithNext().all { (a,b) -> a.left < b.left })
             val tabs = ui.nodes().filter { it.config.getOrNull(SemanticsProperties.Role) == Role.Tab }.sortedBy { it.boundsInRoot.left }
             assertEquals(listOf("索引","时间表","追番","规则","我的"),tabs.map { node -> AnimeTab.entries.single { ui.containsLabel(node,it.label) }.label })
@@ -650,7 +650,10 @@ class AnimeScreenTest {
                 val before = field.boundsInRoot
                 field.config[SemanticsActions.SetText].action!!.invoke(androidx.compose.ui.text.AnnotatedString("番剧")); ui.settle(); ui.click("搜索番剧")
                 assertNotNull(server.takeRequest(2,java.util.concurrent.TimeUnit.SECONDS)); ui.awaitText("搜索结果：2部番剧")
-                assertEquals(before,ui.nodes().single { it.config.getOrNull(SemanticsActions.SetText) != null }.boundsInRoot)
+                val after = ui.nodes().single { it.config.getOrNull(SemanticsActions.SetText) != null }.boundsInRoot
+                // 提示字与正文可有不同字形度量；输入框水平预算与文字中心必须保持。
+                assertEquals(before.left,after.left,.1f); assertEquals(before.right,after.right,.1f)
+                assertEquals(before.center.y,after.center.y,.1f)
                 ui.click("筛选番剧"); ui.click("日常"); ui.click("原创"); ui.click("2月"); ui.click("周一")
                 assertNull("编辑筛选草稿不能发起请求",server.takeRequest(100,java.util.concurrent.TimeUnit.MILLISECONDS))
                 ui.click("应用")

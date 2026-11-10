@@ -1,7 +1,9 @@
 # UI 全量盘点与验收矩阵
 
-状态：`AUDITED LOCALLY / DEVICE VERIFICATION PENDING`。本文件是本专项的页面/组件覆盖清单，不替代代码和实际设备验收；状态以当前
-工作树和后续检查结果为准。
+本文件归档2026-08-30的历史盘点，历史状态：`AUDITED LOCALLY / DEVICE VERIFICATION PENDING`。
+旧路径、数量与审查记录不代表当前候选已验收。2026-11-10起的入口、设计和逐模块边界见
+[Material设计方案](01_material_design_plan.md)、[模块覆盖矩阵](02_module_coverage.md)与自动生成的
+[声明清单](page_inventory.csv)，不能沿用本表状态关闭新一轮验收。
 
 ## 基线扫描
 

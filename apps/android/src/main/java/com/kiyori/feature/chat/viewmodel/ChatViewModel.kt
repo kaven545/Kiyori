@@ -2480,8 +2480,8 @@ class ChatViewModel(
     }
 
     /** 设置权限系统的颜色方案 */
-    fun setPermissionSystemColorScheme(colorScheme: ColorScheme?) {
-        toolPermissionSystem.setColorScheme(colorScheme)
+    fun setPermissionSystemColorScheme(colorScheme: ColorScheme?, typography: Typography? = null) {
+        toolPermissionSystem.setColorScheme(colorScheme, typography)
     }
 
     fun launchFloatingModeIn(

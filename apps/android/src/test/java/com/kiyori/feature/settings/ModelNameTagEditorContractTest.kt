@@ -52,13 +52,13 @@ class ModelNameTagEditorContractTest {
         assertFalse(editor.contains("ContextualFlowRowOverflow"))
         assertFalse(editor.contains("FlowRowOverflow"))
 
-        assertTrue(tokens.contains("ModelSettingsActionHeight = 40.dp"))
+        assertTrue(tokens.contains("ModelSettingsActionHeight = 48.dp"))
         assertTrue(tokens.contains("ModelSettingsActionShape = RoundedCornerShape(12.dp)"))
         assertTrue(tokens.contains("ModelSettingsActionIconSize = 17.dp"))
 
         val modelTagBlock =
             editor
-                .substringAfter("private fun ModelNameTag(")
+                .substringAfter("internal fun ModelNameTag(")
                 .substringBefore("private fun ModelOverflowChip(")
         assertTrue(modelTagBlock.contains("softWrap = true"))
         assertFalse(modelTagBlock.contains("maxLines = 1"))

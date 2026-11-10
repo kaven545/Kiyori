@@ -25,6 +25,7 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -914,7 +915,7 @@ private fun ChatMessageLocatorDialog(
 }
 
 @Composable
-private fun ChatMessageLocatorRow(
+internal fun ChatMessageLocatorRow(
     index: Int,
     preview: ChatMessageLocatorPreview,
     isFavorite: Boolean,
@@ -1039,7 +1040,8 @@ private fun ChatMessageLocatorRow(
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Row(
-                modifier = Modifier.width(90.dp),
+                // 长序号和大字体需要与收藏操作共同占宽，不能挤压其真实点击区。
+                modifier = Modifier.widthIn(min = 90.dp),
                 horizontalArrangement = Arrangement.spacedBy(4.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
@@ -1055,7 +1057,7 @@ private fun ChatMessageLocatorRow(
                         )
                         IconButton(
                             onClick = onToggleFavorite,
-                            modifier = Modifier.size(18.dp),
+                            modifier = Modifier.size(48.dp),
                         ) {
                             Icon(
                                 imageVector =

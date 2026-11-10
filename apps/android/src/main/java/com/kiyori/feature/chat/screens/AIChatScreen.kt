@@ -192,7 +192,10 @@ val actualViewModel: ChatViewModel =
         }
 
     // 设置权限系统的颜色方案
-    LaunchedEffect(colorScheme) { actualViewModel.setPermissionSystemColorScheme(colorScheme) }
+    val permissionTypography = MaterialTheme.typography
+    LaunchedEffect(colorScheme, permissionTypography) {
+        actualViewModel.setPermissionSystemColorScheme(colorScheme, permissionTypography)
+    }
 
     // Monitor shared files from external apps
     val sharedFiles by SharedFileHandler.sharedFiles.collectAsState()

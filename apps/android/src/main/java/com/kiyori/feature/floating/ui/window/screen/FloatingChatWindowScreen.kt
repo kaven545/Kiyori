@@ -456,13 +456,14 @@ private fun TitleBar(
     Box(
         modifier = Modifier
             .fillMaxWidth()
-            .height(48.dp)
+            // 标题栏只有图标与拖动区：固定56dp让内边距后仍有48dp，避免fillMaxSize吞掉聊天正文。
+            .height(56.dp)
             .background(
                 MaterialTheme.colorScheme.surfaceVariant.copy(
                     alpha = if (viewModel.titleBarHover) 0.3f else 0.2f
                 )
             )
-            .padding(horizontal = 16.dp, vertical = 8.dp)
+            .padding(horizontal = 8.dp, vertical = 4.dp)
             .pointerInput(Unit) {
                 awaitPointerEventScope {
                     while (true) {
@@ -479,7 +480,7 @@ private fun TitleBar(
             ) {
                 // 左侧按钮组
                 Row(
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    horizontalArrangement = Arrangement.spacedBy(0.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     TitleBarButton(
@@ -519,7 +520,7 @@ private fun TitleBar(
 
                 // 右侧按钮组
                 Row(
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    horizontalArrangement = Arrangement.spacedBy(0.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     // 返回主应用按钮
@@ -592,7 +593,7 @@ private fun TitleBarButton(
     IconButton(
         onClick = onClick,
         enabled = enabled,
-        modifier = Modifier.size(40.dp)
+        modifier = Modifier.size(48.dp)
     ) {
         Icon(
             imageVector = icon,
@@ -613,7 +614,7 @@ private fun MinimizeButton(
     IconButton(
         onClick = onClick,
         modifier = Modifier
-            .size(40.dp)
+            .size(48.dp)
             .background(
                 color = if (viewModel.minimizeHover) primaryColor.copy(alpha = 0.1f) else Color.Transparent,
                 shape = CircleShape
@@ -648,7 +649,7 @@ private fun CloseButton(
     IconButton(
         onClick = onClick,
         modifier = modifier
-            .size(40.dp)
+            .size(48.dp)
             .background(
                 color = if (viewModel.closeHover) errorColor.copy(alpha = 0.1f) else Color.Transparent,
                 shape = CircleShape

@@ -2307,6 +2307,7 @@ class ArchitectureBoundaryTest(unittest.TestCase):
                 "apps/android/src/main/java/com/kiyori/feature/chat/components/ChatHistorySelector.kt",
                 "apps/android/src/main/java/com/kiyori/feature/extensions/screens/PackageManagerHeader.kt",
                 "apps/android/src/main/java/com/kiyori/feature/browser/WebSessionBrowserDiagnosticSheet.kt",
+                "apps/android/src/main/java/com/kiyori/feature/browser/BrowserConsoleSheet.kt",
                 "apps/android/src/main/java/com/kiyori/feature/browser/WebSessionDownloadDrawer.kt",
                 "apps/android/src/main/java/com/kiyori/app/ai/shell/KiyoriFileSearchPage.kt",
                 "apps/android/src/main/java/com/kiyori/app/ai/shell/KiyoriSettingsSearchPage.kt",
@@ -2323,6 +2324,7 @@ class ArchitectureBoundaryTest(unittest.TestCase):
                 'apps/android/src/main/java/com/kiyori/feature/browser/WebSessionBrowserScreen.kt',
             },
             "KiyoriSettingsTheme": {
+                "apps/android/src/main/java/com/kiyori/feature/reading/ReaderHostSettingsActivity.kt",
                 "apps/android/src/main/java/com/kiyori/feature/toolbox/screens/imagegeneration/LocalImageStyle.kt",
                 "apps/android/src/main/java/com/kiyori/app/ai/shell/KiyoriNetworkProxySettingsPage.kt",
                 "apps/android/src/main/java/com/kiyori/app/ai/shell/KiyoriBilibiliAccountSection.kt",
@@ -2464,7 +2466,7 @@ class ArchitectureBoundaryTest(unittest.TestCase):
             "    fun `theme resolver exposes only the fixed Kiyori light and dark palettes`() {\n"
             "        resolveKiyoriColorScheme(false)\n"
             "    }\n"
-            "    fun `settings palette keeps a neutral hierarchy in both application themes`() {\n"
+            "    fun `settings inherit supplied semantic roles in light dark and custom palettes`() {\n"
             "        resolveKiyoriSettingsColors(false)\n"
             "    }\n"
             "    fun `default text pairs exceed WCAG normal text contrast`() {\n"
@@ -2944,8 +2946,9 @@ class ArchitectureBoundaryTest(unittest.TestCase):
             "    typography: Typography = KiyoriTypography,\n"
             "    content: @Composable () -> Unit,\n"
             ") {\n"
-            "    MaterialTheme(\n"
+            "    MaterialExpressiveTheme(\n"
             "        colorScheme = colorScheme,\n"
+            "        motionScheme = MotionScheme.expressive(),\n"
             "        typography = typography,\n"
             "    ) {\n"
             "        Box(\n"
@@ -2954,7 +2957,7 @@ class ArchitectureBoundaryTest(unittest.TestCase):
             "                .background(colorScheme.background)\n"
             "                .then(modifier),\n"
             "        ) {\n"
-            "            content()\n"
+            "            CompositionLocalProvider(LocalContentColor provides colorScheme.onBackground) { content() }\n"
             "        }\n"
             "    }\n"
             "}\n",
@@ -3341,7 +3344,12 @@ class ArchitectureBoundaryTest(unittest.TestCase):
             encoding="utf-8",
         )
 
+        reader_settings = "apps/android/src/main/java/com/kiyori/feature/reading/ReaderHostSettingsActivity.kt"
+        write(reader_settings, "package com.kiyori.feature.reading\n"
+              "import com.kiyori.app.theme.KiyoriTheme\n"
+              "fun ReaderHostSettingsContent() { KiyoriTheme { } }\n")
         consumer_entries = [
+            (reader_settings, "com.kiyori.app.theme.KiyoriTheme"),
             (
                 M04_MAIN_ACTIVITY_PATH,
                 "com.kiyori.app.theme.KiyoriTheme",

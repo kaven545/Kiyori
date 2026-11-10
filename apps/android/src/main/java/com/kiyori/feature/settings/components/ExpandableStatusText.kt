@@ -54,7 +54,7 @@ fun ExpandableStatusText(
         if (hasOverflow || expanded) {
             IconButton(
                 onClick = { expanded = !expanded },
-                modifier = Modifier.size(24.dp)
+                modifier = Modifier.size(48.dp)
             ) {
                 Icon(
                     imageVector = Icons.Default.MoreHoriz,

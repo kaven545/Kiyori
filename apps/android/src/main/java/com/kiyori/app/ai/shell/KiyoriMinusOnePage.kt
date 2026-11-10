@@ -46,7 +46,6 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import com.ai.assistance.operit.R
 import com.ai.assistance.operit.core.tools.defaultTool.websession.browser.WebSessionBookmark
 import com.kiyori.design.theme.KiyoriTopBarGeometry
@@ -219,7 +218,7 @@ private fun KiyoriMinusOneTopBar(onClose: () -> Unit) {
     ) {
         Text(
             text = "负一屏",
-            fontSize = 20.sp,
+            style = MaterialTheme.typography.titleLarge,
             fontWeight = FontWeight.Bold,
             color = MaterialTheme.colorScheme.onSurface,
         )
@@ -247,7 +246,7 @@ private fun KiyoriMinusOneDataSection(
 ) {
     Text(
         text = "我的数据",
-        fontSize = 13.sp,
+        style = MaterialTheme.typography.bodyMedium,
         color = MaterialTheme.colorScheme.onSurfaceVariant,
         modifier = Modifier.padding(start = 4.dp),
     )
@@ -314,7 +313,7 @@ private fun KiyoriMinusOneDataSection(
                             )
                             Text(
                                 text = item.title,
-                                fontSize = 17.sp,
+                                style = MaterialTheme.typography.titleMedium,
                                 fontWeight = FontWeight.SemiBold,
                                 color = MaterialTheme.colorScheme.onSurface,
                             )
@@ -328,7 +327,7 @@ private fun KiyoriMinusOneDataSection(
                                     KiyoriMinusOneDataAction.OPEN_DOWNLOAD_DRAWER -> downloadCount.toString()
                                     KiyoriMinusOneDataAction.NONE -> item.count.toString()
                                 },
-                            fontSize = 20.sp,
+                            style = MaterialTheme.typography.titleLarge,
                             fontWeight = FontWeight.SemiBold,
                             color = colors.content,
                         )
@@ -354,7 +353,7 @@ private fun KiyoriMinusOneQuickToolsSection() {
             ) {
                 Text(
                     "快捷工具",
-                    fontSize = 16.sp,
+                    style = MaterialTheme.typography.bodyLarge,
                     fontWeight = FontWeight.SemiBold,
                     color = MaterialTheme.colorScheme.onSurface,
                 )
@@ -389,7 +388,7 @@ private fun KiyoriMinusOneQuickToolsSection() {
                                 )
                                 Text(
                                     text = tool.title,
-                                    fontSize = 13.sp,
+                                    style = MaterialTheme.typography.bodyMedium,
                                     fontWeight = FontWeight.Medium,
                                     color = MaterialTheme.colorScheme.onSurface,
                                     textAlign = TextAlign.Center,

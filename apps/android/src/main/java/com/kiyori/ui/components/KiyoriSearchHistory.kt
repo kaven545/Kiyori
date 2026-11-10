@@ -21,7 +21,6 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import com.ai.assistance.operit.R
 import com.kiyori.design.theme.KiyoriSemanticTone
 import com.kiyori.design.theme.KiyoriUiShapes
@@ -29,7 +28,7 @@ import com.kiyori.design.theme.resolveColors
 import com.kiyori.design.theme.KiyoriSearchGeometry
 
 @Composable internal fun KiyoriSearchHistoryPrivacyAction(privateMode: Boolean,onToggle: () -> Unit) {
-    Box(Modifier.size(34.dp).clip(KiyoriUiShapes.control).clickable(role = Role.Button,onClick = onToggle),contentAlignment = Alignment.Center) {
+    Box(Modifier.size(48.dp).clip(KiyoriUiShapes.control).clickable(role = Role.Button,onClick = onToggle),contentAlignment = Alignment.Center) {
         Icon(if(privateMode) Icons.Filled.VisibilityOff else Icons.Filled.Visibility,
             stringResource(if(privateMode) R.string.web_session_incognito_mode else R.string.web_session_normal_mode),Modifier.size(KiyoriSearchGeometry.icon.dp))
     }
@@ -43,7 +42,7 @@ import com.kiyori.design.theme.KiyoriSearchGeometry
 ) {
     Column(Modifier.fillMaxWidth(),verticalArrangement = Arrangement.spacedBy(7.dp)) {
         Row(Modifier.fillMaxWidth().heightIn(min = 34.dp),verticalAlignment = Alignment.CenterVertically) {
-            Text(stringResource(R.string.web_session_search_history),fontSize = 18.sp,lineHeight = 22.sp,fontWeight = FontWeight.SemiBold)
+            Text(stringResource(R.string.web_session_search_history),style = MaterialTheme.typography.titleMedium,fontWeight = FontWeight.SemiBold)
             if(leadingAction != null) { Spacer(Modifier.width(4.dp)); leadingAction() }
             Spacer(Modifier.weight(1f))
             if(hasHistory) {
@@ -51,12 +50,12 @@ import com.kiyori.design.theme.KiyoriSearchGeometry
                     CompactHistoryAction(stringResource(R.string.clear_action),MaterialTheme.colorScheme.onSurfaceVariant,onClear)
                     Box(Modifier.width(1.dp).height(12.dp).background(MaterialTheme.colorScheme.outlineVariant))
                     CompactHistoryAction(stringResource(R.string.done),KiyoriSemanticTone.BLUE.resolveColors().icon,onDone)
-                } else IconButton(onEdit,Modifier.size(40.dp)) {
+                } else IconButton(onEdit,Modifier.size(48.dp)) {
                     Icon(Icons.Outlined.DeleteOutline,stringResource(R.string.web_session_edit_search_history),Modifier.size(24.dp),tint = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             }
         }
-        if(!hasHistory) Text(stringResource(R.string.web_session_no_search_history),fontSize = 14.sp,lineHeight = 18.sp,
+        if(!hasHistory) Text(stringResource(R.string.web_session_no_search_history),style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant,modifier = Modifier.padding(vertical = 2.dp))
         else FlowRow(Modifier.fillMaxWidth(),horizontalArrangement = Arrangement.spacedBy(7.dp),verticalArrangement = Arrangement.spacedBy(8.dp)) {
             queries.forEach { query -> SearchHistoryTag(query,isEditing,{ onOpen(query) },{ onDelete(query) }) }
@@ -74,13 +73,13 @@ internal fun CompactHistoryAction(
     Text(
         text = text,
         color = color,
-        fontSize = 14.sp,
-        lineHeight = 19.sp,
+        style = MaterialTheme.typography.bodyMedium,
         fontWeight = FontWeight.Medium,
         modifier =
             Modifier
                 .clip(KiyoriUiShapes.control)
                 .clickable(role = Role.Button, onClick = onClick)
+                .sizeIn(minWidth = 48.dp, minHeight = 48.dp)
                 .padding(horizontal = 6.dp, vertical = 3.dp),
     )
 }
@@ -115,8 +114,7 @@ internal fun SearchHistoryClearConfirmationDialog(
                         stringResource(
                             R.string.web_session_clear_search_history_confirmation,
                         ),
-                    fontSize = 16.sp,
-                    lineHeight = 22.sp,
+                    style = MaterialTheme.typography.bodyLarge,
                     fontWeight = FontWeight.SemiBold,
                     color = MaterialTheme.colorScheme.onSurface,
                 )
@@ -140,8 +138,7 @@ internal fun SearchHistoryClearConfirmationDialog(
                                 stringResource(
                                     R.string.web_session_clear_search_history_confirm,
                                 ),
-                            fontSize = 14.sp,
-                            lineHeight = 18.sp,
+                            style = MaterialTheme.typography.bodyMedium,
                             fontWeight = FontWeight.SemiBold,
                             color = destructiveColors.content,
                         )
@@ -159,8 +156,7 @@ internal fun SearchHistoryClearConfirmationDialog(
                 ) {
                     Text(
                         text = stringResource(R.string.cancel_action),
-                        fontSize = 14.sp,
-                        lineHeight = 18.sp,
+                        style = MaterialTheme.typography.bodyMedium,
                         fontWeight = FontWeight.Medium,
                         color = destructiveColors.content,
                     )
@@ -179,7 +175,7 @@ internal fun SearchHistoryTag(
     reserveDeleteSpace: Boolean = false,
 ) {
     val deleteColors = KiyoriSemanticTone.RED.resolveColors()
-    Box(
+    Row(
         modifier =
             Modifier.padding(
                 top = if (isEditing || reserveDeleteSpace) 4.dp else 0.dp,
@@ -189,6 +185,7 @@ internal fun SearchHistoryTag(
         Surface(
             modifier =
                 Modifier
+                    .heightIn(min = 48.dp)
                     .clip(KiyoriUiShapes.field)
                     .clickable(
                         enabled = !isEditing,
@@ -200,14 +197,14 @@ internal fun SearchHistoryTag(
         ) {
             Text(
                 text = text,
-                fontSize = 12.sp,
+                style = MaterialTheme.typography.bodySmall,
                 fontWeight = FontWeight.Medium,
                 color = MaterialTheme.colorScheme.onSurface,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
                 modifier =
                     Modifier
-                        .widthIn(max = 250.dp)
+                        .widthIn(max = if (isEditing || reserveDeleteSpace) 202.dp else 250.dp)
                         .padding(horizontal = 12.dp, vertical = 7.dp),
             )
         }
@@ -215,9 +212,7 @@ internal fun SearchHistoryTag(
             Box(
                 modifier =
                     Modifier
-                        .align(Alignment.TopEnd)
-                        .offset(x = 4.dp, y = (-4).dp)
-                        .size(18.dp)
+                        .size(48.dp)
                         .clip(CircleShape)
                         .background(deleteColors.container)
                         .clickable(role = Role.Button, onClick = onDelete),
@@ -228,7 +223,7 @@ internal fun SearchHistoryTag(
                     contentDescription =
                         stringResource(R.string.web_session_delete_search_history_item),
                     tint = deleteColors.icon,
-                    modifier = Modifier.size(12.dp),
+                    modifier = Modifier.size(20.dp),
                 )
             }
         }

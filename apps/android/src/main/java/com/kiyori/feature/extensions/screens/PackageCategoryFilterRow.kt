@@ -24,7 +24,6 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import com.ai.assistance.operit.R
 import com.kiyori.design.theme.KiyoriSemanticTone
 import com.kiyori.design.theme.resolveColors
@@ -106,8 +105,7 @@ private fun PackageCategoryFilterChip(
             Text(
                 text = stringResource(R.string.pkg_env_category_count, label, packageCount),
                 color = accentColor,
-                fontSize = 11.5.sp,
-                lineHeight = 14.sp,
+                style = MaterialTheme.typography.labelSmall,
                 fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
             )
         }

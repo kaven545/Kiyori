@@ -163,21 +163,21 @@ sealed class Screen(
         }
     }
 
-    data object ImageStitch : Screen(titleRes = R.string.image_stitch_title) {
+    data object ImageStitch : Screen(navItem = NavItem.Toolbox, titleRes = R.string.image_stitch_title) {
         @Composable
         override fun Content(navController: NavController, navigateTo: ScreenNavigationHandler, onGoBack: () -> Unit,
             hasBackgroundImage: Boolean, onLoading: (Boolean) -> Unit, onError: (String) -> Unit, onGestureConsumed: (Boolean) -> Unit) {
             com.kiyori.integration.imageprocessing.ImageStitchRoute()
         }
     }
-    data object ImageCompress : Screen(titleRes = R.string.image_compress_title) {
+    data object ImageCompress : Screen(navItem = NavItem.Toolbox, titleRes = R.string.image_compress_title) {
         @Composable
         override fun Content(navController: NavController, navigateTo: ScreenNavigationHandler, onGoBack: () -> Unit,
             hasBackgroundImage: Boolean, onLoading: (Boolean) -> Unit, onError: (String) -> Unit, onGestureConsumed: (Boolean) -> Unit) {
             com.kiyori.integration.imageprocessing.ImageShrinkRoute()
         }
     }
-    data object ImageUpscale : Screen(titleRes = R.string.image_upscale_title) {
+    data object ImageUpscale : Screen(navItem = NavItem.Toolbox, titleRes = R.string.image_upscale_title) {
         @Composable
         override fun Content(navController: NavController, navigateTo: ScreenNavigationHandler, onGoBack: () -> Unit,
             hasBackgroundImage: Boolean, onLoading: (Boolean) -> Unit, onError: (String) -> Unit, onGestureConsumed: (Boolean) -> Unit) {

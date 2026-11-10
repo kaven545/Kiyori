@@ -475,7 +475,7 @@ private fun PackageEnvironmentVariablesHeader(
             Text(
                 text = stringResource(R.string.mcp_env_variables),
                 color = MaterialTheme.colorScheme.onSurface,
-                fontSize = 20.sp,
+                style = MaterialTheme.typography.titleLarge,
                 fontWeight = FontWeight.SemiBold,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
@@ -489,7 +489,7 @@ private fun PackageEnvironmentVariablesHeader(
                         missingRequiredVariableCount,
                     ),
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
-                fontSize = 11.sp,
+                style = MaterialTheme.typography.labelSmall,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
@@ -584,8 +584,7 @@ private fun PackageEnvironmentVariableGroupCard(
                             text = group.displayName,
                             modifier = Modifier.weight(1f),
                             color = MaterialTheme.colorScheme.onSurface,
-                            fontSize = 13.sp,
-                            lineHeight = 16.sp,
+                            style = MaterialTheme.typography.bodyMedium,
                             fontWeight = FontWeight.SemiBold,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
@@ -606,8 +605,7 @@ private fun PackageEnvironmentVariableGroupCard(
                                 text = group.packageName,
                                 modifier = Modifier.weight(1f),
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                fontSize = 10.5.sp,
-                                lineHeight = 13.sp,
+                                style = MaterialTheme.typography.labelSmall,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
                             )
@@ -638,8 +636,7 @@ private fun PackageEnvironmentVariableGroupCard(
                                 } else {
                                     MaterialTheme.colorScheme.onSurfaceVariant
                                 },
-                            fontSize = 10.5.sp,
-                            lineHeight = 13.sp,
+                            style = MaterialTheme.typography.labelSmall,
                             fontWeight =
                                 if (missingRequiredCount > 0) {
                                     FontWeight.Medium
@@ -747,8 +744,7 @@ private fun PackageEnvironmentVariableEditor(
                 text = if (biliSource) "哔哩哔哩账号来源" else displayName,
                 modifier = Modifier.weight(1f),
                 color = MaterialTheme.colorScheme.onSurface,
-                fontSize = 12.5.sp,
-                lineHeight = 15.sp,
+                style = MaterialTheme.typography.bodySmall,
                 fontWeight = FontWeight.Medium,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
@@ -778,8 +774,7 @@ private fun PackageEnvironmentVariableEditor(
                         text = variable.description,
                         modifier = Modifier.weight(1f),
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        fontSize = 10.5.sp,
-                        lineHeight = 13.sp,
+                        style = MaterialTheme.typography.labelSmall,
                     )
                 }
                 variable.defaultValue?.takeUnless { variable.sensitive || variable.inputType == EnvVarInputType.PASSWORD }?.let { defaultValue ->
@@ -792,8 +787,7 @@ private fun PackageEnvironmentVariableEditor(
                                 Modifier.weight(1f)
                             },
                         color = categoryColors.icon,
-                        fontSize = 10.sp,
-                        lineHeight = 13.sp,
+                        style = MaterialTheme.typography.labelSmall,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
@@ -918,8 +912,7 @@ private fun PackageEnvironmentValueField(
                             Text(
                                 text = placeholder,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                fontSize = 11.5.sp,
-                                lineHeight = 15.sp,
+                                style = MaterialTheme.typography.labelSmall,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
                             )
@@ -1008,8 +1001,7 @@ private fun PackageEnvironmentChoiceField(
                     Text(
                         text = choiceLabel(choice),
                         color = if (selected) accentColor else MaterialTheme.colorScheme.onSurface,
-                        fontSize = 13.sp,
-                        lineHeight = 18.sp,
+                        style = MaterialTheme.typography.bodyMedium,
                         fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
                         maxLines = 1,
                     )
@@ -1044,8 +1036,7 @@ private fun PackageEnvironmentStatusChip(
         Text(
             text = text,
             color = contentColor,
-            fontSize = 9.5.sp,
-            lineHeight = 12.sp,
+            style = MaterialTheme.typography.labelSmall,
             fontWeight = FontWeight.Medium,
             modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
             maxLines = 1,
@@ -1074,7 +1065,7 @@ private fun PackageEnvironmentEmptyState(message: String) {
             Text(
                 text = message,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
-                fontSize = 13.sp,
+                style = MaterialTheme.typography.bodyMedium,
             )
         }
     }

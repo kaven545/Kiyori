@@ -28,7 +28,6 @@ import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import com.kiyori.runtime.browser.browser.BrowserConsoleEntry
 import com.kiyori.design.theme.KiyoriBrowserTheme
 import com.kiyori.ui.components.KiyoriModalBottomDrawer
@@ -127,14 +126,14 @@ internal fun BrowserConsoleContent(tools: BrowserPageTools, webView: WebView, do
                 }
                 throw cancelled
             } catch (error: Exception) {
-                com.kiyori.platform.util.AppLogger.w("BrowserConsole", "Page evaluation failed: ${error.javaClass.simpleName}")
+                com.kiyori.platform.logging.KiyoriLogger.w("BrowserConsole", "Page evaluation failed: ${error.javaClass.simpleName}")
                 result = result.copy(text = error.message ?: "网页执行失败", type = "执行失败", error = true)
             } finally {
                 // 释放只撤销结果槽，不宣称取消任意网页副作用；晚到 Promise 不得重新写回。
                 try { webView.evaluateJavascript(browserConsoleReleaseScript(key), null) }
                 catch (error: Exception) {
                     // 关闭窗口可能已销毁原 WebView；清理失败不能覆盖取消或使宿主崩溃。
-                    com.kiyori.platform.util.AppLogger.w("BrowserConsole", "Result slot release failed: ${error.javaClass.simpleName}")
+                    com.kiyori.platform.logging.KiyoriLogger.w("BrowserConsole", "Result slot release failed: ${error.javaClass.simpleName}")
                 }
                 busy = false
             }
@@ -167,7 +166,7 @@ internal fun BrowserConsoleContent(tools: BrowserPageTools, webView: WebView, do
                             if (truncated) android.widget.Toast.makeText(context, "内容较长，已复制前 100000 字符", android.widget.Toast.LENGTH_LONG).show()
                         } catch (cancelled: CancellationException) { throw cancelled }
                         catch (error: Exception) {
-                            com.kiyori.platform.util.AppLogger.w("BrowserConsole", "Clipboard failed: ${error.javaClass.simpleName}")
+                            com.kiyori.platform.logging.KiyoriLogger.w("BrowserConsole", "Clipboard failed: ${error.javaClass.simpleName}")
                             android.widget.Toast.makeText(context, "复制失败，请选择较少的输出后重试", android.widget.Toast.LENGTH_LONG).show()
                         }
                     }
@@ -191,9 +190,9 @@ internal fun BrowserConsoleContent(tools: BrowserPageTools, webView: WebView, do
                                     Text("#${record.id} · ${record.mode.label} · ${record.elapsed} ms", Modifier.weight(1f), style = MaterialTheme.typography.labelSmall)
                                     TextButton(onClick = { source = record.source; mode = record.mode }, enabled = !busy) { Text("复用") }
                                 }
-                                SelectionContainer { Text(record.source, fontFamily = FontFamily.Monospace, fontSize = 12.sp, maxLines = 5, overflow = TextOverflow.Ellipsis) }
+                                SelectionContainer { Text(record.source, fontFamily = FontFamily.Monospace, style = MaterialTheme.typography.bodySmall, maxLines = 5, overflow = TextOverflow.Ellipsis) }
                                 Text(record.type, style = MaterialTheme.typography.labelSmall, color = if (record.error) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary, modifier = Modifier.padding(top = 8.dp))
-                                SelectionContainer { Text(record.text, fontFamily = FontFamily.Monospace, fontSize = 13.sp, color = if (record.error) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface) }
+                                SelectionContainer { Text(record.text, fontFamily = FontFamily.Monospace, style = MaterialTheme.typography.bodyMedium, color = if (record.error) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface) }
                             }
                         }
                     }
@@ -243,7 +242,7 @@ internal fun BrowserConsoleContent(tools: BrowserPageTools, webView: WebView, do
                     items(filteredLogs, key = { it.id }) { entry ->
                         Column {
                             Text(entry.level.uppercase(), style = MaterialTheme.typography.labelSmall, color = when (entry.level) { "error" -> MaterialTheme.colorScheme.error; "warning", "warn" -> MaterialTheme.colorScheme.tertiary; else -> MaterialTheme.colorScheme.primary })
-                            SelectionContainer { Text(entry.message, fontFamily = FontFamily.Monospace, fontSize = 13.sp) }
+                            SelectionContainer { Text(entry.message, fontFamily = FontFamily.Monospace, style = MaterialTheme.typography.bodyMedium) }
                             if (!entry.sourceId.isNullOrBlank()) Text("${entry.sourceId}:${entry.lineNumber ?: 0}", style = MaterialTheme.typography.labelSmall, maxLines = 2, overflow = TextOverflow.Ellipsis)
                             HorizontalDivider(Modifier.padding(top = 8.dp))
                         }

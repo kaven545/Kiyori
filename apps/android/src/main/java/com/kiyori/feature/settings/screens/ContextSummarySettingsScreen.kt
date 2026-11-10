@@ -991,7 +991,6 @@ private fun SettingsInputField(
                         MaterialTheme.typography.bodySmall.copy(
                             color = MaterialTheme.colorScheme.primary,
                             fontWeight = FontWeight.Bold,
-                            fontSize = 11.sp
                         ),
                     modifier = Modifier.padding(start = 4.dp)
                 )

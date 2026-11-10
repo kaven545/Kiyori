@@ -5,7 +5,7 @@
 跨平台基础接入增加 `apps/kiyori`、`apps/flutter_module`、`packages/`、`crates/`、
 Cargo/pub workspace 和根 `toolchains.json`；目标归属及过渡目录退出条件见
 [跨平台目录规范](cross_platform_repository_layout.md)。当前原生模块仍负责主产品业务；
-显式混合 Debug 构建另含 `:flutter` 与 `:flutterFoundation`，普通构建仍为下列九个模块。
+显式混合 Debug 构建另含 `:flutter` 与 `:flutterFoundation`，普通构建包含下列十二个模块。
 
 ## 根目录总览
 
@@ -31,6 +31,7 @@ Kiyori/
 │   ├── mmd/              MMD Android/JNI 模块
 │   ├── mnn/              MNN Android/JNI 模块
 │   ├── quickjs/          QuickJS Android/JNI 模块
+│   ├── reader/           固定 Legado MD3 源码、book 与 rhino 内嵌模块
 │   ├── shower/           Shower 虚拟显示客户端模块
 │   └── terminal/         KiyoriTerminalCore Git 子模块
 ├── packages/             Dart workspace 的共享展示、FFI 与平台协议
@@ -44,7 +45,7 @@ Kiyori/
 使用 `tools/environment/repository_inventory.py` 可递归统计全部文件夹、文件字节与链接；
 它不跟随 Junction/符号链接、不包含 Git 对象、不删除内容，读取错误会非零退出。
 
-根 `settings.gradle.kts` 当前声明九个 Android 模块：
+根 `settings.gradle.kts` 当前声明十二个 Android 模块：
 
 ```text
 :app
@@ -56,6 +57,9 @@ Kiyori/
 :fbx
 :showerclient
 :quickjs
+:reader
+:reader:book
+:reader:rhino
 ```
 
 ## 主要目录
@@ -82,7 +86,7 @@ Gradle namespace 和这些稳定类名目前保留原值，applicationId 为 `co
 
 `apps/android/build.gradle.kts` 配置第三方制品净化、ToolPkg 生成、native 输入验证、单 launcher 检查和 APK runtime packaging 验证。拆分构建实现时必须保持任务输入、输出和验证合同不变。
 
-其中五个自定义任务类型已移入 [`buildSrc/`](../../../buildSrc/README.md)；应用脚本只注册这些
+自定义任务类型由 [`buildSrc/`](../../../buildSrc/README.md) 持有；应用脚本只注册这些
 任务、供应固定输入并连接 Android Variant Sources。播放器输入/包体断言和依赖净化配置仍由
 app 持有。运行时包层次与依赖方向见 [仓库与源码架构](../architecture/repository_architecture.md)。
 

@@ -94,7 +94,7 @@ internal fun TtsWorkbenchScreen(onSettings: () -> Unit, onBack: () -> Unit) {
                     profiles.error?.let { Text(it, color = MaterialTheme.colorScheme.error); TextButton(onClick = profilesModel::reload) { Text("重新读取") } }
                 }
                 SpeechConfigCard {
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         FilterChip(selected = !fileMode, onClick = { fileMode = false }, label = { Text("输入文字") }, enabled = !busy)
                         FilterChip(selected = fileMode, onClick = { fileMode = true }, label = { Text("文件转语音") }, enabled = !busy)
                     }

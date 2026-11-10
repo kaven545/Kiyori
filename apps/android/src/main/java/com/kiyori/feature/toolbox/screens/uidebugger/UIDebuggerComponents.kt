@@ -190,7 +190,7 @@ fun UIDebuggerOverlay(
                                         currentActivityName
                                     )
                                 },
-                                modifier = Modifier.size(40.dp)
+                                modifier = Modifier.size(48.dp)
                             ) {
                                 Icon(
                                     Icons.Outlined.ContentCopy,
@@ -203,7 +203,7 @@ fun UIDebuggerOverlay(
                         // 关闭按钮
                         IconButton(
                             onClick = { showAnalysisPanel = false },
-                            modifier = Modifier.size(40.dp)
+                            modifier = Modifier.size(48.dp)
                         ) {
                             Icon(
                                 Icons.Outlined.Close,
@@ -571,7 +571,7 @@ fun ElementInfoPanel(
                                         element.activityName
                                     )
                                 },
-                                modifier = Modifier.size(40.dp)
+                                modifier = Modifier.size(48.dp)
                             ) {
                                 Icon(
                                     Icons.Outlined.ContentCopy,
@@ -609,7 +609,6 @@ fun ElementInfoPanel(
                 Text(
                     text = element.getFullDetails(context),
                     style = MaterialTheme.typography.bodySmall,
-                    fontSize = 12.sp,
                     modifier = Modifier.fillMaxWidth()
                 )
                 

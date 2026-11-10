@@ -28,6 +28,8 @@ import androidx.compose.material.icons.outlined.Folder
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.scale
@@ -42,7 +44,6 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.compose.ui.zIndex
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.viewmodel.compose.viewModel
@@ -690,7 +691,6 @@ fun MCPConfigScreen(
                                     stringResource(R.string.mcp_swipe_for_more),
                                     style = MaterialTheme.typography.bodySmall,
                                     color = MaterialTheme.colorScheme.primary.copy(alpha = 0.6f),
-                                    fontSize = 11.sp
                                 )
                             }
                         }
@@ -874,7 +874,7 @@ fun MCPConfigScreen(
                             ) {
                                 KiyoriFolderIcon(Icons.Outlined.Folder, contentDescription = null, modifier = Modifier.size(16.dp))
                                 Spacer(modifier = Modifier.width(4.dp))
-                                Text(stringResource(R.string.mcp_open_config_file), fontSize = 12.sp)
+                                Text(stringResource(R.string.mcp_open_config_file), style = MaterialTheme.typography.bodySmall)
                             }
                         }
                     }
@@ -1560,106 +1560,15 @@ private fun PluginListItem(
 
                 Spacer(modifier = Modifier.width(10.dp))
 
-                // 插件名称和状态
-                Column(
-                    modifier = Modifier.weight(1f)
-                ) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Text(
-                            text = displayName,
-                            style = MaterialTheme.typography.bodyMedium,
-                            fontWeight = FontWeight.Medium,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.weight(1f, fill = false)
-                        )
-                        
-                        // 状态标签
-                        if (isOfficial) {
-                            Spacer(modifier = Modifier.width(6.dp))
-                            Surface(
-                                shape = RoundedCornerShape(8.dp),
-                                color = MaterialTheme.colorScheme.primary.copy(alpha = 0.1f)
-                            ) {
-                                Text(
-                                    text = stringResource(R.string.official),
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = MaterialTheme.colorScheme.primary,
-                                    modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
-                                    fontSize = 9.sp
-                                )
-                            }
-                        }
-                        
-                        if (isRemote) {
-                            Spacer(modifier = Modifier.width(6.dp))
-                            Surface(
-                                shape = RoundedCornerShape(8.dp),
-                                color = MaterialTheme.colorScheme.secondary.copy(alpha = 0.1f)
-                            ) {
-                                Text(
-                                    text = stringResource(R.string.remote),
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = MaterialTheme.colorScheme.secondary,
-                                    modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
-                                    fontSize = 9.sp
-                                )
-                            }
-                        }
-                        
-                        if (isDeployed && !isRemote) {
-                            Spacer(modifier = Modifier.width(6.dp))
-                            Surface(
-                                shape = RoundedCornerShape(8.dp),
-                                color = MaterialTheme.colorScheme.tertiary.copy(alpha = 0.1f)
-                            ) {
-                                Text(
-                                    text = stringResource(R.string.deployed),
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = MaterialTheme.colorScheme.tertiary,
-                                    modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
-                                    fontSize = 9.sp
-                                )
-                            }
-                        }
+                McpPluginIdentity(displayName, isOfficial, isRemote, isDeployed,
+                    invalidConfigReason, Modifier.weight(1f))
 
-                        if (!invalidConfigReason.isNullOrBlank()) {
-                            Spacer(modifier = Modifier.width(6.dp))
-                            Surface(
-                                shape = RoundedCornerShape(8.dp),
-                                color = MaterialTheme.colorScheme.error.copy(alpha = 0.12f)
-                            ) {
-                                Text(
-                                    text = stringResource(R.string.mcp_config_invalid_tag),
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = MaterialTheme.colorScheme.error,
-                                    modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
-                                    fontSize = 9.sp
-                                )
-                            }
-                        }
-                    }
-
-                    if (!invalidConfigReason.isNullOrBlank()) {
-                        Spacer(modifier = Modifier.height(2.dp))
-                        Text(
-                            text = invalidConfigReason,
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.error,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                    }
-                }
-
-                // 紧凑的开关
+                // 保留 Material 默认触控区域，不以缩放压小独立开关。
                 Switch(
                     checked = isEnabled,
                     onCheckedChange = onEnabledChange,
                     enabled = isConfigValid && !isUpdatingEnabled,
-                    modifier = Modifier.scale(0.8f),
+                    modifier = Modifier.semantics { contentDescription = displayName },
                     colors = SwitchDefaults.colors(
                         checkedThumbColor = MaterialTheme.colorScheme.primary,
                         checkedTrackColor = MaterialTheme.colorScheme.primaryContainer,
@@ -1698,7 +1607,6 @@ private fun PluginListItem(
                                         style = MaterialTheme.typography.labelSmall,
                                         color = MaterialTheme.colorScheme.onSecondaryContainer,
                                         modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
-                                        fontSize = 9.sp,
                                         maxLines = 1,
                                         overflow = TextOverflow.Ellipsis
                                     )
@@ -1716,7 +1624,6 @@ private fun PluginListItem(
                                             style = MaterialTheme.typography.labelSmall,
                                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                                             modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
-                                            fontSize = 9.sp
                                         )
                                     }
                                 }
@@ -1753,7 +1660,6 @@ private fun PluginListItem(
                             Text(
                                 text = if (isDeployed) stringResource(R.string.redeploy) else stringResource(R.string.deploy),
                                 style = MaterialTheme.typography.labelMedium,
-                                fontSize = 12.sp
                             )
                         }
                     }
@@ -1767,7 +1673,6 @@ private fun PluginListItem(
                         Text(
                             text = stringResource(R.string.edit),
                             style = MaterialTheme.typography.labelMedium,
-                            fontSize = 12.sp
                         )
                     }
                 }

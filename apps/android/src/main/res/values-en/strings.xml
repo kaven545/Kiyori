@@ -6620,4 +6620,7 @@
     <string name="xml_tag_desc_meta">Metadata</string>
     <string name="xml_tag_menu_content_description">Select available tags</string>
     <string name="xml_tag_menu_title">Available tags</string>
+    <string name="web_session_detected_media_count">%1$d detected media resources</string>
+    <string name="toolbox_open_tool">Open %1$s</string>
+    <string name="toolbox_more_for_tool">More actions for %1$s</string>
 </resources>

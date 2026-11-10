@@ -23,7 +23,8 @@ import com.kiyori.ui.components.KiyoriSearchField
     keyboardActions: KeyboardActions = KeyboardActions.Default,trailing: (@Composable () -> Unit)? = null) {
     KiyoriSearchField(value,onValue,modifier.fillMaxWidth(),placeholder = { Text(hint) },
         leadingIcon = { Icon(Icons.Outlined.Search,null,Modifier.size(19.dp)) },
-        trailingIcon = trailing ?: if(value.isNotEmpty()) ({ IconButton({ onValue("") }) { Icon(Icons.Outlined.Close,"清空搜索",Modifier.size(18.dp)) } }) else null,
+        // 空值也预留相同操作槽，输入文字后不改变正文宽度与焦点位置。
+        trailingIcon = trailing ?: { if(value.isNotEmpty()) IconButton({ onValue("") }) { Icon(Icons.Outlined.Close,"清空搜索",Modifier.size(18.dp)) } },
         keyboardOptions = keyboardOptions,keyboardActions = keyboardActions)
 }
 

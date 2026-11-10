@@ -18,8 +18,14 @@
 | `PrepareRealSrRuntimeTask` | 固定 RealSR 官方 APK，校验摘要、长度、arm64 和 16 KB 对齐，只提取程序与依赖，不提取模型 | 独立可执行程序、隔离依赖及许可 |
 | `VerifySingleDebugLauncherTask` | AGP 提供的合并 Manifest | 只读验证唯一 launcher，无输出文件 |
 | `VerifyGitHubOAuthConfigurationTask` | OAuth App 公开 Client ID 是否存在的布尔值，不接收凭据 | 交付设备授权 APK 前验证 ID 存在，无输出文件 |
+| `RelocateReaderJsoupTask` | 固定阅读器 Jsoup 依赖；重定位类名和资源引用，隔离宿主与阅读器的同名实现 | 独立阅读器依赖制品，不写回源码 |
 
 任务通过带注解的 Gradle Property 显式声明输入、输出、本地缓存和机器工具链约束。
+
+`reader/ReaderMarkdownTransform` 与 Java 字节码重定位器属于依赖制品变换，
+不是运行时服务。根构建为 app 打包和 reader 单测注册同一变换，隔离 Markwon /
+CommonMark，保留宿主原实现；相应行为测试验证实际类重定位和 Markdown 调用。
+阅读器源码、资源与文档交接边界见 [MD3 阅读契约](../docs/doc-src/contracts/legado_md3_reading.md)。
 
 `GitHubOAuthBuildConfiguration` 默认使用 Kiyori 公开 Client ID，设备授权无需 secret。
 环境或本机文件可以覆盖 ID，可选网页授权的 secret 必须与 ID 来自同一来源。

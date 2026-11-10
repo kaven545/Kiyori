@@ -399,6 +399,7 @@ M05A1_EXPECTED_IMPORT_CONSUMERS = {
         "apps/android/src/main/java/com/kiyori/feature/chat/components/ChatHistorySelector.kt",
         "apps/android/src/main/java/com/kiyori/feature/extensions/screens/PackageManagerHeader.kt",
         "apps/android/src/main/java/com/kiyori/feature/browser/WebSessionBrowserDiagnosticSheet.kt",
+        "apps/android/src/main/java/com/kiyori/feature/browser/BrowserConsoleSheet.kt",
         "apps/android/src/main/java/com/kiyori/feature/browser/WebSessionDownloadDrawer.kt",
         "apps/android/src/main/java/com/kiyori/app/ai/shell/KiyoriFileSearchPage.kt",
         "apps/android/src/main/java/com/kiyori/app/ai/shell/KiyoriSettingsSearchPage.kt",
@@ -415,6 +416,7 @@ M05A1_EXPECTED_IMPORT_CONSUMERS = {
         'apps/android/src/main/java/com/kiyori/feature/browser/WebSessionBrowserScreen.kt',
     },
     "KiyoriSettingsTheme": {
+        "apps/android/src/main/java/com/kiyori/feature/reading/ReaderHostSettingsActivity.kt",
         "apps/android/src/main/java/com/kiyori/feature/toolbox/screens/imagegeneration/LocalImageStyle.kt",
         "apps/android/src/main/java/com/kiyori/app/ai/shell/KiyoriNetworkProxySettingsPage.kt",
         "apps/android/src/main/java/com/kiyori/app/ai/shell/KiyoriBilibiliAccountSection.kt",
@@ -641,7 +643,7 @@ M05A3_NEW_STYLE = "Theme.Kiyori"
 M05A3_OLD_STYLE = "Theme.Operit"
 M05A3_STYLE_DECLARATION_COUNT = 6
 M05A3_MANIFEST_STYLE_REFERENCE_COUNT = 6
-M05A3_CONSUMER_IMPORT_COUNT = 7
+M05A3_CONSUMER_IMPORT_COUNT = 8
 M05A3_PLAYER_BASELINE_HASH = (
     "24464268A9FF049CF4EF87DB1A8FEB5283DEF0C530AD6B615FAD0D787138833D"
 )
@@ -1381,12 +1383,11 @@ def check_design_theme_contracts(root: Path, errors: list[str]) -> None:
     """Protect theme data flow and Android style semantics without byte snapshots."""
     adapters = {
         M05A1_BROWSER_THEME_PATH: ("KiyoriBrowserTheme", "browserColorScheme", "parentTypography"),
-        M05A1_SETTINGS_THEME_PATH: ("KiyoriSettingsTheme", "colorScheme", "settingsTypography"),
         M05A3_DESIGN_THEME_PATH: ("KiyoriTheme", "colorScheme", "typography"),
         M05A3_UTILITY_THEME_PATH: ("KiyoriUtilityTheme", "resolveThemeColorScheme(darkTheme)", "KiyoriTypography"),
         M05A3_FLOATING_THEME_PATH: ("FloatingWindowTheme", "finalColorScheme", "finalTypography"),
     }
-    required_paths = (*adapters, *M05A3_THEME_RESOURCE_PATHS, MAIN_MANIFEST_PATH)
+    required_paths = (*adapters, M05A1_SETTINGS_THEME_PATH, *M05A3_THEME_RESOURCE_PATHS, MAIN_MANIFEST_PATH)
     if any(not (root / path).is_file() for path in required_paths):
         errors.append("ARCH050 theme contract owners are missing")
         return
@@ -1395,14 +1396,16 @@ def check_design_theme_contracts(root: Path, errors: list[str]) -> None:
         code = source_code_mask((root / path).read_text(encoding="utf-8"))
         body = re.sub(r"\s+", "", source_braced_block(code, rf"\bfun\s+{symbol}\b"))
         bodies[path] = body
-        expected = f"MaterialTheme(colorScheme={colors},typography={typography},shapes=KiyoriMaterialShapes,"
-        if body.count(expected) != 1 or body.count("MaterialTheme(") != 1:
+        theme_call = "MaterialExpressiveTheme" if path == M05A3_DESIGN_THEME_PATH else "MaterialTheme"
+        motion = "motionScheme=MotionScheme.expressive()," if path == M05A3_DESIGN_THEME_PATH else ""
+        expected = f"{theme_call}(colorScheme={colors},{motion}typography={typography},shapes=KiyoriMaterialShapes,"
+        if body.count(expected) != 1 or body.count(theme_call + "(") != 1:
             errors.append(f"ARCH050 Material theme must use its resolved colors, typography and shared shapes: {path}")
         if path != M05A1_SETTINGS_THEME_PATH and path != M05A3_DESIGN_THEME_PATH:
             if expected + "content=content" not in body:
                 errors.append(f"ARCH050 theme must render the supplied content: {path}")
         if path == M05A3_DESIGN_THEME_PATH:
-            if not body.endswith("{content()}}"):
+            if not body.endswith("{content()}}}") or "CompositionLocalProvider(LocalContentColorprovidescolorScheme.onBackground)" not in body:
                 errors.append("ARCH050 root theme must render content inside its background")
         if path == M05A3_FLOATING_THEME_PATH and re.search(
             r"\b(?:LocalContext|Activity|UserPreferencesManager|collectAsState)\b", code,
@@ -1410,47 +1413,37 @@ def check_design_theme_contracts(root: Path, errors: list[str]) -> None:
             errors.append("ARCH050 floating theme must remain independent of Activity and preferences")
 
     browser = bodies[M05A1_BROWSER_THEME_PATH]
-    settings = bodies[M05A1_SETTINGS_THEME_PATH]
-    for path, body in ((M05A1_BROWSER_THEME_PATH, browser), (M05A1_SETTINGS_THEME_PATH, settings)):
-        if any(part not in body for part in (
-            "valparentColorScheme=MaterialTheme.colorScheme",
-            "valparentTypography=MaterialTheme.typography",
-            "parentColorScheme.background.luminance()<0.5f",
-        )):
-            errors.append(f"ARCH050 child theme must inherit typography and select colors from parent luminance: {path}")
+    if any(part not in browser for part in (
+        "valparentColorScheme=MaterialTheme.colorScheme",
+        "valparentTypography=MaterialTheme.typography",
+        "parentColorScheme.background.luminance()<0.5f",
+    )):
+        errors.append("ARCH050 browser must inherit typography and select colors from parent luminance")
     if "if(parentColorScheme.background.luminance()<0.5f){KiyoriBrowserDarkColorScheme}else{KiyoriBrowserLightColorScheme}" not in browser:
         errors.append("ARCH050 browser must select its neutral dark and light palettes")
+    settings_code = source_code_mask((root / M05A1_SETTINGS_THEME_PATH).read_text(encoding="utf-8"))
+    settings_source = re.sub(r"\s+", "", settings_code)
+    settings = re.sub(r"\s+", "", source_braced_block(settings_code, r"\bfun\s+KiyoriSettingsTheme\b"))
+    # 设置是语义投影，不再用嵌套 MaterialTheme 重置用户字体、颜色与形状。
     if any(part not in settings for part in (
-        "valsettingsTypography=parentTypography.copy(",
-        "titleMedium=parentTypography.titleMedium.copy(fontSize=16.sp,lineHeight=22.sp)",
-        "bodyLarge=parentTypography.bodyLarge.copy(fontSize=15.sp,lineHeight=21.sp)",
-        "bodyMedium=parentTypography.bodyMedium.copy(fontSize=14.sp,lineHeight=20.sp)",
-        "labelLarge=parentTypography.labelLarge.copy(fontSize=13.sp,lineHeight=18.sp)",
-        "valisDark=parentColorScheme.background.luminance()<0.5f",
-        "valsettingsColors=resolveKiyoriSettingsColors(isDark)",
-        "(if(isDark)KiyoriDarkColorSchemeelseKiyoriLightColorScheme).copy(",
-        "background=settingsColors.pageBackground",
-        "onBackground=settingsColors.primaryText",
-        "surface=settingsColors.cardBackground",
-        "onSurface=settingsColors.primaryText",
-        "onSurfaceVariant=settingsColors.secondaryText",
-        "outline=settingsColors.mutedIcon",
-        "outlineVariant=settingsColors.divider",
-        "surfaceContainerLowest=settingsColors.cardBackground",
-        "surfaceContainerLow=settingsColors.cardBackground",
-        "surfaceContainer=settingsColors.cardBackground",
-        "surfaceVariant=if(isDark){Color(0xFF242A31)}else{Color(0xFFEDF1F5)}",
-        "surfaceContainerHigh=if(isDark){Color(0xFF22272D)}else{Color(0xFFF2F4F7)}",
-        "surfaceContainerHighest=if(isDark){Color(0xFF2A3037)}else{Color(0xFFE9EDF2)}",
-        "shapes=KiyoriMaterialShapes,){androidx.compose.runtime.CompositionLocalProvider(LocalKiyoriSettingsColorsprovidessettingsColors,content=content,)}",
-    )):
-        errors.append("ARCH050 settings must map its palette and provide colors to content inside MaterialTheme")
-    settings_source = re.sub(r"\s+", "", source_code_mask((root / M05A1_SETTINGS_THEME_PATH).read_text(encoding="utf-8")))
+        "valcolors=resolveKiyoriSettingsColors(MaterialTheme.colorScheme)",
+        "CompositionLocalProvider(LocalKiyoriSettingsColorsprovidescolors,content=content,)",
+    )) or "MaterialTheme(" in settings or "typography" in settings:
+        errors.append("ARCH050 settings must inherit typography and provide colors to content without another Material theme")
     if (
         "staticCompositionLocalOf<KiyoriSettingsColors>{error(" not in settings_source
-        or "resolveKiyoriSettingsColors(isDark:Boolean):KiyoriSettingsColors=if(isDark)DarkSettingsColorselseLightSettingsColors" not in settings_source
+        or "resolveKiyoriSettingsColors(isDark:Boolean):KiyoriSettingsColors=resolveKiyoriSettingsColors(resolveKiyoriColorScheme(isDark))" not in settings_source
     ):
-        errors.append("ARCH050 settings colors must require a provider and resolve the matching light or dark palette")
+        errors.append("ARCH050 settings colors must require a provider and resolve the root palette")
+    for field, role in (
+        ("pageBackground", "surface"), ("cardBackground", "surfaceContainerLow"),
+        ("primaryText", "onSurface"), ("secondaryText", "onSurfaceVariant"),
+        ("mutedIcon", "onSurfaceVariant"), ("divider", "outlineVariant"),
+        ("accent", "primary"), ("accentContent", "onPrimary"),
+        ("disabledTrack", "surfaceContainerHighest"),
+    ):
+        if f"{field}=scheme.{role}," not in settings_source:
+            errors.append(f"ARCH050 settings semantic projection differs: {field}")
     utility = bodies[M05A3_UTILITY_THEME_PATH]
     if any(part not in utility for part in (
         "valpreferencesManager=remember(context){UserPreferencesManager.getInstance(context)}",
@@ -1463,17 +1456,11 @@ def check_design_theme_contracts(root: Path, errors: list[str]) -> None:
     floating = bodies[M05A3_FLOATING_THEME_PATH]
     if any(part not in floating for part in (
         "valfinalColorScheme=colorScheme?:KiyoriLightColorScheme",
-        "valdefaultSmallTypography=KiyoriTypography.copy(",
-        "valfinalTypography=typography?:defaultSmallTypography",
+        "valfinalTypography=typography?:KiyoriTypography",
     )):
         errors.append("ARCH050 floating theme must use supplied values or its explicit static defaults")
-    for role, size, height in (
-        ("bodyLarge", 14, 18), ("bodyMedium", 12, 16), ("bodySmall", 10, 14),
-        ("labelSmall", 10, 14), ("titleSmall", 14, 18),
-        ("labelMedium", 12, 16), ("labelLarge", 14, 18),
-    ):
-        if f"{role}=KiyoriTypography.{role}.copy(fontSize={size}.sp,lineHeight={height}.sp)" not in floating:
-            errors.append(f"ARCH050 floating typography contract differs: {role}")
+    if "fontSize=" in floating or "lineHeight=" in floating:
+        errors.append("ARCH050 floating typography must preserve the root roles and supplied sizes")
 
     # These are XML contracts, so compare parsed nodes rather than source formatting.
     tools_api = "{http://schemas.android.com/tools}targetApi"
@@ -7468,7 +7455,8 @@ def check_m05a1_design_theme(
                     for _ in declaration_pattern.finditer(code)
                 )
     for symbol, expected_owner in M05A1_DECLARATION_OWNERS.items():
-        actual_owners = declaration_locations[symbol]
+        # 重载可以共享同一 owner；跨文件声明仍然拒绝，编译器负责同文件签名唯一性。
+        actual_owners = sorted(set(declaration_locations[symbol]))
         if actual_owners != [expected_owner]:
             errors.append(
                 f"ARCH040 M-05A1 design declaration owner differs for {symbol}: "
@@ -7666,7 +7654,7 @@ def check_m05a1_design_theme(
             "dark palette keeps blue actions on layered neutral surfaces",
             "browser palettes retain the neutral chrome contract",
             "theme resolver exposes only the fixed Kiyori light and dark palettes",
-            "settings palette keeps a neutral hierarchy in both application themes",
+            "settings inherit supplied semantic roles in light dark and custom palettes",
             "default text pairs exceed WCAG normal text contrast",
             "light primary remains a visible non text accent on white",
         )
@@ -8392,7 +8380,9 @@ def check_m05a3_root_theme(
         "colorScheme: ColorScheme": 1,
         "modifier: Modifier = Modifier": 1,
         "typography: Typography = KiyoriTypography": 1,
-        "MaterialTheme(": 1,
+        "MaterialExpressiveTheme(": 1,
+        "motionScheme = MotionScheme.expressive()": 1,
+        "LocalContentColor provides colorScheme.onBackground": 1,
         "colorScheme = colorScheme": 1,
         "typography = typography": 1,
         ".fillMaxSize()": 1,

@@ -1,0 +1,991 @@
+{
+  "commit": "35d013a0803931c333156d847ef1d1f3f324d83f",
+  "resource_map": {
+    "drawable/ic_brightness": "legado_md3_ic_brightness",
+    "string/about_description": "legado_md3_about_description",
+    "string/add": "legado_md3_add",
+    "string/add_tag": "legado_md3_add_tag",
+    "string/app_name": "legado_md3_app_name",
+    "string/back": "legado_md3_back",
+    "string/cancel": "legado_md3_cancel",
+    "string/character_name": "legado_md3_character_name",
+    "string/clear": "legado_md3_clear",
+    "string/clear_all": "legado_md3_clear_all",
+    "string/clear_font": "legado_md3_clear_font",
+    "string/close": "legado_md3_close",
+    "string/collapse": "legado_md3_collapse",
+    "string/confirm": "legado_md3_confirm",
+    "string/create": "legado_md3_create",
+    "string/custom": "legado_md3_custom",
+    "string/delete": "legado_md3_delete",
+    "string/delete_failed": "legado_md3_delete_failed",
+    "string/delete_selected": "legado_md3_delete_selected",
+    "string/details": "legado_md3_details",
+    "string/dialog_confirm": "legado_md3_dialog_confirm",
+    "string/disabled": "legado_md3_disabled",
+    "string/edit": "legado_md3_edit",
+    "string/edit_tag": "legado_md3_edit_tag",
+    "string/enabled": "legado_md3_enabled",
+    "string/expand": "legado_md3_expand",
+    "string/export": "legado_md3_export",
+    "string/export_success": "legado_md3_export_success",
+    "string/group_name": "legado_md3_group_name",
+    "string/import_action": "legado_md3_import_action",
+    "string/loading": "legado_md3_loading",
+    "string/menu": "legado_md3_menu",
+    "string/more": "legado_md3_more",
+    "string/name": "legado_md3_name",
+    "string/no": "legado_md3_no",
+    "string/ok": "legado_md3_ok",
+    "string/operation_failed": "legado_md3_operation_failed",
+    "string/pause": "legado_md3_pause",
+    "string/refresh": "legado_md3_refresh",
+    "string/refreshing": "legado_md3_refreshing",
+    "string/remove": "legado_md3_remove",
+    "string/reset": "legado_md3_reset",
+    "string/save": "legado_md3_save",
+    "string/save_failed": "legado_md3_save_failed",
+    "string/save_image": "legado_md3_save_image",
+    "string/search": "legado_md3_search",
+    "string/select_file": "legado_md3_select_file",
+    "string/selected_count": "legado_md3_selected_count",
+    "string/service_stop": "legado_md3_service_stop",
+    "string/success": "legado_md3_success",
+    "string/test": "legado_md3_test",
+    "string/unknown_error": "legado_md3_unknown_error",
+    "string/version_name": "legado_md3_version_name",
+    "string/yes": "legado_md3_yes",
+    "xml/file_paths": "legado_md3_file_paths",
+    "xml/network_security_config": "legado_md3_network_security_config"
+  },
+  "changed": [
+    {
+      "before": "app/src/androidTest/java/io/legado/app/HttpTest.kt",
+      "after": "app/src/androidTest/java/io/legado/app/HttpTest.kt"
+    },
+    {
+      "before": "app/src/main/AndroidManifest.xml",
+      "after": "app/src/main/AndroidManifest.xml"
+    },
+    {
+      "before": "app/src/main/java/io/legado/app/feature/about/ThirdPartyLicensesScreen.kt",
+      "after": "app/src/main/java/io/legado/app/feature/about/ThirdPartyLicensesScreen.kt"
+    },
+    {
+      "before": "app/src/main/java/io/legado/app/feature/explore/ExploreMainRoute.kt",
+      "after": "app/src/main/java/io/legado/app/feature/explore/ExploreMainRoute.kt"
+    },
+    {
+      "before": "app/src/main/java/io/legado/app/feature/manga/translation/MangaGlossarySheet.kt",
+      "after": "app/src/main/java/io/legado/app/feature/manga/translation/MangaGlossarySheet.kt"
+    },
+    {
+      "before": "app/src/main/java/io/legado/app/feature/manga/translation/MangaInpaintModelControls.kt",
+      "after": "app/src/main/java/io/legado/app/feature/manga/translation/MangaInpaintModelControls.kt"
+    },
+    {
+      "before": "app/src/main/java/io/legado/app/feature/manga/translation/MangaTranslationDiagnosticsSheet.kt",
+      "after": "app/src/main/java/io/legado/app/feature/manga/translation/MangaTranslationDiagnosticsSheet.kt"
+    },
+    {
+      "before": "app/src/main/java/io/legado/app/feature/manga/translation/MangaTranslationGlobalSettingsContent.kt",
+      "after": "app/src/main/java/io/legado/app/feature/manga/translation/MangaTranslationGlobalSettingsContent.kt"
+    },
+    {
+      "before": "app/src/main/java/io/legado/app/feature/manga/translation/MangaTranslationSheet.kt",
+      "after": "app/src/main/java/io/legado/app/feature/manga/translation/MangaTranslationSheet.kt"
+    },
+    {
+      "before": "app/src/main/java/io/legado/app/feature/onboarding/OnboardingScreen.kt",
+      "after": "app/src/main/java/io/legado/app/feature/onboarding/OnboardingScreen.kt"
+    },
+    {
+      "before": "app/src/main/java/io/legado/app/feature/onboarding/OnboardingViewModel.kt",
+      "after": "app/src/main/java/io/legado/app/feature/onboarding/OnboardingViewModel.kt"
+    },
+    {
+      "before": "app/src/main/java/io/legado/app/feature/readaloud/battery/ReadAloudBatteryOptimizationRoute.kt",
+      "after": "app/src/main/java/io/legado/app/feature/readaloud/battery/ReadAloudBatteryOptimizationRoute.kt"
+    },
+    {
+      "before": "app/src/main/java/io/legado/app/feature/reader/ReaderCanvasSurface.kt",
+      "after": "app/src/main/java/io/legado/app/feature/reader/ReaderCanvasSurface.kt"
+    },
+    {
+      "before": "app/src/main/java/io/legado/app/feature/rss/source/RssSourceImportDialog.kt",
+      "after": "app/src/main/java/io/legado/app/feature/rss/source/RssSourceImportDialog.kt"
+    },
+    {
+      "before": "app/src/main/java/io/legado/app/feature/rss/source/RssSourceImportViewModel.kt",
+      "after": "app/src/main/java/io/legado/app/feature/rss/source/RssSourceImportViewModel.kt"
+    },
+    {
+      "before": "app/src/main/java/io/legado/app/feature/settings/manga/MangaConfigScreen.kt",
+      "after": "app/src/main/java/io/legado/app/feature/settings/manga/MangaConfigScreen.kt"
+    },
+    {
+      "before": "app/src/main/java/io/legado/app/lib/dialogs/AlertBuilder.kt",
+      "after": "app/src/main/java/io/legado/app/lib/dialogs/AlertBuilder.kt"
+    },
+    {
+      "before": "app/src/main/java/io/legado/app/service/AudioPlayService.kt",
+      "after": "app/src/main/java/io/legado/app/service/AudioPlayService.kt"
+    },
+    {
+      "before": "app/src/main/java/io/legado/app/service/BaseReadAloudService.kt",
+      "after": "app/src/main/java/io/legado/app/service/BaseReadAloudService.kt"
+    },
+    {
+      "before": "app/src/main/java/io/legado/app/service/BookSourceCheckService.kt",
+      "after": "app/src/main/java/io/legado/app/service/BookSourceCheckService.kt"
+    },
+    {
+      "before": "app/src/main/java/io/legado/app/service/CacheBookService.kt",
+      "after": "app/src/main/java/io/legado/app/service/CacheBookService.kt"
+    },
+    {
+      "before": "app/src/main/java/io/legado/app/service/DownloadService.kt",
+      "after": "app/src/main/java/io/legado/app/service/DownloadService.kt"
+    },
+    {
+      "before": "app/src/main/java/io/legado/app/service/ExportBookService.kt",
+      "after": "app/src/main/java/io/legado/app/service/ExportBookService.kt"
+    },
+    {
+      "before": "app/src/main/java/io/legado/app/service/VideoPlayService.kt",
+      "after": "app/src/main/java/io/legado/app/service/VideoPlayService.kt"
+    },
+    {
+      "before": "app/src/main/java/io/legado/app/service/WebService.kt",
+      "after": "app/src/main/java/io/legado/app/service/WebService.kt"
+    },
+    {
+      "before": "app/src/main/java/io/legado/app/ui/about/AboutScreen.kt",
+      "after": "app/src/main/java/io/legado/app/ui/about/AboutScreen.kt"
+    },
+    {
+      "before": "app/src/main/java/io/legado/app/ui/about/MiuixAboutScreen.kt",
+      "after": "app/src/main/java/io/legado/app/ui/about/MiuixAboutScreen.kt"
+    },
+    {
+      "before": "app/src/main/java/io/legado/app/ui/ai/chat/AiChatScreen.kt",
+      "after": "app/src/main/java/io/legado/app/ui/ai/chat/AiChatScreen.kt"
+    },
+    {
+      "before": "app/src/main/java/io/legado/app/ui/association/ImportReplaceRuleDialog.kt",
+      "after": "app/src/main/java/io/legado/app/ui/association/ImportReplaceRuleDialog.kt"
+    },
+    {
+      "before": "app/src/main/java/io/legado/app/ui/association/OnLineImportViewModel.kt",
+      "after": "app/src/main/java/io/legado/app/ui/association/OnLineImportViewModel.kt"
+    },
+    {
+      "before": "app/src/main/java/io/legado/app/ui/book/audio/AudioPlayScreen.kt",
+      "after": "app/src/main/java/io/legado/app/ui/book/audio/AudioPlayScreen.kt"
+    },
+    {
+      "before": "app/src/main/java/io/legado/app/ui/book/bookmark/AllBookmarkScreen.kt",
+      "after": "app/src/main/java/io/legado/app/ui/book/bookmark/AllBookmarkScreen.kt"
+    },
+    {
+      "before": "app/src/main/java/io/legado/app/ui/book/cache/manage/BookCacheManageScreen.kt",
+      "after": "app/src/main/java/io/legado/app/ui/book/cache/manage/BookCacheManageScreen.kt"
+    },
+    {
+      "before": "app/src/main/java/io/legado/app/ui/book/changesource/ChangeSourceMigrationOptionsSheet.kt",
+      "after": "app/src/main/java/io/legado/app/ui/book/changesource/ChangeSourceMigrationOptionsSheet.kt"
+    },
+    {
+      "before": "app/src/main/java/io/legado/app/ui/book/group/GroupEditSheet.kt",
+      "after": "app/src/main/java/io/legado/app/ui/book/group/GroupEditSheet.kt"
+    },
+    {
+      "before": "app/src/main/java/io/legado/app/ui/book/import/local/ImportBookScreen.kt",
+      "after": "app/src/main/java/io/legado/app/ui/book/import/local/ImportBookScreen.kt"
+    },
+    {
+      "before": "app/src/main/java/io/legado/app/ui/book/import/remote/RemoteBookScreen.kt",
+      "after": "app/src/main/java/io/legado/app/ui/book/import/remote/RemoteBookScreen.kt"
+    },
+    {
+      "before": "app/src/main/java/io/legado/app/ui/book/info/BookInfoScreen.kt",
+      "after": "app/src/main/java/io/legado/app/ui/book/info/BookInfoScreen.kt"
+    },
+    {
+      "before": "app/src/main/java/io/legado/app/ui/book/info/BookInfoSheets.kt",
+      "after": "app/src/main/java/io/legado/app/ui/book/info/BookInfoSheets.kt"
+    },
+    {
+      "before": "app/src/main/java/io/legado/app/ui/book/info/BookInfoViewModel.kt",
+      "after": "app/src/main/java/io/legado/app/ui/book/info/BookInfoViewModel.kt"
+    },
+    {
+      "before": "app/src/main/java/io/legado/app/ui/book/info/ShelfDeleteSheet.kt",
+      "after": "app/src/main/java/io/legado/app/ui/book/info/ShelfDeleteSheet.kt"
+    },
+    {
+      "before": "app/src/main/java/io/legado/app/ui/book/info/edit/BookInfoEditScreen.kt",
+      "after": "app/src/main/java/io/legado/app/ui/book/info/edit/BookInfoEditScreen.kt"
+    },
+    {
+      "before": "app/src/main/java/io/legado/app/ui/book/knowledge/BookCharacterDetailScreen.kt",
+      "after": "app/src/main/java/io/legado/app/ui/book/knowledge/BookCharacterDetailScreen.kt"
+    },
+    {
+      "before": "app/src/main/java/io/legado/app/ui/book/knowledge/BookCharacterDetailViewModel.kt",
+      "after": "app/src/main/java/io/legado/app/ui/book/knowledge/BookCharacterDetailViewModel.kt"
+    },
+    {
+      "before": "app/src/main/java/io/legado/app/ui/book/knowledge/BookCharacterListViewModel.kt",
+      "after": "app/src/main/java/io/legado/app/ui/book/knowledge/BookCharacterListViewModel.kt"
+    },
+    {
+      "before": "app/src/main/java/io/legado/app/ui/book/knowledge/BookCharacterNetworkScreen.kt",
+      "after": "app/src/main/java/io/legado/app/ui/book/knowledge/BookCharacterNetworkScreen.kt"
+    },
+    {
+      "before": "app/src/main/java/io/legado/app/ui/book/knowledge/BookCharacterNetworkViewModel.kt",
+      "after": "app/src/main/java/io/legado/app/ui/book/knowledge/BookCharacterNetworkViewModel.kt"
+    },
+    {
+      "before": "app/src/main/java/io/legado/app/ui/book/knowledge/BookEventDetailScreen.kt",
+      "after": "app/src/main/java/io/legado/app/ui/book/knowledge/BookEventDetailScreen.kt"
+    },
+    {
+      "before": "app/src/main/java/io/legado/app/ui/book/knowledge/BookEventDetailViewModel.kt",
+      "after": "app/src/main/java/io/legado/app/ui/book/knowledge/BookEventDetailViewModel.kt"
+    },
+    {
+      "before": "app/src/main/java/io/legado/app/ui/book/knowledge/BookKnowledgeDetailScreen.kt",
+      "after": "app/src/main/java/io/legado/app/ui/book/knowledge/BookKnowledgeDetailScreen.kt"
+    },
+    {
+      "before": "app/src/main/java/io/legado/app/ui/book/knowledge/BookKnowledgeDetailViewModel.kt",
+      "after": "app/src/main/java/io/legado/app/ui/book/knowledge/BookKnowledgeDetailViewModel.kt"
+    },
+    {
+      "before": "app/src/main/java/io/legado/app/ui/book/knowledge/CharacterAvatarCropDialog.kt",
+      "after": "app/src/main/java/io/legado/app/ui/book/knowledge/CharacterAvatarCropDialog.kt"
+    },
+    {
+      "before": "app/src/main/java/io/legado/app/ui/book/knowledge/CharacterAvatarSourceSheet.kt",
+      "after": "app/src/main/java/io/legado/app/ui/book/knowledge/CharacterAvatarSourceSheet.kt"
+    },
+    {
+      "before": "app/src/main/java/io/legado/app/ui/book/knowledge/KnowledgeSharedComponents.kt",
+      "after": "app/src/main/java/io/legado/app/ui/book/knowledge/KnowledgeSharedComponents.kt"
+    },
+    {
+      "before": "app/src/main/java/io/legado/app/ui/book/manage/BookshelfManageScreen.kt",
+      "after": "app/src/main/java/io/legado/app/ui/book/manage/BookshelfManageScreen.kt"
+    },
+    {
+      "before": "app/src/main/java/io/legado/app/ui/book/manga/MangaReaderOverlays.kt",
+      "after": "app/src/main/java/io/legado/app/ui/book/manga/MangaReaderOverlays.kt"
+    },
+    {
+      "before": "app/src/main/java/io/legado/app/ui/book/manga/MangaReaderScreen.kt",
+      "after": "app/src/main/java/io/legado/app/ui/book/manga/MangaReaderScreen.kt"
+    },
+    {
+      "before": "app/src/main/java/io/legado/app/ui/book/manga/MangaReaderSheets.kt",
+      "after": "app/src/main/java/io/legado/app/ui/book/manga/MangaReaderSheets.kt"
+    },
+    {
+      "before": "app/src/main/java/io/legado/app/ui/book/manga/MangaSettingsPanel.kt",
+      "after": "app/src/main/java/io/legado/app/ui/book/manga/MangaSettingsPanel.kt"
+    },
+    {
+      "before": "app/src/main/java/io/legado/app/ui/book/read/BookmarkBadgeDelegate.kt",
+      "after": "app/src/main/java/io/legado/app/ui/book/read/BookmarkBadgeDelegate.kt"
+    },
+    {
+      "before": "app/src/main/java/io/legado/app/ui/book/read/ReadBookController.kt",
+      "after": "app/src/main/java/io/legado/app/ui/book/read/ReadBookController.kt"
+    },
+    {
+      "before": "app/src/main/java/io/legado/app/ui/book/read/ReadBookLoadDelegate.kt",
+      "after": "app/src/main/java/io/legado/app/ui/book/read/ReadBookLoadDelegate.kt"
+    },
+    {
+      "before": "app/src/main/java/io/legado/app/ui/book/read/ReadBookMenuBar.kt",
+      "after": "app/src/main/java/io/legado/app/ui/book/read/ReadBookMenuBar.kt"
+    },
+    {
+      "before": "app/src/main/java/io/legado/app/ui/book/read/ReadBookMenuBarTitle.kt",
+      "after": "app/src/main/java/io/legado/app/ui/book/read/ReadBookMenuBarTitle.kt"
+    },
+    {
+      "before": "app/src/main/java/io/legado/app/ui/book/read/ReadBookScreen.kt",
+      "after": "app/src/main/java/io/legado/app/ui/book/read/ReadBookScreen.kt"
+    },
+    {
+      "before": "app/src/main/java/io/legado/app/ui/book/read/ReadHighlightRuleDelegate.kt",
+      "after": "app/src/main/java/io/legado/app/ui/book/read/ReadHighlightRuleDelegate.kt"
+    },
+    {
+      "before": "app/src/main/java/io/legado/app/ui/book/read/ReadStyleDelegate.kt",
+      "after": "app/src/main/java/io/legado/app/ui/book/read/ReadStyleDelegate.kt"
+    },
+    {
+      "before": "app/src/main/java/io/legado/app/ui/book/read/TextActionSelectionMenu.kt",
+      "after": "app/src/main/java/io/legado/app/ui/book/read/TextActionSelectionMenu.kt"
+    },
+    {
+      "before": "app/src/main/java/io/legado/app/ui/book/read/sheet/AiCastDialogSheet.kt",
+      "after": "app/src/main/java/io/legado/app/ui/book/read/sheet/AiCastDialogSheet.kt"
+    },
+    {
+      "before": "app/src/main/java/io/legado/app/ui/book/read/sheet/AiRewritePresetConfigSheet.kt",
+      "after": "app/src/main/java/io/legado/app/ui/book/read/sheet/AiRewritePresetConfigSheet.kt"
+    },
+    {
+      "before": "app/src/main/java/io/legado/app/ui/book/read/sheet/AiTextCleanSheet.kt",
+      "after": "app/src/main/java/io/legado/app/ui/book/read/sheet/AiTextCleanSheet.kt"
+    },
+    {
+      "before": "app/src/main/java/io/legado/app/ui/book/read/sheet/AiTextRewriteSheet.kt",
+      "after": "app/src/main/java/io/legado/app/ui/book/read/sheet/AiTextRewriteSheet.kt"
+    },
+    {
+      "before": "app/src/main/java/io/legado/app/ui/book/read/sheet/BgTextConfigSheet.kt",
+      "after": "app/src/main/java/io/legado/app/ui/book/read/sheet/BgTextConfigSheet.kt"
+    },
+    {
+      "before": "app/src/main/java/io/legado/app/ui/book/read/sheet/BgmSceneSheet.kt",
+      "after": "app/src/main/java/io/legado/app/ui/book/read/sheet/BgmSceneSheet.kt"
+    },
+    {
+      "before": "app/src/main/java/io/legado/app/ui/book/read/sheet/BgmSceneTableSheet.kt",
+      "after": "app/src/main/java/io/legado/app/ui/book/read/sheet/BgmSceneTableSheet.kt"
+    },
+    {
+      "before": "app/src/main/java/io/legado/app/ui/book/read/sheet/ChangeChapterSourceSheet.kt",
+      "after": "app/src/main/java/io/legado/app/ui/book/read/sheet/ChangeChapterSourceSheet.kt"
+    },
+    {
+      "before": "app/src/main/java/io/legado/app/ui/book/read/sheet/CharsetConfigSheet.kt",
+      "after": "app/src/main/java/io/legado/app/ui/book/read/sheet/CharsetConfigSheet.kt"
+    },
+    {
+      "before": "app/src/main/java/io/legado/app/ui/book/read/sheet/ClickActionConfigSheet.kt",
+      "after": "app/src/main/java/io/legado/app/ui/book/read/sheet/ClickActionConfigSheet.kt"
+    },
+    {
+      "before": "app/src/main/java/io/legado/app/ui/book/read/sheet/ContentProcessesSheet.kt",
+      "after": "app/src/main/java/io/legado/app/ui/book/read/sheet/ContentProcessesSheet.kt"
+    },
+    {
+      "before": "app/src/main/java/io/legado/app/ui/book/read/sheet/DownloadSheet.kt",
+      "after": "app/src/main/java/io/legado/app/ui/book/read/sheet/DownloadSheet.kt"
+    },
+    {
+      "before": "app/src/main/java/io/legado/app/ui/book/read/sheet/EffectiveReplacesSheet.kt",
+      "after": "app/src/main/java/io/legado/app/ui/book/read/sheet/EffectiveReplacesSheet.kt"
+    },
+    {
+      "before": "app/src/main/java/io/legado/app/ui/book/read/sheet/HighlightRuleConfigSheet.kt",
+      "after": "app/src/main/java/io/legado/app/ui/book/read/sheet/HighlightRuleConfigSheet.kt"
+    },
+    {
+      "before": "app/src/main/java/io/legado/app/ui/book/read/sheet/HighlightRuleEditSheet.kt",
+      "after": "app/src/main/java/io/legado/app/ui/book/read/sheet/HighlightRuleEditSheet.kt"
+    },
+    {
+      "before": "app/src/main/java/io/legado/app/ui/book/read/sheet/MarkingSheet.kt",
+      "after": "app/src/main/java/io/legado/app/ui/book/read/sheet/MarkingSheet.kt"
+    },
+    {
+      "before": "app/src/main/java/io/legado/app/ui/book/read/sheet/PageKeyConfigSheet.kt",
+      "after": "app/src/main/java/io/legado/app/ui/book/read/sheet/PageKeyConfigSheet.kt"
+    },
+    {
+      "before": "app/src/main/java/io/legado/app/ui/book/read/sheet/ReadAloudCastSheet.kt",
+      "after": "app/src/main/java/io/legado/app/ui/book/read/sheet/ReadAloudCastSheet.kt"
+    },
+    {
+      "before": "app/src/main/java/io/legado/app/ui/book/read/sheet/ReadAloudScreen.kt",
+      "after": "app/src/main/java/io/legado/app/ui/book/read/sheet/ReadAloudScreen.kt"
+    },
+    {
+      "before": "app/src/main/java/io/legado/app/ui/book/read/sheet/ReaderAudioDownloadSheet.kt",
+      "after": "app/src/main/java/io/legado/app/ui/book/read/sheet/ReaderAudioDownloadSheet.kt"
+    },
+    {
+      "before": "app/src/main/java/io/legado/app/ui/book/read/sheet/ReaderBookSheet.kt",
+      "after": "app/src/main/java/io/legado/app/ui/book/read/sheet/ReaderBookSheet.kt"
+    },
+    {
+      "before": "app/src/main/java/io/legado/app/ui/book/read/sheet/SimulatedReadingSheet.kt",
+      "after": "app/src/main/java/io/legado/app/ui/book/read/sheet/SimulatedReadingSheet.kt"
+    },
+    {
+      "before": "app/src/main/java/io/legado/app/ui/book/read/sheet/SystemMenuPage.kt",
+      "after": "app/src/main/java/io/legado/app/ui/book/read/sheet/SystemMenuPage.kt"
+    },
+    {
+      "before": "app/src/main/java/io/legado/app/ui/book/read/sheet/TextProcessingSheet.kt",
+      "after": "app/src/main/java/io/legado/app/ui/book/read/sheet/TextProcessingSheet.kt"
+    },
+    {
+      "before": "app/src/main/java/io/legado/app/ui/book/read/sheet/TextSelectMenuConfigSheet.kt",
+      "after": "app/src/main/java/io/legado/app/ui/book/read/sheet/TextSelectMenuConfigSheet.kt"
+    },
+    {
+      "before": "app/src/main/java/io/legado/app/ui/book/read/sheet/ThemeListContent.kt",
+      "after": "app/src/main/java/io/legado/app/ui/book/read/sheet/ThemeListContent.kt"
+    },
+    {
+      "before": "app/src/main/java/io/legado/app/ui/book/read/sheet/TypographyTabs.kt",
+      "after": "app/src/main/java/io/legado/app/ui/book/read/sheet/TypographyTabs.kt"
+    },
+    {
+      "before": "app/src/main/java/io/legado/app/ui/book/readRecord/ReadRecordScreen.kt",
+      "after": "app/src/main/java/io/legado/app/ui/book/readRecord/ReadRecordScreen.kt"
+    },
+    {
+      "before": "app/src/main/java/io/legado/app/ui/book/readRecord/ReadRecordViewModel.kt",
+      "after": "app/src/main/java/io/legado/app/ui/book/readRecord/ReadRecordViewModel.kt"
+    },
+    {
+      "before": "app/src/main/java/io/legado/app/ui/book/readaloud/ReadAloudBarCapsule.kt",
+      "after": "app/src/main/java/io/legado/app/ui/book/readaloud/ReadAloudBarCapsule.kt"
+    },
+    {
+      "before": "app/src/main/java/io/legado/app/ui/book/readaloud/ReadAloudTimerSheet.kt",
+      "after": "app/src/main/java/io/legado/app/ui/book/readaloud/ReadAloudTimerSheet.kt"
+    },
+    {
+      "before": "app/src/main/java/io/legado/app/ui/book/readaloud/ReadAloudVoiceSheet.kt",
+      "after": "app/src/main/java/io/legado/app/ui/book/readaloud/ReadAloudVoiceSheet.kt"
+    },
+    {
+      "before": "app/src/main/java/io/legado/app/ui/book/readaloud/cache/TtsCacheScreen.kt",
+      "after": "app/src/main/java/io/legado/app/ui/book/readaloud/cache/TtsCacheScreen.kt"
+    },
+    {
+      "before": "app/src/main/java/io/legado/app/ui/book/readaloud/cast/BgmPoolScreen.kt",
+      "after": "app/src/main/java/io/legado/app/ui/book/readaloud/cast/BgmPoolScreen.kt"
+    },
+    {
+      "before": "app/src/main/java/io/legado/app/ui/book/readaloud/cast/CastCapsuleStyleScreen.kt",
+      "after": "app/src/main/java/io/legado/app/ui/book/readaloud/cast/CastCapsuleStyleScreen.kt"
+    },
+    {
+      "before": "app/src/main/java/io/legado/app/ui/book/readaloud/cast/CastPoolWidgets.kt",
+      "after": "app/src/main/java/io/legado/app/ui/book/readaloud/cast/CastPoolWidgets.kt"
+    },
+    {
+      "before": "app/src/main/java/io/legado/app/ui/book/readaloud/cast/RegexCastRuleScreen.kt",
+      "after": "app/src/main/java/io/legado/app/ui/book/readaloud/cast/RegexCastRuleScreen.kt"
+    },
+    {
+      "before": "app/src/main/java/io/legado/app/ui/book/readaloud/cast/VoiceEffectScreen.kt",
+      "after": "app/src/main/java/io/legado/app/ui/book/readaloud/cast/VoiceEffectScreen.kt"
+    },
+    {
+      "before": "app/src/main/java/io/legado/app/ui/book/readaloud/cast/VoicePoolScreen.kt",
+      "after": "app/src/main/java/io/legado/app/ui/book/readaloud/cast/VoicePoolScreen.kt"
+    },
+    {
+      "before": "app/src/main/java/io/legado/app/ui/book/readaloud/casting/BookVoiceCastingScreen.kt",
+      "after": "app/src/main/java/io/legado/app/ui/book/readaloud/casting/BookVoiceCastingScreen.kt"
+    },
+    {
+      "before": "app/src/main/java/io/legado/app/ui/book/readaloud/casting/CastRoleEditing.kt",
+      "after": "app/src/main/java/io/legado/app/ui/book/readaloud/casting/CastRoleEditing.kt"
+    },
+    {
+      "before": "app/src/main/java/io/legado/app/ui/book/readaloud/cloudtts/CloudTtsScreen.kt",
+      "after": "app/src/main/java/io/legado/app/ui/book/readaloud/cloudtts/CloudTtsScreen.kt"
+    },
+    {
+      "before": "app/src/main/java/io/legado/app/ui/book/readaloud/cloudtts/CloudTtsViewModel.kt",
+      "after": "app/src/main/java/io/legado/app/ui/book/readaloud/cloudtts/CloudTtsViewModel.kt"
+    },
+    {
+      "before": "app/src/main/java/io/legado/app/ui/book/readaloud/player/ReadAloudPlayerScreen.kt",
+      "after": "app/src/main/java/io/legado/app/ui/book/readaloud/player/ReadAloudPlayerScreen.kt"
+    },
+    {
+      "before": "app/src/main/java/io/legado/app/ui/book/search/ScopeSelectSheet.kt",
+      "after": "app/src/main/java/io/legado/app/ui/book/search/ScopeSelectSheet.kt"
+    },
+    {
+      "before": "app/src/main/java/io/legado/app/ui/book/search/SearchScreen.kt",
+      "after": "app/src/main/java/io/legado/app/ui/book/search/SearchScreen.kt"
+    },
+    {
+      "before": "app/src/main/java/io/legado/app/ui/book/searchContent/SearchContentScreen.kt",
+      "after": "app/src/main/java/io/legado/app/ui/book/searchContent/SearchContentScreen.kt"
+    },
+    {
+      "before": "app/src/main/java/io/legado/app/ui/book/source/edit/BookSourceEditRoute.kt",
+      "after": "app/src/main/java/io/legado/app/ui/book/source/edit/BookSourceEditRoute.kt"
+    },
+    {
+      "before": "app/src/main/java/io/legado/app/ui/book/source/edit/BookSourceEditScreen.kt",
+      "after": "app/src/main/java/io/legado/app/ui/book/source/edit/BookSourceEditScreen.kt"
+    },
+    {
+      "before": "app/src/main/java/io/legado/app/ui/book/source/edit/BookSourceEditViewModel.kt",
+      "after": "app/src/main/java/io/legado/app/ui/book/source/edit/BookSourceEditViewModel.kt"
+    },
+    {
+      "before": "app/src/main/java/io/legado/app/ui/book/source/manage/BookSourceScreen.kt",
+      "after": "app/src/main/java/io/legado/app/ui/book/source/manage/BookSourceScreen.kt"
+    },
+    {
+      "before": "app/src/main/java/io/legado/app/ui/book/source/manage/BookSourceViewModel.kt",
+      "after": "app/src/main/java/io/legado/app/ui/book/source/manage/BookSourceViewModel.kt"
+    },
+    {
+      "before": "app/src/main/java/io/legado/app/ui/book/source/manage/CheckSourceBottomSheet.kt",
+      "after": "app/src/main/java/io/legado/app/ui/book/source/manage/CheckSourceBottomSheet.kt"
+    },
+    {
+      "before": "app/src/main/java/io/legado/app/ui/book/toc/rule/TxtRuleScreen.kt",
+      "after": "app/src/main/java/io/legado/app/ui/book/toc/rule/TxtRuleScreen.kt"
+    },
+    {
+      "before": "app/src/main/java/io/legado/app/ui/book/toc/rule/preview/TxtTocRulePreviewScreen.kt",
+      "after": "app/src/main/java/io/legado/app/ui/book/toc/rule/preview/TxtTocRulePreviewScreen.kt"
+    },
+    {
+      "before": "app/src/main/java/io/legado/app/ui/book/video/VideoPlayerScreen.kt",
+      "after": "app/src/main/java/io/legado/app/ui/book/video/VideoPlayerScreen.kt"
+    },
+    {
+      "before": "app/src/main/java/io/legado/app/ui/browser/WebViewRouteScreen.kt",
+      "after": "app/src/main/java/io/legado/app/ui/browser/WebViewRouteScreen.kt"
+    },
+    {
+      "before": "app/src/main/java/io/legado/app/ui/config/ai/AiProviderEditScreen.kt",
+      "after": "app/src/main/java/io/legado/app/ui/config/ai/AiProviderEditScreen.kt"
+    },
+    {
+      "before": "app/src/main/java/io/legado/app/ui/config/ai/prompt/AiPromptConfigScreen.kt",
+      "after": "app/src/main/java/io/legado/app/ui/config/ai/prompt/AiPromptConfigScreen.kt"
+    },
+    {
+      "before": "app/src/main/java/io/legado/app/ui/config/ai/summary/AiSummaryConfigScreen.kt",
+      "after": "app/src/main/java/io/legado/app/ui/config/ai/summary/AiSummaryConfigScreen.kt"
+    },
+    {
+      "before": "app/src/main/java/io/legado/app/ui/config/backupConfig/BackupConfigScreen.kt",
+      "after": "app/src/main/java/io/legado/app/ui/config/backupConfig/BackupConfigScreen.kt"
+    },
+    {
+      "before": "app/src/main/java/io/legado/app/ui/config/backupConfig/BackupConfigViewModel.kt",
+      "after": "app/src/main/java/io/legado/app/ui/config/backupConfig/BackupConfigViewModel.kt"
+    },
+    {
+      "before": "app/src/main/java/io/legado/app/ui/config/bubble/BubbleConfigScreen.kt",
+      "after": "app/src/main/java/io/legado/app/ui/config/bubble/BubbleConfigScreen.kt"
+    },
+    {
+      "before": "app/src/main/java/io/legado/app/ui/config/coverConfig/CoverAlbumManageScreen.kt",
+      "after": "app/src/main/java/io/legado/app/ui/config/coverConfig/CoverAlbumManageScreen.kt"
+    },
+    {
+      "before": "app/src/main/java/io/legado/app/ui/config/coverConfig/CoverRuleConfigSheet.kt",
+      "after": "app/src/main/java/io/legado/app/ui/config/coverConfig/CoverRuleConfigSheet.kt"
+    },
+    {
+      "before": "app/src/main/java/io/legado/app/ui/config/otherConfig/DirectLinkUploadBottomSheet.kt",
+      "after": "app/src/main/java/io/legado/app/ui/config/otherConfig/DirectLinkUploadBottomSheet.kt"
+    },
+    {
+      "before": "app/src/main/java/io/legado/app/ui/config/otherConfig/OtherConfigRouteScreen.kt",
+      "after": "app/src/main/java/io/legado/app/ui/config/otherConfig/OtherConfigRouteScreen.kt"
+    },
+    {
+      "before": "app/src/main/java/io/legado/app/ui/config/privateConfig/PrivateConfigRouteScreen.kt",
+      "after": "app/src/main/java/io/legado/app/ui/config/privateConfig/PrivateConfigRouteScreen.kt"
+    },
+    {
+      "before": "app/src/main/java/io/legado/app/ui/config/privateConfig/PrivateConfigScreen.kt",
+      "after": "app/src/main/java/io/legado/app/ui/config/privateConfig/PrivateConfigScreen.kt"
+    },
+    {
+      "before": "app/src/main/java/io/legado/app/ui/config/privateConfig/PrivateConfigViewModel.kt",
+      "after": "app/src/main/java/io/legado/app/ui/config/privateConfig/PrivateConfigViewModel.kt"
+    },
+    {
+      "before": "app/src/main/java/io/legado/app/ui/config/readConfig/PageKeySheet.kt",
+      "after": "app/src/main/java/io/legado/app/ui/config/readConfig/PageKeySheet.kt"
+    },
+    {
+      "before": "app/src/main/java/io/legado/app/ui/config/readConfig/ReadConfigScreen.kt",
+      "after": "app/src/main/java/io/legado/app/ui/config/readConfig/ReadConfigScreen.kt"
+    },
+    {
+      "before": "app/src/main/java/io/legado/app/ui/config/themeConfig/BackgroundImageManageSheet.kt",
+      "after": "app/src/main/java/io/legado/app/ui/config/themeConfig/BackgroundImageManageSheet.kt"
+    },
+    {
+      "before": "app/src/main/java/io/legado/app/ui/config/themeConfig/LabelColorManageSheet.kt",
+      "after": "app/src/main/java/io/legado/app/ui/config/themeConfig/LabelColorManageSheet.kt"
+    },
+    {
+      "before": "app/src/main/java/io/legado/app/ui/config/themeConfig/NavIconManageSheet.kt",
+      "after": "app/src/main/java/io/legado/app/ui/config/themeConfig/NavIconManageSheet.kt"
+    },
+    {
+      "before": "app/src/main/java/io/legado/app/ui/config/themeConfig/ThemeConfigScreen.kt",
+      "after": "app/src/main/java/io/legado/app/ui/config/themeConfig/ThemeConfigScreen.kt"
+    },
+    {
+      "before": "app/src/main/java/io/legado/app/ui/config/themeManage/EditThemeSheet.kt",
+      "after": "app/src/main/java/io/legado/app/ui/config/themeManage/EditThemeSheet.kt"
+    },
+    {
+      "before": "app/src/main/java/io/legado/app/ui/config/themeManage/ThemeManageScreen.kt",
+      "after": "app/src/main/java/io/legado/app/ui/config/themeManage/ThemeManageScreen.kt"
+    },
+    {
+      "before": "app/src/main/java/io/legado/app/ui/dict/rule/DictRuleScreen.kt",
+      "after": "app/src/main/java/io/legado/app/ui/dict/rule/DictRuleScreen.kt"
+    },
+    {
+      "before": "app/src/main/java/io/legado/app/ui/highlightTagRule/HighlightTagRuleEditSheet.kt",
+      "after": "app/src/main/java/io/legado/app/ui/highlightTagRule/HighlightTagRuleEditSheet.kt"
+    },
+    {
+      "before": "app/src/main/java/io/legado/app/ui/highlightTagRule/HighlightTagRuleScreen.kt",
+      "after": "app/src/main/java/io/legado/app/ui/highlightTagRule/HighlightTagRuleScreen.kt"
+    },
+    {
+      "before": "app/src/main/java/io/legado/app/ui/login/SourceLoginSheets.kt",
+      "after": "app/src/main/java/io/legado/app/ui/login/SourceLoginSheets.kt"
+    },
+    {
+      "before": "app/src/main/java/io/legado/app/ui/login/SourceLoginViewModel.kt",
+      "after": "app/src/main/java/io/legado/app/ui/login/SourceLoginViewModel.kt"
+    },
+    {
+      "before": "app/src/main/java/io/legado/app/ui/main/MainNavGraph.kt",
+      "after": "app/src/main/java/io/legado/app/ui/main/MainNavGraph.kt"
+    },
+    {
+      "before": "app/src/main/java/io/legado/app/ui/main/MainScreen.kt",
+      "after": "app/src/main/java/io/legado/app/ui/main/MainScreen.kt"
+    },
+    {
+      "before": "app/src/main/java/io/legado/app/ui/main/bookshelf/BookItem.kt",
+      "after": "app/src/main/java/io/legado/app/ui/main/bookshelf/BookItem.kt"
+    },
+    {
+      "before": "app/src/main/java/io/legado/app/ui/main/bookshelf/BookshelfConfigSheet.kt",
+      "after": "app/src/main/java/io/legado/app/ui/main/bookshelf/BookshelfConfigSheet.kt"
+    },
+    {
+      "before": "app/src/main/java/io/legado/app/ui/main/bookshelf/BookshelfScreen.kt",
+      "after": "app/src/main/java/io/legado/app/ui/main/bookshelf/BookshelfScreen.kt"
+    },
+    {
+      "before": "app/src/main/java/io/legado/app/ui/main/bookshelf/BookshelfViewModel.kt",
+      "after": "app/src/main/java/io/legado/app/ui/main/bookshelf/BookshelfViewModel.kt"
+    },
+    {
+      "before": "app/src/main/java/io/legado/app/ui/main/bookshelf/GroupManageSheet.kt",
+      "after": "app/src/main/java/io/legado/app/ui/main/bookshelf/GroupManageSheet.kt"
+    },
+    {
+      "before": "app/src/main/java/io/legado/app/ui/main/bookshelf/autoGroup/AiAutoGroupSheet.kt",
+      "after": "app/src/main/java/io/legado/app/ui/main/bookshelf/autoGroup/AiAutoGroupSheet.kt"
+    },
+    {
+      "before": "app/src/main/java/io/legado/app/ui/main/explore/ExploreScreen.kt",
+      "after": "app/src/main/java/io/legado/app/ui/main/explore/ExploreScreen.kt"
+    },
+    {
+      "before": "app/src/main/java/io/legado/app/ui/main/home/HomeScreen.kt",
+      "after": "app/src/main/java/io/legado/app/ui/main/home/HomeScreen.kt"
+    },
+    {
+      "before": "app/src/main/java/io/legado/app/ui/main/homepage/HomepageModuleManageSheet.kt",
+      "after": "app/src/main/java/io/legado/app/ui/main/homepage/HomepageModuleManageSheet.kt"
+    },
+    {
+      "before": "app/src/main/java/io/legado/app/ui/main/homepage/manage/AddCustomModuleDialog.kt",
+      "after": "app/src/main/java/io/legado/app/ui/main/homepage/manage/AddCustomModuleDialog.kt"
+    },
+    {
+      "before": "app/src/main/java/io/legado/app/ui/main/homepage/manage/SetDetailPage.kt",
+      "after": "app/src/main/java/io/legado/app/ui/main/homepage/manage/SetDetailPage.kt"
+    },
+    {
+      "before": "app/src/main/java/io/legado/app/ui/main/homepage/manage/SetListPage.kt",
+      "after": "app/src/main/java/io/legado/app/ui/main/homepage/manage/SetListPage.kt"
+    },
+    {
+      "before": "app/src/main/java/io/legado/app/ui/main/homepage/manage/SourceBrowseDetailPage.kt",
+      "after": "app/src/main/java/io/legado/app/ui/main/homepage/manage/SourceBrowseDetailPage.kt"
+    },
+    {
+      "before": "app/src/main/java/io/legado/app/ui/main/rss/RssScreen.kt",
+      "after": "app/src/main/java/io/legado/app/ui/main/rss/RssScreen.kt"
+    },
+    {
+      "before": "app/src/main/java/io/legado/app/ui/replace/ReplaceRuleScreen.kt",
+      "after": "app/src/main/java/io/legado/app/ui/replace/ReplaceRuleScreen.kt"
+    },
+    {
+      "before": "app/src/main/java/io/legado/app/ui/replace/edit/ReplaceEditScreen.kt",
+      "after": "app/src/main/java/io/legado/app/ui/replace/edit/ReplaceEditScreen.kt"
+    },
+    {
+      "before": "app/src/main/java/io/legado/app/ui/rss/article/RssSortScreen.kt",
+      "after": "app/src/main/java/io/legado/app/ui/rss/article/RssSortScreen.kt"
+    },
+    {
+      "before": "app/src/main/java/io/legado/app/ui/rss/favorites/RssFavoritesScreen.kt",
+      "after": "app/src/main/java/io/legado/app/ui/rss/favorites/RssFavoritesScreen.kt"
+    },
+    {
+      "before": "app/src/main/java/io/legado/app/ui/rss/read/RssReadRouteScreen.kt",
+      "after": "app/src/main/java/io/legado/app/ui/rss/read/RssReadRouteScreen.kt"
+    },
+    {
+      "before": "app/src/main/java/io/legado/app/ui/rss/read/RssReadWebController.kt",
+      "after": "app/src/main/java/io/legado/app/ui/rss/read/RssReadWebController.kt"
+    },
+    {
+      "before": "app/src/main/java/io/legado/app/ui/rss/source/edit/RssSourceEditRoute.kt",
+      "after": "app/src/main/java/io/legado/app/ui/rss/source/edit/RssSourceEditRoute.kt"
+    },
+    {
+      "before": "app/src/main/java/io/legado/app/ui/rss/source/manage/RssSourceScreen.kt",
+      "after": "app/src/main/java/io/legado/app/ui/rss/source/manage/RssSourceScreen.kt"
+    },
+    {
+      "before": "app/src/main/java/io/legado/app/ui/rss/source/manage/RssSourceViewModel.kt",
+      "after": "app/src/main/java/io/legado/app/ui/rss/source/manage/RssSourceViewModel.kt"
+    },
+    {
+      "before": "app/src/main/java/io/legado/app/ui/rss/subscription/RuleSubScreen.kt",
+      "after": "app/src/main/java/io/legado/app/ui/rss/subscription/RuleSubScreen.kt"
+    },
+    {
+      "before": "app/src/main/java/io/legado/app/ui/tagGroupRule/TagGroupRuleEditSheet.kt",
+      "after": "app/src/main/java/io/legado/app/ui/tagGroupRule/TagGroupRuleEditSheet.kt"
+    },
+    {
+      "before": "app/src/main/java/io/legado/app/ui/widget/components/AppFloatingActionButton.kt",
+      "after": "app/src/main/java/io/legado/app/ui/widget/components/AppFloatingActionButton.kt"
+    },
+    {
+      "before": "app/src/main/java/io/legado/app/ui/widget/components/AppPullToRefresh.kt",
+      "after": "app/src/main/java/io/legado/app/ui/widget/components/AppPullToRefresh.kt"
+    },
+    {
+      "before": "app/src/main/java/io/legado/app/ui/widget/components/CollapsibleHeader.kt",
+      "after": "app/src/main/java/io/legado/app/ui/widget/components/CollapsibleHeader.kt"
+    },
+    {
+      "before": "app/src/main/java/io/legado/app/ui/widget/components/GroupManageBottomSheet.kt",
+      "after": "app/src/main/java/io/legado/app/ui/widget/components/GroupManageBottomSheet.kt"
+    },
+    {
+      "before": "app/src/main/java/io/legado/app/ui/widget/components/LoadMoreFooter.kt",
+      "after": "app/src/main/java/io/legado/app/ui/widget/components/LoadMoreFooter.kt"
+    },
+    {
+      "before": "app/src/main/java/io/legado/app/ui/widget/components/ReorderableConfigList.kt",
+      "after": "app/src/main/java/io/legado/app/ui/widget/components/ReorderableConfigList.kt"
+    },
+    {
+      "before": "app/src/main/java/io/legado/app/ui/widget/components/VoiceAuditionButton.kt",
+      "after": "app/src/main/java/io/legado/app/ui/widget/components/VoiceAuditionButton.kt"
+    },
+    {
+      "before": "app/src/main/java/io/legado/app/ui/widget/components/alert/MarkdownDialog.kt",
+      "after": "app/src/main/java/io/legado/app/ui/widget/components/alert/MarkdownDialog.kt"
+    },
+    {
+      "before": "app/src/main/java/io/legado/app/ui/widget/components/bookmark/BookmarkEditSheet.kt",
+      "after": "app/src/main/java/io/legado/app/ui/widget/components/bookmark/BookmarkEditSheet.kt"
+    },
+    {
+      "before": "app/src/main/java/io/legado/app/ui/widget/components/bookmark/BookmarkItem.kt",
+      "after": "app/src/main/java/io/legado/app/ui/widget/components/bookmark/BookmarkItem.kt"
+    },
+    {
+      "before": "app/src/main/java/io/legado/app/ui/widget/components/card/SelectionItemCard.kt",
+      "after": "app/src/main/java/io/legado/app/ui/widget/components/card/SelectionItemCard.kt"
+    },
+    {
+      "before": "app/src/main/java/io/legado/app/ui/widget/components/changeSource/ChangeSourceSheet.kt",
+      "after": "app/src/main/java/io/legado/app/ui/widget/components/changeSource/ChangeSourceSheet.kt"
+    },
+    {
+      "before": "app/src/main/java/io/legado/app/ui/widget/components/dialog/ColorPickerSheet.kt",
+      "after": "app/src/main/java/io/legado/app/ui/widget/components/dialog/ColorPickerSheet.kt"
+    },
+    {
+      "before": "app/src/main/java/io/legado/app/ui/widget/components/dialog/CustomTipDialog.kt",
+      "after": "app/src/main/java/io/legado/app/ui/widget/components/dialog/CustomTipDialog.kt"
+    },
+    {
+      "before": "app/src/main/java/io/legado/app/ui/widget/components/dialog/TimePickerDialog.kt",
+      "after": "app/src/main/java/io/legado/app/ui/widget/components/dialog/TimePickerDialog.kt"
+    },
+    {
+      "before": "app/src/main/java/io/legado/app/ui/widget/components/explore/ExploreKindMultiTypeItem.kt",
+      "after": "app/src/main/java/io/legado/app/ui/widget/components/explore/ExploreKindMultiTypeItem.kt"
+    },
+    {
+      "before": "app/src/main/java/io/legado/app/ui/widget/components/explore/ExploreKindSelectSheet.kt",
+      "after": "app/src/main/java/io/legado/app/ui/widget/components/explore/ExploreKindSelectSheet.kt"
+    },
+    {
+      "before": "app/src/main/java/io/legado/app/ui/widget/components/heatmap/HeatmapCalendarComponents.kt",
+      "after": "app/src/main/java/io/legado/app/ui/widget/components/heatmap/HeatmapCalendarComponents.kt"
+    },
+    {
+      "before": "app/src/main/java/io/legado/app/ui/widget/components/importComponents/ImportComponents.kt",
+      "after": "app/src/main/java/io/legado/app/ui/widget/components/importComponents/ImportComponents.kt"
+    },
+    {
+      "before": "app/src/main/java/io/legado/app/ui/widget/components/list/ListScaffold.kt",
+      "after": "app/src/main/java/io/legado/app/ui/widget/components/list/ListScaffold.kt"
+    },
+    {
+      "before": "app/src/main/java/io/legado/app/ui/widget/components/log/AppLogSheet.kt",
+      "after": "app/src/main/java/io/legado/app/ui/widget/components/log/AppLogSheet.kt"
+    },
+    {
+      "before": "app/src/main/java/io/legado/app/ui/widget/components/log/CrashLogSheet.kt",
+      "after": "app/src/main/java/io/legado/app/ui/widget/components/log/CrashLogSheet.kt"
+    },
+    {
+      "before": "app/src/main/java/io/legado/app/ui/widget/components/privacy/PrivateAppStartGate.kt",
+      "after": "app/src/main/java/io/legado/app/ui/widget/components/privacy/PrivateAppStartGate.kt"
+    },
+    {
+      "before": "app/src/main/java/io/legado/app/ui/widget/components/privacy/PrivateReadGate.kt",
+      "after": "app/src/main/java/io/legado/app/ui/widget/components/privacy/PrivateReadGate.kt"
+    },
+    {
+      "before": "app/src/main/java/io/legado/app/ui/widget/components/privacy/PrivateVerifyGate.kt",
+      "after": "app/src/main/java/io/legado/app/ui/widget/components/privacy/PrivateVerifyGate.kt"
+    },
+    {
+      "before": "app/src/main/java/io/legado/app/ui/widget/components/rules/RuleEditSheet.kt",
+      "after": "app/src/main/java/io/legado/app/ui/widget/components/rules/RuleEditSheet.kt"
+    },
+    {
+      "before": "app/src/main/java/io/legado/app/ui/widget/components/rules/RuleListScaffold.kt",
+      "after": "app/src/main/java/io/legado/app/ui/widget/components/rules/RuleListScaffold.kt"
+    },
+    {
+      "before": "app/src/main/java/io/legado/app/ui/widget/components/settingItem/InputSettingItem.kt",
+      "after": "app/src/main/java/io/legado/app/ui/widget/components/settingItem/InputSettingItem.kt"
+    },
+    {
+      "before": "app/src/main/java/io/legado/app/ui/widget/components/settingItem/SliderSettingItem.kt",
+      "after": "app/src/main/java/io/legado/app/ui/widget/components/settingItem/SliderSettingItem.kt"
+    },
+    {
+      "before": "app/src/main/java/io/legado/app/ui/widget/components/topbar/DynamicTopAppBar.kt",
+      "after": "app/src/main/java/io/legado/app/ui/widget/components/topbar/DynamicTopAppBar.kt"
+    },
+    {
+      "before": "app/src/main/java/io/legado/app/ui/widget/components/topbar/TopBarButton.kt",
+      "after": "app/src/main/java/io/legado/app/ui/widget/components/topbar/TopBarButton.kt"
+    },
+    {
+      "before": "app/src/main/java/io/legado/app/ui/widget/dialog/BottomWebViewDialog.kt",
+      "after": "app/src/main/java/io/legado/app/ui/widget/dialog/BottomWebViewDialog.kt"
+    },
+    {
+      "before": "app/src/main/java/io/legado/app/ui/widget/dialog/WaitDialog.kt",
+      "after": "app/src/main/java/io/legado/app/ui/widget/dialog/WaitDialog.kt"
+    },
+    {
+      "before": "app/src/main/res/drawable/ic_brightness.xml",
+      "after": "app/src/main/res/drawable/legado_md3_ic_brightness.xml"
+    },
+    {
+      "before": "app/src/main/res/layout/dialog_add_to_bookshelf.xml",
+      "after": "app/src/main/res/layout/dialog_add_to_bookshelf.xml"
+    },
+    {
+      "before": "app/src/main/res/layout/dialog_custom_group.xml",
+      "after": "app/src/main/res/layout/dialog_custom_group.xml"
+    },
+    {
+      "before": "app/src/main/res/layout/dialog_open_url_confirm.xml",
+      "after": "app/src/main/res/layout/dialog_open_url_confirm.xml"
+    },
+    {
+      "before": "app/src/main/res/layout/dialog_recycler_view.xml",
+      "after": "app/src/main/res/layout/dialog_recycler_view.xml"
+    },
+    {
+      "before": "app/src/main/res/layout/dialog_wait.xml",
+      "after": "app/src/main/res/layout/dialog_wait.xml"
+    },
+    {
+      "before": "app/src/main/res/layout/item_1line_text_and_del.xml",
+      "after": "app/src/main/res/layout/item_1line_text_and_del.xml"
+    },
+    {
+      "before": "app/src/main/res/layout/item_source_import.xml",
+      "after": "app/src/main/res/layout/item_source_import.xml"
+    },
+    {
+      "before": "app/src/main/res/menu/file_long_click.xml",
+      "after": "app/src/main/res/menu/file_long_click.xml"
+    },
+    {
+      "before": "app/src/main/res/menu/verification_code.xml",
+      "after": "app/src/main/res/menu/verification_code.xml"
+    },
+    {
+      "before": "app/src/main/res/values-zh-rCN/strings.xml",
+      "after": "app/src/main/res/values-zh-rCN/strings.xml"
+    },
+    {
+      "before": "app/src/main/res/values-zh-rHK/strings.xml",
+      "after": "app/src/main/res/values-zh-rHK/strings.xml"
+    },
+    {
+      "before": "app/src/main/res/values-zh-rTW/strings.xml",
+      "after": "app/src/main/res/values-zh-rTW/strings.xml"
+    },
+    {
+      "before": "app/src/main/res/values/strings.xml",
+      "after": "app/src/main/res/values/strings.xml"
+    },
+    {
+      "before": "app/src/main/res/values/styles.xml",
+      "after": "app/src/main/res/values/styles.xml"
+    },
+    {
+      "before": "app/src/main/res/xml/file_paths.xml",
+      "after": "app/src/main/res/xml/legado_md3_file_paths.xml"
+    },
+    {
+      "before": "app/src/main/res/xml/network_security_config.xml",
+      "after": "app/src/main/res/xml/legado_md3_network_security_config.xml"
+    },
+    {
+      "before": "app/src/main/res/xml/spen_remote_actions.xml",
+      "after": "app/src/main/res/xml/spen_remote_actions.xml"
+    },
+    {
+      "before": "app/src/test/java/io/legado/app/feature/manga/translation/MangaTranslationSheetTest.kt",
+      "after": "app/src/test/java/io/legado/app/feature/manga/translation/MangaTranslationSheetTest.kt"
+    },
+    {
+      "before": "app/src/test/java/io/legado/app/feature/settings/manga/MangaConfigScreenTest.kt",
+      "after": "app/src/test/java/io/legado/app/feature/settings/manga/MangaConfigScreenTest.kt"
+    },
+    {
+      "before": "app/src/test/java/io/legado/app/ui/book/read/ThemeListSelectionTest.kt",
+      "after": "app/src/test/java/io/legado/app/ui/book/read/ThemeListSelectionTest.kt"
+    }
+  ]
+}

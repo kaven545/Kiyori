@@ -31,7 +31,6 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import com.ai.assistance.operit.R
 import com.kiyori.data.preferences.SettingsSearchHistoryStore
 import com.kiyori.design.theme.KiyoriBrowserTheme
@@ -133,7 +132,7 @@ internal fun KiyoriSettingsSearchPage(onBack: () -> Unit, onOpen: (KiyoriSetting
                         keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
                         keyboardActions = KeyboardActions(onSearch = { submit() }),
                         trailingIcon = {
-                            if (query.isNotEmpty()) IconButton(onClick = { query = ""; requester.requestFocus(); keyboard?.show() }, Modifier.size(30.dp), enabled = !saving) {
+                            if (query.isNotEmpty()) IconButton(onClick = { query = ""; requester.requestFocus(); keyboard?.show() }, Modifier.size(48.dp), enabled = !saving) {
                                 Icon(Icons.Outlined.Close, "清空搜索", Modifier.size(18.dp))
                             }
                         })
@@ -144,7 +143,7 @@ internal fun KiyoriSettingsSearchPage(onBack: () -> Unit, onOpen: (KiyoriSetting
                     item("history") {
                         Column(verticalArrangement = Arrangement.spacedBy(7.dp)) {
                             Row(Modifier.fillMaxWidth().heightIn(min = 34.dp), verticalAlignment = Alignment.CenterVertically) {
-                                Text(stringResource(R.string.web_session_search_history), fontSize = 18.sp, lineHeight = 22.sp, fontWeight = FontWeight.SemiBold)
+                                Text(stringResource(R.string.web_session_search_history), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
                                 Spacer(Modifier.weight(1f))
                                 if (history.isNotEmpty() && historyReady && !saving) {
                                     if (editing) {
@@ -153,7 +152,7 @@ internal fun KiyoriSettingsSearchPage(onBack: () -> Unit, onOpen: (KiyoriSetting
                                         CompactHistoryAction(stringResource(R.string.done), MaterialTheme.colorScheme.primary) {
                                             updateHistory({ store.delete(pendingDelete.toSet()) }) { pendingDelete = emptyList(); editing = false }
                                         }
-                                    } else IconButton(onClick = { hideKeyboard(); pendingDelete = emptyList(); editing = true }, Modifier.size(40.dp)) {
+                                    } else IconButton(onClick = { hideKeyboard(); pendingDelete = emptyList(); editing = true }, Modifier.size(48.dp)) {
                                         Icon(Icons.Filled.DeleteOutline, stringResource(R.string.web_session_edit_search_history), tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(24.dp))
                                     }
                                 }
@@ -163,8 +162,7 @@ internal fun KiyoriSettingsSearchPage(onBack: () -> Unit, onOpen: (KiyoriSetting
                                 Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
                                 if (!historyReady) TextButton(onClick = { historyReload++ }) { Text("重试") }
                             }
-                            if (historyReady && history.isEmpty()) Text(stringResource(R.string.web_session_no_search_history), fontSize = 14.sp,
-                                lineHeight = 18.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(vertical = 2.dp))
+                            if (historyReady && history.isEmpty()) Text(stringResource(R.string.web_session_no_search_history), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(vertical = 2.dp))
                             FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(7.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                                 history.filterNot(pendingDelete::contains).forEach { term ->
                                     key(term) { SearchHistoryTag(term, editing && !saving, onOpen = { if (!saving) submit(term) },

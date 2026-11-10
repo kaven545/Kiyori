@@ -22,6 +22,7 @@ import java.util.Locale
 
 internal const val DOCUMENT_TOOL_ID = "kiyori.document_workbench"
 internal const val MUSIC_TOOL_ID = "kiyori.music"
+internal const val READING_TOOL_ID = "kiyori.reading"
 internal const val TOOLBOX_FAVORITES_GROUP = "favorites"
 
 internal enum class ToolboxCategory {
@@ -87,11 +88,13 @@ internal fun toolboxRouteTitle(items: List<ToolboxItem>, routeId: String, args: 
 
 /** 注册目录是可用工具的唯一来源；文档入口委托 Shell 现有 Workspace，不构造第二条运行时路由。 */
 internal fun buildToolboxCatalog(entries: List<NavigationEntrySpec>): List<ToolboxItem> =
-    listOf(ToolboxItem(DOCUMENT_TOOL_ID, "文档", "办公预览、文本编辑与阅读", Icons.Outlined.Description,
-        ToolboxCategory.CONTENT, keywords = "Word Excel PPT PDF Markdown 电子书 文档工作台"),
+    listOf(ToolboxItem(DOCUMENT_TOOL_ID, "文档", "Office 办公文档阅读、编辑与文本工作台", Icons.Outlined.Description,
+        ToolboxCategory.CONTENT, keywords = "Word Excel PPT PDF Markdown 文档工作台 办公"),
         ToolboxItem(MUSIC_TOOL_ID, "音乐", "本地音乐、直链播放与队列", Icons.Outlined.MusicNote,
-            ToolboxCategory.CONTENT, keywords = "音乐播放器 播放 音频 music")) +
-        entries.filter { it.surface == NavigationSurface.TOOLBOX && it.entryId !in setOf(DOCUMENT_TOOL_ID, MUSIC_TOOL_ID) }
+            ToolboxCategory.CONTENT, keywords = "音乐播放器 播放 音频 music"),
+        ToolboxItem(READING_TOOL_ID, "阅读", "Legado MD3 书源、小说、漫画与有声书", Icons.Outlined.Book,
+            ToolboxCategory.CONTENT, keywords = "TXT EPUB 电子书 书架 书源 订阅 朗读 legado md3 小说 漫画 有声书")) +
+        entries.filter { it.surface == NavigationSurface.TOOLBOX && it.entryId !in setOf(DOCUMENT_TOOL_ID, MUSIC_TOOL_ID, READING_TOOL_ID) }
             .distinctBy { it.entryId }.map { entry ->
                 val presentation = presentations[entry.entryId] ?: pluginPresentations[entry.ownerPackageName?.removePrefix("com.kiyori.")]
                 ToolboxItem(entry.entryId, presentation?.title ?: entry.title, presentation?.description ?: entry.description.orEmpty(), presentation?.icon ?: entry.icon,

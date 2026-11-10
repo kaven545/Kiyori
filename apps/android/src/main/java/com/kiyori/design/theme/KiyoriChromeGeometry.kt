@@ -25,16 +25,16 @@ object KiyoriSearchGeometry {
     const val horizontalPadding = 8
     const val verticalPadding = 8
     const val gap = 6
-    const val leadingAction = 40
+    const val leadingAction = 48
     const val trailingAction = 48
     const val icon = 21
-    const val fieldHeight = 42
+    const val fieldHeight = 48
     const val barHeight = trailingAction + verticalPadding * 2
 }
 
-/** 普通标题顶栏沿用设置首页四个动作的几何；搜索顶栏继续使用独立布局。 */
+/** 普通标题顶栏的动作保留48dp触控目标；视觉图案与搜索顶栏独立定义。 */
 object KiyoriTopBarGeometry {
-    const val action = 40
+    const val action = 48
     const val icon = 22
     const val endPadding = 8
     // Material TopAppBar 自带 4dp 末端留白，动作容器只补足差额。

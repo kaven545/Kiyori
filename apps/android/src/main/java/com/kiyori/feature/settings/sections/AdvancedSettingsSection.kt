@@ -670,7 +670,7 @@ private fun ApiKeyItem(
         )
         IconButton(
             onClick = { onEdit(keyInfo) },
-            modifier = Modifier.size(40.dp)
+            modifier = Modifier.size(48.dp)
         ) {
             Icon(
                 Icons.Outlined.Edit,
@@ -681,7 +681,7 @@ private fun ApiKeyItem(
         }
         IconButton(
             onClick = { onDelete(keyInfo) },
-            modifier = Modifier.size(40.dp)
+            modifier = Modifier.size(48.dp)
         ) {
             Icon(
                 Icons.Outlined.Delete,

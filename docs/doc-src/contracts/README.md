@@ -13,6 +13,7 @@
 | 哔哩番剧、搜索、索引、选集播放 | [哔哩番剧](bilibili_bangumi.md) | [播放器架构](../dev-core/PLAYER_ARCHITECTURE.md) |
 | 哔哩哔哩五栏、账号列表、资源解析和下载 | [哔哩哔哩模块](bilibili_library.md) | [媒体与下载](media_downloads.md) |
 | 独立番剧、Kazumi 规则、Bangumi 资料和内置播放器 | [Kazumi 番剧](kazumi_anime.md) | [番剧专项](../../TODO/kazumi_anime/index.md) |
+| 工具箱阅读、MD3 原版界面、书源与文档 TXT/EPUB 交接 | [内置 MD3 阅读](legado_md3_reading.md) | [阅读专项](../../TODO/legado_md3_reading/index.md) |
 | 网页、窗口、用户脚本、广告、密码 | [浏览器](browser.md) | [浏览器扩展平台](../architecture/browser_plugin_platform.md) |
 | 网络代理、进程就绪、路由与故障 | [网络路由](network_proxy.md) | [代理专项](../../TODO/application_network_proxy/index.md) |
 | 下载、播放、媒体候选、缓存 | [媒体与下载](media_downloads.md) | [播放器架构](../dev-core/PLAYER_ARCHITECTURE.md) |

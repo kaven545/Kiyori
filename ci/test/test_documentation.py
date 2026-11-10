@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import contextlib
 import io
+import json
 from pathlib import Path
 import subprocess
 import sys
@@ -17,6 +18,27 @@ from markdown_structure import heading_anchors, local_reference_issues, table_ce
 
 
 class DocumentationTest(unittest.TestCase):
+    def test_original_reader_markdown_is_preserved_but_own_documentation_stays_checked(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            subprocess.run(["git", "init", "--quiet", directory], check=True)
+            runtime = root / "libraries/reader/app/src/main/assets/web/help/md/help.md"
+            maintained = root / "libraries/reader/integration.md"
+            sibling = root / "libraries/reader/app/src/main/assets-extra/guide.md"
+            original_source = root / "libraries/reader/app/src/main/java/io/legado/app/README.md"
+            for path in (runtime, maintained, sibling, original_source):
+                path.parent.mkdir(parents=True, exist_ok=True)
+                path.write_bytes(b"# Original\r\n## Native headings")
+            (root / "libraries/reader/upstream.json").write_text(json.dumps({"imported_files": [
+                {"path": path.relative_to(root / "libraries/reader").as_posix()}
+                for path in (runtime, original_source)
+            ]}), encoding="utf-8")
+            self.assertEqual(docs.documents(root), sorted([
+                maintained.relative_to(root).as_posix(), sibling.relative_to(root).as_posix(),
+            ]))
+            self.assertEqual(runtime.read_bytes(), b"# Original\r\n## Native headings")
+            self.assertTrue(docs.style_managed(maintained.relative_to(root).as_posix()))
+
     def test_portable_names_reject_case_collisions_and_unpadded_steps(self) -> None:
         self.assertEqual(docs.naming_issues(["docs/TODO/example/01_readme.md", "docs/doc-src/dev-core/BUILDING.md"]), [])
         issues = docs.naming_issues(["docs/Guide/a.md", "docs/guide/b.md", "docs/TODO/example/1_Readme.md"])

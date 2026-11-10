@@ -62,6 +62,7 @@
 | 平台 | `KiyoriPaths`、`KiyoriExportPreferences`、`KiyoriLogger`、权限目录及终端分别持有布局、主动导出根、日志、权限事实和会话 | [平台与存储](docs/doc-src/contracts/platform_storage.md) |
 | AI 产物 | `KiyoriArtifactStoragePolicy` 持有默认保存偏好；`ArtifactStorageAccess` 只投影已有对话工作区，工具不复制路径状态 | [产物存储](docs/doc-src/contracts/artifact_storage.md) |
 | 文档工作台 | `DocumentWorkspace` 持有活动正文、后台窗口快照、修订、阅读进度与草稿；Shell 挂载一次模态 Host 并提供文件管理原索引；单个 Office 引擎只服务活动文档 | [文档工作台](docs/doc-src/architecture/document_workbench.md) |
+| 内置阅读 | `kiyori.reading` 打开同 APK 的原版 Legado MD3 `:reader` 进程；书架、章节进度、书源与主题归 MD3，文档 TXT/EPUB 以只读 URI 交接，草稿仍归工作台 | [MD3 阅读](docs/doc-src/contracts/legado_md3_reading.md) |
 | 记忆与知识 | 内置 `MemoryLibraryPlugin` 组合工具箱入口、工具与后台任务；`MemoryRepository` 持有同一空间内的事实与派生向量；Rust `memory` 持有分块与图扩展算法，日记结构由 `MemoryDiaryPolicy` 解析；`user.md` 仍由用户档案所有者维护 | [记忆与知识](docs/doc-src/architecture/memory_knowledge.md) |
 | 图片生成 | 稳定 Anima 路由投影生图/历史/模型/日志/设置五栏工作台；`AnimaGenerationCoordinator` 串行调度同一 `:anima` worker，`AnimaResultStore` 持有作品与派生关系；性能策略在请求开始时冻结；MT6991 Harem / Neuron 与 Local Dream MNN、QNN、DiT 执行档显式分离；可选LAN仅在工作台前台会话监听 | [本地图片生成](docs/doc-src/architecture/anima_local_generation.md) |
 | 图片处理 | 工具箱 IMAGE 组位于文本处理与 AI 助手之间；`ImageWorkbenchViewModel` 持有拼接、缩小、放大会话，`ImageFiles` 处理副本与导出，`RealSrModels` 持有按需下载的超分模型；不接管生成作品或模型 | [图片处理](docs/doc-src/contracts/image_processing.md) |
@@ -122,7 +123,7 @@ OpenAI 搜索提供独立查询与来源页面；模型服务商保存网站选�
 - Android 实现位于 `apps/android`，内部源码按 `com.kiyori` 的 app、feature、runtime、data、ui、design、capability、integration、platform 归属组织。
 - `src/compatibility/java` 与 `src/compatibility/aidl` 保留系统组件、JNI/AIDL、插件 Java 桥及持久化类型的稳定身份；库中的 native 绑定也保持原协议名称。Gradle namespace 仍为 `com.ai.assistance.operit`。
 - `com.kiyori.capability` 定义跨领域能力，`com.kiyori.integration.ai` 适配 AI 运行时；目录和包名不决定状态所有权，既有实现边界与后续计划见 [架构专项](docs/TODO/kiyori_architecture_refactor/index.md)。
-- 九个 Android 模块仍由根 settings 声明；`buildSrc` 只持有 Gradle 任务实现，不进入 APK。app 注册任务并提供 Variant 输入；宿主工具统一由 `tools/` 按职责管理，详细边界见 [仓库与源码架构](docs/doc-src/architecture/repository_architecture.md)。
+- 根 settings 声明原有九个 Android 模块及 `reader`、`reader:book`、`reader:rhino`；`buildSrc` 只持有 Gradle 任务实现，不进入 APK。app 注册任务并提供 Variant 输入；宿主工具统一由 `tools/` 按职责管理，详细边界见 [仓库与源码架构](docs/doc-src/architecture/repository_architecture.md)。
 - 平台产物统一进入根 `build/<平台>/`；Android 模块以 Gradle ID 隔离，主 Debug APK 为 `build/android/app/outputs/apk/debug/app-debug.apk`。核验脚本只写旁车信息，同变体包原位覆盖，不复制历史安装包；五平台接线边界见[产物布局](docs/doc-src/dev-core/cross_platform_validation.md#产物模式与命名)。
 - Android native staging 与源码下载缓存归根 `.cxx/android/<模块ID>`，编译树按配置/ABI 隔离；受保护的办公输入归 `apps/android/libs/office-runtime-arm64`，`work` 只承载临时实验与报告。
 - Gradle namespace、AIDL/JNI、稳定组件、数据库、偏好、备份、工作区、ToolPkg/MCP 和 `.operit/config.json` 保持兼容；当前自有 action 使用 `com.kiyori.*`，OAuth scheme 使用 `kiyori://`，不同时注册旧 Android 对照版路由。
@@ -137,7 +138,7 @@ OpenAI 搜索提供独立查询与来源页面；模型服务商保存网站选�
 
 ## 按需阅读
 
-- 修改 UI：先读 [设计来源决策](docs/doc-src/decisions/0003_ui_design_source_hierarchy.md) 与对应页面契约，再核对参考源码。
+- 修改 UI：先读 [设计来源决策](docs/doc-src/decisions/0003_ui_design_source_hierarchy.md)、[Material 设计系统](docs/doc-src/architecture/material_design_system.md)与对应页面契约，再核对实际 AndroidX API 和参考源码。
 - 修改运行时：从 [领域契约索引](docs/doc-src/contracts/README.md) 进入，继续追踪列出的正式架构与源文件。
 - 修改构建：读 [构建指南](docs/doc-src/dev-core/BUILDING.md)、[仓库布局](docs/doc-src/dev-core/REPOSITORY_LAYOUT.md) 与 [CI 指南](ci/README.md)。
 - 恢复任务：以专项 TODO `index.md` 为状态入口；[历史记录](docs/TODO/history/README.md) 仅供追溯，不作为当前源码或当前验证结果。

@@ -68,7 +68,6 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.core.net.toUri
 import coil.compose.SubcomposeAsyncImage
 import com.ai.assistance.operit.R
@@ -228,7 +227,7 @@ internal fun WebSessionBrowserNetworkLog(
         Text(
             text = stringResource(R.string.web_session_network_log_third_party_hint),
             color = MaterialTheme.colorScheme.onSurfaceVariant,
-            fontSize = 11.sp,
+            style = MaterialTheme.typography.labelSmall,
             modifier = Modifier.padding(start = 14.dp, end = 14.dp, bottom = 8.dp),
         )
 
@@ -245,7 +244,7 @@ internal fun WebSessionBrowserNetworkLog(
                             stringResource(R.string.web_session_network_log_empty_filter)
                         },
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    fontSize = 13.sp,
+                    style = MaterialTheme.typography.bodyMedium,
                 )
             }
         } else {
@@ -398,7 +397,7 @@ private fun BrowserNetworkLogFilterChip(
             Text(
                 text = "$label $count",
                 color = if (selected) cyanColors.content else MaterialTheme.colorScheme.onSurface,
-                fontSize = 12.sp,
+                style = MaterialTheme.typography.bodySmall,
                 fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
             )
         }
@@ -436,7 +435,7 @@ private fun BrowserNetworkLogRow(
                 Text(
                     text = entry.method,
                     color = MaterialTheme.colorScheme.onSurface,
-                    fontSize = 10.sp,
+                    style = MaterialTheme.typography.labelSmall,
                     fontWeight = FontWeight.SemiBold,
                     fontFamily = FontFamily.Monospace,
                     modifier = Modifier.padding(start = 7.dp),
@@ -444,7 +443,7 @@ private fun BrowserNetworkLogRow(
                 Text(
                     text = host,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    fontSize = 11.sp,
+                    style = MaterialTheme.typography.labelSmall,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.weight(1f).padding(start = 7.dp),
@@ -453,7 +452,7 @@ private fun BrowserNetworkLogRow(
                     Text(
                         text = stringResource(R.string.web_session_network_log_third_party),
                         color = thirdPartyColors.content,
-                        fontSize = 9.sp,
+                        style = MaterialTheme.typography.labelSmall,
                         fontWeight = FontWeight.Medium,
                         modifier =
                             Modifier
@@ -467,7 +466,7 @@ private fun BrowserNetworkLogRow(
                     Text(
                         text = stringResource(R.string.web_session_network_log_filter_blocked),
                         color = blockedColors.content,
-                        fontSize = 9.sp,
+                        style = MaterialTheme.typography.labelSmall,
                         fontWeight = FontWeight.SemiBold,
                         modifier =
                             Modifier
@@ -480,7 +479,7 @@ private fun BrowserNetworkLogRow(
                     Text(
                         text = "×${entry.requestCount}",
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        fontSize = 9.sp,
+                        style = MaterialTheme.typography.labelSmall,
                         fontFamily = FontFamily.Monospace,
                     )
                 }
@@ -488,7 +487,7 @@ private fun BrowserNetworkLogRow(
             Text(
                 text = compactBrowserNetworkLogUrl(entry.url),
                 color = MaterialTheme.colorScheme.onSurface,
-                fontSize = 12.sp,
+                style = MaterialTheme.typography.bodySmall,
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.padding(top = 6.dp),
@@ -500,14 +499,14 @@ private fun BrowserNetworkLogRow(
                 Text(
                     text = "网页元素 · 拦截规则",
                     color = KiyoriSemanticTone.RED.resolveColors().icon,
-                    fontSize = 10.sp,
+                    style = MaterialTheme.typography.labelSmall,
                     fontWeight = FontWeight.Medium,
                     modifier = Modifier.padding(top = 4.dp),
                 )
                 Text(
                     text = selector,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    fontSize = 11.sp,
+                    style = MaterialTheme.typography.labelSmall,
                     fontFamily = FontFamily.Monospace,
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
@@ -521,7 +520,7 @@ private fun BrowserNetworkLogRow(
                             ?.takeIf(String::isNotBlank)
                             ?: stringResource(R.string.web_session_network_log_blocked_by_custom),
                     color = KiyoriSemanticTone.RED.resolveColors().icon,
-                    fontSize = 10.sp,
+                    style = MaterialTheme.typography.labelSmall,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.padding(top = 4.dp),
@@ -560,7 +559,7 @@ private fun BrowserNetworkImageThumbnail(
                 Text(
                     text = "IMG",
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    fontSize = 9.sp,
+                    style = MaterialTheme.typography.labelSmall,
                     fontFamily = FontFamily.Monospace,
                 )
             }
@@ -570,7 +569,7 @@ private fun BrowserNetworkImageThumbnail(
                 Text(
                     text = browserNetworkUrlExtension(entry.url).uppercase(Locale.ROOT).ifBlank { "IMG" },
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    fontSize = 9.sp,
+                    style = MaterialTheme.typography.labelSmall,
                     fontFamily = FontFamily.Monospace,
                 )
             }
@@ -609,7 +608,7 @@ private fun BrowserNetworkTypeBadge(entry: WebSessionBrowserNetworkEntry) {
     Text(
         text = label,
         color = colors.content,
-        fontSize = 9.sp,
+        style = MaterialTheme.typography.labelSmall,
         fontWeight = FontWeight.SemiBold,
         fontFamily = FontFamily.Monospace,
         modifier =
@@ -728,12 +727,12 @@ private fun BrowserNetworkUnavailableActionRow(
         Text(
             text = title,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
-            fontSize = 14.sp,
+            style = MaterialTheme.typography.bodyMedium,
         )
         Text(
             text = description,
             color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.72f),
-            fontSize = 11.sp,
+            style = MaterialTheme.typography.labelSmall,
         )
     }
     HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.58f))
@@ -763,7 +762,7 @@ private fun BrowserNetworkLogActionRow(
             Text(
                 text = title,
                 color = MaterialTheme.colorScheme.onSurface,
-                fontSize = 14.sp,
+                style = MaterialTheme.typography.bodyMedium,
                 modifier = Modifier.padding(start = 12.dp),
             )
         }
@@ -870,7 +869,7 @@ private fun BrowserNetworkLogDetailsDialog(
                 Text(
                     text = stringResource(R.string.cancel),
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    fontSize = 14.sp,
+                    style = MaterialTheme.typography.bodyMedium,
                     modifier =
                         Modifier
                             .weight(1f)
@@ -882,7 +881,7 @@ private fun BrowserNetworkLogDetailsDialog(
                 Text(
                     text = stringResource(R.string.web_session_network_log_copy_link),
                     color = MaterialTheme.colorScheme.primary,
-                    fontSize = 14.sp,
+                    style = MaterialTheme.typography.bodyMedium,
                     fontWeight = FontWeight.Medium,
                     modifier =
                         Modifier
@@ -916,13 +915,13 @@ private fun BrowserNetworkLogDetailRow(label: String, value: String) {
         Text(
             text = label,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
-            fontSize = 11.sp,
+            style = MaterialTheme.typography.labelSmall,
             fontWeight = FontWeight.Medium,
         )
         Text(
             text = value,
             color = MaterialTheme.colorScheme.onSurface,
-            fontSize = 13.sp,
+            style = MaterialTheme.typography.bodyMedium,
         )
     }
 }

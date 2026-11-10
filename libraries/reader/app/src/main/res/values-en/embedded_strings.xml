@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="legado_md3_host_update">Reader is included in Kiyori. Update Kiyori to update Reader.</string>
+    <string name="legado_md3_invalid_import">Cannot import this content. Share a file with read access or use a valid online source link.</string>
+    <string name="legado_md3_data_permission_label">Access Kiyori Reader data</string>
+    <string name="legado_md3_data_permission_description">Allow this app to read and change Kiyori Reader books, sources, subscriptions, and reading progress. Only grant access to trusted reader clients. Access can be revoked in system app permissions.</string>
+</resources>

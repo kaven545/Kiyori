@@ -1,5 +1,26 @@
 schema_version = 1
 
+# 阅读接线只传递显式Intent，不持有书架、文档或阅读任务状态。
+[[ownership]]
+id = "kiyori-reader-launch-integration"
+path = "apps/android/src/main/java/com/kiyori/integration/reading/ReaderLauncher.kt"
+owner = "kiyori-reader-integration"
+sync_zone = "C"
+phase = "reader"
+allowed_import_roots = ["io.legado.app.embedded.DocumentReadActivity", "io.legado.app.ui.main.MainIntent"]
+forbidden_import_roots = ["com.kiyori.app", "com.kiyori.feature", "com.kiyori.data", "com.kiyori.runtime"]
+forbid_inherited_runtime = true
+
+[[ownership]]
+id = "kiyori-reader-host-settings"
+path = "apps/android/src/main/java/com/kiyori/feature/reading/ReaderHostSettingsActivity.kt"
+owner = "kiyori-reader-integration"
+sync_zone = "C"
+phase = "reader"
+allowed_import_roots = ["com.kiyori.app.theme.KiyoriTheme", "com.kiyori.design.theme.KiyoriSettingsTheme", "com.kiyori.integration.ai.onboarding.KiyoriPermissionsSettingsPage"]
+forbidden_import_roots = ["com.kiyori.data", "com.kiyori.runtime", "com.kiyori.feature"]
+forbid_inherited_runtime = true
+
 # 模态抽屉只组装共享 UI；历史命名空间不再决定其运行时归属。
 [[ownership]]
 id = "kiyori-modal-drawer-ui"

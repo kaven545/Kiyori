@@ -1,0 +1,47 @@
+// 用临时 composite 解析 Android 依赖，Kiyori 的真实 settings 和 app 脚本保持原样。
+gradle.settingsEvaluated { settings ->
+    if (settings.rootProject.name != 'Kiyori') return
+    def work = new File(settings.rootDir, 'work').canonicalFile
+    def path = System.getenv('KIYORI_LEGADO_PROBE')
+    if (!path) throw new GradleException('Set KIYORI_LEGADO_PROBE to a staged library under work/')
+    def probe = new File(path).canonicalFile
+    if (probe == work || !probe.toPath().startsWith(work.toPath()) ||
+        !new File(probe, 'kiyori-resource-overlay.json').isFile() ||
+        !new File(probe, 'settings.gradle').isFile()) {
+        throw new GradleException('The MD3 probe must be a staged library under work/')
+    }
+    settings.includeBuild(probe) {
+        dependencySubstitution {
+            substitute(module('com.kiyori.probes:legado-md3')).using(project(':app'))
+        }
+    }
+    if (System.getenv('KIYORI_LEGADO_PROBE_MIRRORS') == 'upstream') {
+        // 原版对照构建已经使用这两个仓库。仅给探针复用缓存，不改变宿主仓库配置。
+        settings.dependencyResolutionManagement.repositories.maven { url = uri('https://maven.aliyun.com/repository/google') }
+        settings.dependencyResolutionManagement.repositories.maven { url = uri('https://maven.aliyun.com/repository/public') }
+    }
+}
+
+gradle.beforeProject { project ->
+    if (project.rootProject.name != 'Kiyori') return
+    if (project.path == ':app') {
+        project.pluginManager.withPlugin('com.android.application') {
+            project.dependencies.add('implementation', 'com.kiyori.probes:legado-md3')
+        }
+    }
+    if (System.getenv('KIYORI_LEGADO_PROBE_COMPOSE') != 'upstream') return
+    def targets = [':app': ['implementation', 'androidTestImplementation'],
+                   ':dragonbones': ['implementation']]
+    def configurationNames = targets[project.path]
+    if (configurationNames == null) return
+    project.configurations.configureEach { configuration ->
+        if (!configurationNames.contains(configuration.name)) return
+        configuration.withDependencies { dependencies ->
+            def bom = dependencies.find { it.group == 'androidx.compose' && it.name == 'compose-bom' }
+            if (bom == null || !dependencies.remove(bom)) {
+                throw new GradleException("Missing Compose BOM in ${project.path}:${configuration.name}")
+            }
+            dependencies.add(project.dependencies.platform("androidx.compose:compose-bom:${bom.version}"))
+        }
+    }
+}

@@ -48,8 +48,8 @@ fun SettingItem(
             .padding(vertical = 4.dp)
             .clip(KiyoriUiShapes.control)
             .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.2f))
-            .clickable(onClick = onClick)
-            .heightIn(min = 40.dp)
+            .clickable(role = androidx.compose.ui.semantics.Role.Button, onClick = onClick)
+            .heightIn(min = 48.dp)
             .padding(8.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.SpaceBetween
@@ -69,27 +69,25 @@ fun SettingItem(
             
             Spacer(modifier = Modifier.width(8.dp))
             
-            // 标题和值在一行
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween,
+            // 标题与当前值分层；大字号时不把当前值挤到零宽度。
+            Column(
+                verticalArrangement = Arrangement.spacedBy(4.dp),
                 modifier = Modifier.weight(1f)
             ) {
                 Text(
                     text = title,
                     style = MaterialTheme.typography.bodyMedium,
-                    fontWeight = FontWeight.SemiBold
+                    fontWeight = FontWeight.SemiBold,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
                 )
-                
-                Spacer(modifier = Modifier.width(8.dp))
                 
                 Text(
                     text = value,
                     style = MaterialTheme.typography.bodySmall,
-                    maxLines = 1,
+                    maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.weight(1f)
                 )
             }
         }
@@ -97,7 +95,7 @@ fun SettingItem(
         // 箭头指示器
         Icon(
             imageVector = Icons.AutoMirrored.Filled.ArrowForward,
-            contentDescription = stringResource(R.string.enter),
+            contentDescription = null,
             tint = MaterialTheme.colorScheme.primary.copy(alpha = 0.7f),
             modifier = Modifier.size(14.dp)
         )

@@ -282,7 +282,6 @@ private fun ExpandedLoadingView(
                         style = MaterialTheme.typography.headlineLarge,
                         fontWeight = FontWeight.Bold,
                         color = MaterialTheme.colorScheme.primary,
-                        fontSize = 32.sp
                 )
 
                 Spacer(modifier = Modifier.height(16.dp))

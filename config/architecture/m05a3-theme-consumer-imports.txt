@@ -3,5 +3,6 @@ apps/android/src/main/java/com/kiyori/feature/chat/components/style/bubble/Bubbl
 apps/android/src/main/java/com/kiyori/feature/chat/components/style/bubble/BubbleUserMessageComposable.kt	com.kiyori.design.theme.applyFontFamilyToTypography
 apps/android/src/main/java/com/kiyori/feature/settings/sections/ThemeSettingsCoreSections.kt	com.kiyori.design.theme.applyFontFamilyToTypography
 apps/android/src/main/java/com/kiyori/feature/floating/FloatingWindowTheme.kt	com.kiyori.design.theme.KiyoriTypography
+apps/android/src/main/java/com/kiyori/feature/reading/ReaderHostSettingsActivity.kt	com.kiyori.app.theme.KiyoriTheme
 apps/android/src/compatibility/java/com/ai/assistance/operit/ui/main/MainActivity.kt	com.kiyori.app.theme.KiyoriTheme
 apps/android/src/compatibility/java/com/ai/assistance/operit/widget/ToolPkgDesktopWidgetConfigActivity.kt	com.kiyori.app.theme.KiyoriTheme

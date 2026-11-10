@@ -1206,7 +1206,7 @@ private fun ParameterItem(
                     )
 
                     if (parameter.isCustom) {
-                        IconButton(onClick = onEditClick, modifier = Modifier.size(40.dp)) {
+                        IconButton(onClick = onEditClick, modifier = Modifier.size(48.dp)) {
                             Icon(
                                     imageVector = Icons.Outlined.Edit,
                                     contentDescription = stringResource(R.string.edit_custom_parameter),
@@ -1216,7 +1216,7 @@ private fun ParameterItem(
                         }
                         IconButton(
                                 onClick = { showDeleteConfirm = true },
-                                modifier = Modifier.size(40.dp)
+                                modifier = Modifier.size(48.dp)
                         ) {
                             Icon(
                                     imageVector = Icons.Outlined.Delete,
@@ -1227,7 +1227,7 @@ private fun ParameterItem(
                         }
                     }
 
-                    IconButton(onClick = { expanded = !expanded }, modifier = Modifier.size(40.dp)) {
+                    IconButton(onClick = { expanded = !expanded }, modifier = Modifier.size(48.dp)) {
                         Icon(
                                 imageVector =
                                         if (expanded) Icons.Default.ExpandLess

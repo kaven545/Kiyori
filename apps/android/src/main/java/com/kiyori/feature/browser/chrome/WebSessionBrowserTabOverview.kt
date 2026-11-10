@@ -460,7 +460,7 @@ private fun BrowserTabOverviewCard(
                     color = MaterialTheme.colorScheme.scrim.copy(alpha = 0.68f),
                     contentColor = Color.White,
                 ) {
-                    IconButton(onClick = onClose, modifier = Modifier.size(40.dp)) {
+                    IconButton(onClick = onClose, modifier = Modifier.size(48.dp)) {
                         Icon(
                             imageVector = Icons.Outlined.Close,
                             contentDescription = stringResource(R.string.close),

@@ -206,21 +206,23 @@ internal fun WebSessionBrowserTopBar(
                         if (showDetectedVideoBadge && detectedVideoCount > 0) {
                             val detectedVideoColors = WebSessionDetectedMediaBadgeTone.resolveColors()
                             val badgeText = if (detectedVideoCount > 99) "99+" else detectedVideoCount.toString()
+                            val mediaDescription = stringResource(R.string.web_session_detected_media_count, detectedVideoCount)
                             Box(
                                 modifier =
                                     Modifier
-                                        .size(28.dp)
-                                        .background(detectedVideoColors.container, CircleShape)
-                                        .clickable(role = Role.Button, onClick = onShowDetectedVideos),
+                                        .size(48.dp)
+                                        .clickable(role = Role.Button, onClick = onShowDetectedVideos)
+                                        .semantics { contentDescription = mediaDescription },
                                 contentAlignment = Alignment.Center,
                             ) {
-                                Text(
+                                Box(Modifier.size(28.dp).background(detectedVideoColors.container, CircleShape),
+                                    contentAlignment = Alignment.Center) { Text(
                                     text = badgeText,
                                     color = detectedVideoColors.content,
                                     style = MaterialTheme.typography.labelSmall,
                                     fontWeight = FontWeight.Bold,
                                     maxLines = 1,
-                                )
+                                ) }
                             }
                         } else {
                             Icon(
@@ -346,7 +348,7 @@ private fun WebSessionQuickSearchEngineChip(
                 } else {
                     MaterialTheme.colorScheme.onSurface
                 },
-            fontSize = 9.sp,
+            style = MaterialTheme.typography.labelSmall,
             fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
             maxLines = 1,
         )
@@ -853,7 +855,7 @@ private fun SearchEnginePanel(
         ) {
             Text(
                 text = stringResource(R.string.web_session_choose_search_engine),
-                fontSize = 14.sp,
+                style = MaterialTheme.typography.bodyMedium,
                 fontWeight = FontWeight.SemiBold,
                 color = MaterialTheme.colorScheme.onSurface,
                 modifier = Modifier.padding(horizontal = 2.dp),

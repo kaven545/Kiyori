@@ -136,10 +136,17 @@ class KiyoriApplication :
         super.onCreate()
         // UID 判定在 API 24 起可用，不向隔离进程不可访问的系统服务查询进程身份。
         if (!Process.isApplicationUid(Process.myUid())) return
+        val processName = CrashProcessIdentity.currentProcessName(this)
+        if (processName == "$packageName:reader") {
+            // 必须先于浏览器、数据库、插件和全局网络初始化。阅读复用上游运行时，
+            // 只使用自己的存储/WebView；不在这个进程启动第二个 Kiyori owner。
+            io.legado.app.embedded.LegadoReaderRuntime.initialize(this, processName)
+            return
+        }
         val startTime = System.currentTimeMillis()
         ApplicationStartupTime.recordForProcess(startTime)
         ApplicationContextAccess.installForProcess(this)
-        val isMainProcess = CrashProcessIdentity.currentProcessName(this) == packageName
+        val isMainProcess = processName == packageName
         if (isMainProcess) {
             com.ai.assistance.operit.terminal.utils.SSHTransportPolicy.resolveProxy = { host, port ->
                 val proxy = KiyoriNetworkProxyManager.getInstance(this)
@@ -584,6 +591,11 @@ class KiyoriApplication :
         // android:isolatedProcess 无应用 UID、文件访问和 DataStore 权限；不能在这里读取
         // 用户语言，否则脚本服务会在 Application 创建前卡住，主进程最终只看到超时。
         if (!Process.isApplicationUid(Process.myUid())) {
+            super.attachBaseContext(base)
+            return
+        }
+        if (CrashProcessIdentity.currentProcessName(base) == "${base.packageName}:reader") {
+            // 阅读在自身设置初始化后应用语言；不能先读取宿主偏好或设置宿主默认 Locale。
             super.attachBaseContext(base)
             return
         }

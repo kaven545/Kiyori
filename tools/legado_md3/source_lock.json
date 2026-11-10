@@ -1,0 +1,25 @@
+{
+  "repository": "https://github.com/HapeLee/legado-with-MD3.git",
+  "commit": "35d013a0803931c333156d847ef1d1f3f324d83f",
+  "tree": "3ee5d4b1cf6010ff1316c15fa792bf5aa835f685",
+  "product": "appComic",
+  "paths": [
+    "LICENSE",
+    "app/aboutlibraries",
+    "app/cronetlib",
+    "app/proguard-rules.pro",
+    "app/cronet-proguard-rules.pro",
+    "app/proguard-manga-engine.pro",
+    "app/schemas",
+    "app/src/main",
+    "app/src/comic",
+    "app/src/test",
+    "app/src/testComic",
+    "app/src/androidTest",
+    "app/src/androidTestComic",
+    "modules/book",
+    "modules/rhino",
+    "modules/web",
+    "gradle/libs.versions.toml"
+  ]
+}

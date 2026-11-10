@@ -884,7 +884,6 @@ private fun MessageItem(
                         Text(
                             stringResource(id = R.string.copy_message),
                             style = MaterialTheme.typography.bodyMedium,
-                            fontSize = 13.sp
                         )
                     },
                     onClick = {
@@ -910,7 +909,6 @@ private fun MessageItem(
                         Text(
                             stringResource(R.string.read_message),
                             style = MaterialTheme.typography.bodyMedium,
-                            fontSize = 13.sp
                         )
                     },
                     onClick = {
@@ -936,7 +934,6 @@ private fun MessageItem(
                             Text(
                                 pluginMenuItem.title,
                                 style = MaterialTheme.typography.bodyMedium,
-                                fontSize = 13.sp
                             )
                         },
                         onClick = {
@@ -995,7 +992,6 @@ private fun MessageItem(
                             Text(
                                 stringResource(id = R.string.edit_and_resend),
                                 style = MaterialTheme.typography.bodyMedium,
-                                fontSize = 13.sp
                             )
                         },
                         onClick = {
@@ -1019,7 +1015,6 @@ private fun MessageItem(
                         Text(
                             stringResource(id = R.string.rollback_to_here),
                             style = MaterialTheme.typography.bodyMedium,
-                            fontSize = 13.sp
                         )
                     },
                     onClick = {
@@ -1042,7 +1037,6 @@ private fun MessageItem(
                         Text(
                             stringResource(id = R.string.chat_regenerate_single),
                             style = MaterialTheme.typography.bodyMedium,
-                            fontSize = 13.sp
                         )
                     },
                     onClick = {
@@ -1065,7 +1059,6 @@ private fun MessageItem(
                         Text(
                             stringResource(id = R.string.edit_message),
                             style = MaterialTheme.typography.bodyMedium,
-                            fontSize = 13.sp
                         )
                     },
                     onClick = {
@@ -1090,7 +1083,6 @@ private fun MessageItem(
                         Text(
                             stringResource(id = R.string.chat_delete_single_variant),
                             style = MaterialTheme.typography.bodyMedium,
-                            fontSize = 13.sp,
                         )
                     },
                     onClick = {
@@ -1115,7 +1107,6 @@ private fun MessageItem(
                     Text(
                         stringResource(id = R.string.delete),
                         style = MaterialTheme.typography.bodyMedium,
-                        fontSize = 13.sp
                     )
                 },
                 onClick = {
@@ -1140,7 +1131,6 @@ private fun MessageItem(
                         Text(
                             stringResource(R.string.reply_message),
                             style = MaterialTheme.typography.bodyMedium,
-                            fontSize = 13.sp
                        )
                 },
                 onClick = {
@@ -1165,7 +1155,6 @@ private fun MessageItem(
                         Text(
                             stringResource(id = R.string.insert_summary),
                             style = MaterialTheme.typography.bodyMedium,
-                            fontSize = 13.sp
                         )
                     },
                     onClick = {
@@ -1190,7 +1179,6 @@ private fun MessageItem(
                     Text(
                         stringResource(id = R.string.create_branch),
                         style = MaterialTheme.typography.bodyMedium,
-                        fontSize = 13.sp
                     )
                 },
                 onClick = {
@@ -1214,7 +1202,6 @@ private fun MessageItem(
                     Text(
                         stringResource(id = R.string.info),
                         style = MaterialTheme.typography.bodyMedium,
-                        fontSize = 13.sp
                     )
                 },
                 onClick = {
@@ -1237,7 +1224,6 @@ private fun MessageItem(
                     Text(
                         stringResource(id = R.string.multi_select),
                         style = MaterialTheme.typography.bodyMedium,
-                        fontSize = 13.sp
                     )
                 },
                 onClick = {

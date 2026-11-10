@@ -6,15 +6,15 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-/** 保护用户明确固定的首页几何，以及曾导致正文消失的 Compose 测量边界。 */
+/** 保护默认首页密度与大字体扩展，以及曾导致正文消失的 Compose 测量边界。 */
 class KiyoriSettingsLayoutRegressionTest {
     @Test
-    fun homeRowsKeepOriginalFixedGeometry() {
+    fun homeRowsKeepDefaultDensityAndAllowLargeTextToGrow() {
         assertEquals(54, KIYORI_SETTINGS_HOME_ROW_HEIGHT_DP)
         val home = source("app/ai/shell/KiyoriSettingsHomePage.kt")
-        assertTrue(home.contains(".height(KIYORI_SETTINGS_HOME_ROW_HEIGHT_DP.dp)"))
+        assertTrue(home.contains(".heightIn(min = KIYORI_SETTINGS_HOME_ROW_HEIGHT_DP.dp)"))
         assertTrue(home.contains(".size(34.dp)"))
-        assertFalse(home.contains(".heightIn("))
+        assertFalse(home.contains(".height(KIYORI_SETTINGS_HOME_ROW_HEIGHT_DP.dp)"))
     }
 
     @Test

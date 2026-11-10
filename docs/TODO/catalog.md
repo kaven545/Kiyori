@@ -58,6 +58,7 @@
 | [Kiyori 存储路径与 ToolPkg 数据治理](kiyori_storage_and_toolpkg_data_governance/index.md) | `kiyori_storage_and_toolpkg_data_governance` |
 | [Kiyori 终端与 Ubuntu 身份及首装环境优化](kiyori_terminal_ubuntu_identity_and_setup/index.md) | `kiyori_terminal_ubuntu_identity_and_setup` |
 | [Ubuntu 26.04 内置环境升级](kiyori_ubuntu_26_rootfs_upgrade/index.md) | `kiyori_ubuntu_26_rootfs_upgrade` |
+| [内置 Legado MD3 阅读](legado_md3_reading/index.md) | `legado_md3_reading` |
 | [Linux SSH 工具包与终端完善](linux_ssh_refinement/index.md) | `linux_ssh_refinement` |
 | [原生主项目与 Flutter 身份迁移](main_identity_migration/index.md) | `main_identity_migration` |
 | [Markdown/LaTeX 公式兼容性与化学渲染](markdown_latex_rendering_compatibility/index.md) | `markdown_latex_rendering_compatibility` |

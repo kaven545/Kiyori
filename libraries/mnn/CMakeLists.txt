@@ -10,6 +10,9 @@ kiyori_prepare_git_source(
     mnn
     "https://github.com/alibaba/MNN.git"
     "ea44a3ebd5dd6348eea501047b17c43aa3ecccb6"
+    # CMake 无摘要时会删除完整缓存并重新下载。固定同一提交的原始归档，
+    # 既校验输入完整性，也让 SDK/配置变化后复用已核验缓存，避免中断下载污染缓存。
+    URL_HASH "SHA256=c508af915c4c07a1885e908f3fb365b2bfde425777bf0266f9ecd71f734a185a"
 )
 
 kiyori_prepare_git_source(

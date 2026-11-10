@@ -43,7 +43,6 @@ import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import com.ai.assistance.operit.R
 import com.ai.assistance.operit.api.chat.EnhancedAIService
@@ -2000,7 +1999,7 @@ private fun ApiProviderSelectionSheet(
                 KiyoriSearchField(
                         value = searchQuery,
                         onValueChange = { searchQuery = it },
-                        placeholder = { Text(stringResource(R.string.search_providers), fontSize = 14.sp) },
+                        placeholder = { Text(stringResource(R.string.search_providers), style = MaterialTheme.typography.bodyMedium) },
                         leadingIcon = {
                             Icon(
                                     Icons.Outlined.Search,
@@ -2012,7 +2011,7 @@ private fun ApiProviderSelectionSheet(
                             if (searchQuery.isNotEmpty()) {
                                 IconButton(
                                         onClick = { searchQuery = "" },
-                                        modifier = Modifier.size(40.dp)
+                                        modifier = Modifier.size(48.dp)
                                 ) {
                                     Icon(
                                             Icons.Outlined.Clear,

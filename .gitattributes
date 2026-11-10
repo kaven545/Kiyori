@@ -3,6 +3,12 @@
 # Vendored FFmpegKit overlay bytes are covered by the native source lock.
 tools/ffmpegkit_native_build/overlay/** -text !eol
 
+# Fixed Legado MD3 source/resources retain upstream bytes and formatting.
+# Host-written integration adapters still receive normal whitespace checks.
+libraries/reader/** -text !eol -whitespace
+libraries/reader/app/src/main/java/io/legado/app/embedded/** whitespace=blank-at-eol,blank-at-eof,space-before-tab
+libraries/reader/app/src/test/java/io/legado/app/embedded/** whitespace=blank-at-eol,blank-at-eof,space-before-tab
+
 *.bat text eol=crlf
 *.cmd text eol=crlf
 

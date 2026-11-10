@@ -98,30 +98,20 @@ class KiyoriDesignThemeTest {
     }
 
     @Test
-    fun `settings palette keeps a neutral hierarchy in both application themes`() {
-        with(resolveKiyoriSettingsColors(isDark = false)) {
-            assertEquals(Color(0xFFF6F7F9), pageBackground)
-            assertEquals(Color.White, cardBackground)
-            assertEquals(Color(0xFF20242A), primaryText)
-            assertEquals(Color(0xFF6E747C), secondaryText)
-            assertEquals(Color(0xFF9AA2AC), mutedIcon)
-            assertEquals(Color(0xFFE9EDF2), divider)
-            assertEquals(Color(0xFF256DB0), accent)
-            assertEquals(Color.White, accentContent)
-            assertEquals(Color(0xFFD5DAE1), disabledTrack)
-            assertEquals(Color(0x73000000), scrim)
-        }
-        with(resolveKiyoriSettingsColors(isDark = true)) {
-            assertEquals(Color(0xFF101215), pageBackground)
-            assertEquals(Color(0xFF1B1F24), cardBackground)
-            assertEquals(Color(0xFFF2F5F8), primaryText)
-            assertEquals(Color(0xFFAAB2BC), secondaryText)
-            assertEquals(Color(0xFF7F8995), mutedIcon)
-            assertEquals(Color(0xFF2A3037), divider)
-            assertEquals(Color(0xFF90CAF9), accent)
-            assertEquals(Color(0xFF0A2638), accentContent)
-            assertEquals(Color(0xFF444B54), disabledTrack)
-            assertEquals(Color(0x99000000), scrim)
+    fun `settings inherit supplied semantic roles in light dark and custom palettes`() {
+        for (scheme in listOf(KiyoriLightColorScheme, KiyoriDarkColorScheme,
+            KiyoriLightColorScheme.copy(primary = Color(0xFF4F378B), onPrimary = Color.White))) {
+            with(resolveKiyoriSettingsColors(scheme)) {
+                assertEquals(scheme.surface, pageBackground)
+                assertEquals(scheme.surfaceContainerLow, cardBackground)
+                assertEquals(scheme.onSurface, primaryText)
+                assertEquals(scheme.onSurfaceVariant, secondaryText)
+                assertEquals(scheme.primary, accent)
+                assertEquals(scheme.onPrimary, accentContent)
+                assertTrue(contrastRatio(primaryText, cardBackground) >= 4.5)
+                assertTrue(contrastRatio(secondaryText, cardBackground) >= 4.5)
+                assertTrue(contrastRatio(accentContent, accent) >= 4.5)
+            }
         }
     }
 

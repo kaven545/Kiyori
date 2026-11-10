@@ -10,6 +10,7 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import com.kiyori.ui.components.KiyoriDrawerNavigationRow
 import com.kiyori.ui.components.KiyoriDrawerScaffold
@@ -28,6 +29,7 @@ internal fun AiDrawerToolShortcuts(
     onOpenDocument: () -> Unit,
     onOpenMusic: () -> Unit,
 ) {
+    val context = LocalContext.current
     val tools = rememberToolboxCatalog()
     val preferences = rememberToolboxPreferences()
     val scope = rememberCoroutineScope()
@@ -39,6 +41,7 @@ internal fun AiDrawerToolShortcuts(
         when (tool.id) {
             DOCUMENT_TOOL_ID -> onOpenDocument()
             MUSIC_TOOL_ID -> onOpenMusic()
+            READING_TOOL_ID -> com.kiyori.integration.reading.ReaderLauncher.openShelf(context)
             else -> onOpenTool(tool)
         }
     }

@@ -47,7 +47,6 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import com.ai.assistance.operit.core.tools.defaultTool.websession.browser.BrowserCredentialVaultSnapshot
 import com.ai.assistance.operit.core.tools.defaultTool.websession.browser.BrowserSavedCredential
 import com.ai.assistance.operit.core.tools.defaultTool.websession.browser.BrowserSavedCredentialSummary
@@ -357,7 +356,7 @@ private fun BrowserPasswordSecurityNotice(
                 } else {
                     MaterialTheme.colorScheme.error
                 },
-            fontSize = 14.sp,
+            style = MaterialTheme.typography.bodyMedium,
             fontWeight = FontWeight.Medium,
         )
         Text(
@@ -372,8 +371,7 @@ private fun BrowserPasswordSecurityNotice(
                         }
                 },
             color = colors.secondaryText,
-            fontSize = 12.sp,
-            lineHeight = 17.sp,
+            style = MaterialTheme.typography.bodySmall,
             modifier = Modifier.padding(top = 4.dp),
         )
     }
@@ -385,8 +383,7 @@ private fun BrowserCredentialLoadingState() {
     Text(
         text = "正在解锁本机凭据…",
         color = colors.secondaryText,
-        fontSize = 13.sp,
-        lineHeight = 19.sp,
+        style = MaterialTheme.typography.bodyMedium,
         modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 24.dp),
     )
 }
@@ -416,8 +413,7 @@ private fun BrowserCredentialEmptyState(hasQuery: Boolean) {
                 "暂无已保存的网站密码。开启自动保存后，在普通窗口提交登录表单即可建立记录。"
             },
         color = colors.secondaryText,
-        fontSize = 13.sp,
-        lineHeight = 19.sp,
+        style = MaterialTheme.typography.bodyMedium,
         modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 28.dp),
     )
 }
@@ -427,8 +423,7 @@ private fun BrowserCredentialUnavailableState(message: String) {
     Text(
         text = message,
         color = MaterialTheme.colorScheme.error,
-        fontSize = 13.sp,
-        lineHeight = 19.sp,
+        style = MaterialTheme.typography.bodyMedium,
         modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 24.dp),
     )
 }
@@ -456,7 +451,7 @@ private fun BrowserCredentialDetailDialog(
                 Text(
                     text = credential.pageUrl,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    fontSize = 12.sp,
+                    style = MaterialTheme.typography.bodySmall,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.padding(top = 4.dp),
@@ -543,12 +538,12 @@ private fun BrowserCredentialValueCard(
             Text(
                 text = label,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
-                fontSize = 11.sp,
+                style = MaterialTheme.typography.labelSmall,
             )
             Text(
                 text = value,
                 color = MaterialTheme.colorScheme.onSurface,
-                fontSize = 14.sp,
+                style = MaterialTheme.typography.bodyMedium,
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.padding(top = 3.dp),
@@ -596,7 +591,7 @@ private fun BrowserCredentialEditDialog(
                 Text(
                     text = credential.origin,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    fontSize = 12.sp,
+                    style = MaterialTheme.typography.bodySmall,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )

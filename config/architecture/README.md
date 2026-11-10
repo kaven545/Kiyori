@@ -1,5 +1,12 @@
 # 架构边界控制面
 
+2026-11-11 阅读集成交付：审阅私有 `ReaderDocumentProvider`、宿主权限设置 Activity、
+Application 的 `:reader` 提前初始化和语言隔离后更新精确组件与摘要。
+阅读启动器归入 `integration/reading`，工具箱和文档只委托显式 Intent，
+不允许 feature 互相调用；权限设置沿用唯一应用主题和集中式权限页。
+登记两个精确源码 owner、设置主题消费者与第8项根主题消费者，并同步正反夹具。
+阅读资源、模型和上游源码由阅读集成审计负责；现场仍见[阅读专项](../../docs/TODO/legado_md3_reading/index.md)。
+
 2026-10-09 个人数据抽屉：文档/音乐/浏览器聚合从 AI UI 移至产品 Shell 的独立装配文件，
 为 Host 与纯投影分别登记精确文件、依赖和无持久化职责，撤销旧 Host 的三条继承依赖。
 原 `DocumentWorkspace`、`MusicWorkspace`、`PlayerSession` 和浏览器 store 仍为唯一 owner。

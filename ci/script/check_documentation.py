@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import argparse
 from html.parser import HTMLParser
+import json
 import posixpath
 import re
 import subprocess
@@ -62,9 +63,18 @@ def documents(root: Path) -> list[str]:
         ["git", "-C", str(root), "ls-files", "-z", "--cached", "--others", "--exclude-standard"],
         check=True, capture_output=True,
     )
+    # 只豁免来源清单中实际物化的原始 Markdown，不能按整个库目录忽略自有文档。
+    # 上游帮助、许可与源码说明均由阅读来源审计逐字节验证，不重排也不进入项目目录。
+    provenance = root / "libraries/reader/upstream.json"
+    originals = {
+        "libraries/reader/" + item["path"]
+        for item in json.loads(provenance.read_text(encoding="utf-8"))["imported_files"]
+        if item["path"].endswith(".md")
+    } if provenance.is_file() else set()
     return sorted({
         path for path in result.stdout.decode("utf-8").split("\0")
-        if path.endswith(".md") and (root / path).is_file()
+        if path.endswith(".md") and path not in originals
+        and (root / path).is_file()
     })
 
 

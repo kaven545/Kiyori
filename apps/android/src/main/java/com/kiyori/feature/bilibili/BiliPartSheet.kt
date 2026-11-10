@@ -15,7 +15,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import com.kiyori.feature.bilibili.bangumi.BangumiChoiceChip
 import com.kiyori.platform.bilibili.BiliPart
 import com.kiyori.platform.bilibili.biliEpisodeRanges
@@ -60,7 +59,7 @@ internal fun BiliPartSheet(
             scrollableContent = false,
             footer = {
                 Button(onClick = { confirmed = true; dismiss() }, enabled = selected.isNotEmpty() && !confirmed, modifier = Modifier.fillMaxWidth()) {
-                    Text(if (multiple) "加入下载（${selected.size}）" else "确认选择", fontSize = 13.sp)
+                    Text(if (multiple) "加入下载（${selected.size}）" else "确认选择", style = MaterialTheme.typography.bodyMedium)
                 }
             }) {
         Column(Modifier.fillMaxSize().padding(horizontal = 16.dp)) {
@@ -70,13 +69,13 @@ internal fun BiliPartSheet(
             FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(2.dp)) {
                 if (multiple) {
                     TextButton(onClick = { onSelection(selected + visibleKeys) }, enabled = visibleKeys.isNotEmpty()) {
-                        Text(if (query.isNotBlank()) "选中结果" else if (ranges.size > 1) "选中本组" else "全选", fontSize = 12.sp)
+                        Text(if (query.isNotBlank()) "选中结果" else if (ranges.size > 1) "选中本组" else "全选", style = MaterialTheme.typography.bodySmall)
                     }
-                    if (ranges.size > 1) TextButton(onClick = { onSelection(allKeys) }) { Text("全选", fontSize = 12.sp) }
-                    TextButton(onClick = { onSelection(selected - visibleKeys + (visibleKeys - selected)) }, enabled = visibleKeys.isNotEmpty()) { Text("反选", fontSize = 12.sp) }
-                    TextButton(onClick = { onSelection(emptySet()) }, enabled = selected.isNotEmpty()) { Text("清空", fontSize = 12.sp) }
+                    if (ranges.size > 1) TextButton(onClick = { onSelection(allKeys) }) { Text("全选", style = MaterialTheme.typography.bodySmall) }
+                    TextButton(onClick = { onSelection(selected - visibleKeys + (visibleKeys - selected)) }, enabled = visibleKeys.isNotEmpty()) { Text("反选", style = MaterialTheme.typography.bodySmall) }
+                    TextButton(onClick = { onSelection(emptySet()) }, enabled = selected.isNotEmpty()) { Text("清空", style = MaterialTheme.typography.bodySmall) }
                 }
-                TextButton(onClick = { reverse = !reverse }) { Text(if (reverse) "倒序" else "正序", fontSize = 12.sp) }
+                TextButton(onClick = { reverse = !reverse }) { Text(if (reverse) "倒序" else "正序", style = MaterialTheme.typography.bodySmall) }
             }
             if (ranges.size > 1 && query.isBlank()) LazyRow(state = groupScroll, modifier = Modifier.padding(bottom = 6.dp).selectableGroup(),
                 horizontalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -98,8 +97,8 @@ internal fun BiliPartSheet(
                             if (multiple) Checkbox(checked, onCheckedChange = null, modifier = Modifier.size(20.dp))
                             else RadioButton(checked, onClick = null, modifier = Modifier.size(20.dp))
                             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                                Text(part.title, fontSize = 13.sp, lineHeight = 18.sp)
-                                if (metadata.isNotBlank()) Text(metadata, fontSize = 11.sp, lineHeight = 15.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                Text(part.title, style = MaterialTheme.typography.bodyMedium)
+                                if (metadata.isNotBlank()) Text(metadata, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                             }
                         }
                     }

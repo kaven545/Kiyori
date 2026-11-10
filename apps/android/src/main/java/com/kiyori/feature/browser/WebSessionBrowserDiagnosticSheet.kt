@@ -171,7 +171,7 @@ internal fun WebSessionBrowserDiagnosticSheet(
             actions = {
                 IconButton(
                     enabled = scopeEntries.isNotEmpty() && !reportOperationRunning,
-                    modifier = Modifier.size(40.dp),
+                    modifier = Modifier.size(48.dp),
                     onClick = {
                         if (reportOperationRunning) return@IconButton
                         reportOperationRunning = true
@@ -200,7 +200,7 @@ internal fun WebSessionBrowserDiagnosticSheet(
                 }
                 IconButton(
                     enabled = scopeEntries.isNotEmpty() && !reportOperationRunning,
-                    modifier = Modifier.size(40.dp),
+                    modifier = Modifier.size(48.dp),
                     onClick = {
                         if (reportOperationRunning) return@IconButton
                         reportOperationRunning = true
@@ -230,7 +230,7 @@ internal fun WebSessionBrowserDiagnosticSheet(
                 }
                 IconButton(
                     enabled = scopeEntries.isNotEmpty(),
-                    modifier = Modifier.size(40.dp),
+                    modifier = Modifier.size(48.dp),
                     onClick = { onClear(scope) },
                 ) {
                     Icon(
@@ -307,7 +307,7 @@ internal fun WebSessionBrowserDiagnosticSheet(
                             stringResource(R.string.web_session_diagnostics_empty_filter)
                         },
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    fontSize = 13.sp,
+                    style = MaterialTheme.typography.bodyMedium,
                 )
             }
         } else {
@@ -359,7 +359,7 @@ private fun DiagnosticSelectorRow(
                             } else {
                                 MaterialTheme.colorScheme.onSurface
                             },
-                        fontSize = 12.sp,
+                        style = MaterialTheme.typography.bodySmall,
                         fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
@@ -419,7 +419,7 @@ private fun DiagnosticCategoryChip(
                     } else {
                         MaterialTheme.colorScheme.onSurfaceVariant
                     },
-                fontSize = 11.sp,
+                style = MaterialTheme.typography.labelSmall,
             )
         }
     }
@@ -460,7 +460,7 @@ private fun DiagnosticSearchField(
                                 Text(
                                     text = stringResource(R.string.web_session_diagnostics_search_hint),
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    fontSize = 13.sp,
+                                    style = MaterialTheme.typography.bodyMedium,
                                 )
                             }
                             innerTextField()
@@ -468,7 +468,7 @@ private fun DiagnosticSearchField(
                     },
                 )
                 if (value.isNotBlank()) {
-                    IconButton(onClick = onClear, modifier = Modifier.size(32.dp)) {
+                    IconButton(onClick = onClear, modifier = Modifier.size(48.dp)) {
                         Icon(
                             imageVector = Icons.Outlined.Close,
                             contentDescription = stringResource(R.string.clear),
@@ -502,7 +502,7 @@ private fun DiagnosticRow(entry: BrowserDiagnosticEntry) {
                 Text(
                     text = entry.level.name,
                     color = levelColors.content,
-                    fontSize = 10.sp,
+                    style = MaterialTheme.typography.labelSmall,
                     fontWeight = FontWeight.Bold,
                     modifier = Modifier
                         .background(levelColors.container, RoundedCornerShape(5.dp))
@@ -511,14 +511,14 @@ private fun DiagnosticRow(entry: BrowserDiagnosticEntry) {
                 Text(
                     text = entry.category.name,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    fontSize = 10.sp,
+                    style = MaterialTheme.typography.labelSmall,
                     fontWeight = FontWeight.SemiBold,
                     modifier = Modifier.padding(start = 7.dp),
                 )
                 Text(
                     text = entry.event,
                     color = MaterialTheme.colorScheme.onSurface,
-                    fontSize = 12.sp,
+                    style = MaterialTheme.typography.bodySmall,
                     fontWeight = FontWeight.Medium,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
@@ -527,13 +527,13 @@ private fun DiagnosticRow(entry: BrowserDiagnosticEntry) {
                 Text(
                     text = DateFormat.getTimeInstance(DateFormat.SHORT, locale).format(Date(entry.timestamp)),
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    fontSize = 10.sp,
+                    style = MaterialTheme.typography.labelSmall,
                 )
                 if (entry.repeatCount > 1) {
                     Text(
                         text = "x${entry.repeatCount}",
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        fontSize = 10.sp,
+                        style = MaterialTheme.typography.labelSmall,
                         fontWeight = FontWeight.SemiBold,
                         modifier = Modifier.padding(start = 5.dp),
                     )
@@ -543,7 +543,7 @@ private fun DiagnosticRow(entry: BrowserDiagnosticEntry) {
                 Text(
                     text = entry.message,
                     color = MaterialTheme.colorScheme.onSurface,
-                    fontSize = 12.sp,
+                    style = MaterialTheme.typography.bodySmall,
                     maxLines = if (expanded) Int.MAX_VALUE else 3,
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.padding(top = 5.dp),
@@ -582,7 +582,7 @@ private fun DiagnosticRow(entry: BrowserDiagnosticEntry) {
                 Text(
                     text = "$key: $value",
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    fontSize = 10.sp,
+                    style = MaterialTheme.typography.labelSmall,
                     fontFamily = FontFamily.Monospace,
                     maxLines = if (expanded) Int.MAX_VALUE else 2,
                     overflow = TextOverflow.Ellipsis,
@@ -599,7 +599,7 @@ private fun DiagnosticMetadata(label: String) {
     Text(
         text = label,
         color = MaterialTheme.colorScheme.onSurfaceVariant,
-        fontSize = 10.sp,
+        style = MaterialTheme.typography.labelSmall,
         maxLines = 1,
         overflow = TextOverflow.Ellipsis,
     )

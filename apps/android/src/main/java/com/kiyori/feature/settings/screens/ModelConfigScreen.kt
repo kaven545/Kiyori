@@ -34,7 +34,6 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.PopupProperties
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
@@ -340,7 +339,6 @@ fun ModelConfigScreen(
                                 Spacer(modifier = Modifier.width(2.dp))
                                 Text(
                                     stringResource(R.string.new_action),
-                                    fontSize = 12.sp,
                                     style = MaterialTheme.typography.labelSmall
                                 )
                             }
@@ -836,13 +834,13 @@ fun ModelConfigScreen(
                             label = {
                                 Text(
                                     stringResource(R.string.model_config_name),
-                                    fontSize = 12.sp
+                                    style = MaterialTheme.typography.bodySmall
                                 )
                             },
                             placeholder = {
                                 Text(
                                     stringResource(R.string.model_config_name_placeholder),
-                                    fontSize = 12.sp
+                                    style = MaterialTheme.typography.bodySmall
                                 )
                             },
                             modifier = Modifier.fillMaxWidth(),
@@ -869,7 +867,7 @@ fun ModelConfigScreen(
                             }
                         },
                         shape = RoundedCornerShape(8.dp)
-                    ) { Text(stringResource(R.string.create_action), fontSize = 13.sp) }
+                    ) { Text(stringResource(R.string.create_action), style = MaterialTheme.typography.bodyMedium) }
                 },
                 dismissButton = {
                     TextButton(
@@ -877,7 +875,7 @@ fun ModelConfigScreen(
                             showAddConfigDialog = false
                             newConfigName = ""
                         }
-                    ) { Text(stringResource(R.string.cancel_action), fontSize = 13.sp) }
+                    ) { Text(stringResource(R.string.cancel_action), style = MaterialTheme.typography.bodyMedium) }
                 },
                 shape = RoundedCornerShape(12.dp)
             )
@@ -911,7 +909,7 @@ fun ModelConfigScreen(
                             label = {
                                 Text(
                                     stringResource(R.string.model_config_name),
-                                    fontSize = 12.sp
+                                    style = MaterialTheme.typography.bodySmall
                                 )
                             },
                             modifier = Modifier.fillMaxWidth(),
@@ -941,7 +939,7 @@ fun ModelConfigScreen(
                             }
                         },
                         shape = RoundedCornerShape(8.dp)
-                    ) { Text(stringResource(R.string.confirm_rename), fontSize = 13.sp) }
+                    ) { Text(stringResource(R.string.confirm_rename), style = MaterialTheme.typography.bodyMedium) }
                 },
                 dismissButton = {
                     TextButton(
@@ -949,7 +947,7 @@ fun ModelConfigScreen(
                             showRenameConfigDialog = false
                             renameConfigName = ""
                         }
-                    ) { Text(stringResource(R.string.cancel_action), fontSize = 13.sp) }
+                    ) { Text(stringResource(R.string.cancel_action), style = MaterialTheme.typography.bodyMedium) }
                 },
                 shape = RoundedCornerShape(12.dp)
             )

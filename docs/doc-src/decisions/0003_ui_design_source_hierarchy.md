@@ -11,11 +11,16 @@ Kiyori 同时拥有两类设计来源：当前 Operit AI 原版界面提供成�
 
 ## 决策
 
-- Kiyori 全局 UI 向 Operit AI 原版看齐
-- Operit 原版负责语义颜色角色的使用方式、排版、形状、组件、图标处理、动效、弹窗、设置行、液态玻璃、水波玻璃和交互密度；Kiyori 产品合同负责默认色板值
+2026-11-10 用户要求全应用统一专业 Material 设计，当前视觉权威更新为
+[Kiyori Material 设计系统](../architecture/material_design_system.md)。下述来源保留历史归属，
+不再要求逐项复刻上游外观；本轮实施与未验收范围见 [UI 专项](../../TODO/ui_style_unification/index.md)。
+
+- Material 3 官方规范决定组件语义，Kiyori 共用主题、token 与组件决定全局视觉
+- Kiyori 产品合同负责默认色板、导航、内容、能力及状态所有权；用户字体、字号和配色保持有效
+- Operit 原版为 AI 交互与既有组件的来源参考；玻璃效果遵守已有用户配置，不作为全局设计的必要条件
 - `Kiyori-CN/kiyori-android` 负责 Kiyori 自有页面的内容结构、导航意图、浏览器行为和功能布局参考
 - 已接受的 Kiyori 产品合同负责最终行为；参考实现不能覆盖本项目已经确认的页面归属和交互规则
-- 旧 Kiyori 页面迁移时保留结构和行为，组件、形状、排版、图标与动效改用 Operit 原版视觉语言；默认色板遵守 [专业浏览器灰白默认主题](0007_professional_browser_theme.md)
+- 旧 Kiyori 页面保留有效结构和行为，组件、形状、排版、图标与动效遵循同一 Material 合同；默认色板遵守 [专业浏览器灰白默认主题](0007_professional_browser_theme.md)
 - 两份参考仓库只提供可定位到提交、文件和符号的来源证据，不成为运行依赖
 
 当前参考基线：
@@ -41,7 +46,7 @@ Operit 参考仓库仍在上游，不受影响。
 
 ## 影响
 
-- 新页面不得建立与 Operit 并行的硬编码颜色、Typography、Shape 或通用组件体系
+- 新页面不得建立与 Kiyori 共用设计层并行的硬编码颜色、Typography、Shape 或通用组件体系
 - 2026-09-10 文件管理器采用[原创产品方案](../architecture/kiyori_file_manager.md)：双位置等通用能力保留，
   页面组合、按钮和文案重新设计；此前 MT 截图几何不再作为当前 UI 验收依据，仍复用 Kiyori 主题 token。
 - UI 评审需要同时检查功能来源和视觉来源

@@ -29,6 +29,8 @@ release gitlink 已退役；当前构建不读取上游发布仓库。
 - JNI API 敏感的 llama.cpp 与 MNN 分别锁定到精确 commit
   `885c5bbe8e04dc78db25beb911a2715312ad7b54` 与
   `ea44a3ebd5dd6348eea501047b17c43aa3ecccb6`；不得改回会随时间漂移的 `master`/`main`
+- MNN 同时在 `libraries/mnn/CMakeLists.txt` 固定该提交原始 GitHub 归档的 SHA-256。
+  CMake 只有在摘要一致时才复用下载缓存；不能因下载中断降低校验或更换源码提交。
 - QuickJS 固定 `2833510432045f72915919cef680ba59e5153b16`；Android 64 位使用保留完整
   堆指针的 16 字节 `JSValue`，生成头同时应用于引擎 C 与 JNI C++，不得关闭系统指针标签
   检查或只修改其中一侧 ABI。下载缓存保持上游原样；兼容生成规则在上游布局变化时明确失败。

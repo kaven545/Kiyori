@@ -33,7 +33,6 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import coil.compose.rememberAsyncImagePainter
@@ -251,6 +250,7 @@ fun CharacterCardDialog(
     ) {
         Card(
             modifier = Modifier
+                .widthIn(max = 560.dp)
                 .fillMaxWidth(0.95f)
                 .wrapContentHeight()
                 .imePadding(),
@@ -335,7 +335,7 @@ fun CharacterCardDialog(
                     // 角色设定
                     Text(
                         text = stringResource(R.string.character_card_character_setting),
-                        fontSize = 12.sp,
+                        style = MaterialTheme.typography.bodySmall,
                         fontWeight = FontWeight.Medium,
                         color = MaterialTheme.colorScheme.primary
                     )
@@ -362,7 +362,7 @@ fun CharacterCardDialog(
                     ) {
                         Text(
                             text = stringResource(R.string.character_card_opening_statement),
-                            fontSize = 12.sp,
+                            style = MaterialTheme.typography.bodySmall,
                             fontWeight = FontWeight.Medium,
                             color = MaterialTheme.colorScheme.primary,
                             modifier = Modifier.weight(1f)
@@ -390,7 +390,7 @@ fun CharacterCardDialog(
                                 }
                             },
                             enabled = !busy && openingStatement.isNotBlank() && !isTranslating,
-                            modifier = Modifier.size(28.dp)
+                            modifier = Modifier.size(48.dp)
                         ) {
                             if (isTranslating) {
                                 CircularProgressIndicator(
@@ -426,7 +426,7 @@ fun CharacterCardDialog(
                     // 其他内容（聊天）
                     Text(
                         text = stringResource(R.string.character_card_other_content_chat),
-                        fontSize = 12.sp,
+                        style = MaterialTheme.typography.bodySmall,
                         fontWeight = FontWeight.Medium,
                         color = MaterialTheme.colorScheme.primary
                     )
@@ -448,7 +448,7 @@ fun CharacterCardDialog(
                     // 其他内容（语音）
                     Text(
                         text = stringResource(R.string.character_card_other_content_voice),
-                        fontSize = 12.sp,
+                        style = MaterialTheme.typography.bodySmall,
                         fontWeight = FontWeight.Medium,
                         color = MaterialTheme.colorScheme.primary
                     )
@@ -470,7 +470,7 @@ fun CharacterCardDialog(
                     // 标签选择
                     Text(
                         text = stringResource(R.string.character_card_tags),
-                        fontSize = 12.sp,
+                        style = MaterialTheme.typography.bodySmall,
                         fontWeight = FontWeight.Medium,
                         color = MaterialTheme.colorScheme.primary
                     )
@@ -492,15 +492,15 @@ fun CharacterCardDialog(
                                             attachedTagIds + tag.id
                                         }
                                     },
-                                    label = { Text(tag.name, fontSize = 10.sp) },
-                                    modifier = Modifier.height(28.dp)
+                                    label = { Text(tag.name, style = MaterialTheme.typography.labelSmall) },
+                                    modifier = Modifier.heightIn(min = 48.dp)
                                 )
                             }
                         }
                     } else {
                         Text(
                             text = stringResource(R.string.character_card_no_custom_tags),
-                            fontSize = 11.sp,
+                            style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -526,7 +526,7 @@ fun CharacterCardDialog(
                         Spacer(modifier = Modifier.width(4.dp))
                         Text(
                             text = stringResource(R.string.character_card_advanced_options),
-                            fontSize = 12.sp,
+                            style = MaterialTheme.typography.bodySmall,
                             fontWeight = FontWeight.Medium,
                             color = MaterialTheme.colorScheme.primary
                         )
@@ -570,7 +570,7 @@ fun CharacterCardDialog(
 
                         Text(
                             text = stringResource(R.string.character_card_chat_model_binding),
-                            fontSize = 11.sp,
+                            style = MaterialTheme.typography.labelSmall,
                             fontWeight = FontWeight.Medium,
                             color = MaterialTheme.colorScheme.primary
                         )
@@ -602,12 +602,12 @@ fun CharacterCardDialog(
                                 Column(modifier = Modifier.weight(1f)) {
                                     Text(
                                         text = stringResource(R.string.character_card_chat_model_specify_fixed_config),
-                                        fontSize = 13.sp,
+                                        style = MaterialTheme.typography.bodyMedium,
                                         fontWeight = FontWeight.Medium
                                     )
                                     Text(
                                         text = chatModelBindingSummary,
-                                        fontSize = 11.sp,
+                                        style = MaterialTheme.typography.labelSmall,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant
                                     )
                                 }
@@ -644,7 +644,7 @@ fun CharacterCardDialog(
                                     Column(modifier = Modifier.weight(1f)) {
                                         Text(
                                             text = selectedFixedConfig?.name ?: stringResource(R.string.select_model_config),
-                                            fontSize = 13.sp,
+                                            style = MaterialTheme.typography.bodyMedium,
                                             fontWeight = FontWeight.Medium
                                         )
 
@@ -654,13 +654,13 @@ fun CharacterCardDialog(
                                                     selectedFixedConfig.modelName,
                                                     effectiveFixedModelIndex
                                                 ).ifBlank { stringResource(R.string.common_not_selected) },
-                                                fontSize = 11.sp,
+                                                style = MaterialTheme.typography.labelSmall,
                                                 color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.9f)
                                             )
                                         } else {
                                             Text(
                                                 text = stringResource(R.string.common_not_selected),
-                                                fontSize = 11.sp,
+                                                style = MaterialTheme.typography.labelSmall,
                                                 color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.9f)
                                             )
                                         }
@@ -699,7 +699,7 @@ fun CharacterCardDialog(
 
                         Text(
                             text = stringResource(R.string.character_card_memory_profile_binding),
-                            fontSize = 11.sp,
+                            style = MaterialTheme.typography.labelSmall,
                             fontWeight = FontWeight.Medium,
                             color = MaterialTheme.colorScheme.primary
                         )
@@ -731,12 +731,12 @@ fun CharacterCardDialog(
                                 Column(modifier = Modifier.weight(1f)) {
                                     Text(
                                         text = stringResource(R.string.character_card_memory_profile_specify_fixed_profile),
-                                        fontSize = 13.sp,
+                                        style = MaterialTheme.typography.bodyMedium,
                                         fontWeight = FontWeight.Medium
                                     )
                                     Text(
                                         text = memoryProfileBindingSummary,
-                                        fontSize = 11.sp,
+                                        style = MaterialTheme.typography.labelSmall,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant
                                     )
                                 }
@@ -774,13 +774,13 @@ fun CharacterCardDialog(
                                         Text(
                                             text = selectedFixedMemoryProfile?.name
                                                 ?: stringResource(R.string.character_card_memory_profile_select),
-                                            fontSize = 13.sp,
+                                            style = MaterialTheme.typography.bodyMedium,
                                             fontWeight = FontWeight.Medium
                                         )
 
                                         Text(
                                             text = selectedFixedMemoryProfile?.id ?: stringResource(R.string.common_not_selected),
-                                            fontSize = 11.sp,
+                                            style = MaterialTheme.typography.labelSmall,
                                             color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.9f)
                                         )
                                     }
@@ -810,7 +810,7 @@ fun CharacterCardDialog(
 
                         Text(
                             text = stringResource(R.string.character_card_tool_access_title),
-                            fontSize = 11.sp,
+                            style = MaterialTheme.typography.labelSmall,
                             fontWeight = FontWeight.Medium,
                             color = MaterialTheme.colorScheme.primary
                         )
@@ -839,12 +839,12 @@ fun CharacterCardDialog(
                                 Column(modifier = Modifier.weight(1f)) {
                                     Text(
                                         text = stringResource(R.string.character_card_tool_access_enable),
-                                        fontSize = 13.sp,
+                                        style = MaterialTheme.typography.bodyMedium,
                                         fontWeight = FontWeight.Medium
                                     )
                                     Text(
                                         text = toolAccessSummary,
-                                        fontSize = 11.sp,
+                                        style = MaterialTheme.typography.labelSmall,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant
                                     )
                                 }
@@ -877,12 +877,12 @@ fun CharacterCardDialog(
                                 Column(modifier = Modifier.weight(1f)) {
                                     Text(
                                         text = stringResource(R.string.character_card_tool_access_configure),
-                                        fontSize = 13.sp,
+                                        style = MaterialTheme.typography.bodyMedium,
                                         fontWeight = FontWeight.Medium
                                     )
                                     Text(
                                         text = toolAccessSummary,
-                                        fontSize = 11.sp,
+                                        style = MaterialTheme.typography.labelSmall,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant
                                     )
                                 }
@@ -947,7 +947,7 @@ fun CharacterCardDialog(
                         modifier = Modifier.weight(1f),
                         shape = RoundedCornerShape(6.dp)
                     ) {
-                        Text(stringResource(R.string.cancel), fontSize = 13.sp)
+                        Text(stringResource(R.string.cancel), style = MaterialTheme.typography.bodyMedium)
                     }
                     
                     Button(
@@ -1015,7 +1015,7 @@ fun CharacterCardDialog(
                         modifier = Modifier.weight(1f),
                         shape = RoundedCornerShape(6.dp)
                     ) {
-                        Text(stringResource(R.string.save), fontSize = 13.sp)
+                        Text(stringResource(R.string.save), style = MaterialTheme.typography.bodyMedium)
                     }
                 }
             }
@@ -1177,7 +1177,7 @@ private fun CharacterCardToolAccessDialog(
             ) {
                 Text(
                     text = stringResource(R.string.character_card_tool_access_title),
-                    fontSize = 16.sp,
+                    style = MaterialTheme.typography.bodyLarge,
                     fontWeight = FontWeight.Bold
                 )
 
@@ -1186,7 +1186,7 @@ private fun CharacterCardToolAccessDialog(
                 SecondaryScrollableTabRow(
                     selectedTabIndex = selectedTabIndex,
                     edgePadding = 0.dp,
-                    modifier = Modifier.height(40.dp)
+                    modifier = Modifier.heightIn(min = 48.dp)
                 ) {
                     tabTitles.forEachIndexed { index, title ->
                         Tab(
@@ -1195,8 +1195,8 @@ private fun CharacterCardToolAccessDialog(
                                 selectedTabIndex = index
                                 searchQuery = ""
                             },
-                            modifier = Modifier.height(40.dp),
-                            text = { Text(title, fontSize = 12.sp) }
+                            modifier = Modifier.heightIn(min = 48.dp),
+                            text = { Text(title, style = MaterialTheme.typography.bodySmall) }
                         )
                     }
                 }
@@ -1246,7 +1246,7 @@ private fun CharacterCardToolAccessDialog(
                     if (currentOptions.isEmpty()) {
                         Text(
                             text = emptyMessage,
-                            fontSize = 12.sp,
+                            style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -1256,7 +1256,7 @@ private fun CharacterCardToolAccessDialog(
                     } else if (filteredOptions.isEmpty()) {
                         Text(
                             text = stringResource(R.string.character_card_tool_access_empty_search),
-                            fontSize = 12.sp,
+                            style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -1307,13 +1307,13 @@ private fun CharacterCardToolAccessDialog(
                                 Column(modifier = Modifier.weight(1f)) {
                                     Text(
                                         text = option.title,
-                                        fontSize = 13.sp,
+                                        style = MaterialTheme.typography.bodyMedium,
                                         fontWeight = FontWeight.Medium
                                     )
                                     if (option.subtitle.isNotBlank()) {
                                         Text(
                                             text = option.subtitle,
-                                            fontSize = 11.sp,
+                                            style = MaterialTheme.typography.labelSmall,
                                             color = MaterialTheme.colorScheme.onSurfaceVariant
                                         )
                                     }
@@ -1399,7 +1399,7 @@ private fun CharacterCardFixedModelPickerDialog(
             ) {
                 Text(
                     text = stringResource(R.string.select_config),
-                    fontSize = 12.sp,
+                    style = MaterialTheme.typography.bodySmall,
                     fontWeight = FontWeight.Medium,
                     color = MaterialTheme.colorScheme.primary
                 )
@@ -1463,7 +1463,7 @@ private fun CharacterCardFixedModelPickerDialog(
 
                                     Text(
                                         text = summary.name,
-                                        fontSize = 12.sp,
+                                        style = MaterialTheme.typography.bodySmall,
                                         fontWeight = if (isSelectedConfig) FontWeight.Bold else FontWeight.Normal,
                                         color = if (isSelectedConfig) {
                                             MaterialTheme.colorScheme.primary
@@ -1531,7 +1531,7 @@ private fun CharacterCardFixedModelPickerDialog(
                                                 }
                                                 Text(
                                                     text = modelName,
-                                                    fontSize = 11.sp,
+                                                    style = MaterialTheme.typography.labelSmall,
                                                     fontWeight = if (isModelSelected) FontWeight.Bold else FontWeight.Normal,
                                                     color = if (isModelSelected) {
                                                         MaterialTheme.colorScheme.primary
@@ -1556,7 +1556,7 @@ private fun CharacterCardFixedModelPickerDialog(
                     horizontalArrangement = Arrangement.End
                 ) {
                     TextButton(onClick = onDismiss) {
-                        Text(stringResource(R.string.cancel), fontSize = 12.sp)
+                        Text(stringResource(R.string.cancel), style = MaterialTheme.typography.bodySmall)
                     }
                 }
             }
@@ -1597,7 +1597,7 @@ private fun CharacterCardFixedMemoryProfilePickerDialog(
             ) {
                 Text(
                     text = stringResource(R.string.character_card_memory_profile_select),
-                    fontSize = 12.sp,
+                    style = MaterialTheme.typography.bodySmall,
                     fontWeight = FontWeight.Medium,
                     color = MaterialTheme.colorScheme.primary
                 )
@@ -1651,7 +1651,7 @@ private fun CharacterCardFixedMemoryProfilePickerDialog(
                                 Column(modifier = Modifier.weight(1f)) {
                                     Text(
                                         text = profile.name,
-                                        fontSize = 12.sp,
+                                        style = MaterialTheme.typography.bodySmall,
                                         fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal,
                                         color = if (isSelected) {
                                             MaterialTheme.colorScheme.primary
@@ -1662,7 +1662,7 @@ private fun CharacterCardFixedMemoryProfilePickerDialog(
                                     )
                                     Text(
                                         text = profile.id,
-                                        fontSize = 10.sp,
+                                        style = MaterialTheme.typography.labelSmall,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                                         maxLines = 1
                                     )
@@ -1679,7 +1679,7 @@ private fun CharacterCardFixedMemoryProfilePickerDialog(
                     horizontalArrangement = Arrangement.End
                 ) {
                     TextButton(onClick = onDismiss) {
-                        Text(stringResource(R.string.cancel), fontSize = 12.sp)
+                        Text(stringResource(R.string.cancel), style = MaterialTheme.typography.bodySmall)
                     }
                 }
             }
@@ -1707,16 +1707,16 @@ fun CompactTextFieldWithExpand(
             enabled = enabled,
             value = value,
             onValueChange = onValueChange,
-            label = label?.let { { Text(it, fontSize = 11.sp) } },
-            placeholder = placeholder?.let { { Text(it, fontSize = 11.sp) } },
+            label = label?.let { { Text(it, style = MaterialTheme.typography.bodySmall) } },
+            placeholder = placeholder?.let { { Text(it, style = MaterialTheme.typography.bodySmall) } },
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(end = if (onExpandClick != null) 44.dp else 0.dp),
-            textStyle = LocalTextStyle.current.copy(fontSize = 12.sp),
+                .padding(end = if (onExpandClick != null) 48.dp else 0.dp),
+            textStyle = MaterialTheme.typography.bodyMedium,
             singleLine = singleLine,
             minLines = minLines,
             maxLines = maxLines,
-            shape = RoundedCornerShape(6.dp)
+            shape = KiyoriUiShapes.field
         )
         
         // 右上角展开按钮
@@ -1725,13 +1725,12 @@ fun CompactTextFieldWithExpand(
             onClick = onExpandClick,
             modifier = Modifier
                 .align(Alignment.TopEnd)
-                .size(40.dp)
-                .offset(x = (-2).dp, y = 2.dp)
+                .size(48.dp)
         ) {
             Icon(
                 imageVector = Icons.Default.OpenInFull,
                 contentDescription = stringResource(R.string.character_card_fullscreen_edit),
-                modifier = Modifier.size(14.dp),
+                modifier = Modifier.size(20.dp),
                 tint = MaterialTheme.colorScheme.primary
             )
         }
@@ -1873,7 +1872,7 @@ fun CompactAvatarPicker(
             TextButton(
                 enabled = enabled,
                 onClick = onAvatarReset,
-                modifier = Modifier.heightIn(min = 40.dp),
+                modifier = Modifier.heightIn(min = 48.dp),
                 contentPadding = PaddingValues(horizontal = 6.dp, vertical = 0.dp)
             ) {
                 Icon(
@@ -1882,13 +1881,13 @@ fun CompactAvatarPicker(
                     modifier = Modifier.size(12.dp)
                 )
                 Spacer(modifier = Modifier.width(2.dp))
-                Text(stringResource(R.string.character_card_reset), fontSize = 10.sp)
+                Text(stringResource(R.string.character_card_reset), style = MaterialTheme.typography.labelSmall)
             }
         } else {
             TextButton(
                 enabled = enabled,
                 onClick = onAvatarChange,
-                modifier = Modifier.heightIn(min = 40.dp),
+                modifier = Modifier.heightIn(min = 48.dp),
                 contentPadding = PaddingValues(horizontal = 6.dp, vertical = 0.dp)
             ) {
                 Icon(
@@ -1897,7 +1896,7 @@ fun CompactAvatarPicker(
                     modifier = Modifier.size(12.dp)
                 )
                 Spacer(modifier = Modifier.width(2.dp))
-                Text(stringResource(R.string.character_card_add), fontSize = 10.sp)
+                Text(stringResource(R.string.character_card_add), style = MaterialTheme.typography.labelSmall)
             }
         }
     }

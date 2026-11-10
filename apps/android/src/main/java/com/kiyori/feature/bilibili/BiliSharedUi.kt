@@ -23,7 +23,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
 import com.kiyori.app.ai.navigation.LocalOpenDownloadDrawer
 import com.kiyori.app.ai.shell.KiyoriFileSearchTopBar
@@ -45,7 +44,7 @@ import kotlinx.coroutines.CancellationException
 internal fun BiliTopBar(title: String, onBack: () -> Unit, actions: @Composable RowScope.() -> Unit) {
     Column {
         TopAppBar(windowInsets = WindowInsets.statusBars,
-            title = { Text(title, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+            title = { Text(title, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis) },
             navigationIcon = { IconButton(onClick = onBack) {
                 Icon(Icons.AutoMirrored.Filled.ArrowBack, "返回", Modifier.size(KiyoriSearchGeometry.icon.dp))
             } }, actions = { KiyoriTopBarActions(content = actions) },
@@ -113,7 +112,7 @@ internal fun BiliParseField(value: String, onValueChange: (String) -> Unit, bang
             leadingIcon = { Icon(Icons.Outlined.Link, null, Modifier.size(20.dp), tint = kiyoriIconColor(Icons.Outlined.Link)) },
             trailingWidth = 30.dp,
             trailingIcon = { if (loading) CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp)
-                else IconButton(onClick = onSubmit, enabled = value.isNotBlank(), modifier = Modifier.size(30.dp)) {
+                else IconButton(onClick = onSubmit, enabled = value.isNotBlank(), modifier = Modifier.size(48.dp)) {
                     Icon(Icons.AutoMirrored.Outlined.ArrowForward, "解析链接", Modifier.size(20.dp), tint = if (value.isBlank()) MaterialTheme.colorScheme.onSurface.copy(alpha = 0.38f) else kiyoriIconColor(Icons.Outlined.Link))
                 } },
             keyboardOptions = KeyboardOptions(imeAction = ImeAction.Go), keyboardActions = KeyboardActions(onGo = { if (!loading && value.isNotBlank()) onSubmit() }))
@@ -140,8 +139,8 @@ internal fun BiliSearchTopBar(value: String, onValueChange: (String) -> Unit, pl
                         color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     inner()
                 } })
-            Box(Modifier.size(32.dp), contentAlignment = Alignment.Center) {
-                if (value.isNotEmpty()) IconButton(onClick = { onValueChange(""); focus.requestFocus() }, modifier = Modifier.size(32.dp)) {
+            Box(Modifier.size(48.dp), contentAlignment = Alignment.Center) {
+                if (value.isNotEmpty()) IconButton(onClick = { onValueChange(""); focus.requestFocus() }, modifier = Modifier.size(48.dp)) {
                     Icon(Icons.Outlined.Close, "清空关键词", Modifier.size(18.dp))
                 }
             }

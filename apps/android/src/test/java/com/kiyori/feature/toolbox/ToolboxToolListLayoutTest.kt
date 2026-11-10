@@ -1,0 +1,537 @@
+package com.kiyori.feature.toolbox
+
+import android.app.Application
+import android.os.Looper
+import android.view.View
+import androidx.activity.ComponentActivity
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Build
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.SideEffect
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.ComposeView
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.ViewRootForTest
+import androidx.compose.ui.semantics.*
+import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.kiyori.design.theme.*
+import java.io.File
+import java.time.Duration
+import org.junit.Assert.*
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.Robolectric
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.Shadows.shadowOf
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
+import org.robolectric.annotation.LooperMode
+
+@RunWith(RobolectricTestRunner::class)
+@Config(manifest = Config.NONE, sdk = [28], application = Application::class)
+@LooperMode(LooperMode.Mode.PAUSED)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+class ToolboxToolListLayoutTest {
+    private val tools = (0..3).map { index ->
+        ToolboxItem("test.$index", "Tool $index · Long descriptive title", "Inspect inputs, run a task and review the result.",
+            Icons.Outlined.Build, ToolboxCategory.DEVELOPMENT)
+    }
+
+    @Test fun listKeepsDistinctAccessibleActionsAcrossWindowAndTextSizes() {
+        for (width in listOf(320, 600, 840)) for (font in listOf(1f, 1.5f, 2f)) for (dark in listOf(false, true)) {
+            val opened = mutableListOf<String>()
+            val managed = mutableListOf<String>()
+            render(width, font, dark) {
+                androidx.compose.foundation.layout.Box(Modifier.padding(16.dp)) {
+                    ToolboxToolList(tools, emptyMap(), { opened += it.id }, { managed += it.id })
+                }
+            }.use { rendered ->
+                val actions = rendered.nodes().filter { it.config.getOrNull(SemanticsActions.OnClick) != null }
+                assertEquals(8, actions.size)
+                actions.forEach { node ->
+                    val bounds = node.boundsInRoot
+                    assertTrue("$width/$font target $bounds", bounds.width >= 48f && bounds.height >= 48f)
+                    assertTrue("$width/$font bounds $bounds", bounds.left >= 0 && bounds.right <= width)
+                    assertNotNull(node.config.getOrNull(SemanticsProperties.Role))
+                    node.config[SemanticsActions.OnClick].action!!.invoke()
+                }
+                assertEquals(tools.map { it.id }, opened)
+                assertEquals(tools.map { it.id }, managed)
+                val bodies = actions.filter { it.config.getOrNull(SemanticsActions.OnLongClick) != null }
+                assertEquals(4, bodies.size)
+                bodies.forEach { assertTrue(it.config[SemanticsActions.OnLongClick].action!!.invoke()) }
+                assertEquals(tools.map { it.id } + tools.map { it.id }, managed)
+                if (font == 1f || width == 320 && font == 2f) rendered.capture("tools-$width-$font-$dark")
+            }
+        }
+    }
+
+    @Test fun nestedSettingsAndToolThemesPreserveUserTypographyAndCustomColors() {
+        val typography = KiyoriTypography.copy(bodyMedium = KiyoriTypography.bodyMedium.copy(fontSize = 23.sp, lineHeight = 31.sp))
+        val scheme = KiyoriLightColorScheme.copy(primary = androidx.compose.ui.graphics.Color(0xFF4F378B))
+        var observed = false
+        render(360, typography = typography, scheme = scheme) {
+            KiyoriSettingsTheme {
+                KiyoriToolboxTheme {
+                    val actualType = MaterialTheme.typography
+                    val actualScheme = MaterialTheme.colorScheme
+                    val actualContent = androidx.compose.material3.LocalContentColor.current
+                    val settings = LocalKiyoriSettingsColors.current
+                    SideEffect {
+                        assertEquals(typography, actualType)
+                        assertEquals(scheme, actualScheme)
+                        assertEquals(scheme.onBackground, actualContent)
+                        assertEquals(scheme.primary, settings.accent)
+                        observed = true
+                    }
+                }
+            }
+        }.use { assertTrue(observed) }
+    }
+
+    @Test fun formWidthAndExpandedEditorRemainUsableAtLargeTextSizes() {
+        for (width in listOf(320, 840, 1200)) for (font in listOf(1f, 2f)) {
+            var expanded = false
+            render(width, font) {
+                com.kiyori.ui.components.ToolboxForm {
+                    androidx.compose.foundation.layout.Box(Modifier.fillMaxWidth().height(1.dp)
+                        .semantics { contentDescription = "form-width" })
+                    com.kiyori.feature.settings.components.CompactTextFieldWithExpand(
+                        value = "Long editable content", onValueChange = {}, label = "Character name",
+                        onExpandClick = { expanded = true },
+                    )
+                }
+            }.use { rendered ->
+                val widthNode = rendered.nodes().single {
+                    it.config.getOrNull(SemanticsProperties.ContentDescription) == listOf("form-width")
+                }
+                val bounds = widthNode.boundsInRoot
+                assertEquals((minOf(width, 840) - 32).toFloat(), bounds.width, 1f)
+                assertEquals(width / 2f, bounds.center.x, 1f)
+                val editorAction = rendered.nodes().single {
+                    it.config.getOrNull(SemanticsActions.OnClick) != null &&
+                        it.config.getOrNull(SemanticsProperties.Role) == Role.Button
+                }
+                assertTrue(editorAction.boundsInRoot.width >= 48f && editorAction.boundsInRoot.height >= 48f)
+                assertTrue(editorAction.config[SemanticsActions.OnClick].action!!.invoke())
+                assertTrue(expanded)
+                rendered.capture("form-$width-$font")
+            }
+        }
+    }
+
+    @Test fun pluginIdentityKeepsNameAndWrappingStatusLabelsVisible() {
+        for (font in listOf(1f, 2f)) for (dark in listOf(false, true)) {
+            render(320, font, dark) {
+                androidx.compose.foundation.layout.Box(Modifier.padding(16.dp)) {
+                    com.kiyori.feature.extensions.screens.McpPluginIdentity(
+                        "Production plugin with a long display name", true, false, true,
+                        "Configuration needs attention; check the required connection fields.",
+                    )
+                }
+            }.use { rendered ->
+                val texts = rendered.nodes().filter { it.config.getOrNull(SemanticsProperties.Text) != null }
+                assertEquals(5, texts.size)
+                texts.forEach { node ->
+                    assertTrue(node.boundsInRoot.width > 0)
+                    assertTrue(node.boundsInRoot.left >= 16f && node.boundsInRoot.right <= 304f)
+                    assertTrue(node.boundsInRoot.bottom <= 1000f)
+                }
+                val name = texts.first().boundsInRoot
+                texts.drop(1).forEach { assertTrue(it.boundsInRoot.top >= name.bottom) }
+                rendered.capture("plugin-320-$font-$dark")
+            }
+        }
+    }
+
+    @Test fun browserChromeKeepsMediaAndNavigationTargetsDistinct() {
+        for (font in listOf(1f, 2f)) for (dark in listOf(false, true)) {
+            val clicks = mutableListOf<String>()
+            render(320, font, dark) {
+                com.kiyori.feature.browser.WebSessionBrowserTopBar(
+                    currentUrl = "https://example.org", pageTitle = "A long current web page title",
+                    detectedVideoCount = 8, showDetectedVideoBadge = true,
+                    searchEngine = com.kiyori.runtime.browser.browser.WebSessionSearchEngine.BAIDU,
+                    lastSearchQuery = "", isSearchEngineQuickSwitchBarVisible = false,
+                    onBack = { clicks += "back" }, onOpenSearch = { clicks += "search" },
+                    onShowDetectedVideos = { clicks += "media" }, onRefresh = { clicks += "refresh" },
+                    onSelectQuickSearchEngine = {}, onDismissQuickSearchEngineBar = {},
+                )
+            }.use { rendered ->
+                val actions = rendered.nodes().filter { it.config.getOrNull(SemanticsActions.OnClick) != null }
+                assertEquals(4, actions.size)
+                actions.forEach {
+                    assertTrue("Action target: ${it.boundsInRoot}", it.boundsInRoot.width >= 48f && it.boundsInRoot.height >= 48f)
+                    assertTrue(it.boundsInRoot.left >= 0 && it.boundsInRoot.right <= 320f)
+                    it.config[SemanticsActions.OnClick].action!!.invoke()
+                }
+                assertEquals(listOf("back", "search", "media", "refresh"), clicks)
+                rendered.capture("browser-320-$font-$dark")
+            }
+        }
+    }
+
+    @Test fun sharedStateAndAssistantRowsWrapWithoutLosingTheAction() {
+        for (font in listOf(1f, 2f)) for (dark in listOf(false, true)) {
+            var continued = false
+            render(320, font, dark) {
+                androidx.compose.foundation.layout.Column {
+                    com.kiyori.ui.components.KiyoriStateMessage(
+                        "No matching items", "Try another name or choose a different source.",
+                        action = { androidx.compose.material3.TextButton(onClick = { continued = true }) {
+                            androidx.compose.material3.Text("Choose a source")
+                        } },
+                    )
+                    com.kiyori.feature.assistant.components.SettingItem(Icons.Outlined.Build,
+                        "A long assistant setting", "The currently selected configuration", {})
+                }
+            }.use { rendered ->
+                val actions = rendered.nodes().filter { it.config.getOrNull(SemanticsActions.OnClick) != null }
+                assertEquals(2, actions.size)
+                actions.forEach {
+                    assertTrue(it.boundsInRoot.width >= 48f && it.boundsInRoot.height >= 48f)
+                }
+                assertTrue(actions.first().config[SemanticsActions.OnClick].action!!.invoke())
+                assertTrue(continued)
+                rendered.nodes().forEach { node ->
+                    val results = mutableListOf<androidx.compose.ui.text.TextLayoutResult>()
+                    node.config.getOrNull(SemanticsActions.GetTextLayoutResult)?.action?.invoke(results)
+                    results.forEach { layout ->
+                        assertTrue("Text clipped: ${layout.layoutInput.text}",
+                            layout.size.height >= layout.multiParagraph.height)
+                    }
+                }
+                rendered.capture("state-320-$font-$dark")
+            }
+        }
+    }
+
+    @Test fun permissionChoicesRemainVisibleAndKeepTheirDistinctMeaning() {
+        for (height in listOf(280, 640)) for (font in listOf(1f, 2f)) for (dark in listOf(false, true)) {
+            val choices = mutableListOf<String>()
+            render(320, font, dark, height = height) {
+                com.kiyori.feature.permissions.PermissionRequestPanel(
+                    toolName = "read_file", operationDescription = "Read the selected local document.",
+                    onAllow = { choices += "allow" }, onDeny = { choices += "deny" },
+                    onAlwaysAllow = { choices += "always" },
+                )
+            }.use { rendered ->
+                val actions = rendered.nodes().filter { it.config.getOrNull(SemanticsActions.OnClick) != null }
+                assertEquals(3, actions.size)
+                actions.forEach {
+                    val bounds = it.boundsInRoot
+                    assertTrue("Permission target: $bounds", bounds.width >= 48f && bounds.height >= 48f)
+                    assertTrue("Permission clipped: $bounds", bounds.top >= 0 && bounds.bottom <= height)
+                    it.config[SemanticsActions.OnClick].action!!.invoke()
+                }
+                assertEquals(listOf("deny", "allow", "always"), choices)
+                rendered.capture("permission-320-$height-$font-$dark")
+            }
+        }
+    }
+
+    @Test fun settingsRowsInheritCustomTextAndGrowWithLongDescriptions() {
+        val typography = KiyoriTypography.copy(bodyMedium = KiyoriTypography.bodyMedium.copy(fontSize = 23.sp, lineHeight = 31.sp))
+        for (font in listOf(1f, 2f)) for (dark in listOf(false, true)) {
+            var opened = false
+            render(320, font, dark, typography = typography) {
+                KiyoriSettingsTheme {
+                    com.kiyori.app.ai.shell.KiyoriSettingsRow(
+                        "A long configuration title that must remain readable",
+                        "The description explains the effect and the current permission requirements.",
+                        com.kiyori.app.ai.shell.KiyoriSettingsRowKind.NAVIGATION,
+                        onClick = { opened = true },
+                    )
+                }
+            }.use { rendered ->
+                val action = rendered.nodes().single { it.config.getOrNull(SemanticsActions.OnClick) != null }
+                assertTrue(action.boundsInRoot.height >= 48f)
+                action.config[SemanticsActions.OnClick].action!!.invoke()
+                assertTrue(opened)
+                rendered.nodes().forEach { node ->
+                    val layouts = mutableListOf<androidx.compose.ui.text.TextLayoutResult>()
+                    node.config.getOrNull(SemanticsActions.GetTextLayoutResult)?.action?.invoke(layouts)
+                    layouts.forEach { assertTrue(it.size.height >= it.multiParagraph.height) }
+                }
+                rendered.capture("settings-row-320-$font-$dark")
+            }
+        }
+    }
+
+    @Test fun searchHistoryActionsRemainSeparateAtLargeFontSizes() {
+        for (font in listOf(1f, 2f)) for (editing in listOf(false, true)) {
+            val events = mutableListOf<String>()
+            render(320, font) {
+                androidx.compose.foundation.layout.Column(Modifier.padding(16.dp)) {
+                    com.kiyori.ui.components.KiyoriSearchHistoryPrivacyAction(false) { events += "privacy" }
+                    com.kiyori.ui.components.SearchHistoryTag("A previously searched topic", editing,
+                        { events += "open" }, { events += "delete" })
+                    com.kiyori.ui.components.CompactHistoryAction("Done", MaterialTheme.colorScheme.primary) { events += "done" }
+                }
+            }.use { rendered ->
+                val actions = rendered.nodes().filter {
+                    it.config.getOrNull(SemanticsActions.OnClick) != null && !it.config.contains(SemanticsProperties.Disabled)
+                }
+                assertEquals(3, actions.size)
+                actions.forEach {
+                    val bounds = it.boundsInRoot
+                    assertTrue("History target: $bounds", bounds.width >= 48f && bounds.height >= 48f)
+                    assertTrue(bounds.left >= 0 && bounds.right <= 320f)
+                    it.config[SemanticsActions.OnClick].action!!.invoke()
+                }
+                assertEquals(listOf("privacy", if (editing) "delete" else "open", "done"), events)
+                rendered.capture("search-history-320-$font-$editing")
+            }
+        }
+    }
+
+    @Test fun modelTagsKeepCopyAndDeleteUsableWithLongNamesAndLargeText() {
+        for (font in listOf(1f, 2f)) for (dark in listOf(false, true)) {
+            val events = mutableListOf<String>()
+            render(320, font, dark) {
+                com.kiyori.feature.settings.components.ModelNameTag(
+                    "A long model identifier with a provider and precision suffix", true,
+                    { events += "copy" }, { events += "delete" }, { events += "long" },
+                    Modifier.padding(16.dp),
+                )
+            }.use { rendered ->
+                val actions = rendered.nodes().filter { it.config.getOrNull(SemanticsActions.OnClick) != null }
+                assertEquals(2, actions.size)
+                actions.forEach {
+                    assertTrue(it.boundsInRoot.width >= 48f && it.boundsInRoot.height >= 48f)
+                    assertTrue(it.boundsInRoot.left >= 0f && it.boundsInRoot.right <= 320f)
+                    it.config[SemanticsActions.OnClick].action!!.invoke()
+                }
+                assertEquals(listOf("copy", "delete"), events)
+                val copy = actions.single { it.config.getOrNull(SemanticsActions.OnLongClick) != null }
+                copy.config[SemanticsActions.OnLongClick].action!!.invoke()
+                assertEquals(listOf("copy", "delete", "long"), events)
+                rendered.capture("model-tag-320-$font-$dark")
+            }
+        }
+    }
+
+    @Test fun linkParsingActionsKeepRealSpaceInsideSharedSearchFields() {
+        for (width in listOf(280, 320, 600)) for (font in listOf(1f, 2f)) for (dark in listOf(false, true)) {
+            var submitted = false
+            render(width, font, dark) {
+                androidx.compose.foundation.layout.Column(Modifier.padding(16.dp)) {
+                    com.kiyori.feature.bilibili.BiliParseField("BV1Example", {}, onSubmit = { submitted = true })
+                }
+            }.use { rendered ->
+                val action = rendered.nodes().single {
+                    it.config.getOrNull(SemanticsProperties.Role) == Role.Button &&
+                        it.config.getOrNull(SemanticsActions.OnClick) != null && hasDescription(it) { label -> label == "解析链接" }
+                }
+                val bounds = action.boundsInRoot
+                assertTrue("parse action $width/$font: $bounds", bounds.width >= 48f && bounds.height >= 48f)
+                assertTrue(bounds.right <= width && bounds.left >= 0)
+                val field = rendered.nodes().single { it.config.getOrNull(SemanticsActions.SetText) != null }
+                assertTrue("action escaped input container", field.boundsInRoot.contains(bounds.center))
+                assertTrue("no remaining input width", field.boundsInRoot.width - bounds.width >= 80f)
+                action.config[SemanticsActions.OnClick].action!!.invoke()
+                assertTrue(submitted)
+                rendered.capture("link-parse-$width-$font-$dark")
+            }
+        }
+    }
+
+    @Test fun promptActionsKeepFullTargetsAndPreserveTextWhenCollapsed() {
+        for (width in listOf(280, 600)) for (font in listOf(1f, 2f)) for (dark in listOf(false, true)) {
+            val changes = mutableListOf<String>()
+            render(width, font, dark) {
+                androidx.compose.foundation.layout.Column(Modifier.padding(16.dp)) {
+                    com.kiyori.feature.toolbox.screens.imagegeneration.LocalPromptEditor(
+                        "A scene", {}, negative = "Keep this negative prompt", onNegative = { changes += it },
+                    )
+                }
+            }.use { rendered ->
+                val menu = rendered.nodes().single {
+                    it.config.getOrNull(SemanticsProperties.Role) == Role.Button &&
+                        hasDescription(it) { label -> label == "提示词操作" }
+                }
+                assertTrue(menu.boundsInRoot.width >= 48f && menu.boundsInRoot.height >= 48f)
+                fun toggle() = rendered.nodes().single {
+                    it.config.getOrNull(SemanticsActions.OnClick) != null &&
+                        it.config.getOrNull(SemanticsActions.CustomActions) != null &&
+                        it.config.getOrNull(SemanticsProperties.Text).orEmpty().any { text -> text.text == "负面提示词" }
+                }
+                repeat(2) {
+                    val action = toggle()
+                    assertTrue("negative prompt target", action.boundsInRoot.height >= 48f)
+                    action.config[SemanticsActions.OnClick].action!!.invoke()
+                    rendered.settle()
+                }
+                assertTrue("Collapsing must not edit the prompt", changes.isEmpty())
+                assertTrue(rendered.nodes().any {
+                    it.config.getOrNull(SemanticsProperties.EditableText)?.text == "Keep this negative prompt"
+                })
+                rendered.capture("prompt-actions-$width-$font-$dark")
+            }
+        }
+    }
+
+    @Test fun episodeActionsRemainSeparateAcrossAdaptiveColumns() {
+        for (width in listOf(280, 320, 600, 840)) for (font in listOf(1f, 2f)) {
+            val events = mutableListOf<String>()
+            render(width, font) {
+                com.kiyori.feature.anime.AnimeWatchContent(
+                    subject = com.kiyori.feature.anime.AnimeSubject(1, "Test subject"),
+                    library = com.kiyori.feature.anime.AnimeLibraryState(), rules = emptyList(),
+                    selectedRule = "test", onRule = {}, keyword = "", onKeyword = {}, sources = null,
+                    roads = listOf(com.kiyori.feature.anime.AnimeRoad("Test road", (0..2).map {
+                        com.kiyori.feature.anime.AnimeEpisode("Episode $it", "https://example.org/$it")
+                    })), roadIndex = 0, onRoad = {}, onSearch = {}, onSource = {},
+                    onPlay = { events += "play:$it" }, onDownload = { events += "download:$it" },
+                    onBatchDownload = {}, onRules = {}, onAlias = {}, onEditAliases = {},
+                    sourcePage = "https://example.org", onEpisodeWeb = { events += "web:$it" },
+                )
+            }.use { rendered ->
+                // LazyColumn只组合当前窗口；逐行滚动验证，不能把屏外项目缺席当作动作丢失。
+                val columns = (width / (192f * font)).toInt().coerceIn(1, 3)
+                for (row in (0..2).toList().chunked(columns).indices) {
+                    val scroll = rendered.nodes().single {
+                        it.config.getOrNull(SemanticsActions.ScrollToIndex) != null &&
+                            it.config.getOrNull(SemanticsProperties.VerticalScrollAxisRange) != null
+                    }
+                    assertTrue(scroll.config[SemanticsActions.ScrollToIndex].action!!.invoke(3 + row))
+                    rendered.settle()
+                    val rowEpisodes = (0..2).toList().chunked(columns)[row]
+                    val actions = rendered.nodes().filter {
+                        it.config.getOrNull(SemanticsProperties.Role) == Role.Button &&
+                            it.config.getOrNull(SemanticsActions.OnClick) != null && hasDescription(it) { label ->
+                                rowEpisodes.any { episode -> listOf("播放Episode $episode", "下载Episode $episode", "打开Episode $episode").any(label::startsWith) }
+                            }
+                    }
+                    assertEquals("row $row at $width/$font", rowEpisodes.size * 3, actions.size)
+                    actions.forEach { node ->
+                        val bounds = node.boundsInRoot
+                        assertTrue("episode action $width/$font: $bounds", bounds.width >= 48f && bounds.height >= 48f)
+                        assertTrue(bounds.left >= 0 && bounds.right <= width && bounds.top >= 0 && bounds.bottom <= 1000)
+                        node.config[SemanticsActions.OnClick].action!!.invoke()
+                    }
+                    actions.indices.forEach { a -> (a + 1 until actions.size).forEach { b ->
+                        assertFalse("actions overlap", actions[a].boundsInRoot.overlaps(actions[b].boundsInRoot))
+                    } }
+                }
+                assertEquals((0..2).flatMap { listOf("play:$it", "download:$it", "web:$it") }.toSet(), events.toSet())
+                rendered.capture("episodes-$width-$font")
+            }
+        }
+    }
+
+    @Test fun messageLocatorFavoriteRemainsDistinctAtLargeTextSizes() {
+        for (width in listOf(280, 320, 600)) for (font in listOf(1f, 2f)) {
+            var favorite = false
+            var opened = false
+            render(width, font) {
+                com.kiyori.feature.chat.components.ChatMessageLocatorRow(
+                    index = 9999,
+                    preview = com.ai.assistance.operit.data.model.ChatMessageLocatorPreview(
+                        timestamp = 1L, sender = "user", previewContent = "A message to locate",
+                        contentLength = 19, displayMode = "NORMAL", isFavorite = false,
+                    ),
+                    isFavorite = false, isCurrent = false, maxMessageLength = 30, searchQuery = "",
+                    onToggleFavorite = { favorite = true }, onClick = { opened = true },
+                )
+            }.use { rendered ->
+                val button = rendered.nodes().single { it.config.getOrNull(SemanticsProperties.Role) == Role.Button }
+                val bounds = button.boundsInRoot
+                assertTrue("favorite $width/$font: $bounds", bounds.width >= 48 && bounds.height >= 48)
+                assertTrue(bounds.left >= 0 && bounds.right <= width)
+                button.config[SemanticsActions.OnClick].action!!.invoke()
+                assertTrue(favorite)
+                assertFalse(opened)
+                rendered.capture("message-locator-$width-$font")
+            }
+        }
+    }
+
+    @Test fun extensionSearchClearKeepsInputSpaceAndCallsOriginalCallback() {
+        for (width in listOf(280, 600)) for (font in listOf(1f, 2f)) {
+            var result: String? = null
+            render(width, font) {
+                com.kiyori.feature.extensions.screens.PackageManagerSearchField(
+                    "Keep search", { result = it }, com.ai.assistance.operit.R.string.clear, false,
+                )
+            }.use { rendered ->
+                val action = rendered.nodes().single { it.config.getOrNull(SemanticsProperties.Role) == Role.Button }
+                assertTrue(action.boundsInRoot.width >= 48 && action.boundsInRoot.height >= 48)
+                val field = rendered.nodes().single { it.config.getOrNull(SemanticsActions.SetText) != null }
+                assertTrue(field.boundsInRoot.width >= 80)
+                assertFalse(field.boundsInRoot.overlaps(action.boundsInRoot))
+                action.config[SemanticsActions.OnClick].action!!.invoke()
+                assertEquals("", result)
+                rendered.capture("extension-search-$width-$font")
+            }
+        }
+    }
+
+    private fun hasDescription(node: SemanticsNode, predicate: (String) -> Boolean): Boolean =
+        node.config.getOrNull(SemanticsProperties.ContentDescription).orEmpty().any(predicate) ||
+            node.children.any { hasDescription(it, predicate) }
+
+    private fun render(
+        width: Int,
+        font: Float = 1f,
+        dark: Boolean = false,
+        height: Int = 1000,
+        typography: androidx.compose.material3.Typography = KiyoriTypography,
+        scheme: androidx.compose.material3.ColorScheme = if (dark) KiyoriDarkColorScheme else KiyoriLightColorScheme,
+        content: @Composable () -> Unit,
+    ): Rendered {
+        // 屏幕配置与测量窗口一致，否则DecorView下一帧会把宽屏测试重新约束为默认320dp。
+        org.robolectric.RuntimeEnvironment.setQualifiers("w${width}dp-h${height}dp-mdpi")
+        val controller = Robolectric.buildActivity(ComponentActivity::class.java).setup()
+        val view = ComposeView(controller.get())
+        view.setContent {
+            CompositionLocalProvider(LocalDensity provides Density(1f, font)) {
+                KiyoriTheme(colorScheme = scheme, typography = typography, content = content)
+            }
+        }
+        controller.get().setContentView(view)
+        controller.visible()
+        repeat(6) {
+            shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(100))
+            view.measure(View.MeasureSpec.makeMeasureSpec(width, View.MeasureSpec.EXACTLY),
+                View.MeasureSpec.makeMeasureSpec(height, View.MeasureSpec.EXACTLY))
+            view.layout(0, 0, width, height)
+        }
+        return Rendered(view) { view.disposeComposition(); controller.pause().stop().destroy() }
+    }
+
+    private class Rendered(val view: ComposeView, val dispose: () -> Unit) : java.io.Closeable {
+        fun settle() {
+            repeat(6) {
+                shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(100))
+                view.measure(View.MeasureSpec.makeMeasureSpec(view.width, View.MeasureSpec.EXACTLY),
+                    View.MeasureSpec.makeMeasureSpec(view.height, View.MeasureSpec.EXACTLY))
+                view.layout(0, 0, view.width, view.height)
+            }
+        }
+
+        fun nodes(): List<SemanticsNode> {
+            fun visit(node: SemanticsNode): List<SemanticsNode> = listOf(node) + node.children.flatMap(::visit)
+            return visit((view.getChildAt(0) as ViewRootForTest).semanticsOwner.unmergedRootSemanticsNode)
+        }
+
+        fun capture(name: String) {
+            val bitmap = android.graphics.Bitmap.createBitmap(view.width, view.height, android.graphics.Bitmap.Config.ARGB_8888)
+            try {
+                view.draw(android.graphics.Canvas(bitmap))
+                val file = File("build/outputs/ui-design/$name.png")
+                file.parentFile!!.mkdirs()
+                file.outputStream().use { assertTrue(bitmap.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it)) }
+            } finally { bitmap.recycle() }
+        }
+
+        override fun close() = dispose()
+    }
+}

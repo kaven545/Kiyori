@@ -42,7 +42,6 @@ import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import androidx.lifecycle.compose.LocalLifecycleOwner
@@ -260,11 +259,11 @@ internal fun MusicPlayerPage(onBack: () -> Unit, onClose: () -> Unit, fileManage
                                 leadingWidth = if (online) null else 30.dp,
                                 contentPadding = PaddingValues(start = if (online) 6.dp else 11.dp, end = 11.dp, top = 5.dp, bottom = 5.dp),
                                 leadingSpacing = if (online) 4.dp else 8.dp,
-                                trailingWidth = if (online && workspace.query.isNotEmpty()) 60.dp else 30.dp,
+                                trailingWidth = if (online && workspace.query.isNotEmpty()) 96.dp else 48.dp,
                                 leadingIcon = { if (online) MusicSourceSelector(workspace) else Icon(Icons.Filled.Search, null) }, trailingIcon = {
                                     Row {
-                                    if (online && workspace.query.isNotEmpty()) IconButton(onClick = { workspace.updateQuery("") }, modifier = Modifier.size(30.dp)) { Icon(Icons.Filled.Close, "清空搜索词", Modifier.size(18.dp)) }
-                                    IconButton(onClick = { if (online) submitSearch() else picker.launch(arrayOf("audio/*")) }, modifier = Modifier.size(30.dp)) {
+                                    if (online && workspace.query.isNotEmpty()) IconButton(onClick = { workspace.updateQuery("") }, modifier = Modifier.size(48.dp)) { Icon(Icons.Filled.Close, "清空搜索词", Modifier.size(18.dp)) }
+                                    IconButton(onClick = { if (online) submitSearch() else picker.launch(arrayOf("audio/*")) }, modifier = Modifier.size(48.dp)) {
                                         Icon(if (online) Icons.Filled.Search else Icons.Filled.FolderOpen, if (online) "搜索" else "选择音频文件")
                                     }
                                     }
@@ -499,19 +498,19 @@ internal fun MusicTrackRow(track: MusicTrack, workspace: MusicWorkspace, selecte
                 Spacer(Modifier.width(8.dp))
             }
             Column(Modifier.weight(1f)) {
-                Text(track.title, fontSize = 13.sp, lineHeight = 18.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                Text(track.title, style = MaterialTheme.typography.bodyMedium, maxLines = 1, overflow = TextOverflow.Ellipsis,
                     color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface)
                 Text(listOfNotNull(track.artist.takeIf { it.isNotBlank() }, track.album.takeIf { it.isNotBlank() && workspace.flag("list.album") },
                     musicSourceLabel(track.source).takeIf { workspace.flag("list.source") }).joinToString(" · "),
-                    fontSize = 11.sp, lineHeight = 15.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                    style = MaterialTheme.typography.labelSmall, maxLines = 1, overflow = TextOverflow.Ellipsis,
                     color = MaterialTheme.colorScheme.onSurfaceVariant)
-                status?.let { Text(it, fontSize = 10.sp, lineHeight = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                status?.let { Text(it, style = MaterialTheme.typography.labelSmall, maxLines = 1, overflow = TextOverflow.Ellipsis,
                     color = if (statusError) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant) }
                 progress?.let { LinearProgressIndicator(progress = { it.coerceIn(0f, 1f) },
                     modifier = Modifier.fillMaxWidth().padding(top = 3.dp).height(2.dp), drawStopIndicator = {}) }
             }
             if (workspace.flag("list.duration") && track.duration > 0) {
-                Text(musicTime(track.duration), Modifier.padding(start = 4.dp), fontSize = 11.sp,
+                Text(musicTime(track.duration), Modifier.padding(start = 4.dp), style = MaterialTheme.typography.labelSmall,
                     maxLines = 1, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
             IconButton(onClick = onMore, modifier = Modifier.size(48.dp)) {

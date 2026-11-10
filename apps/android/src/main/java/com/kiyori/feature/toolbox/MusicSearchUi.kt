@@ -19,7 +19,6 @@ import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import com.ai.assistance.operit.core.player.*
 import com.kiyori.design.theme.KiyoriSearchGeometry
 import com.kiyori.ui.components.SearchHistoryClearConfirmationDialog
@@ -38,7 +37,7 @@ internal fun MusicBrowseTopBar(workspace: MusicWorkspace, onMenu: () -> Unit) {
         // 父容器已消费状态栏，只留一个与 AI 对话相同的标准工具栏。
         windowInsets = WindowInsets(0),
         title = { Text(if (workspace.tab == "搜索") "在线音乐" else workspace.tab,
-            fontSize = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+            style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis) },
         navigationIcon = { IconButton(onClick = onMenu) { Icon(Icons.Filled.Menu, "打开音乐导航", Modifier.size(KiyoriSearchGeometry.icon.dp)) } },
         actions = {
             if (workspace.tab == "搜索") Row(Modifier.widthIn(max = 208.dp).horizontalScroll(rememberScrollState())) {
@@ -49,7 +48,7 @@ internal fun MusicBrowseTopBar(workspace: MusicWorkspace, onMenu: () -> Unit) {
                         .clickable(role = Role.Tab) { workspace.selectSearchType(type) }
                         .padding(horizontal = 6.dp), horizontalAlignment = Alignment.CenterHorizontally,
                         verticalArrangement = Arrangement.Center) {
-                        Text(type.label, fontSize = 12.sp, maxLines = 1,
+                        Text(type.label, style = MaterialTheme.typography.bodySmall, maxLines = 1,
                             fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
                             color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant)
                         Spacer(Modifier.height(4.dp))
@@ -68,7 +67,7 @@ internal fun MusicSourceSelector(workspace: MusicWorkspace) {
     var expanded by remember { mutableStateOf(false) }
     Box {
         Row(Modifier.heightIn(min = 30.dp).clickable(role = Role.Button) { expanded = true }, verticalAlignment = Alignment.CenterVertically) {
-            Text(MUSIC_SEARCH_SOURCES[workspace.platform].orEmpty(), Modifier.weight(1f, fill = false), fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(MUSIC_SEARCH_SOURCES[workspace.platform].orEmpty(), Modifier.weight(1f, fill = false), style = MaterialTheme.typography.bodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
             Icon(Icons.Filled.ArrowDropDown, "选择搜索平台", Modifier.size(18.dp))
         }
         DropdownMenu(expanded, { expanded = false }) {
@@ -100,7 +99,7 @@ internal fun MusicSearchHistory(workspace: MusicWorkspace, active: Boolean, onSe
     Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
         // 普通态与编辑态使用同一固定槽位，避免 TextButton 的最小高度使整组向下移动。
         Row(Modifier.fillMaxWidth().height(48.dp), verticalAlignment = Alignment.CenterVertically) {
-            Text("搜索历史", fontSize = 18.sp, lineHeight = 22.sp, fontWeight = FontWeight.SemiBold)
+            Text("搜索历史", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
             IconToggleButton(checked = incognito, onCheckedChange = { workspace.setting("search.history", !it) },
                 enabled = workspace.canEdit, modifier = Modifier.size(48.dp).semantics {
                     stateDescription = if (incognito) "无痕模式已开启，不记录搜索历史" else "无痕模式已关闭"
@@ -111,17 +110,17 @@ internal fun MusicSearchHistory(workspace: MusicWorkspace, active: Boolean, onSe
             Spacer(Modifier.weight(1f))
             if (!incognito && workspace.searches.isNotEmpty()) {
                 if (editing) {
-                    TextButton(onClick = { confirm = true }, enabled = workspace.canEdit, modifier = Modifier.width(48.dp), contentPadding = PaddingValues(0.dp)) { Text("清空", fontSize = 14.sp) }
+                    TextButton(onClick = { confirm = true }, enabled = workspace.canEdit, modifier = Modifier.width(48.dp), contentPadding = PaddingValues(0.dp)) { Text("清空", style = MaterialTheme.typography.bodyMedium) }
                     VerticalDivider(Modifier.height(12.dp))
                     TextButton(onClick = { workspace.removeSearches(deleted); deleted = emptySet(); editing = false }, enabled = workspace.canEdit,
-                        modifier = Modifier.width(48.dp), contentPadding = PaddingValues(0.dp)) { Text("完成", fontSize = 14.sp) }
+                        modifier = Modifier.width(48.dp), contentPadding = PaddingValues(0.dp)) { Text("完成", style = MaterialTheme.typography.bodyMedium) }
                 } else IconButton(onClick = { deleted = emptySet(); editing = true }, enabled = workspace.canEdit, modifier = Modifier.size(48.dp)) {
                     Icon(Icons.Filled.DeleteOutline, "编辑搜索历史", Modifier.size(24.dp))
                 }
             }
         }
-        if (incognito) Text("无痕模式已开启，不记录搜索历史", fontSize = 12.sp, lineHeight = 18.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        else if (workspace.searches.isEmpty()) Text("暂无搜索历史", fontSize = 14.sp, lineHeight = 18.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        if (incognito) Text("无痕模式已开启，不记录搜索历史", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        else if (workspace.searches.isEmpty()) Text("暂无搜索历史", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
         else FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(7.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             workspace.searches.filterNot { it in deleted }.forEach { term ->
                 key(term) { SearchHistoryTag(term, editing, { onSearch(term) }, { deleted = deleted + term }, reserveDeleteSpace = true) }

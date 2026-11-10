@@ -457,7 +457,7 @@ fun AppPermissionsScreen(navController: NavController) {
                                             isPermissionLoading = false
                                             selectedApp = null
                                         },
-                                        modifier = Modifier.size(40.dp)
+                                        modifier = Modifier.size(48.dp)
                                 ) {
                                     Icon(
                                             imageVector = Icons.AutoMirrored.Filled.ArrowBack,

@@ -181,14 +181,11 @@ private fun WindowCard(workspace: DocumentWorkspace, row: RecentDocument, docume
 
 @Composable
 internal fun DocumentEmptyState(icon: ImageVector, title: String, description: String) {
-    Column(Modifier.fillMaxWidth().padding(horizontal = 28.dp, vertical = 48.dp), horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(12.dp)) {
+    com.kiyori.ui.components.KiyoriStateMessage(title, description, badge = {
         Surface(shape = CircleShape, color = MaterialTheme.colorScheme.primaryContainer) {
-            Icon(icon, null, Modifier.padding(16.dp).size(34.dp), tint = MaterialTheme.colorScheme.onPrimaryContainer)
+            Icon(icon, null, Modifier.padding(12.dp).size(24.dp), tint = MaterialTheme.colorScheme.onPrimaryContainer)
         }
-        Text(title, style = MaterialTheme.typography.titleLarge, textAlign = TextAlign.Center)
-        Text(description, style = MaterialTheme.typography.bodyMedium, textAlign = TextAlign.Center, color = MaterialTheme.colorScheme.onSurfaceVariant)
-    }
+    })
 }
 
 @Composable

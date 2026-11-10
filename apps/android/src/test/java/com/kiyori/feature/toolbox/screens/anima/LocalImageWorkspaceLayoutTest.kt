@@ -242,7 +242,8 @@ class LocalImageWorkspaceLayoutTest {
             override fun getText(id: Int): CharSequence = if (id == R.string.toolbox_invalid_input) "输入无效" else original.getText(id)
         }
         view.setContent { CompositionLocalProvider(LocalDensity provides Density(1f, font), LocalResources provides resources) {
-            MaterialTheme(colorScheme = if (dark) androidx.compose.material3.darkColorScheme() else androidx.compose.material3.lightColorScheme()) {
+            // 生产入口使用产品根主题；域主题现在继承调用方，不能用默认紫色主题模拟产品色板。
+            com.kiyori.design.theme.KiyoriTheme(colorScheme = com.kiyori.design.theme.resolveKiyoriColorScheme(dark)) {
                 LocalImageGenerationScreen(onBack = { backs++ })
             }
         } }

@@ -34,7 +34,6 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import com.ai.assistance.operit.R
 import com.ai.assistance.operit.core.tools.defaultTool.websession.browser.WebSessionHistoryActionKind
 import com.ai.assistance.operit.core.tools.defaultTool.websession.browser.WebSessionHistoryEntry
@@ -158,8 +157,7 @@ private fun HistoryActionTarget(
         Text(
             text = entry.title,
             color = MaterialTheme.colorScheme.onSurface,
-            fontSize = 13.sp,
-            lineHeight = 17.sp,
+            style = MaterialTheme.typography.bodyMedium,
             fontWeight = FontWeight.Medium,
             maxLines = 2,
             overflow = TextOverflow.Ellipsis,
@@ -167,8 +165,7 @@ private fun HistoryActionTarget(
         Text(
             text = entry.url,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
-            fontSize = 10.5.sp,
-            lineHeight = 14.sp,
+            style = MaterialTheme.typography.labelSmall,
             maxLines = 2,
             overflow = TextOverflow.Ellipsis,
         )
@@ -176,8 +173,7 @@ private fun HistoryActionTarget(
             Text(
                 text = stringResource(R.string.web_session_history_source_page_value, sourceUrl),
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
-                fontSize = 10.5.sp,
-                lineHeight = 14.sp,
+                style = MaterialTheme.typography.labelSmall,
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
             )
@@ -210,7 +206,7 @@ private fun HistoryActionRow(
             Text(
                 text = title,
                 color = MaterialTheme.colorScheme.onSurface,
-                fontSize = 14.sp,
+                style = MaterialTheme.typography.bodyMedium,
                 modifier = Modifier.padding(start = 12.dp),
             )
         }

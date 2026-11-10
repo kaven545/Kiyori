@@ -16,6 +16,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderDefaults
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -156,7 +157,7 @@ private fun BrowserTextSizeControls(
         Text(
             text = formatWebTextZoomPercent(percent),
             color = colors.primaryText,
-            fontSize = 16.sp,
+            style = MaterialTheme.typography.bodyLarge,
             fontWeight = FontWeight.SemiBold,
             modifier = Modifier.padding(top = 2.dp, bottom = 8.dp),
         )
@@ -167,7 +168,7 @@ private fun BrowserTextSizeControls(
             IconButton(
                 onClick = onDecrease,
                 enabled = percent > MIN_WEB_TEXT_ZOOM_PERCENT,
-                modifier = Modifier.size(42.dp),
+                modifier = Modifier.size(48.dp),
             ) {
                 Icon(
                     imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowLeft,
@@ -201,7 +202,7 @@ private fun BrowserTextSizeControls(
             IconButton(
                 onClick = onIncrease,
                 enabled = percent < MAX_WEB_TEXT_ZOOM_PERCENT,
-                modifier = Modifier.size(42.dp),
+                modifier = Modifier.size(48.dp),
             ) {
                 Icon(
                     imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,

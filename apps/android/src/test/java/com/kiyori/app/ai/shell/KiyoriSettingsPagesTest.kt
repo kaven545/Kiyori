@@ -156,7 +156,7 @@ class KiyoriSettingsPagesTest {
         assertEquals(10, KIYORI_SETTINGS_SELECTION_OPTION_VERTICAL_PADDING_DP)
         assertEquals(21, KIYORI_SETTINGS_SELECTION_CHECK_ICON_SIZE_DP)
         assertEquals(12, KIYORI_SETTINGS_SELECTION_CANCEL_VERTICAL_PADDING_DP)
-        assertEquals(14, KIYORI_SETTINGS_FIELD_CORNER_RADIUS_DP)
+        assertEquals(12, KIYORI_SETTINGS_FIELD_CORNER_RADIUS_DP)
         assertEquals(18, KIYORI_SETTINGS_FIELD_HORIZONTAL_PADDING_DP)
         assertEquals(56, KIYORI_SETTINGS_WORKSPACE_TOP_BAR_HEIGHT_DP)
         assertEquals(16, KIYORI_SETTINGS_WORKSPACE_HORIZONTAL_PADDING_DP)
@@ -376,7 +376,7 @@ class KiyoriSettingsPagesTest {
                 "apps/android/src/main/java/com/kiyori/app/ai/shell/KiyoriSettingsHomePage.kt",
             ).readText()
         assertEquals(54, KIYORI_SETTINGS_HOME_ROW_HEIGHT_DP)
-        assertTrue(settingsHomeSource.contains(".height(KIYORI_SETTINGS_HOME_ROW_HEIGHT_DP.dp)"))
+        assertTrue(settingsHomeSource.contains(".heightIn(min = KIYORI_SETTINGS_HOME_ROW_HEIGHT_DP.dp)"))
         assertTrue(settingsHomeSource.contains("top = 10.dp, bottom = 10.dp"))
         assertTrue(settingsHomeSource.contains(".size(34.dp)"))
         assertTrue(settingsHomeSource.contains("modifier = Modifier.size(17.dp)"))

@@ -80,6 +80,7 @@ ANDROID_MODULE_ROOTS = (
     "libraries/mmd",
     "libraries/mnn",
     "libraries/quickjs",
+    "libraries/reader",
     "libraries/shower",
     "libraries/terminal",
 )

@@ -2444,7 +2444,7 @@ fun ChatHistorySelector(
                 )
                 IconButton(
                     onClick = { showGestureHint = false },
-                    modifier = Modifier.size(28.dp)
+                    modifier = Modifier.size(48.dp)
                 ) {
                     Icon(
                         imageVector = Icons.Outlined.Close,

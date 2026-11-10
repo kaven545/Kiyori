@@ -88,7 +88,6 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.core.net.toUri
 import com.kiyori.design.theme.KiyoriTopBarGeometry
 import com.kiyori.ui.components.KiyoriTopBarIconButton
@@ -633,15 +632,14 @@ private fun KiyoriNetworkProxySettingsPageContent(
                     Text(
                         text = "代理模式",
                         color = LocalKiyoriSettingsColors.current.primaryText,
-                        fontSize = 14.sp,
+                        style = MaterialTheme.typography.bodyMedium,
                         fontWeight = FontWeight.Medium,
                         modifier = Modifier.padding(start = 18.dp, top = 14.dp, end = 18.dp),
                     )
                     Text(
                         text = "规则按域名细分；全局让 Kiyori 请求统一进入当前策略组；直连不经过内嵌 Mihomo。",
                         color = LocalKiyoriSettingsColors.current.secondaryText,
-                        fontSize = 12.sp,
-                        lineHeight = 17.sp,
+                        style = MaterialTheme.typography.bodySmall,
                         modifier = Modifier.padding(start = 18.dp, top = 4.dp, end = 18.dp),
                     )
                     NetworkProxySegmentedMode(
@@ -778,8 +776,7 @@ private fun KiyoriNetworkProxySettingsPageContent(
                                 "当系统 VPN 实际作用于 Kiyori，或 Android 配置 HTTP/PAC 代理时，应用会自动暂停内嵌代理并使用系统路由；所有外部路由关闭后自动恢复。按应用分流且排除 Kiyori 的 VPN 不会触发暂停。"
                             },
                         color = LocalKiyoriSettingsColors.current.secondaryText,
-                        fontSize = 12.sp,
-                        lineHeight = 17.sp,
+                        style = MaterialTheme.typography.bodySmall,
                         modifier = Modifier.padding(horizontal = 18.dp, vertical = 12.dp),
                     )
                     KiyoriSettingsDivider()
@@ -842,16 +839,14 @@ private fun KiyoriNetworkProxySettingsPageContent(
                         Text(
                             text = "暂无日志。导入、启用代理、切换节点或测速后，相关状态会显示在这里。",
                             color = LocalKiyoriSettingsColors.current.secondaryText,
-                            fontSize = 13.sp,
-                            lineHeight = 19.sp,
+                            style = MaterialTheme.typography.bodyMedium,
                             modifier = Modifier.padding(18.dp),
                         )
                     } else if (visibleLogs.isEmpty()) {
                         Text(
                             text = "没有匹配的日志。可清除搜索或切换为全部级别。",
                             color = LocalKiyoriSettingsColors.current.secondaryText,
-                            fontSize = 13.sp,
-                            lineHeight = 19.sp,
+                            style = MaterialTheme.typography.bodyMedium,
                             modifier = Modifier.padding(18.dp),
                         )
                     } else {
@@ -861,8 +856,7 @@ private fun KiyoriNetworkProxySettingsPageContent(
                                     Text(
                                         text = networkProxyLogDisplayText(entry),
                                         color = LocalKiyoriSettingsColors.current.primaryText,
-                                        fontSize = 12.sp,
-                                        lineHeight = 18.sp,
+                                        style = MaterialTheme.typography.bodySmall,
                                         fontFamily = FontFamily.Monospace,
                                         modifier = Modifier.fillMaxWidth().padding(18.dp),
                                     )
@@ -904,7 +898,7 @@ private fun KiyoriNetworkProxySettingsPageContent(
                         Text(
                             text = "当前没有可用订阅。",
                             color = LocalKiyoriSettingsColors.current.secondaryText,
-                            fontSize = 13.sp,
+                            style = MaterialTheme.typography.bodyMedium,
                             modifier = Modifier.padding(18.dp),
                         )
                     } else {
@@ -943,14 +937,13 @@ private fun KiyoriNetworkProxySettingsPageContent(
                             Text(
                                 text = "${groupDisplayName(group.name)} · ${groupDescription(group, liveGroup)} · 已选择：${currentItem ?: "未选择"}",
                                 color = LocalKiyoriSettingsColors.current.secondaryText,
-                                fontSize = 12.sp,
-                                lineHeight = 17.sp,
+                                style = MaterialTheme.typography.bodySmall,
                                 modifier = Modifier.padding(horizontal = 18.dp, vertical = 4.dp),
                             )
                             KiyoriSettingsDivider()
                             when {
-                                allNodes.isEmpty() -> Text("当前分组没有可显示的节点。", color = LocalKiyoriSettingsColors.current.secondaryText, fontSize = 13.sp, modifier = Modifier.padding(18.dp))
-                                displayedNodes.isEmpty() -> Text("没有匹配当前搜索条件的节点。", color = LocalKiyoriSettingsColors.current.secondaryText, fontSize = 13.sp, modifier = Modifier.padding(18.dp))
+                                allNodes.isEmpty() -> Text("当前分组没有可显示的节点。", color = LocalKiyoriSettingsColors.current.secondaryText, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(18.dp))
+                                displayedNodes.isEmpty() -> Text("没有匹配当前搜索条件的节点。", color = LocalKiyoriSettingsColors.current.secondaryText, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(18.dp))
                                 else -> NetworkProxyNodeList(
                                     nodes = displayedNodes,
                                     selectedNodeName = currentItem,
@@ -996,7 +989,7 @@ private fun KiyoriNetworkProxySettingsPageContent(
                         ) {
                             Icon(Icons.Outlined.Add, contentDescription = null, modifier = Modifier.size(18.dp))
                             Spacer(Modifier.width(6.dp))
-                            Text("添加订阅地址", fontSize = 12.sp, maxLines = 1)
+                            Text("添加订阅地址", style = MaterialTheme.typography.bodySmall, maxLines = 1)
                         }
                         OutlinedButton(
                             modifier = Modifier.weight(1f),
@@ -1005,12 +998,12 @@ private fun KiyoriNetworkProxySettingsPageContent(
                         ) {
                             Icon(Icons.Default.Upload, contentDescription = null, modifier = Modifier.size(18.dp))
                             Spacer(Modifier.width(6.dp))
-                            Text("导入订阅文件", fontSize = 12.sp, maxLines = 1)
+                            Text("导入订阅文件", style = MaterialTheme.typography.bodySmall, maxLines = 1)
                         }
                     }
                     val subscriptions = config?.subscriptions.orEmpty()
                     if (subscriptions.isEmpty()) {
-                        Text("还没有订阅。支持 Clash/Mihomo YAML、Base64 和 URI 节点列表；请添加地址或导入本地文件。", color = LocalKiyoriSettingsColors.current.secondaryText, fontSize = 13.sp, modifier = Modifier.padding(18.dp))
+                        Text("还没有订阅。支持 Clash/Mihomo YAML、Base64 和 URI 节点列表；请添加地址或导入本地文件。", color = LocalKiyoriSettingsColors.current.secondaryText, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(18.dp))
                     } else {
                         subscriptions.forEachIndexed { index, subscription ->
                             if (index > 0) KiyoriSettingsDivider()
@@ -1087,13 +1080,13 @@ private fun KiyoriNetworkProxySettingsPageContent(
                     ) {
                         Icon(Icons.Outlined.Add, contentDescription = null, modifier = Modifier.size(18.dp))
                         Spacer(Modifier.width(6.dp))
-                        Text("添加自定义规则", fontSize = 12.sp, maxLines = 1)
+                        Text("添加自定义规则", style = MaterialTheme.typography.bodySmall, maxLines = 1)
                     }
                     if (filteredCustomRules(config?.customRules.orEmpty(), ruleSearchQuery).isEmpty()) {
                         Text(
                             text = if (config?.customRules.isNullOrEmpty()) "暂无自定义规则。" else "没有匹配的自定义规则。",
                             color = LocalKiyoriSettingsColors.current.secondaryText,
-                            fontSize = 13.sp,
+                            style = MaterialTheme.typography.bodyMedium,
                             modifier = Modifier.padding(18.dp),
                         )
                     }
@@ -1132,7 +1125,7 @@ private fun KiyoriNetworkProxySettingsPageContent(
                         Text(
                             text = if (activeSubscription?.rules.isNullOrEmpty()) "当前订阅没有可执行规则。" else "没有匹配的订阅规则。",
                             color = LocalKiyoriSettingsColors.current.secondaryText,
-                            fontSize = 13.sp,
+                            style = MaterialTheme.typography.bodyMedium,
                             modifier = Modifier.padding(18.dp),
                         )
                     }
@@ -1167,7 +1160,7 @@ private fun KiyoriNetworkProxySettingsPageContent(
                         Text(
                             "当前没有已安装的传统脚本。",
                             color = LocalKiyoriSettingsColors.current.secondaryText,
-                            fontSize = 13.sp,
+                            style = MaterialTheme.typography.bodyMedium,
                             modifier = Modifier.padding(18.dp),
                         )
                     }
@@ -1318,7 +1311,7 @@ private fun KiyoriNetworkProxySettingsPageContent(
                             Text(customRuleTypeDescription(customRuleType))
                         },
                     )
-                    Text("规则类型", fontSize = 13.sp, color = LocalKiyoriSettingsColors.current.secondaryText)
+                    Text("规则类型", style = MaterialTheme.typography.bodyMedium, color = LocalKiyoriSettingsColors.current.secondaryText)
                     Box {
                         OutlinedButton(
                             onClick = { customRuleTypeMenuVisible = true },
@@ -1347,7 +1340,7 @@ private fun KiyoriNetworkProxySettingsPageContent(
                             }
                         }
                     }
-                    Text("匹配动作", fontSize = 13.sp, color = LocalKiyoriSettingsColors.current.secondaryText)
+                    Text("匹配动作", style = MaterialTheme.typography.bodyMedium, color = LocalKiyoriSettingsColors.current.secondaryText)
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         listOf(
                             KiyoriNetworkRuleMode.PROXY to "代理",
@@ -1399,7 +1392,7 @@ private fun KiyoriNetworkProxySettingsPageContent(
                     Text(
                         text = "${subscription?.displayName.orEmpty()} · 第 ${editor.ruleIndex + 1} 条",
                         color = LocalKiyoriSettingsColors.current.secondaryText,
-                        fontSize = 12.sp,
+                        style = MaterialTheme.typography.bodySmall,
                     )
                     OutlinedTextField(
                         value = subscriptionRuleText,
@@ -1605,11 +1598,11 @@ private fun SubscriptionEditorDialog(
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
                         Spacer(Modifier.width(10.dp))
-                        Text("正在下载、清洗、校验并加密保存", fontSize = 12.sp)
+                        Text("正在下载、清洗、校验并加密保存", style = MaterialTheme.typography.bodySmall)
                     }
                 }
                 errorMessage?.let { message ->
-                    Text(message, color = MaterialTheme.colorScheme.error, fontSize = 12.sp, lineHeight = 17.sp)
+                    Text(message, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
                 }
             }
         },
@@ -1650,8 +1643,7 @@ private fun NetworkProxyOperationFeedback(
         Text(
             text = active?.label ?: result?.message ?: "Mihomo 运行异常，请检查当前订阅与 VPN 设置。",
             color = if (result?.isError == true || runtimeError) MaterialTheme.colorScheme.error else LocalKiyoriSettingsColors.current.secondaryText,
-            fontSize = 12.sp,
-            lineHeight = 17.sp,
+            style = MaterialTheme.typography.bodySmall,
         )
     }
 }
@@ -2057,7 +2049,7 @@ private fun NetworkProxyNodeList(
                 Text(
                     text = node.name,
                     color = colors.primaryText,
-                    fontSize = 15.sp,
+                    style = MaterialTheme.typography.bodyLarge,
                     fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
                     maxLines = 3,
                     overflow = TextOverflow.Clip,
@@ -2072,8 +2064,7 @@ private fun NetworkProxyNodeList(
                         append(if (selectable) "点击切换" else "自动策略组由 Mihomo 决定")
                     },
                     color = colors.secondaryText,
-                    fontSize = 12.sp,
-                    lineHeight = 17.sp,
+                    style = MaterialTheme.typography.bodySmall,
                     maxLines = 2,
                     overflow = TextOverflow.Clip,
                     modifier = Modifier.padding(top = 3.dp),
@@ -2114,7 +2105,7 @@ private fun NetworkProxySubscriptionRow(
             Text(
                 text = subscription.displayName,
                 color = colors.primaryText,
-                fontSize = 15.sp,
+                style = MaterialTheme.typography.bodyLarge,
                 fontWeight = if (active) FontWeight.SemiBold else FontWeight.Medium,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
@@ -2122,15 +2113,14 @@ private fun NetworkProxySubscriptionRow(
             Text(
                 text = subscriptionListDescription(subscription),
                 color = colors.secondaryText,
-                fontSize = 12.sp,
-                lineHeight = 17.sp,
+                style = MaterialTheme.typography.bodySmall,
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.padding(top = 3.dp),
             )
         }
         if (active) {
-            Text("使用中", color = colors.accent, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(horizontal = 6.dp))
+            Text("使用中", color = colors.accent, style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(horizontal = 6.dp))
         }
         Box {
             IconButton(enabled = enabled, onClick = onOpenMenu, modifier = Modifier.size(44.dp)) {
@@ -2246,7 +2236,7 @@ private fun CustomRuleRow(
             Text(
                 text = rule.pattern,
                 color = colors.primaryText,
-                fontSize = 15.sp,
+                style = MaterialTheme.typography.bodyLarge,
                 fontWeight = FontWeight.Medium,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
@@ -2257,7 +2247,7 @@ private fun CustomRuleRow(
                     KiyoriNetworkRuleMode.PROXY -> "代理"
                 } + " · " + customRuleTypeLabel(rule.type),
                 color = colors.secondaryText,
-                fontSize = 12.sp,
+                style = MaterialTheme.typography.bodySmall,
                 modifier = Modifier.padding(top = 3.dp),
             )
         }
@@ -2286,15 +2276,14 @@ private fun SubscriptionRuleRow(
         Text(
             text = rule,
             color = colors.primaryText,
-            fontSize = 13.sp,
-            lineHeight = 18.sp,
+            style = MaterialTheme.typography.bodyMedium,
             fontFamily = FontFamily.Monospace,
             softWrap = true,
         )
         Text(
             text = "$kind · 目标 $target · 点击编辑",
             color = colors.secondaryText,
-            fontSize = 11.sp,
+            style = MaterialTheme.typography.labelSmall,
             modifier = Modifier.padding(top = 4.dp),
         )
     }
@@ -2329,7 +2318,7 @@ private fun NetworkProxyGroupTabs(
                     Text(
                         text = groupDisplayName(group.name),
                         color = if (selected) colors.accent else colors.secondaryText,
-                        fontSize = 14.sp,
+                        style = MaterialTheme.typography.bodyMedium,
                         fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
                         maxLines = 1,
                     )

@@ -43,20 +43,20 @@ internal fun MusicPlayerSettingsDrawer(session: PlayerSession, workspace: MusicW
             MusicCompactToggle("拖拽歌词调整进度", workspace.flag("lyric.seek"), editable) { workspace.setting("lyric.seek", it) }
             MusicCompactSlider("音量大小", music.volume.toFloat() * 100, 0f..100f, { it.toInt().toString() }) { session.setMusicVolume(it / 100.0) }
             MusicCompactSlider("播放速率", state.speed.toFloat(), 0.6f..2f, { String.format(Locale.ROOT, "%.2fx", it) }, enabled = owns && !music.resolving) { session.setSpeed((it * 100).roundToInt() / 100.0) }
-            TextButton(onClick = { session.setSpeed(1.0) }, enabled = owns && !music.resolving) { Text("重置为 1.00x", fontSize = 12.sp) }
+            TextButton(onClick = { session.setSpeed(1.0) }, enabled = owns && !music.resolving) { Text("重置为 1.00x", style = MaterialTheme.typography.bodySmall) }
             MusicCompactSlider("歌词字体大小", workspace.number("lyric.size", 18.0).toFloat(), 10f..36f, { "${it.roundToInt()} sp" }, editable) { workspace.setting("lyric.size", it.roundToInt()) }
-            Text("歌词对齐方式", fontSize = 13.sp)
+            Text("歌词对齐方式", style = MaterialTheme.typography.bodyMedium)
             FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 val align = workspace.text("lyric.align", if (workspace.flag("lyric.center")) "center" else "left")
                 listOf("left" to "居左", "center" to "居中", "right" to "居右").forEach { (key, title) ->
-                    FilterChip(align == key, { workspace.setting("lyric.align", key) }, enabled = editable, label = { Text(title, fontSize = 12.sp) })
+                    FilterChip(align == key, { workspace.setting("lyric.align", key) }, enabled = editable, label = { Text(title, style = MaterialTheme.typography.bodySmall) })
                 }
             }
             MusicCompactToggle("封面旋转效果", workspace.flag("detail.spin"), editable) { workspace.setting("detail.spin", it) }
             MusicCompactToggle("显示歌词翻译", workspace.flag("lyric.translation"), editable) { workspace.setting("lyric.translation", it) }
             MusicCompactToggle("歌词页保持屏幕常亮", workspace.flag("lyric.keepAwake"), editable) { workspace.setting("lyric.keepAwake", it) }
             MusicCompactSlider("歌词时间偏移", workspace.number("lyric.offset", 0.0).toFloat(), -10f..10f, { String.format(Locale.ROOT, "%.1f 秒", it) }, editable) { workspace.setting("lyric.offset", it.toDouble()) }
-            TextButton(onClick = { desktop = true }, modifier = Modifier.fillMaxWidth()) { Text("桌面歌词 · 位置、字体、颜色与锁定", fontSize = 13.sp) }
+            TextButton(onClick = { desktop = true }, modifier = Modifier.fillMaxWidth()) { Text("桌面歌词 · 位置、字体、颜色与锁定", style = MaterialTheme.typography.bodyMedium) }
         }
     }
 }
@@ -64,7 +64,7 @@ internal fun MusicPlayerSettingsDrawer(session: PlayerSession, workspace: MusicW
 @Composable
 private fun MusicCompactToggle(title: String, checked: Boolean, enabled: Boolean, change: (Boolean) -> Unit) {
     Row(Modifier.fillMaxWidth().heightIn(min = 48.dp).toggleable(value = checked, enabled = enabled, role = Role.Switch, onValueChange = change), verticalAlignment = Alignment.CenterVertically) {
-        Text(title, Modifier.weight(1f).padding(end = 12.dp), fontSize = 13.sp)
+        Text(title, Modifier.weight(1f).padding(end = 12.dp), style = MaterialTheme.typography.bodyMedium)
         Switch(checked, onCheckedChange = null, enabled = enabled)
     }
 }
@@ -75,8 +75,8 @@ private fun MusicCompactSlider(title: String, value: Float, range: ClosedFloatin
     var draft by remember { mutableStateOf<Float?>(null) }
     LaunchedEffect(enabled) { if (!enabled) draft = null }
     Row(Modifier.fillMaxWidth().padding(top = 10.dp), verticalAlignment = Alignment.CenterVertically) {
-        Text(title, Modifier.weight(1f), fontSize = 13.sp)
-        Text(label(draft ?: value), fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Text(title, Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
+        Text(label(draft ?: value), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
     MusicThinSlider(draft ?: value.coerceIn(range), { draft = it }, range, enabled) { draft?.let(change); draft = null }
 }

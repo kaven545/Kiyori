@@ -10,8 +10,8 @@
 
 `android-build.yml` 在构建前执行同一正式开发门禁。Debug 构建用于持续验证；release bundle、签名和商店上传仍需单独授权。
 
-app 的 compile SDK 为 37，因此 Android Build 与 PR Check 均显式安装
-`platforms;android-37`。target SDK 为 36，Build Tools 固定为根 `toolchains.json` 的 37.0.0；这三者是不同
+app 和内置阅读的 compile SDK 为 37.1，因此 Android Build 与 PR Check 均显式安装
+`platforms;android-37.1`。target SDK 为 36，Build Tools 固定为根 `toolchains.json` 的 37.0.0；这三者是不同
 合同，不能因版本号不同而把 CI 平台回退到 36。
 
 生产 ToolPkg 不再由 workflow 同步到 `apps/android/src/main/assets/packages/`。Android 构建和完整 Android PR 检查统一由 Gradle 从生产白名单生成资产；测试专用 ToolPkg 仍可由测试同步流程准备，不能混入生产源码 assets。

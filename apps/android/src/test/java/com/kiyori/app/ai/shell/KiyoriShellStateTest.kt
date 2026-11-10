@@ -1784,7 +1784,8 @@ class KiyoriShellStateTest {
                 ),
             )
 
-        assertEquals(4, countKiyoriAiDrawerToolboxEntries(entries))
+        // 两个注册入口加文档、音乐、阅读三个宿主入口。
+        assertEquals(5, countKiyoriAiDrawerToolboxEntries(entries))
     }
 
     @Test

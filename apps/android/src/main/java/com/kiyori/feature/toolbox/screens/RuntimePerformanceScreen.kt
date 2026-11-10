@@ -118,8 +118,7 @@ fun RuntimePerformanceScreen() {
     fun decimal(value: Double?): String = value?.let { String.format(Locale.getDefault(), "%.1f", it) } ?: unavailable
     fun memory(bytes: Long?): String = bytes?.let { "${decimal(it / 1048576.0)} MiB" } ?: unavailable
     CustomScaffold { padding ->
-        Column(Modifier.fillMaxSize().padding(padding).verticalScroll(rememberScrollState()).padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        com.kiyori.ui.components.ToolboxForm(Modifier.padding(padding)) {
             ToolboxSection("运行概览") {
                 Text(if (failed) "采样已停止" else if (paused) "已暂停 · 保留当前快照" else "实时采样 · 每秒一次",
                     style = MaterialTheme.typography.titleSmall)

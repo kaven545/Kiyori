@@ -4,7 +4,6 @@ import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Typography
 import androidx.compose.runtime.Composable
-import androidx.compose.ui.unit.sp
 import com.kiyori.design.theme.KiyoriLightColorScheme
 import com.kiyori.design.theme.KiyoriMaterialShapes
 import com.kiyori.design.theme.KiyoriTypography
@@ -20,19 +19,8 @@ fun FloatingWindowTheme(
     content: @Composable () -> Unit
 ) {
     val finalColorScheme = colorScheme ?: KiyoriLightColorScheme
-    val defaultSmallTypography =
-        KiyoriTypography.copy(
-            bodyLarge = KiyoriTypography.bodyLarge.copy(fontSize = 14.sp, lineHeight = 18.sp),
-            bodyMedium = KiyoriTypography.bodyMedium.copy(fontSize = 12.sp, lineHeight = 16.sp),
-            bodySmall = KiyoriTypography.bodySmall.copy(fontSize = 10.sp, lineHeight = 14.sp),
-            labelSmall = KiyoriTypography.labelSmall.copy(fontSize = 10.sp, lineHeight = 14.sp),
-            titleSmall = KiyoriTypography.titleSmall.copy(fontSize = 14.sp, lineHeight = 18.sp),
-            labelMedium = KiyoriTypography.labelMedium.copy(fontSize = 12.sp, lineHeight = 16.sp),
-            labelLarge = KiyoriTypography.labelLarge.copy(fontSize = 14.sp, lineHeight = 18.sp),
-        )
-
-    // 优先使用传入的typography，如果没有则使用默认的小型typography
-    val finalTypography = typography ?: defaultSmallTypography
+    // 服务传入的是应用的用户字体快照；独立入口也使用同一套默认角色，不能缩小正文。
+    val finalTypography = typography ?: KiyoriTypography
     
     MaterialTheme(
         colorScheme = finalColorScheme,

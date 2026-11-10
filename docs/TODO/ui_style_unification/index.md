@@ -1,6 +1,29 @@
 # 全软件 UI 风格统一优化
 
-状态：`LOCAL SETTINGS TITLE IMPLEMENTATION VERIFIED / DEBUG APK VERIFIED / DEVICE VERIFICATION PENDING`。本专项针对 Kiyori 未发布版本，统一现有用户界面的视觉语言和高频交互表达，
+## 2026-11-10 全应用 Material 设计升级
+
+状态：`verification_pending`。本轮源码实现、整树回归与标准Debug APK验证已具备，
+Git交付进行中；全部页面/状态的设备与用户现场验收尚未关闭。
+用户授权安装设计 skill、先设计后实现、构建并提交推送。
+2026-11-11续作：用户进一步明确最终交付包括此前未提交的有效项目改动；
+因此最终验证对象为包含阅读集成的完整工作树，历史隔离候选只作阶段证据。
+本轮目标、完整方案、覆盖范围、风险和验收见 [Material 设计方案](01_material_design_plan.md)，
+静态入口候选见 [页面清单](page_inventory.csv)。历史验证不代表本轮完成。
+全部页面族、工具分组与验收边界见 [模块覆盖矩阵](02_module_coverage.md)，
+路由、设置、Activity与扩展见 [入口清单](entry_inventory.csv)。
+
+### 2026-11-11 本轮收尾
+
+应用回归5,005项（0失败、14跳过）、构建逻辑37项、阅读集成边界33项及15项生产组件
+布局回归通过；标准Debug构建成功，APK摘要为
+`7531ac6bede3d1c7620585ee08e3977bd585698f606c9366127c6172efcad4b1`。
+精确范围、检查命令与证据等级见 [最终验证](01_material_design_plan.md#2026-11-11-完整工作树最终验证)。
+本轮包含此前未提交的有效阅读器、构建、文档与UI改动，终端子模块不变。
+提交与远端ref仍待最终对账；逐页TalkBack、IME/旋转、真实网络、模型和媒体验收继续待验证。
+
+## 历史实施记录
+
+历史状态：`LOCAL SETTINGS TITLE IMPLEMENTATION VERIFIED / DEBUG APK VERIFIED / DEVICE VERIFICATION PENDING`。本专项针对 Kiyori 未发布版本，统一现有用户界面的视觉语言和高频交互表达，
 不改变协议、数据格式、导航兼容标识或既有状态所有权。本轮固定底栏增量见下节。
 
 ## 2026-10-10 普通顶栏右侧图标微调

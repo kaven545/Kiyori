@@ -18,7 +18,6 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import com.ai.assistance.operit.data.preferences.*
 import com.ai.assistance.operit.data.preferences.FileManagerPreferences
 import com.ai.assistance.operit.data.preferences.FileManagerSettings
@@ -268,12 +267,12 @@ private fun FileSettingsPathRow(title: String, path: String, onClick: () -> Unit
         .padding(start = 18.dp, end = 14.dp, top = KIYORI_SETTINGS_ROW_VERTICAL_PADDING_DP.dp,
             bottom = KIYORI_SETTINGS_ROW_VERTICAL_PADDING_DP.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Text(title, Modifier.weight(1f), color = colors.primaryText, fontSize = 15.sp,
+            Text(title, Modifier.weight(1f), color = colors.primaryText, style = MaterialTheme.typography.bodyLarge,
                 fontWeight = FontWeight.Medium, maxLines = 2, overflow = TextOverflow.Ellipsis)
             Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, "编辑$title", Modifier.size(18.dp), tint = colors.mutedIcon)
         }
         Text(path, Modifier.fillMaxWidth().padding(top = 6.dp), color = colors.secondaryText,
-            fontSize = 12.sp, lineHeight = 18.sp, maxLines = 3, overflow = TextOverflow.Ellipsis)
+            style = MaterialTheme.typography.bodySmall, maxLines = 3, overflow = TextOverflow.Ellipsis)
     }
 }
 

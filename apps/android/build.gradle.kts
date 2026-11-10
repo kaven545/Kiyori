@@ -1540,7 +1540,10 @@ dependencies {
     implementation(libs.junrar)
 
     // Compose dependencies - use BOM for version consistency
+    // 同 APK 只能有一套 Compose；原版 MD3 使用的 beta 接口见阅读专项的兼容性证据。
+    // 使用普通 BOM 让阅读显式版本参与解析，不能将其静默压回缺少接口的稳定版。
     implementation(platform(libs.compose.bom))
+    implementation(project(":reader"))
     implementation(libs.compose.ui)
     implementation(libs.compose.ui.graphics)
     implementation(libs.compose.ui.tooling.preview)

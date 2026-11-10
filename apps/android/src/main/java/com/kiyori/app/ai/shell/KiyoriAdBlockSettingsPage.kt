@@ -55,7 +55,6 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import com.kiyori.capability.settings.navigation.KiyoriSettingsRoute
 import com.kiyori.design.theme.KiyoriSemanticTone
 import com.kiyori.design.theme.KiyoriUiShapes
@@ -1009,14 +1008,13 @@ private fun AdBlockMetricRow(
             Text(
                 text = title,
                 color = colors.primaryText,
-                fontSize = 15.sp,
+                style = MaterialTheme.typography.bodyLarge,
                 fontWeight = FontWeight.Medium,
             )
             Text(
                 text = description,
                 color = colors.secondaryText,
-                fontSize = 12.sp,
-                lineHeight = 17.sp,
+                style = MaterialTheme.typography.bodySmall,
                 modifier = Modifier.padding(top = 3.dp),
             )
         }
@@ -1227,7 +1225,7 @@ private fun AdBlockSubscriptionRow(
                 Text(
                     text = subscription.name,
                     color = colors.primaryText,
-                    fontSize = 15.sp,
+                    style = MaterialTheme.typography.bodyLarge,
                     fontWeight = FontWeight.Medium,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
@@ -1245,8 +1243,7 @@ private fun AdBlockSubscriptionRow(
                     Text(
                         text = statusText,
                         color = statusColor,
-                        fontSize = 12.sp,
-                        lineHeight = 16.sp,
+                        style = MaterialTheme.typography.bodySmall,
                         maxLines = 2,
                         overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.padding(start = 5.dp),
@@ -1322,14 +1319,13 @@ private fun AdBlockSubscriptionDetails(
         Text(
             text = "订阅地址",
             color = colors.secondaryText,
-            fontSize = 11.sp,
+            style = MaterialTheme.typography.labelSmall,
             modifier = Modifier.padding(start = 12.dp, end = 12.dp, top = 10.dp),
         )
         Text(
             text = subscription.url,
             color = colors.primaryText,
-            fontSize = 12.sp,
-            lineHeight = 17.sp,
+            style = MaterialTheme.typography.bodySmall,
             fontFamily = FontFamily.Monospace,
             maxLines = 4,
             overflow = TextOverflow.Ellipsis,
@@ -1363,15 +1359,14 @@ private fun AdBlockSubscriptionDetails(
         Text(
             text = "忽略 ${subscription.ignoredLineCount} 行 · ${subscription.lastUpdatedAt?.let(::formatAdBlockTime) ?: "尚未成功更新"}",
             color = colors.secondaryText,
-            fontSize = 11.sp,
+            style = MaterialTheme.typography.labelSmall,
             modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
         )
         subscription.lastError?.takeIf(String::isNotBlank)?.let { error ->
             Text(
                 text = "错误：$error",
                 color = MaterialTheme.colorScheme.error,
-                fontSize = 12.sp,
-                lineHeight = 17.sp,
+                style = MaterialTheme.typography.bodySmall,
                 modifier = Modifier.padding(horizontal = 12.dp, vertical = 3.dp),
             )
         }
@@ -1430,12 +1425,12 @@ private fun AdBlockSubscriptionRuleStat(
         Text(
             text = title,
             color = colors.secondaryText,
-            fontSize = 11.sp,
+            style = MaterialTheme.typography.labelSmall,
         )
         Text(
             text = formatAdBlockRuleCount(value),
             color = colors.primaryText,
-            fontSize = 14.sp,
+            style = MaterialTheme.typography.bodyMedium,
             fontWeight = FontWeight.SemiBold,
             modifier = Modifier.padding(top = 2.dp),
         )
@@ -1479,7 +1474,7 @@ private fun AdBlockElementDomainHeaderRow(
             Text(
                 text = domain,
                 color = colors.primaryText,
-                fontSize = 15.sp,
+                style = MaterialTheme.typography.bodyLarge,
                 fontWeight = FontWeight.SemiBold,
                 fontFamily = FontFamily.Monospace,
                 maxLines = 1,
@@ -1488,7 +1483,7 @@ private fun AdBlockElementDomainHeaderRow(
             Text(
                 text = "已启用 $enabledRuleCount / 共 $totalRuleCount 条",
                 color = colors.secondaryText,
-                fontSize = 12.sp,
+                style = MaterialTheme.typography.bodySmall,
                 modifier = Modifier.padding(top = 4.dp),
             )
         }
@@ -1533,7 +1528,7 @@ private fun AdBlockManagedRow(
                 Text(
                     text = title,
                     color = colors.primaryText,
-                    fontSize = 14.sp,
+                    style = MaterialTheme.typography.bodyMedium,
                     fontWeight = FontWeight.Medium,
                     fontFamily = if (codeStyle) FontFamily.Monospace else FontFamily.Default,
                     maxLines = 2,
@@ -1542,8 +1537,7 @@ private fun AdBlockManagedRow(
                 Text(
                     text = description,
                     color = colors.secondaryText,
-                    fontSize = 12.sp,
-                    lineHeight = 17.sp,
+                    style = MaterialTheme.typography.bodySmall,
                     fontFamily = if (codeStyle) FontFamily.Monospace else FontFamily.Default,
                     maxLines = 4,
                     overflow = TextOverflow.Ellipsis,
@@ -1603,7 +1597,7 @@ private fun AdBlockManagedActionButtons(
 ) {
     val colors = LocalKiyoriSettingsColors.current
     onRefresh?.let { refresh ->
-        IconButton(onClick = refresh, enabled = enabled, modifier = Modifier.size(40.dp)) {
+        IconButton(onClick = refresh, enabled = enabled, modifier = Modifier.size(48.dp)) {
             if (refreshing) {
                 CircularProgressIndicator(
                     modifier = Modifier.size(18.dp),
@@ -1619,7 +1613,7 @@ private fun AdBlockManagedActionButtons(
         }
     }
     onEdit?.let { edit ->
-        IconButton(onClick = edit, enabled = enabled, modifier = Modifier.size(40.dp)) {
+        IconButton(onClick = edit, enabled = enabled, modifier = Modifier.size(48.dp)) {
             Icon(
                 imageVector = Icons.Outlined.Edit,
                 contentDescription = "编辑",
@@ -1628,7 +1622,7 @@ private fun AdBlockManagedActionButtons(
         }
     }
     onDelete?.let { delete ->
-        IconButton(onClick = delete, enabled = enabled, modifier = Modifier.size(40.dp)) {
+        IconButton(onClick = delete, enabled = enabled, modifier = Modifier.size(48.dp)) {
             Icon(
                 imageVector = Icons.Outlined.Delete,
                 contentDescription = "删除",
@@ -1644,7 +1638,7 @@ private fun AdBlockEmptyRow(message: String) {
     Text(
         text = message,
         color = colors.secondaryText,
-        fontSize = 13.sp,
+        style = MaterialTheme.typography.bodyMedium,
         modifier = Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 22.dp),
     )
 }

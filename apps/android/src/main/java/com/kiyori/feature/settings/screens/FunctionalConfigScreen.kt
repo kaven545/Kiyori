@@ -20,7 +20,6 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import com.ai.assistance.operit.R
 import com.ai.assistance.operit.api.chat.EnhancedAIService
 import com.ai.assistance.operit.core.chat.hooks.PromptTurn
@@ -1004,7 +1003,7 @@ fun FunctionConfigCard(
                                                     }
                                                     Text(
                                                         text = modelName,
-                                                        fontSize = 13.sp,
+                                                        style = MaterialTheme.typography.bodyMedium,
                                                         fontWeight = if (isModelSelected) FontWeight.Bold else FontWeight.Normal,
                                                         color = if (isModelSelected)
                                                             MaterialTheme.colorScheme.primary

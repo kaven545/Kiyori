@@ -1090,7 +1090,7 @@ fun ModelPromptsSettingsScreen(
                             text = stringResource(R.string.save_successful),
                             color = MaterialTheme.colorScheme.primary,
                             fontWeight = FontWeight.Bold,
-                            fontSize = 14.sp
+                            style = MaterialTheme.typography.bodyMedium
                                     )
                                 }
                             }
@@ -1128,7 +1128,7 @@ fun ModelPromptsSettingsScreen(
                             text = stringResource(R.string.duplicate_successful),
                             color = MaterialTheme.colorScheme.primary,
                             fontWeight = FontWeight.Bold,
-                            fontSize = 14.sp
+                            style = MaterialTheme.typography.bodyMedium
                         )
                     }
                 }
@@ -1166,7 +1166,7 @@ fun ModelPromptsSettingsScreen(
                             text = stringResource(R.string.tavern_card_import_success),
                             color = MaterialTheme.colorScheme.primary,
                             fontWeight = FontWeight.Bold,
-                            fontSize = 14.sp
+                            style = MaterialTheme.typography.bodyMedium
                         )
                     }
                 }
@@ -1205,13 +1205,13 @@ fun ModelPromptsSettingsScreen(
                                 text = stringResource(R.string.tavern_card_import_failed),
                                 color = MaterialTheme.colorScheme.error,
                                 fontWeight = FontWeight.Bold,
-                                fontSize = 14.sp
+                                style = MaterialTheme.typography.bodyMedium
                             )
                             if (importErrorMessage.isNotBlank()) {
                                 Text(
                                     text = importErrorMessage,
                                     color = MaterialTheme.colorScheme.error,
-                                    fontSize = 12.sp
+                                    style = MaterialTheme.typography.bodySmall
                                     )
                                 }
                         }
@@ -1600,14 +1600,14 @@ fun ModelPromptsSettingsScreen(
                             enabled = !isTagExporting,
                             contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp)
                         ) {
-                            Text(stringResource(R.string.tag_export_select_all), fontSize = 12.sp)
+                            Text(stringResource(R.string.tag_export_select_all), style = MaterialTheme.typography.bodySmall)
                         }
                         OutlinedButton(
                             onClick = { selectedTagExportIds = emptySet() },
                             enabled = !isTagExporting,
                             contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp)
                         ) {
-                            Text(stringResource(R.string.tag_export_clear_all), fontSize = 12.sp)
+                            Text(stringResource(R.string.tag_export_clear_all), style = MaterialTheme.typography.bodySmall)
                         }
                     }
 
@@ -1961,14 +1961,14 @@ fun ModelPromptsSettingsScreen(
                                     onClick = onClick,
                                     contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp)
                                 ) {
-                                    Text(stringResource(R.string.color_count_suffix, count), fontSize = 12.sp)
+                                    Text(stringResource(R.string.color_count_suffix, count), style = MaterialTheme.typography.bodySmall)
                                 }
                             } else {
                                 OutlinedButton(
                                     onClick = onClick,
                                     contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp)
                                 ) {
-                                    Text(stringResource(R.string.color_count_suffix, count), fontSize = 12.sp)
+                                    Text(stringResource(R.string.color_count_suffix, count), style = MaterialTheme.typography.bodySmall)
                                 }
                             }
                         }
@@ -1981,14 +1981,14 @@ fun ModelPromptsSettingsScreen(
                                 horizontalArrangement = Arrangement.spacedBy(10.dp)
                             ) {
                                 CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp)
-                                Text(stringResource(R.string.processing), fontSize = 12.sp)
+                                Text(stringResource(R.string.processing), style = MaterialTheme.typography.bodySmall)
                             }
                         }
                         exportErrorMessage.isNotBlank() -> {
                             Text(
                                 text = exportErrorMessage,
                                 color = MaterialTheme.colorScheme.error,
-                                fontSize = 12.sp
+                                style = MaterialTheme.typography.bodySmall
                             )
                         }
                         exportQrBitmap != null -> {
@@ -2124,7 +2124,7 @@ private fun PromptTargetTab(
             Text(
                 text = label,
                 color = contentColor,
-                fontSize = 12.sp,
+                style = MaterialTheme.typography.bodySmall,
                 fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
                 maxLines = 1,
             )
@@ -2449,7 +2449,7 @@ fun CharacterCardItem(
                                     )
                                     Text(
                                         stringResource(R.string.currently_active),
-                                        fontSize = 10.sp,
+                                        style = MaterialTheme.typography.labelSmall,
                                         color = MaterialTheme.colorScheme.onPrimaryContainer,
                                     )
                                 }
@@ -2588,7 +2588,6 @@ fun CharacterCardItem(
                     text = stringResource(R.string.character_setting_preview, characterCard.characterSetting.take(40)),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    fontSize = 11.sp
                 )
             }
 
@@ -2598,7 +2597,6 @@ fun CharacterCardItem(
                     text = stringResource(R.string.other_content_chat_preview, characterCard.otherContentChat.take(40)),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    fontSize = 11.sp
                 )
             }
 
@@ -2619,7 +2617,7 @@ fun CharacterCardItem(
                                 Text(
                                     text = it.name,
                                     modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
-                                    fontSize = 10.sp,
+                                    style = MaterialTheme.typography.labelSmall,
                                     color = MaterialTheme.colorScheme.onSecondaryContainer,
                                 )
                             }
@@ -2630,7 +2628,6 @@ fun CharacterCardItem(
                             text = "+${characterCard.attachedTagIds.size - 3}",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            fontSize = 10.sp
                         )
                     }
                 }
@@ -2643,7 +2640,6 @@ fun CharacterCardItem(
                     text = stringResource(R.string.advanced_custom_preview, characterCard.advancedCustomPrompt.take(40)),
                                             style = MaterialTheme.typography.bodySmall,
                                             color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    fontSize = 11.sp
                 )
             }
         }
@@ -2689,7 +2685,7 @@ fun TagTab(
                     ) {
                         Icon(Icons.Outlined.Add, contentDescription = null, modifier = Modifier.size(16.dp))
                         Spacer(modifier = Modifier.width(4.dp))
-                        Text(stringResource(R.string.create_new_tag), fontSize = 13.sp)
+                        Text(stringResource(R.string.create_new_tag), style = MaterialTheme.typography.bodyMedium)
                     }
                 }
 
@@ -2707,7 +2703,7 @@ fun TagTab(
                     ) {
                         Icon(Icons.Outlined.FileDownload, contentDescription = null, modifier = Modifier.size(14.dp))
                         Spacer(modifier = Modifier.width(4.dp))
-                        Text(stringResource(R.string.import_action), fontSize = 12.sp)
+                        Text(stringResource(R.string.import_action), style = MaterialTheme.typography.bodySmall)
                     }
 
                     OutlinedButton(
@@ -2717,7 +2713,7 @@ fun TagTab(
                     ) {
                         Icon(Icons.Outlined.Share, contentDescription = null, modifier = Modifier.size(14.dp))
                         Spacer(modifier = Modifier.width(4.dp))
-                        Text(stringResource(R.string.export), fontSize = 12.sp)
+                        Text(stringResource(R.string.export), style = MaterialTheme.typography.bodySmall)
                     }
 
                     OutlinedButton(
@@ -2727,7 +2723,7 @@ fun TagTab(
                     ) {
                         Icon(Icons.Default.Store, contentDescription = null, modifier = Modifier.size(14.dp))
                         Spacer(modifier = Modifier.width(4.dp))
-                        Text(stringResource(R.string.tag_market), fontSize = 12.sp)
+                        Text(stringResource(R.string.tag_market), style = MaterialTheme.typography.bodySmall)
                     }
                 }
 
@@ -2920,7 +2916,7 @@ private fun GroupCardItem(
                                         )
                                         Text(
                                             stringResource(R.string.currently_active),
-                                            fontSize = 10.sp,
+                                            style = MaterialTheme.typography.labelSmall,
                                             color = MaterialTheme.colorScheme.onPrimaryContainer,
                                         )
                                     }
@@ -3157,7 +3153,7 @@ private fun GroupCardDialog(
                     // 群组成员标题
                     Text(
                         text = stringResource(R.string.group_members),
-                        fontSize = 12.sp,
+                        style = MaterialTheme.typography.bodySmall,
                         fontWeight = FontWeight.Medium,
                         color = MaterialTheme.colorScheme.primary
                     )
@@ -3170,7 +3166,7 @@ private fun GroupCardDialog(
                                 value = selectedCardName,
                                 onValueChange = {},
                                 readOnly = true,
-                                label = { Text(stringResource(R.string.group_add_member), fontSize = 11.sp) },
+                                label = { Text(stringResource(R.string.group_add_member), style = MaterialTheme.typography.labelSmall) },
                                 trailingIcon = {
                                     Icon(
                                         if (addMemberMenuExpanded) Icons.Default.KeyboardArrowUp else Icons.Default.KeyboardArrowDown,
@@ -3197,7 +3193,7 @@ private fun GroupCardDialog(
                             ) {
                                 selectableCards.forEach { card ->
                                     DropdownMenuItem(
-                                        text = { Text(card.name, fontSize = 12.sp) },
+                                        text = { Text(card.name, style = MaterialTheme.typography.bodySmall) },
                                         onClick = {
                                             selectedAddMemberId = card.id
                                             addMemberMenuExpanded = false
@@ -3229,7 +3225,7 @@ private fun GroupCardDialog(
                                 modifier = Modifier.size(14.dp)
                             )
                             Spacer(modifier = Modifier.width(4.dp))
-                            Text(stringResource(R.string.add), fontSize = 12.sp)
+                            Text(stringResource(R.string.add), style = MaterialTheme.typography.bodySmall)
                         }
                     }
 
@@ -3239,7 +3235,7 @@ private fun GroupCardDialog(
                     if (members.isEmpty()) {
                         Text(
                             text = stringResource(R.string.group_member_empty_hint),
-                            fontSize = 11.sp,
+                            style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -3266,7 +3262,7 @@ private fun GroupCardDialog(
                                     ) {
                                         Text(
                                             text = cardName,
-                                            fontSize = 12.sp,
+                                            style = MaterialTheme.typography.bodySmall,
                                             fontWeight = FontWeight.Medium,
                                             modifier = Modifier.weight(1f)
                                         )
@@ -3304,7 +3300,7 @@ private fun GroupCardDialog(
                         modifier = Modifier.weight(1f),
                         shape = RoundedCornerShape(6.dp)
                     ) {
-                        Text(stringResource(R.string.cancel), fontSize = 13.sp)
+                        Text(stringResource(R.string.cancel), style = MaterialTheme.typography.bodyMedium)
                     }
 
                     Button(
@@ -3329,7 +3325,7 @@ private fun GroupCardDialog(
                         modifier = Modifier.weight(1f),
                         shape = RoundedCornerShape(6.dp)
                     ) {
-                        Text(stringResource(R.string.save), fontSize = 13.sp)
+                        Text(stringResource(R.string.save), style = MaterialTheme.typography.bodyMedium)
                     }
                 }
             }
@@ -3368,7 +3364,6 @@ fun TagItem(
                         text = tag.description,
                                             style = MaterialTheme.typography.bodySmall,
                                                             color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        fontSize = 12.sp
                     )
                 }
                 if (tag.promptContent.isNotBlank()) {
@@ -3376,7 +3371,6 @@ fun TagItem(
                         text = stringResource(R.string.content_preview, tag.promptContent.take(50)),
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        fontSize = 11.sp
                                         )
                                     }
                                 }

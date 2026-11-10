@@ -431,7 +431,7 @@ private fun MentionSuggestionPackageRow(
         Column(modifier = Modifier.weight(1f)) {
             Text(
                 text = title,
-                style = MaterialTheme.typography.bodySmall.copy(fontSize = 12.sp, lineHeight = 14.sp),
+                style = MaterialTheme.typography.bodySmall,
                 color = colors.onSurface,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
@@ -439,7 +439,7 @@ private fun MentionSuggestionPackageRow(
             if (subtitle.isNotBlank()) {
                 Text(
                     text = subtitle,
-                    style = MaterialTheme.typography.bodySmall.copy(fontSize = 10.sp, lineHeight = 12.sp),
+                    style = MaterialTheme.typography.bodySmall,
                     color = colors.onSurfaceVariant,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
@@ -503,7 +503,7 @@ private fun MentionSuggestionFileRow(
                         }
                     }
                 },
-            style = MaterialTheme.typography.bodySmall.copy(fontSize = 12.sp, lineHeight = 14.sp),
+            style = MaterialTheme.typography.bodySmall,
             color = colors.onSurface,
             modifier = Modifier.weight(1f),
             maxLines = 1,

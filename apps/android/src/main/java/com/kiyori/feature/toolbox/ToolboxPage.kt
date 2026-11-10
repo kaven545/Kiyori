@@ -1,7 +1,6 @@
 package com.kiyori.feature.toolbox
 
 import androidx.activity.compose.BackHandler
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -9,8 +8,6 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
@@ -25,10 +22,8 @@ import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
-import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
@@ -42,6 +37,7 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
 import com.kiyori.design.theme.KiyoriTopBarGeometry
+import com.kiyori.design.theme.KiyoriSearchGeometry
 import com.kiyori.ui.components.KiyoriTopBarIconButton
 import com.kiyori.app.ai.navigation.LocalAppNavigationModel
 import com.kiyori.app.ai.navigation.NavigationEntrySpec
@@ -125,6 +121,7 @@ internal fun ToolboxPage(
     modifier: Modifier = Modifier,
 ) {
     val tools = rememberToolboxCatalog()
+    val context = LocalContext.current
     val preferences = rememberToolboxPreferences()
     val scope = rememberCoroutineScope()
     var query by rememberSaveable { mutableStateOf("") }
@@ -167,6 +164,7 @@ internal fun ToolboxPage(
         when (tool.id) {
             DOCUMENT_TOOL_ID -> onOpenDocument()
             MUSIC_TOOL_ID -> onOpenMusic()
+            READING_TOOL_ID -> com.kiyori.integration.reading.ReaderLauncher.openShelf(context)
             else -> tool.entry?.let(onOpenTool)
         }
     }
@@ -199,7 +197,7 @@ internal fun ToolboxPage(
                         }
                     },
                 ) else KiyoriSearchTopBar(
-                    leading = { IconButton(onClick = { closeSearch() }, modifier = Modifier.size(40.dp)) {
+                    leading = { IconButton(onClick = { closeSearch() }, modifier = Modifier.size(KiyoriSearchGeometry.leadingAction.dp)) {
                         Icon(Icons.AutoMirrored.Outlined.ArrowBack, "退出搜索", Modifier.size(21.dp))
                     } },
                     trailing = {
@@ -226,15 +224,12 @@ internal fun ToolboxPage(
                         item("search") {
                             Text(if (query.isBlank()) "全部工具 · ${tools.size}" else "找到 ${matches.size} 个工具", Modifier.padding(vertical = 16.dp), style = MaterialTheme.typography.labelLarge,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant)
-                            if (matches.isEmpty()) Column(Modifier.fillMaxWidth().padding(vertical = 32.dp),
-                                horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                                Icon(Icons.Outlined.SearchOff, null, Modifier.size(40.dp), tint = kiyoriIconColor(Icons.Outlined.SearchOff))
-                                Text("未找到相关工具", style = MaterialTheme.typography.titleMedium)
-                                Text("试试更短的名称，或输入 PDF、朗读等用途。", style = MaterialTheme.typography.bodyMedium,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant)
-                                TextButton(onClick = { query = ""; requester.requestFocus() }) { Text("查看全部工具") }
-                            }
-                            ToolboxChips(matches, palette, open, { showMenu(it, toolboxGroupId(it, display)) })
+                            if (matches.isEmpty()) com.kiyori.ui.components.KiyoriStateMessage(
+                                "未找到相关工具", "试试更短的名称，或输入 PDF、朗读等用途。",
+                                badge = { Icon(Icons.Outlined.SearchOff, null, Modifier.size(32.dp), tint = kiyoriIconColor(Icons.Outlined.SearchOff)) },
+                                action = { TextButton(onClick = { query = ""; requester.requestFocus() }) { Text("查看全部工具") } },
+                            )
+                            ToolboxToolList(matches, palette, open, { showMenu(it, toolboxGroupId(it, display)) })
                         }
                     } else {
                         item("favorites") {
@@ -249,7 +244,7 @@ internal fun ToolboxPage(
                                     if (preferences.value != null && favorites.isEmpty()) OutlinedButton(onClick = { editingGroup = TOOLBOX_FAVORITES_GROUP }, enabled = !preferences.saving) {
                                         Icon(Icons.Outlined.Add, null, Modifier.size(18.dp)); Spacer(Modifier.width(6.dp)); Text("添加常用工具")
                                     }
-                                    ToolboxChips(favorites, palette, open, { showMenu(it, TOOLBOX_FAVORITES_GROUP) })
+                                    ToolboxToolList(favorites, palette, open, { showMenu(it, TOOLBOX_FAVORITES_GROUP) })
                                 }
                             }
                         }
@@ -262,7 +257,7 @@ internal fun ToolboxPage(
                                         enabled = preferences.value != null && !preferences.saving,
                                         onToggle = { scope.launch { preferences.save { toggleCategory(category.id) } } },
                                         onManage = { editingGroup = category.id })
-                                    if (preferences.value?.collapsed?.contains(category.id) != true) ToolboxChips(items, palette, open,
+                                    if (preferences.value?.collapsed?.contains(category.id) != true) ToolboxToolList(items, palette, open,
                                         { showMenu(it, category.id) })
                                 }
                             }
@@ -354,28 +349,6 @@ internal fun ToolboxPage(
                 text = { Text(tool.description.ifBlank { "此工具由已启用的扩展提供。" }, Modifier.verticalScroll(rememberScrollState())) },
                 confirmButton = { TextButton(onClick = { details = null }) { Text("关闭") } })
         }
-    }
-}
-
-@OptIn(ExperimentalLayoutApi::class)
-@Composable
-private fun ToolboxChips(tools: List<ToolboxItem>, palette: Map<String, String>, onOpen: (ToolboxItem) -> Unit, onMenu: (ToolboxItem) -> Unit) {
-    FlowRow(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-        tools.forEach { tool -> key(tool.id) {
-            val colors = toolboxColors(tool, palette)
-            // 胶囊视觉约 38dp，独立触控区域至少 48dp；不牺牲大字体与无障碍来提高密度。
-            Box(Modifier.heightIn(min = 48.dp).clip(CircleShape).combinedClickable(role = Role.Button, onClick = { onOpen(tool) },
-                onLongClickLabel = "${tool.title}的更多操作", onLongClick = { onMenu(tool) }), contentAlignment = Alignment.Center) {
-                Surface(shape = CircleShape, color = colors.container, border = BorderStroke(0.5.dp, colors.icon.copy(alpha = 0.16f))) {
-                    Row(Modifier.padding(horizontal = 12.dp, vertical = 9.dp),
-                        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        Icon(tool.icon, null, Modifier.size(18.dp), tint = colors.icon)
-                        Text(tool.title, style = MaterialTheme.typography.labelLarge, modifier = Modifier.widthIn(max = 224.dp),
-                            color = MaterialTheme.colorScheme.onSurface)
-                    }
-                }
-            }
-        } }
     }
 }
 

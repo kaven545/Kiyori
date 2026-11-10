@@ -51,7 +51,7 @@ internal fun BrowserTextSelectionToolbar(
                     "搜索" to onSearch, "翻译" to onTranslate, "分享" to onShare).forEach { (label, action) ->
                     Text(label, modifier = Modifier.clickable(role = Role.Button, onClick = action)
                         .defaultMinSize(minHeight = 40.dp).padding(horizontal = 9.dp, vertical = 11.dp),
-                        style = MaterialTheme.typography.labelMedium.copy(fontSize = 13.sp, lineHeight = 18.sp),
+                        style = MaterialTheme.typography.labelMedium,
                         maxLines = 1, softWrap = false)
                 }
             }

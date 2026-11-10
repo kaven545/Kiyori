@@ -16,6 +16,8 @@ java {
 }
 
 dependencies {
+    implementation(libs.asm.test.core)
+    implementation(libs.asm.test.commons)
     testImplementation(libs.junit)
 }
 

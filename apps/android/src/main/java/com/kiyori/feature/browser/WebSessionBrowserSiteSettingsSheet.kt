@@ -33,7 +33,6 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import com.ai.assistance.operit.R
 import com.kiyori.design.theme.KiyoriUiShapes
 import com.kiyori.runtime.browser.browser.BrowserAdBlockState
@@ -242,7 +241,7 @@ internal fun WebSessionBrowserSiteSettingsSheet(
                 navigationIcon = {
                     IconButton(
                         onClick = onDismiss,
-                        modifier = Modifier.size(42.dp),
+                        modifier = Modifier.size(48.dp),
                     ) {
                         Icon(
                             imageVector = Icons.AutoMirrored.Filled.ArrowBack,
@@ -327,7 +326,7 @@ private fun WebSessionSiteSettingsContent(
                     Text(
                         text = domain,
                         color = MaterialTheme.colorScheme.onSurface,
-                        fontSize = 16.sp,
+                        style = MaterialTheme.typography.bodyLarge,
                         fontWeight = FontWeight.SemiBold,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
@@ -337,8 +336,7 @@ private fun WebSessionSiteSettingsContent(
                             "这里的开关只会进一步限制当前域名。未设置时遵从全局；" +
                                 "全局关闭的能力不能在这里重新开启。",
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        fontSize = 12.sp,
-                        lineHeight = 17.sp,
+                        style = MaterialTheme.typography.bodySmall,
                     )
                 }
             }
@@ -387,8 +385,7 @@ private fun WebSessionSiteSettingsContent(
                         "用户脚本禁用后会立即阻断新的脚本注入、桥接和联网能力；" +
                             "刷新当前页后，才能清除已经执行的页面脚本所造成的界面影响。",
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    fontSize = 12.sp,
-                    lineHeight = 17.sp,
+                    style = MaterialTheme.typography.bodySmall,
                     modifier = Modifier.padding(horizontal = 15.dp, vertical = 13.dp),
                 )
             }
@@ -499,14 +496,13 @@ private fun WebSessionSiteSettingsSectionCard(
             Text(
                 text = section.title,
                 color = MaterialTheme.colorScheme.onSurface,
-                fontSize = 14.sp,
+                style = MaterialTheme.typography.bodyMedium,
                 fontWeight = FontWeight.SemiBold,
             )
             Text(
                 text = section.description,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
-                fontSize = 11.sp,
-                lineHeight = 15.sp,
+                style = MaterialTheme.typography.labelSmall,
                 modifier = Modifier.padding(top = 2.dp),
             )
         }
@@ -627,19 +623,18 @@ private fun WebSessionSiteSettingRow(
             Text(
                 text = setting.title,
                 color = MaterialTheme.colorScheme.onSurface,
-                fontSize = 14.sp,
+                style = MaterialTheme.typography.bodyMedium,
                 fontWeight = FontWeight.Medium,
             )
             Text(
                 text = setting.description,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
-                fontSize = 11.sp,
-                lineHeight = 15.sp,
+                style = MaterialTheme.typography.labelSmall,
             )
             Text(
                 text = statusText,
                 color = statusColor,
-                fontSize = 11.sp,
+                style = MaterialTheme.typography.labelSmall,
                 fontWeight = FontWeight.Medium,
             )
         }

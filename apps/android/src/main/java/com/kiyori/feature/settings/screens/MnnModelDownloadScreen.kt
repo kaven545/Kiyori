@@ -322,35 +322,34 @@ private fun ModelCard(
                 .fillMaxWidth()
                 .padding(10.dp)
         ) {
-            // 模型名称和标签行
-            Row(
+            // 名称和标签分层，窄屏/大字时标签不挤占模型身份。
+            Column(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.Top
+                verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 Text(
                     text = model.modelName,
-                    style = MaterialTheme.typography.titleSmall.copy(fontSize = 14.sp),
+                    style = MaterialTheme.typography.titleSmall,
                     fontWeight = FontWeight.SemiBold,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.weight(1f)
+                    modifier = Modifier.fillMaxWidth()
                 )
                 
                 if (model.tags.isNotEmpty()) {
-                    Row(
-                        horizontalArrangement = Arrangement.spacedBy(3.dp),
-                        modifier = Modifier.padding(start = 8.dp)
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        verticalArrangement = Arrangement.spacedBy(4.dp),
                     ) {
                         model.tags.take(2).forEach { tag ->
                             Surface(
-                                shape = RoundedCornerShape(3.dp),
-                                color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.7f)
+                                shape = MaterialTheme.shapes.small,
+                                color = MaterialTheme.colorScheme.primaryContainer
                             ) {
                                 Text(
                                     text = tag,
                                     modifier = Modifier.padding(horizontal = 6.dp, vertical = 1.dp),
-                                    style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp),
+                                    style = MaterialTheme.typography.labelSmall,
                                     color = MaterialTheme.colorScheme.onPrimaryContainer
                                 )
                             }
@@ -364,7 +363,7 @@ private fun ModelCard(
             // 模型大小
             Text(
                 text = stringResource(R.string.mnn_model_size, model.size_gb),
-                style = MaterialTheme.typography.bodySmall.copy(fontSize = 11.sp),
+                style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
             
@@ -373,7 +372,7 @@ private fun ModelCard(
                 Spacer(modifier = Modifier.height(3.dp))
                 Text(
                     text = model.description,
-                    style = MaterialTheme.typography.bodySmall.copy(fontSize = 11.sp),
+                    style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.8f),
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
@@ -402,14 +401,14 @@ private fun ModelCard(
                                 Spacer(modifier = Modifier.width(6.dp))
                                 Text(
                                     text = stringResource(R.string.mnn_download_complete),
-                                    style = MaterialTheme.typography.bodySmall.copy(fontSize = 12.sp),
+                                    style = MaterialTheme.typography.bodySmall,
                                     color = MaterialTheme.colorScheme.primary
                                 )
                             }
                             
                             IconButton(
                                 onClick = { onDelete(model.modelName) },
-                                modifier = Modifier.size(40.dp),
+                                modifier = Modifier.size(48.dp),
                                 enabled = canDelete
                             ) {
                                 Icon(
@@ -444,7 +443,7 @@ private fun ModelCard(
                                 Spacer(modifier = Modifier.width(6.dp))
                                 Text(
                                     stringResource(R.string.mnn_start_download),
-                                    style = MaterialTheme.typography.bodySmall.copy(fontSize = 12.sp)
+                                    style = MaterialTheme.typography.bodySmall
                                 )
                             }
                         }
@@ -465,7 +464,7 @@ private fun ModelCard(
                         Spacer(modifier = Modifier.width(8.dp))
                         Text(
                             text = stringResource(R.string.mnn_connecting),
-                            style = MaterialTheme.typography.bodySmall.copy(fontSize = 11.sp),
+                            style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     }
@@ -496,7 +495,7 @@ private fun ModelCard(
                                 if (state.totalFiles > 1) {
                                     Text(
                                         text = "${state.currentFileIndex}/${state.totalFiles} · ${state.currentFile}",
-                                        style = MaterialTheme.typography.bodySmall.copy(fontSize = 10.sp),
+                                        style = MaterialTheme.typography.bodySmall,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                                         maxLines = 1,
                                         overflow = TextOverflow.Ellipsis
@@ -504,19 +503,19 @@ private fun ModelCard(
                                 }
                                 Text(
                                     text = "${(state.progress * 100).toInt()}% · ${downloadManager.formatFileSize(state.downloadedBytes)} / ${downloadManager.formatFileSize(state.totalBytes)}",
-                                    style = MaterialTheme.typography.bodySmall.copy(fontSize = 11.sp),
+                                    style = MaterialTheme.typography.bodySmall,
                                     maxLines = 1
                                 )
                                 Text(
                                     text = state.speed,
-                                    style = MaterialTheme.typography.bodySmall.copy(fontSize = 10.sp),
+                                    style = MaterialTheme.typography.bodySmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
                             }
                             
                             IconButton(
                                 onClick = { downloadManager.pauseDownload(model.modelName) },
-                                modifier = Modifier.size(40.dp)
+                                modifier = Modifier.size(48.dp)
                             ) {
                                 Icon(
                                     imageVector = Icons.Default.Pause,
@@ -551,7 +550,7 @@ private fun ModelCard(
                                     R.string.mnn_download_progress,
                                     (state.progress * 100).toInt()
                                 ),
-                                style = MaterialTheme.typography.bodySmall.copy(fontSize = 11.sp)
+                                style = MaterialTheme.typography.bodySmall
                             )
 
                             Row(
@@ -576,14 +575,14 @@ private fun ModelCard(
                                     Spacer(modifier = Modifier.width(4.dp))
                                     Text(
                                         stringResource(R.string.mnn_resume_download),
-                                        style = MaterialTheme.typography.bodySmall.copy(fontSize = 11.sp)
+                                        style = MaterialTheme.typography.bodySmall
                                     )
                                 }
 
                                 // 删除按钮
                                 IconButton(
                                     onClick = { onDelete(model.modelName) },
-                                    modifier = Modifier.size(40.dp),
+                                    modifier = Modifier.size(48.dp),
                                     enabled = canDelete
                                 ) {
                                     Icon(
@@ -614,14 +613,14 @@ private fun ModelCard(
                             Spacer(modifier = Modifier.width(6.dp))
                             Text(
                                 text = stringResource(R.string.mnn_download_complete),
-                                style = MaterialTheme.typography.bodySmall.copy(fontSize = 12.sp),
+                                style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.primary
                             )
                         }
                         
                         IconButton(
                             onClick = { onDelete(model.modelName) },
-                            modifier = Modifier.size(40.dp),
+                            modifier = Modifier.size(48.dp),
                             enabled = canDelete
                         ) {
                             Icon(
@@ -644,7 +643,7 @@ private fun ModelCard(
                         ) {
                             Text(
                                 text = stringResource(R.string.mnn_download_failed, state.error),
-                                style = MaterialTheme.typography.bodySmall.copy(fontSize = 11.sp),
+                                style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.error,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
@@ -670,7 +669,7 @@ private fun ModelCard(
                                 Spacer(modifier = Modifier.width(4.dp))
                                 Text(
                                     stringResource(R.string.mnn_retry),
-                                    style = MaterialTheme.typography.bodySmall.copy(fontSize = 11.sp)
+                                    style = MaterialTheme.typography.bodySmall
                                 )
                             }
                         }

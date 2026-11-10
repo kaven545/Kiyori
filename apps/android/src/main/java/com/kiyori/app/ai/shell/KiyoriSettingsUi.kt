@@ -32,6 +32,7 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -50,7 +51,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import com.kiyori.design.theme.KiyoriSemanticTone
 import com.kiyori.design.theme.KiyoriSettingsTheme
 import com.kiyori.design.theme.KiyoriUiShapes
@@ -64,7 +64,7 @@ internal const val KIYORI_SETTINGS_SELECTION_OPTION_MIN_HEIGHT_DP = 48
 internal const val KIYORI_SETTINGS_SELECTION_OPTION_VERTICAL_PADDING_DP = 10
 internal const val KIYORI_SETTINGS_SELECTION_CHECK_ICON_SIZE_DP = 21
 internal const val KIYORI_SETTINGS_SELECTION_CANCEL_VERTICAL_PADDING_DP = 12
-internal const val KIYORI_SETTINGS_FIELD_CORNER_RADIUS_DP = 14
+internal const val KIYORI_SETTINGS_FIELD_CORNER_RADIUS_DP = 12
 internal const val KIYORI_SETTINGS_FIELD_HORIZONTAL_PADDING_DP = 18
 
 internal enum class KiyoriSettingsRowKind {
@@ -109,15 +109,14 @@ internal fun KiyoriSettingsGroupSection(
         Text(
             text = title,
             color = colors.primaryText,
-            fontSize = 13.sp,
+            style = MaterialTheme.typography.bodyMedium,
             fontWeight = FontWeight.SemiBold,
             modifier = Modifier.padding(horizontal = 20.dp, vertical = 6.dp).semantics { heading() },
         )
         if (description.isNotBlank()) Text(
             text = description,
             color = colors.secondaryText,
-            fontSize = 12.sp,
-            lineHeight = 17.sp,
+            style = MaterialTheme.typography.bodySmall,
             modifier = Modifier.padding(horizontal = 20.dp, vertical = 5.dp),
         )
         KiyoriSettingsGroupCard(
@@ -167,7 +166,7 @@ internal fun KiyoriSettingsRow(
         Column(modifier = Modifier.weight(1f)) {
             Text(
                 text = title,
-                fontSize = 15.sp,
+                style = MaterialTheme.typography.bodyLarge,
                 fontWeight = FontWeight.Medium,
                 color = colors.primaryText,
                 maxLines = 2,
@@ -175,8 +174,7 @@ internal fun KiyoriSettingsRow(
             )
             if (description.isNotBlank()) Text(
                 text = description,
-                fontSize = 12.sp,
-                lineHeight = 17.sp,
+                style = MaterialTheme.typography.bodySmall,
                 color = colors.secondaryText,
                 // 重要依赖与风险说明允许随字体自然增高，不为紧凑而截断。
                 modifier = Modifier.padding(top = 4.dp),
@@ -188,7 +186,7 @@ internal fun KiyoriSettingsRow(
                 value?.let { currentValue ->
                     Text(
                         text = currentValue,
-                        fontSize = 12.sp,
+                        style = MaterialTheme.typography.bodySmall,
                         color = colors.secondaryText,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
@@ -274,7 +272,7 @@ private fun KiyoriSettingsSelectionSheetContent(
             Text(
                 text = selection.title,
                 color = colors.primaryText,
-                fontSize = 18.sp,
+                style = MaterialTheme.typography.titleMedium,
                 fontWeight = FontWeight.SemiBold,
                 textAlign = TextAlign.Center,
                 modifier = Modifier.fillMaxWidth().padding(top = 20.dp, bottom = 4.dp),
@@ -282,7 +280,7 @@ private fun KiyoriSettingsSelectionSheetContent(
             Text(
                 text = "当前：${selection.currentValue}",
                 color = colors.secondaryText,
-                fontSize = 12.sp,
+                style = MaterialTheme.typography.bodySmall,
                 textAlign = TextAlign.Center,
                 modifier = Modifier.fillMaxWidth().padding(bottom = 14.dp),
             )
@@ -322,7 +320,7 @@ private fun KiyoriSettingsSelectionSheetContent(
                             Text(
                                 text = option.label,
                                 color = colors.primaryText,
-                                fontSize = 14.sp,
+                                style = MaterialTheme.typography.bodyMedium,
                                 fontWeight =
                                     if (option.selected) FontWeight.SemiBold
                                     else FontWeight.Normal,
@@ -330,8 +328,7 @@ private fun KiyoriSettingsSelectionSheetContent(
                             option.description?.let { description ->
                                 Text(
                                     text = description,
-                                    fontSize = 12.sp,
-                                    lineHeight = 17.sp,
+                                    style = MaterialTheme.typography.bodySmall,
                                     color = colors.secondaryText,
                                     modifier = Modifier.padding(top = 3.dp),
                                 )
@@ -356,7 +353,7 @@ private fun KiyoriSettingsSelectionSheetContent(
                         Text(
                             text = "没有匹配项",
                             color = colors.secondaryText,
-                            fontSize = 13.sp,
+                            style = MaterialTheme.typography.bodyMedium,
                             textAlign = TextAlign.Center,
                             modifier = Modifier.fillMaxWidth().padding(24.dp),
                         )
@@ -366,12 +363,12 @@ private fun KiyoriSettingsSelectionSheetContent(
             Text(
                 text = "取消",
                 color = colors.primaryText,
-                fontSize = 15.sp,
+                style = MaterialTheme.typography.bodyLarge,
                 textAlign = TextAlign.Center,
                 modifier =
                     Modifier
                         .fillMaxWidth()
-                        .heightIn(min = 40.dp)
+                        .heightIn(min = 48.dp)
                         .clickable(onClick = dismissDrawer)
                         .padding(
                             vertical =

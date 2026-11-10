@@ -61,7 +61,6 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImagePainter
 import coil.compose.rememberAsyncImagePainter
 import com.ai.assistance.operit.core.tools.defaultTool.websession.browser.WebSessionBookmark
@@ -642,7 +641,7 @@ private fun BookmarkBreadcrumbRow(
             Text(
                 text = segment.title,
                 color = MaterialTheme.colorScheme.onSurface,
-                fontSize = 14.sp,
+                style = MaterialTheme.typography.bodyMedium,
                 maxLines = 1,
                 modifier = Modifier
                     .heightIn(min = 40.dp)
@@ -688,8 +687,8 @@ private fun BookmarkFolderRow(
                 shape = CircleShape,
             )
             Column(modifier = Modifier.weight(1f).padding(start = 12.dp)) {
-                Text(folder.title, fontSize = 15.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                Text("${count}个书签", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.sp)
+                Text(folder.title, style = MaterialTheme.typography.bodyLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text("${count}个书签", color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
             }
         }
         Box(modifier = Modifier.align(Alignment.CenterEnd).padding(end = 12.dp)) {
@@ -734,11 +733,11 @@ private fun BookmarkItemRow(
         ) {
             BookmarkFavicon(bookmark.iconUrl)
             Column(modifier = Modifier.weight(1f).padding(start = 12.dp)) {
-                Text(bookmark.title, fontSize = 15.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(bookmark.title, style = MaterialTheme.typography.bodyLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 Text(
                     bookmark.url,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    fontSize = 12.sp,
+                    style = MaterialTheme.typography.bodySmall,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )

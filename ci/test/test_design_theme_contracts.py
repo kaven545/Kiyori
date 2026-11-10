@@ -50,16 +50,12 @@ class DesignThemeContractsTest(unittest.TestCase):
     def test_actual_theme_contracts_pass(self) -> None:
         self.assertEqual(self.check(), [])
 
-    def test_settings_density_must_inherit_the_parent_font_and_keep_reviewed_sizes(self) -> None:
-        for before, after in (
-            ("settingsTypography = parentTypography.copy(", "settingsTypography = KiyoriTypography.copy("),
-            ("bodyMedium = parentTypography.bodyMedium.copy(fontSize = 14.sp, lineHeight = 20.sp)",
-             "bodyMedium = parentTypography.bodyMedium.copy(fontSize = 11.sp, lineHeight = 16.sp)"),
-            ("typography = settingsTypography,", "typography = parentTypography,"),
-        ):
-            with self.subTest(before=before):
-                errors = self.mutated(M05A1_SETTINGS_THEME_PATH, before, after)
-                self.assertTrue(any("ARCH050" in error for error in errors))
+    def test_settings_cannot_reintroduce_a_local_typography_or_material_theme(self) -> None:
+        for injection in ("val typography = KiyoriTypography", "MaterialTheme(typography = KiyoriTypography) {}"):
+            source = (REPO_ROOT / M05A1_SETTINGS_THEME_PATH).read_text(encoding="utf-8")
+            changed = source.replace("    val colors =", injection + "\n    val colors =", 1)
+            errors = self.check({M05A1_SETTINGS_THEME_PATH: changed})
+            self.assertTrue(any("inherit typography" in error for error in errors))
 
     def test_source_comments_spacing_and_xml_order_are_not_frozen(self) -> None:
         changes = {}
@@ -76,6 +72,8 @@ class DesignThemeContractsTest(unittest.TestCase):
 
     def test_every_adapter_must_use_shared_shapes(self) -> None:
         for path in ADAPTERS:
+            if path == M05A1_SETTINGS_THEME_PATH:
+                continue  # Settings inherits shapes without another MaterialTheme.
             with self.subTest(path=path):
                 errors = self.mutated(path, "shapes = KiyoriMaterialShapes,", "")
                 self.assertTrue(any("shared shapes" in error for error in errors))
@@ -84,14 +82,14 @@ class DesignThemeContractsTest(unittest.TestCase):
         errors = self.mutated(M05A1_BROWSER_THEME_PATH, "shapes = KiyoriMaterialShapes,", "// shapes = KiyoriMaterialShapes,")
         self.assertTrue(any("shared shapes" in error for error in errors))
 
-    def test_browser_and_settings_must_inherit_parent_typography(self) -> None:
-        for path in (M05A1_BROWSER_THEME_PATH, M05A1_SETTINGS_THEME_PATH):
+    def test_browser_must_inherit_parent_typography(self) -> None:
+        for path in (M05A1_BROWSER_THEME_PATH,):
             with self.subTest(path=path):
                 errors = self.mutated(path, "val parentTypography = MaterialTheme.typography", "val parentTypography = KiyoriTypography")
                 self.assertTrue(any("inherit typography" in error for error in errors))
 
     def test_child_theme_luminance_boundary_cannot_change(self) -> None:
-        for path in (M05A1_BROWSER_THEME_PATH, M05A1_SETTINGS_THEME_PATH):
+        for path in (M05A1_BROWSER_THEME_PATH,):
             with self.subTest(path=path):
                 errors = self.mutated(path, "background.luminance() < 0.5f", "background.luminance() > 0.5f")
                 self.assertTrue(any("parent luminance" in error for error in errors))
@@ -102,24 +100,37 @@ class DesignThemeContractsTest(unittest.TestCase):
 
     def test_settings_palette_and_provider_must_feed_the_content(self) -> None:
         for before, after in (
-            ("resolveKiyoriSettingsColors(isDark)", "resolveKiyoriSettingsColors(false)"),
-            ("background = settingsColors.pageBackground", "background = settingsColors.cardBackground"),
-            ("LocalKiyoriSettingsColors provides settingsColors", "LocalKiyoriSettingsColors provides otherColors"),
+            ("resolveKiyoriSettingsColors(MaterialTheme.colorScheme)", "resolveKiyoriSettingsColors(false)"),
+            ("LocalKiyoriSettingsColors provides colors", "LocalKiyoriSettingsColors provides otherColors"),
             ("content = content,", "content = {},"),
-            ("shapes = KiyoriMaterialShapes,\n    ) {", "shapes = KiyoriMaterialShapes,\n    ) {}\n    run {"),
         ):
             with self.subTest(change=before):
                 errors = self.mutated(M05A1_SETTINGS_THEME_PATH, before, after)
                 self.assertTrue(any("provide colors to content" in error for error in errors))
 
+    def test_settings_semantic_roles_cannot_drift(self) -> None:
+        for field, role in (("pageBackground", "surface"), ("cardBackground", "surfaceContainerLow"),
+                            ("primaryText", "onSurface"), ("accentContent", "onPrimary")):
+            errors = self.mutated(M05A1_SETTINGS_THEME_PATH, f"{field} = scheme.{role}", f"{field} = scheme.primary")
+            self.assertTrue(any("semantic projection" in error for error in errors))
+
+    def test_root_theme_requires_expressive_motion(self) -> None:
+        errors = self.mutated(M05A3_DESIGN_THEME_PATH, "MotionScheme.expressive()", "MotionScheme.standard()")
+        self.assertTrue(any("shared shapes" in error for error in errors))
+
     def test_root_theme_cannot_drop_the_content(self) -> None:
         errors = self.mutated(M05A3_DESIGN_THEME_PATH, "content()", "Unit")
         self.assertTrue(any("render content inside" in error for error in errors))
 
+    def test_root_theme_must_supply_accessible_default_content_color(self) -> None:
+        errors = self.mutated(M05A3_DESIGN_THEME_PATH, "LocalContentColor provides colorScheme.onBackground",
+                              "LocalContentColor provides colorScheme.background")
+        self.assertTrue(any("render content inside" in error for error in errors))
+
     def test_settings_colors_must_require_provider_and_match_dark_mode(self) -> None:
         for before, after in (
-            ('error("KiyoriSettingsTheme is not available")', "LightSettingsColors"),
-            ("if (isDark) DarkSettingsColors else LightSettingsColors", "if (isDark) LightSettingsColors else DarkSettingsColors"),
+            ('error("KiyoriSettingsTheme is not available")', "KiyoriSettingsColors()"),
+            ("resolveKiyoriSettingsColors(resolveKiyoriColorScheme(isDark))", "resolveKiyoriSettingsColors(resolveKiyoriColorScheme(false))"),
         ):
             with self.subTest(change=before):
                 errors = self.mutated(M05A1_SETTINGS_THEME_PATH, before, after)
@@ -140,14 +151,16 @@ class DesignThemeContractsTest(unittest.TestCase):
         errors = self.check({M05A3_FLOATING_THEME_PATH: source + "\nval context = LocalContext.current\n"})
         self.assertTrue(any("independent of Activity" in error for error in errors))
 
-    def test_floating_theme_keeps_supplied_values_and_small_typography(self) -> None:
-        for before, after, diagnostic in (
-            ("colorScheme ?: KiyoriLightColorScheme", "KiyoriLightColorScheme", "static defaults"),
-            ("typography ?: defaultSmallTypography", "defaultSmallTypography", "static defaults"),
-            ("fontSize = 14.sp, lineHeight = 18.sp", "fontSize = 20.sp, lineHeight = 18.sp", "floating typography"),
+    def test_floating_theme_keeps_supplied_values_and_root_typography(self) -> None:
+        for before, after in (
+            ("colorScheme ?: KiyoriLightColorScheme", "KiyoriLightColorScheme"),
+            ("typography ?: KiyoriTypography", "KiyoriTypography"),
         ):
             with self.subTest(change=before):
-                self.assertTrue(any(diagnostic in error for error in self.mutated(M05A3_FLOATING_THEME_PATH, before, after)))
+                self.assertTrue(any("static defaults" in error for error in self.mutated(M05A3_FLOATING_THEME_PATH, before, after)))
+        errors = self.mutated(M05A3_FLOATING_THEME_PATH, "val finalTypography = typography ?: KiyoriTypography",
+                              "val finalTypography = typography ?: KiyoriTypography.copy(bodyMedium = KiyoriTypography.bodyMedium.copy(fontSize = 9.sp))")
+        self.assertTrue(any("floating typography" in error for error in errors))
 
     def test_every_android_qualifier_preserves_parent_and_bar_contract(self) -> None:
         for path in M05A3_THEME_RESOURCE_PATHS:

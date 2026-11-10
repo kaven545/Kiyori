@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -60,7 +61,6 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import com.ai.assistance.operit.R
 import com.kiyori.design.theme.KiyoriTopBarGeometry
 import com.kiyori.data.preferences.UserPreferencesManager
@@ -378,7 +378,7 @@ private fun KiyoriSettingsThemeShortcut(
                         Text(
                             text = option.label,
                             color = colors.primaryText,
-                            fontSize = 14.sp,
+                            style = MaterialTheme.typography.bodyMedium,
                         )
                     },
                     leadingIcon = {
@@ -550,8 +550,8 @@ private fun KiyoriSettingsHomeRow(
                         disabled()
                     }
                 }
-                // 首页几何按用户约定固定，详情页密度与系统字号不得改变入口行高。
-                .height(KIYORI_SETTINGS_HOME_ROW_HEIGHT_DP.dp)
+                // 保留默认密度；大字体和长名称必须能够增高，避免固定行高裁切文字。
+                .heightIn(min = KIYORI_SETTINGS_HOME_ROW_HEIGHT_DP.dp)
                 .padding(start = 16.dp, end = 14.dp, top = 10.dp, bottom = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -572,10 +572,10 @@ private fun KiyoriSettingsHomeRow(
         Spacer(modifier = Modifier.width(13.dp))
         Text(
             text = entry.title,
-            fontSize = 15.5.sp,
+            style = MaterialTheme.typography.bodyLarge,
             fontWeight = FontWeight.Medium,
             color = colors.primaryText,
-            maxLines = 1,
+            maxLines = 2,
             overflow = TextOverflow.Ellipsis,
             modifier = Modifier.weight(1f),
         )

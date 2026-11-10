@@ -1746,7 +1746,6 @@ private fun ModelSelectorItem(
                                         text = stringResource(R.string.chat_model_count, modelList.size),
                                         style = MaterialTheme.typography.bodySmall,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                        fontSize = 10.sp
                                     )
                                     Icon(
                                         imageVector = if (isExpanded) Icons.Outlined.KeyboardArrowUp else Icons.Outlined.KeyboardArrowDown,
@@ -1759,7 +1758,6 @@ private fun ModelSelectorItem(
                                         text = config.modelName,
                                         style = MaterialTheme.typography.bodySmall,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                        fontSize = 11.sp,
                                         maxLines = 1,
                                         overflow = TextOverflow.Ellipsis
                                     )

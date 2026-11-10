@@ -34,7 +34,6 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.repeatOnLifecycle
 import com.ai.assistance.operit.core.player.*
@@ -81,19 +80,19 @@ internal fun MusicBottomBar(session: PlayerSession, onOpen: () -> Unit, onQueue:
     val owns = projection.ownsRuntime
     Surface(color = MaterialTheme.colorScheme.background, tonalElevation = 0.dp, shadowElevation = 0.dp, modifier = Modifier.fillMaxWidth()) {
         Box {
-            // 系统安全区由父容器消费；内容高度与软件/浏览器底栏相同，细进度覆盖顶边，不额外增高。
-            CompositionLocalProvider(LocalMinimumInteractiveComponentSize provides KiyoriBottomBarGeometry.actionHeight.dp) {
+            // 音乐摘要包含两行内容：默认沿用底栏高度，大字体允许增高，动作保持独立48dp。
+            // 系统安全区由父容器消费，进度覆盖顶边。
+            CompositionLocalProvider(LocalMinimumInteractiveComponentSize provides 48.dp) {
             Row(Modifier.fillMaxWidth().clickable(onClick = onOpen)
                 .padding(horizontal = KiyoriBottomBarGeometry.horizontalPadding.dp)
-                .padding(top = KiyoriBottomBarGeometry.topPadding.dp, bottom = KiyoriBottomBarGeometry.bottomPadding.dp)
-                .height(KiyoriBottomBarGeometry.actionHeight.dp), verticalAlignment = Alignment.CenterVertically) {
+                .heightIn(min = KiyoriBottomBarGeometry.contentHeight.dp), verticalAlignment = Alignment.CenterVertically) {
                 MusicCover(track?.cover.orEmpty(), Modifier.size(36.dp).clip(CircleShape))
                 Column(Modifier.weight(1f).padding(start = 8.dp, end = 4.dp)) {
-                    Text(track?.title ?: current?.title ?: "未在播放", maxLines = 1, overflow = TextOverflow.Ellipsis, fontSize = 12.sp, lineHeight = 16.sp)
+                    Text(track?.title ?: current?.title ?: "未在播放", maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodySmall)
                     Text(music.error ?: state.error.takeIf { owns } ?: if (music.resolving) "正在解析音源…" else if (state.hasMedia && state.presentation != PlayerPresentation.AUDIO_ONLY && current != null) "视频播放中 · 点击播放恢复音乐" else current?.artist?.takeIf { it.isNotBlank() } ?: "选择喜欢的歌曲", maxLines = 1, overflow = TextOverflow.Ellipsis,
-                        fontSize = 10.sp, lineHeight = 14.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
-                val actionModifier = Modifier.size(KiyoriBottomBarGeometry.actionHeight.dp)
+                val actionModifier = Modifier.size(48.dp)
                 val iconModifier = Modifier.size(KiyoriBottomBarGeometry.icon.dp)
                 val colors = IconButtonDefaults.iconButtonColors(contentColor = MaterialTheme.colorScheme.onSurfaceVariant)
                 IconButton(onClick = { toggleMusic(session) }, enabled = current != null && state.runtimeState != PlayerRuntimeState.CLOSING, modifier = actionModifier, colors = colors) {
@@ -163,7 +162,7 @@ internal fun ColumnScope.MusicSongPage(session: PlayerSession, workspace: MusicW
     TopAppBar(title = { Column {
         key(track?.key, request?.title) {
             Text(track?.title ?: request?.title ?: "歌曲详情", modifier = Modifier.basicMarquee(iterations = Int.MAX_VALUE),
-                maxLines = 1, softWrap = false, overflow = TextOverflow.Clip, fontSize = 14.sp)
+                maxLines = 1, softWrap = false, overflow = TextOverflow.Clip, style = MaterialTheme.typography.bodyMedium)
         }
         Text(track?.artist ?: request?.artist.orEmpty(), style = MaterialTheme.typography.bodySmall, maxLines = 1)
     } }, navigationIcon = { IconButton(onClick = onBack) { Icon(Icons.Filled.KeyboardArrowDown, if (listening) "返回来源页面" else "返回音乐列表") } },
@@ -273,7 +272,7 @@ internal fun ColumnScope.MusicSongPage(session: PlayerSession, workspace: MusicW
         Surface(Modifier.align(Alignment.BottomCenter).padding(bottom = 76.dp)
             .semantics { liveRegion = LiveRegionMode.Polite }, shape = MaterialTheme.shapes.extraLarge,
             color = MaterialTheme.colorScheme.inverseSurface, contentColor = MaterialTheme.colorScheme.inverseOnSurface,
-            shadowElevation = 3.dp) { Text(message, Modifier.padding(horizontal = 20.dp, vertical = 10.dp), fontSize = 12.sp) }
+            shadowElevation = 3.dp) { Text(message, Modifier.padding(horizontal = 20.dp, vertical = 10.dp), style = MaterialTheme.typography.bodySmall) }
     }
     }
     if (settings) MusicPlayerSettingsDrawer(session, workspace) { settings = false }
@@ -299,10 +298,10 @@ internal fun MusicQueueSheet(session: PlayerSession, onDismiss: () -> Unit) {
             if (music.queue.isEmpty()) item { Text("队列为空，选择歌曲开始播放", Modifier.padding(24.dp)) }
             itemsIndexed(music.queue, key = { i, request -> "$i:${request.requestId}" }) { index, request ->
                 Row(Modifier.fillMaxWidth().heightIn(min = 52.dp).clickable { session.playMusicItem(index) }.padding(start = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Text("${index + 1}", Modifier.widthIn(min = 24.dp).padding(end = 4.dp), fontSize = 11.sp, color = MaterialTheme.colorScheme.primary)
+                    Text("${index + 1}", Modifier.widthIn(min = 24.dp).padding(end = 4.dp), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
                     Column(Modifier.weight(1f)) {
-                        Text(request.title, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, color = if (index == music.index) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface)
-                        Text(request.artist.orEmpty(), fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Text(request.title, style = MaterialTheme.typography.bodyMedium, maxLines = 1, overflow = TextOverflow.Ellipsis, color = if (index == music.index) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface)
+                        Text(request.artist.orEmpty(), style = MaterialTheme.typography.labelSmall, maxLines = 1, overflow = TextOverflow.Ellipsis, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                         var menu by remember(request.requestId, index) { mutableStateOf(false) }
                         Row {

@@ -19,6 +19,7 @@ import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Surface
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -43,7 +44,6 @@ import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import androidx.compose.ui.window.DialogWindowProvider
@@ -291,7 +291,7 @@ internal fun WebSessionBrowserImageViewer(
                             Text(
                                 text = "正在加载图片",
                                 color = Color.White.copy(alpha = 0.76f),
-                                fontSize = 14.sp,
+                                style = MaterialTheme.typography.bodyMedium,
                             )
                         }
                     },
@@ -303,7 +303,7 @@ internal fun WebSessionBrowserImageViewer(
                             Text(
                                 text = "图片加载失败",
                                 color = Color.White,
-                                fontSize = 14.sp,
+                                style = MaterialTheme.typography.bodyMedium,
                             )
                         }
                     },
@@ -323,13 +323,13 @@ internal fun WebSessionBrowserImageViewer(
                     Text(
                         text = "${pagerState.currentPage + 1}/${snapshot.items.size}",
                         color = Color.White,
-                        fontSize = 14.sp,
+                        style = MaterialTheme.typography.bodyMedium,
                         fontWeight = FontWeight.Medium,
                     )
                     Text(
                         text = "保存",
                         color = Color.White,
-                        fontSize = 14.sp,
+                        style = MaterialTheme.typography.bodyMedium,
                         fontWeight = FontWeight.Medium,
                         modifier =
                             Modifier
@@ -360,7 +360,7 @@ internal fun WebSessionBrowserImageViewer(
                         Text(
                             text = "保存原图",
                             color = Color.Black,
-                            fontSize = 15.sp,
+                            style = MaterialTheme.typography.bodyLarge,
                             fontWeight = FontWeight.Medium,
                             modifier = Modifier.padding(horizontal = 32.dp, vertical = 18.dp),
                         )

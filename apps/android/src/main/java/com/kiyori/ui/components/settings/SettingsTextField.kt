@@ -11,11 +11,14 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.kiyori.design.theme.KiyoriUiShapes
 
 @Composable
 internal fun SettingsTextField(
@@ -38,7 +41,7 @@ internal fun SettingsTextField(
     minLines: Int = 1,
     maxLines: Int = Int.MAX_VALUE,
 ) {
-    val backgroundColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.65f)
+    val backgroundColor = MaterialTheme.colorScheme.surfaceContainerHighest
     val resolvedInteractionSource = interactionSource ?: remember { MutableInteractionSource() }
     val inputEnabled = enabled && !readOnly
 
@@ -52,8 +55,8 @@ internal fun SettingsTextField(
                         Modifier
                     }
                 ),
-            shape = RoundedCornerShape(10.dp),
-            color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.35f)
+            shape = KiyoriUiShapes.card,
+            color = MaterialTheme.colorScheme.surfaceContainerLow
     ) {
         Column(modifier = Modifier.padding(10.dp)) {
             Text(
@@ -76,7 +79,7 @@ internal fun SettingsTextField(
             ) {
                 Surface(
                         modifier = Modifier.weight(1f),
-                        shape = RoundedCornerShape(6.dp),
+                        shape = KiyoriUiShapes.field,
                         color = backgroundColor,
                         tonalElevation = 0.dp
                 ) {
@@ -97,12 +100,12 @@ internal fun SettingsTextField(
                             visualTransformation = visualTransformation,
                             interactionSource = resolvedInteractionSource,
                             // BasicTextField 自身跟随宿主 IME 视口滚动；额外的聚焦请求会抢先滚动旧视口。
-                            modifier = Modifier.fillMaxWidth().heightIn(min = 40.dp),
+                            // 外部标题不是BasicTextField的label；输入后读屏仍需要字段名称。
+                            modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).semantics { contentDescription = title },
                             cursorBrush = androidx.compose.ui.graphics.SolidColor(MaterialTheme.colorScheme.primary),
                             textStyle =
-                                    TextStyle(
+                                    MaterialTheme.typography.bodyMedium.copy(
                                             color = if (enabled) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant,
-                                            fontSize = 14.sp,
                                             fontWeight = FontWeight.Normal
                                     ),
                             decorationBox = { innerTextField ->

@@ -45,6 +45,7 @@ import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -701,7 +702,7 @@ private fun DownloadTab(
         Text(
             text = label,
             color = if (selected) DownloadAccentColor else MaterialTheme.colorScheme.onSurfaceVariant,
-            fontSize = 15.sp,
+            style = MaterialTheme.typography.bodyLarge,
             fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
         )
         Spacer(modifier = Modifier.height(2.dp))
@@ -756,7 +757,7 @@ private fun DownloadSearchAndFilterBar(
                             Text(
                                 text = "搜索文件名、来源或错误",
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                fontSize = 13.sp,
+                                style = MaterialTheme.typography.bodyMedium,
                             )
                         }
                         BasicTextField(
@@ -773,9 +774,9 @@ private fun DownloadSearchAndFilterBar(
                         )
                     }
                     if (query.isNotBlank()) {
-                        Box(
-                            modifier = Modifier.size(32.dp).clickable { onQueryChange("") },
-                            contentAlignment = Alignment.Center,
+                        IconButton(
+                            onClick = { onQueryChange("") },
+                            modifier = Modifier.size(48.dp),
                         ) {
                             Icon(
                                 imageVector = Icons.Outlined.Close,
@@ -829,7 +830,7 @@ private fun DownloadSearchAndFilterBar(
                                         } else {
                                             MaterialTheme.colorScheme.onSurfaceVariant
                                         },
-                                    fontSize = 12.sp,
+                                    style = MaterialTheme.typography.bodySmall,
                                     fontWeight =
                                         if (selected) FontWeight.SemiBold else FontWeight.Normal,
                                 )
@@ -877,7 +878,7 @@ private fun DownloadRecordsPage(
                         "当前没有已下载文件"
                     },
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
-                fontSize = 13.sp,
+                style = MaterialTheme.typography.bodyMedium,
             )
         }
         return
@@ -893,7 +894,7 @@ private fun DownloadRecordsPage(
                     Text(
                         text = downloadCategoryLabel(category),
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        fontSize = 13.sp,
+                        style = MaterialTheme.typography.bodyMedium,
                         fontWeight = FontWeight.Medium,
                         modifier = Modifier.padding(start = 4.dp, bottom = 1.dp),
                     )
@@ -986,7 +987,7 @@ private fun DownloadDrawerTaskCard(
                 Text(
                     text = item.fileName,
                     color = MaterialTheme.colorScheme.onSurface,
-                    fontSize = 14.sp,
+                    style = MaterialTheme.typography.bodyMedium,
                     fontWeight = FontWeight.Medium,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
@@ -996,7 +997,7 @@ private fun DownloadDrawerTaskCard(
                     Text(
                         text = drawerStatusLabel(item.status),
                         color = drawerStatusColor(item.status),
-                        fontSize = 11.sp,
+                        style = MaterialTheme.typography.labelSmall,
                     )
                 }
             }
@@ -1004,7 +1005,7 @@ private fun DownloadDrawerTaskCard(
                 Text(
                     text = browserDownloadDisplayUrl(sourceUrl),
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    fontSize = 11.sp,
+                    style = MaterialTheme.typography.labelSmall,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.padding(top = 3.dp),
@@ -1015,7 +1016,7 @@ private fun DownloadDrawerTaskCard(
                 Text(
                     text = meta,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    fontSize = 11.sp,
+                    style = MaterialTheme.typography.labelSmall,
                     modifier = Modifier.padding(top = 3.dp),
                 )
             }
@@ -1023,7 +1024,7 @@ private fun DownloadDrawerTaskCard(
                 Text(
                     text = item.errorMessage,
                     color = MaterialTheme.colorScheme.error,
-                    fontSize = 11.sp,
+                    style = MaterialTheme.typography.labelSmall,
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.padding(top = 3.dp),
@@ -1047,7 +1048,7 @@ private fun DownloadDrawerTaskCard(
                 Text(
                     text = drawerProgressText(item),
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    fontSize = 11.sp,
+                    style = MaterialTheme.typography.labelSmall,
                     modifier = Modifier.padding(top = 4.dp),
                 )
             }
@@ -1094,7 +1095,7 @@ private fun DownloadInlineAction(title: String, onClick: () -> Unit) {
         Text(
             text = title,
             color = DownloadAccentColor,
-            fontSize = 13.sp,
+            style = MaterialTheme.typography.bodyMedium,
             fontWeight = FontWeight.Medium,
         )
     }
@@ -1166,7 +1167,7 @@ private fun DownloadSortDialog(
                     ) {
                         Text(
                             text = downloadSortModeLabel(mode),
-                            fontSize = 14.sp,
+                            style = MaterialTheme.typography.bodyMedium,
                             modifier = Modifier.weight(1f),
                         )
                         if (mode == currentMode) {
@@ -1202,7 +1203,7 @@ private fun DownloadDeleteManyDialog(
                     modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 24.dp),
                     horizontalAlignment = Alignment.CenterHorizontally,
                 ) {
-                    Text(message, fontSize = 15.sp, color = MaterialTheme.colorScheme.onSurface)
+                    Text(message, style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurface)
                 }
                 HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
                 Row(modifier = Modifier.fillMaxWidth().height(50.dp)) {
@@ -1233,7 +1234,7 @@ private fun DialogActionCell(
     modifier: Modifier,
 ) {
     Box(modifier = modifier.fillMaxSize().clickable(onClick = onClick), contentAlignment = Alignment.Center) {
-        Text(title, color = color, fontSize = 15.sp, fontWeight = FontWeight.Medium)
+        Text(title, color = color, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Medium)
     }
 }
 
@@ -1273,7 +1274,7 @@ private fun DownloadActionDialog(
                                             .clickable(onClick = action.onClick),
                                     contentAlignment = Alignment.Center,
                                 ) {
-                                    Text(action.title, fontSize = 13.sp, fontWeight = FontWeight.Medium)
+                                    Text(action.title, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium)
                                 }
                             }
                             repeat(columns - rowActions.size) { Spacer(modifier = Modifier.weight(1f)) }
@@ -1314,7 +1315,7 @@ private fun RenameBrowserDownloadDialog(
                     singleLine = true,
                 )
                 if (showError) {
-                    Text("输入内容不能为空", color = MaterialTheme.colorScheme.error, fontSize = 11.sp)
+                    Text("输入内容不能为空", color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.labelSmall)
                 }
                 Spacer(modifier = Modifier.height(12.dp))
                 Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {

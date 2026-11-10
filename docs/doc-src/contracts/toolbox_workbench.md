@@ -7,12 +7,15 @@ status: active
 
 ## 目录与身份
 
-工具目录由 `ScreenRouteRegistry` 的 `TOOLBOX` 注册项、文档和音乐 Shell 入口、
+工具目录由 `ScreenRouteRegistry` 的 `TOOLBOX` 注册项、文档和音乐 Shell 入口、内置阅读入口、
 内置记忆库插件投影形成，动态扩展按实际注册项追加。`ToolboxCatalog` 只负责名称、
 搜索别名和默认用途，`ToolboxPreferences` 继续持有常用、颜色、归属和排序。
 用户保存的归属优先于默认分类，展示名称变化不能重建偏好或改变路由身份。
 原生工具顶栏通过同一 `ToolboxCatalog` 展示名投影解析，不能单独读取遗留工具名称；
 参数化插件匹配完整导航身份，未知子页面仍使用自己的标题，不强行改成根工具名。
+
+「影音阅读」的 `kiyori.reading` 打开同 APK 的原版 MD3 运行时；其页面不套用普通工具表单主题。
+文档保留 Office 与文本编辑，TXT/EPUB 的阅读动作复用同一 MD3 正文与进度，见[阅读合同](legado_md3_reading.md)。
 
 “网页打包”沿用 `toolbox.html_packager`；“模型服务商”沿用 `toolbox.token_config`，
 用于打开服务商网页，不另建模型配置 owner；“日志控制台”沿用 `toolbox.logcat`。
@@ -29,16 +32,19 @@ status: active
 - 工作台 section、输出分块和页面可见性/返回注册由 `ui.components` 共享层持有。
   旧 app 导入入口只委派到同一对象，领域工具不通过反向依赖 app 来创建第二个返回 owner。
 - 复用当前 Material 颜色、语义色与 `KiyoriUiShapes`；卡片采用低层级 surface、轻描边和零阴影。
-- `KiyoriToolboxTheme` 仅收紧普通工具表单的局部 typography，保留系统字体缩放；
+- `KiyoriToolboxTheme` 只声明紧凑表单模式，完整继承根颜色、字体和用户字号；
   不替换文档正文、独立影音顶栏、全局主题或终端字体。
 - `KiyoriCompactTextField` 使用真实 `BasicTextField` 与 Material 描边装饰，视觉最小高度
-  44dp；多行、标签、supporting text 和大字体自然增高，不能固定高度裁切内容。
+  48dp；多行、标签、supporting text 和大字体自然增高，不能固定高度裁切内容。
 - 调用方焦点、测试标签和菜单锚点附着到编辑节点；密码、错误、禁用、键盘动作与选择语义保留。
 - Compose DSL 工具页共用相同局部主题；`ToolboxAwareTextField` 保留 TextFieldValue 的选区、
   IME composing 和既有 echo guard。生成器、模板与生成结果均消费 enabled，聊天 XML 渲染不受影响。
 - DSL 输入框和选项芯片的 `shape` 同步经过类型与原生渲染；芯片默认沿用 Material 小圆角，
   不人为覆盖成 0dp。OpenAI 搜索的页签、上下文选项、筛选、输入和按钮统一使用 12dp 圆角。
-- 表单采用 12dp 卡片内边距和分层标题；可换行的动作使用 `FlowRow`。
+- 表单采用 12dp 卡片内边距、12dp 节奏和分层标题；可换行的动作使用 `FlowRow`。
+  简单参数工具复用 `ToolboxForm`，正文居中且最大宽度 840dp；长日志、数据库、媒体和画布保留专业内容几何。
+  目录使用 `ToolboxToolList` 的名称、用途和独立更多动作，按窗口及字体调整列数，保留长按管理。
+  配色、收藏、搜索、分组与顺序仍从原偏好 owner 读取；生图底栏复用公共导航组件。
   Shell、自动化和日志的上部控制区在矮视口中独立滚动，为结果保留空间。
 - 长输出完整保留，以有界列表分段测量。分段不能切开 UTF-16 代理对或 CRLF，
   复制使用原始结果，不能把预览布局当成业务截断策略。

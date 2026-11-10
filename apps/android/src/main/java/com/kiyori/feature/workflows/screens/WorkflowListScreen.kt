@@ -712,14 +712,13 @@ fun WorkflowCard(
                         Box(
                             modifier = Modifier
                                 .clip(MaterialTheme.shapes.extraSmall)
-                                .background(MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.5f))
+                                .background(MaterialTheme.colorScheme.errorContainer)
                                 .padding(horizontal = 6.dp, vertical = 2.dp)
                         ) {
                             Text(
                                 text = stringResource(R.string.workflow_disabled),
                                 style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.error,
-                                fontSize = 10.sp
+                                color = MaterialTheme.colorScheme.onErrorContainer
                             )
                         }
                     }
@@ -733,7 +732,6 @@ fun WorkflowCard(
                         Switch(
                             checked = workflow.enabled,
                             onCheckedChange = onEnabledChange,
-                            modifier = Modifier.scale(0.82f),
                             colors =
                                 SwitchDefaults.colors(
                                     checkedThumbColor = workflowColors.icon,
@@ -896,7 +894,6 @@ fun ExecutionStatusBar(
                         text = formatRelativeTime(it),
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f),
-                        fontSize = 10.sp
                     )
                 }
             }

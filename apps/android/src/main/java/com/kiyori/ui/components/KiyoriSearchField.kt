@@ -36,7 +36,7 @@ internal fun KiyoriSearchField(
     keyboardOptions: KeyboardOptions = KeyboardOptions.Default,
     keyboardActions: KeyboardActions = KeyboardActions.Default,
     leadingWidth: androidx.compose.ui.unit.Dp? = 30.dp,
-    trailingWidth: androidx.compose.ui.unit.Dp = 30.dp,
+    trailingWidth: androidx.compose.ui.unit.Dp = 48.dp,
     contentPadding: PaddingValues = PaddingValues(horizontal = 11.dp, vertical = 5.dp),
     leadingSpacing: androidx.compose.ui.unit.Dp = 8.dp,
 ) {
@@ -88,7 +88,7 @@ private fun KiyoriSearchDecoration(
     placeholder: (@Composable () -> Unit)?, leading: (@Composable () -> Unit)?,
     trailing: (@Composable () -> Unit)?, inner: @Composable () -> Unit,
     leadingWidth: androidx.compose.ui.unit.Dp? = 30.dp,
-    trailingWidth: androidx.compose.ui.unit.Dp = 30.dp,
+    trailingWidth: androidx.compose.ui.unit.Dp = 48.dp,
     contentPadding: PaddingValues = PaddingValues(horizontal = 11.dp, vertical = 5.dp),
     leadingSpacing: androidx.compose.ui.unit.Dp = 8.dp,
 ) {
@@ -104,12 +104,12 @@ private fun KiyoriSearchDecoration(
             border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline)) {
             Row(Modifier.heightIn(min = KiyoriSearchGeometry.fieldHeight.dp)
                 .padding(contentPadding), verticalAlignment = Alignment.CenterVertically) {
-                // 小图标按钮的视觉槽位不能触发 Material 默认 48dp 布局，把整个输入框撑高。
-                CompositionLocalProvider(LocalMinimumInteractiveComponentSize provides 0.dp) {
+                // 为操作分配真实槽位，避免依赖越界触控扩张侵入输入文字或相邻按钮。
+                // 图标仍可紧凑绘制；显式传入的旧30dp槽位不能压缩Material最小操作区域。
                     if (leading != null) {
                         // 文本选项按内容占宽，图标仍保留调用方的固定槽位。
-                        Box((if (leadingWidth == null) Modifier.wrapContentWidth() else Modifier.width(leadingWidth))
-                            .heightIn(min = 30.dp), contentAlignment = Alignment.Center) { leading() }
+                        Box((if (leadingWidth == null) Modifier.wrapContentWidth() else Modifier.width(leadingWidth.coerceAtLeast(48.dp)))
+                            .heightIn(min = 48.dp), contentAlignment = Alignment.Center) { leading() }
                         Spacer(Modifier.width(leadingSpacing))
                     }
                     Box(Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
@@ -118,9 +118,8 @@ private fun KiyoriSearchDecoration(
                     }
                     if (trailing != null) {
                         Spacer(Modifier.width(8.dp))
-                        Box(Modifier.width(trailingWidth).heightIn(min = 30.dp), contentAlignment = Alignment.Center) { trailing() }
+                        Box(Modifier.width(trailingWidth.coerceAtLeast(48.dp)).heightIn(min = 48.dp), contentAlignment = Alignment.Center) { trailing() }
                     }
-                }
             }
         }
     }

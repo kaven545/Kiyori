@@ -28,6 +28,10 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.material3.TextButton
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -41,6 +45,7 @@ import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ColorScheme
+import androidx.compose.material3.Typography
 import androidx.compose.material3.ElevatedCard
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
@@ -83,13 +88,14 @@ import kotlinx.coroutines.delay
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun PermissionRequestContent(
+internal fun PermissionRequestContent(
     toolName: String,
     operationDescription: String,
     onAllow: () -> Unit,
     onDeny: () -> Unit,
     onAlwaysAllow: () -> Unit,
     colorScheme: ColorScheme? = null,
+    typography: Typography? = null,
     tool: AITool? = null
 ) {
     var visible by remember { mutableStateOf(false) }
@@ -99,9 +105,7 @@ private fun PermissionRequestContent(
         visible = true
     }
 
-    val contentScrollState = rememberScrollState()
-
-    FloatingWindowTheme(colorScheme = colorScheme) {
+    FloatingWindowTheme(colorScheme = colorScheme, typography = typography) {
         Box(
             modifier = Modifier
                 .fillMaxSize()
@@ -112,132 +116,109 @@ private fun PermissionRequestContent(
                 visible = visible,
                 enter = fadeIn(tween(300)) + scaleIn(tween(300), initialScale = 0.9f)
             ) {
-                ElevatedCard(
-                    modifier = Modifier
-                        .fillMaxWidth(0.85f)
-                        .fillMaxHeight(0.65f)
-                        .padding(16.dp),
-                    shape = KiyoriUiShapes.dialog,
-                    colors = CardDefaults.elevatedCardColors(
-                        containerColor = MaterialTheme.colorScheme.surfaceContainerHigh
-                    ),
-                    elevation = CardDefaults.elevatedCardElevation(defaultElevation = 6.dp)
+                PermissionRequestPanel(toolName, operationDescription, onAllow, onDeny, onAlwaysAllow, tool)
+            }
+        }
+    }
+}
+
+/** 权限确认的无状态正文；显示动画与系统窗口仍由原宿主持有。 */
+@Composable
+internal fun PermissionRequestPanel(
+    toolName: String,
+    operationDescription: String,
+    onAllow: () -> Unit,
+    onDeny: () -> Unit,
+    onAlwaysAllow: () -> Unit,
+    tool: AITool? = null,
+) {
+    val contentScrollState = rememberScrollState()
+    ElevatedCard(
+        modifier = Modifier
+            .widthIn(max = 560.dp)
+            .fillMaxWidth()
+            .fillMaxHeight(0.9f)
+            .padding(16.dp),
+        shape = KiyoriUiShapes.dialog,
+        colors = CardDefaults.elevatedCardColors(
+            containerColor = MaterialTheme.colorScheme.surfaceContainerHigh
+        ),
+        elevation = CardDefaults.elevatedCardElevation(defaultElevation = 6.dp)
+    ) {
+        Column(
+            modifier = Modifier.padding(horizontal = 20.dp, vertical = 20.dp),
+            horizontalAlignment = Alignment.CenterHorizontally
+        ) {
+            Column(
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxWidth()
+                    .verticalScroll(contentScrollState),
+                horizontalAlignment = Alignment.CenterHorizontally
+            ) {
+                Icon(
+                    imageVector = Icons.Default.Shield,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.size(36.dp)
+                )
+
+                Spacer(modifier = Modifier.height(8.dp))
+
+                Text(
+                    text = stringResource(R.string.permission_request),
+                    style = MaterialTheme.typography.titleLarge,
+                    fontWeight = FontWeight.Bold,
+                    color = MaterialTheme.colorScheme.onSurface
+                )
+
+                Spacer(modifier = Modifier.height(4.dp))
+
+                Text(
+                    text = stringResource(R.string.ai_assistant_requests_operation),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    textAlign = TextAlign.Center
+                )
+
+                Spacer(modifier = Modifier.height(16.dp))
+
+                PermissionDetails(
+                    operationDescription = operationDescription,
+                    toolName = toolName,
+                    toolParameters = tool?.parameters
+                )
+                Spacer(Modifier.height(12.dp))
+                Text(stringResource(R.string.permission_change_reminder),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.Center)
+            }
+
+            Spacer(modifier = Modifier.height(16.dp))
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                OutlinedButton(
+                    onClick = onDeny, modifier = Modifier.weight(1f).heightIn(min = 48.dp),
+                    shape = KiyoriUiShapes.control,
+                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
                 ) {
-                    Column(
-                        modifier = Modifier.padding(horizontal = 20.dp, vertical = 20.dp),
-                        horizontalAlignment = Alignment.CenterHorizontally
-                    ) {
-                        Column(
-                            modifier = Modifier
-                                .weight(1f)
-                                .fillMaxWidth()
-                                .verticalScroll(contentScrollState),
-                            horizontalAlignment = Alignment.CenterHorizontally
-                        ) {
-                            Icon(
-                                imageVector = Icons.Default.Shield,
-                                contentDescription = "Permission Icon",
-                                tint = MaterialTheme.colorScheme.primary,
-                                modifier = Modifier.size(36.dp)
-                            )
-
-                            Spacer(modifier = Modifier.height(8.dp))
-
-                            Text(
-                                text = stringResource(R.string.permission_request),
-                                style = MaterialTheme.typography.titleLarge.copy(
-                                    fontSize = 20.sp
-                                ),
-                                fontWeight = FontWeight.Bold,
-                                color = MaterialTheme.colorScheme.onSurface
-                            )
-
-                            Spacer(modifier = Modifier.height(4.dp))
-
-                            Text(
-                                text = stringResource(R.string.ai_assistant_requests_operation),
-                                style = MaterialTheme.typography.bodyMedium.copy(
-                                    fontSize = 15.sp
-                                ),
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                textAlign = TextAlign.Center
-                            )
-
-                            Spacer(modifier = Modifier.height(16.dp))
-
-                            PermissionDetails(
-                                operationDescription = operationDescription,
-                                toolName = toolName,
-                                toolParameters = tool?.parameters
-                            )
-                        }
-
-                        Spacer(modifier = Modifier.height(16.dp))
-
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(12.dp)
-                        ) {
-                            OutlinedButton(
-                                onClick = onDeny,
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .height(44.dp),
-                                shape = KiyoriUiShapes.control,
-                                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline)
-                            ) {
-                                Text(
-                                    stringResource(R.string.permission_request_deny),
-                                    style = MaterialTheme.typography.labelLarge.copy(
-                                        fontSize = 15.sp
-                                    )
-                                )
-                            }
-
-                            Column(
-                                modifier = Modifier.weight(1f),
-                                horizontalAlignment = Alignment.CenterHorizontally
-                            ) {
-                                Button(
-                                    onClick = onAllow,
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .height(44.dp),
-                                    shape = KiyoriUiShapes.control
-                                ) {
-                                    Text(
-                                        stringResource(R.string.permission_request_allow),
-                                        style = MaterialTheme.typography.labelLarge.copy(
-                                            fontSize = 15.sp
-                                        )
-                                    )
-                                }
-                                Spacer(modifier = Modifier.height(8.dp))
-                                Text(
-                                    text = stringResource(R.string.permission_request_always_allow),
-                                    style = MaterialTheme.typography.bodySmall.copy(
-                                        fontSize = 12.sp
-                                    ),
-                                    color = MaterialTheme.colorScheme.primary,
-                                    modifier = Modifier
-                                        .clickable { onAlwaysAllow() }
-                                        .padding(vertical = 4.dp)
-                                )
-                            }
-                        }
-
-                        Spacer(modifier = Modifier.height(8.dp))
-
-                        Text(
-                            text = stringResource(R.string.permission_change_reminder),
-                            style = MaterialTheme.typography.bodySmall.copy(
-                                fontSize = 12.sp
-                            ),
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            textAlign = TextAlign.Center
-                        )
-                    }
+                    Text(stringResource(R.string.permission_request_deny), style = MaterialTheme.typography.labelLarge)
                 }
+                Button(
+                    onClick = onAllow, modifier = Modifier.weight(1f).heightIn(min = 48.dp),
+                    shape = KiyoriUiShapes.control,
+                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
+                ) {
+                    Text(stringResource(R.string.permission_request_allow), style = MaterialTheme.typography.labelLarge)
+                }
+            }
+            TextButton(
+                onClick = onAlwaysAllow, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
+            ) {
+                Text(stringResource(R.string.permission_request_always_allow), style = MaterialTheme.typography.labelLarge)
             }
         }
     }
@@ -263,9 +244,7 @@ private fun PermissionDetails(
         if (!toolParameters.isNullOrEmpty()) {
             Text(
                 text = stringResource(R.string.parameter_details),
-                style = MaterialTheme.typography.titleMedium.copy(
-                    fontSize = 17.sp
-                ),
+                style = MaterialTheme.typography.titleMedium,
                 color = MaterialTheme.colorScheme.onSurface,
                 fontWeight = FontWeight.Medium
             )
@@ -291,16 +270,12 @@ private fun DetailItem(label: String, value: String) {
     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
         Text(
             text = label,
-            style = MaterialTheme.typography.labelMedium.copy(
-                fontSize = 15.sp
-            ),
+            style = MaterialTheme.typography.labelMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )
         Text(
             text = value,
-            style = MaterialTheme.typography.bodyLarge.copy(
-                fontSize = 17.sp
-            ),
+            style = MaterialTheme.typography.bodyLarge,
             fontWeight = FontWeight.Medium,
             color = MaterialTheme.colorScheme.onSurface
         )
@@ -312,18 +287,14 @@ private fun ParameterItem(param: ToolParameter) {
     Column {
         Text(
             text = param.name,
-            style = MaterialTheme.typography.labelMedium.copy(
-                fontSize = 15.sp
-            ),
+            style = MaterialTheme.typography.labelMedium,
             color = MaterialTheme.colorScheme.primary,
             fontWeight = FontWeight.Medium
         )
         Spacer(modifier = Modifier.height(2.dp))
         Text(
             text = param.value,
-            style = MaterialTheme.typography.bodyMedium.copy(
-                fontSize = 15.sp
-            ),
+            style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )
     }
@@ -334,13 +305,15 @@ class PermissionRequestOverlay(private val context: Context) {
     private var windowManager: WindowManager? = null
     private var overlayView: ComposeView? = null
     private var lifecycleOwner: ServiceLifecycleOwner? = null
-    private var colorScheme: ColorScheme? = null
+    private var colorScheme by mutableStateOf<ColorScheme?>(null)
+    private var typography by mutableStateOf<Typography?>(null)
 
     /**
      * 设置颜色方案
      */
-    fun setColorScheme(colorScheme: ColorScheme?) {
+    fun setColorScheme(colorScheme: ColorScheme?, typography: Typography? = null) {
         this.colorScheme = colorScheme
+        this.typography = typography
     }
 
     /**
@@ -411,6 +384,7 @@ class PermissionRequestOverlay(private val context: Context) {
                     toolName = tool.name,
                     operationDescription = operationDescription,
                     colorScheme = colorScheme,
+                    typography = typography,
                     tool = tool,
                     onAllow = {
                         onResult(PermissionRequestResult.ALLOW)

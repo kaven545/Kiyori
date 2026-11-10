@@ -58,7 +58,6 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import com.ai.assistance.operit.core.tools.defaultTool.websession.browser.WebSessionBrowserMediaCandidate
 import com.kiyori.design.theme.KiyoriSemanticTone
 import com.kiyori.design.theme.KiyoriUiShapes
@@ -302,8 +301,7 @@ private fun BrowserMediaFormatChip(
                     } else {
                         MaterialTheme.colorScheme.onSurface
                     },
-                fontSize = 11.sp,
-                lineHeight = 14.sp,
+                style = MaterialTheme.typography.labelSmall,
                 fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
             )
         }
@@ -358,16 +356,14 @@ private fun BrowserMediaCandidateCard(
                 Text(
                     text = browserMediaDurationLabel(candidate),
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    fontSize = 11.sp,
-                    lineHeight = 14.sp,
+                    style = MaterialTheme.typography.labelSmall,
                     fontWeight = FontWeight.Medium,
                 )
             }
             Text(
                 text = candidate.url,
                 color = MaterialTheme.colorScheme.onSurface,
-                fontSize = 12.sp,
-                lineHeight = 16.sp,
+                style = MaterialTheme.typography.bodySmall,
                 fontFamily = FontFamily.Monospace,
                 maxLines = 3,
                 overflow = TextOverflow.Ellipsis,
@@ -382,8 +378,7 @@ private fun BrowserMediaCandidateCard(
                 Text(
                     text = rankingDetails,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    fontSize = 11.sp,
-                    lineHeight = 14.sp,
+                    style = MaterialTheme.typography.labelSmall,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.padding(top = 5.dp),
@@ -405,7 +400,7 @@ private fun BrowserMediaCandidateCard(
                         modifier = Modifier.size(15.dp),
                     )
                     Spacer(modifier = Modifier.width(5.dp))
-                    Text(text = "下载", fontSize = 12.sp)
+                    Text(text = "下载", style = MaterialTheme.typography.bodySmall)
                 }
                 Button(
                     onClick = onPlay,
@@ -426,7 +421,7 @@ private fun BrowserMediaCandidateCard(
                             } else {
                                 "播放"
                             },
-                        fontSize = 12.sp,
+                        style = MaterialTheme.typography.bodySmall,
                     )
                 }
             }
@@ -443,8 +438,7 @@ private fun BrowserMediaLabel(
     Text(
         text = text,
         color = foreground,
-        fontSize = 10.sp,
-        lineHeight = 13.sp,
+        style = MaterialTheme.typography.labelSmall,
         fontWeight = FontWeight.SemiBold,
         fontFamily = FontFamily.Monospace,
         modifier =
@@ -475,8 +469,7 @@ private fun BrowserMediaCandidateEmptyState() {
             Text(
                 text = "当前网页暂未发现可识别的音视频资源",
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
-                fontSize = 13.sp,
-                lineHeight = 17.sp,
+                style = MaterialTheme.typography.bodyMedium,
                 fontWeight = FontWeight.Medium,
                 modifier = Modifier.padding(top = 10.dp),
             )
@@ -549,12 +542,12 @@ private fun BrowserMediaUnavailableRow(
             Text(
                 text = title,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
-                fontSize = 14.sp,
+                style = MaterialTheme.typography.bodyMedium,
             )
             Text(
                 text = description,
                 color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.72f),
-                fontSize = 11.sp,
+                style = MaterialTheme.typography.labelSmall,
             )
         }
     }
@@ -585,8 +578,7 @@ private fun BrowserMediaActionRow(
             Text(
                 text = title,
                 color = MaterialTheme.colorScheme.onSurface,
-                fontSize = 14.sp,
-                lineHeight = 18.sp,
+                style = MaterialTheme.typography.bodyMedium,
                 modifier = Modifier.padding(start = 12.dp),
             )
         }
@@ -618,8 +610,7 @@ private fun BrowserMediaCandidateLinkDialog(
                 Text(
                     text = candidate.url,
                     color = MaterialTheme.colorScheme.onSurface,
-                    fontSize = 12.sp,
-                    lineHeight = 18.sp,
+                    style = MaterialTheme.typography.bodySmall,
                     fontFamily = FontFamily.Monospace,
                     modifier = Modifier.padding(16.dp),
                 )
@@ -634,7 +625,7 @@ private fun BrowserMediaCandidateLinkDialog(
                     modifier = Modifier.heightIn(min = 40.dp),
                     contentPadding = PaddingValues(horizontal = 14.dp),
                 ) {
-                    Text(text = "关闭", fontSize = 12.sp)
+                    Text(text = "关闭", style = MaterialTheme.typography.bodySmall)
                 }
                 Spacer(modifier = Modifier.width(8.dp))
                 Button(
@@ -648,7 +639,7 @@ private fun BrowserMediaCandidateLinkDialog(
                         modifier = Modifier.size(15.dp),
                     )
                     Spacer(modifier = Modifier.width(5.dp))
-                    Text(text = "复制", fontSize = 12.sp)
+                    Text(text = "复制", style = MaterialTheme.typography.bodySmall)
                 }
             }
         }

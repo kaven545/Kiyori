@@ -1,5 +1,6 @@
 import com.android.build.api.variant.ApplicationAndroidComponentsExtension
 import com.android.build.api.variant.LibraryAndroidComponentsExtension
+import com.kiyori.buildlogic.reader.ReaderMarkdownTransform
 
 buildscript {
     val objectboxVersion = "5.4.2"
@@ -19,11 +20,37 @@ plugins {
     alias(libs.plugins.kotlin.serialization) apply false
     alias(libs.plugins.legacy.kapt) apply false
     alias(libs.plugins.kotlin.parcelize) apply false
+    alias(readerLibs.plugins.ksp) apply false
+    alias(readerLibs.plugins.room) apply false
+    alias(readerLibs.plugins.aboutlibraries.android) apply false
 }
 
 // 单一版本来源也约束固定 gitlink 的 terminal 和 Flutter 生成模块。
 // finalizeDsl 在模块自己的配置之后执行，避免生成目录或子模块出现未记录修改。
 subprojects {
+    // 变换注册在消费者项目；app 打包与 reader 单测必须解析同一份隔离制品。
+    dependencies {
+        attributesSchema.attribute(ReaderMarkdownTransform.attribute)
+        ReaderMarkdownTransform.modules.filter { it.startsWith("io.noties.markwon:") }.forEach { module ->
+            components.withModule(module) {
+                allVariants {
+                    withDependencies {
+                        filter { it.group == "io.noties.markwon" }.forEach { dependency ->
+                            dependency.attributes { attribute(ReaderMarkdownTransform.attribute, "embedded") }
+                        }
+                    }
+                }
+            }
+        }
+        artifactTypes.maybeCreate("aar").attributes.attribute(ReaderMarkdownTransform.attribute, "original")
+        artifactTypes.configureEach {
+            if (name in setOf("aar", "jar")) attributes.attribute(ReaderMarkdownTransform.attribute, "original")
+        }
+        registerTransform(ReaderMarkdownTransform::class) {
+            from.attribute(ReaderMarkdownTransform.attribute, "original")
+            to.attribute(ReaderMarkdownTransform.attribute, "embedded")
+        }
+    }
     // 集中输出但按完整模块 ID 隔离，避免各模块覆盖彼此的中间产物。
     layout.buildDirectory.set(rootProject.layout.buildDirectory.dir("android/${path.removePrefix(":").replace(':', '/')}"))
     val nativeStateDirectory = rootProject.layout.projectDirectory.dir(".cxx/android/${path.removePrefix(":").replace(':', '/')}")

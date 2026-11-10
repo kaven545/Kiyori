@@ -55,7 +55,7 @@ internal fun KiyoriCompactTextField(
     // 调用方的焦点、测试和下拉菜单锚点必须附着到真正的编辑节点。
     BasicTextField(
         value = value, onValueChange = onValueChange,
-        modifier = modifier.fillMaxWidth().heightIn(min = 44.dp)
+        modifier = modifier.fillMaxWidth().heightIn(min = 48.dp)
             .semantics { if (isError) error(invalidInput) }
             .then(if (label != null) Modifier.padding(top = 7.dp) else Modifier),
         enabled = enabled, readOnly = readOnly,

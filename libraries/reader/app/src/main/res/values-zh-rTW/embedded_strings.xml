@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="legado_md3_host_update">閱讀已內建於 Kiyori，請透過 Kiyori 的應用程式更新取得新版。</string>
+    <string name="legado_md3_invalid_import">無法匯入此內容，請使用具有讀取授權的檔案分享或有效的線上書源連結。</string>
+    <string name="legado_md3_data_permission_label">存取 Kiyori 閱讀資料</string>
+    <string name="legado_md3_data_permission_description">允許此應用程式讀取及修改 Kiyori 閱讀的書架、書源、訂閱與閱讀進度。只授權給可信任的閱讀客戶端，可在系統應用程式權限中撤銷。</string>
+</resources>

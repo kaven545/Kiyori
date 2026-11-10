@@ -4,6 +4,11 @@
 [专项](../../TODO/document_workbench/index.md)。办公执行引擎继续遵循[扩展契约](../contracts/extensions_workspace.md)。
 原生 Office 引擎集成的独立技术和许可证门槛见[办公引擎集成边界](document_engine_integration.md)。
 
+TXT/EPUB 的显式「阅读」动作已接到同 APK 的 MD3 阅读器；原文档、Office、编辑缓冲区和草稿仍由工作台持有。
+双入口、只读 URI、修订及返回语义见[阅读合同](../contracts/legado_md3_reading.md)。
+下文旧小说画布的排版与收栏策略仅描述保留的工作台实现，不作为 MD3 正文 UI 的设计来源；
+新入口完成设备回归后再移除被替代路径，不能先删除兼容数据。
+
 ## 产品决策
 
 工作台模态窗口和外层 `Surface` 均使用不透明 surface 底色，避免 CodeEditor 的 SurfaceView

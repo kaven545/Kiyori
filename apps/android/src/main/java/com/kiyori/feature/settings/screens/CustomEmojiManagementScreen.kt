@@ -24,7 +24,6 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import coil.compose.AsyncImage
 import com.ai.assistance.operit.R
@@ -178,7 +177,7 @@ fun CustomEmojiManagementScreen(
                             modifier = Modifier.size(16.dp)
                         )
                         Spacer(modifier = Modifier.width(4.dp))
-                        Text(stringResource(R.string.create_group), fontSize = 12.sp)
+                        Text(stringResource(R.string.create_group), style = MaterialTheme.typography.bodySmall)
                     }
 
                     // 删除分组按钮
@@ -197,7 +196,7 @@ fun CustomEmojiManagementScreen(
                             modifier = Modifier.size(16.dp)
                         )
                         Spacer(modifier = Modifier.width(4.dp))
-                        Text(stringResource(R.string.delete_group), fontSize = 12.sp)
+                        Text(stringResource(R.string.delete_group), style = MaterialTheme.typography.bodySmall)
                     }
                 }
 
@@ -216,7 +215,7 @@ fun CustomEmojiManagementScreen(
                         modifier = Modifier.size(16.dp)
                     )
                     Spacer(modifier = Modifier.width(4.dp))
-                    Text(stringResource(R.string.reset_to_default), fontSize = 12.sp)
+                    Text(stringResource(R.string.reset_to_default), style = MaterialTheme.typography.bodySmall)
                 }
             }
 

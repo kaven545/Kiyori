@@ -37,14 +37,15 @@ internal fun ToolboxAwareTextField(
         OutlinedTextField(value, onValueChange, modifier = modifier, label = label, placeholder = placeholder,
             prefix = prefix, suffix = suffix, leadingIcon = leadingIcon, trailingIcon = trailingIcon,
             supportingText = supportingText, singleLine = singleLine, minLines = minLines, maxLines = maxLines,
-            enabled = enabled, readOnly = readOnly, isError = isError, textStyle = textStyle, visualTransformation = visualTransformation, shape = shape)
+            enabled = enabled, readOnly = readOnly, isError = isError,
+            textStyle = MaterialTheme.typography.bodyMedium.merge(textStyle), visualTransformation = visualTransformation, shape = shape)
         return
     }
     val interactions = remember { MutableInteractionSource() }
     val invalid = stringResource(R.string.toolbox_invalid_input)
     val colors = OutlinedTextFieldDefaults.colors()
     BasicTextField(value, onValueChange,
-        modifier = modifier.heightIn(min = 44.dp).semantics { if (isError) error(invalid) }
+        modifier = modifier.heightIn(min = 48.dp).semantics { if (isError) error(invalid) }
             .then(if (label != null) Modifier.padding(top = 7.dp) else Modifier),
         enabled = enabled, readOnly = readOnly, textStyle = MaterialTheme.typography.bodyMedium.merge(textStyle).copy(
             color = if (!enabled) MaterialTheme.colorScheme.onSurface.copy(alpha = 0.38f)

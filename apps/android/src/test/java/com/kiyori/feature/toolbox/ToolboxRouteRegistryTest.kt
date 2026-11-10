@@ -8,6 +8,13 @@ import org.junit.Test
 import org.mockito.kotlin.*
 
 class ToolboxRouteRegistryTest {
+    @Test fun imageToolsShareTheToolboxPresentationWithoutChangingTheirRouteIdentity() {
+        for ((screen, id) in listOf(Screen.ImageStitch to "native.image_stitch",
+            Screen.ImageCompress to "native.image_compress", Screen.ImageUpscale to "native.image_upscale")) {
+            assertEquals(com.kiyori.ui.common.NavItem.Toolbox, screen.navItem)
+            assertEquals(id, ScreenRouteRegistry.routeIdOf(screen))
+        }
+    }
     @Test fun redundantDirectoryEntriesDisappearButExistingRoutesStillResolve() {
         val context = mock<Context>()
         whenever(context.getString(any())).thenReturn("工具")

@@ -41,7 +41,10 @@ fun ProcessLimitRemoverScreen(navController: NavController? = null) {
         raw == "2147483647" -> stringResource(R.string.process_limit_status_removed, raw)
         else -> stringResource(R.string.process_limit_status_limited, raw)
     }
-    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+    LazyColumn(Modifier.fillMaxSize().wrapContentWidth(Alignment.CenterHorizontally)
+        .widthIn(max = com.kiyori.design.theme.KiyoriLayoutTokens.formMaxWidth),
+        contentPadding = PaddingValues(com.kiyori.design.theme.KiyoriLayoutTokens.pagePadding),
+        verticalArrangement = Arrangement.spacedBy(com.kiyori.design.theme.KiyoriLayoutTokens.sectionGap)) {
         item {
             ToolboxSection(stringResource(R.string.process_limit_current_status), Icons.Outlined.Settings) {
                 Text(status, style = MaterialTheme.typography.titleMedium)

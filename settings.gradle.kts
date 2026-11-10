@@ -16,6 +16,9 @@ if (flutterFoundation) {
     }
 }
 dependencyResolutionManagement {
+    versionCatalogs {
+        create("readerLibs") { from(files("libraries/reader/gradle/libs.versions.toml")) }
+    }
     // Flutter 的官方 source plugin 会声明引擎 Maven 源；只在明确验证构建中允许声明，
     // 仍优先使用这里的集中源，普通产品构建保持原有禁止项目源的约束。
     repositoriesMode.set(if (flutterFoundation) RepositoriesMode.PREFER_SETTINGS else RepositoriesMode.FAIL_ON_PROJECT_REPOS)
@@ -42,6 +45,7 @@ include(":mmd")
 include(":fbx")
 include(":showerclient")
 include(":quickjs")
+include(":reader", ":reader:book", ":reader:rhino")
 
 // Logical module identities stay stable; directories describe repository roles.
 project(":app").projectDir = file("apps/android")
@@ -53,6 +57,9 @@ project(":mmd").projectDir = file("libraries/mmd")
 project(":fbx").projectDir = file("libraries/fbx")
 project(":showerclient").projectDir = file("libraries/shower")
 project(":quickjs").projectDir = file("libraries/quickjs")
+project(":reader").projectDir = file("libraries/reader/app")
+project(":reader:book").projectDir = file("libraries/reader/modules/book")
+project(":reader:rhino").projectDir = file("libraries/reader/modules/rhino")
 
 if (flutterFoundation) {
     val moduleLoader = file("apps/flutter_module/.android/include_flutter.groovy")

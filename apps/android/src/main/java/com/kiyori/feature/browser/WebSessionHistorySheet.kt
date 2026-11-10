@@ -67,7 +67,6 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import com.ai.assistance.operit.R
 import com.ai.assistance.operit.core.tools.defaultTool.websession.browser.WebSessionBookmarkDraft
 import com.ai.assistance.operit.core.tools.defaultTool.websession.browser.WebSessionBookmarkFolder
@@ -237,7 +236,7 @@ internal fun WebSessionHistorySheet(
             navigationIcon =
                 if (batchMode) {
                     {
-                        IconButton(onClick = ::leaveBatchMode, modifier = Modifier.size(40.dp)) {
+                        IconButton(onClick = ::leaveBatchMode, modifier = Modifier.size(48.dp)) {
                             Icon(
                                 imageVector = Icons.Outlined.Close,
                                 contentDescription =
@@ -351,7 +350,7 @@ internal fun WebSessionHistorySheet(
                             stringResource(R.string.web_session_history_empty_filter)
                         },
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    fontSize = 13.sp,
+                    style = MaterialTheme.typography.bodyMedium,
                 )
             }
         } else {
@@ -577,7 +576,7 @@ private fun HistoryFilterChip(
             Text(
                 text = "$label $count",
                 color = if (selected) contentColor else MaterialTheme.colorScheme.onSurface,
-                fontSize = 12.sp,
+                style = MaterialTheme.typography.bodySmall,
                 fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
             )
         }
@@ -630,7 +629,7 @@ private fun HistoryEntryRow(
                 Text(
                     text = entry.title,
                     color = MaterialTheme.colorScheme.onSurface,
-                    fontSize = 13.sp,
+                    style = MaterialTheme.typography.bodyMedium,
                     fontWeight = FontWeight.Medium,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
@@ -638,7 +637,7 @@ private fun HistoryEntryRow(
                 Text(
                     text = description ?: entry.url,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    fontSize = 10.5.sp,
+                    style = MaterialTheme.typography.labelSmall,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
@@ -649,14 +648,14 @@ private fun HistoryEntryRow(
                     Text(
                         text = categoryLabel ?: historyEntryKindLabel(entry),
                         color = historyCategoryTone(entry.category).resolveColors().icon,
-                        fontSize = 10.5.sp,
+                        style = MaterialTheme.typography.labelSmall,
                         fontWeight = FontWeight.Medium,
                     )
                     entry.sourcePageUrl.takeIf(String::isNotBlank)?.let { sourcePageUrl ->
                         Text(
                             text = sourcePageUrl,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            fontSize = 10.5.sp,
+                            style = MaterialTheme.typography.labelSmall,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                             modifier = Modifier.weight(1f),
@@ -666,7 +665,7 @@ private fun HistoryEntryRow(
                     if (entry.visitedAt > 0) Text(
                         text = dateFormat.format(Date(entry.visitedAt)),
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        fontSize = 9.5.sp,
+                        style = MaterialTheme.typography.labelSmall,
                     )
                 }
             }
@@ -718,7 +717,7 @@ private fun HistoryDeleteRangeSheet(
                 Text(
                     text = historyDeleteRangeLabel(range),
                     color = MaterialTheme.colorScheme.onSurface,
-                    fontSize = 15.sp,
+                    style = MaterialTheme.typography.bodyLarge,
                     modifier =
                         Modifier
                             .fillMaxWidth()
@@ -733,7 +732,7 @@ private fun HistoryDeleteRangeSheet(
             Text(
                 text = stringResource(R.string.web_session_history_delete_cancel),
                 color = MaterialTheme.colorScheme.onSurface,
-                fontSize = 15.sp,
+                style = MaterialTheme.typography.bodyLarge,
                 modifier =
                     Modifier
                         .fillMaxWidth()

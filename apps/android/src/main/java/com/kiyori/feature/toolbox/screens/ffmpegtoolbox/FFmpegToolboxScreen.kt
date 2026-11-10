@@ -61,8 +61,9 @@ fun FFmpegToolboxScreen(navController: NavController) {
         CommandTemplate(stringResource(R.string.ffmpeg_create_gif), stringResource(R.string.ffmpeg_create_gif_desc), "-i input.mp4 -vf \"fps=10,scale=320:-1:flags=lanczos\" output.gif"),
     )
     Box(Modifier.fillMaxSize().imePadding(), contentAlignment = Alignment.TopCenter) {
-        Column(Modifier.widthIn(max = 960.dp).fillMaxWidth().verticalScroll(rememberScrollState()).padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Column(Modifier.widthIn(max = com.kiyori.design.theme.KiyoriLayoutTokens.formMaxWidth).fillMaxWidth()
+            .verticalScroll(rememberScrollState()).padding(com.kiyori.design.theme.KiyoriLayoutTokens.pagePadding),
+            verticalArrangement = Arrangement.spacedBy(com.kiyori.design.theme.KiyoriLayoutTokens.sectionGap)) {
             Text(stringResource(R.string.tool_ffmpeg_toolbox_desc), style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant)
             ToolboxSection("常用任务", Icons.Outlined.VideoSettings) {

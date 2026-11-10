@@ -95,9 +95,9 @@ class ToolPermissionSystem private constructor(private val context: Context) {
     /**
      * 设置当前使用的颜色方案
      */
-    fun setColorScheme(colorScheme: ColorScheme?) {
+    fun setColorScheme(colorScheme: ColorScheme?, typography: androidx.compose.material3.Typography? = null) {
         this.currentColorScheme = colorScheme
-        permissionRequestOverlay.setColorScheme(colorScheme)
+        permissionRequestOverlay.setColorScheme(colorScheme, typography)
     }
     
     // Permission request state flow

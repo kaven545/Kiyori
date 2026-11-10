@@ -230,8 +230,8 @@ internal fun BiliLibraryScreen(onBack: () -> Unit, onRootChanged: (Boolean) -> U
                         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                         KiyoriSearchField(listQuery, { listQuery = it }, placeholder = { Text("筛选已加载内容（${state.items.size}）", style = MaterialTheme.typography.bodySmall) },
                             leadingIcon = { Icon(Icons.Outlined.Search, null, Modifier.size(18.dp)) }, modifier = Modifier.weight(1f),
-                            trailingIcon = { Box(Modifier.size(30.dp), contentAlignment = Alignment.Center) {
-                                if (listQuery.isNotEmpty()) IconButton(onClick = { listQuery = "" }, modifier = Modifier.size(30.dp)) {
+                            trailingIcon = { Box(Modifier.size(48.dp), contentAlignment = Alignment.Center) {
+                                if (listQuery.isNotEmpty()) IconButton(onClick = { listQuery = "" }, modifier = Modifier.size(48.dp)) {
                                     Icon(Icons.Outlined.Close, "清空筛选", Modifier.size(18.dp))
                                 }
                             } })

@@ -1,0 +1,136 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android" xmlns:tools="http://schemas.android.com/tools">
+    <!-- 与固定上游保持相同的兼容声明；模糊特效仍由原版能力检测控制，不能抬高宿主 minSdk。 -->
+    <uses-sdk tools:overrideLibrary="top.yukonga.miuix.kmp.blur" />
+    <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS" />
+    <uses-permission android:name="android.permission.ACCESS_LOCAL_NETWORK" />
+    <uses-permission android:name="android.permission.READ_PHONE_STATE" />
+    <uses-permission android:name="android.permission.DOWNLOAD_WITHOUT_NOTIFICATION" />
+    <uses-feature android:name="android.hardware.camera" android:required="false" />
+    <permission android:name="${applicationId}.permission.READER_DATA" android:protectionLevel="dangerous"
+        android:label="@string/legado_md3_data_permission_label"
+        android:description="@string/legado_md3_data_permission_description" />
+    <queries>
+        <intent><action android:name="android.intent.action.TTS_SERVICE" /></intent>
+    </queries>
+    <application>
+        <activity android:name="io.legado.app.embedded.ReaderProcessTextActivity"
+            android:process=":reader" android:exported="true" android:label="@string/receiving_shared_label"
+            android:theme="@style/AppTheme.Transparent">
+            <intent-filter>
+                <action android:name="android.intent.action.PROCESS_TEXT" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:mimeType="text/plain" />
+            </intent-filter>
+        </activity>
+        <activity android:name="io.legado.app.embedded.ReaderShortcutActivity"
+            android:process=":reader" android:exported="true" android:theme="@style/AppTheme.Transparent" />
+        <activity android:name="io.legado.app.embedded.ReaderImportActivity"
+            android:process=":reader" android:exported="true" android:label="@string/receiving_shared_label"
+            android:theme="@style/AppTheme.Transparent">
+            <intent-filter>
+                <action android:name="android.intent.action.SEND" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:mimeType="text/plain" />
+            </intent-filter>
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="legado" /><data android:scheme="yuedu" />
+            </intent-filter>
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="content" /><data android:scheme="file" />
+                <data android:mimeType="text/plain" /><data android:mimeType="application/epub+zip" />
+                <data android:mimeType="application/json" /><data android:mimeType="application/pdf" />
+                <data android:mimeType="application/mobi" /><data android:mimeType="application/x-mobipocket-ebook" />
+                <data android:mimeType="application/azw" /><data android:mimeType="application/azw3" />
+                <data android:mimeType="application/x-mobi8-ebook" /><data android:mimeType="application/octet-stream" />
+                <data android:mimeType="application/zip" /><data android:mimeType="application/x-rar-compressed" />
+                <data android:mimeType="application/x-7z-compressed" />
+            </intent-filter>
+            <!-- 某些文件提供方用通用或错误的 MIME；按上游文件扩展名识别，仍经同一只读入口。 -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="content" />
+                <data android:host="*" />
+                <data android:mimeType="*/*" />
+                <!-- API 31+ 的后缀匹配也覆盖文件名中有多个点的情况；保留旧版 pathPattern。 -->
+                <data android:pathSuffix=".txt" /><data android:pathSuffix=".TXT" />
+                <data android:pathSuffix=".json" /><data android:pathSuffix=".JSON" />
+                <data android:pathSuffix=".epub" /><data android:pathSuffix=".EPUB" />
+                <data android:pathSuffix=".pdf" /><data android:pathSuffix=".PDF" />
+                <data android:pathSuffix=".mobi" /><data android:pathSuffix=".MOBI" />
+                <data android:pathSuffix=".azw" /><data android:pathSuffix=".AZW" />
+                <data android:pathSuffix=".azw3" /><data android:pathSuffix=".AZW3" />
+                <data android:pathSuffix=".umd" /><data android:pathSuffix=".UMD" />
+                <data android:pathSuffix=".zip" /><data android:pathSuffix=".ZIP" />
+                <data android:pathSuffix=".cbz" /><data android:pathSuffix=".CBZ" />
+                <data android:pathSuffix=".rar" /><data android:pathSuffix=".RAR" />
+                <data android:pathSuffix=".7z" /><data android:pathSuffix=".7Z" />
+                <data android:pathPattern=".*\\.txt" /><data android:pathPattern=".*\\.TXT" />
+                <data android:pathPattern=".*\\.json" /><data android:pathPattern=".*\\.JSON" />
+                <data android:pathPattern=".*\\.epub" /><data android:pathPattern=".*\\.EPUB" />
+                <data android:pathPattern=".*\\.pdf" /><data android:pathPattern=".*\\.PDF" />
+                <data android:pathPattern=".*\\.mobi" /><data android:pathPattern=".*\\.MOBI" />
+                <data android:pathPattern=".*\\.azw" /><data android:pathPattern=".*\\.AZW" />
+                <data android:pathPattern=".*\\.azw3" /><data android:pathPattern=".*\\.AZW3" />
+                <data android:pathPattern=".*\\.umd" /><data android:pathPattern=".*\\.UMD" />
+                <data android:pathPattern=".*\\.zip" /><data android:pathPattern=".*\\.ZIP" />
+                <data android:pathPattern=".*\\.cbz" /><data android:pathPattern=".*\\.CBZ" />
+                <data android:pathPattern=".*\\.rar" /><data android:pathPattern=".*\\.RAR" />
+                <data android:pathPattern=".*\\.7z" /><data android:pathPattern=".*\\.7Z" />
+            </intent-filter>
+        </activity>
+        <activity android:name="io.legado.app.ui.main.MainActivity" android:alwaysRetainTaskState="true" android:configChanges="locale|layoutDirection|uiMode|orientation|screenSize|smallestScreenSize|screenLayout" android:enableOnBackInvokedCallback="true" android:supportsPictureInPicture="true" android:windowSoftInputMode="adjustResize" android:exported="false" android:process=":reader" android:theme="@style/Base.AppTheme">
+            <!-- S Pen 在前台以 KeyEvent 调用原版翻页逻辑；不注册另一个 Launcher 或外部阅读路由。 -->
+            <intent-filter>
+                <action android:name="com.samsung.android.support.REMOTE_ACTION" />
+            </intent-filter>
+            <meta-data android:name="com.samsung.android.support.REMOTE_ACTION" android:resource="@xml/spen_remote_actions" />
+        </activity>
+        <activity android:name="io.legado.app.ui.welcome.WelcomeActivity" android:configChanges="locale|layoutDirection|uiMode|screenLayout" android:enableOnBackInvokedCallback="true" android:exported="false" android:windowSoftInputMode="adjustPan|stateHidden" android:process=":reader" android:theme="@style/Base.AppTheme" />
+        <activity android:name="io.legado.app.lib.permission.PermissionActivity" android:enableOnBackInvokedCallback="true" android:theme="@style/Activity.Permission" android:process=":reader" android:exported="false" />
+        <activity android:name="io.legado.app.ui.qrcode.QrCodeActivity" android:configChanges="locale|layoutDirection|uiMode|screenLayout" android:enableOnBackInvokedCallback="true" android:launchMode="singleTask" android:process=":reader" android:exported="false" android:theme="@style/Base.AppTheme" />
+        <activity android:name="io.legado.app.ui.about.CrashReportActivity" android:configChanges="locale|layoutDirection|uiMode|screenLayout" android:enableOnBackInvokedCallback="true" android:excludeFromRecents="true" android:launchMode="singleTask" android:process=":reader" android:exported="false" android:theme="@style/Base.AppTheme" />
+        <activity android:name="io.legado.app.ui.dict.DictActivity" android:enableOnBackInvokedCallback="true" android:configChanges="locale|layoutDirection|uiMode|orientation|screenSize|screenLayout" android:hardwareAccelerated="true" android:process=":reader" android:exported="false" android:theme="@style/Base.AppTheme" />
+        <activity android:name="io.legado.app.ui.file.FileManageActivity" android:enableOnBackInvokedCallback="true" android:configChanges="locale|layoutDirection|uiMode|orientation|screenSize|screenLayout" android:hardwareAccelerated="true" android:process=":reader" android:exported="false" android:theme="@style/Base.AppTheme" />
+        <activity android:name="io.legado.app.receiver.SharedReceiverActivity" android:exported="false" android:label="@string/receiving_shared_label" android:theme="@style/AppTheme.Transparent" android:process=":reader">
+            </activity>
+        <activity android:name="io.legado.app.ui.association.OnLineImportActivity" android:configChanges="locale|layoutDirection|uiMode|keyboardHidden|orientation|screenSize|smallestScreenSize|screenLayout" android:exported="false" android:theme="@style/AppTheme.Transparent" android:process=":reader">
+            </activity>
+        <activity android:name="io.legado.app.ui.association.VerificationCodeActivity" android:configChanges="locale|layoutDirection|uiMode|keyboardHidden|orientation|screenSize|smallestScreenSize|screenLayout" android:theme="@style/AppTheme.Transparent" android:process=":reader" android:exported="false" />
+        <activity android:name="io.legado.app.ui.association.OpenUrlConfirmActivity" android:configChanges="locale|layoutDirection|uiMode|keyboardHidden|orientation|screenSize|smallestScreenSize|screenLayout" android:theme="@style/AppTheme.Transparent" android:process=":reader" android:exported="false" />
+        <activity android:name="io.legado.app.ui.association.FileAssociationActivity" android:configChanges="locale|layoutDirection|uiMode|screenLayout" android:exported="false" android:launchMode="singleTop" android:theme="@style/AppTheme.Transparent" android:process=":reader">
+            
+            
+            </activity>
+        <service android:name="io.legado.app.service.CacheBookService" android:foregroundServiceType="dataSync" android:process=":reader" android:exported="false" />
+        <service android:name="io.legado.app.service.BookSourceCheckService" android:foregroundServiceType="dataSync" android:process=":reader" android:exported="false" />
+        <service android:name="io.legado.app.service.ExportBookService" android:foregroundServiceType="dataSync" android:process=":reader" android:exported="false" />
+        <service android:name="io.legado.app.service.WebService" android:foregroundServiceType="dataSync" android:process=":reader" android:exported="false" />
+        <service android:name="io.legado.app.service.WebTileService" android:exported="true" android:foregroundServiceType="dataSync" android:icon="@drawable/ic_web_service_noti" android:label="legado Web Service" android:permission="android.permission.BIND_QUICK_SETTINGS_TILE" android:process=":reader">
+            <intent-filter><action android:name="android.service.quicksettings.action.QS_TILE" /></intent-filter>
+        </service>
+        <service android:name="io.legado.app.service.TTSReadAloudService" android:foregroundServiceType="mediaPlayback" android:process=":reader" android:exported="false" />
+        <service android:name="io.legado.app.service.HttpReadAloudService" android:foregroundServiceType="mediaPlayback" android:process=":reader" android:exported="false" />
+        <service android:name="io.legado.app.service.AudioPlayService" android:foregroundServiceType="mediaPlayback" android:process=":reader" android:exported="false" />
+        <service android:name="io.legado.app.service.VideoPlayService" android:foregroundServiceType="mediaPlayback" android:process=":reader" android:exported="false" />
+        <service android:name="io.legado.app.service.DownloadService" android:foregroundServiceType="dataSync" android:process=":reader" android:exported="false" />
+        <receiver android:name="io.legado.app.receiver.MediaButtonReceiver" android:exported="false" android:process=":reader">
+            <intent-filter><action android:name="android.intent.action.MEDIA_BUTTON" /></intent-filter>
+        </receiver>
+        <provider android:name="io.legado.app.api.ReaderProvider" android:authorities="${applicationId}.readerProvider"
+            android:exported="true" android:grantUriPermissions="false" android:process=":reader"
+            android:permission="${applicationId}.permission.READER_DATA" />
+        <activity android:name="io.legado.app.embedded.DocumentReadActivity" android:process=":reader" android:exported="false" android:theme="@style/AppTheme.Transparent" />
+        <provider android:name="io.legado.app.embedded.ReaderShareProvider" android:process=":reader" android:exported="false" android:authorities="${applicationId}.legado.fileProvider" android:grantUriPermissions="true">
+            <meta-data android:name="android.support.FILE_PROVIDER_PATHS" android:resource="@xml/legado_md3_file_paths" />
+        </provider>
+    </application>
+</manifest>

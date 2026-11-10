@@ -428,6 +428,29 @@ internal class DocumentWorkspace internal constructor(
         }
     }
 
+    fun prepareReaderHandoff(version: ReaderDocumentVersion, onReady: (ReaderDocumentSource) -> Unit) {
+        val current = document ?: return
+        if (operationInProgress || !current.canReadInLegado) return
+        busy = true
+        error = null
+        scope.launch {
+            val handoff = try {
+                withContext(ioDispatcher) {
+                    val job = currentCoroutineContext()
+                    prepareReaderDocument(context, current, version) { job.ensureActive() }
+                }
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (failure: Exception) {
+                error = failure.message ?: "无法准备阅读文档"
+                null
+            } finally {
+                busy = false
+            }
+            if (handoff != null && document?.id == current.id) onReady(handoff)
+        }
+    }
+
     fun newDocument(name: String, initialText: String = "") {
         if (operationInProgress || needsRecovery) return
         show(); busy = true; error = null; message = null

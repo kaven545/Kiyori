@@ -214,6 +214,16 @@
         </provider>
 
         <provider
+            android:name="com.kiyori.feature.documents.ReaderDocumentProvider"
+            android:authorities="${applicationId}.reader.documents"
+            android:exported="false"
+            android:grantUriPermissions="false" />
+
+        <activity
+            android:name="com.kiyori.feature.reading.ReaderHostSettingsActivity"
+            android:exported="false" />
+
+        <provider
             android:name=".provider.MemoryDocumentsProvider"
             android:authorities="${applicationId}.documents.memory"
             android:exported="true"

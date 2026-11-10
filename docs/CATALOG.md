@@ -636,6 +636,12 @@
 | --- | --- |
 | [index.md](TODO/kiyori_ubuntu_26_rootfs_upgrade/index.md) | Ubuntu 26.04 内置环境升级 |
 
+## docs/TODO/legado_md3_reading
+
+| 文档 | 用途或标题 |
+| --- | --- |
+| [index.md](TODO/legado_md3_reading/index.md) | 内置 Legado MD3 阅读 |
+
 ## docs/TODO/linux_ssh_refinement
 
 | 文档 | 用途或标题 |
@@ -863,6 +869,8 @@
 | 文档 | 用途或标题 |
 | --- | --- |
 | [01_full_inventory.md](TODO/ui_style_unification/01_full_inventory.md) | UI 全量盘点与验收矩阵 |
+| [01_material_design_plan.md](TODO/ui_style_unification/01_material_design_plan.md) | 全应用 Material 设计方案与验收 |
+| [02_module_coverage.md](TODO/ui_style_unification/02_module_coverage.md) | 全应用页面与模块覆盖矩阵 |
 | [index.md](TODO/ui_style_unification/index.md) | 全软件 UI 风格统一优化 |
 
 ## docs/TODO/unified_model_capability_and_resumable_execution
@@ -918,6 +926,7 @@
 | [kiyori_iconography.md](doc-src/architecture/kiyori_iconography.md) | Kiyori 图标用途与配色规范 |
 | [kiyori_material_surfaces.md](doc-src/architecture/kiyori_material_surfaces.md) | Kiyori Material 3 材质与表面规范 |
 | [kiyori_product_shell_and_navigation.md](doc-src/architecture/kiyori_product_shell_and_navigation.md) | Kiyori 产品壳与导航架构 |
+| [material_design_system.md](doc-src/architecture/material_design_system.md) | Kiyori Material 设计系统 |
 | [memory_candidate_scoring_formula.md](doc-src/architecture/memory_candidate_scoring_formula.md) | 记忆候选检索与整理 |
 | [memory_knowledge.md](doc-src/architecture/memory_knowledge.md) | 记忆与知识架构 |
 | [model_capability_and_resumable_execution.md](doc-src/architecture/model_capability_and_resumable_execution.md) | 统一模型能力与可恢复执行架构 |
@@ -944,6 +953,7 @@
 | [github_account.md](doc-src/contracts/github_account.md) | GitHub 账号与 OAuth 登录契约 |
 | [image_processing.md](doc-src/contracts/image_processing.md) | 图片处理工作台 |
 | [kazumi_anime.md](doc-src/contracts/kazumi_anime.md) | Kazumi 番剧模块契约 |
+| [legado_md3_reading.md](doc-src/contracts/legado_md3_reading.md) | 内置 MD3 阅读运行时 |
 | [media_downloads.md](doc-src/contracts/media_downloads.md) | 媒体、资源目录与下载契约 |
 | [network_proxy.md](doc-src/contracts/network_proxy.md) | 应用网络路由契约 |
 | [platform_storage.md](doc-src/contracts/platform_storage.md) | 平台、存储与服务生命周期契约 |

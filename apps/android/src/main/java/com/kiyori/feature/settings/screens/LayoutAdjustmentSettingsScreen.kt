@@ -332,7 +332,6 @@ private fun CompactEditableFloatSettingItem(
                     text = description,
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    fontSize = 11.sp
                 )
             }
 

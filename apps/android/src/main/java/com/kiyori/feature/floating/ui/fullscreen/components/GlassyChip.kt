@@ -80,7 +80,7 @@ fun GlassyChip(
                 Text(
                     text = text,
                     color = contentColor,
-                    style = MaterialTheme.typography.labelMedium.copy(fontSize = 11.sp)
+                    style = MaterialTheme.typography.labelMedium
                 )
             }
         }

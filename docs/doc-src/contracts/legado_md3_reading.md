@@ -1,0 +1,103 @@
+---
+document_type: contract
+status: verification_pending
+---
+
+# 内置 MD3 阅读运行时
+
+本文定义工具箱「阅读」与「文档」之间的所有权、平台接线和兼容边界。
+固定来源、完整功能矩阵和逐阶段验收见[阅读专项](../../TODO/legado_md3_reading/index.md)。
+源码和本地编译证据不代表设备上的 UI、手势、媒体或漫画推理已验收。
+
+## 来源和呈现
+
+`libraries/reader` 保存 Legado MD3 的固定 `main + comic`、`book`、`rhino` 和 Web 源码。
+`upstream.json` 保存来源 Git blob、摘要与初次物化文件清单；`kiyori-resource-overlay.json`
+保存同名资源映射。原版 UI、导航、主题、排版、弹层、动画和漫画增强实现直接参与编译，
+不转换成 Kiyori 的工具表单。上游许可、作者和 About 信息继续保留。
+阅读的「关于」显示固定 `appComic` 源码版本，Debug 保留原版的 `_debug` 后缀。
+源码审计从固定提交核对基础版本；宿主包版本和更新仍由 Kiyori 管理。
+
+`:reader`、`:reader:book`、`:reader:rhino` 是同一 APK 的 Android 库；不需要另装 Legado，
+也不注册第二个 Launcher。源码编译不读取 `work/` 或本机上游 checkout。
+构建、导入工具及其输入边界见[工具索引](../../../tools/README.md)。
+
+宿主和阅读只能共享同一套 AndroidX 二进制。Compose/Material3 必需的原版预发布接口属于
+有实测依据的兼容例外，不能默默压回宿主稳定 BOM。其余依赖优先沿用兼容的稳定版；
+Jsoup 的旧书源行为以重定位保留，宿主原 Jsoup 不变。不同 Maven group 下的同名类
+必须显式对账，不能通过忽略重复类或删除原版功能解决。
+
+## 入口与状态所有权
+
+| 入口 | 承载与所有权 | 返回语义 |
+| --- | --- | --- |
+| 工具箱「影音阅读 → 阅读」 | `ToolboxCatalog` 的 `kiyori.reading`，`ReaderLauncher.openShelf` 打开原版 `MainActivity` | Android 任务栈返回原工具箱 |
+| AI 抽屉的阅读快捷项 | 同一目录与快捷偏好，调用同一 `ReaderLauncher` | 返回原宿主页 |
+| 文档 TXT/EPUB「阅读」动作 | `DocumentWorkspace.prepareReaderHandoff` → `DocumentReadActivity` → 原版正文路由 | 不增加 `NEW_TASK`，回到原文档会话 |
+
+工作台继续持有可编辑文本、Office 引擎、草稿、最近记录和保存动作。
+MD3 唯一持有书架、目录、正文排版、书签、章节位置、书源、媒体和阅读设置。
+两边的位置坐标不直接转换，也不创建第二份 MD3 进度。
+工具箱初始常用仍为文档、音乐；新增阅读不覆盖用户现有归属、常用、颜色和排序。
+
+文档的预览和编辑会话保持原位；点击 TXT/EPUB 阅读动作后才交接。
+存在未保存修改或新草稿时，由用户明确选择原文档或当前编辑内容。
+阅读不自动保存、丢弃修改或写回原文件。阅读方新建的记录带 `BookType.notShelf`，
+是否加入书架由原版动作决定。已有同主键记录直接复用，不能调用会删除目录的普通重新导入。
+
+## 进程与存储
+
+所有阅读 Activity、服务及阅读 Provider 在 `:reader` 中运行。
+`KiyoriApplication` 在启动主进程 owner 前按精确进程名分流；阅读先配置 WebView，
+再安装 `ReaderContext`、Splitties Context，最后初始化原版设置、DI、脚本和通知通道。
+媒体服务可以直接冷启动此进程，通知通道不能延后到异步清理任务。
+
+`ReaderContext` 为文件、缓存和外部专属目录增加 `legado-md3` 子目录，为数据库和
+SharedPreferences 增加 `legado_md3_` 前缀。配置 Context 和基础服务沿用同一存储边界。
+阅读不使用宿主的数据库、DataStore、Office profile 或全局语言偏好。
+阅读语言通过阅读 Context 及资源配置应用，不写 Android 包级的 per-app locale。
+通知 channel 和整数 ID 使用阅读自己的命名空间。
+
+WebView 使用 `kiyori_reader` 数据目录后缀；API 26–27 必须有支持此启动特性的 WebView。
+缺少能力时明确报错，不能打开宿主共享目录。清理只遍历阅读后缀目录，保留进程锁并拒绝跳转目录。
+进程分离仍共享 UID，不能据此声称书源脚本已获得操作系统沙箱。
+
+Rhino 同时检查类名和返回对象，宿主类型、反射、原始文件 API 和任意 Context 不成为书源 API。
+原 `org.jsoup` 类名经阅读类加载器映射到阅读解析器；合法脚本文件接口仅使用阅读缓存内相对路径。
+规则、解压、WebView 桥及网络端点仍需分别执行恶意输入与兼容夹具，不能只检查拒绝列表。
+
+## 文档和分享 URI
+
+已持久授权的 SAF 原文件可沿用稳定 `content://` 身份及真实显示名。
+其他来源使用 `${applicationId}.reader.documents` 的私有只读 Provider：
+
+- URI 仅含 SHA-256 身份及 TXT/EPUB 扩展名，不含内部路径；原文件和编辑快照身份分离。
+- 快照存放在主进程 no-backup 专用目录，用临时文件和原子替换发布。
+- 内容不变时修订时间不变，内容变化时单调递增，供上游检查本地书是否需要刷新目录。
+- 仅同 UID 可读；拒绝写入、删除、查询参数、路径逃逸和目录跳转。
+- 文档窗口销毁、切换与协程取消不会重新触发打开，也不覆盖已经发布的快照。
+
+阅读图片、主题和二维码分享使用 `${applicationId}.legado.fileProvider`，仅授予单个文件的临时读权限。
+不开放宿主根目录，不执行原版的 world-readable 文件操作。
+外部阅读导入必须经过窄入口清理 Intent；文件带实际读授权，不能借同 UID 打开宿主私有 Provider。
+系统「打开方式」同时识别阅读 MIME 和带支持后缀的 `content://` 文件；两类请求共用同一只读校验。
+一键导入沿用 `legado://`、`yuedu://`，不接管通用的 `app://` 协议。
+通知权限等包级能力委托主进程的集中式权限设置页，不复制权限 owner。
+
+## 平台差异与验收
+
+上游独立 APK 的更新安装、统计账号和 Launcher 图标切换不接管 Kiyori。
+更新入口说明由 Kiyori 更新内置阅读；上游许可与来源信息仍可查看。
+三星 S Pen 的翻页和切章映射由私有 MD3 主界面声明，复用原版按键处理，需在支持 Air Actions 的设备上验收。
+上游 `ReaderProvider` 以 `${applicationId}.readerProvider` 暴露同一数据协议，受
+`${applicationId}.permission.READER_DATA` 危险权限保护，调用方须主动申请。
+书架 API 与 Web 管理共用本地文件及临时文档检查：未加入书架的文档记录不对外返回，
+外部请求不能读写宿主路径或注入文档草稿；已授权的阅读导入仍复用原版模型和控制器。
+跨应用授权、冷启动 Provider 及真实客户端互操作仍需现场验收。
+
+ZIP 备份、libarchive 解压与书源文件均使用按路径段和实际链接目标校验的路径解析。
+不能用字符串前缀判定目录归属；同名前缀兄弟目录、绝对路径、上级跳转及链接逃逸必须拒绝。
+
+必须分别记录源码保留、JVM/Robolectric、合包及 APK 内容、设备交互和真实网络服务证据。
+TXT/EPUB、在线书源、漫画 OCR/ONNX、有声/TTS、WebDAV、备份恢复和外部分享均需对照固定原版；
+缺少必要现场证据时保留 `verification_pending`。

@@ -40,7 +40,7 @@ import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.LooperMode
 
-/** 实际测量设置基准与生产文件顶栏，防止 Material 最小尺寸把40dp重新撑回48dp。 */
+/** 实测生产顶栏的48dp独立命中区、窄屏位置、禁用态和字体缩放。 */
 @RunWith(RobolectricTestRunner::class)
 @Config(manifest = Config.NONE, sdk = [28], application = Application::class)
 @LooperMode(LooperMode.Mode.PAUSED)
@@ -56,7 +56,7 @@ class KiyoriTopBarLayoutTest {
                             KiyoriTopBarIconButton({}) {
                                 Icon(Icons.Outlined.Search, "设置$index", Modifier.onGloballyPositioned { icons += it.boundsInRoot() })
                             }
-                        } } }, headerActionWidth = 160.dp, statusBarHeight = 0.dp,
+                        } } }, headerActionWidth = 192.dp, statusBarHeight = 0.dp,
                         frame = calculateKiyoriSettingsHeaderFrame(1f), navigationIconVisible = false) }
                     TopAppBar(title = { Text("AI") }, windowInsets = WindowInsets(0), actions = {
                         KiyoriTopBarActions { repeat(4) { index ->
@@ -73,9 +73,9 @@ class KiyoriTopBarLayoutTest {
                 assertEquals(4, settings.size); assertEquals(4, ai.size); assertEquals(4, files.size)
                 for (group in listOf(settings, ai, files)) {
                     group.forEachIndexed { index, node ->
-                        assertEquals(40f, node.boundsInRoot.width, .1f)
-                        assertEquals(40f, node.boundsInRoot.height, .1f)
-                        assertEquals((width - 168 + index * 40).toFloat(), node.boundsInRoot.left, .1f)
+                        assertEquals(48f, node.boundsInRoot.width, .1f)
+                        assertEquals(48f, node.boundsInRoot.height, .1f)
+                        assertEquals((width - 200 + index * 48).toFloat(), node.boundsInRoot.left, .1f)
                         if (index > 0) assertEquals(group[index - 1].boundsInRoot.right, node.boundsInRoot.left, .1f)
                     }
                 }

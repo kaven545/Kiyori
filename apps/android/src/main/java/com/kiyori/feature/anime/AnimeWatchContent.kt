@@ -11,6 +11,7 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.font.FontWeight
@@ -35,6 +36,11 @@ import androidx.compose.ui.text.font.FontWeight
         if(sources.isNullOrEmpty()) firstExpanded = false
         else if(!firstExpanded) { expanded = setOf(sources.first().ruleKey); firstExpanded = true; sourceScroll.scrollToItem(0) }
     }
+    val fontScale = LocalDensity.current.fontScale.coerceAtLeast(1f)
+    BoxWithConstraints(Modifier.fillMaxSize()) {
+    // 每集有播放、下载、网页三个独立动作；先保证真实操作宽度，再决定列数。
+    // 不能在窄屏硬塞两列后依赖越界触控扩张，否则相邻动作会重叠。
+    val episodeColumns = (maxWidth / (192f * fontScale).dp).toInt().coerceIn(1, 3)
     Column(Modifier.fillMaxSize()) {
     Row(Modifier.fillMaxWidth().padding(start = 16.dp,end = 4.dp),verticalAlignment = Alignment.CenterVertically) {
         if(roads != null) IconButton(onSourcesBack) { Icon(Icons.AutoMirrored.Outlined.ArrowBack,"返回播放来源") }
@@ -76,7 +82,7 @@ import androidx.compose.ui.text.font.FontWeight
                         }
                         if(status == "检索中…") CircularProgressIndicator(Modifier.size(16.dp),strokeWidth = 2.dp)
                         Icon(if(rule.key in expanded) Icons.Outlined.ExpandLess else Icons.Outlined.ExpandMore,null,Modifier.size(18.dp))
-                        IconButton({ onRetrySource(rule.key) },enabled = status != "检索中…",modifier = Modifier.size(36.dp)) {
+                        IconButton({ onRetrySource(rule.key) },enabled = status != "检索中…",modifier = Modifier.size(48.dp)) {
                             Icon(if(status == "需要验证") Icons.Outlined.VerifiedUser else Icons.Outlined.Refresh,
                                 if(status == "需要验证") "验证${rule.name}" else "重试${rule.name}",Modifier.size(18.dp))
                         }
@@ -112,7 +118,7 @@ import androidx.compose.ui.text.font.FontWeight
                     }
                 } }
                 val indices = selected.episodes.indices.toList().let { if(reverse) it.reversed() else it }
-                items(indices.chunked(2),key = { "episode-row:${it.first()}" }) { row ->
+                items(indices.chunked(episodeColumns),key = { "episode-row:${it.first()}" }) { row ->
                     Row(Modifier.fillMaxWidth(),horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                         row.forEach { index ->
                             val episode = selected.episodes[index]
@@ -122,20 +128,21 @@ import androidx.compose.ui.text.font.FontWeight
                                 Column(Modifier.padding(8.dp)) {
                                     Text(episode.name,style = MaterialTheme.typography.bodyMedium)
                                     history?.let { Text("已看 ${it.position.toInt()/60} 分钟",style = MaterialTheme.typography.labelSmall,color = MaterialTheme.colorScheme.primary) }
-                                    Row(verticalAlignment = Alignment.CenterVertically) {
+                                    FlowRow(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                                         if(batchMode) Checkbox(index in selectedEpisodes,{ checked -> selectedEpisodes = if(checked) selectedEpisodes + index else selectedEpisodes - index })
-                                        else IconButton({ onPlay(index) },enabled = busy.isBlank(),modifier = Modifier.size(36.dp)) { Icon(Icons.Outlined.PlayArrow,"播放${episode.name}",Modifier.size(20.dp)) }
-                                        IconButton({ onDownload(index) },enabled = busy.isBlank(),modifier = Modifier.size(36.dp)) { Icon(Icons.Outlined.Download,"下载${episode.name}",Modifier.size(20.dp)) }
-                                        IconButton({ onEpisodeWeb(index) },modifier = Modifier.size(36.dp)) { Icon(Icons.Outlined.Language,"打开${episode.name}网页",Modifier.size(20.dp)) }
+                                        else IconButton({ onPlay(index) },enabled = busy.isBlank(),modifier = Modifier.size(48.dp)) { Icon(Icons.Outlined.PlayArrow,"播放${episode.name}",Modifier.size(20.dp)) }
+                                        IconButton({ onDownload(index) },enabled = busy.isBlank(),modifier = Modifier.size(48.dp)) { Icon(Icons.Outlined.Download,"下载${episode.name}",Modifier.size(20.dp)) }
+                                        IconButton({ onEpisodeWeb(index) },modifier = Modifier.size(48.dp)) { Icon(Icons.Outlined.Language,"打开${episode.name}网页",Modifier.size(20.dp)) }
                                     }
                                 }
                             }
                         }
-                        if(row.size < 2) Spacer(Modifier.weight(1f))
+                        repeat(episodeColumns - row.size) { Spacer(Modifier.weight(1f)) }
                     }
                 }
             }
         }
+    }
     }
     }
 }

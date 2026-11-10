@@ -233,7 +233,7 @@ internal fun KiyoriFileSearchPage(manager: FileManagerViewModel, active: Boolean
                                 color = MaterialTheme.colorScheme.onSurfaceVariant)
                             inner()
                         } })
-                    if (query.isNotEmpty()) IconButton({ query = ""; requester.requestFocus() }, modifier = Modifier.size(32.dp)) {
+                    if (query.isNotEmpty()) IconButton({ query = ""; requester.requestFocus() }, modifier = Modifier.size(48.dp)) {
                         Icon(Icons.Outlined.Close, "清空搜索", Modifier.size(18.dp))
                     } else Spacer(Modifier.width(12.dp))
                 }

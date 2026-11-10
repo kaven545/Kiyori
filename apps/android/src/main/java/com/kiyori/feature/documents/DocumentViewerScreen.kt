@@ -29,6 +29,7 @@ import androidx.compose.ui.platform.LocalClipboard
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
@@ -67,8 +68,16 @@ internal fun DocumentViewerScreen(workspace: DocumentWorkspace, onHome: () -> Un
     onOpenVoiceSettings: (() -> Unit)?, onOpenWebLink: (String) -> Unit, fileManager: FileManagerViewModel?,
     modifier: Modifier = Modifier) {
     val document = workspace.document ?: return
-    var requested by rememberSaveable(document.id) { mutableStateOf(
-        if (document.kind == DocumentKind.EPUB || document.name.endsWith(".txt", true)) DocumentViewerMode.READ else DocumentViewerMode.PREVIEW) }
+    // TXT/EPUB 的阅读动作进入同一个 MD3 正文页；返回保留文档的预览/编辑会话，
+    // 不能靠重组再自动打开或让两套阅读器同时记录同一本书的位置。
+    var requested by rememberSaveable(document.id) { mutableStateOf(DocumentViewerMode.PREVIEW) }
+    var readerVersionChoice by remember(document.id) { mutableStateOf(false) }
+    val context = LocalContext.current
+    fun openReader(version: ReaderDocumentVersion) {
+        workspace.prepareReaderHandoff(version) { source ->
+            com.kiyori.integration.reading.ReaderLauncher.openDocument(context, source.uri, source.mime)
+        }
+    }
     val mode = documentViewerModeFor(document.kind, document.editable, requested)
     var panel by remember(document.id) { mutableStateOf(DocumentViewerPanel.NONE) }
     var directoryTab by remember(document.id) { mutableIntStateOf(0) }
@@ -227,7 +236,10 @@ internal fun DocumentViewerScreen(workspace: DocumentWorkspace, onHome: () -> Un
                     requested = DocumentViewerMode.EDIT
                 }
             }
-            DocumentViewerAction.MODE_READ -> requested = if (mode == DocumentViewerMode.READ) DocumentViewerMode.PREVIEW else DocumentViewerMode.READ
+            DocumentViewerAction.MODE_READ -> if (document.canReadInLegado) {
+                if (document.dirty || document.source.startsWith("draft:")) readerVersionChoice = true
+                else openReader(ReaderDocumentVersion.SOURCE)
+            } else requested = if (mode == DocumentViewerMode.READ) DocumentViewerMode.PREVIEW else DocumentViewerMode.READ
             DocumentViewerAction.AI -> {
                 aiAnchor = readingScroll.firstVisibleItemIndex to visibleNovelCharacter()
                 syncNovelPosition()
@@ -249,6 +261,26 @@ internal fun DocumentViewerScreen(workspace: DocumentWorkspace, onHome: () -> Un
             DocumentViewerAction.GO_TO_LINE -> goToLine = true
         }
     }
+
+    if (readerVersionChoice) AlertDialog(
+        onDismissRequest = { readerVersionChoice = false },
+        icon = { Icon(Icons.Outlined.MenuBook, null) },
+        title = { Text("选择阅读版本") },
+        text = { Text("当前编辑内容尚未另存。选择要交给阅读器的版本；阅读不会保存或丢弃这里的修改。") },
+        confirmButton = {
+            TextButton(onClick = { readerVersionChoice = false; openReader(ReaderDocumentVersion.EDITOR) },
+                enabled = !workspace.busy && document.hasTextBuffer) { Text("阅读当前编辑内容") }
+        },
+        dismissButton = {
+            Row {
+                if (!document.source.startsWith("draft:")) TextButton(
+                    onClick = { readerVersionChoice = false; openReader(ReaderDocumentVersion.SOURCE) },
+                    enabled = !workspace.busy,
+                ) { Text("阅读原文档") }
+                TextButton(onClick = { readerVersionChoice = false }) { Text("取消") }
+            }
+        },
+    )
 
     // 纸色只作用于阅读画布；跟随系统时深色下用夜间纸，不改写 KiyoriSettingsTheme 的全局配色。
     val systemDark = isSystemInDarkTheme()

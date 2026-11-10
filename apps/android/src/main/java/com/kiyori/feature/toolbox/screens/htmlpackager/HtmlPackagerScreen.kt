@@ -184,6 +184,8 @@ fun HtmlPackagerScreen(onGoBack: () -> Unit) {
                 .fillMaxSize()
                 .padding(it)
                 .imePadding()
+                .wrapContentWidth(androidx.compose.ui.Alignment.CenterHorizontally)
+                .widthIn(max = com.kiyori.design.theme.KiyoriLayoutTokens.formMaxWidth)
                 .verticalScroll(rememberScrollState())
                 .padding(16.dp),
         ) {

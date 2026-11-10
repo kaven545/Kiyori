@@ -22,6 +22,7 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -345,11 +346,11 @@ private fun BrowserReaderTopBar(
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .height(READER_TOP_BAR_HEIGHT)
+            .heightIn(min = READER_TOP_BAR_HEIGHT)
             .padding(start = 4.dp, end = KiyoriTopBarGeometry.endPadding.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        IconButton(onClick = onBack, modifier = Modifier.size(44.dp)) {
+        IconButton(onClick = onBack, modifier = Modifier.size(48.dp)) {
             Icon(
                 imageVector = Icons.AutoMirrored.Outlined.ArrowBack,
                 contentDescription = stringResource(R.string.web_session_reader_close),
@@ -428,7 +429,7 @@ private fun BrowserReaderFontPanel(scale: Float, onScaleChange: (Float) -> Unit)
         IconButton(
             onClick = { onScaleChange(BROWSER_READER_FONT_SCALES[(index - 1).coerceAtLeast(0)]) },
             enabled = index > 0,
-            modifier = Modifier.size(34.dp),
+            modifier = Modifier.size(48.dp),
         ) {
             Icon(
                 imageVector = Icons.Outlined.Remove,
@@ -454,7 +455,7 @@ private fun BrowserReaderFontPanel(scale: Float, onScaleChange: (Float) -> Unit)
                 )
             },
             enabled = index < BROWSER_READER_FONT_SCALES.lastIndex,
-            modifier = Modifier.size(34.dp),
+            modifier = Modifier.size(48.dp),
         ) {
             Icon(
                 imageVector = Icons.Outlined.Add,

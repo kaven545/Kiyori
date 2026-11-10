@@ -15,7 +15,7 @@ import com.kiyori.ui.components.KiyoriSemanticIconBadge
 @Composable
 fun EmptyState(message: String) {
     Box(modifier = Modifier.fillMaxSize().padding(16.dp), contentAlignment = Alignment.Center) {
-        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+        com.kiyori.ui.components.KiyoriStateMessage(title = message, badge = {
             KiyoriSemanticIconBadge(
                 imageVector = Icons.Default.Info,
                 tone = KiyoriSemanticTone.PURPLE,
@@ -23,8 +23,6 @@ fun EmptyState(message: String) {
                 containerSize = 52.dp,
                 iconSize = 28.dp,
             )
-            Spacer(modifier = Modifier.height(16.dp))
-            Text(text = message, style = MaterialTheme.typography.bodyLarge)
-        }
+        })
     }
 }

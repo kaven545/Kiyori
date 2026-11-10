@@ -358,7 +358,7 @@ internal fun ModelNameTagEditor(
                 modifier =
                     Modifier
                         .weight(0.94f)
-                        .height(ModelSettingsActionHeight),
+                        .heightIn(min = ModelSettingsActionHeight),
                 shape = ModelSettingsActionShape,
                 contentPadding =
                     PaddingValues(horizontal = ModelSettingsActionHorizontalPadding)
@@ -383,7 +383,7 @@ internal fun ModelNameTagEditor(
                 modifier =
                     Modifier
                         .weight(1.06f)
-                        .height(ModelSettingsActionHeight),
+                        .heightIn(min = ModelSettingsActionHeight),
                 shape = ModelSettingsActionShape,
                 contentPadding =
                     PaddingValues(horizontal = ModelSettingsActionHorizontalPadding)
@@ -604,7 +604,7 @@ private fun CompleteModelTagFlow(
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun ModelNameTag(
+internal fun ModelNameTag(
     modelName: String,
     isTestModel: Boolean,
     onCopy: () -> Unit,
@@ -616,8 +616,9 @@ private fun ModelNameTag(
     Surface(
         modifier =
             modifier
-                .heightIn(min = 36.dp)
+                .heightIn(min = 48.dp)
                 .combinedClickable(
+                    role = androidx.compose.ui.semantics.Role.Button,
                     onClick = onCopy,
                     onLongClick = onLongPress
                 ),
@@ -678,7 +679,7 @@ private fun ModelNameTag(
             )
             IconButton(
                 onClick = onDelete,
-                modifier = Modifier.size(40.dp)
+                modifier = Modifier.size(48.dp)
             ) {
                 Icon(
                     imageVector = Icons.Outlined.Clear,

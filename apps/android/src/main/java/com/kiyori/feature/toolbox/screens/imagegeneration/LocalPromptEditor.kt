@@ -87,7 +87,7 @@ internal fun LocalPromptEditor(positive: String, onPositive: (String) -> Unit, n
                     Icon(Icons.Outlined.Sell, null, Modifier.size(16.dp)); Spacer(Modifier.width(4.dp)); Text("标签库")
                 }
                 Box {
-                    IconButton(enabled = enabled, onClick = { actions = true }, modifier = Modifier.size(32.dp)) { Icon(Icons.Outlined.MoreVert, "提示词操作", Modifier.size(18.dp)) }
+                    IconButton(enabled = enabled, onClick = { actions = true }, modifier = Modifier.size(48.dp)) { Icon(Icons.Outlined.MoreVert, "提示词操作", Modifier.size(18.dp)) }
                     DropdownMenu(actions, { actions = false }) {
                         if (negative != null) DropdownMenuItem(text = { Text("负面提示词") }, onClick = { negativeExpanded = !negativeExpanded; actions = false })
                         if (negative != null) DropdownMenuItem(text = { Text(if (negativeTagsExpanded) "隐藏负面标签" else "显示负面标签") },
@@ -104,7 +104,9 @@ internal fun LocalPromptEditor(positive: String, onPositive: (String) -> Unit, n
             PromptChips(positive, library?.tags.orEmpty(), enabled, onPositive)
             if (negative != null) {
                 Text("负面提示词", style = MaterialTheme.typography.labelLarge,
-                    modifier = Modifier.padding(top = 6.dp).clickable(enabled = enabled, role = Role.Button) { negativeExpanded = !negativeExpanded }
+                    modifier = Modifier.padding(top = 6.dp).heightIn(min = 48.dp)
+                        .clickable(enabled = enabled, role = Role.Button) { negativeExpanded = !negativeExpanded }
+                        .wrapContentHeight()
                         .semantics {
                             if (enabled) customActions = listOf(CustomAccessibilityAction(if (negativeTagsExpanded) "隐藏负面标签" else "显示负面标签") {
                                 negativeExpanded = true; negativeTagsExpanded = !negativeTagsExpanded; true

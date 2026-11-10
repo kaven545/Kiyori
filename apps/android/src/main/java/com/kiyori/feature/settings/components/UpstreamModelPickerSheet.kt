@@ -471,7 +471,7 @@ internal fun UpstreamModelPickerSheet(
             ) {
                 TextButton(
                     onClick = dismissDrawer,
-                    modifier = Modifier.height(46.dp)
+                    modifier = Modifier.heightIn(min = 48.dp)
                 ) {
                     Text(stringResource(R.string.cancel))
                 }
@@ -484,7 +484,7 @@ internal fun UpstreamModelPickerSheet(
                     modifier =
                         Modifier
                             .weight(1f)
-                            .height(46.dp),
+                            .heightIn(min = 48.dp),
                     shape = RoundedCornerShape(14.dp)
                 ) {
                     Text(

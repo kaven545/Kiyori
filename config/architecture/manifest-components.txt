@@ -141,3 +141,6 @@ data-scheme	content
 data-scheme	file
 mime-type	*/*
 action	android.intent.action.VIEW
+activity	com.kiyori.feature.reading.ReaderHostSettingsActivity
+provider	com.kiyori.feature.documents.ReaderDocumentProvider
+authority	${applicationId}.reader.documents

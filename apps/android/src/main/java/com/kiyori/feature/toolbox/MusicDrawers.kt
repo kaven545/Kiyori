@@ -13,7 +13,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import com.ai.assistance.operit.core.player.*
 import com.kiyori.design.theme.KiyoriSemanticTone
 import com.kiyori.design.theme.resolveColors
@@ -31,7 +30,7 @@ import kotlinx.coroutines.launch
 internal fun MusicDrawer(title: String, onDismiss: () -> Unit, content: @Composable ColumnScope.(close: () -> Unit) -> Unit) {
     KiyoriModalBottomDrawer(onDismissRequest = onDismiss) { close ->
         Row(Modifier.fillMaxWidth().heightIn(min = 44.dp).padding(start = 18.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-            Text(title, Modifier.weight(1f), fontSize = 15.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(title, Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
             IconButton(onClick = close) { Icon(Icons.Outlined.Close, "关闭抽屉", Modifier.size(20.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant) }
         }
         HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f))
@@ -46,8 +45,8 @@ internal fun MusicActionRow(title: String, icon: ImageVector, tone: KiyoriSemant
         .padding(horizontal = 18.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
         Icon(icon, null, Modifier.size(20.dp), tint = if (enabled) tone.resolveColors().icon else MaterialTheme.colorScheme.outline)
         Column(Modifier.weight(1f).padding(horizontal = 14.dp)) {
-            Text(title, fontSize = 14.sp, color = if (enabled) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.outline)
-            subtitle?.let { Text(it, fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+            Text(title, style = MaterialTheme.typography.bodyMedium, color = if (enabled) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.outline)
+            subtitle?.let { Text(it, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
         }
         if (selected) Icon(Icons.Outlined.Check, "已选择", Modifier.size(18.dp), tint = MaterialTheme.colorScheme.primary)
     }
@@ -119,7 +118,7 @@ internal fun MusicCommentsDrawer(track: MusicTrack, onDismiss: () -> Unit) {
     MusicDrawer("评论 · ${track.title}", onDismiss) {
         Row(Modifier.fillMaxWidth().padding(horizontal = 18.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             listOf(false to "最新评论", true to "热门评论").forEach { (value, label) ->
-                FilterChip(hot == value, { if (hot != value) { hot = value; page = 1; rows = emptyList() } }, label = { Text(label, fontSize = 12.sp) })
+                FilterChip(hot == value, { if (hot != value) { hot = value; page = 1; rows = emptyList() } }, label = { Text(label, style = MaterialTheme.typography.bodySmall) })
             }
         }
         androidx.compose.foundation.lazy.LazyColumn(Modifier.weight(1f)) {
@@ -127,7 +126,7 @@ internal fun MusicCommentsDrawer(track: MusicTrack, onDismiss: () -> Unit) {
                 val row = rows[index]
                 Column(Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 12.dp)) {
                     Text(row.user, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
-                    androidx.compose.foundation.text.selection.SelectionContainer { Text(row.text, Modifier.padding(vertical = 6.dp), fontSize = 13.sp) }
+                    androidx.compose.foundation.text.selection.SelectionContainer { Text(row.text, Modifier.padding(vertical = 6.dp), style = MaterialTheme.typography.bodyMedium) }
                     Text("${row.time} · ${row.likes} 赞", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             }

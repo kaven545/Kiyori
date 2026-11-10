@@ -2141,7 +2141,6 @@ private fun AgentModelSelectorItem(
                                         text = stringResource(R.string.chat_model_count, modelList.size),
                                         style = MaterialTheme.typography.bodySmall,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                        fontSize = 10.sp,
                                     )
                                     Icon(
                                         imageVector =
@@ -2159,7 +2158,6 @@ private fun AgentModelSelectorItem(
                                         text = config.modelName,
                                         style = MaterialTheme.typography.bodySmall,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                        fontSize = 11.sp,
                                         maxLines = 2,
                                         overflow = TextOverflow.Ellipsis,
                                     )

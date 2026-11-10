@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<paths>
+    <cache-path name="manga" path="legado-md3/manga-actions/" />
+    <cache-path name="share" path="legado-md3/share/" />
+    <files-path name="reader-files" path="legado-md3/" />
+    <external-files-path name="reader-external-files" path="legado-md3/" />
+</paths>

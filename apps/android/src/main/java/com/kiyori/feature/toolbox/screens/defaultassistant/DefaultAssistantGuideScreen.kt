@@ -57,18 +57,10 @@ fun DefaultAssistantGuideScreen(navController: NavController) {
 @Composable
 private fun DefaultAssistantGuideContent() {
     val context = LocalContext.current
-    val scrollState = rememberScrollState()
     var actionError by remember { mutableStateOf<String?>(null) }
     var expandedStepIndex by remember { mutableStateOf<Int?>(0) }
 
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .verticalScroll(scrollState)
-            .padding(16.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(12.dp)
-    ) {
+    com.kiyori.ui.components.ToolboxForm {
         // 顶部标题区域
         HeaderSection()
         actionError?.let { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall) }
