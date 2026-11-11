@@ -919,6 +919,7 @@ internal fun WebSessionBrowserScreen(
                     isVisible = activeSheetRoute == WebSessionBrowserSheetRoute.MENU,
                     isBookmarked = isBookmarked,
                     canAddBookmark = browserState.activeSessionId != null && currentBookmarkUrl != null,
+                    hasPage = pageTools.hasPage,
                     onAddBookmark = {
                         if (isBookmarked) {
                             onRemoveBookmark(browserState.currentUrl)

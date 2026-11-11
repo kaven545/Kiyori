@@ -27,6 +27,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
@@ -49,6 +50,7 @@ import com.kiyori.feature.chat.webview.workspace.editor.completion.CompletionPop
 import com.kiyori.feature.chat.webview.workspace.editor.theme.EditorTheme
 import com.kiyori.feature.chat.webview.workspace.editor.theme.getThemeForLanguage
 import com.kiyori.ui.components.CustomScaffold
+import com.kiyori.ui.components.KiyoriScrollHandle
 import kotlin.math.roundToInt
 
 internal val EDITOR_QUICK_SYMBOLS = listOf(
@@ -73,6 +75,8 @@ fun CodeEditor(
     fontSizeSp: Int? = null,
     onUndo: (() -> Unit)? = null,
     onRedo: (() -> Unit)? = null,
+    initialCursorAtStart: Boolean = false,
+    showScrollHandle: Boolean = false,
 ) {
     val baseTheme = getThemeForLanguage(language, MaterialTheme.colorScheme.background.luminance() < 0.5f)
     val theme = if (fontSizeSp != null) baseTheme.copy(fontSize = fontSizeSp.coerceIn(12, 28).sp) else baseTheme
@@ -93,6 +97,8 @@ fun CodeEditor(
     var editorWindowOffset by remember { mutableStateOf(IntOffset.Zero) }
     var editorBottomPx by remember { mutableIntStateOf(Int.MAX_VALUE) }
     val editorRefState = remember { mutableStateOf<NativeCodeEditor?>(null) }
+    var viewportCanScroll by remember { mutableStateOf(false) }
+    val viewportFraction = remember { mutableFloatStateOf(0f) }
 
     fun updatePopupAnchor(editor: NativeCodeEditor?) {
         val cursor = editor?.getCursorScreenPosition() ?: Point(0, 0)
@@ -142,6 +148,10 @@ fun CodeEditor(
                         view.setHistoryActions(onUndo, onRedo)
                         view.setShowLineNumbers(showLineNumbers)
                         view.setSoftWrap(softWrap)
+                        view.setOnViewportChangedListener(if (showScrollHandle) { { state ->
+                            viewportCanScroll = state.canScroll
+                            viewportFraction.floatValue = state.fraction
+                        } } else null)
                         view.setCompletionEnabled(enableCompletion)
                         view.setViewportBottomPadding(keyboardAvoidancePaddingPx)
                         view.setOnTextChangedListener { newText ->
@@ -182,7 +192,7 @@ fun CodeEditor(
                             }
                         )
                         if (view.getText() != latestCode.value) {
-                            view.setText(latestCode.value, fromUpdate = true)
+                            view.setText(latestCode.value, fromUpdate = true, placeCursorAtStart = initialCursorAtStart)
                         }
                     },
                     onRelease = { view ->
@@ -193,6 +203,16 @@ fun CodeEditor(
                         view.release()
                     }
                 )
+
+                if (showScrollHandle && viewportCanScroll) {
+                    KiyoriScrollHandle(
+                        // 像素进度仅在拖柄布局时读取，正文不随每个滚动像素重组。
+                        fraction = { viewportFraction.floatValue },
+                        onSeek = { editorRefState.value?.scrollToFraction(it) },
+                        description = "源码右侧快速滚动",
+                        modifier = Modifier.align(Alignment.CenterEnd).fillMaxSize(),
+                    )
+                }
 
                 if (showCompletions && completionItems.isNotEmpty()) {
                     CompletionPopup(
@@ -332,13 +352,21 @@ class NativeCodeEditor @JvmOverloads constructor(
         canvasEditorView.setOnInteractionStateChangedListener(listener)
     }
 
-    fun setText(text: String, fromUpdate: Boolean = false) {
+    fun setText(text: String, fromUpdate: Boolean = false, placeCursorAtStart: Boolean = false) {
         if (isReleased) {
             return
         }
         if (canvasEditorView.getTextContent() != text || !fromUpdate) {
-            canvasEditorView.setTextContent(text)
+            canvasEditorView.setTextContent(text, placeCursorAtStart)
         }
+    }
+
+    fun setOnViewportChangedListener(listener: ((EditorViewportState) -> Unit)?) {
+        if (!isReleased) canvasEditorView.setOnViewportChangedListener(listener)
+    }
+
+    fun scrollToFraction(fraction: Float) {
+        if (!isReleased) canvasEditorView.scrollToFraction(fraction)
     }
 
     fun getText(): String = if (isReleased) "" else canvasEditorView.getTextContent()

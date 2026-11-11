@@ -377,31 +377,7 @@ private fun BrowserNetworkLogFilterChip(
     selected: Boolean,
     onClick: () -> Unit,
 ) {
-    val cyanColors = WebSessionBrowserMenuTone.NETWORK_LOG.resolveColors()
-    Surface(
-        modifier = Modifier.height(36.dp).clickable(role = Role.Button, onClick = onClick),
-        shape = KiyoriUiShapes.control,
-        color =
-            if (selected) {
-                cyanColors.container
-            } else {
-                MaterialTheme.colorScheme.surface
-            },
-        border =
-            androidx.compose.foundation.BorderStroke(
-                1.dp,
-                if (selected) cyanColors.icon else MaterialTheme.colorScheme.outlineVariant,
-            ),
-    ) {
-        Box(modifier = Modifier.padding(horizontal = 12.dp), contentAlignment = Alignment.Center) {
-            Text(
-                text = "$label $count",
-                color = if (selected) cyanColors.content else MaterialTheme.colorScheme.onSurface,
-                style = MaterialTheme.typography.bodySmall,
-                fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
-            )
-        }
-    }
+    WebSessionFilterChip("$label $count", selected, WebSessionBrowserMenuTone.NETWORK_LOG, onClick)
 }
 
 @Composable

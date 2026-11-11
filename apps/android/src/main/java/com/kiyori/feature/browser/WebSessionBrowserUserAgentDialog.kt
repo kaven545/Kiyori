@@ -17,6 +17,8 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.ui.semantics.Role
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material3.HorizontalDivider
@@ -172,9 +174,9 @@ private fun UserAgentChooserDialog(
                         modifier =
                             Modifier
                                 .fillMaxWidth()
-                                .height(56.dp)
-                                .clickable { onSelect(choice) }
-                                .padding(horizontal = 22.dp),
+                                .heightIn(min = 56.dp)
+                                .selectable(selected = choice == selectedChoice, role = Role.RadioButton, onClick = { onSelect(choice) })
+                                .padding(horizontal = 22.dp, vertical = 12.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         Text(

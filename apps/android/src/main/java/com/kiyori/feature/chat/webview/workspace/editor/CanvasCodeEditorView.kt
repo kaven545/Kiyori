@@ -189,6 +189,7 @@ class CanvasCodeEditorView @JvmOverloads constructor(
 
     private var textChangedListener: ((String) -> Unit)? = null
     private var interactionStateChangedListener: ((EditorInteractionState) -> Unit)? = null
+    private var viewportChangedListener: ((EditorViewportState) -> Unit)? = null
     private var resolvedKeywordColor = Color.WHITE
     private var resolvedTypeColor = Color.WHITE
     private var resolvedStringColor = Color.WHITE
@@ -333,6 +334,7 @@ class CanvasCodeEditorView @JvmOverloads constructor(
         actionMode = null
         textChangedListener = null
         interactionStateChangedListener = null
+        viewportChangedListener = null
         completionCallback = null
         highlighter.release()
     }
@@ -398,6 +400,7 @@ class CanvasCodeEditorView @JvmOverloads constructor(
         hideCompletions()
         invalidateVisualLayout()
         requestRender()
+        notifyViewportChanged()
     }
 
     fun setCompletionEnabled(enabled: Boolean) {
@@ -439,8 +442,10 @@ class CanvasCodeEditorView @JvmOverloads constructor(
         }
     }
 
-    fun setTextContent(text: String) {
+    fun setTextContent(text: String, placeCursorAtStart: Boolean = false) {
         document.setText(text, clearHistory = true)
+        // 源码捕获默认从文首阅读；必须同步光标，否则 onSizeChanged 会再次滚到文末。
+        if (placeCursorAtStart) document.collapseSelection(0)
         invalidateVisualLayout()
         highlightSnapshot = HighlightSnapshot(document.version, IntArray(text.length))
         completionPrefix = ""
@@ -453,6 +458,24 @@ class CanvasCodeEditorView @JvmOverloads constructor(
         notifySelectionChanged()
         inputMethodManager?.restartInput(this)
         requestRender()
+        notifyViewportChanged()
+    }
+
+    fun setOnViewportChangedListener(listener: ((EditorViewportState) -> Unit)?) {
+        viewportChangedListener = listener
+        notifyViewportChanged()
+    }
+
+    private fun notifyViewportChanged() {
+        val listener = viewportChangedListener ?: return
+        val maximum = maxScrollY()
+        listener(EditorViewportState(if (maximum > 0f) scrollOffsetY / maximum else 0f, maximum > 0f))
+    }
+
+    fun scrollToFraction(fraction: Float) {
+        if (!fraction.isFinite()) return
+        scroller.forceFinished(true)
+        setScrollOffsets(scrollOffsetX, maxScrollY() * fraction.coerceIn(0f, 1f))
     }
 
     fun getTextContent(): String = document.textString()
@@ -968,7 +991,9 @@ class CanvasCodeEditorView @JvmOverloads constructor(
     ) {
         val clampedX = if (clamp) x.coerceIn(0f, maxScrollX()) else x.coerceAtLeast(0f)
         val clampedY = if (clamp) y.coerceIn(0f, maxScrollY()) else y.coerceAtLeast(0f)
+        // 包括布局改变但偏移未变的情况，拖柄仍需更新其可滚动状态。
         if (abs(clampedX - scrollOffsetX) < 0.5f && abs(clampedY - scrollOffsetY) < 0.5f) {
+            notifyViewportChanged()
             if (request) {
                 requestRender()
             }
@@ -976,6 +1001,7 @@ class CanvasCodeEditorView @JvmOverloads constructor(
         }
         scrollOffsetX = clampedX
         scrollOffsetY = clampedY
+        notifyViewportChanged()
         if (request) {
             requestRender()
         }

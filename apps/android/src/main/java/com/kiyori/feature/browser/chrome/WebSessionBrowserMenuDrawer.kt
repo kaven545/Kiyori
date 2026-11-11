@@ -10,6 +10,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
@@ -17,6 +18,9 @@ import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -60,6 +64,7 @@ internal fun WebSessionBrowserMenuDrawer(
     isVisible: Boolean,
     isBookmarked: Boolean,
     canAddBookmark: Boolean,
+    hasPage: Boolean,
     onAddBookmark: () -> Unit,
     onOpenBookmarks: () -> Unit,
     onOpenHistory: () -> Unit,
@@ -84,7 +89,8 @@ internal fun WebSessionBrowserMenuDrawer(
 ) {
     val menuTitle = stringResource(R.string.web_session_browser_menu_title)
 
-    Box(modifier = modifier.fillMaxSize()) {
+    BoxWithConstraints(modifier = modifier.fillMaxSize()) {
+        val availableHeight = maxHeight
         AnimatedVisibility(
             visible = isVisible,
             modifier = Modifier.fillMaxSize(),
@@ -108,6 +114,7 @@ internal fun WebSessionBrowserMenuDrawer(
             Surface(
                 modifier = Modifier
                     .fillMaxWidth()
+                    .heightIn(max = availableHeight)
                     .semantics {
                         contentDescription = menuTitle
                     },
@@ -121,6 +128,7 @@ internal fun WebSessionBrowserMenuDrawer(
                     modifier =
                         Modifier
                             .fillMaxWidth()
+                            .verticalScroll(rememberScrollState())
                             .navigationBarsPadding()
                             .padding(
                                 start = WEB_SESSION_BROWSER_MENU_START_PADDING_DP.dp,
@@ -168,10 +176,10 @@ internal fun WebSessionBrowserMenuDrawer(
                             stateLabel = stringResource(if (isIncognito) R.string.enabled else R.string.disabled),
                             tone = WebSessionBrowserMenuTone.INCOGNITO,
                         ),
-                        MenuAction(stringResource(R.string.web_session_reader_mode), KiyoriActionIcons.reader, onOpenReaderMode, tone = WebSessionBrowserMenuTone.READER_MODE),
-                        MenuAction(stringResource(R.string.web_session_page_source), KiyoriActionIcons.source, onOpenPageSource, tone = WebSessionBrowserMenuTone.PAGE_SOURCE),
-                        MenuAction(stringResource(R.string.web_session_ad_marking), KiyoriActionIcons.adMarking, onOpenAdMarking, tone = WebSessionBrowserMenuTone.AD_MARKING),
-                        MenuAction(stringResource(R.string.web_session_site_config), KiyoriActionIcons.siteSettings, onOpenSiteConfig, tone = WebSessionBrowserMenuTone.SITE_CONFIG),
+                        MenuAction(stringResource(R.string.web_session_reader_mode), KiyoriActionIcons.reader, onOpenReaderMode, enabled = hasPage, tone = WebSessionBrowserMenuTone.READER_MODE),
+                        MenuAction(stringResource(R.string.web_session_page_source), KiyoriActionIcons.source, onOpenPageSource, enabled = hasPage, tone = WebSessionBrowserMenuTone.PAGE_SOURCE),
+                        MenuAction(stringResource(R.string.web_session_ad_marking), KiyoriActionIcons.adMarking, onOpenAdMarking, enabled = hasPage, tone = WebSessionBrowserMenuTone.AD_MARKING),
+                        MenuAction(stringResource(R.string.web_session_site_config), KiyoriActionIcons.siteSettings, onOpenSiteConfig, enabled = hasPage, tone = WebSessionBrowserMenuTone.SITE_CONFIG),
                     )
                     KiyoriBottomBarRow(
                         windowInsets = WindowInsets(0, 0, 0, 0),
@@ -267,7 +275,7 @@ private fun RowScope.MenuCell(action: MenuAction) {
             maxLines = 2,
             overflow = TextOverflow.Ellipsis,
             color = MaterialTheme.colorScheme.onSurface.copy(alpha = if (action.enabled) 1f else 0.38f),
-            modifier = Modifier.height(WEB_SESSION_BROWSER_MENU_LABEL_HEIGHT_DP.dp),
+            modifier = Modifier.heightIn(min = WEB_SESSION_BROWSER_MENU_LABEL_HEIGHT_DP.dp),
         )
     }
 }

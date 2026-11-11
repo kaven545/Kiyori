@@ -272,40 +272,7 @@ private fun BrowserMediaFormatChip(
     selected: Boolean,
     onClick: () -> Unit,
 ) {
-    val identityColors = WebSessionBrowserMenuTone.FLOATING_SNIFFER.resolveColors()
-    Surface(
-        modifier = Modifier.height(32.dp).clickable(role = Role.Button, onClick = onClick),
-        shape = KiyoriUiShapes.control,
-        color =
-            if (selected) {
-                identityColors.container
-            } else {
-                MaterialTheme.colorScheme.surface
-            },
-        border =
-            androidx.compose.foundation.BorderStroke(
-                1.dp,
-                if (selected) {
-                    identityColors.content
-                } else {
-                    MaterialTheme.colorScheme.outlineVariant
-                },
-            ),
-    ) {
-        Box(modifier = Modifier.padding(horizontal = 11.dp), contentAlignment = Alignment.Center) {
-            Text(
-                text = "$label $count",
-                color =
-                    if (selected) {
-                        identityColors.content
-                    } else {
-                        MaterialTheme.colorScheme.onSurface
-                    },
-                style = MaterialTheme.typography.labelSmall,
-                fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
-            )
-        }
-    }
+    WebSessionFilterChip("$label $count", selected, WebSessionBrowserMenuTone.FLOATING_SNIFFER, onClick)
 }
 
 @OptIn(ExperimentalFoundationApi::class)

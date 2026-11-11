@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.size
@@ -41,7 +42,7 @@ import com.kiyori.design.theme.kiyoriSurfaceColors
 
 internal val WebSessionBrowserPopupShape = KiyoriUiShapes.control
 internal val WebSessionBrowserPopupElevation = KiyoriSurfaceTokens.popupElevation
-internal val WebSessionBrowserPopupItemHeight = 40.dp
+internal val WebSessionBrowserPopupItemHeight = 48.dp
 
 @Composable
 internal fun WebSessionBrowserDialogHeader(
@@ -107,7 +108,9 @@ internal fun WebSessionBrowserDialogSurface(
                     title = title,
                 )
                 HorizontalDivider(color = kiyoriSurfaceColors().outline)
-                content()
+                // 标题先占位，再给正文剩余的有界高度；子页自己的 LazyColumn/滚动区负责溢出。
+                // 不在公共宿主强加 verticalScroll，避免嵌套列表收到无限高度。
+                Column(Modifier.weight(1f, fill = false)) { content() }
             }
         }
     }
@@ -142,7 +145,7 @@ internal fun WebSessionBrowserDropdownItem(
         text = { Text(title, style = MaterialTheme.typography.bodyMedium) },
         onClick = onClick,
         enabled = enabled,
-        modifier = modifier.height(WebSessionBrowserPopupItemHeight),
+        modifier = modifier.heightIn(min = WebSessionBrowserPopupItemHeight),
         contentPadding = PaddingValues(horizontal = 14.dp),
     )
 }

@@ -169,15 +169,34 @@ internal fun BrowserPageToolsUi(tools: BrowserPageTools, consoleEntries: List<Br
 private fun BrowserFindDialog(webView: WebView, documentKey: String, onDismiss: () -> Unit) {
     var query by remember(documentKey) { mutableStateOf("") }
     var matches by remember(documentKey) { mutableStateOf("输入要查找的文字") }
+    var matchCount by remember(documentKey) { mutableIntStateOf(0) }
+    var finding by remember(documentKey) { mutableStateOf(false) }
+    val latestQuery by rememberUpdatedState(query)
     DisposableEffect(webView, documentKey) {
-        webView.setFindListener { active, count, done -> if (done) matches = if (count == 0) "没有匹配项" else "${active + 1} / $count" }
+        webView.setFindListener { active, count, done ->
+            if (done && latestQuery.isNotBlank()) {
+                finding = false; matchCount = count
+                matches = if (count == 0) "没有匹配项" else "${active + 1} / $count"
+            }
+        }
         onDispose { webView.setFindListener(null); webView.clearMatches() }
     }
-    LaunchedEffect(query) { if (query.isBlank()) { webView.clearMatches(); matches = "输入要查找的文字" } else webView.findAllAsync(query) }
+    LaunchedEffect(query) {
+        matchCount = 0
+        if (query.isBlank()) { finding = false; webView.clearMatches(); matches = "输入要查找的文字" }
+        else {
+            finding = true; matches = "正在查找…"
+            kotlinx.coroutines.delay(150)
+            webView.findAllAsync(query)
+        }
+    }
     AlertDialog(onDismissRequest = onDismiss, title = { Text("页内查找") }, text = {
-        Column { KiyoriSearchField(query, { query = it }, singleLine = true, label = { Text("查找文字") }); Text(matches) }
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            WebSessionSearchField(query, { query = it }, { query = "" }, "输入要查找的文字", WebSessionBrowserMenuTone.TOOLBOX)
+            Text(matches, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
     }, confirmButton = { Row {
-        TextButton(onClick = { webView.findNext(false) }, enabled = query.isNotBlank()) { Text("上一项") }
-        TextButton(onClick = { webView.findNext(true) }, enabled = query.isNotBlank()) { Text("下一项") }
+        TextButton(onClick = { webView.findNext(false) }, enabled = !finding && matchCount > 0 && query.isNotBlank()) { Text("上一项") }
+        TextButton(onClick = { webView.findNext(true) }, enabled = !finding && matchCount > 0 && query.isNotBlank()) { Text("下一项") }
     } }, dismissButton = { TextButton(onClick = onDismiss) { Text("关闭") } })
 }

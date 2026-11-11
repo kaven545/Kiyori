@@ -5,6 +5,8 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.BoxWithConstraintsScope
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
@@ -16,6 +18,8 @@ import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -30,6 +34,8 @@ import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.MoreVert
+import androidx.compose.material.icons.outlined.FindReplace
+import androidx.compose.material.icons.outlined.DoneAll
 import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
@@ -43,6 +49,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -56,6 +63,14 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
+import androidx.compose.ui.window.DialogWindowProvider
+import androidx.core.graphics.drawable.toDrawable
+import androidx.core.view.WindowCompat
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
@@ -63,6 +78,8 @@ import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.net.toUri
@@ -120,8 +137,6 @@ internal fun WebSessionPageSourceEditor(
     var longLineWarningVisible by
         remember(state.sessionId, state.documentToken) { mutableStateOf(true) }
     var editorInteractionState by remember { mutableStateOf(EditorInteractionState()) }
-    val density = LocalDensity.current
-    val imeVisible = WindowInsets.ime.getBottom(density) > 0
     val content = state.content
     val layoutStats =
         remember(content) {
@@ -133,7 +148,7 @@ internal fun WebSessionPageSourceEditor(
                 )
         }
 
-    LaunchedEffect(state.sessionId) {
+    LaunchedEffect(state.sessionId, state.documentToken) {
         searchVisible = false
         searchQuery = ""
         replacement = ""
@@ -147,13 +162,13 @@ internal fun WebSessionPageSourceEditor(
         editorInteractionState = EditorInteractionState()
     }
 
-    Surface(
-        modifier = modifier.fillMaxSize(),
-        color = MaterialTheme.colorScheme.surface,
-    ) {
-        Column(modifier = Modifier.fillMaxSize().statusBarsPadding()) {
+    PageSourceWindow(onRequestBack, modifier) {
+        // 输入法属于源码 Dialog，必须读取该窗口的 Insets，不能复用后方 Activity 的值。
+        val imeVisible = WindowInsets.ime.getBottom(LocalDensity.current) > 0
+        val compact = maxHeight < 500.dp || imeVisible
+        Column(modifier = Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding().imePadding()) {
             PageSourceEditorHeader(
-                title = state.pageTitle.ifBlank { stringResource(R.string.web_session_page_source) },
+                title = stringResource(R.string.web_session_page_source),
                 changed = state.hasChanges,
                 editingEnabled =
                     content != null &&
@@ -187,7 +202,7 @@ internal fun WebSessionPageSourceEditor(
                     }
                 },
             )
-            PageSourceEditorMetadata(
+            if (!compact) PageSourceEditorMetadata(
                 state = state,
                 layoutStats = layoutStats,
                 softWrap = softWrap,
@@ -301,7 +316,7 @@ internal fun WebSessionPageSourceEditor(
                     )
                 }
             }
-            state.error?.takeIf(String::isNotBlank)?.let { error ->
+            state.error?.takeIf { content != null && it.isNotBlank() }?.let { error ->
                 Surface(
                     modifier = Modifier.fillMaxWidth(),
                     color = MaterialTheme.colorScheme.errorContainer,
@@ -339,6 +354,8 @@ internal fun WebSessionPageSourceEditor(
                         },
                         readOnly = state.isApplying,
                         showLineNumbers = true,
+                        initialCursorAtStart = true,
+                        showScrollHandle = true,
                         softWrap = softWrap,
                         enableCompletion = true,
                         showSymbolBar = imeVisible,
@@ -362,6 +379,19 @@ internal fun WebSessionPageSourceEditor(
                             onReview = { reviewVisible = true },
                             onApply = { applyConfirmationVisible = true },
                         )
+                    }
+                }
+                else -> {
+                    Box(Modifier.weight(1f).fillMaxWidth().padding(20.dp), contentAlignment = Alignment.Center) {
+                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                            WebSessionEmptyState(
+                                icon = com.kiyori.ui.common.icons.KiyoriActionIcons.source,
+                                title = "无法读取网页源码",
+                                message = state.error ?: "网页内容尚不可用",
+                                tone = WebSessionBrowserMenuTone.PAGE_SOURCE,
+                            )
+                            if (state.applySupported) TextButton(onClick = onReload) { Text("重新读取") }
+                        }
                     }
                 }
             }
@@ -504,6 +534,33 @@ internal fun WebSessionPageSourceEditor(
 }
 
 @Composable
+private fun PageSourceWindow(
+    onRequestBack: () -> Unit,
+    modifier: Modifier,
+    content: @Composable BoxWithConstraintsScope.() -> Unit,
+) {
+    Dialog(
+        onDismissRequest = onRequestBack,
+        properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false),
+    ) {
+        val window = (LocalView.current.parent as DialogWindowProvider).window
+        val chromeColor = MaterialTheme.colorScheme.surfaceContainerLow
+        SideEffect {
+            // 整页窗口持有自己的系统栏外观，退出后不污染 Activity 的全局状态。
+            window.clearFlags(android.view.WindowManager.LayoutParams.FLAG_DIM_BEHIND)
+            window.setBackgroundDrawable(chromeColor.toArgb().toDrawable())
+            WindowCompat.getInsetsController(window, window.decorView).apply {
+                isAppearanceLightStatusBars = chromeColor.luminance() > 0.5f
+                isAppearanceLightNavigationBars = chromeColor.luminance() > 0.5f
+            }
+        }
+        Surface(modifier = modifier.fillMaxSize(), color = chromeColor) {
+            BoxWithConstraints(Modifier.fillMaxSize(), content = content)
+        }
+    }
+}
+
+@Composable
 private fun PageSourceEditorHeader(
     title: String,
     changed: Boolean,
@@ -521,14 +578,14 @@ private fun PageSourceEditorHeader(
 ) {
     Surface(
         modifier = Modifier.fillMaxWidth(),
-        color = MaterialTheme.colorScheme.surface,
-        tonalElevation = 2.dp,
+        color = MaterialTheme.colorScheme.surfaceContainerLow,
+        tonalElevation = 0.dp,
     ) {
         Row(
-            modifier = Modifier.fillMaxWidth().height(44.dp).padding(horizontal = 2.dp),
+            modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).padding(horizontal = 2.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            IconButton(onClick = onBack, modifier = Modifier.size(44.dp)) {
+            IconButton(onClick = onBack, modifier = Modifier.size(48.dp)) {
                 Icon(
                     imageVector = Icons.AutoMirrored.Filled.ArrowBack,
                     contentDescription = stringResource(R.string.back),
@@ -558,7 +615,7 @@ private fun PageSourceEditorHeader(
                     )
                 }
             }
-            IconButton(onClick = onSearch, modifier = Modifier.size(44.dp)) {
+            IconButton(onClick = onSearch, modifier = Modifier.size(48.dp)) {
                 Icon(
                     imageVector = Icons.Outlined.Search,
                     contentDescription =
@@ -568,7 +625,7 @@ private fun PageSourceEditorHeader(
             Box {
                 IconButton(
                     onClick = { onOverflowExpandedChange(true) },
-                    modifier = Modifier.size(44.dp),
+                    modifier = Modifier.size(48.dp),
                 ) {
                     Icon(
                         imageVector = Icons.Outlined.MoreVert,
@@ -812,8 +869,9 @@ private fun PageSourceCommandChip(
     Surface(
         modifier =
             Modifier
-                .height(36.dp)
+                .heightIn(min = 48.dp)
                 .alpha(if (enabled) 1f else 0.38f)
+                .semantics { this.selected = selected }
                 .clickable(enabled = enabled, onClick = onClick),
         shape = KiyoriUiShapes.control,
         color =
@@ -914,7 +972,7 @@ private fun PageSourceFooterAction(
     Surface(
         modifier =
             modifier
-                .height(KiyoriBottomBarGeometry.actionHeight.dp)
+                .heightIn(min = maxOf(48.dp, KiyoriBottomBarGeometry.actionHeight.dp))
                 .alpha(if (enabled) 1f else 0.38f)
                 .clickable(enabled = enabled, onClick = onClick),
         shape = RoundedCornerShape(12.dp),
@@ -977,7 +1035,7 @@ private fun PageSourceEditorSearchBar(
                 onClick = onFindNext,
                 enabled = query.isNotEmpty(),
             )
-            IconButton(onClick = onClose, modifier = Modifier.size(40.dp)) {
+            IconButton(onClick = onClose) {
                 Icon(
                     imageVector = Icons.Outlined.Close,
                     contentDescription = stringResource(R.string.close),
@@ -997,11 +1055,13 @@ private fun PageSourceEditorSearchBar(
             )
             PageSourceSearchAction(
                 label = stringResource(R.string.web_session_userscript_editor_replace_next),
+                icon = Icons.Outlined.FindReplace,
                 onClick = onReplaceNext,
                 enabled = query.isNotEmpty() && replacementEnabled,
             )
             PageSourceSearchAction(
                 label = stringResource(R.string.web_session_userscript_editor_replace_all),
+                icon = Icons.Outlined.DoneAll,
                 onClick = onReplaceAll,
                 enabled = query.isNotEmpty() && replacementEnabled,
             )
@@ -1016,44 +1076,19 @@ private fun PageSourceCompactField(
     placeholder: String,
     modifier: Modifier = Modifier,
 ) {
-    KiyoriSearchField(value, onValueChange, modifier, placeholder = { Text(placeholder) })
+    KiyoriSearchField(value, onValueChange, modifier, placeholder = { Text(placeholder, maxLines = 1, overflow = TextOverflow.Ellipsis) })
 }
 
 @Composable
 private fun PageSourceSearchAction(
     label: String,
-    icon: ImageVector? = null,
+    icon: ImageVector,
     onClick: () -> Unit,
     enabled: Boolean,
 ) {
-    Box(
-        modifier =
-            Modifier
-                .height(40.dp)
-                .clip(RoundedCornerShape(8.dp))
-                .clickable(enabled = enabled, onClick = onClick)
-                .alpha(if (enabled) 1f else 0.38f)
-                .padding(horizontal = 10.dp),
-        contentAlignment = Alignment.Center,
-    ) {
-        Row(
-            horizontalArrangement = Arrangement.spacedBy(2.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            icon?.let { imageVector ->
-                Icon(
-                    imageVector = imageVector,
-                    contentDescription = null,
-                    modifier = Modifier.size(18.dp),
-                )
-            }
-            Text(
-                text = label,
-                style = MaterialTheme.typography.labelMedium,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-        }
+    // 固定48dp操作槽，避免上一项/替换全部的长标签挤掉窄屏输入区。
+    IconButton(onClick = onClick, enabled = enabled) {
+        Icon(icon, contentDescription = label, modifier = Modifier.size(22.dp))
     }
 }
 

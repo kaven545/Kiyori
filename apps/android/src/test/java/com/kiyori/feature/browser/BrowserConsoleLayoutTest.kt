@@ -8,6 +8,7 @@ import android.webkit.WebView
 import androidx.activity.ComponentActivity
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.ui.platform.ComposeView
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.ViewRootForTest
@@ -38,7 +39,7 @@ import org.robolectric.annotation.LooperMode
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 class BrowserConsoleLayoutTest {
     @Test fun `console input and log controls remain usable across phone widths and large fonts`() {
-        for ((width, height, font) in listOf(Triple(360, 640, 1f), Triple(280, 520, 1f), Triple(280, 640, 2f), Triple(640, 280, 1f))) {
+        for ((width, height, font) in listOf(Triple(360, 640, 1f), Triple(360, 360, 1f), Triple(280, 520, 1f), Triple(280, 640, 2f), Triple(640, 280, 1f))) {
             val controller = Robolectric.buildActivity(ComponentActivity::class.java).setup()
             val view = ComposeView(controller.get())
             val webView = WebView(controller.get())
@@ -62,6 +63,7 @@ class BrowserConsoleLayoutTest {
                 }
                 val decor: View = view
                 fun frame() {
+                    Snapshot.sendApplyNotifications()
                     shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(100))
                     // Robolectric 不运行真实 Window traversal；每帧显式完成 measure/layout/draw，
                     // 否则 LazyColumn 的新 item 尚未布局就读取语义，会误报日志不存在。
@@ -103,7 +105,7 @@ class BrowserConsoleLayoutTest {
                     output.outputStream().use { bitmap.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it) }
                     bitmap.recycle()
                 }
-                assertNotNull(label("网页控制台"))
+                assertNotNull(label("控制台"))
                 assertNotNull(label("表达式"))
                 val field = nodes().first { it.config.getOrNull(SemanticsActions.SetText) != null }
                 assertTrue(requireNotNull(field.config.getOrNull(SemanticsActions.SetText)?.action)(AnnotatedString("document.title")))
@@ -115,9 +117,15 @@ class BrowserConsoleLayoutTest {
                 assertTrue(run.boundsInRoot.width > 0)
                 assertTrue(run.boundsInRoot.right <= width + 1)
                 assertTrue("Run below viewport at $width x $height / $font: ${run.boundsInRoot}", run.boundsInRoot.bottom <= height + 1)
+                assertTrue(requireNotNull(field.config.getOrNull(SemanticsActions.SetText)?.action)(AnnotatedString("x".repeat(BROWSER_CONSOLE_SOURCE_LIMIT + 1))))
+                repeat(3) { frame() }
+                assertTrue("Oversized paste must disable execution of the stale source", generateSequence(label("运行")) { it.parent }.any { it.config.contains(SemanticsProperties.Disabled) })
+                assertTrue(requireNotNull(field.config.getOrNull(SemanticsActions.SetText)?.action)(AnnotatedString("document.title")))
+                repeat(3) { frame() }
                 click(label("日志"))
                 screenshot("logs")
                 assertNotNull(label("Fixture failure"))
+                assertNotNull(label("跟随最新"))
                 click(label("错误"))
                 assertNotNull(label("Fixture failure"))
                 val search = nodes().first { it.config.getOrNull(SemanticsActions.SetText) != null }

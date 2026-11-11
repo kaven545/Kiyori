@@ -63,6 +63,8 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -552,35 +554,8 @@ private fun HistoryFilterChip(
     onClick: () -> Unit,
     accentTone: KiyoriSemanticTone? = null,
 ) {
-    val accentColors = accentTone?.resolveColors()
-    val historyColors = WebSessionBrowserMenuTone.HISTORY.resolveColors()
-    val iconColor = accentColors?.icon ?: historyColors.icon
-    val containerColor = accentColors?.container ?: historyColors.container
-    val contentColor = accentColors?.content ?: historyColors.content
-    Surface(
-        modifier = Modifier.height(36.dp).clickable(role = Role.Button, onClick = onClick),
-        shape = KiyoriUiShapes.control,
-        color =
-            if (selected) {
-                containerColor
-            } else {
-                MaterialTheme.colorScheme.surface
-            },
-        border =
-            androidx.compose.foundation.BorderStroke(
-                1.dp,
-                if (selected) iconColor else MaterialTheme.colorScheme.outlineVariant,
-            ),
-    ) {
-        Box(modifier = Modifier.padding(horizontal = 12.dp), contentAlignment = Alignment.Center) {
-            Text(
-                text = "$label $count",
-                color = if (selected) contentColor else MaterialTheme.colorScheme.onSurface,
-                style = MaterialTheme.typography.bodySmall,
-                fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
-            )
-        }
-    }
+    if (accentTone != null) WebSessionFilterChip("$label $count", selected, accentTone, onClick)
+    else WebSessionFilterChip("$label $count", selected, WebSessionBrowserMenuTone.HISTORY, onClick)
 }
 
 @OptIn(ExperimentalFoundationApi::class)
@@ -601,10 +576,10 @@ private fun HistoryEntryRow(
             Modifier
                 .fillMaxWidth()
                 .combinedClickable(
-                    role = Role.Button,
+                    role = if (batchMode) Role.Checkbox else Role.Button,
                     onClick = onClick,
                     onLongClick = onLongClick,
-                ),
+                ).semantics { if (batchMode) this.selected = selected },
         shape = RoundedCornerShape(8.dp),
         color = MaterialTheme.colorScheme.surface,
         tonalElevation = 0.dp,

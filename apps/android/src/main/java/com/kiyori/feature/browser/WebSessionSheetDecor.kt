@@ -79,7 +79,9 @@ internal fun WebSessionDrawerHeader(
     actions: @Composable RowScope.() -> Unit = {},
 ) {
     BoxWithConstraints(modifier = modifier.fillMaxWidth()) {
-        val compact = !keepActionsWithTitle && maxWidth < 380.dp * LocalDensity.current.fontScale
+        val fontScale = LocalDensity.current.fontScale
+        // 常规字号保持标题和动作同行；大字窄屏必须优先保留标题及完整操作。
+        val compact = maxWidth < 380.dp * fontScale && (!keepActionsWithTitle || fontScale > 1.3f)
         val actionsMaxWidth = maxWidth * 0.55f
         val titleContent: @Composable RowScope.() -> Unit = {
             navigationIcon?.invoke()
@@ -133,8 +135,8 @@ internal fun WebSessionDrawerHeader(
         Column {
             Row(modifier = rowModifier, verticalAlignment = Alignment.CenterVertically) {
                 titleContent()
-                if (keepActionsWithTitle) {
-                    // 标题可省略，但操作不能移到第二行；极窄窗口仍可横向触达全部操作。
+                if (keepActionsWithTitle && !compact) {
+                    // 常规字号保持同行；动作横向滚动时仍可触达全部操作。
                     Row(
                         modifier = Modifier.widthIn(max = actionsMaxWidth)
                             .horizontalScroll(rememberScrollState()),
@@ -241,7 +243,7 @@ private fun WebSessionSearchFieldContent(
 ) {
     KiyoriSearchField(
         value = value, onValueChange = onValueChange, modifier = modifier.fillMaxWidth(),
-        placeholder = { Text(placeholder) },
+        placeholder = { Text(placeholder, maxLines = 1, overflow = TextOverflow.Ellipsis) },
         leadingIcon = { Icon(Icons.Outlined.Search, null, Modifier.size(18.dp)) },
         trailingIcon = { if (value.isNotBlank()) IconButton(onClick = onClear) {
             Icon(Icons.Outlined.Close, stringResource(R.string.clear), Modifier.size(18.dp))
@@ -261,7 +263,7 @@ internal fun WebSessionFilterChip(
     WebSessionFilterChipContent(
         label = label,
         selected = selected,
-        iconColor = colors.icon,
+        iconColor = colors.content,
         containerColor = colors.container,
         onClick = onClick,
         modifier = modifier,
@@ -280,7 +282,7 @@ internal fun WebSessionFilterChip(
     WebSessionFilterChipContent(
         label = label,
         selected = selected,
-        iconColor = colors.icon,
+        iconColor = colors.content,
         containerColor = colors.container,
         onClick = onClick,
         modifier = modifier,
@@ -296,31 +298,30 @@ private fun WebSessionFilterChipContent(
     onClick: () -> Unit,
     modifier: Modifier,
 ) {
-    Surface(
-        modifier =
-            modifier
-                .height(36.dp)
-                .clickable(onClick = onClick),
+    androidx.compose.material3.FilterChip(
+        selected = selected,
+        onClick = onClick,
+        modifier = modifier,
         shape = KiyoriUiShapes.control,
-        color = if (selected) containerColor else MaterialTheme.colorScheme.surface,
+        colors = androidx.compose.material3.FilterChipDefaults.filterChipColors(
+            containerColor = MaterialTheme.colorScheme.surface,
+            labelColor = MaterialTheme.colorScheme.onSurface,
+            selectedContainerColor = containerColor,
+            selectedLabelColor = iconColor,
+        ),
         border =
             BorderStroke(
                 1.dp,
                 if (selected) iconColor else MaterialTheme.colorScheme.outlineVariant,
             ),
-    ) {
-        Box(
-            modifier = Modifier.padding(horizontal = 12.dp),
-            contentAlignment = Alignment.Center,
-        ) {
+        label = {
             Text(
                 text = label,
-                color = if (selected) iconColor else MaterialTheme.colorScheme.onSurface,
                 style = MaterialTheme.typography.bodySmall,
                 fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
             )
-        }
-    }
+        },
+    )
 }
 
 @Composable

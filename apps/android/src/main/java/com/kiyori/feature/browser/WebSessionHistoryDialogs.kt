@@ -6,6 +6,9 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -74,6 +77,7 @@ internal fun WebSessionHistoryActionDialog(
                 ),
             modifier = Modifier.fillMaxWidth().widthIn(max = 380.dp),
         ) {
+            Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState())) {
             HistoryActionTarget(entry = entry, sourcePageUrl = sourcePageUrl)
             when (actionKind) {
                 WebSessionHistoryActionKind.WEB_PAGE -> {
@@ -138,6 +142,7 @@ internal fun WebSessionHistoryActionDialog(
                 onClick = onStartBatchDelete,
                 drawDivider = false,
             )
+            }
         }
     }
 }
@@ -192,7 +197,7 @@ private fun HistoryActionRow(
 ) {
     Column(modifier = Modifier.fillMaxWidth().clickable(role = Role.Button, onClick = onClick)) {
         Row(
-            modifier = Modifier.fillMaxWidth().height(48.dp).padding(horizontal = 16.dp),
+            modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).padding(horizontal = 16.dp, vertical = 8.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             KiyoriSemanticIconBadge(

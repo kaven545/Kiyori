@@ -11,3 +11,6 @@ data class EditorInteractionState(
     val selectionStart: Int = 0,
     val selectionEnd: Int = 0,
 )
+
+/** 只读视口投影；快速滚动不能改变选区或产生撤销记录。 */
+data class EditorViewportState(val fraction: Float = 0f, val canScroll: Boolean = false)

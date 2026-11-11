@@ -14,6 +14,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
@@ -91,9 +92,10 @@ internal fun KiyoriToolboxDrawer(actions: List<KiyoriToolboxAction>, onDismiss: 
                                     row.forEach { index ->
                                         val action = index?.let(actions::get)
                                         // 空位和实按钮使用同样的几何，不创建隐藏点击目标或无障碍节点。
+                                        val labelHeight = maxOf(WEB_SESSION_BROWSER_MENU_LABEL_HEIGHT_DP.dp,
+                                            with(LocalDensity.current) { 24.sp.toDp() })
                                         val cellHeight = (WEB_SESSION_BROWSER_MENU_CELL_VERTICAL_PADDING_DP * 2 +
-                                            WEB_SESSION_BROWSER_MENU_ICON_CONTAINER_SIZE_DP + WEB_SESSION_BROWSER_MENU_ICON_LABEL_SPACING_DP +
-                                            WEB_SESSION_BROWSER_MENU_LABEL_HEIGHT_DP).dp
+                                            WEB_SESSION_BROWSER_MENU_ICON_CONTAINER_SIZE_DP + WEB_SESSION_BROWSER_MENU_ICON_LABEL_SPACING_DP).dp + labelHeight
                                         if (action == null) Spacer(Modifier.weight(1f).height(cellHeight))
                                         else Surface(onClick = { close(action.onClick) }, enabled = action.enabled && !closing,
                                             color = kiyoriSurfaceColors().sheet, shape = KiyoriUiShapes.control,
@@ -105,7 +107,7 @@ internal fun KiyoriToolboxDrawer(actions: List<KiyoriToolboxAction>, onDismiss: 
                                                     containerSize = WEB_SESSION_BROWSER_MENU_ICON_CONTAINER_SIZE_DP.dp,
                                                     iconSize = WEB_SESSION_BROWSER_MENU_ICON_SIZE_DP.dp)
                                                 Spacer(Modifier.height(WEB_SESSION_BROWSER_MENU_ICON_LABEL_SPACING_DP.dp))
-                                                Text(action.label, Modifier.fillMaxWidth().height(WEB_SESSION_BROWSER_MENU_LABEL_HEIGHT_DP.dp),
+                                                Text(action.label, Modifier.fillMaxWidth().heightIn(min = labelHeight),
                                                     style = MaterialTheme.typography.labelSmall,
                                                     fontSize = WEB_SESSION_BROWSER_MENU_LABEL_SIZE_SP.sp, lineHeight = 12.sp, maxLines = 2,
                                                     textAlign = TextAlign.Center, overflow = TextOverflow.Ellipsis)

@@ -39,6 +39,7 @@ import androidx.compose.material.icons.outlined.Folder
 import androidx.compose.material.icons.outlined.Language
 import androidx.compose.material.icons.outlined.MoreVert
 import androidx.compose.material.icons.outlined.Search
+import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -139,6 +140,9 @@ internal fun WebSessionBookmarkSheet(
     var textDialog by remember { mutableStateOf<BookmarkTextDialogState?>(null) }
     var optionDialog by remember { mutableStateOf<BookmarkOptionDialogState?>(null) }
     var confirmDialog by remember { mutableStateOf<BookmarkConfirmDialogState?>(null) }
+    val archiveFiles = rememberBrowserBookmarkFiles { archive, secret ->
+        onMutation(WebSessionBookmarkMutation.ImportArchive(archive, secret))
+    }
 
     val visibleFolderIds = remember(folders, bookmarks, secretMode) {
         collectVisibleBookmarkFolderIds(folders, bookmarks, secretMode)
@@ -192,8 +196,8 @@ internal fun WebSessionBookmarkSheet(
     val lazyListState = rememberLazyListState()
     val reorderableState = rememberReorderableLazyListState(lazyListState) { from, to ->
         if (!dragSortMode || normalizedQuery.isNotBlank()) return@rememberReorderableLazyListState
-        val moving = orderedRows[from.index]
-        val target = orderedRows[to.index]
+        val moving = orderedRows.getOrNull(from.index) ?: return@rememberReorderableLazyListState
+        val target = orderedRows.getOrNull(to.index) ?: return@rememberReorderableLazyListState
         if (moving::class != target::class) return@rememberReorderableLazyListState
         orderedRows = orderedRows.toMutableList().apply { add(to.index, removeAt(from.index)) }
         when (moving) {
@@ -229,6 +233,11 @@ internal fun WebSessionBookmarkSheet(
     }
 
     val hasAnchoredPopup = topMenuExpanded || folderMenuId != null || bookmarkMenuId != null
+    LaunchedEffect(currentFolderId, normalizedQuery, secretMode, sortMode) {
+        lazyListState.scrollToItem(0)
+        folderMenuId = null
+        bookmarkMenuId = null
+    }
     Box(modifier = modifier.fillMaxSize()) {
         Column(modifier = Modifier.fillMaxSize().background(MaterialTheme.colorScheme.surface)) {
             WebSessionDrawerHeader(
@@ -236,6 +245,11 @@ internal fun WebSessionBookmarkSheet(
                 leadingIcon = KiyoriActionIcons.bookmarks,
                 tone = WebSessionBrowserMenuTone.BOOKMARKS,
                 keepActionsWithTitle = true,
+                navigationIcon = if (currentFolderId != null) { {
+                    IconButton(onClick = { currentFolderId = currentFolder?.parentId }) {
+                        Icon(Icons.AutoMirrored.Outlined.ArrowBack, "返回上级文件夹")
+                    }
+                } } else null,
                 actions = {
                     Box {
                         IconButton(onClick = { topMenuExpanded = true }) {
@@ -266,13 +280,25 @@ internal fun WebSessionBookmarkSheet(
                         sortMode = BookmarkSortMode.MANUAL
                         dragSortMode = !dragSortMode
                     }
-                    BookmarkTopMenuItem("书签导出") {
+                    BookmarkTopMenuItem("导出书签文件", enabled = !archiveFiles.busy) {
+                        topMenuExpanded = false
+                        archiveFiles.export(collection.buildBookmarkArchive(currentFolderId, secretMode))
+                    }
+                    BookmarkTopMenuItem("导入书签文件", enabled = !archiveFiles.busy) {
+                        topMenuExpanded = false
+                        archiveFiles.importFromFile(secretMode)
+                    }
+                    BookmarkTopMenuItem("复制书签备份") {
                         topMenuExpanded = false
                         val archive = collection.buildBookmarkArchive(currentFolderId, secretMode)
-                        copyBookmarkText(context, "Kiyori bookmarks", BookmarkArchiveJson.encodeToString(archive))
-                        Toast.makeText(context, "书签已导出到剪贴板", Toast.LENGTH_SHORT).show()
+                        val text = BookmarkArchiveJson.encodeToString(archive)
+                        if (text.length > 100_000) Toast.makeText(context, "备份较大，请使用“导出书签文件”", Toast.LENGTH_LONG).show()
+                        else {
+                            copyBookmarkText(context, "Kiyori bookmarks", text)
+                            Toast.makeText(context, "书签已复制到剪贴板", Toast.LENGTH_SHORT).show()
+                        }
                     }
-                    BookmarkTopMenuItem("书签导入") {
+                    BookmarkTopMenuItem("从文本导入") {
                         topMenuExpanded = false
                         textDialog = BookmarkTextDialogState.Import(readClipboardText(context))
                     }
@@ -288,15 +314,11 @@ internal fun WebSessionBookmarkSheet(
                             Toast.LENGTH_SHORT,
                         ).show()
                     }
-                    BookmarkTopMenuItem("保存成功") {
-                        topMenuExpanded = false
-                        Toast.makeText(context, "当前书签数据已保存", Toast.LENGTH_SHORT).show()
-                    }
-                    BookmarkTopMenuItem("失效检测") {
+                    BookmarkTopMenuItem("检查地址格式") {
                         topMenuExpanded = false
                         val checked = bookmarks.filter { it.secret == secretMode }
                         val invalid = checked.count { normalizeWebSessionBookmarkUrl(it.url) == null }
-                        Toast.makeText(context, "已检测 ${checked.size} 个书签，发现 $invalid 个失效地址", Toast.LENGTH_SHORT).show()
+                        Toast.makeText(context, "已检查 ${checked.size} 个地址，$invalid 个格式无效；未检测网站可用性", Toast.LENGTH_LONG).show()
                     }
                         }
                     }
@@ -308,6 +330,17 @@ internal fun WebSessionBookmarkSheet(
                 currentFolderId = folderId
                 searchQuery = ""
                 dragSortMode = false
+            }
+            if (secretMode || dragSortMode) {
+                Surface(color = MaterialTheme.colorScheme.secondaryContainer) {
+                    Text(
+                        if (dragSortMode) "长按条目拖动排序；仅在同类条目间调整。返回键退出排序。"
+                        else "秘密空间 · 仅隐藏普通列表中的书签，不提供加密或身份验证。",
+                        Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSecondaryContainer,
+                    )
+                }
             }
 
             if (orderedRows.isEmpty()) {
@@ -517,8 +550,9 @@ internal fun WebSessionBookmarkSheet(
             title = state.title,
             options = state.options,
             onDismiss = { optionDialog = null },
-            onSelect = { option ->
+            onSelect = { optionIndex ->
                 optionDialog = null
+                val option = state.options[optionIndex]
                 when (state) {
                     BookmarkOptionDialogState.Sort -> {
                         sortMode =
@@ -530,7 +564,8 @@ internal fun WebSessionBookmarkSheet(
                         dragSortMode = false
                     }
                     is BookmarkOptionDialogState.MoveFolder -> {
-                        val parentId = state.targets.first { it.second == option }.first
+                        // 同名文件夹允许存在；选项索引绑定具体目标，不能按显示文字找第一个。
+                        val parentId = state.targets[optionIndex].first
                         if (collection.canMoveFolder(state.folder.id, parentId)) {
                             onMutation(WebSessionBookmarkMutation.MoveFolder(state.folder.id, parentId))
                         }
@@ -572,10 +607,7 @@ internal fun WebSessionBookmarkSheet(
                         }
                     }
                     is BookmarkOptionDialogState.MoveBookmark -> {
-                        val folderId =
-                            state.targets
-                                .first { target -> target.second == option }
-                                .first
+                        val folderId = state.targets[optionIndex].first
                         onMutation(WebSessionBookmarkMutation.MoveBookmark(state.bookmark.id, folderId))
                     }
                 }
@@ -604,19 +636,16 @@ internal fun WebSessionBookmarkSheet(
 }
 
 @Composable
-private fun BookmarkTopMenuItem(title: String, onClick: () -> Unit) {
-    WebSessionBrowserDropdownItem(title = title, onClick = onClick)
+private fun BookmarkTopMenuItem(title: String, enabled: Boolean = true, onClick: () -> Unit) {
+    WebSessionBrowserDropdownItem(title = title, enabled = enabled, onClick = onClick)
 }
 
 @Composable
 private fun BookmarkSearchField(value: String, onValueChange: (String) -> Unit, onClear: () -> Unit) {
-    KiyoriSearchField(
-        value = value, onValueChange = onValueChange, modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
-        placeholder = { Text("搜索书签标题、链接") },
-        leadingIcon = { Icon(Icons.Outlined.Search, null, Modifier.size(18.dp)) },
-        trailingIcon = { if (value.isNotBlank()) IconButton(onClick = onClear) {
-            Icon(Icons.Outlined.Close, "清除书签搜索", Modifier.size(18.dp))
-        } },
+    WebSessionSearchField(
+        value = value, onValueChange = onValueChange, onClear = onClear,
+        placeholder = "搜索书签标题、链接", tone = WebSessionBrowserMenuTone.BOOKMARKS,
+        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
     )
 }
 
@@ -629,7 +658,7 @@ private fun BookmarkBreadcrumbRow(
         modifier =
             Modifier
                 .fillMaxWidth()
-                .height(44.dp)
+                .heightIn(min = 48.dp)
                 .horizontalScroll(rememberScrollState())
                 .padding(horizontal = 16.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -644,7 +673,7 @@ private fun BookmarkBreadcrumbRow(
                 style = MaterialTheme.typography.bodyMedium,
                 maxLines = 1,
                 modifier = Modifier
-                    .heightIn(min = 40.dp)
+                    .heightIn(min = 48.dp)
                     .clickable { onSelect(segment.folderId) }
                     .padding(vertical = 8.dp),
             )

@@ -335,37 +335,12 @@ private fun DiagnosticSelectorRow(
     modifier: Modifier = Modifier,
 ) {
     Row(
-        modifier = modifier.fillMaxWidth(),
+        modifier = modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
         horizontalArrangement = Arrangement.spacedBy(6.dp),
     ) {
         labels.forEachIndexed { index, label ->
             val selected = selectedIndex == index
-            Surface(
-                modifier = Modifier.weight(1f).height(34.dp).clickable { onSelect(index) },
-                shape = KiyoriUiShapes.control,
-                color =
-                    if (selected) {
-                        WebSessionBrowserMenuTone.DIAGNOSTICS.resolveColors().container
-                    } else {
-                        MaterialTheme.colorScheme.surface
-                    },
-            ) {
-                Box(contentAlignment = Alignment.Center) {
-                    Text(
-                        text = label,
-                        color =
-                            if (selected) {
-                                WebSessionBrowserMenuTone.DIAGNOSTICS.resolveColors().content
-                            } else {
-                                MaterialTheme.colorScheme.onSurface
-                            },
-                        style = MaterialTheme.typography.bodySmall,
-                        fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                }
-            }
+            WebSessionFilterChip(label, selected, WebSessionBrowserMenuTone.DIAGNOSTICS, { onSelect(index) })
         }
     }
 }
@@ -400,29 +375,7 @@ private fun DiagnosticCategoryChip(
     selected: Boolean,
     onClick: () -> Unit,
 ) {
-    Surface(
-        modifier = Modifier.height(30.dp).clickable(onClick = onClick),
-        shape = KiyoriUiShapes.control,
-        color =
-            if (selected) {
-                WebSessionBrowserMenuTone.DIAGNOSTICS.resolveColors().container
-            } else {
-                MaterialTheme.colorScheme.surface
-            },
-    ) {
-        Box(modifier = Modifier.padding(horizontal = 10.dp), contentAlignment = Alignment.Center) {
-            Text(
-                text = label,
-                color =
-                    if (selected) {
-                        WebSessionBrowserMenuTone.DIAGNOSTICS.resolveColors().content
-                    } else {
-                        MaterialTheme.colorScheme.onSurfaceVariant
-                    },
-                style = MaterialTheme.typography.labelSmall,
-            )
-        }
-    }
+    WebSessionFilterChip(label, selected, WebSessionBrowserMenuTone.DIAGNOSTICS, onClick)
 }
 
 @Composable
@@ -432,53 +385,8 @@ private fun DiagnosticSearchField(
     onClear: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    KiyoriBrowserTheme {
-        Surface(modifier = modifier.fillMaxWidth().heightIn(min = KiyoriSearchGeometry.fieldHeight.dp),
-            shape = KiyoriUiShapes.field,
-            color = MaterialTheme.colorScheme.background,
-            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline)) {
-            Row(
-                modifier = Modifier.fillMaxWidth().heightIn(min = KiyoriSearchGeometry.fieldHeight.dp).padding(horizontal = 10.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Icon(
-                    imageVector = Icons.Outlined.Search,
-                    contentDescription = null,
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.size(17.dp),
-                )
-                BasicTextField(
-                    value = value,
-                    onValueChange = onValueChange,
-                    modifier = Modifier.weight(1f).padding(horizontal = 8.dp),
-                    singleLine = true,
-                    textStyle = TextStyle(color = MaterialTheme.colorScheme.onSurface, fontSize = 13.sp),
-                    cursorBrush = androidx.compose.ui.graphics.SolidColor(WebSessionBrowserMenuTone.DIAGNOSTICS.resolveColors().icon),
-                    decorationBox = { innerTextField ->
-                        Box(contentAlignment = Alignment.CenterStart) {
-                            if (value.isBlank()) {
-                                Text(
-                                    text = stringResource(R.string.web_session_diagnostics_search_hint),
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    style = MaterialTheme.typography.bodyMedium,
-                                )
-                            }
-                            innerTextField()
-                        }
-                    },
-                )
-                if (value.isNotBlank()) {
-                    IconButton(onClick = onClear, modifier = Modifier.size(48.dp)) {
-                        Icon(
-                            imageVector = Icons.Outlined.Close,
-                            contentDescription = stringResource(R.string.clear),
-                            modifier = Modifier.size(16.dp),
-                        )
-                    }
-                }
-            }
-        }
-    }
+    WebSessionSearchField(value, onValueChange, onClear, stringResource(R.string.web_session_diagnostics_search_hint),
+        WebSessionBrowserMenuTone.DIAGNOSTICS, modifier)
 }
 
 @Composable

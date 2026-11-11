@@ -735,59 +735,7 @@ private fun DownloadSearchAndFilterBar(
                     .background(MaterialTheme.colorScheme.surface)
                     .padding(horizontal = 12.dp, vertical = 4.dp),
         ) {
-            Surface(
-                color = MaterialTheme.colorScheme.background,
-                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
-                shape = KiyoriUiShapes.field,
-                modifier = Modifier.fillMaxWidth().heightIn(min = KiyoriSearchGeometry.fieldHeight.dp),
-            ) {
-                Row(
-                    modifier = Modifier.fillMaxWidth().heightIn(min = KiyoriSearchGeometry.fieldHeight.dp).padding(start = 11.dp, end = 4.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Icon(
-                        imageVector = Icons.Outlined.Search,
-                        contentDescription = null,
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.size(19.dp),
-                    )
-                    Spacer(modifier = Modifier.width(8.dp))
-                    Box(modifier = Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
-                        if (query.isBlank()) {
-                            Text(
-                                text = "搜索文件名、来源或错误",
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                style = MaterialTheme.typography.bodyMedium,
-                            )
-                        }
-                        BasicTextField(
-                            value = query,
-                            onValueChange = onQueryChange,
-                            singleLine = true,
-                            textStyle =
-                                TextStyle(
-                                    color = MaterialTheme.colorScheme.onSurface,
-                                    fontSize = 14.sp,
-                                ),
-                            cursorBrush = SolidColor(DownloadAccentColor),
-                            modifier = Modifier.fillMaxWidth(),
-                        )
-                    }
-                    if (query.isNotBlank()) {
-                        IconButton(
-                            onClick = { onQueryChange("") },
-                            modifier = Modifier.size(48.dp),
-                        ) {
-                            Icon(
-                                imageVector = Icons.Outlined.Close,
-                                contentDescription = "清除搜索",
-                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                modifier = Modifier.size(18.dp),
-                            )
-                        }
-                    }
-                }
-            }
+            WebSessionSearchField(query, onQueryChange, { onQueryChange("") }, "搜索文件名、来源或错误", WebSessionBrowserMenuTone.DOWNLOADS)
             if (tab == BrowserDownloadDrawerTab.DOWNLOADING) {
                 Spacer(modifier = Modifier.height(7.dp))
                 Row(
@@ -796,46 +744,8 @@ private fun DownloadSearchAndFilterBar(
                 ) {
                     BrowserDownloadStatusFilter.entries.forEach { filter ->
                         val selected = statusFilter == filter
-                        Surface(
-                            color =
-                                if (selected) {
-                                    DownloadAccentColor.copy(alpha = 0.12f)
-                                } else {
-                                    MaterialTheme.colorScheme.surfaceContainer
-                                },
-                            shape = KiyoriUiShapes.control,
-                            border =
-                                BorderStroke(
-                                    1.dp,
-                                    if (selected) {
-                                        DownloadAccentColor.copy(alpha = 0.55f)
-                                    } else {
-                                        MaterialTheme.colorScheme.outlineVariant
-                                    },
-                                ),
-                            modifier =
-                                Modifier
-                                    .height(32.dp)
-                                    .clickable { onStatusFilterChange(filter) },
-                        ) {
-                            Box(
-                                modifier = Modifier.padding(horizontal = 12.dp),
-                                contentAlignment = Alignment.Center,
-                            ) {
-                                Text(
-                                    text = downloadStatusFilterLabel(filter),
-                                    color =
-                                        if (selected) {
-                                            DownloadAccentColor
-                                        } else {
-                                            MaterialTheme.colorScheme.onSurfaceVariant
-                                        },
-                                    style = MaterialTheme.typography.bodySmall,
-                                    fontWeight =
-                                        if (selected) FontWeight.SemiBold else FontWeight.Normal,
-                                )
-                            }
-                        }
+                        WebSessionFilterChip(downloadStatusFilterLabel(filter), selected, WebSessionBrowserMenuTone.DOWNLOADS,
+                            { onStatusFilterChange(filter) })
                     }
                 }
             }
