@@ -49,6 +49,10 @@ fun AppNavigationBar(
     alwaysShowLabel: Boolean = true,
     content: @Composable RowScope.() -> Unit
 ) {
+    io.legado.app.embedded.LocalReaderDesign.current?.chrome?.let { chrome ->
+        chrome.NavigationBar(modifier, content)
+        return
+    }
     val isMiuix = ThemeResolver.isMiuixEngine(LegadoTheme.composeEngine)
     val configuration = LocalAppUiConfiguration.current
     val themeSettings = configuration.theme
@@ -129,6 +133,10 @@ fun RowScope.AppNavigationBarItem(
     m3AlwaysShowLabel: Boolean = true,
     useCustomIcon: Boolean = false,
 ) {
+    io.legado.app.embedded.LocalReaderDesign.current?.chrome?.let { chrome ->
+        with(chrome) { NavigationItem(selected, onClick, labelString, modifier, m3Icon) }
+        return
+    }
     val isMiuix = ThemeResolver.isMiuixEngine(LegadoTheme.composeEngine)
     val useCustomIconBox =
         useCustomIcon && LocalAppUiConfiguration.current.appShell.useFloatingBottomBar

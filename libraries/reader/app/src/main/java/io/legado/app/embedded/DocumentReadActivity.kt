@@ -56,8 +56,9 @@ class DocumentReadActivity : ComponentActivity() {
             } catch (error: CancellationException) {
                 throw error
             } catch (error: Exception) {
-                Log.w("DocumentRead", "Open failed: ${error.javaClass.simpleName}")
-                Toast.makeText(this@DocumentReadActivity, R.string.no_book, Toast.LENGTH_SHORT).show()
+                // 不把 URI 或原文写进日志；入口错误与正文查找失败必须能区分。
+                Log.w("DocumentRead", "Document handoff failed: ${error.javaClass.simpleName}")
+                Toast.makeText(this@DocumentReadActivity, "无法打开阅读文档，请检查文件内容及读取权限", Toast.LENGTH_LONG).show()
                 finish()
             }
         }

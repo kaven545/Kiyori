@@ -122,10 +122,11 @@ class ReadBookLoadDelegate(
                 ReadBook.inBookshelf = request.inBookshelf
                 ReadBook.chapterChanged = request.chapterChanged
                 val bookUrl = request.bookUrl
+                // 显式文档身份若失效必须报错，不能显示上一本书并把它误当作本次交接结果。
                 val book = initialBook ?: when {
                     bookUrl.isNullOrEmpty() -> bookRepository.getLastReadBook()
                     else -> bookRepository.getBook(bookUrl)
-                } ?: ReadBook.book
+                } ?: ReadBook.book?.takeIf { bookUrl.isNullOrEmpty() }
                 when {
                     book != null -> initBook(book)
                     else -> {

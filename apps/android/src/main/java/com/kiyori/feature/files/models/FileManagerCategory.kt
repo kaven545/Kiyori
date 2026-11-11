@@ -1,6 +1,7 @@
 package com.kiyori.feature.files.models
 
 import com.kiyori.capability.files.FileManagerCategory
+import com.ai.assistance.operit.data.preferences.FileManagerSettings
 
 /** 分类只决定索引投影与展示；打开、权限和写操作仍由原文件管理器负责。 */
 fun FileManagerCategory.accepts(file: FileItem): Boolean = FileManagerCategory.from(file) == this
@@ -8,10 +9,28 @@ fun FileManagerCategory.accepts(file: FileItem): Boolean = FileManagerCategory.f
 const val FILE_MANAGER_SMALL_FILE_BYTES = 30L * 1024L
 
 /** 仅隐藏分类中的小图片/文档，保留全索引供实际目录、搜索及快捷入口使用。 */
-fun FileManagerCategory.visibleFiles(files: List<FileItem>, filterSmallFiles: Boolean): List<FileItem> =
-    if (filterSmallFiles && this in setOf(FileManagerCategory.IMAGE, FileManagerCategory.DOCUMENT))
-        files.filter { it.size >= FILE_MANAGER_SMALL_FILE_BYTES }
-    else files
+fun FileManagerCategory.visibleFiles(files: List<FileItem>, settings: FileManagerSettings): List<FileItem> {
+    val minimum = when (this) {
+        FileManagerCategory.IMAGE -> settings.imageMinBytes
+        FileManagerCategory.DOCUMENT -> settings.documentMinBytes
+        else -> 0L
+    }
+    return if (minimum > 0) files.filter { it.size >= minimum } else files
+}
+
+/** .nomedia 只抑制媒体，不能把同目录的文档或目录入口一起隐藏。 */
+internal fun FileItem.isNoMediaContent(): Boolean = !isDirectory &&
+    FileManagerCategory.from(this) in setOf(FileManagerCategory.IMAGE, FileManagerCategory.AUDIO, FileManagerCategory.VIDEO)
+
+/** 仅在文件 IO 线程调用；检查祖先保证从子目录直接进入时也遵守 .nomedia。 */
+internal fun fileManagerDirectoryHasNoMedia(directory: java.io.File): Boolean {
+    var current: java.io.File? = directory
+    while (current != null) {
+        if (java.nio.file.Files.isRegularFile(current.resolve(".nomedia").toPath(), java.nio.file.LinkOption.NOFOLLOW_LINKS)) return true
+        current = current.parentFile
+    }
+    return false
+}
 
 fun FileManagerCategory.Companion.from(file: FileItem): FileManagerCategory? = when (fileManagerFileKind(file)) {
     FileManagerFileKind.IMAGE -> FileManagerCategory.IMAGE

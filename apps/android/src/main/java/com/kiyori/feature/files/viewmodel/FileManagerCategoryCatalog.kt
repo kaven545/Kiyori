@@ -33,13 +33,13 @@ class FileManagerCategoryCatalog(
     val label get() = shortcut?.title ?: category.label
     val fileLabel get() = if (shortcut != null) "文件" else category.label
     val baseDirectory get() = shortcut?.baseDirectory.orEmpty()
-    private var filterSmallFiles by mutableStateOf(settings().filterSmallFiles)
+    private var displaySettings by mutableStateOf(settings())
     private val visibleCategories by derivedStateOf {
-        allIndex.byCategory.mapValues { (kind, files) -> kind.visibleFiles(files, filterSmallFiles) }
+        allIndex.byCategory.mapValues { (kind, files) -> kind.visibleFiles(files, displaySettings) }
     }
     fun updateDisplayPolicy(preferences: FileManagerSettings) {
-        if (filterSmallFiles == preferences.filterSmallFiles) return
-        filterSmallFiles = preferences.filterSmallFiles
+        if (displaySettings.imageMinBytes == preferences.imageMinBytes && displaySettings.documentMinBytes == preferences.documentMinBytes) return
+        displaySettings = preferences
         sessions.forEach { (kind, state) ->
             val available = visibleCategories[kind].orEmpty().mapTo(hashSetOf()) { it.name }
             state.selection = state.selection.copy(names = state.selection.names.intersect(available))
@@ -114,7 +114,11 @@ class FileManagerCategoryCatalog(
         }
         return true
     }
-    private var requestedPolicy: Triple<Boolean, Boolean, Set<com.ai.assistance.operit.data.preferences.FileManagerHiddenEntry>>? = null
+    private data class HiddenPolicy(val dot: Boolean, val system: Boolean, val manual: Boolean,
+        val entries: Set<com.ai.assistance.operit.data.preferences.FileManagerHiddenEntry>)
+    private fun hiddenPolicy(settings: FileManagerSettings) = HiddenPolicy(settings.showHiddenFiles,
+        settings.showSystemHiddenFiles, settings.showManuallyHiddenFiles, settings.manuallyHiddenFiles)
+    private var requestedPolicy: HiddenPolicy? = null
     private var accessKey: String? = null
     private var dirty = true
 
@@ -129,7 +133,7 @@ class FileManagerCategoryCatalog(
     fun ensureLoaded(permissionKey: String = "") {
         val preferences = settings()
         updateDisplayPolicy(preferences)
-        val policy = Triple(preferences.showHiddenFiles, preferences.showManuallyHiddenFiles, preferences.manuallyHiddenFiles)
+        val policy = hiddenPolicy(preferences)
         if (requestedPolicy != policy || accessKey != permissionKey) {
             requestedPolicy = policy; accessKey = permissionKey
             // 权限/隐藏策略缩小后不能继续展示旧范围的内容。
@@ -159,7 +163,7 @@ class FileManagerCategoryCatalog(
         val ticket = ++generation
         loading = true; error = null
         val preferences = settings()
-        requestedPolicy = Triple(preferences.showHiddenFiles, preferences.showManuallyHiddenFiles, preferences.manuallyHiddenFiles)
+        requestedPolicy = hiddenPolicy(preferences)
         dirty = false
         job = scope.launch {
             try {
@@ -168,7 +172,7 @@ class FileManagerCategoryCatalog(
                 if (ticket != generation) return@launch
                 allIndex = result; loaded = true
                 sessions.forEach { (kind, state) ->
-                    val files = kind.visibleFiles(result.byCategory[kind].orEmpty(), filterSmallFiles)
+                    val files = kind.visibleFiles(result.byCategory[kind].orEmpty(), displaySettings)
                     while (state.directory.isNotEmpty() && files.none { it.name.startsWith("${state.directory}/") }) {
                         state.directory = state.directory.substringBeforeLast('/', "")
                     }

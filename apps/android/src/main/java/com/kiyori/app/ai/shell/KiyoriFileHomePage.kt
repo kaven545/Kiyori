@@ -82,7 +82,7 @@ internal fun KiyoriFileManagementPage(
     val settings by preferences.state.collectAsState()
     // 来源保持的设置覆盖在首页上方；Activity 不会重新 RESUME，必须显式核对隐藏策略。
     // ensureLoaded 自身去重，布局开关和排序不会触发额外整盘扫描。
-    LaunchedEffect(active, manager, settings.showHiddenFiles, settings.showManuallyHiddenFiles, settings.manuallyHiddenFiles) {
+    LaunchedEffect(active, manager, settings.showHiddenFiles, settings.showSystemHiddenFiles, settings.showManuallyHiddenFiles, settings.manuallyHiddenFiles) {
         if (active) manager?.categoryCatalog?.ensureLoaded(
             com.kiyori.feature.files.models.fileManagerCategoryAccessKey(context))
     }

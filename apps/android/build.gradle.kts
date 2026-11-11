@@ -1624,6 +1624,8 @@ dependencies {
     testImplementation(libs.junit)
     // 阅读排版需要真实 Android 字体度量；普通 JVM 的 android.jar 桩不能验证段距和行宽。
     testImplementation(libs.robolectric)
+    // 模态窗口与真实卡片交互在 JVM 上验证；沿用同一 Compose train，不另选版本。
+    testImplementation(libs.ui.test.junit4)
     // 固定 JDK 27 的标准库为 class major 71，Robolectric 旧传递 ASM 无法读取。
     // 仅对测试类路径升级同一版本族，保持 APK 及 AGP/buildSrc 依赖边界不变。
     testImplementation(libs.asm.test.core)

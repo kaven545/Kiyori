@@ -96,6 +96,9 @@ import java.util.Date
 class BottomWebViewDialog() : BottomSheetDialogFragment(R.layout.dialog_web_view),
     WebJsExtensions.Callback {
 
+    override fun getTheme(): Int = io.legado.app.embedded.ReaderDesignOwner.design?.legacySheetTheme
+        ?.takeIf { it != 0 } ?: super.getTheme()
+
     companion object {
         const val DEFAULT_JS_INJECT_URL = "https://legado-inject-js.internal"
     }
@@ -166,6 +169,9 @@ class BottomWebViewDialog() : BottomSheetDialogFragment(R.layout.dialog_web_view
 
     override fun onStart() {
         super.onStart()
+        (dialog as? com.google.android.material.bottomsheet.BottomSheetDialog)?.let {
+            io.legado.app.embedded.ReaderDesignOwner.design?.chrome?.styleLegacySheet(it)
+        }
         setLayout(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
     }
 

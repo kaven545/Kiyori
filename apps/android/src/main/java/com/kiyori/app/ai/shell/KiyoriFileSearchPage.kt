@@ -135,7 +135,7 @@ internal fun KiyoriFileSearchPage(manager: FileManagerViewModel, active: Boolean
     LaunchedEffect(foreground, selecting) {
         if (foreground && !selecting && !focusedOnce) { requester.requestFocus(); focusedOnce = true }
     }
-    LaunchedEffect(active, lifecycle, settings.showHiddenFiles, settings.showManuallyHiddenFiles, settings.manuallyHiddenFiles) {
+    LaunchedEffect(active, lifecycle, settings.showHiddenFiles, settings.showSystemHiddenFiles, settings.showManuallyHiddenFiles, settings.manuallyHiddenFiles) {
         if (active) lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
             catalog.attach(fileManagerCategoryAccessKey(context))
             try { awaitCancellation() } finally { catalog.detach() }

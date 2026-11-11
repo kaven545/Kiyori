@@ -26,6 +26,8 @@ data class FileItem(
     /** 子文件内容总大小，不使用目录 inode 的 stat 长度冒充内容大小。 */
     val directoryContentSize: Long? = null,
     val directorySizeUnavailable: Boolean = false,
+    /** 文件扫描快照携带标记，显示投影不在主线程进行文件 IO。 */
+    val noMedia: Boolean = false,
 )
 
 enum class FileManagerPane {

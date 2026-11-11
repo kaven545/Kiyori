@@ -4,6 +4,10 @@ import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.Shapes
 import androidx.compose.material3.Typography
 import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.runtime.Composable
+import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.RowScope
+import androidx.compose.ui.Modifier
 
 /** 只传入无状态设计值；阅读进程不能为获取主题而启动宿主的数据或网络 owner。 */
 class ReaderDesign(
@@ -12,7 +16,19 @@ class ReaderDesign(
     val shapes: Shapes,
     /** 同一 APK 内的宿主 Material View 主题，供尚未迁至 Compose 的阅读页面使用。 */
     val legacyTheme: Int = 0,
+    val chrome: ReaderChrome? = null,
+    val legacySheetTheme: Int = 0,
 )
+
+/** 宿主无状态 UI 插槽；阅读仍持有导航、弹层与配置，库不反向依赖宿主模块。 */
+interface ReaderChrome {
+    fun styleLegacySheet(dialog: com.google.android.material.bottomsheet.BottomSheetDialog)
+    @Composable fun NavigationBar(modifier: Modifier, content: @Composable RowScope.() -> Unit)
+    @Composable fun RowScope.NavigationItem(selected: Boolean, onClick: () -> Unit, label: String,
+        modifier: Modifier, icon: @Composable () -> Unit)
+    @Composable fun Sheet(visible: Boolean, onDismiss: () -> Unit, gesturesEnabled: Boolean,
+        content: @Composable ColumnScope.(dismiss: () -> Unit) -> Unit)
+}
 
 internal object ReaderDesignOwner {
     var design: ReaderDesign? = null

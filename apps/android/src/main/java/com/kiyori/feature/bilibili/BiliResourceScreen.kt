@@ -13,7 +13,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import com.kiyori.ui.components.KiyoriTopBarIconButton
 import com.kiyori.ui.components.LocalIsCurrentScreen
-import com.kiyori.app.ai.navigation.LocalOpenDownloadDrawer
 import com.kiyori.platform.accounts.bilibili.BilibiliAccountRepository
 import com.kiyori.platform.bilibili.*
 import com.kiyori.platform.bilibili.BangumiApi
@@ -53,7 +52,7 @@ internal fun BiliResourceScreen(target: String, onBack: () -> Unit) {
         catch (e: Exception) { error = bangumiError(e) }
     }
     BackHandler(active && comments == null) { onBack() }
-    val openDownloads = LocalOpenDownloadDrawer.current
+    val openDownloads = LocalBiliOpenDownloads.current
     comments?.let { part ->
         BiliCommentsScreen(part, detail?.title.orEmpty(), api, active) { comments = null }
         return

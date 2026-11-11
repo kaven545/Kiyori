@@ -920,7 +920,9 @@ interface BookDao {
     @Query("update books set `group` = `group` - :group where `group` & :group > 0")
     fun removeGroup(group: Long)
 
-    @Query("delete from books where type & ${BookType.notShelf} > 0")
+    // 本地文档在跳转前落库；启动清理若删除它，会与正文查找竞争，并丢失临时阅读进度。
+    // 在线搜索预览仍按上游生命周期清理，本地文档不因此自动加入书架。
+    @Query("delete from books where type & ${BookType.notShelf} > 0 and type & ${BookType.local} = 0")
     fun deleteNotShelfBook()
 
     // ── Group preview / count queries (DB-level, replaces in-memory buildGroupPreviewState) ──

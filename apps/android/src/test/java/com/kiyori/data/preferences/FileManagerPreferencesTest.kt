@@ -25,13 +25,33 @@ import org.mockito.kotlin.*
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class FileManagerPreferencesTest {
+    @Test fun `legacy small file flag migrates and independent thresholds survive unrelated edits`() {
+        for (enabled in listOf(true, false)) {
+            val disk = preferences(mutableMapOf("settings_v2" to """{"filterSmallFiles":$enabled,"showHiddenFiles":false}"""))
+            val store = FileManagerPreferences(disk)
+            val oldMinimum = if (enabled) 30L * 1024 else 0L
+            assertEquals(oldMinimum, store.current.imageMinBytes)
+            assertEquals(oldMinimum, store.current.documentMinBytes)
+            assertFalse(store.current.showHiddenFiles)
+            assertTrue(store.current.showSystemHiddenFiles)
+            store.update { it.copy(imageMinBytes = 100L * 1024, documentMinBytes = 0, showSystemHiddenFiles = false) }
+            store.update { it.copy(filenameLines = 2) }
+            val restored = FileManagerPreferences(disk).current
+            assertEquals(100L * 1024, restored.imageMinBytes)
+            assertEquals(0L, restored.documentMinBytes)
+            assertFalse(restored.showSystemHiddenFiles)
+            assertFalse(restored.showHiddenFiles)
+            assertThrows(IllegalArgumentException::class.java) { store.update { it.copy(imageMinBytes = -1) } }
+            assertEquals(restored, store.current)
+        }
+    }
     @Test fun `small file filtering is enabled by default and persists opt out`() {
         val disk = preferences()
         val store = FileManagerPreferences(disk)
-        assertTrue(store.current.filterSmallFiles)
-        store.update { it.copy(filterSmallFiles = false) }
-        assertFalse(FileManagerPreferences(disk).current.filterSmallFiles)
-        assertTrue(store.current.resetBrowsing().filterSmallFiles)
+        assertEquals(30L * 1024, store.current.imageMinBytes); assertEquals(30L * 1024, store.current.documentMinBytes)
+        store.update { it.copy(imageMinBytes = 0, documentMinBytes = 0) }
+        assertEquals(0L, FileManagerPreferences(disk).current.imageMinBytes); assertEquals(0L, FileManagerPreferences(disk).current.documentMinBytes)
+        assertEquals(30L * 1024, store.current.resetBrowsing().imageMinBytes)
     }
     @Test fun `format opening preferences persist and browse reset preserves them`() {
         val disk = preferences()

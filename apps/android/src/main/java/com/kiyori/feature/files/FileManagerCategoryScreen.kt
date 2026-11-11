@@ -128,7 +128,7 @@ internal fun FileManagerCategoryScreen(manager: FileManagerViewModel, onBack: ()
     val canAct = selection.isNotEmpty() && canBrowse
 
     // 快照归 ViewModel：分类页只声明可见，离开不再取消扫描，返回也不重新索引。
-    LaunchedEffect(catalog, lifecycle, settings.showHiddenFiles, settings.showManuallyHiddenFiles, settings.manuallyHiddenFiles) {
+    LaunchedEffect(catalog, lifecycle, settings.showHiddenFiles, settings.showSystemHiddenFiles, settings.showManuallyHiddenFiles, settings.manuallyHiddenFiles) {
         lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
             catalog.attach(fileManagerCategoryAccessKey(context))
             try { awaitCancellation() } finally { catalog.detach() }

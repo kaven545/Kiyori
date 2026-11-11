@@ -22,6 +22,24 @@ import org.junit.Assert.*
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class FileManagerCategoryIndexTest {
+    @Test fun `nomedia propagates to descendants without hiding documents or directory entries`() = runTest {
+        val root = temporary.newFolder("nomedia").toPath()
+        fun file(path: String) { val target = root.resolve(path); Files.createDirectories(target.parent); Files.write(target, byteArrayOf(1)) }
+        listOf("private/.nomedia", "private/a.JPG", "private/sub/b.mp4", "private/sub/c.mp3", "private/sub/d.txt",
+            ".dot/a.jpg", "public/a.jpg", "private-old/b.jpg").forEach(::file)
+        val settings = FileManagerSettings(showHiddenFiles = false, showSystemHiddenFiles = false)
+        val hidden = scanFileManagerCategories(root, settings)
+        assertEquals(setOf("private/sub/d.txt", "public/a.jpg", "private-old/b.jpg"), hidden.files.map { it.name }.toSet())
+        assertTrue(hidden.directories.any { it.name == "private/sub" })
+        assertTrue(fileManagerDirectoryHasNoMedia(root.resolve("private/sub").toFile()))
+        val system = scanFileManagerCategories(root, settings.copy(showSystemHiddenFiles = true))
+        assertTrue(system.files.any { it.name == "private/a.JPG" })
+        assertFalse(system.files.any { it.name == ".dot/a.jpg" })
+        val dots = scanFileManagerCategories(root, settings.copy(showHiddenFiles = true))
+        assertTrue(dots.files.any { it.name == "private/.nomedia" })
+        assertTrue(dots.files.any { it.name == ".dot/a.jpg" })
+        assertFalse(dots.files.any { it.name == "private/a.JPG" })
+    }
     @get:Rule val temporary = org.junit.rules.TemporaryFolder()
     private fun image(path: String, size: Long = 1, time: Long = 1) =
         FileItem(path, false, size, time, "/storage/test/$path", displayName = path.substringAfterLast('/'))
@@ -75,13 +93,13 @@ class FileManagerCategoryIndexTest {
         Files.write(outside.resolve("secret.jpg"), byteArrayOf(1))
         try { Files.createSymbolicLink(root.resolve("linux"), outside) }
         catch (error: java.nio.file.FileSystemException) { Assume.assumeNoException("Host cannot create symbolic links", error) }
-        assertTrue(scanFileManagerCategories(root, FileManagerSettings(filterSmallFiles = false)).files.isEmpty())
+        assertTrue(scanFileManagerCategories(root, FileManagerSettings(imageMinBytes = 0, documentMinBytes = 0)).files.isEmpty())
     }
     @Test fun `cancelled older scan cannot replace newer snapshot or selection`() = runTest {
         val dispatcher = StandardTestDispatcher(testScheduler)
         val gate = CompletableDeferred<Unit>()
         var calls = 0
-        val catalog = FileManagerCategoryCatalog("/storage/test", backgroundScope, dispatcher, { FileManagerSettings(filterSmallFiles = false) }) { root, _ ->
+        val catalog = FileManagerCategoryCatalog("/storage/test", backgroundScope, dispatcher, { FileManagerSettings(imageMinBytes = 0, documentMinBytes = 0) }) { root, _ ->
             val call = ++calls
             if (call == 1) withContext(NonCancellable) { gate.await() }
             FileManagerCategoryIndex(root, listOf(image(if (call == 1) "old.jpg" else "new.jpg")))
@@ -94,7 +112,7 @@ class FileManagerCategoryIndexTest {
     }
     @Test fun `visible catalog reuses one snapshot and only rescans after invalidation`() = runTest {
         var scans = 0
-        val catalog = FileManagerCategoryCatalog("/storage/test", backgroundScope, StandardTestDispatcher(testScheduler), { FileManagerSettings(filterSmallFiles = false) }) { root, _ ->
+        val catalog = FileManagerCategoryCatalog("/storage/test", backgroundScope, StandardTestDispatcher(testScheduler), { FileManagerSettings(imageMinBytes = 0, documentMinBytes = 0) }) { root, _ ->
             scans++; FileManagerCategoryIndex(root, listOf(image("a.jpg")))
         }
         catalog.attach(); runCurrent()
@@ -110,7 +128,7 @@ class FileManagerCategoryIndexTest {
     }
     @Test fun `closing a document overlay keeps the source catalog subscribed`() = runTest {
         var scans = 0
-        val catalog = FileManagerCategoryCatalog("/storage/test", backgroundScope, StandardTestDispatcher(testScheduler), { FileManagerSettings(filterSmallFiles = false) }) { root, _ ->
+        val catalog = FileManagerCategoryCatalog("/storage/test", backgroundScope, StandardTestDispatcher(testScheduler), { FileManagerSettings(imageMinBytes = 0, documentMinBytes = 0) }) { root, _ ->
             scans++; FileManagerCategoryIndex(root, listOf(image("a.jpg")))
         }
         catalog.attach(); catalog.attach(); runCurrent()
@@ -126,7 +144,7 @@ class FileManagerCategoryIndexTest {
         var scans = 0
         var hidden = false
         val catalog = FileManagerCategoryCatalog("/storage/test", backgroundScope, StandardTestDispatcher(testScheduler),
-            { FileManagerSettings(showHiddenFiles = hidden, filterSmallFiles = false) }) { root, preferences ->
+            { FileManagerSettings(showHiddenFiles = hidden, imageMinBytes = 0, documentMinBytes = 0) }) { root, preferences ->
             scans++; FileManagerCategoryIndex(root, if (preferences.showHiddenFiles) listOf(image("a.jpg"), image(".h/b.jpg")) else listOf(image("a.jpg")))
         }
         catalog.attach(); runCurrent()
@@ -140,7 +158,7 @@ class FileManagerCategoryIndexTest {
     @Test fun `interrupted scan is retried instead of counting as a finished empty snapshot`() = runTest {
         var scans = 0
         val gate = CompletableDeferred<Unit>()
-        val catalog = FileManagerCategoryCatalog("/storage/test", backgroundScope, StandardTestDispatcher(testScheduler), { FileManagerSettings(filterSmallFiles = false) }) { root, _ ->
+        val catalog = FileManagerCategoryCatalog("/storage/test", backgroundScope, StandardTestDispatcher(testScheduler), { FileManagerSettings(imageMinBytes = 0, documentMinBytes = 0) }) { root, _ ->
             if (++scans == 1) gate.await()
             FileManagerCategoryIndex(root, listOf(image("a.jpg")))
         }
@@ -154,7 +172,7 @@ class FileManagerCategoryIndexTest {
     }
     @Test fun `selection helpers and filter stay inside the current matching scope`() = runTest {
         val files = listOf(image("A/a.jpg"), image("A/b.png"), image("B/c.jpg"))
-        val catalog = FileManagerCategoryCatalog("/storage/test", backgroundScope, StandardTestDispatcher(testScheduler), { FileManagerSettings(filterSmallFiles = false) }) { root, _ ->
+        val catalog = FileManagerCategoryCatalog("/storage/test", backgroundScope, StandardTestDispatcher(testScheduler), { FileManagerSettings(imageMinBytes = 0, documentMinBytes = 0) }) { root, _ ->
             FileManagerCategoryIndex(root, files)
         }
         catalog.attach(); runCurrent()
@@ -174,7 +192,7 @@ class FileManagerCategoryIndexTest {
             FileManagerSortMode.NAME, false, catalog.filter).files.map { it.name })
     }
     @Test fun `image back cancels selection then ascends folders then clears root scope`() = runTest {
-        val catalog = FileManagerCategoryCatalog("/storage/test", backgroundScope, StandardTestDispatcher(testScheduler), { FileManagerSettings(filterSmallFiles = false) })
+        val catalog = FileManagerCategoryCatalog("/storage/test", backgroundScope, StandardTestDispatcher(testScheduler), { FileManagerSettings(imageMinBytes = 0, documentMinBytes = 0) })
         catalog.directory = "A/B"
         catalog.query = "photo"
         catalog.applyFilter(FileManagerFilterDraft(formats = "jpg"))
@@ -192,7 +210,7 @@ class FileManagerCategoryIndexTest {
     }
 
     @Test fun `back exits empty or populated selection atomically without navigating`() = runTest {
-        val catalog = FileManagerCategoryCatalog("/storage/test", backgroundScope, StandardTestDispatcher(testScheduler), { FileManagerSettings(filterSmallFiles = false) })
+        val catalog = FileManagerCategoryCatalog("/storage/test", backgroundScope, StandardTestDispatcher(testScheduler), { FileManagerSettings(imageMinBytes = 0, documentMinBytes = 0) })
         for (empty in listOf(false, true)) {
             catalog.directory = "A/B"; catalog.query = "photo"
             catalog.toggle("A/B/photo.jpg")
@@ -209,7 +227,7 @@ class FileManagerCategoryIndexTest {
     }
 
     @Test fun `all images back ignores a retained folder and delegates root exit`() = runTest {
-        val catalog = FileManagerCategoryCatalog("/storage/test", backgroundScope, StandardTestDispatcher(testScheduler), { FileManagerSettings(filterSmallFiles = false) })
+        val catalog = FileManagerCategoryCatalog("/storage/test", backgroundScope, StandardTestDispatcher(testScheduler), { FileManagerSettings(imageMinBytes = 0, documentMinBytes = 0) })
         catalog.directory = "A/B"
         assertFalse(catalog.navigateBack(folders = false))
         assertEquals("A/B", catalog.directory)
@@ -220,7 +238,7 @@ class FileManagerCategoryIndexTest {
 
     @Test fun `scan failure is visible and keeps last successful snapshot`() = runTest {
         var fail = false
-        val catalog = FileManagerCategoryCatalog("/storage/test", backgroundScope, StandardTestDispatcher(testScheduler), { FileManagerSettings(filterSmallFiles = false) }) { root, _ ->
+        val catalog = FileManagerCategoryCatalog("/storage/test", backgroundScope, StandardTestDispatcher(testScheduler), { FileManagerSettings(imageMinBytes = 0, documentMinBytes = 0) }) { root, _ ->
             if (fail) throw java.io.IOException("permission denied")
             FileManagerCategoryIndex(root, listOf(image("a.jpg")))
         }

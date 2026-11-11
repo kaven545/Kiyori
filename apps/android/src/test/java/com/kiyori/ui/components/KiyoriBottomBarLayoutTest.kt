@@ -56,6 +56,32 @@ import org.robolectric.annotation.LooperMode
 @LooperMode(LooperMode.Mode.PAUSED)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 class KiyoriBottomBarLayoutTest {
+    @Test fun embeddedReaderUsesTheSameFixedFiveLabeledSlots() {
+        for (width in listOf(280, 600)) for (font in listOf(1f, 2f)) {
+            var chosen = -1
+            val labels = listOf("书架", "发现", "书源", "书摘", "我的")
+            render("reader-$width-$font", width, font) {
+                with(com.kiyori.integration.reading.KiyoriReaderChrome) {
+                    NavigationBar(Modifier) {
+                        labels.forEachIndexed { index, label ->
+                            NavigationItem(index == 0, { chosen = index }, label, Modifier) {
+                                Icon(Icons.Outlined.Home, null)
+                            }
+                        }
+                    }
+                }
+            }.use { rendered ->
+                assertEquals(labels, rendered.texts())
+                rendered.assertSeparateActions(5)
+                rendered.actions().forEachIndexed { index, node ->
+                    assertEquals(50f, node.boundsInRoot.height, .1f)
+                    rendered.tap(node.boundsInRoot.center.x, 49f)
+                    assertEquals(index, chosen)
+                }
+                rendered.assertNoVerticalTextOverflow()
+            }
+        }
+    }
     @Before fun initializeHostFileSystems() {
         val thread = Thread.currentThread()
         val previous = thread.contextClassLoader

@@ -4,6 +4,7 @@ import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -24,9 +25,12 @@ internal fun KiyoriModalBottomDrawer(
     modifier: Modifier = Modifier,
     partialVisibleFraction: Float? = null,
     confirmDismiss: () -> Boolean = { true },
+    gesturesEnabled: Boolean = true,
+    visible: Boolean = true,
     content: @Composable ColumnScope.(dismissDrawer: () -> Unit) -> Unit,
 ) {
-    var isVisible by remember { mutableStateOf(true) }
+    var isVisible by remember { mutableStateOf(visible) }
+    LaunchedEffect(visible) { isVisible = visible }
     val dismissDrawer = { if (isVisible && confirmDismiss()) isVisible = false }
 
     // 选择器可能由 LazyColumn.item、Card 或滚动 Column 直接调用。若把 fillMaxSize 的抽屉
@@ -61,6 +65,7 @@ internal fun KiyoriModalBottomDrawer(
                 onDismissRequest = dismissDrawer,
                 onHidden = onDismissRequest,
                 confirmDismiss = confirmDismiss,
+                gesturesEnabled = gesturesEnabled,
             ) {
                 content(dismissDrawer)
             }

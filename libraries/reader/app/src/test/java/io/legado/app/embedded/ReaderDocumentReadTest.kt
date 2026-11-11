@@ -16,11 +16,14 @@ import io.legado.app.data.entities.BookChapter
 import io.legado.app.data.repository.ImportBookSettingsRepository
 import io.legado.app.domain.gateway.ImportBookSettingsGateway
 import io.legado.app.domain.gateway.OtherSettingsGateway
+import io.legado.app.domain.gateway.ReadSettingsGateway
+import io.legado.app.domain.model.settings.ReadSettings
 import io.legado.app.domain.model.settings.OtherSettings
 import io.legado.app.help.book.isNotShelf
 import io.legado.app.help.config.AppConfigStore
 import io.legado.app.model.localBook.LocalBook
 import io.legado.app.model.localBook.EpubFile
+import io.legado.app.model.localBook.TextFile
 import io.legado.app.support.InMemoryAppDatabaseFixture
 import io.legado.app.support.ShadowReaderPfdHelper
 import kotlinx.coroutines.flow.flowOf
@@ -62,6 +65,11 @@ class ReaderDocumentReadTest {
         database = InMemoryAppDatabaseFixture(appCtx)
         stopKoin()
         startKoin { modules(module {
+            single<ReadSettingsGateway> { object : ReadSettingsGateway {
+                override val currentSettings = ReadSettings()
+                override val settings = flowOf(currentSettings)
+                override suspend fun update(transform: (ReadSettings) -> ReadSettings) = Unit
+            } }
             single<ImportBookSettingsGateway> { ImportBookSettingsRepository() }
             single<OtherSettingsGateway> { object : OtherSettingsGateway {
                 override val currentSettings = OtherSettings()
@@ -77,6 +85,7 @@ class ReaderDocumentReadTest {
 
     @After fun tearDown() {
         EpubFile.clear()
+        TextFile.clear()
         if (::provider.isInitialized) provider.closeDescriptors()
         if (::database.isInitialized) database.close()
         stopKoin()
@@ -102,6 +111,21 @@ class ReaderDocumentReadTest {
         assertEquals(revision, reopened.latestChapterTime)
         assertEquals("已解析目录", appDb.bookChapterDao.getChapter(book.bookUrl, 3)?.title)
         assertEquals(1, appDb.bookDao.allBookCount)
+    }
+
+    @Test fun startupMaintenanceCannotDeleteTxtHandoffAndOriginalTextIsReadable() {
+        val uri = provider.source("startup-txt", "启动交接.txt", "第一章\n文档阅读正文。\n第二章\n继续阅读。")
+        val handedOff = LocalBook.openDocumentForReading(uri)
+        val remote = Book(bookUrl = "https://example.invalid/preview", name = "在线预览", type = BookType.text or BookType.notShelf)
+        appDb.bookDao.insert(remote)
+        // 与 MainViewModel 启动维护相同的真实 Room 操作，在正文读取之前完成。
+        appDb.bookDao.deleteNotShelfBook()
+        val resolved = requireNotNull(appDb.bookDao.getBook(handedOff.bookUrl))
+        assertTrue(resolved.isNotShelf)
+        assertNull(appDb.bookDao.getBook(remote.bookUrl))
+        val chapters = TextFile.getChapterList(resolved)
+        assertTrue(chapters.isNotEmpty())
+        assertTrue(chapters.joinToString("\n") { TextFile.getContent(resolved, it) }.contains("文档阅读正文。"))
     }
 
     @Test fun existingShelfMembershipIsKeptAndSameNamedUrisRemainDistinct() {
@@ -162,6 +186,8 @@ class ReaderDocumentReadTest {
         }.toByteArray()
         val uri = provider.source("epub", "原文档.epub", bytes)
         val book = LocalBook.openDocumentForReading(uri)
+        appDb.bookDao.deleteNotShelfBook()
+        assertNotNull(appDb.bookDao.getBook(book.bookUrl))
         assertTrue(book.isNotShelf)
         assertEquals("EPUB 文档交接", book.name)
         assertEquals("测试作者", book.author)

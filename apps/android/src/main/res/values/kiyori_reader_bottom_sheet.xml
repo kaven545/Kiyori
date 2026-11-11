@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- 原生书源/验证窗口保留 behavior，默认表面与共享 Compose 抽屉一致。 -->
+    <style name="KiyoriReaderBottomSheetDialog" parent="ThemeOverlay.Material3.BottomSheetDialog">
+        <item name="android:backgroundDimAmount">0.32</item>
+        <item name="bottomSheetStyle">@style/KiyoriReaderBottomSheet</item>
+    </style>
+    <style name="KiyoriReaderBottomSheet" parent="Widget.Material3.BottomSheet.Modal">
+        <item name="backgroundTint">@color/kiyori_surface</item>
+        <item name="shapeAppearanceOverlay">@style/KiyoriReaderBottomSheetShape</item>
+        <item name="android:elevation">0dp</item>
+    </style>
+    <style name="KiyoriReaderBottomSheetShape" parent="">
+        <item name="cornerFamily">rounded</item>
+        <item name="cornerSizeTopLeft">28dp</item>
+        <item name="cornerSizeTopRight">28dp</item>
+        <item name="cornerSizeBottomLeft">0dp</item>
+        <item name="cornerSizeBottomRight">0dp</item>
+    </style>
+</resources>

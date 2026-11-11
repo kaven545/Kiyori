@@ -39,9 +39,10 @@ import splitties.init.injectAsAppCtx
 class ReaderPresentationTest {
     @get:Rule val compose = createComposeRule()
 
-    private fun content(dark: Boolean = false, scale: Float = 1f, block: @Composable () -> Unit) {
+    private fun content(dark: Boolean = false, scale: Float = 1f,
+        chrome: io.legado.app.embedded.ReaderChrome? = null, block: @Composable () -> Unit) {
         RuntimeEnvironment.getApplication().injectAsAppCtx()
-        val tokens = ReaderDesign({ if (it) darkColorScheme() else lightColorScheme() }, Typography(), Shapes())
+        val tokens = ReaderDesign({ if (it) darkColorScheme() else lightColorScheme() }, Typography(), Shapes(), chrome = chrome)
         compose.setContent {
             CompositionLocalProvider(LocalReaderDesign provides tokens, LocalInspectionMode provides true,
                 LocalDensity provides Density(LocalDensity.current.density, scale)) {
@@ -285,5 +286,41 @@ class ReaderPresentationTest {
             }
         }
         compose.runOnIdle { assertTrue(checked) }
+    }
+
+    @Test fun embeddedSheetDelegatesActionsAndKeepsContentUntilHostCompletesDismissal() {
+        var visible by mutableStateOf(true)
+        var hostVisible = false
+        var hostDismiss: (() -> Unit)? = null
+        var committed = 0
+        var dismissed = 0
+        val chrome = object : io.legado.app.embedded.ReaderChrome {
+            override fun styleLegacySheet(dialog: com.google.android.material.bottomsheet.BottomSheetDialog) = Unit
+            @Composable override fun NavigationBar(modifier: Modifier, content: @Composable androidx.compose.foundation.layout.RowScope.() -> Unit) {
+                androidx.compose.foundation.layout.Row(modifier, content = content)
+            }
+            @Composable override fun androidx.compose.foundation.layout.RowScope.NavigationItem(
+                selected: Boolean, onClick: () -> Unit, label: String, modifier: Modifier, icon: @Composable () -> Unit) {
+                Text(label, modifier)
+            }
+            @Composable override fun Sheet(visible: Boolean, onDismiss: () -> Unit, gesturesEnabled: Boolean,
+                content: @Composable androidx.compose.foundation.layout.ColumnScope.(dismiss: () -> Unit) -> Unit) {
+                SideEffect { hostVisible = visible; hostDismiss = onDismiss; assertFalse(gesturesEnabled) }
+                androidx.compose.foundation.layout.Column(Modifier.fillMaxWidth().then(Modifier)) { content(onDismiss) }
+            }
+        }
+        content(scale = 2f, chrome = chrome) {
+            io.legado.app.ui.widget.components.modalBottomSheet.AppModalBottomSheet(
+                show = visible, onDismissRequest = { dismissed++; visible = false }, title = "阅读操作",
+                endAction = { TextButton(onClick = { committed++ }) { Text("保存草稿") } }, sheetGesturesEnabled = false,
+            ) { Text("保留阅读内容") }
+        }
+        compose.onNodeWithText("阅读操作").assertExists()
+        compose.onNodeWithText("保存草稿").performClick()
+        compose.runOnIdle { assertEquals(1, committed); assertTrue(hostVisible); visible = false }
+        compose.onNodeWithText("保留阅读内容").assertExists()
+        compose.runOnIdle { assertFalse(hostVisible); requireNotNull(hostDismiss).invoke() }
+        compose.onNodeWithText("保留阅读内容").assertDoesNotExist()
+        compose.runOnIdle { assertEquals(1, dismissed) }
     }
 }

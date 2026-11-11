@@ -153,7 +153,7 @@ internal fun BangumiScreen(onBack: () -> Unit, onRootChanged: (Boolean) -> Unit 
         BiliResourceScreen(resourceTarget) { resourceTarget = "" }
         return
     }
-    Scaffold(modifier = Modifier.fillMaxSize(), topBar = {
+    Scaffold(modifier = Modifier.fillMaxSize(), containerColor = com.kiyori.design.theme.kiyoriSurfaceColors().groupedPage, topBar = {
         if (route == "search") BiliSearchTopBar(keyword, { keyword = it }, "搜索番剧", searchFocus, ::back, ::submitSearch)
         else BiliTopBar(if (route == "index") "索引" else "哔哩哔哩 · 番剧", ::back) {
             BiliBrowseActions("搜索番剧") { route = "search" }
@@ -243,10 +243,14 @@ internal fun BangumiStatus(error: String?, loading: Boolean, retry: () -> Unit) 
 
 @Composable
 internal fun BangumiCoverCard(card: BangumiCard, modifier: Modifier = Modifier, onClick: () -> Unit) {
-    Column(modifier.clip(RoundedCornerShape(10.dp)).clickable(enabled = card.id > 0, onClick = onClick)) {
+    Card(onClick = onClick, enabled = card.id > 0, modifier = modifier, shape = RoundedCornerShape(12.dp),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface, disabledContainerColor = MaterialTheme.colorScheme.surface),
+        elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)) {
         BangumiPoster(card)
-        Text(card.title, maxLines = 2, minLines = 2, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(top = 6.dp))
-        if (card.subtitle.isNotBlank()) Text(card.subtitle, maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Column(Modifier.fillMaxWidth().padding(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Text(card.title, maxLines = 2, minLines = 2, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.SemiBold)
+            if (card.subtitle.isNotBlank()) Text(card.subtitle, maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
     }
 }
 
@@ -298,12 +302,14 @@ internal fun BangumiChoiceChip(selected: Boolean, label: String, onClick: () -> 
 
 @Composable
 private fun BangumiSearchCard(card: BangumiCard, onClick: () -> Unit) {
-    Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).clickable(onClick = onClick).padding(vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+    Surface(onClick = onClick, shape = RoundedCornerShape(12.dp), color = MaterialTheme.colorScheme.surface) {
+    Row(Modifier.fillMaxWidth().padding(10.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
         BangumiPoster(card.copy(corner = ""), Modifier.width(78.dp))
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             Text(card.title, maxLines = 3, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.titleSmall)
             if (card.subtitle.isNotBlank()) Text(card.subtitle, maxLines = 3, overflow = TextOverflow.Ellipsis,
                 style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
+    }
     }
 }

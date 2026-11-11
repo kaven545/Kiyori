@@ -41,6 +41,7 @@ internal enum class FileSettingsPanel(val title: String) {
     LEFT_PATH("左列启动目录"), RIGHT_PATH("右列启动目录"),
     ANDROID_WORKSPACE("Android工作区"), LINUX_WORKSPACE("Linux工作区"),
     DENSITY("显示密度"), FILENAME_LINES("文件名行数"),
+    IMAGE_FILTER("设置过滤图片大小"), DOCUMENT_FILTER("设置过滤文档大小"),
     SORT_MODE("初始排序依据"), SORT_DIRECTION("初始排序方向"), REFRESH("自动刷新间隔"),
     HIDDEN_ENTRIES("手动隐藏清单"), HIDDEN_LOCATIONS("隐藏的本地入口"),
     RECYCLE_HELP("回收与恢复说明"), CLEAR_SEARCH("清空搜索记录"),
@@ -123,11 +124,15 @@ internal fun KiyoriFileManagerSettingsPage(onBack: () -> Unit, onOpenPermissions
                 }
                 item(key = "hidden") {
                     KiyoriSettingsGroupSection("过滤与隐藏", "只控制显示，不删除或加密文件。") {
-                        FileSettingsRow("过滤小文件", "图片、文档分类隐藏小于 30 KB 的文件；实际目录和搜索仍可找到", checked = settings.filterSmallFiles) { preferences.update { it.copy(filterSmallFiles = !it.filterSmallFiles) } }
+                        FileSettingsRow("过滤小图片", "只影响图片分类；实际目录和搜索仍可找到", value = fileSizeFilterLabel(settings.imageMinBytes)) { open(FileSettingsPanel.IMAGE_FILTER) }
                         KiyoriSettingsDivider()
-                        FileSettingsRow("显示系统隐藏项", "名称以点开头的文件和文件夹", checked = settings.showHiddenFiles) { preferences.update { it.copy(showHiddenFiles = !it.showHiddenFiles) } }
+                        FileSettingsRow("过滤小文档", "只影响文档分类；实际目录和搜索仍可找到", value = fileSizeFilterLabel(settings.documentMinBytes)) { open(FileSettingsPanel.DOCUMENT_FILTER) }
                         KiyoriSettingsDivider()
-                        FileSettingsRow("显示手动隐藏项", "临时查看隐藏清单中的项目，清单仍保留", checked = settings.showManuallyHiddenFiles) { preferences.update { it.copy(showManuallyHiddenFiles = !it.showManuallyHiddenFiles) } }
+                        FileSettingsRow("显示隐藏文件", "显示以“.”开头的文件和文件夹", checked = settings.showHiddenFiles) { preferences.update { it.copy(showHiddenFiles = !it.showHiddenFiles) } }
+                        KiyoriSettingsDivider()
+                        FileSettingsRow("显示系统隐藏文件", "显示含“.nomedia”的文件夹中的媒体文件", checked = settings.showSystemHiddenFiles) { preferences.update { it.copy(showSystemHiddenFiles = !it.showSystemHiddenFiles) } }
+                        KiyoriSettingsDivider()
+                        FileSettingsRow("显示手动隐藏文件", "临时查看隐藏清单中的项目，清单仍保留", checked = settings.showManuallyHiddenFiles) { preferences.update { it.copy(showManuallyHiddenFiles = !it.showManuallyHiddenFiles) } }
                         KiyoriSettingsDivider()
                         FileSettingsRow("手动隐藏清单", "按路径或存储环境查找，取消单项或全部隐藏", value = "${settings.manuallyHiddenFiles.size} 项") { open(FileSettingsPanel.HIDDEN_ENTRIES) }
                     }
@@ -199,6 +204,15 @@ internal fun KiyoriFileManagerSettingsPage(onBack: () -> Unit, onOpenPermissions
         }
         panel?.let { current ->
             when (current) {
+                FileSettingsPanel.IMAGE_FILTER, FileSettingsPanel.DOCUMENT_FILTER -> FileSizeFilterSheet(
+                    title = current.title,
+                    minimum = if (current == FileSettingsPanel.IMAGE_FILTER) settings.imageMinBytes else settings.documentMinBytes,
+                    onDismiss = { panel = null },
+                    onConfirm = { bytes ->
+                        preferences.update { if (current == FileSettingsPanel.IMAGE_FILTER) it.copy(imageMinBytes = bytes)
+                            else it.copy(documentMinBytes = bytes) }
+                    },
+                )
                 FileSettingsPanel.LEFT_PATH, FileSettingsPanel.RIGHT_PATH, FileSettingsPanel.ANDROID_WORKSPACE, FileSettingsPanel.LINUX_WORKSPACE -> FileSettingsPathDialog(
                     panel = current, settings = settings, onDismiss = { panel = null },
                     onSave = { path ->

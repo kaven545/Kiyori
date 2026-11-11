@@ -1,6 +1,5 @@
 package com.kiyori.ui.components
 
-import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.*
@@ -8,6 +7,7 @@ import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.LocalMinimumInteractiveComponentSize
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.material3.ripple
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.remember
@@ -64,7 +64,6 @@ internal fun RowScope.KiyoriBottomBarItem(
     visualEnabled: Boolean = enabled,
     contentColor: Color = LocalContentColor.current,
     iconSize: Dp = (if (label == null) KiyoriBottomBarGeometry.icon else KiyoriBottomBarGeometry.labeledIcon).dp,
-    showIndication: Boolean = true,
     icon: @Composable (Modifier) -> Unit,
 ) {
     val interaction = remember { MutableInteractionSource() }
@@ -75,7 +74,8 @@ internal fun RowScope.KiyoriBottomBarItem(
                 enabled = enabled,
                 role = role,
                 interactionSource = interaction,
-                indication = if (showIndication) LocalIndication.current else null,
+                // Material ripple 同时拥有按压、焦点和悬停状态层，不能再叠一层手绘 alpha。
+                indication = ripple(bounded = true, color = contentColor),
                 onClick = onClick,
             )
             .semantics(mergeDescendants = true) {

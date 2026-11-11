@@ -9,6 +9,11 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.booleanOrNull
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
 
 @Serializable
 data class FileManagerHiddenEntry(val path: String, val environment: String? = null) {
@@ -55,7 +60,10 @@ data class FileManagerSettings(
     val imageSort: FileManagerSortMode = FileManagerSortMode.MODIFIED,
     val imageDescending: Boolean = true,
     val openDefaults: Map<String, String> = emptyMap(),
-    val filterSmallFiles: Boolean = true,
+    val imageMinBytes: Long = 30L * 1024,
+    val documentMinBytes: Long = 30L * 1024,
+    /** Android .nomedia 媒体独立于点文件；默认保留升级前的可见范围。 */
+    val showSystemHiddenFiles: Boolean = true,
 )
 
 /** 只重置浏览偏好；通过 copy 保留入口身份、别名及今后增加的非浏览字段。 */
@@ -66,7 +74,8 @@ internal fun FileManagerSettings.resetBrowsing(): FileManagerSettings {
         itemSize = defaults.itemSize, filenameLines = defaults.filenameLines,
         showSeconds = defaults.showSeconds, showDirectorySizes = defaults.showDirectorySizes,
         showHiddenFiles = defaults.showHiddenFiles, showManuallyHiddenFiles = defaults.showManuallyHiddenFiles,
-        filterSmallFiles = defaults.filterSmallFiles,
+        imageMinBytes = defaults.imageMinBytes, documentMinBytes = defaults.documentMinBytes,
+        showSystemHiddenFiles = defaults.showSystemHiddenFiles,
         sortMode = defaults.sortMode, sortDescending = defaults.sortDescending,
         folderSorts = defaults.folderSorts,
         refreshIntervalSeconds = defaults.refreshIntervalSeconds,
@@ -92,6 +101,7 @@ class FileManagerPreferences internal constructor(private val preferences: Share
     fun update(transform: (FileManagerSettings) -> FileManagerSettings) {
         val updated = transform(current)
         require(updated.itemSize.isFinite() && updated.itemSize in 0.5f..1.3f)
+        require(updated.imageMinBytes >= 0 && updated.documentMinBytes >= 0)
         require(updated.filenameLines in 1..6)
         require(updated.refreshIntervalSeconds in listOf(0, 3, 10, 30))
         require(updated.homeWorkspaceEnvironment in setOf("android", "linux"))
@@ -114,7 +124,16 @@ class FileManagerPreferences internal constructor(private val preferences: Share
 
     private fun read(): FileManagerSettings {
         preferences.getString("settings_v2", null)?.let { stored ->
-            try { return json.decodeFromString<FileManagerSettings>(stored) }
+            try {
+                // 旧开关只在新键缺失时迁移，随后仍写回同一 owner；独立设置不能互相覆盖。
+                val fields = json.parseToJsonElement(stored).jsonObject
+                val legacyMinimum = if (fields["filterSmallFiles"]?.jsonPrimitive?.booleanOrNull != false) 30L * 1024 else 0L
+                val migrated = JsonObject(fields + buildMap {
+                    if ("imageMinBytes" !in fields) put("imageMinBytes", JsonPrimitive(legacyMinimum))
+                    if ("documentMinBytes" !in fields) put("documentMinBytes", JsonPrimitive(legacyMinimum))
+                })
+                return json.decodeFromString<FileManagerSettings>(migrated.toString())
+            }
             catch (failure: IllegalArgumentException) {
                 com.kiyori.platform.util.AppLogger.e("FileManagerPreferences", "无法读取文件管理设置", failure)
             }

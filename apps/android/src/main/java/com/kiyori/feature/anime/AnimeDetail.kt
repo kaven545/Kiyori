@@ -65,7 +65,7 @@ private val detailTabs = listOf("概览","吐槽","角色","关联","制作")
             .distinctUntilChanged().collect { if(it) requestComments() }
     }
     Box(Modifier.fillMaxSize()) {
-        Scaffold(topBar = topBar,contentWindowInsets = WindowInsets(0,0,0,0)) { padding ->
+        Scaffold(containerColor = com.kiyori.design.theme.kiyoriSurfaceColors().groupedPage,topBar = topBar,contentWindowInsets = WindowInsets(0,0,0,0)) { padding ->
         Box(Modifier.fillMaxSize().padding(padding).consumeWindowInsets(padding)) {
         LazyColumn(state = scroll,modifier = Modifier.fillMaxSize(),contentPadding = PaddingValues(bottom = 100.dp)) {
             item(key = "header") { AnimeDetailHeader(subject,library.library.firstOrNull { it.subject.id == subject.id }?.status,onCollect) }

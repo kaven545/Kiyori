@@ -22,12 +22,16 @@ abstract class BaseBottomSheetDialogFragment(
 
     private var onDismissListener: OnDismissListener? = null
 
+    override fun getTheme(): Int = io.legado.app.embedded.ReaderDesignOwner.design?.legacySheetTheme
+        ?.takeIf { it != 0 } ?: super.getTheme()
+
     fun setOnDismissListener(onDismissListener: OnDismissListener?) {
         this.onDismissListener = onDismissListener
     }
 
     override fun onStart() {
         super.onStart()
+        (dialog as? BottomSheetDialog)?.let { io.legado.app.embedded.ReaderDesignOwner.design?.chrome?.styleLegacySheet(it) }
         if (resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE) {
             val screenHeight = resources.displayMetrics.heightPixels
             (dialog as? BottomSheetDialog)?.behavior?.apply {

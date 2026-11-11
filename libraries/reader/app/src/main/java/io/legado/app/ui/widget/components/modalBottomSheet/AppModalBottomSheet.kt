@@ -4,6 +4,8 @@ import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
@@ -19,10 +21,15 @@ import androidx.compose.material3.Shapes
 import androidx.compose.material3.SheetValue.Expanded
 import androidx.compose.material3.SheetValue.Hidden
 import androidx.compose.material3.Text
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material3.Typography
 import androidx.compose.material3.rememberBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -58,6 +65,29 @@ fun AppModalBottomSheet(
     sheetGesturesEnabled: Boolean = true,
     content: @Composable ColumnScope.() -> Unit
 ) {
+    io.legado.app.embedded.LocalReaderDesign.current?.chrome?.let { chrome ->
+        var mounted by remember { mutableStateOf(show) }
+        if (show) SideEffect { mounted = true }
+        if (show || mounted) chrome.Sheet(show, { mounted = false; onDismissRequest() }, sheetGesturesEnabled) { dismiss ->
+            // 宿主已提供拉柄、可见视口及导航/IME inset；正文只负责自身布局与滚动。
+            ProvideAppDensity {
+                Column(Modifier.fillMaxWidth().weight(1f).then(modifier)) {
+                    Row(Modifier.fillMaxWidth().padding(start = 20.dp, end = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        startAction?.invoke()
+                        Text(title.orEmpty(), Modifier.weight(1f), style = androidx.compose.material3.MaterialTheme.typography.titleLarge,
+                            maxLines = 2, overflow = TextOverflow.Ellipsis)
+                        if (endAction != null) endAction()
+                        else IconButton(onClick = dismiss) { Icon(Icons.Outlined.Close, "关闭") }
+                    }
+                    Column(Modifier.fillMaxWidth().weight(1f, fill = false).let {
+                        if (contentPaddingEnabled) it.padding(horizontal = 20.dp, vertical = 12.dp) else it
+                    }, content = content)
+                }
+            }
+        }
+        return
+    }
     val colorScheme = LocalLegadoThemeColors.current.colorScheme
     val sheetContainerColor = LegadoTheme.colorScheme.surfaceContainer
     val sheetContentColor = LegadoTheme.colorScheme.onSurface

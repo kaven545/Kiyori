@@ -106,9 +106,13 @@ suspend fun scanFileManagerCategories(root: Path, settings: FileManagerSettings)
     val files = mutableListOf<FileItem>()
     val directories = mutableListOf<FileItem>()
     var unreadable = 0
+    val noMediaDirectories = hashSetOf<Path>()
+    if (fileManagerDirectoryHasNoMedia(canonicalRoot.toFile())) noMediaDirectories.add(canonicalRoot)
     Files.walkFileTree(canonicalRoot, object : SimpleFileVisitor<Path>() {
         override fun preVisitDirectory(dir: Path, attrs: BasicFileAttributes): FileVisitResult {
             coroutine.ensureActive()
+            if (dir.parent in noMediaDirectories || Files.isRegularFile(dir.resolve(".nomedia"), java.nio.file.LinkOption.NOFOLLOW_LINKS))
+                noMediaDirectories.add(dir)
             if (dir == canonicalRoot) return FileVisitResult.CONTINUE
             val relative = canonicalRoot.relativize(dir).toString().replace('\\', '/')
             if (dir.fileName.toString() == ".kiyori-recycle-bin" || hidden(relative)) return FileVisitResult.SKIP_SUBTREE
@@ -127,9 +131,10 @@ suspend fun scanFileManagerCategories(root: Path, settings: FileManagerSettings)
             if (!attrs.isRegularFile || attrs.isSymbolicLink) return FileVisitResult.CONTINUE
             val relative = canonicalRoot.relativize(file).toString().replace('\\', '/')
             val item = FileItem(relative, false, attrs.size(), attrs.lastModifiedTime().toMillis(),
-                fullPath = root.resolve(canonicalRoot.relativize(file)).toString(), displayName = file.fileName.toString())
+                fullPath = root.resolve(canonicalRoot.relativize(file)).toString(), displayName = file.fileName.toString(),
+                noMedia = file.parent in noMediaDirectories)
             // 首页“全部”搜索覆盖所有普通文件；六类目录仍由 byCategory 投影，不另做一次整盘扫描。
-            if (!hidden(relative)) files.add(item)
+            if (!hidden(relative) && (settings.showSystemHiddenFiles || !item.noMedia || !item.isNoMediaContent())) files.add(item)
             return FileVisitResult.CONTINUE
         }
         override fun visitFileFailed(file: Path, exc: IOException): FileVisitResult {

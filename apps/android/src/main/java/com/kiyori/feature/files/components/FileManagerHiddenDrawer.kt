@@ -39,8 +39,9 @@ internal fun FileManagerHiddenDrawer(model: FileManagerViewModel, onDismiss: () 
                 Text("控制双栏中的项目显示。手动隐藏仅在 Kiyori 生效，不改变文件，也不提供加密保护。",
                     style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
-            item { HiddenSwitch("显示系统隐藏项", "名称以点开头的文件与文件夹", model.showHiddenFiles, model::setShowSystemHidden) }
-            item { HiddenSwitch("显示手动隐藏项", "临时查看清单中的项目，清单仍保留", model.showManuallyHiddenFiles, model::setShowManuallyHidden) }
+            item { HiddenSwitch("显示隐藏文件", "显示以“.”开头的文件和文件夹", model.showHiddenFiles, model::setShowDotHidden) }
+            item { HiddenSwitch("显示系统隐藏文件", "显示含“.nomedia”的文件夹中的媒体文件", model.showSystemHiddenFiles, model::setShowSystemHidden) }
+            item { HiddenSwitch("显示手动隐藏文件", "临时查看清单中的项目，清单仍保留", model.showManuallyHiddenFiles, model::setShowManuallyHidden) }
             item {
                 val count = model.selectedFiles.size
                 Button(onClick = { model.hideSelectedFiles(); notice = "已隐藏 $count 项，可在下方恢复显示" },

@@ -148,7 +148,7 @@ internal fun WebSessionDownloadSheet(
     onCopyDownloadLocation: (String) -> Unit,
     onTransferDownload: (String) -> Unit,
     onMergeDownloadToMp4: (String) -> Unit,
-    onOpenDownloadSettings: () -> Unit,
+    onOpenDownloadSettings: (() -> Unit)?,
     modifier: Modifier = Modifier,
 ) = com.kiyori.design.theme.KiyoriAccentTheme {
     val context = LocalContext.current
@@ -323,10 +323,10 @@ internal fun WebSessionDownloadSheet(
                                 showTopMenu = false
                                 classify = !classify
                             },
-                            onOpenSettings = {
+                            onOpenSettings = onOpenDownloadSettings?.let { openSettings -> {
                                 showTopMenu = false
-                                onOpenDownloadSettings()
-                            },
+                                openSettings()
+                            } },
                         )
                     }
                 },
@@ -1116,7 +1116,7 @@ private fun DownloadTopMenu(
     onOpenFileManager: () -> Unit,
     onToggleTime: () -> Unit,
     onToggleClassify: () -> Unit,
-    onOpenSettings: () -> Unit,
+    onOpenSettings: (() -> Unit)?,
 ) {
     DropdownMenu(
         expanded = expanded,
@@ -1137,7 +1137,7 @@ private fun DownloadTopMenu(
         WebSessionBrowserDropdownItem("文件管理", onOpenFileManager)
         WebSessionBrowserDropdownItem(if (showTime) "隐藏时间" else "显示时间", onToggleTime)
         WebSessionBrowserDropdownItem(if (classify) "关闭分类显示" else "分类显示", onToggleClassify)
-        WebSessionBrowserDropdownItem("更多设置", onOpenSettings)
+        onOpenSettings?.let { WebSessionBrowserDropdownItem("更多设置", it) }
     }
 }
 

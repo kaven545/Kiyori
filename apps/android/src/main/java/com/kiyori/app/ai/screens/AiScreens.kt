@@ -1642,7 +1642,7 @@ sealed class Screen(
             hasBackgroundImage: Boolean, onLoading: (Boolean) -> Unit, onError: (String) -> Unit,
             onGestureConsumed: (Boolean) -> Unit,
         ) {
-            com.kiyori.feature.bilibili.BiliHubScreen(onBack = onGoBack,
+            com.kiyori.integration.ai.BiliFeatureScreen(onBack = onGoBack,
                 initialTab = com.kiyori.feature.bilibili.BiliTab.BANGUMI)
         }
     }
@@ -1654,7 +1654,7 @@ sealed class Screen(
             hasBackgroundImage: Boolean, onLoading: (Boolean) -> Unit, onError: (String) -> Unit,
             onGestureConsumed: (Boolean) -> Unit,
         ) {
-            com.kiyori.feature.bilibili.BiliHubScreen(onBack = onGoBack,
+            com.kiyori.integration.ai.BiliFeatureScreen(onBack = onGoBack,
                 initialTab = com.kiyori.feature.bilibili.BiliTab.MINE)
         }
     }
@@ -1666,7 +1666,7 @@ sealed class Screen(
             hasBackgroundImage: Boolean, onLoading: (Boolean) -> Unit, onError: (String) -> Unit,
             onGestureConsumed: (Boolean) -> Unit,
         ) {
-            com.kiyori.feature.bilibili.BiliHubScreen(onBack = onGoBack)
+            com.kiyori.integration.ai.BiliFeatureScreen(onBack = onGoBack)
         }
     }
 

@@ -397,7 +397,7 @@ internal fun AnimeScreen(offlinePreview: Boolean = false,networkOverride: AnimeN
     LaunchedEffect(searchFiltersVisible) { if(searchFiltersVisible) searchFiltersMounted = true }
     CompositionLocalProvider(LocalAnimeBangumiAccess provides library.bangumiAccess) {
     Box(Modifier.fillMaxSize()) {
-    Scaffold(modifier = Modifier.imePadding(),topBar = {
+    Scaffold(modifier = Modifier.imePadding(),containerColor = com.kiyori.design.theme.kiyoriSurfaceColors().groupedPage,topBar = {
         if(subjectId != null) Unit
         else if(page == AnimePage.SEARCH) BiliSearchTopBar(keyword,{ keyword = it; searchEditing = true; error = null; notice = "" },"搜索番剧",requester,back) {
             submitSearch(keyword)
@@ -601,7 +601,7 @@ internal const val ANIME_COVER_COLUMNS = 3
 
 @Composable internal fun AnimeSubjectCard(subject: AnimeSubject,onClick: () -> Unit,modifier: Modifier = Modifier) {
     if(subject.isSourceSubject) {
-        Surface(onClick = onClick,modifier = modifier,shape = MaterialTheme.shapes.medium,color = MaterialTheme.colorScheme.surfaceContainerLow) {
+        Surface(onClick = onClick,modifier = modifier,shape = MaterialTheme.shapes.medium,color = MaterialTheme.colorScheme.surface) {
             Column(Modifier.padding(12.dp),verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Icon(Icons.Outlined.PlayCircleOutline,null,Modifier.size(28.dp),tint = MaterialTheme.colorScheme.primary)
                 Text(subject.name,style = MaterialTheme.typography.bodySmall)

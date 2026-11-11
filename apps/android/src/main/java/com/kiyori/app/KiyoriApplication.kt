@@ -147,6 +147,8 @@ class KiyoriApplication :
                     typography = com.kiyori.design.theme.KiyoriTypography,
                     shapes = com.kiyori.design.theme.KiyoriMaterialShapes,
                     legacyTheme = R.style.KiyoriReaderTheme,
+                    chrome = com.kiyori.integration.reading.KiyoriReaderChrome,
+                    legacySheetTheme = R.style.KiyoriReaderBottomSheetDialog,
                 ),
             )
             return

@@ -24,7 +24,6 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
-import com.kiyori.app.ai.navigation.LocalOpenDownloadDrawer
 import com.kiyori.app.ai.shell.KiyoriFileSearchTopBar
 import com.kiyori.design.theme.KiyoriSearchGeometry
 import com.kiyori.platform.accounts.bilibili.BilibiliAccount
@@ -48,7 +47,7 @@ internal fun BiliTopBar(title: String, onBack: () -> Unit, actions: @Composable 
             navigationIcon = { IconButton(onClick = onBack) {
                 Icon(Icons.AutoMirrored.Filled.ArrowBack, "返回", Modifier.size(KiyoriSearchGeometry.icon.dp))
             } }, actions = { KiyoriTopBarActions(content = actions) },
-            colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.background,
+            colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.surface,
                 titleContentColor = MaterialTheme.colorScheme.onBackground, navigationIconContentColor = MaterialTheme.colorScheme.onBackground))
         HorizontalDivider(thickness = 0.5.dp, color = MaterialTheme.colorScheme.outlineVariant)
     }
@@ -57,7 +56,7 @@ internal fun BiliTopBar(title: String, onBack: () -> Unit, actions: @Composable 
 /** 五个根栏共用相同顺序、图标与触摸槽位，避免页面各自调整后产生跳动。 */
 @Composable
 internal fun BiliBrowseActions(searchLabel: String, onSearch: () -> Unit) {
-    val downloads = LocalOpenDownloadDrawer.current
+    val downloads = LocalBiliOpenDownloads.current
     KiyoriTopBarIconButton(onClick = downloads) {
         Icon(Icons.Outlined.Download, "下载", tint = kiyoriIconColor(Icons.Outlined.Download))
     }

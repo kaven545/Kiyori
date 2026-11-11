@@ -37,7 +37,7 @@ class FileManagerCategoriesTest {
         val names = listOf("A/photo.JPG", "B/photo.JPG", "A/movie.MP4", "B/song.FLAC", "A/book.pdf", "A/table.xlsx",
             "A/slides.pptx", "A/readme.markdown", "A/installer.APK", "B/bundle.xapk", "A/backup.tar.gz", "B/code.ts")
         names.forEach { val path = root.resolve(it); Files.createDirectories(path.parent); Files.write(path, byteArrayOf(1)) }
-        val index = scanFileManagerCategories(root, FileManagerSettings(filterSmallFiles = false))
+        val index = scanFileManagerCategories(root, FileManagerSettings(imageMinBytes = 0, documentMinBytes = 0))
         assertEquals(names.size, index.files.size)
         assertFalse(index.byCategory.values.flatten().any { it.name == "B/code.ts" })
         assertEquals(listOf(2, 1, 1, 4, 2, 1), FileManagerCategory.entries.map { category -> index.files.count(category::accepts) })
@@ -48,7 +48,7 @@ class FileManagerCategoriesTest {
     @Test fun `category switches isolate selection scope filter and scroll while reusing one scan`() = runTest {
         var scans = 0
         val files = listOf(file("A/photo.jpg"), file("B/movie.mp4"), file("B/song.mp3"))
-        val catalog = FileManagerCategoryCatalog("/storage/test", backgroundScope, StandardTestDispatcher(testScheduler), { FileManagerSettings(filterSmallFiles = false) }) { root, _ ->
+        val catalog = FileManagerCategoryCatalog("/storage/test", backgroundScope, StandardTestDispatcher(testScheduler), { FileManagerSettings(imageMinBytes = 0, documentMinBytes = 0) }) { root, _ ->
             scans++; FileManagerCategoryIndex(root, files)
         }
         catalog.attach(); runCurrent()
@@ -68,7 +68,7 @@ class FileManagerCategoriesTest {
     @Test fun `write invalidation during scan triggers exactly one fresh scan`() = runTest {
         var scans = 0
         val gate = CompletableDeferred<Unit>()
-        val catalog = FileManagerCategoryCatalog("/storage/test", backgroundScope, StandardTestDispatcher(testScheduler), { FileManagerSettings(filterSmallFiles = false) }) { root, _ ->
+        val catalog = FileManagerCategoryCatalog("/storage/test", backgroundScope, StandardTestDispatcher(testScheduler), { FileManagerSettings(imageMinBytes = 0, documentMinBytes = 0) }) { root, _ ->
             if (++scans == 1) gate.await()
             FileManagerCategoryIndex(root, listOf(file(if (scans == 1) "old.jpg" else "new.jpg")))
         }
@@ -78,7 +78,7 @@ class FileManagerCategoriesTest {
 
     @Test fun `permission change clears stale files immediately and reloads all counts`() = runTest {
         var scans = 0
-        val catalog = FileManagerCategoryCatalog("/storage/test", backgroundScope, StandardTestDispatcher(testScheduler), { FileManagerSettings(filterSmallFiles = false) }) { root, _ ->
+        val catalog = FileManagerCategoryCatalog("/storage/test", backgroundScope, StandardTestDispatcher(testScheduler), { FileManagerSettings(imageMinBytes = 0, documentMinBytes = 0) }) { root, _ ->
             FileManagerCategoryIndex(root, if (++scans == 1) listOf(file("a.jpg"), file("b.mp3")) else emptyList())
         }
         catalog.attach("granted"); runCurrent(); catalog.toggle("a.jpg")

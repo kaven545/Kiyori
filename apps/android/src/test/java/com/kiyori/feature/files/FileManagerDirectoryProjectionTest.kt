@@ -14,6 +14,24 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class FileManagerDirectoryProjectionTest {
+    @Test fun `system media hiding is independent and keeps documents directories and recycled files`() {
+        val state = FileManagerPaneState("/root", null, entries = listOf(
+            FileItem("photo.jpg", false, noMedia = true),
+            FileItem("audio.mp3", false, noMedia = true),
+            FileItem("video.mp4", false, noMedia = true),
+            FileItem("notes.txt", false, noMedia = true),
+            FileItem("folder", true, noMedia = true),
+            FileItem("visible.jpg", false),
+            FileItem(".dot.txt", false),
+            FileItem("recycled.jpg", false, noMedia = true, recycledOriginalPath = "/old/recycled.jpg"),
+        ))
+        val hidden = projectFileManagerDirectory(state, false, true, emptySet(), showSystemHidden = false)
+        assertEquals(setOf("..", "folder", "notes.txt", "visible.jpg", "recycled.jpg"), hidden.files.map { it.name }.toSet())
+        val shown = projectFileManagerDirectory(state, false, true, emptySet(), showSystemHidden = true)
+        assertEquals(7, shown.totalCount)
+        assertFalse(shown.files.any { it.name == ".dot.txt" })
+    }
+
     @Test fun `local timestamp hint never changes serialized directory tool contract`() {
         val entry = com.ai.assistance.operit.core.tools.DirectoryListingData.FileEntry("file", false, 1, "rw", "Sep 18 00:00", 1234L)
         val json = kotlinx.serialization.json.Json.encodeToString(

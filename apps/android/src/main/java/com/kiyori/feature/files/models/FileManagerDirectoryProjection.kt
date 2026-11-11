@@ -36,6 +36,7 @@ internal fun projectFileManagerDirectory(
     showHidden: Boolean,
     showManuallyHidden: Boolean,
     hidden: Set<FileManagerHiddenEntry>,
+    showSystemHidden: Boolean = true,
     checkActive: () -> Unit = {},
 ): FileManagerDirectoryProjection {
     val hiddenPaths = FileManagerHiddenPathMatcher(
@@ -59,7 +60,9 @@ internal fun projectFileManagerDirectory(
     sorted.forEachIndexed { index, file ->
         if (index % 256 == 0) checkActive()
         if (file.name == "." || file.name == ".." ||
-            (!showHidden && file.recycledOriginalPath == null && file.name.startsWith('.')) || manuallyHidden(file)) return@forEachIndexed
+            (!showHidden && file.recycledOriginalPath == null && file.name.startsWith('.')) ||
+            (!showSystemHidden && file.recycledOriginalPath == null && file.noMedia && file.isNoMediaContent()) ||
+            manuallyHidden(file)) return@forEachIndexed
         total++
         if (!state.filter.matches(file)) return@forEachIndexed
         files.add(file)

@@ -277,7 +277,6 @@ internal fun KiyoriBottomNavigation(
                         },
                         selected = selected,
                         role = Role.Tab,
-                        showIndication = false,
                     ) {
                         KiyoriBottomNavigationIcon(
                             visual = item,

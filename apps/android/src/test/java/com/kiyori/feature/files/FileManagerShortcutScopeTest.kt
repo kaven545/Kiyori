@@ -44,7 +44,7 @@ class FileManagerShortcutScopeTest {
 
     @Test fun `shortcut includes mixed formats but never similarly named sibling or other roots`() = runTest {
         val files = listOf(file("App/a.jpg"), file("App/b.mp4"), file("App/sub/source.kt"), file("App2/secret.jpg"), file("Else/a.jpg"))
-        val catalog = FileManagerCategoryCatalog("/storage/test", backgroundScope, StandardTestDispatcher(testScheduler), { FileManagerSettings(filterSmallFiles = false) }) { root, _ ->
+        val catalog = FileManagerCategoryCatalog("/storage/test", backgroundScope, StandardTestDispatcher(testScheduler), { FileManagerSettings(imageMinBytes = 0, documentMinBytes = 0) }) { root, _ ->
             FileManagerCategoryIndex(root, files)
         }
         catalog.attach(); runCurrent()
@@ -58,7 +58,7 @@ class FileManagerShortcutScopeTest {
     }
 
     @Test fun `shortcut sessions isolate filters selection scroll and cannot navigate above root`() = runTest {
-        val catalog = FileManagerCategoryCatalog("/storage/test", backgroundScope, StandardTestDispatcher(testScheduler), { FileManagerSettings(filterSmallFiles = false) })
+        val catalog = FileManagerCategoryCatalog("/storage/test", backgroundScope, StandardTestDispatcher(testScheduler), { FileManagerSettings(imageMinBytes = 0, documentMinBytes = 0) })
         val first = FileManagerShortcutScope("a", "A", listOf("Download/A"))
         catalog.enterShortcut(first)
         catalog.applyFilter(FileManagerFilterDraft(noExtension = true))
@@ -79,7 +79,7 @@ class FileManagerShortcutScopeTest {
 
     @Test fun `changing roots invalidates selection and refresh removes deleted folders without leaving base`() = runTest {
         var files = listOf(file("App/child/a.txt"))
-        val catalog = FileManagerCategoryCatalog("/storage/test", backgroundScope, StandardTestDispatcher(testScheduler), { FileManagerSettings(filterSmallFiles = false) }) { root, _ ->
+        val catalog = FileManagerCategoryCatalog("/storage/test", backgroundScope, StandardTestDispatcher(testScheduler), { FileManagerSettings(imageMinBytes = 0, documentMinBytes = 0) }) { root, _ ->
             FileManagerCategoryIndex(root, files)
         }
         catalog.attach(); runCurrent()
@@ -108,7 +108,7 @@ class FileManagerShortcutScopeTest {
         val directories = listOf("Download/Empty", "Pictures/App", "Download/Other").map { name ->
             FileItem(name, true, displayName = name.substringAfterLast('/'))
         }
-        val catalog = FileManagerCategoryCatalog("/storage/test", backgroundScope, StandardTestDispatcher(testScheduler), { FileManagerSettings(filterSmallFiles = false) }) { root, _ ->
+        val catalog = FileManagerCategoryCatalog("/storage/test", backgroundScope, StandardTestDispatcher(testScheduler), { FileManagerSettings(imageMinBytes = 0, documentMinBytes = 0) }) { root, _ ->
             FileManagerCategoryIndex(root, directories = directories)
         }
         catalog.attach(); runCurrent()

@@ -78,7 +78,7 @@ class FileManagerCategoryActionsTest {
     }.also {
         store.put("manager", it)
         // 操作契约使用微小夹具；显式关闭新的展示过滤，阈值行为由独立套件验证。
-        it.categoryCatalog.updateDisplayPolicy(com.ai.assistance.operit.data.preferences.FileManagerSettings(filterSmallFiles = false))
+        it.categoryCatalog.updateDisplayPolicy(com.ai.assistance.operit.data.preferences.FileManagerSettings(imageMinBytes = 0, documentMinBytes = 0))
         it.categoryCatalog.refresh(); dispatcher.scheduler.runCurrent(); requests.clear()
     }
     private fun AITool.parameter(name: String) = parameters.single { it.name == name }.value

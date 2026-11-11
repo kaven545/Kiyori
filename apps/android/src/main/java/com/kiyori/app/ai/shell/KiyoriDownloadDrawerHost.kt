@@ -6,6 +6,8 @@ import android.content.Context
 import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -22,6 +24,7 @@ import com.ai.assistance.operit.R
 import com.kiyori.feature.browser.WebSessionDownloadSheet
 import com.kiyori.feature.browser.chrome.WebSessionBrowserBottomDrawer
 import com.kiyori.feature.browser.chrome.resolveWebSessionBrowserChromeLayout
+import com.kiyori.ui.components.LocalIsCurrentScreen
 import com.kiyori.platform.util.AppLogger
 import com.kiyori.runtime.browser.browser.BrowserDownloadAction
 import com.kiyori.runtime.browser.browser.BrowserDownloadManager
@@ -37,8 +40,9 @@ private const val KIYORI_DOWNLOAD_DRAWER_TAG = "KiyoriDownloadDrawerHost"
 internal fun KiyoriDownloadDrawerHost(
     isVisible: Boolean,
     onDismissRequest: () -> Unit,
-    onOpenDownloadSettings: () -> Unit,
+    onOpenDownloadSettings: (() -> Unit)?,
     modifier: Modifier = Modifier,
+    fullScreen: Boolean = false,
 ) {
     var keepMountedUntilHidden by remember { mutableStateOf(isVisible) }
     LaunchedEffect(isVisible) {
@@ -46,13 +50,13 @@ internal fun KiyoriDownloadDrawerHost(
             keepMountedUntilHidden = true
         }
     }
-    if (!shouldComposeKiyoriDownloadDrawer(isVisible, keepMountedUntilHidden)) {
+    if ((fullScreen && !isVisible) || !shouldComposeKiyoriDownloadDrawer(isVisible, keepMountedUntilHidden)) {
         return
     }
 
     // 抽屉位于工具子页之上，应先消费 Back；退出动画期间也不能穿透到原页面。
     // 内容中的次级弹窗仍可在本回调之后注册并先关闭自身。
-    BackHandler {
+    BackHandler(enabled = !fullScreen || LocalIsCurrentScreen.current) {
         if (isVisible) onDismissRequest()
     }
 
@@ -72,18 +76,7 @@ internal fun KiyoriDownloadDrawerHost(
                     heightDp = maxHeight.value,
                 )
             }
-        WebSessionBrowserBottomDrawer(
-            isVisible = isVisible,
-            layout = drawerLayout,
-            onDismissRequest = onDismissRequest,
-            onHidden = {
-                // A hidden full-screen drawer still participates in hit testing above Software Home.
-                // Remove the host only after its exit animation, or the transparent layer blocks
-                // the pager and every button while an immediate unmount would cut off the animation.
-                keepMountedUntilHidden = false
-            },
-            modifier = Modifier.fillMaxSize(),
-        ) {
+        val content: @Composable ColumnScope.() -> Unit = {
             WebSessionDownloadSheet(
                 uiState = uiState,
                 onPauseDownload = { taskId ->
@@ -269,6 +262,16 @@ internal fun KiyoriDownloadDrawerHost(
                 modifier = Modifier.fillMaxSize(),
             )
         }
+        if (fullScreen) Column(Modifier.fillMaxSize(), content = content)
+        else WebSessionBrowserBottomDrawer(
+            isVisible = isVisible,
+            layout = drawerLayout,
+            onDismissRequest = onDismissRequest,
+            // 共享抽屉退出后才卸载，避免透明层继续挡住下方页面或提前切断动画。
+            onHidden = { keepMountedUntilHidden = false },
+            modifier = Modifier.fillMaxSize(),
+            content = content,
+        )
     }
 }
 

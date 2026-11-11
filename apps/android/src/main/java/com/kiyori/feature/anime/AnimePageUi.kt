@@ -31,7 +31,7 @@ import com.kiyori.ui.components.KiyoriSearchField
 @Composable internal fun AnimePanel(title: String,description: String = "",content: @Composable ColumnScope.() -> Unit) {
     Column(Modifier.fillMaxWidth(),verticalArrangement = Arrangement.spacedBy(4.dp)) {
         Text(title,Modifier.padding(start = 4.dp,top = 4.dp).semantics { heading() },style = MaterialTheme.typography.titleSmall,color = MaterialTheme.colorScheme.onSurface)
-        Surface(shape = MaterialTheme.shapes.medium,color = MaterialTheme.colorScheme.surfaceContainerLow) {
+        Surface(shape = MaterialTheme.shapes.medium,color = MaterialTheme.colorScheme.surface) {
             Column(Modifier.fillMaxWidth().padding(horizontal = 12.dp,vertical = 8.dp),verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 if(description.isNotBlank()) Text(description,style = MaterialTheme.typography.bodySmall,color = MaterialTheme.colorScheme.onSurfaceVariant)
                 content()

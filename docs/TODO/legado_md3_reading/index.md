@@ -4,6 +4,26 @@ status: verification_pending
 
 # 内置 Legado MD3 阅读
 
+## 2026-11-11 文档阅读启动清理与共享 chrome 增量
+
+本轮在 `main@0189879841234dcbff1a8a24a2033874f561ffcb` 上修复文档 TXT/EPUB 的
+“没有书籍”根因：启动维护异步清除所有 `notShelf` 记录，与本地文档交接竞争。
+`BookDao.deleteNotShelfBook` 仅删除非本地临时预览，保留本地只读文档身份及进度，不强制上架；
+显式 `bookUrl` 不存在时不回退上一本书。文档异常提示内容/权限检查，日志不记录正文或 URI。
+
+`ReaderChrome` 只注入无状态 UI：五项底栏复用宿主 50dp 整格组件，标签固定在图标下；
+Compose 抽屉经同一三态拖动组件呈现，原生兼容窗口统一默认主题与拉柄，脚本窗口行为保留。
+导航、书架、正文、书源、服务和存储仍归原阅读 owner。
+
+2026-11-11 最终阅读定向回归 4 类、32 项，0 失败/错误/跳过，涵盖真实 Room 启动清理后
+TXT/EPUB 目录与正文、导入身份隔离、呈现合同及共享弹层退场生命周期。
+宿主定向回归 44 类、437 项全部通过；标准 Debug 与同包审计结果统一记录在
+[UI 专项本增量](../ui_style_unification/index.md#2026-11-11-媒体抽屉文件显示与文档阅读增量)，
+不沿用下文上一轮产物作为本增量证据。设备真实阅读、手势、TalkBack 与 IME 保持 `verification_pending`。
+本增量标准 Debug 与 Android/阅读双审计已通过，实际 APK SHA-256 为
+`95711bc0d8bd9debdd7cff58f45c70f9c2d4e7be0c5ef4f26d44bdcc0690b3af`；
+105 份原始资产字节一致、29 个阅读组件 DEX 定义存在，新增共享 chrome 已打包。
+
 ## 2026-11-11 Kiyori 阅读界面重设计
 
 本轮用户明确要求阅读的全部页面、子页面与组件采用 Kiyori 风格，取代下文历史任务的

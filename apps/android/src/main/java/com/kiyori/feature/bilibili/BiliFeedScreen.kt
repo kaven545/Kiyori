@@ -87,7 +87,7 @@ internal fun BiliFeedScreen(feed: BiliFeed, onBack: () -> Unit, onRootChanged: (
         search.activate(active && loaded)
         scope.launch { searchScroll.scrollToItem(0) }
     }
-    Scaffold(topBar = {
+    Scaffold(containerColor = com.kiyori.design.theme.kiyoriSurfaceColors().groupedPage, topBar = {
         if (searching) BiliSearchTopBar(keyword, { keyword = it }, "搜索视频", requester, ::back, ::submit)
         else BiliTopBar("哔哩哔哩 · ${feed.label}", ::back) {
             BiliBrowseActions("搜索视频") { searching = true }
@@ -109,7 +109,7 @@ internal fun BiliFeedScreen(feed: BiliFeed, onBack: () -> Unit, onRootChanged: (
             }
             PullToRefreshBox(isRefreshing = state.refreshing, onRefresh = controller::refresh) {
                 LazyVerticalGrid(GridCells.Fixed(columns), state = scroll,
-                    modifier = Modifier.fillMaxSize().background(MaterialTheme.colorScheme.surfaceContainerLow),
+                    modifier = Modifier.fillMaxSize().background(com.kiyori.design.theme.kiyoriSurfaceColors().groupedPage),
                     contentPadding = PaddingValues(6.dp), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     items(state.items, key = { it.key }) { item -> BiliVideoCard(item) { target = item.target; focus.clearFocus() } }
                     item(span = { GridItemSpan(maxLineSpan) }) {

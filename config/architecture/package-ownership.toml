@@ -2,6 +2,16 @@ schema_version = 1
 
 # 阅读接线只传递显式Intent，不持有书架、文档或阅读任务状态。
 [[ownership]]
+id = "kiyori-reader-chrome-integration"
+path = "apps/android/src/main/java/com/kiyori/integration/reading/KiyoriReaderChrome.kt"
+owner = "kiyori-reader-integration"
+sync_zone = "C"
+phase = "reader"
+allowed_import_roots = ["io.legado.app.embedded.ReaderChrome", "com.kiyori.ui.components"]
+forbidden_import_roots = ["com.kiyori.app", "com.kiyori.feature", "com.kiyori.data", "com.kiyori.runtime"]
+forbid_inherited_runtime = false
+
+[[ownership]]
 id = "kiyori-reader-launch-integration"
 path = "apps/android/src/main/java/com/kiyori/integration/reading/ReaderLauncher.kt"
 owner = "kiyori-reader-integration"
@@ -152,6 +162,7 @@ sync_zone = "C"
 phase = "kazumi-anime"
 allowed_import_roots = [
   "com.kiyori.feature.anime",
+  "com.kiyori.design.theme.kiyoriSurfaceColors",
   "com.kiyori.feature.bilibili.BiliSearchTopBar",
   "com.kiyori.feature.bilibili.BiliTopBar",
   "com.kiyori.feature.bilibili.bangumi.BangumiCoverCard",

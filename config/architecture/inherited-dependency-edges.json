@@ -726,12 +726,6 @@
     {
       "owner": "operit-ui--com-kiyori-app-ai",
       "path": "apps/android/src/main/java/com/kiyori/app/ai/screens/AiScreens.kt",
-      "import": "com.kiyori.feature.bilibili.BiliHubScreen",
-      "count": 3
-    },
-    {
-      "owner": "operit-ui--com-kiyori-app-ai",
-      "path": "apps/android/src/main/java/com/kiyori/app/ai/screens/AiScreens.kt",
       "import": "com.kiyori.feature.bilibili.BiliTab.BANGUMI",
       "count": 1
     },
@@ -1680,12 +1674,6 @@
     {
       "owner": "operit-ui--com-kiyori-feature-bilibili",
       "path": "apps/android/src/main/java/com/kiyori/feature/bilibili/BiliLibraryScreen.kt",
-      "import": "com.kiyori.app.ai.navigation.LocalOpenDownloadDrawer",
-      "count": 1
-    },
-    {
-      "owner": "operit-ui--com-kiyori-feature-bilibili",
-      "path": "apps/android/src/main/java/com/kiyori/feature/bilibili/BiliLibraryScreen.kt",
       "import": "com.kiyori.app.ai.shell.BilibiliLoginDialog",
       "count": 1
     },
@@ -1693,18 +1681,6 @@
       "owner": "operit-ui--com-kiyori-feature-bilibili",
       "path": "apps/android/src/main/java/com/kiyori/feature/bilibili/BiliPartSheet.kt",
       "import": "com.kiyori.feature.bilibili.bangumi.BangumiChoiceChip",
-      "count": 1
-    },
-    {
-      "owner": "operit-ui--com-kiyori-feature-bilibili",
-      "path": "apps/android/src/main/java/com/kiyori/feature/bilibili/BiliResourceScreen.kt",
-      "import": "com.kiyori.app.ai.navigation.LocalOpenDownloadDrawer",
-      "count": 1
-    },
-    {
-      "owner": "operit-ui--com-kiyori-feature-bilibili",
-      "path": "apps/android/src/main/java/com/kiyori/feature/bilibili/BiliSharedUi.kt",
-      "import": "com.kiyori.app.ai.navigation.LocalOpenDownloadDrawer",
       "count": 1
     },
     {

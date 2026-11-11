@@ -9,6 +9,25 @@
 
 ## 共用规则与页面族
 
+### 2026-11-11 媒体与抽屉增量盘点
+
+宿主主源码排除函数定义后有 45 处 `KiyoriModalBottomDrawer` 调用、5 处直接
+`KiyoriDraggableBottomDrawer` 调用，兼容源码有 2 处模态宿主调用，均经过共享底层；
+未发现绕过共享组件的直接 Material 底部抽屉调用。
+这些是源码调用候选数，包含共享包装，不等于文件、页面或验收数量。
+阅读 Compose 弹层集中在 `AppModalBottomSheet`，嵌入模式经 `ReaderChrome` 接入同一宿主组件；
+保留标题/首尾动作、内容 owner 和退场生命周期，不再自行消费导航/IME inset。
+原生入口集中在 `BaseBottomSheetDialogFragment`、`BasePrefDialogFragment` 和 `BottomWebViewDialog`，
+其图标、主题导入、图片验证、兼容更新及书源 WebView 窗口使用同包表面主题与可访问拉柄。
+原生 behavior 和书源显式窗口 API 保留，不能把默认外观统一写成脚本动态窗口已全部转为 Compose。
+
+本轮媒体集合、详情与封面卡片使用灰画布/白卡片层级，哔哩下载为独立全屏目的地并保活来源页。
+阅读及主导航共用 50dp 内容行、图标下固定标签、整格点击与 Material 按压/焦点/悬停反馈。
+文件过滤为独立图片/文档阈值和事务抽屉，三种隐藏显示共享原偏好与目录/分类 owner。
+当前源码覆盖不替代手势、TalkBack、IME、OEM、真实任务及逐页动态状态验收，继续 `verification_pending`。
+本增量 437 项宿主、32 项阅读定向回归及标准 Debug、同包双审计通过；
+具体 APK 摘要与审计边界见[本增量证据](index.md#本增量构建与实包证据2026-11-11)。
+
 | 页面族 | 入口与唯一状态 owner | 本轮共用改造与定向处理 | 所需现场证据 |
 | --- | --- | --- | --- |
 | 首页、负一屏、主导航、AI 抽屉 | `KiyoriSoftwareHomePage`、`KiyoriMinusOnePage`、`KiyoriShellState` | 根 Expressive Theme、语义表面、用户字体、统一栏；负一屏普通文字接入角色 | 导航恢复、桌面/折叠姿态、手势返回 |

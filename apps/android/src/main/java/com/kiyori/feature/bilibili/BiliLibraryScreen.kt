@@ -19,7 +19,6 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.unit.dp
 import com.kiyori.ui.components.LocalIsCurrentScreen
-import com.kiyori.app.ai.navigation.LocalOpenDownloadDrawer
 import com.kiyori.app.ai.shell.BilibiliLoginDialog
 import com.kiyori.platform.accounts.bilibili.BilibiliAccountRepository
 import com.kiyori.platform.bilibili.*
@@ -57,7 +56,7 @@ internal fun BiliLibraryScreen(onBack: () -> Unit, onRootChanged: (Boolean) -> U
     var detailVersion by remember { mutableIntStateOf(0) }
     var login by remember { mutableStateOf(false) }
     var accountLoaded by remember { mutableStateOf(false) }
-    val openDownloads = LocalOpenDownloadDrawer.current
+    val openDownloads = LocalBiliOpenDownloads.current
     val focus = LocalFocusManager.current
     val searchFocus = remember { FocusRequester() }
     var searching by rememberSaveable { mutableStateOf(false) }
@@ -159,7 +158,7 @@ internal fun BiliLibraryScreen(onBack: () -> Unit, onRootChanged: (Boolean) -> U
         BiliCommentsScreen(part, detail?.title.orEmpty(), api, active) { commentsPart = null }
         return
     }
-    Scaffold(topBar = {
+    Scaffold(containerColor = com.kiyori.design.theme.kiyoriSurfaceColors().groupedPage, topBar = {
         if (searching && target.isBlank()) BiliSearchTopBar(keyword, { keyword = it }, "搜索视频", searchFocus, ::back, ::submitSearch)
         else BiliTopBar(if (target.isNotBlank()) "视频详情" else state.folder?.title ?: state.shelf?.label ?: "哔哩哔哩 · 我的", ::back) {
             BiliBrowseActions("搜索视频") { if (!searching) searchReturnTarget = target; target = ""; searching = true }
@@ -186,7 +185,7 @@ internal fun BiliLibraryScreen(onBack: () -> Unit, onRootChanged: (Boolean) -> U
                     LaunchedEffect(nearEnd, searchState.next, searchState.loaded, searchState.loading, searchState.error, active) {
                         if (active && nearEnd && searchState.loaded && !searchState.loading && searchState.error == null) searchController.load()
                     }
-                    LazyVerticalGrid(columns = GridCells.Fixed(columns), state = searchGridState, modifier = Modifier.fillMaxSize().background(MaterialTheme.colorScheme.surfaceContainerLow),
+                    LazyVerticalGrid(columns = GridCells.Fixed(columns), state = searchGridState, modifier = Modifier.fillMaxSize().background(com.kiyori.design.theme.kiyoriSurfaceColors().groupedPage),
                         contentPadding = PaddingValues(6.dp), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                         items(searchState.items, key = { it.key }) { item -> BiliVideoCard(item) { focus.clearFocus(); target = item.target } }
                         item(span = { GridItemSpan(maxLineSpan) }) {
@@ -224,7 +223,7 @@ internal fun BiliLibraryScreen(onBack: () -> Unit, onRootChanged: (Boolean) -> U
                     }
                     item { Text("选择内容后可播放或下载视频、音频与字幕。资源质量以当前账号实际权限为准。", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
                 }
-                else -> LazyVerticalGrid(columns = GridCells.Fixed(columns), state = libraryGridState, modifier = Modifier.fillMaxSize().background(MaterialTheme.colorScheme.surfaceContainerLow), contentPadding = PaddingValues(6.dp),
+                else -> LazyVerticalGrid(columns = GridCells.Fixed(columns), state = libraryGridState, modifier = Modifier.fillMaxSize().background(com.kiyori.design.theme.kiyoriSurfaceColors().groupedPage), contentPadding = PaddingValues(6.dp),
                     verticalArrangement = Arrangement.spacedBy(6.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     item(span = { GridItemSpan(maxLineSpan) }) {
                         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {

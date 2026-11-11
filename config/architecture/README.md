@@ -1,5 +1,11 @@
 # 架构边界控制面
 
+2026-11-11 媒体/阅读增量：哔哩独立下载页由 `integration/ai/BiliFeatureHost` 注入既有下载面板，
+功能模块只接收 UI 插槽，不新增 feature → Shell 依赖；撤销哔哩到全局抽屉及旧 Screen 到哔哩宿主的
+四条失效继承边。阅读的无状态 `KiyoriReaderChrome` 精确登记，只依赖阅读 UI 接口与共享组件；
+审阅 Application 新增的 chrome/原生抽屉主题参数后同步规范化摘要。
+独立番剧仅新增 `kiyoriSurfaceColors` 的精确语义表面依赖，不扩大数据/运行时允许范围。
+
 2026-11-11 阅读集成交付：审阅私有 `ReaderDocumentProvider`、宿主权限设置 Activity、
 Application 的 `:reader` 提前初始化和语言隔离后更新精确组件与摘要。
 阅读启动器归入 `integration/reading`，工具箱和文档只委托显式 Intent，

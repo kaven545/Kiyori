@@ -11,8 +11,14 @@ abstract class BasePrefDialogFragment(
 
     private val themeGateway get() = GlobalContext.get().get<ThemeSettingsGateway>()
 
+    override fun getTheme(): Int = io.legado.app.embedded.ReaderDesignOwner.design?.legacySheetTheme
+        ?.takeIf { it != 0 } ?: super.getTheme()
+
     override fun onStart() {
         super.onStart()
+        (dialog as? com.google.android.material.bottomsheet.BottomSheetDialog)?.let {
+            io.legado.app.embedded.ReaderDesignOwner.design?.chrome?.styleLegacySheet(it)
+        }
         if (themeGateway.currentSettings.appTheme == "4") {
 //            dialog?.window?.let {
 //                it.clearFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND)

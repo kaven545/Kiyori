@@ -673,6 +673,8 @@ class FileManagerViewModel(
     val filterQuery: String get() = paneState(activePane).filterQuery
     val canNavigateUp: Boolean get() = canNavigateUp(activePane)
     var showHiddenFiles by mutableStateOf(settingsStore?.current?.showHiddenFiles ?: true)
+    var showSystemHiddenFiles by mutableStateOf(settingsStore?.current?.showSystemHiddenFiles ?: true)
+        private set
     var showManuallyHiddenFiles by mutableStateOf(settingsStore?.current?.showManuallyHiddenFiles ?: false)
         private set
     var manuallyHiddenFiles by mutableStateOf(settingsStore?.current?.manuallyHiddenFiles ?: emptySet())
@@ -1102,6 +1104,7 @@ class FileManagerViewModel(
         val request = directoryRequestVersions[pane]
         val state = paneState(pane)
         val hidden = showHiddenFiles
+        val systemHidden = showSystemHiddenFiles
         val manuallyHidden = showManuallyHiddenFiles
         val hiddenEntries = manuallyHiddenFiles
         fun publish(projection: FileManagerDirectoryProjection) {
@@ -1122,13 +1125,13 @@ class FileManagerViewModel(
             }
         }
         if (state.entries.size <= FILE_MANAGER_INLINE_PROJECTION_LIMIT) {
-            publish(projectFileManagerDirectory(state, hidden, manuallyHidden, hiddenEntries))
+            publish(projectFileManagerDirectory(state, hidden, manuallyHidden, hiddenEntries, systemHidden))
         } else {
             // 大目录计算期间保留旧画面，但冻结基于过期投影的操作。取消和双代际同时保护 A-B-A 导航。
             if (freezeInteraction) updatePane(pane) { it.copy(isLoading = true) }
             projectionJobs[pane] = viewModelScope.launch {
                 val projection = withContext(directoryDispatcher) {
-                    projectFileManagerDirectory(state, hidden, manuallyHidden, hiddenEntries) { ensureActive() }
+                    projectFileManagerDirectory(state, hidden, manuallyHidden, hiddenEntries, systemHidden) { ensureActive() }
                 }
                 publish(projection)
             }
@@ -1153,15 +1156,17 @@ class FileManagerViewModel(
         val updated = if (settingsStore != null) {
             settingsStore.update(transform)
             settingsStore.current
-        } else transform(FileManagerSettings(showHiddenFiles = showHiddenFiles, sortMode = sortMode, sortDescending = sortDescending, itemSize = itemSize, showManuallyHiddenFiles = showManuallyHiddenFiles, manuallyHiddenFiles = manuallyHiddenFiles))
+        } else transform(FileManagerSettings(showHiddenFiles = showHiddenFiles, showSystemHiddenFiles = showSystemHiddenFiles, sortMode = sortMode, sortDescending = sortDescending, itemSize = itemSize, showManuallyHiddenFiles = showManuallyHiddenFiles, manuallyHiddenFiles = manuallyHiddenFiles))
         applySettings(updated)
     }
 
     private fun applySettings(settings: FileManagerSettings) {
         categoryCatalog.updateDisplayPolicy(settings)
         val hiddenChanged = showHiddenFiles != settings.showHiddenFiles ||
+            showSystemHiddenFiles != settings.showSystemHiddenFiles ||
             showManuallyHiddenFiles != settings.showManuallyHiddenFiles || manuallyHiddenFiles != settings.manuallyHiddenFiles
         showHiddenFiles = settings.showHiddenFiles
+        showSystemHiddenFiles = settings.showSystemHiddenFiles
         showManuallyHiddenFiles = settings.showManuallyHiddenFiles
         manuallyHiddenFiles = settings.manuallyHiddenFiles
         itemSize = settings.itemSize
@@ -1180,7 +1185,8 @@ class FileManagerViewModel(
 
     fun toggleHiddenFiles() = changeSettings { it.copy(showHiddenFiles = !it.showHiddenFiles) }
 
-    fun setShowSystemHidden(show: Boolean) = changeSettings { it.copy(showHiddenFiles = show) }
+    fun setShowDotHidden(show: Boolean) = changeSettings { it.copy(showHiddenFiles = show) }
+    fun setShowSystemHidden(show: Boolean) = changeSettings { it.copy(showSystemHiddenFiles = show) }
     fun setShowManuallyHidden(show: Boolean) = changeSettings { it.copy(showManuallyHiddenFiles = show) }
 
     fun hideSelectedFiles() {
@@ -1340,6 +1346,8 @@ class FileManagerViewModel(
                             readRecycleEntries()
                         } else if (result?.success == true) {
                             val directoryListing = result.result as DirectoryListingData
+                            val noMedia = (environment.isNullOrBlank() || environment == "android") &&
+                                fileManagerDirectoryHasNoMedia(File(path))
                             val fileList = directoryListing.entries.map { entry ->
                                 ensureActive()
                                 val localTimestamp = entry.lastModifiedEpochMillis ?: if (environment == null) {
@@ -1356,6 +1364,7 @@ class FileManagerViewModel(
                                     size = entry.size,
                                     lastModified = localTimestamp.takeIf { it > 0L } ?: rawTimestamp,
                                     lastModifiedLabel = entry.lastModified,
+                                    noMedia = noMedia,
                                 )
                             }
                             fileList
