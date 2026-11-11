@@ -20,7 +20,8 @@ status: verification_pending
 新APK摘要为`f909bc90f7c84e73d1a7cb103c26abbc2c0aa01450f6ce1b0e3a21b5da6be4e4`，
 105份阅读资产字节一致、29个阅读组件DEX定义通过；详细命令和边界见
 [本轮最终验证](../ui_style_unification/01_material_design_plan.md#2026-11-11-阅读重设计与系统栏最终验证)。
-当前继续精确候选与提交推送，不能沿用下一节旧 APK 的摘要作为新实现验收。
+源码已随`30c53500edb9e4490176b6f8fd506a766d408eb6`提交推送`origin/main`，候选卫生、链接与
+新鲜克隆通过；推送后本地、tracking和远端ref一致。不能沿用下一节旧APK摘要作为新实现验收。
 设备安装和真实书源/媒体/系统能力验收不在本轮授权内，继续 `verification_pending`。
 
 ## 2026-11-11 完整工作树交付
