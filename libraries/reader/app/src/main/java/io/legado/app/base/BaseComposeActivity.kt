@@ -68,6 +68,7 @@ abstract class BaseComposeActivity(
     protected abstract fun Content()
 
     override fun onCreate(savedInstanceState: Bundle?) {
+        io.legado.app.embedded.ReaderDesignOwner.design?.legacyTheme?.takeIf { it != 0 }?.let(::setTheme)
         window.decorView.disableAutoFill()
         AppContextWrapper.applyFont(this)
 
@@ -160,6 +161,7 @@ abstract class BaseComposeActivity(
     }
 
     open fun upBackgroundImage() {
+        if (io.legado.app.embedded.ReaderDesignOwner.design != null) return
         try {
             val background = ThemeConfigStore.getBgImage(this, windowManager.windowSize)
             if (background != null) {

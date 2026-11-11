@@ -257,8 +257,8 @@ fun AppContent(
     }
 
     KiyoriSettingsThemeBoundary(enabled = currentScreen.navItem == NavItem.Settings) {
-        val appBarContainerColor = MaterialTheme.colorScheme.background
-        val appBarContentColor = MaterialTheme.colorScheme.onBackground
+        val appBarContainerColor = MaterialTheme.colorScheme.surface
+        val appBarContentColor = MaterialTheme.colorScheme.onSurface
         CompositionLocalProvider(
             LocalAppBarContentColor provides appBarContentColor,
         ) {

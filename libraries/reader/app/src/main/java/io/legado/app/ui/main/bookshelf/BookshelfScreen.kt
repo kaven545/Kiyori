@@ -1003,8 +1003,7 @@ fun BookshelfScreen(
                             ),
                         contentPadding = adaptiveContentPaddingBookshelf(
                             top = paddingValues.calculateTopPadding(),
-                            bottom = (if (uiState.useRaisedBottomInset) 120.dp else 8.dp)
-                                .coerceAtLeast(LocalBottomOverlayPadding.current),
+                            bottom = bookshelfBottomPadding(),
                             horizontal = 4.dp
                         ),
                         verticalArrangement = Arrangement.spacedBy(if (isGridMode) 8.dp else 0.dp),
@@ -1651,6 +1650,14 @@ private fun PrivateGroupLockedPage(
     )
 }
 
+/** 留白跟随实际呈现的栏与遮罩，不从已被宿主屏蔽的旧偏好预留120dp。 */
+@Composable
+internal fun bookshelfBottomPadding(): androidx.compose.ui.unit.Dp {
+    val configuration = io.legado.app.ui.theme.LocalAppUiConfiguration.current
+    return (if (configuration.appShell.useFloatingBottomBar || configuration.theme.enableBlur) 120.dp else 8.dp)
+        .coerceAtLeast(LocalBottomOverlayPadding.current)
+}
+
 @Composable
 fun BookshelfPage(
     gridState: LazyGridState,
@@ -1780,8 +1787,7 @@ fun BookshelfPage(
                 ),
             contentPadding = adaptiveContentPaddingBookshelf(
                 top = paddingValues.calculateTopPadding(),
-                bottom = (if (uiState.useRaisedBottomInset) 120.dp else 8.dp)
-                    .coerceAtLeast(LocalBottomOverlayPadding.current),
+                bottom = bookshelfBottomPadding(),
                 horizontal = 8.dp
             ),
             // 列表模式同样支持每行多本：卡片宽度被切分后，相邻卡片的边框会贴成一条线，

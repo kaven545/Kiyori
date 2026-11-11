@@ -45,7 +45,7 @@ fun AppScaffold(
     snackbarHost: @Composable () -> Unit = {},
     floatingActionButton: @Composable () -> Unit = {},
     floatingActionButtonPosition: FabPosition = FabPosition.End,
-    contentColor: Color = contentColorFor(MiuixTheme.colorScheme.surface),
+    contentColor: Color = LegadoTheme.colorScheme.onBackground,
     contentWindowInsets: WindowInsets = ScaffoldDefaults.contentWindowInsets,
     alwaysDrawBehindBars: Boolean = false,
     /**
@@ -58,6 +58,7 @@ fun AppScaffold(
      * 因此 WebView 类页面必须把两个采样源一起关掉。
      */
     disableContentSampling: Boolean = false,
+    grouped: Boolean = false,
     content: @Composable (PaddingValues) -> Unit
 ) {
     val isDark = LegadoTheme.isDark
@@ -73,7 +74,7 @@ fun AppScaffold(
     val containerColor = if (hasImageBg) {
         Color.Transparent
     } else {
-        LegadoTheme.colorScheme.background
+        if (grouped && !isDark) LegadoTheme.colorScheme.surfaceContainer else LegadoTheme.colorScheme.background
     }
 
     val miuixContainerColor = if (hasImageBg) {

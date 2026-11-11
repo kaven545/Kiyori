@@ -5,6 +5,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.unit.dp
 
 /** 材质只消费当前主题的表面色；不创建独立色板或改写 AI 的个性化输入背景。 */
@@ -19,6 +20,7 @@ object KiyoriSurfaceTokens {
 
 @Immutable
 data class KiyoriSurfaceColors(
+    val groupedPage: Color,
     val card: Color,
     val popup: Color,
     val sheet: Color,
@@ -28,6 +30,8 @@ data class KiyoriSurfaceColors(
 
 internal fun resolveKiyoriSurfaceColors(scheme: ColorScheme): KiyoriSurfaceColors =
     KiyoriSurfaceColors(
+        // 分组页与内容画布分离。深色卡片仍应比画布亮，不能反用浅色的明暗层次。
+        groupedPage = if (scheme.background.luminance() < 0.5f) scheme.background else scheme.surfaceContainer,
         card = scheme.surfaceContainerLow,
         popup = scheme.surfaceContainerHigh,
         // 拉柄与正文使用同一表面，避免正文单独使用 surface 时形成横向色带。

@@ -17,6 +17,7 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.sizeIn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.IconButtonDefaults
@@ -124,12 +125,9 @@ internal fun SeriesButton(
 
     Box(
         modifier = Modifier
-            .then(if (enforceMinimumInteractiveSize) Modifier.minimumInteractiveComponentSize() else Modifier)
+            // 实际点击节点占满48dp，视觉表面可保持紧凑；不能只扩大布局再让内部32dp接收点击。
+            .sizeIn(minWidth = 48.dp, minHeight = 48.dp)
             .then(modifier)
-            .then(if (size != null) Modifier.size(size) else Modifier)
-            .then(if (clipToShape) Modifier.clip(shape) else Modifier)
-            .background(containerColor, shape)
-            .then(if (border != null) Modifier.border(border, shape) else Modifier)
             .combinedClickable(
                 interactionSource = interactionSource,
                 indication = indication,
@@ -146,7 +144,13 @@ internal fun SeriesButton(
             },
         contentAlignment = Alignment.Center
     ) {
-        content(resolvedContentColor)
+        Box(
+            Modifier.then(if (size != null) Modifier.size(size) else Modifier)
+                .then(if (clipToShape) Modifier.clip(shape) else Modifier)
+                .background(containerColor, shape)
+                .then(if (border != null) Modifier.border(border, shape) else Modifier),
+            contentAlignment = Alignment.Center,
+        ) { content(resolvedContentColor) }
     }
 }
 

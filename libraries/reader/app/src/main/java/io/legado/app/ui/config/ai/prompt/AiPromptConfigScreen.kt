@@ -70,6 +70,7 @@ fun AiPromptConfigScreen(
     }
 
     AppScaffold(
+        grouped = true,
         modifier = Modifier
             .fillMaxSize()
             .nestedScroll(scrollBehavior.nestedScrollConnection),

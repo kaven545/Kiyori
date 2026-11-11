@@ -14,6 +14,7 @@ import androidx.compose.ui.unit.Density
 import com.materialkolor.PaletteStyle
 import io.legado.app.domain.model.settings.AppUiConfiguration
 import io.legado.app.domain.model.settings.customColors
+import io.legado.app.embedded.LocalReaderDesign
 import top.yukonga.miuix.kmp.theme.ColorSchemeMode
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
@@ -24,11 +25,26 @@ fun AppTheme(
     applyBackground: Boolean = true,
     content: @Composable () -> Unit
 ) {
-    CompositionLocalProvider(LocalAppUiConfiguration provides configuration) {
+    // 只投影界面配置，不写回阅读偏好；正文、书源、护眼和字体设置仍由阅读 owner 管理。
+    val hostDesign = LocalReaderDesign.current
+    val presentation = remember(configuration, hostDesign) {
+        if (hostDesign == null) configuration else configuration.copy(
+            appShell = configuration.appShell.copy(composeEngine = "material", useFloatingBottomBar = false),
+            theme = configuration.theme.copy(
+                enableBlur = false, enableProgressiveBlur = false,
+                topBarOpacity = 100, bottomBarOpacity = 100, topBarButtonStyle = "plain",
+                backgroundImageLight = null, backgroundImageDark = null,
+                enableContainerBackgroundImage = false, enableDeepPersonalization = false,
+                overrideBaseCardBorder = false, overrideBaseCardCornerRadius = false,
+                disableSplicedColumnGroupCornerRadius = false,
+            ),
+        )
+    }
+    CompositionLocalProvider(LocalAppUiConfiguration provides presentation) {
         if (LocalInspectionMode.current) {
             AppThemePreview(darkTheme, applyBackground, content)
         } else {
-            AppThemeActual(configuration, darkTheme, applyBackground, content)
+            AppThemeActual(presentation, darkTheme, applyBackground, content)
         }
     }
 }
@@ -40,7 +56,8 @@ private fun AppThemePreview(
     applyBackground: Boolean,
     content: @Composable () -> Unit
 ) {
-    val colorScheme = if (darkTheme) darkColorScheme() else lightColorScheme()
+    val colorScheme = LocalReaderDesign.current?.colorScheme?.invoke(darkTheme)
+        ?: if (darkTheme) darkColorScheme() else lightColorScheme()
     val themeColors = LegadoThemeMode(
         colorScheme = colorScheme,
         isDark = darkTheme,
@@ -86,7 +103,10 @@ private fun AppThemeActual(
     val customNightPrimary = themeSettings.customNightPrimary
     val appFontPath = themeSettings.appFontPath
     val currentDensity = LocalDensity.current
-    val fontScale = resolveAppFontScale(appShellSettings.fontScale)
+    val hostDesign = LocalReaderDesign.current
+    val fontScale = if (hostDesign != null) {
+        resolveReaderFontScale(appShellSettings.fontScale, android.content.res.Resources.getSystem().configuration.fontScale)
+    } else resolveAppFontScale(appShellSettings.fontScale)
     val appDensity = remember(currentDensity.density, fontScale) {
         Density(currentDensity.density, fontScale)
     }
@@ -102,9 +122,11 @@ private fun AppThemeActual(
     val colorScheme = remember(
         context, appThemeMode, effectiveDarkTheme, isPureBlack, customPrimary, customNightPrimary,
         enableDeepPersonalization, customColors,
-        paletteStyleValue, materialVersion, customContrast,
+        paletteStyleValue, materialVersion, customContrast, hostDesign,
     ) {
-        if (appThemeMode == AppThemeMode.Custom &&
+        if (hostDesign != null) {
+            hostDesign.colorScheme(effectiveDarkTheme)
+        } else if (appThemeMode == AppThemeMode.Custom &&
             enableDeepPersonalization &&
             customColors.hasCustomColor
         ) {

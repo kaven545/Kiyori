@@ -7,10 +7,22 @@ import org.junit.Test
 
 class KiyoriSurfaceTokensTest {
     @Test
+    fun `content canvas and chrome stay calm while grouped pages retain hierarchy`() {
+        val light = resolveKiyoriSurfaceColors(KiyoriLightColorScheme)
+        val dark = resolveKiyoriSurfaceColors(KiyoriDarkColorScheme)
+        assertEquals(androidx.compose.ui.graphics.Color.White, KiyoriLightColorScheme.background)
+        assertEquals(KiyoriLightColorScheme.surface, KiyoriLightColorScheme.background)
+        assertEquals(KiyoriLightColorScheme.surfaceContainer, light.groupedPage)
+        assertTrue(light.card.luminance() > light.groupedPage.luminance())
+        assertEquals(KiyoriDarkColorScheme.background, dark.groupedPage)
+        assertTrue(dark.card.luminance() > dark.groupedPage.luminance())
+    }
+
+    @Test
     fun `reading surfaces stay opaque and readable in app and browser themes`() {
         listOf(KiyoriLightColorScheme, KiyoriDarkColorScheme, KiyoriBrowserLightColorScheme, KiyoriBrowserDarkColorScheme).forEach { scheme ->
             val surfaces = resolveKiyoriSurfaceColors(scheme)
-            listOf(surfaces.card, surfaces.popup, surfaces.sheet).forEach { surface ->
+            listOf(surfaces.groupedPage, surfaces.card, surfaces.popup, surfaces.sheet).forEach { surface ->
                 assertEquals(1f, surface.alpha, 0f)
                 val foreground = scheme.onSurface.luminance()
                 val background = surface.luminance()

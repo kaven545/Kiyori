@@ -111,8 +111,8 @@ val KiyoriBrowserDarkColorScheme =
 
 val KiyoriLightColorScheme =
     KiyoriBrowserLightColorScheme.copy(
-        // 应用内容使用灰色画布与白色分组；浏览器仍保留独立的白色中性chrome。
-        background = Color(0xFFF1F2F4),
+        // 首页、对话与搜索采用白色主画布；灰色仅由分组表面投影按用途使用。
+        background = Color(0xFFFFFFFF),
         surfaceContainerLow = Color(0xFFFFFFFF),
         // 字段边界需同时在白卡和灰画布上可辨；细分隔仍使用outlineVariant。
         outline = Color(0xFF858B93),

@@ -189,7 +189,11 @@ internal fun KiyoriFileManagementPage(
             val browsingShortcut = page?.startsWith("files:") == true || page?.startsWith("quick-files:") == true
             Column(Modifier.fillMaxSize().windowInsetsPadding(if (page == "search" || browsingShortcut) WindowInsets(0, 0, 0, 0) else if (managing)
                 WindowInsets.safeDrawing.only(WindowInsetsSides.Bottom)
-                else WindowInsets.safeDrawing)) {
+                else WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal + WindowInsetsSides.Bottom))) {
+                if (!managing && !browsingShortcut && page != "search") {
+                    // 顶栏和系统栏属于同一白色表面，列表仍使用分组画布。
+                    com.kiyori.ui.components.KiyoriStatusBarSurface()
+                }
                 if (browsingShortcut) {
                     val entry = shortcuts.firstOrNull { it.id == page.substringAfter(':') }
                     val paths = entry?.let { if (it.application) it.directories else listOf(it.target) }.orEmpty()
@@ -200,9 +204,19 @@ internal fun KiyoriFileManagementPage(
                         onBack = { onPage(if (page.startsWith("quick-files:")) "quick" else null) },
                         onOpenSettings = onOpenSettings, sessionViewModel = manager, shortcutStart = shortcutScope,
                         onOpenAiDialogue = onOpenAiDialogue, onOpenBrowser = onOpenBrowser, onOpenBrowserUrl = onOpenBrowserUrl)
-                    else if (shortcutScope == null || manager == null) Column(Modifier.statusBarsPadding().padding(16.dp)) {
-                        Text("快捷入口已移除或尚未设置保存目录")
-                        TextButton({ onPage("quick") }) { Text("返回快捷访问") }
+                    else if (shortcutScope == null || manager == null) {
+                        // 失效入口仍沿用文件页的表面与安全区，避免错误状态露出灰色系统栏。
+                        com.kiyori.ui.components.KiyoriStatusBarSurface()
+                        KiyoriCollapsingSettingsHeader(
+                            title = "快捷访问", onBack = { onPage("quick") },
+                            navigationIcon = KiyoriSettingsNavigationIcon.BACK,
+                            headerAction = null, headerActionWidth = 0.dp, statusBarHeight = 0.dp,
+                            frame = calculateKiyoriSettingsHeaderFrame(1f))
+                        Column(Modifier.windowInsetsPadding(WindowInsets.safeDrawing.only(
+                            WindowInsetsSides.Horizontal + WindowInsetsSides.Bottom)).padding(16.dp)) {
+                            Text("快捷入口已移除或尚未设置保存目录")
+                            TextButton({ onPage("quick") }) { Text("返回快捷访问") }
+                        }
                     }
                 } else when (page) {
                     "search" -> if (manager != null) KiyoriFileSearchPage(manager, active, { onPage(null) },

@@ -13,9 +13,15 @@ status: verification_pending
 
 `libraries/reader` 保存 Legado MD3 的固定 `main + comic`、`book`、`rhino` 和 Web 源码。
 `upstream.json` 保存来源 Git blob、摘要与初次物化文件清单；`kiyori-resource-overlay.json`
-保存同名资源映射。原版 UI、导航、主题、排版、弹层、动画和漫画增强实现直接参与编译，
-不转换成 Kiyori 的工具表单。上游许可、作者和 About 信息继续保留。
-阅读的「关于」显示固定 `appComic` 源码版本，Debug 保留原版的 `_debug` 后缀。
+保存同名资源映射。阅读运行时、导航、正文排版、漫画增强与原数据owner直接参与编译。
+2026-11-11用户明确要求阅读UI采用Kiyori设计，替代此前原版视觉保真要求；
+宿主在进程初始化注入`ReaderDesign`纯设计值，共享颜色、字体角色与形状，不启动宿主DataStore或数据库。
+阅读界面使用不透明顶底栏与分组设置，独立应用配色/引擎选项退出生产界面，正文样式继续保留。
+「我的」按阅读资料、规则、阅读设置、连接与维护重排；「关于阅读」删除上游开发人员、
+隐私政策、免责声明和独立更新的产品入口，保留Legado/MD3来源、开源许可、第三方许可与诊断。
+首开流程改为Kiyori阅读欢迎说明，保留备份、目录和显示设置；不再展示或要求同意上游产品协议。
+旧`privacyPolicyOk`启动标记沿用以兼容已有进度，不作为协议同意记录；原条款资产仍保留在来源中。
+许可资产与来源记录不删除。阅读的「关于」显示固定`appComic`源码版本，Debug保留`_debug`后缀。
 源码审计从固定提交核对基础版本；宿主包版本和更新仍由 Kiyori 管理。
 
 `:reader`、`:reader:book`、`:reader:rhino` 是同一 APK 的 Android 库；不需要另装 Legado，

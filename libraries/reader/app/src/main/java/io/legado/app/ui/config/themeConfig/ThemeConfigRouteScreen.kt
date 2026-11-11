@@ -117,7 +117,5 @@ fun ThemeConfigRouteScreen(
         state = state,
         onIntent = viewModel::onIntent,
         onBackClick = onBackClick,
-        onNavigateToCustomTheme = onNavigateToCustomTheme,
-        onNavigateToThemeManage = onNavigateToThemeManage,
     )
 }

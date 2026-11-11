@@ -77,7 +77,7 @@ fun MangaConfigScreen(
             translationFocused = true
         }
     }
-    AppScaffold(modifier = Modifier.nestedScroll(scrollBehavior.nestedScrollConnection), topBar = {
+    AppScaffold(grouped = true, modifier = Modifier.nestedScroll(scrollBehavior.nestedScrollConnection), topBar = {
         GlassMediumFlexibleTopAppBar(title = stringResource(R.string.manga_config), scrollBehavior = scrollBehavior,
             navigationIcon = { TopBarNavigationButton(onClick = onBackClick) })
     }) { padding ->

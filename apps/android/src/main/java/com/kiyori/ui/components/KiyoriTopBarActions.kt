@@ -1,5 +1,6 @@
 package com.kiyori.ui.components
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -10,6 +11,15 @@ import com.kiyori.design.theme.KiyoriTopBarGeometry
 
 /** 只在普通标题顶栏内提供紧凑槽位，不影响搜索、正文或底栏按钮。 */
 internal val LocalKiyoriCompactTopBar = compositionLocalOf { false }
+
+/** 顶部安全区的材质与普通顶栏一致；高度读取未被父级消费的 inset，隐藏栏时自然为零。 */
+@Composable
+internal fun KiyoriStatusBarSurface(
+    insets: WindowInsets = WindowInsets.safeDrawing,
+) {
+    Spacer(Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surface)
+        .windowInsetsTopHeight(insets))
+}
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable

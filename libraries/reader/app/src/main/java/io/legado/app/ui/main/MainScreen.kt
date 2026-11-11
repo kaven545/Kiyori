@@ -271,7 +271,8 @@ fun MainScreen(
     }
     val labelVisibilityMode = mainUiState.labelVisibilityMode
     val isUnlabeled = labelVisibilityMode == "unlabeled"
-    val useFloatingBottomBar =
+    // 主屏状态来自持久化偏好；宿主设计约束也必须在这里生效，避免旧玻璃底栏绕过主题投影。
+    val useFloatingBottomBar = io.legado.app.embedded.LocalReaderDesign.current == null &&
         shouldUseHomePlaybackCapsule(
             onMainRoute = true, showBottomView = mainUiState.showBottomView,
             useFloatingBottomBar = mainUiState.useFloatingBottomBar, useRail = useRail,

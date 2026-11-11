@@ -241,6 +241,10 @@ abstract class BaseActivity<VB : ViewBinding>(
     open fun onCompatOptionsItemSelected(item: MenuItem) = super.onOptionsItemSelected(item)
 
     open fun initTheme() {
+        io.legado.app.embedded.ReaderDesignOwner.design?.legacyTheme?.takeIf { it != 0 }?.let {
+            setTheme(it)
+            return
+        }
         when (getPrefString("app_theme", "0")) {
             "0" -> {
                 DynamicColors.applyToActivityIfAvailable(this)
@@ -303,6 +307,8 @@ abstract class BaseActivity<VB : ViewBinding>(
     }
 
     open fun upBackgroundImage() {
+        // 宿主界面背景已统一；正文的纸张与阅读样式由正文 owner 单独绘制。
+        if (io.legado.app.embedded.ReaderDesignOwner.design != null) return
         if (imageBg) {
             try {
                 val background = ThemeConfigStore.getBgImage(this, windowManager.windowSize)

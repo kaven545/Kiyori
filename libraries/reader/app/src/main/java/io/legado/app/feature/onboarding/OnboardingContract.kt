@@ -5,15 +5,13 @@ import io.legado.app.domain.model.settings.ThemeSettings
 import kotlinx.collections.immutable.ImmutableList
 
 /**
- * 欢迎引导流程（隐私 → WebDav → 书籍文件夹 → 主题）的 Compose 契约。
- * 页面文案见 strings.xml 的 onboarding_* 资源。
+ * 内置阅读引导流程（欢迎 → WebDav → 书籍文件夹 → 显示）的 Compose 契约。
+ * 首屏仅说明阅读能力，不承载上游产品协议。
  */
 @Stable
 data class OnboardingUiState(
     val page: Int = 0,
     val pageCount: Int = 4,
-    val privacyPolicy: String = "",
-    val disclaimer: String = "",
     val webDavUrl: String = "",
     val webDavAccount: String = "",
     val webDavPassword: String = "",

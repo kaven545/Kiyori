@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- 深色原生阅读子页与 KiyoriDarkColorScheme 使用相同语义颜色。 -->
+    <style name="KiyoriReaderTheme" parent="Base.AppTheme">
+        <item name="colorPrimary">#FF90CAF9</item>
+        <item name="colorOnPrimary">#FF0A2638</item>
+        <item name="colorPrimaryContainer">#FF0B5F94</item>
+        <item name="colorOnPrimaryContainer">#FFD8ECFF</item>
+        <item name="colorSecondary">#FFB9CBD4</item>
+        <item name="colorOnSecondary">#FF20343D</item>
+        <item name="colorSecondaryContainer">#FF374D57</item>
+        <item name="colorOnSecondaryContainer">#FFE4EDF1</item>
+        <item name="colorTertiary">#FF9AA0A6</item>
+        <item name="colorOnTertiary">#FF202124</item>
+        <item name="colorTertiaryContainer">#FF282A2D</item>
+        <item name="colorOnTertiaryContainer">#FFE8EAED</item>
+        <item name="colorSurface">@color/kiyori_surface</item>
+        <item name="colorSurfaceVariant">#FF303134</item>
+        <item name="colorSurfaceDim">#FF0D0D0D</item>
+        <item name="colorSurfaceBright">#FF303134</item>
+        <item name="colorOnSurface">@color/kiyori_on_surface</item>
+        <item name="colorOnSurfaceVariant">#FFBDC1C6</item>
+        <item name="colorSurfaceContainerLow">#FF1A1A1A</item>
+        <item name="colorSurfaceContainerLowest">#FF0D0D0D</item>
+        <item name="colorSurfaceContainer">#FF202124</item>
+        <item name="colorSurfaceContainerHigh">#FF282A2D</item>
+        <item name="colorSurfaceContainerHighest">#FF303134</item>
+        <item name="colorOutline">#FF9AA0A6</item>
+        <item name="colorOutlineVariant">#FF3C4043</item>
+        <item name="android:colorBackground">@color/kiyori_background</item>
+        <item name="android:windowBackground">@color/kiyori_background</item>
+        <item name="android:windowLightStatusBar">false</item>
+        <item name="android:windowLightNavigationBar">false</item>
+    </style>
+</resources>

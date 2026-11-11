@@ -53,9 +53,11 @@ fun MainNavigationSettingsSheet(
             }
         }
 
-    LaunchedEffect(reorderableState.isAnyItemDragging) {
-        if (!reorderableState.isAnyItemDragging) {
-            onSetOrder(navigationItems.joinToString(",") { it.route })
+    LaunchedEffect(show, reorderableState.isAnyItemDragging) {
+        // 隐藏的弹层仍为关闭动画保留组合，不能因此写回导航设置。
+        val order = navigationItems.joinToString(",") { it.route }
+        if (show && !reorderableState.isAnyItemDragging && order != settings.mainNavigationOrder) {
+            onSetOrder(order)
         }
     }
 

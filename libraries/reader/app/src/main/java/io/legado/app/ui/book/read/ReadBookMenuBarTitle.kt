@@ -1,5 +1,6 @@
 package io.legado.app.ui.book.read
 
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
@@ -518,7 +519,7 @@ private fun RowScope.TitleCapsuleGlassLayout(
         modifier = Modifier
             .weight(1f)
             .padding(start = 12.dp)
-            .height(40.dp)
+            .heightIn(min = 48.dp)
             .then(
                 if (glassEnabled) {
                     Modifier.readMenuLiquidGlass(
@@ -704,7 +705,7 @@ private fun MergedGlassIconButton(
     Box(
         contentAlignment = Alignment.Center,
         modifier = Modifier
-            .size(40.dp)
+            .size(48.dp)
             .then(
                 if (onLongClick != null) {
                     Modifier.combinedClickable(
@@ -837,7 +838,7 @@ private fun MenuTitleBarMergedGlassButton(
     Box {
         Row(
             modifier = Modifier
-                .height(40.dp)
+                .heightIn(min = 48.dp)
                 .then(
                     if (glassEnabled) {
                         Modifier.readMenuLiquidGlass(

@@ -163,7 +163,7 @@ internal fun KiyoriSettingsSearchPage(onBack: () -> Unit, onOpen: (KiyoriSetting
                                 if (!historyReady) TextButton(onClick = { historyReload++ }) { Text("重试") }
                             }
                             if (historyReady && history.isEmpty()) Text(stringResource(R.string.web_session_no_search_history), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(vertical = 2.dp))
-                            FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(7.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(7.dp), verticalArrangement = Arrangement.spacedBy(0.dp)) {
                                 history.filterNot(pendingDelete::contains).forEach { term ->
                                     key(term) { SearchHistoryTag(term, editing && !saving, onOpen = { if (!saving) submit(term) },
                                         onDelete = { pendingDelete = pendingDelete + term }) }

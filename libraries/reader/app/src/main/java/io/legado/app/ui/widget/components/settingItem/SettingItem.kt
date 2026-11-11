@@ -69,6 +69,7 @@ fun SettingItem(
 
     var showMenu by remember { mutableStateOf(false) }
     val isExpandable = expandContent != null && onExpandChange != null
+    val hasAction = onClick != null || onLongClick != null || dropdownMenu != null || isExpandable
 
     SettingCard(
         modifier = modifier
@@ -89,7 +90,7 @@ fun SettingItem(
                         }
                         if (!enabled) disabled()
                     }
-                    .combinedClickable(
+                    .then(if (hasAction) Modifier.combinedClickable(
                         enabled = enabled,
                         role = semanticRole,
                         onClick = {
@@ -99,11 +100,13 @@ fun SettingItem(
                                 else -> onClick?.invoke()
                             }
                         },
-                        onLongClick = {
-                            if (dropdownMenu != null) showMenu = true
-                            onLongClick?.invoke()
-                        }
-                    ),
+                        onLongClick = if (dropdownMenu != null || onLongClick != null) {
+                            {
+                                if (dropdownMenu != null) showMenu = true
+                                onLongClick?.invoke()
+                            }
+                        } else null
+                    ) else Modifier),
                 leadingContent = if (painter != null || imageVector != null) {
                     {
                         if (painter != null) {
@@ -127,14 +130,14 @@ fun SettingItem(
                             description?.let {
                                 AppText(
                                     it,
-                                    style = LegadoTheme.typography.bodySmallEmphasized,
-                                    color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.7f)
+                                    style = LegadoTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
                             }
                             option?.let {
                                 AppText(
                                     it,
-                                    style = LegadoTheme.typography.labelMediumEmphasized,
+                                    style = LegadoTheme.typography.labelLarge,
                                     color = MaterialTheme.colorScheme.primary
                                 )
                             }
@@ -170,7 +173,7 @@ fun SettingItem(
             ) {
                 AppText(
                     text = title,
-                    style = LegadoTheme.typography.titleMedium
+                    style = LegadoTheme.typography.bodyLarge
                 )
             }
 

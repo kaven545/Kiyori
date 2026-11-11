@@ -138,9 +138,9 @@ fun AppModalBottomSheet(
 
             MaterialExpressiveTheme(
                 colorScheme = colorScheme,
-                typography = Typography(),
+                typography = androidx.compose.material3.MaterialTheme.typography,
                 motionScheme = MotionScheme.expressive(),
-                shapes = Shapes()
+                shapes = androidx.compose.material3.MaterialTheme.shapes
             ) {
                 ModalBottomSheet(
                     onDismissRequest = onDismissRequest,

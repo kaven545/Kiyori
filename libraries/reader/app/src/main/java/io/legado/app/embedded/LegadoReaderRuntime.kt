@@ -8,8 +8,9 @@ import splitties.init.injectAsAppCtx
 /** 宿主仅在 :reader 进程的 Application 启动时调用。 */
 object LegadoReaderRuntime {
     @MainThread
-    fun initialize(application: Application, processName: String) {
+    fun initialize(application: Application, processName: String, design: ReaderDesign) {
         check(processName == "${application.packageName}:reader") { "阅读初始化只能在 :reader 进程运行" }
+        ReaderDesignOwner.install(design)
         // 配置必须早于任何 CookieManager、浏览器或书源规则。
         ReaderWebView.configure(application)
         ReaderContextOwner.install(application)

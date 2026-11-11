@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import sys
+import re
 import tempfile
 import unittest
 import xml.etree.ElementTree as ET
@@ -28,6 +29,30 @@ ADAPTERS = (
 
 
 class DesignThemeContractsTest(unittest.TestCase):
+    def test_reader_view_theme_matches_the_host_compose_palette(self) -> None:
+        """原生子页与 Compose 两种资源入口不能演变成两套颜色。"""
+        source = (REPO_ROOT / "apps/android/src/main/java/com/kiyori/design/theme/KiyoriColorSchemes.kt").read_text(encoding="utf-8")
+        for mode, qualifier in (("Light", "values"), ("Dark", "values-night")):
+            def colors(declaration: str) -> dict[str, str]:
+                section = source.split(f"val {declaration} =", 1)[1].split("\nval ", 1)[0].split("\nfun ", 1)[0]
+                return dict(re.findall(r"(\w+) = Color\(0x([0-9A-Fa-f]{8})\)", section))
+            expected = colors(f"KiyoriBrowser{mode}ColorScheme") | colors(f"Kiyori{mode}ColorScheme")
+            folder = REPO_ROOT / "apps/android/src/main/res" / qualifier
+            resources = {item.attrib["name"]: item.text.lstrip("#").upper()
+                         for item in ET.parse(folder / "colors.xml").getroot()}
+            style = ET.parse(folder / "kiyori_reader_theme.xml").getroot().find("style")
+            self.assertEqual(style.attrib["parent"], "Base.AppTheme")
+            self.assertGreaterEqual(len(style), 20)
+            for item in style:
+                name, value = item.attrib["name"], item.text
+                if name in ("android:windowLightStatusBar", "android:windowLightNavigationBar"):
+                    self.assertEqual(value, "true" if mode == "Light" else "false")
+                    continue
+                role = "background" if name in ("android:colorBackground", "android:windowBackground") else name.removeprefix("color")
+                role = role[0].lower() + role[1:]
+                actual = resources[value.removeprefix("@color/")] if value.startswith("@color/") else value.lstrip("#").upper()
+                self.assertEqual(actual, expected[role], f"{qualifier}/{name}")
+
     def check(self, changes: dict[str, str] | None = None) -> list[str]:
         paths = (*ADAPTERS, *M05A3_THEME_RESOURCE_PATHS, MAIN_MANIFEST_PATH)
         sources = {path: (REPO_ROOT / path).read_text(encoding="utf-8") for path in paths}
@@ -109,7 +134,11 @@ class DesignThemeContractsTest(unittest.TestCase):
                 self.assertTrue(any("provide colors to content" in error for error in errors))
 
     def test_settings_semantic_roles_cannot_drift(self) -> None:
-        for field, role in (("pageBackground", "background"), ("cardBackground", "surfaceContainerLow"),
+        errors = self.mutated(M05A1_SETTINGS_THEME_PATH,
+                              "pageBackground = resolveKiyoriSurfaceColors(scheme).groupedPage",
+                              "pageBackground = scheme.background")
+        self.assertTrue(any("semantic projection" in error for error in errors))
+        for field, role in (("cardBackground", "surfaceContainerLow"),
                             ("primaryText", "onSurface"), ("accentContent", "onPrimary")):
             errors = self.mutated(M05A1_SETTINGS_THEME_PATH, f"{field} = scheme.{role}", f"{field} = scheme.primary")
             self.assertTrue(any("semantic projection" in error for error in errors))

@@ -35,7 +35,12 @@ class MangaConfigScreenTest {
 
     private fun row(res: Int): SemanticsNodeInteraction {
         val label = RuntimeEnvironment.getApplication().getString(res)
-        compose.onNode(hasScrollToIndexAction()).performScrollToNode(hasText(label))
+        // 设置入口现在使用整页滚动的分组卡片；深层漫画设置仍为 LazyColumn，两者都验证真实可达性。
+        if (compose.onAllNodes(hasScrollToIndexAction()).fetchSemanticsNodes().isNotEmpty()) {
+            compose.onNode(hasScrollToIndexAction()).performScrollToNode(hasText(label))
+        } else {
+            compose.onNodeWithText(label).performScrollTo()
+        }
         return compose.onNodeWithText(label)
     }
 

@@ -22,6 +22,7 @@ import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.createFontFamilyResolver
 import androidx.compose.ui.text.font.FontFamily
 import io.legado.app.domain.model.settings.customColors
+import io.legado.app.embedded.LocalReaderDesign
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import top.yukonga.miuix.kmp.theme.ColorSchemeMode
@@ -274,8 +275,9 @@ fun MaterialThemeWrapper(
     val darkTheme = themeColors.isDark
     val colorScheme = themeColors.colorScheme
     
-    val materialTypography = remember(customFontFamily) {
-        val base = Typography()
+    val hostDesign = LocalReaderDesign.current
+    val materialTypography = remember(customFontFamily, hostDesign) {
+        val base = hostDesign?.typography ?: Typography()
         if (customFontFamily != null) {
             base.copy(
                 headlineLarge = base.headlineLarge.copy(fontFamily = customFontFamily),
@@ -300,7 +302,7 @@ fun MaterialThemeWrapper(
         colorScheme = colorScheme,
         typography = materialTypography,
         motionScheme = MotionScheme.expressive(),
-        shapes = Shapes()
+        shapes = hostDesign?.shapes ?: Shapes()
     ) {
         val legadoTypography = remember(materialTypography, customFontFamily) {
             materialTypography.toLegadoTypography().withFont(customFontFamily)
@@ -321,7 +323,8 @@ fun MaterialThemeWrapper(
 
         CompositionLocalProvider(
             LocalLegadoTypography provides legadoTypography,
-            LocalLegadoColorScheme provides semanticColors
+            LocalLegadoColorScheme provides semanticColors,
+            androidx.compose.material3.LocalContentColor provides colorScheme.onBackground,
         ) {
             if (applyBackground) AppBackground(darkTheme = darkTheme) { content() } else content()
         }

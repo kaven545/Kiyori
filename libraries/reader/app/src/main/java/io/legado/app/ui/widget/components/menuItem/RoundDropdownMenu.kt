@@ -95,9 +95,9 @@ fun RoundDropdownMenu(
             ProvideAppDensity {
                 MaterialExpressiveTheme(
                     colorScheme = colorScheme,
-                    typography = Typography(),
+                    typography = MaterialTheme.typography,
                     motionScheme = MotionScheme.expressive(),
-                    shapes = Shapes()
+                    shapes = MaterialTheme.shapes
                 ) {
                     Column(
                         verticalArrangement = Arrangement.spacedBy(verticalSpacing)
@@ -174,9 +174,9 @@ fun RoundDropdownMenuLazy(
             ProvideAppDensity {
                 MaterialExpressiveTheme(
                     colorScheme = colorScheme,
-                    typography = Typography(),
+                    typography = MaterialTheme.typography,
                     motionScheme = MotionScheme.expressive(),
-                    shapes = Shapes()
+                    shapes = MaterialTheme.shapes
                 ) {
                     LazyMenuViewport(menuWidth, viewportHeight) {
                         LazyColumn(verticalArrangement = Arrangement.spacedBy(verticalSpacing)) {

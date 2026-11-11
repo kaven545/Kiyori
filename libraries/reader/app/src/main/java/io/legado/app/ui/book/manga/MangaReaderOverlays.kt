@@ -1,5 +1,6 @@
 package io.legado.app.ui.book.manga
 
+import androidx.compose.foundation.layout.heightIn
 import io.legado.app.ui.widget.components.button.series.MediumTonalButton
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.SizeTransform
@@ -282,7 +283,7 @@ private fun RowScope.MangaTitleCapsule(
     Box(
         modifier = Modifier
             .weight(1f)
-            .height(40.dp)
+            .heightIn(min = 48.dp)
             .then(
                 if (glassEnabled) {
                     Modifier.readerMenuLiquidGlass(
@@ -346,7 +347,7 @@ private fun MangaMenuMergedActions(
     val tint = LegadoTheme.colorScheme.onSurfaceVariant
     Row(
         modifier = Modifier
-            .height(40.dp)
+            .heightIn(min = 48.dp)
             .then(
                 if (glassEnabled) {
                     Modifier.readerMenuLiquidGlass(
@@ -401,7 +402,7 @@ private fun MergedMangaIconButton(
     Box(
         contentAlignment = Alignment.Center,
         modifier = Modifier
-            .size(40.dp)
+            .size(48.dp)
             .clickable(
                 indication = null,
                 interactionSource = remember { MutableInteractionSource() },
@@ -706,7 +707,7 @@ private fun MangaMenuIconButton(
     val interactionSource = remember { MutableInteractionSource() }
     Box(
         modifier = modifier
-            .size(40.dp)
+            .size(48.dp)
             .then(
                 if (glassEnabled) {
                     Modifier.readerMenuLiquidGlass(

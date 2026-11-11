@@ -259,7 +259,7 @@ internal fun KiyoriBottomNavigation(
     ) {
         Surface(
             modifier = Modifier.fillMaxWidth().graphicsLayer { this.alpha = alpha },
-            color = MaterialTheme.colorScheme.background,
+            color = MaterialTheme.colorScheme.surface,
             contentColor = MaterialTheme.colorScheme.onSurface,
             tonalElevation = 0.dp,
             shadowElevation = 0.dp,
@@ -302,7 +302,7 @@ private fun KiyoriBottomNavigationIcon(
     selected: Boolean,
     activationSequence: Int,
 ) {
-    val selectedDetailColor = MaterialTheme.colorScheme.background
+    val selectedDetailColor = MaterialTheme.colorScheme.surface
     val selectedStartScale =
         resolveKiyoriBottomNavigationSelectedStartScale(visual.destination)
     val selectedFinalScale =

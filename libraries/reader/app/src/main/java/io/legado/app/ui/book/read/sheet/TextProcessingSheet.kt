@@ -511,39 +511,11 @@ private fun CompactTextProcessSearch(
     query: String,
     onQueryChange: (String) -> Unit,
     modifier: Modifier = Modifier,
-) {
-    val shape = RoundedCornerShape(10.dp)
-    BasicTextField(
-        value = query,
-        onValueChange = onQueryChange,
-        modifier = modifier
-            .height(32.dp)
-            .clip(shape)
-            .background(LegadoTheme.colorScheme.surfaceContainerLow),
-        singleLine = true,
-        textStyle = LegadoTheme.typography.bodySmall.copy(color = LegadoTheme.colorScheme.onSurface),
-        cursorBrush = SolidColor(LegadoTheme.colorScheme.primary),
-        decorationBox = { inner ->
-            Row(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .padding(horizontal = 8.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
-            ) {
-                Icon(Icons.Default.Search, null, modifier = Modifier.size(14.dp))
-                Box(Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
-                    if (query.isEmpty()) AppText(
-                        text = stringResource(R.string.legado_md3_search),
-                        style = LegadoTheme.typography.labelSmall,
-                        color = LegadoTheme.colorScheme.onSurfaceVariant,
-                    )
-                    inner()
-                }
-            }
-        },
-    )
-}
+) = io.legado.app.ui.widget.components.CompactSearchField(
+    query = query, onQueryChange = onQueryChange,
+    placeholder = stringResource(R.string.legado_md3_search), modifier = modifier,
+)
+
 
 @Composable
 private fun CompactTextProcessTool(
@@ -551,21 +523,10 @@ private fun CompactTextProcessTool(
     icon: androidx.compose.ui.graphics.vector.ImageVector,
     contentDescription: String,
     onClick: () -> Unit,
-) {
-    Box(
-        modifier = Modifier
-            .size(32.dp)
-            .clip(RoundedCornerShape(10.dp))
-            .background(
-                if (selected) LegadoTheme.colorScheme.secondaryContainer
-                else LegadoTheme.colorScheme.surfaceContainerLow
-            )
-            .clickable(onClick = onClick),
-        contentAlignment = Alignment.Center,
-    ) {
-        Icon(icon, contentDescription, modifier = Modifier.size(16.dp))
-    }
-}
+) = io.legado.app.ui.widget.components.button.series.SmallTonalButton(
+    selected = selected, icon = icon, contentDescription = contentDescription, onClick = onClick,
+)
+
 
 private fun ReplaceRuleItemUi.matches(query: String): Boolean = query.isBlank() ||
         name.contains(query, true) || pattern.contains(query, true) ||

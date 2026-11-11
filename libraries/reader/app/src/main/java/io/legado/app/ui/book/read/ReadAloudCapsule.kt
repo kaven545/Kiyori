@@ -317,28 +317,23 @@ fun ReadAloudCapsule(
     }
 }
 
-/**
- * 胶囊底色：日间纯白、夜间纯黑。
- *
- * 刻意不用 `LegadoTheme.colorScheme`——胶囊是叠在任意界面之上的独立浮层，
- * 跟随主题取色会在不同底色上忽明忽暗；黑白两色在任何背景上都读得清。
- */
+/** 浮层使用固定的语义表面，避免独立黑白色绕过宿主的深浅主题层次。 */
 @Composable
 private fun capsuleSurfaceColor(): Color =
-    if (LegadoTheme.isDark) Color.Black else Color.White
+    LegadoTheme.colorScheme.surfaceContainerHigh
 
-/** 胶囊内容色：与底色构成最高对比。 */
+/** 与浮层表面配对的内容色。 */
 @Composable
 private fun capsuleContentColor(): Color =
-    if (LegadoTheme.isDark) Color.White else Color.Black
+    LegadoTheme.colorScheme.onSurface
 
 /** 胶囊上的次要信息（进度圈、分隔线等）用的弱化色。 */
 @Composable
 private fun capsuleMutedColor(): Color =
-    if (LegadoTheme.isDark) Color.White.copy(alpha = 0.6f) else Color.Black.copy(alpha = 0.6f)
+    LegadoTheme.colorScheme.onSurfaceVariant
 
 @Composable
-private fun CapsuleContent(
+internal fun CapsuleContent(
     bookName: String?,
     author: String?,
     coverPath: String?,
@@ -351,7 +346,7 @@ private fun CapsuleContent(
     onStop: () -> Unit,
     onCoverClick: () -> Unit,
 ) {
-    val coverSize = (48f - 8f * expansion).dp
+    val coverSize = 48.dp
     val coverDescription = when {
         expansion < 1f -> stringResource(R.string.home_capsule_expand_controls)
         bookName.isNullOrBlank() -> stringResource(R.string.a11y_open_playback)
@@ -403,25 +398,25 @@ private fun CapsuleContent(
         // 按钮始终以完整尺寸测量，仅连续揭示宽度；不切换两套封面或压缩按钮。
         Box(
             Modifier
-                .width((84f * expansion).dp)
-                .height(40.dp)
+                .width((100f * expansion).dp)
+                .height(48.dp)
                 .clipToBounds()
                 .graphicsLayer { alpha = expansion },
         ) {
             Row(
                 Modifier
                     .wrapContentSize(Alignment.CenterStart, unbounded = true)
-                    .width(84.dp),
+                    .width(100.dp),
                 horizontalArrangement = Arrangement.spacedBy(4.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Box(
                     modifier = Modifier
-                        .size(40.dp)
+                        .size(48.dp)
                         .clip(CircleShape)
                         // 黑白配色下用弱化的中性底，不再用主题的 secondaryContainer
                         .background(mutedColor.copy(alpha = 0.1f))
-                        .clickable(enabled = expansion >= 1f, onClick = onTogglePause),
+                        .clickable(enabled = expansion >= 1f, role = Role.Button, onClick = onTogglePause),
                     contentAlignment = Alignment.Center,
                 ) {
                     Icon(
@@ -435,7 +430,9 @@ private fun CapsuleContent(
                 }
                 Box(
                     modifier = Modifier
-                        .size(40.dp),
+                        .size(48.dp)
+                        .clip(CircleShape)
+                        .clickable(enabled = expansion >= 1f, role = Role.Button, onClick = onStop),
                     contentAlignment = Alignment.Center,
                 ) {
                     CircularProgressIndicator(
@@ -449,9 +446,7 @@ private fun CapsuleContent(
                         imageVector = Icons.Default.Close,
                         contentDescription = stringResource(R.string.stop_read_aloud),
                         modifier = Modifier
-                            .size(24.dp)
-                            .clip(CircleShape)
-                            .clickable(enabled = expansion >= 1f, onClick = onStop),
+                            .size(24.dp),
                         tint = contentColor,
                     )
                 }

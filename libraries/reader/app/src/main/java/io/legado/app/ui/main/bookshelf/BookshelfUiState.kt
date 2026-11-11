@@ -149,7 +149,6 @@ data class BookshelfUiState(
     val pendingSavedBooks: ImmutableList<BookUiItem>? = null,
     val visibleGroupBooks: ImmutableMap<Long, ImmutableList<BookUiItem>> = persistentMapOf(),
     val settings: BookshelfSettings = BookshelfSettings(),
-    val useRaisedBottomInset: Boolean = false,
     val enableCustomTagColors: Boolean = false,
     val customTagColors: ImmutableList<TagColorPair> = persistentListOf(),
     val themeColor: Int = 0,

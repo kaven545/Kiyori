@@ -173,14 +173,18 @@ MainActivity 保持稳定 Manifest 启动入口、公开 action/extra、Android 
 
 ## 主题与系统栏
 
-2026-11-11参考图增量：浅色页面使用根 `background` 的浅灰画布，分组使用
-`surfaceContainerLow` 的白色平面容器，深色对应角色保持分层；设置分组标题和当前值使用
-`primary` 强调，细分隔线与辅助说明降低视觉权重。共享设置头部使用白色返回/动作容器，
+内容主画布使用根 `background`，浅色为白色，供首页、AI对话与全屏搜索继承；普通顶栏、
+共享设置头部与主底栏使用 `surface`，浅色同为白色，选中图标镂空与底栏同色。
+设置、工具箱和文件首页按用途消费 `KiyoriSurfaceColors.groupedPage`：浅色投影
+`surfaceContainer` 的浅灰，深色投影 `background`；分组使用 `surfaceContainerLow` 的平面容器。
+设置分组标题和当前值使用 `primary` 强调，细分隔线与辅助说明降低视觉权重。
 标题随字体在可用高度内垂直居中。文件、扩展搜索和设置覆盖层继承根颜色及用户字体，
 不能借用浏览器主题把开关、滑块和焦点变成黑白。浏览器工作区仍保留中性chrome，
 网页、媒体、终端和阅读正文保持其内容配色与专用排版。
 搜索字段在默认字号下保留48dp高度，图标槽不再叠加文字垂直内距；大字允许增高，
 焦点使用强调色描边，编辑选择区及输入法composing状态继续由原字段状态持有。
+搜索历史的32dp默认可视胶囊与至少48dp命中区分离，文字在胶囊中垂直居中，大字允许自然增高；
+编辑删除、完成与清空保持独立真实动作，历史数据与编辑事务仍归各领域owner。
 
 固定底部导航与单行操作栏共用 `KiyoriBottomBarGeometry`、`KiyoriBottomBarRow` 和
 `KiyoriBottomBarItem`。软件首页与浏览器原有高度为统一基准：内容50dp，图案行44dp、

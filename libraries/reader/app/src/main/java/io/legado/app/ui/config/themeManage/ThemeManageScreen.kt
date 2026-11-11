@@ -62,6 +62,7 @@ fun ThemeManageScreen(
     }
 
     AppScaffold(
+        grouped = true,
         modifier = Modifier.nestedScroll(scrollBehavior.nestedScrollConnection),
         topBar = {
             GlassMediumFlexibleTopAppBar(

@@ -1,21 +1,9 @@
 package io.legado.app.ui.about
 
-import androidx.compose.foundation.Image
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.wrapContentWidth
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
-import androidx.compose.material3.FilledTonalIconButton
-import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -24,30 +12,17 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.input.nestedscroll.nestedScroll
-import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import io.legado.app.BuildConfig
 import io.legado.app.R
-import io.legado.app.ui.theme.LegadoTheme
-import io.legado.app.ui.theme.ThemeResolver
-import io.legado.app.ui.widget.components.AppScaffold
-import io.legado.app.ui.widget.components.SettingItemWithDivider
+import io.legado.app.ui.widget.components.ReaderSettingsPage
 import io.legado.app.ui.widget.components.SplicedColumnGroup
 import io.legado.app.ui.widget.components.alert.AppAlertDialog
-import io.legado.app.ui.widget.components.card.TextCard
 import io.legado.app.ui.widget.components.log.CrashLogSheet
 import io.legado.app.ui.widget.components.modalBottomSheet.MarkdownSheet
 import io.legado.app.ui.widget.components.progressIndicator.AppCircularProgressIndicator
+import io.legado.app.ui.widget.components.settingItem.ClickableSettingItem
 import io.legado.app.ui.widget.components.settingItem.SettingItem
-import io.legado.app.ui.widget.components.text.AppText
-import io.legado.app.ui.widget.components.topbar.GlassMediumFlexibleTopAppBar
-import io.legado.app.ui.widget.components.topbar.GlassTopAppBarDefaults
-import io.legado.app.ui.widget.components.topbar.TopBarNavigationButton
 import kotlinx.coroutines.delay
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
@@ -59,182 +34,29 @@ fun AboutScreen(
     onBack: () -> Unit = {},
     versionName: String = BuildConfig.MD3_ABOUT_VERSION,
 ) {
-    if (ThemeResolver.isMiuixEngine(LegadoTheme.composeEngine)) {
-        MiuixAboutScreen(
-            state = state,
-            onIntent = onIntent,
-            onOpenLicenses = onOpenLicenses,
-            onBack = onBack,
-            versionName = versionName,
-        )
-    } else {
-        MaterialAboutScreen(
-            state = state,
-            onIntent = onIntent,
-            onOpenLicenses = onOpenLicenses,
-            onBack = onBack,
-            versionName = versionName,
-        )
-    }
-
-    AboutOverlays(
-        state = state,
-        onIntent = onIntent,
-    )
-}
-
-@OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
-@Composable
-private fun MaterialAboutScreen(
-    state: AboutUiState,
-    onIntent: (AboutIntent) -> Unit,
-    onOpenLicenses: () -> Unit,
-    onBack: () -> Unit,
-    versionName: String,
-) {
-    val scrollBehavior = GlassTopAppBarDefaults.defaultScrollBehavior()
-    val privacyPolicyTitle = stringResource(R.string.about_privacy_policy_title)
     val licenseTitle = stringResource(R.string.about_license_title)
-    val disclaimerTitle = stringResource(R.string.about_disclaimer_title)
-
-    AppScaffold(
-        modifier = Modifier.nestedScroll(scrollBehavior.nestedScrollConnection),
-        topBar = {
-            GlassMediumFlexibleTopAppBar(
-                title = stringResource(R.string.about),
-                navigationIcon = {
-                    TopBarNavigationButton(onClick = onBack)
-                },
-                scrollBehavior = scrollBehavior
-            )
+    ReaderSettingsPage(title = "关于阅读", onBack = onBack) {
+        SplicedColumnGroup(title = "内置阅读") {
+            SettingItem(title = "Kiyori 阅读", description = "书架、书源与阅读工作台",
+                option = "上游版本 $versionName")
+            ClickableSettingItem(title = "开源来源", description = "Legado / Legado with MD3",
+                onClick = { onIntent(AboutIntent.OpenUrl("https://github.com/HapeLee/legado-with-MD3")) })
         }
-    ) { padding ->
-        Column(
-            modifier = Modifier
-                .padding(padding)
-                .verticalScroll(rememberScrollState())
-        ) {
-            Image(
-                painter = painterResource(R.drawable.ic_launcher_foreground),
-                contentDescription = null,
-                contentScale = ContentScale.Crop,
-                modifier = Modifier
-                    .height(120.dp)
-                    .width(160.dp)
-                    .align(Alignment.CenterHorizontally)
-            )
-            AppText(
-                text = stringResource(R.string.legado_md3_app_name),
-                style = LegadoTheme.typography.bodyLarge,
-                fontSize = 18.sp,
-                fontWeight = FontWeight.Bold,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .wrapContentWidth(Alignment.CenterHorizontally)
-            )
-            TextCard(
-                text = versionName,
-                cornerRadius = 8.dp,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .wrapContentWidth(Alignment.CenterHorizontally)
-                    .padding(vertical = 4.dp)
-            )
-            AppText(
-                text = stringResource(R.string.legado_md3_about_description),
-                style = LegadoTheme.typography.bodyLarge,
-                fontSize = 12.sp,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .wrapContentWidth(Alignment.CenterHorizontally)
-                    .padding(bottom = 4.dp)
-            )
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.Center
-            ) {
-                FilledTonalIconButton(onClick = { onIntent(AboutIntent.OpenUrl("https://github.com/HapeLee/legado-with-MD3")) }) {
-                    Icon(
-                        painter = painterResource(R.drawable.ic_web_outline),
-                        contentDescription = stringResource(R.string.about_open_project_homepage)
-                    )
-                }
-                FilledTonalIconButton(onClick = { onIntent(AboutIntent.OpenUrl("https://github.com/HapeLee/legado-with-MD3")) }) {
-                    Icon(
-                        painter = painterResource(R.drawable.ic_github),
-                        contentDescription = stringResource(R.string.about_open_github)
-                    )
-                }
-                FilledTonalIconButton(onClick = { onIntent(AboutIntent.CheckUpdate) }) {
-                    Icon(
-                        painter = painterResource(R.drawable.ic_import),
-                        contentDescription = stringResource(R.string.check_update)
-                    )
-                }
-            }
-
-            SplicedColumnGroup(
-                modifier = Modifier.padding(horizontal = 16.dp),
-                title = ""
-            ) {
-                SettingItemWithDivider {
-                    SettingItem(
-                        title = stringResource(R.string.contributors),
-                        onClick = { onIntent(AboutIntent.OpenUrl("https://github.com/HapeLee/legado-with-MD3")) }
-                    )
-                }
-                SettingItemWithDivider {
-                    SettingItem(
-                        title = stringResource(R.string.privacy_policy),
-                        onClick = {
-                            onIntent(
-                                AboutIntent.ShowMdFile(
-                                    privacyPolicyTitle,
-                                    "privacyPolicy.md"
-                                )
-                            )
-                        }
-                    )
-                }
-                SettingItemWithDivider {
-                    SettingItem(
-                        title = stringResource(R.string.license),
-                        onClick = { onIntent(AboutIntent.ShowMdFile(licenseTitle, "LICENSE.md")) }
-                    )
-                }
-                SettingItemWithDivider {
-                    SettingItem(
-                        title = stringResource(R.string.about_third_party_licenses),
-                        onClick = onOpenLicenses,
-                    )
-                }
-                SettingItemWithDivider {
-                    SettingItem(
-                        title = stringResource(R.string.disclaimer),
-                        onClick = { onIntent(AboutIntent.ShowMdFile(disclaimerTitle, "disclaimer.md")) }
-                    )
-                }
-                SettingItemWithDivider {
-                    SettingItem(
-                        title = stringResource(R.string.crash_log),
-                        onClick = { onIntent(AboutIntent.ShowCrashLogs) }
-                    )
-                }
-                SettingItemWithDivider {
-                    SettingItem(
-                        title = stringResource(R.string.save_log),
-                        onClick = { onIntent(AboutIntent.SaveLog) }
-                    )
-                }
-                SettingItemWithDivider {
-                    SettingItem(
-                        title = stringResource(R.string.create_heap_dump),
-                        onClick = { onIntent(AboutIntent.CreateHeapDump) }
-                    )
-                }
-            }
+        SplicedColumnGroup(title = "开源许可") {
+            ClickableSettingItem(title = stringResource(R.string.license),
+                onClick = { onIntent(AboutIntent.ShowMdFile(licenseTitle, "LICENSE.md")) })
+            ClickableSettingItem(title = stringResource(R.string.about_third_party_licenses), onClick = onOpenLicenses)
+        }
+        SplicedColumnGroup(title = "诊断与维护") {
+            ClickableSettingItem(title = stringResource(R.string.crash_log),
+                onClick = { onIntent(AboutIntent.ShowCrashLogs) })
+            ClickableSettingItem(title = stringResource(R.string.save_log),
+                onClick = { onIntent(AboutIntent.SaveLog) })
+            ClickableSettingItem(title = stringResource(R.string.create_heap_dump),
+                onClick = { onIntent(AboutIntent.CreateHeapDump) })
         }
     }
+    AboutOverlays(state = state, onIntent = onIntent)
 }
 
 @Composable

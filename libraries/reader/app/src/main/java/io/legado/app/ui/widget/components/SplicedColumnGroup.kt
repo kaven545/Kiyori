@@ -3,6 +3,7 @@ package io.legado.app.ui.widget.components
 import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.border
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -15,6 +16,11 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.remember
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
@@ -80,9 +86,12 @@ fun SplicedColumnGroup(
 
     Column(modifier = modifier.padding(top = 8.dp, bottom = 8.dp)) {
         if (title.isNotEmpty()) {
-            AdaptiveTitle(
+            Text(
                 text = title,
-                modifier = Modifier.padding(start = 16.dp, bottom = 8.dp)
+                color = LegadoTheme.colorScheme.primary,
+                style = LegadoTheme.typography.titleSmall,
+                fontWeight = FontWeight.SemiBold,
+                modifier = Modifier.padding(start = 16.dp, bottom = 8.dp).semantics { heading() },
             )
         }
 
@@ -118,6 +127,7 @@ fun SplicedColumnGroup(
                         .fillMaxWidth()
                         .animateContentSize()
                         .clip(RoundedCornerShape(cornerRadius))
+                        .background(MaterialTheme.colorScheme.surfaceContainerLow)
                 ) {
                     Spacer(
                         modifier = Modifier
@@ -126,7 +136,7 @@ fun SplicedColumnGroup(
                     )
                     Column(
                         modifier = Modifier.fillMaxWidth(),
-                        verticalArrangement = Arrangement.spacedBy(2.dp)
+                        verticalArrangement = Arrangement.spacedBy(0.dp)
                     ) {
                         currentIndex[0] = 0
                         items()

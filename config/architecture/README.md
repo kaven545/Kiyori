@@ -170,6 +170,11 @@ AI 修订归唯一 `DocumentWorkspace`，办公执行仍归 ToolPkg；见[文档
 同步更新 `m03-application-normalized-sha256.txt`；原启用条件、服务所有者与失败日志保留。
 线程边界及验收见[运行性能专项](../../docs/TODO/runtime_performance_refinement/index.md)。
 
+2026-11-11 阅读界面统一：Application 仅在原 `:reader` 进程分支向
+`LegadoReaderRuntime.initialize` 传入 Kiyori 的纯颜色、字体、形状与同包 View 主题资源标识，审阅后同步
+`m03-application-normalized-sha256.txt`。不初始化宿主数据库、偏好、网络或插件 owner；
+进程隔离、初始化顺序和原有早退条件保留。
+
 | 文件 | 保护的契约 |
 | --- | --- |
 | `package-ownership.toml` | 将 `apps/android/src/main/java` 下每个 Kotlin/Java 文件归属到唯一所有者，记录同步区域与包依赖方向 |

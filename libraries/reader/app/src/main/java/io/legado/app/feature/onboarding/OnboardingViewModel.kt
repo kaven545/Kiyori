@@ -56,17 +56,6 @@ class OnboardingViewModel(
 
     init {
         viewModelScope.launch {
-            val privacy = withContext(Dispatchers.IO) {
-                runCatching { appCtx.assets.open("privacyPolicy.md").readBytes().decodeToString() }
-                    .getOrDefault("")
-            }
-            val disclaimer = withContext(Dispatchers.IO) {
-                runCatching { appCtx.assets.open("disclaimer.md").readBytes().decodeToString() }
-                    .getOrDefault("")
-            }
-            _uiState.update { it.copy(privacyPolicy = privacy, disclaimer = disclaimer) }
-        }
-        viewModelScope.launch {
             themeSettingsGateway.settings.collect { theme ->
                 _uiState.update { it.copy(theme = theme) }
             }
@@ -135,6 +124,7 @@ class OnboardingViewModel(
     private fun nextPage() {
         val state = _uiState.value
         if (state.page == 0) {
+            // 沿用旧启动标记保持已有数据兼容；内置阅读欢迎页不代表同意上游产品协议。
             LocalConfig.privacyPolicyOk = true
         }
         if (state.page >= state.pageCount - 1) {

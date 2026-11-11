@@ -537,13 +537,13 @@ fun AiChatScreen(
                             contentAlignment = Alignment.CenterStart
                         ) {
                             Surface(
-                                modifier = Modifier.height(40.dp),
+                                modifier = Modifier.heightIn(min = 48.dp),
                                 shape = RoundedCornerShape(50),
                                 color = LegadoTheme.colorScheme.surfaceContainerLow
                             ) {
                                 Column(
                                     modifier = Modifier
-                                        .height(40.dp)
+                                        .heightIn(min = 48.dp)
                                         .padding(horizontal = 12.dp),
                                     horizontalAlignment = Alignment.Start,
                                     verticalArrangement = Arrangement.Center

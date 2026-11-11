@@ -6,6 +6,11 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.Density
 import io.legado.app.utils.sysConfiguration
+import io.legado.app.embedded.LocalReaderDesign
+
+/** 应用倍率叠加系统无障碍字号，不能把默认100%解释成忽略系统字号。 */
+internal fun resolveReaderFontScale(setting: Int, systemScale: Float): Float =
+    systemScale * ((setting / 10f).takeIf { it in 0.8f..1.6f } ?: 1f)
 
 /**
  * 应用设置里的字体缩放（10 = 1.0 倍），超出 0.8~1.6 时回落到 [systemFontScale]。
@@ -25,7 +30,10 @@ fun resolveAppFontScale(fontScaleSetting: Int): Float =
 @Composable
 fun rememberAppDensity(): Density {
     val platformDensity = LocalDensity.current
-    val fontScale = resolveAppFontScale(LocalAppUiConfiguration.current.appShell.fontScale)
+    val setting = LocalAppUiConfiguration.current.appShell.fontScale
+    val fontScale = if (LocalReaderDesign.current != null) resolveReaderFontScale(setting,
+        android.content.res.Resources.getSystem().configuration.fontScale)
+        else resolveAppFontScale(setting)
     return remember(platformDensity.density, fontScale) {
         Density(platformDensity.density, fontScale)
     }

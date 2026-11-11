@@ -38,7 +38,7 @@ fun KiyoriSettingsTheme(content: @Composable () -> Unit) {
 
 internal fun resolveKiyoriSettingsColors(scheme: ColorScheme): KiyoriSettingsColors =
     KiyoriSettingsColors(
-        pageBackground = scheme.background,
+        pageBackground = resolveKiyoriSurfaceColors(scheme).groupedPage,
         cardBackground = scheme.surfaceContainerLow,
         primaryText = scheme.onSurface,
         secondaryText = scheme.onSurfaceVariant,

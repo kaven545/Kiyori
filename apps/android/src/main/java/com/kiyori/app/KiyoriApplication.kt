@@ -140,7 +140,15 @@ class KiyoriApplication :
         if (processName == "$packageName:reader") {
             // 必须先于浏览器、数据库、插件和全局网络初始化。阅读复用上游运行时，
             // 只使用自己的存储/WebView；不在这个进程启动第二个 Kiyori owner。
-            io.legado.app.embedded.LegadoReaderRuntime.initialize(this, processName)
+            io.legado.app.embedded.LegadoReaderRuntime.initialize(
+                this, processName,
+                io.legado.app.embedded.ReaderDesign(
+                    colorScheme = { darkTheme -> com.kiyori.design.theme.resolveKiyoriColorScheme(darkTheme) },
+                    typography = com.kiyori.design.theme.KiyoriTypography,
+                    shapes = com.kiyori.design.theme.KiyoriMaterialShapes,
+                    legacyTheme = R.style.KiyoriReaderTheme,
+                ),
+            )
             return
         }
         val startTime = System.currentTimeMillis()

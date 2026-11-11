@@ -5,6 +5,8 @@ import android.content.Context
 import android.content.res.Configuration
 import io.legado.app.domain.gateway.AppShellSettingsGateway
 import io.legado.app.ui.theme.resolveAppFontScale
+import io.legado.app.ui.theme.resolveReaderFontScale
+import io.legado.app.embedded.ReaderDesignOwner
 import org.koin.core.context.GlobalContext
 
 
@@ -26,6 +28,8 @@ object AppContextWrapper {
     }
 
     fun getFontScale(context: Context): Float =
-        resolveAppFontScale(shellGateway.currentSettings.fontScale)
+        if (ReaderDesignOwner.design != null) resolveReaderFontScale(shellGateway.currentSettings.fontScale,
+            android.content.res.Resources.getSystem().configuration.fontScale)
+        else resolveAppFontScale(shellGateway.currentSettings.fontScale)
 
 }

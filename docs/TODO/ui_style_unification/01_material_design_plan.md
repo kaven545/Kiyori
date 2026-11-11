@@ -1,5 +1,59 @@
 # 全应用 Material 设计方案与验收
 
+## 2026-11-11 阅读重设计与系统栏最终验证
+
+本增量基线为`ba93f4a33c804cb063c2886cbcb6711fe271c397`，包含此前21个待交付文件及
+本轮阅读重设计，总计97个相关文件。系统栏安全区与顶栏同色，宿主设计值同时供阅读Compose
+与原生View消费；“我的”、设置、界面选项、欢迎和关于页重新组织，许可与原数据owner保留。
+审阅与回滚边界见[当前Goal](index.md#2026-11-11-全应用与阅读重设计-goal)。
+
+| 验证层次 | 命令或本地证据 | 2026-11-11结果 |
+| --- | --- | --- |
+| 应用稳定树回归 | `:app:testDebugUnitTest`，`final-tests2.log`与JUnit XML | 808类、5,017项，0失败、0错误、14跳过 |
+| 阅读稳定树相关回归 | `final-reader/summary.json`与JUnit XML | 26类、126项，0失败、0错误、0跳过；含新增12项呈现回归 |
+| 设计合同与清单 | `-m unittest ci.test.test_design_inventory_paths ci.test.test_design_theme_contracts`；`tools/design/page_inventory.py` | 25项通过，清单一致：248个入口、865个声明候选；不改变验收状态 |
+| 架构与开发准备 | `check_architecture_boundaries.py --phase auto --require-main --json`；`check_formal_readiness.py --require-main` | `phase=m03`、`errors=[]`；正式准备通过 |
+| 文档工作区 | `check_documentation.py --repository . --base ba93f4a33c804cb063c2886cbcb6711fe271c397` | 600文件、0问题；候选树检查另行执行 |
+| 标准完整Debug | `:app:assembleDebug --no-daemon --console=plain`；`assemble-debug-recovered.log` | 成功，7分50秒；308项任务，26执行、282最新；单Launcher与运行时打包检查通过 |
+| 同包Android审计 | `audit_android.py`；`android-apk-recovered.json` | 身份、可信历史证书锚点、V2签名、ZIP/ELF 16KiB、80个native库及JNI/资产通过 |
+| 同包阅读审计 | `audit_integration.py --upstream <固定上游checkout> --apk <标准APK>`；`reader-apk-recovered.json` | 105份原始资产逐字节一致、19个必需类及29个阅读组件DEX定义通过 |
+
+日志与XML保留在忽略的`work/ui-reader-20261111/`。恢复时核对生产源码最后修改时间早于
+本次测试结果，未用旧树结果覆盖新代码；初轮阅读2,824项的失败与修复历史保留在专项入口。
+应用14项跳过对应真实模型包、办公运行时、在线媒体/B站账号及Provider显式现场用例，
+本次不为运行这些用例扩大联网、账号或设备操作范围。
+
+标准APK为`build/android/app/outputs/apk/debug/app-debug.apk`，786,455,015字节；
+`com.kiyori / 0.1.0 / 1`、minSdk26、targetSdk36、arm64-v8a、native模式。
+SHA-256：`f909bc90f7c84e73d1a7cb103c26abbc2c0aa01450f6ce1b0e3a21b5da6be4e4`。
+两份审计和原位导出旁车绑定同一摘要；没有安装、部署、设备修改或产品版本变更。
+
+大字体浅深色组件渲染、系统栏0/24/40dp像素和独立48dp触摸回调已核对；阅读渲染中的
+色板是测试注入值，不冒充宿主真实运行截图。TalkBack、IME、OEM系统栏、旋转、真实书源、
+模型、媒体及全部逐页用户验收仍为`verification_pending`。静态清单不能证明逐页完成。
+本地验证已通过，精确候选、提交与推送结果在[专项当前入口](index.md)记录。
+
+## 2026-11-11 主画布与历史胶囊续调
+
+本次以 `ba93f4a33c804cb063c2886cbcb6711fe271c397` 为基线，按用户反馈修正此前把灰色
+用于全局画布的设计。当前有效合同见[设计系统](../../doc-src/architecture/material_design_system.md)
+和[产品壳](../../doc-src/contracts/product_shell.md#主题与系统栏)，后续历史记录的灰底方案不再作为当前规则。
+
+设计意图：让内容工作区安静、明亮，导航形成稳定白色边界；只在需要分组的页面保留浅灰和白卡。
+共享色板恢复白色 `background`，`surface` 承载普通顶栏、设置头部与主底栏；蓝色强调和黄色底栏
+选中身份保持。`groupedPage` 只派生现有色板，不创建状态或第二个主题；深色使用暗画布与略亮卡片。
+AI壁纸、透明输入、浏览器/媒体/终端/阅读内容配色和路由保活不变。
+
+历史组件原来把48dp最小目标直接着色，Text也没有居中容器。现在将目标与可视层分开：默认32dp
+胶囊、至少48dp真实目标、自然放大行高、独立编辑删除；文字和完成/清空动作都显式居中。
+浏览器、番剧、设置和音乐消费同一修复；收紧行间额外留白，不让真实目标重叠。
+
+实施/验证范围：共享色板、设置颜色投影与头部、AppContent顶栏、主导航、共享历史和两处历史布局，
+配套真实Compose布局/像素/边缘触摸、浅深主题和对比度回归。检查点与进度由
+[UI专项](index.md#2026-11-11-主画布导航材质与历史胶囊修复)持有。
+风险为误改深色层次、白色chrome中的旧背景镂空、字号裁切与点击区丢失；回滚为本增量独立提交。
+本次不恢复全软件Goal、不升级依赖、不安装或修改设备、不部署；现场视觉与TalkBack保持待验证。
+
 ## 2026-11-11 参考图风格与双布局增量
 
 用户在上一轮交付后追加要求：全软件参考所提供界面的浅灰底、白色分组卡、蓝色标题与

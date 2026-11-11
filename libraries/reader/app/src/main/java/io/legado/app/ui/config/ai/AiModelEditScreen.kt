@@ -125,6 +125,7 @@ fun AiModelEditScreen(
     }
 
     AppScaffold(
+        grouped = true,
         modifier = Modifier.nestedScroll(scrollBehavior.nestedScrollConnection),
         snackbarHost = { SnackbarHost(snackbarHostState) },
         topBar = {

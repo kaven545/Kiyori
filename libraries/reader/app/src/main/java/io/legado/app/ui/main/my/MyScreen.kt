@@ -45,6 +45,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
@@ -116,141 +117,59 @@ fun MyScreen(
     onNavigateToChat: () -> Unit,
     onNavigate: (PrefClickEvent) -> Unit,
 ) {
-    val scrollBehavior = GlassTopAppBarDefaults.defaultScrollBehavior()
-    AppScaffold(
-        modifier = Modifier.nestedScroll(scrollBehavior.nestedScrollConnection),
-        contentWindowInsets = WindowInsets.systemBars
-            .only(WindowInsetsSides.Horizontal + WindowInsetsSides.Top),
-        topBar = {
-            GlassMediumFlexibleTopAppBar(
-                title = stringResource(R.string.my),
-                actions = {},
-                scrollBehavior = scrollBehavior
-            )
+    io.legado.app.ui.widget.components.ReaderSettingsPage(
+        title = stringResource(R.string.my),
+        bottomPadding = LocalBottomOverlayPadding.current,
+    ) {
+        SplicedColumnGroup(title = "阅读资料") {
+            ClickableSettingItem(title = stringResource(R.string.bookmark),
+                imageVector = Icons.Default.Bookmark,
+                onClick = { onNavigate(PrefClickEvent.OpenAllBookmark) })
+            ClickableSettingItem(title = stringResource(R.string.read_record),
+                imageVector = Icons.Default.History,
+                onClick = { onNavigate(PrefClickEvent.OpenReadRecord) })
+            ClickableSettingItem(title = stringResource(R.string.cache_management),
+                imageVector = Icons.Default.Download,
+                onClick = { onNavigate(PrefClickEvent.OpenBookCacheManage) })
+            ClickableSettingItem(title = stringResource(R.string.file_manage),
+                imageVector = Icons.Default.Folder,
+                onClick = { onNavigate(PrefClickEvent.StartActivity(FileManageActivity::class.java)) })
         }
-    ) { padding ->
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .verticalScroll(rememberScrollState())
-                .padding(
-                    adaptiveContentPadding(
-                        top = padding.calculateTopPadding(),
-                        bottom = 120.dp.coerceAtLeast(LocalBottomOverlayPadding.current)
-                    )
-                )
-        ) {
-            SplicedColumnGroup(
-                title = ""
-            ) {
-                WebServiceSettingBlock(
-                    uiState = state,
-                    onToggleWebService = {
-                        onIntent(MyIntent.ToggleWebService)
-                    },
-                    onNavigate = onNavigate
-                )
-            }
-
-            SplicedColumnGroup(
-                title = stringResource(R.string.rule_segment),
-            ) {
-                ClickableSettingItem(
-                    title = stringResource(R.string.book_source_manage),
-                    description = stringResource(R.string.book_source_manage_desc),
-                    imageVector = Icons.Default.Source,
-                    onClick = {
-                        onNavigate(
-                            PrefClickEvent.OpenBookSourceManage
-                        )
-                    }
-                )
-                ClickableSettingItem(
-                    title = stringResource(R.string.replace_purify),
-                    imageVector = Icons.Default.FindReplace,
-                    onClick = {
-                        onNavigate(
-                            PrefClickEvent.OpenReplaceRules
-                        )
-                    }
-                )
-                ClickableSettingItem(
-                    title = stringResource(R.string.txt_toc_rule),
-                    imageVector = Icons.AutoMirrored.Filled.Rule,
-                    onClick = { onNavigate(PrefClickEvent.OpenTxtTocRule) }
-                )
-                ClickableSettingItem(
-                    title = stringResource(R.string.dict_rule),
-                    imageVector = Icons.AutoMirrored.Filled.LibraryBooks,
-                    onClick = { onNavigate(PrefClickEvent.OpenDictRule) }
-                )
-                ClickableSettingItem(
-                    title = stringResource(R.string.highlight_tag_config),
-                    imageVector = Icons.Default.Sell,
-                    onClick = { onNavigate(PrefClickEvent.OpenHighlightTagRule) }
-                )
-            }
-
-            SplicedColumnGroup(
-                title = stringResource(R.string.other)
-            ) {
-                ClickableSettingItem(
-                    title = stringResource(R.string.ai_chat),
-                    imageVector = Icons.Default.AutoAwesome,
-                    onClick = onNavigateToChat
-                )
-                ClickableSettingItem(
-                    title = stringResource(R.string.setting),
-                    imageVector = Icons.Default.Settings,
-                    onClick = {
-                        onOpenSettings()
-                    }
-                )
-                ClickableSettingItem(
-                    title = stringResource(R.string.bookmark),
-                    imageVector = Icons.Default.Bookmark,
-                    onClick = { onNavigate(PrefClickEvent.OpenAllBookmark) }
-                )
-                ClickableSettingItem(
-                    title = stringResource(R.string.read_record),
-                    imageVector = Icons.Default.History,
-                    onClick = {
-                        onNavigate(PrefClickEvent.OpenReadRecord)
-                    }
-                )
-                ClickableSettingItem(
-                    title = stringResource(R.string.cache_management),
-                    imageVector = Icons.Default.Download,
-                    onClick = {
-                        onNavigate(PrefClickEvent.OpenBookCacheManage)
-                    }
-                )
-                ClickableSettingItem(
-                    title = stringResource(R.string.file_manage),
-                    imageVector = Icons.Default.Folder,
-                    onClick = {
-                        onNavigate(PrefClickEvent.StartActivity(FileManageActivity::class.java))
-                    }
-                )
-                ClickableSettingItem(
-                    title = stringResource(R.string.about),
-                    imageVector = Icons.Default.Info,
-                    onClick = {
-                        onNavigate(PrefClickEvent.OpenAbout)
-                    }
-                )
-                ClickableSettingItem(
-                    title = stringResource(R.string.exit),
-                    imageVector = Icons.AutoMirrored.Filled.ExitToApp,
-                    onClick = {
-                        onNavigate(PrefClickEvent.ExitApp)
-                    }
-                )
-            }
+        SplicedColumnGroup(title = stringResource(R.string.rule_segment)) {
+            ClickableSettingItem(title = stringResource(R.string.book_source_manage),
+                description = stringResource(R.string.book_source_manage_desc),
+                imageVector = Icons.Default.Source,
+                onClick = { onNavigate(PrefClickEvent.OpenBookSourceManage) })
+            ClickableSettingItem(title = stringResource(R.string.replace_purify),
+                imageVector = Icons.Default.FindReplace,
+                onClick = { onNavigate(PrefClickEvent.OpenReplaceRules) })
+            ClickableSettingItem(title = stringResource(R.string.txt_toc_rule),
+                imageVector = Icons.AutoMirrored.Filled.Rule,
+                onClick = { onNavigate(PrefClickEvent.OpenTxtTocRule) })
+            ClickableSettingItem(title = stringResource(R.string.dict_rule),
+                imageVector = Icons.AutoMirrored.Filled.LibraryBooks,
+                onClick = { onNavigate(PrefClickEvent.OpenDictRule) })
+            ClickableSettingItem(title = stringResource(R.string.highlight_tag_config),
+                imageVector = Icons.Default.Sell,
+                onClick = { onNavigate(PrefClickEvent.OpenHighlightTagRule) })
+        }
+        SplicedColumnGroup(title = "阅读设置") {
+            ClickableSettingItem(title = stringResource(R.string.setting),
+                description = "阅读、漫画、朗读、备份与界面", imageVector = Icons.Default.Settings,
+                onClick = onOpenSettings)
+            ClickableSettingItem(title = stringResource(R.string.ai_chat),
+                imageVector = Icons.Default.AutoAwesome, onClick = onNavigateToChat)
+        }
+        SplicedColumnGroup(title = "连接与维护") {
+            WebServiceSettingBlock(uiState = state,
+                onToggleWebService = { onIntent(MyIntent.ToggleWebService) }, onNavigate = onNavigate)
+            ClickableSettingItem(title = "关于阅读", description = "开源来源、许可与诊断",
+                imageVector = Icons.Default.Info, onClick = { onNavigate(PrefClickEvent.OpenAbout) })
+            ClickableSettingItem(title = "返回 Kiyori", imageVector = Icons.AutoMirrored.Filled.ExitToApp,
+                onClick = { onNavigate(PrefClickEvent.ExitApp) })
         }
     }
 }
-
 
 @Composable
 fun WebServiceSettingBlock(
@@ -276,11 +195,12 @@ fun WebServiceSettingBlock(
             enter = expandVertically(),
             exit = shrinkVertically()
         ) {
-            Row(
+            androidx.compose.foundation.layout.FlowRow(
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 12.dp),
-                horizontalArrangement = Arrangement.End
+                horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
+                verticalArrangement = Arrangement.spacedBy(4.dp),
             ) {
                 SmallPlainButton(
                     onClick = {
@@ -289,8 +209,6 @@ fun WebServiceSettingBlock(
                     icon = Icons.Default.ContentCopy,
                     text = stringResource(R.string.copy_url)
                 )
-
-                Spacer(modifier = Modifier.width(12.dp))
 
                 SmallPlainButton(
                     onClick = {

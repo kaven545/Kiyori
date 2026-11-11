@@ -87,6 +87,7 @@ fun BubbleConfigScreen(
     var pendingDelete by remember { mutableStateOf<BubblePackageManager.Entry?>(null) }
 
     AppScaffold(
+        grouped = true,
         modifier = Modifier.nestedScroll(scrollBehavior.nestedScrollConnection),
         topBar = {
             GlassMediumFlexibleTopAppBar(

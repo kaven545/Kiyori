@@ -1,6 +1,5 @@
 package com.kiyori.feature.browser
 
-import android.graphics.Color as AndroidColor
 import android.net.Uri
 import android.speech.tts.TextToSpeech
 import android.view.WindowManager
@@ -45,6 +44,7 @@ import androidx.compose.material.icons.outlined.Stop
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -61,6 +61,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.stringResource
@@ -91,14 +93,13 @@ import com.kiyori.runtime.browser.browser.browserReaderSpeechText
 import com.kiyori.runtime.browser.browser.parseBrowserReaderArticle
 import com.kiyori.ui.common.rememberLocal
 
-// 阅读模式固定白底黑字，不跟随应用主题：整页目的就是把网页排版换成一份稳定的长文版式，
-// 深色反色会让同一次阅读在页面之间跳变。
-private val READER_BACKGROUND = Color(0xFFFFFFFF)
-private val READER_SURFACE = Color(0xFFF5F6F7)
-private val READER_TEXT = Color(0xFF16181C)
-private val READER_SECONDARY_TEXT = Color(0xFF6B7078)
-private val READER_DIVIDER = Color(0xFFE6E8EB)
-private val READER_ACCENT = Color(0xFF2B6BE4)
+// 正文保留独立字号和行距；界面配色与系统栏跟随宿主，深色模式不再突然切到白屏。
+private val READER_BACKGROUND: Color @Composable get() = MaterialTheme.colorScheme.surface
+private val READER_SURFACE: Color @Composable get() = MaterialTheme.colorScheme.surfaceContainer
+private val READER_TEXT: Color @Composable get() = MaterialTheme.colorScheme.onSurface
+private val READER_SECONDARY_TEXT: Color @Composable get() = MaterialTheme.colorScheme.onSurfaceVariant
+private val READER_DIVIDER: Color @Composable get() = MaterialTheme.colorScheme.outlineVariant
+private val READER_ACCENT: Color @Composable get() = MaterialTheme.colorScheme.primary
 
 private const val READER_BODY_LINE_HEIGHT_RATIO = 1.85f
 private val READER_CONTENT_MAX_WIDTH = 720.dp
@@ -211,13 +212,14 @@ internal fun BrowserReaderScreen(
         ),
     ) {
         val dialogWindow = (LocalView.current.parent as DialogWindowProvider).window
+        val background = READER_BACKGROUND
         SideEffect {
-            // 整页不透明白底，平台 dim 只会在状态栏区域压出一层灰边。
+            // 整页不透明底色覆盖系统栏，平台 dim 会额外压出灰边。
             dialogWindow.clearFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND)
-            dialogWindow.setBackgroundDrawable(AndroidColor.WHITE.toDrawable())
+            dialogWindow.setBackgroundDrawable(background.toArgb().toDrawable())
             val insetsController = WindowCompat.getInsetsController(dialogWindow, dialogWindow.decorView)
-            insetsController.isAppearanceLightStatusBars = true
-            insetsController.isAppearanceLightNavigationBars = true
+            insetsController.isAppearanceLightStatusBars = background.luminance() > 0.5f
+            insetsController.isAppearanceLightNavigationBars = background.luminance() > 0.5f
         }
         BackHandler {
             stopSpeech()
@@ -362,7 +364,7 @@ private fun BrowserReaderTopBar(
             Text(
                 text = stringResource(R.string.web_session_reader_mode),
                 color = READER_TEXT,
-                fontSize = 15.sp,
+                style = MaterialTheme.typography.titleSmall,
                 fontWeight = FontWeight.SemiBold,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
@@ -371,7 +373,7 @@ private fun BrowserReaderTopBar(
                 Text(
                     text = siteLabel,
                     color = READER_SECONDARY_TEXT,
-                    fontSize = 11.sp,
+                    style = MaterialTheme.typography.labelSmall,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
@@ -412,19 +414,19 @@ private fun BrowserReaderTopBar(
 @Composable
 private fun BrowserReaderFontPanel(scale: Float, onScaleChange: (Float) -> Unit) {
     val index = browserReaderFontScaleIndex(scale)
-    Row(
+    androidx.compose.foundation.layout.FlowRow(
         modifier = Modifier
             .fillMaxWidth()
             .background(READER_SURFACE)
             .padding(horizontal = 16.dp, vertical = 8.dp),
-        verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalArrangement = Arrangement.spacedBy(4.dp),
     ) {
         Text(
             text = stringResource(R.string.web_session_reader_font_size),
             color = READER_SECONDARY_TEXT,
-            fontSize = 12.sp,
-            modifier = Modifier.weight(1f),
+            style = MaterialTheme.typography.bodySmall,
+            modifier = Modifier.fillMaxWidth(),
         )
         IconButton(
             onClick = { onScaleChange(BROWSER_READER_FONT_SCALES[(index - 1).coerceAtLeast(0)]) },
@@ -444,7 +446,7 @@ private fun BrowserReaderFontPanel(scale: Float, onScaleChange: (Float) -> Unit)
                 (BROWSER_READER_FONT_SCALES[index] * 100).toInt(),
             ),
             color = READER_TEXT,
-            fontSize = 13.sp,
+            style = MaterialTheme.typography.bodyMedium,
             fontWeight = FontWeight.Medium,
             modifier = Modifier.widthIn(min = 48.dp),
         )
@@ -472,7 +474,7 @@ private fun BrowserReaderFontPanel(scale: Float, onScaleChange: (Float) -> Unit)
             Text(
                 text = stringResource(R.string.web_session_reader_font_reset),
                 color = READER_ACCENT,
-                fontSize = 12.sp,
+                style = MaterialTheme.typography.bodySmall,
             )
         }
     }
@@ -497,11 +499,11 @@ private fun BrowserReaderNotice(message: String, onDismiss: () -> Unit) {
         Text(
             text = message,
             color = READER_TEXT,
-            fontSize = 12.sp,
+            style = MaterialTheme.typography.bodySmall,
             modifier = Modifier.weight(1f),
         )
         TextButton(onClick = onDismiss) {
-            Text(text = stringResource(R.string.close), color = READER_ACCENT, fontSize = 12.sp)
+            Text(text = stringResource(R.string.close), color = READER_ACCENT, style = MaterialTheme.typography.bodySmall)
         }
     }
 }
@@ -532,7 +534,7 @@ private fun BrowserReaderStatus(
         Text(
             text = title,
             color = READER_TEXT,
-            fontSize = 15.sp,
+            style = MaterialTheme.typography.titleSmall,
             fontWeight = FontWeight.Medium,
         )
         if (!description.isNullOrBlank()) {
@@ -540,14 +542,14 @@ private fun BrowserReaderStatus(
             Text(
                 text = description,
                 color = READER_SECONDARY_TEXT,
-                fontSize = 13.sp,
+                style = MaterialTheme.typography.bodyMedium,
                 lineHeight = 20.sp,
             )
         }
         if (actionLabel != null && onAction != null) {
             Spacer(modifier = Modifier.height(10.dp))
             TextButton(onClick = onAction) {
-                Text(text = actionLabel, color = READER_ACCENT, fontSize = 13.sp)
+                Text(text = actionLabel, color = READER_ACCENT, style = MaterialTheme.typography.bodyMedium)
             }
         }
     }
@@ -588,7 +590,7 @@ private fun BrowserReaderContent(
                             ),
                         ).joinToString(separator = " · "),
                         color = READER_SECONDARY_TEXT,
-                        fontSize = 12.sp,
+                        style = MaterialTheme.typography.bodySmall,
                     )
                     if (article.truncated) {
                         Spacer(modifier = Modifier.height(8.dp))
@@ -598,7 +600,7 @@ private fun BrowserReaderContent(
                                 formatReaderCharacterCount(BROWSER_READER_MAX_CHARACTERS),
                             ),
                             color = READER_SECONDARY_TEXT,
-                            fontSize = 11.5.sp,
+                            style = MaterialTheme.typography.labelSmall,
                             lineHeight = 17.sp,
                         )
                     }
@@ -635,7 +637,7 @@ private fun BrowserReaderContent(
                     Text(
                         text = "— " + stringResource(R.string.web_session_reader_end) + " —",
                         color = READER_SECONDARY_TEXT,
-                        fontSize = 12.sp,
+                        style = MaterialTheme.typography.bodySmall,
                     )
                 }
             }

@@ -73,6 +73,7 @@ fun CoverConfigScreen(
         .firstOrNull { it.id == albumState.selectedAlbumId }
 
     AppScaffold(
+        grouped = true,
         modifier = Modifier.nestedScroll(scrollBehavior.nestedScrollConnection),
         topBar = {
             GlassMediumFlexibleTopAppBar(

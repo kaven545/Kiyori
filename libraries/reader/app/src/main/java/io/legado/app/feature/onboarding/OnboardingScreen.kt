@@ -22,6 +22,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowForward
+import androidx.compose.material.icons.automirrored.filled.LibraryBooks
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
@@ -36,8 +37,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import io.legado.app.R
-import io.legado.app.ui.config.themeConfig.ThemeColorSelector
-import io.legado.app.ui.config.themeConfig.ThemeModeSelector
+import io.legado.app.ui.widget.components.settingItem.DropdownListSettingItem
 import io.legado.app.ui.theme.LegadoTheme
 import io.legado.app.ui.widget.components.AppTextField
 import io.legado.app.ui.widget.components.alert.AppAlertDialog
@@ -68,14 +68,13 @@ fun OnboardingScreen(
                 .padding(horizontal = 16.dp),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
-            Image(
-                painter = painterResource(R.drawable.ic_launcher_foreground),
+            androidx.compose.material3.Icon(
+                imageVector = androidx.compose.material.icons.Icons.AutoMirrored.Filled.LibraryBooks,
                 contentDescription = null,
-                contentScale = ContentScale.Crop,
+                tint = LegadoTheme.colorScheme.primary,
                 modifier = Modifier
                     .padding(top = 16.dp)
-                    .height(96.dp)
-                    .width(128.dp)
+                    .size(48.dp)
             )
             AppText(
                 text = pageTitle(state.page),
@@ -113,7 +112,7 @@ fun OnboardingScreen(
             ) {
                 GlassCard(modifier = Modifier.fillMaxWidth()) {
                     when (page) {
-                        0 -> PrivacyPage(state)
+                        0 -> WelcomePage()
                         1 -> WebDavPage(state, onIntent)
                         2 -> BookFolderPage(state, onIntent)
                         else -> ThemePage(state, onIntent)
@@ -202,32 +201,21 @@ private fun RestoreErrorDialog(state: OnboardingUiState, onIntent: (OnboardingIn
 }
 
 @Composable
-private fun PrivacyPage(state: OnboardingUiState) {
+private fun WelcomePage() {
     Column(
         modifier = Modifier
             .verticalScroll(rememberScrollState())
             .padding(16.dp)
     ) {
         AppText(
-            text = stringResource(R.string.privacy_policy),
+            text = "开始使用阅读",
             style = LegadoTheme.typography.titleMedium,
             color = LegadoTheme.colorScheme.secondary,
             modifier = Modifier.padding(bottom = 8.dp)
-        )
-        MarkdownBlock(
-            content = state.privacyPolicy,
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(bottom = 16.dp)
         )
         AppText(
-            text = stringResource(R.string.disclaimer),
-            style = LegadoTheme.typography.titleMedium,
-            color = LegadoTheme.colorScheme.secondary,
-            modifier = Modifier.padding(bottom = 8.dp)
-        )
-        MarkdownBlock(
-            content = state.disclaimer,
+            text = "将书籍集中到书架，通过书源发现内容，也可以打开自己的 TXT、EPUB 和漫画。\n\n接下来可以设置备份和书籍目录；这些选项也能稍后在阅读设置中调整。开源来源与许可保留在“关于阅读”中。",
+            style = LegadoTheme.typography.bodyLarge,
             modifier = Modifier.fillMaxWidth()
         )
     }
@@ -324,42 +312,23 @@ private fun BookFolderPage(state: OnboardingUiState, onIntent: (OnboardingIntent
 
 @Composable
 private fun ThemePage(state: OnboardingUiState, onIntent: (OnboardingIntent) -> Unit) {
-    val context = LocalContext.current
-    val isDark = LegadoTheme.isDark
-    val themeItems = stringArrayResource(R.array.themes_item)
-    val themeValues = stringArrayResource(R.array.themes_value)
-    val themes = remember(themeItems, themeValues) {
-        themeItems.zip(themeValues).toList()
-    }
     Column(
         modifier = Modifier
             .verticalScroll(rememberScrollState())
             .padding(16.dp)
     ) {
-        Box {
-            ThemeModeSelector(
-                selectedMode = state.themeMode,
-                onModeSelected = { onIntent(OnboardingIntent.SetThemeMode(it)) }
-            )
-        }
-        Box(modifier = Modifier.padding(top = 16.dp)) {
-            ThemeColorSelector(
-                context = context,
-                themes = themes,
-                selectedTheme = state.theme.appTheme,
-                isDark = isDark,
-                isAmoled = state.theme.isPureBlack,
-                paletteStyle = state.theme.paletteStyle,
-                customLightSeedColor = state.theme.customPrimary,
-                customNightSeedColor = state.theme.customNightPrimary,
-                onThemeSelected = { onIntent(OnboardingIntent.SelectTheme(it)) }
-            )
-        }
+        DropdownListSettingItem(title = stringResource(R.string.theme_mode),
+            selectedValue = state.themeMode,
+            displayEntries = stringArrayResource(R.array.theme_mode),
+            entryValues = stringArrayResource(R.array.theme_mode_v),
+            onValueChange = { onIntent(OnboardingIntent.SetThemeMode(it)) })
+        AppText("阅读使用 Kiyori 的统一界面。正文的字体、背景与排版可在阅读设置中调整。",
+            style = LegadoTheme.typography.bodyMedium, modifier = Modifier.padding(top = 16.dp))
     }
 }
 
 @Composable
-private fun pageTitle(page: Int): String = stringResource(
+private fun pageTitle(page: Int): String = if (page == 0) "Kiyori 阅读" else stringResource(
     when (page) {
         0 -> R.string.onboarding_title_welcome
         1 -> R.string.onboarding_title_backup
@@ -369,7 +338,7 @@ private fun pageTitle(page: Int): String = stringResource(
 )
 
 @Composable
-private fun pageSummary(page: Int): String = stringResource(
+private fun pageSummary(page: Int): String = if (page == 0) "书架、书源与阅读工作台" else stringResource(
     when (page) {
         0 -> R.string.onboarding_summary_welcome
         1 -> R.string.onboarding_summary_backup
@@ -381,7 +350,6 @@ private fun pageSummary(page: Int): String = stringResource(
 @Composable
 private fun nextButtonText(page: Int, pageCount: Int): String = stringResource(
     when {
-        page == 0 -> R.string.onboarding_next_agree
         page == pageCount - 1 -> R.string.onboarding_next_done
         else -> R.string.onboarding_next_step
     }

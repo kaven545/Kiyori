@@ -92,7 +92,7 @@ fun AppNavigationBar(
                 Color(customSecondaryColor)
             } else {
                 GlassDefaults.glassColor(
-                    noBlurColor = BottomAppBarDefaults.containerColor,
+                    noBlurColor = LegadoTheme.colorScheme.surface,
                     blurAlpha = GlassDefaults.TransparentAlpha
                 )
             }

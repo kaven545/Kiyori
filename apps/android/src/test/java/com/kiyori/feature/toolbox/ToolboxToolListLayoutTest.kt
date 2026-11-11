@@ -16,6 +16,7 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.SideEffect
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.ComposeView
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.ViewRootForTest
@@ -41,6 +42,33 @@ import org.robolectric.annotation.LooperMode
 @LooperMode(LooperMode.Mode.PAUSED)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 class ToolboxToolListLayoutTest {
+    @Test fun statusBarSurfaceMatchesChromeAndKeepsTheGroupedCanvasBelowIt() {
+        for (top in listOf(0, 24, 40)) for (dark in listOf(false, true)) {
+            render(360, dark = dark) {
+                KiyoriSettingsTheme {
+                    androidx.compose.foundation.layout.Column {
+                        com.kiyori.ui.components.KiyoriStatusBarSurface(
+                            androidx.compose.foundation.layout.WindowInsets(top = top.dp))
+                        androidx.compose.foundation.layout.Box(Modifier.fillMaxWidth().height(60.dp)
+                            .then(Modifier), contentAlignment = androidx.compose.ui.Alignment.Center) {
+                            androidx.compose.material3.Surface(Modifier.matchParentSize(), color = MaterialTheme.colorScheme.surface) {}
+                            androidx.compose.material3.Text("Chrome")
+                        }
+                        androidx.compose.material3.Surface(Modifier.fillMaxWidth().height(100.dp),
+                            color = LocalKiyoriSettingsColors.current.pageBackground) {}
+                    }
+                }
+            }.use { rendered ->
+                val pixels = rendered.bitmap()
+                try {
+                    val chrome = (if (dark) KiyoriDarkColorScheme else KiyoriLightColorScheme).surface.toArgb()
+                    for (y in 0 until top + 60) assertEquals("status/chrome at $y", chrome, pixels.getPixel(2, y))
+                    if (!dark) assertNotEquals(chrome, pixels.getPixel(2, top + 70))
+                } finally { pixels.recycle() }
+                rendered.capture("system-bar-$top-$dark")
+            }
+        }
+    }
     private val tools = (0..3).map { index ->
         ToolboxItem("test.$index", "Tool $index · Long descriptive title", "Inspect inputs, run a task and review the result.",
             Icons.Outlined.Build, ToolboxCategory.DEVELOPMENT)
@@ -175,6 +203,13 @@ class ToolboxToolListLayoutTest {
                 fun textBounds(label: String) = texts.single { it.config[SemanticsProperties.Text].any { t -> t.text == label } }.boundsInRoot
                 assertTrue(textBounds("自动下载媒体").bottom <= textBounds("使用移动数据时").top)
                 assertTrue(textBounds("存储使用情况").bottom < textBounds("设置立即生效").top)
+                val scheme = if (dark) KiyoriDarkColorScheme else KiyoriLightColorScheme
+                val bitmap = rendered.bitmap()
+                try {
+                    assertEquals("Settings chrome", scheme.surface.toArgb(), bitmap.getPixel(1, 1))
+                    assertEquals("Grouped page canvas", resolveKiyoriSurfaceColors(scheme).groupedPage.toArgb(),
+                        bitmap.getPixel(1, 999))
+                } finally { bitmap.recycle() }
                 rendered.capture("reference-settings-$width-$font-$dark")
             }
         }
@@ -428,6 +463,93 @@ class ToolboxToolListLayoutTest {
         }
     }
 
+    @Test fun historyCapsulesAreCompactAndCenteredInsideRealTouchTargets() {
+        val queries = listOf("短", "一段较长的搜索历史 · A long previously searched topic")
+        for (width in listOf(320, 600, 840)) for (font in listOf(1f, 1.5f, 2f))
+            for (dark in listOf(false, true)) for (editing in listOf(false, true)) {
+                val events = mutableListOf<String>()
+                val scheme = if (dark) KiyoriDarkColorScheme else KiyoriLightColorScheme
+                render(width, font, dark) {
+                    androidx.compose.foundation.layout.Column(Modifier.padding(16.dp)) {
+                        queries.forEach { query ->
+                            com.kiyori.ui.components.SearchHistoryTag(query, editing,
+                                { events += "open:$query" }, { events += "delete:$query" }, reserveDeleteSpace = true)
+                        }
+                        com.kiyori.ui.components.CompactHistoryAction("完成", scheme.primary) { events += "done" }
+                    }
+                }.use { rendered ->
+                    val nodes = rendered.nodes()
+                    val actions = nodes.filter { it.config.getOrNull(SemanticsActions.OnClick) != null }
+                    actions.forEach { node ->
+                        assertTrue("History target $width/$font: ${node.boundsInRoot}",
+                            node.boundsInRoot.width >= 48 && node.boundsInRoot.height >= 48)
+                        assertTrue(node.boundsInRoot.left >= 16 && node.boundsInRoot.right <= width - 16)
+                    }
+                    actions.indices.forEach { a -> (a + 1 until actions.size).forEach { b ->
+                        assertFalse("History targets overlap", actions[a].boundsInRoot.overlaps(actions[b].boundsInRoot))
+                    } }
+                    val bitmap = rendered.bitmap()
+                    try {
+                        for (query in queries) {
+                            val text = nodes.single { it.config.getOrNull(SemanticsProperties.Text).orEmpty().any { t -> t.text == query } }
+                            val target = actions.single { it.boundsInRoot.contains(text.boundsInRoot.center) }
+                            val bounds = target.boundsInRoot
+                            val paintedRows = (bounds.top.toInt() until bounds.bottom.toInt()).filter { y ->
+                                (bounds.left.toInt() until bounds.right.toInt()).any { x ->
+                                    bitmap.getPixel(x, y) == scheme.surfaceContainerHigh.toArgb()
+                                }
+                            }
+                            assertTrue("Capsule has no visible surface", paintedRows.isNotEmpty())
+                            val visualHeight = paintedRows.last() - paintedRows.first() + 1
+                            if (font == 1f) assertEquals("Default capsule height", 32, visualHeight)
+                            assertEquals("Text is not vertically centered", text.boundsInRoot.center.y,
+                                (paintedRows.first() + paintedRows.last() + 1) / 2f, 1f)
+                            assertEquals("Capsule is not centered in touch target", bounds.center.y,
+                                (paintedRows.first() + paintedRows.last() + 1) / 2f, 1f)
+                            val layouts = mutableListOf<androidx.compose.ui.text.TextLayoutResult>()
+                            text.config[SemanticsActions.GetTextLayoutResult].action!!.invoke(layouts)
+                            assertTrue(layouts.all { it.size.height >= it.multiParagraph.height })
+                        }
+                        val doneText = nodes.single { it.config.getOrNull(SemanticsProperties.Text).orEmpty().any { t -> t.text == "完成" } }
+                        val done = actions.single { it.boundsInRoot.contains(doneText.boundsInRoot.center) }
+                        assertEquals(done.boundsInRoot.center.y, doneText.boundsInRoot.center.y, 1f)
+                    } finally { bitmap.recycle() }
+                    // 点真实目标的上边缘（默认字号下在可视胶囊之外），验证没有丢失命中范围。
+                    actions.filterNot { it.config.contains(SemanticsProperties.Disabled) }.forEach { node ->
+                        rendered.tap(node.boundsInRoot.center.x, node.boundsInRoot.top + 1f)
+                    }
+                    assertEquals(queries.map { "${if (editing) "delete" else "open"}:$it" } + "done", events)
+                    if (width == 320 && font != 1.5f) rendered.capture("history-compact-$font-$dark-$editing")
+                }
+            }
+    }
+
+    @Test fun mainNavigationUsesChromeSurfaceAndKeepsFiveIndependentTabs() {
+        for (dark in listOf(false, true)) for (destination in com.kiyori.app.shell.PrimaryDestination.entries) {
+            // 画布故意与chrome不同，防止背景与镂空继续误用background但白底测试恰巧通过。
+            val scheme = (if (dark) KiyoriDarkColorScheme else KiyoriLightColorScheme)
+                .copy(background = androidx.compose.ui.graphics.Color.Magenta)
+            val events = mutableListOf<com.kiyori.app.shell.PrimaryDestination>()
+            render(320, dark = dark, height = 160, scheme = scheme) {
+                com.kiyori.app.shell.KiyoriBottomNavigation(destination, 1f, { events += it })
+            }.use { rendered ->
+                val tabs = rendered.nodes().filter { it.config.getOrNull(SemanticsProperties.Role) == Role.Tab }
+                assertEquals(5, tabs.size)
+                assertEquals(1, tabs.count { it.config[SemanticsProperties.Selected] })
+                val bitmap = rendered.bitmap()
+                try {
+                    assertEquals(scheme.surface.toArgb(), bitmap.getPixel(1, 159))
+                    for (y in 110 until 160) for (x in 0 until 320) {
+                        assertNotEquals("Background leaked into chrome or selected icon", scheme.background.toArgb(), bitmap.getPixel(x, y))
+                    }
+                } finally { bitmap.recycle() }
+                tabs.forEach { rendered.tap(it.boundsInRoot.left + 1f, it.boundsInRoot.bottom - 1f) }
+                assertEquals(com.kiyori.app.shell.PrimaryDestination.entries.toList(), events)
+                rendered.capture("main-navigation-$dark-$destination")
+            }
+        }
+    }
+
     @Test fun modelTagsKeepCopyAndDeleteUsableWithLongNamesAndLargeText() {
         for (font in listOf(1f, 2f)) for (dark in listOf(false, true)) {
             val events = mutableListOf<String>()
@@ -658,10 +780,24 @@ class ToolboxToolListLayoutTest {
             return visit((view.getChildAt(0) as ViewRootForTest).semanticsOwner.unmergedRootSemanticsNode)
         }
 
-        fun capture(name: String) {
+        fun bitmap(): android.graphics.Bitmap {
             val bitmap = android.graphics.Bitmap.createBitmap(view.width, view.height, android.graphics.Bitmap.Config.ARGB_8888)
+            view.draw(android.graphics.Canvas(bitmap))
+            return bitmap
+        }
+
+        fun tap(x: Float, y: Float) {
+            val now = android.os.SystemClock.uptimeMillis()
+            listOf(android.view.MotionEvent.ACTION_DOWN, android.view.MotionEvent.ACTION_UP).forEach { action ->
+                val event = android.view.MotionEvent.obtain(now, now + 16, action, x, y, 0)
+                try { view.dispatchTouchEvent(event) } finally { event.recycle() }
+            }
+            settle()
+        }
+
+        fun capture(name: String) {
+            val bitmap = bitmap()
             try {
-                view.draw(android.graphics.Canvas(bitmap))
                 val file = File("build/outputs/ui-design/$name.png")
                 file.parentFile!!.mkdirs()
                 file.outputStream().use { assertTrue(bitmap.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it)) }

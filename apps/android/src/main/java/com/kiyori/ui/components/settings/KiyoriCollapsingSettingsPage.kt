@@ -39,6 +39,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.LocalMinimumInteractiveComponentSize
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
@@ -127,8 +128,9 @@ internal fun KiyoriCollapsingSettingsPage(
     // 连续正文自己持有 ScrollState；固定顶栏槽位不再嵌套设置 LazyColumn，避免双重滚动与定位冲突。
     KiyoriSettingsTheme {
         Column(
-            modifier.fillMaxSize().background(LocalKiyoriSettingsColors.current.pageBackground)
-                .windowInsetsPadding(WindowInsets.safeDrawing),
+            modifier.fillMaxSize().background(MaterialTheme.colorScheme.surface)
+                .windowInsetsPadding(WindowInsets.safeDrawing)
+                .background(LocalKiyoriSettingsColors.current.pageBackground),
         ) {
             KiyoriCollapsingSettingsHeader(
                 title = title,
@@ -304,7 +306,7 @@ internal fun KiyoriCollapsingSettingsHeader(
             modifier
                 .fillMaxWidth()
                 .height(statusBarHeight + frame.contentHeightDp.dp)
-                .background(colors.pageBackground)
+                .background(MaterialTheme.colorScheme.surface)
                 .clipToBounds()
                 // 顶栏必须是完整的命中层。仅设置 zIndex 只能覆盖绘制，空白处仍会把触摸
                 // 交给下方 LazyColumn，导致点击顶栏空白触发“我的账户”等设置行。

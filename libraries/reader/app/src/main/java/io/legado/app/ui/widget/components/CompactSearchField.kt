@@ -4,8 +4,8 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -24,10 +24,7 @@ import io.legado.app.ui.theme.LegadoTheme
 import io.legado.app.ui.widget.components.text.AppText
 
 /**
- * 紧凑搜索框：32dp 高（与面板标题行的返回钮同高）、10dp 圆角、内置小号 🔍 + 占位文字。
- *
- * 原来是 ReaderBookSheet 里的私有实现（"新目录"用的那个搜索框），2026-10-17 提出来
- * 给阅读主题弹窗顶行共用；搬移未改任何样式。
+ * 阅读面板共享搜索框：至少48dp，大字体按文字高度增长，目录与规则面板不再维护局部副本。
  */
 @Composable
 fun CompactSearchField(
@@ -36,24 +33,24 @@ fun CompactSearchField(
     placeholder: String,
     modifier: Modifier = Modifier,
 ) {
-    val shape = RoundedCornerShape(10.dp)
+    val shape = RoundedCornerShape(50)
     BasicTextField(
         value = query,
         onValueChange = onQueryChange,
         modifier = modifier
-            .height(32.dp)
+            .heightIn(min = 48.dp)
             .clip(shape)
-            .background(LegadoTheme.colorScheme.surfaceContainerLow),
+            .background(LegadoTheme.colorScheme.surfaceContainerHigh),
         singleLine = true,
-        textStyle = LegadoTheme.typography.bodySmall.copy(
+        textStyle = LegadoTheme.typography.bodyMedium.copy(
             color = LegadoTheme.colorScheme.onSurface,
         ),
         cursorBrush = SolidColor(LegadoTheme.colorScheme.primary),
         decorationBox = { innerTextField ->
             Row(
                 modifier = Modifier
-                    .fillMaxSize()
-                    .padding(horizontal = 8.dp),
+                    .fillMaxWidth()
+                    .padding(horizontal = 12.dp, vertical = 8.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
             ) {
@@ -61,7 +58,7 @@ fun CompactSearchField(
                     imageVector = Icons.Default.Search,
                     contentDescription = null,
                     tint = LegadoTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.size(14.dp),
+                    modifier = Modifier.size(20.dp),
                 )
                 Box(
                     modifier = Modifier.weight(1f),
@@ -70,7 +67,7 @@ fun CompactSearchField(
                     if (query.isEmpty()) {
                         AppText(
                             text = placeholder,
-                            style = LegadoTheme.typography.labelSmall,
+                            style = LegadoTheme.typography.bodyMedium,
                             color = LegadoTheme.colorScheme.onSurfaceVariant,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,

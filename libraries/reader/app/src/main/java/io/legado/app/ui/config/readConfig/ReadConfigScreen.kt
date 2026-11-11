@@ -34,6 +34,7 @@ fun ReadConfigScreen(
     val settings = state
 
     AppScaffold(
+        grouped = true,
         modifier = Modifier.nestedScroll(scrollBehavior.nestedScrollConnection),
         topBar = {
             GlassMediumFlexibleTopAppBar(

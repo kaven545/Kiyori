@@ -29,7 +29,7 @@ def inventory(root: Path = ROOT) -> list[list[str]]:
         path = root / relative
         if path.is_symlink() or not path.is_file() or path.suffix != ".kt":
             continue
-        if not relative.startswith("apps/android/") or "/src/main/" not in relative:
+        if not relative.startswith(("apps/android/", "libraries/reader/app/")) or "/src/main/" not in relative:
             continue
         text = path.read_text(encoding="utf-8")
         if "@Composable" not in text:
@@ -97,13 +97,18 @@ def entry_inventory(root: Path = ROOT) -> str:
             raise ValueError(f"Shell inventory needs review: {symbol}")
         rows.append(["shell_surface", entry, path.relative_to(root).as_posix(),
                      "KiyoriShellState", symbol, "review_pending"])
-    manifest = root / "apps/android/src/main/AndroidManifest.xml"
     android = "{http://schemas.android.com/apk/res/android}"
-    for node in ET.parse(manifest).getroot().findall("./application/*"):
-        if node.tag in {"activity", "activity-alias"}:
-            rows.append([node.tag, node.get(android + "name", ""), manifest.relative_to(root).as_posix(),
-                         "exported=" + node.get(android + "exported", "implicit"),
-                         node.get(android + "targetActivity", ""), "review_pending"])
+    for relative in ("apps/android/src/main/AndroidManifest.xml", "libraries/reader/app/src/main/AndroidManifest.xml"):
+        manifest = root / relative
+        for node in ET.parse(manifest).getroot().findall("./application/*"):
+            if node.tag in {"activity", "activity-alias"}:
+                rows.append([node.tag, node.get(android + "name", ""), relative,
+                             "exported=" + node.get(android + "exported", "implicit"),
+                             node.get(android + "targetActivity", ""), "review_pending"])
+    reader_routes = root / "libraries/reader/app/src/main/java/io/legado/app/ui/main/MainNavKey.kt"
+    for name in re.findall(r"^data (?:object|class)\s+(MainRoute\w+)", reader_routes.read_text(encoding="utf-8"), re.M):
+        rows.append(["reader_route", name, reader_routes.relative_to(root).as_posix(),
+                     "MainNavRouteTracker", "MainNavGraph", "review_pending"])
     whitelist = (root / "tools/example_packages/packages_whitelist.txt").read_text(encoding="utf-8")
     bundled = {line.strip().removesuffix(".js") for line in whitelist.splitlines() if line.strip() and not line.startswith("#")}
     for path in sorted((root / "extensions").rglob("*.ui.ts")):

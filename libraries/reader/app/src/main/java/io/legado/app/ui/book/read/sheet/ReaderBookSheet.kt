@@ -1,5 +1,6 @@
 package io.legado.app.ui.book.read.sheet
 
+import io.legado.app.ui.widget.components.CompactSearchField
 import android.net.Uri
 import android.widget.Toast
 import androidx.activity.compose.BackHandler
@@ -562,59 +563,7 @@ private fun InformationRow(label: String, value: String) {
     }
 }
 
-@Composable
-private fun CompactSearchField(
-    query: String,
-    onQueryChange: (String) -> Unit,
-    placeholder: String,
-    modifier: Modifier = Modifier,
-) {
-    val shape = RoundedCornerShape(10.dp)
-    BasicTextField(
-        value = query,
-        onValueChange = onQueryChange,
-        modifier = modifier
-            .height(32.dp)
-            .clip(shape)
-            .background(LegadoTheme.colorScheme.surfaceContainerLow),
-        singleLine = true,
-        textStyle = LegadoTheme.typography.bodySmall.copy(
-            color = LegadoTheme.colorScheme.onSurface,
-        ),
-        cursorBrush = SolidColor(LegadoTheme.colorScheme.primary),
-        decorationBox = { innerTextField ->
-            Row(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .padding(horizontal = 8.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
-            ) {
-                AppIcon(
-                    imageVector = Icons.Default.Search,
-                    contentDescription = null,
-                    tint = LegadoTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.size(14.dp),
-                )
-                Box(
-                    modifier = Modifier.weight(1f),
-                    contentAlignment = Alignment.CenterStart,
-                ) {
-                    if (query.isEmpty()) {
-                        AppText(
-                            text = placeholder,
-                            style = LegadoTheme.typography.labelSmall,
-                            color = LegadoTheme.colorScheme.onSurfaceVariant,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                    }
-                    innerTextField()
-                }
-            }
-        },
-    )
-}
+
 
 @Composable
 private fun CompactToolIconBox(
@@ -622,33 +571,10 @@ private fun CompactToolIconBox(
     icon: ImageVector,
     contentDescription: String,
     onClick: () -> Unit,
-) {
-    val containerColor = if (selected) {
-        LegadoTheme.colorScheme.secondaryContainer
-    } else {
-        LegadoTheme.colorScheme.surfaceContainerLow
-    }
-    val contentColor = if (selected) {
-        LegadoTheme.colorScheme.onSecondaryContainer
-    } else {
-        LegadoTheme.colorScheme.onSurfaceVariant
-    }
-    Box(
-        modifier = Modifier
-            .size(32.dp)
-            .clip(RoundedCornerShape(10.dp))
-            .background(containerColor)
-            .clickable(onClick = onClick),
-        contentAlignment = Alignment.Center,
-    ) {
-        AppIcon(
-            imageVector = icon,
-            contentDescription = contentDescription,
-            tint = contentColor,
-            modifier = Modifier.size(16.dp),
-        )
-    }
-}
+) = io.legado.app.ui.widget.components.button.series.SmallTonalButton(
+    selected = selected, icon = icon, contentDescription = contentDescription, onClick = onClick,
+)
+
 
 @Composable
 private fun ReaderBookTocPage(
@@ -725,18 +651,18 @@ private fun ReaderBookTocPage(
     }
 
     Column(modifier = Modifier.fillMaxSize()) {
-        Row(
+        androidx.compose.foundation.layout.FlowRow(
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(vertical = 8.dp),
             horizontalArrangement = Arrangement.spacedBy(8.dp),
-            verticalAlignment = Alignment.CenterVertically,
+            verticalArrangement = Arrangement.spacedBy(4.dp),
         ) {
             CompactSearchField(
                 query = action.searchKey,
                 onQueryChange = { onIntent(TocIntent.SetSearchQuery(it)) },
                 placeholder = stringResource(R.string.search_chapters),
-                modifier = Modifier.weight(1f),
+                modifier = Modifier.fillMaxWidth(),
             )
             CompactToolIconBox(
                 selected = action.useReplace,

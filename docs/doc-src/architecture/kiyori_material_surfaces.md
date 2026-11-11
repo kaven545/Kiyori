@@ -13,7 +13,9 @@ AI 输入浮层、浏览器/文件菜单、共享底部抽屉、MCP 弹窗和设
 
 | 表面用途 | 颜色角色 | 材质与层次 |
 | --- | --- | --- |
-| 页面、顶底栏 | 原 background/surface | 实色、无额外阴影；白色浏览器与 AI chrome 保持原约定 |
+| 内容画布 | background | 浅色白色主画布；首页、AI对话与全屏搜索不继承分组灰底 |
+| 普通顶底栏 | surface | 实色、无额外阴影；浅色白色，主导航选中图标镂空与栏面同色 |
+| 设置、工具箱、文件首页分组画布 | groupedPage | 浅色由surfaceContainer投影，深色由background投影；卡片与画布保持可辨层次 |
 | 普通阅读卡片 | surfaceContainerLow | 以留白与轻表面差异分组，默认不叠阴影 |
 | 操作菜单、居中浮层 | surfaceContainerHigh | 不透明；需要浮起层次时使用 3dp 阴影，必要边界使用 0.5dp outlineVariant |
 | 底部菜单和抽屉 | surfaceContainerLow | 菜单 3dp 轻阴影；共享拖动抽屉继续无额外阴影，以遮罩区分层级 |

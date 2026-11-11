@@ -179,7 +179,10 @@ internal fun ToolboxPage(
             // Shell 的底栏是覆盖层，自己消费安全区并绘制不透明背景。
             // 这里不能再为旧的底栏实现预留 72dp，否则正文结束处会露出一条
             // 与页面背景不同的横带；列表自身的尾部留白已足够避免最后一个胶囊被遮挡。
-            Column(Modifier.safeDrawingPadding().imePadding()) {
+            Column(Modifier.windowInsetsPadding(WindowInsets.safeDrawing.only(
+                WindowInsetsSides.Horizontal + WindowInsetsSides.Bottom)).imePadding()) {
+                // 白色 chrome 必须先绘制再消费顶部 inset，不能让分组画布露到系统栏。
+                com.kiyori.ui.components.KiyoriStatusBarSurface()
                 if (!searching) KiyoriCollapsingSettingsHeader(
                     title = "工具箱",
                     onBack = { onBack?.invoke() },

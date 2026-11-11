@@ -1428,8 +1428,10 @@ def check_design_theme_contracts(root: Path, errors: list[str]) -> None:
         or "resolveKiyoriSettingsColors(isDark:Boolean):KiyoriSettingsColors=resolveKiyoriSettingsColors(resolveKiyoriColorScheme(isDark))" not in settings_source
     ):
         errors.append("ARCH050 settings colors must require a provider and resolve the root palette")
+    if "pageBackground=resolveKiyoriSurfaceColors(scheme).groupedPage," not in settings_source:
+        errors.append("ARCH050 settings semantic projection differs: pageBackground")
     for field, role in (
-        ("pageBackground", "background"), ("cardBackground", "surfaceContainerLow"),
+        ("cardBackground", "surfaceContainerLow"),
         ("primaryText", "onSurface"), ("secondaryText", "onSurfaceVariant"),
         ("mutedIcon", "onSurfaceVariant"), ("divider", "outlineVariant"),
         ("accent", "primary"), ("accentContent", "onPrimary"),

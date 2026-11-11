@@ -219,7 +219,7 @@ object GlassTopAppBarDefaults {
         )
 
         val scrolledBaseColor = GlassDefaults.secondaryColorOr {
-            MaterialTheme.colorScheme.surfaceContainer
+            MaterialTheme.colorScheme.surface
         }
         val scrolledContainerColor = if (LocalAppUiConfiguration.current.theme.enableBlur) {
             scrolledBaseColor.copy(alpha = GlassDefaults.TransparentAlpha)
@@ -246,7 +246,7 @@ object GlassTopAppBarDefaults {
     @Composable
     fun scrolledContainerColor(): Color {
         val baseColor = GlassDefaults.secondaryColorOr {
-            MaterialTheme.colorScheme.surfaceContainer
+            MaterialTheme.colorScheme.surface
         }
         val glassColor = GlassDefaults.glassColor(
             noBlurColor = baseColor,

@@ -35,85 +35,29 @@ fun ConfigNavScreen(
     onNavigateToPrivate: () -> Unit,
     onNavigateToBubble: () -> Unit
 ) {
-    val scrollBehavior = GlassTopAppBarDefaults.defaultScrollBehavior()
-
-    AppScaffold(
-        modifier = Modifier.nestedScroll(scrollBehavior.nestedScrollConnection),
-        topBar = {
-            GlassMediumFlexibleTopAppBar(
-                title = stringResource(R.string.setting),
-                scrollBehavior = scrollBehavior,
-                navigationIcon = {
-                    TopBarNavigationButton(onClick = onBackClick)
-                }
-            )
+    io.legado.app.ui.widget.components.ReaderSettingsPage(title = "阅读设置", onBack = onBackClick) {
+        SplicedColumnGroup(title = "阅读体验") {
+            ClickableSettingItem(title = stringResource(R.string.read_config), onClick = onNavigateToRead)
+            ClickableSettingItem(title = stringResource(R.string.manga_config), onClick = onNavigateToManga)
+            ClickableSettingItem(title = stringResource(R.string.aloud_config),
+                description = stringResource(R.string.multi_role_rule_summary), onClick = onNavigateToReadAloud)
+            ClickableSettingItem(title = stringResource(R.string.cover_config), onClick = onNavigateToCover)
+            ClickableSettingItem(title = stringResource(R.string.bubble_config),
+                description = stringResource(R.string.bubble_config_entry_summary), onClick = onNavigateToBubble)
         }
-    ) { paddingValues ->
-        LazyColumn(
-            modifier = Modifier.fillMaxSize(),
-            contentPadding = adaptiveContentPadding(
-                top = paddingValues.calculateTopPadding(),
-                bottom = 120.dp
-            )
-        ) {
-            item {
-                SplicedColumnGroup {
-                    ClickableSettingItem(
-                        title = stringResource(R.string.theme_setting),
-                        onClick = onNavigateToTheme
-                    )
-                    ClickableSettingItem(
-                        title = stringResource(R.string.other_setting),
-                        onClick = onNavigateToOther
-                    )
-                    ClickableSettingItem(
-                        title = stringResource(R.string.read_config),
-                        onClick = onNavigateToRead
-                    )
-                    ClickableSettingItem(
-                        title = stringResource(R.string.manga_config),
-                        onClick = onNavigateToManga
-                    )
-                    ClickableSettingItem(
-                        title = stringResource(R.string.aloud_config),
-                        description = stringResource(R.string.multi_role_rule_summary),
-                        onClick = onNavigateToReadAloud
-                    )
-                    ClickableSettingItem(
-                        title = stringResource(R.string.cover_config),
-                        onClick = onNavigateToCover
-                    )
-                    ClickableSettingItem(
-                        title = stringResource(R.string.bubble_config),
-                        description = stringResource(R.string.bubble_config_entry_summary),
-                        onClick = onNavigateToBubble
-                    )
-                    ClickableSettingItem(
-                        title = stringResource(R.string.download_cache_config),
-                        onClick = onNavigateToDownloadCache
-                    )
-                    ClickableSettingItem(
-                        title = stringResource(R.string.backup_restore),
-                        onClick = onNavigateToBackup
-                    )
-                    ClickableSettingItem(
-                        title = stringResource(R.string.ai_config),
-                        onClick = onNavigateToAi
-                    )
-                    ClickableSettingItem(
-                        title = stringResource(R.string.translation_config),
-                        onClick = onNavigateToTranslation
-                    )
-                    ClickableSettingItem(
-                        title = stringResource(R.string.privacy),
-                        onClick = onNavigateToPrivate
-                    )
-                    ClickableSettingItem(
-                        title = stringResource(R.string.lab_setting),
-                        onClick = onNavigateToLab
-                    )
-                }
-            }
+        SplicedColumnGroup(title = "界面与隐私") {
+            ClickableSettingItem(title = "界面与交互", description = "显示、字体、导航与窗口", onClick = onNavigateToTheme)
+            ClickableSettingItem(title = stringResource(R.string.privacy), onClick = onNavigateToPrivate)
+            ClickableSettingItem(title = stringResource(R.string.other_setting), onClick = onNavigateToOther)
+        }
+        SplicedColumnGroup(title = "助手与翻译") {
+            ClickableSettingItem(title = stringResource(R.string.ai_config), onClick = onNavigateToAi)
+            ClickableSettingItem(title = stringResource(R.string.translation_config), onClick = onNavigateToTranslation)
+        }
+        SplicedColumnGroup(title = "存储与维护") {
+            ClickableSettingItem(title = stringResource(R.string.download_cache_config), onClick = onNavigateToDownloadCache)
+            ClickableSettingItem(title = stringResource(R.string.backup_restore), onClick = onNavigateToBackup)
+            ClickableSettingItem(title = stringResource(R.string.lab_setting), onClick = onNavigateToLab)
         }
     }
 }

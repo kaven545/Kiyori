@@ -1,5 +1,6 @@
 package io.legado.app.ui.book.read
 
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -146,7 +147,7 @@ private fun SearchPillSurface(
     content: @Composable RowScope.() -> Unit,
 ) {
     val baseModifier = Modifier
-        .height(40.dp)
+        .heightIn(min = 48.dp)
         .clip(RoundedCornerShape(16.dp))
         .background(LegadoTheme.colorScheme.surfaceContainerLow)
     Row(
