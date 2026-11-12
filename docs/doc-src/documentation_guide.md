@@ -11,6 +11,9 @@ status: active
 许可声明和上游源码说明，不进入项目文档目录或排版改写。其原始字节和随包资产保留情况由
 `tools/legado_md3/audit_integration.py` 按来源锁核验；清单外的自有集成文档仍接受正常检查。
 
+`libraries/nightmare/upstream.json` 锁定的 Nightmare/Foxlet 原文同样保留原始字节，
+由 `tools/nightmare_mobile/integration.py audit` 核验，不进入项目文档目录；自有适配说明不豁免。
+
 ## 文档职责
 
 - 根 `README.md` 面向用户与新贡献者，保持简洁、可操作并避免内部实现流水账。

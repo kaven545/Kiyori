@@ -72,6 +72,14 @@ helper 调整前首份完整 Debug 构建实际使用的输入：
 当前应用 APK 只打包 `arm64-v8a`。Debug 构建、静态 APK 审计和自动化测试不能替代真机、
 Release 签名、商店发布或用户验收。
 
+图片生成内置模块还需要固定原版的 native 制品。安装 GitHub CLI `gh` 后，在首次构建前执行
+`.venv/Scripts/python.exe -B tools/nightmare_mobile/integration.py prepare`（Linux/macOS 改用
+`.venv/bin/python`）。命令按来源锁准备官方 `v1.6.293` APK 与固定 Foxlet 源码，逐项核对摘要；
+APK 缓存归 `.cxx/android/nightmare/inputs/`，不提交。Gradle 生成资源命名空间及接线副本，
+不依赖同级 `nightmare-mobile` 检出。准备还固定 QuickJS v0.16.2、QAIRT2.49 头文件与许可；
+两个原版 JNI 由 AGP/宿主 NDK 构建为 16KB，对应缓存归 `.cxx/android/nightmare/jni-inputs/`。
+核心引擎与 Foxlet 使用原版发布二进制，不宣称核心引擎源码重建。模型与 DiT/QAIRT 运行时依照原 UI 按需下载；准备范围及验收见[内置合同](../architecture/nightmare_mobile.md)。
+
 Windows 受管构建入口 `tools/cross_platform/build_android.py [--foundation]` 在完整构建成功后
 核验标准 APK，并在同一目录写入 `app-debug.apk.sha256` 与 `build-info.json`。
 不复制第二份安装包，不建立版本、日期或摘要历史目录；同一变体后续构建覆盖原包。

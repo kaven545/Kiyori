@@ -5,6 +5,23 @@
 -->
 <data-extraction-rules>
     <cloud-backup>
+        <!-- 原版禁止自动备份；内置后只排除其独立数据，保留宿主既有规则。 -->
+        <exclude domain="file" path="nightmare/"/>
+        <exclude domain="sharedpref" path="nightmare.embedded.locale.xml"/>
+        <exclude domain="external" path="nightmare/"/>
+        <exclude domain="sharedpref" path="nightmare.nightmare_agent.xml"/>
+        <exclude domain="sharedpref" path="nightmare.nightmare_api.xml"/>
+        <exclude domain="sharedpref" path="nightmare.crash-report.xml"/>
+        <exclude domain="sharedpref" path="nightmare.device_probe.xml"/>
+        <exclude domain="sharedpref" path="nightmare.hex_fallback.xml"/>
+        <exclude domain="sharedpref" path="nightmare.nightmare.xml"/>
+        <exclude domain="sharedpref" path="nightmare.lora_library.xml"/>
+        <exclude domain="sharedpref" path="nightmare.mask_defaults.xml"/>
+        <exclude domain="sharedpref" path="nightmare.nightmare.prefs.xml"/>
+        <exclude domain="sharedpref" path="nightmare.run_resume.xml"/>
+        <exclude domain="sharedpref" path="nightmare.spillfill.xml"/>
+        <exclude domain="sharedpref" path="nightmare.tag_dictionary.xml"/>
+        <exclude domain="sharedpref" path="nightmare.ultrafix.xml"/>
         <exclude domain="file" path="datastore/github_auth_preferences.preferences_pb"/>
         <exclude domain="file" path="datastore/github_auth_preferences.preferences_pb.tmp"/>
         <exclude domain="file" path="datastore/github_auth_preferences.preferences_pb.bak"/>
@@ -18,6 +35,23 @@
         -->
     </cloud-backup>
     <device-transfer>
+        <!-- 原版禁止自动备份；内置后只排除其独立数据，保留宿主既有规则。 -->
+        <exclude domain="file" path="nightmare/"/>
+        <exclude domain="sharedpref" path="nightmare.embedded.locale.xml"/>
+        <exclude domain="external" path="nightmare/"/>
+        <exclude domain="sharedpref" path="nightmare.nightmare_agent.xml"/>
+        <exclude domain="sharedpref" path="nightmare.nightmare_api.xml"/>
+        <exclude domain="sharedpref" path="nightmare.crash-report.xml"/>
+        <exclude domain="sharedpref" path="nightmare.device_probe.xml"/>
+        <exclude domain="sharedpref" path="nightmare.hex_fallback.xml"/>
+        <exclude domain="sharedpref" path="nightmare.nightmare.xml"/>
+        <exclude domain="sharedpref" path="nightmare.lora_library.xml"/>
+        <exclude domain="sharedpref" path="nightmare.mask_defaults.xml"/>
+        <exclude domain="sharedpref" path="nightmare.nightmare.prefs.xml"/>
+        <exclude domain="sharedpref" path="nightmare.run_resume.xml"/>
+        <exclude domain="sharedpref" path="nightmare.spillfill.xml"/>
+        <exclude domain="sharedpref" path="nightmare.tag_dictionary.xml"/>
+        <exclude domain="sharedpref" path="nightmare.ultrafix.xml"/>
         <exclude domain="file" path="datastore/github_auth_preferences.preferences_pb"/>
         <exclude domain="file" path="datastore/github_auth_preferences.preferences_pb.tmp"/>
         <exclude domain="file" path="datastore/github_auth_preferences.preferences_pb.bak"/>

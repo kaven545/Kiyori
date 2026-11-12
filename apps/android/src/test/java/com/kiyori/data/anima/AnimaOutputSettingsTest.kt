@@ -25,8 +25,6 @@ import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
 import org.robolectric.shadows.ShadowContentResolver
 import org.robolectric.Shadows.shadowOf
-import com.kiyori.integration.ai.anima.AnimaGenerationCoordinator
-import com.kiyori.runtime.anima.AnimaWorkerProtocol
 import com.kiyori.runtime.browser.browser.shouldReleaseBrowserDownloadDirectoryPermission
 
 @RunWith(RobolectricTestRunner::class)
@@ -149,7 +147,7 @@ class AnimaOutputSettingsTest {
         assertFalse(AnimaFailure.safeReason("content://test.anima.output/tree/root"))
     }
 
-    @Test fun taskFreezesDirectoryAndCopyFailureDoesNotEraseSuccessfulResult() {
+    @Test fun reservedDirectoryStaysProtectedUntilTaskFinishes() {
         store.selectDirectory(tree)
         val id = UUID.randomUUID().toString()
         assertEquals(tree.toString(), store.reserveForTask(id))
@@ -157,26 +155,6 @@ class AnimaOutputSettingsTest {
         assertTrue(AnimaOutputSettingsStore.protectedDirectories(context).contains(tree.toString()))
         assertFalse(shouldReleaseBrowserDownloadDirectoryPermission(tree.toString(),
             AnimaOutputSettingsStore.protectedDirectories(context), emptyList()))
-        val coordinator = AnimaGenerationCoordinator.get(context)
-        @Suppress("UNCHECKED_CAST")
-        val state = AnimaGenerationCoordinator::class.java.getDeclaredField("mutableState").apply { isAccessible = true }
-            .get(coordinator) as kotlinx.coroutines.flow.MutableStateFlow<com.kiyori.integration.ai.anima.AnimaGenerationState>
-        val original = state.value
-        state.value = com.kiyori.integration.ai.anima.AnimaGenerationState(requestId = id, running = true)
-        val result = UUID.randomUUID().toString()
-        val reply = android.os.Message.obtain(null, AnimaWorkerProtocol.STATUS).apply { data = android.os.Bundle().apply {
-            putString(AnimaWorkerProtocol.ID, id)
-            putBoolean(AnimaWorkerProtocol.TERMINAL, true); putString(AnimaWorkerProtocol.PHASE, "完成")
-            putString(AnimaWorkerProtocol.RESULT, result)
-            putString(AnimaWorkerProtocol.OUTPUT_ERROR, "ANIMA_OUTPUT_PERMISSION_REQUIRED")
-        } }
-        AnimaGenerationCoordinator::class.java.getDeclaredMethod("receive", android.os.Message::class.java).apply { isAccessible = true }.invoke(coordinator, reply)
-        assertFalse(coordinator.state.value.running)
-        assertNull(coordinator.state.value.errorCode)
-        assertEquals(result, coordinator.state.value.resultId)
-        assertEquals("ANIMA_OUTPUT_PERMISSION_REQUIRED", coordinator.state.value.outputError)
-        assertFalse(coordinator.state.value.outputSaved)
-        state.value = original
         assertEquals(tree.toString(), store.finishTask(id))
         assertFalse(AnimaOutputSettingsStore.protectedDirectories(context).contains(tree.toString()))
     }

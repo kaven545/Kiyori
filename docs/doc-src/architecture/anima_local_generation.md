@@ -1,5 +1,9 @@
 # 本地图片生成运行合同
 
+> 2026-11-12 起，工具箱现有“图片生成”入口改由固定 Nightmare Mobile 内置模块接管，
+> 当前合同见 [Nightmare 内置合同](nightmare_mobile.md)，进度见[替换专项](../../TODO/nightmare_mobile_integration/index.md)。
+> 下文保留旧工作台、模型/作品格式及转换运行时的兼容依据，不表示旧 UI 仍作为工具入口。
+
 本文定义 Android 本地图片生成工作台、Anima 与 Local Dream 引擎、目录模型和兼容安装包的所有权。阶段结果与待验收项见
 [专项计划](../../TODO/anima_local_generation/index.md)，工具入口见
 [转换工具链](../../../tools/anima/README.md)。组件实现不等同于完整产品交付。

@@ -137,6 +137,8 @@ class KiyoriApplication :
         // UID 判定在 API 24 起可用，不向隔离进程不可访问的系统服务查询进程身份。
         if (!Process.isApplicationUid(Process.myUid())) return
         val processName = CrashProcessIdentity.currentProcessName(this)
+        // 原版图片生成自行管理主题、模型与任务；不能在其进程创建宿主业务 owner。
+        if (processName == "$packageName:nightmare") return
         if (processName == "$packageName:reader") {
             // 必须先于浏览器、数据库、插件和全局网络初始化。阅读复用上游运行时，
             // 只使用自己的存储/WebView；不在这个进程启动第二个 Kiyori owner。
@@ -598,6 +600,10 @@ class KiyoriApplication :
     }
 
     override fun attachBaseContext(base: Context) {
+        if (CrashProcessIdentity.currentProcessName(base) == "${base.packageName}:nightmare") {
+            super.attachBaseContext(com.abrah.nightmare.embedded.NightmareContext.wrap(base))
+            return
+        }
         // android:isolatedProcess 无应用 UID、文件访问和 DataStore 权限；不能在这里读取
         // 用户语言，否则脚本服务会在 Application 创建前卡住，主进程最终只看到超时。
         if (!Process.isApplicationUid(Process.myUid())) {

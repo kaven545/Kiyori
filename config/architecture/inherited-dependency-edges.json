@@ -8012,18 +8012,6 @@
       "path": "apps/android/src/main/java/com/kiyori/feature/widgets/VoiceAssistantGlanceWidget.kt",
       "import": "com.kiyori.feature.floating.FloatingMode",
       "count": 1
-    },
-    {
-      "owner": "kiyori-local-image-ui",
-      "path": "apps/android/src/main/java/com/kiyori/feature/toolbox/screens/imagegeneration/LocalImageBottomBar.kt",
-      "import": "com.kiyori.ui.components.KiyoriBottomBarRow",
-      "count": 1
-    },
-    {
-      "owner": "kiyori-local-image-ui",
-      "path": "apps/android/src/main/java/com/kiyori/feature/toolbox/screens/imagegeneration/LocalImageBottomBar.kt",
-      "import": "com.kiyori.ui.components.KiyoriBottomBarItem",
-      "count": 1
     }
   ]
 }

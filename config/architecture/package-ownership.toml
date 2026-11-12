@@ -92,8 +92,8 @@ sync_zone = "C"
 phase = "anima"
 allowed_import_roots = [
   "com.kiyori.integration.anima", "com.kiyori.data.anima", "com.kiyori.runtime.anima",
-  "com.kiyori.platform.logging", "com.kiyori.feature.toolbox.screens.anima",
-  "com.kiyori.data.imagegeneration", "com.kiyori.feature.toolbox.screens.imagegeneration",
+  "com.kiyori.platform.logging", "com.kiyori.integration.imagegeneration.NightmareLauncher",
+  "com.kiyori.data.imagegeneration",
 ]
 forbidden_import_roots = []
 forbid_inherited_runtime = true
@@ -112,26 +112,16 @@ allowed_import_roots = [
 forbidden_import_roots = ["com.kiyori.app", "com.kiyori.feature", "com.kiyori.integration"]
 forbid_inherited_runtime = true
 
-# 本地图片生成模型与提示词持久化不复制协调器或作品所有权。
+# 图片生成启动接线不持有原版执行/模型/作品状态。
 [[ownership]]
-id = "kiyori-local-image-ui"
-path = "apps/android/src/main/java/com/kiyori/feature/toolbox/screens/imagegeneration/**"
-owner = "kiyori-local-image-ui"
+id = "kiyori-nightmare-integration"
+path = "apps/android/src/main/java/com/kiyori/integration/imagegeneration/**"
+owner = "kiyori-nightmare-integration"
 sync_zone = "C"
-phase = "local-image"
-allowed_import_roots = ["com.kiyori.feature.toolbox.screens.imagegeneration", "com.kiyori.feature.toolbox.screens.anima", "com.kiyori.data.anima", "com.kiyori.data.imagegeneration", "com.kiyori.integration.anima", "com.kiyori.integration.ai.anima", "com.kiyori.runtime.imagegeneration.LocalImageImportService", "com.kiyori.platform", "com.kiyori.ui.components", "com.kiyori.ui.media", "com.kiyori.design.theme"]
-forbidden_import_roots = ["com.kiyori.app"]
+phase = "nightmare"
+allowed_import_roots = ["com.abrah.nightmare.MainActivity"]
+forbidden_import_roots = ["com.kiyori.app", "com.kiyori.data", "com.kiyori.runtime", "com.kiyori.feature"]
 forbid_inherited_runtime = true
-
-[[ownership]]
-id = "kiyori-anima-ui"
-path = "apps/android/src/main/java/com/kiyori/feature/toolbox/screens/anima/**"
-owner = "kiyori-anima-ui"
-sync_zone = "C"
-phase = "local-image"
-allowed_import_roots = ["com.kiyori.feature.toolbox.screens.anima", "com.kiyori.feature.toolbox.screens.imagegeneration.LocalPromptEditor", "com.kiyori.data.anima", "com.kiyori.integration.anima", "com.kiyori.integration.ai.anima", "com.kiyori.platform", "com.kiyori.ui.components", "com.kiyori.runtime.browser.browser.BrowserDownloadManager"]
-forbidden_import_roots = ["com.kiyori.app"]
-forbid_inherited_runtime = false
 
 [[ownership]]
 id = "kiyori-local-image-data"

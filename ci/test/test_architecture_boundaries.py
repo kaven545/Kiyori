@@ -2316,7 +2316,6 @@ class ArchitectureBoundaryTest(unittest.TestCase):
             },
             "KiyoriSettingsTheme": {
                 "apps/android/src/main/java/com/kiyori/feature/reading/ReaderHostSettingsActivity.kt",
-                "apps/android/src/main/java/com/kiyori/feature/toolbox/screens/imagegeneration/LocalImageStyle.kt",
                 "apps/android/src/main/java/com/kiyori/app/ai/shell/KiyoriNetworkProxySettingsPage.kt",
                 "apps/android/src/main/java/com/kiyori/app/ai/shell/KiyoriBilibiliAccountSection.kt",
                 "apps/android/src/main/java/com/kiyori/app/ai/shell/KiyoriFileHomePage.kt",
@@ -2339,7 +2338,6 @@ class ArchitectureBoundaryTest(unittest.TestCase):
                 'apps/android/src/main/java/com/kiyori/ui/components/settings/KiyoriSettingsWorkspacePage.kt',
             },
             "LocalKiyoriSettingsColors": {
-                "apps/android/src/main/java/com/kiyori/feature/toolbox/screens/imagegeneration/LocalImageStyle.kt",
                 "apps/android/src/main/java/com/kiyori/integration/ai/KiyoriGitHubAccountSection.kt",
                 "apps/android/src/main/java/com/kiyori/app/ai/shell/KiyoriFileManagerSettingsPage.kt",
                 "apps/android/src/main/java/com/kiyori/app/ai/shell/KiyoriBilibiliAccountSection.kt",
@@ -3703,11 +3701,7 @@ class ArchitectureBoundaryTest(unittest.TestCase):
             'apps/android/src/main/java/com/kiyori/data/anima/AnimaModelRepository.kt',
             'apps/android/src/main/java/com/kiyori/data/imagegeneration/LocalImageLibrary.kt',
             'apps/android/src/main/java/com/kiyori/feature/toolbox/screens/imageprocessing/ImageWorkbenchViewModel.kt',
-            'apps/android/src/main/java/com/kiyori/feature/toolbox/screens/anima/AnimaLocalGenerationScreen.kt',
-            'apps/android/src/main/java/com/kiyori/feature/toolbox/screens/anima/AnimaDiagnosticsPanel.kt',
             'apps/android/src/main/java/com/kiyori/data/anima/AnimaDiagnostics.kt',
-            'apps/android/src/main/java/com/kiyori/integration/ai/anima/AnimaGenerationCoordinator.kt',
-            'apps/android/src/main/java/com/kiyori/runtime/anima/AnimaGenerationService.kt',
             'apps/android/src/main/java/com/kiyori/runtime/anima/AnimaModelTransferService.kt',
         )
         for relative_path in consumer_paths:

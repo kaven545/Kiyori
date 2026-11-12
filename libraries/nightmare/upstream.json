@@ -1,0 +1,4261 @@
+{
+  "schema": 1,
+  "repository": "https://github.com/AbrahamPaulJ/nightmare-mobile",
+  "revision": "8e6f9a7d42a6cd32bf86a73f7d3293f54cc244f3",
+  "version": "1.6.294",
+  "versionCode": 601,
+  "license": "CC-BY-NC-4.0",
+  "files": {
+    "app/build.gradle.kts": {
+      "bytes": 13669,
+      "sha256": "2a957d96dce2d8b5da71d843e4e53fa760e4a8481406f7b7cfef5b81c1f2ca7f"
+    },
+    "app/src/main/AndroidManifest.xml": {
+      "bytes": 13154,
+      "sha256": "0054cf2e92be1dd550558235f5526d1a42c18c5b3271c4659fccbbdb6c637e64"
+    },
+    "app/src/main/assets/plugins/nosy-pack/index.js": {
+      "bytes": 693,
+      "sha256": "e7d63672eb9a0179702a9657f9b9d505411894690eca506492dcac967deb6262"
+    },
+    "app/src/main/assets/plugins/nosy-pack/node.json": {
+      "bytes": 339,
+      "sha256": "a115daad5b0fe780e36cd04f41c5f2f3130e11f72031330c908a12daa1370589"
+    },
+    "app/src/main/assets/plugins/resize-pack/index.js": {
+      "bytes": 1013,
+      "sha256": "c1f733b840f7f9641b87c3950b4de892e395362a5456398b7e47ce4db18001d1"
+    },
+    "app/src/main/assets/plugins/resize-pack/node.json": {
+      "bytes": 445,
+      "sha256": "d1f673a068a8b881cde2ae82c1e734969677791339fa58b5baccd8ec23a8fc55"
+    },
+    "app/src/main/cpp/CMakeLists.txt": {
+      "bytes": 4343,
+      "sha256": "c5d8836b3c6f10ca55118bc1ca3f2d2283c9adcf0db8c63cc3e83ed1d49c9d60"
+    },
+    "app/src/main/cpp/nmjs.c": {
+      "bytes": 13129,
+      "sha256": "63bb40e0110415902d94c52243e239a52d21f9052a9e85d2c404eccf1660cc21"
+    },
+    "app/src/main/cpp/nmportrait.cpp": {
+      "bytes": 20940,
+      "sha256": "1fc2923ba1d5c0f7bfdaf0447240dfac54ef18e7d55d5ac9b22f52b030d12a5a"
+    },
+    "app/src/main/cpp/nmqnn.cpp": {
+      "bytes": 38411,
+      "sha256": "572ea57e23cdd51c81de0fa092b2a2fbe3008d00638a62e4932fcb4cb7968516"
+    },
+    "app/src/main/cpp/nmqnn_api.h": {
+      "bytes": 1080,
+      "sha256": "3f3f3b7c251d3436588bd19275d6bd99f647e9a64f07815979169b06664a96f7"
+    },
+    "app/src/main/cpp/portrait/ffcv.cpp": {
+      "bytes": 46887,
+      "sha256": "10bf2e77cc49cf87401ad6cb9214107ee1c43523810164ba4ba815f48de79f75"
+    },
+    "app/src/main/cpp/portrait/ffcv.h": {
+      "bytes": 9093,
+      "sha256": "b36663b104b338c84a4acf14e825794041082b0201e90979527fceef73b24620"
+    },
+    "app/src/main/cpp/portrait/ffportrait.cpp": {
+      "bytes": 26346,
+      "sha256": "5a5364f86412111bbc4c7f09a37168e2c1bc8a24ef70114538d4d3b3d07124af"
+    },
+    "app/src/main/cpp/portrait/ffportrait.h": {
+      "bytes": 5629,
+      "sha256": "1c9759ec9d7c22e07f5ee3e200ecf72c1fec42e27c9a66b0c0f8af082e85e291"
+    },
+    "app/src/main/java/com/abrah/nightmare/AddObjects.kt": {
+      "bytes": 37402,
+      "sha256": "4575ec2cfd9e2e21daa2514fc53c68298f37d189021641b3ba43b9a9841afc92"
+    },
+    "app/src/main/java/com/abrah/nightmare/agent/Agent.kt": {
+      "bytes": 5362,
+      "sha256": "a17f8aa0fc741436bb3ebfb92473ca6be3d07ad5d19bf3f6af31b18742ffb6bb"
+    },
+    "app/src/main/java/com/abrah/nightmare/agent/AgentConfig.kt": {
+      "bytes": 9067,
+      "sha256": "2532415c4d24aeb8c06dc3faef7fb2b778a03c5d27b068a20365414eb8619f97"
+    },
+    "app/src/main/java/com/abrah/nightmare/agent/AgentSession.kt": {
+      "bytes": 13327,
+      "sha256": "c30355448f4e93fcdb927f25f51a12c9b26f28dcd750cc608000c9212670fb11"
+    },
+    "app/src/main/java/com/abrah/nightmare/agent/AgentTools.kt": {
+      "bytes": 34543,
+      "sha256": "cf4c254952ed73c63230b3d961c21a9ffec99899b51b7d96e08fcd299abb499e"
+    },
+    "app/src/main/java/com/abrah/nightmare/agent/CanvasHost.kt": {
+      "bytes": 5667,
+      "sha256": "b85b59c773d0775b5f4098cddc269415b719a20678d19ac790336e428187c41d"
+    },
+    "app/src/main/java/com/abrah/nightmare/agent/LlmClient.kt": {
+      "bytes": 11637,
+      "sha256": "a16143a66bfe2a43db0ff99d5763a5c233b3b7a33d4d41fd9c103b2fb0d6e74b"
+    },
+    "app/src/main/java/com/abrah/nightmare/AnimaGguf.kt": {
+      "bytes": 2768,
+      "sha256": "961d466d679e79ddd4f2c3e19e358bebe3079d9a6b7108f42accb70736be43b6"
+    },
+    "app/src/main/java/com/abrah/nightmare/api/A1111.kt": {
+      "bytes": 10187,
+      "sha256": "748850dac64cfd10f411acdc5cd1536355bba318f42338325e4790ee67e99f11"
+    },
+    "app/src/main/java/com/abrah/nightmare/api/ApiCore.kt": {
+      "bytes": 19568,
+      "sha256": "289cafbd7bacf8ef0d279b7563d88e2472580a668d9dea7a24513ab32cedd7af"
+    },
+    "app/src/main/java/com/abrah/nightmare/api/ApiService.kt": {
+      "bytes": 5041,
+      "sha256": "18397dfe09d9b8b2b9a0c622628be21238729b7a8199f074cd80006b2324a81b"
+    },
+    "app/src/main/java/com/abrah/nightmare/api/ApiSettings.kt": {
+      "bytes": 3594,
+      "sha256": "0d7fc3233f1a35e3302d78f44f79446ea0219870f9622c920c57ede8fe0d9f97"
+    },
+    "app/src/main/java/com/abrah/nightmare/api/FlowRequest.kt": {
+      "bytes": 9236,
+      "sha256": "e109348112f52a097b5fa59ef40134e58996a2daf274f19e2cee8c057f5ddb22"
+    },
+    "app/src/main/java/com/abrah/nightmare/api/MiniHttp.kt": {
+      "bytes": 12911,
+      "sha256": "45a2212688a440dbe94647b44119d1197fb6373b62cd540ef2d1d1d909bc6162"
+    },
+    "app/src/main/java/com/abrah/nightmare/api/NightmareApi.kt": {
+      "bytes": 6481,
+      "sha256": "e2d22ce0239d3d085870e26612a4ce0c830d5cc42dbb71db85b0503879216c09"
+    },
+    "app/src/main/java/com/abrah/nightmare/Backend.kt": {
+      "bytes": 63222,
+      "sha256": "26c17755735cbd8ccc52c4cccc4b650bd161f4ba507b05ff0ea029bfba40886c"
+    },
+    "app/src/main/java/com/abrah/nightmare/BackendIdle.kt": {
+      "bytes": 8245,
+      "sha256": "c163c2d6333201718bdd2f162abe90eb32ed54a272ab4a178dd7803ec9b71904"
+    },
+    "app/src/main/java/com/abrah/nightmare/BackendKeepAliveService.kt": {
+      "bytes": 7743,
+      "sha256": "236c2954e6ccd0916cdce912b198e6060141765b20968f578ee1912481b75c2c"
+    },
+    "app/src/main/java/com/abrah/nightmare/BackendProcess.kt": {
+      "bytes": 91514,
+      "sha256": "c48545b255640f925b8c6340e57e7d8bb42a9a282b2efa6697625832b2b219a2"
+    },
+    "app/src/main/java/com/abrah/nightmare/Batch.kt": {
+      "bytes": 12289,
+      "sha256": "1d033cab8d7281a9d7577323fad1a70e5f71ce39b944bd506499a668422d150d"
+    },
+    "app/src/main/java/com/abrah/nightmare/BatchParams.kt": {
+      "bytes": 10731,
+      "sha256": "04d13ba6810097b2117dc8c87cb662cc6f32128a19a471425028ba0516ed7620"
+    },
+    "app/src/main/java/com/abrah/nightmare/BatteryHeat.kt": {
+      "bytes": 5056,
+      "sha256": "53bac0992e0704e5e6237528060011117845a8e523bea14761e855f1a5edd527"
+    },
+    "app/src/main/java/com/abrah/nightmare/BlankDiagnosis.kt": {
+      "bytes": 20464,
+      "sha256": "20ca8ad3fc206e79f5cd653472afa33c8fe0bbc9573045f4d16f75b769d52b69"
+    },
+    "app/src/main/java/com/abrah/nightmare/canvas/BatchSheet.kt": {
+      "bytes": 9812,
+      "sha256": "73b8fad6f2fb58740bf2fbb45e2580a85be1aaed92ae2f4a160fea2bfea31850"
+    },
+    "app/src/main/java/com/abrah/nightmare/canvas/CanvasGestures.kt": {
+      "bytes": 8769,
+      "sha256": "d55ad487b6956da08460dadcfd254fffaf7c0502a90671d4b1b333876f56e562"
+    },
+    "app/src/main/java/com/abrah/nightmare/canvas/CanvasModel.kt": {
+      "bytes": 64786,
+      "sha256": "a8730fc094063607c7373fe162b7e28d5631c235390f03a04174737bc60505ff"
+    },
+    "app/src/main/java/com/abrah/nightmare/canvas/CanvasScreen.kt": {
+      "bytes": 142465,
+      "sha256": "bd3fd80e6f53745c52f5d8da136e521b3589db6514d3de42db7fc3f3167561cb"
+    },
+    "app/src/main/java/com/abrah/nightmare/canvas/CanvasState.kt": {
+      "bytes": 66959,
+      "sha256": "807af88c6a37f497ff7424f584078aa954629760bb3f0139578b3a5ef55c7c69"
+    },
+    "app/src/main/java/com/abrah/nightmare/canvas/ComparePicture.kt": {
+      "bytes": 7668,
+      "sha256": "d3799162e39838bc7714fccbcba0ff902745f5895999cc647db076db81239973"
+    },
+    "app/src/main/java/com/abrah/nightmare/canvas/ControlNetPanel.kt": {
+      "bytes": 17408,
+      "sha256": "3943b746d8cb6900cc6ccbb62a4189426b035d4d656036c2d803a753930bff86"
+    },
+    "app/src/main/java/com/abrah/nightmare/canvas/CropEditor.kt": {
+      "bytes": 34057,
+      "sha256": "f6eb452e7768c2eafb6d93fec3f5c320abd6a25cdb47041db1021a1048032d12"
+    },
+    "app/src/main/java/com/abrah/nightmare/canvas/DetectSheet.kt": {
+      "bytes": 11150,
+      "sha256": "b7cb9509e5a83f2a62d4ef13697a0b7fcd9b85ca8cb0c34f8ad32bb1d75ab498"
+    },
+    "app/src/main/java/com/abrah/nightmare/canvas/DrawWindow.kt": {
+      "bytes": 29277,
+      "sha256": "06002b12b7b23230a7a40a5724c9b570ec2137f76c2de2ec0ce8349fb75b1ae3"
+    },
+    "app/src/main/java/com/abrah/nightmare/canvas/DrivingVideo.kt": {
+      "bytes": 18662,
+      "sha256": "82f4e6d138929c9e0cc54137aad73bf88b4dfef8a4ec64997d38a4712ace4a4f"
+    },
+    "app/src/main/java/com/abrah/nightmare/canvas/EditHistory.kt": {
+      "bytes": 2624,
+      "sha256": "f4f9a0b67e0cf368dd1bd2aafa6eb34887ac9d14e578cb7cd66fca538e8dbf9a"
+    },
+    "app/src/main/java/com/abrah/nightmare/canvas/FaceEditSheet.kt": {
+      "bytes": 13459,
+      "sha256": "c87192c5b9a8c6770c5a7142c46b411b4062ce865f0b1c63085682d7f592c2f9"
+    },
+    "app/src/main/java/com/abrah/nightmare/canvas/GraphCanvas.kt": {
+      "bytes": 46084,
+      "sha256": "61f1531f7c346791703397ff6b72aefe581d697962f95d7307309a0cef3b33fe"
+    },
+    "app/src/main/java/com/abrah/nightmare/canvas/IpAdapterPanel.kt": {
+      "bytes": 8631,
+      "sha256": "b926bea8158f3969c9793d58942808bcd831d04059a909071451758b7e2417bf"
+    },
+    "app/src/main/java/com/abrah/nightmare/canvas/LoraPicker.kt": {
+      "bytes": 36418,
+      "sha256": "90a93f7a598ec7ca3b834b89a7260a24734c619658f89e1f81783cced6b4c3bc"
+    },
+    "app/src/main/java/com/abrah/nightmare/canvas/MaskEditor.kt": {
+      "bytes": 29933,
+      "sha256": "fd9adf6b858f6af3b0abd6acbba43ee59517962a9e7afd0598768ec1fc580611"
+    },
+    "app/src/main/java/com/abrah/nightmare/canvas/MaskWindow.kt": {
+      "bytes": 66391,
+      "sha256": "18a4a031b4dfa397be699eaa3f63bad0ae65c438c7f6c6b8f0a2937929937acb"
+    },
+    "app/src/main/java/com/abrah/nightmare/canvas/MossLayoutPanel.kt": {
+      "bytes": 17498,
+      "sha256": "0b90c54db0b4eaa9c933a0f71865f5448cdc89cdb3f0a81d0e6f36a2fee17b0d"
+    },
+    "app/src/main/java/com/abrah/nightmare/canvas/NodeInspector.kt": {
+      "bytes": 343293,
+      "sha256": "66278876bac435f75d3c214b7e84947c4324eafed34618de69add078e9f04a87"
+    },
+    "app/src/main/java/com/abrah/nightmare/canvas/NodePalette.kt": {
+      "bytes": 16137,
+      "sha256": "7f759d90741c36103422648d467c9049e214ce9c98272c44bcc951b24cafe67d"
+    },
+    "app/src/main/java/com/abrah/nightmare/canvas/NodeResultPreview.kt": {
+      "bytes": 11263,
+      "sha256": "d7b24464261390757ff718172d122ba94dbdf7d8d503bb7cf0f476393e787aa3"
+    },
+    "app/src/main/java/com/abrah/nightmare/canvas/ObjectUi.kt": {
+      "bytes": 21433,
+      "sha256": "61dab850db5af0160d47af878635dd09e538d61da55a04cd799c8e2165370858"
+    },
+    "app/src/main/java/com/abrah/nightmare/canvas/PartPromptsNote.kt": {
+      "bytes": 1914,
+      "sha256": "9e52c5668dae00e3daeb89288480146d9421cf26705912cef8ba31c93efc6853"
+    },
+    "app/src/main/java/com/abrah/nightmare/canvas/PictureActions.kt": {
+      "bytes": 15232,
+      "sha256": "2ccf0cc11cb1cf855de80f4db5abf420f279ce087563863963628738c97c1c2d"
+    },
+    "app/src/main/java/com/abrah/nightmare/canvas/ReferencesRow.kt": {
+      "bytes": 7451,
+      "sha256": "0e31620e8aa9225cf93aeee085a6c86fb3492e347c5d1109c7bd2532f03f898b"
+    },
+    "app/src/main/java/com/abrah/nightmare/canvas/ResultsStore.kt": {
+      "bytes": 23877,
+      "sha256": "e94fba82d15387e4b3a90923487bbdbc7fda98065225a7b41433c295d915796a"
+    },
+    "app/src/main/java/com/abrah/nightmare/canvas/RunFrame.kt": {
+      "bytes": 10921,
+      "sha256": "5e2414e91707dd1dfcd4900f6a1803b612261785c9d99d1b048db6efaf430d6e"
+    },
+    "app/src/main/java/com/abrah/nightmare/canvas/RunLog.kt": {
+      "bytes": 45698,
+      "sha256": "88523015cb46a6ed352b695da3c5172b11e51424ca2277df5f040ea6afd00ab3"
+    },
+    "app/src/main/java/com/abrah/nightmare/canvas/SwapWiring.kt": {
+      "bytes": 12327,
+      "sha256": "5e245fe19a5a84cceeb8b7c729a1f9264633faccf428c968deeef914da19002d"
+    },
+    "app/src/main/java/com/abrah/nightmare/canvas/WorkflowIo.kt": {
+      "bytes": 49095,
+      "sha256": "5aa0be04ce0385b8fdf51bcf0d84dcca09aa002d9f4566bb41154f7d4f971fe7"
+    },
+    "app/src/main/java/com/abrah/nightmare/canvas/Workflows.kt": {
+      "bytes": 53281,
+      "sha256": "b6756d561483792d78a42eb6e61321bba6b7cedb3b96fc57e129a5eea591bdc5"
+    },
+    "app/src/main/java/com/abrah/nightmare/ChipTemps.kt": {
+      "bytes": 2378,
+      "sha256": "b92ba7007861c2dcdef61b969c0978345cd9a28cb1df3e92a3663e105d041cbc"
+    },
+    "app/src/main/java/com/abrah/nightmare/ClipStore.kt": {
+      "bytes": 5032,
+      "sha256": "9d635f947964138d307b2acb7561087190e166bb70d660c06691ab88ff0ea42e"
+    },
+    "app/src/main/java/com/abrah/nightmare/ColorTools.kt": {
+      "bytes": 9206,
+      "sha256": "a9f1fbdd32820f650ba18e7f6326f94fc5b94435ac7579c58ff9530ba86899f7"
+    },
+    "app/src/main/java/com/abrah/nightmare/ControlNetCatalog.kt": {
+      "bytes": 8834,
+      "sha256": "10fdbdd55b21f235179a68d00565604b38ff74ce1c304d28e3038737db146569"
+    },
+    "app/src/main/java/com/abrah/nightmare/CrashReport.kt": {
+      "bytes": 19045,
+      "sha256": "da08cdc7b05d4dd12bdecdac6131c487a139ef70d44e3037cf6a77602c542068"
+    },
+    "app/src/main/java/com/abrah/nightmare/CustomModels.kt": {
+      "bytes": 110854,
+      "sha256": "2001a0ff892fb9603197b438c8138c4f185965e411f95988d19f9b068b569b54"
+    },
+    "app/src/main/java/com/abrah/nightmare/detail/Detailer.kt": {
+      "bytes": 15084,
+      "sha256": "e297877b7c1ffdbba0c4196d232583a9b91193694af30738a822860d0550f7ff"
+    },
+    "app/src/main/java/com/abrah/nightmare/detail/PartDetector.kt": {
+      "bytes": 10426,
+      "sha256": "f0fafb4e866e5701007e45cf6d3c067f2752e7c465ef3ce21d5d2e782ec3885b"
+    },
+    "app/src/main/java/com/abrah/nightmare/DeviceProbe.kt": {
+      "bytes": 27667,
+      "sha256": "589440381324ea59513709d51fc6c0abbcc963259e552bb8cfc3226470db8f6c"
+    },
+    "app/src/main/java/com/abrah/nightmare/DitEngine.kt": {
+      "bytes": 25642,
+      "sha256": "bb20f60a8ec56a77c1792c01d78c42ed4133d1197d4fff9a95990ac590d7b082"
+    },
+    "app/src/main/java/com/abrah/nightmare/DitGpu.kt": {
+      "bytes": 8453,
+      "sha256": "7fe1280ca0b7c0aabf3f83c5e73b4c8b6d51d4a3a64392db802fa75aa7710d33"
+    },
+    "app/src/main/java/com/abrah/nightmare/DownloadNotice.kt": {
+      "bytes": 5762,
+      "sha256": "1e6db83e8ec4829110d7426e2e835d4fa76f59c0653a464281c5da1560370245"
+    },
+    "app/src/main/java/com/abrah/nightmare/EmptyPictures.kt": {
+      "bytes": 2808,
+      "sha256": "5918f7d49eb9e5055633502857b359042e3480d679f2cf6850d6fb3134128b9d"
+    },
+    "app/src/main/java/com/abrah/nightmare/ErrorReport.kt": {
+      "bytes": 14380,
+      "sha256": "b28fa2c49fcdee414474ab66427bf305af8cbc937f38d129566ff0f709f2bfcb"
+    },
+    "app/src/main/java/com/abrah/nightmare/Executor.kt": {
+      "bytes": 165252,
+      "sha256": "da3f4f7860bafc0003d0647653aba0235db2d229de5672648784aebdb04cfe4a"
+    },
+    "app/src/main/java/com/abrah/nightmare/Fp8Widen.kt": {
+      "bytes": 11647,
+      "sha256": "f97d91556ed892f5e885a0fff1d8c4a02cfa4ad1fc39215c386e410705e5d06f"
+    },
+    "app/src/main/java/com/abrah/nightmare/Framing.kt": {
+      "bytes": 21687,
+      "sha256": "738d836f1f2c85280386c30734e1ab46e6117b39f5a907783fbad4f096a30bf7"
+    },
+    "app/src/main/java/com/abrah/nightmare/Fused.kt": {
+      "bytes": 160367,
+      "sha256": "bcd3c57f81c4e23a24b5a081830e2a39c3a9a5114aae0050486c6e55c8b92a03"
+    },
+    "app/src/main/java/com/abrah/nightmare/GgufHeader.kt": {
+      "bytes": 11513,
+      "sha256": "0b31f38385ed6bd8967ab5fe0cc05857c89d5ee345e1936186cafdf1ea9da17f"
+    },
+    "app/src/main/java/com/abrah/nightmare/GgufWiden.kt": {
+      "bytes": 13530,
+      "sha256": "67fdca92c02106b1c5fcd1a6e7909d825a779c9c1a10cfd1cc6036c1675112a7"
+    },
+    "app/src/main/java/com/abrah/nightmare/Graph.kt": {
+      "bytes": 49899,
+      "sha256": "1709cdc7eda2fb9400cab25f2f11bd36207cdfa20c11448598a1f5f9aaed4d88"
+    },
+    "app/src/main/java/com/abrah/nightmare/GraphRetarget.kt": {
+      "bytes": 1030,
+      "sha256": "b464187fec9ccb78dfa09a23ada02ff8b5d65361da96cd5481bcb6f669342294"
+    },
+    "app/src/main/java/com/abrah/nightmare/HarnessOps.kt": {
+      "bytes": 302406,
+      "sha256": "3c7d5ed88b9d8c9866bb41b76be27b3b67cda163b46b8825a14a62be905a2a1a"
+    },
+    "app/src/main/java/com/abrah/nightmare/HarnessViewModel.kt": {
+      "bytes": 508020,
+      "sha256": "449a2a02b4f8bb0c2f1d5d4283ed6fd99794762623bf9808e9687bf091e25059"
+    },
+    "app/src/main/java/com/abrah/nightmare/HexFallback.kt": {
+      "bytes": 1857,
+      "sha256": "aa68b749a669800c3d46818e9af7d7123121a30e069fd0308d5da281f937b0be"
+    },
+    "app/src/main/java/com/abrah/nightmare/HostSurface.kt": {
+      "bytes": 16736,
+      "sha256": "b22934298c4fdc638a354260bc028f4ef642265b43d12da897d7dc8669a793f2"
+    },
+    "app/src/main/java/com/abrah/nightmare/ImageCaption.kt": {
+      "bytes": 26972,
+      "sha256": "f36af444417d335119528c0198cfb047398611c85f68a1d35808f53a921b3c5c"
+    },
+    "app/src/main/java/com/abrah/nightmare/ImageSaver.kt": {
+      "bytes": 5469,
+      "sha256": "6a5020a8cf73ba4e0d73348b7e119c4d6b26e83c542e74363654ad2e0eda3c63"
+    },
+    "app/src/main/java/com/abrah/nightmare/ImageStore.kt": {
+      "bytes": 9778,
+      "sha256": "1bf0454b0dccb6d02aa3f07c34a35c91361fce03e00ae9284ee3d6362600444f"
+    },
+    "app/src/main/java/com/abrah/nightmare/InpaintCrop.kt": {
+      "bytes": 8181,
+      "sha256": "b3d0b72b7513f8cc86c5ff36c208959d17c72c888ea0489be860f813753ec055"
+    },
+    "app/src/main/java/com/abrah/nightmare/InpaintPixels.kt": {
+      "bytes": 10487,
+      "sha256": "f08e3b0a3f3ec0c9197a247ddcf2d50ad23fb469318401060352f722dacf042f"
+    },
+    "app/src/main/java/com/abrah/nightmare/Int8Gguf.kt": {
+      "bytes": 11595,
+      "sha256": "562e4b907ad246854dabb1137ecf8adda6f852881107733eab8b5ee93751ee85"
+    },
+    "app/src/main/java/com/abrah/nightmare/IpAdapter.kt": {
+      "bytes": 18351,
+      "sha256": "6e0068ff4a46211ac29d4db254f66858307063b257b99176cd547c1ebac19f1e"
+    },
+    "app/src/main/java/com/abrah/nightmare/IrisGguf.kt": {
+      "bytes": 2940,
+      "sha256": "386b8b33572090075b9ca64ca7dde8fc78a723bec81315885d0a96de78700400"
+    },
+    "app/src/main/java/com/abrah/nightmare/JsRuntime.kt": {
+      "bytes": 7674,
+      "sha256": "06a79a01b1b5e57a4833c8931414a4f7f037e4642987f592e13fb49e1906dbed"
+    },
+    "app/src/main/java/com/abrah/nightmare/LocalDreamModels.kt": {
+      "bytes": 2913,
+      "sha256": "7403dd2c109b5fadc80b24ee04a9a03213f599caf43c1dfb3cd3c2d28ce15101"
+    },
+    "app/src/main/java/com/abrah/nightmare/LoraClean.kt": {
+      "bytes": 8590,
+      "sha256": "bb44519b71bc6a99cf7ebfc9865303d950710ad26044baafa09c3312c34a2096"
+    },
+    "app/src/main/java/com/abrah/nightmare/LoraInstall.kt": {
+      "bytes": 5007,
+      "sha256": "96eae4793faf6483390bea2b6a4ca5d891911e98bf17efbba4e58fd88971798e"
+    },
+    "app/src/main/java/com/abrah/nightmare/LoraLibrary.kt": {
+      "bytes": 10371,
+      "sha256": "1e0a70f29255df3a0fef35b7cd9cd143c7021d44bb882b28413e65b4e3b3cc0c"
+    },
+    "app/src/main/java/com/abrah/nightmare/LoraNotes.kt": {
+      "bytes": 3255,
+      "sha256": "7d4fd01bdbbe86edaef7454f19dc9e49714fc583a42e2b82963e12a9e1042d19"
+    },
+    "app/src/main/java/com/abrah/nightmare/LoraSources.kt": {
+      "bytes": 21385,
+      "sha256": "88832de13fb0dbcf8b3734ea934c81198cd90f6ea22f9ec637ccb96907f5ae63"
+    },
+    "app/src/main/java/com/abrah/nightmare/LoraSpec.kt": {
+      "bytes": 5405,
+      "sha256": "6c594f50911b8fe818050f78548d32415db14dda84845a948a263dfd7ea22532"
+    },
+    "app/src/main/java/com/abrah/nightmare/MainActivity.kt": {
+      "bytes": 89008,
+      "sha256": "192846dbaeda612846994aaee070ee8c69fc755dcc99916886544c423ec19e37"
+    },
+    "app/src/main/java/com/abrah/nightmare/Mask.kt": {
+      "bytes": 34898,
+      "sha256": "8d604fe06f98b1751c801e1c077a8c7a52ef75bbd93420bb4103c097cf1aaad3"
+    },
+    "app/src/main/java/com/abrah/nightmare/MaskDefaults.kt": {
+      "bytes": 1701,
+      "sha256": "69cca538073f1048f44a3ff391b7d15dfb0c9df5625697375778d75c59d3f20c"
+    },
+    "app/src/main/java/com/abrah/nightmare/ModelCatalog.kt": {
+      "bytes": 193028,
+      "sha256": "e8931049afae7f2750076cf5f05293fca22e5ba09a34642feefec01a2c1843f5"
+    },
+    "app/src/main/java/com/abrah/nightmare/ModelFeatures.kt": {
+      "bytes": 5445,
+      "sha256": "4f38cbe29f5b2b538f351c9fdb82b65664d9ae49f1cfab72cbd5970033e2ed81"
+    },
+    "app/src/main/java/com/abrah/nightmare/ModelInstaller.kt": {
+      "bytes": 36028,
+      "sha256": "ea52803e8867c082c1783f3a190f75cafb5c2c3c71e281cb3bcdae65de57d613"
+    },
+    "app/src/main/java/com/abrah/nightmare/ModelStorage.kt": {
+      "bytes": 11284,
+      "sha256": "9bd03c61ba744074694380ffc12a046226cc8bbf00665a506a17d63a51b08693"
+    },
+    "app/src/main/java/com/abrah/nightmare/MossGguf.kt": {
+      "bytes": 3971,
+      "sha256": "00aa4b01e84440af7f73b22d862e44ca1648bd6a51ca85e85257ab5d51984e9c"
+    },
+    "app/src/main/java/com/abrah/nightmare/MossLayout.kt": {
+      "bytes": 14383,
+      "sha256": "919f3dbbe11f709f7455d282ac9ba6ba608c444ee9a72907ad3dd6a91e621d6b"
+    },
+    "app/src/main/java/com/abrah/nightmare/MxFp8Gguf.kt": {
+      "bytes": 9023,
+      "sha256": "8c9966485078be90150dd66936dae64dd4508d1697d6c719a128eb8f10606011"
+    },
+    "app/src/main/java/com/abrah/nightmare/npu/AppAssets.kt": {
+      "bytes": 3455,
+      "sha256": "4b415aea0b90b7d03a2dcf18379b7bd25a5b870bfb7f2b8837ff293c15221592"
+    },
+    "app/src/main/java/com/abrah/nightmare/npu/AudioMux.kt": {
+      "bytes": 13834,
+      "sha256": "72c0f5c5e7e4587caf5e5415b64e37e4cb127f71e4291f069faaf47e95f01267"
+    },
+    "app/src/main/java/com/abrah/nightmare/npu/ClipTokenizer.kt": {
+      "bytes": 6772,
+      "sha256": "f97876fa7e27fd3a5c0a2d73e818f7f20484107d59645110d30a301a977293a5"
+    },
+    "app/src/main/java/com/abrah/nightmare/npu/DriverFrames.kt": {
+      "bytes": 2583,
+      "sha256": "9a605bc9a88bfcaeadd01b0a38f2fc8aebeccaecc04afa3ab66927088120eab1"
+    },
+    "app/src/main/java/com/abrah/nightmare/npu/FilmJoin.kt": {
+      "bytes": 9667,
+      "sha256": "b35dce18adf08291d9bc66e653fe2a7560aaecd83cf38d2a67de207890edd3b3"
+    },
+    "app/src/main/java/com/abrah/nightmare/npu/FirstFrame.kt": {
+      "bytes": 11919,
+      "sha256": "7cd693a7fa5a8558c2543b9c3a028ff6b85319931ef5f9824fb38d141e840077"
+    },
+    "app/src/main/java/com/abrah/nightmare/npu/FrameInterp.kt": {
+      "bytes": 9935,
+      "sha256": "8b5d3115eaad6cbba77501455ad2dee6ddad50014b07d47768ada0f9ec3e32f1"
+    },
+    "app/src/main/java/com/abrah/nightmare/npu/H3Node.kt": {
+      "bytes": 10390,
+      "sha256": "0641bbdf4427ece2b118976d375798b66dd160c0a5f30eb68c7ec4ecd5f8ad20"
+    },
+    "app/src/main/java/com/abrah/nightmare/npu/LatentOps.kt": {
+      "bytes": 6853,
+      "sha256": "169cbe981447c142a4fd695e8a6b804d12634bf7e3791c6a7382c4ff96849ac1"
+    },
+    "app/src/main/java/com/abrah/nightmare/npu/LoadVideoNode.kt": {
+      "bytes": 4869,
+      "sha256": "8be713ad84327bbe442556a9ffa6cd2a32d46ad901571badbcdc5f97dbbb22cc"
+    },
+    "app/src/main/java/com/abrah/nightmare/npu/MotionTrack.kt": {
+      "bytes": 12518,
+      "sha256": "5389d88017932423160f0144654a7c698fe1612dd43abaf46afdb46fedef83d5"
+    },
+    "app/src/main/java/com/abrah/nightmare/npu/NativeQnn.kt": {
+      "bytes": 3855,
+      "sha256": "827d7b6369cf95ef05fddfec74e4046a34960664cf2fdbb633bbae1e5ba3ba69"
+    },
+    "app/src/main/java/com/abrah/nightmare/npu/NpuCanary.kt": {
+      "bytes": 7152,
+      "sha256": "dbab4c5ee9d51b8a10cdb3979931b70b2de31d0ca9ceea02ade532e812348cf6"
+    },
+    "app/src/main/java/com/abrah/nightmare/npu/NpuFiles.kt": {
+      "bytes": 4499,
+      "sha256": "2ec9f81991ec0377702c12adc7058ff497028fd4be376c5af6a94b052a7a648f"
+    },
+    "app/src/main/java/com/abrah/nightmare/npu/QnnRunner.kt": {
+      "bytes": 9770,
+      "sha256": "ff84412dd20734a120babf466718531a44db5ca2775311da708a5e7627f00cd5"
+    },
+    "app/src/main/java/com/abrah/nightmare/npu/RunResume.kt": {
+      "bytes": 3399,
+      "sha256": "67e6ba0d7663caf9ad25c99535b762b4121a21a50e991e3f7ba34e10b2af65c0"
+    },
+    "app/src/main/java/com/abrah/nightmare/npu/Scheduler.kt": {
+      "bytes": 4719,
+      "sha256": "1904006fed908d078e3c39361e776457aad0b80dfcf83b168edd618899a0f9f6"
+    },
+    "app/src/main/java/com/abrah/nightmare/npu/T5Tokenizer.kt": {
+      "bytes": 6896,
+      "sha256": "f3a9c0c20db4d892bddfefba6e3f931a97f6eaa8382345ad34c0c7edfcb2134f"
+    },
+    "app/src/main/java/com/abrah/nightmare/npu/TensorStore.kt": {
+      "bytes": 3219,
+      "sha256": "a146e2699dd7d9e7a52732989750b5feb273419ec4e4fbbfb5f010121fd0aff0"
+    },
+    "app/src/main/java/com/abrah/nightmare/npu/Video.kt": {
+      "bytes": 26557,
+      "sha256": "a39e6e53720c170dbda856f98cd6023827604946f944ceb8058866a11d378885"
+    },
+    "app/src/main/java/com/abrah/nightmare/npu/VideoGate.kt": {
+      "bytes": 3302,
+      "sha256": "b7ada2cc9eca7f142690c79062d77009c396e7a383213305ea1288d1665d0d50"
+    },
+    "app/src/main/java/com/abrah/nightmare/npu/VideoInstaller.kt": {
+      "bytes": 10581,
+      "sha256": "fbffa1eced1ae28d5f0227327d0826a823e203420248e7caf1c2d15a01f46357"
+    },
+    "app/src/main/java/com/abrah/nightmare/npu/VideoNodes.kt": {
+      "bytes": 25158,
+      "sha256": "a991a7f281678abb7ae88c089c1bb8c6bf8f1bfc7fa9a05a91cc215bfba35294"
+    },
+    "app/src/main/java/com/abrah/nightmare/npu/VideoPrompts.kt": {
+      "bytes": 10471,
+      "sha256": "cbe42ae0b69b00d11e670ea8ac8df34951458564977ea25a4b07d7afb614b4b3"
+    },
+    "app/src/main/java/com/abrah/nightmare/npu/VideoSplitNodes.kt": {
+      "bytes": 20131,
+      "sha256": "96371ee97417f8a65cf111ca4c3d569fdd7995533a69c9c9de4a60b1f44cb7f2"
+    },
+    "app/src/main/java/com/abrah/nightmare/npu/VideoStructure.kt": {
+      "bytes": 7928,
+      "sha256": "95c3544724e340b19bf0287641c33a94f6e916372160bc5ca1effc8acf775fa7"
+    },
+    "app/src/main/java/com/abrah/nightmare/npu/VideoWriter.kt": {
+      "bytes": 17135,
+      "sha256": "bf6d244871774e1db7e616108ef0aced075a4a8de05d29dfa61305845b19ee96"
+    },
+    "app/src/main/java/com/abrah/nightmare/npu/WanA14.kt": {
+      "bytes": 4247,
+      "sha256": "41ba2ff767f55f849a5fc03c4572a8787f0823210aa9b1ab906610d3e077ec16"
+    },
+    "app/src/main/java/com/abrah/nightmare/npu/WanFun.kt": {
+      "bytes": 15362,
+      "sha256": "965cd435fd5008856417d21c7a2d7c40e1b89e92d507fcf2d8fa753375f65e51"
+    },
+    "app/src/main/java/com/abrah/nightmare/npu/WanNsfw13.kt": {
+      "bytes": 3079,
+      "sha256": "f3bd318743a1dae3a0923f8150a8bc43ea2404949288a510f8cd1239041520e0"
+    },
+    "app/src/main/java/com/abrah/nightmare/npu/WanParts.kt": {
+      "bytes": 7109,
+      "sha256": "4b1295af5ef8c72e96a481372389000a1ec2911bfcdb7ae36af68bd92fa0133c"
+    },
+    "app/src/main/java/com/abrah/nightmare/npu/WanVideoNode.kt": {
+      "bytes": 88671,
+      "sha256": "6cdc4b64d25ef5b6c954eb6c43bee119a17360256dba3c384eca91a398be4c80"
+    },
+    "app/src/main/java/com/abrah/nightmare/OpService.kt": {
+      "bytes": 7800,
+      "sha256": "b8bc2100d73db92b1a212ec1d4d2ed699b05b1aab5782e2fc44d2819af150eed"
+    },
+    "app/src/main/java/com/abrah/nightmare/Perf.kt": {
+      "bytes": 849,
+      "sha256": "33267066130d5feabbaf8acbc51f89b799a0d891dbc74cf128dcf9b6be60f40a"
+    },
+    "app/src/main/java/com/abrah/nightmare/PictureModels.kt": {
+      "bytes": 1876,
+      "sha256": "f6583402b3ef8c6467ea388df2c8548850f7b78892a4b7577fb9ccd98976ec73"
+    },
+    "app/src/main/java/com/abrah/nightmare/Plugin.kt": {
+      "bytes": 17571,
+      "sha256": "e11188cdc3578ceda8d91c3ec3bef966afc27ffdd86c3b0638565f734e837328"
+    },
+    "app/src/main/java/com/abrah/nightmare/PluginInstaller.kt": {
+      "bytes": 8286,
+      "sha256": "84349519ab245df780183cc1d50a9af0203f8f9581761d99fec95d813eee3212"
+    },
+    "app/src/main/java/com/abrah/nightmare/portrait/AnimatePortraitNode.kt": {
+      "bytes": 8974,
+      "sha256": "1fb1d1d6df3e4a2440ff1bd580bc504658ad75a9aaeaa331a95cdaef2535db6d"
+    },
+    "app/src/main/java/com/abrah/nightmare/portrait/FaceEditNode.kt": {
+      "bytes": 4372,
+      "sha256": "a09db902a191c31a811d30365e9b7ee13a738bbdbea27f2fe92dee041106bcfd"
+    },
+    "app/src/main/java/com/abrah/nightmare/portrait/LivePortrait.kt": {
+      "bytes": 13467,
+      "sha256": "c23ede84497635533d229d64f099e15775e7fd2f3a625a9992d610eaed678429"
+    },
+    "app/src/main/java/com/abrah/nightmare/portrait/NativePortrait.kt": {
+      "bytes": 1485,
+      "sha256": "b8ce0ca92f8c40592549e8fcb241cd2cfc0c48cf3338986793e9c8f61b5eea57"
+    },
+    "app/src/main/java/com/abrah/nightmare/pose/DepthEstimator.kt": {
+      "bytes": 11463,
+      "sha256": "de4fc946dbdd77c68a688e6fa9540b1a1979392f63eb04ac2317ced84a739364"
+    },
+    "app/src/main/java/com/abrah/nightmare/pose/OpenPoseRender.kt": {
+      "bytes": 14799,
+      "sha256": "baf1c96a83e8e6f2188d21f8bb2c383e2ce71513600e7b58c2d2e59b3ab91b6f"
+    },
+    "app/src/main/java/com/abrah/nightmare/pose/PoseDetector.kt": {
+      "bytes": 7179,
+      "sha256": "65a852165f0eafa6201c17a92753f0d4dd12a4610f3a4960fecf54337e92f878"
+    },
+    "app/src/main/java/com/abrah/nightmare/pose/PoseModel.kt": {
+      "bytes": 13114,
+      "sha256": "4453c1a3f0e4d7579d39e3b1487cc0f220787238f7b32f8620ceec5e7c148972"
+    },
+    "app/src/main/java/com/abrah/nightmare/pose/WholeBodyPose.kt": {
+      "bytes": 9435,
+      "sha256": "85b7826890f2d5c279530856b21fead817a5d1636092f0ccf670fb3a6ab1e8ab"
+    },
+    "app/src/main/java/com/abrah/nightmare/Prefs.kt": {
+      "bytes": 24857,
+      "sha256": "54c589b64dd9985bb96c31b519c9a9e60b9c1cb2132f37a48829d51eaa17aa3d"
+    },
+    "app/src/main/java/com/abrah/nightmare/Previews.kt": {
+      "bytes": 5162,
+      "sha256": "c31dd74239e02f3475b99f60c1266f5312db1d617abae14b4ca30fb8f8feafbc"
+    },
+    "app/src/main/java/com/abrah/nightmare/PromptLoras.kt": {
+      "bytes": 6345,
+      "sha256": "16f3f964a230436c9808507010355d2fd57419220fb3dfccc9c7e60e78e01ac9"
+    },
+    "app/src/main/java/com/abrah/nightmare/PromptTags.kt": {
+      "bytes": 7745,
+      "sha256": "bddd3b2619519e8712349d179fd09098c39ca515a7146228ca47ef806a3fd9fe"
+    },
+    "app/src/main/java/com/abrah/nightmare/PromptTokens.kt": {
+      "bytes": 14698,
+      "sha256": "8e604c8f5dd12a706903d236e1fb553c80035de5cae31866d9561a027ff1416c"
+    },
+    "app/src/main/java/com/abrah/nightmare/PromptTranslate.kt": {
+      "bytes": 8421,
+      "sha256": "eeac4a4f0c50b216b68d83ebe9683e8c3b5e60e398c0f7f929ca42b8d5371f9b"
+    },
+    "app/src/main/java/com/abrah/nightmare/QnnPack.kt": {
+      "bytes": 7937,
+      "sha256": "a3923f1c996d86d4ffe6d90f7bd2af6a43f4fd786ed7577bad846dc9e8d846b6"
+    },
+    "app/src/main/java/com/abrah/nightmare/Residency.kt": {
+      "bytes": 6630,
+      "sha256": "6cad236dbbe18078a63956feac1a49b0ae41a02e167750f8bf5b2a2c966471e8"
+    },
+    "app/src/main/java/com/abrah/nightmare/RunAlert.kt": {
+      "bytes": 5134,
+      "sha256": "2eb3a616fa54d4d6bbd2f616a9cc451cfddb4fb335429a174e494d9ef2e7cd9e"
+    },
+    "app/src/main/java/com/abrah/nightmare/RunLock.kt": {
+      "bytes": 1265,
+      "sha256": "3c9d891d04c15983a514b3d8c99e8ffa173f6c68018578a1e8bf65d60c4e7983"
+    },
+    "app/src/main/java/com/abrah/nightmare/RunWakeLock.kt": {
+      "bytes": 1808,
+      "sha256": "e1b0577dca4c988cdf9aa71f48b9fa29d0895d1a5dee6efa5eb445275d9f70e5"
+    },
+    "app/src/main/java/com/abrah/nightmare/SafetensorsGguf.kt": {
+      "bytes": 15359,
+      "sha256": "b5a1a9c470c4a3fef091ef930e24f97db842bbb9d1b04006c25b942c41e455ac"
+    },
+    "app/src/main/java/com/abrah/nightmare/segment/IdleRelease.kt": {
+      "bytes": 2168,
+      "sha256": "a374fb526865b92b333b0cb0abb0ec4443ee1246b73577b54791bf16c63a998b"
+    },
+    "app/src/main/java/com/abrah/nightmare/segment/ParseMask.kt": {
+      "bytes": 6978,
+      "sha256": "4ce1afb9a3ecbda39602861b0ee2d2269639ac9deee5ce7daacd3059af360357"
+    },
+    "app/src/main/java/com/abrah/nightmare/segment/ParseModel.kt": {
+      "bytes": 7049,
+      "sha256": "2e032363b8fce9df7b4c08c0655a59b22cb94b7dfa91baacde4d209f72fa15c6"
+    },
+    "app/src/main/java/com/abrah/nightmare/segment/Parser.kt": {
+      "bytes": 10273,
+      "sha256": "3c4296a8948121b48330b77ca44862640badc2c1bfe6deee4d8b5450d3658f86"
+    },
+    "app/src/main/java/com/abrah/nightmare/segment/Segmenter.kt": {
+      "bytes": 10971,
+      "sha256": "7fb51035866a18e8c312692d422c54a796d0bb5995b83e541b73ad8bd4938e4c"
+    },
+    "app/src/main/java/com/abrah/nightmare/segment/SegmentModel.kt": {
+      "bytes": 16810,
+      "sha256": "8cc3412056a6896198bc1166c07b9c859dc91cccea98af474c83c185459019e1"
+    },
+    "app/src/main/java/com/abrah/nightmare/segment/SelectObjectNode.kt": {
+      "bytes": 3406,
+      "sha256": "00a9175db7e65491c8f7727642452ffcf063c08ef7cf5f1b363d8eae45c7ceb1"
+    },
+    "app/src/main/java/com/abrah/nightmare/Share.kt": {
+      "bytes": 8125,
+      "sha256": "3a556c38f08b67aeaad39e30cee341c8e833ad1f703b3bf2e871e7d58c7c0480"
+    },
+    "app/src/main/java/com/abrah/nightmare/SpillFill.kt": {
+      "bytes": 7793,
+      "sha256": "0dd7d8f2c710c19a7e1bc9729e309d0d9574b9321b826f7df55d9f83fcf2fc45"
+    },
+    "app/src/main/java/com/abrah/nightmare/Streams.kt": {
+      "bytes": 1782,
+      "sha256": "bb3be09c14fdcae5ea5983562d634266d2c93d84ea4920106bb4170dda7ddf80"
+    },
+    "app/src/main/java/com/abrah/nightmare/SwapInputs.kt": {
+      "bytes": 20601,
+      "sha256": "8a030881372defb030bd711fab58f5893580a8efed2f1d805154119aef39a75b"
+    },
+    "app/src/main/java/com/abrah/nightmare/TagDictionary.kt": {
+      "bytes": 12982,
+      "sha256": "715aa809e2e1ee735847ca0130170f13ffd486d44815f2290c6fc254be04bb3e"
+    },
+    "app/src/main/java/com/abrah/nightmare/TempCleaner.kt": {
+      "bytes": 6477,
+      "sha256": "d426fffa74f2da0e223a617893527c5324a57402c90487d720fd524582e50d12"
+    },
+    "app/src/main/java/com/abrah/nightmare/TemplateLora.kt": {
+      "bytes": 25003,
+      "sha256": "928b344cd8f13d8cd52dadfd3327a63b57410691af76932d85b9b51d9df9cd32"
+    },
+    "app/src/main/java/com/abrah/nightmare/ui/Accents.kt": {
+      "bytes": 6623,
+      "sha256": "d11452ff3be9f8286684c66b2a1d9d895c13d928c7d9749a066ea95d46900239"
+    },
+    "app/src/main/java/com/abrah/nightmare/ui/AgentScreen.kt": {
+      "bytes": 31162,
+      "sha256": "2247e651db4a659acf62b54fe4537d3e5ce03cf6948f600befdea9024eb4a556"
+    },
+    "app/src/main/java/com/abrah/nightmare/ui/BottomSafe.kt": {
+      "bytes": 1433,
+      "sha256": "ec8fee22d30d41ef182700c23e0e2040a5fbb09f7be57ae936d5583859b24c64"
+    },
+    "app/src/main/java/com/abrah/nightmare/ui/ClipPlayer.kt": {
+      "bytes": 9001,
+      "sha256": "cdde4426e0ef72b53a50cb88da67b7adacb91d2d2cef2af4bf32f50d309eb3eb"
+    },
+    "app/src/main/java/com/abrah/nightmare/ui/ConfirmDelete.kt": {
+      "bytes": 1979,
+      "sha256": "c9f10aa303ce2bb404d9f2288d5249167d9408aad3f60cef6b48bb80cfca0b83"
+    },
+    "app/src/main/java/com/abrah/nightmare/ui/CrashNotice.kt": {
+      "bytes": 5076,
+      "sha256": "c5a8dc0ba727b01e8cc1c062c1428f0a1a5f9311d91fefead6c28deff86e341b"
+    },
+    "app/src/main/java/com/abrah/nightmare/ui/DeviceSheet.kt": {
+      "bytes": 6746,
+      "sha256": "5d4eb1f4e91d699744e18a88b56cfcbcbbaff4afc117a947c2165b2fac847c73"
+    },
+    "app/src/main/java/com/abrah/nightmare/ui/DiagnoseDialog.kt": {
+      "bytes": 2203,
+      "sha256": "1afed0ce0b6f1040395d237edbfde5b758f1380764286a26343a84d2dac22a66"
+    },
+    "app/src/main/java/com/abrah/nightmare/ui/EraserIcon.kt": {
+      "bytes": 16097,
+      "sha256": "92ba60c64df5338e7d27a9fb7c00b28ae4c398cc0ec33bada08fef951466e59e"
+    },
+    "app/src/main/java/com/abrah/nightmare/ui/ErrorNotice.kt": {
+      "bytes": 8519,
+      "sha256": "b66b25722d13f336ce29181e246580b5737e2dd45af7bd5a63687d71bfbe59af"
+    },
+    "app/src/main/java/com/abrah/nightmare/ui/FadingEdges.kt": {
+      "bytes": 2244,
+      "sha256": "11a379bb52201f4edb730cab015acd88985f6bbe85487e3e4dce03e211d79f7e"
+    },
+    "app/src/main/java/com/abrah/nightmare/ui/ImportCallout.kt": {
+      "bytes": 3628,
+      "sha256": "b5a60531f86fc4a25cce0e1f5510f4767de79f93f358cb1b7435b5b653d39299"
+    },
+    "app/src/main/java/com/abrah/nightmare/ui/ImportDialog.kt": {
+      "bytes": 7249,
+      "sha256": "431675cc8943651780192dfdd15b970ed59f1533bb2f71d67a5e67d512c3a708"
+    },
+    "app/src/main/java/com/abrah/nightmare/ui/InfoTransfer.kt": {
+      "bytes": 7505,
+      "sha256": "cdc58e02787aeefa52f5b270da8c3907bb18d297ff505e9a935cb4fff9bbb106"
+    },
+    "app/src/main/java/com/abrah/nightmare/ui/LibraryScreen.kt": {
+      "bytes": 25105,
+      "sha256": "e1c718120be8491d15d46d689d768b281e38b5f9eb4ba03a147043964f46760d"
+    },
+    "app/src/main/java/com/abrah/nightmare/ui/LoraBrowser.kt": {
+      "bytes": 27247,
+      "sha256": "cbabfe3300b9e3ae60d0b72a728c3fad26695b65bb1515abe74c9e4308be8de1"
+    },
+    "app/src/main/java/com/abrah/nightmare/ui/Markdown.kt": {
+      "bytes": 9592,
+      "sha256": "3d5d81610df98296147a7e41b996ecb770782ad84fd937cc327d0c1cb675f3b3"
+    },
+    "app/src/main/java/com/abrah/nightmare/ui/ModelBrowser.kt": {
+      "bytes": 44549,
+      "sha256": "6d3d772acf2fa8bd9e504a293bcac04780cb322aaf67316f47529a979124ee86"
+    },
+    "app/src/main/java/com/abrah/nightmare/ui/ModelsScreen.kt": {
+      "bytes": 68072,
+      "sha256": "cf7b9e8f83f58c3f0d00e09a1c771cc0b3a59e32c77a740f300ece076d0f6a93"
+    },
+    "app/src/main/java/com/abrah/nightmare/ui/NotifyAsk.kt": {
+      "bytes": 1075,
+      "sha256": "d42c1dcb432face5de8cf0fd6818da017edb107c62d73622bd808f5642d4b658"
+    },
+    "app/src/main/java/com/abrah/nightmare/ui/PullDownSheet.kt": {
+      "bytes": 19345,
+      "sha256": "ddc7f3db61e32550e0d4f6727425209de350ff6d73c35b22a2a6c7634fadc46a"
+    },
+    "app/src/main/java/com/abrah/nightmare/ui/ResultsScreen.kt": {
+      "bytes": 93068,
+      "sha256": "49983759450f1b607b5fd93f7e80f42787e111c32115781e3b6174c20f3280b6"
+    },
+    "app/src/main/java/com/abrah/nightmare/ui/ReviewSheet.kt": {
+      "bytes": 7275,
+      "sha256": "6ad7f2883300bfac5243dedbca89eabec9a07793afe4fa77ef681e8198e08e46"
+    },
+    "app/src/main/java/com/abrah/nightmare/ui/SaveIcon.kt": {
+      "bytes": 11578,
+      "sha256": "af5b374de4ad174fb0ba4734ef44aae9c8355511b6de2abef7a28c21458fbf99"
+    },
+    "app/src/main/java/com/abrah/nightmare/ui/ScreenHeader.kt": {
+      "bytes": 4007,
+      "sha256": "0dd14e95d4bd7f9d86e267300f670f228f32c02c711534fd46e704c36332bb9f"
+    },
+    "app/src/main/java/com/abrah/nightmare/ui/SendToDialog.kt": {
+      "bytes": 4632,
+      "sha256": "65f0de5ca3a17edacb95d0ca0606bf360d8246ef90b50411d693482edbf17cca"
+    },
+    "app/src/main/java/com/abrah/nightmare/ui/SettingsScreen.kt": {
+      "bytes": 64287,
+      "sha256": "2becb5be45e21505b87cfe8f0e9fe3c84d8dd0882d6dfc7e8a05369edf969541"
+    },
+    "app/src/main/java/com/abrah/nightmare/ui/ShellDrawer.kt": {
+      "bytes": 18157,
+      "sha256": "91e482051d21152cc461264112a6932f9e83e66b0b579e8670882ff10e4018ed"
+    },
+    "app/src/main/java/com/abrah/nightmare/ui/ShortWindow.kt": {
+      "bytes": 1482,
+      "sha256": "9283e5cb6fee020515b532ac3c544088a32f7bed7cd145c3451b2a3813ee1075"
+    },
+    "app/src/main/java/com/abrah/nightmare/ui/Studio.kt": {
+      "bytes": 9779,
+      "sha256": "4f8eb6986c93ca7a3c55b9ed51e506540a4161cd50591269089a7019e10c51f9"
+    },
+    "app/src/main/java/com/abrah/nightmare/ui/StudioControls.kt": {
+      "bytes": 7637,
+      "sha256": "feb6e31930ddd7804932569fa5647c80ba3b8c54183a2546b19fcca883b80660"
+    },
+    "app/src/main/java/com/abrah/nightmare/ui/Theme.kt": {
+      "bytes": 16520,
+      "sha256": "6d5d879fec51d9c8f091b02e11321deee6a84ef855758232af52fc900d8f3111"
+    },
+    "app/src/main/java/com/abrah/nightmare/ui/UltraFixDialog.kt": {
+      "bytes": 4008,
+      "sha256": "c373efe5f5b5a7153f760fb38d1e8a87260fe849b793b558eb616c211d273b56"
+    },
+    "app/src/main/java/com/abrah/nightmare/ui/WorkflowsScreen.kt": {
+      "bytes": 20660,
+      "sha256": "fd6e41b82c73ff68dc1139da094fd292066e8d712c3e2aafd1c7b897705c23a2"
+    },
+    "app/src/main/java/com/abrah/nightmare/UltraFix.kt": {
+      "bytes": 2519,
+      "sha256": "9eacfa88c59b2f6ec048ffa66fc79cc05ff2006a11b0ddb977b421fd2bd80901"
+    },
+    "app/src/main/java/com/abrah/nightmare/Upscalers.kt": {
+      "bytes": 20485,
+      "sha256": "81f4c7ba7651748b8254b536b110aad18bb11e479bc0eb79ef71fc06eccdc7b7"
+    },
+    "app/src/main/java/com/abrah/nightmare/WanGguf.kt": {
+      "bytes": 2051,
+      "sha256": "fd6a276ea2f72158e5f7684537f624e36b2a121d8e9e85b46f8014d0fd328cf1"
+    },
+    "app/src/main/res/drawable/ic_copy.xml": {
+      "bytes": 516,
+      "sha256": "42a72f795bc3ff6ba45ecc15c87dc5c23c654ca6e2b6f95170f93c6b6d10ce6b"
+    },
+    "app/src/main/res/drawable/ic_gallery.xml": {
+      "bytes": 807,
+      "sha256": "d56cf8af661fb40f5affc41fed0a8fd08fbcdcb3c03c807d9d29008c5362668e"
+    },
+    "app/src/main/res/drawable-nodpi/brand_logo.png": {
+      "bytes": 32266,
+      "sha256": "58e6bed70760739f26b6060ac979ce9971e9eef33f2736b55b1d85fde51ab2d3"
+    },
+    "app/src/main/res/font/inter_bold.ttf": {
+      "bytes": 420428,
+      "sha256": "288316099b1e0a47a4716d159098005eef7c0066921f34e3200393dbdb01947f"
+    },
+    "app/src/main/res/font/inter_medium.ttf": {
+      "bytes": 417300,
+      "sha256": "97ad806f526e41546d46365bb3a393145f75b7b1568913db74549ad8b8dba872"
+    },
+    "app/src/main/res/font/inter_regular.ttf": {
+      "bytes": 411640,
+      "sha256": "40d692fce188e4471e2b3cba937be967878f631ad3ebbbdcd587687c7ebe0c82"
+    },
+    "app/src/main/res/font/inter_semibold.ttf": {
+      "bytes": 419744,
+      "sha256": "78a843fade9d4612a5567302fb595b56976eb5fcebf4fea5a5912d638bafcde3"
+    },
+    "app/src/main/res/mipmap-anydpi-v26/ic_launcher.xml": {
+      "bytes": 406,
+      "sha256": "4e502d8b56047600005f0714c9a2d255c4190699ea13ca7ec02f1880568bbebf"
+    },
+    "app/src/main/res/mipmap-anydpi-v26/ic_launcher_round.xml": {
+      "bytes": 406,
+      "sha256": "4e502d8b56047600005f0714c9a2d255c4190699ea13ca7ec02f1880568bbebf"
+    },
+    "app/src/main/res/mipmap-hdpi/ic_launcher.png": {
+      "bytes": 6157,
+      "sha256": "6cb43f178a454160287f7d62fbcba97efe6ecb0478c825574adb8018476ee8ef"
+    },
+    "app/src/main/res/mipmap-hdpi/ic_launcher_round.png": {
+      "bytes": 6157,
+      "sha256": "6cb43f178a454160287f7d62fbcba97efe6ecb0478c825574adb8018476ee8ef"
+    },
+    "app/src/main/res/mipmap-mdpi/ic_launcher.png": {
+      "bytes": 3261,
+      "sha256": "340b99feb8d0707361b8647933080f6af1fb9b3523b1d1ea428727899d9f6bee"
+    },
+    "app/src/main/res/mipmap-mdpi/ic_launcher_round.png": {
+      "bytes": 3261,
+      "sha256": "340b99feb8d0707361b8647933080f6af1fb9b3523b1d1ea428727899d9f6bee"
+    },
+    "app/src/main/res/mipmap-xhdpi/ic_launcher.png": {
+      "bytes": 9758,
+      "sha256": "2d43830fa1c9307ca6b52d2147eb375d13b944c36d9d0ff89d725015c55229f4"
+    },
+    "app/src/main/res/mipmap-xhdpi/ic_launcher_round.png": {
+      "bytes": 9758,
+      "sha256": "2d43830fa1c9307ca6b52d2147eb375d13b944c36d9d0ff89d725015c55229f4"
+    },
+    "app/src/main/res/mipmap-xxhdpi/ic_launcher.png": {
+      "bytes": 19110,
+      "sha256": "2a9ae1fb9bb9b1d37307741507578a005252f6d9ae536c7d361f1af7724580e6"
+    },
+    "app/src/main/res/mipmap-xxhdpi/ic_launcher_round.png": {
+      "bytes": 19110,
+      "sha256": "2a9ae1fb9bb9b1d37307741507578a005252f6d9ae536c7d361f1af7724580e6"
+    },
+    "app/src/main/res/mipmap-xxxhdpi/ic_launcher.png": {
+      "bytes": 32266,
+      "sha256": "58e6bed70760739f26b6060ac979ce9971e9eef33f2736b55b1d85fde51ab2d3"
+    },
+    "app/src/main/res/mipmap-xxxhdpi/ic_launcher_background.png": {
+      "bytes": 16676,
+      "sha256": "d2573ed03e1a201775144e1a18343ef03d0ddea5dc418f2a0a5629eb7815fb69"
+    },
+    "app/src/main/res/mipmap-xxxhdpi/ic_launcher_foreground.png": {
+      "bytes": 8251,
+      "sha256": "0e937ba6fbe6bc2b6ed2da14080ef9a00ff987c8bdafa441884ec876c55a3b4f"
+    },
+    "app/src/main/res/mipmap-xxxhdpi/ic_launcher_round.png": {
+      "bytes": 32266,
+      "sha256": "58e6bed70760739f26b6060ac979ce9971e9eef33f2736b55b1d85fde51ab2d3"
+    },
+    "app/src/main/res/values/colors.xml": {
+      "bytes": 278,
+      "sha256": "d3759f56a2fbd6f4523545a3e731cfa68e12932958f12ba01858df647f426d85"
+    },
+    "app/src/main/res/values/strings.xml": {
+      "bytes": 133955,
+      "sha256": "866bf7bd5b0c7c8dfc0a5e754d407787ac253858ab1da6f7a4c862a47b947ccd"
+    },
+    "app/src/main/res/values/themes.xml": {
+      "bytes": 605,
+      "sha256": "c527a22d9a7832f076adddc3402b256773071bf99301bc7b8eae129c8f77ee3c"
+    },
+    "app/src/main/res/values-ru/strings.xml": {
+      "bytes": 190297,
+      "sha256": "76e8292eb7b75f9b7eef90eb439e0bdbe03d339fdf2f45ffd8c260264232f563"
+    },
+    "app/src/main/res/values-zh/strings.xml": {
+      "bytes": 133049,
+      "sha256": "dd9e95859ac9ea1cdbf1eeef5cd46bf0efdd4eae561c14a11b79f8b2fca5cb95"
+    },
+    "app/src/main/res/xml/file_paths.xml": {
+      "bytes": 575,
+      "sha256": "254b685838b2580d3a48d86755628cedf8db806a4667ff2b77c2738e0daa2ea5"
+    },
+    "app/src/main/res/xml/locales_config.xml": {
+      "bytes": 415,
+      "sha256": "a836cd605f4e85c544dc3653e58363c7a9f57cfa1fd701306edaff7904f1c9e8"
+    },
+    "app/src/test/java/com/abrah/nightmare/AddObjectsTest.kt": {
+      "bytes": 8960,
+      "sha256": "64e02180752ca6c3d15acbf7ede0fcd91d1a3898448d881b9722ad3aa6d55510"
+    },
+    "app/src/test/java/com/abrah/nightmare/agent/AgentCanvasTest.kt": {
+      "bytes": 5008,
+      "sha256": "523076bb2d1db574c0ebe73a4b530ca359f9e07bcca958667a3d53f74b5d1866"
+    },
+    "app/src/test/java/com/abrah/nightmare/agent/AgentTest.kt": {
+      "bytes": 5768,
+      "sha256": "a2d5de66e95be0a57ea522e5424af8450ac559925e8b7b26a4636118e47ad6a5"
+    },
+    "app/src/test/java/com/abrah/nightmare/agent/ChatFitTest.kt": {
+      "bytes": 4975,
+      "sha256": "41160178e855bb1030149e03a44398a0e41b6b34bca2c94911f3ae09ee28afac"
+    },
+    "app/src/test/java/com/abrah/nightmare/AgentScreenshotTest.kt": {
+      "bytes": 3893,
+      "sha256": "b56fd217699ca864e9018202a4d0c5d4f0195e7dc480ab5edba060198e7f4878"
+    },
+    "app/src/test/java/com/abrah/nightmare/api/ApiTest.kt": {
+      "bytes": 12057,
+      "sha256": "11816f01b13ca2a352212b91b003e6ddcb416fbfaa63945687f6e78d07f96ca1"
+    },
+    "app/src/test/java/com/abrah/nightmare/BackendFailureReasonTest.kt": {
+      "bytes": 11164,
+      "sha256": "de1205ebb3e024141d381e6beb288b0cf5840041d15345b3fd1f358f70ca95cd"
+    },
+    "app/src/test/java/com/abrah/nightmare/BatchChoicesTest.kt": {
+      "bytes": 5599,
+      "sha256": "73fb813b66fbea9edbadf5a1aa081f41d66a24d5f11288b27c3be7e209072a73"
+    },
+    "app/src/test/java/com/abrah/nightmare/BatchParamsTest.kt": {
+      "bytes": 8700,
+      "sha256": "73df3ba7e4234621e1dfd27cc9b3f536a6a302609d6c2c854ea163e2a1eedc61"
+    },
+    "app/src/test/java/com/abrah/nightmare/BatchTest.kt": {
+      "bytes": 7674,
+      "sha256": "5b021330947a74144ddf14360091e4be11a02656ed958a52b8d1d6bafb25a88c"
+    },
+    "app/src/test/java/com/abrah/nightmare/BatteryHeatTest.kt": {
+      "bytes": 824,
+      "sha256": "e757538756c7f74dcd76a01fa830f7d7fe04a3333593a70206e50103566aa065"
+    },
+    "app/src/test/java/com/abrah/nightmare/BlankDiagnosisTest.kt": {
+      "bytes": 12352,
+      "sha256": "3d50dcc01cba3692bcf6849a432b940e631ec62da9d5d5adda4a37af259c7c16"
+    },
+    "app/src/test/java/com/abrah/nightmare/BlankPictureTest.kt": {
+      "bytes": 1173,
+      "sha256": "1722b4a73710b3435285c3f1530fe7559564daee14fef8f38900fa694915051c"
+    },
+    "app/src/test/java/com/abrah/nightmare/BringYourOwnDitTest.kt": {
+      "bytes": 3692,
+      "sha256": "ee1d6f05eb5db1ac6ce20048fb89adbd8a10537acef475a1696731cfe2ef7a7c"
+    },
+    "app/src/test/java/com/abrah/nightmare/CannyTest.kt": {
+      "bytes": 1921,
+      "sha256": "edf6a6d711051ccdc30141638d2b81d2c07b5f3a0cc414f242cea7b90b3b3030"
+    },
+    "app/src/test/java/com/abrah/nightmare/canvas/BeforeAfterPortTest.kt": {
+      "bytes": 4178,
+      "sha256": "475493df0b0b6671e44242618e30fa0a143707b4881582b51771f96458a3c7d6"
+    },
+    "app/src/test/java/com/abrah/nightmare/canvas/CanvasGeometryTest.kt": {
+      "bytes": 11362,
+      "sha256": "2f5a35fd23576b9bf11fee324e896624027553441be45d77162f747cf0695977"
+    },
+    "app/src/test/java/com/abrah/nightmare/canvas/CanvasScreenshotTest.kt": {
+      "bytes": 70970,
+      "sha256": "e8ace25c60d56c124dfeb352dd0d2763828174aae6be0b4cbeb3a4749db15a60"
+    },
+    "app/src/test/java/com/abrah/nightmare/canvas/CanvasStateTest.kt": {
+      "bytes": 57233,
+      "sha256": "cd3f2c4da335dfc833f471da7e932715cc86e8bca0b6786d64d4f7e000b7ca71"
+    },
+    "app/src/test/java/com/abrah/nightmare/canvas/CanvasTouchTest.kt": {
+      "bytes": 7816,
+      "sha256": "5d3e0e7fe3dabc02e5971d96db4041e9c89d49a76722ff0d9b91663a8308204f"
+    },
+    "app/src/test/java/com/abrah/nightmare/canvas/ComparePictureTest.kt": {
+      "bytes": 2985,
+      "sha256": "a82feb9260c466c1ef23ee2cde8d99cdae2e1e23d62f86919c17288cd588474f"
+    },
+    "app/src/test/java/com/abrah/nightmare/canvas/CropRectTest.kt": {
+      "bytes": 12002,
+      "sha256": "b97efacf215aa3ea9c7beb8dd66a300212fbe0a0a23b48f1cb88bc1c1c453249"
+    },
+    "app/src/test/java/com/abrah/nightmare/canvas/DescribeDialogTest.kt": {
+      "bytes": 8392,
+      "sha256": "f1e084770e33e18dc77ddb129a08c300c7c8a729ebf0a8fa81626063d890c903"
+    },
+    "app/src/test/java/com/abrah/nightmare/canvas/DrawPanelTest.kt": {
+      "bytes": 1818,
+      "sha256": "c49e4bba1c0639eee44c44c1bc64cdc11f108464968d1ec6712ed0481cacae07"
+    },
+    "app/src/test/java/com/abrah/nightmare/canvas/DrawWindowTest.kt": {
+      "bytes": 4978,
+      "sha256": "198013ae45c831954f42e33e1e7e477737d31eb8815013a377a216a9a7977775"
+    },
+    "app/src/test/java/com/abrah/nightmare/canvas/FaceEditSheetTest.kt": {
+      "bytes": 3791,
+      "sha256": "addb349064ce48fc4ddc804003ee4ca270e23c56e9303f58d00e0a9a193d7469"
+    },
+    "app/src/test/java/com/abrah/nightmare/canvas/H3ReferenceNoteTest.kt": {
+      "bytes": 1843,
+      "sha256": "90bae4bcd3fdcabca343c500b99f5a3c31efa50337cc06e3aa5aae9efb353944"
+    },
+    "app/src/test/java/com/abrah/nightmare/canvas/KnobLabelTest.kt": {
+      "bytes": 808,
+      "sha256": "140cb619d6b83b41984ef11a71548fea2588b8f426bf09c0b3b3541346efa933"
+    },
+    "app/src/test/java/com/abrah/nightmare/canvas/ModelSwapDialogTest.kt": {
+      "bytes": 11962,
+      "sha256": "a69fd13bd2730215eabf8b040182907b2fc692c3564e563a89ff43b3adaece64"
+    },
+    "app/src/test/java/com/abrah/nightmare/canvas/MossLayoutPanelTest.kt": {
+      "bytes": 2159,
+      "sha256": "a618f206d4b2109f84a145d2ba6e78643f05ec1c6d0360d022a49ee5820fadfe"
+    },
+    "app/src/test/java/com/abrah/nightmare/canvas/NarrowPhoneTest.kt": {
+      "bytes": 6822,
+      "sha256": "a519909a879622edd511783e3d3098a1638c1d63481268cbe34bddb718f795bd"
+    },
+    "app/src/test/java/com/abrah/nightmare/canvas/PaletteTest.kt": {
+      "bytes": 6899,
+      "sha256": "1dfb6959a6848dd83edf3cc120db6c65b05a7d554e88dba1f58f1ba4359c0ae3"
+    },
+    "app/src/test/java/com/abrah/nightmare/canvas/PictureActionsTest.kt": {
+      "bytes": 4293,
+      "sha256": "f89f46f24a58c601ead1c1d301e7795c107f0f6a4c8bc90106fca887e01ade16"
+    },
+    "app/src/test/java/com/abrah/nightmare/canvas/PromptToolbarTest.kt": {
+      "bytes": 3898,
+      "sha256": "5cf28cf04612756632f405e5c6d8487b62b1ac611c6aab335a76dbf24d3eba69"
+    },
+    "app/src/test/java/com/abrah/nightmare/canvas/ReferencePortsTest.kt": {
+      "bytes": 2576,
+      "sha256": "0b91b49fd4351cf7b13d9b5abe3ac52ea377ddfda4286815137af8946b4c74cc"
+    },
+    "app/src/test/java/com/abrah/nightmare/canvas/ReferencePreviewTest.kt": {
+      "bytes": 3472,
+      "sha256": "5c1b947adc955a1d4f87af737b3b18d7e8a2201b15904080028c7d5f3cb8240f"
+    },
+    "app/src/test/java/com/abrah/nightmare/canvas/ReferencesRowScreenshotTest.kt": {
+      "bytes": 1795,
+      "sha256": "68c39e279327baf42736f448bb01ece8224aad63bfc6115423847ee529c0d8fc"
+    },
+    "app/src/test/java/com/abrah/nightmare/canvas/RenameNodeTest.kt": {
+      "bytes": 11938,
+      "sha256": "c93f6e4b7772a23fc68027991c9b60bdd7ce5840b6c42d82316022fe1ab24e46"
+    },
+    "app/src/test/java/com/abrah/nightmare/canvas/ResetDefaultsTest.kt": {
+      "bytes": 3712,
+      "sha256": "4f6eabe4fbc3cf455138d8f19faafbab2c90305fcb2f0070ecd32d1c3a2de039"
+    },
+    "app/src/test/java/com/abrah/nightmare/canvas/RunFrameScreenshotTest.kt": {
+      "bytes": 1860,
+      "sha256": "45dca22eb361be1083180369a51462fb7687db921e2f855ab98f58066f7f9add"
+    },
+    "app/src/test/java/com/abrah/nightmare/canvas/RunStepLabelTest.kt": {
+      "bytes": 1152,
+      "sha256": "5742ecf964e7bbef2bf2bbb3a267b9c89d2a6da89ff8dc1d7f17323e9c8d3068"
+    },
+    "app/src/test/java/com/abrah/nightmare/canvas/SwapWiringTest.kt": {
+      "bytes": 11910,
+      "sha256": "7a1aa3b490daa7d2df7353bdd816b5195afa13791ea95cec04f7f67b75003765"
+    },
+    "app/src/test/java/com/abrah/nightmare/canvas/TagSuggestionsTest.kt": {
+      "bytes": 2023,
+      "sha256": "c07df3a3203a64a938f4283b832b7949a4c9e81123d4b8cd64acaf36cc650adf"
+    },
+    "app/src/test/java/com/abrah/nightmare/canvas/VideoGraphTest.kt": {
+      "bytes": 25862,
+      "sha256": "e19b9a4f5f4a1dfe848864b07dc39fef7a51d218c557f062ae718238204204ba"
+    },
+    "app/src/test/java/com/abrah/nightmare/canvas/WanSheetTest.kt": {
+      "bytes": 3135,
+      "sha256": "ab75d574da3ad27bfb8115b768db68ad4b986889a92a6d2b7fc5afe40f46f717"
+    },
+    "app/src/test/java/com/abrah/nightmare/canvas/WorkflowIoTest.kt": {
+      "bytes": 29139,
+      "sha256": "60e7a2847e0bbaaefeb940bea727d006cebd726ef6835ecfe058b7f76a1c8fa8"
+    },
+    "app/src/test/java/com/abrah/nightmare/canvas/WorkflowStoreTest.kt": {
+      "bytes": 3936,
+      "sha256": "ea8c706fe081f4adc71bbbc8bc509680a8f5a7614a9a5b8ab7a6f1ade0bd68d1"
+    },
+    "app/src/test/java/com/abrah/nightmare/ChipTempsTest.kt": {
+      "bytes": 1016,
+      "sha256": "edd9329f785953392cd9435c1bc04f7ef51138a0465e545e5028868e56f48e9c"
+    },
+    "app/src/test/java/com/abrah/nightmare/ColorToolsTest.kt": {
+      "bytes": 2494,
+      "sha256": "f49838d46cb08686473491c248bbc549addaa4304e7d84d67f2f565b493eb35a"
+    },
+    "app/src/test/java/com/abrah/nightmare/ContextKeyRetargetTest.kt": {
+      "bytes": 14454,
+      "sha256": "83f6015901c61961b0ea65fc2b003234570d2aa8b5e6b9717474b9af8371ee2d"
+    },
+    "app/src/test/java/com/abrah/nightmare/ControlNetLabelTest.kt": {
+      "bytes": 1101,
+      "sha256": "ab177e3b6e697b7c537a0e589742eaf225c9a63b6d36609bda2e6d918bebe3ad"
+    },
+    "app/src/test/java/com/abrah/nightmare/CrashReportTest.kt": {
+      "bytes": 7952,
+      "sha256": "390109a48236cb8e73b3a21f56143cb260756f7267efcfe05efb54276aa7be9c"
+    },
+    "app/src/test/java/com/abrah/nightmare/CustomModelsTest.kt": {
+      "bytes": 29240,
+      "sha256": "1a73410efcc2026165591e78c9ad2804bce568598de871c078f033a40c8f89d8"
+    },
+    "app/src/test/java/com/abrah/nightmare/DeriveSizesTest.kt": {
+      "bytes": 8844,
+      "sha256": "4ea9d762771e4952a8746e249bcdcbe1b42d9ced9e713ac56e93ba538cae05d5"
+    },
+    "app/src/test/java/com/abrah/nightmare/DetailerTest.kt": {
+      "bytes": 8961,
+      "sha256": "adec4f164fb1e039ea03a381c53e990732ec1906d9fe1cb177703000cc395847"
+    },
+    "app/src/test/java/com/abrah/nightmare/DialogGoldenTest.kt": {
+      "bytes": 7891,
+      "sha256": "5d7e9bccfeaa59af6e0da91d7e56e80fc209b0169091dc044ffb89ad82e355b2"
+    },
+    "app/src/test/java/com/abrah/nightmare/DitEngineSourcesTest.kt": {
+      "bytes": 1122,
+      "sha256": "ccc21ff413422aedf70f642ce55b6b27845ca646590115be85a383fa1031fe77"
+    },
+    "app/src/test/java/com/abrah/nightmare/DitGpuTest.kt": {
+      "bytes": 6206,
+      "sha256": "bd8343da685c3e47e755d759990d12c8c960b9e00d0b2ad4edb4bf7db2391dc9"
+    },
+    "app/src/test/java/com/abrah/nightmare/DitImportTest.kt": {
+      "bytes": 32473,
+      "sha256": "9fffaee074a61887306a86f7ee605001472167a9bf8357a2bb07fea8b9128395"
+    },
+    "app/src/test/java/com/abrah/nightmare/DitRefLogTest.kt": {
+      "bytes": 10561,
+      "sha256": "637387a395de6a37cf2cdd04657b715989445cefdee3e42b3c5342af02d333bc"
+    },
+    "app/src/test/java/com/abrah/nightmare/DitSpeedEnvTest.kt": {
+      "bytes": 2296,
+      "sha256": "d356f469df1b0ce88290950c62efaf8f7efbfae45e81a030d5d3dee364dde15e"
+    },
+    "app/src/test/java/com/abrah/nightmare/DownloadMirrorTest.kt": {
+      "bytes": 2679,
+      "sha256": "65bfb4c32263ad119bb016f2655ef97944f2cbb1478bd066f7e8826fbbe946b4"
+    },
+    "app/src/test/java/com/abrah/nightmare/DownloadNoticeTest.kt": {
+      "bytes": 3112,
+      "sha256": "49ca67aa3387f5fcf9b2c47a0a8f4950c0607dc052abd190648d171742b6baa9"
+    },
+    "app/src/test/java/com/abrah/nightmare/ErrorReportTest.kt": {
+      "bytes": 7282,
+      "sha256": "08786b9624bef04c82888d357f1d205830a300b8f46d50abe64f9485985b9e7d"
+    },
+    "app/src/test/java/com/abrah/nightmare/EsrganImportTest.kt": {
+      "bytes": 6299,
+      "sha256": "b1cec3e40e366451252618d42e0db30cb0e126b5bc45497056a464e8d99ed432"
+    },
+    "app/src/test/java/com/abrah/nightmare/ExecutorTest.kt": {
+      "bytes": 42286,
+      "sha256": "c2cf6be330ad1bca026a447cd4039d5dae6091bfa831c3a804dd36b981b3406c"
+    },
+    "app/src/test/java/com/abrah/nightmare/FastIdle.kt": {
+      "bytes": 5498,
+      "sha256": "19779d2e7beb454cf18fcf773ddaca5c5403bfce74490e67b23e50d82cc816b0"
+    },
+    "app/src/test/java/com/abrah/nightmare/Flux1FamilyTest.kt": {
+      "bytes": 3950,
+      "sha256": "06a977029e93d1552fcf1ca514b1c804f1e7ac5eb153ce1657de5043ed1ed3f1"
+    },
+    "app/src/test/java/com/abrah/nightmare/Fp8WidenTest.kt": {
+      "bytes": 8308,
+      "sha256": "66af7427737ff478bee89618526fc875101d8072eb3984fde42511f6405a34e5"
+    },
+    "app/src/test/java/com/abrah/nightmare/FramingTest.kt": {
+      "bytes": 6555,
+      "sha256": "2e518852c78bb39573e0256e079694450c1548d69ec7b8344d2a13426c7d5e40"
+    },
+    "app/src/test/java/com/abrah/nightmare/FusedSamplerTest.kt": {
+      "bytes": 35124,
+      "sha256": "c355cfd32c2eb41ad9c8803f76eba081404ebcf15db13677f5b378f423908470"
+    },
+    "app/src/test/java/com/abrah/nightmare/GgufCompleteTest.kt": {
+      "bytes": 3039,
+      "sha256": "d74891f0dd1c9d8b4e45bbe64b678e66f8feceebc14c8e3164f2b657f0acf33c"
+    },
+    "app/src/test/java/com/abrah/nightmare/GgufImportTest.kt": {
+      "bytes": 10777,
+      "sha256": "3829c5f8b5382686e497c26f3408a5c57e20328562fce2f7ba267bfcac939700"
+    },
+    "app/src/test/java/com/abrah/nightmare/GgufWidenTest.kt": {
+      "bytes": 7056,
+      "sha256": "b2e9303e897d5fc2625485adc9e491340278bd31e16415fefb5fb1c3a431cf8b"
+    },
+    "app/src/test/java/com/abrah/nightmare/GoldenPath.kt": {
+      "bytes": 664,
+      "sha256": "1515f0ffb9b3272167c2c2c88ff4ad0d22580fbaedd97d5ab504d9bb08746d59"
+    },
+    "app/src/test/java/com/abrah/nightmare/HarnessScreenshotTest.kt": {
+      "bytes": 5499,
+      "sha256": "3ed86c0593401e171cbda665106659413328b7381b59c8ecf82e9ddb6370d77b"
+    },
+    "app/src/test/java/com/abrah/nightmare/HostSurfaceTest.kt": {
+      "bytes": 7751,
+      "sha256": "10a949aa2fba5c4c074f6340ea13ff806da4e8433f007a3b1a4f0efa4fa86878"
+    },
+    "app/src/test/java/com/abrah/nightmare/ImageCaptionTest.kt": {
+      "bytes": 4479,
+      "sha256": "c374d6df42a6d83dbd693f37e20e77db88bdc7b86b049c0cb439d6e26930b88c"
+    },
+    "app/src/test/java/com/abrah/nightmare/ImageOpsTest.kt": {
+      "bytes": 8370,
+      "sha256": "643033fb71709baae07f13693bd7c4e8a76bec38b69c3dc47fb9c3926de54b7d"
+    },
+    "app/src/test/java/com/abrah/nightmare/ImageStoreTest.kt": {
+      "bytes": 5532,
+      "sha256": "b8dbd44fe4b1eb1d2f212a46f19258800974eee1411cd3167f5d5309a9f12862"
+    },
+    "app/src/test/java/com/abrah/nightmare/ImportBudgetTest.kt": {
+      "bytes": 1963,
+      "sha256": "890d28fc3fddd52e060a52a73e6464c86370e98aa97bf1550ffaf3a615e81515"
+    },
+    "app/src/test/java/com/abrah/nightmare/InpaintCropTest.kt": {
+      "bytes": 4755,
+      "sha256": "1e9ab85ec2165aef051457f60efbfe962e1b32c031ba89410823053c89c3cd85"
+    },
+    "app/src/test/java/com/abrah/nightmare/InpaintSeamTest.kt": {
+      "bytes": 4887,
+      "sha256": "b203a0e3bad047a86330b3859ca6fb4790c8b7f745cf6349d2add2231ec5b427"
+    },
+    "app/src/test/java/com/abrah/nightmare/Int8GgufTest.kt": {
+      "bytes": 15012,
+      "sha256": "a9ca076d61fbb9a56023ee29a2b5b8d7e99df0d2da4fec9e0d9736db0d830ce4"
+    },
+    "app/src/test/java/com/abrah/nightmare/JsQuoteTest.kt": {
+      "bytes": 1882,
+      "sha256": "7dc068b99148fa76739d718581c5095bebbade67d75571184e1a73709438c424"
+    },
+    "app/src/test/java/com/abrah/nightmare/KleinBudgetTest.kt": {
+      "bytes": 1784,
+      "sha256": "505155bdf02cda65c8522d1ba80cb2e226063072516376372dafaf51415b2927"
+    },
+    "app/src/test/java/com/abrah/nightmare/LastNodeTest.kt": {
+      "bytes": 4070,
+      "sha256": "4b0dda6e849edceea4ff87743b8bfd2e34b4a9db090bca343bf75e8ce70902eb"
+    },
+    "app/src/test/java/com/abrah/nightmare/LoadReadoutTest.kt": {
+      "bytes": 9774,
+      "sha256": "d5ae8727f726247b11a4ff7ad99f21a361bfc96bb1d50c144690ad94cf023a06"
+    },
+    "app/src/test/java/com/abrah/nightmare/LocalDreamModelsTest.kt": {
+      "bytes": 4460,
+      "sha256": "42c4120a07bc44431422164156811796ef566efff433dd243bc1bee08e147d98"
+    },
+    "app/src/test/java/com/abrah/nightmare/LoraAutocompleteTest.kt": {
+      "bytes": 2177,
+      "sha256": "b1b2917561944bda353accb4e4db19b7d071cbac5df9199f3bcf136625f44619"
+    },
+    "app/src/test/java/com/abrah/nightmare/LoraBrowserScreenshotTest.kt": {
+      "bytes": 3130,
+      "sha256": "b34ea818d9289865f9d8421ef8db884e99f85033476d0404c9127065a056cb94"
+    },
+    "app/src/test/java/com/abrah/nightmare/LoraCleanTest.kt": {
+      "bytes": 5374,
+      "sha256": "0eb2f8062df581a47e4813902235f55e924a8a0037c5e69ad0048befbaa64800"
+    },
+    "app/src/test/java/com/abrah/nightmare/LoraLibraryTest.kt": {
+      "bytes": 6340,
+      "sha256": "8f3e40f0a7c0fe8814439330e9b706eb0ea87e0c62f31c2f06b228528fb35320"
+    },
+    "app/src/test/java/com/abrah/nightmare/LoraNotesTest.kt": {
+      "bytes": 2766,
+      "sha256": "fa70336a190458e9970453b67f29f5b69b650e77e6f72e1ebf3d8665ce9bd2ef"
+    },
+    "app/src/test/java/com/abrah/nightmare/LoraParamTest.kt": {
+      "bytes": 3893,
+      "sha256": "9ce51b05354322b3699702830eb8c31a85078686bb0618dacc32ffe1f4b8f9bd"
+    },
+    "app/src/test/java/com/abrah/nightmare/LoraSourcesTest.kt": {
+      "bytes": 6951,
+      "sha256": "771fe415dc9c5403ca0f65d9d18c0ea2cd50476237eb0e4e9382d633aff0216e"
+    },
+    "app/src/test/java/com/abrah/nightmare/LoraSpecTest.kt": {
+      "bytes": 4338,
+      "sha256": "713508dbc620bf57d97cf7d7d09df1aa7195fd2e64d91ad7b16ab55860487fcd"
+    },
+    "app/src/test/java/com/abrah/nightmare/LowRamDefaultTest.kt": {
+      "bytes": 1162,
+      "sha256": "64ca709a690ad6f7aec8dce81915c99b3d4c8324dd368ecec05bfeb9d58de557"
+    },
+    "app/src/test/java/com/abrah/nightmare/MaskLayersTest.kt": {
+      "bytes": 15811,
+      "sha256": "cc6779e90abade4bbd9696ca1255a992b638a77edc252d12565119ce90c5ac4f"
+    },
+    "app/src/test/java/com/abrah/nightmare/MaskTest.kt": {
+      "bytes": 18563,
+      "sha256": "bc2c4d95da03c97b49f2741a57d9ceb12e267d96d8fe72359b5c43e21705928b"
+    },
+    "app/src/test/java/com/abrah/nightmare/ModelCatalogTest.kt": {
+      "bytes": 43718,
+      "sha256": "8e9e63132bc0e30533a2db18743a198be32c924a6af760eed70143d6db558f15"
+    },
+    "app/src/test/java/com/abrah/nightmare/ModelFeaturesTest.kt": {
+      "bytes": 4123,
+      "sha256": "bd5a05309eed7ae867eea5b17adaa4c978f58b0d2849a85eb62df593e7ae7faf"
+    },
+    "app/src/test/java/com/abrah/nightmare/ModelLabelTest.kt": {
+      "bytes": 2905,
+      "sha256": "a0adcb854d203d490158ec7c3d43746595e5890265b68510123d2c00648ce085"
+    },
+    "app/src/test/java/com/abrah/nightmare/ModelsScreenshotTest.kt": {
+      "bytes": 21041,
+      "sha256": "f9c85c8af01ea0a5c0a14318bcb05844d19c53d6532691e21ef281922656480e"
+    },
+    "app/src/test/java/com/abrah/nightmare/ModelStorageTest.kt": {
+      "bytes": 3698,
+      "sha256": "eb19fbc4e4702b95344bbe61034aa789c25a3ab80a4f5dedb09bcc88ad6a77e7"
+    },
+    "app/src/test/java/com/abrah/nightmare/Moss4StepCatalogTest.kt": {
+      "bytes": 2818,
+      "sha256": "76c2e6661035e50eab7173ad41f71262619278abd17eb436d0db6df33010cb86"
+    },
+    "app/src/test/java/com/abrah/nightmare/MossLayoutTest.kt": {
+      "bytes": 4250,
+      "sha256": "125f05ef54da6cb6e79da41fefe040e0277731fa2b2d7a567afea067efa30ed8"
+    },
+    "app/src/test/java/com/abrah/nightmare/MxFp8GgufTest.kt": {
+      "bytes": 5632,
+      "sha256": "9c979ff86cec91b72dbc519e94049017a0f640825c895c9e97c520eeb59561a7"
+    },
+    "app/src/test/java/com/abrah/nightmare/NarrowSweep.kt": {
+      "bytes": 3531,
+      "sha256": "231201cf409f644d71913d65bc07c50dd9f4bdbab2dad886418dbb5753af836e"
+    },
+    "app/src/test/java/com/abrah/nightmare/NewPictureResetTest.kt": {
+      "bytes": 2251,
+      "sha256": "34f010dc26f64f9176172cae4f8fd1392d2ec402d314158b103e3e72f782fda9"
+    },
+    "app/src/test/java/com/abrah/nightmare/NodeNameTest.kt": {
+      "bytes": 8279,
+      "sha256": "27efbf0d6da9bccaabd3fe27aed84f0d792f481d9d9a937a03fa7b9fec8711ca"
+    },
+    "app/src/test/java/com/abrah/nightmare/NodeStripOrderTest.kt": {
+      "bytes": 4602,
+      "sha256": "7efa4d8ab85b633afb7b058441a1df6bbf0a32760a85b5bf2d3a122f7fe95b64"
+    },
+    "app/src/test/java/com/abrah/nightmare/NoHmxChipTest.kt": {
+      "bytes": 5682,
+      "sha256": "780ec2834172ec8a91e67f3d041e6652db0f0a3eec04470c1b05164cfe25e35c"
+    },
+    "app/src/test/java/com/abrah/nightmare/npu/FrameInterpTest.kt": {
+      "bytes": 3854,
+      "sha256": "0d9fde2cdeb9dd6934e576f04b344a454c8789d5256f90bb9e093acee3e38e91"
+    },
+    "app/src/test/java/com/abrah/nightmare/npu/H3NodeTest.kt": {
+      "bytes": 19036,
+      "sha256": "e17fbb5207caf084fa37fa65da9f5d0db7f76bddf0e0cafd2376ddaf3f2408b1"
+    },
+    "app/src/test/java/com/abrah/nightmare/npu/MotionTrackTest.kt": {
+      "bytes": 7685,
+      "sha256": "85f90336c5e88d86533ce0dccae2def7ee0c21e93d0c27269dbfd7d281f63353"
+    },
+    "app/src/test/java/com/abrah/nightmare/npu/RunResumeTest.kt": {
+      "bytes": 1332,
+      "sha256": "3b5ecf6f8f95c8727399ee0f412a53e5dfc5405473b75708be48ed1d6833cb06"
+    },
+    "app/src/test/java/com/abrah/nightmare/npu/VideoPromptsTest.kt": {
+      "bytes": 2414,
+      "sha256": "a6706135785c4dd082a982ebbca087959b3c7545b6c76a44214a8bbbe81ee18d"
+    },
+    "app/src/test/java/com/abrah/nightmare/npu/WanA14Test.kt": {
+      "bytes": 16822,
+      "sha256": "5f394eb1113d998c3f7b062b46899a7de6d954bc8081fb483a6c5a67f87e44a2"
+    },
+    "app/src/test/java/com/abrah/nightmare/npu/WanFunTest.kt": {
+      "bytes": 6883,
+      "sha256": "f17a3672b0ce1edfaf409cd806074e637f975f6d7122677e1272c4f707e165cf"
+    },
+    "app/src/test/java/com/abrah/nightmare/npu/WanNsfw13Test.kt": {
+      "bytes": 5185,
+      "sha256": "5356728fc216b67872c864451f820ab43cae6e705a47de5d9652fb067fae1596"
+    },
+    "app/src/test/java/com/abrah/nightmare/npu/WanPartsReadoutTest.kt": {
+      "bytes": 1290,
+      "sha256": "760086dbddcff1cb72b0396e28229890255b57a601dc566b8dc38a76c04d0f11"
+    },
+    "app/src/test/java/com/abrah/nightmare/npu/WanPartsTest.kt": {
+      "bytes": 3667,
+      "sha256": "920eb60ff3157123d075b7fb32427e241339ba6ec4269556f78863396afd0e31"
+    },
+    "app/src/test/java/com/abrah/nightmare/NpuSpaceTest.kt": {
+      "bytes": 3543,
+      "sha256": "f58aa8b94a4090479bafff6806f96b119af0d7115ed948a01f756acf1e75161c"
+    },
+    "app/src/test/java/com/abrah/nightmare/PackFallbackTest.kt": {
+      "bytes": 3571,
+      "sha256": "cf34c382f3e46ed31f302c68394e143df8644a76f395a232fbfedc0ab90b9dfa"
+    },
+    "app/src/test/java/com/abrah/nightmare/ParallelFetchTest.kt": {
+      "bytes": 4652,
+      "sha256": "2e5d6665e52755e889c9db8ae2e8d0b9f6bb8b1309ef577529325e2fe4c03f62"
+    },
+    "app/src/test/java/com/abrah/nightmare/PluginInstallerTest.kt": {
+      "bytes": 6760,
+      "sha256": "bb482071de4a9b6ba45fd5adfef87dd2adfb568685451d32008a57f61e96f71b"
+    },
+    "app/src/test/java/com/abrah/nightmare/PluginTest.kt": {
+      "bytes": 7310,
+      "sha256": "90b4d1b764d36d89980913b8f0fe3c5364744361f3a71fa181d6ae7d29a7a620"
+    },
+    "app/src/test/java/com/abrah/nightmare/pose/PoseDetectorTest.kt": {
+      "bytes": 3464,
+      "sha256": "6354c34afe9f6464c917619ced4fa16cf74df5ec8d58f010e1351b8951fa5db4"
+    },
+    "app/src/test/java/com/abrah/nightmare/PrefsViewsTest.kt": {
+      "bytes": 1262,
+      "sha256": "fadbd563555e97267b831f506748580ba6445764962cdd7154065360d618f85f"
+    },
+    "app/src/test/java/com/abrah/nightmare/PreviewSigTest.kt": {
+      "bytes": 9208,
+      "sha256": "09dadc35d338216cb9b5185edf6f9fe7c0c7fcd4c0e4f13f6c30675fbc384150"
+    },
+    "app/src/test/java/com/abrah/nightmare/PromptLorasTest.kt": {
+      "bytes": 2025,
+      "sha256": "864c9bd50123760d9ebf8e8fe7df090c7c9ffc588d191da87098b7682c15d021"
+    },
+    "app/src/test/java/com/abrah/nightmare/PromptTagsTest.kt": {
+      "bytes": 4455,
+      "sha256": "e78250051a3a5fdeaf4a8f22679559d97b09590b8d4b3f4b91dcf12b1966c4b8"
+    },
+    "app/src/test/java/com/abrah/nightmare/PromptTokensTest.kt": {
+      "bytes": 4052,
+      "sha256": "0db958329548dea49b7f91bcc5cc078b1f0cc06905505ad13635217bc28502af"
+    },
+    "app/src/test/java/com/abrah/nightmare/PromptTranslateTest.kt": {
+      "bytes": 1750,
+      "sha256": "f7224df47a40431f92b7a6ccd34b2b6323534253ee570513f27ebf30a4bf4674"
+    },
+    "app/src/test/java/com/abrah/nightmare/RecipeModelTest.kt": {
+      "bytes": 19186,
+      "sha256": "42e955a31dd9b7c6533c8f605adf75036b928072877472bd255b359b8eb11a64"
+    },
+    "app/src/test/java/com/abrah/nightmare/ResidencyTest.kt": {
+      "bytes": 5060,
+      "sha256": "d6a56ad98478d9711ccd8d8781567a40ed4b3c9e15219a35d680fbf75ac3f1ee"
+    },
+    "app/src/test/java/com/abrah/nightmare/ResolutionTest.kt": {
+      "bytes": 28998,
+      "sha256": "ffad55b64fb33704cd356f3253198436f4a446ae82b592fd0dacef4c74c5f1af"
+    },
+    "app/src/test/java/com/abrah/nightmare/ResultFlowOutputTest.kt": {
+      "bytes": 2503,
+      "sha256": "06e85b73a2b845d99be597bd766f69266fdc5a84d020efbd15569f82008e290d"
+    },
+    "app/src/test/java/com/abrah/nightmare/ResultsDeleteTest.kt": {
+      "bytes": 5010,
+      "sha256": "9f966b909acb414ac20e30169af777a87c092c6204f8802aba63fc72f9d27d21"
+    },
+    "app/src/test/java/com/abrah/nightmare/ResultsFullscreenTest.kt": {
+      "bytes": 5642,
+      "sha256": "4a5c2f4956aae849da586eb843f49d7548f2894f22b4396a2083ac9ee0b1373f"
+    },
+    "app/src/test/java/com/abrah/nightmare/ResultsStoreTest.kt": {
+      "bytes": 11503,
+      "sha256": "5c158731f016ee3ad3181b89a2a030b16f765937db9acfc59b9bef9f646a23c6"
+    },
+    "app/src/test/java/com/abrah/nightmare/RunAlertTest.kt": {
+      "bytes": 1080,
+      "sha256": "f45117e891bc6f8687caddbe6aab54a3b21fc7f2677754859e57ae23fe00fba1"
+    },
+    "app/src/test/java/com/abrah/nightmare/RunBesideDownloadTest.kt": {
+      "bytes": 1693,
+      "sha256": "47a35e6e3993d5ae5934afe5edd37c1002ad00bea97d6edcab70d513ed2c4abe"
+    },
+    "app/src/test/java/com/abrah/nightmare/SafetensorsGgufTest.kt": {
+      "bytes": 14633,
+      "sha256": "e5883dcb1ccaf0cde2d3abe83244626deb6dc9dcb8aa8448300a3a7969fc16c2"
+    },
+    "app/src/test/java/com/abrah/nightmare/SamplerNamingTest.kt": {
+      "bytes": 6367,
+      "sha256": "330f4ffdc3835b07c81c704981c20f80ac746e7bd92c84cde553cddd8dd5a379"
+    },
+    "app/src/test/java/com/abrah/nightmare/SchedulerTest.kt": {
+      "bytes": 7312,
+      "sha256": "a69f2e46ff92c973d78ebe489a9f6b40c1b01813a26a01935d1b4f97cc48380b"
+    },
+    "app/src/test/java/com/abrah/nightmare/SdxlLowRamTest.kt": {
+      "bytes": 825,
+      "sha256": "3fc7aa131387d3b2fbaab39062d61e9cec057592e217dce909cad0b546d97a4d"
+    },
+    "app/src/test/java/com/abrah/nightmare/SdxlSwapControlTest.kt": {
+      "bytes": 4250,
+      "sha256": "b35ed85fa16fb2fc02838bbd4696b36b2f956eefb4ff41cf4f6099b9b0283d93"
+    },
+    "app/src/test/java/com/abrah/nightmare/SeedToPinTest.kt": {
+      "bytes": 1562,
+      "sha256": "b18da55ad38bb35fc72cd74a71e8115fbd6ec7b4527aaa0ae7eef8beedc61826"
+    },
+    "app/src/test/java/com/abrah/nightmare/segment/AutoMaskTest.kt": {
+      "bytes": 2620,
+      "sha256": "0c301d1bf2287b38571675d1b613d9b7486b8c1dff595c285d91e08ea6c63895"
+    },
+    "app/src/test/java/com/abrah/nightmare/segment/ParseMaskTest.kt": {
+      "bytes": 6024,
+      "sha256": "52263407852ebcd51ce96054c334f17b6529030a5d45dbea3795410502cae524"
+    },
+    "app/src/test/java/com/abrah/nightmare/SettingsScreenshotTest.kt": {
+      "bytes": 4628,
+      "sha256": "0324111413893257741184f68bad30b515a2e6f7334cc1107e6b391d929d3f04"
+    },
+    "app/src/test/java/com/abrah/nightmare/ShareInpaintTest.kt": {
+      "bytes": 5425,
+      "sha256": "377f59a088f798f9a91ff5b42448c1816dc76edf9a7f9178e9570ab2e569131c"
+    },
+    "app/src/test/java/com/abrah/nightmare/ShellDrawerScreenshotTest.kt": {
+      "bytes": 2054,
+      "sha256": "8b5e116dce2a20f37f671e45c0a8fa389373a8778123c35a8f75855aa5daad19"
+    },
+    "app/src/test/java/com/abrah/nightmare/SparseFile.kt": {
+      "bytes": 1030,
+      "sha256": "35c0b6496ea60062c0275b6199c2f8b06ca069f6bab9cc4a0bde66da9aabd886"
+    },
+    "app/src/test/java/com/abrah/nightmare/SpillFillTest.kt": {
+      "bytes": 4343,
+      "sha256": "bb3b468f3e2c73a660960cc70a381953abf3012696e2f33370f76d04883e3646"
+    },
+    "app/src/test/java/com/abrah/nightmare/StaleBeforePreviewTest.kt": {
+      "bytes": 2379,
+      "sha256": "c2af47efe879a179cd37e35e6dc3ab103e698210ca96338effa400dcebc41c6a"
+    },
+    "app/src/test/java/com/abrah/nightmare/SwapFlowTest.kt": {
+      "bytes": 7134,
+      "sha256": "ab956617ac1121618d162894e06d138354d6fa0f5b1dbb414e43f7f4df250a1c"
+    },
+    "app/src/test/java/com/abrah/nightmare/SwapPictureFramingTest.kt": {
+      "bytes": 5365,
+      "sha256": "152be76ea8d23acc3c5bb74b2434a1ad87e3fb1ccc5cbef40721118f56f6e7b3"
+    },
+    "app/src/test/java/com/abrah/nightmare/TagDictionaryTest.kt": {
+      "bytes": 3854,
+      "sha256": "4e57fb0209261b043f6bf94889d8b6c59e0063a6d3f81b3cf8469d37ab88256c"
+    },
+    "app/src/test/java/com/abrah/nightmare/TemplateLoraTest.kt": {
+      "bytes": 23513,
+      "sha256": "698abf42f6abedff4fa9c61216cdc6760bd74d52261a6f8ea5676fd8f82888fe"
+    },
+    "app/src/test/java/com/abrah/nightmare/TestHygieneTest.kt": {
+      "bytes": 1602,
+      "sha256": "0c9d1e49a47813c0565cde6e6883049b410dc8e5f6be34e46e1a762c53378bde"
+    },
+    "app/src/test/java/com/abrah/nightmare/ui/AgentChatTest.kt": {
+      "bytes": 1808,
+      "sha256": "9d7e5ddb813715515d7b9b4c169c4fd0c38de021b400bd31c45c9db57c53e5af"
+    },
+    "app/src/test/java/com/abrah/nightmare/ui/ErrorDetailsTest.kt": {
+      "bytes": 2056,
+      "sha256": "6e2abc2452264e0f7f206db67ee5877a3e7d89c1c3b15e0bdc6dcd6cbbdb3138"
+    },
+    "app/src/test/java/com/abrah/nightmare/ui/InfoTransferTest.kt": {
+      "bytes": 843,
+      "sha256": "41300c51e8abc37bb40ba02c5bb5565ba89729d756825f9c3bb16de754d2e9cb"
+    },
+    "app/src/test/java/com/abrah/nightmare/ui/ModelBrowserTest.kt": {
+      "bytes": 4564,
+      "sha256": "24a15d166a86e2a5544021f1ac4849cd362a5b2a4237e9ceb4289566583b1475"
+    },
+    "app/src/test/java/com/abrah/nightmare/ui/ModelMenuTest.kt": {
+      "bytes": 4643,
+      "sha256": "4c15b8cd03fc81bda64c6ad4d7b8fe82755c58251d69dd62421bc2eba76b7934"
+    },
+    "app/src/test/java/com/abrah/nightmare/ui/SwipeTabsTest.kt": {
+      "bytes": 2032,
+      "sha256": "f28b6672396ddd4720d2f9f1037993c9ab4c49932762b735566e98d1af81914f"
+    },
+    "app/src/test/java/com/abrah/nightmare/ui/VideoDeleteConfirmTest.kt": {
+      "bytes": 4243,
+      "sha256": "34ed2dddc4eb1fffc64feaeff88b7501e18bda986e29cd2a20e7ae90e864ebcd"
+    },
+    "app/src/test/java/com/abrah/nightmare/UltraFixTest.kt": {
+      "bytes": 4004,
+      "sha256": "037e8b4b2f68034c9e987b8606a5014023e709f9735bfa6b4fad8a9124247d70"
+    },
+    "app/src/test/java/com/abrah/nightmare/UnknownChipGateTest.kt": {
+      "bytes": 10164,
+      "sha256": "1900f01b1b5a5befe94c1dd09bc1d8a0a5012240d9c78322920d45e34a3c6b62"
+    },
+    "app/src/test/java/com/abrah/nightmare/UpscaleScaleTest.kt": {
+      "bytes": 1728,
+      "sha256": "795b0b08bd9dfa8d80743ce66a261d4d95dd429ee724624761d2afa16ae0a49e"
+    },
+    "app/src/test/java/com/abrah/nightmare/UpstreamMarkerTest.kt": {
+      "bytes": 4347,
+      "sha256": "ace419c2b0c102260fd166b872a2ea026e5584d40a39fa2456fdc21d45f25866"
+    },
+    "app/src/test/java/com/abrah/nightmare/UseUpscalerTest.kt": {
+      "bytes": 1706,
+      "sha256": "ed04f0302c600af7e9ea4f63a99e9d097d2e663a65332d08263f6616cc4b35e9"
+    },
+    "app/src/test/java/com/abrah/nightmare/ViewerScreenshotTest.kt": {
+      "bytes": 2035,
+      "sha256": "59fa95b0987616b073bb5f6f660f56fa5932b49648250bf5dd3f75659feb2fca"
+    },
+    "app/src/test/java/com/abrah/nightmare/VPredictionLaunchTest.kt": {
+      "bytes": 1769,
+      "sha256": "e2e91282bf7de0a064bf0391cc39188ecbebb9411fe128c7b47374df4bbb06f7"
+    },
+    "app/src/test/java/com/abrah/nightmare/WanStreamTest.kt": {
+      "bytes": 2432,
+      "sha256": "f2df00814cf5c0860531789409a6dee4c637fb0135ded89e4a1c3f1d460933a1"
+    },
+    "app/src/test/java/com/abrah/nightmare/WorkflowRestoreTest.kt": {
+      "bytes": 13431,
+      "sha256": "938e715165fa031c117534a1867f8efdcd3a265a62fabeb23c35a9d8bb973515"
+    },
+    "app/src/test/resources/int8/moss_sft_q_row0.bin": {
+      "bytes": 9220,
+      "sha256": "52c48984c418cf969b5ae17a2fc377ffedde4e5cb966de0d7673b836b058bf64"
+    },
+    "app/src/test/resources/lora/civitai_search.json": {
+      "bytes": 19540,
+      "sha256": "af097db792ac7e6f33ab37d936796a3be2d9feea063d9f206f5fe85d18167190"
+    },
+    "app/src/test/resources/lora/hf_repo.json": {
+      "bytes": 8955,
+      "sha256": "62724d092974a18a856aa21f51bbe28270eb9a42ef0497390eeb5b0d11869c3a"
+    },
+    "app/src/test/resources/lora/hf_search.json": {
+      "bytes": 5918,
+      "sha256": "027d7e840d3b935c0fefcbbc40eb282d52d53f8fb007a1cb1236062faff26670"
+    },
+    "app/src/test/resources/windows-compress-archive.zip": {
+      "bytes": 1351,
+      "sha256": "21d868a03a0eb3cdbb1548038b840775450e9512219e6b78ec68c5705f074bc9"
+    },
+    "app/src/test/screenshots/agent-chat.png": {
+      "bytes": 554758,
+      "sha256": "457ae1934fc682d917677e733ab718100202253ee6b2b202281dd55c2fde5066"
+    },
+    "app/src/test/screenshots/agent-setup.png": {
+      "bytes": 140244,
+      "sha256": "22ec3e0f80fa8398a9eab4d12d2fc8ff8964a51773dd4a5b9b16f99c438a849b"
+    },
+    "app/src/test/screenshots/agent-start.png": {
+      "bytes": 35532,
+      "sha256": "ca472373915ecd4f9cf8fbfd319fc1075670cca7c0a12141301106d56fe9b9fe"
+    },
+    "app/src/test/screenshots/canvas-empty.png": {
+      "bytes": 61505,
+      "sha256": "ae55f4a20d4bed92dc288a00d0a2a07bc42a7855f5bd2e2e9b7b32c38fc9c2de"
+    },
+    "app/src/test/screenshots/canvas-far.png": {
+      "bytes": 168182,
+      "sha256": "fe7ed437f3f847af2e1f848c207681b043ff60753e5134e42ad98fa600da10e1"
+    },
+    "app/src/test/screenshots/canvas-graph.png": {
+      "bytes": 159588,
+      "sha256": "2a377e3eb8ca567b7d499aedf76cc2d0ffa62259fbdd336876872b373fca48f2"
+    },
+    "app/src/test/screenshots/canvas-multi-select.png": {
+      "bytes": 170066,
+      "sha256": "ae84998f1b5d56220c5906f26bb0c263a6924a6e3e4803b024dc4d200ea4211c"
+    },
+    "app/src/test/screenshots/canvas-plugin-error.png": {
+      "bytes": 165922,
+      "sha256": "d1886ad46ca0b3cc408b9f31412eee124e3f4da3280c71ba23cffa9b968a576e"
+    },
+    "app/src/test/screenshots/canvas-refused.png": {
+      "bytes": 164546,
+      "sha256": "b19a59a5de583f69c8fe2fa010f4d5da37e565b9345a2b761228ba21b30f9e71"
+    },
+    "app/src/test/screenshots/canvas-running.png": {
+      "bytes": 164435,
+      "sha256": "7f1fa1e8e464640e1b07940cea85bcf3faa2e61d02f22bb6e83dafb8930535b8"
+    },
+    "app/src/test/screenshots/canvas-wire-confirm.png": {
+      "bytes": 167093,
+      "sha256": "e5817a69e511d8ab7d9c92b15f1e4daf6016c798e6116aa510b69922e8cd1568"
+    },
+    "app/src/test/screenshots/canvas-wire-picked.png": {
+      "bytes": 163401,
+      "sha256": "7945a05dee3050662488661a35385023859ac7c1903d5b897e8ec3019c2c19a4"
+    },
+    "app/src/test/screenshots/canvas-wiring.png": {
+      "bytes": 165171,
+      "sha256": "abf64982762a29a0e3b1d45aeb03d61eeb35fc7722218de1bfaf9affd0d65f0a"
+    },
+    "app/src/test/screenshots/compare-dragged.png": {
+      "bytes": 19764,
+      "sha256": "4b9bcc8eb90a60aec7c6a34bffee9cb1edb6bf74839c5f0378c4a790aa33cb8c"
+    },
+    "app/src/test/screenshots/compare-rest.png": {
+      "bytes": 18201,
+      "sha256": "b990b3b2af2ce186a1167c495e39ac565a2222b672ed42b53cb974f2e2646eb9"
+    },
+    "app/src/test/screenshots/crop-blurred.png": {
+      "bytes": 47461,
+      "sha256": "bed5f4389149e276d042047c6e119325af0887b35c619139eee03db5c02cbfb5"
+    },
+    "app/src/test/screenshots/crop-editor.png": {
+      "bytes": 27461,
+      "sha256": "b74d78ecb656cd4778d9394321bed3659591946f8552dad9e69feac993ee56a1"
+    },
+    "app/src/test/screenshots/crop-landscape.png": {
+      "bytes": 24203,
+      "sha256": "581988d4fbdfe866266185f076d0d62d5fccecd8233cb84ef0e4ad7974632639"
+    },
+    "app/src/test/screenshots/crop-padded.png": {
+      "bytes": 30790,
+      "sha256": "b895323236216f75fe6e0529fff5524375fa1730363e20fffd0657274df99a55"
+    },
+    "app/src/test/screenshots/crop-tall.png": {
+      "bytes": 34249,
+      "sha256": "240f9167023f8299cb65259c57c150d08ec8ed68c1c93e42dadf734e60c40d86"
+    },
+    "app/src/test/screenshots/dialog-family-menu.png": {
+      "bytes": 72595,
+      "sha256": "168573d40f51fa9c35565171aca8c0af43f9d1087d2716f4be25d52895651256"
+    },
+    "app/src/test/screenshots/dialog-lora-picker.png": {
+      "bytes": 51925,
+      "sha256": "26086dc6defa00330518ef154a3cfb471311961d2ab1a622cbc6aa5abcfc9fcb"
+    },
+    "app/src/test/screenshots/dialog-output-adjust.png": {
+      "bytes": 111074,
+      "sha256": "a4b62e72a9bfa6546cadcc89b799f97b821cbb2df530d1545da00871c19a7cad"
+    },
+    "app/src/test/screenshots/dialog-output-upscale.png": {
+      "bytes": 134913,
+      "sha256": "4ef8c61e5ab6c0eb60eee98a763aa78efda8792bda8e30b41f7acd443d7f476e"
+    },
+    "app/src/test/screenshots/dialog-review.png": {
+      "bytes": 41278,
+      "sha256": "f6f10b75c7382598038c97aa8f9154839a00a46714271acdd4200d4107bd0415"
+    },
+    "app/src/test/screenshots/draw-window.png": {
+      "bytes": 118455,
+      "sha256": "5c5fd0bad8bb7a24165d6eaabd62fd571db33b8b78ffb3ab30b0d5cf8cccc8a0"
+    },
+    "app/src/test/screenshots/flux-popup-crop.png": {
+      "bytes": 145971,
+      "sha256": "81272fff4d0dcbe01465a27aace8a186e15b4378ae6be084eb6ee33a24f070e4"
+    },
+    "app/src/test/screenshots/flux-popup-reference.png": {
+      "bytes": 148614,
+      "sha256": "83e62bbcd0968bdce2837e01e6133e14299f5de9827e2ba2e00a1b9f2cc54d53"
+    },
+    "app/src/test/screenshots/harness-down.png": {
+      "bytes": 135911,
+      "sha256": "b0ec032d30ec48c131d4c364cc7c799334ab414105c6c1804db8c34d85328a71"
+    },
+    "app/src/test/screenshots/harness-empty.png": {
+      "bytes": 101271,
+      "sha256": "480f03a596ca39045334d4e33cbed2e34a03645228459c590de1c7b207cce440"
+    },
+    "app/src/test/screenshots/harness-sampling.png": {
+      "bytes": 111960,
+      "sha256": "caa3642f1b3a4d647e035a9a1e29f8cd7bda07806c2f2a8ba59c92f0fc48ffa3"
+    },
+    "app/src/test/screenshots/harness-up.png": {
+      "bytes": 118272,
+      "sha256": "d4724618e3f37bde8059bec85ce386c6c3d63bf0be5c876f0682dea9562745ba"
+    },
+    "app/src/test/screenshots/history-360.png": {
+      "bytes": 74956,
+      "sha256": "50dcb4814b0597720e3374569cac1cc806ef6986aae0626ff272fa6917a495a2"
+    },
+    "app/src/test/screenshots/history-landscape.png": {
+      "bytes": 74271,
+      "sha256": "a4494467cb1eaef6a806bd1afa3afdaefffa40a7cd2d2a6ec4576bd6daa36074"
+    },
+    "app/src/test/screenshots/history-selecting-360.png": {
+      "bytes": 83829,
+      "sha256": "41504c70f12524540718430859957f834e075f4f91ce06b7c034e1453a59a195"
+    },
+    "app/src/test/screenshots/history.png": {
+      "bytes": 80745,
+      "sha256": "3d6775559ea4bd47f1e4d71a574d49f133d11a198d299965087447629282cc6f"
+    },
+    "app/src/test/screenshots/i2i-popup-crop.png": {
+      "bytes": 96044,
+      "sha256": "8b657f939fbf6bb737d65f24ab7b9082eae8c1bfec0c9b790213dd90a0a0f764"
+    },
+    "app/src/test/screenshots/inpaint-popup-crop.png": {
+      "bytes": 112195,
+      "sha256": "fc623e5bfca03fbc97d31b4a7addaf3c1ad1450ab869a378ef63385e9624744f"
+    },
+    "app/src/test/screenshots/inpaint-popup-mask.png": {
+      "bytes": 144668,
+      "sha256": "034bbed75a6e0a153c5c8efcc4a22957bcdfbcb2077826ce8f97e3a6886eb1a1"
+    },
+    "app/src/test/screenshots/inspector-auto-upscale.png": {
+      "bytes": 75530,
+      "sha256": "f764b79fb67273ca5ae3c64caa3ead5356e0ecdfeb4560b7edfe79d4d7391e0c"
+    },
+    "app/src/test/screenshots/inspector-dit-size.png": {
+      "bytes": 138895,
+      "sha256": "4d1152fab2b266ea3cdb3f353f092f586b39874474e532c3e90eb58c620cc2ab"
+    },
+    "app/src/test/screenshots/inspector-flux-reference.png": {
+      "bytes": 132467,
+      "sha256": "cb85caeba02ec5f20d61106e08133f8c98ebbee4acc36da2107ce8b759f444f4"
+    },
+    "app/src/test/screenshots/inspector-i2i.png": {
+      "bytes": 90460,
+      "sha256": "cdf7504625b3e21b6972b5b6d0f2f477232a84b39ec1012bddf3e5ff8079170c"
+    },
+    "app/src/test/screenshots/inspector-inpaint.png": {
+      "bytes": 155233,
+      "sha256": "bba9dffdd2e2e09030322ad90939dee4d0188235ca0f337c98ae9cd2ad9b7df7"
+    },
+    "app/src/test/screenshots/inspector-latent-blend.png": {
+      "bytes": 61753,
+      "sha256": "f9fbfa3281406b82236b227d8df5e2c9b94c834858cd32e92ec9168cf5cad0c5"
+    },
+    "app/src/test/screenshots/inspector-load-image-chosen.png": {
+      "bytes": 41823,
+      "sha256": "33f8c4399ecaf5d5c163fd790068fa1513df20b57ff5393181d60da68fe0c4b8"
+    },
+    "app/src/test/screenshots/inspector-load-image.png": {
+      "bytes": 82582,
+      "sha256": "32ffcc27c0740c215341b1e96da5475e4bf57a2623f8fd8ed33f60a3c2b1a641"
+    },
+    "app/src/test/screenshots/inspector-mask.png": {
+      "bytes": 161862,
+      "sha256": "bbbe6484bcb65b8b00771572f64f133d10fe1def1cdc7b32ba2d1972da7eaf6a"
+    },
+    "app/src/test/screenshots/inspector-more-options.png": {
+      "bytes": 81242,
+      "sha256": "d6077bd304c690d8023bf90b00d512b2f721b12f3166fbd3eeca96474fb13917"
+    },
+    "app/src/test/screenshots/inspector-output-post.png": {
+      "bytes": 155848,
+      "sha256": "ff1a76addc13d577e76b9c9db3fd775b97aa1b94b510ffdfa0a06a5190d5312a"
+    },
+    "app/src/test/screenshots/inspector-prompt-describe.png": {
+      "bytes": 85781,
+      "sha256": "0ced914e6f71114d235320a0e38bb4d7b23b7f8f9f967e3c50b1bc01d9d20761"
+    },
+    "app/src/test/screenshots/inspector-prompt-translate.png": {
+      "bytes": 88396,
+      "sha256": "58662453bc1f043f0e3f6c862381fece6f17405ec5da2fa2e9e2105657d0a309"
+    },
+    "app/src/test/screenshots/inspector-resolution-single.png": {
+      "bytes": 76633,
+      "sha256": "b9a8ca92c993b280f10758d532e29ccf3effb2964272c1c28261b43c0c70c5b7"
+    },
+    "app/src/test/screenshots/inspector-resolution.png": {
+      "bytes": 98438,
+      "sha256": "8859211de79fe7d820c8932bcf2526ec7bca317eccf88e0cf0ce1048273607db"
+    },
+    "app/src/test/screenshots/inspector-sampler.png": {
+      "bytes": 78029,
+      "sha256": "1989eb510604434c30402b2393d91dc7c8da1b6af11d319e576ba9ee5f95abaa"
+    },
+    "app/src/test/screenshots/inspector-sdxlswap-dimmed.png": {
+      "bytes": 138996,
+      "sha256": "08b3fad0f57b292d2fa33ef9ec41bf49e38a6c42e28c5b905f9fd9de7079c592"
+    },
+    "app/src/test/screenshots/inspector-seed.png": {
+      "bytes": 63158,
+      "sha256": "7d7845058a097f83b2563e02aeee0ea61470f6c5d9c9aa464329448f5f97908a"
+    },
+    "app/src/test/screenshots/inspector-swap-controlnet.png": {
+      "bytes": 116564,
+      "sha256": "db1180acd3b41b9842f52d63e204f268429b08a21b5384427a662ec750b85601"
+    },
+    "app/src/test/screenshots/inspector-swap-inpaint-controlnet.png": {
+      "bytes": 118240,
+      "sha256": "0ce9a3341f9e3e3d8989f907c46fd6d59858386352de468cdd0a46d61cf4f924"
+    },
+    "app/src/test/screenshots/inspector-unknown.png": {
+      "bytes": 47379,
+      "sha256": "6714f72a4623ba3a112834731b69a7a35ca49dc2a7567f0afc9a10db98070517"
+    },
+    "app/src/test/screenshots/inspector-video-decode.png": {
+      "bytes": 45057,
+      "sha256": "a69b05dce63c38b3a411edb28212feb00e21bd77fb20205a14b194b1ab3dae18"
+    },
+    "app/src/test/screenshots/inspector-video-output.png": {
+      "bytes": 34928,
+      "sha256": "c51006a8114512b86b78c62c5fddcde1cb9e9fbbf687a8a9f12e2a9cd22da00a"
+    },
+    "app/src/test/screenshots/inspector-video-sample.png": {
+      "bytes": 140817,
+      "sha256": "cf1e932de8a77855692bfd6152cf9090a275ccbb82b4c9127e4edac59a00e194"
+    },
+    "app/src/test/screenshots/library-toggle.png": {
+      "bytes": 34572,
+      "sha256": "51d1dfa3ba7e64e63956ea6f8dcebd46701762a60c4ea99495c607c5f164209e"
+    },
+    "app/src/test/screenshots/lora-browser-region.png": {
+      "bytes": 125171,
+      "sha256": "4e047e5d7f48d25d4b9f72b3ec1dc4930602aeaa6af30e23bc1a13e97826bda8"
+    },
+    "app/src/test/screenshots/lora-browser-results.png": {
+      "bytes": 160394,
+      "sha256": "5ae618b434ee3fb910f5ea534b7f44aa892d4fe9450358c5aeba210e9d41d8d2"
+    },
+    "app/src/test/screenshots/lora-picker-empty.png": {
+      "bytes": 4759,
+      "sha256": "9fb5b020e8efabcb0c74d44fca5572d2f8388aafc37a91de83d81d6b7d5230b0"
+    },
+    "app/src/test/screenshots/lora-picker-library.png": {
+      "bytes": 70604,
+      "sha256": "d6bf8142f4c9c451c677d68aa70cbf7a4fabbcc8e55dc29b3cf74f419c8c1875"
+    },
+    "app/src/test/screenshots/lora-picker.png": {
+      "bytes": 68312,
+      "sha256": "ad38cf483a9a7ad56cca48240ede6a13b8e7569ba40f005267371f42e5002486"
+    },
+    "app/src/test/screenshots/models-all-video.png": {
+      "bytes": 198790,
+      "sha256": "500493ef6f9edd3f6a69984fe46861b0a4144a82751c4b6d4522cfbf300c758c"
+    },
+    "app/src/test/screenshots/models-downloading.png": {
+      "bytes": 183571,
+      "sha256": "4f7661cb0c543f26204fb1d87276365c1a74b44c5111d46cf0ca8c6b5819a552"
+    },
+    "app/src/test/screenshots/models-empty.png": {
+      "bytes": 187464,
+      "sha256": "5173d7198bbf73dfe14f72874564cf85cd2c5c169ed06c505996c337cee3da6a"
+    },
+    "app/src/test/screenshots/models-error.png": {
+      "bytes": 191760,
+      "sha256": "4dd8c4d5e345642d9707284aa2bf32c6f4ac899a86ac4c4daadbf550f8839a15"
+    },
+    "app/src/test/screenshots/models-imported.png": {
+      "bytes": 184426,
+      "sha256": "067d4d48b0e059c1b75bae8492a787d584cb65572f41112d099f8d28c2930493"
+    },
+    "app/src/test/screenshots/models-installed-actions.png": {
+      "bytes": 65782,
+      "sha256": "422b185faf7adb34a7d165a3c959ffb248fbaddc58054310a4634d1c3d315a03"
+    },
+    "app/src/test/screenshots/models-installed.png": {
+      "bytes": 182555,
+      "sha256": "66ac2d7c6104a2eabd21016acc76dde733533c9795348a3bf35cf58792891977"
+    },
+    "app/src/test/screenshots/models-repair.png": {
+      "bytes": 184937,
+      "sha256": "512ed53f3d65c8e5aa725262f669e2b05643ac2e441111317c1d1556955de79a"
+    },
+    "app/src/test/screenshots/models-video-installed.png": {
+      "bytes": 85052,
+      "sha256": "6b7fd10614acff5e4093a7b15a897e6f689b57157f29df0b5d949dd99f6152a3"
+    },
+    "app/src/test/screenshots/models-video-wan.png": {
+      "bytes": 203041,
+      "sha256": "ed997cdb93a0fc95a89018d17c6f7fcffd23885d95d06385b241f9e966a148a8"
+    },
+    "app/src/test/screenshots/models-video-weights.png": {
+      "bytes": 96957,
+      "sha256": "607a32256a77d29a5e5781ebf59a5118657053bed2c778473bc83e9b4b0d007e"
+    },
+    "app/src/test/screenshots/models-video.png": {
+      "bytes": 87789,
+      "sha256": "859cb9222fc860b2a6abaada28d3bacd13354c22c7d415eac4715c544ae2bf43"
+    },
+    "app/src/test/screenshots/moss-layout.png": {
+      "bytes": 226439,
+      "sha256": "5dcb03e1974dcc99ff29c4b00dd088c219413dcaeb6569ad6ad906604cb193f5"
+    },
+    "app/src/test/screenshots/narrow/canvas-empty-w320.png": {
+      "bytes": 36787,
+      "sha256": "9dae3d2cd4511b80da3d75d4d73099d195bf1c9199715f18046a44ff69a5ef5f"
+    },
+    "app/src/test/screenshots/narrow/canvas-empty-w360.png": {
+      "bytes": 46815,
+      "sha256": "07e7ec7dc8652a25eff5d9a82c62e9f9afccfc7ee656f74ed6c05649538be1a4"
+    },
+    "app/src/test/screenshots/narrow/canvas-far-w320.png": {
+      "bytes": 109233,
+      "sha256": "30350ddc5700f8bbe2ce3410c39acf127e79bd5455e12f4ead8f0948c04de485"
+    },
+    "app/src/test/screenshots/narrow/canvas-far-w360.png": {
+      "bytes": 136379,
+      "sha256": "17717d19bd96578a4c8a37a5429e3c2cee7ba40677ba45531e0f68d1d8233ac1"
+    },
+    "app/src/test/screenshots/narrow/canvas-graph-w320.png": {
+      "bytes": 110535,
+      "sha256": "178e052451841edc6910d37601ecfd2f4507747a9053c8d925658197e251fcf1"
+    },
+    "app/src/test/screenshots/narrow/canvas-graph-w360.png": {
+      "bytes": 133651,
+      "sha256": "9ccca46543ce418cd0b59ac901b05849fc459cce5e319151fc982b8cb2631bfc"
+    },
+    "app/src/test/screenshots/narrow/canvas-multi-select-w320.png": {
+      "bytes": 119758,
+      "sha256": "d86e5ce3ac86f10788603158b4e47fa65bedf9145a606831a190762ffc6118f7"
+    },
+    "app/src/test/screenshots/narrow/canvas-multi-select-w360.png": {
+      "bytes": 142884,
+      "sha256": "0a095f4ecfe9d2551d382907a6f62eeee42ace934bdca7e60ffa20c2dc264ad6"
+    },
+    "app/src/test/screenshots/narrow/canvas-plugin-error-w320.png": {
+      "bytes": 115053,
+      "sha256": "de41d4dd2f63f3bf37e1b8c276ff35bb369ba6aa91299afdefe68b2b7f7d19eb"
+    },
+    "app/src/test/screenshots/narrow/canvas-plugin-error-w360.png": {
+      "bytes": 138929,
+      "sha256": "70be090055f6dcaa742722f8ff543d401fa4f1da47c6a7ec75a114c7c52d33c7"
+    },
+    "app/src/test/screenshots/narrow/canvas-refused-w320.png": {
+      "bytes": 114255,
+      "sha256": "87391db4031d775d7865036e620831193150435784de5f1ad7af7ef650a2b005"
+    },
+    "app/src/test/screenshots/narrow/canvas-refused-w360.png": {
+      "bytes": 137751,
+      "sha256": "e4abadad4e6ddcc22006c35549cb0085004663871db00b88e2c6c1f6689cef3f"
+    },
+    "app/src/test/screenshots/narrow/canvas-running-w320.png": {
+      "bytes": 115078,
+      "sha256": "f4c13a31c9dc4b43821a58e75593379e310d2bcad3c58afe4549f61fea54d81f"
+    },
+    "app/src/test/screenshots/narrow/canvas-running-w360.png": {
+      "bytes": 137373,
+      "sha256": "c74b8c8994da41be9d95672161df87cef7632acca10ea4dcd2db37a809df5a96"
+    },
+    "app/src/test/screenshots/narrow/canvas-wire-confirm-w320.png": {
+      "bytes": 116637,
+      "sha256": "db34bf589e1158f08cf4653bfe95c6dfbe9bd141cffa74897591028ff7bb8da6"
+    },
+    "app/src/test/screenshots/narrow/canvas-wire-confirm-w360.png": {
+      "bytes": 140247,
+      "sha256": "ab30c007a613f9631328af3f13d6f9c81cbea911141e084375ea51b1195478a5"
+    },
+    "app/src/test/screenshots/narrow/canvas-wire-picked-w320.png": {
+      "bytes": 114324,
+      "sha256": "8b1967726a2a9258a3a4475df63b4a2f975c2c0b3ea3b3be8611157abd40cf20"
+    },
+    "app/src/test/screenshots/narrow/canvas-wire-picked-w360.png": {
+      "bytes": 136847,
+      "sha256": "72d34baeac8c618c0d7d339195fe1f01c127e2e518d346f6f0e59fa2423e48ae"
+    },
+    "app/src/test/screenshots/narrow/canvas-wiring-w320.png": {
+      "bytes": 115834,
+      "sha256": "52b50ef714d8de39680eede697ca1b00ecf83d490a13d645972a55bcdd420fc0"
+    },
+    "app/src/test/screenshots/narrow/canvas-wiring-w360.png": {
+      "bytes": 138349,
+      "sha256": "136dfa394821b64a3bc1b1fe68d5155a4f07099635ea0c8beb437af4018fada1"
+    },
+    "app/src/test/screenshots/narrow/crop-blurred-w320.png": {
+      "bytes": 31766,
+      "sha256": "1ec35ad6e0ffe1666519c58ca600b42a8f50a6d79e398b351399e114565a74a6"
+    },
+    "app/src/test/screenshots/narrow/crop-blurred-w360.png": {
+      "bytes": 39406,
+      "sha256": "f00fd87d800f550e9ab2bcb7c10cede9c9c04e0f197a6aa2479213ab93b3d432"
+    },
+    "app/src/test/screenshots/narrow/crop-editor-w320.png": {
+      "bytes": 18738,
+      "sha256": "3de2c82487e0ce9be9c395600fd14b5f9688eff4857ec21f1600f831ff1192a3"
+    },
+    "app/src/test/screenshots/narrow/crop-editor-w360.png": {
+      "bytes": 23034,
+      "sha256": "fc15c9bcba649cc6fec8e3e0204fed4a80034b93544e67ec441578ef8dc489b8"
+    },
+    "app/src/test/screenshots/narrow/crop-landscape-w891.png": {
+      "bytes": 24203,
+      "sha256": "581988d4fbdfe866266185f076d0d62d5fccecd8233cb84ef0e4ad7974632639"
+    },
+    "app/src/test/screenshots/narrow/crop-padded-w320.png": {
+      "bytes": 21298,
+      "sha256": "1825b7be0866028ecc55f7192ef7ee2fa613290764822199fbaaf744a7f09e1c"
+    },
+    "app/src/test/screenshots/narrow/crop-padded-w360.png": {
+      "bytes": 25889,
+      "sha256": "d544f4720cef5b0fd5c480badbb18c69dfd7af1f29c6358b64026eb4b8b34c21"
+    },
+    "app/src/test/screenshots/narrow/crop-tall-w320.png": {
+      "bytes": 21924,
+      "sha256": "2cf6f079dee08df5e52596a729ef58cf58f25be4e29e5cd2ac348c6d67faaf97"
+    },
+    "app/src/test/screenshots/narrow/crop-tall-w360.png": {
+      "bytes": 29302,
+      "sha256": "d4b9699d45c8e7d49303f26067c1eef61751be3a75716495ff1f7d7e7a096b37"
+    },
+    "app/src/test/screenshots/narrow/flux-popup-crop-w320.png": {
+      "bytes": 112350,
+      "sha256": "ec39ee2b72e9b2f1e9d59977f9e66eb5dfb9284224ace98368d754025c4cd30d"
+    },
+    "app/src/test/screenshots/narrow/flux-popup-crop-w360.png": {
+      "bytes": 127175,
+      "sha256": "d6dddb24945a04087d1fb25f9347e6b1f21475dcf616fd46724c88219698fc11"
+    },
+    "app/src/test/screenshots/narrow/flux-popup-reference-w320.png": {
+      "bytes": 112350,
+      "sha256": "ec39ee2b72e9b2f1e9d59977f9e66eb5dfb9284224ace98368d754025c4cd30d"
+    },
+    "app/src/test/screenshots/narrow/flux-popup-reference-w360.png": {
+      "bytes": 127271,
+      "sha256": "9adc7e471cfb026d0fdff51072851bc4e751cf89392f35e0374b911e2fd2db4a"
+    },
+    "app/src/test/screenshots/narrow/history-360-w360.png": {
+      "bytes": 74956,
+      "sha256": "50dcb4814b0597720e3374569cac1cc806ef6986aae0626ff272fa6917a495a2"
+    },
+    "app/src/test/screenshots/narrow/history-landscape-w780.png": {
+      "bytes": 74271,
+      "sha256": "a4494467cb1eaef6a806bd1afa3afdaefffa40a7cd2d2a6ec4576bd6daa36074"
+    },
+    "app/src/test/screenshots/narrow/history-selecting-360-w360.png": {
+      "bytes": 83829,
+      "sha256": "41504c70f12524540718430859957f834e075f4f91ce06b7c034e1453a59a195"
+    },
+    "app/src/test/screenshots/narrow/history-w320.png": {
+      "bytes": 69684,
+      "sha256": "da343fd165781a9acd4768b959ad98233f890802f0445944d67c6a4eb733b9be"
+    },
+    "app/src/test/screenshots/narrow/history-w360.png": {
+      "bytes": 74956,
+      "sha256": "50dcb4814b0597720e3374569cac1cc806ef6986aae0626ff272fa6917a495a2"
+    },
+    "app/src/test/screenshots/narrow/i2i-popup-crop-w320.png": {
+      "bytes": 66452,
+      "sha256": "703cbcf1bab797e774e04ce81100a6e981617f1a56b81a0cf6d623f6b729847f"
+    },
+    "app/src/test/screenshots/narrow/i2i-popup-crop-w360.png": {
+      "bytes": 86275,
+      "sha256": "d9a6543d2dd34a3129fcffe0bf118f07b62574e92a85568a6d04ca9ae9c5083b"
+    },
+    "app/src/test/screenshots/narrow/inpaint-popup-crop-w320.png": {
+      "bytes": 79091,
+      "sha256": "bea6e4634c89bbe2fcec5d208bdbb05004981b73f0a7650a2b05e399f0e6b7d1"
+    },
+    "app/src/test/screenshots/narrow/inpaint-popup-crop-w360.png": {
+      "bytes": 94497,
+      "sha256": "3af70c76b4662381f45ce8117339e72dffda6a5ba573b37b9cf38c2e2c65e018"
+    },
+    "app/src/test/screenshots/narrow/inpaint-popup-mask-w320.png": {
+      "bytes": 90732,
+      "sha256": "da30c396995f65e8a67a47014c02f111924ab6cb8d73f969a6faf5c35bb1918e"
+    },
+    "app/src/test/screenshots/narrow/inpaint-popup-mask-w360.png": {
+      "bytes": 106457,
+      "sha256": "3f7b6e96fae5c1c49aa42f018b9c149d61f115c2adc226a68ce0705fb1545fa2"
+    },
+    "app/src/test/screenshots/narrow/inspector-auto-upscale-w320.png": {
+      "bytes": 52229,
+      "sha256": "dce1ce039a3e52308f487d10e32e50212623e99a83dc22ddbea319e8247ed91f"
+    },
+    "app/src/test/screenshots/narrow/inspector-auto-upscale-w360.png": {
+      "bytes": 65223,
+      "sha256": "8311186a57ee7a40c934ac3910158db1ff5b2e1038f07be146f15ec2e66e787e"
+    },
+    "app/src/test/screenshots/narrow/inspector-dit-size-w320.png": {
+      "bytes": 119164,
+      "sha256": "a7a393c0c7f2a93a01b3d1a8f1ed432f8147122955e791a08c8c0ff332c38d96"
+    },
+    "app/src/test/screenshots/narrow/inspector-dit-size-w360.png": {
+      "bytes": 135831,
+      "sha256": "08c2422b48a50866cc8543653e583e7d3194a477cd312b93c789189407142ddb"
+    },
+    "app/src/test/screenshots/narrow/inspector-flux-reference-w320.png": {
+      "bytes": 112350,
+      "sha256": "ec39ee2b72e9b2f1e9d59977f9e66eb5dfb9284224ace98368d754025c4cd30d"
+    },
+    "app/src/test/screenshots/narrow/inspector-flux-reference-w360.png": {
+      "bytes": 121414,
+      "sha256": "a11bb2b32facedea88a9e086ed635f7d7ec495449deeb161df67951896a3e40a"
+    },
+    "app/src/test/screenshots/narrow/inspector-i2i-w320.png": {
+      "bytes": 81509,
+      "sha256": "8deb4321b68509160565c022075504db16ce93bf1f19f29dccc68936ca54720e"
+    },
+    "app/src/test/screenshots/narrow/inspector-i2i-w360.png": {
+      "bytes": 86372,
+      "sha256": "dafabbb1d3f2517c0b6aefbf1c9f46cc5f14b8ae5900e29099dd31d1a5f44ed0"
+    },
+    "app/src/test/screenshots/narrow/inspector-inpaint-w320.png": {
+      "bytes": 116990,
+      "sha256": "c76b35530317cb81eadf6e478c825a93daeac52998d09ceb7d78089a8f49d1cc"
+    },
+    "app/src/test/screenshots/narrow/inspector-inpaint-w360.png": {
+      "bytes": 135474,
+      "sha256": "43dbbe1a28497fcf82e9cbe621dd08d8e836f5cf23412ecef128109ec6cc8585"
+    },
+    "app/src/test/screenshots/narrow/inspector-latent-blend-w320.png": {
+      "bytes": 55003,
+      "sha256": "eb9f1fd48ddb7a6393e2f5b75763944e3244c17f450ac013d34231153f980623"
+    },
+    "app/src/test/screenshots/narrow/inspector-latent-blend-w360.png": {
+      "bytes": 58028,
+      "sha256": "b99cafd09bb3c198f4c4f3d3b684ac39a23c5124bc891eb755937d920173abd2"
+    },
+    "app/src/test/screenshots/narrow/inspector-load-image-chosen-w320.png": {
+      "bytes": 34962,
+      "sha256": "79a1ed89dad0d3bf1d4a40753ab373fa2208d26f795419cedecc6d98e1a1f00c"
+    },
+    "app/src/test/screenshots/narrow/inspector-load-image-chosen-w360.png": {
+      "bytes": 38573,
+      "sha256": "aeb281302ae164d5257357f7abb659bff8b007ec9cf436ab13f9c143b8ab27d0"
+    },
+    "app/src/test/screenshots/narrow/inspector-load-image-w320.png": {
+      "bytes": 76029,
+      "sha256": "f0c399951df54555afd6c0ffc253d15500963a01356afd12537a43e0c7186f1f"
+    },
+    "app/src/test/screenshots/narrow/inspector-load-image-w360.png": {
+      "bytes": 78221,
+      "sha256": "68460cc67eba5223c0535b24cd62ff559d223c5de58846ae563ce135e3054d37"
+    },
+    "app/src/test/screenshots/narrow/inspector-mask-w320.png": {
+      "bytes": 113617,
+      "sha256": "47327235b80d44894aded6816216e216386def0f74823d51fbed0ba74ef432a6"
+    },
+    "app/src/test/screenshots/narrow/inspector-mask-w360.png": {
+      "bytes": 141317,
+      "sha256": "18c664f8ccd3337a6878ad86718445ef5799f160636237899564a149989e4bf7"
+    },
+    "app/src/test/screenshots/narrow/inspector-more-options-w320.png": {
+      "bytes": 72569,
+      "sha256": "00f94d162d92ab78caae2fbf2240c226fcd2e7a3b79a685c2b091d50b72e72d7"
+    },
+    "app/src/test/screenshots/narrow/inspector-more-options-w360.png": {
+      "bytes": 77117,
+      "sha256": "9d715b7ea781f8f1d435d6acba790c3d216af1d3ef3f1be108a934d0c6ff7edf"
+    },
+    "app/src/test/screenshots/narrow/inspector-output-post-w320.png": {
+      "bytes": 128449,
+      "sha256": "5456ed962cf08b159d1530d43d5c68552e1fcd74b8d4525e758aad384f82759f"
+    },
+    "app/src/test/screenshots/narrow/inspector-output-post-w360.png": {
+      "bytes": 152306,
+      "sha256": "4fd6b9ef5f6be3220651018f35292fa6c020167e947fbebc47b04d6792398d98"
+    },
+    "app/src/test/screenshots/narrow/inspector-resolution-single-w320.png": {
+      "bytes": 68677,
+      "sha256": "4656ffcb658f1301a5b1b770681789cdec8739c475b52c19e5484fefce3826a5"
+    },
+    "app/src/test/screenshots/narrow/inspector-resolution-single-w360.png": {
+      "bytes": 72492,
+      "sha256": "f86da935546a3cd9c986e2f1effb9f61a9fee1291510e6e4412f230d30f1dcb7"
+    },
+    "app/src/test/screenshots/narrow/inspector-resolution-w320.png": {
+      "bytes": 90451,
+      "sha256": "3cd031c5beae489d96f847baee5101cd6f318a6f5e82baca03fc6726e808b8ee"
+    },
+    "app/src/test/screenshots/narrow/inspector-resolution-w360.png": {
+      "bytes": 94884,
+      "sha256": "0ca9ce416fc792c0756353613110d7232f06335b65336d5747d2d51a3f29a1d8"
+    },
+    "app/src/test/screenshots/narrow/inspector-sampler-w320.png": {
+      "bytes": 69959,
+      "sha256": "14d84259e3de7b66a45cf9d0d91f1e06572a7aaea968f6598355e3af596a058a"
+    },
+    "app/src/test/screenshots/narrow/inspector-sampler-w360.png": {
+      "bytes": 73965,
+      "sha256": "17b9f0a97074d324ce12468145649dc33ce9523428d65cd6f17933e420fd90fd"
+    },
+    "app/src/test/screenshots/narrow/inspector-seed-w320.png": {
+      "bytes": 55751,
+      "sha256": "5e896c9a01316a14f074344a6c2135c3a5abae8fff65173156708f19482c616e"
+    },
+    "app/src/test/screenshots/narrow/inspector-seed-w360.png": {
+      "bytes": 59232,
+      "sha256": "43a9e1b70b301100b3e3f17c63266b54dc63a27fc078c5e2278e7446d3733df5"
+    },
+    "app/src/test/screenshots/narrow/inspector-unknown-w320.png": {
+      "bytes": 40182,
+      "sha256": "7d21311df2b1bfefaaea66799c60767ab59507b28c557b461eae95e80c62867a"
+    },
+    "app/src/test/screenshots/narrow/inspector-unknown-w360.png": {
+      "bytes": 43812,
+      "sha256": "0b742dbbda26a7fd9bdf5178fc9b4ef19eb2370f1f345e45b428171c3af821f4"
+    },
+    "app/src/test/screenshots/narrow/inspector-video-decode-w320.png": {
+      "bytes": 37846,
+      "sha256": "53e9e9dc13acdcd993b82cac5fbb09cadd00e5df23103b5b82a3f68b3fb6098a"
+    },
+    "app/src/test/screenshots/narrow/inspector-video-decode-w360.png": {
+      "bytes": 41511,
+      "sha256": "f57b711be2e243b0f55281d0b45794bcf06022149b7c16f8fa0beec82630edd2"
+    },
+    "app/src/test/screenshots/narrow/inspector-video-sample-w320.png": {
+      "bytes": 138963,
+      "sha256": "9da0d1d8515d2c8a956e988b096b47947e3a30a539d6f4f5d780d28a6d765be1"
+    },
+    "app/src/test/screenshots/narrow/inspector-video-sample-w360.png": {
+      "bytes": 138191,
+      "sha256": "c3f399838ef66d26cb38232f8b9a4689632ae4581a568fb23c092b591f8ca482"
+    },
+    "app/src/test/screenshots/narrow/lora-picker-empty-w320.png": {
+      "bytes": 4759,
+      "sha256": "9fb5b020e8efabcb0c74d44fca5572d2f8388aafc37a91de83d81d6b7d5230b0"
+    },
+    "app/src/test/screenshots/narrow/lora-picker-empty-w360.png": {
+      "bytes": 4759,
+      "sha256": "9fb5b020e8efabcb0c74d44fca5572d2f8388aafc37a91de83d81d6b7d5230b0"
+    },
+    "app/src/test/screenshots/narrow/lora-picker-library-w320.png": {
+      "bytes": 68012,
+      "sha256": "b7d5db96be2ba07101f898bf86055bbff78ca6746f31004e9211ad6130c2595f"
+    },
+    "app/src/test/screenshots/narrow/lora-picker-library-w360.png": {
+      "bytes": 69825,
+      "sha256": "7412b05afbf92b6726e765c8a6dccd0e57b520761d3b373b82f9d175b6fb2e73"
+    },
+    "app/src/test/screenshots/narrow/lora-picker-w320.png": {
+      "bytes": 65329,
+      "sha256": "45a64ffe172719b2de700ae1320e2d9e025efa577978ce29be7c8e1fb648d13d"
+    },
+    "app/src/test/screenshots/narrow/lora-picker-w360.png": {
+      "bytes": 67356,
+      "sha256": "ea43fc04b959f3599966c708de23ef91b2b9e4e28e15c27dd6cb2c828f02b1d3"
+    },
+    "app/src/test/screenshots/narrow/models-all-video-w320.png": {
+      "bytes": 144520,
+      "sha256": "1d61209b4d9c7b812d9511f2227d33f7c37abb0064f3006eece0d81c43b16cb4"
+    },
+    "app/src/test/screenshots/narrow/models-all-video-w360.png": {
+      "bytes": 172074,
+      "sha256": "8e416201ffdb14dc0a1af1eb6ec87c0f831fc03c3372c6777fed868380c9bab9"
+    },
+    "app/src/test/screenshots/narrow/models-downloading-w320.png": {
+      "bytes": 128480,
+      "sha256": "72a6f7d579a7574e9868dcf0f486c820eac6222f532d7f20a6460ea2a72209a3"
+    },
+    "app/src/test/screenshots/narrow/models-downloading-w360.png": {
+      "bytes": 153226,
+      "sha256": "6c37db452f776f06ea53ac081bb861cd8dcd319dbc50dcab4bcb23ddcbd938a5"
+    },
+    "app/src/test/screenshots/narrow/models-empty-w320.png": {
+      "bytes": 140555,
+      "sha256": "326a6068283fe921632ee35243eca0b41b7c653efa486ac313c90e4345025a76"
+    },
+    "app/src/test/screenshots/narrow/models-empty-w360.png": {
+      "bytes": 160471,
+      "sha256": "d70fd70fc3116b70a33c6e0f56d3455266d31ce88d9cd7bbacc0b5a5158b7e1e"
+    },
+    "app/src/test/screenshots/narrow/models-error-w320.png": {
+      "bytes": 142366,
+      "sha256": "15cfa8735f81d259445aa95c629b8d163c3a02624e0561aa16746f92a76d4826"
+    },
+    "app/src/test/screenshots/narrow/models-error-w360.png": {
+      "bytes": 161500,
+      "sha256": "8a36353ba405a86dd1371ac3fef9b3328028b4bd60cf8e8d37961bfcdbb108cf"
+    },
+    "app/src/test/screenshots/narrow/models-imported-w320.png": {
+      "bytes": 126483,
+      "sha256": "f173fff5912e4d808f3d2957f7116593bf2f65f41976ffd5e90fe415e3358071"
+    },
+    "app/src/test/screenshots/narrow/models-imported-w360.png": {
+      "bytes": 152169,
+      "sha256": "e25aaa388c012827570933c089da18a09042f463b8ea146ea123bc265e861e8c"
+    },
+    "app/src/test/screenshots/narrow/models-installed-actions-w320.png": {
+      "bytes": 56653,
+      "sha256": "077db7cf1933f9a72851bbd8dc727c48bfa8b5ac299d4f4853794e8b51ed7a8f"
+    },
+    "app/src/test/screenshots/narrow/models-installed-actions-w360.png": {
+      "bytes": 60632,
+      "sha256": "49950ba0991e29f045e4db7562898060a8cedda6ee861a58a134d730fa894cf8"
+    },
+    "app/src/test/screenshots/narrow/models-installed-w320.png": {
+      "bytes": 125013,
+      "sha256": "2ccd1bcef3c5b466143ad9aa6b61af0c12e706dcb6962ab32f0fb2d7c0c1cde2"
+    },
+    "app/src/test/screenshots/narrow/models-installed-w360.png": {
+      "bytes": 150302,
+      "sha256": "5a74cc3ad41a2c050a44ff36735bb7e2e69828270d03d64cb710fae67c9ea750"
+    },
+    "app/src/test/screenshots/narrow/models-repair-w320.png": {
+      "bytes": 129020,
+      "sha256": "fb6a68f35cf1985939ac62b4bec87ffdab2fe05582db3d16c93f0247575ff081"
+    },
+    "app/src/test/screenshots/narrow/models-repair-w360.png": {
+      "bytes": 154139,
+      "sha256": "c805af7fa02aafa784684dad0c565fb46876b24d74f68e65fa4a99f1f2cb42c9"
+    },
+    "app/src/test/screenshots/narrow/models-video-installed-w320.png": {
+      "bytes": 80657,
+      "sha256": "3a2dc1064f2ffd71e9c1a67e3e80e134b003b7376dd410f27182f35fa761c99c"
+    },
+    "app/src/test/screenshots/narrow/models-video-installed-w360.png": {
+      "bytes": 81716,
+      "sha256": "36a3c056899c18c9f81be074b969c5d9270e7b0ff5dc51d726e2b96d30f148a8"
+    },
+    "app/src/test/screenshots/narrow/models-video-w320.png": {
+      "bytes": 83479,
+      "sha256": "676aff5fb432fff28c863cf1272af2bc29f521dda2947c55684f480c0049a4ed"
+    },
+    "app/src/test/screenshots/narrow/models-video-w360.png": {
+      "bytes": 84320,
+      "sha256": "cce1456cff2e86cef7292ed3440d0013533e86cf8b0d714fe7090b852cbe1500"
+    },
+    "app/src/test/screenshots/narrow/models-video-wan-w320.png": {
+      "bytes": 164498,
+      "sha256": "12d211fff46da8182ae2688d6d8be3135b8d2ea2b2bef1249ca253b5a76bba60"
+    },
+    "app/src/test/screenshots/narrow/models-video-wan-w360.png": {
+      "bytes": 204226,
+      "sha256": "531d062804236a0c2006bf99712b3b001e5a0264ea8141d967696663156f58ca"
+    },
+    "app/src/test/screenshots/narrow/models-video-weights-w320.png": {
+      "bytes": 92361,
+      "sha256": "c90729e87ac16f101bbd171a22cda01543d2abc786335176a4e30f0933b9a8ef"
+    },
+    "app/src/test/screenshots/narrow/models-video-weights-w360.png": {
+      "bytes": 93567,
+      "sha256": "3904a529478490fadcd828f8eb3f01dfa1187eca1a02ddb96b1a65356cbd0bba"
+    },
+    "app/src/test/screenshots/narrow/palette-common-w320.png": {
+      "bytes": 97933,
+      "sha256": "a26cdb3a9c16f13c21d11aba988da55f4258587330260ac6cdc0669b2fb067ef"
+    },
+    "app/src/test/screenshots/narrow/palette-common-w360.png": {
+      "bytes": 103067,
+      "sha256": "8bc360e06beda7415ac51bf34a1dc0119b8933f527ea5e1d3e5a89932f6d5f5b"
+    },
+    "app/src/test/screenshots/narrow/palette-generate-w320.png": {
+      "bytes": 109191,
+      "sha256": "faee64150e550ceaea7cf97a2927fc8947fae01981b1cacd866b0ffeb374904f"
+    },
+    "app/src/test/screenshots/narrow/palette-generate-w360.png": {
+      "bytes": 142993,
+      "sha256": "aa6c51ee3696920b3548199948b90c0c8bc6807c6cb1cd2919d9ba9a28f4ace3"
+    },
+    "app/src/test/screenshots/narrow/palette-inpaint-w320.png": {
+      "bytes": 92632,
+      "sha256": "5cd057c9c4e76b01deba561b65e2be5d0005e25f4c771ecba03c55297468652e"
+    },
+    "app/src/test/screenshots/narrow/palette-inpaint-w360.png": {
+      "bytes": 88810,
+      "sha256": "5e695e371d52b3f5fde9f9c51533a556dc1247815b425b4f62dfc14de1bcfff4"
+    },
+    "app/src/test/screenshots/narrow/screen-first-run-w320.png": {
+      "bytes": 146305,
+      "sha256": "f3f9c9c39e2cce9b320177812f886a7c9b68747e5898f00366017f1132f8d3ca"
+    },
+    "app/src/test/screenshots/narrow/screen-first-run-w360.png": {
+      "bytes": 174335,
+      "sha256": "2b05a5b93e42bb23f3b873090477b733f4a34a7db0d3be4fbd9a108e962b1dc6"
+    },
+    "app/src/test/screenshots/narrow/screen-img2img-w320.png": {
+      "bytes": 153082,
+      "sha256": "79991c701d0d9c666d9debacc988c77e1dee163c6cc6e82fdedbeb86c9afeb96"
+    },
+    "app/src/test/screenshots/narrow/screen-img2img-w360.png": {
+      "bytes": 180491,
+      "sha256": "a53c53e49f30989ce2174dddcb153da5c8524ef6d5bf020a6f0cb6710fce819a"
+    },
+    "app/src/test/screenshots/narrow/screen-landscape-nodes-w780.png": {
+      "bytes": 124697,
+      "sha256": "b2760c29da6d06eec791225199fb7c179ebf97bfa9ccca27a618fa1cdf33c74e"
+    },
+    "app/src/test/screenshots/narrow/screen-landscape-running-w780.png": {
+      "bytes": 159801,
+      "sha256": "463ce49e3b6813461e344e322afdf95d890692eeb66f0a739be16eada583da79"
+    },
+    "app/src/test/screenshots/narrow/screen-landscape-w780.png": {
+      "bytes": 185034,
+      "sha256": "9f405daf456494beef971bd55983ed7f8bc1946d6e386630f2c7f303a043a222"
+    },
+    "app/src/test/screenshots/narrow/screen-locked-w320.png": {
+      "bytes": 139249,
+      "sha256": "54092be278813f706d1a030c9c1946e36f7a7bcedb322b8c85b82861dcb09aa5"
+    },
+    "app/src/test/screenshots/narrow/screen-locked-w360.png": {
+      "bytes": 166810,
+      "sha256": "a61f9184a145ddd1f5871eae9fcb33fedcec63be0d8f512e2a1bd7cfdad62521"
+    },
+    "app/src/test/screenshots/narrow/screen-nodes-h3ref-w320.png": {
+      "bytes": 122427,
+      "sha256": "ef04b317d7c7351cdc389e53af7b83505df561c51fb938e34a5329b8d8acb27d"
+    },
+    "app/src/test/screenshots/narrow/screen-nodes-h3ref-w360.png": {
+      "bytes": 134001,
+      "sha256": "666998898b518d0d45be2973c5722bfbb841433da81d1b81e00199bc7cf12291"
+    },
+    "app/src/test/screenshots/narrow/screen-nodes-vertical-w320.png": {
+      "bytes": 155609,
+      "sha256": "2417ac94141fb7c0c2fc7384c265a43a72ce01c7241e270f2b7e344429006dd3"
+    },
+    "app/src/test/screenshots/narrow/screen-nodes-vertical-w360.png": {
+      "bytes": 180284,
+      "sha256": "9b3de9237ec20226f6187db660e68a5dc956d4e8781ec3cf9198c206923a65a6"
+    },
+    "app/src/test/screenshots/narrow/screen-nodes-w320.png": {
+      "bytes": 153278,
+      "sha256": "ff97275e2fffe50cd199c44631aa351e6c711580d5a88e67c94fe83387a61c5d"
+    },
+    "app/src/test/screenshots/narrow/screen-nodes-w360.png": {
+      "bytes": 189174,
+      "sha256": "a12a2e682b81417ff34a4770a719ab53632d8d3f3888c034fb2922be47c5d270"
+    },
+    "app/src/test/screenshots/narrow/screen-refused-w320.png": {
+      "bytes": 141656,
+      "sha256": "c5dbf39a9f340217304fda88823b063ff71afa14ad688841f297801d4fbd9f1a"
+    },
+    "app/src/test/screenshots/narrow/screen-refused-w360.png": {
+      "bytes": 168192,
+      "sha256": "8b9bdfad07367c976f1fe66b35b7e89196812ce07071a5d2b732a2df2f796b9c"
+    },
+    "app/src/test/screenshots/narrow/screen-run-error-w320.png": {
+      "bytes": 156095,
+      "sha256": "b2dbce0a314de5ba231d3ba54c6dd34ea9ce4eda9cae886d406d26c7952587fe"
+    },
+    "app/src/test/screenshots/narrow/screen-run-error-w360.png": {
+      "bytes": 184840,
+      "sha256": "e2a243f39629a7576c617638809f251718b8b6ee08ab87d9d881508dfd74f3b6"
+    },
+    "app/src/test/screenshots/narrow/screen-running-w320.png": {
+      "bytes": 144606,
+      "sha256": "d1a074aae8895ee2eb23853981a0ca7d2abe594dfee593194773125cc0c3edb0"
+    },
+    "app/src/test/screenshots/narrow/screen-running-w360.png": {
+      "bytes": 171565,
+      "sha256": "3ba51bbc79c13f5377fa3178494e195cf995bf011e19f8ee4df76e2f8baf011f"
+    },
+    "app/src/test/screenshots/narrow/screen-top-bar-w320.png": {
+      "bytes": 138469,
+      "sha256": "d16f79dc22eb211c71692dda13751639a8179034a7e603a64deed87a55a7008d"
+    },
+    "app/src/test/screenshots/narrow/screen-top-bar-w360.png": {
+      "bytes": 164997,
+      "sha256": "7568c39917303be9c72606a5f4bbe95fd0ba3a6dfb52b70b1fedebe2df25c0d1"
+    },
+    "app/src/test/screenshots/narrow/workflows-empty-w320.png": {
+      "bytes": 118802,
+      "sha256": "eced60a32177905b8640531275e9811c7785af9eb5c5506afaeb81577dd5b42e"
+    },
+    "app/src/test/screenshots/narrow/workflows-empty-w360.png": {
+      "bytes": 159702,
+      "sha256": "63afc53aae54bbe9ec8ace424b7997cfe0cf0feb98c0c4a8c2a614402cdbe0db"
+    },
+    "app/src/test/screenshots/narrow/workflows-gated-w320.png": {
+      "bytes": 118802,
+      "sha256": "eced60a32177905b8640531275e9811c7785af9eb5c5506afaeb81577dd5b42e"
+    },
+    "app/src/test/screenshots/narrow/workflows-gated-w360.png": {
+      "bytes": 159702,
+      "sha256": "63afc53aae54bbe9ec8ace424b7997cfe0cf0feb98c0c4a8c2a614402cdbe0db"
+    },
+    "app/src/test/screenshots/narrow/workflows-video-w320.png": {
+      "bytes": 117244,
+      "sha256": "7b6ff11b272312a09b879e4ede8c945398081e1092b892336eb90f6cd0f12922"
+    },
+    "app/src/test/screenshots/narrow/workflows-video-w360.png": {
+      "bytes": 167218,
+      "sha256": "73e8d4d7205b18e98e4e8bf3f517d60f623274e51ca34ff5999961c80dcb3eae"
+    },
+    "app/src/test/screenshots/narrow/workflows-w320.png": {
+      "bytes": 118802,
+      "sha256": "eced60a32177905b8640531275e9811c7785af9eb5c5506afaeb81577dd5b42e"
+    },
+    "app/src/test/screenshots/narrow/workflows-w360.png": {
+      "bytes": 159702,
+      "sha256": "63afc53aae54bbe9ec8ace424b7997cfe0cf0feb98c0c4a8c2a614402cdbe0db"
+    },
+    "app/src/test/screenshots/palette-common.png": {
+      "bytes": 104584,
+      "sha256": "763fcb4eb4d5fa45ac45f6571321aaf31bac8ccd86f5ea1e3194c9b54937a16d"
+    },
+    "app/src/test/screenshots/palette-generate.png": {
+      "bytes": 193882,
+      "sha256": "5c831f1953d429e057f901959b4f7dbbc4ceef9871170ef7c1a9750d5cadce81"
+    },
+    "app/src/test/screenshots/palette-inpaint.png": {
+      "bytes": 89882,
+      "sha256": "6af9fcf7b9d82f35885e524a9126a6a2aa16f7611228cf0f7a63c51a372eaaad"
+    },
+    "app/src/test/screenshots/references-row-full.png": {
+      "bytes": 45609,
+      "sha256": "17f80571574a0ca46fb9485afac010770f22a2c2ef59b4453b407deba686c012"
+    },
+    "app/src/test/screenshots/references-row.png": {
+      "bytes": 39912,
+      "sha256": "7df4fd461c522abb2e4696df515752339d7ca31479c429ce3b0b39839250dc9e"
+    },
+    "app/src/test/screenshots/run-frame.png": {
+      "bytes": 656257,
+      "sha256": "b8e8caae6d6fbfabbcdd20dfd98cf7672b54dcbbe5fc7a0c582852150dda0068"
+    },
+    "app/src/test/screenshots/screen-384dp.png": {
+      "bytes": 183103,
+      "sha256": "e8533377ab0b6f600bfe8fb0a4539bd756af86b273b1c394305ca437771baaba"
+    },
+    "app/src/test/screenshots/screen-first-run.png": {
+      "bytes": 205566,
+      "sha256": "f889bceceafffba83b60fac7a8de4f3fd2356fb2344ebd5c2bb026c931b4d690"
+    },
+    "app/src/test/screenshots/screen-img2img.png": {
+      "bytes": 212582,
+      "sha256": "eb8720833fe469629fdfafa1899770c9c285a44381bd8525a513b015b22e64d8"
+    },
+    "app/src/test/screenshots/screen-landscape-nodes.png": {
+      "bytes": 124697,
+      "sha256": "b2760c29da6d06eec791225199fb7c179ebf97bfa9ccca27a618fa1cdf33c74e"
+    },
+    "app/src/test/screenshots/screen-landscape-running.png": {
+      "bytes": 159801,
+      "sha256": "463ce49e3b6813461e344e322afdf95d890692eeb66f0a739be16eada583da79"
+    },
+    "app/src/test/screenshots/screen-landscape.png": {
+      "bytes": 185034,
+      "sha256": "9f405daf456494beef971bd55983ed7f8bc1946d6e386630f2c7f303a043a222"
+    },
+    "app/src/test/screenshots/screen-locked.png": {
+      "bytes": 196771,
+      "sha256": "a5908c5de513661266684a4650d111af4209ce08a1e3e13cc0ae676c408054ff"
+    },
+    "app/src/test/screenshots/screen-nodes-h3ref.png": {
+      "bytes": 162829,
+      "sha256": "fe52026abdbc3394ec9b58a7617505af9aac31d75aab55dbb41ebb4759000f62"
+    },
+    "app/src/test/screenshots/screen-nodes-vertical.png": {
+      "bytes": 208768,
+      "sha256": "b5e5e519ba5cb8b982458e1439a8c2e0f5751bcdb4f46cedf7497a6f6e5a2b02"
+    },
+    "app/src/test/screenshots/screen-nodes.png": {
+      "bytes": 198075,
+      "sha256": "29153fe7f0b3909e7a3ea3c66aaf987df80f96c418957e4eb403d4916d2a1bc5"
+    },
+    "app/src/test/screenshots/screen-refused.png": {
+      "bytes": 197455,
+      "sha256": "01d7e14e48041a1730ff196c13ca50215b6b954cd8f5d9f82dc63253e0bee70b"
+    },
+    "app/src/test/screenshots/screen-run-error.png": {
+      "bytes": 212328,
+      "sha256": "76e0e6ddd19469da0736f1697e330e274ac08a8214dc06e3ed47f03de8dbc6ba"
+    },
+    "app/src/test/screenshots/screen-running.png": {
+      "bytes": 201319,
+      "sha256": "481b0c2893a8a716db717ff07217bad2aa32a2dcc8b1bef995867614600da41a"
+    },
+    "app/src/test/screenshots/screen-top-bar.png": {
+      "bytes": 198437,
+      "sha256": "943618833c09e416423e34aa48b22984c5efb36e45a6604446df5a3b991a1ab6"
+    },
+    "app/src/test/screenshots/sdxlswap-popup-no-controlnet.png": {
+      "bytes": 182941,
+      "sha256": "fc794f74d2c80e4e3fe67332f8dbbcfae8fcaa635f0ab9694db5b9977f044290"
+    },
+    "app/src/test/screenshots/settings-advanced.png": {
+      "bytes": 193172,
+      "sha256": "1c13dbe5f51bba16c2ff72b74364f664dbe4acdf5816818a8ad5ae9a37164b64"
+    },
+    "app/src/test/screenshots/settings-appearance-black.png": {
+      "bytes": 161731,
+      "sha256": "81c691080e531b923e2449750cd882da52f99911a677ed434846101e64ac2f04"
+    },
+    "app/src/test/screenshots/settings-appearance-blue.png": {
+      "bytes": 160810,
+      "sha256": "6a8674fa48c20f8575f5a60e6f1dc27a0f5cad12de7485e909f809d3e932b6a2"
+    },
+    "app/src/test/screenshots/settings-appearance-pink-light.png": {
+      "bytes": 160324,
+      "sha256": "4f2f7e51c640719291627dab9a3cae95ae5094619b1f8e56c8eb64c57e11a03e"
+    },
+    "app/src/test/screenshots/settings-appearance.png": {
+      "bytes": 161215,
+      "sha256": "d2967247d347d4af3ceb55eb0954f8d002220b597cf2389a22d840843a4b20dd"
+    },
+    "app/src/test/screenshots/settings-models.png": {
+      "bytes": 251723,
+      "sha256": "049930e9201bda69af80c777c4590035dc595abdfb4fca4b5caba81916e527ed"
+    },
+    "app/src/test/screenshots/settings-performance.png": {
+      "bytes": 483728,
+      "sha256": "12a74770a438bd2aa7e2e51e3d7b8ef956dee6cc70a9e330daa5a7154f1e6cf5"
+    },
+    "app/src/test/screenshots/settings-prompts.png": {
+      "bytes": 198533,
+      "sha256": "1f19d006ad87cd907bfbc369342354e2029fae216a28e91343514d0f2db2477b"
+    },
+    "app/src/test/screenshots/sidebar-loaded.png": {
+      "bytes": 155929,
+      "sha256": "3dc78e05032d63af7dbcdf86740f0a6636f6f70d35cc315ef880979e877141be"
+    },
+    "app/src/test/screenshots/sidebar.png": {
+      "bytes": 164420,
+      "sha256": "41d34bd24ad0c54103b34fdfddebad925edd755ef87a1326fb3ad08982314701"
+    },
+    "app/src/test/screenshots/swap-popup-controlnet.png": {
+      "bytes": 167665,
+      "sha256": "106e6334bef2fbb00cc49e49725940ef4459694cb8917015ed5aa89abdaf8e8b"
+    },
+    "app/src/test/screenshots/swap-popup-ipadapter.png": {
+      "bytes": 137310,
+      "sha256": "92ae34c0e60a8888ed9676a5220ccf601ef948281bc4bd40d069ec46d86b1a64"
+    },
+    "app/src/test/screenshots/swap-popup-openpose-download.png": {
+      "bytes": 178882,
+      "sha256": "4de586397588f697ef2550e12e94b9113269b5fdcc2c746565b9f64fe335f0e7"
+    },
+    "app/src/test/screenshots/ultrafix-dialog.png": {
+      "bytes": 122981,
+      "sha256": "a60e71819578c13e736fc7d76672d0afc007b005b88e7ec51ef7d37cbe3ae225"
+    },
+    "app/src/test/screenshots/upscale-picker-ultrafix.png": {
+      "bytes": 79549,
+      "sha256": "b9a917ae7db36815d8288fa3b588a0433b2429758acbec7701e6131639380b5a"
+    },
+    "app/src/test/screenshots/viewer-result.png": {
+      "bytes": 44851,
+      "sha256": "7bf4a5d15f3519041813be6fe4ffa5af0ebf068a145ab74b093d4904f7090154"
+    },
+    "app/src/test/screenshots/workflows-empty.png": {
+      "bytes": 207010,
+      "sha256": "c1907479f53953960e1be8d6a0cf5c3af43b8b09511f688fd503f8e167079db3"
+    },
+    "app/src/test/screenshots/workflows-gated.png": {
+      "bytes": 207010,
+      "sha256": "c1907479f53953960e1be8d6a0cf5c3af43b8b09511f688fd503f8e167079db3"
+    },
+    "app/src/test/screenshots/workflows-video.png": {
+      "bytes": 226964,
+      "sha256": "bd0791b6ca3a98a755dbed21a946c14b9ee1c4ccf085f9fe98c24b4de4ca7a1e"
+    },
+    "app/src/test/screenshots/workflows.png": {
+      "bytes": 207010,
+      "sha256": "c1907479f53953960e1be8d6a0cf5c3af43b8b09511f688fd503f8e167079db3"
+    },
+    "backend-patches/001-sampleapp-patch-via-patch1.patch": {
+      "bytes": 3124,
+      "sha256": "185bcae5045b27e21d76a87de2506aa57e9a9934f29fa1c48e49e443e7924f2e"
+    },
+    "backend-patches/002-pipeline-op-surface.patch": {
+      "bytes": 32783,
+      "sha256": "cc7e98e1d3526ade71b005599cc039e963e30c788ca44ef454ddb017bf5cc798"
+    },
+    "backend-patches/003-op-endpoints.patch": {
+      "bytes": 55986,
+      "sha256": "16bdb9da5ec839abe91e42bc5c4fd79988c7023d8d305734022732774f330160"
+    },
+    "backend-patches/004-generationresult-latent.patch": {
+      "bytes": 603,
+      "sha256": "28971e91e1f74ef535c6c533fa4dc6eed3997111e37204bbcc8e6c4c1fba3705"
+    },
+    "backend-patches/005-sdxl-npuforge-231-masked.patch": {
+      "bytes": 12744,
+      "sha256": "d7763b6f7572074e6fce8864b63e3c8fc3f1bb641563bb5272c7cbd32933259a"
+    },
+    "backend-patches/006-sd15-inpaint-full-frame.patch": {
+      "bytes": 4931,
+      "sha256": "1229c0d67f9cca0da64435378c30dbeb15e00e74f8760a98a2a1d0602319a2a3"
+    },
+    "backend-patches/007-dit-engine.patch": {
+      "bytes": 4359,
+      "sha256": "fd4cf48b718ed6b7d2226b4f7682a8e069810197e9c66a25af786ff83db13f0e"
+    },
+    "backend-patches/008-upscale-without-a-qnn-pipeline.patch": {
+      "bytes": 1993,
+      "sha256": "c65f372e1408e66551f5ae1412310b78bae441ba177df80d73da62b607e33237"
+    },
+    "backend-patches/009-dit-reference-edit-wire.patch": {
+      "bytes": 3999,
+      "sha256": "301be7d5d65aa5a12b43b38cff7dd62e4c8ea3e6e396482f73363369bfe32f7b"
+    },
+    "backend-patches/010-dit-shared-parts.patch": {
+      "bytes": 3158,
+      "sha256": "1fa7574cd20647d55099fb0606e181cb2c197b09d8322b54a0fe1e8cd15dee66"
+    },
+    "backend-patches/011-dit-lora-DitEngine.h.patch": {
+      "bytes": 1895,
+      "sha256": "196633c55e1087694e0d0cade1d5db987299ac043078ea425527de3369fe5416"
+    },
+    "backend-patches/011-dit-lora-main.cpp.patch": {
+      "bytes": 2917,
+      "sha256": "945b5aad22b2bd0611f77b7e898e3835de01087d1eae3200cc085810fe9481af"
+    },
+    "backend-patches/011-dit-lora-Pipeline.hpp.patch": {
+      "bytes": 1168,
+      "sha256": "0c114a07fabbde4a30c7d84c34d105353b2deb913b7324aaa8ed3c357c111d87"
+    },
+    "backend-patches/011-dit-lora-PipelineDit.hpp.patch": {
+      "bytes": 2982,
+      "sha256": "98b5602f1a852c2334371aa44c3c37e9b887121298f5eddc8ec59996c53cc7e7"
+    },
+    "backend-patches/011-dit-lora-RequestParser.hpp.patch": {
+      "bytes": 1555,
+      "sha256": "3978e28fb1e01fbfb455081951fe35431cfc3332d53928053277ef538bcec04a"
+    },
+    "backend-patches/012-sd15-float32-vae.patch": {
+      "bytes": 4111,
+      "sha256": "72d4ac71d416ed8f8c2fed8d1c203ee06ed325244434121412d5f50ffadf29fe"
+    },
+    "backend-patches/013-qwen-image-2-1-DitEngine.h.patch": {
+      "bytes": 4475,
+      "sha256": "8633b4353f183f5301225e699529f49bdf0bf4f7cdc2ffc44968fa55b11db781"
+    },
+    "backend-patches/013-qwen-image-2-1-main.cpp.patch": {
+      "bytes": 6683,
+      "sha256": "337fd6ce803cd2deccc5c05cffbe7eeef19316e2b943ff2fa9a4e65f124f2d27"
+    },
+    "backend-patches/013-qwen-image-2-1-PipelineDit.hpp.patch": {
+      "bytes": 9845,
+      "sha256": "0035768f2d80d5812f0b03d6ef97684176e9d6bc7f887c01c803766f77cde48e"
+    },
+    "backend-patches/013-qwen-image-2-1-SDUtils.hpp.patch": {
+      "bytes": 1530,
+      "sha256": "3979534e50093322efa7d9199e591c9a4536baf8c9b4f7e0324166c155837fc1"
+    },
+    "backend-patches/014-gguf-dit-krea2-main.cpp.patch": {
+      "bytes": 8105,
+      "sha256": "da9ef29f065c1652df00325b09097c20250f592cbe71ca33f99e82d7fc10e457"
+    },
+    "backend-patches/015-template-unet-extra-inputs.patch": {
+      "bytes": 15505,
+      "sha256": "ba0cbaecc4311b74c174367a38263f8e6887f23d68cbda439ae049387656c714"
+    },
+    "backend-patches/016-ip-adapter-inputs.patch": {
+      "bytes": 7000,
+      "sha256": "80295947e8ce0ab7aa1ffe272988dc61c93c12cd55fc53b2495fecc81c1ff377"
+    },
+    "backend-patches/017-swap-v3-inpaint-inputs.patch": {
+      "bytes": 21631,
+      "sha256": "7ac1df473998b7b52c39933e86b1d03f3fe55e52d4f68805a24a8de89237924f"
+    },
+    "backend-patches/018-sdxl-swap-template-io.patch": {
+      "bytes": 7428,
+      "sha256": "06ec397a18815ac672b5d7e8e807bfec63e762e1ebd92200b06f1faf35e22b3f"
+    },
+    "backend-patches/019-sdxl-n-chunk-context.patch": {
+      "bytes": 6548,
+      "sha256": "9e4dc983e8d0e18e79365ffb6010bb8ef1d2197f006c7afa5a11f3a548b68566"
+    },
+    "backend-patches/020-sdxl-swap-inpaint-inputs.patch": {
+      "bytes": 14637,
+      "sha256": "a062f9ea3045bda51260b766770015e618908e8125c8f8fef1ad927e3ef1d170"
+    },
+    "backend-patches/022-dit-params-backend-override.patch": {
+      "bytes": 1309,
+      "sha256": "8389a0fdb09d63479fcd7abffc2f75968aaf9f16beabc4366550acf2e16c633e"
+    },
+    "backend-patches/023-sdxl-swap-controlnet-PipelineSdxl.patch": {
+      "bytes": 8189,
+      "sha256": "7025accc1fcc4121c7747c661f30057c9c459327d39d7c659b06e2d691dc8cd6"
+    },
+    "backend-patches/023-sdxl-swap-controlnet-QnnModel.patch": {
+      "bytes": 2096,
+      "sha256": "244c58b962eaee293eda681613855ff92b0dca376b12f1b70a371277f5d31293"
+    },
+    "backend-patches/023-sdxl-swap-controlnet-RequestParser.patch": {
+      "bytes": 639,
+      "sha256": "71d3cf3d4544b015c2cd2fbbe00959f2dddc6a93d37d83a834b6886deb73c6b0"
+    },
+    "backend-patches/024-sdxl-swap-ip-adapter-PipelineSdxl.patch": {
+      "bytes": 5607,
+      "sha256": "fafbbfb6be637a96676808225089bcafc220a94cfe0a3feaf67a2c9df29cd295"
+    },
+    "backend-patches/025-line-buffered-stdout.patch": {
+      "bytes": 569,
+      "sha256": "733b6252bf40c1668ad799fa7e9ddc1bda4ba682d25f218c7c87d1af77258b2f"
+    },
+    "backend-patches/026-sd15-controlnet-evicts-vaes.patch": {
+      "bytes": 4875,
+      "sha256": "acb5ad161495d613823068ce401b0a6e8729a564e45e1c8723a0265df09bd1b7"
+    },
+    "backend-patches/027-lowram-unet-evicts-vae-decoder.patch": {
+      "bytes": 3004,
+      "sha256": "92ff7ba9d5d262c29cbfb528e1788e2afef15ef204023567c8164bb100a60c5f"
+    },
+    "backend-patches/028-wan-video-DitEngine.h.patch": {
+      "bytes": 3826,
+      "sha256": "e1b8212ff7faeac3fe672f5a4b185f476040cfa6c39729db612a97671575c8c1"
+    },
+    "backend-patches/028-wan-video-main.cpp.patch": {
+      "bytes": 4639,
+      "sha256": "1e535aefa837f2041c42d5bdad45904ae08e0a86c3981cd872483dbe36a480d5"
+    },
+    "backend-patches/028-wan-video-PipelineDit.hpp.patch": {
+      "bytes": 11006,
+      "sha256": "08348682db014d647fdcebcade07cadaa90e523f9a5d8608858a85188c1697ec"
+    },
+    "backend-patches/028-wan-video-VideoEndpoint.hpp.patch": {
+      "bytes": 8240,
+      "sha256": "b4a77ff8cdc4161c5121dd4795fc253800c338b6e0601af6bd1f52d9868a37fb"
+    },
+    "backend-patches/029-samplers-3m-exponential-dit.patch": {
+      "bytes": 11231,
+      "sha256": "1ed718f21f6660ce343dc193c11c9bbebde02cf42e8eb10e1c24adeda2fa1f73"
+    },
+    "backend-patches/030-qwen-vae-tiles-by-side-PipelineDit.hpp.patch": {
+      "bytes": 2619,
+      "sha256": "fd41536678b3c55f249a3940385685af6a413fe122ca067a4856223f42017e6f"
+    },
+    "backend-patches/031-wan-vae-spatial-tiles-PipelineDit.hpp.patch": {
+      "bytes": 1662,
+      "sha256": "21d36ef16b06b69db60eba9d8025701c8565cdda5ff100bc900e6afce9daeb69"
+    },
+    "backend-patches/031-wan-vae-spatial-tiles-VideoEndpoint.hpp.patch": {
+      "bytes": 528,
+      "sha256": "718a5e51f5a5b4ff4442e5b56c23c3a3793b33ac2d665a8596289a1786143c72"
+    },
+    "backend-patches/032-lowram-new-prompt-releases-Pipeline.hpp.patch": {
+      "bytes": 995,
+      "sha256": "0afe51fe714577022615ca59150b9ac4f0fc8cebfeccc018298b72bbeb5fe087"
+    },
+    "backend-patches/032-lowram-new-prompt-releases-PipelineAnima.hpp.patch": {
+      "bytes": 1158,
+      "sha256": "a701b8d6cab1fea8c60f6c166e5e7018a75b01903b4ccd576d3b63ce59ac4706"
+    },
+    "backend-patches/032-lowram-new-prompt-releases-PipelineSdxl.hpp.patch": {
+      "bytes": 1228,
+      "sha256": "4982c97fc48aa78d5201e89210003b4c4e6440f61067515676070ca12ed77378"
+    },
+    "backend-patches/033-wan-fun-control-DitEngine.h.patch": {
+      "bytes": 1232,
+      "sha256": "53f6ebbc9ac4bfc64b6da1c81c0933694058e3b450086cfda425dfaf398e8048"
+    },
+    "backend-patches/033-wan-fun-control-main.cpp.patch": {
+      "bytes": 3103,
+      "sha256": "4a6ce2a3c040037e5fca7b81d5c6828cb50d9804bdde43d94f677e50838287b1"
+    },
+    "backend-patches/033-wan-fun-control-PipelineDit.hpp.patch": {
+      "bytes": 2114,
+      "sha256": "7d2ca71fcd60360ef70825ac8190cbaa384529e8158a0eb48a00b2d44c7b7577"
+    },
+    "backend-patches/033-wan-fun-control-VideoEndpoint.hpp.patch": {
+      "bytes": 2683,
+      "sha256": "e12d700f2c2546d3ae307de8244805f89288c25ce300380107c7a80d32049ec2"
+    },
+    "backend-patches/034-qwen-tile-ref-cap-PipelineDit.hpp.patch": {
+      "bytes": 2654,
+      "sha256": "ae4d345ca379acbd4c1ff3522029eb21c2094a42810af9d2a059a979cd652662"
+    },
+    "backend-patches/035-iris-type-main.cpp.patch": {
+      "bytes": 3958,
+      "sha256": "de9e43a19b7a1c34dd84f2ed7f741694d0db28049f29e5940c391fc133e46107"
+    },
+    "backend-patches/035-iris-type-PipelineDit.hpp.patch": {
+      "bytes": 696,
+      "sha256": "913f745ca648294defa2230816b1e62195525b4ef2fd66b16942ee530b8efb2b"
+    },
+    "backend-patches/036-sdxl-mnn-main.cpp.patch": {
+      "bytes": 2022,
+      "sha256": "7eea59324ca9a31ff31fb004b3b829234c9f2190ff937870a839021770c19f22"
+    },
+    "backend-patches/036-sdxl-mnn-PipelineSdxl.hpp.patch": {
+      "bytes": 938,
+      "sha256": "63f318e835e51f762980f2f4135a5a40388d96fd9bfc3a0f4470d1098cce1c41"
+    },
+    "backend-patches/036-sdxl-mnn-PipelineSdxlMnn.hpp.patch": {
+      "bytes": 8647,
+      "sha256": "6976f99b51f0d2faef6c6bc0cbdf52a016fab7f9a1bcebe023b06a891361bfa0"
+    },
+    "backend-patches/037-variation-seed-Pipeline.hpp.patch": {
+      "bytes": 2446,
+      "sha256": "ae224c0b42b8637c709094eeb95b7a0f68c3d7e3b453d6894534032bf27cec9d"
+    },
+    "backend-patches/037-variation-seed-RequestParser.hpp.patch": {
+      "bytes": 511,
+      "sha256": "2772809ccce9017fb3d75f25b34ae735628480698411101d13d357c6ce3529e5"
+    },
+    "backend-patches/038-dit-schedule-DitEngine.h.patch": {
+      "bytes": 892,
+      "sha256": "88b0c604ac5f27143f799df0991ffa420a7bc3c3275a57551d638074a6c601fb"
+    },
+    "backend-patches/038-dit-schedule-PipelineDit.hpp.patch": {
+      "bytes": 1891,
+      "sha256": "18cff1fc99f9e83caa69c644c00be938cad6999f7e547369d269af6a5c890156"
+    },
+    "backend-patches/039-dit-more-schedules-PipelineDit.hpp.patch": {
+      "bytes": 748,
+      "sha256": "35fdc1d7558a50bfe5120f3d6241a04ed8b59a7d19f3c0fd6012f41023187bc5"
+    },
+    "backend-patches/040-dit-donor-parts-main.cpp.patch": {
+      "bytes": 1921,
+      "sha256": "8079d27c99f240a8509863e9396fb8ff69bf8dfc88e907ded21860447e785977"
+    },
+    "backend-patches/041-request-validation-main.cpp.patch": {
+      "bytes": 7850,
+      "sha256": "35740a11e50a71d179d0e66f8e216761e50a71a4c12b5ff2f1ec0a9088dc3d27"
+    },
+    "backend-patches/041-request-validation-Pipeline.hpp.patch": {
+      "bytes": 754,
+      "sha256": "86fd9def38a5ed053c190a931c04493399482420fbbadc839bdede3e9a919b4b"
+    },
+    "backend-patches/041-request-validation-PipelineSd15Npu.hpp.patch": {
+      "bytes": 1283,
+      "sha256": "53b378933790ffb9c45184dee7a932043e1228ec277dbe22fca5e08542487e84"
+    },
+    "backend-patches/041-request-validation-PipelineSdxl.hpp.patch": {
+      "bytes": 1199,
+      "sha256": "bee99877a31b71e17a554434cde7b8129dcdddad2d6787841689e17c173ce998"
+    },
+    "backend-patches/041-request-validation-PipelineSdxlMnn.hpp.patch": {
+      "bytes": 3036,
+      "sha256": "ae6b50fb998b45121110d23b4fb3ae7bdf8517f5f98b07247974eaf2d1871004"
+    },
+    "backend-patches/041-request-validation-QnnModel.hpp.patch": {
+      "bytes": 5981,
+      "sha256": "d3a4e6d00fbb773f73f8cc6659a051470d3f232857d9ec4dce322b3125ae7f7e"
+    },
+    "backend-patches/041-request-validation-RequestParser.hpp.patch": {
+      "bytes": 2767,
+      "sha256": "8f50b4c66779c61a4ca5694f7eee84d9e7548e4bd875d3a2f713ebb1dbd6d869"
+    },
+    "backend-patches/041-request-validation-VideoEndpoint.hpp.patch": {
+      "bytes": 3473,
+      "sha256": "35f05c01c12ed7918f484b8cde6cfdc76603ffff3ec7a715c7620e85c9a395c3"
+    },
+    "backend-patches/042-backend-token-main.cpp.patch": {
+      "bytes": 2150,
+      "sha256": "70bd27d1c9b75245481d94018365889ff91136d2999d64cd7f3abb2e1c9f1908"
+    },
+    "backend-patches/043-dit-simple-beta-PipelineDit.hpp.patch": {
+      "bytes": 819,
+      "sha256": "b3f19eab212890519ae51b55e9d3398c2542106565a36322dbf371c7d4fd3054"
+    },
+    "backend-patches/044-dit-progress-sampler-only-PipelineDit.hpp.patch": {
+      "bytes": 2413,
+      "sha256": "82615c98f30602e499bb329c3e69b23eac55bc5e01ea7d696326e1bbf5071319"
+    },
+    "backend-patches/045-dit-vae-tiles-low-ram-PipelineDit.hpp.patch": {
+      "bytes": 2125,
+      "sha256": "b7f75a2183d3b5d7d8fecdf67c84233ff4f1a1408f1df41813cb2b7b53c4ade9"
+    },
+    "backend-patches/046-dit-native-edit-env-PipelineDit.hpp.patch": {
+      "bytes": 853,
+      "sha256": "661f0298f85cc06d96c69e098002fd006696677de660f323235ef07c402f64ef"
+    },
+    "backend-patches/047-wan14-720-VideoEndpoint.hpp.patch": {
+      "bytes": 1194,
+      "sha256": "5e00d93d66e088d310e4fb0150e0bc36e63f1445038c41eb42c32a0451902f05"
+    },
+    "backend-patches/048-sdxl-mnn-prompt-chunks-Pipeline.hpp.patch": {
+      "bytes": 1722,
+      "sha256": "d9d695da2bb7d96b7f7a579025ebaf987b27a8479203791e88b04e272812be21"
+    },
+    "backend-patches/048-sdxl-mnn-prompt-chunks-PipelineSdxl.hpp.patch": {
+      "bytes": 626,
+      "sha256": "5e7a3c8f8638311daa433082b1c2d01c84adb9265251ed13275f8875f1fe41d9"
+    },
+    "backend-patches/048-sdxl-mnn-prompt-chunks-PipelineSdxlMnn.hpp.patch": {
+      "bytes": 4401,
+      "sha256": "7529e2ccdcdcef6548b7dfc8577cdc1b49c24e935bf7d906d1c50636eeea09d2"
+    },
+    "backend-patches/049-krea2-llm-vision-main.cpp.patch": {
+      "bytes": 866,
+      "sha256": "a94c6869cb80b29f0d8ccf516eea6d84df18675367fc8c6fc9a23a7800d06135"
+    },
+    "backend-patches/049-krea2-llm-vision-PipelineDit.hpp.patch": {
+      "bytes": 550,
+      "sha256": "9562c3ce4316e0a5dbd652066eea17521760b84dd3e59628507501ca354cb277"
+    },
+    "backend-patches/050-h3-video-audio-DitEngine.h.patch": {
+      "bytes": 1830,
+      "sha256": "a8245840d0c2c98d8944dab367f4e6409cda8462f36bafaf5a11f0184cb8a524"
+    },
+    "backend-patches/050-h3-video-audio-main.cpp.patch": {
+      "bytes": 5275,
+      "sha256": "2f3f13eef590bfa7dfc74de55e744185db42e8d7a7d7bce9ae937d1aa0ad49f7"
+    },
+    "backend-patches/050-h3-video-audio-PipelineDit.hpp.patch": {
+      "bytes": 4487,
+      "sha256": "a237792ca227d45987c27956a99b4c923ab617fb6b8e94ca215d8e4565835ad6"
+    },
+    "backend-patches/050-h3-video-audio-VideoEndpoint.hpp.patch": {
+      "bytes": 2987,
+      "sha256": "9f3efc147eb50d5e74adf46cf60f42fc484823a690d5edfe1ea2249a46b0f0e4"
+    },
+    "backend-patches/051-video-pause-VideoEndpoint.hpp.patch": {
+      "bytes": 3102,
+      "sha256": "887c17d0a167c6d9d799a369e31aefe7599cab256da13d6e3c718d36921300e8"
+    },
+    "backend-patches/052-dit-taesd-main.cpp.patch": {
+      "bytes": 1806,
+      "sha256": "43ce795c7e98d57867c27bf376312af40d05089bd6f84d6ff9c536455d391868"
+    },
+    "backend-patches/052-dit-taesd-PipelineDit.hpp.patch": {
+      "bytes": 795,
+      "sha256": "bce26456aac41db010372b01dd325b16d905d1f0139afa0c19b6bd4df0ab035c"
+    },
+    "backend-patches/053-vae-tile-env-PipelineDit.hpp.patch": {
+      "bytes": 1285,
+      "sha256": "b18a734c931e193e9270c417f268fc8003f8ff37e65e127848840f580db4ee69"
+    },
+    "backend-patches/054-esrgan-upscale-DitEngine.h.patch": {
+      "bytes": 1930,
+      "sha256": "83f71fe294bdd56c2045fa1fea50d1f6f2930374d134d68abaae76e42eef0c6a"
+    },
+    "backend-patches/054-esrgan-upscale-main.cpp.patch": {
+      "bytes": 5588,
+      "sha256": "ff3a999e7262570f985c32c19bc266d268dd9cd45a71339533864f22831c89bb"
+    },
+    "backend-patches/055-h3-ref-parts-main.cpp.patch": {
+      "bytes": 1697,
+      "sha256": "259ec2ec3899f965ec183a3a9b625ee57e221721192b02f73db127b484859158"
+    },
+    "backend-patches/056-h3-parts-chain-main.cpp.patch": {
+      "bytes": 1128,
+      "sha256": "57ba82c41b160491450056b7e395424371a14f25a9e518180e1122c15b80e2d1"
+    },
+    "backend-patches/dit/001-lora-abi4.patch": {
+      "bytes": 2621,
+      "sha256": "93902386682d976a7d60ebd0e08401d75ed304c0eccafe7361f4f6330b964ce3"
+    },
+    "backend-patches/dit/002-lora-apply-mode-abi5.patch": {
+      "bytes": 2104,
+      "sha256": "db4f2c43e78ba1e0147255d22db0f424e955afefd63bc00a2f67299ae007ffb1"
+    },
+    "backend-patches/dit/003-lora-on-alpha3-abi105.patch": {
+      "bytes": 3697,
+      "sha256": "54e2b1e43f1c555584e82beac780c6759ca44d331561c266529631e871b1538c"
+    },
+    "backend-patches/dit/004-unet-stride2-conv.sdcpp.patch": {
+      "bytes": 5023,
+      "sha256": "7a259902322b81fadebe5d303fb6a2907c4b4eeec859e6d9e5e06f932462b874"
+    },
+    "backend-patches/dit/005-controlnet-htp.sdcpp.patch": {
+      "bytes": 2914,
+      "sha256": "76c2efd9c1d8f0aa20a6230c77b18c801904a4d4c83901be6802d5b5d54521fe"
+    },
+    "backend-patches/dit/006-max-vram-env.patch": {
+      "bytes": 1056,
+      "sha256": "5070f343b3de09e8e3b379b6ad48564f4dcaa447c64b9821cc70cbfdf8cccb53"
+    },
+    "backend-patches/dit/007-qwen21-graph-cut.sdcpp.patch": {
+      "bytes": 1351,
+      "sha256": "723d993755f1b5ccdb4bb0fe8ba801bd89d49545340bc3432a52b42096fd5ac2"
+    },
+    "backend-patches/dit/008-anima-fused-ops.sdcpp.patch": {
+      "bytes": 8529,
+      "sha256": "58ad539c4da4821af6be9dd76c2b1c9807cbaa9b54643ad6cdc4358f6cc90606"
+    },
+    "backend-patches/dit/009-wan-fused-ops.sdcpp.patch": {
+      "bytes": 5074,
+      "sha256": "96f5024205b4dfb6c542ab3b656603775c9bb8bb989ab51a094217b0e511cd6a"
+    },
+    "backend-patches/dit/010-wan-te-unpadded.sdcpp.patch": {
+      "bytes": 3697,
+      "sha256": "28dfe3d86865229d7b002b5eeeb4b545a3db00df149f99909c453a7c080c76dd"
+    },
+    "backend-patches/dit/012-hexagon-conv2d-batch.ggml.patch": {
+      "bytes": 3245,
+      "sha256": "0a3e44a28726d07da9af14714c4d0e2806b282215b46df31870fa2ed9dbd6f4a"
+    },
+    "backend-patches/dit/013-wan22-t2v-one-timestep.sdcpp.patch": {
+      "bytes": 864,
+      "sha256": "a1bdc65836407cbdf066b4c46e6ef586dddb9126f6c7c78773f3587e9fe95959"
+    },
+    "backend-patches/dit/014-dump-video-latent.sdcpp.patch": {
+      "bytes": 1574,
+      "sha256": "83fd04a57844eb6f8cc1d43b8ea0d3e74d5ff723263b3788b5df1767b4a7a4fb"
+    },
+    "backend-patches/dit/016-wan22-i2v-split-modulation.sdcpp.patch": {
+      "bytes": 12663,
+      "sha256": "046f8ab9064f8b9d72440f6b146e7e199f1495bfb991949c0947961347f165f5"
+    },
+    "backend-patches/dit/017-video-abi106.patch": {
+      "bytes": 12152,
+      "sha256": "ff572a20999db503df4b5635636e64c1c185b05a62c3e283508be3752d23a1ec"
+    },
+    "backend-patches/dit/018-vae-temporal-tile-cut.sdcpp.patch": {
+      "bytes": 2982,
+      "sha256": "d03d85e30a1b87f4ea10b0b7d2b83aebe6605380baa38d1ca16f74e292427d72"
+    },
+    "backend-patches/dit/019-wan22-fun-control.sdcpp.patch": {
+      "bytes": 13352,
+      "sha256": "60a8445fb0c161bf87f57737526da52358a777c689e0ee22afea344683f219df"
+    },
+    "backend-patches/dit/020-video-abi107-fun-control.patch": {
+      "bytes": 2942,
+      "sha256": "d92f18369b2c06cc9ada0ba8a2e4d2ac517abc17b927e82f0135b6129d9d5114"
+    },
+    "backend-patches/dit/021-ref-max-pixels-env.patch": {
+      "bytes": 1742,
+      "sha256": "78f3b5f285bd23c6fb8a72ad2f058462dff8e2f376ed7e8599138a58196bc400"
+    },
+    "backend-patches/dit/022-iris-3b.sdcpp.patch": {
+      "bytes": 43551,
+      "sha256": "4da6b7633082775efbe32b0a8976bb471d44c61df2d2c9a4a5762ae6939ecc0f"
+    },
+    "backend-patches/dit/024-taehv-chunked-encode.sdcpp.patch": {
+      "bytes": 8073,
+      "sha256": "da83246e4467d548627e6fe35418fdffdb4dac417d6773eaaa5ae866400a6b87"
+    },
+    "backend-patches/dit/025-zimage-htp-out-scale.sdcpp.patch": {
+      "bytes": 1910,
+      "sha256": "4109faee7144da5949dd1bcb53d3c4e0e2e04fd05828881683ca5f32340ef7f4"
+    },
+    "backend-patches/dit/027-lokr-factored-forward.sdcpp.patch": {
+      "bytes": 3403,
+      "sha256": "820677ea902b15c55cc5a4b55c0157b0f11dbdf06e9866567d6089a45e638ad5"
+    },
+    "backend-patches/dit/028-moss-image.sdcpp.patch": {
+      "bytes": 47397,
+      "sha256": "682124923a7db8040f059c36a6333742dd8b895387cc6f50c71d8d723d7488f0"
+    },
+    "backend-patches/dit/029-ideogram4-fused-rope.sdcpp.patch": {
+      "bytes": 5315,
+      "sha256": "47a36e6c2e1a0c060c422549db205a7e654fba9940bf06dc5de87234293c3d0a"
+    },
+    "backend-patches/dit/030-hexagon-hmx-selftest.ggml.patch": {
+      "bytes": 6025,
+      "sha256": "6f668ecc1f202cc494abb4cd4552de65263efe53c083d79aef018c7cf19ac94c"
+    },
+    "backend-patches/dit/031-hexagon-concat-contig.ggml.patch": {
+      "bytes": 7027,
+      "sha256": "771721924ed58af152cfb049b53bdf0e7fc9b46448fcc45f73bf4e93fc7febf0"
+    },
+    "backend-patches/dit/032-dit-scheduler-abi108.patch": {
+      "bytes": 1814,
+      "sha256": "d72778253dfc11071cf6085d9b0eb7e6b00fac9f435a0c47b211ba146f7f352d"
+    },
+    "backend-patches/dit/033-hexagon-v85.ggml.patch": {
+      "bytes": 1403,
+      "sha256": "b81568239bc27231f2d0d36fc871de1f5b36cf97f7ada64a1b1d88b5e62b465d"
+    },
+    "backend-patches/dit/033b-hexagon-v85-skel-only.ggml.patch": {
+      "bytes": 360,
+      "sha256": "4826eef8b8012769bda6e292136eeec479b55d26e388e91e7241984e15770b46"
+    },
+    "backend-patches/dit/034-hexagon-v69-skel.ggml.patch": {
+      "bytes": 6222,
+      "sha256": "02ef73d165e5f51f7a53e495b9d96772be5abba68abd56a01485f5adf0ce1382"
+    },
+    "backend-patches/dit/035-moss-fused-rope.sdcpp.patch": {
+      "bytes": 6913,
+      "sha256": "6878034d99ea0c21850bd5004ea9f320716dd5ccbd29fa8c2569574fc7a9a57a"
+    },
+    "backend-patches/dit/036-hexagon-cpy-strided-hvx.ggml.patch": {
+      "bytes": 1087,
+      "sha256": "e15d6db2e6a77db28a859880b8e0ca1a6f5051200b5f89d2e965296758d2b96c"
+    },
+    "backend-patches/dit/037-iris-fused-rope.sdcpp.patch": {
+      "bytes": 10250,
+      "sha256": "a0008b869066ed90570e523832466a8a96e7580d700075bdc0f823eccab79dbb"
+    },
+    "backend-patches/dit/038-wan-patch-embed-matmul.sdcpp.patch": {
+      "bytes": 5456,
+      "sha256": "96e653bade02363e58a7d8578660303648e6a31f3c8d1f9b81b7cf802a99ce01"
+    },
+    "backend-patches/dit/039-hexagon-fa-prefetch-early.ggml.patch": {
+      "bytes": 2502,
+      "sha256": "cc9efb295efefb43813c06e1f2cdd56f7f6f031400d6818c55c0c3f6e72bd38c"
+    },
+    "backend-patches/dit/040-hexagon-fa-softmax-cubic-exp.ggml.patch": {
+      "bytes": 8262,
+      "sha256": "c363b064a4ab2274b53cb3ea381722e4fb7c8cda7a38ce339a4ff4eca69a241d"
+    },
+    "backend-patches/dit/041-hexagon-fa-chunk-env.ggml.patch": {
+      "bytes": 2093,
+      "sha256": "51117a8457d985a2734a989c94d20cb06bbad586e9737eacd87998902fa0ff63"
+    },
+    "backend-patches/dit/042-flux3-klein.sdcpp.patch": {
+      "bytes": 30545,
+      "sha256": "0592be12814a46e9a469c728384a2203685e8aa91f955649c4228bab0138a27b"
+    },
+    "backend-patches/dit/043-flux3-fused-rope.sdcpp.patch": {
+      "bytes": 2420,
+      "sha256": "5780baaee627919277c96bc4831e1e97924670ccd5ffe21d6aed22b33da6f91e"
+    },
+    "backend-patches/dit/044-wan-a14b-moe-env.patch": {
+      "bytes": 2983,
+      "sha256": "9fd5853fb20987792c34a5e1e396305ddad4056571c642d6bbfbde93a8e30ec5"
+    },
+    "backend-patches/dit/045-flux3-htp-matmul-scale.sdcpp.patch": {
+      "bytes": 4047,
+      "sha256": "a43404e9567ae284724ef498b9d0eb72b0e5276cb531d9435e56bf9882cd009b"
+    },
+    "backend-patches/dit/046-wan-token-chunked-activations.sdcpp.patch": {
+      "bytes": 9645,
+      "sha256": "5244d586b80b0949ec30d0bd5d1c334b7bc81f94725aa5a1f6ebe6c7f205903e"
+    },
+    "backend-patches/dit/047-moss-image-edit-refs.sdcpp.patch": {
+      "bytes": 12042,
+      "sha256": "ace048fdff34ca9c157b34287a8fbd6e21d3b5bbfef10761d6a7b24ac45fc0d3"
+    },
+    "backend-patches/dit/048-dit-ref-preset-per-model.patch": {
+      "bytes": 2123,
+      "sha256": "d1c3d24c7050c6c1f14ad2784ae7c4aaaa9f5ea5b5c0022d367217858367718a"
+    },
+    "backend-patches/dit/049-wan-high-noise-lora-prefix.sdcpp.patch": {
+      "bytes": 651,
+      "sha256": "f62ffc5896b6feb35641c9e8e0d70a75b3b855fee5558780bffdfc9fd68429f5"
+    },
+    "backend-patches/dit/050-segment-weight-preload.sdcpp.patch": {
+      "bytes": 6824,
+      "sha256": "912935376f64367972af795c5b8259b95ea1ae3e2c01b4effbb9e7b8a5bf2bb9"
+    },
+    "backend-patches/dit/051-hexagon-buffer-cpy-tensor.ggml.patch": {
+      "bytes": 2162,
+      "sha256": "71e82211d0c6a103a8c423fe6823f039a13ba145531674c7578e977ba91ba067"
+    },
+    "backend-patches/dit/052-taehv-encode-small-chunks.sdcpp.patch": {
+      "bytes": 3478,
+      "sha256": "d313a0ca905cfaffb799e3b63c64e5cccd78fb00cfa2f54455eff3fad5ff5d2f"
+    },
+    "backend-patches/dit/053-vae-tiles-never-seam.sdcpp.patch": {
+      "bytes": 880,
+      "sha256": "61fc6728767b7adc05db84352c077038996e34207504dc98e383bef2c5174e03"
+    },
+    "backend-patches/dit/054-wan-animate.sdcpp.patch": {
+      "bytes": 53916,
+      "sha256": "8db9344ed4436937a5a60878192e04e2f8c0e3db46fff0dc4725b36a3d8858b0"
+    },
+    "backend-patches/dit/055-flux3-graph-cut.sdcpp.patch": {
+      "bytes": 1578,
+      "sha256": "ac2a321b731f5e8836969dafc6b122cc58e1e2f8d1656fc6c2d1f5dc3a48ae9a"
+    },
+    "backend-patches/dit/056-fibo2-edit.sdcpp.patch": {
+      "bytes": 54791,
+      "sha256": "8a2288f087d69e0cd345f4664efac0b2f916d00e49b13093bdd9f188494d8574"
+    },
+    "backend-patches/dit/057-fibo2-htp.sdcpp.patch": {
+      "bytes": 3514,
+      "sha256": "46103fbce800e91c8e5ee23dbdfbed4b1ba603f12a75df0359104c203551c28a"
+    },
+    "backend-patches/dit/068-wan-lora-expert-prefix.patch": {
+      "bytes": 1339,
+      "sha256": "182c9d2282495cbe9f83fbeafacbfa9449b0bbc13c2029bbd71abebed1a9d4c2"
+    },
+    "backend-patches/dit/069-hexagon-binary-wide-rows.ggml.patch": {
+      "bytes": 2656,
+      "sha256": "4d7e94cd03758f1c487041d9038de90290a05b1abbebffc926b88b03b179360d"
+    },
+    "backend-patches/dit/070-minimax-h3-audio-vae-on-te-backend.sdcpp.patch": {
+      "bytes": 2058,
+      "sha256": "b50098c434f92f238ca724420783e1242faa0e950f47041ee2888bdbb2ea7f27"
+    },
+    "backend-patches/dit/071-minimax-h3-fused-partial-rope.sdcpp.patch": {
+      "bytes": 8742,
+      "sha256": "56f7239bcce6fe4967fcfda3a6e93b3a8f5b9e79ae5a3f189d5973c9c1a4a99a"
+    },
+    "backend-patches/dit/072-minimax-h3-curve-knots.sdcpp.patch": {
+      "bytes": 3299,
+      "sha256": "c5a38a8beb41895f6832fbf90e7bb83e0bd6d2eed541b2ed0cf55678189edbe6"
+    },
+    "backend-patches/dit/073-minimax-h3-htp-matmul-scale.sdcpp.patch": {
+      "bytes": 5647,
+      "sha256": "80b707a15359e94de65373c57a81056a742d82bc8f55ec712e9c0ebb5c9d66be"
+    },
+    "backend-patches/dit/074-minimax-h3-vae-fused-rope.sdcpp.patch": {
+      "bytes": 6897,
+      "sha256": "3357e1bf3f2cf95a5aefcfea50dc96ab2f397ef81c5571ceeb9a3dde8837fc3e"
+    },
+    "backend-patches/dit/075-minimax-h3-vae-flash-attn.sdcpp.patch": {
+      "bytes": 1071,
+      "sha256": "33e2108286e1f169d8f5356b19d26e4d1c337dce6ece399c514760058bf5f10e"
+    },
+    "backend-patches/dit/076-minimax-h3-clipproj.sdcpp.patch": {
+      "bytes": 9989,
+      "sha256": "436891781841c9e7efa2c13b88f6d2a47b7c02ebb4b3f89183b23d4aa42a1746"
+    },
+    "backend-patches/dit/078-h3-audio-abi110.patch": {
+      "bytes": 3325,
+      "sha256": "9ab54488c22ef915a2d6f404858b5f20fac69544a38e2535be1d27ecaaf72e57"
+    },
+    "backend-patches/dit/079-minimax-h3-vae-encode-one-frame.sdcpp.patch": {
+      "bytes": 2656,
+      "sha256": "09499830727ca2d6baa1a384fa4cafbec16a4c161d7e7555ee41135aea885d59"
+    },
+    "backend-patches/dit/085-opencl-adreno-gemm-dst-view-offs.ggml.patch": {
+      "bytes": 1972,
+      "sha256": "44e89db5a2c5bd314c0b643b16c9011fdc896ccd34b62962ff185914b01935d8"
+    },
+    "backend-patches/dit/086-esrgan-upscale-abi111.patch": {
+      "bytes": 4768,
+      "sha256": "c96b0947193178f273eb0c39c2e4e255d078d534eaabd10fb128b907419beb74"
+    },
+    "backend-patches/dit/087-esrgan-pixel-unshuffle.sdcpp.patch": {
+      "bytes": 7577,
+      "sha256": "79ada31ab4985e2f1f14a346616190dfb7074ff2c41b61aea1fd79ea305fd854"
+    },
+    "backend-patches/dit/088-hexagon-cpy-interleave2.ggml.patch": {
+      "bytes": 3126,
+      "sha256": "d80eb6dbe1e7a0f9b1a0a8acefe312ca46331abb72a8fc30a5902340da832cf1"
+    },
+    "backend-patches/dit/089-loader-poll-1ms.sdcpp.patch": {
+      "bytes": 718,
+      "sha256": "fddb533e2723070b70d487b74635cfbd2e940fa76f9e82a4af62e7677139f01f"
+    },
+    "backend-patches/dit/090-moss-rapid-sampler.sdcpp.patch": {
+      "bytes": 5632,
+      "sha256": "de3b854755bf120178f3b0cd6bdb591e78bec16875435a3367477f63fbcc55b4"
+    },
+    "backend-patches/dit/091-hexagon-cpy-interleave2-4d.ggml.patch": {
+      "bytes": 1655,
+      "sha256": "dd1452e0c6b15e552aa602064e74e1c68868aec938a1119be9baff5deeea0b16"
+    },
+    "backend-patches/dit/092-flux1-env.patch": {
+      "bytes": 1143,
+      "sha256": "8d48b2231283e165fe060b94670c815ab8d9b81fed273b9786483a63a6bdc712"
+    },
+    "backend-patches/dit/093-moss-lora-fused-qkv.sdcpp.patch": {
+      "bytes": 3134,
+      "sha256": "5ff6ee9a6ad09f5a2e70575f22304d39dfd572be4cae6f77e8c49b6054cda841"
+    },
+    "backend-patches/dit/094-lowres-spectrum-spike.sdcpp.patch": {
+      "bytes": 7659,
+      "sha256": "274d237ec495bd7644a6dc3a4d18ef7e7570bcd9bb05b5ada717194d7a1467f3"
+    },
+    "backend-patches/dit/095-keep-runners-spike.sdcpp.patch": {
+      "bytes": 3090,
+      "sha256": "cc79aff905967584ccf64eaf988bed83c153fd89d6aa636814e88a24294d53dc"
+    },
+    "backend-patches/dit/spike-dit-no-fa.patch": {
+      "bytes": 1099,
+      "sha256": "f3dccf28bd8d888eb6162edf5401725f74a2555198fe18535d48e503547ed922"
+    },
+    "backend-patches/dit/spike-flux1-htp-kv-scale.sdcpp.patch": {
+      "bytes": 4042,
+      "sha256": "461c7c95d69188bc5f86ba8ee175e8263624cc7eab082fd8a1cd5b8d9945b6e6"
+    },
+    "backend-patches/dit/spike-flux1-htp-matmul-scale.sdcpp.patch": {
+      "bytes": 7500,
+      "sha256": "a8586035c3c8caeea8cb0d3e1d4361dea9b498c621ace0fd1dc4b7853f88a992"
+    },
+    "backend-patches/dit/spike-nan-probe.sdcpp.patch": {
+      "bytes": 3097,
+      "sha256": "4bd1da222362e72cbb6b7fb8d1e473a65f80071200920bc66eb46fa54740d76a"
+    },
+    "backend-patches/dit/spike-sd-cli.patch": {
+      "bytes": 479,
+      "sha256": "c588e44152f91cf5fc165483076ca15da52928c0ea305e6ceaec9ead0b4d2d60"
+    },
+    "backend-patches/dit/spike-segment-timing.sdcpp.patch": {
+      "bytes": 4304,
+      "sha256": "8908418a222929180801ef0164d7f4729b3ded5e5be0a72ac51a7e4fb1c12d18"
+    },
+    "backend-patches/dit/spike-v69-away.ggml.patch": {
+      "bytes": 1023,
+      "sha256": "c09b3fd48f55a4aec98cd9d238db41cfca1d8f651090ffa5af8e601ecd87f2bd"
+    },
+    "backend-patches/dit/spike-v69-rne.ggml.patch": {
+      "bytes": 1203,
+      "sha256": "2b4f5e9c6db93a6528cb18e2e982905df519a353f02d2587e75689f41824c2f8"
+    },
+    "backend-patches/dit/spike-v73emu-rne.ggml.patch": {
+      "bytes": 1593,
+      "sha256": "7eb1896eb0227dd0e9a7359b016535142065756f719a31cc4db4966ab310d1ba"
+    },
+    "backend-patches/dit/spike-v73emu-trunc.ggml.patch": {
+      "bytes": 575,
+      "sha256": "684ed43f6deabaf6074c916727944ce40faca9477d45aa3f524ac3ac750277c1"
+    },
+    "build.gradle.kts": {
+      "bytes": 853,
+      "sha256": "590f4262f292102bf4059f5ba4c8ced1a1f35410b1a7a22016cebc96b7b9ccc2"
+    },
+    "examples/center-square/index.js": {
+      "bytes": 1159,
+      "sha256": "022c88aaace91e9c736654f06c105cfe8324b4c987cd031c14be012769ccad7d"
+    },
+    "examples/center-square/node.json": {
+      "bytes": 447,
+      "sha256": "1ff66adae0ea7ddbff49d39e9713e325348543df5805fb37d6a196b795022bab"
+    },
+    "examples/latent-mix/index.js": {
+      "bytes": 1631,
+      "sha256": "130276982b82504d5e652fc163bf1ea87dcf1006ace959b8d85e01a075a2e07b"
+    },
+    "examples/latent-mix/node.json": {
+      "bytes": 802,
+      "sha256": "1e476277e8f762f725103ac2369bd76ad11060dbf5c419f7658f0d8b1f3992c8"
+    },
+    "examples/thumbnail/index.js": {
+      "bytes": 918,
+      "sha256": "209ba70b32f90f2e21149843dcd90f1480d64ee3e7c74dd9b7775c60bfc092fd"
+    },
+    "examples/thumbnail/node.json": {
+      "bytes": 437,
+      "sha256": "d126b50c3b2d99312ac2540a5a5b69facb41aa589024767c19c69df0ccce582b"
+    },
+    "examples/toolkit/index.js": {
+      "bytes": 1452,
+      "sha256": "f61c4b65f0d0331ece33d1be7e1fa871ea83fe0bd664287adf479972b747b6d2"
+    },
+    "examples/toolkit/node.json": {
+      "bytes": 830,
+      "sha256": "19170c5a93fd5f3ce4583dfa6c9dd459e26670d456a3ed45a2dbd3bfe2f92f8e"
+    },
+    "gradle/wrapper/gradle-wrapper.jar": {
+      "bytes": 59203,
+      "sha256": "e996d452d2645e70c01c11143ca2d3742734a28da2bf61f25c82bdc288c9e637"
+    },
+    "gradle/wrapper/gradle-wrapper.properties": {
+      "bytes": 258,
+      "sha256": "e22bb9f2985117bb281e0cd0c6b8e8c6f11fdd53e8744930ee10bea202543d78"
+    },
+    "guide/mkdocs.yml": {
+      "bytes": 2754,
+      "sha256": "61b8999286ba3b9799678067ec5d4730ee4980bb69ab461823513a44450de76d"
+    },
+    "guide/pages/assets/icon.png": {
+      "bytes": 758351,
+      "sha256": "0e00250430ce5a48e1484b206f7747a495b96851e3144f1515535d5df1aae873"
+    },
+    "guide/pages/flows/add-objects.md": {
+      "bytes": 2064,
+      "sha256": "69c1b618a0b2544653aea3efc1b582f11a2f3ca79c2940a9424bc9d1723cd84a"
+    },
+    "guide/pages/flows/advanced.md": {
+      "bytes": 3251,
+      "sha256": "45d2c5d260a85e515047c456dfbb567e205052fb47704d0cc0a5b0a18196ebcc"
+    },
+    "guide/pages/flows/batch.md": {
+      "bytes": 1384,
+      "sha256": "528e2abf4ed520fa4f5698280c69cea8d6c33a87276d65d01ed65fb9d0de2a24"
+    },
+    "guide/pages/flows/face-edit.md": {
+      "bytes": 3110,
+      "sha256": "0ada6929981dd0d23599f49a3d18f44e264cc53c8049f1ba30d067dd937272ec"
+    },
+    "guide/pages/flows/image-edit.md": {
+      "bytes": 4230,
+      "sha256": "310c756257ccb3c2bd79918dcf11d2d4f5fd6a32f6cd22c2307401ce86786552"
+    },
+    "guide/pages/flows/image-to-image.md": {
+      "bytes": 3063,
+      "sha256": "ad8191241b3a587fe3706947d1ebc294a55316277d2786b1650c7e368cf86bec"
+    },
+    "guide/pages/flows/index.md": {
+      "bytes": 3718,
+      "sha256": "e6df950a3738432e4428bfd4ba7e80a5148fad03a16fe7c40671668d7927aece"
+    },
+    "guide/pages/flows/inpaint.md": {
+      "bytes": 5199,
+      "sha256": "056d68135d072eac622d21976c8ba3df09430d653d6ab41622cbfd071fc8ba9b"
+    },
+    "guide/pages/flows/text-to-image.md": {
+      "bytes": 4816,
+      "sha256": "d7d978707b0596e718b63d18c06d7de53a9b77c93545ae8cc71a1df079158f1a"
+    },
+    "guide/pages/flows/upscale.md": {
+      "bytes": 2182,
+      "sha256": "6ff0295295dee423be840cad20ac121a8a6cb4c9a39a91b9678dc13d83660fbd"
+    },
+    "guide/pages/flows/video.md": {
+      "bytes": 15460,
+      "sha256": "20361cf73a9af150469b141e7710be83f7127915c00ca8b66abe0373a8b44c10"
+    },
+    "guide/pages/glossary.md": {
+      "bytes": 2452,
+      "sha256": "e07e21ba6b6745a9e0253731963d5907abbe6daebb9c9720164f936531de5243"
+    },
+    "guide/pages/img/agent-chat.png": {
+      "bytes": 554758,
+      "sha256": "457ae1934fc682d917677e733ab718100202253ee6b2b202281dd55c2fde5066"
+    },
+    "guide/pages/img/agent-setup.png": {
+      "bytes": 140244,
+      "sha256": "22ec3e0f80fa8398a9eab4d12d2fc8ff8964a51773dd4a5b9b16f99c438a849b"
+    },
+    "guide/pages/img/agent-start.png": {
+      "bytes": 35532,
+      "sha256": "ca472373915ecd4f9cf8fbfd319fc1075670cca7c0a12141301106d56fe9b9fe"
+    },
+    "guide/pages/img/canvas-graph.png": {
+      "bytes": 159588,
+      "sha256": "2a377e3eb8ca567b7d499aedf76cc2d0ffa62259fbdd336876872b373fca48f2"
+    },
+    "guide/pages/img/canvas-multi-select.png": {
+      "bytes": 170066,
+      "sha256": "ae84998f1b5d56220c5906f26bb0c263a6924a6e3e4803b024dc4d200ea4211c"
+    },
+    "guide/pages/img/canvas-running.png": {
+      "bytes": 164435,
+      "sha256": "7f1fa1e8e464640e1b07940cea85bcf3faa2e61d02f22bb6e83dafb8930535b8"
+    },
+    "guide/pages/img/canvas-wire-confirm.png": {
+      "bytes": 167093,
+      "sha256": "e5817a69e511d8ab7d9c92b15f1e4daf6016c798e6116aa510b69922e8cd1568"
+    },
+    "guide/pages/img/canvas-wiring.png": {
+      "bytes": 165171,
+      "sha256": "abf64982762a29a0e3b1d45aeb03d61eeb35fc7722218de1bfaf9affd0d65f0a"
+    },
+    "guide/pages/img/crop-padded.png": {
+      "bytes": 30790,
+      "sha256": "b895323236216f75fe6e0529fff5524375fa1730363e20fffd0657274df99a55"
+    },
+    "guide/pages/img/flux-popup-crop.png": {
+      "bytes": 145971,
+      "sha256": "81272fff4d0dcbe01465a27aace8a186e15b4378ae6be084eb6ee33a24f070e4"
+    },
+    "guide/pages/img/flux-popup-reference.png": {
+      "bytes": 148614,
+      "sha256": "83e62bbcd0968bdce2837e01e6133e14299f5de9827e2ba2e00a1b9f2cc54d53"
+    },
+    "guide/pages/img/history-selecting-360.png": {
+      "bytes": 83356,
+      "sha256": "f9fbaed66cb386e6b61b891a51fd9701e6d69fd5343e5c9f3ae9cb9b1c3d27a6"
+    },
+    "guide/pages/img/history.png": {
+      "bytes": 80745,
+      "sha256": "3d6775559ea4bd47f1e4d71a574d49f133d11a198d299965087447629282cc6f"
+    },
+    "guide/pages/img/i2i-popup-crop.png": {
+      "bytes": 96044,
+      "sha256": "8b657f939fbf6bb737d65f24ab7b9082eae8c1bfec0c9b790213dd90a0a0f764"
+    },
+    "guide/pages/img/inpaint-popup-crop.png": {
+      "bytes": 112195,
+      "sha256": "fc623e5bfca03fbc97d31b4a7addaf3c1ad1450ab869a378ef63385e9624744f"
+    },
+    "guide/pages/img/inpaint-popup-mask.png": {
+      "bytes": 144668,
+      "sha256": "034bbed75a6e0a153c5c8efcc4a22957bcdfbcb2077826ce8f97e3a6886eb1a1"
+    },
+    "guide/pages/img/inspector-auto-upscale.png": {
+      "bytes": 75530,
+      "sha256": "f764b79fb67273ca5ae3c64caa3ead5356e0ecdfeb4560b7edfe79d4d7391e0c"
+    },
+    "guide/pages/img/inspector-dit-size.png": {
+      "bytes": 138895,
+      "sha256": "4d1152fab2b266ea3cdb3f353f092f586b39874474e532c3e90eb58c620cc2ab"
+    },
+    "guide/pages/img/inspector-flux-reference.png": {
+      "bytes": 132467,
+      "sha256": "cb85caeba02ec5f20d61106e08133f8c98ebbee4acc36da2107ce8b759f444f4"
+    },
+    "guide/pages/img/inspector-i2i.png": {
+      "bytes": 90460,
+      "sha256": "cdf7504625b3e21b6972b5b6d0f2f477232a84b39ec1012bddf3e5ff8079170c"
+    },
+    "guide/pages/img/inspector-inpaint.png": {
+      "bytes": 155233,
+      "sha256": "bba9dffdd2e2e09030322ad90939dee4d0188235ca0f337c98ae9cd2ad9b7df7"
+    },
+    "guide/pages/img/inspector-load-image.png": {
+      "bytes": 82582,
+      "sha256": "32ffcc27c0740c215341b1e96da5475e4bf57a2623f8fd8ed33f60a3c2b1a641"
+    },
+    "guide/pages/img/inspector-mask.png": {
+      "bytes": 161862,
+      "sha256": "bbbe6484bcb65b8b00771572f64f133d10fe1def1cdc7b32ba2d1972da7eaf6a"
+    },
+    "guide/pages/img/inspector-prompt-describe.png": {
+      "bytes": 85781,
+      "sha256": "0ced914e6f71114d235320a0e38bb4d7b23b7f8f9f967e3c50b1bc01d9d20761"
+    },
+    "guide/pages/img/inspector-prompt-translate.png": {
+      "bytes": 88396,
+      "sha256": "58662453bc1f043f0e3f6c862381fece6f17405ec5da2fa2e9e2105657d0a309"
+    },
+    "guide/pages/img/inspector-resolution.png": {
+      "bytes": 98438,
+      "sha256": "8859211de79fe7d820c8932bcf2526ec7bca317eccf88e0cf0ce1048273607db"
+    },
+    "guide/pages/img/inspector-sampler.png": {
+      "bytes": 78029,
+      "sha256": "1989eb510604434c30402b2393d91dc7c8da1b6af11d319e576ba9ee5f95abaa"
+    },
+    "guide/pages/img/inspector-seed.png": {
+      "bytes": 63158,
+      "sha256": "7d7845058a097f83b2563e02aeee0ea61470f6c5d9c9aa464329448f5f97908a"
+    },
+    "guide/pages/img/inspector-video-sample.png": {
+      "bytes": 140817,
+      "sha256": "cf1e932de8a77855692bfd6152cf9090a275ccbb82b4c9127e4edac59a00e194"
+    },
+    "guide/pages/img/lora-browser.png": {
+      "bytes": 150611,
+      "sha256": "031a99a8e2d55502f5e038da02d591b172556463c951d6ea7c56d62101352a77"
+    },
+    "guide/pages/img/lora-picker.png": {
+      "bytes": 68312,
+      "sha256": "ad38cf483a9a7ad56cca48240ede6a13b8e7569ba40f005267371f42e5002486"
+    },
+    "guide/pages/img/models-downloading.png": {
+      "bytes": 183901,
+      "sha256": "530a8c8d91eb2a07132ed49fdbb20c191085268258f41fdbbfa8f77c1fd876fa"
+    },
+    "guide/pages/img/models-imported.png": {
+      "bytes": 184490,
+      "sha256": "1993421317479f002c3d0fcf63067b594384fca7deb941579a0e7c8e1009cfa8"
+    },
+    "guide/pages/img/models-installed.png": {
+      "bytes": 182038,
+      "sha256": "bbaf11ba021bbe77d1fbec7dd4dc7d8cbe1a59c99eee1e21191b5c757f5ca6e9"
+    },
+    "guide/pages/img/models-repair.png": {
+      "bytes": 185311,
+      "sha256": "9ba83e35ddc0465cdb334713ef04929b277383fba073ef15d9240d223d8e14f6"
+    },
+    "guide/pages/img/models-video-wan.png": {
+      "bytes": 203041,
+      "sha256": "ed997cdb93a0fc95a89018d17c6f7fcffd23885d95d06385b241f9e966a148a8"
+    },
+    "guide/pages/img/models-video.png": {
+      "bytes": 87789,
+      "sha256": "859cb9222fc860b2a6abaada28d3bacd13354c22c7d415eac4715c544ae2bf43"
+    },
+    "guide/pages/img/palette-common.png": {
+      "bytes": 104584,
+      "sha256": "763fcb4eb4d5fa45ac45f6571321aaf31bac8ccd86f5ea1e3194c9b54937a16d"
+    },
+    "guide/pages/img/palette-generate.png": {
+      "bytes": 193150,
+      "sha256": "e61049858bf4674800400264de9c8fcf8874e407d06ed3eca21f4531144a683d"
+    },
+    "guide/pages/img/palette-inpaint.png": {
+      "bytes": 82406,
+      "sha256": "ac20d62834524bc896493e9ac53c50ba91314519dd15eebf8f26248c3e0adf6f"
+    },
+    "guide/pages/img/screen-first-run.png": {
+      "bytes": 205566,
+      "sha256": "f889bceceafffba83b60fac7a8de4f3fd2356fb2344ebd5c2bb026c931b4d690"
+    },
+    "guide/pages/img/screen-nodes.png": {
+      "bytes": 198075,
+      "sha256": "29153fe7f0b3909e7a3ea3c66aaf987df80f96c418957e4eb403d4916d2a1bc5"
+    },
+    "guide/pages/img/screen-run-error.png": {
+      "bytes": 212328,
+      "sha256": "76e0e6ddd19469da0736f1697e330e274ac08a8214dc06e3ed47f03de8dbc6ba"
+    },
+    "guide/pages/img/screen-top-bar.png": {
+      "bytes": 198437,
+      "sha256": "943618833c09e416423e34aa48b22984c5efb36e45a6604446df5a3b991a1ab6"
+    },
+    "guide/pages/img/settings-advanced.png": {
+      "bytes": 193172,
+      "sha256": "1c13dbe5f51bba16c2ff72b74364f664dbe4acdf5816818a8ad5ae9a37164b64"
+    },
+    "guide/pages/img/settings-appearance.png": {
+      "bytes": 161215,
+      "sha256": "d2967247d347d4af3ceb55eb0954f8d002220b597cf2389a22d840843a4b20dd"
+    },
+    "guide/pages/img/settings-models.png": {
+      "bytes": 251723,
+      "sha256": "049930e9201bda69af80c777c4590035dc595abdfb4fca4b5caba81916e527ed"
+    },
+    "guide/pages/img/settings-prompts.png": {
+      "bytes": 198533,
+      "sha256": "1f19d006ad87cd907bfbc369342354e2029fae216a28e91343514d0f2db2477b"
+    },
+    "guide/pages/img/sidebar.png": {
+      "bytes": 164420,
+      "sha256": "41d34bd24ad0c54103b34fdfddebad925edd755ef87a1326fb3ad08982314701"
+    },
+    "guide/pages/img/workflows-gated.png": {
+      "bytes": 207010,
+      "sha256": "c1907479f53953960e1be8d6a0cf5c3af43b8b09511f688fd503f8e167079db3"
+    },
+    "guide/pages/img/workflows.png": {
+      "bytes": 207010,
+      "sha256": "c1907479f53953960e1be8d6a0cf5c3af43b8b09511f688fd503f8e167079db3"
+    },
+    "guide/pages/index.md": {
+      "bytes": 4719,
+      "sha256": "2a7e6a1a13ac4eb22d363e06377dfb699745dad0c9515fe9eecb77454435809c"
+    },
+    "guide/pages/models/bring-your-own.md": {
+      "bytes": 6955,
+      "sha256": "024ca41762080ad186c6c8a75f05474d4e50468365fe148400d4034ea7adac71"
+    },
+    "guide/pages/models/index.md": {
+      "bytes": 6783,
+      "sha256": "cd60b613a7b8cd0da38bcbf6c70e0429508840eaae800a6a5b80ca1f3cfc4bf5"
+    },
+    "guide/pages/models/loras.md": {
+      "bytes": 8527,
+      "sha256": "3d97be743116fdce54469d58dbb60c7912956ea272423f18a48171dd4556373a"
+    },
+    "guide/pages/models/manage.md": {
+      "bytes": 3048,
+      "sha256": "ae5ccad2d78caeebb4e83216a2402a3ec6fe79c5aa915fd38270ed08f31903b6"
+    },
+    "guide/pages/reference/agent.md": {
+      "bytes": 4749,
+      "sha256": "a89f61153388ad592937910a77b758f5c9a3e791392da9735a0ac18467b63f0b"
+    },
+    "guide/pages/reference/api.md": {
+      "bytes": 4796,
+      "sha256": "acad8efd9871fa281e5eb3616b6299dad2f03bcf22f9253f485fc1f82e7ba2be"
+    },
+    "guide/pages/reference/index.md": {
+      "bytes": 498,
+      "sha256": "17fe85f9913e7a34f12cc6833f89a3092421fb7556c35b2c32b4180070fd63df"
+    },
+    "guide/pages/reference/memory.md": {
+      "bytes": 3120,
+      "sha256": "8daec1e333c4d10d428c934ab5d204833ad31e759c000018ef27b308369d4eea"
+    },
+    "guide/pages/reference/nodes.md": {
+      "bytes": 21920,
+      "sha256": "483eef272289b258b1a8a87d5657155a4039088722a4deec9d679e1454cbc2ed"
+    },
+    "guide/pages/reference/results.md": {
+      "bytes": 5762,
+      "sha256": "ca03700aa4a773a7252d6f7ceb591c5d890e713b9ee7a831918093cb34627cec"
+    },
+    "guide/pages/reference/settings.md": {
+      "bytes": 10676,
+      "sha256": "51e0636df8a3e1e534f5528b72f97fab7377f8a09a95f197c2507b7fd4716134"
+    },
+    "guide/pages/start/canvas.md": {
+      "bytes": 9812,
+      "sha256": "6c2bb0ad6dff9e9c237fd3877daf1e3c3ab58056f2c7c0b820cb63dad108bee5"
+    },
+    "guide/pages/start/first-picture.md": {
+      "bytes": 2780,
+      "sha256": "058c4555e28f5fe8de4aa50f0cdae3acebe11c5eaab27b711402240d8e340f43"
+    },
+    "guide/pages/start/index.md": {
+      "bytes": 708,
+      "sha256": "c921ed60c1db35b263218222d649b94d18e3e178fa61dcb9d2658592b1d9bb51"
+    },
+    "guide/pages/start/install.md": {
+      "bytes": 2061,
+      "sha256": "6c00df25e9457ab6fe7d10bd15827d1a066a36cc66c64d180ad5db2838afbc4a"
+    },
+    "guide/pages/stylesheets/extra.css": {
+      "bytes": 1393,
+      "sha256": "b60eda5df12c29e0bf9eb54c432ca8da1236745027601ad6ededd42b349ba6a0"
+    },
+    "guide/pages/troubleshooting.md": {
+      "bytes": 5524,
+      "sha256": "858a205c28e94a997f230333806aee735bc9491ae6011083f16a6424287a083c"
+    },
+    "LICENSE": {
+      "bytes": 19755,
+      "sha256": "8946c49d9a63a62f5621f114027b2842ee914bd237590f2a5496d4b044c95af9"
+    },
+    "NOTICE": {
+      "bytes": 27563,
+      "sha256": "e4d217def3b921b52160d8adcd513f65089e0e6a141b60785ebcf0f641826646"
+    },
+    "README.md": {
+      "bytes": 42357,
+      "sha256": "6fd0d7ea7c5eb01405c9868bff55efaa3cf6a7a550b664069d2c602a8b56e364"
+    },
+    "tools/animate_prep.py": {
+      "bytes": 20058,
+      "sha256": "17ebf6c8983acd3006d9f58ba21335df32b09332993653b9153828e6b2952b57"
+    },
+    "tools/build_foxlet.sh": {
+      "bytes": 2243,
+      "sha256": "75a09310713d0d2d26fa91356ab5078b80066363b7314005d0c93b246ece5bc6"
+    },
+    "tools/build_icon.py": {
+      "bytes": 14381,
+      "sha256": "77f1ad5589dcefe870d0621cda2bbb6323f3cfae63e5b26423b60d60d8bcad81"
+    },
+    "tools/check_dex_abstract.py": {
+      "bytes": 5710,
+      "sha256": "65c6e45c1a81bc57aa07216bb8543240e59ec9eb2289e61f76473b689bb01613"
+    },
+    "tools/chunk_push.ps1": {
+      "bytes": 3063,
+      "sha256": "d7ae2e8f147ec80b8503e8dbb0e9cfb9ca384a1cc10168f97d82eae15c405d52"
+    },
+    "tools/dit_header.py": {
+      "bytes": 7737,
+      "sha256": "c2338c6dee8bb8aca2a566cc2aea97ed7c39ea29e4db2cec33433fee43ee06bf"
+    },
+    "tools/doc_budget.sh": {
+      "bytes": 726,
+      "sha256": "e0ad5d24d66faddf44b82f15decc51c84699d1aa678a14ba388a2a172f2fe5e6"
+    },
+    "tools/fetch_qnn_headers.ps1": {
+      "bytes": 2412,
+      "sha256": "4f6da3fea7cf2d43660fbcd4f077dd8b1f1a81d3147cdb1377e913967eb5889d"
+    },
+    "tools/fetch_quickjs.ps1": {
+      "bytes": 2733,
+      "sha256": "7f8b4b937ca0681ea8bef8922e5f84dbd499020516bf5b78b67f8b15010fc7b9"
+    },
+    "tools/foxlet-overrides.patch": {
+      "bytes": 1920,
+      "sha256": "514e248892e65bc967a90fa72e88531e79947a81fe6c7a091582802a580a21dd"
+    },
+    "tools/graph_smoke.sh": {
+      "bytes": 3433,
+      "sha256": "8f68300d63e74f925643730012b16a535954cac7aa653321619a3203472ac913"
+    },
+    "tools/ipc_bench.sh": {
+      "bytes": 4100,
+      "sha256": "bdab1aec48d71eac11755c694503733864e4faffaa130e6d0a678d2b11c9a243"
+    },
+    "tools/op_smoke.sh": {
+      "bytes": 5630,
+      "sha256": "07286a836e572b8cc207d60e3437cad49e6fff584a1a5feae644c5a213ea97bf"
+    },
+    "tools/publish_parser.py": {
+      "bytes": 3661,
+      "sha256": "aee281f6518b00c8252f56fb57d668c181c5bde3aeceeaa81dbf2c235503ac8f"
+    },
+    "tools/sample_stream.sh": {
+      "bytes": 8402,
+      "sha256": "c327859a6512e4547a5757180070b880aabf96342511f883c3f290b1254d7c29"
+    },
+    "tools/serve.sh": {
+      "bytes": 1491,
+      "sha256": "897371924fa0fae8ad2cdd0ced3305560812d1d07acad2dabade4f3a7744fabb"
+    },
+    "tools/stage_backend.ps1": {
+      "bytes": 6813,
+      "sha256": "57422c1c8a3ef4ae4e68734aeb956b07d4bd2d67ebbb9f4adfb5c1ab3fbd16ac"
+    },
+    "tools/stage_neodragon.ps1": {
+      "bytes": 1940,
+      "sha256": "66729008c00b9f140e5df14347f50574438e29f11e300ddbea0d694c603589d3"
+    },
+    "tools/test_times.py": {
+      "bytes": 1394,
+      "sha256": "fd243cadbc856d31f69e3848e6552d229fdaa6baf52346b62a6a8877c6dd0ef9"
+    },
+    "tools/vae_dump.sh": {
+      "bytes": 2848,
+      "sha256": "66309d54d2f9364e08634c821415af5da5e0439a28105aa83846fe5435bd770e"
+    },
+    "tools/verify_dex.sh": {
+      "bytes": 1762,
+      "sha256": "596e33fb52725443aa96d4046cdf8e8e1ebacb096eb8da0c2e77dc6362e94671"
+    }
+  },
+  "native": {
+    "tag": "v1.6.293",
+    "name": "nightmare-1.6.293.apk",
+    "bytes": 29503926,
+    "sha256": "a79d7aedca16048d1368880b454d58f698e1a402136ca7e4311935ae45ec6f17",
+    "files": {
+      "lib/arm64-v8a/libfoxlet.so": {
+        "bytes": 5022600,
+        "sha256": "84bbbcf46ad9da041521abad81037eb3fda226545496e780df610ee25f12112b"
+      },
+      "lib/arm64-v8a/libnmjs.so": {
+        "bytes": 1048632,
+        "sha256": "358f5acc88bb7d78c80194fec1ee82545610d7d2e3616ec5bd48083737143ca2"
+      },
+      "lib/arm64-v8a/libnmqnn.so": {
+        "bytes": 488976,
+        "sha256": "dcb59fe5cc57f264117f7adc3b4b9f28f25519a5cbc05f74e7521ed3b3c10dc0"
+      },
+      "lib/arm64-v8a/libstable_diffusion_core.so": {
+        "bytes": 11444072,
+        "sha256": "535d29ed1cd33fb720e6608841361a691115d5fb93fb6a362b7a250608e68a55"
+      },
+      "assets/ditlibs/libggml-htp-v69.so": {
+        "bytes": 878760,
+        "sha256": "237e0deab931f074e601e35dea0ed0580a00138596cfd8cc01bc205a6f01ce50"
+      },
+      "assets/ditlibs/libggml-htp-v73.so": {
+        "bytes": 850088,
+        "sha256": "33043a03127bf54486178299c8a1e77d1ba08369005bceaba5a5270f932c5302"
+      },
+      "assets/ditlibs/libggml-htp-v75.so": {
+        "bytes": 910152,
+        "sha256": "1886d279636e282cf8dea6031ad3035dee7fcd038f724416444b29522fc7a147"
+      },
+      "assets/ditlibs/libggml-htp-v79.so": {
+        "bytes": 930728,
+        "sha256": "9e6bca58be3e1548f4c9e4b25c24b1d316062a6e04787ffe0f56d26dd8a1f674"
+      },
+      "assets/ditlibs/libggml-htp-v81.so": {
+        "bytes": 926664,
+        "sha256": "fd8d4cb68599af67f6686076534df766c4491114cc6707b6de00d2dc8bed00e9"
+      },
+      "assets/ditlibs/libggml-htp-v85.so": {
+        "bytes": 934888,
+        "sha256": "c051c710bdc9a00057c53fe4d61eae7cfb7bd449ab1bbb8669af74929a003cef"
+      },
+      "assets/npu/canary_in.raw": {
+        "bytes": 256,
+        "sha256": "efd3a47179d8d477ffeb8776c5b491bd97d07aaf49957d0278334a323ee3fe0a"
+      },
+      "assets/npu/canary_ref.raw": {
+        "bytes": 256,
+        "sha256": "7aaa9490f0b57b72316de594968d3f3db88a9b5e2d057e3627b94e992503e284"
+      },
+      "assets/npu/canary_v79.bin": {
+        "bytes": 58064,
+        "sha256": "fdcdec00c2d16909eca2090eeab79fcf32ddb5c7045d9ef79f4924a6f5fc3a8d"
+      }
+    }
+  },
+  "foxlet": {
+    "repository": "https://github.com/yinvoke/foxlet-translate",
+    "revision": "3e6b7b006ff3837e45338eeac16698a504a51d02",
+    "archiveSha256": "90431a3260a3909670e7645054a2fded33f102bad81af75f0233533529602fb0",
+    "files": {
+      "foxlet/build.gradle.kts": {
+        "bytes": 5346,
+        "sha256": "dcb42186fac01f1a35cca9bdb8cdea21a4434bc770cd5653f53501847cc0b121"
+      },
+      "foxlet/consumer-rules.pro": {
+        "bytes": 142,
+        "sha256": "dde7fb6b3af7c20fbd3ca4e5ce0e08e0da03291ce3e3945fd19f44a438dd2d5c"
+      },
+      "foxlet/src/androidTest/kotlin/io/github/yinvoker/foxlet/MultilingualDeviceTest.kt": {
+        "bytes": 3398,
+        "sha256": "f40f3ed681044d22a3e25abb8f36615f5e77cc5f7d61801852ff931459519290"
+      },
+      "foxlet/src/androidTest/kotlin/io/github/yinvoker/foxlet/NativeSmokeTest.kt": {
+        "bytes": 14991,
+        "sha256": "397eaefe09e027fa60ab9927798fda322c33f3958df337896ff003ea2f62dd1d"
+      },
+      "foxlet/src/main/kotlin/io/github/yinvoker/foxlet/ActiveModels.kt": {
+        "bytes": 3344,
+        "sha256": "3237cf1316c9505773b26cb47332483942b7977bf348e6ab3be28f4c6bd05ce9"
+      },
+      "foxlet/src/main/kotlin/io/github/yinvoker/foxlet/Catalog.kt": {
+        "bytes": 18644,
+        "sha256": "d577024dfef3122280c84ffff30abf07bcded6c4c67279659c9d8724e77325cd"
+      },
+      "foxlet/src/main/kotlin/io/github/yinvoker/foxlet/ClientLifecycle.kt": {
+        "bytes": 1686,
+        "sha256": "32ee6652233efa75ef4ec3891112c7a5626c373b15216bef93c440a582fbcaa5"
+      },
+      "foxlet/src/main/kotlin/io/github/yinvoker/foxlet/Foxlet.kt": {
+        "bytes": 8191,
+        "sha256": "678cc925353de9412db49b5b1d3d07413fc756944858be7aa3149dbc51468790"
+      },
+      "foxlet/src/main/kotlin/io/github/yinvoker/foxlet/FoxletConfig.kt": {
+        "bytes": 8471,
+        "sha256": "d6497a910c47e662b0a9fbceb3fa78a1262ecaed9f7fba05e0e13209588952b9"
+      },
+      "foxlet/src/main/kotlin/io/github/yinvoker/foxlet/FoxletException.kt": {
+        "bytes": 1534,
+        "sha256": "8efad7aebbe6a1fd129aabfcf50a18b4cd5c692de6dc1e718d2e7742fa061f5e"
+      },
+      "foxlet/src/main/kotlin/io/github/yinvoker/foxlet/IdleSweeper.kt": {
+        "bytes": 3739,
+        "sha256": "347c94e1b1e3480185716ea0ba7ed4d9bbdae5bb5fb62c99196a177ac3b42b74"
+      },
+      "foxlet/src/main/kotlin/io/github/yinvoker/foxlet/ModelDownloader.kt": {
+        "bytes": 24106,
+        "sha256": "85bf6aa058d48d7b1306308c856ee64ca7e99306f09a54d266b6f291d02ef67f"
+      },
+      "foxlet/src/main/kotlin/io/github/yinvoker/foxlet/ModelFiles.kt": {
+        "bytes": 5517,
+        "sha256": "e9930154b25ab4287b86b4ae3b69e7da050fdaa08192f30dba4b13e92e965480"
+      },
+      "foxlet/src/main/kotlin/io/github/yinvoker/foxlet/ModelManager.kt": {
+        "bytes": 17093,
+        "sha256": "523024503c83a2189a3fef441a0cbe391da1d120c8c453e43d399e079d8cba03"
+      },
+      "foxlet/src/main/kotlin/io/github/yinvoker/foxlet/ModelManifest.kt": {
+        "bytes": 2868,
+        "sha256": "6b25afa4d2dcd11ea2900ede4357a498b0cacc4d07a640a0e3679e9beed99985"
+      },
+      "foxlet/src/main/kotlin/io/github/yinvoker/foxlet/Models.kt": {
+        "bytes": 8378,
+        "sha256": "daf2a060967b434220dad1ee87ca4b99820628b27694d1045a803c222db824f2"
+      },
+      "foxlet/src/main/kotlin/io/github/yinvoker/foxlet/ModelStore.kt": {
+        "bytes": 17210,
+        "sha256": "32a55c28bb0f75e9a9fdbca6142aed0edf47c22c4c5cc636c34f5c30f39a92cf"
+      },
+      "foxlet/src/main/kotlin/io/github/yinvoker/foxlet/NativeBridge.kt": {
+        "bytes": 3250,
+        "sha256": "1ca47626b719c4a5d3beccda2e391e242764e690964b90ffc757173ef22e8b18"
+      },
+      "foxlet/src/main/kotlin/io/github/yinvoker/foxlet/NativeEngine.kt": {
+        "bytes": 11175,
+        "sha256": "01a1f843554d9c08576ca22ac2e32c3983c9e24e1388f74d981a65c486e0087e"
+      },
+      "foxlet/src/main/kotlin/io/github/yinvoker/foxlet/NativeRuntime.kt": {
+        "bytes": 1423,
+        "sha256": "c249c1eeeb4968230f207ba0979bec6b449be6ce8c6697c92be0b5cf4d99bb42"
+      },
+      "foxlet/src/main/kotlin/io/github/yinvoker/foxlet/PrefixTables.kt": {
+        "bytes": 759,
+        "sha256": "c2744a66af432e73501e513bed3d976412a4998643a336908a988926ce10fd93"
+      },
+      "foxlet/src/main/kotlin/io/github/yinvoker/foxlet/RemoteIndex.kt": {
+        "bytes": 17362,
+        "sha256": "49f172746f21c087c51478b1b67906f2d6abdec81df30bb20adbf0989798d2e1"
+      },
+      "foxlet/src/main/kotlin/io/github/yinvoker/foxlet/ThreadPlanner.kt": {
+        "bytes": 4440,
+        "sha256": "aca6db9b1941c9ca6807dc8ee0f0f3f5c114c5d1f17da95725ab2642366f5abd"
+      },
+      "foxlet/src/main/resources/io/github/yinvoker/foxlet/models.tsv": {
+        "bytes": 80069,
+        "sha256": "6ba4062689427499b46e82a9a1ea58485cafa048dd5f88485cc9b792acd2442d"
+      },
+      "foxlet/src/test/kotlin/io/github/yinvoker/foxlet/ClientLifecycleTest.kt": {
+        "bytes": 3983,
+        "sha256": "0d4675fcf7a7fab92349959ab801a78b75384476411acddab4eda8564d1cc338"
+      },
+      "foxlet/src/test/kotlin/io/github/yinvoker/foxlet/IdleSweeperTest.kt": {
+        "bytes": 7419,
+        "sha256": "d0f796e7c237a1d8e935dd6d804b39b3af72327b8b835041d8df57cbe4fc898d"
+      },
+      "foxlet/src/test/kotlin/io/github/yinvoker/foxlet/ModelDownloaderTest.kt": {
+        "bytes": 25714,
+        "sha256": "7c0aa0e6e056b104bb27ff322d605b3ede151d37359ccc1fffbcd735818bf4dc"
+      },
+      "foxlet/src/test/kotlin/io/github/yinvoker/foxlet/ModelFilesTest.kt": {
+        "bytes": 9500,
+        "sha256": "0a2458d601b6a7beb74bf9be17742fc58ddbea24714406764da1ba169c7ea776"
+      },
+      "foxlet/src/test/kotlin/io/github/yinvoker/foxlet/ModelStoreTest.kt": {
+        "bytes": 28429,
+        "sha256": "ca9261e803ad9d6c963b12b154ac27222817c8418380567698d83564c8b7320b"
+      },
+      "foxlet/src/test/kotlin/io/github/yinvoker/foxlet/NativeRuntimeLifecycleTest.kt": {
+        "bytes": 3992,
+        "sha256": "9b3b9b5dbdecceec32505689defbeb2c7c500bbdcf4584ddeba53694418108b5"
+      },
+      "foxlet/src/test/kotlin/io/github/yinvoker/foxlet/RemoteIndexTest.kt": {
+        "bytes": 28004,
+        "sha256": "66d6b1f85e2b8d5ee7b29e3bf501aaf2df032c36fb8472b3467639292ea46f61"
+      },
+      "foxlet/src/test/kotlin/io/github/yinvoker/foxlet/ThreadPlannerTest.kt": {
+        "bytes": 7262,
+        "sha256": "e16d414b8af1a9544ebd92c7d21a2c83298c5da7fc67ebd813b69cf6ed0da68e"
+      },
+      "foxlet/src/test/kotlin/io/github/yinvoker/foxlet/UnifiedApiTest.kt": {
+        "bytes": 17324,
+        "sha256": "b99ccebc46b0d812f8432e7cdfa9adbf074c168978659762e7777a6540fa6180"
+      },
+      "foxlet/src/test/resources/io/github/yinvoker/foxlet/changeset-sample.json": {
+        "bytes": 35029,
+        "sha256": "6a3e7607ceca2b8417f1043e38cb980c49c1008c457c5db0106ffd35fd8c779d"
+      },
+      "LICENSE": {
+        "bytes": 1065,
+        "sha256": "4e644ae6e353b88300ae0a39fa30fcca755d6352147a1160f3ccb3c8aca1fceb"
+      },
+      "NOTICE": {
+        "bytes": 3636,
+        "sha256": "6d96e1594ff757db63a48be4296576623e381a8422dc89afd9df598e15bfc1e6"
+      }
+    }
+  }
+}

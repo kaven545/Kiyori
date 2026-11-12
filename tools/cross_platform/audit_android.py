@@ -53,9 +53,9 @@ COMMON_CLASSES = (
     "com/kiyori/platform/memory/KiyoriMemoryCore",
     "com/kiyori/platform/anima/AnimaTokenizerBridge",
     "com/kiyori/platform/anima/AnimaGenerationBridge",
-    "com/kiyori/runtime/anima/AnimaGenerationService",
     "com/kiyori/runtime/anima/AnimaModelTransferService",
-    "com/kiyori/feature/toolbox/screens/anima/AnimaLocalGenerationScreenKt",
+    "com/abrah/nightmare/MainActivity",
+    "com/abrah/nightmare/HarnessViewModel",
     "com/kiyori/platform/search/KiyoriNativeSearch",
     "com/kiyori/runtime/tools/builtin/standard/TerminalCommandRunner",
     "com/kiyori/platform/terminal/KiyoriTerminalRequestSequence",
@@ -159,8 +159,9 @@ def verify_anima_services(tree: str) -> dict[str, bool]:
                 if attribute[1] in current:
                     raise ValueError("Duplicate Anima service manifest attribute")
                 current[attribute[1]] = attribute[2].strip()
-    for name, kind, process in (("AnimaGenerationService", 0x2000, ":anima"),
-                                 ("AnimaModelTransferService", 1, None)):
+    if any('AnimaGenerationService' in row.get("name", "") for row in services):
+        raise ValueError("APK contains the retired Anima generation service")
+    for name, kind, process in (("AnimaModelTransferService", 1, None),):
         matches = [row for row in services if re.match(
             rf'^"com\.kiyori\.runtime\.anima\.{name}"(?:\s|$)', row.get("name", ""))]
         if len(matches) != 1:
@@ -173,7 +174,7 @@ def verify_anima_services(tree: str) -> dict[str, bool]:
                 (process is None and "process" in row) or
                 (process is not None and not re.match(rf'^"{re.escape(process)}"(?:\s|$)', row.get("process", "")))):
             raise ValueError(f"APK Anima service type, process or export policy differs: {name}")
-    return {"animaWorkerIsolated": True, "animaTransferDataSyncMainProcess": True}
+    return {"legacyAnimaWorkerRemoved": True, "animaTransferDataSyncMainProcess": True}
 
 
 def verify_identity(apk: Path, aapt: Path, expected: dict[str, object]) -> dict[str, object]:
@@ -383,6 +384,17 @@ def verify_anima_flexible_profile(apk: Path) -> dict[str, object]:
                 dspSha256=lock["dsp_sha256"], sourceKey=identity["sourceKey"], deviceVerified=False)
 
 
+def verify_retired_image_runtime(apk: Path) -> None:
+    """旧执行链退出后必须拒绝残留，不能让新旧后端再次共同打包。"""
+    with zipfile.ZipFile(apk) as package:
+        retired = {ANIMA_NATIVE_PROGRAM, "lib/arm64-v8a/libstable_diffusion_core.so",
+                   "lib/arm64-v8a/libkiyori_attention_client.so", "lib/arm64-v8a/libdit_engine.so"}
+        if retired.intersection(package.namelist()) or any(
+                name.startswith(("assets/local_image/runtime/", "assets/local_image/anima_native/",
+                                 "assets/local_image/anima_flexible/")) for name in package.namelist()):
+            raise ValueError("APK contains retired image-generation runtime assets")
+
+
 def verify_native_contents(apk: Path, *, foundation: bool) -> dict[str, object]:
     mode = verify_android_mode(apk, foundation=foundation)
     exports, imports, alignments = {}, {}, {}
@@ -403,7 +415,7 @@ def verify_native_contents(apk: Path, *, foundation: bool) -> dict[str, object]:
                 raise ValueError("Image-processing CLI group is incomplete")
             image_runtime = verify_image_process_runtime(apk)
         # 不把隔离程序的导出合并进宿主，也不允许其依靠宿主凑齐私有运行时。
-        isolated_programs = IMAGE_PROCESS_PROGRAMS | {ANIMA_NATIVE_PROGRAM}
+        isolated_programs = IMAGE_PROCESS_PROGRAMS | {"lib/arm64-v8a/libnightmare_diffusion_core.so"}
         host_exports = {name: values for name, values in exports.items() if name not in isolated_programs}
         host_imports = {name: values for name, values in imports.items() if name not in isolated_programs}
         verify_cpp_closure(host_exports, host_imports)
@@ -448,8 +460,8 @@ def audit_apk(repository: Path, apk: Path, *, foundation: bool,
     ]), expected_certificate)
     execute([tools["zipalign"], "-c", "-P", "16", "4", apk])
     contents = verify_native_contents(apk, foundation=foundation)
-    contents["animaNativeProfile"] = verify_anima_native_profile(apk)
-    contents["animaFlexibleProfile"] = verify_anima_flexible_profile(apk)
+    verify_retired_image_runtime(apk)
+    contents["legacyImageRuntimeRemoved"] = True
     if contents["imageProcessingRuntime"] is None:
         raise ValueError("APK is missing the image-processing private runtime")
     companions = inspect_companions(apk, tools["aapt"])

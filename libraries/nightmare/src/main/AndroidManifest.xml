@@ -1,0 +1,47 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <uses-permission android:name="android.permission.INTERNET" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />
+    <uses-permission android:name="android.permission.WAKE_LOCK" />
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS" />
+    <uses-permission android:name="android.permission.MANAGE_EXTERNAL_STORAGE" />
+    <uses-permission android:name="android.permission.READ_MEDIA_IMAGES" />
+    <uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE" android:maxSdkVersion="32" />
+    <application>
+        <uses-native-library android:name="libcdsprpc.so" android:required="false" />
+        <uses-native-library android:name="libadsprpc.so" android:required="false" />
+        <activity android:name="com.abrah.nightmare.MainActivity" android:exported="false"
+            android:enabled="@bool/nightmare_embedded_supported"
+            android:process=":nightmare" android:launchMode="singleTop"
+            android:windowSoftInputMode="adjustResize" android:label="图片生成"
+            android:theme="@style/nightmare_Theme.Nightmare" />
+        <activity-alias android:name="com.abrah.nightmare.HarnessEntry"
+            android:enabled="@bool/nightmare_embedded_supported"
+            android:targetActivity="com.abrah.nightmare.MainActivity" android:exported="true"
+            android:permission="android.permission.DUMP" />
+        <provider android:name="com.abrah.nightmare.embedded.NightmareFileProvider"
+            android:enabled="@bool/nightmare_embedded_supported"
+            android:authorities="${applicationId}.nightmare.share" android:exported="false"
+            android:grantUriPermissions="true" android:process=":nightmare">
+            <meta-data android:name="android.support.FILE_PROVIDER_PATHS" android:resource="@xml/nightmare_embedded_paths" />
+        </provider>
+        <service android:name="com.abrah.nightmare.OpService" android:exported="true"
+            android:enabled="@bool/nightmare_embedded_supported"
+            android:permission="android.permission.DUMP" android:process=":nightmare"
+            android:foregroundServiceType="specialUse">
+            <property android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE" android:value="developer harness: runs a backend op with no UI" />
+        </service>
+        <service android:name="com.abrah.nightmare.BackendKeepAliveService" android:exported="false"
+            android:enabled="@bool/nightmare_embedded_supported"
+            android:process=":nightmare" android:foregroundServiceType="specialUse">
+            <property android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE" android:value="keeps a loaded model resident while the app is backgrounded" />
+        </service>
+        <service android:name="com.abrah.nightmare.api.ApiService" android:exported="false"
+            android:enabled="@bool/nightmare_embedded_supported"
+            android:process=":nightmare" android:foregroundServiceType="specialUse">
+            <property android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE" android:value="serves the user's own image flows to devices on their local network" />
+        </service>
+    </application>
+</manifest>

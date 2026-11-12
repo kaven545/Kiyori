@@ -56,8 +56,6 @@ action	android.intent.action.SEND
 action	android.intent.action.SEND
 action	android.intent.action.SEND_MULTIPLE
 action	android.intent.action.VIEW
-process	:anima
-service	com.kiyori.runtime.anima.AnimaGenerationService
 service	com.kiyori.runtime.anima.AnimaModelTransferService
 service	com.kiyori.runtime.imagegeneration.LocalImageImportService
 action	android.intent.action.VIEW

@@ -46,6 +46,7 @@ include(":fbx")
 include(":showerclient")
 include(":quickjs")
 include(":reader", ":reader:book", ":reader:rhino")
+include(":nightmare")
 
 // Logical module identities stay stable; directories describe repository roles.
 project(":app").projectDir = file("apps/android")
@@ -60,6 +61,7 @@ project(":quickjs").projectDir = file("libraries/quickjs")
 project(":reader").projectDir = file("libraries/reader/app")
 project(":reader:book").projectDir = file("libraries/reader/modules/book")
 project(":reader:rhino").projectDir = file("libraries/reader/modules/rhino")
+project(":nightmare").projectDir = file("libraries/nightmare")
 
 if (flutterFoundation) {
     val moduleLoader = file("apps/flutter_module/.android/include_flutter.groovy")

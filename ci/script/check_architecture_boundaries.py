@@ -408,7 +408,6 @@ M05A1_EXPECTED_IMPORT_CONSUMERS = {
     },
     "KiyoriSettingsTheme": {
         "apps/android/src/main/java/com/kiyori/feature/reading/ReaderHostSettingsActivity.kt",
-        "apps/android/src/main/java/com/kiyori/feature/toolbox/screens/imagegeneration/LocalImageStyle.kt",
         "apps/android/src/main/java/com/kiyori/app/ai/shell/KiyoriNetworkProxySettingsPage.kt",
         "apps/android/src/main/java/com/kiyori/app/ai/shell/KiyoriBilibiliAccountSection.kt",
         "apps/android/src/main/java/com/kiyori/app/ai/shell/KiyoriFileHomePage.kt",
@@ -431,7 +430,6 @@ M05A1_EXPECTED_IMPORT_CONSUMERS = {
         'apps/android/src/main/java/com/kiyori/ui/components/settings/KiyoriSettingsWorkspacePage.kt',
     },
     "LocalKiyoriSettingsColors": {
-        "apps/android/src/main/java/com/kiyori/feature/toolbox/screens/imagegeneration/LocalImageStyle.kt",
         "apps/android/src/main/java/com/kiyori/integration/ai/KiyoriGitHubAccountSection.kt",
         "apps/android/src/main/java/com/kiyori/app/ai/shell/KiyoriFileManagerSettingsPage.kt",
         "apps/android/src/main/java/com/kiyori/app/ai/shell/KiyoriBilibiliAccountSection.kt",
@@ -705,7 +703,7 @@ M05B_NEW_FORMATTER_IMPORT = (
 M05B_OLD_FORMATTER_IMPORT = (
     "com.kiyori.platform.util.ThrowableTextFormatter"
 )
-M05B_KIYORI_CONSUMER_COUNT = 30
+M05B_KIYORI_CONSUMER_COUNT = 26
 M05B_HASHED_PATHS = (
     M05B_LOGGER_PATH,
     M05B_LOG_MIGRATION_PATH,
@@ -903,13 +901,7 @@ M05E_DIRECT_PATH_CONSUMER_PATHS = (
     "apps/android/src/main/java/com/kiyori/runtime/imageprocessing/RealSrRunner.kt",
     "apps/android/src/main/java/com/kiyori/data/imagegeneration/LocalImageLibrary.kt",
     "apps/android/src/main/java/com/kiyori/data/imagegeneration/LocalPromptLibrary.kt",
-    "apps/android/src/main/java/com/kiyori/feature/toolbox/screens/imagegeneration/LocalImageGallery.kt",
-    "apps/android/src/main/java/com/kiyori/feature/toolbox/screens/imagegeneration/LocalImageGenerationScreen.kt",
-    "apps/android/src/main/java/com/kiyori/runtime/imagegeneration/LocalDreamRunner.kt",
     "apps/android/src/main/java/com/kiyori/data/anima/AnimaModelRepository.kt",
-    "apps/android/src/main/java/com/kiyori/feature/toolbox/screens/anima/AnimaLocalGenerationScreen.kt",
-    "apps/android/src/main/java/com/kiyori/feature/toolbox/screens/anima/AnimaWorkspacePanels.kt",
-    "apps/android/src/main/java/com/kiyori/runtime/anima/AnimaGenerationService.kt",
     "apps/android/src/main/java/com/kiyori/app/ai/shell/KiyoriStoragePathsPage.kt",
     "apps/android/src/main/java/com/kiyori/runtime/api/chat/enhance/ToolExecutionManager.kt",
     M05E_OPERIT_PATHS_PATH,
@@ -9358,11 +9350,7 @@ def check_m05b_platform_logging(
                     "apps/android/src/main/java/com/kiyori/data/anima/AnimaModelRepository.kt",
                     "apps/android/src/main/java/com/kiyori/data/imagegeneration/LocalImageLibrary.kt",
                     "apps/android/src/main/java/com/kiyori/feature/toolbox/screens/imageprocessing/ImageWorkbenchViewModel.kt",
-                    "apps/android/src/main/java/com/kiyori/feature/toolbox/screens/anima/AnimaLocalGenerationScreen.kt",
-                    "apps/android/src/main/java/com/kiyori/feature/toolbox/screens/anima/AnimaDiagnosticsPanel.kt",
                     "apps/android/src/main/java/com/kiyori/data/anima/AnimaDiagnostics.kt",
-                    "apps/android/src/main/java/com/kiyori/integration/ai/anima/AnimaGenerationCoordinator.kt",
-                    "apps/android/src/main/java/com/kiyori/runtime/anima/AnimaGenerationService.kt",
                     "apps/android/src/main/java/com/kiyori/runtime/anima/AnimaModelTransferService.kt",
                 }
                 and relative_path != M03_APPLICATION_PATH

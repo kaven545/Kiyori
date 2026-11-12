@@ -1,5 +1,12 @@
 # 架构边界控制面
 
+2026-11-12 图片生成替换：旧 Anima/LocalImage 工作台 UI 退出，撤销两组空 owner、两条底栏继承边
+及已删除 UI 的主题、日志和路径消费者；图片生成启动器仅允许引用原版 MainActivity。
+兼容路由只调用该启动器，不持有原版状态。审阅 Application 的 `:nightmare` 上下文及提前返回后
+更新规范化摘要；原版库与资源/native 来源由[内置专项](../../docs/TODO/nightmare_mobile_integration/index.md)
+的来源锁和独立 APK 审计覆盖，不扩大旧数据的跨层权限。消费者审计后退出孤立的旧 Coordinator/LAN/worker/LocalDream，
+同步收缩日志/路径/manifest 快照；旧传输/数据与共享 JNI 接口保留。
+
 2026-11-11 媒体/阅读增量：哔哩独立下载页由 `integration/ai/BiliFeatureHost` 注入既有下载面板，
 功能模块只接收 UI 插槽，不新增 feature → Shell 依赖；撤销哔哩到全局抽屉及旧 Screen 到哔哩宿主的
 四条失效继承边。阅读的无状态 `KiyoriReaderChrome` 精确登记，只依赖阅读 UI 接口与共享组件；

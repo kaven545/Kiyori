@@ -1,8 +1,8 @@
 # Kiyori 构建逻辑
 
 本目录是 Gradle 自动编译的构建辅助工程，不是 Android 模块，也不进入 APK。
-它持有任务实现及可独立测试的构建输入校验；应用配置、依赖版本、任务注册与 Android Variant 接线仍在
-[`apps/android/build.gradle.kts`](../apps/android/build.gradle.kts)。
+它持有任务实现及可独立测试的构建输入校验；应用与库模块保留配置、依赖版本、任务注册与 Android
+接线，主应用入口为 [`apps/android/build.gradle.kts`](../apps/android/build.gradle.kts)。
 
 ## 任务职责
 
@@ -15,6 +15,7 @@
 | `BuildShellIdentityLauncherTask` | 指定 C++ 源码、固定 NDK/API；验证 linker、ABI 与 16 KB 对齐 | shell asset 或 Mihomo parent-death launcher |
 | `PrepareMihomoRuntimeTask` | 固定 Go 模块/工具链、源码补丁、CA 与 NDK；验证源码和 ELF | arm64 Mihomo JNI 输入 |
 | `PrepareLocalDreamRuntimeTask` | 固定官方 APK 的源提交、长度、SHA-256；仅提取白名单 core / DiT / QNN、许可，验证 AArch64 ELF 和 16 KB LOAD 对齐 | 独立进程 arm64 JNI 输入、DSP assets 与第三方许可 |
+| `PrepareNightmareTask` | 固定原版/Foxlet 源码、原 APK、QuickJS/QAIRT 输入；通过唯一脚本审计和生成兼容副本 | `build/android/nightmare/generated/` 的生产/测试源码、资源、assets、固定 native 与原 JNI 构建输入；完整产物审计由专项工具负责 |
 | `PrepareRealSrRuntimeTask` | 固定 RealSR 官方 APK，校验摘要、长度、arm64 和 16 KB 对齐，只提取程序与依赖，不提取模型 | 独立可执行程序、隔离依赖及许可 |
 | `VerifySingleDebugLauncherTask` | AGP 提供的合并 Manifest | 只读验证唯一 launcher，无输出文件 |
 | `VerifyGitHubOAuthConfigurationTask` | OAuth App 公开 Client ID 是否存在的布尔值，不接收凭据 | 交付设备授权 APK 前验证 ID 存在，无输出文件 |

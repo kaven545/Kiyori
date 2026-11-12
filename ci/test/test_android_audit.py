@@ -71,13 +71,27 @@ def elf(*, alignment=16384, hidden=False):
 
 
 class AndroidAuditTest(unittest.TestCase):
-    def test_host_cannot_borrow_cpp_exports_from_standalone_anima(self):
+    def test_retired_generation_assets_are_rejected_while_original_dsp_is_kept(self):
+        with zipfile.ZipFile(self.apk, "w") as package:
+            package.writestr("assets/ditlibs/libggml-htp-v85.so", b"original")
+        audit.verify_retired_image_runtime(self.apk)
+        for entry in (audit.ANIMA_NATIVE_PROGRAM, "lib/arm64-v8a/libstable_diffusion_core.so",
+                      "lib/arm64-v8a/libdit_engine.so", "lib/arm64-v8a/libkiyori_attention_client.so",
+                      "assets/local_image/runtime/libggml-htp-v85.so",
+                      "assets/local_image/anima_native/source.json",
+                      "assets/local_image/anima_flexible/source.json"):
+            with zipfile.ZipFile(self.apk, "w") as package:
+                package.writestr(entry, b"retired")
+            with self.subTest(entry=entry), self.assertRaisesRegex(ValueError, "retired image-generation"):
+                audit.verify_retired_image_runtime(self.apk)
+
+    def test_host_cannot_borrow_cpp_exports_from_standalone_nightmare(self):
         tiled = {f"_ZN6kiyori5anima{len(name)}{name}Efixture" for name in audit.ANIMA_TILED_FUNCTIONS}
         defined = {audit.SEARCH_SYMBOL} | audit.RUNTIME_SYMBOLS | audit.ANIMA_GENERATION_SYMBOLS | tiled
         with zipfile.ZipFile(self.apk, "w") as package:
             for name in ("lib/arm64-v8a/libc++_shared.so", audit.SEARCH_LIBRARY, audit.RUNTIME_LIBRARY, audit.ANIMA_GENERATION_LIBRARY):
                 package.writestr(name, b"host")
-            package.writestr(audit.ANIMA_NATIVE_PROGRAM, b"anima")
+            package.writestr("lib/arm64-v8a/libnightmare_diffusion_core.so", b"anima")
             package.writestr("classes.dex", "".join(f"L{name};" for name in audit.COMMON_CLASSES).encode())
         def symbols(data):
             return ([16384], {"_ZStanimaOnly"}, set()) if data == b"anima" else ([16384], defined, {"_ZStanimaOnly"})
@@ -172,16 +186,14 @@ class AndroidAuditTest(unittest.TestCase):
         worker = service('AnimaGenerationService', 0x2000, ':anima')
         transfer = service('AnimaModelTransferService', 1)
         prefix = 'E: manifest (line=1)\n  E: application (line=2)\n'
-        valid = prefix + worker + transfer
+        valid = prefix + transfer
         self.assertEqual(audit.verify_anima_services(valid),
-                         {'animaWorkerIsolated': True, 'animaTransferDataSyncMainProcess': True})
-        for invalid in ('', prefix + worker, prefix + transfer, valid + transfer,
+                         {'legacyAnimaWorkerRemoved': True, 'animaTransferDataSyncMainProcess': True})
+        for invalid in ('', prefix + worker, prefix, valid + transfer, valid + worker,
                         valid.replace('  E: application', '  E: activity'),
                         valid.replace('0x12)0x0', '0x12)0xffffffff', 1),
                         valid.replace('0x11)0x1\n', '0x11)0x2001\n'),
-                        valid.replace('":anima"', '":other"'),
-                        valid.replace('      A: android:process(0x01010011)=":anima"\n', ''),
-                        prefix + worker + service('AnimaModelTransferService', 1, ':anima'),
+                        prefix + service('AnimaModelTransferService', 1, ':anima'),
                         valid + '      A: android:enabled(0x0101000e)=(type 0x12)0x0\n',
                         valid + '      A: android:exported(0x01010010)=(type 0x12)0x0\n'):
             with self.subTest(tree=invalid[-120:]), self.assertRaises(ValueError):

@@ -37,6 +37,7 @@ class ScopeClassificationTest(unittest.TestCase):
             "toolchains.json", "tools/cross_platform/prepare_ci_native.py", "tools/cross_platform/audit_android.py", "Cargo.toml", "Cargo.lock",
             "rust-toolchain.toml", "crates/kiyori_search/src/lib.rs", "packages/kiyori_platform/lib/kiyori_platform.dart",
             "tools/anima/generation_pipeline.cpp", "tools/anima/neuron_runtime.h", "tools/anima/source_lock.json",
+            "tools/nightmare_mobile/integration.py", "libraries/nightmare/upstream.json",
             "tools/local_image_generation/source.properties",
             "tools/local_image_generation/native/build_native.py", "tools/local_image_generation/native/anima_native_tiles.hpp",
             "tools/local_image_generation/native/localdream_anima_native.patch", "tools/local_image_generation/native/source-lock.json",

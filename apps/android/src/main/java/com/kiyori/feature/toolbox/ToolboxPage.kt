@@ -169,6 +169,7 @@ internal fun ToolboxPage(
             DOCUMENT_TOOL_ID -> onOpenDocument()
             MUSIC_TOOL_ID -> onOpenMusic()
             READING_TOOL_ID -> com.kiyori.integration.reading.ReaderLauncher.openShelf(context)
+            "toolbox.anima_local_generation" -> com.kiyori.integration.imagegeneration.NightmareLauncher.open(context)
             else -> tool.entry?.let(onOpenTool)
         }
     }

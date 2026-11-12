@@ -71,6 +71,14 @@ def documents(root: Path) -> list[str]:
         for item in json.loads(provenance.read_text(encoding="utf-8"))["imported_files"]
         if item["path"].endswith(".md")
     } if provenance.is_file() else set()
+    nightmare_provenance = root / "libraries/nightmare/upstream.json"
+    if nightmare_provenance.is_file():
+        nightmare = json.loads(nightmare_provenance.read_text(encoding="utf-8"))
+        # 仅豁免逐文件来源锁中的原文，自有适配文档继续校验。
+        originals.update("libraries/nightmare/upstream/" + path
+                         for path in nightmare["files"] if path.endswith(".md"))
+        originals.update("libraries/nightmare/foxlet/" + path
+                         for path in nightmare["foxlet"].get("files", {}) if path.endswith(".md"))
     return sorted({
         path for path in result.stdout.decode("utf-8").split("\0")
         if path.endswith(".md") and path not in originals

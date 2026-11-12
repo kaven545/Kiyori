@@ -125,11 +125,6 @@
             android:name="libneuronusdk_adapter.mtk.so"
             android:required="false" />
 
-        <!-- HMX注意力客户端链接厂商公开FastRPC库；API 31+需显式请求，其他芯片仍可安装。 -->
-        <uses-native-library
-            android:name="libcdsprpc.so"
-            android:required="false" />
-
         <meta-data
             android:name="com.google.firebase.ml.kit.analytics.collection.enabled"
             android:value="false" />
@@ -621,11 +616,6 @@
             android:name="com.kiyori.runtime.anima.AnimaModelTransferService"
             android:exported="false"
             android:foregroundServiceType="dataSync" />
-        <service
-            android:name="com.kiyori.runtime.anima.AnimaGenerationService"
-            android:exported="false"
-            android:process=":anima"
-            android:foregroundServiceType="mediaProcessing" />
     </application>
 
 </manifest>

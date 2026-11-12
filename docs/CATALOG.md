@@ -703,6 +703,15 @@
 | --- | --- |
 | [index.md](TODO/native_dependency_fetchcontent/index.md) | Native 依赖 FetchContent 迁移 |
 
+## docs/TODO/nightmare_mobile_integration
+
+| 文档 | 用途或标题 |
+| --- | --- |
+| [01_source_and_architecture.md](TODO/nightmare_mobile_integration/01_source_and_architecture.md) | 源码研究与兼容方案 |
+| [02_parity_and_validation.md](TODO/nightmare_mobile_integration/02_parity_and_validation.md) | 功能与验收矩阵 |
+| [03_environment_and_build.md](TODO/nightmare_mobile_integration/03_environment_and_build.md) | 环境、依赖与构建准备 |
+| [index.md](TODO/nightmare_mobile_integration/index.md) | Nightmare Mobile 图片生成完整内置 |
+
 ## docs/TODO/office_document_suite
 
 | 文档 | 用途或标题 |
@@ -931,6 +940,7 @@
 | [memory_knowledge.md](doc-src/architecture/memory_knowledge.md) | 记忆与知识架构 |
 | [model_capability_and_resumable_execution.md](doc-src/architecture/model_capability_and_resumable_execution.md) | 统一模型能力与可恢复执行架构 |
 | [music_player.md](doc-src/architecture/music_player.md) | Kiyori 内置音乐播放器架构与移植方案 |
+| [nightmare_mobile.md](doc-src/architecture/nightmare_mobile.md) | 图片生成 Nightmare 内置合同 |
 | [openai_hosted_web_search.md](doc-src/architecture/openai_hosted_web_search.md) | OpenAI 搜索架构 |
 | [repository_architecture.md](doc-src/architecture/repository_architecture.md) | Kiyori 仓库与源码架构 |
 | [runtime_performance.md](doc-src/architecture/runtime_performance.md) | 运行性能与展示快照 |
@@ -1046,7 +1056,7 @@
 | 文档 | 用途或标题 |
 | --- | --- |
 | [README.md](user-guide/README.md) | Kiyori 使用指南 |
-| [anima_local_generation.md](user-guide/anima_local_generation.md) | 本地图片生成 |
+| [anima_local_generation.md](user-guide/anima_local_generation.md) | 图片生成 |
 | [bilibili_bangumi.md](user-guide/bilibili_bangumi.md) | 使用哔哩番剧 |
 | [bilibili_library.md](user-guide/bilibili_library.md) | 哔哩哔哩使用说明 |
 | [browser_page_tools.md](user-guide/browser_page_tools.md) | 浏览器显示与网页翻译 |

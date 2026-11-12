@@ -1,11 +1,9 @@
 import com.android.build.api.artifact.SingleArtifact
 import com.kiyori.buildlogic.GitHubOAuthBuildConfiguration
 import com.kiyori.buildlogic.tasks.BuildRustJniTask
-import com.kiyori.buildlogic.tasks.BuildAnimaQnnNativeTask
 import com.kiyori.buildlogic.tasks.BuildShellIdentityLauncherTask
 import com.kiyori.buildlogic.tasks.GenerateBundledToolPkgAssetsTask
 import com.kiyori.buildlogic.tasks.PrepareMihomoRuntimeTask
-import com.kiyori.buildlogic.tasks.PrepareLocalDreamRuntimeTask
 import com.kiyori.buildlogic.tasks.PrepareRealSrRuntimeTask
 import com.kiyori.buildlogic.tasks.PrepareOfficeRuntimeTask
 import com.kiyori.buildlogic.tasks.VerifySingleDebugLauncherTask
@@ -624,10 +622,10 @@ android {
                 setOf(
                     "**/libkiyori_mihomo.so",
                     "**/libkiyori_mihomo_launcher.so",
-                    "**/libstable_diffusion_core.so",
-                    "**/libkiyori_anima_core.so",
-                    "**/libkiyori_attention_client.so",
-                    "**/libdit_engine.so",
+                    "**/libnightmare_diffusion_core.so",
+                    "**/libnmjs.so",
+                    "**/libnmqnn.so",
+                    "**/libfoxlet.so",
                 )
         }
         resources {
@@ -1227,32 +1225,6 @@ val buildMihomoParentDeathLauncher =
         componentLabel.set("Mihomo parent-death launcher")
     }
 
-val prepareLocalDreamRuntime = tasks.register<PrepareLocalDreamRuntimeTask>("prepareLocalDreamRuntime") {
-    sourceLock.set(rootProject.layout.projectDirectory.file("tools/local_image_generation/source.properties"))
-    archiveCache.set(rootProject.layout.projectDirectory.file(".cxx/android/app/sources/local-dream-3.0.0-alpha.6.apk"))
-    librariesDirectory.set(layout.buildDirectory.dir("generated/localDream/jniLibs"))
-    assetsDirectory.set(layout.buildDirectory.dir("generated/localDream/assets"))
-}
-
-val buildAnimaQnnNative = tasks.register<BuildAnimaQnnNativeTask>("buildAnimaQnnNative") {
-    attentionSourceDirectory.set(rootProject.layout.projectDirectory.dir("tools/local_image_generation/qnn"))
-    sourceDirectory.set(rootProject.layout.projectDirectory.dir("tools/local_image_generation/native"))
-    toolchainsFile.set(rootProject.layout.projectDirectory.file("toolchains.json"))
-    repositoryDirectory.set(rootProject.layout.projectDirectory)
-    sdkDirectory.set(androidComponents.sdkComponents.sdkDirectory)
-    ndkDirectory.set(androidComponents.sdkComponents.ndkDirectory)
-    val windows = System.getProperty("os.name").lowercase().contains("windows")
-    pythonExecutable.set(rootProject.file(if (windows) ".venv/Scripts/python.exe" else ".venv/bin/python").absolutePath)
-    ninjaExecutable.set(providers.environmentVariable("KIYORI_NINJA_EXECUTABLE").orElse(""))
-    cmakeExecutable.set(providers.provider {
-        val directory = localProperties.getProperty("cmake.dir")?.let(::File)
-            ?: androidComponents.sdkComponents.sdkDirectory.get().asFile.resolve("cmake/${providers.gradleProperty("kiyori.android.cmakeVersion").get()}")
-        directory.resolve(if (windows) "bin/cmake.exe" else "bin/cmake").absolutePath
-    })
-    librariesDirectory.set(layout.buildDirectory.dir("generated/animaQnnNative/jniLibs"))
-    assetsDirectory.set(layout.buildDirectory.dir("generated/animaQnnNative/assets"))
-}
-
 val prepareRealSrRuntime = tasks.register<PrepareRealSrRuntimeTask>("prepareRealSrRuntime") {
     sourceLock.set(rootProject.layout.projectDirectory.file("tools/realsr_runtime/source.properties"))
     noticesDirectory.set(rootProject.layout.projectDirectory.dir("tools/realsr_runtime/licenses"))
@@ -1290,8 +1262,6 @@ androidComponents {
             it.outputDirectory
         }
         assets.addGeneratedSourceDirectory(prepareOfficeRuntime) { it.assetsDirectory }
-        assets.addGeneratedSourceDirectory(prepareLocalDreamRuntime) { it.assetsDirectory }
-        assets.addGeneratedSourceDirectory(buildAnimaQnnNative) { it.assetsDirectory }
         assets.addGeneratedSourceDirectory(prepareRealSrRuntime) { it.assetsDirectory }
         val jniLibs =
             requireNotNull(variant.sources.jniLibs) {
@@ -1310,8 +1280,6 @@ androidComponents {
             it.outputDirectory
         }
         jniLibs.addGeneratedSourceDirectory(prepareOfficeRuntime) { it.librariesDirectory }
-        jniLibs.addGeneratedSourceDirectory(prepareLocalDreamRuntime) { it.librariesDirectory }
-        jniLibs.addGeneratedSourceDirectory(buildAnimaQnnNative) { it.librariesDirectory }
         jniLibs.addGeneratedSourceDirectory(prepareRealSrRuntime) { it.librariesDirectory }
         val outputFileName =
             when (variant.buildType) {
@@ -1402,6 +1370,7 @@ dependencies {
     implementation(project(":fbx"))
     implementation(project(":showerclient"))
     implementation(project(":quickjs"))
+    implementation(project(":nightmare"))
 
     // glTF runtime rendering (Filament)
     implementation(libs.filament.android)

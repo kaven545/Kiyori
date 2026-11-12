@@ -68,6 +68,7 @@
 | [Kiyori 内置文件管理器开发](mt_file_manager_replica/index.md) | `mt_file_manager_replica` |
 | [内置音乐播放器移植](music_player_migration/index.md) | `music_player_migration` |
 | [Native 依赖 FetchContent 迁移](native_dependency_fetchcontent/index.md) | `native_dependency_fetchcontent` |
+| [Nightmare Mobile 图片生成完整内置](nightmare_mobile_integration/index.md) | `nightmare_mobile_integration` |
 | [办公文档套件专项](office_document_suite/index.md) | `office_document_suite` |
 | [OpenAI 搜索插件化接入](openai_hosted_web_search/index.md) | `openai_hosted_web_search` |
 | [Operit 1.12.0+8/+9 AI 与插件生态兼容更新](operit_1_12_0_plus_8_plus_9_ai_plugin_update/index.md) | `operit_1_12_0_plus_8_plus_9_ai_plugin_update` |

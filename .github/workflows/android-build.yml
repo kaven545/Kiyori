@@ -53,6 +53,8 @@ on:
       - package-lock.json
       - npm-shrinkwrap.json
       - libraries/quickjs/**
+      - libraries/nightmare/**
+      - tools/nightmare_mobile/**
       - settings.gradle.kts
       - toolchains.json
       - tools/cross_platform/**
@@ -282,6 +284,7 @@ jobs:
         env:
           DISPATCH_GRADLE_TASK: ${{ inputs.gradle_task }}
           EVENT_NAME: ${{ github.event_name }}
+          GH_TOKEN: ${{ github.token }}
         shell: bash
         run: |
           set -euo pipefail
@@ -291,14 +294,13 @@ jobs:
             *) echo "Unsupported workflow event: $EVENT_NAME" >&2; exit 2 ;;
           esac
           chmod +x ./gradlew
+          .venv/bin/python -B tools/nightmare_mobile/integration.py prepare
+          .venv/bin/python -B -m unittest discover -s tools/nightmare_mobile -p 'test_*.py'
           .venv/bin/python -B -m unittest ci.test.test_anima_native_build
           .venv/bin/python -B -m unittest discover -s tools/local_image_generation/native -p 'test_*build*.py'
           .venv/bin/python -B -m unittest discover -s tools/local_image_generation/qnn -p 'test_context_contract.py'
           .venv/bin/python -B tools/local_image_generation/native/verify_tiles.py --output build/reports/anima-native-tiles
           # 独立源码引擎先完成，避免与应用 Kotlin/其他 native 的高峰内存叠加。
-          ./gradlew :app:buildAnimaQnnNative --stacktrace --no-daemon
-          .venv/bin/python -B tools/local_image_generation/native/verify_flexible_hmx_client.py --output build/reports/anima-hmx-client
-          .venv/bin/python -B tools/local_image_generation/native/verify_context_policy.py --sdk-headers .cxx/android/app/sources/qairt-2.51.0.260929-build-inputs/include/QNN --output build/reports/anima-context-policy
           ./gradlew :buildSrc:test :app:verifyGitHubOAuthConfiguration "$gradle_task" --stacktrace --no-build-cache --no-daemon
 
       - name: Audit and export complete Debug APK
@@ -319,6 +321,8 @@ jobs:
             --expected-certificate-sha256 "$signer_sha" --report build/reports/android/apk-audit.json
           python3 -B tools/realsr_runtime/audit_apk.py build/android/app/outputs/apk/debug/app-debug.apk \
             --report build/reports/android/image-processing-audit.json
+          .venv/bin/python -B tools/nightmare_mobile/audit_apk.py build/android/app/outputs/apk/debug/app-debug.apk \
+            --report build/reports/android/nightmare-audit.json
           python3 -B tools/cross_platform/export_android.py
 
       - name: Verify Mihomo interrupted TCP transfers
@@ -332,7 +336,7 @@ jobs:
           !cancelled() &&
           steps.gradle-build.outcome == 'success' &&
           (github.event_name == 'push' || inputs.run_unit_tests)
-        run: ./gradlew :app:testDebugUnitTest --stacktrace --no-build-cache --no-daemon
+        run: ./gradlew :nightmare:testDebugUnitTest :app:testDebugUnitTest --stacktrace --no-build-cache --no-daemon
 
       - name: Run Android lint
         if: >-

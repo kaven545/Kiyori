@@ -18,6 +18,19 @@ from markdown_structure import heading_anchors, local_reference_issues, table_ce
 
 
 class DocumentationTest(unittest.TestCase):
+    def test_original_nightmare_documents_require_an_exact_source_lock_entry(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            subprocess.run(["git", "init", "--quiet", directory], check=True)
+            for relative in ("upstream/README.md", "foxlet/LICENSE.md", "integration.md", "upstream/unlisted.md"):
+                path = root / "libraries/nightmare" / relative
+                path.parent.mkdir(parents=True, exist_ok=True)
+                path.write_text("# Original\n", encoding="utf-8")
+            (root / "libraries/nightmare/upstream.json").write_text(json.dumps({
+                "files": {"README.md": {}}, "foxlet": {"files": {"LICENSE.md": {}}},
+            }), encoding="utf-8")
+            self.assertEqual(docs.documents(root), ["libraries/nightmare/integration.md", "libraries/nightmare/upstream/unlisted.md"])
+
     def test_original_reader_markdown_is_preserved_but_own_documentation_stays_checked(self) -> None:
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)

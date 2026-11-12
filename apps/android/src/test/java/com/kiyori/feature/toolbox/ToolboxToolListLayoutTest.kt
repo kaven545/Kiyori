@@ -601,41 +601,6 @@ class ToolboxToolListLayoutTest {
         }
     }
 
-    @Test fun promptActionsKeepFullTargetsAndPreserveTextWhenCollapsed() {
-        for (width in listOf(280, 600)) for (font in listOf(1f, 2f)) for (dark in listOf(false, true)) {
-            val changes = mutableListOf<String>()
-            render(width, font, dark) {
-                androidx.compose.foundation.layout.Column(Modifier.padding(16.dp)) {
-                    com.kiyori.feature.toolbox.screens.imagegeneration.LocalPromptEditor(
-                        "A scene", {}, negative = "Keep this negative prompt", onNegative = { changes += it },
-                    )
-                }
-            }.use { rendered ->
-                val menu = rendered.nodes().single {
-                    it.config.getOrNull(SemanticsProperties.Role) == Role.Button &&
-                        hasDescription(it) { label -> label == "提示词操作" }
-                }
-                assertTrue(menu.boundsInRoot.width >= 48f && menu.boundsInRoot.height >= 48f)
-                fun toggle() = rendered.nodes().single {
-                    it.config.getOrNull(SemanticsActions.OnClick) != null &&
-                        it.config.getOrNull(SemanticsActions.CustomActions) != null &&
-                        it.config.getOrNull(SemanticsProperties.Text).orEmpty().any { text -> text.text == "负面提示词" }
-                }
-                repeat(2) {
-                    val action = toggle()
-                    assertTrue("negative prompt target", action.boundsInRoot.height >= 48f)
-                    action.config[SemanticsActions.OnClick].action!!.invoke()
-                    rendered.settle()
-                }
-                assertTrue("Collapsing must not edit the prompt", changes.isEmpty())
-                assertTrue(rendered.nodes().any {
-                    it.config.getOrNull(SemanticsProperties.EditableText)?.text == "Keep this negative prompt"
-                })
-                rendered.capture("prompt-actions-$width-$font-$dark")
-            }
-        }
-    }
-
     @Test fun episodeActionsRemainSeparateAcrossAdaptiveColumns() {
         for (width in listOf(280, 320, 600, 840)) for (font in listOf(1f, 2f)) {
             val events = mutableListOf<String>()

@@ -497,11 +497,13 @@ jobs:
         if: steps.plan.outputs.android_jvm == 'true'
         env:
           INSTRUMENTATION_REQUIRED: ${{ steps.plan.outputs.android_instrumentation }}
+          GH_TOKEN: ${{ github.token }}
         shell: bash
         run: |
           set -euo pipefail
           chmod +x ./gradlew
-          tasks=(":app:testDebugUnitTest" ":app:lintDebug")
+          .venv/bin/python -B tools/nightmare_mobile/integration.py prepare
+          tasks=(":nightmare:testDebugUnitTest" ":app:testDebugUnitTest" ":app:lintDebug")
           if [[ "$INSTRUMENTATION_REQUIRED" == "true" ]]; then
             tasks+=(":app:compileDebugAndroidTestKotlin" ":app:compileDebugAndroidTestJavaWithJavac")
           fi
@@ -511,6 +513,7 @@ jobs:
         if: steps.plan.outputs.android_full == 'true'
         env:
           INSTRUMENTATION_REQUIRED: ${{ steps.plan.outputs.android_instrumentation }}
+          GH_TOKEN: ${{ github.token }}
         shell: bash
         run: |
           set -euo pipefail
@@ -519,10 +522,9 @@ jobs:
           .venv/bin/python -B -m unittest discover -s tools/local_image_generation/native -p 'test_*build*.py'
           .venv/bin/python -B tools/local_image_generation/native/verify_tiles.py --output build/reports/anima-native-tiles
           # 先构建独立引擎，完整检查复用其已验证输出。
-          ./gradlew :app:buildAnimaQnnNative --stacktrace --no-daemon
-          .venv/bin/python -B tools/local_image_generation/native/verify_flexible_hmx_client.py --output build/reports/anima-hmx-client
-          .venv/bin/python -B tools/local_image_generation/native/verify_context_policy.py --sdk-headers .cxx/android/app/sources/qairt-2.51.0.260929-build-inputs/include/QNN --output build/reports/anima-context-policy
-          tasks=("assembleDebug" ":app:testDebugUnitTest" ":app:lintDebug" ":buildSrc:test")
+          tasks=("assembleDebug" ":nightmare:testDebugUnitTest" ":app:testDebugUnitTest" ":app:lintDebug" ":buildSrc:test")
+          .venv/bin/python -B tools/nightmare_mobile/integration.py prepare
+          .venv/bin/python -B -m unittest discover -s tools/nightmare_mobile -p 'test_*.py'
           if [[ "$INSTRUMENTATION_REQUIRED" == "true" ]]; then
             tasks+=(":app:compileDebugAndroidTestKotlin" ":app:compileDebugAndroidTestJavaWithJavac")
           fi
@@ -540,6 +542,8 @@ jobs:
             --expected-certificate-sha256 "$signer_sha" --report build/reports/android/apk-audit.json
           python3 -B tools/realsr_runtime/audit_apk.py build/android/app/outputs/apk/debug/app-debug.apk \
             --report build/reports/android/image-processing-audit.json
+          .venv/bin/python -B tools/nightmare_mobile/audit_apk.py build/android/app/outputs/apk/debug/app-debug.apk \
+            --report build/reports/android/nightmare-audit.json
 
       - name: Verify Mihomo interrupted TCP transfers
         if: steps.plan.outputs.android_full == 'true'

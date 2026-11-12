@@ -56,7 +56,7 @@ private val pluginPresentations = mapOf(
     "openai_web_search" to ToolPresentation("OpenAI 搜索", ToolboxCategory.AI, "联网搜索 Web Search 网页 引用 来源", "搜索网页、阅读回答并核对来源", Icons.Outlined.Language),
 )
 private val presentations = mapOf(
-    "toolbox.anima_local_generation" to ToolPresentation("图片生成", ToolboxCategory.IMAGE, "本地图片生成 Anima Harem SD1.5 SDXL Z-Image FLUX Qwen 动漫 生图 本地 离线 NPU 天玑 9400 骁龙 8 Elite Gen 5 CPU GPU 模型"),
+    "toolbox.anima_local_generation" to ToolPresentation("图片生成", ToolboxCategory.IMAGE, "Nightmare Mobile 节点 工作流 本地图片生成 Anima SD1.5 SDXL Z-Image FLUX Qwen LoRA ControlNet 视频 生图 本地 离线 NPU 骁龙 天玑 CPU GPU 模型", "原版 Nightmare Mobile 本地图片与视频创作工作台"),
     "toolbox.image_stitch" to ToolPresentation("图片拼接", ToolboxCategory.IMAGE, "横向 纵向 长图 合并 拼图", icon = Icons.Outlined.ViewAgenda),
     "toolbox.image_compress" to ToolPresentation("图片缩小", ToolboxCategory.IMAGE, "图片压缩 大小 像素 尺寸 缩放 比例 重设大小 JPEG PNG WebP", icon = Icons.Outlined.PhotoSizeSelectSmall),
     "toolbox.image_upscale" to ToolPresentation("图片放大", ToolboxCategory.IMAGE, "图片超分 AI 修改像素 RealSR NCNN MNN RealESRGAN RealCUGAN 放大 降噪 模型", icon = Icons.Outlined.AutoAwesome),
