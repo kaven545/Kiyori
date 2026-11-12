@@ -27,11 +27,34 @@ class IntegrationTest(unittest.TestCase):
         self.assertLess(main.index("SelectedModel.load("), main.index("ModelCatalog.refreshInstalled("))
         self.assertLess(main.index("ModelCatalog.refreshInstalled("), main.index("Prefs.load("))
         self.assertIn("Dispatchers.IO", main)
+        # Root navigation must have exactly two full-page hosts; transient editor sheets
+        # remain sheets. Counts use the existing owner rather than a parallel disk scan.
+        self.assertEqual(main.count(".Page(title ="), 2)
+        self.assertIn("modelCount = vm.modelRows.count { it.installed }", main)
+        self.assertIn("flowCount = vm.savedWorkflows.size", main)
+        self.assertIn("resultCount = vm.kept.size", main)
+        self.assertIn("onDeviceInfo = { vm.setDeviceInfoVisible(true) }", main)
+        canvas = sources["java/com/abrah/nightmare/canvas/CanvasScreen.kt"]
+        self.assertNotIn("ViewsInfoDialog", canvas)
+        self.assertIn("Icons.Outlined.Memory", canvas)
+        self.assertIn("Icons.Outlined.Save", canvas)
+        self.assertIn("Icons.Outlined.Collections", canvas)
         # Algorithms, JNI and storage must be byte-equivalent apart from existing integration
         # rewrites; the UI transform has no authority to edit these owners.
-        for name in ("HarnessViewModel.kt", "Executor.kt", "ModelStorage.kt", "ImageSaver.kt", "Graph.kt"):
+        for name in ("Executor.kt", "ModelStorage.kt", "ImageSaver.kt", "Graph.kt"):
             path = root / "java/com/abrah/nightmare" / name
             self.assertEqual(adapt(path, path.read_text(encoding="utf-8")), path.read_text(encoding="utf-8"))
+        # The ViewModel gains only the sidebar read/guard region and a refresh revision;
+        # everything outside this reviewed presentation scope must remain byte-equivalent.
+        original = (root / "java/com/abrah/nightmare/HarnessViewModel.kt").read_text(encoding="utf-8")
+        owner = sources["java/com/abrah/nightmare/HarnessViewModel.kt"]
+        old_start = original.index("    fun refreshWorkflows()")
+        old_end = original.index("    /**", old_start)
+        new_start = owner.index("    private var workflowSummaryRevision")
+        new_end = owner.index("    /**", new_start)
+        restored = owner[:new_start] + original[old_start:old_end] + owner[new_end:]
+        restored = restored.replace("    fun refreshResults() {\n        resultSummaryRevision++\n", "    fun refreshResults() {\n")
+        self.assertEqual(original, restored)
         self.assertEqual(subject.entries(root), before)
 
     def test_all_locales_remove_sponsorship_but_preserve_existing_storage_paths(self):

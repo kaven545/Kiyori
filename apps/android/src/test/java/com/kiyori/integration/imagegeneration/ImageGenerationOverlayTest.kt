@@ -11,6 +11,9 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.performClick
 import com.kiyori.design.theme.resolveKiyoriColorScheme
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -24,8 +27,130 @@ import org.robolectric.shadows.ShadowDialog
 
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [35], application = Application::class)
+@org.robolectric.annotation.GraphicsMode(org.robolectric.annotation.GraphicsMode.Mode.NATIVE)
 class ImageGenerationOverlayTest {
     @get:Rule val rule = createComposeRule()
+    @org.junit.Before fun installHostChrome() {
+        com.abrah.nightmare.embedded.ImageGenerationDesign.install(KiyoriImageGenerationChrome)
+    }
+
+    @Test @Config(qualifiers = "w360dp-h800dp-mdpi")
+    fun deviceDrawerShowsItsContentAndHasAnAnimatedClose() {
+        var open by mutableStateOf(true)
+        var appearance by mutableStateOf(Intent().putExtra("kiyori.appearance.dark", false))
+        rule.setContent {
+            KiyoriImageGenerationChrome.Theme(intent = appearance) {
+                Text("工作台背景")
+                if (open) com.abrah.nightmare.ui.DeviceSheet(
+                    com.abrah.nightmare.DeviceProbe.Caps(79, 8, true, "SM8750"), { open = false },
+                    com.abrah.nightmare.ui.ShellLoad("Anima Base v1 Turbo", com.abrah.nightmare.ui.LoadState.IDLE, "4.6 GB", "15.9 GB"))
+            }
+        }
+        rule.mainClock.advanceTimeBy(1_000)
+        rule.onNodeWithText("设备信息").assertIsDisplayed()
+        rule.onNodeWithText("Anima Base v1 Turbo").assertIsDisplayed()
+        rule.waitUntil(5_000) { rule.onAllNodesWithText("系统可用 / 总内存").fetchSemanticsNodes().isNotEmpty() }
+        val context = org.robolectric.RuntimeEnvironment.getApplication()
+        val handle = context.getString(com.ai.assistance.operit.R.string.expand_verb) + " / " +
+            context.getString(com.ai.assistance.operit.R.string.collapse_verb)
+        rule.onNodeWithContentDescription(handle).performClick()
+        rule.mainClock.advanceTimeBy(1_000)
+        for (dark in listOf(false, true)) for (scale in listOf(1f, 2f)) {
+            rule.runOnIdle { appearance = Intent().putExtra("kiyori.appearance.dark", dark).putExtra("kiyori.appearance.scale", scale) }
+            rule.mainClock.advanceTimeBy(500)
+            rule.onNodeWithText("Anima Base v1 Turbo").assertIsDisplayed()
+            rule.runOnIdle {
+            val target = ShadowDialog.getLatestDialog().window!!.decorView
+            val bitmap = android.graphics.Bitmap.createBitmap(target.width, target.height, android.graphics.Bitmap.Config.ARGB_8888)
+            target.draw(android.graphics.Canvas(bitmap))
+            val file = java.io.File("build/outputs/ui-design/image-generation/device-panel-$scale-$dark.png")
+            file.parentFile!!.mkdirs()
+            file.outputStream().use { bitmap.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it) }
+            bitmap.recycle()
+            }
+        }
+        rule.onNodeWithContentDescription("关闭设备信息").performClick()
+        rule.mainClock.advanceTimeBy(1_000)
+        rule.runOnIdle { assertFalse(open) }
+    }
+
+    @Test fun fullPagePreservesWorkbenchAndBackClosesTheDrawerBeforeThePage() {
+        var page by mutableStateOf(false)
+        var drawer by mutableStateOf(false)
+        var creations = 0
+        rule.setContent {
+            KiyoriImageGenerationChrome.Theme {
+                androidx.compose.runtime.remember { creations++ }
+                Text("原工作台")
+                if (page) KiyoriImageGenerationChrome.Page("模型", { page = false }, {
+                    KiyoriImageGenerationChrome.Drawer(drawer, { drawer = false }, {}, {}, {},
+                        "保留的工作流", false, 2, 3, 4, {})
+                }) { Text("模型独立页") }
+            }
+        }
+        rule.runOnIdle { page = true; drawer = true }
+        rule.onNodeWithText("保留的工作流").assertIsDisplayed()
+        rule.runOnIdle { ShadowDialog.getLatestDialog().onBackPressed() }
+        rule.runOnIdle { assertFalse(drawer); assertTrue(page); assertEquals(1, creations) }
+        rule.mainClock.advanceTimeBy(500)
+        rule.onNodeWithText("模型独立页").assertIsDisplayed()
+        rule.runOnIdle { ShadowDialog.getLatestDialog().onBackPressed() }
+        rule.runOnIdle { assertFalse(page); assertEquals(1, creations) }
+        rule.onNodeWithText("原工作台").assertIsDisplayed()
+    }
+
+    @Test fun childBackHandlerConsumesWindowBackBeforeClosingTheFullPage() {
+        var open by mutableStateOf(true)
+        var detail by mutableStateOf(true)
+        rule.setContent {
+            KiyoriImageGenerationChrome.Theme {
+                if (open) KiyoriImageGenerationChrome.Page("模型", { open = false }, {}) {
+                    androidx.activity.compose.BackHandler(enabled = detail) { detail = false }
+                    Text(if (detail) "模型分类详情" else "模型分类首页")
+                }
+            }
+        }
+        rule.runOnIdle { ShadowDialog.getLatestDialog().onBackPressed() }
+        rule.runOnIdle { assertFalse(detail); assertTrue(open) }
+        rule.onNodeWithText("模型分类首页").assertIsDisplayed()
+        rule.onNodeWithContentDescription("返回").performClick()
+        rule.runOnIdle { assertFalse(open) }
+    }
+
+    @Test fun settingsCategoryReturnsToItsOverviewBeforeLeavingSettings() {
+        var page by mutableStateOf(true)
+        rule.setContent {
+            KiyoriImageGenerationChrome.Theme {
+                if (page) KiyoriImageGenerationChrome.Page("设置", { page = false }, {}) {
+                    KiyoriImageGenerationChrome.SettingsCategories(listOf("界面", "提示词", "模型", "性能", "高级"), 0) {
+                        Text("分类内容 $it")
+                    }
+                }
+            }
+        }
+        rule.onNodeWithText("提示词").performClick()
+        rule.onNodeWithText("分类内容 1").assertIsDisplayed()
+        rule.runOnIdle { ShadowDialog.getLatestDialog().onBackPressed() }
+        rule.onNodeWithText("图片生成偏好").assertIsDisplayed()
+        rule.runOnIdle { assertTrue(page) }
+        rule.onNodeWithText("高级").performClick()
+        rule.onNodeWithText("分类内容 4").assertIsDisplayed()
+        // 顶栏 Back 和系统 Back 应有相同层级。
+        rule.onNodeWithContentDescription("返回").performClick()
+        rule.onNodeWithText("图片生成偏好").assertIsDisplayed()
+        rule.runOnIdle { ShadowDialog.getLatestDialog().onBackPressed() }
+        rule.runOnIdle { assertFalse(page) }
+    }
+
+    @Test fun deviceReadingsDistinguishUnavailableBatteryDataFromZeroAndChipTemperature() {
+        val context = org.robolectric.RuntimeEnvironment.getApplication()
+        val rows = readDeviceMetrics(context).toMap()
+        assertTrue(rows.containsKey("系统可用 / 总内存"))
+        assertTrue(rows.containsKey("图片生成界面进程 PSS"))
+        assertEquals("系统未提供", rows["电池温度"])
+        assertFalse(rows.containsKey("CPU 温度"))
+        assertTrue(rows.containsKey("系统温控级别"))
+    }
 
     @Test fun dialogBackClosesNavigationBeforeDismissingItsUnderlyingSheet() {
         var drawer by mutableStateOf(true)
@@ -36,7 +161,7 @@ class ImageGenerationOverlayTest {
                     onDismiss = { sheet = false },
                     overlay = {
                         KiyoriImageGenerationChrome.Drawer(drawer, { drawer = false }, {}, {}, {},
-                            "测试工作流", false, {}, null, {}, {})
+                            "测试工作流", false, 1, 2, 3, {})
                     }, onMenu = { drawer = true },
                 ) { Text("底部面板内容") }
             }

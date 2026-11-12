@@ -216,10 +216,8 @@ def stage(output: Path) -> None:
                 t = replace_once(t, 'val vm: HarnessViewModel = viewModel()',
                     'val vm: HarnessViewModel = viewModel()\n'
                     '            androidx.compose.runtime.LaunchedEffect(hostIntent) {\n'
-                    '                when (intent.getStringExtra("nightmare.initial_view")) {\n'
-                    '                    "settings" -> vm.setCanvasVisible(false)\n'
-                    '                    "models" -> vm.setModelsVisible(true)\n'
-                    '                }\n'
+                    '                com.abrah.nightmare.embedded.applyInitialImageGenerationView(\n'
+                    '                    vm, intent.getStringExtra("nightmare.initial_view"))\n'
                     '                intent.removeExtra("nightmare.initial_view")\n'
                     '            }', "initial-destination")
             if p.name in {"OpService.kt", "BackendKeepAliveService.kt", "ApiService.kt"}:
@@ -289,6 +287,15 @@ def stage(output: Path) -> None:
         # 保留断言和截图内容，仅将原版相对产物路径放入宿主标准 build 根。
         t = t.replace('"src/test/screenshots/', '"${System.getProperty("nightmare.test.output")}/screenshots/')
         t = t.replace('File("build/', 'File("${System.getProperty("nightmare.test.output")}/build/')
+        if p.name in {"SettingsScreenshotTest.kt", "ResultsFullscreenTest.kt"}:
+            # 完整宿主呈现已转到 app 测试；模块仍验证原选项内容与全屏作品窗口。
+            declaration = ("open class SettingsScreenshotTest {" if p.name == "SettingsScreenshotTest.kt"
+                           else "class ResultsFullscreenTest {")
+            t = replace_once(t, declaration, declaration + "\n"
+                "    @org.junit.Before fun installComponentChrome() {\n"
+                "        com.abrah.nightmare.embedded.ImageGenerationDesign.install(\n"
+                "            com.abrah.nightmare.embedded.ImageGenerationComponentTestChrome)\n"
+                "    }\n", "component-test-chrome")
         if p.name == "TestHygieneTest.kt":
             t = replace_once(t, 'File("src/test/java")',
                 'File(requireNotNull(System.getProperty("nightmare.test.sources")))', "test-source-hygiene")

@@ -9,7 +9,14 @@ interface ImageGenerationChrome {
     @Composable fun Theme(intent: android.content.Intent? = null, content: @Composable () -> Unit)
     @Composable fun Drawer(open: Boolean, onClose: () -> Unit, onModels: () -> Unit,
         onFlows: () -> Unit, onResults: () -> Unit, flowName: String, flowDirty: Boolean,
-        onSaveFlow: () -> Unit, load: ShellLoad?, onSettings: () -> Unit, onAbout: () -> Unit)
+        modelCount: Int?, flowCount: Int?, resultCount: Int?, onSettings: () -> Unit,
+        workflows: List<String> = emptyList(), onOpenWorkflow: (String) -> Unit = {})
+    @Composable fun Page(title: String, onDismiss: () -> Unit, overlay: @Composable () -> Unit,
+        content: @Composable ColumnScope.() -> Unit)
+    @Composable fun SettingsCategories(labels: List<String>, initialPage: Int,
+        content: @Composable (Int) -> Unit)
+    @Composable fun Device(caps: com.abrah.nightmare.DeviceProbe.Caps, load: ShellLoad?,
+        onDismiss: () -> Unit, capabilities: @Composable () -> Unit)
     @Composable fun Sheet(onDismiss: () -> Unit, overlay: @Composable () -> Unit,
         onMenu: (() -> Unit)?, content: @Composable ColumnScope.() -> Unit)
 }
@@ -20,4 +27,20 @@ object ImageGenerationDesign {
         private set
     fun install(chrome: ImageGenerationChrome) { this.chrome = chrome }
     fun requireChrome(): ImageGenerationChrome = checkNotNull(chrome) { "Image generation host design is not installed" }
+}
+
+/** 明确的外部页面请求必须关闭互斥管理页，不能让旧模型页继续遮住设置。 */
+fun applyInitialImageGenerationView(vm: com.abrah.nightmare.HarnessViewModel, destination: String?) {
+    when (destination) {
+        "settings" -> {
+            vm.setDeviceInfoVisible(false)
+            vm.closeLibrary()
+            vm.setCanvasVisible(false)
+        }
+        "models" -> {
+            vm.setDeviceInfoVisible(false)
+            vm.setCanvasVisible(true)
+            vm.setModelsVisible(true)
+        }
+    }
 }

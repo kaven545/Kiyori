@@ -59,18 +59,33 @@ class ImageGenerationUiTest {
             render(360, font, dark, height = 1100) {
                 KiyoriImageGenerationChrome.Drawer(true, { actions += "dismiss" },
                     { actions += "models" }, { actions += "flows" }, { actions += "results" },
-                    flow, dirty, { actions += "save" }, ShellLoad("SDXL Swap Model", state, "5.5 GB", "11.7 GB"),
-                    { actions += "settings" }, { actions += "device" })
+                    flow, dirty, 2, 3, 17, { actions += "settings" },
+                    listOf("人像创作", "风景插画"), { actions += "open:$it" })
             }.use { rendered ->
                 val text = rendered.nodes().flatMap { it.config.getOrNull(SemanticsProperties.Text).orEmpty() }.joinToString()
                 assertTrue(text, text.contains("Kiyori"))
                 assertTrue(text, text.contains("图片生成"))
                 assertTrue(text, text.contains(flow))
                 assertFalse(text, text.contains("Nightmare") || text.contains("咖啡") || text.contains("0.0.0"))
-                val row = rendered.nodes().last { hasText(it, "保存工作流") && it.config.getOrNull(SemanticsActions.OnClick) != null }
-                assertTrue(row.boundsInRoot.width > 100f && row.boundsInRoot.height >= 44f)
+                assertFalse(text, text.contains("设备信息") || text.contains("当前模型"))
+                assertFalse(rendered.nodes().any { it.config.getOrNull(SemanticsProperties.Text).orEmpty().any { text -> text.text == "保存工作流" } })
+                assertTrue(text, listOf("2", "3", "17").all(text::contains))
+                val label = rendered.nodes().first { node ->
+                    node.config.getOrNull(SemanticsProperties.Text)?.singleOrNull()?.text == "工作流" &&
+                        node.config.getOrNull(SemanticsActions.GetTextLayoutResult) != null
+                }
+                val layouts = mutableListOf<androidx.compose.ui.text.TextLayoutResult>()
+                label.config[SemanticsActions.GetTextLayoutResult].action!!.invoke(layouts)
+                assertEquals("工作流", layouts.single().layoutInput.text.text)
+                val layout = layouts.single()
+                assertFalse("工作流入口不能省略：font=$font", (0 until layout.lineCount).any(layout::isLineEllipsized))
+                assertEquals(3, layout.getLineEnd(layout.lineCount - 1, visibleEnd = true))
+                // 字形宽度使用浮点数，Text 的测量像素取整；检查真实行底而非微小的舍入差。
+                assertTrue(layout.getLineBottom(layout.lineCount - 1) <= layout.size.height + 1f)
+                val row = rendered.nodes().last { hasText(it, "模型") && it.config.getOrNull(SemanticsActions.OnClick) != null }
+                assertTrue("Quick action bounds: ${row.boundsInRoot}", row.boundsInRoot.width >= 48f && row.boundsInRoot.height >= 48f)
                 row.config[SemanticsActions.OnClick].action!!.invoke()
-                assertEquals(listOf("dismiss", "save"), actions)
+                assertEquals(listOf("dismiss", "models"), actions)
                 rendered.capture("drawer-$state-$font-$dark")
             }
         }
@@ -83,10 +98,21 @@ class ImageGenerationUiTest {
                     lowRam = Prefs.LowRam(sdxl = true, anima = true, animaSeqDit = false), batteryUnrestricted = false)
             }.use { rendered ->
                 val text = rendered.nodes().flatMap { it.config.getOrNull(SemanticsProperties.Text).orEmpty() }.joinToString()
-                if (page == 0) assertTrue(text, text.contains("跟随 Kiyori 全局设置"))
+                if (page == 0) assertTrue(text, text.contains("图片生成偏好"))
                 assertFalse(text, text.replace("Download/Nightmare", "").contains("Nightmare"))
                 rendered.capture("settings-$page-$dark")
             }
+        }
+    }
+
+    @Test fun independentPageContainersAndDeviceDrawerUseCompactHostGeometry() {
+        for (dark in listOf(false, true)) for (font in listOf(1f, 2f)) {
+            render(360, dark = dark, height = 1000, appearanceScale = font) {
+                KiyoriImageGenerationChrome.Page("图片生成设置", {}, {}) {
+                    SettingsScreen(theme = Prefs.Theme.SYSTEM, onTheme = {},
+                        lowRam = Prefs.LowRam(sdxl = true, anima = true, animaSeqDit = false))
+                }
+            }.use { it.capture("page-settings-$font-$dark", dialog = true) }
         }
     }
 
@@ -140,6 +166,7 @@ class ImageGenerationUiTest {
         font: Float = 1f,
         dark: Boolean = false,
         height: Int = 1000,
+        appearanceScale: Float = 1f,
         typography: androidx.compose.material3.Typography = KiyoriTypography,
         scheme: androidx.compose.material3.ColorScheme = if (dark) KiyoriDarkColorScheme else KiyoriLightColorScheme,
         content: @Composable () -> Unit,
@@ -148,6 +175,7 @@ class ImageGenerationUiTest {
         org.robolectric.RuntimeEnvironment.setQualifiers("w${width}dp-h${height}dp-mdpi")
         val controller = Robolectric.buildActivity(ComponentActivity::class.java).setup()
         controller.get().intent = android.content.Intent().putExtra("kiyori.appearance.dark", dark)
+            .putExtra("kiyori.appearance.scale", appearanceScale)
         com.abrah.nightmare.embedded.ImageGenerationDesign.install(KiyoriImageGenerationChrome)
         val view = ComposeView(controller.get())
         view.setContent {
@@ -196,8 +224,18 @@ class ImageGenerationUiTest {
             settle()
         }
 
-        fun capture(name: String) {
-            val bitmap = bitmap()
+        fun capture(name: String, dialog: Boolean = false) {
+            val target = if (dialog) org.robolectric.shadows.ShadowDialog.getLatestDialog().window!!.decorView else view
+            if (dialog) {
+                repeat(6) {
+                    shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(100))
+                    target.measure(View.MeasureSpec.makeMeasureSpec(view.width, View.MeasureSpec.EXACTLY),
+                        View.MeasureSpec.makeMeasureSpec(view.height, View.MeasureSpec.EXACTLY))
+                    target.layout(0, 0, view.width, view.height)
+                }
+            }
+            val bitmap = android.graphics.Bitmap.createBitmap(target.width, target.height, android.graphics.Bitmap.Config.ARGB_8888)
+            target.draw(android.graphics.Canvas(bitmap))
             try {
                 val file = File("build/outputs/ui-design/image-generation/$name.png")
                 file.parentFile!!.mkdirs()

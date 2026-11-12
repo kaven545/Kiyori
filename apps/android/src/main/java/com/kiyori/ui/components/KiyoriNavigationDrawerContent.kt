@@ -185,7 +185,8 @@ fun KiyoriDrawerQuickAction(
                     style = MaterialTheme.typography.labelMedium,
                     color = MaterialTheme.colorScheme.onSurface,
                     textAlign = TextAlign.Center,
-                    maxLines = 1,
+                    // 三字入口在 2× 字号下允许换行，不能把“工作流”裁成“工作…”。
+                    maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
                 )
             }

@@ -1,0 +1,41 @@
+package com.abrah.nightmare.embedded
+
+import androidx.compose.foundation.layout.*
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.material3.darkColorScheme
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
+import com.abrah.nightmare.ui.ShellLoad
+
+/** 模块测试只测原组件/作品窗口；真实宿主设计、分类导航和抽屉由 app 的组件测试覆盖。 */
+object ImageGenerationComponentTestChrome : ImageGenerationChrome {
+    @Composable override fun Theme(intent: android.content.Intent?, content: @Composable () -> Unit) {
+        MaterialTheme(colorScheme = darkColorScheme(), content = content)
+    }
+    @Composable override fun Drawer(open: Boolean, onClose: () -> Unit, onModels: () -> Unit,
+        onFlows: () -> Unit, onResults: () -> Unit, flowName: String, flowDirty: Boolean,
+        modelCount: Int?, flowCount: Int?, resultCount: Int?, onSettings: () -> Unit,
+        workflows: List<String>, onOpenWorkflow: (String) -> Unit) {
+        check(!open) { "Side drawer belongs to the host component suite" }
+    }
+    @Composable override fun Page(title: String, onDismiss: () -> Unit, overlay: @Composable () -> Unit,
+        content: @Composable ColumnScope.() -> Unit) {
+        Dialog(onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
+            Column(Modifier.fillMaxSize()) { Text(title); content() }
+            overlay()
+        }
+    }
+    @Composable override fun Sheet(onDismiss: () -> Unit, overlay: @Composable () -> Unit,
+        onMenu: (() -> Unit)?, content: @Composable ColumnScope.() -> Unit) {
+        Page("", onDismiss, overlay, content)
+    }
+    @Composable override fun SettingsCategories(labels: List<String>, initialPage: Int,
+        content: @Composable (Int) -> Unit) { content(initialPage.coerceIn(labels.indices)) }
+    @Composable override fun Device(caps: com.abrah.nightmare.DeviceProbe.Caps, load: ShellLoad?,
+        onDismiss: () -> Unit, capabilities: @Composable () -> Unit) {
+        Page("设备信息", onDismiss, {}) { capabilities() }
+    }
+}

@@ -1,6 +1,7 @@
 """Reviewed Kiyori presentation changes over the immutable upstream snapshot.
 
-Business algorithms, storage formats and model/backend code are intentionally untouched.
+Execution algorithms, storage formats and model/backend code are intentionally untouched.
+Library summaries stay at the existing ViewModel owner and only feed navigation presentation.
 Every structural anchor fails closed when the upstream source changes.
 """
 from pathlib import Path
@@ -31,6 +32,9 @@ def once(text: str, before: str, after: str) -> str:
 def adapt(path: Path, text: str) -> str:
     name = path.name
     if name == "MainActivity.kt":
+        text = once(text, '    var saveRequest by remember { androidx.compose.runtime.mutableIntStateOf(0) }',
+                    '    var saveRequest by remember { androidx.compose.runtime.mutableIntStateOf(0) }\n'
+                    '    LaunchedEffect(drawerOpen) { if (drawerOpen) vm.refreshDrawerSummaries() }')
         # A new singleTop intent must refresh presentation without rebuilding the runtime.
         text = once(text, "    private var pendingNonce by mutableIntStateOf(0)",
                     "    private var pendingNonce by mutableIntStateOf(0)\n"
@@ -184,4 +188,133 @@ def adapt(path: Path, text: str) -> str:
         if name == "ReviewSheet.kt":
             text = text.replace(".height(56.dp)", ".heightIn(min = 40.dp)")
             text = once(text, "import androidx.compose.foundation.layout.height", "import androidx.compose.foundation.layout.heightIn\nimport androidx.compose.foundation.layout.height")
+    return adapt_navigation(path, text)
+
+
+def adapt_navigation(path: Path, text: str) -> str:
+    """Root destinations are pages; transient editors retain the existing sheet contract."""
+    chrome = "com.abrah.nightmare.embedded.ImageGenerationDesign.requireChrome()"
+    name = path.name
+    if name == "MainActivity.kt":
+        text = once(text, "            onResults = { vm.setResultsVisible(true) },",
+                    "            onResults = { vm.setResultsVisible(true) },\n"
+                    "            onDeviceInfo = { vm.setDeviceInfoVisible(true) },")
+        text = once(text, "DeviceSheet(vm.deviceCaps, onDismiss = { vm.setDeviceInfoVisible(false) })",
+                    "DeviceSheet(vm.deviceCaps, onDismiss = { vm.setDeviceInfoVisible(false) },\n"
+                    "                load = vm.load?.let { shellLoadOf(it, vm.modelLabel) })")
+        text = once(text, "            onSaveFlow = { vm.closeLibrary(); vm.setCanvasVisible(true); saveRequest++ },\n"
+                    "            load = vm.load?.let { shellLoadOf(it, vm.modelLabel) },",
+                    "            modelCount = vm.modelRows.count { it.installed }.takeIf { vm.modelRows.isNotEmpty() },\n"
+                    "            flowCount = vm.savedWorkflows.size.takeIf { vm.drawerSummariesReady },\n"
+                    "            resultCount = vm.kept.size.takeIf { vm.drawerSummariesReady },\n"
+                    "            workflows = vm.savedWorkflows.map { it.name },\n"
+                    "            onOpenWorkflow = { name -> vm.closeLibrary(); vm.setCanvasVisible(true); vm.openSaved(name) },")
+        text = once(text, "            onAbout = { vm.setDeviceInfoVisible(true) },\n", "")
+        text = once(text, "com.abrah.nightmare.ui.PullDownSheet(onDismiss = vm::closeLibrary, onMenu = { drawerOpen = true }, overlay = sidebar)",
+                    chrome + '.Page(title = stringResource(vm.libraryTab.labelRes), onDismiss = vm::closeLibrary, overlay = sidebar)')
+        text = once(text, "com.abrah.nightmare.ui.PullDownSheet(onDismiss = { vm.setCanvasVisible(true) }, onMenu = { drawerOpen = true }, overlay = sidebar)",
+                    chrome + '.Page(title = stringResource(R.string.settings), onDismiss = { vm.setCanvasVisible(true) }, overlay = sidebar)')
+        # Full-page Dialog owns Back. A second activity BackHandler would close settings
+        # behind its own category rather than letting the window resolve its focused child.
+        text = once(text, "        BackHandler { vm.setCanvasVisible(true) }\n", "")
+    elif name == "ShellDrawer.kt":
+        text = once(text, "    onSaveFlow: () -> Unit,\n    load: ShellLoad?,", "    modelCount: Int?,\n    flowCount: Int?,\n    resultCount: Int?,\n    workflows: List<String>,\n    onOpenWorkflow: (String) -> Unit,")
+        text = once(text, "    onAbout: () -> Unit,\n", "")
+        text = once(text, "        onSaveFlow, load, onSettings, onAbout,", "        modelCount, flowCount, resultCount, onSettings, workflows, onOpenWorkflow,")
+    elif name == "HarnessViewModel.kt":
+        text = once(text, '    fun refreshWorkflows() { savedWorkflows = store.saved() }', '''    private var workflowSummaryRevision = 0L
+    private var resultSummaryRevision = 0L
+    private var drawerSummaryJob: kotlinx.coroutines.Job? = null
+    var drawerSummariesReady by mutableStateOf(false)
+        private set
+
+    // 侧栏首次打开也要读取真实数量。IO 列表仍归原 owner；不能让延迟返回的
+    // 快照覆盖下载/保存/删除期间已经刷新过的状态，也不能阻塞抽屉首帧。
+    fun refreshDrawerSummaries(): kotlinx.coroutines.Job {
+        drawerSummaryJob?.cancel()
+        val workflowRevision = workflowSummaryRevision
+        val resultRevision = resultSummaryRevision
+        val job = viewModelScope.launch {
+            val (flows, items) = withContext(Dispatchers.IO) { store.saved() to results.all() }
+            if (workflowRevision == workflowSummaryRevision) savedWorkflows = flows
+            if (resultRevision == resultSummaryRevision) kept = items
+            drawerSummariesReady = true
+        }
+        drawerSummaryJob = job
+        return job
+    }
+
+    fun refreshWorkflows() { workflowSummaryRevision++; savedWorkflows = store.saved() }''')
+        text = once(text, "    fun refreshResults() {\n", "    fun refreshResults() {\n        resultSummaryRevision++\n")
+    elif name == "CanvasScreen.kt":
+        text = once(text, "import androidx.compose.material.icons.outlined.Info", "import androidx.compose.material.icons.outlined.*\nimport androidx.compose.foundation.layout.heightIn\nimport com.abrah.nightmare.ui.studio")
+        # One public callback, passed only to the TopBar (not the RunBar's Results action).
+        anchor = "    onResults: () -> Unit = {},"
+        at = text.index(anchor)
+        text = text[:at] + text[at:].replace(anchor, anchor + "\n    onDeviceInfo: () -> Unit = {},", 1)
+        text = once(text, "        TopBar(\n            onMenu = onMenu,", "        TopBar(\n            onDeviceInfo = onDeviceInfo,\n            onMenu = onMenu,")
+        text = once(text, "private fun TopBar(\n", "private fun TopBar(\n    onDeviceInfo: () -> Unit,\n")
+        text = once(text, "    var explaining by remember { mutableStateOf(false) }\n", "")
+        text = once(text, "IconButton(onClick = { explaining = true })", "IconButton(onClick = onDeviceInfo)")
+        text = once(text, "Icons.Outlined.Info, contentDescription = stringResource(R.string.views_info_cd)",
+                    'Icons.Outlined.Memory, contentDescription = "设备信息"')
+        text = once(text, "modifier = Modifier.size(28.dp)", "modifier = Modifier.size(22.dp)")
+        text = once(text, "    if (explaining) ViewsInfoDialog { explaining = false }\n", "")
+        start = text.index('/** ⭐ The ⓘ beside the views:')
+        end = text.index('/**\n * ⭐⭐ The bottom of a page', start)
+        text = text[:start] + text[end:]
+        text = once(text, "com.abrah.nightmare.ui.SaveIcon,\n                    contentDescription", "Icons.Outlined.Save,\n                    contentDescription")
+        text = once(text, "com.abrah.nightmare.ui.ResultsIcon,\n                    contentDescription", "Icons.Outlined.Collections,\n                    contentDescription")
+        for icon, tint in (("Save", "success"), ("Collections", "accentText")):
+            start = text.index(f"Icons.Outlined.{icon},\n                    contentDescription")
+            end = text.index("\n                )", start)
+            part = text[start:end].replace("MaterialTheme.colorScheme.onSurfaceVariant", f"MaterialTheme.studio.{tint}")
+            text = text[:start] + part + text[end:]
+        # Compact 2-row hierarchy also in landscape: do not hide the device action
+        # beside a growing brand/model label in a single overloaded row.
+        start = text.index("            if (sideways && mainView.isCanvas) {")
+        end = text.index("            IconButton(onClick = onSave)", start)
+        text = text[:start] + "            com.abrah.nightmare.ui.BrandMark(Modifier.weight(1f), version = version)\n" + text[end:]
+        text = once(text, "if (mainView.isCanvas && !sideways) Row(", "if (mainView.isCanvas) Row(")
+        text = once(text, "verticalArrangement = Arrangement.spacedBy(12.dp),\n    ) {\n        Row(Modifier.fillMaxWidth()", "verticalArrangement = Arrangement.spacedBy(2.dp),\n    ) {\n        Row(Modifier.fillMaxWidth()")
+        text = once(text, "maxLines = if (sideways) 1 else 3,", "maxLines = 2,")
+        text = once(text, "style = MaterialTheme.typography.titleSmall,\n                color = MaterialTheme.colorScheme.onSurface,\n                maxLines = 2,", "style = MaterialTheme.typography.labelLarge,\n                color = MaterialTheme.colorScheme.onSurface,\n                maxLines = 2,")
+        # 48dp touch target remains; avoid a 2-line label for the already-labelled model.
+        start = text.index("            if (modelLabel.isNotBlank()) Text(")
+        end = text.index("            Text(\n                modelLabel,", start)
+        text = text[:start] + text[end:]
+        text = once(text, '.padding(start = 4.dp),\n        ) {\n            Text(\n                modelLabel,', '.heightIn(min = 48.dp).padding(start = 4.dp),\n            verticalArrangement = Arrangement.Center,\n        ) {\n            Text(\n                modelLabel.ifBlank { "选择模型" },')
+    elif name == "DeviceSheet.kt":
+        text = once(text, "fun DeviceSheet(caps: DeviceProbe.Caps, onDismiss: () -> Unit)",
+                    "fun DeviceSheet(caps: DeviceProbe.Caps, onDismiss: () -> Unit, load: ShellLoad? = null)")
+        start = text.index("    AlertDialog(")
+        body = text.index("            Column(verticalArrangement", start)
+        end = text.index("\n        },\n        confirmButton", body)
+        text = text[:start] + f"    {chrome}.Device(caps, load, onDismiss) {{\n" + text[body:end] + "\n    }\n}\n" + text[text.index("\n@Composable\nprivate fun Field", end):]
+        # Names and long values both wrap in bounded columns rather than overflowing.
+        text = text.replace("Text(name, style = NoteTextStyle", "Text(name, modifier = Modifier.weight(1f), style = NoteTextStyle")
+        text = text.replace("Text(value, style = NoteTextStyle", "Text(value, modifier = Modifier.weight(1.4f), style = NoteTextStyle")
+    elif name == "LibraryScreen.kt":
+        start = text.index("            if (tab != LibraryTab.RESULTS) Row(")
+        end = text.index("            // ⚠ The list scrolls only", start)
+        text = text[:start] + """            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+                when (tab) {
+                    LibraryTab.MODELS -> modelsAction?.invoke()
+                    LibraryTab.FLOWS -> flowsAction?.invoke()
+                    LibraryTab.RESULTS -> Unit
+                }
+            }
+""" + text[end:]
+        text = text.replace(".keepScrollInside()", "")
+    elif name == "SettingsScreen.kt":
+        text = once(text, "        ScreenHeader(stringResource(R.string.settings), onClose = null, onMenu = null)\n", "")
+        start = text.index("        SwipeTabs(\n            labels = pages.map")
+        end = text.index("        ) { index ->", start) + len("        ) { index ->")
+        text = text[:start] + f"        {chrome}.SettingsCategories(\n            labels = pages.map {{ stringResource(it.label) }}, initialPage = initialPage,\n        ) {{ index ->" + text[end:]
+        text = once(text, "modifier.fillMaxSize().navigationBarsPadding().padding(16.dp),", "modifier.fillMaxSize(),")
+        text = once(text, "Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(top = 6.dp, bottom = 16.dp)", "Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp).padding(top = 6.dp, bottom = 16.dp)")
+    if name in {"ModelsScreen.kt", "WorkflowsScreen.kt", "ResultsScreen.kt", "SettingsScreen.kt"}:
+        text = text.replace("MaterialTheme.typography.titleLarge", "MaterialTheme.typography.titleMedium")
+        text = text.replace("MaterialTheme.typography.titleMedium", "MaterialTheme.typography.titleSmall")
+        text = text.replace("Arrangement.spacedBy(16.dp)", "Arrangement.spacedBy(12.dp)")
     return text
