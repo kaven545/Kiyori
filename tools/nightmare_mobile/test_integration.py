@@ -29,7 +29,15 @@ class IntegrationTest(unittest.TestCase):
         self.assertIn("Dispatchers.IO", main)
         # Root navigation must have exactly two full-page hosts; transient editor sheets
         # remain sheets. Counts use the existing owner rather than a parallel disk scan.
-        self.assertEqual(main.count(".Page(title ="), 2)
+        self.assertEqual(main.count(".Page("), 2)
+        self.assertIn("overlay = sidebar, fixedHeader = true", main)
+        self.assertIn('flowPicker.launch(arrayOf("application/json", "application/octet-stream"))', main)
+        self.assertEqual(main.count("val flowPicker ="), 1)
+        self.assertEqual(main.count("vm.importOpen = true"), 1)
+        self.assertNotIn("modelsAction =", main)
+        library = sources["java/com/abrah/nightmare/ui/LibraryScreen.kt"]
+        self.assertNotIn("modelsAction", library)
+        self.assertNotIn("flowsAction", library)
         self.assertIn("modelCount = vm.modelRows.count { it.installed }", main)
         self.assertIn("flowCount = vm.savedWorkflows.size", main)
         self.assertIn("resultCount = vm.kept.size", main)
@@ -66,6 +74,10 @@ class IntegrationTest(unittest.TestCase):
             self.assertEqual(original.count("Download/Nightmare"), text.count("Download/Nightmare"))
         self.assertIn('"图片生成"', adapt(Path("LibraryScreen.kt"),
             (subject.MODULE / "upstream/app/src/main/java/com/abrah/nightmare/ui/LibraryScreen.kt").read_text(encoding="utf-8")))
+        zh = subject.MODULE / "upstream/app/src/main/res/values-zh/strings.xml"
+        localized = adapt_values(zh, zh.read_text(encoding="utf-8"))
+        self.assertIn('<string name="nav_flows">工作流</string>', localized)
+        self.assertIn('<string name="nav_results">作品</string>', localized)
 
     def test_actual_pristine_tree_and_all_production_sources_are_locked(self):
         lock = subject.audit()

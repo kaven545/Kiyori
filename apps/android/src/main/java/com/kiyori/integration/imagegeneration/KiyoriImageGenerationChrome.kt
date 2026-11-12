@@ -10,6 +10,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material.icons.outlined.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -17,6 +18,10 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
 import com.abrah.nightmare.embedded.ImageGenerationChrome
 import com.abrah.nightmare.ui.ShellLoad
 import com.kiyori.design.theme.KIYORI_DRAWER_HEADER_TOP_SPACING_DP
@@ -32,6 +37,8 @@ import com.kiyori.ui.components.KiyoriDrawerNavigationRow
 import com.kiyori.ui.components.KiyoriModalBottomDrawer
 import com.kiyori.ui.components.KiyoriModalSideDrawer
 import com.kiyori.ui.components.kiyoriIconColors
+import com.kiyori.ui.components.KiyoriTopBarActions
+import com.kiyori.ui.components.KiyoriTopBarIconButton
 import com.kiyori.ui.components.settings.KiyoriSettingsWorkspacePage
 import com.kiyori.ui.components.settings.KiyoriSettingsGroupCard
 import androidx.compose.ui.window.Dialog
@@ -140,7 +147,9 @@ internal object KiyoriImageGenerationChrome : ImageGenerationChrome {
     }
 
     /** 全屏窗口只隔离呈现、焦点和返回；底下画布及运行任务保持原来的组合身份。 */
+    @OptIn(ExperimentalMaterial3Api::class)
     @Composable override fun Page(title: String, onDismiss: () -> Unit, overlay: @Composable () -> Unit,
+        fixedHeader: Boolean, headerAction: (@Composable () -> Unit)?,
         content: @Composable ColumnScope.() -> Unit) {
         val navigation = checkNotNull(LocalNavigationOverlay.current)
         val page = remember { PageNavigation() }
@@ -166,12 +175,36 @@ internal object KiyoriImageGenerationChrome : ImageGenerationChrome {
         Dialog(onDismissRequest = back,
             properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
             Box(Modifier.fillMaxSize()) {
-                KiyoriSettingsWorkspacePage(title = page.title ?: title, onBack = back) { padding ->
+                val pageContent: @Composable (PaddingValues) -> Unit = { padding ->
                     CompositionLocalProvider(LocalPageNavigation provides page,
                         androidx.activity.compose.LocalOnBackPressedDispatcherOwner provides backOwner) {
                         Column(Modifier.fillMaxSize().padding(padding), content = content)
                     }
                 }
+                if (fixedHeader) {
+                    // 管理列表固定标题与内容起点，不订阅嵌套滚动；避免列表滑动带动大标题收缩。
+                    Scaffold(Modifier.fillMaxSize().navigationBarsPadding().imePadding(),
+                        containerColor = MaterialTheme.colorScheme.background,
+                        contentWindowInsets = WindowInsets(0, 0, 0, 0),
+                        topBar = {
+                            TopAppBar(windowInsets = WindowInsets.safeDrawing.only(
+                                WindowInsetsSides.Top + WindowInsetsSides.Horizontal),
+                                title = { Text(title, style = MaterialTheme.typography.bodyMedium,
+                                    fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                                    modifier = Modifier.semantics { heading() }) },
+                                navigationIcon = { KiyoriTopBarIconButton(onClick = back) {
+                                    Icon(Icons.AutoMirrored.Outlined.ArrowBack, "返回")
+                                } },
+                                actions = { KiyoriTopBarActions { headerAction?.invoke() } },
+                                colors = TopAppBarDefaults.topAppBarColors(
+                                    containerColor = MaterialTheme.colorScheme.surface))
+                        },
+                        content = { padding ->
+                            Box(Modifier.fillMaxSize().windowInsetsPadding(
+                                WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal))) { pageContent(padding) }
+                        })
+                } else KiyoriSettingsWorkspacePage(title = page.title ?: title, onBack = back,
+                    headerAction = headerAction, content = pageContent)
                 overlay()
             }
         }

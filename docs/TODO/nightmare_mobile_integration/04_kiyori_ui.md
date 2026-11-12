@@ -1,5 +1,30 @@
 # 图片生成 Kiyori 界面融合
 
+## 管理页固定顶栏与紧凑布局增量
+
+2026-11-12，基线 `0277b464802f7a32ffdb77aea28417971db6b587`，main 与远端一致、工作区干净；用户授权提交推送。
+本轮将模型、工作流、作品三页改为 AI 管理页同款固定小型顶栏，取消列表滚动导致的大标题位移与收缩。
+模型和工作流沿用原导入动作并移至顶栏最右侧，作品没有新增导入动作；中文导航统一为“模型 / 工作流 / 作品”。
+正文不再绘制空白动作行，也不重复消费管理页已处理的导航栏；收紧筛选、模型与工作流卡片的留白和字级。
+工作流整卡保持原打开回调，去掉占宽的重复打开按钮；导入忙碌禁用、下载进度、删除确认、模型分类返回保持原逻辑。
+
+实施与验证顺序：扩展宿主页面动作接口 → 唯一锚点来源转换 → 紧凑组件 → 三页滚动固定几何/导入状态/真实组件截图 → 标准 Debug APK → 实包审计与候选提交检查 → 提交推送。
+不改设置页的标题行为，不改执行器、后端、存储、模型或依赖，不操作设备。风险是顶栏安全区与导入 launcher 作用域，
+分别用布局和动作测试、编译及实包检查覆盖；回滚为本轮提交的精确 revert。真机手势、IME 与下载生图保持 `verification_pending`。
+
+本轮定向宿主 2 类 14 项通过；原模块 4 类 34 项及独立 JVM 作品全屏 1 项通过，均无失败、错误或跳过。
+Python 来源/适配 12 项通过，固定原始来源字节未变；架构扫描零错误，正式开发准备 PASS。
+已逐类审阅 12 张三管理页真实组件截图，覆盖中文、明暗主题与 1×/2×字号。
+工作流加号同时修正了原来“导入模型”的无障碍说明，中文为“导入工作流”。
+
+最终串行 `:app:assembleDebug --no-daemon --console=plain` 成功；宿主与图片生成两套实包审计通过。
+版本仍为 `0.1.0 / 1`；标准 Debug APK 为 693430050 bytes，SHA-256：
+`03239668e2e4065deb3030d46bea864c7bbb1569a25b442769e0da47c6ed3c42`。
+本地副本 `work/deliverables/Kiyori-0.1.0-image-generation-fixed-header-20261112.apk` 与标准产物哈希一致。
+宿主和模块回归日志为 `work/image-generation-fixed-header-tests.log`、`work/image-generation-fixed-header-module-tests.log`；
+构建日志为 `work/image-generation-fixed-header-assemble.log`，审计位于 `build/reports/android/image-generation-fixed-header-*-audit.json`。
+构建与测试产物不提交。本轮未操作设备，现场验收仍为 `verification_pending`。
+
 ## 独立管理页与设备统计增量
 
 2026-11-12 后续需求，基线 `30efa4f3b0145f8f688f35787d4428f1329d2c6d`，工作区干净；用户授权提交推送 main。

@@ -12,6 +12,7 @@ interface ImageGenerationChrome {
         modelCount: Int?, flowCount: Int?, resultCount: Int?, onSettings: () -> Unit,
         workflows: List<String> = emptyList(), onOpenWorkflow: (String) -> Unit = {})
     @Composable fun Page(title: String, onDismiss: () -> Unit, overlay: @Composable () -> Unit,
+        fixedHeader: Boolean = false, headerAction: (@Composable () -> Unit)? = null,
         content: @Composable ColumnScope.() -> Unit)
     @Composable fun SettingsCategories(labels: List<String>, initialPage: Int,
         content: @Composable (Int) -> Unit)

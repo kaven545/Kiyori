@@ -14,6 +14,15 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.performScrollToIndex
+import androidx.compose.ui.test.hasClickAction
+import androidx.compose.ui.test.hasAnyDescendant
+import androidx.compose.ui.test.hasContentDescription
+import androidx.compose.ui.platform.testTag
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.ui.Modifier
 import com.kiyori.design.theme.resolveKiyoriColorScheme
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -104,7 +113,7 @@ class ImageGenerationOverlayTest {
         var detail by mutableStateOf(true)
         rule.setContent {
             KiyoriImageGenerationChrome.Theme {
-                if (open) KiyoriImageGenerationChrome.Page("模型", { open = false }, {}) {
+                if (open) KiyoriImageGenerationChrome.Page("模型", { open = false }, {}, fixedHeader = true) {
                     androidx.activity.compose.BackHandler(enabled = detail) { detail = false }
                     Text(if (detail) "模型分类详情" else "模型分类首页")
                 }
@@ -115,6 +124,48 @@ class ImageGenerationOverlayTest {
         rule.onNodeWithText("模型分类首页").assertIsDisplayed()
         rule.onNodeWithContentDescription("返回").performClick()
         rule.runOnIdle { assertFalse(open) }
+    }
+
+    @Test @Config(qualifiers = "zh-rCN-w360dp-h800dp-mdpi")
+    fun libraryHeadersStayInOneRowWhileTheirListsScrollAndKeepImportState() {
+        var tab by mutableStateOf(com.abrah.nightmare.ui.LibraryTab.MODELS)
+        var busy by mutableStateOf(false)
+        val imports = mutableListOf<com.abrah.nightmare.ui.LibraryTab>()
+        rule.setContent {
+            KiyoriImageGenerationChrome.Theme {
+                KiyoriImageGenerationChrome.Page(androidx.compose.ui.res.stringResource(tab.labelRes), {}, {},
+                    fixedHeader = true, headerAction = {
+                        if (tab != com.abrah.nightmare.ui.LibraryTab.RESULTS) com.abrah.nightmare.ui.ImportButton(!busy,
+                            description = if (tab == com.abrah.nightmare.ui.LibraryTab.FLOWS) "导入工作流" else "导入模型") { imports += tab }
+                    }) {
+                    androidx.compose.runtime.key(tab) {
+                        androidx.compose.foundation.lazy.LazyColumn(Modifier.fillMaxSize().testTag("management-list")) {
+                            items(100) { Text("内容 $it", Modifier.fillParentMaxWidth()) }
+                        }
+                    }
+                }
+            }
+        }
+        for ((destination, title) in listOf(com.abrah.nightmare.ui.LibraryTab.MODELS to "模型",
+            com.abrah.nightmare.ui.LibraryTab.FLOWS to "工作流", com.abrah.nightmare.ui.LibraryTab.RESULTS to "作品")) {
+            rule.runOnIdle { tab = destination; busy = false }
+            val add = if (destination == com.abrah.nightmare.ui.LibraryTab.FLOWS) "导入工作流" else "导入模型"
+            val before = rule.onNodeWithText(title).fetchSemanticsNode().boundsInRoot
+            if (destination != com.abrah.nightmare.ui.LibraryTab.RESULTS) {
+                val button = rule.onNode(hasClickAction() and hasAnyDescendant(hasContentDescription(add)), useUnmergedTree = true)
+                val action = button.fetchSemanticsNode().boundsInRoot
+                assertTrue("标题和加号必须在同一行", kotlin.math.abs(before.center.y - action.center.y) < 1f)
+                assertTrue("加号位于标题右侧", action.left > before.right)
+                assertTrue("触控宽度", action.width >= 48f)
+                assertTrue("触控高度", action.height >= 48f)
+                button.performClick()
+                rule.runOnIdle { assertEquals(destination, imports.last()); busy = true }
+                button.assertIsNotEnabled()
+            } else rule.onNodeWithContentDescription(add).assertDoesNotExist()
+            rule.onNodeWithTag("management-list").performScrollToIndex(50)
+            assertEquals("滚动不能移动或缩小标题", before, rule.onNodeWithText(title).fetchSemanticsNode().boundsInRoot)
+            rule.onNodeWithContentDescription("返回").assertIsDisplayed()
+        }
     }
 
     @Test fun settingsCategoryReturnsToItsOverviewBeforeLeavingSettings() {

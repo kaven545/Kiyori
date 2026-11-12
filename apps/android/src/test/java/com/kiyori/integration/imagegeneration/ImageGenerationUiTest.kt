@@ -107,7 +107,7 @@ class ImageGenerationUiTest {
 
     @Test fun independentPageContainersAndDeviceDrawerUseCompactHostGeometry() {
         for (dark in listOf(false, true)) for (font in listOf(1f, 2f)) {
-            render(360, dark = dark, height = 1000, appearanceScale = font) {
+            render(360, dark = dark, height = 1000, appearanceScale = font, locale = "zh-rCN") {
                 KiyoriImageGenerationChrome.Page("图片生成设置", {}, {}) {
                     SettingsScreen(theme = Prefs.Theme.SYSTEM, onTheme = {},
                         lowRam = Prefs.LowRam(sdxl = true, anima = true, animaSeqDit = false))
@@ -117,8 +117,12 @@ class ImageGenerationUiTest {
     }
 
     @Test fun libraryDestinationsKeepTheirRealContentInBothHostThemes() {
-        for (tab in LibraryTab.entries) for (dark in listOf(false, true)) {
-            render(360, dark = dark, height = 1000) {
+        for (tab in LibraryTab.entries) for (dark in listOf(false, true)) for (font in listOf(1f, 2f)) {
+            render(360, dark = dark, height = 1000, appearanceScale = font, locale = "zh-rCN") {
+                KiyoriImageGenerationChrome.Page(androidx.compose.ui.res.stringResource(tab.labelRes), {}, {},
+                    fixedHeader = true, headerAction = {
+                        if (tab != LibraryTab.RESULTS) ImportButton(true) {}
+                    }) {
                 LibraryScreen(tab, {}, models = {
                     val caps = com.abrah.nightmare.DeviceProbe.Caps(79, 8, true, "SM8750")
                     val rows = com.abrah.nightmare.ModelCatalog.all.map { spec ->
@@ -127,14 +131,18 @@ class ImageGenerationUiTest {
                     }
                     ModelsScreen(rows, false, null, onInstall = {}, onCancel = {}, onDelete = {}, onSelect = {})
                 }, flows = {
-                    WorkflowsScreen(emptyList(), emptyList(), null, onOpenRecipe = {},
+                    WorkflowsScreen(com.abrah.nightmare.canvas.RECIPES, emptyList(), null, onOpenRecipe = {},
                         onOpenSaved = {}, onDeleteSaved = {},
                         caps = com.abrah.nightmare.DeviceProbe.Caps(79, 8, true, "SM8750"))
                 }, results = {
-                    ResultsScreen(emptyList(), emptyList(), thumbnailFor = { null }, onOpenFlow = {},
-                        onView = {}, onDelete = {}, onDiskBytes = 0)
+                    val items = listOf(com.abrah.nightmare.canvas.Result("fixture", 0, seed = "42", model = "Anima",
+                        prompt = "用于验证作品组件的测试数据", width = 512, height = 512))
+                    ResultsScreen(listOf(com.abrah.nightmare.canvas.ResultGroup(null, items)), items,
+                        thumbnailFor = { null }, onOpenFlow = {},
+                        onView = {}, onDelete = {}, onDiskBytes = 1024)
                 }, showTabs = false)
-            }.use { rendered -> rendered.capture("library-$tab-$dark") }
+                }
+            }.use { rendered -> rendered.capture("library-fixed-$tab-$font-$dark", dialog = true) }
         }
     }
 
@@ -167,12 +175,13 @@ class ImageGenerationUiTest {
         dark: Boolean = false,
         height: Int = 1000,
         appearanceScale: Float = 1f,
+        locale: String = "",
         typography: androidx.compose.material3.Typography = KiyoriTypography,
         scheme: androidx.compose.material3.ColorScheme = if (dark) KiyoriDarkColorScheme else KiyoriLightColorScheme,
         content: @Composable () -> Unit,
     ): Rendered {
         // 屏幕配置与测量窗口一致，否则DecorView下一帧会把宽屏测试重新约束为默认320dp。
-        org.robolectric.RuntimeEnvironment.setQualifiers("w${width}dp-h${height}dp-mdpi")
+        org.robolectric.RuntimeEnvironment.setQualifiers(listOf(locale, "w${width}dp-h${height}dp-mdpi").filter(String::isNotEmpty).joinToString("-"))
         val controller = Robolectric.buildActivity(ComponentActivity::class.java).setup()
         controller.get().intent = android.content.Intent().putExtra("kiyori.appearance.dark", dark)
             .putExtra("kiyori.appearance.scale", appearanceScale)

@@ -287,6 +287,20 @@ def stage(output: Path) -> None:
         # 保留断言和截图内容，仅将原版相对产物路径放入宿主标准 build 根。
         t = t.replace('"src/test/screenshots/', '"${System.getProperty("nightmare.test.output")}/screenshots/')
         t = t.replace('File("build/', 'File("${System.getProperty("nightmare.test.output")}/build/')
+        if p.name == "DialogGoldenTest.kt":
+            # 管理页顶栏已由宿主持有；保留原截图场景，动作随真实页面插槽移动。
+            t = replace_once(t, '''            com.abrah.nightmare.ui.LibraryScreen(
+                tab = com.abrah.nightmare.ui.LibraryTab.FLOWS, onTab = {}, showTabs = false,
+                models = {}, flows = {},
+                flowsAction = { com.abrah.nightmare.ui.ImportButton(enabled = true) {} },
+            )''', '''            val chrome = com.abrah.nightmare.embedded.ImageGenerationComponentTestChrome
+            chrome.Page("工作流", {}, {}, fixedHeader = true,
+                headerAction = { com.abrah.nightmare.ui.ImportButton(enabled = true) {} }) {
+                com.abrah.nightmare.ui.LibraryScreen(
+                    tab = com.abrah.nightmare.ui.LibraryTab.FLOWS, onTab = {}, showTabs = false,
+                    models = {}, flows = {},
+                )
+            }''', "library-page-action-test")
         if p.name in {"SettingsScreenshotTest.kt", "ResultsFullscreenTest.kt"}:
             # 完整宿主呈现已转到 app 测试；模块仍验证原选项内容与全屏作品窗口。
             declaration = ("open class SettingsScreenshotTest {" if p.name == "SettingsScreenshotTest.kt"

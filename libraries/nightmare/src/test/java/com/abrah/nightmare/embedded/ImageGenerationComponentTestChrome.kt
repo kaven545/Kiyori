@@ -22,15 +22,16 @@ object ImageGenerationComponentTestChrome : ImageGenerationChrome {
         check(!open) { "Side drawer belongs to the host component suite" }
     }
     @Composable override fun Page(title: String, onDismiss: () -> Unit, overlay: @Composable () -> Unit,
+        fixedHeader: Boolean, headerAction: (@Composable () -> Unit)?,
         content: @Composable ColumnScope.() -> Unit) {
         Dialog(onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
-            Column(Modifier.fillMaxSize()) { Text(title); content() }
+            Column(Modifier.fillMaxSize()) { Text(title); headerAction?.invoke(); content() }
             overlay()
         }
     }
     @Composable override fun Sheet(onDismiss: () -> Unit, overlay: @Composable () -> Unit,
         onMenu: (() -> Unit)?, content: @Composable ColumnScope.() -> Unit) {
-        Page("", onDismiss, overlay, content)
+        Page("", onDismiss, overlay, content = content)
     }
     @Composable override fun SettingsCategories(labels: List<String>, initialPage: Int,
         content: @Composable (Int) -> Unit) { content(initialPage.coerceIn(labels.indices)) }

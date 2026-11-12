@@ -15,6 +15,13 @@ def adapt_values(path: Path, text: str) -> str:
         # Paths describe existing user files and must remain truthful; legal model notices
         # retain their original terms. Only current-product prose changes its subject.
         text = re.sub(r'(?<!Download/)(?<!Movies/)Nightmare(?: Mobile)?', "Kiyori", text)
+        if path.parent.name == "values-zh":
+            text = once(text, '<string name="nav_flows">流程</string>',
+                        '<string name="nav_flows">工作流</string>')
+            text = once(text, '<string name="nav_results">结果</string>',
+                        '<string name="nav_results">作品</string>')
+            text = once(text, '<string name="flows_import">导入流程</string>',
+                        '<string name="flows_import">导入工作流</string>')
     elif path.name == "colors.xml":
         text = text.replace("#0D0914", "#FFFFFF")
     elif path.name == "themes.xml":
@@ -210,8 +217,32 @@ def adapt_navigation(path: Path, text: str) -> str:
                     "            workflows = vm.savedWorkflows.map { it.name },\n"
                     "            onOpenWorkflow = { name -> vm.closeLibrary(); vm.setCanvasVisible(true); vm.openSaved(name) },")
         text = once(text, "            onAbout = { vm.setDeviceInfoVisible(true) },\n", "")
-        text = once(text, "com.abrah.nightmare.ui.PullDownSheet(onDismiss = vm::closeLibrary, onMenu = { drawerOpen = true }, overlay = sidebar)",
-                    chrome + '.Page(title = stringResource(vm.libraryTab.labelRes), onDismiss = vm::closeLibrary, overlay = sidebar)')
+        # 导入 launcher 保持原 Activity owner；动作直接进入顶栏，不跨组合写入第二份动作状态。
+        text = once(text, """        com.abrah.nightmare.ui.PullDownSheet(onDismiss = vm::closeLibrary, onMenu = { drawerOpen = true }, overlay = sidebar) {""",
+                    """        val flowPicker = rememberLauncherForActivityResult(
+            androidx.activity.result.contract.ActivityResultContracts.OpenDocument()
+        ) { uri -> if (uri != null) vm.importWorkflow(uri) }
+        """ + chrome + """.Page(
+            title = stringResource(vm.libraryTab.labelRes), onDismiss = vm::closeLibrary,
+            overlay = sidebar, fixedHeader = true,
+            headerAction = {
+                when (vm.libraryTab) {
+                    com.abrah.nightmare.ui.LibraryTab.MODELS -> com.abrah.nightmare.ui.ImportButton(enabled = !vm.working) { vm.importOpen = true }
+                    com.abrah.nightmare.ui.LibraryTab.FLOWS -> com.abrah.nightmare.ui.ImportButton(enabled = !vm.working,
+                        description = stringResource(R.string.flows_import)) {
+                        flowPicker.launch(arrayOf("application/json", "application/octet-stream"))
+                    }
+                    com.abrah.nightmare.ui.LibraryTab.RESULTS -> Unit
+                }
+            },
+        ) {""")
+        text = once(text, """            val flowPicker = rememberLauncherForActivityResult(
+                androidx.activity.result.contract.ActivityResultContracts.OpenDocument()
+            ) { uri -> if (uri != null) vm.importWorkflow(uri) }
+""", "")
+        start = text.index("                modelsAction = {")
+        end = text.index("                models = {", start)
+        text = text[:start] + text[end:]
         text = once(text, "com.abrah.nightmare.ui.PullDownSheet(onDismiss = { vm.setCanvasVisible(true) }, onMenu = { drawerOpen = true }, overlay = sidebar)",
                     chrome + '.Page(title = stringResource(R.string.settings), onDismiss = { vm.setCanvasVisible(true) }, overlay = sidebar)')
         # Full-page Dialog owns Back. A second activity BackHandler would close settings
@@ -295,17 +326,70 @@ def adapt_navigation(path: Path, text: str) -> str:
         text = text.replace("Text(name, style = NoteTextStyle", "Text(name, modifier = Modifier.weight(1f), style = NoteTextStyle")
         text = text.replace("Text(value, style = NoteTextStyle", "Text(value, modifier = Modifier.weight(1.4f), style = NoteTextStyle")
     elif name == "LibraryScreen.kt":
-        start = text.index("            if (tab != LibraryTab.RESULTS) Row(")
-        end = text.index("            // ⚠ The list scrolls only", start)
-        text = text[:start] + """            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-                when (tab) {
-                    LibraryTab.MODELS -> modelsAction?.invoke()
-                    LibraryTab.FLOWS -> flowsAction?.invoke()
-                    LibraryTab.RESULTS -> Unit
-                }
+        start = text.index("    /** ⭐ Drawn at the Models title's end:")
+        end = text.index(") {", start)
+        text = text[:start] + text[end:]
+        start = text.index("    if (!showTabs) {")
+        end = text.index("    // ⭐⭐⭐ **BOTH insets", start)
+        text = text[:start] + """    if (!showTabs) {
+        // 顶栏动作与系统安全区归宿主页；正文只负责紧凑列表，不能再叠加空白动作行。
+        Column(modifier.fillMaxSize().padding(horizontal = 16.dp).padding(top = 4.dp, bottom = 12.dp)) {
+            when (tab) {
+                LibraryTab.MODELS -> models()
+                LibraryTab.FLOWS -> flows()
+                LibraryTab.RESULTS -> results()
             }
+        }
+        return
+    }
 """ + text[end:]
         text = text.replace(".keepScrollInside()", "")
+        text = once(text, ".padding(horizontal = 18.dp, vertical = 8.dp)",
+                    ".padding(horizontal = 12.dp, vertical = 6.dp)")
+    elif name == "ImportDialog.kt":
+        text = once(text, "fun ImportButton(enabled: Boolean, onClick: () -> Unit)",
+                    "fun ImportButton(enabled: Boolean, description: String = stringResource(R.string.import_add_cd), onClick: () -> Unit)")
+        text = once(text, "IconButton(onClick = onClick, enabled = enabled)",
+                    "IconButton(onClick = onClick, enabled = enabled, modifier = Modifier.size(48.dp))")
+        text = once(text, "Icon(Icons.Filled.Add, contentDescription = stringResource(R.string.import_add_cd), tint = MaterialTheme.colorScheme.primary)",
+                    "Icon(Icons.Filled.Add, contentDescription = description, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(22.dp))")
+    elif name == "ModelBrowser.kt":
+        text = once(text, "Modifier.padding(horizontal = 18.dp, vertical = 9.dp)",
+                    "Modifier.padding(horizontal = 12.dp, vertical = 6.dp)")
+        text = once(text, "        modifier = modifier.fillMaxWidth(),\n        singleLine = true,",
+                    "        modifier = modifier.fillMaxWidth(),\n        textStyle = MaterialTheme.typography.bodyMedium,\n        singleLine = true,")
+        text = text.replace("Modifier.padding(start = 16.dp, end = 8.dp, top = 12.dp, bottom = 12.dp)",
+                            "Modifier.padding(start = 12.dp, end = 8.dp, top = 8.dp, bottom = 8.dp)")
+        text = once(text, ".padding(top = 14.dp, bottom = 4.dp)", ".padding(top = 8.dp, bottom = 4.dp)")
+        text = once(text, ".heightIn(min = 64.dp)", ".heightIn(min = 48.dp)")
+        text = once(text, "Box(Modifier.size(56.dp)", "Box(Modifier.size(48.dp)")
+        text = once(text, "Modifier.padding(start = 16.dp, end = 8.dp, top = 9.dp, bottom = 9.dp)",
+                    "Modifier.padding(start = 12.dp, end = 8.dp, top = 6.dp, bottom = 6.dp)")
+        text = text.replace("style = MaterialTheme.typography.titleMedium", "style = MaterialTheme.typography.titleSmall")
+    elif name == "WorkflowsScreen.kt":
+        text = once(text, "modifier = Modifier.padding(top = 8.dp),", "modifier = Modifier,")
+        text = once(text, "Modifier.fillMaxWidth().padding(top = 10.dp)", "Modifier.fillMaxWidth().padding(top = 4.dp)")
+        text = once(text, "Column(Modifier.padding(PANEL_PAD), verticalArrangement = Arrangement.spacedBy(8.dp))",
+                    "Column(Modifier.padding(8.dp), verticalArrangement = Arrangement.spacedBy(6.dp))")
+        text = once(text, "Modifier.fillMaxWidth().padding(12.dp),", "Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp),")
+        text = once(text, "Modifier.fillMaxWidth().padding(start = 12.dp, end = 12.dp, top = 12.dp, bottom = 12.dp)",
+                    "Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 8.dp)")
+        text = once(text, "Modifier.size(48.dp).clip", "Modifier.size(36.dp).clip")
+        text = once(text, "modifier = Modifier.size(24.dp)", "modifier = Modifier.size(20.dp)")
+        text = once(text, "border = androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.outline),", "border = null,")
+        # 卡片本身已是完整打开目标，去掉重复 Open 按钮为名称与设备要求留出宽度。
+        start = text.index("            if (ok) {\n                com.abrah.nightmare.ui.StudioButton")
+        end = text.index("\n        }\n    }\n}", start)
+        text = text[:start] + text[end:]
+    elif name == "ModelsScreen.kt":
+        text = once(text, "Box(Modifier.padding(top = 8.dp)) { PillRow", "Box(Modifier) { PillRow")
+        text = text.replace("Modifier.fillMaxWidth().padding(top = 10.dp)", "Modifier.fillMaxWidth().padding(top = 4.dp)")
+        text = text.replace("Modifier.fillMaxWidth().padding(top = 8.dp),\n            state = listState,",
+                            "Modifier.fillMaxWidth().padding(top = 4.dp),\n            state = listState,")
+    elif name == "ResultsScreen.kt":
+        text = once(text, "padding(top = if (sideways) 0.dp else 8.dp)", "padding(top = 0.dp)")
+        text = once(text, "Modifier.padding(horizontal = 18.dp, vertical = 8.dp)",
+                    "Modifier.padding(horizontal = 12.dp, vertical = 6.dp)")
     elif name == "SettingsScreen.kt":
         text = once(text, "        ScreenHeader(stringResource(R.string.settings), onClose = null, onMenu = null)\n", "")
         start = text.index("        SwipeTabs(\n            labels = pages.map")
