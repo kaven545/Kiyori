@@ -466,6 +466,7 @@ M05A1_EXPECTED_IMPORT_CONSUMERS = {
     "resolveKiyoriColorScheme": {
         M05A1_OLD_COLOR_RESOLVER_PATH,
         "apps/android/src/main/java/com/kiyori/integration/ai/onboarding/KiyoriOnboardingDesign.kt",
+        "apps/android/src/main/java/com/kiyori/integration/imagegeneration/KiyoriImageGenerationChrome.kt",
     },
 }
 M05A1_FORBIDDEN_DESIGN_TOKENS = (
@@ -506,9 +507,9 @@ M05A2_CONSUMER_IMPORT_SNAPSHOT = (
     "m05a2-semantic-consumer-imports.txt"
 )
 M05A2_DESIGN_PACKAGE = "com.kiyori.design.theme"
-M05A2_PRODUCTION_CONSUMER_COUNT = 84
+M05A2_PRODUCTION_CONSUMER_COUNT = 86
 M05A2_EXTERNAL_TEST_CONSUMER_COUNT = 5
-M05A2_CONSUMER_IMPORT_COUNT = 141
+M05A2_CONSUMER_IMPORT_COUNT = 143
 M05A2_MOVED_IMPORT_SYMBOLS = {
     "KiyoriSemanticTone",
     "kiyoriSemanticToneForStableId",
@@ -703,7 +704,7 @@ M05B_NEW_FORMATTER_IMPORT = (
 M05B_OLD_FORMATTER_IMPORT = (
     "com.kiyori.platform.util.ThrowableTextFormatter"
 )
-M05B_KIYORI_CONSUMER_COUNT = 26
+M05B_KIYORI_CONSUMER_COUNT = 27
 M05B_HASHED_PATHS = (
     M05B_LOGGER_PATH,
     M05B_LOG_MIGRATION_PATH,
@@ -1290,21 +1291,24 @@ def source_braced_block(code: str, pattern: str) -> str:
 
 def check_shell_presentation_contracts(root: Path, errors: list[str]) -> None:
     """Keep navigation facts in the shell and periodic work in the visible lifecycle."""
-    paths = (M04B_AI_DRAWER_PATH, M04B_PRIMARY_NAVIGATION_PATH, M04B_SOFTWARE_HOME_PATH)
+    side_drawer_path = "apps/android/src/main/java/com/kiyori/ui/components/KiyoriModalSideDrawer.kt"
+    paths = (M04B_AI_DRAWER_PATH, M04B_PRIMARY_NAVIGATION_PATH, M04B_SOFTWARE_HOME_PATH, side_drawer_path)
     if any(not (root / path).is_file() for path in paths):
         errors.append("ARCH049 shell presentation owners are missing")
         return
-    drawer, navigation, home = (
+    drawer, navigation, home, side_drawer = (
         source_code_mask((root / path).read_text(encoding="utf-8")) for path in paths
     )
 
     def compact(code: str) -> str:
         return re.sub(r"\s+", "", code)
 
-    drawer_host = source_braced_block(drawer, r"\bfun\s+KiyoriModalAiDrawer\b")
+    ai_host = source_braced_block(drawer, r"\bfun\s+KiyoriModalAiDrawer\b")
+    drawer_host = source_braced_block(side_drawer, r"\bfun\s+KiyoriModalSideDrawer\b")
     back_handler = source_braced_block(drawer_host, r"\bBackHandler\s*\(enabled\s*=\s*isVisible\s*\)")
     if (
-        "valisVisible=isOpen||visibilityFraction>" not in compact(drawer_host)
+        "KiyoriModalSideDrawer(isOpen,onDismiss,modifier)" not in compact(ai_host)
+        or "valisVisible=isOpen||visibilityFraction>" not in compact(drawer_host)
         or "if(isOpen){onDismiss()}" not in compact(back_handler)
         or "if(!isVisible){return}" not in compact(drawer_host)
     ):
@@ -9340,6 +9344,7 @@ def check_m05b_platform_logging(
                     "apps/android/src/main/java/com/kiyori/platform/"
                 )
                 and relative_path not in {
+                    "apps/android/src/main/java/com/kiyori/feature/browser/BrowserBookmarkFiles.kt",
                     "apps/android/src/main/java/com/kiyori/feature/scanner/CodeScannerCamera.kt",
                     "apps/android/src/main/java/com/kiyori/feature/scanner/KiyoriCodeScannerPage.kt",
                     "apps/android/src/main/java/com/kiyori/feature/anime/AnimeAutomaticSync.kt",

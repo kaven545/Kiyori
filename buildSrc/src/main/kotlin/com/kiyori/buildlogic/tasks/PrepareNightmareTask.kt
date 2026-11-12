@@ -14,6 +14,8 @@ abstract class PrepareNightmareTask @Inject constructor(private val exec: ExecOp
     @get:InputFile @get:PathSensitive(PathSensitivity.RELATIVE)
     abstract val script: RegularFileProperty
     @get:InputFile @get:PathSensitive(PathSensitivity.RELATIVE)
+    abstract val uiScript: RegularFileProperty
+    @get:InputFile @get:PathSensitive(PathSensitivity.RELATIVE)
     abstract val sourceLock: RegularFileProperty
     @get:InputDirectory @get:PathSensitive(PathSensitivity.RELATIVE)
     abstract val originalSources: DirectoryProperty

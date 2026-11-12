@@ -27,6 +27,7 @@ internal fun KiyoriModalBottomDrawer(
     confirmDismiss: () -> Boolean = { true },
     gesturesEnabled: Boolean = true,
     visible: Boolean = true,
+    overlay: @Composable () -> Unit = {},
     content: @Composable ColumnScope.(dismissDrawer: () -> Unit) -> Unit,
 ) {
     var isVisible by remember { mutableStateOf(visible) }
@@ -69,6 +70,9 @@ internal fun KiyoriModalBottomDrawer(
             ) {
                 content(dismissDrawer)
             }
+            // 同一窗口内的导航抽屉必须位于底部抽屉上方；Activity 的覆盖层无法
+            // 盖住 Dialog，也不能把全屏覆盖层限制在抽屉正文的测量区域里。
+            overlay()
         }
     }
 }

@@ -93,6 +93,8 @@ def inspect(apk: Path, aapt: Path) -> dict:
         names = z.namelist()
         if len(names) != len(set(names)):
             raise ValueError("Duplicate APK entries")
+        if any(re.search(r"res/(?:mipmap[^/]*/nightmare_|drawable[^/]*/nightmare_brand_logo)", name) for name in names):
+            raise ValueError("Retired upstream product icon is still packaged")
         for original, meta in lock["native"]["files"].items():
             target = original.replace("libstable_diffusion_core.so", "libnightmare_diffusion_core.so")
             data = z.read(target)
@@ -138,11 +140,17 @@ def inspect(apk: Path, aapt: Path) -> dict:
             "com/abrah/nightmare/embedded/NightmareContext",
             "com/abrah/nightmare/embedded/NightmareFileProvider",
             "com/abrah/nightmare/embedded/NightmareLocales",
+            "com/abrah/nightmare/embedded/ImageGenerationDesign",
+            "com/abrah/nightmare/embedded/ImageGenerationStartupKt",
+            "com/kiyori/integration/imagegeneration/KiyoriImageGenerationChrome",
+            "com/kiyori/ui/components/KiyoriModalSideDrawerKt",
             "io/github/yinvoker/foxlet/NativeBridge",
         }
         missing = {f"L{name};" for name in required} - all_classes
         if missing:
             raise ValueError(f"Original class definitions missing: {sorted(missing)}")
+        if any("SupportDialog" in name and name.startswith("Lcom/abrah/nightmare/") for name in all_classes):
+            raise ValueError("Retired sponsorship dialog is still packaged")
         for name in ("LICENSE", "NOTICE"):
             if z.read("assets/nightmare-origin/" + name) != (ROOT / "libraries/nightmare/upstream" / name).read_bytes():
                 raise ValueError("Original license/attribution missing")
@@ -153,6 +161,9 @@ def inspect(apk: Path, aapt: Path) -> dict:
     def run(*args: str) -> str:
         return subprocess.check_output([str(aapt), *args], encoding="utf-8")
     badging = run("dump", "badging", str(apk))
+    resources = run("dump", "resources", str(apk))
+    if re.search(r"\b(?:string/nightmare_(?:support_\w+|drawer_support)|drawable/nightmare_brand_logo)\b", resources):
+        raise ValueError("Retired sponsorship or product branding resource is still packaged")
     for expected in ("package: name='com.kiyori' versionCode='1' versionName='0.1.0'",
                      "sdkVersion:'26'", "targetSdkVersion:'36'"):
         if expected not in badging:

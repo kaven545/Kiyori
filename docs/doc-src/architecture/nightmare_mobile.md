@@ -7,8 +7,8 @@
 Activity Result 交接并返回原来源。Android 12 以下入口说明系统门槛，宿主最低安装版本仍为 API26。
 宿主包名与自有版本不改变，原版 BuildConfig 版本仅供其内部协议和诊断。
 
-`:nightmare` 模块固定原 UI、主题、字体、资源、视图模型、执行器和存储；不把原工作流转换为旧
-Kiyori Anima 请求。宿主在 `:nightmare` 应用初始化时只建立该进程的必要上下文，不启动主进程
+`:nightmare` 模块保留固定来源的业务视图模型、执行器和存储；界面由宿主统一呈现，不把原工作流转换为旧
+Kiyori Anima 请求。宿主在 `:nightmare` 应用初始化时只建立必要上下文和纯 UI 适配，不启动主进程
 数据库、AI、代理或播放器。该进程不继承宿主网络代理单例；原版网络行为及镜像设置保持自身语义，
 跨进程统一路由尚需专项设计和验证。同 UID 的独立进程不构成权限沙箱。
 
@@ -16,7 +16,26 @@ Kiyori Anima 请求。宿主在 `:nightmare` 应用初始化时只建立该进�
 
 `libraries/nightmare/upstream.json` 固定源码提交、原文件集合/摘要、Foxlet 提交与 native 制品。
 `upstream/` 和 `foxlet/` 是只读来源，原测试也保留。`tools/nightmare_mobile/integration.py`
-审计后生成 `build/android/nightmare/generated/`；兼容修改不回写原 UI。
+审计后生成 `build/android/nightmare/generated/`；兼容和 UI 修改不回写来源快照。
+
+## 宿主外观与首帧
+
+`ui_adaptation.py` 在来源审计后执行唯一锚点变换，Gradle 单独跟踪脚本输入。
+`ImageGenerationChrome` 由 Application 隔离进程入口安装：主题复用 Kiyori 颜色、字体、
+形状和系统栏；主进程根主题通过 Intent 交接外观快照，隔离进程不打开宿主 DataStore。
+外观在每次打开时重新交接，不是跨进程第二份可写偏好。模型和工作流状态始终归生成 ViewModel。
+
+AI 与图片生成侧抽屉共用 `KiyoriModalSideDrawer`、导航行、快捷操作、标题与 footer。
+底部面板共用浏览器的 `KiyoriModalBottomDrawer`，同窗 overlay 将侧导航放在面板之上；
+Back、关闭按钮、遮罩和拖动由同一底抽屉动画 owner 处理，隐藏完成后卸载业务内容。
+菜单和对话框继承同一 Material token，按钮采用紧凑视觉并保留 Material 最小触摸区域。
+移除产品字标、上游版本展示和赞助/推广入口；来源、许可和真实存储路径继续保留。
+
+Activity 先显示宿主准备页，原模型目录/偏好初始化按既有依赖顺序在 IO 线程执行，
+完成后才建立 NODE_TYPES / ViewModel 和画布。失败显示重试，取消不提交就绪状态。
+启动窗口使用明亮背景，避免原暗色启动窗在 Kiyori 亮色页面之间造成黑屏。
+
+## 隔离与兼容不变量
 
 - Kotlin 包名与 JNI 类名保留原值；原版资源名与引用增加 `nightmare_`，避免宿主资源合并覆盖。
 - 原生执行文件改名 `libnightmare_diffusion_core.so`，原协议不变；nmjs、nmqnn 和 Foxlet 保持原 JNI。

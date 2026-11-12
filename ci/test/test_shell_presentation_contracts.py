@@ -7,6 +7,7 @@ from pathlib import Path
 
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
+SIDE_DRAWER_PATH = "apps/android/src/main/java/com/kiyori/ui/components/KiyoriModalSideDrawer.kt"
 sys.path.insert(0, str(REPO_ROOT / "ci" / "script"))
 from check_architecture_boundaries import (  # noqa: E402
     M04B_AI_DRAWER_PATH,
@@ -18,7 +19,7 @@ from check_architecture_boundaries import (  # noqa: E402
 
 class ShellPresentationContractsTest(unittest.TestCase):
     def check(self, changes: dict[str, str] | None = None) -> list[str]:
-        paths = (M04B_AI_DRAWER_PATH, M04B_PRIMARY_NAVIGATION_PATH, M04B_SOFTWARE_HOME_PATH)
+        paths = (M04B_AI_DRAWER_PATH, M04B_PRIMARY_NAVIGATION_PATH, M04B_SOFTWARE_HOME_PATH, SIDE_DRAWER_PATH)
         sources = {path: (REPO_ROOT / path).read_text(encoding="utf-8") for path in paths}
         sources.update(changes or {})
         with tempfile.TemporaryDirectory() as directory:
@@ -40,7 +41,7 @@ class ShellPresentationContractsTest(unittest.TestCase):
         self.assertEqual(self.check(), [])
 
     def test_visual_changes_do_not_freeze_source(self) -> None:
-        self.assertEqual(self.mutated(M04B_AI_DRAWER_PATH, "0.32f * visibilityFraction", "0.3f * visibilityFraction"), [])
+        self.assertEqual(self.mutated(SIDE_DRAWER_PATH, "0.32f * visibilityFraction", "0.3f * visibilityFraction"), [])
         self.assertEqual(self.mutated(M04B_SOFTWARE_HOME_PATH, "120\n", "124\n"), [])
 
     def test_drawer_back_cannot_capture_hidden_pages_or_skip_dismiss(self) -> None:
@@ -50,7 +51,11 @@ class ShellPresentationContractsTest(unittest.TestCase):
             ("if (!isVisible)", "if (isVisible)"),
         ):
             with self.subTest(change=before):
-                self.assertTrue(any("consume Back" in error for error in self.mutated(M04B_AI_DRAWER_PATH, before, after)))
+                self.assertTrue(any("consume Back" in error for error in self.mutated(SIDE_DRAWER_PATH, before, after)))
+        self.assertTrue(any("consume Back" in error for error in self.mutated(
+            M04B_AI_DRAWER_PATH, "KiyoriModalSideDrawer(isOpen, onDismiss, modifier)",
+            "KiyoriModalSideDrawer(true, {}, modifier)",
+        )))
 
     def test_drawer_registry_and_selection_cannot_be_replaced_with_local_state(self) -> None:
         for before, after in (

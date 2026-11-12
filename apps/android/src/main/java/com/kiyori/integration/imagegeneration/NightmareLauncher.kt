@@ -6,7 +6,7 @@ import android.os.Build
 import android.widget.Toast
 import com.abrah.nightmare.MainActivity
 
-/** 入口兼容层不加载原生库，不创建第二任务 owner，不改变原版主题。 */
+/** 入口仅交接来源和已解析的外观快照，不加载原生库或创建第二任务 owner。 */
 internal object NightmareLauncher {
     fun supported(context: Context): Boolean {
         if (Build.VERSION.SDK_INT >= 31) return true
@@ -14,6 +14,7 @@ internal object NightmareLauncher {
         return false
     }
     fun intent(context: Context, settings: Boolean = false): Intent = Intent(context, MainActivity::class.java).apply {
+        KiyoriImageGenerationAppearance.applyTo(this)
         if (settings) putExtra("nightmare.initial_view", "settings")
     }
     fun open(context: Context) {

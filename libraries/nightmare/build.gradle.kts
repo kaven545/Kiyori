@@ -8,6 +8,7 @@ plugins {
 
 val prepareNightmare = tasks.register<PrepareNightmareTask>("prepareNightmare") {
     script.set(rootProject.layout.projectDirectory.file("tools/nightmare_mobile/integration.py"))
+    uiScript.set(rootProject.layout.projectDirectory.file("tools/nightmare_mobile/ui_adaptation.py"))
     sourceLock.set(layout.projectDirectory.file("upstream.json"))
     originalSources.set(layout.projectDirectory.dir("upstream"))
     foxletSources.set(layout.projectDirectory.dir("foxlet"))

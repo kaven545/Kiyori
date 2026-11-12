@@ -11,6 +11,7 @@ apps/android/src/main/java/com/kiyori/feature/anime/AnimePlayback.kt
 apps/android/src/main/java/com/kiyori/feature/anime/AnimeRepository.kt
 apps/android/src/main/java/com/kiyori/feature/anime/AnimeScreen.kt
 apps/android/src/main/java/com/kiyori/feature/anime/AnimeSourcePage.kt
+apps/android/src/main/java/com/kiyori/feature/browser/BrowserBookmarkFiles.kt
 apps/android/src/main/java/com/kiyori/feature/scanner/CodeScannerCamera.kt
 apps/android/src/main/java/com/kiyori/feature/scanner/KiyoriCodeScannerPage.kt
 apps/android/src/main/java/com/kiyori/integration/ai/navigation/KiyoriAiNavigationIntegration.kt

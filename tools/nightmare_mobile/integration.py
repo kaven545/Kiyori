@@ -1,4 +1,4 @@
-"""Freeze, verify and stage the original Nightmare sources without editing its UI."""
+"""Verify immutable runtime sources and stage the reviewed Kiyori integration."""
 from __future__ import annotations
 
 import argparse
@@ -13,6 +13,7 @@ import tarfile
 import urllib.request
 import xml.etree.ElementTree as ET
 import zipfile
+from ui_adaptation import adapt, adapt_values
 
 ROOT = Path(__file__).resolve().parents[2]
 MODULE = ROOT / "libraries/nightmare"
@@ -159,8 +160,16 @@ def stage(output: Path) -> None:
             continue
         relative = p.relative_to(src)
         data = p.read_bytes()
+        if relative.parts[0] == "res" and (relative.parts[1].startswith("mipmap") or p.name == "brand_logo.png"):
+            # 原应用的启动图标/字标不属于内置工具；精确移除旧生成物，不触碰只读来源。
+            stale = output / relative.with_name("nightmare_" + relative.name)
+            if stale.is_file():
+                if stale.read_bytes() != data and p.suffix != ".xml":
+                    raise ValueError(f"Unexpected generated branding resource: {stale}")
+                stale.unlink()
+            continue
         if p.suffix == ".kt":
-            t = data.decode("utf-8")
+            t = adapt(relative, data.decode("utf-8").replace("\r\n", "\n"))
             t = re.sub(r"(?<!android\.)\bR\.(\w+)\.(\w+)",
                        lambda m: "R." + m[1] + "." + mapping.get((m[1], m[2]), m[2]), t)
             if p.name == "NodeInspector.kt":
@@ -206,7 +215,7 @@ def stage(output: Path) -> None:
                     'if (intent.component?.className != "com.abrah.nightmare.HarnessEntry") return', "harness-identity")
                 t = replace_once(t, 'val vm: HarnessViewModel = viewModel()',
                     'val vm: HarnessViewModel = viewModel()\n'
-                    '            androidx.compose.runtime.LaunchedEffect(Unit) {\n'
+                    '            androidx.compose.runtime.LaunchedEffect(hostIntent) {\n'
                     '                when (intent.getStringExtra("nightmare.initial_view")) {\n'
                     '                    "settings" -> vm.setCanvasVisible(false)\n'
                     '                    "models" -> vm.setModelsVisible(true)\n'
@@ -224,7 +233,7 @@ def stage(output: Path) -> None:
         elif relative.parts[0] == "res":
             kind = relative.parts[1].split("-")[0]
             if kind == "values":
-                t = data.decode("utf-8")
+                t = adapt_values(p, data.decode("utf-8"))
                 t = re.sub(r'(<(?:string|color|style|dimen|bool|integer|plurals|string-array|integer-array|array)\b[^>]*\bname=")([^\"]+)(")',
                            lambda m: m[1] + "nightmare_" + m[2] + m[3], t)
                 t = re.sub(r'(<string name="nightmare_app_name">)[^<]*(</string>)',
@@ -267,6 +276,13 @@ def stage(output: Path) -> None:
         write(output / "assets/nightmare-origin/foxlet-LICENSE", foxlet_license.read_bytes())
     test_source = MODULE / "upstream/app/src/test/java"
     for p in sorted(test_source.rglob("*.kt")):
+        if p.name == "ShellDrawerScreenshotTest.kt":
+            # 两个场景转入宿主 ImageGenerationUiTest，直接渲染真实共享抽屉。
+            # 库不依赖 app，原独立字标/赞助抽屉截图已不属于当前产品契约。
+            stale = output.parent / "test/java" / p.relative_to(test_source)
+            if stale.exists():
+                stale.unlink()
+            continue
         t = p.read_text(encoding="utf-8")
         t = re.sub(r"(?<!android\.)\bR\.(\w+)\.(\w+)",
                    lambda m: "R." + m[1] + "." + mapping.get((m[1], m[2]), m[2]), t)

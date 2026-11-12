@@ -123,10 +123,10 @@ internal fun ToolboxPage(
     searching: Boolean,
     onSearchChange: (Boolean) -> Unit,
     modifier: Modifier = Modifier,
+    preferences: ToolboxPreferenceState = rememberToolboxPreferences(),
 ) {
     val tools = rememberToolboxCatalog()
     val context = LocalContext.current
-    val preferences = rememberToolboxPreferences()
     val scope = rememberCoroutineScope()
     var query by rememberSaveable { mutableStateOf("") }
     var previousQuery by rememberSaveable { mutableStateOf("") }
@@ -230,57 +230,61 @@ internal fun ToolboxPage(
                         keyboardActions = KeyboardActions(onSearch = { focus.clearFocus() }))
                 }
                 ToolboxPreferenceNotice(preferences)
-                val matches = remember(tools, query, display) {
-                    searchToolboxItems(tools, display, query)
-                }
-                LazyColumn(state = if (searching) searchState else listState,
-                    contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 14.dp, bottom = if (!searching && onBack == null) 86.dp else 24.dp),
-                    verticalArrangement = Arrangement.spacedBy(14.dp),
-                    modifier = Modifier.weight(1f)) {
-                    if (searching) {
-                        item("search") {
-                            Text(if (query.isBlank()) "全部工具 · ${tools.size}" else "找到 ${matches.size} 个工具", Modifier.padding(vertical = 16.dp), style = MaterialTheme.typography.labelLarge,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant)
-                            if (matches.isEmpty()) com.kiyori.ui.components.KiyoriStateMessage(
-                                "未找到相关工具", "试试更短的名称，或输入 PDF、朗读等用途。",
-                                badge = { Icon(Icons.Outlined.SearchOff, null, Modifier.size(32.dp), tint = kiyoriIconColor(Icons.Outlined.SearchOff)) },
-                                action = { TextButton(onClick = { query = ""; requester.requestFocus() }) { Text("查看全部工具") } },
-                            )
-                            ToolboxToolCollection(matches, palette, display.viewMode, open, { showMenu(it, toolboxGroupId(it, display)) })
-                        }
-                    } else {
-                        item("favorites") {
-                            ToolboxGroupCard {
-                                val favorites = orderedToolboxFavorites(tools, preferences.value?.favorites.orEmpty())
-                                ToolboxSectionTitle("常用工具", preferences.value?.collapsed?.contains(TOOLBOX_FAVORITES_GROUP) == true,
-                                    count = favorites.size,
-                                    enabled = preferences.value != null && !preferences.saving,
-                                    onToggle = { scope.launch { preferences.save { toggleCategory(TOOLBOX_FAVORITES_GROUP) } } },
-                                    onManage = { editingGroup = TOOLBOX_FAVORITES_GROUP })
-                                if (preferences.value?.collapsed?.contains(TOOLBOX_FAVORITES_GROUP) != true) {
-                                    if (preferences.value != null && favorites.isEmpty()) OutlinedButton(onClick = { editingGroup = TOOLBOX_FAVORITES_GROUP }, enabled = !preferences.saving) {
-                                        Icon(Icons.Outlined.Add, null, Modifier.size(18.dp)); Spacer(Modifier.width(6.dp)); Text("添加常用工具")
+                // DataStore 的首个值到达前没有可展示的布局。不能把默认 LIST 当作
+                // 已加载偏好绘制，否则胶囊用户每次重进组合都会看到一帧列表。
+                if (preferences.value != null) {
+                    val matches = remember(tools, query, display) {
+                        searchToolboxItems(tools, display, query)
+                    }
+                    LazyColumn(state = if (searching) searchState else listState,
+                        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 14.dp, bottom = if (!searching && onBack == null) 86.dp else 24.dp),
+                        verticalArrangement = Arrangement.spacedBy(14.dp),
+                        modifier = Modifier.weight(1f)) {
+                        if (searching) {
+                            item("search") {
+                                Text(if (query.isBlank()) "全部工具 · ${tools.size}" else "找到 ${matches.size} 个工具", Modifier.padding(vertical = 16.dp), style = MaterialTheme.typography.labelLarge,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                if (matches.isEmpty()) com.kiyori.ui.components.KiyoriStateMessage(
+                                    "未找到相关工具", "试试更短的名称，或输入 PDF、朗读等用途。",
+                                    badge = { Icon(Icons.Outlined.SearchOff, null, Modifier.size(32.dp), tint = kiyoriIconColor(Icons.Outlined.SearchOff)) },
+                                    action = { TextButton(onClick = { query = ""; requester.requestFocus() }) { Text("查看全部工具") } },
+                                )
+                                ToolboxToolCollection(matches, palette, display.viewMode, open, { showMenu(it, toolboxGroupId(it, display)) })
+                            }
+                        } else {
+                            item("favorites") {
+                                ToolboxGroupCard {
+                                    val favorites = orderedToolboxFavorites(tools, preferences.value?.favorites.orEmpty())
+                                    ToolboxSectionTitle("常用工具", preferences.value?.collapsed?.contains(TOOLBOX_FAVORITES_GROUP) == true,
+                                        count = favorites.size,
+                                        enabled = preferences.value != null && !preferences.saving,
+                                        onToggle = { scope.launch { preferences.save { toggleCategory(TOOLBOX_FAVORITES_GROUP) } } },
+                                        onManage = { editingGroup = TOOLBOX_FAVORITES_GROUP })
+                                    if (preferences.value?.collapsed?.contains(TOOLBOX_FAVORITES_GROUP) != true) {
+                                        if (preferences.value != null && favorites.isEmpty()) OutlinedButton(onClick = { editingGroup = TOOLBOX_FAVORITES_GROUP }, enabled = !preferences.saving) {
+                                            Icon(Icons.Outlined.Add, null, Modifier.size(18.dp)); Spacer(Modifier.width(6.dp)); Text("添加常用工具")
+                                        }
+                                        ToolboxToolCollection(favorites, palette, display.viewMode, open, { showMenu(it, TOOLBOX_FAVORITES_GROUP) })
                                     }
-                                    ToolboxToolCollection(favorites, palette, display.viewMode, open, { showMenu(it, TOOLBOX_FAVORITES_GROUP) })
                                 }
                             }
-                        }
-                        display.layout.orderedGroups().forEach { category ->
-                            val items = orderedToolboxGroup(tools, category.id, display)
-                            if (items.isNotEmpty()) item(category.id) {
-                                ToolboxGroupCard {
-                                    ToolboxSectionTitle(category.title, preferences.value?.collapsed?.contains(category.id) == true,
-                                        count = items.size,
-                                        enabled = preferences.value != null && !preferences.saving,
-                                        onToggle = { scope.launch { preferences.save { toggleCategory(category.id) } } },
-                                        onManage = { editingGroup = category.id })
-                                    if (preferences.value?.collapsed?.contains(category.id) != true) ToolboxToolCollection(items, palette, display.viewMode, open,
-                                        { showMenu(it, category.id) })
+                            display.layout.orderedGroups().forEach { category ->
+                                val items = orderedToolboxGroup(tools, category.id, display)
+                                if (items.isNotEmpty()) item(category.id) {
+                                    ToolboxGroupCard {
+                                        ToolboxSectionTitle(category.title, preferences.value?.collapsed?.contains(category.id) == true,
+                                            count = items.size,
+                                            enabled = preferences.value != null && !preferences.saving,
+                                            onToggle = { scope.launch { preferences.save { toggleCategory(category.id) } } },
+                                            onManage = { editingGroup = category.id })
+                                        if (preferences.value?.collapsed?.contains(category.id) != true) ToolboxToolCollection(items, palette, display.viewMode, open,
+                                            { showMenu(it, category.id) })
+                                    }
                                 }
                             }
                         }
                     }
-                }
+                } else Spacer(Modifier.weight(1f))
             }
         }
         tools.firstOrNull { it.id == movingId }?.takeIf { active }?.let { tool ->

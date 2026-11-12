@@ -69,6 +69,11 @@ fun KiyoriTheme(content: @Composable () -> Unit) {
             themeMode == UserPreferencesManager.THEME_MODE_DARK
         }
     val colorScheme = resolveKiyoriColorScheme(darkTheme)
+    androidx.compose.runtime.SideEffect {
+        com.kiyori.integration.imagegeneration.KiyoriImageGenerationAppearance.update(
+            useSystemTheme, darkTheme, useCustomFont, fontType, systemFontName,
+            customFontPath, fontScale, statusBarHidden)
+    }
 
     val liquidGlassBackdrop = rememberLayerBackdrop()
     val waterGlassState = if (isWaterGlassSupported()) rememberLiquidState() else null

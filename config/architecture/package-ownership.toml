@@ -112,7 +112,18 @@ allowed_import_roots = [
 forbidden_import_roots = ["com.kiyori.app", "com.kiyori.feature", "com.kiyori.integration"]
 forbid_inherited_runtime = true
 
-# 图片生成启动接线不持有原版执行/模型/作品状态。
+# 图片生成接线只提供启动、外观快照和共享呈现，不持有执行/模型/作品或宿主数据状态。
+[[ownership]]
+id = "kiyori-nightmare-chrome-integration"
+path = "apps/android/src/main/java/com/kiyori/integration/imagegeneration/KiyoriImageGenerationChrome.kt"
+owner = "kiyori-nightmare-integration"
+sync_zone = "C"
+phase = "nightmare"
+allowed_import_roots = ["com.abrah.nightmare", "com.kiyori.design.theme", "com.kiyori.ui.components", "com.kiyori.platform.window"]
+forbidden_import_roots = ["com.kiyori.app", "com.kiyori.data", "com.kiyori.runtime", "com.kiyori.feature"]
+# 与阅读 Chrome 相同，共享纯 UI 的历史符号不等于继承业务运行时。
+forbid_inherited_runtime = false
+
 [[ownership]]
 id = "kiyori-nightmare-integration"
 path = "apps/android/src/main/java/com/kiyori/integration/imagegeneration/**"

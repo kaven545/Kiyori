@@ -1,39 +1,21 @@
 package com.kiyori.app.shell
 
-import android.app.Activity
-import android.content.Context
-import android.content.ContextWrapper
-import androidx.activity.compose.BackHandler
-import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.tween
-import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
-import androidx.compose.foundation.layout.asPaddingValues
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.statusBars
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -41,15 +23,10 @@ import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.zIndex
-import androidx.window.layout.FoldingFeature
-import androidx.window.layout.WindowInfoTracker
 import com.ai.assistance.operit.R
 import com.kiyori.app.ai.navigation.LocalAppNavigationModel
 import com.kiyori.app.ai.navigation.NavigationEntrySpec
@@ -70,7 +47,6 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.withContext
 
-private const val AI_DRAWER_ANIMATION_MILLIS = 280
 private val AI_DRAWER_PLUGIN_TONES =
     listOf(
         KiyoriSemanticTone.PURPLE,
@@ -93,96 +69,11 @@ internal fun KiyoriModalAiDrawer(
     onOpenMusic: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val density = LocalDensity.current
-    val drawerTopInset = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
-    val separatingFoldLeftPx = rememberSeparatingVerticalFoldLeftPx()
-    val visibilityFraction by
-        animateFloatAsState(
-            targetValue = if (isOpen) 1f else 0f,
-            animationSpec = tween(durationMillis = AI_DRAWER_ANIMATION_MILLIS),
-            label = "kiyoriAiDrawerVisibility",
+    com.kiyori.ui.components.KiyoriModalSideDrawer(isOpen, onDismiss, modifier) {
+        KiyoriAiDrawerContent(
+            isOpen, selectedEntryId, navigationEntries, isNetworkAvailable, networkType,
+            onEntrySelected, onOpenDocument, onOpenMusic, onDismiss, onClose,
         )
-    val isVisible = isOpen || visibilityFraction > 0.001f
-
-    BackHandler(enabled = isVisible) {
-        if (isOpen) {
-            onDismiss()
-        }
-    }
-
-    if (!isVisible) {
-        return
-    }
-
-    BoxWithConstraints(modifier = modifier.fillMaxSize()) {
-        val foldLeftDp =
-            separatingFoldLeftPx?.let { foldLeftPx ->
-                foldLeftPx / density.density
-            }
-        val drawerWidth =
-            calculateKiyoriAiDrawerWidthDp(
-                windowWidthDp = maxWidth.value,
-                separatingFoldLeftDp = foldLeftDp,
-            ).dp
-        val backgroundInteractionSource = remember { MutableInteractionSource() }
-        val drawerInteractionSource = remember { MutableInteractionSource() }
-
-        Box(
-            modifier =
-                Modifier
-                    .fillMaxSize()
-                    .background(
-                        MaterialTheme.colorScheme.scrim.copy(alpha = 0.32f * visibilityFraction),
-                    )
-                    .clickable(
-                        interactionSource = backgroundInteractionSource,
-                        indication = null,
-                        onClick = { if (isOpen) onDismiss() },
-                    ),
-        )
-
-        Box(
-            modifier =
-                Modifier
-                    .width(drawerWidth)
-                    .padding(top = drawerTopInset)
-                    .fillMaxHeight()
-                    .graphicsLayer {
-                        translationX = -drawerWidth.toPx() * (1f - visibilityFraction)
-                    }
-                    .clickable(
-                        interactionSource = drawerInteractionSource,
-                        indication = null,
-                        onClick = {},
-                    )
-                    .zIndex(1f),
-        ) {
-            Surface(
-                modifier = Modifier.fillMaxSize(),
-                shape =
-                    RoundedCornerShape(
-                        topStart = 0.dp,
-                        topEnd = 16.dp,
-                        bottomEnd = 16.dp,
-                        bottomStart = 0.dp,
-                    ),
-                color = MaterialTheme.colorScheme.surface,
-                shadowElevation = 8.dp,
-            ) {
-                KiyoriAiDrawerContent(
-                    isOpen = isOpen,
-                    selectedEntryId = selectedEntryId,
-                    navigationEntries = navigationEntries,
-                    isNetworkAvailable = isNetworkAvailable,
-                    networkType = networkType,
-                    onEntrySelected = onEntrySelected,
-                    onOpenDocument = onOpenDocument,
-                    onOpenMusic = onOpenMusic,
-                    onCollapse = onDismiss,
-                    onClose = onClose,
-                )
-            }
-        }
     }
 }
 
@@ -370,33 +261,3 @@ internal fun countKiyoriAiDrawerToolboxEntries(
     navigationEntries: List<NavigationEntrySpec>,
 ): Int =
     buildToolboxCatalog(navigationEntries).size
-
-@Composable
-private fun rememberSeparatingVerticalFoldLeftPx(): Int? {
-    val context = LocalContext.current
-    val activity = remember(context) { context.findActivity() }
-    val foldLeftPx by
-        produceState<Int?>(initialValue = null, activity) {
-            WindowInfoTracker.getOrCreate(context)
-                .windowLayoutInfo(activity)
-                .collect { layoutInfo ->
-                    value =
-                        layoutInfo.displayFeatures
-                            .filterIsInstance<FoldingFeature>()
-                            .filter { feature ->
-                                feature.isSeparating &&
-                                    feature.orientation == FoldingFeature.Orientation.VERTICAL &&
-                                    feature.bounds.left > 0
-                            }
-                            .minOfOrNull { feature -> feature.bounds.left }
-                }
-        }
-    return foldLeftPx
-}
-
-private tailrec fun Context.findActivity(): Activity =
-    when (this) {
-        is Activity -> this
-        is ContextWrapper -> baseContext.findActivity()
-        else -> error("KiyoriModalAiDrawer must be hosted by an Activity")
-    }

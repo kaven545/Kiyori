@@ -1,5 +1,11 @@
 # 架构边界控制面
 
+2026-11-12 图片生成 UI 融合：接线 owner 精确开放运行时呈现接口、共享设计/抽屉和系统栏，
+继续禁止宿主 app、data、runtime 和 feature 依赖。审阅隔离进程的纯 Chrome 安装后更新
+Application 摘要；AI 抽屉的 Back 契约移至其与图片生成共用的侧抽屉，正反测试同时覆盖委托。
+语义消费者新增图片生成 Chrome；并核对补齐本轮起点已存在的 BrowserConsoleSheet 语义导入与
+BrowserBookmarkFiles 日志导入，只更新消费者登记，不改浏览器实现或放宽数据权限。
+
 2026-11-12 图片生成替换：旧 Anima/LocalImage 工作台 UI 退出，撤销两组空 owner、两条底栏继承边
 及已删除 UI 的主题、日志和路径消费者；图片生成启动器仅允许引用原版 MainActivity。
 兼容路由只调用该启动器，不持有原版状态。审阅 Application 的 `:nightmare` 上下文及提前返回后

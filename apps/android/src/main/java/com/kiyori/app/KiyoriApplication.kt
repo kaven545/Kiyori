@@ -137,8 +137,12 @@ class KiyoriApplication :
         // UID 判定在 API 24 起可用，不向隔离进程不可访问的系统服务查询进程身份。
         if (!Process.isApplicationUid(Process.myUid())) return
         val processName = CrashProcessIdentity.currentProcessName(this)
-        // 原版图片生成自行管理主题、模型与任务；不能在其进程创建宿主业务 owner。
-        if (processName == "$packageName:nightmare") return
+        // 隔离进程只接入纯 UI；不创建宿主 DataStore、数据库、网络或任务 owner。
+        if (processName == "$packageName:nightmare") {
+            com.abrah.nightmare.embedded.ImageGenerationDesign.install(
+                com.kiyori.integration.imagegeneration.KiyoriImageGenerationChrome)
+            return
+        }
         if (processName == "$packageName:reader") {
             // 必须先于浏览器、数据库、插件和全局网络初始化。阅读复用上游运行时，
             // 只使用自己的存储/WebView；不在这个进程启动第二个 Kiyori owner。

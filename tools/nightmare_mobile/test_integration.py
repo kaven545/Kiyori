@@ -8,9 +8,42 @@ from unittest.mock import patch
 import zipfile
 
 import integration as subject
+from ui_adaptation import adapt, adapt_values
 
 
 class IntegrationTest(unittest.TestCase):
+    def test_production_ui_adaptations_are_complete_and_keep_sources_pristine(self):
+        root = subject.MODULE / "upstream/app/src/main"
+        # Exercise every production file, including structural guards, without relying on
+        # a stale generated build or a fixture which mirrors the replacement implementation.
+        before = subject.entries(root)
+        sources = {p.relative_to(root).as_posix(): adapt(p, p.read_text(encoding="utf-8"))
+                   for p in root.rglob("*.kt") if "cpp" not in p.relative_to(root).parts}
+        all_ui = "\n".join(t for p, t in sources.items() if "/ui/" in p or "/canvas/" in p)
+        for marker in ("buymeacoffee.com", "COFFEE_URL", "SupportDialog", "support_coffee", "brand_logo", '"v$version"'):
+            self.assertNotIn(marker, all_ui)
+        main = sources["java/com/abrah/nightmare/MainActivity.kt"]
+        self.assertLess(main.index("setContent {"), main.index("SelectedModel.load("))
+        self.assertLess(main.index("SelectedModel.load("), main.index("ModelCatalog.refreshInstalled("))
+        self.assertLess(main.index("ModelCatalog.refreshInstalled("), main.index("Prefs.load("))
+        self.assertIn("Dispatchers.IO", main)
+        # Algorithms, JNI and storage must be byte-equivalent apart from existing integration
+        # rewrites; the UI transform has no authority to edit these owners.
+        for name in ("HarnessViewModel.kt", "Executor.kt", "ModelStorage.kt", "ImageSaver.kt", "Graph.kt"):
+            path = root / "java/com/abrah/nightmare" / name
+            self.assertEqual(adapt(path, path.read_text(encoding="utf-8")), path.read_text(encoding="utf-8"))
+        self.assertEqual(subject.entries(root), before)
+
+    def test_all_locales_remove_sponsorship_but_preserve_existing_storage_paths(self):
+        for path in (subject.MODULE / "upstream/app/src/main/res").glob("values*/strings.xml"):
+            text = adapt_values(path, path.read_text(encoding="utf-8"))
+            self.assertNotIn('name="support_', text)
+            self.assertNotIn('name="drawer_support"', text)
+            original = path.read_text(encoding="utf-8")
+            self.assertEqual(original.count("Download/Nightmare"), text.count("Download/Nightmare"))
+        self.assertIn('"图片生成"', adapt(Path("LibraryScreen.kt"),
+            (subject.MODULE / "upstream/app/src/main/java/com/abrah/nightmare/ui/LibraryScreen.kt").read_text(encoding="utf-8")))
+
     def test_actual_pristine_tree_and_all_production_sources_are_locked(self):
         lock = subject.audit()
         self.assertEqual(lock["revision"], subject.REVISION)

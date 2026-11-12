@@ -710,6 +710,7 @@
 | [01_source_and_architecture.md](TODO/nightmare_mobile_integration/01_source_and_architecture.md) | 源码研究与兼容方案 |
 | [02_parity_and_validation.md](TODO/nightmare_mobile_integration/02_parity_and_validation.md) | 功能与验收矩阵 |
 | [03_environment_and_build.md](TODO/nightmare_mobile_integration/03_environment_and_build.md) | 环境、依赖与构建准备 |
+| [04_kiyori_ui.md](TODO/nightmare_mobile_integration/04_kiyori_ui.md) | 图片生成 Kiyori 界面融合 |
 | [index.md](TODO/nightmare_mobile_integration/index.md) | Nightmare Mobile 图片生成完整内置 |
 
 ## docs/TODO/office_document_suite

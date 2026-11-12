@@ -64,7 +64,7 @@
 | 文档工作台 | `DocumentWorkspace` 持有活动正文、后台窗口快照、修订、阅读进度与草稿；Shell 挂载一次模态 Host 并提供文件管理原索引；单个 Office 引擎只服务活动文档 | [文档工作台](docs/doc-src/architecture/document_workbench.md) |
 | 内置阅读 | `kiyori.reading` 打开同 APK 的 Legado MD3 `:reader` 进程；界面采用 Kiyori 纯设计 token，书架、章节进度、书源与正文样式归阅读 owner，文档 TXT/EPUB 以只读 URI 交接，草稿仍归工作台 | [MD3 阅读](docs/doc-src/contracts/legado_md3_reading.md) |
 | 记忆与知识 | 内置 `MemoryLibraryPlugin` 组合工具箱入口、工具与后台任务；`MemoryRepository` 持有同一空间内的事实与派生向量；Rust `memory` 持有分块与图扩展算法，日记结构由 `MemoryDiaryPolicy` 解析；`user.md` 仍由用户档案所有者维护 | [记忆与知识](docs/doc-src/architecture/memory_knowledge.md) |
-| 图片生成 | 既有工具 ID 与兼容路由进入同 APK `:nightmare` 进程；固定 Nightmare Mobile 原版 `MainActivity` / `HarnessViewModel`、执行器及存储持有功能，原主题保留；Android 12+，数据根与偏好加命名空间。旧 Kiyori 模型、作品和转换工具保留，不自动迁移或改用旧后端；完整功能与视觉一致性待验收 | [内置合同](docs/doc-src/architecture/nightmare_mobile.md)、[替换专项](docs/TODO/nightmare_mobile_integration/index.md) |
+| 图片生成 | 既有工具 ID 与兼容路由进入同 APK `:nightmare` 进程；固定 Nightmare Mobile 原版 `MainActivity` / `HarnessViewModel`、执行器及存储持有功能，主题与抽屉复用 Kiyori，外观快照由主进程交接；Android 12+，数据根与偏好加命名空间。旧 Kiyori 模型、作品和转换工具保留，不自动迁移或改用旧后端；完整功能与本轮 UI 现场待验收 | [内置合同](docs/doc-src/architecture/nightmare_mobile.md)、[替换专项](docs/TODO/nightmare_mobile_integration/index.md) |
 | 图片处理 | 工具箱 IMAGE 组位于文本处理与 AI 助手之间；`ImageWorkbenchViewModel` 持有拼接、缩小、放大会话，`ImageFiles` 处理副本与导出，`RealSrModels` 持有按需下载的超分模型；不接管生成作品或模型 | [图片处理](docs/doc-src/contracts/image_processing.md) |
 
 GitHub 默认使用 Kiyori 公开 Client ID 的设备验证码授权，普通用户无需 secret 或自建 PAT；

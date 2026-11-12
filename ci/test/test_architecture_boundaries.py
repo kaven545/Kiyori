@@ -2372,7 +2372,10 @@ class ArchitectureBoundaryTest(unittest.TestCase):
                 'apps/android/src/main/java/com/kiyori/feature/floating/FloatingWindowTheme.kt',
             },
         }
-        expected_import_consumers["resolveKiyoriColorScheme"] = {"apps/android/src/main/java/com/kiyori/integration/ai/onboarding/KiyoriOnboardingDesign.kt"}
+        expected_import_consumers["resolveKiyoriColorScheme"] = {
+            "apps/android/src/main/java/com/kiyori/integration/ai/onboarding/KiyoriOnboardingDesign.kt",
+            "apps/android/src/main/java/com/kiyori/integration/imagegeneration/KiyoriImageGenerationChrome.kt",
+        }
         for symbol, consumers in expected_import_consumers.items():
             for relative_path in consumers:
                 imports_by_consumer.setdefault(relative_path, set()).add(symbol)
@@ -2650,6 +2653,8 @@ class ArchitectureBoundaryTest(unittest.TestCase):
             for name in ("KiyoriFileHomePage.kt", "KiyoriFileHomeManager.kt", "KiyoriFileSearchPage.kt")
         ]
         color_text_paths = {
+            "apps/android/src/main/java/com/kiyori/feature/browser/BrowserConsoleSheet.kt": ["KiyoriSemanticTone"],
+            "apps/android/src/main/java/com/kiyori/integration/imagegeneration/KiyoriImageGenerationChrome.kt": ["KiyoriSemanticTone"],
             "apps/android/src/main/java/com/kiyori/app/shell/KiyoriHistoryDrawerHost.kt": ["KiyoriSemanticTone"],
             "apps/android/src/main/java/com/kiyori/feature/chat/components/part/ToolDisplayComponents.kt": ["KiyoriSemanticTone", "resolveColors"],
             "apps/android/src/main/java/com/kiyori/feature/browser/WebSessionBrowserDiagnosticSheet.kt": ["KiyoriSemanticTone", "resolveColors"],
@@ -3680,6 +3685,7 @@ class ArchitectureBoundaryTest(unittest.TestCase):
             M03_APPLICATION_PATH,
             M04_ROOT_PATH,
             M04D_MAIN_DISPLAY_COORDINATOR_PATH,
+            'apps/android/src/main/java/com/kiyori/feature/browser/BrowserBookmarkFiles.kt',
             M04D_MAIN_SHARED_CONTENT_COORDINATOR_PATH,
             M04D_MAIN_TASK_VISIBILITY_COORDINATOR_PATH,
             M04D_MAIN_ORIENTATION_COORDINATOR_PATH,
