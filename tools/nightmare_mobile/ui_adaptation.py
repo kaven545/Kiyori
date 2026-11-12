@@ -195,7 +195,7 @@ def adapt(path: Path, text: str) -> str:
         if name == "ReviewSheet.kt":
             text = text.replace(".height(56.dp)", ".heightIn(min = 40.dp)")
             text = once(text, "import androidx.compose.foundation.layout.height", "import androidx.compose.foundation.layout.heightIn\nimport androidx.compose.foundation.layout.height")
-    return adapt_navigation(path, text)
+    return adapt_refinements(path, adapt_navigation(path, text))
 
 
 def adapt_navigation(path: Path, text: str) -> str:
@@ -401,4 +401,179 @@ def adapt_navigation(path: Path, text: str) -> str:
         text = text.replace("MaterialTheme.typography.titleLarge", "MaterialTheme.typography.titleMedium")
         text = text.replace("MaterialTheme.typography.titleMedium", "MaterialTheme.typography.titleSmall")
         text = text.replace("Arrangement.spacedBy(16.dp)", "Arrangement.spacedBy(12.dp)")
+    return text
+
+
+def adapt_refinements(path: Path, text: str) -> str:
+    """Quick controls, pinned filters and saved-flow management over the same owners."""
+    name = path.name
+    chrome = "com.abrah.nightmare.embedded.ImageGenerationDesign.requireChrome()"
+    if name == "MainActivity.kt":
+        text = once(text, "            modelLabel = vm.modelLabel,", """            modelLabel = vm.modelLabel,
+            modelPicker = { com.abrah.nightmare.embedded.InstalledModelPicker(
+                vm.modelLabel, vm.quickModelRows, vm.working, vm::switchInstalledModel) },""")
+        text = once(text, "            onOpenWorkflow = { name -> vm.closeLibrary(); vm.setCanvasVisible(true); vm.openSaved(name) },", """            onOpenWorkflow = { name -> vm.closeLibrary(); vm.setCanvasVisible(true); vm.openSaved(name) },
+            onRenameWorkflow = { from, to -> vm.renameWorkflow(from, to); vm.workflowError == null },
+            onDeleteWorkflow = { name -> vm.deleteSaved(name); vm.workflowError == null },
+            onMoveWorkflow = vm::moveSavedWorkflow,
+            workflowError = vm.workflowError,
+            onDismissWorkflowError = vm::dismissWorkflowError,
+            validateWorkflowName = vm::workflowNameError,""")
+        text = once(text, """                if (vm.viewingSet.isNotEmpty()) androidx.compose.ui.window.Dialog(
+                    onDismissRequest = { vm.closeResult() },
+                    properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false),
+                ) {""", "                if (vm.viewingSet.isNotEmpty()) " + chrome + ".Preview(onDismiss = vm::closeResult) {")
+        text = once(text, """                    val viewerHeight = com.abrah.nightmare.canvas.rememberDialogHeight()
+                    Box(Modifier.fillMaxWidth().height(viewerHeight)) { com.abrah.nightmare.ui.ResultViewer(""",
+                    "                    Box(Modifier.fillMaxSize()) { com.abrah.nightmare.ui.ResultViewer(")
+    elif name == "ShellDrawer.kt":
+        text = once(text, "    onOpenWorkflow: (String) -> Unit,", """    onOpenWorkflow: (String) -> Unit,
+    onRenameWorkflow: (String, String) -> Boolean,
+    onDeleteWorkflow: (String) -> Boolean,
+    onMoveWorkflow: (String, Int) -> Unit,
+    workflowError: String?, onDismissWorkflowError: () -> Unit,
+    validateWorkflowName: (String) -> String?,""")
+        text = once(text, "        modelCount, flowCount, resultCount, onSettings, workflows, onOpenWorkflow,", """        modelCount, flowCount, resultCount, onSettings, workflows, onOpenWorkflow,
+        onRenameWorkflow, onDeleteWorkflow, onMoveWorkflow, workflowError, onDismissWorkflowError, validateWorkflowName,""")
+    elif name == "CanvasScreen.kt":
+        text = once(text, '    modelLabel: String = "",', '    modelLabel: String = "",\n    modelPicker: (@Composable () -> Unit)? = null,')
+        text = once(text, '    modelLabel: String,', '    modelLabel: String,\n    modelPicker: (@Composable () -> Unit)?,')
+        text = once(text, "        TopBar(\n", "        TopBar(\n            modelPicker = modelPicker,\n")
+        start = text.index("        Column(\n            Modifier.weight(1f).clip(RoundedCornerShape(8.dp))")
+        end = text.index("        IconButton(onClick = onDeviceInfo)", start)
+        text = text[:start] + """        Box(Modifier.weight(1f)) {
+            if (modelPicker != null) modelPicker() else TextButton(onClick = onModels) {
+                Text(modelLabel.ifBlank { "选择模型" }, style = MaterialTheme.typography.labelLarge,
+                    maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
+        }
+""" + text[end:]
+        start = text.index("    val views = com.abrah.nightmare.MainView.entries.filter", text.index("private fun ViewSwitch("))
+        end = text.index("\n/**\n * Name it,", start)
+        text = text[:start] + "    com.abrah.nightmare.embedded.ImageGenerationViewPicker(selected, onPick, hideChat)\n}\n" + text[end:]
+    elif name == "ModelsScreen.kt":
+        notices_start = text.index("        if (error != null) {", text.index("    Column(modifier.fillMaxSize())"))
+        notices_end = text.index('        // ⭐⭐⭐ **The Models BROWSER', notices_start)
+        notices = text[notices_start:notices_end]
+        text = text[:notices_start] + text[notices_end:]
+        start = text.index("        if (fp == null) {\n            androidx.compose.foundation.layout.Box")
+        end = text.index("        if (fp == null && kind == ModelKind.VIDEO", start)
+        text = text[:start] + """        com.abrah.nightmare.embedded.ModelBrowserHeader(
+            query, { query = it }, kinds, kind, { kind = it; familyPage = null; sub = SubKind.ALL },
+            families, fp, { familyPage = it; kind = ModelKind.ALL; sub = SubKind.ALL },
+        )
+""" + notices + text[end:]
+        start = text.index("                    if (fp == null) {\n                        item { SearchBox(query")
+        end = text.index("                        // ⚠ Sub-chips", start)
+        text = text[:start] + """                    if (fp != null) {
+                        item { FamilyHeader(fp, if (fp == Family.WAN) wans.size else rows.count { it.spec.family.page() == fp }, familyNote(fp)) { familyPage = null } }
+""" + text[end:]
+        # The query remains truthful on family and specialist categories too.
+        text = once(text, '                        if (fp == null) query else "",', '                        query,')
+        text = once(text, '                    toolItems { true }', '''                    var matched = false
+                    toolItems { words -> matchesWords(words, query).also { if (it) matched = true } }
+                    if (!matched) item { com.abrah.nightmare.embedded.ModelSearchEmpty() }''')
+        text = once(text, '                    upscalerItems(upscalers)', '''                    val shown = upscalers.filter { matchesWords(it.spec.label + " upscale upscaler", query) }
+                    upscalerItems(shown)
+                    if (shown.isEmpty()) item { com.abrah.nightmare.embedded.ModelSearchEmpty() }''')
+        text = once(text, '                    faceItems()\n                }\n                else -> {',
+                    '                    if (livePortraitWords != null && matchesWords(livePortraitWords, query)) faceItems()\n'
+                    '                    else item { com.abrah.nightmare.embedded.ModelSearchEmpty() }\n                }\n                else -> {')
+        text = once(text, '                video, busy, onInstallVideo, onCancel,', '                video?.takeIf { matchesWords("neodragon video text image", query) }, busy, onInstallVideo, onCancel,')
+        text = once(text, '                wans = wans,', '                wans = wans.filter { matchesQuery(it.spec, query) || matchesWords("video wan motion", query) },')
+        text = once(text, '                            wans, onInstall, { deleting = it }, onUseWan, showNote = false,',
+                    '                            wans.filter { matchesQuery(it.spec, query) }, onInstall, { deleting = it }, onUseWan, showNote = false,')
+        text = once(text, '                        return@LazyColumn\n                    }',
+                    '                        if (wans.none { matchesQuery(it.spec, query) }) item { com.abrah.nightmare.embedded.ModelSearchEmpty() }\n'
+                    '                        return@LazyColumn\n                    }')
+        text = once(text, '        videoModelItems(row, busy, onInstall, onCancel, onConfirmDelete, onUse, wans, onInstallWan, onDeleteWan, onUseWan)',
+                    '        videoModelItems(row, busy, onInstall, onCancel, onConfirmDelete, onUse, wans, onInstallWan, onDeleteWan, onUseWan)\n'
+                    '        if (row == null && wans.isEmpty()) item { com.abrah.nightmare.embedded.ModelSearchEmpty() }')
+    elif name == "HarnessViewModel.kt":
+        at = text.index("    fun refreshWorkflows()")
+        text = once(text, '            val (flows, items) = withContext(Dispatchers.IO) { store.saved() to results.all() }', '''            val snapshot = try {
+                withContext(Dispatchers.IO) { store.saved() to results.all() }
+            } catch (cancelled: kotlinx.coroutines.CancellationException) { throw cancelled }
+            catch (error: Exception) {
+                ErrorReport.record(error)
+                workflowError = error.message ?: error.javaClass.simpleName
+                return@launch
+            }
+            val (flows, items) = snapshot''')
+        at = text.index("    fun refreshWorkflows()")
+        text = text[:at] + """    fun moveSavedWorkflow(name: String, target: Int) {
+        try {
+            store.move(name, target)
+            workflowError = null
+            refreshWorkflows()
+        } catch (error: Exception) {
+            ErrorReport.record(error)
+            workflowError = error.message ?: error.javaClass.simpleName
+        }
+    }
+
+    // 切换当前图的模型，不创建新流程；只能使用原 owner 的完整安装快照。
+    val quickModelRows: List<com.abrah.nightmare.ui.ModelRow>
+        get() {
+            val graph = canvas.workflow.graph
+            val ids = contextKeyModels(graph, typesFor(graph)).toSet()
+            return modelRows.map { it.copy(selected = if (ids.isEmpty()) it.selected else it.spec.id in ids) }
+        }
+
+    fun switchInstalledModel(spec: ModelSpec) {
+        if (working || pendingUse != null || modelRows.none { it.installed && it.spec.id == spec.id }) return
+        if (refuseWhileRendering(spec.label)) return
+        // confirmUse 的 null recipe 只重定向当前画布，保留全部节点和草稿。
+        confirmUse(spec, null)
+    }
+
+""" + text[at:]
+        text = once(text, '        if (spec.id == SelectedModel.id) return',
+                    '        if (spec.id == SelectedModel.id && quickModelRows.any { it.selected && it.spec.id == spec.id }) return')
+        text = once(text, '        store.delete(name)\n        dropDraft("saved:$name")', '''        try {
+            if (!store.delete(name)) { workflowError = "无法删除工作流，请重试"; return }
+        } catch (error: Exception) {
+            ErrorReport.record(error)
+            workflowError = error.message ?: error.javaClass.simpleName
+            return
+        }
+        workflowError = null
+        dropDraft("saved:$name")''')
+    elif name == "WorkflowIo.kt":
+        text = once(text, "class WorkflowStore(private val dir: File) {", "class WorkflowStore(private val dir: File) {\n    private val order = com.abrah.nightmare.embedded.WorkflowOrder(dir)")
+        text = once(text, "            .map { (name, f) -> SavedWorkflow(name, f.lastModified()) }", """            .map { (name, f) -> SavedWorkflow(name, f.lastModified()) }
+            .let { rows -> val byName = rows.associateBy { it.name }; order.ordered(rows.map { it.name }).mapNotNull(byName::get) }
+
+    fun move(name: String, target: Int) {
+        val names = saved().map { it.name }.toMutableList()
+        val from = names.indexOf(name)
+        require(from >= 0) { "工作流已不存在" }
+        require(target in names.indices) { "无效的排序位置" }
+        if (from == target) return
+        names.removeAt(from)
+        names.add(target, name)
+        order.write(names)
+    }""")
+        text = once(text, "    fun delete(name: String): Boolean = file(name).delete()", """    fun delete(name: String): Boolean {
+        val f = file(name)
+        if (!f.exists()) return true
+        if (!f.isFile) return false
+        val before = order.read()
+        if (name in before) order.write(before.filterNot { it == name })
+        if (f.delete()) return true
+        if (name in before) order.write(before)
+        return false
+    }""")
+        # Use the exact Kotlin text (quotes are escaped in its error string).
+        before = r'''        return if (src.renameTo(file(target))) null else "could not rename \"$from\""'''
+        text = once(text, before, r'''        if (!src.renameTo(file(target))) return "could not rename \"$from\""
+        return try {
+            val before = order.read()
+            if (from in before) order.write(before.map { if (it == from) target else it })
+            null
+        } catch (error: Exception) {
+            // 排序提交失败要撤回文件改名，避免画布身份与落盘名称分裂。
+            if (!file(target).renameTo(src)) throw java.io.IOException("工作流改名回滚失败", error)
+            error.message ?: error.javaClass.simpleName
+        }''')
     return text

@@ -52,7 +52,7 @@ class IntegrationTest(unittest.TestCase):
         for name in ("Executor.kt", "ModelStorage.kt", "ImageSaver.kt", "Graph.kt"):
             path = root / "java/com/abrah/nightmare" / name
             self.assertEqual(adapt(path, path.read_text(encoding="utf-8")), path.read_text(encoding="utf-8"))
-        # The ViewModel gains only the sidebar read/guard region and a refresh revision;
+        # The ViewModel gains the reviewed sidebar/quick-picker region and a refresh revision;
         # everything outside this reviewed presentation scope must remain byte-equivalent.
         original = (root / "java/com/abrah/nightmare/HarnessViewModel.kt").read_text(encoding="utf-8")
         owner = sources["java/com/abrah/nightmare/HarnessViewModel.kt"]
@@ -62,7 +62,28 @@ class IntegrationTest(unittest.TestCase):
         new_end = owner.index("    /**", new_start)
         restored = owner[:new_start] + original[old_start:old_end] + owner[new_end:]
         restored = restored.replace("    fun refreshResults() {\n        resultSummaryRevision++\n", "    fun refreshResults() {\n")
+        # A delete failure must keep the draft/current name; this is the only existing
+        # mutation widened in this increment. Everything outside its guard stays original.
+        start = restored.index("    fun deleteSaved(name: String)")
+        end = restored.index('        dropDraft("saved:$name")', start)
+        self.assertIn('if (!store.delete(name))', restored[start:end])
+        self.assertIn('workflowError = null', restored[start:end])
+        restored = restored[:start] + '    fun deleteSaved(name: String) {\n        store.delete(name)\n' + restored[end:]
+        restored = restored.replace('        if (spec.id == SelectedModel.id && quickModelRows.any { it.selected && it.spec.id == spec.id }) return',
+                                    '        if (spec.id == SelectedModel.id) return')
         self.assertEqual(original, restored)
+        self.assertIn('vm.quickModelRows, vm.working, vm::switchInstalledModel', main)
+        self.assertIn('.Preview(onDismiss = vm::closeResult)', main)
+        models = sources['java/com/abrah/nightmare/ui/ModelsScreen.kt']
+        self.assertLess(models.index('ModelBrowserHeader('), models.index('        LazyColumn('))
+        self.assertNotIn('item { SearchBox(query', models)
+        self.assertIn('onMoveWorkflow = vm::moveSavedWorkflow', main)
+        workflow = sources['java/com/abrah/nightmare/canvas/WorkflowIo.kt']
+        original_workflow = (root / 'java/com/abrah/nightmare/canvas/WorkflowIo.kt').read_text(encoding='utf-8')
+        self.assertEqual(workflow[:workflow.index('class WorkflowStore(')],
+                         original_workflow[:original_workflow.index('class WorkflowStore(')])
+        self.assertEqual(workflow[workflow.index('/** One of the user\'s saved graphs'):],
+                         original_workflow[original_workflow.index('/** One of the user\'s saved graphs'):])
         self.assertEqual(subject.entries(root), before)
 
     def test_all_locales_remove_sponsorship_but_preserve_existing_storage_paths(self):

@@ -14,6 +14,8 @@ internal object NightmareLauncher {
         return false
     }
     fun intent(context: Context, settings: Boolean = false): Intent = Intent(context, MainActivity::class.java).apply {
+        // 工具是工具箱的直接工作区；独立进程不应额外引入系统 Activity 侧滑层级。
+        addFlags(Intent.FLAG_ACTIVITY_NO_ANIMATION)
         KiyoriImageGenerationAppearance.applyTo(this)
         if (settings) putExtra("nightmare.initial_view", "settings")
     }

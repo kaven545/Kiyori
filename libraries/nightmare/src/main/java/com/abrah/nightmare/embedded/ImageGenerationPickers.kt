@@ -1,0 +1,171 @@
+package com.abrah.nightmare.embedded
+
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.*
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.*
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import com.abrah.nightmare.Family
+import com.abrah.nightmare.MainView
+import com.abrah.nightmare.ModelSpec
+import com.abrah.nightmare.R
+import com.abrah.nightmare.ui.*
+
+/** 常用操作与 AI 第二行使用相同的轻量层级；模型列表只消费 owner 的安装快照。 */
+@Composable
+fun InstalledModelPicker(label: String, rows: List<ModelRow>, busy: Boolean, onSelect: (ModelSpec) -> Unit) {
+    var expanded by remember { mutableStateOf(false) }
+    val installed = remember(rows) { rows.filter { it.installed } }
+    val menuWidth = (LocalConfiguration.current.screenWidthDp.dp - 32.dp).coerceIn(1.dp, 360.dp)
+    Box(Modifier.fillMaxWidth()) {
+        TextButton(onClick = { expanded = true }, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)
+            .semantics { contentDescription = "切换模型"; stateDescription = label },
+            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
+            colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.onSurface)) {
+            Icon(Icons.Outlined.ViewInAr, null, Modifier.size(18.dp), tint = MaterialTheme.colorScheme.primary)
+            Spacer(Modifier.width(6.dp))
+            Text(label.ifBlank { "选择模型" }, Modifier.weight(1f), style = MaterialTheme.typography.labelLarge,
+                maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Icon(Icons.Outlined.ExpandMore, null, Modifier.size(18.dp))
+        }
+        DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false },
+            modifier = Modifier.width(menuWidth).heightIn(max = 420.dp)) {
+            Text("已安装模型 · ${installed.size}", Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+                style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            if (busy) Text("任务进行中，完成或停止后可切换", Modifier.padding(horizontal = 16.dp, vertical = 6.dp),
+                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            if (installed.isEmpty()) Text("暂无已安装的模型，请从左抽屉的模型页下载或导入。",
+                Modifier.padding(16.dp), style = MaterialTheme.typography.bodyMedium)
+            installed.forEach { row ->
+                DropdownMenuItem(
+                    text = { Column {
+                        Text(row.spec.label, style = MaterialTheme.typography.bodyMedium, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                        Text(row.spec.family.label, style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    } },
+                    leadingIcon = { Icon(Icons.Outlined.ViewInAr, null, Modifier.size(20.dp), tint = MaterialTheme.colorScheme.primary) },
+                    trailingIcon = { if (row.selected) Icon(Icons.Outlined.Check, "当前模型", Modifier.size(20.dp)) },
+                    enabled = !busy,
+                    modifier = Modifier.semantics { selected = row.selected },
+                    onClick = { expanded = false; if (!busy && !row.selected) onSelect(row.spec) },
+                )
+            }
+        }
+    }
+}
+
+@Composable
+fun ImageGenerationViewPicker(selected: MainView, onPick: (MainView) -> Unit, hideChat: Boolean) {
+    var expanded by remember { mutableStateOf(false) }
+    val views = MainView.entries.filter { it.isCanvas && !(hideChat && it == MainView.AGENT) }
+    fun icon(view: MainView) = when (view) {
+        MainView.NODES -> Icons.Outlined.Widgets
+        MainView.AGENT -> Icons.Outlined.Forum
+        else -> Icons.Outlined.AccountTree
+    }
+    @Composable fun name(view: MainView) = stringResource(when (view) {
+        MainView.NODES -> R.string.nightmare_view_nodes
+        MainView.AGENT -> R.string.nightmare_agent_title
+        else -> R.string.nightmare_view_graph
+    })
+    Box {
+        val current = name(selected)
+        TextButton(onClick = { expanded = true }, modifier = Modifier.heightIn(min = 48.dp).widthIn(min = 64.dp)
+            .semantics { contentDescription = "切换视图"; stateDescription = current },
+            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
+            colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.onSurfaceVariant)) {
+            Icon(icon(selected), null, Modifier.size(22.dp))
+            Icon(Icons.Outlined.ExpandMore, null, Modifier.size(14.dp))
+        }
+        DropdownMenu(expanded, { expanded = false }) {
+            views.forEach { view ->
+                DropdownMenuItem(text = { Text(name(view), style = MaterialTheme.typography.bodyMedium) },
+                    leadingIcon = { Icon(icon(view), null, Modifier.size(20.dp)) },
+                    trailingIcon = { if (view == selected) Icon(Icons.Outlined.Check, null, Modifier.size(20.dp)) },
+                    modifier = Modifier.semantics { this.selected = view == selected },
+                    onClick = { expanded = false; onPick(view) })
+            }
+        }
+    }
+}
+
+/** 三行固定筛选区在 LazyColumn 外，字号增大时随文字增长，触控区域不压缩。 */
+@Composable
+fun ModelBrowserHeader(query: String, onQuery: (String) -> Unit,
+    kinds: List<ModelKind>, kind: ModelKind, onKind: (ModelKind) -> Unit,
+    families: List<Family>, family: Family?, onFamily: (Family?) -> Unit) {
+    val focus = LocalFocusManager.current
+    Column(Modifier.fillMaxWidth()) {
+        Surface(shape = RoundedCornerShape(12.dp), color = MaterialTheme.colorScheme.surfaceContainerLow,
+            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+            modifier = Modifier.fillMaxWidth()) {
+            Row(Modifier.heightIn(min = 48.dp).padding(start = 12.dp, end = 4.dp),
+                verticalAlignment = Alignment.CenterVertically) {
+                Icon(Icons.Outlined.Search, null, Modifier.size(20.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                Spacer(Modifier.width(8.dp))
+                BasicTextField(query, onQuery, singleLine = true,
+                    modifier = Modifier.weight(1f).padding(vertical = 8.dp).semantics { contentDescription = "搜索模型" },
+                    textStyle = MaterialTheme.typography.bodyMedium.copy(color = MaterialTheme.colorScheme.onSurface),
+                    cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
+                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+                    keyboardActions = KeyboardActions(onSearch = { focus.clearFocus() }),
+                    decorationBox = { field -> Box {
+                        if (query.isEmpty()) Text("搜索模型", style = MaterialTheme.typography.bodyMedium,
+                            maxLines = 1, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        field()
+                    } })
+                if (query.isNotEmpty()) IconButton({ onQuery("") }, Modifier.size(48.dp)) {
+                    Icon(Icons.Outlined.Close, "清除搜索", Modifier.size(20.dp))
+                } else Spacer(Modifier.width(8.dp))
+            }
+        }
+        CompactFilterRow(kinds, kind, { kindLabel(it) }, "模型用途", onKind)
+        CompactFilterRow(listOf<Family?>(null) + families, family,
+            { it?.let(::pageLabel) ?: "全部系列" }, "模型系列", onFamily)
+    }
+}
+
+@Composable
+private fun <T> CompactFilterRow(items: List<T>, selected: T, label: @Composable (T) -> String,
+    description: String, onSelect: (T) -> Unit) {
+    Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).selectableGroup()
+        .semantics { contentDescription = description }, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+        items.forEach { item ->
+            Box(Modifier.heightIn(min = 48.dp).widthIn(min = 48.dp)
+                .selectable(item == selected, role = Role.Tab, onClick = { onSelect(item) }),
+                contentAlignment = Alignment.Center) {
+                Surface(shape = RoundedCornerShape(8.dp),
+                    color = if (item == selected) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.surface,
+                    contentColor = if (item == selected) MaterialTheme.colorScheme.onSecondaryContainer else MaterialTheme.colorScheme.onSurfaceVariant) {
+                    Text(label(item), Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+                        style = MaterialTheme.typography.labelLarge, maxLines = 1)
+                }
+            }
+        }
+    }
+}
+
+@Composable
+fun ModelSearchEmpty() {
+    Text(stringResource(R.string.nightmare_mb_no_match), Modifier.padding(vertical = 16.dp),
+        style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+}

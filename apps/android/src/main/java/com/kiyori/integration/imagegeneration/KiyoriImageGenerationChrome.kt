@@ -92,10 +92,15 @@ internal object KiyoriImageGenerationChrome : ImageGenerationChrome {
     @Composable override fun Drawer(open: Boolean, onClose: () -> Unit, onModels: () -> Unit,
         onFlows: () -> Unit, onResults: () -> Unit, flowName: String, flowDirty: Boolean,
         modelCount: Int?, flowCount: Int?, resultCount: Int?, onSettings: () -> Unit,
-        workflows: List<String>, onOpenWorkflow: (String) -> Unit) {
+        workflows: List<String>, onOpenWorkflow: (String) -> Unit,
+        onRenameWorkflow: (String, String) -> Boolean, onDeleteWorkflow: (String) -> Boolean,
+        onMoveWorkflow: (String, Int) -> Unit, workflowError: String?, onDismissWorkflowError: () -> Unit,
+        validateWorkflowName: (String) -> String?) {
         val context = LocalContext.current
         val focus = androidx.compose.ui.platform.LocalFocusManager.current
         val navigation = checkNotNull(LocalNavigationOverlay.current)
+        var workflowMenu by rememberSaveable { mutableStateOf<String?>(null) }
+        LaunchedEffect(open) { if (!open) workflowMenu = null }
         DisposableEffect(open, onClose, navigation) {
             if (open) navigation.dismiss = onClose
             onDispose { if (navigation.dismiss === onClose) navigation.dismiss = null }
@@ -129,13 +134,19 @@ internal object KiyoriImageGenerationChrome : ImageGenerationChrome {
                             style = MaterialTheme.typography.bodyMedium)
                         if (flowDirty) Text("有未保存的修改", Modifier.padding(horizontal = 28.dp),
                             style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.tertiary)
+                        if (workflowError != null && workflowMenu == null) {
+                            Text(workflowError, Modifier.padding(horizontal = 28.dp, vertical = 6.dp),
+                                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
+                            TextButton(onClick = onDismissWorkflowError, modifier = Modifier.padding(horizontal = 20.dp)) { Text("关闭提示") }
+                        }
                     }
                     if (workflows.isNotEmpty()) {
                         item { Spacer(Modifier.height(14.dp)); Section("已保存工作流") }
                         items(workflows, key = { it }) { name ->
                             KiyoriDrawerNavigationRow(Icons.Outlined.AccountTree, KiyoriSemanticTone.ORANGE,
                                 toneIsAuthoritative = true, label = name, selected = name == flowName,
-                                enabled = open, onClick = { go { onOpenWorkflow(name) } })
+                                enabled = open, onClick = { go { onOpenWorkflow(name) } },
+                                onLongClick = { onDismissWorkflowError(); workflowMenu = name })
                         }
                     }
                     item { Spacer(Modifier.height(16.dp)) }
@@ -143,6 +154,36 @@ internal object KiyoriImageGenerationChrome : ImageGenerationChrome {
                 KiyoriDrawerFooter(open, "关闭图片生成并返回来源页面", onClose,
                     { context.activity().finish() }, { go(onSettings) })
             }
+        }
+        workflowMenu?.takeIf { open }?.let { name ->
+            ImageGenerationWorkflowMenu(name, workflows, workflowError, { workflowMenu = null },
+                { go { onOpenWorkflow(name) } }, { onRenameWorkflow(name, it) }, { onDeleteWorkflow(name) },
+                { onMoveWorkflow(name, it) }, onDismissWorkflowError, validateWorkflowName)
+        }
+    }
+
+    @Composable override fun Preview(onDismiss: () -> Unit, content: @Composable () -> Unit) {
+        Dialog(onDismissRequest = onDismiss,
+            properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
+            val view = androidx.compose.ui.platform.LocalView.current
+            val window = (view.parent as androidx.compose.ui.window.DialogWindowProvider).window
+            // 这是独立的媒体窗口，不能改下面工作台/管理页的系统栏。关闭窗口即恢复原页外观。
+            SideEffect {
+                androidx.core.view.WindowCompat.setDecorFitsSystemWindows(window, false)
+                window.setBackgroundDrawable(android.graphics.drawable.ColorDrawable(android.graphics.Color.BLACK))
+                @Suppress("DEPRECATION")
+                window.statusBarColor = android.graphics.Color.TRANSPARENT
+                @Suppress("DEPRECATION")
+                window.navigationBarColor = android.graphics.Color.TRANSPARENT
+                window.isStatusBarContrastEnforced = false
+                window.isNavigationBarContrastEnforced = false
+                androidx.core.view.WindowCompat.getInsetsController(window, window.decorView).apply {
+                    isAppearanceLightStatusBars = false
+                    isAppearanceLightNavigationBars = false
+                }
+            }
+            Surface(Modifier.fillMaxSize(), color = androidx.compose.ui.graphics.Color.Black,
+                contentColor = androidx.compose.ui.graphics.Color.White, content = content)
         }
     }
 

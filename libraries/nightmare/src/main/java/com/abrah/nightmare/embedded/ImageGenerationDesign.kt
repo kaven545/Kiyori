@@ -10,12 +10,16 @@ interface ImageGenerationChrome {
     @Composable fun Drawer(open: Boolean, onClose: () -> Unit, onModels: () -> Unit,
         onFlows: () -> Unit, onResults: () -> Unit, flowName: String, flowDirty: Boolean,
         modelCount: Int?, flowCount: Int?, resultCount: Int?, onSettings: () -> Unit,
-        workflows: List<String> = emptyList(), onOpenWorkflow: (String) -> Unit = {})
+        workflows: List<String> = emptyList(), onOpenWorkflow: (String) -> Unit = {},
+        onRenameWorkflow: (String, String) -> Boolean = { _, _ -> false }, onDeleteWorkflow: (String) -> Boolean = { false },
+        onMoveWorkflow: (String, Int) -> Unit = { _, _ -> }, workflowError: String? = null,
+        onDismissWorkflowError: () -> Unit = {}, validateWorkflowName: (String) -> String? = { null })
     @Composable fun Page(title: String, onDismiss: () -> Unit, overlay: @Composable () -> Unit,
         fixedHeader: Boolean = false, headerAction: (@Composable () -> Unit)? = null,
         content: @Composable ColumnScope.() -> Unit)
     @Composable fun SettingsCategories(labels: List<String>, initialPage: Int,
         content: @Composable (Int) -> Unit)
+    @Composable fun Preview(onDismiss: () -> Unit, content: @Composable () -> Unit)
     @Composable fun Device(caps: com.abrah.nightmare.DeviceProbe.Caps, load: ShellLoad?,
         onDismiss: () -> Unit, capabilities: @Composable () -> Unit)
     @Composable fun Sheet(onDismiss: () -> Unit, overlay: @Composable () -> Unit,

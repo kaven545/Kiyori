@@ -125,6 +125,17 @@ forbidden_import_roots = ["com.kiyori.app", "com.kiyori.data", "com.kiyori.runti
 forbid_inherited_runtime = false
 
 [[ownership]]
+id = "kiyori-nightmare-workflow-menu"
+path = "apps/android/src/main/java/com/kiyori/integration/imagegeneration/ImageGenerationWorkflowMenu.kt"
+owner = "kiyori-nightmare-integration"
+sync_zone = "C"
+phase = "nightmare"
+# 长按菜单与 Chrome 同属纯呈现；只允许共享组件，文件/模型操作必须经回调返回原 owner。
+allowed_import_roots = ["com.kiyori.ui.components"]
+forbidden_import_roots = ["com.kiyori.app", "com.kiyori.data", "com.kiyori.runtime", "com.kiyori.feature"]
+forbid_inherited_runtime = false
+
+[[ownership]]
 id = "kiyori-nightmare-integration"
 path = "apps/android/src/main/java/com/kiyori/integration/imagegeneration/**"
 owner = "kiyori-nightmare-integration"

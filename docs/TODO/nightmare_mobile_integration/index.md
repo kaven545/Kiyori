@@ -16,6 +16,7 @@ status: verification_pending
 
 ## 权威入口
 
+- [Kiyori UI 与管理交互](04_kiyori_ui.md)：最新增量为无侧滑入口、快捷模型、固定筛选、预览系统栏和工作流长按管理；现场保持 `verification_pending`。
 - [源码研究与兼容方案](01_source_and_architecture.md)
 - [功能与验收矩阵](02_parity_and_validation.md)
 - [环境、依赖与构建准备](03_environment_and_build.md)

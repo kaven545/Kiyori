@@ -18,8 +18,14 @@ object ImageGenerationComponentTestChrome : ImageGenerationChrome {
     @Composable override fun Drawer(open: Boolean, onClose: () -> Unit, onModels: () -> Unit,
         onFlows: () -> Unit, onResults: () -> Unit, flowName: String, flowDirty: Boolean,
         modelCount: Int?, flowCount: Int?, resultCount: Int?, onSettings: () -> Unit,
-        workflows: List<String>, onOpenWorkflow: (String) -> Unit) {
+        workflows: List<String>, onOpenWorkflow: (String) -> Unit,
+        onRenameWorkflow: (String, String) -> Boolean, onDeleteWorkflow: (String) -> Boolean,
+        onMoveWorkflow: (String, Int) -> Unit, workflowError: String?, onDismissWorkflowError: () -> Unit,
+        validateWorkflowName: (String) -> String?) {
         check(!open) { "Side drawer belongs to the host component suite" }
+    }
+    @Composable override fun Preview(onDismiss: () -> Unit, content: @Composable () -> Unit) {
+        Dialog(onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false), content = content)
     }
     @Composable override fun Page(title: String, onDismiss: () -> Unit, overlay: @Composable () -> Unit,
         fixedHeader: Boolean, headerAction: (@Composable () -> Unit)?,

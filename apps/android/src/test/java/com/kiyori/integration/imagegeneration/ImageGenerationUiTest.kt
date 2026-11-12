@@ -154,6 +154,11 @@ class ImageGenerationUiTest {
                 com.abrah.nightmare.canvas.CanvasScreen(
                     state = com.abrah.nightmare.canvas.CanvasState(workflow), types = emptyMap(),
                     status = emptyMap(), busy = false, image = null, onGesture = {}, onRun = {}, onBack = {},
+                    modelLabel = "Anima Base v1 Turbo",
+                    modelPicker = { com.abrah.nightmare.embedded.InstalledModelPicker("Anima Base v1 Turbo",
+                        com.abrah.nightmare.ModelCatalog.all.take(3).mapIndexed { i, spec ->
+                            ModelRow(spec, installed = true, selected = i == 0)
+                        }, false, {}) },
                     mainView = view, flowName = "测试工作流", agentContent = { modifier ->
                         val provider = com.abrah.nightmare.agent.Provider.CUSTOM
                         AgentScreen(AgentUi(emptyList(), false,
@@ -162,6 +167,15 @@ class ImageGenerationUiTest {
                     },
                 )
             }.use { rendered -> rendered.capture("workbench-$view-$font-$dark") }
+        }
+    }
+
+    @Test fun workflowActionDrawerUsesHostGeometryInBothThemesAndLargeText() {
+        for (dark in listOf(false, true)) for (font in listOf(1f, 2f)) {
+            render(360, dark = dark, height = 1000, appearanceScale = font, locale = "zh-rCN") {
+                ImageGenerationWorkflowMenu("人像创作", listOf("风景插画", "人像创作", "修复照片"), null,
+                    {}, {}, { false }, { false }, {}, {}, { null })
+            }.use { it.capture("workflow-actions-$font-$dark", dialog = true) }
         }
     }
 
