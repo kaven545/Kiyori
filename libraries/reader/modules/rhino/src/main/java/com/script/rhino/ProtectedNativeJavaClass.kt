@@ -6,13 +6,15 @@ import org.mozilla.javascript.Scriptable
 class ProtectedNativeJavaClass(
     scope: Scriptable,
     javaClass: Class<*>,
-    private val protectedName: Set<String> = emptySet()
+    private val protectedName: Set<String> = emptySet(),
+    private val memberOverrides: Map<String, Any> = emptyMap(),
 ) : NativeJavaClass(scope, javaClass) {
 
     override fun has(
         name: String,
         start: Scriptable?
     ): Boolean {
+        if (memberOverrides.containsKey(name)) return true
         if (protectedName.contains(name)) {
             return false
         }
@@ -20,6 +22,7 @@ class ProtectedNativeJavaClass(
     }
 
     override fun get(name: String, start: Scriptable?): Any? {
+        memberOverrides[name]?.let { return it }
         if (protectedName.contains(name)) {
             return NOT_FOUND
         }
@@ -31,7 +34,7 @@ class ProtectedNativeJavaClass(
         start: Scriptable?,
         value: Any?
     ) {
-        if (protectedName.contains(name)) {
+        if (protectedName.contains(name) || memberOverrides.containsKey(name)) {
             return
         }
         super.put(name, start, value)

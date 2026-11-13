@@ -321,6 +321,12 @@ class ReaderPresentationTest {
         compose.onNodeWithText("保留阅读内容").assertExists()
         compose.runOnIdle { assertFalse(hostVisible); requireNotNull(hostDismiss).invoke() }
         compose.onNodeWithText("保留阅读内容").assertDoesNotExist()
+        // 外部状态切换已经决定关闭旧抽屉，动画结束不能再触发业务返回。
+        compose.runOnIdle { assertEquals(0, dismissed) }
+        compose.runOnIdle { visible = true }
+        compose.onNodeWithText("保留阅读内容").assertExists()
+        compose.runOnIdle { requireNotNull(hostDismiss).invoke() }
+        compose.onNodeWithText("保留阅读内容").assertDoesNotExist()
         compose.runOnIdle { assertEquals(1, dismissed) }
     }
 }

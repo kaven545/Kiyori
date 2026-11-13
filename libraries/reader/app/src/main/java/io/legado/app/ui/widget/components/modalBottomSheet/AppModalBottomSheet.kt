@@ -33,6 +33,7 @@ import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -67,8 +68,15 @@ fun AppModalBottomSheet(
 ) {
     io.legado.app.embedded.LocalReaderDesign.current?.chrome?.let { chrome ->
         var mounted by remember { mutableStateOf(show) }
+        val currentShow by rememberUpdatedState(show)
+        val currentOnDismiss by rememberUpdatedState(onDismissRequest)
         if (show) SideEffect { mounted = true }
-        if (show || mounted) chrome.Sheet(show, { mounted = false; onDismissRequest() }, sheetGesturesEnabled) { dismiss ->
+        if (show || mounted) chrome.Sheet(show, {
+            mounted = false
+            // 切换到日志等子抽屉时，旧抽屉也会播放退出动画。此时只卸载旧窗口，
+            // 不能再次发送 Back/Dismiss，否则会关闭登录页或覆盖新抽屉的状态。
+            if (currentShow) currentOnDismiss()
+        }, sheetGesturesEnabled) { dismiss ->
             // 宿主已提供拉柄、可见视口及导航/IME inset；正文只负责自身布局与滚动。
             ProvideAppDensity {
                 Column(Modifier.fillMaxWidth().weight(1f).then(modifier)) {

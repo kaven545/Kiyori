@@ -81,6 +81,12 @@ WebView 使用 `kiyori_reader` 数据目录后缀；API 26–27 必须有支持�
 
 Rhino 同时检查类名和返回对象，宿主类型、反射、原始文件 API 和任意 Context 不成为书源 API。
 原 `org.jsoup` 类名经阅读类加载器映射到阅读解析器；合法脚本文件接口仅使用阅读缓存内相对路径。
+书源的 `System.getProperty/setProperty/clearProperty` 使用阅读进程独立的易失属性表，
+保持共享库、请求头、登录与正文之间的临时状态兼容；仅初始化复制公开 `http.agent`，
+不读取或修改宿主 JVM 的其他属性，`getProperties`、环境变量、进程退出和动态库加载继续屏蔽。
+常用书源的 `ZipUtil.unGzip` 仅投影内存字节解压，`Build.VERSION.SDK_INT` 仅投影版本数值，
+`Thread.sleep` 仅投影可随规则取消的等待；均不返回原始 Java 类或实例。登录及 RSS 的
+既有 `JsExtensions` 桥可执行表单更新和阅读动作，Activity/Source 的弱引用及宿主类型不对脚本开放。
 规则、解压、WebView 桥及网络端点仍需分别执行恶意输入与兼容夹具，不能只检查拒绝列表。
 
 ## Web 前端构建与打包

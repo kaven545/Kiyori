@@ -181,9 +181,10 @@ object RhinoClassShutter : ClassShutter {
     }
 
     fun wrapJavaClass(scope: Scriptable, javaClass: Class<*>): Scriptable {
+        ReaderScriptStaticApi.wrap(scope, javaClass)?.let { return it }
         return when (javaClass) {
             System::class.java -> {
-                ProtectedNativeJavaClass(scope, javaClass, systemClassProtectedName)
+                ProtectedNativeJavaClass(scope, javaClass, systemClassProtectedName, ReaderSystemProperties.members(scope))
             }
 
             else -> ProtectedNativeJavaClass(scope, javaClass)

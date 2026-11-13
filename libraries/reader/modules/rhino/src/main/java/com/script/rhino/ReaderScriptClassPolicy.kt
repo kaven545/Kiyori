@@ -14,8 +14,11 @@ internal object ReaderScriptClassPolicy {
         "java.lang.Comparable", "java.lang.Iterable", "java.lang.Enum", "java.lang.Runnable",
         "java.lang.Throwable", "java.lang.Exception", "java.lang.RuntimeException",
         "java.lang.IllegalArgumentException", "java.lang.IllegalStateException", "java.lang.StackTraceElement",
+        // Thread 与 Build/ZipUtil 由静态能力投影替换，不能获得原始 Java 类或实例。
+        "java.lang.Thread", "android.os.Build", "android.os.Build\$VERSION", "cn.hutool.core.util.ZipUtil",
         "java.io.InputStream", "java.io.OutputStream", "java.io.Reader", "java.io.Writer",
         "java.io.ByteArrayInputStream", "java.io.ByteArrayOutputStream", "java.io.StringReader", "java.io.StringWriter",
+        "java.io.DataInputStream", "java.io.DataOutputStream",
         "java.net.URI", "java.net.URLEncoder", "java.net.URLDecoder",
         "java.nio.ByteBuffer", "java.nio.HeapByteBuffer", "java.nio.Buffer", "java.nio.CharBuffer",
         "java.security.MessageDigest", "java.security.SecureRandom", "java.security.KeyFactory",
@@ -29,6 +32,7 @@ internal object ReaderScriptClassPolicy {
         "org.apache.commons.lang3.RegExUtils", "org.apache.commons.lang3.StringEscapeUtils",
         "org.apache.commons.text.StringEscapeUtils", "org.apache.commons.text.WordUtils",
         "io.legado.app.help.JsExtensions", "io.legado.app.help.JsEncodeUtils",
+        "io.legado.app.ui.login.SourceLoginJsExtensions", "io.legado.app.ui.rss.read.RssJsExtensions",
         "io.legado.app.help.CacheManager", "io.legado.app.help.http.CookieStore",
         "io.legado.app.help.http.StrResponse", "io.legado.app.utils.JsURL",
     )
