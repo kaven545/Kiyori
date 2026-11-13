@@ -16,10 +16,21 @@ import java.util.Locale
 import java.util.UUID
 import java.util.concurrent.Executors
 
-data class GenerationLogSession(val id: String, val title: String, val date: String, val bytes: Long)
+data class GenerationLogSession(val id: String, val title: String, val date: String, val bytes: Long, val running: Boolean = false)
 data class GenerationLogEntry(val sequence: Long, val time: String, val source: String, val node: String,
-    val message: String, val error: Boolean)
-data class GenerationLogPage(val entries: List<GenerationLogEntry>, val matches: Int)
+    val message: String, val error: Boolean, val warning: Boolean = false)
+data class GenerationLogPage(val entries: List<GenerationLogEntry>, val matches: Int,
+    val summary: List<Pair<String, String>> = emptyList())
+
+/** 后端空行和终端控制码不承载诊断事实；严重级别按显式标记判断，不能把“0 errors”当失败。 */
+internal object GenerationLogText {
+    private val ansi = Regex("\u001B\\[[0-?]*[ -/]*[@-~]")
+    private val error = Regex("(?i)\\[\\s*(?:error|fatal)\\s*]|<(?:E|F)>|^\\s*(?:error|fatal):")
+    private val warning = Regex("(?i)\\[\\s*(?:warning|warn)\\s*]|<W>|^\\s*(?:warning|warn):")
+    fun clean(message: String) = ansi.replace(message, "").replace('\r', '\n').trim()
+    fun isError(message: String) = error.containsMatchIn(message)
+    fun isWarning(message: String) = warning.containsMatchIn(message)
+}
 
 /** 在日志进入磁盘/剪贴板前处理常见凭据，包括后端 exec 行的命令行令牌。 */
 object GenerationLogRedactor {
@@ -46,6 +57,7 @@ class GenerationLogStore internal constructor(private val directory: File) {
     private var sequence = 0L
     private var eventTime = 0L
     private var previous = RunLogState()
+    @Volatile private var running = false
     @Volatile var activeId: String = active
         private set
 
@@ -57,24 +69,30 @@ class GenerationLogStore internal constructor(private val directory: File) {
     private fun submit(action: () -> Unit) {
         val receivedAt = System.currentTimeMillis()
         writer.execute {
-            try { eventTime = receivedAt; action(); revision.value++ }
+            try { eventTime = receivedAt; action() }
             catch (error: Exception) {
                 reportFailure(error)
-            }
+            } finally { revision.value++ }
         }
     }
 
     private fun write(source: String, message: String, node: String = "", error: Boolean = false) {
         check(directory.isDirectory || directory.mkdirs() || directory.isDirectory) { "无法创建日志目录" }
+        val text = GenerationLogText.clean(message)
+        if (text.isBlank()) return
         val entry = JSONObject().put("sequence", ++sequence)
             .put("time", SimpleDateFormat("yyyy-MM-dd HH:mm:ss.SSS Z", Locale.ROOT).format(Date(eventTime)))
             .put("source", source).put("node", GenerationLogRedactor.redact(node))
-            .put("message", GenerationLogRedactor.redact(message)).put("error", error)
+            .put("message", GenerationLogRedactor.redact(text))
+            .put("error", error || (source in setOf("后端", "资源") && GenerationLogText.isError(text)))
+            .put("warning", source in setOf("后端", "资源") && GenerationLogText.isWarning(text))
         file(active).appendText(entry.toString() + "\n", Charsets.UTF_8)
     }
 
-    fun append(source: String, message: String, node: String = "", error: Boolean = false) =
+    fun append(source: String, message: String, node: String = "", error: Boolean = false) {
+        if (message.isBlank()) return
         submit { write(source, message, node, error) }
+    }
 
     fun reportFailure(error: Exception) {
         val detail = GenerationLogRedactor.redact(error.message ?: error.javaClass.simpleName)
@@ -87,6 +105,7 @@ class GenerationLogStore internal constructor(private val directory: File) {
         activeId = active
         sequence = 0
         previous = RunLogState()
+        running = true
         write("任务", "开始 · $title")
         write("环境", environment)
         write("模型", modelSummary)
@@ -109,10 +128,44 @@ class GenerationLogStore internal constructor(private val directory: File) {
         previous = state
     }
 
-    fun end(status: String, detail: String?) = append("终态", "$status${detail?.let { " · $it" }.orEmpty()}", error = status == "失败")
+    fun end(status: String, detail: String?) = submit {
+        // 磁盘写满也不能把已结束的任务永远标成“正在运行”而阻止用户清理。
+        try { write("终态", "$status${detail?.let { " · $it" }.orEmpty()}", error = status == "失败") }
+        finally { running = false }
+    }
 
     // barrier 与读取在同一队列，导出固定在点击时已入队的事件边界，不受后续生成写入影响。
-    private suspend fun <T> read(action: () -> T): T = withContext(Dispatchers.IO) { writer.submit<T> { action() }.get() }
+    private suspend fun <T> read(action: () -> T): T = withContext(Dispatchers.IO) {
+        try { writer.submit<T> { action() }.get() }
+        catch (error: java.util.concurrent.ExecutionException) { throw (error.cause ?: error) }
+    }
+
+    /** 删除与追加共用队列，先验证活动任务，再删除；绝不允许写入中的记录被清空后重新长出来。 */
+    suspend fun delete(id: String) = read {
+        check(id != active || !running) { "正在运行的记录不能删除，请等待任务结束" }
+        val target = file(id)
+        check(!target.exists() || target.delete()) { "无法删除运行记录" }
+        if (id == active) { active = UUID.randomUUID().toString(); activeId = active; sequence = 0 }
+        revision.value++
+    }
+
+    suspend fun clearArchived(): Int = read {
+        var removed = 0
+        try {
+            logFiles().filterNot { running && it.nameWithoutExtension == active }.forEach {
+                check(it.delete()) { "部分记录未能删除，请重试" }
+                removed++
+                if (it.nameWithoutExtension == active) {
+                    active = UUID.randomUUID().toString(); activeId = active; sequence = 0
+                }
+            }
+        } finally { revision.value++ }
+        removed
+    }
+
+    private fun logFiles() = directory.listFiles().orEmpty().filter {
+        it.isFile && it.name.matches(Regex("[a-f0-9-]{36}\\.jsonl"))
+    }
 
     private fun entries(id: String, consume: (JSONObject) -> Unit) {
         file(id).useLines(Charsets.UTF_8) { lines -> lines.forEachIndexed { index, line ->
@@ -123,28 +176,37 @@ class GenerationLogStore internal constructor(private val directory: File) {
                     .put("message", "日志第 ${index + 1} 行不完整或损坏，该行无法还原；其余记录继续显示。")
                     .put("error", true)
             }
-            consume(json)
+            val message = GenerationLogRedactor.redact(GenerationLogText.clean(json.getString("message")))
+            if (message.isNotBlank()) {
+                json.put("message", message)
+                val backend = json.getString("source") in setOf("后端", "资源")
+                json.put("error", json.optBoolean("error") || (backend && GenerationLogText.isError(message)))
+                json.put("warning", json.optBoolean("warning") || (backend && GenerationLogText.isWarning(message)))
+                consume(json)
+            }
         } }
     }
 
     suspend fun sessions(): List<GenerationLogSession> = read {
-        directory.listFiles().orEmpty().filter { it.extension == "jsonl" }.sortedByDescending { it.lastModified() }.map { f ->
+        logFiles().sortedByDescending { it.lastModified() }.map { f ->
             val first = f.useLines(Charsets.UTF_8) { it.firstOrNull() }?.let { try { JSONObject(it) } catch (_: JSONException) { null } }
             GenerationLogSession(f.nameWithoutExtension, if (first?.optString("source") == "任务") first.optString("message") else "环境与应用记录",
-                first?.optString("time").orEmpty(), f.length())
+                first?.optString("time").orEmpty(), f.length(), running && f.nameWithoutExtension == active)
         }
     }
 
     suspend fun page(id: String, query: String, tab: Int, errorsOnly: Boolean, limit: Int): GenerationLogPage = read {
         val selected = ArrayDeque<GenerationLogEntry>()
         var matches = 0
+        val summary = GenerationLogSummary()
         entries(id) { json ->
             val source = json.getString("source")
             val entry = GenerationLogEntry(json.getLong("sequence"), json.getString("time"), source,
-                json.optString("node"), json.getString("message"), json.optBoolean("error"))
+                json.optString("node"), json.getString("message"), json.optBoolean("error"), json.optBoolean("warning"))
+            summary.accept(entry)
             val inTab = when (tab) {
-                0 -> source !in setOf("后端", "应用", "参数", "环境", "模型")
-                2 -> source in setOf("参数", "环境", "模型")
+                0 -> source !in setOf("后端", "应用", "参数", "环境", "模型", "资源")
+                2 -> source in setOf("参数", "环境", "模型", "资源")
                 else -> true
             }
             if (inTab && (!errorsOnly || entry.error) &&
@@ -154,7 +216,7 @@ class GenerationLogStore internal constructor(private val directory: File) {
                 if (selected.size > limit) selected.removeFirst()
             }
         }
-        GenerationLogPage(selected.toList(), matches)
+        GenerationLogPage(selected.toList(), matches, summary.rows())
     }
 
     suspend fun snapshot(id: String, destination: File, jsonl: Boolean): File = read {
@@ -162,6 +224,13 @@ class GenerationLogStore internal constructor(private val directory: File) {
         // 读取已脱敏记录仍再次处理，旧版本或损坏来源不能绕过导出边界。
         destination.bufferedWriter(Charsets.UTF_8).use { output ->
             if (!jsonl) output.write("# Kiyori 图片生成日志\n\n任务 ID：$id\n\n包含本次记录的工作流、提示词、设备与运行日志；凭据已自动脱敏。\n\n")
+            if (!jsonl) {
+                val summary = GenerationLogSummary()
+                entries(id) { summary.accept(it.toEntry()) }
+                output.appendLine("## 运行摘要\n")
+                summary.rows().forEach { (label, value) -> output.appendLine("- $label：$value") }
+                output.appendLine("\n## 事件详情\n")
+            }
             entries(id) { json ->
                 if (jsonl) {
                     json.put("message", GenerationLogRedactor.redact(json.getString("message")))
@@ -169,8 +238,13 @@ class GenerationLogStore internal constructor(private val directory: File) {
                     output.appendLine(json.toString())
                 }
                 else {
-                    output.appendLine("[${json.getString("time")}] ${json.getString("source")} ${json.optString("node")}${if (json.optBoolean("error")) " [错误]" else ""}")
-                    output.appendLine(GenerationLogRedactor.redact(json.getString("message")))
+                    output.appendLine("### [${json.getString("time")}] ${json.getString("source")} ${json.optString("node")}${if (json.optBoolean("error")) " [错误]" else if (json.optBoolean("warning")) " [告警]" else ""}\n")
+                    val message = GenerationLogRedactor.redact(json.getString("message"))
+                    // 正文可能包含工作流 JSON、Markdown 或围栏；动态围栏避免提示词破坏导出结构。
+                    val fence = "`".repeat(maxOf(3, (Regex("`+").findAll(message).maxOfOrNull { it.value.length } ?: 0) + 1))
+                    output.appendLine(fence + if (json.getString("source") == "参数" && message.startsWith("{")) "json" else "text")
+                    output.appendLine(message)
+                    output.appendLine(fence)
                     output.appendLine()
                 }
             }

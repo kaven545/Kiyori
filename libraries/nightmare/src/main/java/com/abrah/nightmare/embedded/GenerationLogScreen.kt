@@ -82,12 +82,17 @@ internal fun GenerationLogContent(store: GenerationLogStore) {
     var loadError by remember { mutableStateOf<String?>(null) }
     var refresh by remember { mutableIntStateOf(0) }
     var exporting by remember { mutableStateOf(false) }
+    var deleting by remember { mutableStateOf(false) }
+    var deleteTarget by remember { mutableStateOf<GenerationLogSession?>(null) }
+    var clearDialog by remember { mutableStateOf(false) }
+    var managementError by remember { mutableStateOf<String?>(null) }
+    var summaryExpanded by rememberSaveable(selected) { mutableStateOf(false) }
     var exportDialog by remember { mutableStateOf(false) }
     var pendingPath by rememberSaveable { mutableStateOf<String?>(null) }
     val failure by store.failure.collectAsState()
     val list = key(selected, tab, query, errors) { rememberLazyListState() }
     val current = sessions.firstOrNull { it.id == selected }
-    val busy = exporting || pendingPath != null
+    val busy = exporting || pendingPath != null || deleting
 
     fun notify(message: String) { scope.launch { snackbar.showSnackbar(message) } }
     fun showFailure(error: Exception) {
@@ -179,7 +184,7 @@ internal fun GenerationLogContent(store: GenerationLogStore) {
                 store.changes.collect {
                     delay(250)
                     sessions = store.sessions()
-                    if (selected == null && sessions.isNotEmpty()) selected = sessions.first().id
+                    if (sessions.none { it.id == selected }) selected = sessions.firstOrNull()?.id
                     page = selected?.let { store.page(it, query, tab, errors, limit) } ?: GenerationLogPage(emptyList(), 0)
                     loadError = null
                     loading = false
@@ -248,6 +253,24 @@ internal fun GenerationLogContent(store: GenerationLogStore) {
             LazyColumn(Modifier.weight(1f).fillMaxWidth().testTag("generation-log-list"), state = list,
                 contentPadding = PaddingValues(start = 12.dp, end = 12.dp, top = 4.dp, bottom = 76.dp),
                 verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                if (tab == 2 && page.summary.isNotEmpty()) item(key = "summary") {
+                    Surface(color = MaterialTheme.colorScheme.surfaceContainerLow, shape = MaterialTheme.shapes.small) {
+                        Column(Modifier.fillMaxWidth().padding(horizontal = 12.dp)) {
+                            TextButton({ summaryExpanded = !summaryExpanded }, Modifier.fillMaxWidth()) {
+                                Text("运行摘要", Modifier.weight(1f), textAlign = TextAlign.Start)
+                                Icon(if (summaryExpanded) Icons.Outlined.ExpandLess else Icons.Outlined.ExpandMore,
+                                    if (summaryExpanded) "收起运行摘要" else "展开运行摘要")
+                            }
+                            if (summaryExpanded) {
+                                page.summary.forEach { (label, value) ->
+                                    Text(label, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                    SelectionContainer { Text(value, style = MaterialTheme.typography.bodySmall) }
+                                    Spacer(Modifier.height(8.dp))
+                                }
+                            }
+                        }
+                    }
+                }
                 if (page.matches > page.entries.size) item(key = "older") {
                     TextButton({ limit += 200 }, Modifier.fillMaxWidth(), enabled = !loading) {
                         Text("加载更早记录（还有 ${page.matches - page.entries.size} 条）")
@@ -267,7 +290,9 @@ internal fun GenerationLogContent(store: GenerationLogStore) {
                 items(page.entries, key = { "$selected-${it.sequence}" }, contentType = { "log" }) { entry ->
                     GenerationLogRow(entry, onCollapse = {
                         // 长条目从底部收起时，旧像素偏移会让缩短后的条目移出视口；同次重测锚定其顶部。
-                        list.requestScrollToItem(page.entries.indexOf(entry) + if (page.matches > page.entries.size) 1 else 0)
+                        list.requestScrollToItem(page.entries.indexOf(entry) +
+                            (if (page.matches > page.entries.size) 1 else 0) +
+                            (if (tab == 2 && page.summary.isNotEmpty()) 1 else 0))
                     }) {
                         try {
                             copy("[${entry.time}] ${entry.source}${entry.node.takeIf(String::isNotBlank)?.let { " · $it" }.orEmpty()}" +
@@ -291,25 +316,67 @@ internal fun GenerationLogContent(store: GenerationLogStore) {
         }
         SnackbarHost(snackbar, Modifier.align(Alignment.BottomCenter).onSizeChanged { feedbackHeight = it.height })
     }
-    if (picker) ModalBottomSheet(onDismissRequest = { picker = false }) {
-        Text("选择运行记录", Modifier.padding(horizontal = 20.dp, vertical = 8.dp), style = MaterialTheme.typography.titleMedium)
-        LazyColumn(Modifier.fillMaxWidth().heightIn(max = 440.dp).testTag("generation-log-sessions"), contentPadding = PaddingValues(bottom = 24.dp)) {
+    if (picker) ImageGenerationDesign.requireChrome().Sheet(onDismiss = { picker = false }, overlay = {}, onMenu = null) {
+        Row(Modifier.fillMaxWidth().padding(start = 20.dp, end = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text("选择运行记录", style = MaterialTheme.typography.titleMedium)
+                Text("${sessions.size} 条 · ${android.text.format.Formatter.formatFileSize(context, sessions.sumOf { it.bytes })}",
+                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+            TextButton({ managementError = null; clearDialog = true }, enabled = !busy && sessions.any { !it.running }) { Text("清空记录") }
+        }
+        LazyColumn(Modifier.fillMaxWidth().weight(1f).testTag("generation-log-sessions"), contentPadding = PaddingValues(bottom = 24.dp)) {
             items(sessions, key = { it.id }) { session ->
-                Surface(onClick = { selected = session.id; picker = false },
-                    modifier = Modifier.fillMaxWidth().testTag("generation-log-session-${session.id}")
+                Surface(
+                    modifier = Modifier.fillMaxWidth()
                         .semantics { this.selected = session.id == selected },
                     color = if (session.id == selected) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.surface) {
-                    Row(Modifier.padding(horizontal = 20.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                            Text(session.title, style = MaterialTheme.typography.titleSmall, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                            Text("${session.date.take(19)} · ${android.text.format.Formatter.formatFileSize(context, session.bytes)} · ${session.id.take(8)}",
-                                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Row(Modifier.fillMaxWidth().padding(start = 8.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                        TextButton({ selected = session.id; picker = false }, Modifier.weight(1f).testTag("generation-log-session-${session.id}"), enabled = !deleting,
+                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 12.dp)) {
+                            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                Text(session.title, style = MaterialTheme.typography.titleSmall, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                                Text("${session.date.take(19)} · ${android.text.format.Formatter.formatFileSize(context, session.bytes)} · ${session.id.take(8)}",
+                                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                if (session.running) Text("正在运行 · 暂不可删除", style = MaterialTheme.typography.labelSmall)
+                            }
+                            if (session.id == selected) Icon(Icons.Outlined.Check, "当前记录", Modifier.padding(start = 8.dp).size(20.dp))
                         }
-                        if (session.id == selected) Icon(Icons.Outlined.Check, "当前记录", Modifier.padding(start = 8.dp).size(20.dp))
+                        LogAction("删除记录 ${session.id.take(8)}", Icons.Outlined.DeleteOutline, !busy && !session.running) {
+                            managementError = null; deleteTarget = session
+                        }
                     }
                 }
             }
         }
+    }
+    if (deleteTarget != null || clearDialog) {
+        val target = deleteTarget
+        AlertDialog(onDismissRequest = { if (!deleting) { deleteTarget = null; clearDialog = false } },
+            title = { Text(if (target != null) "删除这条运行记录？" else "清空运行记录？") },
+            text = { Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(if (target != null) "${target.title}\n${target.date.take(19)} · ${target.id.take(8)}\n删除后无法恢复，已保存的作品和模型不受影响。"
+                    else "删除所有已归档的运行记录，正在执行的任务记录会保留。删除后无法恢复，已保存的作品和模型不受影响。")
+                managementError?.let { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall) }
+            } },
+            dismissButton = { TextButton({ deleteTarget = null; clearDialog = false }, enabled = !deleting) { Text("取消") } },
+            confirmButton = { TextButton({
+                deleting = true
+                scope.launch {
+                    try {
+                        if (target != null) { store.delete(target.id); notify("运行记录已删除") }
+                        else notify("已清空 ${store.clearArchived()} 条运行记录")
+                        deleteTarget = null; clearDialog = false; refresh++
+                    } catch (error: Exception) {
+                        if (error is CancellationException) throw error
+                        // 管理动作位于独立窗口，错误必须留在当前弹窗，不能藏到抽屉背后的 Snackbar。
+                        managementError = GenerationLogRedactor.redact(error.message ?: "删除失败，请重试")
+                    }
+                    finally { deleting = false }
+                }
+            }, enabled = !busy, colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error)) {
+                Text(if (deleting) "正在删除…" else if (target != null) "删除" else "清空")
+            } })
     }
     if (exportDialog) AlertDialog(onDismissRequest = { exportDialog = false }, title = { Text("导出完整记录") },
         text = { Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -344,7 +411,7 @@ private fun GenerationLogRow(entry: GenerationLogEntry, onCollapse: () -> Unit, 
         Row(Modifier.fillMaxWidth().padding(start = 10.dp, end = 4.dp, top = 4.dp, bottom = 4.dp),
             verticalAlignment = Alignment.Top) {
             Column(Modifier.weight(1f).padding(vertical = 4.dp)) {
-                Text("${entry.time.substringAfter(' ').substringBefore(' ')} · ${entry.source}${if (entry.error) " · 错误" else ""}",
+                Text("${entry.time.substringAfter(' ').substringBefore(' ')} · ${entry.source}${if (entry.error) " · 错误" else if (entry.warning) " · 告警" else ""}",
                     style = MaterialTheme.typography.labelSmall, color = foreground.copy(alpha = 0.8f),
                     maxLines = 1, overflow = TextOverflow.Ellipsis)
                 if (entry.node.isNotBlank()) Text(entry.node, style = MaterialTheme.typography.labelSmall,

@@ -19,6 +19,55 @@ import java.io.File
 class GenerationLogStoreTest {
     @get:Rule val temporary = TemporaryFolder()
 
+    @Test fun deletionProtectsLiveTasksAndDoesNotRecreateDeletedArchives() = runBlocking {
+        val store = GenerationLogStore(temporary.newFolder())
+        store.begin("first", "{}", "model", "device")
+        val first = store.sessions().single().id
+        try { store.delete(first); fail("live task deleted") } catch (expected: IllegalStateException) {
+            assertTrue(expected.message!!.contains("正在运行"))
+        }
+        assertEquals(0, store.clearArchived())
+        store.end("完成", null)
+        store.begin("second", "{}", "model", "device")
+        val second = store.sessions().first { it.id != first }.id
+        store.delete(first)
+        assertEquals(listOf(second), store.sessions().map { it.id })
+        store.end("完成", null)
+        assertEquals(1, store.clearArchived())
+        store.append("应用", "task-independent event")
+        assertTrue(store.sessions().none { it.id == first || it.id == second })
+        assertEquals(1, store.sessions().size)
+    }
+
+    @Test fun blankLinesSeverityLegacyAndSummaryDoNotDependOnFiltering() = runBlocking {
+        val root = temporary.newFolder()
+        val store = GenerationLogStore(root)
+        store.begin("canvas", "{\"prompt\":\"```\"}", "Anima BF16", "device")
+        store.append("后端", "\r\n  ")
+        store.append("后端", "\u001B[31m[ ERROR ] failed\u001B[0m")
+        store.append("后端", "[WARNING] optional capability")
+        store.append("后端", "0 errors, sampling completed, taking 96.14s")
+        store.append("资源", "{\"systemAvailableBytes\":2147483648,\"thermalStatus\":2}")
+        store.end("完成", null)
+        val id = store.sessions().single().id
+        val page = store.page(id, "does-not-match", 1, false, 200)
+        assertEquals(0, page.matches)
+        assertEquals("96.14 秒", page.summary.toMap()["采样阶段（含准备）"])
+        assertTrue(page.summary.toMap()["诊断标记"]!!.startsWith("1 条错误 · 1 条告警"))
+        assertTrue(page.summary.toMap()["系统最低可用内存（采样）"]!!.contains("2.00 GiB"))
+        assertEquals(1, store.page(id, "", 1, true, 200).matches)
+        val all = store.page(id, "", 1, false, 200).entries
+        assertFalse(all.any { it.message.isBlank() || it.message.contains('\u001B') })
+        // 旧文件无 warning 字段且有空事件，也应得到一致的阅读/导出结果。
+        File(root, "$id.jsonl").appendText("\n" + JSONObject().put("sequence", 100).put("time", "legacy")
+            .put("source", "后端").put("message", "[WARNING] legacy warning").toString() + "\n")
+        val reopened = GenerationLogStore(root)
+        assertTrue(reopened.page(id, "legacy", 1, false, 200).entries.single().warning)
+        val md = reopened.snapshot(id, File(temporary.root, "summary.md"), false).readText()
+        assertTrue(md.contains("## 运行摘要"))
+        assertTrue(md.contains("````json"))
+    }
+
     @Test fun longTaskRemainsCompleteAfterReopeningAndExportsBothFormats() = runBlocking {
         val directory = temporary.newFolder("logs")
         val store = GenerationLogStore(directory)
@@ -100,6 +149,21 @@ class GenerationLogStoreTest {
         store.append("后端", "line")
         store.sessions() // 队列屏障
         assertNotNull(store.failure.value)
+    }
+
+    @Test fun failedTerminalWriteStillReleasesTheDeletionGuard() = runBlocking {
+        val root = temporary.newFolder()
+        val store = GenerationLogStore(root)
+        store.begin("canvas", "{}", "model", "device")
+        val id = store.sessions().single().id
+        val path = File(root, "$id.jsonl")
+        assertTrue(path.delete())
+        assertTrue(path.mkdir()) // 将日志路径变成目录，确定性模拟写入失败，不依赖宿主 chmod 语义。
+        store.end("完成", null)
+        store.sessions()
+        assertNotNull(store.failure.value)
+        store.delete(id) // 若终态失败后 guard 未释放，这里会抛出“正在运行”。
+        assertFalse(path.exists())
     }
 
     @Test fun anInterruptedFinalWriteIsExplicitAndDoesNotHideEarlierEvents() = runBlocking {

@@ -280,6 +280,24 @@ def adapt_navigation(path: Path, text: str) -> str:
         text = once(text, "    fun refreshResults() {\n", "    fun refreshResults() {\n        resultSummaryRevision++\n")
     elif name == "CanvasScreen.kt":
         text = once(text, "import androidx.compose.material.icons.outlined.Info", "import androidx.compose.material.icons.outlined.*\nimport androidx.compose.foundation.layout.heightIn\nimport com.abrah.nightmare.ui.studio")
+        # 共用留白/裁切 owner；作品手势放在独立父布局，不能与图片变换共用坐标 coordinator。
+        anchor = "    bottom: androidx.compose.ui.unit.Dp = VIEWER_CHROME,\n): Modifier = this\n    .padding("
+        text = once(text, anchor, '''    bottom: androidx.compose.ui.unit.Dp = VIEWER_CHROME,
+): Modifier = this.viewerViewport(chromeless, top, bottom)
+    .graphicsLayer {
+        scaleX = scale
+        scaleY = scale
+        translationX = offset.x
+        translationY = offset.y
+    }
+
+internal fun Modifier.viewerViewport(
+    chromeless: Boolean = false,
+    top: androidx.compose.ui.unit.Dp = VIEWER_CHROME,
+    bottom: androidx.compose.ui.unit.Dp = VIEWER_CHROME,
+): Modifier = this
+    .padding(''')
+        text = once(text, "    .clipToBounds()\n    .graphicsLayer {\n        scaleX = scale\n        scaleY = scale\n        translationX = offset.x\n        translationY = offset.y\n    }", "    .clipToBounds()")
         # One public callback, passed only to the TopBar (not the RunBar's Results action).
         anchor = "    onResults: () -> Unit = {},"
         at = text.index(anchor)
@@ -388,9 +406,46 @@ def adapt_navigation(path: Path, text: str) -> str:
         text = text.replace("Modifier.fillMaxWidth().padding(top = 8.dp),\n            state = listState,",
                             "Modifier.fillMaxWidth().padding(top = 4.dp),\n            state = listState,")
     elif name == "ResultsScreen.kt":
+        text = once(text, "import com.abrah.nightmare.canvas.viewerPicture", "import com.abrah.nightmare.canvas.viewerPicture\nimport com.abrah.nightmare.canvas.viewerViewport\nimport androidx.compose.ui.graphics.graphicsLayer")
         text = once(text, "padding(top = if (sideways) 0.dp else 8.dp)", "padding(top = 0.dp)")
         text = once(text, "Modifier.padding(horizontal = 18.dp, vertical = 8.dp)",
                     "Modifier.padding(horizontal = 12.dp, vertical = 6.dp)")
+        text = once(text, "columns = androidx.compose.foundation.lazy.grid.GridCells.Adaptive(RESULT_THUMB_MIN)",
+                    "columns = androidx.compose.foundation.lazy.grid.GridCells.Fixed(4)")
+        text = once(text, "horizontalArrangement = Arrangement.spacedBy(8.dp),\n            verticalArrangement = Arrangement.spacedBy(8.dp),\n            modifier = gridModifier,",
+                    "horizontalArrangement = Arrangement.spacedBy(2.dp),\n            verticalArrangement = Arrangement.spacedBy(2.dp),\n            modifier = gridModifier,")
+        text = once(text, "private val RESULT_GRID_GAP = 8.dp", "private val RESULT_GRID_GAP = 2.dp")
+        text = once(text, "val cols = ((width + RESULT_GRID_GAP) / (RESULT_THUMB_MIN + RESULT_GRID_GAP)).toInt().coerceAtLeast(1)", "val cols = 4")
+        start = text.index("                Image(", text.index("(imageFor(item.id) ?: thumbnailFor(item.id))?.let"))
+        end = text.index("            } ?: run", start)
+        text = text[:start] + '''                // 父布局保持屏幕坐标，子图片单独缩放；同一 Modifier 链仍可能共享变换坐标。
+                Box(
+                    Modifier
+                        .fillMaxSize()
+                        .viewerViewport(top = roomTop, bottom = roomBottom)
+                        .onSizeChanged { box = it }
+                        .viewerZoom(
+                            key = page,
+                            scale = scaleState,
+                            offset = offsetState,
+                            bounds = { box },
+                            onDismiss = onDismiss,
+                            onEdgeTap = edgeTap,
+                        ),
+                ) {
+                    Image(
+                        bitmap = bmp,
+                        contentDescription = item.batchLabel.ifBlank { stringResource(R.string.nightmare_cd_kept_picture) },
+                        contentScale = ContentScale.Fit,
+                        modifier = Modifier.fillMaxSize().graphicsLayer {
+                            scaleX = scale
+                            scaleY = scale
+                            translationX = offset.x
+                            translationY = offset.y
+                        },
+                    )
+                }
+''' + text[end:]
     elif name == "SettingsScreen.kt":
         text = once(text, "        ScreenHeader(stringResource(R.string.settings), onClose = null, onMenu = null)\n", "")
         start = text.index("        SwipeTabs(\n            labels = pages.map")
@@ -686,10 +741,17 @@ def adapt_diagnostics(path: Path, text: str) -> str:
             // 诊断旁车失败必须可见，但不能留下 busy/RunLock 而阻止实际任务启动。
             generationLogs.reportFailure(error)
         }
-        runJob = viewModelScope.launch {""")
+        runJob = viewModelScope.launch {
+            val resourceSampling = if (label != "health") launch(Dispatchers.IO) {
+                com.abrah.nightmare.embedded.sampleGenerationResources(getApplication(), generationLogs)
+            } else null""")
         text = once(text, '                say("$label threw ${e.javaClass.simpleName}: ${e.message}", bad = true)',
                     '                diagnosticFailure = e.stackTraceToString()\n                say("$label threw ${e.javaClass.simpleName}: ${e.message}", bad = true)')
-        text = once(text, '                busy = false\n                runJob = null', """                if (label != "health") generationLogs.end(
+        text = once(text, '                busy = false\n                runJob = null', """                kotlinx.coroutines.withContext(kotlinx.coroutines.NonCancellable) {
+                    resourceSampling?.cancel()
+                    resourceSampling?.join()
+                }
+                if (label != "health") generationLogs.end(
                     if (cancelled || (label == "batch" && cancelBatch)) "已取消"
                     else if (diagnosticFailure != null || runError != null) "失败" else "完成",
                     diagnosticFailure ?: runError)
@@ -698,6 +760,12 @@ def adapt_diagnostics(path: Path, text: str) -> str:
     elif name == "BackendProcess.kt":
         text = once(text, '    private fun say(line: String) {\n        Log.i(TAG, line)',
                     f'    private fun say(line: String) {{\n        appContext?.let {{ {embedded}.GenerationLogStore.get(it).append("后端", line) }}\n        Log.i(TAG, line)')
+        text = once(text, '                say(EXEC_PREFIX + cmd.joinToString(" "))', '''                say(EXEC_PREFIX + cmd.joinToString(" "))
+                // 只记录明确允许的性能开关，绝不导出环境全集或启动令牌。
+                for (key in listOf("NM_KEEP_RUNNERS", "NM_SPECTRUM", "DIT_MAX_VRAM",
+                    "NM_DIT_BACKEND", "GGML_HEXAGON_NHMX", "GGML_HEXAGON_NHVX")) {
+                    say("performance: $key=${env[key] ?: "未显式设置（引擎默认）"}")
+                }''')
     elif name == "HarnessOps.kt":
         text = once(text, "package com.abrah.nightmare\n", "package com.abrah.nightmare\n\nimport com.abrah.nightmare.canvas.toJson\n")
         text = once(text, "        if (resumable) com.abrah.nightmare.npu.RunResume.save(ctx, resumeKey, rolled)",

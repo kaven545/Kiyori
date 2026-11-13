@@ -195,6 +195,13 @@ class ImageGenerationLogTest {
         open()
         rule.onNodeWithContentDescription("选择运行记录").performTouchInput { click() }
         rule.onNodeWithText("选择运行记录").assertIsDisplayed()
+        val partialHeight = rule.onNodeWithTag("generation-log-sessions").fetchSemanticsNode().boundsInRoot.height
+        rule.onNodeWithContentDescription("展开 / 收起").performTouchInput {
+            swipe(center, center.copy(y = center.y - 400f), 300)
+        }
+        rule.waitForIdle()
+        assertTrue(rule.onNodeWithTag("generation-log-sessions").fetchSemanticsNode().boundsInRoot.height > partialHeight + 150f)
+        capture("sessions-expanded", dialog = true)
         rule.onNodeWithTag("generation-log-sessions").performScrollToNode(hasTestTag("generation-log-session-$preparedSession"))
         rule.onNodeWithTag("generation-log-session-$preparedSession").performTouchInput { click() }
         rule.waitUntil(10_000) { rule.onAllNodesWithText("选择运行记录").fetchSemanticsNodes().isEmpty() }
@@ -202,5 +209,41 @@ class ImageGenerationLogTest {
         val clipboard = RuntimeEnvironment.getApplication().getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
         rule.waitUntil(10_000) { clipboard.primaryClip?.getItemAt(0)?.text?.contains("4242") == true }
         assertFalse(clipboard.primaryClip!!.getItemAt(0).text.contains("另一个模型"))
+    }
+
+    @Test fun pickerDeletesAnArchiveAndClearKeepsTheRunningTask() {
+        runBlocking { store.begin("正在运行的任务", "{}", "当前模型", "设备"); store.sessions() }
+        val running = store.activeId
+        open()
+        rule.onNodeWithContentDescription("选择运行记录").performTouchInput { click() }
+        rule.onNodeWithTag("generation-log-sessions").performScrollToNode(hasContentDescription("删除记录 ${preparedSession.take(8)}"))
+        rule.onNodeWithContentDescription("删除记录 ${preparedSession.take(8)}").performClick()
+        rule.onNodeWithText("删除这条运行记录？").assertIsDisplayed()
+        rule.onNodeWithText("删除", useUnmergedTree = true).performClick()
+        rule.waitUntil(10_000) { runBlocking { store.sessions().none { it.id == preparedSession } } }
+        rule.onNodeWithText("清空记录").performClick()
+        rule.onNodeWithText("清空运行记录？").assertIsDisplayed()
+        rule.onNodeWithText("清空", useUnmergedTree = true).performClick()
+        rule.waitUntil(10_000) { runBlocking { store.sessions().map { it.id } == listOf(running) } }
+        rule.waitUntil(10_000) { rule.onAllNodesWithText("1 条 ·", substring = true).fetchSemanticsNodes().isNotEmpty() }
+        rule.onNodeWithContentDescription("删除记录 ${running.take(8)}").assertIsNotEnabled()
+        capture("sessions-running", dialog = true)
+        runBlocking { store.end("完成", null); store.sessions() }
+    }
+
+    @Test fun summaryExplainsTimingAndMissingMemoryEvidence() {
+        runBlocking {
+            store.append("后端", "sampling completed, taking 96.14s")
+            store.append("后端", "[WARNING] optional capability unavailable")
+            store.sessions()
+        }
+        open()
+        rule.onNodeWithText("参数与环境").performClick()
+        rule.onNodeWithText("运行摘要").performClick()
+        rule.onNodeWithTag("generation-log-list").performScrollToNode(hasText("96.14 秒"))
+        rule.onNodeWithText("96.14 秒").assertIsDisplayed()
+        rule.onNodeWithTag("generation-log-list").performScrollToNode(hasText("此记录无采样，无法判断物理内存峰值与降频"))
+        rule.onNodeWithText("此记录无采样，无法判断物理内存峰值与降频").assertIsDisplayed()
+        capture("summary")
     }
 }

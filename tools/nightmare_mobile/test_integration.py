@@ -90,6 +90,16 @@ class IntegrationTest(unittest.TestCase):
         self.assertLess(owner.index('generationLogs.append("应用", text, error = bad)'), owner.index('log.add(0, LogLine'))
         self.assertIn('vm.quickModelRows, vm.working, vm::switchInstalledModel', main)
         self.assertIn('.Preview(onDismiss = vm::closeResult)', main)
+        results = sources['java/com/abrah/nightmare/ui/ResultsScreen.kt']
+        self.assertIn('GridCells.Fixed(4)', results)
+        self.assertIn('private val RESULT_GRID_GAP = 2.dp', results)
+        picture = results[results.index('(imageFor(item.id) ?: thumbnailFor(item.id))?.let'):]
+        self.assertIn('.viewerViewport(top = roomTop, bottom = roomBottom)', picture)
+        self.assertLess(picture.index('.viewerZoom('), picture.index('Image('))
+        drawing = canvas[canvas.index('internal fun Modifier.viewerPicture('):]
+        self.assertIn('this.viewerViewport(chromeless, top, bottom)', drawing)
+        self.assertIn('internal fun Modifier.viewerViewport(', drawing)
+        self.assertIn('resourceSampling?.join()', owner)
         models = sources['java/com/abrah/nightmare/ui/ModelsScreen.kt']
         self.assertLess(models.index('ModelBrowserHeader('), models.index('        LazyColumn('))
         self.assertNotIn('item { SearchBox(query', models)
