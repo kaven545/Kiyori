@@ -205,6 +205,27 @@ internal fun popKiyoriToolboxRoute(
     return returnPoint.second
 }
 
+/** 设置页面属于一次会话；结束或替换会话时同步释放，不能成为后台 AI 栈的根。 */
+internal fun removeInactiveKiyoriSettingsRoutes(
+    routerState: AppRouterState,
+    settingsSessionId: String?,
+    aiRootEntry: RouteEntry,
+    parentSettingsSessionId: String? = null,
+) {
+    val retainedSessionIds = if (settingsSessionId != null) {
+        listOfNotNull(settingsSessionId, parentSettingsSessionId)
+    } else {
+        emptyList()
+    }
+    val retainedEntries = routerState.backStack.filter { entry ->
+        entry.source != RouteEntrySource.KIYORI_SETTINGS ||
+            (entry.navigationContextId != null && entry.navigationContextId in retainedSessionIds)
+    }
+    if (retainedEntries.size != routerState.backStack.size) {
+        routerState.restoreStack(retainedEntries.ifEmpty { listOf(aiRootEntry) })
+    }
+}
+
 @Composable
 fun KiyoriApp(
     fileOpenRequest: com.kiyori.feature.files.models.FileManagerOpenRequest? = null,
@@ -262,10 +283,6 @@ fun KiyoriApp(
     var browserWorkspaceReturnToken by remember {
         mutableStateOf<BrowserWorkspaceReturnToken?>(null)
     }
-    val updateShellState: (KiyoriShellState) -> Unit = { nextState ->
-        shellState = nextState
-    }
-
     val aiDrawerEntries =
         remember(navigationModel) {
             navigationModel.navigationEntries.filter { entry ->
@@ -298,6 +315,18 @@ fun KiyoriApp(
         }
     val savedAiPrimaryStacks = remember { mutableMapOf<String, List<RouteEntry>>() }
     val routeBackGuardRegistry = remember { RouteBackGuardRegistry() }
+    val updateShellState: (KiyoriShellState) -> Unit = { nextState ->
+        // 与 Shell 在同一次事件提交，避免已结束的设置页继续接管系统返回。
+        removeInactiveKiyoriSettingsRoutes(
+            routerState = routerState,
+            settingsSessionId = nextState.settingsNavigation?.sessionId,
+            aiRootEntry = aiChatDrawerEntry.toAiPrimaryRouteEntry(RouteEntrySource.DEFAULT),
+            parentSettingsSessionId = nextState.fileManagerParentSettings?.sessionId.takeIf {
+                nextState.settingsNavigation?.origin == KiyoriSettingsOrigin.FILE_MANAGER
+            },
+        )
+        shellState = nextState
+    }
     val currentRouteEntry = routerState.currentEntry
     val currentScreen = operitNavigation.resolveScreen(currentRouteEntry) ?: Screen.AiChat
     val selectedItem = currentScreen.navItem
@@ -535,7 +564,15 @@ fun KiyoriApp(
                 "Missing route spec ${entry.routeId} for navigation entry ${entry.entryId}"
             }
         if (entry.preservesAiPrimaryStack(routeSpec)) {
-            savedAiPrimaryStacks[entryId] = routerState.backStack.toList()
+            // 设置子页是临时会话，不能被一级 AI 页面缓存后在下一次会话中复活。
+            val retainedStack = routerState.backStack.filterNot {
+                it.source == RouteEntrySource.KIYORI_SETTINGS
+            }
+            if (retainedStack.isNotEmpty()) {
+                savedAiPrimaryStacks[entryId] = retainedStack
+            } else {
+                savedAiPrimaryStacks.remove(entryId)
+            }
         } else {
             savedAiPrimaryStacks.remove(entryId)
         }
@@ -585,6 +622,9 @@ fun KiyoriApp(
         }
         saveCurrentAiPrimaryStack()
         isNavigatingBack = false
+        val nextShellState = shellState.openSettings(
+            origin = KiyoriSettingsOrigin.BOTTOM_NAVIGATION,
+        ).showSettingsOperitRoute()
         routerState.resetTo(
             operitNavigation
                 .toEntry(
@@ -593,14 +633,10 @@ fun KiyoriApp(
                 ).copy(
                     instanceId = "kiyori.settings.root:$rootId",
                     navigationRootEntryId = "kiyori.settings.$rootId",
+                    navigationContextId = checkNotNull(nextShellState.settingsNavigation).sessionId,
                 ),
         )
-        updateShellState(
-            shellState
-                .openSettings(
-                    origin = KiyoriSettingsOrigin.BOTTOM_NAVIGATION,
-                ).showSettingsOperitRoute(),
-        )
+        updateShellState(nextShellState)
     }
 
     fun performGoBack() {
@@ -982,10 +1018,6 @@ fun KiyoriApp(
                         )
                         updateShellState(shellState.showSettingsOperitRoute())
                     } else {
-                        replaceAiPrimary(
-                            aiSettingsDrawerEntry,
-                            RouteEntrySource.KIYORI_SETTINGS,
-                        )
                         updateShellState(
                             shellState.openSettings(origin = KiyoriSettingsOrigin.AI_HOST)
                         )

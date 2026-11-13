@@ -8,7 +8,9 @@ import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import com.ai.assistance.operit.BuildConfig
 import com.kiyori.integration.ai.github.*
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
@@ -67,6 +69,8 @@ class GitHubAuthPreferences private constructor(private val context: Context) {
         },
         clearLegacy = { context.legacyGitHubAuthDataStore.edit { it.clear() } },
     )
+    private val deviceLogin = GitHubDeviceLoginSession(CoroutineScope(SupervisorJob() + Dispatchers.IO))
+    val deviceLoginState = deviceLogin.state
 
     val accountState: Flow<GitHubAccountState> = session.state.onStart {
         try { load() } catch (_: GitHubAccountException) { emit(session.state.value) }
@@ -82,24 +86,33 @@ class GitHubAuthPreferences private constructor(private val context: Context) {
     suspend fun isLoggedIn(): Boolean = getCurrentAccessToken() != null
     suspend fun isTokenExpired(): Boolean { load(); return session.state.value.expiresAt?.let { System.currentTimeMillis() >= it } == true }
     suspend fun getAuthorizationHeader(): String? = getCurrentAccessToken()?.let { "Bearer $it" }
-    suspend fun logout() = withContext(Dispatchers.IO) { session.logout() }
+    suspend fun logout() = withContext(Dispatchers.IO) {
+        deviceLogin.cancel()
+        session.logout()
+    }
 
     internal suspend fun beginOAuth(external: Boolean) = withContext(Dispatchers.IO) {
         if (!isOAuthConfigured) throw GitHubAccountException(GitHubAccountProblem.CONFIGURATION)
+        deviceLogin.cancel()
         session.begin(external)
     }
-    suspend fun cancelPendingOAuth(state: String? = null) = withContext(Dispatchers.IO) { session.cancel(state) }
+    suspend fun cancelPendingOAuth(state: String? = null) = withContext(Dispatchers.IO) {
+        // 旧网页弹窗的定向清理不能停止后来发起的设备授权。
+        if (state == null) deviceLogin.cancel()
+        session.cancel(state)
+    }
     internal suspend fun claimOAuth(state: String, external: Boolean) = withContext(Dispatchers.IO) { session.claim(state, external) }
     internal suspend fun beginTokenLogin() = withContext(Dispatchers.IO) {
+        deviceLogin.cancel()
         val attempt = session.begin(false)
         session.claim(attempt.state, false)
     }
-    internal suspend fun loginWithDevice(api: GitHubAuthenticationApi, onChallenge: suspend (GitHubDeviceChallenge) -> Unit): GitHubUser =
-        withContext(Dispatchers.IO) {
-            if (!isDeviceFlowConfigured) throw GitHubAccountException(GitHubAccountProblem.CONFIGURATION)
-            // 包含设备休眠时间，回到前台后不能继续使用已过期的设备验证码会话。
-            GitHubDeviceLogin(api, session, GITHUB_CLIENT_ID, elapsed = android.os.SystemClock::elapsedRealtime).login(onChallenge)
-        }
+    internal suspend fun startDeviceLogin(api: GitHubAuthenticationApi) = deviceLogin.start { onChallenge ->
+        if (!isDeviceFlowConfigured) throw GitHubAccountException(GitHubAccountProblem.CONFIGURATION)
+        // 包含设备休眠时间，回到前台后不能继续使用已过期的设备验证码会话。
+        GitHubDeviceLogin(api, session, GITHUB_CLIENT_ID, elapsed = android.os.SystemClock::elapsedRealtime).login(onChallenge)
+    }
+    internal suspend fun cancelDeviceLogin() = deviceLogin.cancel()
     internal suspend fun commitOAuth(state: String, token: String, tokenType: String, scope: String, user: GitHubUser, expiresAt: Long?, kind: GitHubCredentialKind = GitHubCredentialKind.OAUTH) =
         withContext(Dispatchers.IO) { session.commit(state, token, tokenType, scope, user, expiresAt, kind) }
     internal suspend fun refreshCredential() = withContext(Dispatchers.IO) { session.refreshCredential() }

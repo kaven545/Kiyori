@@ -10,6 +10,8 @@ baseline: c036a03e
 <details>
 <summary>本页导航</summary>
 
+- [2026-11-14 验证码弹窗交接与设置返回崩溃修复](#2026-11-14-验证码弹窗交接与设置返回崩溃修复)
+- [2026-11-13 GitHub 验证码授权跨浏览器生命周期修复](#2026-11-13-github-验证码授权跨浏览器生命周期修复)
 - [2026-10-21 GitHub 设备授权登录](#2026-10-21-github-设备授权登录)
 - [2026-10-20 GitHub 账号登录深度完善](#2026-10-20-github-账号登录深度完善)
 - [2026-10-10 第二轮 AI 与媒体设置深度整理](#2026-10-10-第二轮-ai-与媒体设置深度整理)
@@ -26,6 +28,41 @@ baseline: c036a03e
 
 </details>
 <!-- doc-toc:end -->
+
+## 2026-11-14 验证码弹窗交接与设置返回崩溃修复
+
+状态：实现、定向回归、标准 Debug 构建与实包审计通过，设备和真实 GitHub 授权保持 `verification_pending`。基线 `main@06f8ac3d5270df9e3599ba040232f75d1fb84edb`，保留前轮 GitHub 登录全部既有工作；不提交、不推送。
+
+- 目标与范围：修复报告 `cad05826-7f41-4abe-b2a6-4e5b03db70d6` 的设置 Router 空会话返回崩溃，以及用户补充的默认浏览器被验证码弹窗遮挡、点阴影误取消授权；不调整 OAuth 协议、凭据格式、版本或浏览器运行时，不操作设备与真实账号。
+- 根因：验证码弹窗打开浏览器后未主动 dismiss，Dialog 独立窗口仍覆盖同 Activity 的网页；外部点击和返回又显式取消了 owner 轮询。Shell 结束设置会话时未同步释放 Router 的设置根/子页，后续系统返回触发活动会话断言。
+- 实现：打开网页成功后收起弹窗，失败保留验证码和错误；普通收起与明确取消分离，沿用唯一账号 owner。设置 Router 根补充会话 ID，Shell 提交时清除失效会话页面，AI 缓存排除临时设置页；来源保留的浏览器暂停会话及文件管理嵌套设置的父会话保持原栈，退出整个流程后释放。
+- 阶段与验收：调用链和基线核对；局部修复与回归用例；定向 JVM/Compose 测试；文档检查；串行标准 Debug 构建并核验实际 APK。真机复测浏览器输入、弹窗阴影/返回、授权成功及取消、设置退出后连续 Back。
+- 风险与回滚：授权等待仍受原有效期与进程寿命限制，明确取消仍停止请求；只移除失效设置路由，保留有效会话与其他路由。回退本轮局部差异即可恢复前轮行为，无数据迁移。
+- 定向回归：正常 Gradle `:app:testDebugUnitTest --tests 'com.kiyori.app.KiyoriSettingsRouterLifecycleTest' --tests 'com.kiyori.app.ai.shell.KiyoriShellStateTest' --tests 'com.kiyori.feature.github.GitHubDeviceLoginDialogTest' --tests 'com.kiyori.integration.ai.github.*' --tests 'com.kiyori.app.shell.KiyoriFileManagerSettingsNavigationTest' --tests 'com.kiyori.app.shell.KiyoriSettingsNavigationStateTest' --tests 'com.kiyori.app.shell.KiyoriMiniAppSettingsNavigationTest' --tests 'com.kiyori.app.shell.KiyoriSettingsSearchNavigationTest' --no-daemon --console=plain`，12 套 `182/182`，零失败、错误、跳过；`BUILD SUCCESSFUL in 1m 57s`，日志 `work/settings-github-dialog-tests-20261114-verified.log`。其中新增 Router 生命周期 9 项、真实 Compose Dialog 交互 5 项，覆盖打开后底层可点击、浏览器启动失败、阴影点击、系统返回及明确取消；既有后台授权成功与取消用例继续通过。XML 位于 `build/android/app/test-results/testDebugUnitTest`。
+- 验证过程：首轮阴影点击模拟只发送 `ACTION_OUTSIDE`，核对当前 Compose 制品字节码后改为完整 down/up；补充父会话边界时与编译重叠，第二轮载入早于最后源码修改 3 秒的实现而失败。未降低断言；冻结最终源码后的上述 182 项全部通过。文档检查 608 份零问题，formal readiness 与 `git diff --check` 通过。
+- 标准构建：`./gradlew.bat :app:assembleDebug --no-daemon --console=plain` 为 `BUILD SUCCESSFUL in 1m 48s`，331 任务（25 executed / 306 up-to-date），单 launcher、脚本代理及播放器打包检查通过。日志 `work/settings-github-dialog-build-20261114.log`。
+- 实包核验：标准路径 `build/android/app/outputs/apk/debug/app-debug.apk` 原位更新，`684720448` 字节，SHA-256 `cd1956a4c2e0ad8f6732658d0608ebb656318265377480a7fd89f1d03a95214e`；`com.kiyori / 0.1.0 / 1`、native、arm64-v8a、minSdk 26 / targetSdk 36。既有可信证书锚点匹配、V2 签名、80 个 native 库的 ZIP/ELF 16 KB 对齐、C++ 闭合及两份辅助 APK 均通过；报告 `work/settings-github-dialog-apk-audit-20261114.json`。审计初次因进程 `JAVA_HOME` 指向 JDK 21 停止，改为单进程合同 `jdk-27+35` 后通过，未修改持久工具链配置。`app-debug.apk.sha256` 和 `build-info.json` 已按同一摘要更新。
+- 最短下一步：在目标设备使用本轮 APK 复测默认 Kiyori 浏览器的验证码输入、阴影/返回仅收起、后台完成授权、明确取消与重入，以及退出设置后的连续系统返回；本轮未安装或操作设备、真实账号。
+
+## 2026-11-13 GitHub 验证码授权跨浏览器生命周期修复
+
+状态：实现与本地验证完成，标准 Debug APK 构建及实包审计通过；设备与真实 GitHub 授权保持 `verification_pending`。基线 `main@06f8ac3d5270df9e3599ba040232f75d1fb84edb`，原任务起点工作区干净，续接保留既有全部改动；本轮不提交、不推送。
+
+- 目标：Kiyori 作为默认浏览器打开 GitHub 验证页后，设置弹窗退出不再中断设备授权；返回账号页可继续等待并自动显示成功结果。
+- 范围与非目标：复用 `GitHubAuthPreferences` 持有进程内设备任务、状态与明确取消；不修改权限、加密 schema、浏览器返回协议或产品版本，不操作设备、真实账号、远端 OAuth App，不提交推送。
+- 根因：`GitHubDeviceLoginDialog` 在 `LaunchedEffect` 内等待整条授权链路；`ACTION_VIEW` 经 `KiyoriApp` 切入浏览器后移除设置 UI，协程随之取消并清理登录代际。
+- 方案：owner 内部的 `GitHubDeviceLoginSession` 串行管理启动/取消，弹窗只订阅脱敏状态；账号行可恢复同一验证码或取消等待。失败、取消、过期保留原账号，其他登录/退出先停止设备任务。
+- 阶段与验收：确认调用链；实现 owner 与 UI 接线；验证 UI scope 销毁/重入、重复启动、在途取消、身份验证取消、失败重试、过期、旧清理与新代际；文档检查；串行标准 Debug 构建并核验实包；现场单列待验收。
+- 风险与回滚：不持久化验证码或令牌候选；保留现有轮询截止时间及代际校验。回退本轮代码与文档即可恢复原行为，既有加密账号格式不变。
+- 当前证据：文档检查 608 份零问题，formal readiness 与 `git diff --check` 通过。正常 Gradle 定向 JVM 为 6 套 `146/146`，零失败、错误、跳过：账号事务 18、认证 HTTP 15、设备协议 10、设备会话 8、OAuth 协调器 9、Shell 状态 86；`BUILD SUCCESSFUL in 6m 30s`，日志 `work/github-device-lifecycle-tests-20261113-final.log`，XML 位于 `build/android/app/test-results/testDebugUnitTest`。
+- 历史构建阻塞：测试准备先因 Nightmare 输入缺失、后因 RealSR 下载 `Premature EOF` 停止。固定原始包、QuickJS 与 216 份 QAIRT 头文件已恢复并审计，RealSR `278113887` 字节及固定 SHA-256 已核验。首次标准 Debug 构建因 `ufbx`、`llama.cpp`、`MNN` 源码归档接收中断失败（`3m 19s`）；重试后 `ufbx` 恢复，后两者仍返回 `status_code: 56 / Failure when receiving data from the peer`（`3m 39s`）。后续续建又暴露固定 `kleidiai` 与 Neuron SDK 输入缺失；当时没有本轮可交付 APK。原日志与失败产物核对记录保留在忽略的 `work/`，不把历史旧包当作本轮修复包。
+- 续接恢复（2026-11-14，Asia/Shanghai）：核实 MNN 缓存与固定摘要一致；从原 GitHub 归档的官方 `codeload.github.com` 地址恢复同一提交的 `llama.cpp` 与 `kleidiai`，通过 CMake 原有校验/解压步骤，并逐项核对 `3419 / 559` 份解压文件摘要。临时下载脚本的字节与时间均已还原，证据为 `work/github-device-native-cache-import-20261113.json`。从来源锁原 S3 地址恢复 Neuron SDK `66646832` 字节，整包 SHA-256 `f69434d45856964627c750e716b835988a1f07511b6196d7f070fdde26027994` 及四个锁定成员全部通过校验，日志 `work/github-device-neuron-ranges-20261113-balanced.log`。未修改跟踪构建配置、来源锁、依赖版本或持久代理配置，未排除构建任务。
+- 标准构建：`./gradlew.bat :app:assembleDebug --no-daemon --console=plain` 为 `BUILD SUCCESSFUL in 3m 44s`，331 个任务（29 executed / 302 up-to-date）。日志 `work/github-device-lifecycle-build-20261113-sdk-restored.log`；单 launcher、脚本代理及播放器打包验证均通过。
+- 独立核心验证：使用本机缓存的合同 Kotlin `2.4.21`、协程 `1.11.0` 与 JUnit `4.13.2`，编译原样的账号事务、设备协议、设备会话源码及三套原样测试。DTO 声明从生产源码逐字提取；`36/36` 通过，含本轮 8 项会话用例。这些用例已包含在上述正常 Gradle 结果中，不重复累计；日志 `work/github-device-core-tests-20261113.log`。
+- 实包核验（2026-11-14）：标准路径 `build/android/app/outputs/apk/debug/app-debug.apk` 已由本轮成功构建原位更新，`682374368` 字节，SHA-256 `191b684010fa91c77bc5c57ccd1c102fceb74720874db396af5738dafbe231f9`。身份为 `com.kiyori / 0.1.0 / 1`、minSdk 26 / targetSdk 36、native、arm64-v8a。签名锚点独立从 Gradle 实际配置的 keystore 公共证书读取，与 Kiyori 既有证书一致；单 signer/V2、80 个 native 库、16 KB ZIP/ELF 对齐、C++ 符号闭合及两份辅助 APK 审计通过。首次审计误用默认 Android Debug 密钥锚点而停止，核实既有 Debug 使用本机 Kiyori 签名配置后，以配置证书独立重验通过，未修改签名配置。
+- 审计证据：`work/github-device-apk-audit-20261114.json`、`work/github-device-nightmare-apk-audit-20261114.json` 与 `work/github-device-dex-audit-20261113.json` 绑定同一 APK 摘要。50 份 DEX 的实际 `class_defs` 包含新增 `GitHubDeviceLoginSession`、`GitHubDeviceLoginState`、验证码弹窗与账号 owner，不以字符串引用充当实现，测试类未打包。Nightmare 固定制品、原版类、隔离组件与 JNI 闭合通过；标准输出目录的 `.sha256` 与 `build-info.json` 已同步，不复制第二份 APK。
+- 最短下一步：使用已核验的本轮 APK 在目标设备执行以下真实授权验收；本轮未安装 APK、操作设备或真实账号。
+- 现场完成条件：默认浏览器设为 Kiyori，复制验证码并打开授权页完成 GitHub 确认，返回账号页显示已连接；另验等待中重入、明确取消、验证码过期及外部浏览器往返。
 
 ## 2026-10-21 GitHub 设备授权登录
 

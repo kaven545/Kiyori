@@ -43,8 +43,10 @@ import androidx.compose.ui.platform.LocalResources
 
 @Composable
 fun GitHubLoginWebViewDialog(onDismissRequest: () -> Unit, onLoginSuccess: (() -> Unit)? = null) {
+    val context = LocalContext.current
+    val auth = remember(context) { GitHubAuthPreferences.getInstance(context) }
     var embedded by remember { mutableStateOf(false) }
-    var device by remember { mutableStateOf(false) }
+    var device by remember { mutableStateOf(auth.deviceLoginState.value.running) }
     if (device) GitHubDeviceLoginDialog(onDismissRequest, onLoginSuccess)
     else if (embedded) GitHubEmbeddedLoginWebViewDialog(onDismissRequest, onLoginSuccess)
     else GitHubLoginMethodDialog(onDismissRequest, onLoginSuccess,
@@ -75,7 +77,9 @@ private fun GitHubLoginMethodDialog(onDismissRequest: () -> Unit, onLoginSuccess
                 Text("在 GitHub 官方页面登录并授权。可使用密码、两步验证或通行密钥；Kiyori 不读取 GitHub 密码。")
                 Text("授权用于个人资料、邮箱、公开仓库和通知。请核对 GitHub 页面显示的应用与权限。", style = MaterialTheme.typography.bodySmall)
                 if (!configured && !deviceConfigured) Text(GitHubAccountProblem.CONFIGURATION.publicMessage, color = MaterialTheme.colorScheme.error)
-                Button(enabled = deviceConfigured && !launching, onClick = onUseDeviceLogin, modifier = Modifier.fillMaxWidth()) {
+                Button(enabled = deviceConfigured && !launching, onClick = {
+                    scope.launch { coordinator.startDeviceLogin(); onUseDeviceLogin() }
+                }, modifier = Modifier.fillMaxWidth()) {
                     Text("使用验证码授权（推荐）")
                 }
                 Text("获取一次性验证码，在 GitHub 官方页面输入并确认；返回 Kiyori 后自动显示登录结果，无需创建个人令牌。", style = MaterialTheme.typography.bodySmall)

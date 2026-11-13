@@ -26,9 +26,8 @@ class GitHubOAuthCoordinator internal constructor(
     }
 
     suspend fun cancel(state: String? = null) = githubAuth.cancelPendingOAuth(state)
-    suspend fun loginWithDevice(onChallenge: suspend (GitHubDeviceChallenge) -> Unit): Result<GitHubUser> = safely {
-        githubAuth.loginWithDevice(api.authenticationApi, onChallenge)
-    }
+    suspend fun startDeviceLogin() = githubAuth.startDeviceLogin(api.authenticationApi)
+    suspend fun cancelDeviceLogin() = githubAuth.cancelDeviceLogin()
     suspend fun createExternalAuthorizationUrl(): String = begin(external = true).url
     suspend fun loginWithPersonalToken(raw: String): Result<GitHubUser> = safely {
         val token = GitHubOAuthPolicy.personalToken(raw)

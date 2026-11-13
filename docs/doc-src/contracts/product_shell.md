@@ -37,6 +37,8 @@ MainActivity 保持稳定 Manifest 启动入口、公开 action/extra、Android 
 - 原生根按注册 route ID 判断，ToolPkg 根同时匹配 route ID 与注册参数；栈深、实例前缀或任意参数不能证明根身份。
 - Back 先处理弹层与当前子栈；AI 顶层返回 AI 首页，AI 首页和负一屏返回软件首页，软件首页根请求退出确认。
 - 保留在组合中的后台 Browser 或设置页必须撤销前台 Back 权限，不能因仍在组合而竞争事件。
+- `KIYORI_SETTINGS` Router 页面绑定设置会话 ID；结束或替换会话时与 Shell 状态同步释放失效页面，
+  保留原 AI 子栈，无原有子栈时恢复 AI 首页根。设置临时页面不进入 AI 一级栈缓存；暂停同一会话交接浏览器或进入文件管理嵌套设置时保留相应父会话，退出整个设置流程时释放。
 - 文件首页与工具箱复用固定标题几何；`fileHomePage` 持有搜索和三个分组管理子页，子页隐藏底栏。
   文件首页设置使用 `FILE_MANAGEMENT_HOME` 来源，权限子页逐级返回、设置根回原文件首页；
   双栏文件会话继续使用原 `FILE_MANAGER` 来源。详细布局与索引边界见[文件管理器架构](../architecture/kiyori_file_manager.md#首页存储位置)。

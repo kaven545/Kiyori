@@ -68,7 +68,8 @@
 | 图片处理 | 工具箱 IMAGE 组位于文本处理与 AI 助手之间；`ImageWorkbenchViewModel` 持有拼接、缩小、放大会话，`ImageFiles` 处理副本与导出，`RealSrModels` 持有按需下载的超分模型；不接管生成作品或模型 | [图片处理](docs/doc-src/contracts/image_processing.md) |
 
 GitHub 默认使用 Kiyori 公开 Client ID 的设备验证码授权，普通用户无需 secret 或自建 PAT；
-等待会话由当前协程持有，账号凭据与代际仍归 `GitHubAuthPreferences`，身份验证后整体提交。
+等待任务与验证码展示状态由 `GitHubAuthPreferences` 在进程内持有，离开弹窗/设置或切换浏览器不取消；
+明确取消、改用其他登录方式或退出会停止等待，不跨进程恢复。账号凭据与代际仍归同一 owner，身份验证后整体提交。
 
 ## 高频不变量
 

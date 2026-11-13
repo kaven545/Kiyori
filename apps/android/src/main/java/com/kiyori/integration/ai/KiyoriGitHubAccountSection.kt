@@ -40,6 +40,7 @@ internal fun KiyoriGitHubAccountSection() {
     val auth = remember(context) { GitHubAuthPreferences.getInstance(context) }
     val coordinator = remember(context) { GitHubOAuthCoordinator(context) }
     val state by auth.accountState.collectAsState(initial = GitHubAccountState())
+    val deviceLogin by auth.deviceLoginState.collectAsState()
     val scope = rememberCoroutineScope()
     val owner = LocalLifecycleOwner.current
     val colors = LocalKiyoriSettingsColors.current
@@ -82,6 +83,8 @@ internal fun KiyoriGitHubAccountSection() {
             title = user?.name?.takeIf(String::isNotBlank) ?: user?.login ?: "登录 GitHub",
             description = when {
                 !state.loaded -> "正在读取本机账号…"
+                state.problem == GitHubAccountProblem.STORAGE -> state.problem!!.publicMessage
+                deviceLogin.running -> "正在等待 GitHub 验证码授权；点击继续查看"
                 state.problem != null -> state.problem!!.publicMessage
                 state.pendingExternal -> "等待浏览器授权；返回后可验证或重新发起"
                 user != null -> "@${user.login} · 点击查看账号资料"
@@ -92,12 +95,13 @@ internal fun KiyoriGitHubAccountSection() {
             value = when {
                 !state.loaded -> "读取中"
                 state.problem == GitHubAccountProblem.STORAGE -> "读取失败"
+                deviceLogin.running -> "等待授权"
                 state.connected -> "已连接"
                 user != null -> "需重新授权"
                 else -> "未连接"
             },
             enabled = state.loaded && !busy && !login,
-            onClick = { if (user == null) login = true else details = !details },
+            onClick = { if (user == null || deviceLogin.running) login = true else details = !details },
         )
         Column(Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             if (details && user != null) {
@@ -131,7 +135,7 @@ internal fun KiyoriGitHubAccountSection() {
                 }
                 if (user != null || state.problem != null) TextButton(enabled = !busy && !login, onClick = { remove = true }) { Text("移除本地账号") }
                 if (state.problem == GitHubAccountProblem.STORAGE) TextButton(enabled = !busy, onClick = { action { auth.load() } }) { Text("重试读取") }
-                if (state.pendingExternal) TextButton(enabled = !busy && !login, onClick = {
+                if (state.pendingExternal || deviceLogin.running) TextButton(enabled = !busy && !login, onClick = {
                     action("已取消待完成的 GitHub 登录") { coordinator.cancel() }
                 }) { Text("取消待完成的登录") }
             }
@@ -143,6 +147,8 @@ internal fun KiyoriGitHubAccountSection() {
             }
             message?.let { Text(it, style = MaterialTheme.typography.bodySmall,
                 color = if (error) MaterialTheme.colorScheme.error else colors.secondaryText) }
+            if (!login) deviceLogin.problem?.let { Text(it.publicMessage, style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.error) }
             Text("移除仅清除 Kiyori 本机凭据，不退出浏览器，也不撤销 GitHub 网站上的授权。",
                 style = MaterialTheme.typography.bodySmall, color = colors.secondaryText)
         }
