@@ -280,6 +280,8 @@ def adapt_navigation(path: Path, text: str) -> str:
         text = once(text, "    fun refreshResults() {\n", "    fun refreshResults() {\n        resultSummaryRevision++\n")
     elif name == "CanvasScreen.kt":
         text = once(text, "import androidx.compose.material.icons.outlined.Info", "import androidx.compose.material.icons.outlined.*\nimport androidx.compose.foundation.layout.heightIn\nimport com.abrah.nightmare.ui.studio")
+        # core.image 的类型事实已证明节点存在，Kotlin 2.4 会追踪该布尔关系。
+        text = once(text, "onClear = if (viewedIsPhoto && viewedNode != null)", "onClear = if (viewedIsPhoto)")
         # 共用留白/裁切 owner；作品手势放在独立父布局，不能与图片变换共用坐标 coordinator。
         anchor = "    bottom: androidx.compose.ui.unit.Dp = VIEWER_CHROME,\n): Modifier = this\n    .padding("
         text = once(text, anchor, '''    bottom: androidx.compose.ui.unit.Dp = VIEWER_CHROME,
@@ -406,6 +408,11 @@ internal fun Modifier.viewerViewport(
         text = text.replace("Modifier.fillMaxWidth().padding(top = 8.dp),\n            state = listState,",
                             "Modifier.fillMaxWidth().padding(top = 4.dp),\n            state = listState,")
     elif name == "ResultsScreen.kt":
+        text = once(text, "    val clip = androidx.compose.ui.platform.LocalClipboardManager.current",
+                    "    val clip = androidx.compose.ui.platform.LocalClipboard.current\n    val copyScope = androidx.compose.runtime.rememberCoroutineScope()")
+        text = once(text, "clip.setText(androidx.compose.ui.text.AnnotatedString(all))", '''copyScope.launch {
+                    clip.setClipEntry(androidx.compose.ui.platform.ClipEntry(android.content.ClipData.newPlainText("Kiyori", all)))
+                }''')
         text = once(text, "import com.abrah.nightmare.canvas.viewerPicture", "import com.abrah.nightmare.canvas.viewerPicture\nimport com.abrah.nightmare.canvas.viewerViewport\nimport androidx.compose.ui.graphics.graphicsLayer")
         text = once(text, "padding(top = if (sideways) 0.dp else 8.dp)", "padding(top = 0.dp)")
         text = once(text, "Modifier.padding(horizontal = 18.dp, vertical = 8.dp)",

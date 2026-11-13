@@ -14,7 +14,7 @@ import com.abrah.nightmare.canvas.CanvasScreen
 import com.abrah.nightmare.canvas.CanvasState
 import com.abrah.nightmare.canvas.Workflow
 import androidx.compose.ui.test.*
-import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.junit4.v2.createComposeRule
 import com.abrah.nightmare.canvas.RunLine
 import com.abrah.nightmare.canvas.RunLogState
 import com.abrah.nightmare.embedded.GenerationLogScreen

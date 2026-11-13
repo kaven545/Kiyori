@@ -1172,7 +1172,8 @@ val buildHostRuntime = tasks.register<Exec>("buildHostRuntime") {
 }
 tasks.withType<org.gradle.api.tasks.testing.Test>().configureEach {
     dependsOn(buildHostRuntime)
-    jvmArgs("-Djava.library.path=${hostRuntimeDirectory.get().asFile.resolve("debug").absolutePath}")
+    // Robolectric 与真实 host JNI 需要 native access；授权仅限测试 JVM，不影响 APK 运行权限。
+    jvmArgs("-Djava.library.path=${hostRuntimeDirectory.get().asFile.resolve("debug").absolutePath}", "--enable-native-access=ALL-UNNAMED")
     // 完整套件共用 Robolectric 沙箱，并含大型订阅编译回归；默认 512 MB 会耗尽，
     // 让后续无关布局测试也失败。显式提供堆预算，CI 与本地执行相同的全部断言。
     maxHeapSize = "3g"

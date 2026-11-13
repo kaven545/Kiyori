@@ -54,16 +54,9 @@ export default defineConfig(({ mode }) => {
     esbuild: {
       drop: mode === "development" ? undefined : ["console", "debugger"],
     },
+    // 保留路由动态导入，让 HTTP 客户端独立缓存；不再把全部 node_modules 强塞进同一 vendor。
     build: {
-      rollupOptions: {
-        output: {
-          manualChunks: (id) => {
-            if (id.includes("node_modules")) {
-              return "vendor";
-            }
-          },
-        },
-      },
+      rollupOptions: { output: { manualChunks: { http: ["axios"] } } },
     },
     css: {
       preprocessorOptions: {

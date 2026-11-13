@@ -7,7 +7,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.toPixelMap
 import androidx.compose.ui.test.*
-import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.junit4.v2.createComposeRule
 import com.abrah.nightmare.canvas.Result
 import com.abrah.nightmare.ui.ResultViewer
 import org.junit.Assert.assertEquals
@@ -34,7 +34,8 @@ class ResultViewerPanTest {
         val result = Result(id = "pan-test", savedAt = 0, seed = "1", model = "test", prompt = "",
             width = 360, height = 600, batchLabel = "pan-test-picture")
         rule.setContent { MaterialTheme {
-            ResultViewer(items = listOf(result), startIndex = 0, imageFor = { bitmap }, detailsFor = { emptyList() },
+            ResultViewer(items = listOf(result), startIndex = 0, imageFor = { bitmap },
+                detailsFor = { listOf("Model" to "Anima BF16", "Seed" to "4242") },
                 onDismiss = {}, onOpenFlow = {}, onDelete = {})
         } }
         rule.onNodeWithContentDescription("pan-test-picture").assertIsDisplayed()
@@ -74,5 +75,11 @@ class ResultViewerPanTest {
         }
         zoomAndDrag(2f)
         zoomAndDrag(4f)
+        val app = org.robolectric.RuntimeEnvironment.getApplication()
+        val clipboard = app.getSystemService(android.content.ClipboardManager::class.java)
+        rule.onNodeWithContentDescription(app.getString(com.abrah.nightmare.R.string.nightmare_picture_cd_info_picture)).performClick()
+        rule.onNodeWithText(app.getString(com.abrah.nightmare.R.string.nightmare_results_copy_all)).performClick()
+        rule.waitUntil(10_000) { clipboard.primaryClip?.getItemAt(0)?.text?.toString() == "Model: Anima BF16\nSeed: 4242" }
+        rule.onNodeWithText(app.getString(com.abrah.nightmare.R.string.nightmare_close)).performClick()
     }
 }

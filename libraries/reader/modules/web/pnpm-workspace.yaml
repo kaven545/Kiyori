@@ -1,0 +1,9 @@
+allowBuilds:
+  '@parcel/watcher': true
+  esbuild: true
+  vue-demi: true
+
+# GHSA-g3hv-75wg-m249 覆盖所有 7.x–10.x；3.x 消费者继续使用其兼容修复分支。
+# 新版保留具名导出 API，升级后由 ESLint 配置加载与实际前端构建验证。
+overrides:
+  'minimatch@>=7.0.0 <11.0.1': '^11.0.8'

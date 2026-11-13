@@ -83,6 +83,22 @@ Rhino 同时检查类名和返回对象，宿主类型、反射、原始文件 A
 原 `org.jsoup` 类名经阅读类加载器映射到阅读解析器；合法脚本文件接口仅使用阅读缓存内相对路径。
 规则、解压、WebView 桥及网络端点仍需分别执行恶意输入与兼容夹具，不能只检查拒绝列表。
 
+## Web 前端构建与打包
+
+阅读器 Web 管理的前端源码归 `libraries/reader/modules/web`，运行资源归
+`libraries/reader/app/src/main/assets/web/vue`，继续由阅读进程的既有 Web 服务提供。
+使用 `toolchains.json` 对应的 Node 与该模块 `packageManager` 固定的 pnpm，
+先执行 `pnpm install --frozen-lockfile`，再执行 `pnpm build`；不另建前端服务 owner。
+
+`build` 串联章节位置与资源同步测试、类型检查、生产打包和资源同步。
+同步不依赖 CI 环境标记；先确认构建入口、目录与固定目标不含链接，再暂存复制并替换。
+失败必须退出非零；安装失败恢复原包，恢复失败时保留备份并报告位置，不允许带旧包继续宣称构建成功。
+旧的生成文件随完整资源目录替换移除；同级帮助页和其他 Web 资源保持各自 owner。
+路由保留动态导入，HTTP 客户端单独分包，不将所有第三方依赖强行并为单一 vendor。
+
+安全更新须同时核对清单、锁文件及 APK 中的实际资源；依赖审计通过不等于设备端 Web 管理已验收。
+原始 `upstream.json` provenance 保留初次物化事实，后续依赖、构建脚本与生成资源差异由 Git 追踪。
+
 ## 文档和分享 URI
 
 已持久授权的 SAF 原文件可沿用稳定 `content://` 身份及真实显示名。
