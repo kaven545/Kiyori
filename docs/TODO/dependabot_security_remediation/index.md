@@ -8,7 +8,7 @@
 任务契约：
 
 - GitHub API 实际返回 110 条开放告警：1 critical、52 high、53 medium、4 low，
-  全部属于 `libraries/reader/modules/web/package.json` 与 `pnpm-lock.yaml` 的 24 个依赖包。
+  全部属于 `libraries/reader/modules/web/package.json` 与 `pnpm-lock.yaml` 的 23 个依赖包。
 - 更新必要的直接依赖和传递锁定版本，采用官方公告的修复范围；不通过忽略、dismiss 或删除功能隐藏告警。
 - 保留阅读器服务、路径、接口和持久化 owner；重新生成并同步 APK 内 Web 资源，不能只改锁文件。
 - 复核本轮 Compose API 弃用及测试 JVM native-access 告警；Anima QNN 诊断必须按实际来源判断，
@@ -79,7 +79,12 @@
   `assets/web/vue/` 文件逐一核对源目录及 SHA-256：0 缺失、0 旧包残留、0 字节不符。
   以上报告、测试 XML 归档和 APK 均为本地产物，不进入提交。
 
-以上为提交前验证事实；GitHub 的重算结果须在推送后用告警 API 另行核对，不以 dismiss 代替修复。
+2026-11-13 推送实现提交 `2c89115688f694e4c171c003a77ecf0405729a7b` 后，
+GitHub 告警 API 重算为开放 0 条，原始 110 条逐条比对均已 `fixed`，未执行 dismiss。
+远端 SBOM 中 22 个原受影响依赖包已显示新版本，`js-yaml` 随新依赖树退出，
+本地锁文件也不再包含该包；没有通过删除依赖清单或停止扫描消除告警。
+远端分支与本地、跟踪 ref 一致，修复与打包证据分开保留。
+
 本轮真实设备与 Web 服务端到端交互仍为 `verification_pending`，未安装 APK、未操作设备、未发布附件。
 
 ## 历史修复计划
