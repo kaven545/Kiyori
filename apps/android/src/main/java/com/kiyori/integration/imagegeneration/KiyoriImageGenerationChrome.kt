@@ -43,6 +43,11 @@ import com.kiyori.ui.components.KiyoriModalSideDrawer
 import com.kiyori.ui.components.kiyoriIconColors
 import com.kiyori.ui.components.KiyoriTopBarActions
 import com.kiyori.ui.components.KiyoriTopBarIconButton
+import com.kiyori.ui.components.KiyoriSearchField
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.semantics.contentDescription
 import com.kiyori.ui.components.settings.KiyoriSettingsWorkspacePage
 import com.kiyori.ui.components.settings.KiyoriSettingsGroupCard
 import androidx.compose.ui.window.Dialog
@@ -169,6 +174,20 @@ internal object KiyoriImageGenerationChrome : ImageGenerationChrome {
                 { go { onOpenWorkflow(name) } }, { onRenameWorkflow(name, it) }, { onDeleteWorkflow(name) },
                 { onMoveWorkflow(name, it) }, onDismissWorkflowError, validateWorkflowName)
         }
+    }
+
+    /** 生图模块直接复用宿主搜索样式，避免独立维护尺寸、焦点描边与输入法行为。 */
+    @Composable override fun SearchField(value: String, onValueChange: (String) -> Unit,
+        modifier: Modifier, placeholder: String) {
+        val focus = androidx.compose.ui.platform.LocalFocusManager.current
+        KiyoriSearchField(value, onValueChange, modifier.semantics { contentDescription = placeholder },
+            placeholder = { Text(placeholder, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+            leadingIcon = { Icon(Icons.Outlined.Search, null, Modifier.size(20.dp)) },
+            trailingIcon = if (value.isNotEmpty()) { {
+                IconButton({ onValueChange("") }) { Icon(Icons.Outlined.Close, "清除搜索", Modifier.size(20.dp)) }
+            } } else null,
+            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+            keyboardActions = KeyboardActions(onSearch = { focus.clearFocus() }))
     }
 
     /** 首页和三个管理页共用导航槽、文字基线与动作槽；安全区归各页面宿主。 */

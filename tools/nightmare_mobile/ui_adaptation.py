@@ -444,18 +444,16 @@ def adapt_workspace_navigation(path: Path, text: str) -> str:
             {embedded}.GenerationLogButton(onOpenLogs, logSelected)
         }}
 """ + text[end:]
-        text = once(text, '.padding(start = 4.dp, end = 8.dp, top = if (sideways) 0.dp else 4.dp, bottom = if (sideways) 0.dp else 8.dp)', '.padding(bottom = 4.dp)')
-        # Keep the canvas subtree and its remember identity alive. The opaque panel consumes
-        # input above it; native generation continues at the same owner while reading logs.
+        text = once(text, '.padding(start = 4.dp, end = 8.dp, top = if (sideways) 0.dp else 4.dp, bottom = if (sideways) 0.dp else 8.dp)', '.padding(bottom = if (logSelected) 0.dp else 4.dp)')
+        text = once(text, 'if (mainView.isCanvas) Row(', 'if (mainView.isCanvas && !logSelected) Row(')
+        # Preserve the canvas identity and execution owner. Surface blocks sibling hit testing.
+        # Consuming Final-pass events here would cancel the children's clicks and scrolling.
         end = text.index('\n}\n\n/**\n * ⭐⭐⭐ The shell')
         text = text[:end] + f"""
     if (logContent != null) {{
         androidx.activity.compose.BackHandler(onBack = onCloseLogs)
         androidx.compose.material3.Surface(Modifier.fillMaxSize().padding(top = topPad)
-            .navigationBarsPadding().imePadding()
-            .pointerInput(Unit) {{ awaitPointerEventScope {{ while (true) {{
-                awaitPointerEvent(androidx.compose.ui.input.pointer.PointerEventPass.Final).changes.forEach {{ it.consume() }}
-            }} }} }}, color = MaterialTheme.colorScheme.background) {{ logContent() }}
+            .navigationBarsPadding().imePadding(), color = MaterialTheme.colorScheme.background) {{ logContent() }}
     }}
 """ + text[end:]
         text = once(text, 'import androidx.compose.foundation.layout.heightIn', 'import androidx.compose.foundation.layout.heightIn\nimport androidx.compose.foundation.layout.imePadding')

@@ -79,6 +79,10 @@ class IntegrationTest(unittest.TestCase):
         self.assertIn('GenerationLogButton(onOpenLogs, logSelected)', canvas)
         self.assertNotIn('if (logsVisible) com.abrah.nightmare.embedded.GenerationLogScreen', main)
         self.assertIn('logContent = if (logsVisible)', main)
+        canvas = sources['java/com/abrah/nightmare/canvas/CanvasScreen.kt']
+        self.assertIn('mainView.isCanvas && !logSelected', canvas)
+        log_panel = canvas[canvas.index('    if (logContent != null) {'):]
+        self.assertNotIn('PointerEventPass.Final', log_panel)
         self.assertIn('onHome = { logsVisible = false;', main)
         self.assertIn('fixedHeader = true, onMenu = { drawerOpen = true }', main)
         backend = sources['java/com/abrah/nightmare/BackendProcess.kt']

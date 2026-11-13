@@ -98,14 +98,15 @@ class ImageGenerationNavigationTest {
                 onMenu = { menu++ }, onOpenLogs = { logs = !logs }, onCloseLogs = { logs = false },
                 logContent = if (logs) { { Text("诊断内容", Modifier.fillMaxSize()) } } else null) }
         } }
-        rule.onNodeWithContentDescription("日志").performClick()
+        rule.onNodeWithContentDescription("日志").performTouchInput { click() }
         rule.onNodeWithContentDescription("日志").assert(SemanticsMatcher.expectValue(SemanticsProperties.Selected, true))
         rule.onAllNodesWithText("图片生成").assertCountEquals(1)
         rule.onNodeWithContentDescription("作品").assertDoesNotExist()
+        rule.onNodeWithContentDescription("设备信息").assertDoesNotExist()
         val before = gestures
         rule.onNodeWithText("诊断内容").performTouchInput { swipeLeft() }
         rule.runOnIdle { assertEquals(before, gestures) }
-        rule.onNodeWithContentDescription("打开左抽屉").performClick()
+        rule.onNodeWithContentDescription("打开左抽屉").performTouchInput { click() }
         rule.runOnIdle { assertEquals(1, menu) }
         val bitmap = rule.onRoot().captureToImage().asAndroidBitmap()
         val file = File("build/outputs/ui-design/image-generation/logs-shared-workbench.png")
@@ -113,6 +114,7 @@ class ImageGenerationNavigationTest {
         file.outputStream().use { bitmap.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it) }
         rule.runOnIdle { requireNotNull(dispatcher).onBackPressed() }
         rule.onNodeWithText("诊断内容").assertDoesNotExist()
+        rule.onNodeWithContentDescription("设备信息").assertIsDisplayed()
         rule.runOnIdle { assertFalse(logs) }
     }
 }

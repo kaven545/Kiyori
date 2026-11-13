@@ -5,8 +5,14 @@ import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
 import androidx.compose.ui.graphics.asAndroidBitmap
-import androidx.compose.foundation.layout.Column
-import com.abrah.nightmare.embedded.GenerationLogButton
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
+import com.abrah.nightmare.Graph
+import com.abrah.nightmare.canvas.CanvasScreen
+import com.abrah.nightmare.canvas.CanvasState
+import com.abrah.nightmare.canvas.Workflow
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createComposeRule
 import com.abrah.nightmare.canvas.RunLine
@@ -32,6 +38,7 @@ import java.io.File
 class ImageGenerationLogTest {
     @get:Rule val rule = createComposeRule()
     private lateinit var store: GenerationLogStore
+    private lateinit var preparedSession: String
 
     @Before fun prepare() = runBlocking {
         ImageGenerationDesign.install(KiyoriImageGenerationChrome)
@@ -43,23 +50,36 @@ class ImageGenerationLogTest {
         store.append("后端", "backend launch --token secret-ui-test --width 2048")
         store.end("失败", "DSP connection failed")
         store.sessions()
+        preparedSession = store.activeId
         Unit
     }
 
     private fun open(dark: Boolean = false, scale: Float = 1f) {
         val appearance = Intent().putExtra("kiyori.appearance.dark", dark).putExtra("kiyori.appearance.scale", scale)
         rule.setContent { KiyoriImageGenerationChrome.Theme(appearance) {
-            Column {
-                KiyoriImageGenerationChrome.TopBar("图片生成", {}) { GenerationLogButton({}, selected = true) }
-                GenerationLogScreen(store)
+            Box(Modifier.fillMaxSize()) {
+                CanvasScreen(state = CanvasState(Workflow(Graph(emptyList()), emptyMap()), framePending = false),
+                    types = emptyMap(), status = emptyMap(), busy = false, image = null,
+                    onGesture = {}, onRun = {}, onBack = {},
+                    modelLabel = "不应在日志页显示的模型", logContent = { GenerationLogScreen(store) })
             }
         } }
-        rule.waitUntil(10_000) { rule.onAllNodesWithText("复制全部").fetchSemanticsNodes().isNotEmpty() &&
-            rule.onAllNodesWithText("开始 · canvas").fetchSemanticsNodes().isNotEmpty() }
+        rule.waitUntil(10_000) { rule.onAllNodesWithContentDescription("复制全部").fetchSemanticsNodes().isNotEmpty() &&
+            rule.onAllNodesWithText("开始 ·", substring = true).fetchSemanticsNodes().isNotEmpty() }
+        rule.waitUntil(10_000) { rule.onAllNodesWithText("正在读取…").fetchSemanticsNodes().isEmpty() }
     }
 
-    private fun capture(name: String) {
-        val bitmap = rule.onAllNodes(isRoot()).onLast().captureToImage().asAndroidBitmap()
+    @Test fun physicalTouchCanSwitchTabsInsideWorkbenchOverlay() {
+        open()
+        rule.onNodeWithText("完整日志").performTouchInput { click() }
+        rule.onNodeWithText("完整日志").assertIsSelected()
+        rule.onNodeWithText("不应在日志页显示的模型").assertDoesNotExist()
+        rule.onNodeWithContentDescription("设备信息").assertDoesNotExist()
+    }
+
+    private fun capture(name: String, dialog: Boolean = false) {
+        val node = if (dialog) rule.onNode(isDialog()) else rule.onAllNodes(isRoot()).onLast()
+        val bitmap = node.captureToImage().asAndroidBitmap()
         val file = File("build/outputs/ui-design/image-generation/logs-$name.png")
         file.parentFile!!.mkdirs()
         file.outputStream().use { assertTrue(bitmap.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it)) }
@@ -67,25 +87,32 @@ class ImageGenerationLogTest {
 
     @Test fun copiesCompleteUnfilteredTaskAndOffersReadableAndStructuredExports() {
         open()
-        rule.onNodeWithText("复制全部").performClick()
+        rule.onNodeWithContentDescription("搜索日志").performTextInput("不匹配")
+        rule.waitUntil(10_000) { rule.onAllNodesWithText("没有匹配的日志").fetchSemanticsNodes().isNotEmpty() }
+        rule.onNodeWithContentDescription("复制全部").performTouchInput { click() }
         val clipboard = RuntimeEnvironment.getApplication().getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
         rule.waitUntil(10_000) { clipboard.primaryClip?.getItemAt(0)?.text?.contains("4242") == true }
         val text = clipboard.primaryClip!!.getItemAt(0).text.toString()
         assertTrue(text.contains("--width 2048"))
         assertFalse(text.contains("secret-ui-test"))
-        rule.onNodeWithText("导出分享").performClick()
+        rule.onNodeWithContentDescription("导出分享").performTouchInput { click() }
         rule.onNodeWithText("保存 Markdown (.md)").assertIsDisplayed()
         rule.onNodeWithText("保存 JSONL (.jsonl)").assertIsDisplayed()
         rule.onNodeWithText("分享 Markdown 文件").assertIsDisplayed()
-        capture("export-light")
+        rule.onNodeWithText("分享 JSONL 文件").assertIsDisplayed()
+        capture("export-light", dialog = true)
     }
 
     @Test fun darkTimelineKeepsActionsReachable() {
         open(dark = true)
-        rule.onNodeWithText("导出分享").assertIsDisplayed()
-        rule.onNodeWithText("完整日志").performClick()
-        rule.onNodeWithText("搜索日志").performTextInput("DSP")
+        rule.onNodeWithContentDescription("导出分享").assertIsDisplayed()
+        rule.onNodeWithText("完整日志").performTouchInput { click() }
+        rule.onNodeWithContentDescription("搜索日志").performTouchInput { click() }
+        rule.onNodeWithContentDescription("搜索日志").assertIsFocused()
+        rule.onNodeWithContentDescription("搜索日志").performTextInput("DSP")
         rule.waitUntil(10_000) { rule.onAllNodesWithText("2 条匹配记录").fetchSemanticsNodes().isNotEmpty() }
+        rule.onNodeWithContentDescription("搜索日志").performImeAction()
+        rule.onNodeWithContentDescription("搜索日志").assertIsNotFocused()
         capture("dark-search")
     }
 
@@ -93,9 +120,87 @@ class ImageGenerationLogTest {
     @Config(sdk = [35], qualifiers = "zh-rCN-w320dp-h800dp-mdpi")
     fun narrowLargeTextKeepsBothPrimaryActionsAndTabsVisible() {
         open(scale = 1.5f)
-        rule.onNodeWithText("复制全部").assertIsDisplayed()
-        rule.onNodeWithText("导出分享").assertIsDisplayed()
+        rule.onNodeWithContentDescription("复制全部").assertIsDisplayed()
+        rule.onNodeWithContentDescription("导出分享").assertIsDisplayed()
         rule.onNodeWithText("参数与环境").assertIsDisplayed()
         capture("narrow-large")
+    }
+
+    @Test
+    @Config(sdk = [35], qualifiers = "zh-rCN-w800dp-h360dp-mdpi")
+    fun landscapeKeepsReadableListBelowCompactControls() {
+        open()
+        rule.onNodeWithText("开始加载 Anima 模型").assertIsDisplayed()
+        rule.onNodeWithContentDescription("搜索日志").assertHeightIsAtLeast(48.dp)
+        capture("landscape")
+    }
+
+    @Test fun earlierPagesAndLiveUpdatesKeepTheReaderInControl() {
+        runBlocking { repeat(240) { store.append("节点", "分页事件 $it") }; store.sessions() }
+        open()
+        rule.onNodeWithText("加载更早记录", substring = true).performTouchInput { click() }
+        rule.waitUntil(10_000) { rule.onAllNodesWithText("加载更早记录", substring = true).fetchSemanticsNodes().isEmpty() }
+        rule.onNodeWithTag("generation-log-list").performScrollToNode(hasText("分页事件 0"))
+        rule.onNodeWithText("分页事件 0").assertIsDisplayed()
+        runBlocking { store.append("节点", "实时追加事件"); store.sessions() }
+        rule.waitUntil(10_000) { rule.onAllNodesWithText("246 条记录").fetchSemanticsNodes().isNotEmpty() }
+        rule.onNodeWithText("分页事件 0").assertIsDisplayed()
+        rule.onNodeWithContentDescription("到最新").performTouchInput { click() }
+        rule.onNodeWithText("实时追加事件").assertIsDisplayed()
+    }
+
+    @Test fun physicalScrollAndLatestWorkAndFiltersCanBeCleared() {
+        runBlocking {
+            repeat(80) { store.append("节点", "列表事件 $it") }
+            store.sessions()
+        }
+        open()
+        val list = rule.onNodeWithTag("generation-log-list")
+        list.performTouchInput { swipeUp() }
+        rule.onNodeWithText("开始加载 Anima 模型").assertIsNotDisplayed()
+        rule.onNodeWithContentDescription("到最新").performTouchInput { click() }
+        rule.onNodeWithText("列表事件 79").assertIsDisplayed()
+        rule.onNodeWithContentDescription("仅错误").performTouchInput { click() }
+        rule.onNodeWithContentDescription("仅错误").assertIsOn()
+        rule.waitUntil(10_000) { rule.onAllNodesWithText("2 条匹配记录").fetchSemanticsNodes().isNotEmpty() }
+        rule.onNodeWithContentDescription("搜索日志").performTextInput("不存在的日志")
+        rule.waitUntil(10_000) { rule.onAllNodesWithText("没有匹配的日志").fetchSemanticsNodes().isNotEmpty() }
+        rule.onNodeWithText("清除筛选").performTouchInput { click() }
+        rule.onNodeWithContentDescription("仅错误").assertIsOff()
+        rule.waitUntil(10_000) { rule.onAllNodesWithText("开始加载 Anima 模型").fetchSemanticsNodes().isNotEmpty() }
+        capture("timeline-light")
+    }
+
+    @Test fun longEntryExpandsAndCopiesFullTextWithDiagnosticContext() {
+        val detail = (1..30).joinToString("\n") { "参数第 $it 行" }
+        runBlocking { store.append("参数", detail, "长参数节点"); store.sessions() }
+        open()
+        rule.onNodeWithText("参数与环境").performTouchInput { click() }
+        rule.onNodeWithContentDescription("搜索日志").performTextInput("长参数节点")
+        rule.waitUntil(10_000) { rule.onAllNodesWithText("展开全文", substring = true).fetchSemanticsNodes().isNotEmpty() }
+        rule.onNodeWithContentDescription("复制此条日志").performTouchInput { click() }
+        val clipboard = RuntimeEnvironment.getApplication().getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+        rule.waitUntil(10_000) { clipboard.primaryClip?.getItemAt(0)?.text?.contains("参数第 30 行") == true }
+        assertTrue(clipboard.primaryClip!!.getItemAt(0).text.contains("长参数节点"))
+        rule.onNodeWithText("展开全文", substring = true).performTouchInput { click() }
+        rule.onNodeWithTag("generation-log-list").performScrollToNode(hasText("收起"))
+        capture("long-before-collapse")
+        rule.onNodeWithText("收起").performTouchInput { click() }
+        capture("long-after-collapse")
+        rule.onNodeWithText("展开全文", substring = true).assertIsDisplayed()
+    }
+
+    @Test fun sessionPickerUsesTouchAndChangesTheCopiedTask() {
+        runBlocking { store.begin("第二次运行", "{}", "另一个模型", "设备环境"); store.sessions() }
+        open()
+        rule.onNodeWithContentDescription("选择运行记录").performTouchInput { click() }
+        rule.onNodeWithText("选择运行记录").assertIsDisplayed()
+        rule.onNodeWithTag("generation-log-sessions").performScrollToNode(hasTestTag("generation-log-session-$preparedSession"))
+        rule.onNodeWithTag("generation-log-session-$preparedSession").performTouchInput { click() }
+        rule.waitUntil(10_000) { rule.onAllNodesWithText("选择运行记录").fetchSemanticsNodes().isEmpty() }
+        rule.onNodeWithContentDescription("复制全部").performTouchInput { click() }
+        val clipboard = RuntimeEnvironment.getApplication().getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+        rule.waitUntil(10_000) { clipboard.primaryClip?.getItemAt(0)?.text?.contains("4242") == true }
+        assertFalse(clipboard.primaryClip!!.getItemAt(0).text.contains("另一个模型"))
     }
 }

@@ -10,8 +10,8 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.Article
@@ -21,12 +21,18 @@ import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.text.font.FontFamily
-import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.dp
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.dp
 import androidx.core.content.FileProvider
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.repeatOnLifecycle
@@ -46,12 +52,11 @@ fun GenerationLogButton(onClick: () -> Unit, selected: Boolean = false) {
     IconButton({ focus.clearFocus(force = true); keyboard?.hide(); onClick() }, Modifier.size(48.dp).semantics { this.selected = selected },
         colors = IconButtonDefaults.iconButtonColors(containerColor = if (selected)
             MaterialTheme.colorScheme.secondaryContainer else androidx.compose.ui.graphics.Color.Transparent)) {
-        Icon(Icons.AutoMirrored.Outlined.Article, "日志", Modifier.size(22.dp),
-            tint = MaterialTheme.colorScheme.primary)
+        Icon(Icons.AutoMirrored.Outlined.Article, "日志", Modifier.size(22.dp), tint = MaterialTheme.colorScheme.primary)
     }
 }
 
-/** 嵌入工作台顶栏下方，与对话详情一致；不创建第二个窗口或生成 owner。 */
+/** 只呈现原 owner 的日志；共享工作台顶栏与任务，不创建第二个窗口或生成 owner。 */
 @Composable
 fun GenerationLogScreen(store: GenerationLogStore) = GenerationLogContent(store)
 
@@ -62,6 +67,8 @@ internal fun GenerationLogContent(store: GenerationLogStore) {
     val scope = rememberCoroutineScope()
     val lifecycle = androidx.lifecycle.compose.LocalLifecycleOwner.current.lifecycle
     val snackbar = remember { SnackbarHostState() }
+    var feedbackHeight by remember { mutableIntStateOf(0) }
+    val feedbackBottom = with(LocalDensity.current) { feedbackHeight.toDp() }
     var sessions by remember { mutableStateOf(emptyList<GenerationLogSession>()) }
     var selected by rememberSaveable { mutableStateOf<String?>(null) }
     var picker by remember { mutableStateOf(false) }
@@ -69,21 +76,29 @@ internal fun GenerationLogContent(store: GenerationLogStore) {
     var query by rememberSaveable { mutableStateOf("") }
     var errors by rememberSaveable { mutableStateOf(false) }
     var limit by rememberSaveable(selected, tab, query, errors) { mutableIntStateOf(200) }
-    var page by remember { mutableStateOf(GenerationLogPage(emptyList(), 0)) }
-    var loading by remember { mutableStateOf(true) }
+    // 筛选或任务变化不能短暂显示旧任务内容；分页与实时刷新则保留原列表和稳定条目 key。
+    var page by remember(selected, tab, query, errors) { mutableStateOf(GenerationLogPage(emptyList(), 0)) }
+    var loading by remember(selected, tab, query, errors) { mutableStateOf(true) }
     var loadError by remember { mutableStateOf<String?>(null) }
     var refresh by remember { mutableIntStateOf(0) }
     var exporting by remember { mutableStateOf(false) }
     var exportDialog by remember { mutableStateOf(false) }
     var pendingPath by rememberSaveable { mutableStateOf<String?>(null) }
     val failure by store.failure.collectAsState()
-    val list = rememberLazyListState()
+    val list = key(selected, tab, query, errors) { rememberLazyListState() }
     val current = sessions.firstOrNull { it.id == selected }
+    val busy = exporting || pendingPath != null
 
     fun notify(message: String) { scope.launch { snackbar.showSnackbar(message) } }
     fun showFailure(error: Exception) {
         if (error is CancellationException) throw error
         notify(GenerationLogRedactor.redact(error.message ?: "操作失败，请重试"))
+    }
+    fun copy(text: String, label: String) {
+        // Binder 有大小上限，超限明确引导文件导出，绝不把截断内容冒充完整复制。
+        check(text.toByteArray(Charsets.UTF_8).size <= 300_000) { "日志较长，请导出或分享完整文件" }
+        (context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager)
+            .setPrimaryClip(ClipData.newPlainText(label, text))
     }
 
     val save = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("*/*")) { uri ->
@@ -105,18 +120,20 @@ internal fun GenerationLogContent(store: GenerationLogStore) {
         }
     }
 
-    suspend fun snapshot(jsonl: Boolean): File {
-        val id = requireNotNull(selected) { "请先选择记录" }
+    suspend fun snapshot(id: String, jsonl: Boolean): File {
         val root = File(NightmareContext.wrap(context).cacheDir, "share/generation-logs")
-        return store.snapshot(id, File(root, "kiyori-generation-${id.take(8)}-${UUID.randomUUID().toString().take(8)}.${if (jsonl) "jsonl" else "md"}"), jsonl)
+        return store.snapshot(id, File(root,
+            "kiyori-generation-${id.take(8)}-${UUID.randomUUID().toString().take(8)}.${if (jsonl) "jsonl" else "md"}"), jsonl)
     }
 
     fun export(jsonl: Boolean, share: Boolean) {
+        val id = selected ?: return
         exportDialog = false
         exporting = true
         scope.launch {
+            var file: File? = null
             try {
-                val file = snapshot(jsonl)
+                file = snapshot(id, jsonl)
                 if (share) {
                     val uri = FileProvider.getUriForFile(NightmareContext.wrap(context),
                         context.packageName + ".nightmare.share", file)
@@ -128,18 +145,39 @@ internal fun GenerationLogContent(store: GenerationLogStore) {
                     pendingPath = file.absolutePath
                     save.launch(file.name)
                 }
+            } catch (error: Exception) {
+                pendingPath = null
+                withContext(Dispatchers.IO) { file?.delete() }
+                showFailure(error)
+            } finally { exporting = false }
+        }
+    }
+
+    fun copyAll() {
+        val id = selected ?: return
+        exporting = true
+        scope.launch {
+            var file: File? = null
+            try {
+                file = snapshot(id, false)
+                val text = withContext(Dispatchers.IO) {
+                    check(file.length() <= 300_000) { "日志较长，请导出或分享完整文件" }
+                    file.readText(Charsets.UTF_8)
+                }
+                copy(text, "生图日志")
+                notify("已复制完整记录，可直接发送给 AI 分析")
             } catch (error: Exception) { showFailure(error) }
-            finally { exporting = false }
+            finally { withContext(Dispatchers.IO) { file?.delete() }; exporting = false }
         }
     }
 
     LaunchedEffect(store, lifecycle, selected, tab, query, errors, limit, refresh) {
         loading = true
         try {
-            // StateFlow 合并高频事件；只在详情可见时读盘，不为每一条后端输出重组页面。
+            // StateFlow 合并高频事件；仅在详情可见时读盘，不为每条后端输出重组页面。
             lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
                 store.changes.collect {
-                    delay(350)
+                    delay(250)
                     sessions = store.sessions()
                     if (selected == null && sessions.isNotEmpty()) selected = sessions.first().id
                     page = selected?.let { store.page(it, query, tab, errors, limit) } ?: GenerationLogPage(emptyList(), 0)
@@ -154,118 +192,179 @@ internal fun GenerationLogContent(store: GenerationLogStore) {
         }
     }
 
-    Column(Modifier.fillMaxSize()) {
-        Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            Box {
-                TextButton({ picker = true }, Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
-                    Column(Modifier.weight(1f)) {
-                        Text(current?.title ?: "暂无运行记录", maxLines = 1, overflow = TextOverflow.Ellipsis,
-                            style = MaterialTheme.typography.titleSmall)
-                        if (current != null) Text("${current.date} · ${android.text.format.Formatter.formatFileSize(context, current.bytes)}",
+    Box(Modifier.fillMaxSize()) {
+        // 提示条必须占用实际空间，不能遮挡长条目底部的收起、复制或浮动定位操作。
+        Column(Modifier.fillMaxSize().padding(bottom = feedbackBottom)) {
+            // 压缩视觉间距而不压缩触控目标：选择记录和两个常用操作共用一行。
+            Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                TextButton({ picker = true }, Modifier.weight(1f).heightIn(min = 48.dp), enabled = sessions.isNotEmpty(),
+                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp)) {
+                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        Text(current?.title ?: "暂无运行记录", style = MaterialTheme.typography.titleSmall,
+                            maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Text(current?.let { "${it.date.take(19)} · ${android.text.format.Formatter.formatFileSize(context, it.bytes)}" }
+                            ?: "生成后自动记录", style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    }
+                    Icon(Icons.Outlined.ExpandMore, "选择运行记录", Modifier.size(20.dp))
+                }
+                LogAction("复制全部", Icons.Outlined.ContentCopy, current != null && !busy, onClick = ::copyAll)
+                LogAction("导出分享", Icons.Outlined.IosShare, current != null && !busy) { exportDialog = true }
+            }
+            PrimaryTabRow(selectedTabIndex = tab) {
+                listOf("时间线", "完整日志", "参数与环境").forEachIndexed { index, title ->
+                    Tab(tab == index, onClick = { tab = index }, modifier = Modifier.heightIn(min = 48.dp)) {
+                        Text(title, Modifier.padding(horizontal = 2.dp, vertical = 12.dp), maxLines = 2,
+                            textAlign = TextAlign.Center, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.labelLarge)
+                    }
+                }
+            }
+            Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp),
+                verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                ImageGenerationDesign.requireChrome().SearchField(query, { query = it }, Modifier.weight(1f), "搜索日志")
+                TooltipBox(positionProvider = TooltipDefaults.rememberTooltipPositionProvider(TooltipAnchorPosition.Below),
+                    tooltip = { PlainTooltip { Text("仅错误") } }, state = rememberTooltipState()) {
+                    IconToggleButton(errors, { errors = it }, Modifier.size(48.dp),
+                        colors = IconButtonDefaults.iconToggleButtonColors(checkedContainerColor = MaterialTheme.colorScheme.errorContainer,
+                            checkedContentColor = MaterialTheme.colorScheme.onErrorContainer)) {
+                        Icon(Icons.Outlined.ErrorOutline, "仅错误", Modifier.size(22.dp))
+                    }
+                }
+            }
+            if (failure != null || loadError != null) Surface(color = MaterialTheme.colorScheme.errorContainer) {
+                Row(Modifier.padding(start = 12.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Text(failure ?: loadError.orEmpty(), Modifier.weight(1f), color = MaterialTheme.colorScheme.onErrorContainer,
+                        style = MaterialTheme.typography.bodySmall)
+                    TextButton({ refresh++ }) { Text("重载") }
+                }
+            }
+            Row(Modifier.fillMaxWidth().heightIn(min = 24.dp).padding(horizontal = 16.dp),
+                verticalAlignment = Alignment.CenterVertically) {
+                Text(if (loading) "正在读取…" else "${page.matches} 条${if (query.isNotBlank() || errors) "匹配记录" else "记录"}",
+                    Modifier.weight(1f), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                if (busy || loading) CircularProgressIndicator(Modifier.padding(end = 12.dp).size(16.dp), strokeWidth = 2.dp)
+            }
+            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
+            LazyColumn(Modifier.weight(1f).fillMaxWidth().testTag("generation-log-list"), state = list,
+                contentPadding = PaddingValues(start = 12.dp, end = 12.dp, top = 4.dp, bottom = 76.dp),
+                verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                if (page.matches > page.entries.size) item(key = "older") {
+                    TextButton({ limit += 200 }, Modifier.fillMaxWidth(), enabled = !loading) {
+                        Text("加载更早记录（还有 ${page.matches - page.entries.size} 条）")
+                    }
+                }
+                if (!loading && page.entries.isEmpty()) item(key = "empty") {
+                    Column(Modifier.fillMaxWidth().padding(vertical = 24.dp), horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Icon(if (sessions.isEmpty()) Icons.AutoMirrored.Outlined.Article else Icons.Outlined.SearchOff,
+                            null, Modifier.size(32.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Text(if (sessions.isEmpty()) "还没有运行记录" else "没有匹配的日志", style = MaterialTheme.typography.titleSmall)
+                        Text(if (sessions.isEmpty()) "开始生成后，这里会记录参数和执行详情。" else "试试其他关键词、视图或关闭错误筛选。",
                             style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        if (query.isNotEmpty() || errors) TextButton({ query = ""; errors = false }) { Text("清除筛选") }
                     }
-                    Icon(Icons.Outlined.ExpandMore, "选择运行记录")
                 }
-                DropdownMenu(picker, { picker = false }, Modifier.heightIn(max = 360.dp).widthIn(max = 360.dp)) {
-                    sessions.forEach { session -> DropdownMenuItem(
-                        text = { Column { Text(session.title); Text(session.date, style = MaterialTheme.typography.bodySmall) } },
-                        trailingIcon = { if (session.id == selected) Icon(Icons.Outlined.Check, "当前记录") },
-                        onClick = { selected = session.id; picker = false }) }
-                }
-            }
-            Text("记录含提示词与工作流参数，分享前请检查。常见凭据自动脱敏；没有终态事件的记录可能中断。",
-                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                FilledTonalButton(modifier = Modifier.weight(1f), contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
-                    enabled = current != null && !exporting, onClick = {
-                    exporting = true
-                    scope.launch {
-                        var file: File? = null
+                items(page.entries, key = { "$selected-${it.sequence}" }, contentType = { "log" }) { entry ->
+                    GenerationLogRow(entry, onCollapse = {
+                        // 长条目从底部收起时，旧像素偏移会让缩短后的条目移出视口；同次重测锚定其顶部。
+                        list.requestScrollToItem(page.entries.indexOf(entry) + if (page.matches > page.entries.size) 1 else 0)
+                    }) {
                         try {
-                            file = snapshot(false)
-                            // Binder 有大小上限，超限明确引导文件导出，绝不把截断内容冒充完整复制。
-                            val text = withContext(Dispatchers.IO) {
-                                check(file.length() <= 300_000) { "日志较长，请导出或分享完整文件" }
-                                file.readText(Charsets.UTF_8)
-                            }
-                            (context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager)
-                                .setPrimaryClip(ClipData.newPlainText("生图日志", text))
-                            notify("已复制完整记录，可直接发送给 AI 分析")
+                            copy("[${entry.time}] ${entry.source}${entry.node.takeIf(String::isNotBlank)?.let { " · $it" }.orEmpty()}" +
+                                "${if (entry.error) " [错误]" else ""}\n${entry.message}", "日志条目")
+                            notify("已复制此条日志及时间、来源")
                         } catch (error: Exception) { showFailure(error) }
-                        finally { withContext(Dispatchers.IO) { file?.delete() }; exporting = false }
                     }
-                }) { Icon(Icons.Outlined.ContentCopy, null, Modifier.size(18.dp)); Spacer(Modifier.width(6.dp)); Text("复制全部") }
-                OutlinedButton(modifier = Modifier.weight(1f), contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
-                    enabled = current != null && !exporting, onClick = { exportDialog = true }) {
-                    Icon(Icons.Outlined.FileDownload, null, Modifier.size(18.dp)); Spacer(Modifier.width(6.dp)); Text("导出分享")
                 }
             }
-            if (exporting) LinearProgressIndicator(Modifier.fillMaxWidth())
-            if (failure != null || loadError != null) Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(failure ?: loadError.orEmpty(), Modifier.weight(1f), color = MaterialTheme.colorScheme.error,
-                    style = MaterialTheme.typography.bodySmall)
-                TextButton({ refresh++ }) { Text("重载") }
+        }
+        if (list.canScrollForward && page.entries.isNotEmpty() && !loading) {
+            FilledTonalButton(onClick = { scope.launch {
+                val end = list.layoutInfo.totalItemsCount - 1
+                if (end >= 0) list.scrollToItem(end)
+            } }, modifier = Modifier.align(Alignment.BottomEnd).padding(bottom = feedbackBottom).padding(12.dp).heightIn(min = 48.dp)
+                .semantics { contentDescription = "到最新" }) {
+                Icon(Icons.Outlined.VerticalAlignBottom, null, Modifier.size(18.dp))
+                Spacer(Modifier.width(6.dp))
+                Text("到最新")
             }
         }
-        PrimaryTabRow(selectedTabIndex = tab) {
-            listOf("时间线", "完整日志", "参数与环境").forEachIndexed { index, title ->
-                Tab(tab == index, onClick = { tab = index }, text = { Text(title) })
-            }
-        }
-        Row(Modifier.padding(horizontal = 16.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            OutlinedTextField(query, { query = it }, Modifier.weight(1f), singleLine = true,
-                placeholder = { Text("搜索日志", maxLines = 1, overflow = TextOverflow.Ellipsis) }, leadingIcon = { Icon(Icons.Outlined.Search, null) },
-                trailingIcon = { if (query.isNotEmpty()) IconButton({ query = "" }) { Icon(Icons.Outlined.Close, "清除搜索") } })
-            FilterChip(errors, { errors = !errors }, label = { Text("仅错误") })
-        }
-        Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
-            Text("${page.matches} 条${if (query.isNotBlank() || errors) "匹配记录" else "记录"}", Modifier.weight(1f),
-                style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            TextButton(onClick = { scope.launch { if (page.entries.isNotEmpty()) list.scrollToItem(page.entries.lastIndex + if (page.matches > page.entries.size) 1 else 0) } }) { Text("到最新") }
-        }
-        if (loading) LinearProgressIndicator(Modifier.fillMaxWidth())
-        LazyColumn(Modifier.weight(1f).fillMaxWidth(), state = list, contentPadding = PaddingValues(16.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            if (page.matches > page.entries.size) item {
-                TextButton({ limit += 200 }, Modifier.fillMaxWidth()) { Text("加载更早记录（还有 ${page.matches - page.entries.size} 条）") }
-            }
-            if (!loading && page.entries.isEmpty()) item {
-                Text(if (sessions.isEmpty()) "尚未记录任务。开始生成后会自动记录执行详情；更新前的历史日志无法补录。" else "此视图没有匹配记录。",
-                    style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            }
-            items(page.entries, key = { "$selected-${it.sequence}" }) { entry ->
-                Surface(color = if (entry.error) MaterialTheme.colorScheme.errorContainer else MaterialTheme.colorScheme.surfaceContainerLow,
-                    shape = MaterialTheme.shapes.medium) {
-                    Column(Modifier.padding(12.dp)) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Text("${entry.time}\n${entry.source}${entry.node.takeIf { it.isNotBlank() }?.let { " · $it" }.orEmpty()}",
-                                Modifier.weight(1f), style = MaterialTheme.typography.labelSmall,
-                                color = if (entry.error) MaterialTheme.colorScheme.onErrorContainer else MaterialTheme.colorScheme.onSurfaceVariant)
-                            IconButton(onClick = {
-                                try {
-                                    check(entry.message.toByteArray(Charsets.UTF_8).size <= 300_000) { "此条记录较长，请导出完整文件" }
-                                    (context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager)
-                                        .setPrimaryClip(ClipData.newPlainText("日志条目", entry.message))
-                                } catch (error: Exception) { scope.launch { showFailure(error) } }
-                            }) { Icon(Icons.Outlined.ContentCopy, "复制此条日志", Modifier.size(18.dp)) }
+        SnackbarHost(snackbar, Modifier.align(Alignment.BottomCenter).onSizeChanged { feedbackHeight = it.height })
+    }
+    if (picker) ModalBottomSheet(onDismissRequest = { picker = false }) {
+        Text("选择运行记录", Modifier.padding(horizontal = 20.dp, vertical = 8.dp), style = MaterialTheme.typography.titleMedium)
+        LazyColumn(Modifier.fillMaxWidth().heightIn(max = 440.dp).testTag("generation-log-sessions"), contentPadding = PaddingValues(bottom = 24.dp)) {
+            items(sessions, key = { it.id }) { session ->
+                Surface(onClick = { selected = session.id; picker = false },
+                    modifier = Modifier.fillMaxWidth().testTag("generation-log-session-${session.id}")
+                        .semantics { this.selected = session.id == selected },
+                    color = if (session.id == selected) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.surface) {
+                    Row(Modifier.padding(horizontal = 20.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                            Text(session.title, style = MaterialTheme.typography.titleSmall, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                            Text("${session.date.take(19)} · ${android.text.format.Formatter.formatFileSize(context, session.bytes)} · ${session.id.take(8)}",
+                                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
-                        SelectionContainer { Text(entry.message, style = MaterialTheme.typography.bodySmall,
-                            fontFamily = FontFamily.Monospace,
-                            color = if (entry.error) MaterialTheme.colorScheme.onErrorContainer else MaterialTheme.colorScheme.onSurface) }
+                        if (session.id == selected) Icon(Icons.Outlined.Check, "当前记录", Modifier.padding(start = 8.dp).size(20.dp))
                     }
                 }
             }
         }
-        SnackbarHost(snackbar)
     }
     if (exportDialog) AlertDialog(onDismissRequest = { exportDialog = false }, title = { Text("导出完整记录") },
-        text = { Column(Modifier.verticalScroll(rememberScrollState())) {
-            Text("导出所选任务的全部记录，包含搜索条件之外的内容。Markdown 便于阅读和发给 AI；JSONL 保留结构化事件。",
+        text = { Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Text("包含所选任务全部日志、提示词与工作流参数，不受搜索、筛选或折叠影响。常见凭据自动脱敏，分享前请检查内容。",
                 style = MaterialTheme.typography.bodyMedium)
-            TextButton({ export(false, false) }) { Text("保存 Markdown (.md)") }
-            TextButton({ export(true, false) }) { Text("保存 JSONL (.jsonl)") }
-            TextButton({ export(false, true) }) { Text("分享 Markdown 文件") }
-            TextButton({ export(true, true) }) { Text("分享 JSONL 文件") }
+            Text("Markdown 适合阅读和发送给 AI；JSONL 保留结构化事件。未出现终态的记录可能已中断。",
+                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            TextButton({ export(false, false) }, Modifier.fillMaxWidth()) { Text("保存 Markdown (.md)") }
+            TextButton({ export(true, false) }, Modifier.fillMaxWidth()) { Text("保存 JSONL (.jsonl)") }
+            TextButton({ export(false, true) }, Modifier.fillMaxWidth()) { Text("分享 Markdown 文件") }
+            TextButton({ export(true, true) }, Modifier.fillMaxWidth()) { Text("分享 JSONL 文件") }
         } }, confirmButton = { TextButton({ exportDialog = false }) { Text("关闭") } })
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun LogAction(label: String, icon: ImageVector, enabled: Boolean = true, onClick: () -> Unit) {
+    TooltipBox(positionProvider = TooltipDefaults.rememberTooltipPositionProvider(TooltipAnchorPosition.Below),
+        tooltip = { PlainTooltip { Text(label) } }, state = rememberTooltipState()) {
+        IconButton(onClick, Modifier.size(48.dp), enabled = enabled) { Icon(icon, label, Modifier.size(20.dp)) }
+    }
+}
+
+@Composable
+private fun GenerationLogRow(entry: GenerationLogEntry, onCollapse: () -> Unit, onCopy: () -> Unit) {
+    var expanded by rememberSaveable(entry.sequence) { mutableStateOf(false) }
+    var overflow by remember(entry.message) { mutableStateOf(false) }
+    val preview = if (expanded) entry.message else entry.message.take(1600)
+    val foreground = if (entry.error) MaterialTheme.colorScheme.onErrorContainer else MaterialTheme.colorScheme.onSurface
+    Surface(color = if (entry.error) MaterialTheme.colorScheme.errorContainer else MaterialTheme.colorScheme.surfaceContainerLow,
+        shape = MaterialTheme.shapes.small) {
+        Row(Modifier.fillMaxWidth().padding(start = 10.dp, end = 4.dp, top = 4.dp, bottom = 4.dp),
+            verticalAlignment = Alignment.Top) {
+            Column(Modifier.weight(1f).padding(vertical = 4.dp)) {
+                Text("${entry.time.substringAfter(' ').substringBefore(' ')} · ${entry.source}${if (entry.error) " · 错误" else ""}",
+                    style = MaterialTheme.typography.labelSmall, color = foreground.copy(alpha = 0.8f),
+                    maxLines = 1, overflow = TextOverflow.Ellipsis)
+                if (entry.node.isNotBlank()) Text(entry.node, style = MaterialTheme.typography.labelSmall,
+                    color = foreground.copy(alpha = 0.8f), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Spacer(Modifier.height(4.dp))
+                SelectionContainer {
+                    Text(preview, Modifier.fillMaxWidth(), style = MaterialTheme.typography.bodySmall,
+                        fontFamily = FontFamily.Monospace, color = foreground,
+                        maxLines = if (expanded) Int.MAX_VALUE else 5, overflow = TextOverflow.Ellipsis,
+                        onTextLayout = { if (!expanded) overflow = it.hasVisualOverflow || entry.message.length > preview.length })
+                }
+                if (overflow || expanded) TextButton({
+                    expanded = !expanded
+                    if (!expanded) onCollapse()
+                }, contentPadding = PaddingValues(horizontal = 4.dp)) {
+                    Icon(if (expanded) Icons.Outlined.ExpandLess else Icons.Outlined.ExpandMore, null, Modifier.size(18.dp))
+                    Text(if (expanded) "收起" else "展开全文（${entry.message.length} 字符）", style = MaterialTheme.typography.labelMedium)
+                }
+            }
+            LogAction("复制此条日志", Icons.Outlined.ContentCopy, onClick = onCopy)
+        }
+    }
 }

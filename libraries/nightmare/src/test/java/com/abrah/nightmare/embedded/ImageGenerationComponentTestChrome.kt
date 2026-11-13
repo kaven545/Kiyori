@@ -26,6 +26,10 @@ object ImageGenerationComponentTestChrome : ImageGenerationChrome {
     }
     @Composable override fun TopBar(title: String, onMenu: () -> Unit, modifier: Modifier,
         actions: @Composable () -> Unit) { Row(modifier) { Text(title); actions() } }
+    @Composable override fun SearchField(value: String, onValueChange: (String) -> Unit,
+        modifier: Modifier, placeholder: String) {
+        androidx.compose.material3.TextField(value, onValueChange, modifier, placeholder = { Text(placeholder) })
+    }
     @Composable override fun Preview(onDismiss: () -> Unit, content: @Composable () -> Unit) {
         Dialog(onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false), content = content)
     }

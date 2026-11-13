@@ -18,6 +18,8 @@ interface ImageGenerationChrome {
         onHome: () -> Unit = {}, currentView: com.abrah.nightmare.MainView? = null)
     @Composable fun TopBar(title: String, onMenu: () -> Unit, modifier: Modifier = Modifier,
         actions: @Composable () -> Unit)
+    @Composable fun SearchField(value: String, onValueChange: (String) -> Unit,
+        modifier: Modifier = Modifier, placeholder: String)
     @Composable fun Page(title: String, onDismiss: () -> Unit, overlay: @Composable () -> Unit,
         fixedHeader: Boolean = false, headerAction: (@Composable () -> Unit)? = null,
         onMenu: (() -> Unit)? = null,
