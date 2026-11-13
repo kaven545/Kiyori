@@ -18,7 +18,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.LocalTextStyle
-import androidx.compose.material3.MenuDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -30,6 +29,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import io.legado.app.ui.theme.LegadoTheme
@@ -50,7 +51,7 @@ fun RoundDropdownMenuItem(
     leadingIcon: @Composable (() -> Unit)? = null,
     trailingIcon: @Composable (() -> Unit)? = null,
     enabled: Boolean = true,
-    contentPadding: PaddingValues = MenuDefaults.DropdownMenuItemContentPadding,
+    contentPadding: PaddingValues = PaddingValues(horizontal = 16.dp, vertical = 4.dp),
     interactionSource: MutableInteractionSource? = null,
 ) {
     val isMiuix = ThemeResolver.isMiuixEngine(LegadoTheme.composeEngine)
@@ -127,13 +128,14 @@ fun RoundDropdownMenuItem(
                 else -> defaultContentColor.copy(alpha = 0.38f)
             }
         }
-        val containerColor = legadoColorScheme.surface
+        val containerColor = Color.Transparent
 
         Surface(
             onClick = onClick,
             modifier = modifier
                 .padding(horizontal = 8.dp)
-                .fillMaxWidth(),
+                .fillMaxWidth()
+                .semantics { selected = isSelected },
             enabled = enabled,
             shape = MaterialTheme.shapes.small,
             color = containerColor,
@@ -142,9 +144,9 @@ fun RoundDropdownMenuItem(
         ) {
             Row(
                 modifier = Modifier
-                    .padding(contentPadding)
                     .heightIn(min = 48.dp)
-                    .widthIn(min = 120.dp),
+                    .widthIn(min = 120.dp)
+                    .padding(contentPadding),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 if (leadingIcon != null) {
@@ -157,7 +159,6 @@ fun RoundDropdownMenuItem(
                     contentAlignment = Alignment.CenterStart
                 ) {
                     Text(
-                        modifier = Modifier.widthIn(max = 200.dp),
                         text = text,
                         style = LegadoTheme.typography.labelLargeEmphasized,
                         color = contentColor

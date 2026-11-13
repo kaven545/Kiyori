@@ -80,7 +80,7 @@ fun AppModalBottomSheet(
             // 宿主已提供拉柄、可见视口及导航/IME inset；正文只负责自身布局与滚动。
             ProvideAppDensity {
                 Column(Modifier.fillMaxWidth().weight(1f).then(modifier)) {
-                    Row(Modifier.fillMaxWidth().padding(start = 20.dp, end = 8.dp),
+                    Row(Modifier.fillMaxWidth().heightIn(min = 48.dp).padding(start = 16.dp, end = 8.dp),
                         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         startAction?.invoke()
                         Text(title.orEmpty(), Modifier.weight(1f), style = androidx.compose.material3.MaterialTheme.typography.titleLarge,
@@ -89,7 +89,7 @@ fun AppModalBottomSheet(
                         else IconButton(onClick = dismiss) { Icon(Icons.Outlined.Close, "关闭") }
                     }
                     Column(Modifier.fillMaxWidth().weight(1f, fill = false).let {
-                        if (contentPaddingEnabled) it.padding(horizontal = 20.dp, vertical = 12.dp) else it
+                        if (contentPaddingEnabled) it.padding(horizontal = 16.dp, vertical = 8.dp) else it
                     }, content = content)
                 }
             }

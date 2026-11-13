@@ -5,8 +5,13 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Check
+import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalInspectionMode
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.unit.Density
@@ -21,6 +26,7 @@ import io.legado.app.embedded.ReaderDesign
 import io.legado.app.ui.main.my.*
 import io.legado.app.ui.about.*
 import io.legado.app.ui.config.themeConfig.*
+import io.legado.app.ui.widget.components.modalBottomSheet.OptionCard
 import org.junit.Assert.*
 import org.junit.Rule
 import org.junit.Test
@@ -129,7 +135,8 @@ class ReaderPresentationTest {
     @Test fun hostDesignProjectsShellWithoutMutatingStoredReaderConfiguration() {
         val original = AppUiConfiguration().let { it.copy(
             appShell = it.appShell.copy(composeEngine = "miuix", useFloatingBottomBar = true),
-            theme = it.theme.copy(enableBlur = true, topBarOpacity = 35, topBarButtonStyle = "liquid"),
+            theme = it.theme.copy(enableBlur = true, topBarOpacity = 35, topBarButtonStyle = "liquid",
+                useFlexibleTopAppBar = true),
         ) }
         var checked = false
         content {
@@ -142,6 +149,7 @@ class ReaderPresentationTest {
                     assertFalse(projected.theme.enableBlur)
                     assertEquals(100, projected.theme.topBarOpacity)
                     assertEquals("plain", projected.theme.topBarButtonStyle)
+                    assertFalse(projected.theme.useFlexibleTopAppBar)
                     assertEquals(8.dp, bookshelfPadding)
                     checked = true
                 }
@@ -152,6 +160,7 @@ class ReaderPresentationTest {
         assertEquals("miuix", original.appShell.composeEngine)
         assertTrue(original.appShell.useFloatingBottomBar)
         assertTrue(original.theme.enableBlur)
+        assertTrue(original.theme.useFlexibleTopAppBar)
         assertEquals(35, original.theme.topBarOpacity)
     }
 
@@ -160,6 +169,207 @@ class ReaderPresentationTest {
         assertEquals(2.6f, resolveReaderFontScale(13, 2f), 0.001f)
         assertEquals(1.04f, resolveReaderFontScale(8, 1.3f), 0.001f)
         assertEquals(2f, resolveReaderFontScale(0, 2f), 0.001f)
+    }
+
+    @Test fun mainPageTitlesStayFixedWhileContentScrolls() {
+        var title by mutableStateOf("首页")
+        var actionClicks = 0
+        lateinit var list: androidx.compose.foundation.lazy.LazyListState
+        var fraction = -1f
+        content {
+            val behavior = io.legado.app.ui.widget.components.topbar.GlassTopAppBarDefaults.defaultScrollBehavior()
+            list = androidx.compose.foundation.lazy.rememberLazyListState()
+            SideEffect { fraction = behavior.collapsedFraction }
+            androidx.compose.foundation.layout.Column(Modifier
+                .fillMaxWidth()
+                .nestedScroll(behavior.nestedScrollConnection)) {
+                io.legado.app.ui.widget.components.topbar.GlassMediumFlexibleTopAppBar(
+                    title = title, scrollBehavior = behavior,
+                    actions = { TextButton(onClick = { actionClicks++ }) { Text("管理") } },
+                )
+                androidx.compose.foundation.lazy.LazyColumn(Modifier.testTag("page-list"), state = list) {
+                    items(80) { Text("书籍 $it", Modifier.fillMaxWidth()
+                        .padding(16.dp)) }
+                }
+            }
+        }
+        val originalTitle = compose.onNodeWithText("首页").getUnclippedBoundsInRoot()
+        compose.onNodeWithTag("page-list").performTouchInput { swipeUp() }
+        compose.runOnIdle { assertTrue(list.firstVisibleItemIndex > 0); assertEquals(0f, fraction, 0.001f) }
+        for (next in listOf("首页", "书架", "发现", "订阅")) {
+            compose.runOnIdle { title = next }
+            compose.onNodeWithText(next).assertIsDisplayed()
+            assertEquals(originalTitle.top, compose.onNodeWithText(next).getUnclippedBoundsInRoot().top)
+        }
+        compose.onNodeWithText("管理").performClick()
+        compose.runOnIdle { assertEquals(1, actionClicks) }
+        capture("fixed-topbar")
+    }
+
+    @Test fun compactSettingsKeepFullRowClicksAndDisabledState() {
+        var clicks = 0
+        content {
+            androidx.compose.foundation.layout.Column {
+                io.legado.app.ui.widget.components.settingItem.ClickableSettingItem(
+                    title = "书源管理", onClick = { clicks++ })
+                io.legado.app.ui.widget.components.settingItem.SettingItem(
+                    title = "不可用", enabled = false, onClick = { clicks += 10 })
+            }
+        }
+        compose.onNode(hasText("书源管理") and hasClickAction()).assertHeightIsEqualTo(48.dp)
+            .performTouchInput { click(androidx.compose.ui.geometry.Offset(center.x, 1f)) }
+        compose.onNode(hasText("不可用") and hasClickAction()).assertIsNotEnabled().performTouchInput { click() }
+        compose.runOnIdle { assertEquals(1, clicks) }
+    }
+
+    @Test fun fixedTopBarGrowsForAccessibleTitleAndSubtitle() {
+        content(scale = 2f) {
+            androidx.compose.foundation.layout.Column {
+                io.legado.app.ui.widget.components.topbar.GlassMediumFlexibleTopAppBar(
+                    title = "首页", subtitle = "当前书源", modifier = Modifier.testTag("large-topbar"),
+                )
+                Text("列表内容")
+            }
+        }
+        capture("fixed-topbar-large")
+        assertTextFits("首页"); assertTextFits("当前书源")
+        val bar = compose.onNodeWithTag("large-topbar").getUnclippedBoundsInRoot()
+        assertTrue(compose.onNodeWithText("当前书源").getUnclippedBoundsInRoot().bottom <= bar.bottom)
+        assertTrue(compose.onNodeWithText("列表内容").getUnclippedBoundsInRoot().top >= bar.bottom)
+        capture("fixed-topbar-large")
+    }
+
+    private fun assertTextFits(text: String) {
+        val layouts = mutableListOf<androidx.compose.ui.text.TextLayoutResult>()
+        compose.onNodeWithText(text, useUnmergedTree = true)
+            .performSemanticsAction(androidx.compose.ui.semantics.SemanticsActions.GetTextLayoutResult) { it(layouts) }
+        assertEquals(1, layouts.size)
+        val result = layouts.single()
+        // 段落缓存可保留较宽的测量约束，而文本节点按实际字形收窄（如324px段落、70px标题）。
+        // hasVisualOverflow 会把这段空白也判作横向溢出；逐行核对字形、截断与高度才对应可见裁切。
+        assertFalse("文字高度应完整显示：$text", result.didOverflowHeight)
+        assertFalse("不能丢失后续文字：$text", result.multiParagraph.didExceedMaxLines)
+        for (line in 0 until result.lineCount) {
+            assertFalse("不能省略选项文字：$text", result.isLineEllipsized(line))
+            assertTrue("文字左缘越界：$text", result.getLineLeft(line) >= -1f)
+            assertTrue("文字右缘越界：$text", result.getLineRight(line) <= result.size.width + 1f)
+            assertTrue("文字底缘越界：$text", result.getLineBottom(line) <= result.size.height + 1f)
+        }
+    }
+
+    @Test fun denseRowsGrowForLargeTextWithoutClippingOptions() {
+        val title = "长名称书源的网络请求与自动刷新设置"
+        val description = "完整保留说明文字，系统大字体下换行而不是裁切。"
+        content(scale = 2f) {
+            androidx.compose.foundation.layout.Column {
+                io.legado.app.ui.widget.components.settingItem.TinySettingItem(
+                    title = title, description = description, modifier = Modifier.testTag("tiny-row"), onClick = {})
+                io.legado.app.ui.widget.components.checkBox.CheckboxItem(
+                    title = "下载后保留所有已缓存的章节和插图", description = "同时保留正在阅读的位置和本地书签",
+                    checked = true, onCheckedChange = {})
+            }
+        }
+        assertTextFits(title); assertTextFits(description)
+        assertTextFits("下载后保留所有已缓存的章节和插图"); assertTextFits("同时保留正在阅读的位置和本地书签")
+        val row = compose.onNodeWithTag("tiny-row").getUnclippedBoundsInRoot()
+        assertTrue(compose.onNodeWithText(description, useUnmergedTree = true).getUnclippedBoundsInRoot().bottom <= row.bottom)
+        capture("dense-options-large")
+    }
+
+    @Test fun compactMenuKeepsSelectionDisabledAnd48dpTargets() {
+        var selected = ""
+        content {
+            androidx.compose.foundation.layout.Column(Modifier.fillMaxWidth()) {
+                io.legado.app.ui.widget.components.menuItem.RoundDropdownMenuItem(
+                    text = "按最近阅读排序", isSelected = true, onClick = { selected = "最近" })
+                io.legado.app.ui.widget.components.menuItem.RoundDropdownMenuItem(
+                    text = "不可用选项", enabled = false, onClick = { selected = "错误" })
+            }
+        }
+        compose.onNodeWithText("按最近阅读排序").assertIsSelected().assertHeightIsEqualTo(48.dp)
+            .performTouchInput { click(androidx.compose.ui.geometry.Offset(center.x, 1f)) }
+        compose.onNodeWithText("不可用选项").assertIsNotEnabled().performTouchInput { click() }
+        compose.runOnIdle { assertEquals("最近", selected) }
+        capture("compact-menu")
+    }
+
+    @Test fun compactDropdownKeepsLongCurrentValueAndSelectionCallback() {
+        val longValue = "跟随系统的长选项名称与网络阅读设置"
+        var value by mutableStateOf("system")
+        content(scale = 2f) {
+            io.legado.app.ui.widget.components.settingItem.CompactDropdownSettingItem(
+                title = "显示模式", selectedValue = value,
+                displayEntries = arrayOf(longValue, "浅色"), entryValues = arrayOf("system", "light"),
+                onValueChange = { value = it },
+            )
+        }
+        capture("compact-dropdown-large")
+        assertTextFits("显示模式"); assertTextFits(longValue)
+        compose.onNode(hasText("显示模式") and hasClickAction()).performClick()
+        compose.onNode(hasText(longValue) and isSelected()).assertIsDisplayed()
+        compose.onNodeWithText("浅色").performClick()
+        compose.runOnIdle { assertEquals("light", value) }
+        compose.onNodeWithText(longValue).assertDoesNotExist()
+    }
+
+    @Test fun optionCardsGrowForLargeTextAndKeepTheirAction() {
+        var clicks = 0
+        val label = "从本地文件导入全部书源与订阅规则"
+        content(scale = 2f) {
+            androidx.compose.foundation.layout.Row(Modifier.fillMaxWidth()) {
+                OptionCard(
+                    icon = Icons.Default.Check,
+                    text = label, onClick = { clicks++ })
+            }
+        }
+        assertTextFits(label)
+        compose.onNodeWithText(label).assertHeightIsAtLeast(48.dp).performClick()
+        compose.runOnIdle { assertEquals(1, clicks) }
+        capture("option-card-large")
+    }
+
+    @Test fun tinyDropdownKeepsLongValueBelowItsTitle() {
+        val longValue = "允许多个来源并行检索并保留完整章节信息"
+        var value by mutableStateOf("parallel")
+        content(scale = 2f) {
+            io.legado.app.ui.widget.components.settingItem.TinyDropdownSettingItem(
+                title = "书源检索策略", selectedValue = value,
+                displayEntries = arrayOf(longValue, "单来源"), entryValues = arrayOf("parallel", "single"),
+                onValueChange = { value = it },
+            )
+        }
+        capture("tiny-dropdown-large")
+        assertTextFits("书源检索策略"); assertTextFits(longValue)
+        compose.onNode(hasText("书源检索策略") and hasClickAction()).performClick()
+        compose.onNode(hasText(longValue) and isSelected()).assertIsDisplayed()
+        compose.onNodeWithText("单来源").performClick()
+        compose.runOnIdle { assertEquals("single", value) }
+        compose.onNodeWithText(longValue).assertDoesNotExist()
+    }
+
+    @Test fun homePagerReadsNewSourcesAfterImportAndReplacement() {
+        var sources by mutableStateOf(emptyList<String>())
+        var selectedSource by mutableStateOf<String?>(null)
+        val events = mutableListOf<String>()
+        content {
+            val pager = io.legado.app.ui.widget.components.tabRow.rememberTabPagerState(
+                selectedIndex = sources.indexOfFirst { it == selectedSource }.coerceAtLeast(0),
+                pageCount = sources.size.coerceAtLeast(1),
+                onPageSelected = { page -> sources.getOrNull(page)?.let {
+                    selectedSource = it
+                    events += it
+                } },
+            )
+            androidx.compose.foundation.pager.HorizontalPager(pager, Modifier.testTag("source-pager")) { page ->
+                Text(sources.getOrNull(page) ?: "暂无书源", Modifier.fillMaxWidth().padding(48.dp))
+            }
+        }
+        compose.runOnIdle { sources = listOf("甲", "乙"); selectedSource = "甲" }
+        compose.onNodeWithTag("source-pager").performTouchInput { swipeLeft() }
+        compose.runOnIdle { assertEquals("乙", selectedSource) }
+        compose.runOnIdle { sources = listOf("丙", "丁"); selectedSource = "丁" }
+        compose.onNodeWithTag("source-pager").performTouchInput { swipeRight() }
+        compose.runOnIdle { assertEquals(listOf("乙", "丙"), events) }
     }
 
     @Test fun onboardingUsesKiyoriWelcomeWithoutUpstreamAgreementAtLargeFont() {

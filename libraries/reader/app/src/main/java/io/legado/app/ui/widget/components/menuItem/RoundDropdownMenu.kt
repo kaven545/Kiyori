@@ -55,7 +55,7 @@ fun RoundDropdownMenu(
     modifier: Modifier = Modifier,
     shape: Shape = MaterialTheme.shapes.medium,
     shadowElevation: Dp = 4.dp,
-    verticalSpacing: Dp = 8.dp,
+    verticalSpacing: Dp = 0.dp,
     content: @Composable ColumnScope.(dismiss: () -> Unit) -> Unit
 ) {
     val isMiuix = ThemeResolver.isMiuixEngine(LegadoTheme.composeEngine)
@@ -82,7 +82,7 @@ fun RoundDropdownMenu(
         }
     } else {
         val colorScheme = rememberOpaqueColorScheme()
-        val popupContainerColor = LegadoTheme.colorScheme.surfaceContainerLow
+        val popupContainerColor = LegadoTheme.colorScheme.surfaceContainerHigh
 
         DropdownMenu(
             expanded = expanded,
@@ -118,7 +118,7 @@ fun RoundDropdownMenuLazy(
     modifier: Modifier = Modifier,
     shape: Shape = MaterialTheme.shapes.medium,
     shadowElevation: Dp = 4.dp,
-    verticalSpacing: Dp = 8.dp,
+    verticalSpacing: Dp = 0.dp,
     maxHeight: Dp = Dp.Unspecified,
     menuWidth: Dp = 280.dp,
     content: LazyListScope.(dismiss: () -> Unit) -> Unit
@@ -161,7 +161,7 @@ fun RoundDropdownMenuLazy(
         }
     } else {
         val colorScheme = rememberOpaqueColorScheme()
-        val popupContainerColor = LegadoTheme.colorScheme.surfaceContainerLow
+        val popupContainerColor = LegadoTheme.colorScheme.surfaceContainerHigh
 
         DropdownMenu(
             expanded = expanded,

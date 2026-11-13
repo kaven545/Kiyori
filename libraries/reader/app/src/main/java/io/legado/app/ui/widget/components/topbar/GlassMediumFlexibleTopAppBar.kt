@@ -20,8 +20,11 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.isSpecified
 import io.legado.app.ui.theme.LegadoTheme
 import io.legado.app.ui.theme.LocalAppUiConfiguration
 import io.legado.app.ui.theme.LocalHazeState
@@ -88,6 +91,15 @@ fun GlassMediumFlexibleTopAppBar(
         scrolledContainerColor = Color.Transparent
     )
     val subtitleText = subtitle?.takeIf { it.isNotBlank() }
+    // 固定表示不随内容滚动折叠，不能把系统大字体也锁进60dp；副标题同样计入所需行高。
+    val titleStyle = MaterialTheme.typography.titleLarge
+    val subtitleStyle = MaterialTheme.typography.labelSmall
+    val pinnedBarHeight = with(LocalDensity.current) {
+        val titleHeight = (if (titleStyle.lineHeight.isSpecified) titleStyle.lineHeight else titleStyle.fontSize).toDp()
+        val subtitleHeight = if (subtitleText == null) 0.dp else
+            (if (subtitleStyle.lineHeight.isSpecified) subtitleStyle.lineHeight else subtitleStyle.fontSize).toDp()
+        (titleHeight + subtitleHeight + 24.dp).coerceAtLeast(60.dp)
+    }
 
     Column(
         modifier = finalModifier
@@ -142,11 +154,13 @@ fun GlassMediumFlexibleTopAppBar(
                 } else {
                     TopAppBar(
                         modifier = Modifier,
+                        expandedHeight = pinnedBarHeight,
                         title = {
                             Column {
                                 AdaptiveAnimatedText(
                                     text = title,
                                     useCharMode = useCharMode,
+                                    style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.SemiBold),
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis
                                 )

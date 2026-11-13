@@ -82,23 +82,15 @@ fun CompactDropdownSettingItem(
         SettingItem(
             title = title,
             description = description,
+            option = currentEntry,
             imageVector = imageVector,
             color = color,
             cornerRadius = cornerRadius,
-            trailingContent = {
-                TextCard(
-                    cornerRadius = 8.dp,
-                    horizontalPadding = 8.dp,
-                    verticalPadding = 4.dp,
-                    text = currentEntry,
-                    backgroundColor = MaterialTheme.colorScheme.surfaceContainer,
-                    contentColor = MaterialTheme.colorScheme.onSurface
-                )
-            },
             dropdownMenu = { onDismiss ->
                 displayEntries.forEachIndexed { index, display ->
                     RoundDropdownMenuItem(
                         text = display,
+                        isSelected = selectedValue == entryValues[index],
                         onClick = {
                             onValueChange(entryValues[index])
                             onDismiss()

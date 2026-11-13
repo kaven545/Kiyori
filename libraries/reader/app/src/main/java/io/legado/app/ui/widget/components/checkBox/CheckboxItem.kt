@@ -3,6 +3,7 @@ package io.legado.app.ui.widget.components.checkBox
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.runtime.Composable
@@ -40,7 +41,8 @@ fun CheckboxItem(
                     role = Role.Checkbox,
                     onValueChange = onCheckedChange
                 )
-                .padding(vertical = 12.dp, horizontal = 12.dp),
+                .heightIn(min = 48.dp)
+                .padding(vertical = 8.dp, horizontal = 12.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             AppCheckbox(
@@ -60,14 +62,12 @@ fun CheckboxItem(
                 AppText(
                     text = title,
                     style = LegadoTheme.typography.bodyMediumEmphasized,
-                    maxLines = 1,
                     modifier = Modifier.alpha(alpha)
                 )
                 if (description != null) {
                     AppText(
                         text = description,
                         style = LegadoTheme.typography.labelSmallEmphasized,
-                        maxLines = 1,
                         modifier = Modifier
                             .alpha(alpha)
                     )

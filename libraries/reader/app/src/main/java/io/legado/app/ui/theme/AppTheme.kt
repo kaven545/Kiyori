@@ -33,6 +33,7 @@ fun AppTheme(
             theme = configuration.theme.copy(
                 enableBlur = false, enableProgressiveBlur = false,
                 topBarOpacity = 100, bottomBarOpacity = 100, topBarButtonStyle = "plain",
+                useFlexibleTopAppBar = false,
                 backgroundImageLight = null, backgroundImageDark = null,
                 enableContainerBackgroundImage = false, enableDeepPersonalization = false,
                 overrideBaseCardBorder = false, overrideBaseCardCornerRadius = false,

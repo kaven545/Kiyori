@@ -16,8 +16,6 @@ import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.Icon
-import androidx.compose.material3.ListItem
-import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -39,6 +37,7 @@ import androidx.compose.ui.semantics.toggleableState
 import androidx.compose.ui.state.ToggleableState
 import androidx.compose.ui.unit.dp
 import io.legado.app.ui.theme.LegadoTheme
+import io.legado.app.ui.widget.components.CompactPreferenceLayout
 import io.legado.app.ui.widget.components.card.SettingCard
 import io.legado.app.ui.widget.components.menuItem.RoundDropdownMenu
 import io.legado.app.ui.widget.components.text.AppText
@@ -80,7 +79,7 @@ fun SettingItem(
         ),
     ) {
         Column {
-            ListItem(
+            CompactPreferenceLayout(
                 modifier = Modifier
                     .semantics(mergeDescendants = true) {
                         semanticRole?.let { role = it }
@@ -144,36 +143,38 @@ fun SettingItem(
                         }
                     }
                 } else null,
-                trailingContent = {
-                    Box(contentAlignment = Alignment.Center) {
-                        if (isExpandable && trailingContent == null) {
-                            val rotation by animateFloatAsState(
-                                if (expanded) 180f else 0f,
-                                label = "arrow"
-                            )
-                            Icon(
-                                imageVector = Icons.Default.KeyboardArrowDown,
-                                contentDescription = null,
-                                modifier = Modifier.rotate(rotation)
-                            )
-                        } else {
-                            trailingContent?.invoke()
-                        }
+                trailingContent = if (isExpandable || trailingContent != null || dropdownMenu != null) {
+                    {
+                        Box(contentAlignment = Alignment.Center) {
+                            if ((isExpandable || dropdownMenu != null) && trailingContent == null) {
+                                val rotation by animateFloatAsState(
+                                    if (expanded || showMenu) 180f else 0f,
+                                    label = "arrow"
+                                )
+                                Icon(
+                                    imageVector = Icons.Default.KeyboardArrowDown,
+                                    contentDescription = null,
+                                    modifier = Modifier.rotate(rotation)
+                                )
+                            } else {
+                                trailingContent?.invoke()
+                            }
 
-                        dropdownMenu?.let { menu ->
-                            RoundDropdownMenu(
-                                expanded = showMenu,
-                                onDismissRequest = { showMenu = false }) {
-                                menu { showMenu = false }
+                            dropdownMenu?.let { menu ->
+                                RoundDropdownMenu(
+                                    expanded = showMenu,
+                                    onDismissRequest = { showMenu = false }) {
+                                    menu { showMenu = false }
+                                }
                             }
                         }
                     }
-                },
-                colors = ListItemDefaults.colors(containerColor = Color.Transparent),
+                } else null,
             ) {
                 AppText(
                     text = title,
-                    style = LegadoTheme.typography.bodyLarge
+                    style = LegadoTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurface.copy(alpha = if (enabled) 1f else 0.38f),
                 )
             }
 

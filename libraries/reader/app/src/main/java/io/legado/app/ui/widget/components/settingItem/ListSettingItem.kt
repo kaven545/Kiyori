@@ -95,6 +95,7 @@ fun DropdownListSettingItem(
                     val unavailable = value in unavailableValues
                     RoundDropdownMenuItem(
                         text = display,
+                        isSelected = selectedValue == value,
                         // 视觉上灰掉，但仍可点击：点了给出"为什么用不了"，比无声无息更好。
                         color = if (unavailable) {
                             LegadoTheme.colorScheme.onSurface.copy(alpha = 0.38f)

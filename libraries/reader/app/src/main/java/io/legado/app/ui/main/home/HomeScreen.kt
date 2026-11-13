@@ -29,7 +29,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.pager.HorizontalPager
-import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
@@ -57,7 +56,6 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
-import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -126,7 +124,6 @@ import io.legado.app.utils.sendToClip
 import io.legado.app.utils.takePersistablePermissionSafely
 import io.legado.app.utils.toastOnUi
 import kotlinx.coroutines.flow.collectLatest
-import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.launch
 import org.koin.androidx.compose.koinViewModel
 import java.text.DateFormat
@@ -408,32 +405,21 @@ fun HomeScreen(
     val selectedSets = remember(homepageState.manageState.sets) {
         homepageState.manageState.sets.filter { it.isSelected }
     }
-    val pagerState = rememberPagerState(pageCount = {
-        selectedSets.size.coerceAtLeast(1)
-    })
+    // 与其他分页列表共用同步入口：读取最新书源集合/回调，只在滑动落位后更新选择。
+    // 自建的 currentPage 收集器会捕获初次加载的空集合，导入/调整书源后无法同步选择。
+    val pagerState = io.legado.app.ui.widget.components.tabRow.rememberTabPagerState(
+        selectedIndex = selectedSets.indexOfFirst { it.sourceUrl == state.selectedSourceSetUrl }.coerceAtLeast(0),
+        pageCount = selectedSets.size.coerceAtLeast(1),
+        onPageSelected = { page ->
+            selectedSets.getOrNull(page)?.sourceUrl?.let { onIntent(HomeIntent.SelectSourceSet(it)) }
+        },
+    )
 
     var showPageMenu by remember { mutableStateOf(false) }
     var errorMessage by remember { mutableStateOf<String?>(null) }
 
     val currentPageSourceName by remember(selectedSets, pagerState) {
         derivedStateOf { selectedSets.getOrNull(pagerState.currentPage)?.sourceName }
-    }
-
-    LaunchedEffect(pagerState) {
-        snapshotFlow { pagerState.currentPage }
-            .distinctUntilChanged()
-            .collect { page ->
-                val url = selectedSets.getOrNull(page)?.sourceUrl ?: return@collect
-                onIntent(HomeIntent.SelectSourceSet(url))
-            }
-    }
-
-    LaunchedEffect(state.selectedSourceSetUrl, pagerState) {
-        val targetUrl = state.selectedSourceSetUrl ?: return@LaunchedEffect
-        val targetIndex = selectedSets.indexOfFirst { it.sourceUrl == targetUrl }
-        if (targetIndex >= 0 && targetIndex != pagerState.currentPage) {
-            pagerState.animateScrollToPage(targetIndex)
-        }
     }
 
     AppScaffold(

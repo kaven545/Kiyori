@@ -111,6 +111,7 @@ fun TinySettingItem(
     semanticToggleState: Boolean? = null,
     onClick: (() -> Unit)? = null,
     onLongClick: (() -> Unit)? = null,
+    option: String? = null,
 ) {
     val isExpandable = expandContent != null && onExpandChange != null
     val alpha = if (enabled) 1f else 0.5f
@@ -127,7 +128,7 @@ fun TinySettingItem(
         onLongClick = if (enabled) onLongClick else null,
         modifier = modifier
             .padding(bottom = 4.dp)
-            .heightIn(min = 56.dp)
+            .heightIn(min = 48.dp)
             .fillMaxWidth()
             .semantics(mergeDescendants = true) {
                 semanticRole?.let { role = it }
@@ -145,8 +146,8 @@ fun TinySettingItem(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(56.dp)
-                    .padding(horizontal = 12.dp),
+                    .heightIn(min = 48.dp)
+                    .padding(horizontal = 12.dp, vertical = 4.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
@@ -172,8 +173,13 @@ fun TinySettingItem(
                             text = it,
                             style = LegadoTheme.typography.labelSmall,
                             color = LegadoTheme.colorScheme.onSurfaceVariant.copy(alpha = alpha),
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                    option?.let {
+                        AppText(
+                            text = it,
+                            style = LegadoTheme.typography.labelLarge,
+                            color = LegadoTheme.colorScheme.primary.copy(alpha = alpha),
                         )
                     }
                 }
@@ -245,19 +251,13 @@ fun TinyDropdownSettingItem(
         TinySettingItem(
             title = title,
             description = description,
+            option = currentEntry,
             imageVector = imageVector,
             modifier = modifier,
             color = color,
             enabled = enabled,
             trailingContent = {
-                TextCard(
-                    cornerRadius = 8.dp,
-                    horizontalPadding = 8.dp,
-                    verticalPadding = 4.dp,
-                    text = currentEntry,
-                    backgroundColor = LegadoTheme.colorScheme.surfaceContainerHigh,
-                    contentColor = LegadoTheme.colorScheme.onSurface,
-                )
+                AppIcon(imageVector = Icons.Default.KeyboardArrowDown, contentDescription = null)
             },
             onClick = { showMenu = true },
         )
@@ -271,6 +271,7 @@ fun TinyDropdownSettingItem(
                 val unavailable = value in unavailableValues
                 RoundDropdownMenuItem(
                     text = display,
+                    isSelected = selectedValue == value,
                     // 压灰但仍可点：点了给出"为什么用不了"，比无声无息更好（与完整设置项一致）。
                     color = if (unavailable) {
                         LegadoTheme.colorScheme.onSurface.copy(alpha = 0.38f)
