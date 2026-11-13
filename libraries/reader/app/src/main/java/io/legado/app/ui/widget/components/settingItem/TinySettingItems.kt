@@ -30,6 +30,7 @@ import androidx.compose.material.icons.filled.DarkMode
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.LightMode
 import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material3.IconButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Stable
@@ -760,7 +761,7 @@ fun TinyBgImageModeSettingItem(
 }
 
 @Composable
-private fun BgImageCard(
+internal fun BgImageCard(
     label: String,
     bgImage: String?,
     enabled: Boolean,
@@ -772,7 +773,7 @@ private fun BgImageCard(
 
     Box(
         modifier = modifier
-            .height(56.dp)
+            .heightIn(min = 56.dp)
             .clip(RoundedCornerShape(8.dp))
             .background(LegadoTheme.colorScheme.surfaceContainerHigh)
             .clickable(enabled = enabled, onClick = onClick),
@@ -782,15 +783,18 @@ private fun BgImageCard(
                 model = bgImage,
                 contentDescription = null,
                 contentScale = ContentScale.Crop,
-                modifier = Modifier.fillMaxSize(),
+                modifier = Modifier.matchParentSize(),
                 alpha = 0.6f,
             )
+            // 自选图片可能很亮或加载失败；文字阴影不能保证白色标签的可读性。
+            Box(Modifier.matchParentSize().background(Color.Black.copy(alpha = 0.6f)))
         }
 
         Row(
             modifier = Modifier
-                .fillMaxSize()
-                .padding(horizontal = 8.dp),
+                .fillMaxWidth()
+                .heightIn(min = 56.dp)
+                .padding(horizontal = 8.dp, vertical = 4.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceBetween,
         ) {
@@ -807,25 +811,29 @@ private fun BgImageCard(
             }
             AppText(
                 text = label,
+                modifier = Modifier.weight(1f),
                 style = labelStyle,
                 color = if (hasImage) Color.White else LegadoTheme.colorScheme.onSurfaceVariant,
             )
 
             if (hasImage) {
-                Box(
-                    modifier = Modifier
-                        .size(24.dp)
-                        .clip(CircleShape)
-                        .background(LegadoTheme.colorScheme.surface.copy(alpha = 0.7f))
-                        .clickable(enabled = enabled, onClick = onReset),
-                    contentAlignment = Alignment.Center,
+                IconButton(
+                    onClick = onReset,
+                    enabled = enabled,
+                    modifier = Modifier.size(48.dp),
                 ) {
-                    AppIcon(
-                        imageVector = Icons.Default.Refresh,
-                        contentDescription = null,
-                        modifier = Modifier.size(14.dp),
-                        tint = LegadoTheme.colorScheme.onSurface,
-                    )
+                    Box(
+                        modifier = Modifier.size(24.dp).clip(CircleShape)
+                            .background(LegadoTheme.colorScheme.surface.copy(alpha = 0.7f)),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        AppIcon(
+                            imageVector = Icons.Default.Refresh,
+                            contentDescription = "$label · ${stringResource(R.string.restore_default)}",
+                            modifier = Modifier.size(14.dp),
+                            tint = LegadoTheme.colorScheme.onSurface,
+                        )
+                    }
                 }
             } else {
                 AppIcon(

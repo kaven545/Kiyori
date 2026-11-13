@@ -32,8 +32,6 @@ import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.VerticalAlignTop
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
-import androidx.compose.material3.ListItem
-import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -68,6 +66,7 @@ import io.legado.app.ui.theme.LegadoTheme.composeEngine
 import io.legado.app.ui.theme.ThemeResolver
 import io.legado.app.ui.theme.adaptiveContentPadding
 import io.legado.app.ui.widget.components.EmptyMessage
+import io.legado.app.ui.widget.components.CompactPreferenceLayout
 import io.legado.app.ui.widget.components.alert.AppAlertDialog
 import io.legado.app.ui.widget.components.card.GlassCard
 import io.legado.app.ui.widget.components.card.TextCard
@@ -391,7 +390,7 @@ fun ExploreSourceHeader(
         cornerRadius = 12.dp,
         containerColor = containerColor,
     ) {
-        ListItem(
+        CompactPreferenceLayout(
             modifier = Modifier
                 .combinedClickable(
                     role = Role.Button,
@@ -408,9 +407,6 @@ fun ExploreSourceHeader(
                     }
                 }
                 .fillMaxWidth(),
-            colors = ListItemDefaults.colors(
-                containerColor = Color.Transparent
-            ),
             trailingContent = {
                 AnimatedContent(
                     targetState = loadingKinds,

@@ -4,7 +4,7 @@ import android.graphics.Typeface
 import android.net.Uri
 import androidx.annotation.StringRes
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
+import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.grid.GridCells
@@ -23,8 +24,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Sort
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -44,7 +43,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.legado.app.R
@@ -52,7 +51,8 @@ import io.legado.app.domain.gateway.OtherSettingsGateway
 import io.legado.app.help.FontFolderRead
 import io.legado.app.help.scanFontFiles
 import io.legado.app.ui.theme.LegadoTheme
-import io.legado.app.ui.theme.ProvideAppDensity
+import io.legado.app.ui.widget.components.menuItem.RoundDropdownMenu
+import io.legado.app.ui.widget.components.menuItem.RoundDropdownMenuItem
 import io.legado.app.utils.FileDoc
 import io.legado.app.utils.cnCompare
 import kotlinx.coroutines.CancellationException
@@ -169,31 +169,21 @@ fun FontSelectGrid(
                             tint = LegadoTheme.colorScheme.onSurfaceVariant
                         )
                     }
-                    DropdownMenu(
+                    RoundDropdownMenu(
                         expanded = expanded,
                         onDismissRequest = { expanded = false }
                     ) {
-                        ProvideAppDensity {
-                            FontSort.entries.forEach { sort ->
-                                DropdownMenuItem(
-                                    text = { Text(stringResource(sort.labelRes)) },
-                                    onClick = {
-                                        scope.launch {
-                                            otherSettings.update { it.copy(fontSort = sort.ordinal) }
-                                        }
-                                        expanded = false
-                                    },
-                                    trailingIcon = if (fontSort == sort.ordinal) {
-                                        {
-                                            Icon(
-                                                imageVector = Icons.Default.Check,
-                                                contentDescription = null,
-                                                tint = LegadoTheme.colorScheme.primary
-                                            )
-                                        }
-                                    } else null
-                                )
-                            }
+                        FontSort.entries.forEach { sort ->
+                            RoundDropdownMenuItem(
+                                text = stringResource(sort.labelRes),
+                                isSelected = fontSort == sort.ordinal,
+                                onClick = {
+                                    scope.launch {
+                                        otherSettings.update { it.copy(fontSort = sort.ordinal) }
+                                    }
+                                    expanded = false
+                                },
+                            )
                         }
                     }
                 }
@@ -270,7 +260,7 @@ private fun fontFolderMessage(folder: FontFolderRead?): String? = when (folder) 
 }
 
 @Composable
-private fun FontItem(
+internal fun FontItem(
     item: FileDoc,
     isSelected: Boolean,
     onClick: () -> Unit,
@@ -280,19 +270,18 @@ private fun FontItem(
         modifier = Modifier
             .fillMaxWidth()
             .background(LegadoTheme.colorScheme.surface, RoundedCornerShape(8.dp))
-            .clickable(onClick = onClick)
-            .padding(12.dp),
+            .selectable(selected = isSelected, role = Role.RadioButton, onClick = onClick)
+            .heightIn(min = 48.dp)
+            .padding(horizontal = 12.dp, vertical = 4.dp),
     ) {
         Row(
             verticalAlignment = Alignment.CenterVertically,
-            modifier = Modifier.height(48.dp)
+            modifier = Modifier.heightIn(min = 40.dp)
         ) {
             Text(
                 text = item.name,
                 style = LegadoTheme.typography.bodyMedium.copy(fontFamily = fontFamily),
                 color = LegadoTheme.colorScheme.onSurface,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis,
                 textAlign = TextAlign.Center,
                 modifier = Modifier.weight(1f),
             )

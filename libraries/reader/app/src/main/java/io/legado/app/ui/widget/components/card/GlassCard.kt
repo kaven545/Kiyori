@@ -6,6 +6,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.sizeIn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.ExperimentalMaterialApi
 import androidx.compose.material3.Surface
@@ -98,7 +99,9 @@ private fun BaseCard(
     }
     val resolvedShape = RoundedCornerShape(resolvedCornerRadius)
     val clickableModifier = if (onClick != null || onLongClick != null) {
-        modifier
+        // 紧凑的是可视卡片与内边距，不能让样式预览等40/44dp卡片成为独立的小命中区。
+        Modifier.sizeIn(minWidth = 48.dp, minHeight = 48.dp)
+            .then(modifier)
             .clip(resolvedShape)
             .combinedClickable(
                 onClick = { onClick?.invoke() },

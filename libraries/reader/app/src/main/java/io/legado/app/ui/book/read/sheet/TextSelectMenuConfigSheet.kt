@@ -326,7 +326,7 @@ fun TextSelectMenuConfigSheet(
 }
 
 @Composable
-private fun SelectMenuItemRow(
+internal fun SelectMenuItemRow(
     item: ActionMenuItem,
     showIcon: Boolean,
     groupActionIcon: ImageVector,
@@ -345,7 +345,7 @@ private fun SelectMenuItemRow(
         trailingContent = {
             IconButton(
                 onClick = onGroupAction,
-                modifier = Modifier.size(36.dp),
+                modifier = Modifier.size(48.dp),
             ) {
                 Icon(
                     imageVector = groupActionIcon,
@@ -356,7 +356,7 @@ private fun SelectMenuItemRow(
             }
             IconButton(
                 onClick = onMoveToHidden,
-                modifier = Modifier.size(36.dp),
+                modifier = Modifier.size(48.dp),
             ) {
                 Icon(
                     imageVector = Icons.Default.VisibilityOff,

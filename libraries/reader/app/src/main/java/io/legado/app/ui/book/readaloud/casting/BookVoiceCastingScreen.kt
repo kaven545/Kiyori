@@ -7,6 +7,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
@@ -25,8 +26,6 @@ import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.ListItem
-import androidx.compose.material3.ListItemDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -59,6 +58,7 @@ import io.legado.app.ui.theme.LegadoTheme
 import io.legado.app.ui.theme.adaptiveContentPadding
 import io.legado.app.ui.widget.components.AppScaffold
 import io.legado.app.ui.widget.components.CastImeScope
+import io.legado.app.ui.widget.components.CompactPreferenceLayout
 import io.legado.app.ui.widget.components.card.GlassCard
 import io.legado.app.ui.widget.components.card.TextCard
 import io.legado.app.ui.widget.components.icon.AppIcon
@@ -432,7 +432,7 @@ private fun moveCharacter(
 }
 
 @Composable
-private fun VoiceCastingCard(
+internal fun VoiceCastingCard(
     bookUrl: String,
     item: VoiceCastingItemUi,
     voices: List<VoiceOptionUi>,
@@ -481,8 +481,7 @@ private fun VoiceCastingCard(
         border = roleVisuals.border,
         elevation = if (dragging) 8.dp else roleVisuals.elevation,
     ) {
-        ListItem(
-            colors = ListItemDefaults.colors(containerColor = androidx.compose.ui.graphics.Color.Transparent),
+        CompactPreferenceLayout(
             leadingContent = {
                 Box(
                     modifier = Modifier
@@ -516,12 +515,12 @@ private fun VoiceCastingCard(
                     if (item.description.isNotBlank() || item.poolLabel.isNotBlank() ||
                         item.voiceEffect.isNotBlank()
                     ) {
-                        Row(
+                        FlowRow(
                             horizontalArrangement = Arrangement.spacedBy(6.dp),
-                            verticalAlignment = Alignment.CenterVertically,
+                            verticalArrangement = Arrangement.spacedBy(4.dp),
                         ) {
                             if (item.description.isNotBlank()) {
-                                AnimatedTextLine(
+                                AppText(
                                     text = item.description,
                                     style = LegadoTheme.typography.bodySmall,
                                     color = LegadoTheme.colorScheme.onSurfaceVariant,
@@ -583,7 +582,7 @@ private fun VoiceCastingCard(
                 else -> null
             },
         ) {
-            AnimatedTextLine(text = title)
+            AppText(text = title, style = LegadoTheme.typography.bodyMediumEmphasized)
         }
         // 编辑面板就地展开。这里不能再套 expandVertically：整张卡是 ReorderableItem 的一行，
         // 它自带 Modifier.animateItem()，行高变化本来就由列表按同一份时长统一补间——

@@ -20,6 +20,7 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.ChevronRight
@@ -382,15 +383,9 @@ fun GlobalThemePage(
                 TinySettingItem(
                     title = stringResource(R.string.page_anim),
                     modifier = Modifier.fillMaxWidth(),
+                    option = currentPageAnimDisplay,
                     trailingContent = {
-                        TextCard(
-                            cornerRadius = 8.dp,
-                            horizontalPadding = 8.dp,
-                            verticalPadding = 4.dp,
-                            text = currentPageAnimDisplay,
-                            backgroundColor = LegadoTheme.colorScheme.surfaceContainerLow,
-                            contentColor = LegadoTheme.colorScheme.onSurface,
-                        )
+                        AppIcon(Icons.Default.KeyboardArrowDown, contentDescription = null)
                     },
                     onClick = { showPageAnimMenu = true },
                 )
@@ -401,6 +396,7 @@ fun GlobalThemePage(
                     pageAnimEntries.forEach { (display, value) ->
                         RoundDropdownMenuItem(
                             text = display,
+                            isSelected = pageAnim == value,
                             onClick = {
                                 ReadBook.book?.setPageAnim(-1)
                                 onIntent(ReadBookIntent.UpdateConfig(ConfigUpdate.PageAnim(value)))

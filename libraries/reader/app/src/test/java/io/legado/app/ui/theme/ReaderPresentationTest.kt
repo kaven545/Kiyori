@@ -6,6 +6,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.ui.input.nestedscroll.nestedScroll
@@ -345,6 +346,258 @@ class ReaderPresentationTest {
         compose.onNodeWithText("单来源").performClick()
         compose.runOnIdle { assertEquals("single", value) }
         compose.onNodeWithText(longValue).assertDoesNotExist()
+    }
+
+    @Test fun fontPreviewUsesCompact48dpRowAndSelectionSemantics() {
+        var clicks = 0
+        val font = io.legado.app.utils.FileDoc("阅读字体", false, 0, 0, android.net.Uri.EMPTY)
+        content {
+            io.legado.app.ui.widget.components.FontItem(font, true, { clicks++ })
+        }
+        compose.onNodeWithText(font.name).assertIsSelected().assertHeightIsEqualTo(48.dp)
+            .performTouchInput { click(androidx.compose.ui.geometry.Offset(center.x, 1f)) }
+        compose.runOnIdle { assertEquals(1, clicks) }
+    }
+
+    @Test fun fontPreviewGrowsForFullFileNameAtLargeFont() {
+        val name = "适合长篇小说阅读的完整中文字体名称与版本.ttf"
+        content(scale = 2f) {
+            io.legado.app.ui.widget.components.FontItem(
+                io.legado.app.utils.FileDoc(name, false, 0, 0, android.net.Uri.EMPTY), false, {})
+        }
+        assertTextFits(name)
+        val row = compose.onNode(hasText(name) and hasClickAction()).assertIsNotSelected().assertHeightIsAtLeast(49.dp)
+            .getUnclippedBoundsInRoot()
+        assertTrue(compose.onNodeWithText(name, useUnmergedTree = true).getUnclippedBoundsInRoot().bottom <= row.bottom)
+        capture("font-preview-large")
+    }
+
+    @Test fun backgroundResetHasIndependent48dpTargetAndRespectsDisabledState() {
+        var enabled by mutableStateOf(true)
+        var select = 0
+        var reset = 0
+        val title = "阅读背景图片与完整的自定义样式名称"
+        val resetLabel = "$title · ${label(R.string.restore_default)}"
+        content(scale = 2f) {
+            io.legado.app.ui.widget.components.settingItem.BgImageCard(
+                label = title, bgImage = "file:///missing-reader-preview.png", enabled = enabled,
+                onClick = { select++ }, onReset = { reset++ },
+                modifier = Modifier.fillMaxWidth().testTag("background-card"))
+        }
+        assertTextFits(title)
+        val preview = compose.onNodeWithTag("background-card").captureToImage().asAndroidBitmap()
+        val background = preview.getPixel(preview.width - 10, preview.height - 10)
+        assertTrue("图片失效时白字也必须清晰", androidx.core.graphics.ColorUtils.calculateContrast(
+            android.graphics.Color.WHITE, background) >= 4.5)
+        compose.onNodeWithContentDescription(resetLabel).assertWidthIsAtLeast(48.dp).assertHeightIsAtLeast(48.dp)
+            .performTouchInput { click(androidx.compose.ui.geometry.Offset(center.x, 1f)) }
+        compose.runOnIdle { assertEquals(1, reset); assertEquals(0, select) }
+        compose.onNode(hasText(title) and hasClickAction()).performClick()
+        compose.runOnIdle { assertEquals(1, select); enabled = false }
+        compose.onNodeWithContentDescription(resetLabel).assertIsNotEnabled().performTouchInput { click() }
+        compose.onNode(hasText(title) and hasClickAction()).assertIsNotEnabled().performTouchInput { click() }
+        compose.runOnIdle { assertEquals(1, reset); assertEquals(1, select) }
+        capture("background-preview-large")
+    }
+
+    @Test fun styleActionCardsGrowAndExposeDisabledState() {
+        var clicks = 0
+        val title = "从完整阅读样式中恢复背景和正文颜色"
+        content(scale = 2f) {
+            androidx.compose.foundation.layout.Column {
+                io.legado.app.ui.book.read.sheet.ActionCard(
+                    title, Icons.Default.Check, Modifier.fillMaxWidth(), onClick = { clicks++ })
+                io.legado.app.ui.book.read.sheet.ActionCard(
+                    "暂不可用", Icons.Default.Check, Modifier.fillMaxWidth(), enabled = false,
+                    onClick = { clicks += 10 })
+            }
+        }
+        assertTextFits(title)
+        val card = compose.onNode(hasText(title) and hasClickAction())
+        card.assertHeightIsAtLeast(57.dp)
+        card.performClick()
+        compose.onNodeWithText("暂不可用").assertIsNotEnabled().assertHasNoClickAction()
+        compose.runOnIdle { assertEquals(1, clicks) }
+        capture("style-action-large")
+    }
+
+    @Test fun clickablePreviewCardsReserve48dpWithoutEnlargingPassiveDecoration() {
+        var clicks = 0
+        var holds = 0
+        content {
+            androidx.compose.foundation.layout.Row {
+                io.legado.app.ui.widget.components.card.GlassCard(
+                    Modifier.size(40.dp).testTag("preview-card"), onClick = { clicks++ },
+                    onLongClick = { holds++ }) { Text("选") }
+                io.legado.app.ui.widget.components.card.NormalCard(
+                    Modifier.size(40.dp).testTag("passive-card")) { Text("示") }
+            }
+        }
+        compose.onNodeWithTag("passive-card").assertWidthIsEqualTo(40.dp).assertHeightIsEqualTo(40.dp)
+        compose.onNodeWithTag("preview-card").assertWidthIsAtLeast(48.dp).assertHeightIsAtLeast(48.dp)
+            .performTouchInput { click(androidx.compose.ui.geometry.Offset(center.x, 1f)) }
+            .performTouchInput { longClick() }
+        compose.runOnIdle { assertEquals(1, clicks); assertEquals(1, holds) }
+    }
+
+    @Test fun managementRowKeepsSwitchEditMenuAndSelectionIndependentAtLargeFont() {
+        var enabled by mutableStateOf(true)
+        var selected by mutableStateOf(false)
+        var selectionMode by mutableStateOf(false)
+        val events = mutableListOf<String>()
+        val title = "长名称书源与完整的管理选项"
+        content(scale = 2f) {
+            io.legado.app.ui.widget.components.card.SelectionItemCard(
+                title = title, subtitle = "完整分组与说明", isEnabled = enabled,
+                isSelected = selected, inSelectionMode = selectionMode,
+                onToggleSelection = { selected = !selected; events += "select" },
+                onEnabledChange = { enabled = it; events += "enable" },
+                onClickEdit = { events += "edit" }, enableSwitchContentDescription = "启用书源",
+                editContentDescription = "编辑书源", moreContentDescription = "书源菜单",
+                dropdownContent = { dismiss ->
+                    io.legado.app.ui.widget.components.menuItem.RoundDropdownMenuItem(
+                        text = "刷新书源", onClick = { events += "refresh"; dismiss() })
+                },
+            )
+        }
+        assertTextFits(title); assertTextFits("完整分组与说明")
+        // Material Switch 的可视轨道为32dp，框架另留48dp触控区；核对真实命中区而非放大轨道。
+        compose.onNodeWithContentDescription("启用书源").assertTouchHeightIsEqualTo(48.dp)
+            .assertWidthIsAtLeast(48.dp)
+            .performTouchInput {
+                click(androidx.compose.ui.geometry.Offset(center.x, center.y - with(compose.density) { 24.dp.toPx() } + 1f))
+            }
+        listOf("编辑书源", "书源菜单").forEach { description ->
+            compose.onNodeWithContentDescription(description).assertHeightIsAtLeast(48.dp)
+                .assertWidthIsAtLeast(48.dp)
+                .performTouchInput { click(androidx.compose.ui.geometry.Offset(center.x, 1f)) }
+        }
+        compose.onNodeWithText("刷新书源").performClick()
+        compose.runOnIdle {
+            assertEquals(listOf("enable", "edit", "refresh"), events)
+            assertFalse(enabled); assertFalse(selected); selectionMode = true
+        }
+        compose.onNode(hasText(title) and hasClickAction()).assertIsNotSelected().performClick()
+        compose.onNode(hasText(title) and hasClickAction()).assertIsSelected()
+        compose.runOnIdle { assertEquals(listOf("enable", "edit", "refresh", "select"), events) }
+        capture("management-actions-large")
+    }
+
+    @Test fun contentSearchMetadataDoesNotCoverLongChapterTitleAtLargeFont() {
+        val title = "第一章：完整的长章节标题与正文搜索结果"
+        val text = "在此保留完整搜索上下文和命中文字。"
+        var clicks = 0
+        content(scale = 2f) {
+            io.legado.app.ui.book.searchContent.SearchResultItem(
+                Modifier, io.legado.app.ui.book.searchContent.SearchResult(
+                    chapterTitle = title, resultText = text, query = "搜索", progressPercent = 35.5f),
+                isEInkMode = false, isCurrentChapter = true, onClick = { clicks++ })
+        }
+        assertTextFits(title); assertTextFits(text)
+        val chapter = compose.onNodeWithText(title, useUnmergedTree = true).getUnclippedBoundsInRoot()
+        val current = compose.onNodeWithText("当前章节", useUnmergedTree = true).getUnclippedBoundsInRoot()
+        val progress = compose.onNodeWithText("35.5%", useUnmergedTree = true).getUnclippedBoundsInRoot()
+        val body = compose.onNodeWithText(text, useUnmergedTree = true).getUnclippedBoundsInRoot()
+        assertTrue(current.top >= chapter.bottom); assertTrue(progress.top >= chapter.bottom)
+        assertTrue(body.top >= maxOf(current.bottom, progress.bottom))
+        compose.onNode(hasText(title) and hasClickAction()).performClick()
+        compose.runOnIdle { assertEquals(1, clicks) }
+        capture("content-search-large")
+    }
+
+    @Test fun contentSearchHistoryPreservesScopeDeleteAndRowCallbacksAtLargeFont() {
+        val query = "完整保留很长的搜索历史与命中关键词"
+        val item = io.legado.app.data.entities.SearchContentHistory(id = 1, query = query)
+        val events = mutableListOf<String>()
+        content(scale = 2f) {
+            io.legado.app.ui.book.searchContent.SearchHistoryList(
+                history = listOf(item), onlyThisBook = false,
+                onHistoryClick = { assertEquals(item, it); events += "search" },
+                onDeleteHistory = { assertEquals(item, it); events += "delete" },
+                onClearHistory = { events += "clear" }, onToggleScope = { events += "scope" })
+        }
+        assertTextFits(query)
+        val title = compose.onNodeWithText("搜索历史", useUnmergedTree = true).getUnclippedBoundsInRoot()
+        val scope = compose.onNodeWithText("仅本书").getUnclippedBoundsInRoot()
+        assertTrue(title.right <= scope.left)
+        compose.onNodeWithText("仅本书").performClick()
+        compose.onNodeWithContentDescription(label(R.string.legado_md3_delete))
+            .assertHeightIsAtLeast(48.dp).performClick()
+        compose.onNode(hasText(query) and hasClickAction()).performClick()
+        compose.onNodeWithText("清除搜索历史").performScrollTo().performClick()
+        compose.runOnIdle { assertEquals(listOf("scope", "delete", "search", "clear"), events) }
+    }
+
+    @Test fun discoveryHeaderGrowsAndKeepsLoginInItsMenuAtLargeFont() {
+        val title = "完整显示长名称书源的分组和发现目录"
+        var expanded by mutableStateOf(false)
+        val events = mutableListOf<String>()
+        content(scale = 2f) {
+            io.legado.app.ui.main.explore.ExploreSourceHeader(
+                item = io.legado.app.data.entities.BookSourcePart(bookSourceName = title, hasLoginUrl = true),
+                isExpanded = expanded, loadingKinds = false, onClick = { expanded = !expanded },
+                onTop = {}, onEdit = {}, onSearch = {}, onLogin = { events += "login" },
+                onRefresh = {}, onDelete = {}, isMiuix = false)
+        }
+        assertTextFits(title)
+        compose.onNodeWithContentDescription(title).assertHeightIsAtLeast(48.dp).performClick()
+        compose.runOnIdle { assertTrue(expanded) }
+        compose.onNodeWithContentDescription(title).performTouchInput { longClick() }
+        compose.onNodeWithText(label(R.string.login)).performScrollTo().performClick()
+        compose.onNodeWithText(label(R.string.login)).assertDoesNotExist()
+        compose.runOnIdle { assertEquals(listOf("login"), events) }
+    }
+
+    @Test fun customFontWeightStepperKeeps48dpButtonsAtLargeFont() {
+        var weight by mutableIntStateOf(400)
+        content(scale = 2f) {
+            io.legado.app.ui.book.read.sheet.FontWeightSetting(weight) { weight = it }
+        }
+        assertTextFits("400")
+        compose.onNodeWithContentDescription(label(R.string.a11y_increase)).assertHeightIsAtLeast(48.dp)
+            .performTouchInput { click(androidx.compose.ui.geometry.Offset(center.x, 1f)) }
+        compose.runOnIdle { assertEquals(401, weight) }
+        compose.onNodeWithContentDescription(label(R.string.a11y_decrease)).assertHeightIsAtLeast(48.dp)
+            .performClick()
+        compose.runOnIdle { assertEquals(400, weight) }
+    }
+
+    @Test fun reorderableMenuConfigurationKeepsFullLabelsAndIndependentActionsAtLargeFont() {
+        val title = "完整保留自定义阅读菜单名称与用途"
+        val subtitle = "长说明应自然换行并保持排序和可见性操作"
+        val events = mutableListOf<String>()
+        content(scale = 2f) {
+            io.legado.app.ui.widget.components.ConfigListEntryRow(
+                entry = io.legado.app.ui.widget.components.ConfigListEntry(
+                    id = "copy", enabled = true, label = title, subtitle = subtitle),
+                onToggleEnabled = { events += "toggle" }, onSelectIcon = { events += "icon" },
+                onClearIcon = {}, dragHandleModifier = Modifier.testTag("reorder-handle"))
+        }
+        assertTextFits(title); assertTextFits(subtitle)
+        compose.onNodeWithTag("reorder-handle").assertHeightIsAtLeast(48.dp).assertWidthIsAtLeast(48.dp)
+        compose.onNodeWithContentDescription(label(R.string.legado_md3_add)).performClick()
+        compose.onNodeWithContentDescription(label(R.string.disable_selection)).performClick()
+        compose.runOnIdle { assertEquals(listOf("icon", "toggle"), events) }
+        capture("menu-configuration-large")
+    }
+
+    @Test fun textSelectionMenuConfigurationKeeps48dpGroupAndHideActionsAtLargeFont() {
+        val title = "将当前选中文字交给完整自定义菜单操作"
+        val events = mutableListOf<String>()
+        content(scale = 2f) {
+            io.legado.app.ui.book.read.sheet.SelectMenuItemRow(
+                item = io.legado.app.ui.book.read.ActionMenuItem(R.id.menu_copy, title),
+                showIcon = false, groupActionIcon = Icons.Default.Check,
+                groupActionContentDescription = "调整分组", onGroupAction = { events += "group" },
+                onMoveToHidden = { events += "hide" })
+        }
+        assertTextFits(title)
+        listOf("调整分组", label(R.string.hidden_items)).forEach { description ->
+            compose.onNodeWithContentDescription(description).assertHeightIsAtLeast(48.dp).assertWidthIsAtLeast(48.dp)
+                .performTouchInput { click(androidx.compose.ui.geometry.Offset(center.x, 1f)) }
+        }
+        compose.runOnIdle { assertEquals(listOf("group", "hide"), events) }
+        capture("selection-menu-configuration-large")
     }
 
     @Test fun homePagerReadsNewSourcesAfterImportAndReplacement() {

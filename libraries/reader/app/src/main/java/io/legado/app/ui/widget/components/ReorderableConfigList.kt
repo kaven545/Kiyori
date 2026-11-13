@@ -32,7 +32,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import coil3.compose.AsyncImage
 import io.legado.app.R
@@ -148,7 +147,7 @@ fun ConfigListEntryRow(
         horizontalArrangement = Arrangement.spacedBy(4.dp),
         modifier = Modifier
             .fillMaxWidth()
-            .padding(horizontal = 12.dp, vertical = 8.dp),
+            .padding(horizontal = 12.dp, vertical = 4.dp),
     ) {
         if (hasCustomIcon || entry.icon != null) {
             Box(
@@ -185,8 +184,6 @@ fun ConfigListEntryRow(
                 text = entry.label,
                 style = LegadoTheme.typography.labelMediumEmphasized,
                 color = LegadoTheme.colorScheme.onSurface.copy(alpha = alpha),
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.fillMaxWidth(),
             )
             if (!entry.subtitle.isNullOrBlank()) {
@@ -194,8 +191,6 @@ fun ConfigListEntryRow(
                     text = entry.subtitle,
                     style = LegadoTheme.typography.bodySmall,
                     color = LegadoTheme.colorScheme.onSurfaceVariant.copy(alpha = alpha),
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.fillMaxWidth(),
                 )
             }
@@ -237,7 +232,7 @@ fun ConfigListEntryRow(
         }
 
         Box(
-            modifier = dragHandleModifier.size(32.dp),
+            modifier = dragHandleModifier.size(48.dp),
             contentAlignment = Alignment.Center,
         ) {
             Icon(

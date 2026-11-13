@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -114,7 +115,7 @@ internal sealed interface TypographyColorTarget {
 // region Dropdown & Slider helpers
 
 @Composable
-private fun FontWeightSetting(
+internal fun FontWeightSetting(
     value: Int,
     onValueChange: (Int) -> Unit,
 ) {
@@ -167,7 +168,7 @@ private fun FontWeightSetting(
                 NormalCard(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(56.dp),
+                        .heightIn(min = 48.dp),
                     containerColor = LegadoTheme.colorScheme.surfaceContainerLow,
                     cornerRadius = 12.dp,
                 ) {
@@ -180,8 +181,8 @@ private fun FontWeightSetting(
                             onValueChange(it.toInt())
                         },
                         modifier = Modifier
-                            .fillMaxSize()
-                            .padding(horizontal = 12.dp),
+                            .fillMaxWidth()
+                            .padding(horizontal = 12.dp, vertical = 4.dp),
                         content = {
                             AppSlider(
                                 value = sliderValue,

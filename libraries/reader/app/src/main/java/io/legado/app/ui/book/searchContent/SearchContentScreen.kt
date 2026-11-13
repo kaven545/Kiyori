@@ -7,6 +7,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -34,8 +35,6 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
-import androidx.compose.material3.ListItem
-import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.animateFloatingActionButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -61,6 +60,7 @@ import io.legado.app.ui.theme.adaptiveHorizontalPadding
 import io.legado.app.ui.widget.components.AppFloatingActionButton
 import io.legado.app.ui.widget.components.AppScaffold
 import io.legado.app.ui.widget.components.EmptyMessage
+import io.legado.app.ui.widget.components.CompactPreferenceLayout
 import io.legado.app.ui.widget.components.SearchBar
 import io.legado.app.ui.widget.components.button.series.MediumOutlinedButton
 import io.legado.app.ui.widget.components.button.series.SmallPlainButton
@@ -368,20 +368,21 @@ fun SearchHistoryList(
     onToggleScope: () -> Unit
 ) {
     Column(modifier = Modifier.fillMaxSize()) {
-        Box(
+        Row(
             modifier = Modifier
                 .fillMaxWidth()
                 .adaptiveHorizontalPadding()
                 .padding(vertical = 4.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             AppText(
                 text = "搜索历史",
                 style = LegadoTheme.typography.titleSmallEmphasized,
                 color = LegadoTheme.colorScheme.primary,
-                modifier = Modifier.align(Alignment.Center)
+                modifier = Modifier.weight(1f)
             )
             SmallToggleButton(
-                modifier = Modifier.align(Alignment.CenterEnd),
                 checked = onlyThisBook,
                 onCheckedChange = { onToggleScope() },
                 style = ToggleStyle.Tonal,
@@ -401,7 +402,7 @@ fun SearchHistoryList(
         } else {
             LazyColumn(modifier = Modifier.fillMaxSize()) {
                 items(history, key = { it.id }) { item ->
-                    ListItem(
+                    CompactPreferenceLayout(
                         modifier = Modifier
                             .clickable { onHistoryClick(item) }
                             .animateItem(),
@@ -415,15 +416,10 @@ fun SearchHistoryList(
                                 contentDescription = stringResource(R.string.legado_md3_delete)
                             )
                         },
-                        colors = ListItemDefaults.colors(
-                            containerColor = LegadoTheme.colorScheme.surface,
-                            contentColor = LegadoTheme.colorScheme.onSurface
-                        )
                     ) {
                         AppText(
                             text = item.query,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
+                            style = LegadoTheme.typography.bodyMedium,
                         )
                     }
                 }
@@ -431,7 +427,7 @@ fun SearchHistoryList(
                     Box(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(vertical = 24.dp, horizontal = 16.dp)
+                            .padding(vertical = 8.dp, horizontal = 16.dp)
                             .animateItem(),
                         contentAlignment = Alignment.Center
                     ) {
@@ -460,67 +456,63 @@ fun SearchResultItem(
         onClick = onClick,
         modifier = modifier
             .fillMaxWidth()
-            .padding(horizontal = 16.dp, vertical = 8.dp),
+            .padding(horizontal = 16.dp, vertical = 4.dp),
         colors = CardDefaults.cardColors(
             containerColor =
                 LegadoTheme.colorScheme.surfaceContainer
         )
     ) {
-        Box(modifier = Modifier.padding(16.dp)) {
+        Column(
+            Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            AppText(
+                text = result.getTitleAnnotatedString(
+                    accentColor = LegadoTheme.colorScheme.primary,
+                    isEInkMode = isEInkMode,
+                ),
+                style = LegadoTheme.typography.titleSmall
+            )
 
-            Column {
-                AppText(
-                    text = result.getTitleAnnotatedString(
-                        accentColor = LegadoTheme.colorScheme.primary,
-                        isEInkMode = isEInkMode,
-                    ),
-                    style = LegadoTheme.typography.titleSmall
-                )
+            // 元数据参与正常排版，不能用Box右上叠放遮住长章节标题。
+            if (isCurrentChapter || result.progressPercent > 0f) {
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                    verticalArrangement = Arrangement.spacedBy(4.dp),
+                ) {
+                    if (isCurrentChapter) {
+                        TextCard(
+                            text = "当前章节",
+                            backgroundColor = LegadoTheme.colorScheme.secondaryContainer,
+                            contentColor = LegadoTheme.colorScheme.onSecondaryContainer,
+                            cornerRadius = 8.dp,
+                            horizontalPadding = 4.dp,
+                            verticalPadding = 2.dp,
+                        )
+                    }
 
-                Spacer(modifier = Modifier.height(8.dp))
-                HorizontalDivider(
-                    color = LegadoTheme.colorScheme.surface
-                )
-                Spacer(modifier = Modifier.height(8.dp))
-
-                AppText(
-                    text = result.getContentAnnotatedString(
-                        textColor = LegadoTheme.colorScheme.onSurface,
-                        accentColor = LegadoTheme.colorScheme.primary,
-                        backgroundColor = LegadoTheme.colorScheme.primaryContainer,
-                        isEInkMode = isEInkMode,
-                    ),
-                    style = LegadoTheme.typography.bodyMedium
-                )
-            }
-
-            Row (
-                modifier = Modifier.align(Alignment.TopEnd),
-                horizontalArrangement = Arrangement.spacedBy(4.dp)
-            ) {
-
-                if (isCurrentChapter) {
-                    TextCard(
-                        text = "当前章节",
-                        backgroundColor = LegadoTheme.colorScheme.secondaryContainer,
-                        contentColor = LegadoTheme.colorScheme.onSecondaryContainer,
-                        cornerRadius = 8.dp,
-                        horizontalPadding = 4.dp,
-                        verticalPadding = 2.dp,
-                    )
-                }
-
-                if (result.progressPercent > 0f) {
-                    TextCard(
-                        text = String.format("%.1f%%", result.progressPercent),
-                        backgroundColor = LegadoTheme.colorScheme.secondaryContainer,
-                        contentColor = LegadoTheme.colorScheme.onSecondaryContainer,
-                        cornerRadius = 8.dp,
-                        horizontalPadding = 4.dp,
-                        verticalPadding = 2.dp,
-                    )
+                    if (result.progressPercent > 0f) {
+                        TextCard(
+                            text = String.format("%.1f%%", result.progressPercent),
+                            backgroundColor = LegadoTheme.colorScheme.secondaryContainer,
+                            contentColor = LegadoTheme.colorScheme.onSecondaryContainer,
+                            cornerRadius = 8.dp,
+                            horizontalPadding = 4.dp,
+                            verticalPadding = 2.dp,
+                        )
+                    }
                 }
             }
+            HorizontalDivider(color = LegadoTheme.colorScheme.outlineVariant)
+            AppText(
+                text = result.getContentAnnotatedString(
+                    textColor = LegadoTheme.colorScheme.onSurface,
+                    accentColor = LegadoTheme.colorScheme.primary,
+                    backgroundColor = LegadoTheme.colorScheme.primaryContainer,
+                    isEInkMode = isEInkMode,
+                ),
+                style = LegadoTheme.typography.bodyMedium,
+            )
         }
     }
 }

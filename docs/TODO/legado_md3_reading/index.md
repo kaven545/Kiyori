@@ -6,6 +6,7 @@ status: verification_pending
 
 ## 2026-11-14 固定顶栏与紧凑界面
 
+- 完整覆盖复核：在 `main@d5fec491dfb7c077a0a714792e8b5f66243fc9f5` 上继续同一目标，检查阅读 UI 入口及共用组件调用，不把上一批共用组件测试当作所有页面的手机验收。补齐发现/正文搜索/配音列表的独立行、字体选择、正文样式选项、菜单配置以及独立尾部操作的明确遗漏。风险是共用卡片最小点击区影响窄行几何，需核对选择、主/尾部独立回调和滚动；保留正文、预览、编辑器与媒体视口的内容语义，不缩小用户正文排版。
 - 目标：以「我的」为参照，将首页、书架、发现、订阅改为固定顶栏；统一设置子页、管理列表、菜单及选择弹层的密度，并修复相关文字裁切和交互问题。
 - 基线与授权：干净 `main@3d448d3a353e41260310a1163493bda94cddb157`；用户授权实现、验证及提交推送。全程不使用 MuMu，不安装或操作设备；不改版本、依赖、书源、阅读正文偏好与数据所有权。
 - 设计依据：Kiyori Material 设计合同、Material 3 UI skill，以及图片生成的紧凑操作行、文档的内容自适应设置行、音乐的分组设置结构；继续消费 `ReaderDesign`，不新建主题或状态源。
@@ -17,6 +18,26 @@ status: verification_pending
 - 标准 `:app:assembleDebug --no-daemon --console=plain` 通过；实际 APK 为 687,702,262 字节，SHA-256 `32529bc973f57abe135b62a698ac4eca3c4718d47515c004a9587d86246b2d94`。完整 Android APK 审计通过，身份 `com.kiyori / 0.1.0 / 1`、签名、ZIP/ELF 16 KB 对齐及原生打包核验通过；本次源码的 104 个阅读资产与 APK 字节一致，29 个阅读组件及新增共用布局具有实际 DEX 定义。
 - 既有审计边界：固定上游原始资产审计仍因基线已有 `app/src/main/assets/web/vue/index.html` 差异失败；本轮阅读资产零差异，未修改审计或用当前源码打包核对替代上游原始资产审计。日志与实包报告位于忽略的 `work/reader-compact-ui-*-20261114.*`。
 - 当前状态：实现和本地验证完成，按本轮授权独立提交推送 `main`；新包的视觉、系统栏、TalkBack、输入法及手机交互保持 `verification_pending`，不沿用上一轮登录阅读实测作为本轮验收。下一验收：手机检查五页滚动时的顶栏、设置及管理子页、导入/选择弹层、200% 字体和书源分页切换。
+
+### 全范围源码覆盖复核
+
+2026-11-14 对当前 `ui/` 下 794 个 Kotlin 文件按页面入口与组件所有权分类检查。
+覆盖范围和本地证据如下；共用组件调用覆盖不等于每个子页均已在手机上验收。
+
+| 范围 | 共享入口与本轮处理 | 验证方式 |
+| --- | --- | --- |
+| 首页、书架、发现、订阅、我的 | 嵌入主题关闭大标题折叠；保留原分页、搜索、筛选及导航 owner | 主题投影、滚动固定顶栏及导入后分页回归 |
+| 我的与设置子页 | `SettingItem`、`TinySettingItem`、复选和下拉选项共用紧凑布局；当前值位于标题下，长文字增高 | 原设置回调、禁用、长选项与 200% 字体回归 |
+| 书源、订阅、规则与菜单管理 | `SelectionItemCard`、`ConfigListEntryRow`；去除开关额外缩放，菜单名称/说明可换行，分组/隐藏/拖动操作保留 48dp 空间 | 管理主行、开关、编辑、菜单、选择、图标与显隐回调独立验证；真实拖动现场待验收 |
+| 发现、正文搜索与配音列表 | 独立 Material 列表行接入 `CompactPreferenceLayout`；配音说明按内容换行，搜索标题/进度标签不再叠放 | 发现登录菜单、搜索历史删除与范围切换、搜索结果长标题回归 |
+| 字体与正文样式 | 字体预览从固定行高改为内容自适应，加入选中语义；背景重置为独立 48dp 按钮，亮图或图片失效时仍保留标签对比度；样式动作及自定义字重按内容增高 | 默认 48dp 字体行、200% 字体、禁用、边缘点击、字重步进及渲染对比度回归 |
+| 菜单、选择与弹层 | 共用 `RoundDropdownMenu`、选项卡、确认弹窗和模态 Host；字体排序复用同一菜单主题与选中语义 | 选中/禁用、弹层主题继承、列表滚动、独立回调及弹层生命周期回归；现场 IME/TalkBack 待验收 |
+
+- 本轮新增 12 项真实组件回归。最终 `:reader:testDebugUnitTest --tests io.legado.app.ui.theme.ReaderPresentationTest --tests io.legado.app.ui.widget.components.menuItem.RoundDropdownMenuLazyTest --no-daemon --console=plain --offline` 通过：34 + 1 项，0 失败、错误或跳过。独立开关核对框架的 48dp 触控区并在边缘实际点击，不以放大 32dp 可视轨道代替；背景图片失效夹具的白字与实际渲染底色对比度达到 4.5:1。日志为 `work/reader-compact-ui-tests-20261114-final.log`。
+- 本地截图使用测试主题和 Robolectric 渲染，仅供检查换行、几何及遮挡，不代表宿主实际色板、真实手势或全部页面视觉验收。
+- 覆盖收口的标准 `:app:assembleDebug --no-daemon --console=plain` 成功，日志为 `work/reader-compact-ui-final-debug-20261114.log`。最终 APK 为 687,702,262 字节，SHA-256 `0ccff416cb02126369b255c9331d8e6973fe0565df5a4212bfe6fb9d8bf478a1`；身份 `com.kiyori / 0.1.0 / 1`、单 Launcher、V2 签名与 ZIP/ELF 16 KB 对齐通过。实包审计使用 `toolchains.json` 对应 JDK，报告为 `work/reader-compact-ui-final-apk-audit-20261114-r2.json`。
+- 同一 APK 的当前 104 个阅读资产逐字节一致，29 个阅读组件及合计 53 个必要类有实际 DEX 定义，包含本轮字体、菜单配置、正文设置及列表实现；见 `work/reader-compact-ui-final-reader-audit-20261114.json`。本轮没有改变阅读资产，不替代上文保留失败边界的固定上游原始资产审计。
+- 首批固定顶栏和共用布局已推送 `d5fec491d`；本增量在该基线上独立交付，最终提交和远端 ref 以 Git 记录为准。实现与本地验证完成；新包的手机视觉、真实拖动、IME、TalkBack 及未逐页现场验证项目仍为 `verification_pending`。
 
 ## 2026-11-14 书源登录、执行与日志抽屉修复
 
