@@ -2,6 +2,7 @@ package com.abrah.nightmare.embedded
 
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.Modifier
 import com.abrah.nightmare.ui.ShellLoad
 
 /** 宿主只提供外观与呈现容器；模型、工作流和任务状态仍由生成运行时持有。 */
@@ -13,9 +14,13 @@ interface ImageGenerationChrome {
         workflows: List<String> = emptyList(), onOpenWorkflow: (String) -> Unit = {},
         onRenameWorkflow: (String, String) -> Boolean = { _, _ -> false }, onDeleteWorkflow: (String) -> Boolean = { false },
         onMoveWorkflow: (String, Int) -> Unit = { _, _ -> }, workflowError: String? = null,
-        onDismissWorkflowError: () -> Unit = {}, validateWorkflowName: (String) -> String? = { null })
+        onDismissWorkflowError: () -> Unit = {}, validateWorkflowName: (String) -> String? = { null },
+        onHome: () -> Unit = {}, currentView: com.abrah.nightmare.MainView? = null)
+    @Composable fun TopBar(title: String, onMenu: () -> Unit, modifier: Modifier = Modifier,
+        actions: @Composable () -> Unit)
     @Composable fun Page(title: String, onDismiss: () -> Unit, overlay: @Composable () -> Unit,
         fixedHeader: Boolean = false, headerAction: (@Composable () -> Unit)? = null,
+        onMenu: (() -> Unit)? = null,
         content: @Composable ColumnScope.() -> Unit)
     @Composable fun SettingsCategories(labels: List<String>, initialPage: Int,
         content: @Composable (Int) -> Unit)
@@ -24,6 +29,13 @@ interface ImageGenerationChrome {
         onDismiss: () -> Unit, capabilities: @Composable () -> Unit)
     @Composable fun Sheet(onDismiss: () -> Unit, overlay: @Composable () -> Unit,
         onMenu: (() -> Unit)?, content: @Composable ColumnScope.() -> Unit)
+}
+
+/** 回到原工作台，仅关闭管理目的地和设备弹层，不新建流程或改变任务。 */
+fun openImageGenerationHome(vm: com.abrah.nightmare.HarnessViewModel) {
+    vm.setDeviceInfoVisible(false)
+    vm.closeLibrary()
+    vm.setCanvasVisible(true)
 }
 
 object ImageGenerationDesign {

@@ -59,7 +59,7 @@ fun InstalledModelPicker(label: String, rows: List<ModelRow>, busy: Boolean, onS
                 DropdownMenuItem(
                     text = { Column {
                         Text(row.spec.label, style = MaterialTheme.typography.bodyMedium, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                        Text(row.spec.family.label, style = MaterialTheme.typography.bodySmall,
+                        Text(installedModelDetails(row), style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant)
                     } },
                     leadingIcon = { Icon(Icons.Outlined.ViewInAr, null, Modifier.size(20.dp), tint = MaterialTheme.colorScheme.primary) },

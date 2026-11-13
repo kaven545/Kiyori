@@ -301,10 +301,9 @@ def stage(output: Path) -> None:
                     models = {}, flows = {},
                 )
             }''', "library-page-action-test")
-        if p.name in {"SettingsScreenshotTest.kt", "ResultsFullscreenTest.kt"}:
+        if p.name in {"SettingsScreenshotTest.kt", "ResultsFullscreenTest.kt"} or "CanvasScreen(" in t:
             # 完整宿主呈现已转到 app 测试；模块仍验证原选项内容与全屏作品窗口。
-            declaration = ("open class SettingsScreenshotTest {" if p.name == "SettingsScreenshotTest.kt"
-                           else "class ResultsFullscreenTest {")
+            declaration = re.search(r"(?:open )?class \w+\s*\{", t).group(0)
             t = replace_once(t, declaration, declaration + "\n"
                 "    @org.junit.Before fun installComponentChrome() {\n"
                 "        com.abrah.nightmare.embedded.ImageGenerationDesign.install(\n"

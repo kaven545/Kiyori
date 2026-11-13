@@ -16,6 +16,8 @@ status: verification_pending
 
 ## 权威入口
 
+- [Anima BF16 原生 2048 模型](06_anima_bf16_2048.md)：BF16 DiT 原始字节与全部系数审计、未量化 16 位编码器、原版生产导入和四份工作流通过；手机质量和耗时对照待验收。
+- [Anima 原生 2048 模型制作](05_anima_2048_model.md)：2026-11-13 完整离线包、文生图/图生图 2048 工作流、宿主生产导入/全部系数量化审计、Debug 构建与 APK 核验通过；HONOR 16GB 真机质量、稳定性与性能仍待验收。
 - [Kiyori UI 与管理交互](04_kiyori_ui.md)：最新增量为无侧滑入口、快捷模型、固定筛选、预览系统栏和工作流长按管理；现场保持 `verification_pending`。
 - [源码研究与兼容方案](01_source_and_architecture.md)
 - [功能与验收矩阵](02_parity_and_validation.md)
@@ -25,6 +27,40 @@ status: verification_pending
 - [旧图片生成合同](../../doc-src/architecture/anima_local_generation.md)：已有文件与运行时的历史兼容边界。
 
 ## 实施阶段
+
+### 2026-11-13 生图诊断、模型规格与导航统一
+
+- 目标：新增共用首页顶栏的日志面板，移除右上角作品动作；按任务显示环境、工作流参数、节点事件、应用与后端完整日志，支持搜索、复制、保存和分享；修正可变 DiT 的固定 1024 误导，快捷模型第二行显示分辨率和占用。
+- 导航：抽屉快捷项下方增加单行“图片生成”；模型、工作流、作品与首页共用顶栏，三页面左上角打开原抽屉，保留页面选中态和系统返回层级。
+- 范围：自有 embedded 诊断存储、Compose 面板、共用 chrome、唯一生成适配脚本、模型展示函数、定向回归及正式合同/用户指南；连同已存在的 2048/BF16 制作变更审计交付。
+- 授权：用户追加要求最终全部提交推送 `main`；不安装设备，不部署，不修改模型精度、推理画布或存储协议，不升级依赖。
+- 阶段：追踪原 owner → 实现截断前脱敏记录/共用顶栏 → 定向测试、结构检查 → 串行 Debug 构建与 APK 核验 → 精确清单审计、提交推送并核对 ref。
+- 风险与回滚：高频日志由单 IO 队列有序写入，失败可见；共享顶栏只改变呈现。回滚自有文件与适配即可，不迁移原模型/作品。日志包含提示词，导出前可检查内容，密钥等先脱敏。
+- 验收：超过原 200/400 行窗口仍可导出、重开可读、参数和失败/取消可追溯、复制不截断；日志与首页共享顶栏、阻断触摸穿透；各管理页抽屉/首页返回不丢草稿；可变/固定模型信息准确；设备验收保持 `verification_pending`。
+
+#### 本轮本地验证
+
+- 2026-11-13：模块定向 JVM 19 项、宿主 Compose/Robolectric 28 项全部通过，0 失败、0 错误、0 跳过。
+  覆盖 1,200 条应用/后端输出的重开与双格式完整导出、凭据脱敏、损坏行与写入失败、任务隔离、
+  模型规格/2048 请求及工作流解析、真实画布顶栏、触摸隔离、抽屉返回层级和原工作台身份。
+  记录为 `work/nightmare-log-navigation-recheck.txt`、`work/nightmare-navigation-final-test.txt`、
+  `work/nightmare-ui-final-regression.txt`；最终两个导航/UI 运行均成功，前次定位歧义未作为通过证据。
+- `python -B -m unittest discover -s tools/nightmare_mobile -p 'test_*.py'`：21 项通过。
+  正式开发准备通过；文档检查 608 文件、0 问题。主机渲染截图位于
+  `apps/android/build/outputs/ui-design/image-generation/logs-*.png`，已审阅深色、窄屏 320dp/1.5 倍字体、
+  导出菜单和共享顶栏；不把主机渲染作为真机界面验收。
+- `:app:assembleDebug --no-daemon --console=plain` 成功（2m36s，331 个任务），
+  单启动入口、脚本代理及播放器包装检查通过，日志为 `work/nightmare-log-navigation-assemble.txt`。
+  实际 Debug APK 为 693,430,050 字节，SHA-256
+  `c3fdd41479c996b31097b51575a648ec6c5799a4e1933fff5bc2c7692308e9ce`；版本仍为 `0.1.0` / `1`。
+- `build/reports/android/image-generation-log-navigation-module-audit.json` 与
+  `build/reports/android/image-generation-log-navigation-host-audit.json`：两套实包审计通过，
+  覆盖宿主身份、既有签名锚点、16 原版类、5 隔离组件、原生输入/17 JNI 导出、ELF/ZIP 16KiB 与 C++ 闭包。
+  宿主审计首次因继承的 Java 与工具锁不同而拒绝，显式选择构建同款 JDK27+35 后通过；未修改工具链配置。
+- 未运行设备安装、实际模型推理、系统文档提供器保存或跨应用分享现场；这些项目继续
+  `verification_pending`。已有 2048/BF16 模型制作的历史证据留在对应分项，不宣称本轮重新制作或实测。
+
+### 原版集成阶段
 
 | 阶段 | 交付与完成信号 | 状态 |
 | --- | --- | --- |

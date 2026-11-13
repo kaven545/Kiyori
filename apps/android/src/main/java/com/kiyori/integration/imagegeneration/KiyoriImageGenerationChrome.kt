@@ -4,6 +4,7 @@ import android.app.Activity
 import android.content.Context
 import android.content.ContextWrapper
 import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -22,6 +23,9 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionOnScreen
+import com.abrah.nightmare.MainView
 import com.abrah.nightmare.embedded.ImageGenerationChrome
 import com.abrah.nightmare.ui.ShellLoad
 import com.kiyori.design.theme.KIYORI_DRAWER_HEADER_TOP_SPACING_DP
@@ -95,7 +99,7 @@ internal object KiyoriImageGenerationChrome : ImageGenerationChrome {
         workflows: List<String>, onOpenWorkflow: (String) -> Unit,
         onRenameWorkflow: (String, String) -> Boolean, onDeleteWorkflow: (String) -> Boolean,
         onMoveWorkflow: (String, Int) -> Unit, workflowError: String?, onDismissWorkflowError: () -> Unit,
-        validateWorkflowName: (String) -> String?) {
+        validateWorkflowName: (String) -> String?, onHome: () -> Unit, currentView: MainView?) {
         val context = LocalContext.current
         val focus = androidx.compose.ui.platform.LocalFocusManager.current
         val navigation = checkNotNull(LocalNavigationOverlay.current)
@@ -124,10 +128,15 @@ internal object KiyoriImageGenerationChrome : ImageGenerationChrome {
                             icons.forEachIndexed { index, icon ->
                                 val action = actions[index]
                                 KiyoriDrawerQuickAction(icon, tones[index], toneIsAuthoritative = true, label = labels[index],
-                                    badgeText = counts[index]?.toString() ?: "…", selected = false, enabled = open,
+                                    badgeText = counts[index]?.toString() ?: "…",
+                                    selected = currentView == listOf(MainView.MODELS, MainView.FLOWS, MainView.RESULTS)[index], enabled = open,
                                     onClick = { go(action) }, modifier = Modifier.weight(1f))
                             }
                         }
+                        Spacer(Modifier.height(14.dp))
+                        KiyoriDrawerNavigationRow(Icons.Outlined.AutoAwesome, KiyoriSemanticTone.BLUE,
+                            toneIsAuthoritative = true, label = "图片生成", selected = currentView?.isCanvas == true,
+                            enabled = open, onClick = { go(onHome) })
                         Spacer(Modifier.height(14.dp))
                         Section("当前工作流")
                         Text(flowName, Modifier.padding(horizontal = 28.dp, vertical = 6.dp),
@@ -162,6 +171,23 @@ internal object KiyoriImageGenerationChrome : ImageGenerationChrome {
         }
     }
 
+    /** 首页和三个管理页共用导航槽、文字基线与动作槽；安全区归各页面宿主。 */
+    @Composable override fun TopBar(title: String, onMenu: () -> Unit, modifier: Modifier,
+        actions: @Composable () -> Unit) {
+        Row(modifier.fillMaxWidth().heightIn(min = 56.dp).background(MaterialTheme.colorScheme.surface)
+            .padding(start = 4.dp, end = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+            KiyoriTopBarIconButton(onClick = onMenu, modifier = Modifier.onGloballyPositioned { coordinates ->
+                val p = coordinates.positionOnScreen()
+                com.abrah.nightmare.ui.ShellAnchors.menu = androidx.compose.ui.geometry.Rect(
+                    p.x, p.y, p.x + coordinates.size.width, p.y + coordinates.size.height)
+            }) { Icon(Icons.Outlined.Menu, "打开左抽屉") }
+            Text(title, Modifier.weight(1f).padding(start = 8.dp).semantics { heading() },
+                style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold,
+                maxLines = 1, overflow = TextOverflow.Ellipsis)
+            KiyoriTopBarActions { actions() }
+        }
+    }
+
     @Composable override fun Preview(onDismiss: () -> Unit, content: @Composable () -> Unit) {
         Dialog(onDismissRequest = onDismiss,
             properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
@@ -190,7 +216,7 @@ internal object KiyoriImageGenerationChrome : ImageGenerationChrome {
     /** 全屏窗口只隔离呈现、焦点和返回；底下画布及运行任务保持原来的组合身份。 */
     @OptIn(ExperimentalMaterial3Api::class)
     @Composable override fun Page(title: String, onDismiss: () -> Unit, overlay: @Composable () -> Unit,
-        fixedHeader: Boolean, headerAction: (@Composable () -> Unit)?,
+        fixedHeader: Boolean, headerAction: (@Composable () -> Unit)?, onMenu: (() -> Unit)?,
         content: @Composable ColumnScope.() -> Unit) {
         val navigation = checkNotNull(LocalNavigationOverlay.current)
         val page = remember { PageNavigation() }
@@ -228,17 +254,22 @@ internal object KiyoriImageGenerationChrome : ImageGenerationChrome {
                         containerColor = MaterialTheme.colorScheme.background,
                         contentWindowInsets = WindowInsets(0, 0, 0, 0),
                         topBar = {
-                            TopAppBar(windowInsets = WindowInsets.safeDrawing.only(
-                                WindowInsetsSides.Top + WindowInsetsSides.Horizontal),
-                                title = { Text(title, style = MaterialTheme.typography.bodyMedium,
-                                    fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis,
-                                    modifier = Modifier.semantics { heading() }) },
-                                navigationIcon = { KiyoriTopBarIconButton(onClick = back) {
-                                    Icon(Icons.AutoMirrored.Outlined.ArrowBack, "返回")
-                                } },
-                                actions = { KiyoriTopBarActions { headerAction?.invoke() } },
-                                colors = TopAppBarDefaults.topAppBarColors(
-                                    containerColor = MaterialTheme.colorScheme.surface))
+                            if (onMenu != null) Box(Modifier.windowInsetsPadding(WindowInsets.safeDrawing.only(
+                                WindowInsetsSides.Top + WindowInsetsSides.Horizontal))) {
+                                TopBar(title, onMenu) { headerAction?.invoke() }
+                            } else {
+                                TopAppBar(windowInsets = WindowInsets.safeDrawing.only(
+                                    WindowInsetsSides.Top + WindowInsetsSides.Horizontal),
+                                    title = { Text(title, style = MaterialTheme.typography.bodyMedium,
+                                        fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                                        modifier = Modifier.semantics { heading() }) },
+                                    navigationIcon = { KiyoriTopBarIconButton(onClick = back) {
+                                        Icon(Icons.AutoMirrored.Outlined.ArrowBack, "返回")
+                                    } },
+                                    actions = { KiyoriTopBarActions { headerAction?.invoke() } },
+                                    colors = TopAppBarDefaults.topAppBarColors(
+                                        containerColor = MaterialTheme.colorScheme.surface))
+                            }
                         },
                         content = { padding ->
                             Box(Modifier.fillMaxSize().windowInsetsPadding(

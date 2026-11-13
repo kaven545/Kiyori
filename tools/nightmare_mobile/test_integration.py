@@ -8,7 +8,7 @@ from unittest.mock import patch
 import zipfile
 
 import integration as subject
-from ui_adaptation import adapt, adapt_values
+from ui_adaptation import adapt, adapt_values, adapt_diagnostics
 
 
 class IntegrationTest(unittest.TestCase):
@@ -46,7 +46,8 @@ class IntegrationTest(unittest.TestCase):
         self.assertNotIn("ViewsInfoDialog", canvas)
         self.assertIn("Icons.Outlined.Memory", canvas)
         self.assertIn("Icons.Outlined.Save", canvas)
-        self.assertIn("Icons.Outlined.Collections", canvas)
+        self.assertNotIn("Icons.Outlined.Collections", canvas)
+        self.assertIn('.TopBar("图片生成", onMenu)', canvas)
         # Algorithms, JNI and storage must be byte-equivalent apart from existing integration
         # rewrites; the UI transform has no authority to edit these owners.
         for name in ("Executor.kt", "ModelStorage.kt", "ImageSaver.kt", "Graph.kt"):
@@ -71,7 +72,18 @@ class IntegrationTest(unittest.TestCase):
         restored = restored[:start] + '    fun deleteSaved(name: String) {\n        store.delete(name)\n' + restored[end:]
         restored = restored.replace('        if (spec.id == SelectedModel.id && quickModelRows.any { it.selected && it.spec.id == spec.id }) return',
                                     '        if (spec.id == SelectedModel.id) return')
-        self.assertEqual(original, restored)
+        # Diagnostics are a separate reviewed observation layer. The rest of the
+        # owner still has to match upstream after removing the presentation edits.
+        self.assertEqual(adapt_diagnostics(Path("HarnessViewModel.kt"), original), restored)
+        self.assertIn('GenerationLogScreen(vm.generationLogs)', main)
+        self.assertIn('GenerationLogButton(onOpenLogs, logSelected)', canvas)
+        self.assertNotIn('if (logsVisible) com.abrah.nightmare.embedded.GenerationLogScreen', main)
+        self.assertIn('logContent = if (logsVisible)', main)
+        self.assertIn('onHome = { logsVisible = false;', main)
+        self.assertIn('fixedHeader = true, onMenu = { drawerOpen = true }', main)
+        backend = sources['java/com/abrah/nightmare/BackendProcess.kt']
+        self.assertLess(backend.index('GenerationLogStore.get(it).append("后端", line)'), backend.index('output.addFirst(line)'))
+        self.assertLess(owner.index('generationLogs.append("应用", text, error = bad)'), owner.index('log.add(0, LogLine'))
         self.assertIn('vm.quickModelRows, vm.working, vm::switchInstalledModel', main)
         self.assertIn('.Preview(onDismiss = vm::closeResult)', main)
         models = sources['java/com/abrah/nightmare/ui/ModelsScreen.kt']

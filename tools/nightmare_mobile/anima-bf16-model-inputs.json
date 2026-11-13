@@ -1,0 +1,14 @@
+{
+  "schema": 1,
+  "base_lock": "anima-model-inputs.json",
+  "model_id": "kiyori-anima-turbo11-bf16-2048",
+  "output_bytes": 4182230656,
+  "llm": {
+    "name": "llm.gguf",
+    "repo": "mradermacher/Qwen3-0.6B-Base-GGUF",
+    "revision": "b8b11a6dbbb14c739e25018f3f77abac860c28f4",
+    "path": "Qwen3-0.6B-Base.f16.gguf",
+    "bytes": 1198182592,
+    "sha256": "d7f3a9d59cc8de30bbc9f1feda8d1e1809b2aadd139b72a0342c769a14002b37"
+  }
+}

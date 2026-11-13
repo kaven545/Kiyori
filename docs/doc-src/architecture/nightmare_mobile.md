@@ -32,11 +32,14 @@ Back、关闭按钮、遮罩和拖动由同一底抽屉动画 owner 处理，隐
 菜单和对话框继承同一 Material token，按钮采用紧凑视觉并保留 Material 最小触摸区域。
 移除产品字标、上游版本展示和赞助/推广入口；来源、许可和真实存储路径继续保留。
 
-模型、工作流、作品和设置是独立全屏管理页；前三者使用固定 `TopAppBar`，设置使用 `KiyoriSettingsWorkspacePage`。同一 Activity
+模型、工作流、作品和设置是独立全屏管理页；前三者与首页使用同一 `ImageGenerationChrome.TopBar`，设置使用 `KiyoriSettingsWorkspacePage`。同一 Activity
 内的全屏窗口隔离焦点与返回，保留底下画布的组合身份，不创建第二份 ViewModel。设置使用分组首页，
 分类详情复用原选项与回调；顶栏返回和系统返回先退出分类。侧导航优先于其下页面消费返回。
 原模型/工作流间的大型切换卡片退出，三个入口通过侧栏独立进入。
 管理页标题不参与列表嵌套滚动；模型与工作流的原导入动作直接传给顶栏插槽，作品不增加导入入口。
+三个管理页的左侧菜单打开当前窗口内同一侧抽屉，系统返回先收起抽屉再关闭管理页。
+快捷项下方的单行“图片生成”调用 `openImageGenerationHome`，仅关闭管理目的地/设备层并回到原工作台；
+`currentView` 消费原 ViewModel 目的地投影选中态，不新增导航状态所有者。
 原 Activity 继续持有导入 launcher，正文只处理列表布局；中文导航统一为“模型 / 工作流 / 作品”。
 模型管理页在列表外固定搜索、用途、系列三行，搜索也覆盖系列与工具分类；错误和导入进度位于筛选区下方。
 工作台第二行的模型按钮只展开锚定菜单，消费原 ViewModel 的安装快照；选中标记按当前图的模型键投影，
@@ -78,11 +81,45 @@ Activity 先显示宿主准备页，原模型目录/偏好初始化按既有依�
 核验全部 17 个原 JNI 导出、ELF 对齐和 C++ 闭合。输入摘要见 `tools/nightmare_mobile/native-inputs.json`。
 核心引擎仍未从源码重建，需要补齐 backend 等输入。DiT 引擎、QAIRT 和模型权重保留原版按需安装行为，不用宿主库静默替代。
 
+## 生图诊断与模型规格
+
+`GenerationLogStore` 是原执行 owner 的诊断旁车，不持有生成任务状态。适配脚本在
+`HarnessViewModel.say`、`runLog` 每次赋值和 `BackendProcess.say` 缓冲截断前记录事件；
+`HarnessOps.runRolled` 在尺寸派生、空输入裁决及随机种子解析后记录真实执行图。
+原工作流、模型格式、请求画布与推理算法不改变。诊断采集失败可见，不能阻止执行器释放 busy/锁。
+
+每次接受的操作单独保存 UTF-8 JSONL，设备/版本、模型规格、草稿、执行图、节点/进度、耗时、
+应用/后端输出和成功/失败/取消终态按同一 IO 队列排序；时间是事件入队时的设备墙钟并含时区，
+原生成耗时继续使用 monotonic clock。目录为隔离上下文的 `noBackupFilesDir/generation-logs`，
+不自动外发、不参与备份、不按行数截断；不补录更新前已丢弃的日志。进程退出可能缺少终态，
+损坏行显式投影为记录错误，不能被当成成功或完整记录。此旁车不采集系统全量 Logcat/native tombstone。
+
+`GenerationLogRedactor` 在落盘前处理常见凭据，导出再次处理；提示词与普通工作流参数保留，
+页面提示用户检查后分享。日志使用 Article 图标，在原 `CanvasScreen` 顶栏下方投影内容面板，
+共享首页顶栏并标记选中；右上角作品动作退出，作品保留侧抽屉入口。
+面板保留底下画布组合身份，阻断触摸穿透并暂停画布视频刷新；返回/再次点击日志收起面板，
+侧抽屉打开时仍优先消费返回。从抽屉进入首页/管理页/设置或更换视图时关闭日志呈现，任务继续归原 owner。
+三个视图共用同一日志源；
+搜索扫描所选任务全部内容，分页只限制当前 UI 条目。详情读盘随 STARTED 生命周期停止/恢复。
+复制与文件导出在 IO 队列建立固定快照，不受 UI 搜索/分页影响；超出剪贴板容量明确提示文件导出。
+Markdown/JSONL 保存走 SAF，分享通过既有 `.nightmare.share` Provider 与一次性读授权。
+
+`ModelPresentation` 只投影原 `ModelSpec` 和安装快照：可变 DiT 显示执行器的最大尺寸与“可变”，
+固定尺寸保持自身事实，多尺寸注明数量；快捷菜单第二行追加实际占用 GiB。
+`native` 仍是默认/上下文起点，不能被 UI 当成可变模型的能力上限，也不因显示修复改写画布。
+
 ## 旧数据与回滚
 
 旧模型、作品、偏好和转换工具保持原路径，不自动迁移、删除或扫描接管。重用模型通过原版显式导入，
 复用旧文件格式前应核对完整性与原版解析要求。已退出旧 UI、Coordinator/LAN/worker/LocalDream 执行链及其 APK 原生资产；
 保留旧格式、模型传输和显式转换工具。共享 MNN/Rust JNI ABI 仍由宿主现有构建持有，不作为新工作台后端。旧格式依据见[旧合同](anima_local_generation.md)。
+
+Anima Turbo 1.1 的新离线制作入口为 `tools/nightmare_mobile/package_anima.py`，输入由
+`anima-model-inputs.json` 锁定；`--precision bf16` 叠加 `anima-bf16-model-inputs.json`，保留原始
+BF16 `dit.safetensors` 并采用未量化 F16/F32 编码器。Q8 路线复用原版 GGUF 转换器，两者均经
+生产导入器核验并打包自身编码器、VAE、分词器、参数与来源，不接回旧 flexible 执行档。
+BF16 为 DiT 权重保存精度，实际算子计算类型由引擎决定。2048 是当前 DiT 执行上限，质量、内存、速度与
+连续生成须逐项设备验收；具体契约与证据见[2048 模型制作专项](../../TODO/nightmare_mobile_integration/05_anima_2048_model.md)。
 
 回滚按精确差异同步撤回模块、Application 进程接线和入口；不要把新 UI 接到旧后端。新旧数据各自
 保留，不以覆盖恢复 UI。提交、推送、发布与设备操作均需当前授权。

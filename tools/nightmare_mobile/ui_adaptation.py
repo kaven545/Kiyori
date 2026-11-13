@@ -1,6 +1,7 @@
 """Reviewed Kiyori presentation changes over the immutable upstream snapshot.
 
-Execution algorithms, storage formats and model/backend code are intentionally untouched.
+Execution algorithms and model formats are untouched. Diagnostics observe existing owners
+before their UI buffers are trimmed and persist a separate, redacted diagnostic journal.
 Library summaries stay at the existing ViewModel owner and only feed navigation presentation.
 Every structural anchor fails closed when the upstream source changes.
 """
@@ -195,7 +196,7 @@ def adapt(path: Path, text: str) -> str:
         if name == "ReviewSheet.kt":
             text = text.replace(".height(56.dp)", ".heightIn(min = 40.dp)")
             text = once(text, "import androidx.compose.foundation.layout.height", "import androidx.compose.foundation.layout.heightIn\nimport androidx.compose.foundation.layout.height")
-    return adapt_refinements(path, adapt_navigation(path, text))
+    return adapt_workspace_navigation(path, adapt_diagnostics(path, adapt_refinements(path, adapt_navigation(path, text))))
 
 
 def adapt_navigation(path: Path, text: str) -> str:
@@ -404,6 +405,65 @@ def adapt_navigation(path: Path, text: str) -> str:
     return text
 
 
+def adapt_workspace_navigation(path: Path, text: str) -> str:
+    """One shared toolbar and drawer, with logs below the existing toolbar rather than another window."""
+    name = path.name
+    embedded = "com.abrah.nightmare.embedded"
+    if name == "MainActivity.kt":
+        text = once(text, f"    if (logsVisible) {embedded}.GenerationLogScreen(vm.generationLogs) {{ logsVisible = false }}\n\n", "")
+        text = once(text, "            onOpenLogs = { logsVisible = true },", f"""            onOpenLogs = {{ logsVisible = !logsVisible }},
+            logContent = if (logsVisible) {{ {{ {embedded}.GenerationLogScreen(vm.generationLogs) }} }} else null,
+            onCloseLogs = {{ logsVisible = false }},""")
+        text = once(text, "            onDismissWorkflowError = vm::dismissWorkflowError,\n            validateWorkflowName = vm::workflowNameError,", f"""            onDismissWorkflowError = vm::dismissWorkflowError,
+            validateWorkflowName = vm::workflowNameError,
+            onHome = {{ logsVisible = false; {embedded}.openImageGenerationHome(vm) }},
+            currentView = vm.mainView.takeIf {{ vm.showCanvas }},""")
+        for target in ("Models", "Workflows", "Results"):
+            before = f"vm.setCanvasVisible(true); openLater {{ vm.set{target}Visible(true) }}"
+            text = once(text, before, f"logsVisible = false; {before}")
+        text = once(text, "onOpenWorkflow = { name -> vm.closeLibrary();", "onOpenWorkflow = { name -> logsVisible = false; vm.closeLibrary();")
+        text = once(text, "onSettings = { vm.closeLibrary();", "onSettings = { logsVisible = false; vm.closeLibrary();")
+        text = once(text, "            onView = vm::openDestination,", "            onView = { logsVisible = false; vm.openDestination(it) },")
+        text = once(text, "overlay = sidebar, fixedHeader = true,", "overlay = sidebar, fixedHeader = true, onMenu = { drawerOpen = true },")
+    elif name == "ShellDrawer.kt":
+        text = once(text, "    validateWorkflowName: (String) -> String?,", "    validateWorkflowName: (String) -> String?,\n    onHome: () -> Unit, currentView: com.abrah.nightmare.MainView?,")
+        text = once(text, "onDismissWorkflowError, validateWorkflowName,\n    )", "onDismissWorkflowError, validateWorkflowName, onHome, currentView,\n    )")
+    elif name == "CanvasScreen.kt":
+        text = once(text, "    onOpenLogs: () -> Unit = {},", """    onOpenLogs: () -> Unit = {},
+    logContent: (@Composable () -> Unit)? = null,
+    onCloseLogs: () -> Unit = {},""")
+        text = once(text, "    onOpenLogs: () -> Unit,", "    onOpenLogs: () -> Unit,\n    logSelected: Boolean,")
+        text = once(text, "            onOpenLogs = onOpenLogs,", "            onOpenLogs = onOpenLogs,\n            logSelected = logContent != null,")
+        start = text.index("        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {", text.index("private fun TopBar("))
+        end = text.index("        // ⭐ Only on the three views:", start)
+        text = text[:start] + f"""        {embedded}.ImageGenerationDesign.requireChrome().TopBar("图片生成", onMenu) {{
+            IconButton(onClick = onSave) {{
+                Icon(Icons.Outlined.Save, stringResource(R.string.canvas_cd_save_flow),
+                    tint = MaterialTheme.studio.success, modifier = Modifier.size(22.dp))
+            }}
+            {embedded}.GenerationLogButton(onOpenLogs, logSelected)
+        }}
+""" + text[end:]
+        text = once(text, '.padding(start = 4.dp, end = 8.dp, top = if (sideways) 0.dp else 4.dp, bottom = if (sideways) 0.dp else 8.dp)', '.padding(bottom = 4.dp)')
+        # Keep the canvas subtree and its remember identity alive. The opaque panel consumes
+        # input above it; native generation continues at the same owner while reading logs.
+        end = text.index('\n}\n\n/**\n * ⭐⭐⭐ The shell')
+        text = text[:end] + f"""
+    if (logContent != null) {{
+        androidx.activity.compose.BackHandler(onBack = onCloseLogs)
+        androidx.compose.material3.Surface(Modifier.fillMaxSize().padding(top = topPad)
+            .navigationBarsPadding().imePadding()
+            .pointerInput(Unit) {{ awaitPointerEventScope {{ while (true) {{
+                awaitPointerEvent(androidx.compose.ui.input.pointer.PointerEventPass.Final).changes.forEach {{ it.consume() }}
+            }} }} }}, color = MaterialTheme.colorScheme.background) {{ logContent() }}
+    }}
+""" + text[end:]
+        text = once(text, 'import androidx.compose.foundation.layout.heightIn', 'import androidx.compose.foundation.layout.heightIn\nimport androidx.compose.foundation.layout.imePadding')
+        text = once(text, 'val animate = (playing.isNotEmpty() || DrivingLoops.frames.isNotEmpty()) && ANIMATED',
+                    'val animate = logContent == null && (playing.isNotEmpty() || DrivingLoops.frames.isNotEmpty()) && ANIMATED')
+    return text
+
+
 def adapt_refinements(path: Path, text: str) -> str:
     """Quick controls, pinned filters and saved-flow management over the same owners."""
     name = path.name
@@ -576,4 +636,77 @@ def adapt_refinements(path: Path, text: str) -> str:
             if (!file(target).renameTo(src)) throw java.io.IOException("工作流改名回滚失败", error)
             error.message ?: error.javaClass.simpleName
         }''')
+    return text
+
+
+def adapt_diagnostics(path: Path, text: str) -> str:
+    """Observe original task events without replacing the executor or changing generation sizes."""
+    name = path.name
+    embedded = "com.abrah.nightmare.embedded"
+    if name == "MainActivity.kt":
+        text = once(text, "    var drawerOpen by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }",
+                    "    var logsVisible by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }\n"
+                    "    var drawerOpen by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }")
+        text = once(text, "            onDeviceInfo = { vm.setDeviceInfoVisible(true) },",
+                    "            onDeviceInfo = { vm.setDeviceInfoVisible(true) },\n"
+                    "            onOpenLogs = { logsVisible = true },")
+        text = once(text, "    // One probe on open.",
+                    f"    if (logsVisible) {embedded}.GenerationLogScreen(vm.generationLogs) {{ logsVisible = false }}\n\n    // One probe on open.")
+    elif name == "CanvasScreen.kt":
+        text = once(text, "    onDeviceInfo: () -> Unit = {},", "    onDeviceInfo: () -> Unit = {},\n    onOpenLogs: () -> Unit = {},")
+        text = once(text, "            onDeviceInfo = onDeviceInfo,", "            onDeviceInfo = onDeviceInfo,\n            onOpenLogs = onOpenLogs,")
+        text = once(text, "    onDeviceInfo: () -> Unit,", "    onDeviceInfo: () -> Unit,\n    onOpenLogs: () -> Unit,")
+        anchor = """                    Icons.Outlined.Collections,
+                    contentDescription = stringResource(R.string.nav_results),
+                    tint = MaterialTheme.studio.accentText,
+                )
+            }"""
+        text = once(text, anchor, anchor + f"\n            {embedded}.GenerationLogButton(onOpenLogs)")
+    elif name == "ModelBrowser.kt":
+        text = once(text, 'Badge("${spec.native.width}×${spec.native.height}")',
+                    f"Badge({embedded}.modelResolutionLabel(spec))")
+    elif name == "HarnessViewModel.kt":
+        text = once(text, "    private val clock = SimpleDateFormat", f"    val generationLogs = {embedded}.GenerationLogStore.get(app)\n\n    private val clock = SimpleDateFormat")
+        text = once(text, """    var runLog by mutableStateOf(com.abrah.nightmare.canvas.RunLogState())
+        private set""", """    private var observedRunLog by mutableStateOf(com.abrah.nightmare.canvas.RunLogState())
+    var runLog: com.abrah.nightmare.canvas.RunLogState
+        get() = observedRunLog
+        private set(value) {
+            observedRunLog = value
+            generationLogs.recordState(value)
+        }""")
+        text = once(text, '        android.util.Log.i("Harness", text)',
+                    '        generationLogs.append("应用", text, error = bad)\n        android.util.Log.i("Harness", text)')
+        text = once(text, "        var cancelled = false\n        runJob = viewModelScope.launch {", """        var cancelled = false
+        var diagnosticFailure: String? = null
+        try {
+            if (label != "health") generationLogs.begin(label, canvas.workflow.toJson(nodeTypes),
+                quickModelRows.filter { it.selected }.joinToString("\\n") {
+                    "${it.spec.id} · ${it.spec.label} · " + com.abrah.nightmare.embedded.installedModelDetails(it)
+                }, com.abrah.nightmare.embedded.GenerationLogStore.environment(getApplication()))
+        } catch (error: Exception) {
+            // 诊断旁车失败必须可见，但不能留下 busy/RunLock 而阻止实际任务启动。
+            generationLogs.reportFailure(error)
+        }
+        runJob = viewModelScope.launch {""")
+        text = once(text, '                say("$label threw ${e.javaClass.simpleName}: ${e.message}", bad = true)',
+                    '                diagnosticFailure = e.stackTraceToString()\n                say("$label threw ${e.javaClass.simpleName}: ${e.message}", bad = true)')
+        text = once(text, '                busy = false\n                runJob = null', """                if (label != "health") generationLogs.end(
+                    if (cancelled || (label == "batch" && cancelBatch)) "已取消"
+                    else if (diagnosticFailure != null || runError != null) "失败" else "完成",
+                    diagnosticFailure ?: runError)
+                busy = false
+                runJob = null""")
+    elif name == "BackendProcess.kt":
+        text = once(text, '    private fun say(line: String) {\n        Log.i(TAG, line)',
+                    f'    private fun say(line: String) {{\n        appContext?.let {{ {embedded}.GenerationLogStore.get(it).append("后端", line) }}\n        Log.i(TAG, line)')
+    elif name == "HarnessOps.kt":
+        text = once(text, "package com.abrah.nightmare\n", "package com.abrah.nightmare\n\nimport com.abrah.nightmare.canvas.toJson\n")
+        text = once(text, "        if (resumable) com.abrah.nightmare.npu.RunResume.save(ctx, resumeKey, rolled)",
+                    """        try {
+            // 记录尺寸派生、空输入裁决和随机种子解析后的真实执行图，不能只导出用户草稿。
+            com.abrah.nightmare.embedded.GenerationLogStore.get(ctx).append("参数",
+                "实际执行工作流（已解析尺寸与随机种子）\\n" + workflow.copy(graph = Graph(nodes)).toJson(nodeTypes()))
+        } catch (error: Exception) { com.abrah.nightmare.embedded.GenerationLogStore.get(ctx).reportFailure(error) }
+        if (resumable) com.abrah.nightmare.npu.RunResume.save(ctx, resumeKey, rolled)""")
     return text

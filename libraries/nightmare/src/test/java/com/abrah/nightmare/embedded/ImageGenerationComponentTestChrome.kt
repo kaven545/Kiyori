@@ -21,14 +21,16 @@ object ImageGenerationComponentTestChrome : ImageGenerationChrome {
         workflows: List<String>, onOpenWorkflow: (String) -> Unit,
         onRenameWorkflow: (String, String) -> Boolean, onDeleteWorkflow: (String) -> Boolean,
         onMoveWorkflow: (String, Int) -> Unit, workflowError: String?, onDismissWorkflowError: () -> Unit,
-        validateWorkflowName: (String) -> String?) {
+        validateWorkflowName: (String) -> String?, onHome: () -> Unit, currentView: com.abrah.nightmare.MainView?) {
         check(!open) { "Side drawer belongs to the host component suite" }
     }
+    @Composable override fun TopBar(title: String, onMenu: () -> Unit, modifier: Modifier,
+        actions: @Composable () -> Unit) { Row(modifier) { Text(title); actions() } }
     @Composable override fun Preview(onDismiss: () -> Unit, content: @Composable () -> Unit) {
         Dialog(onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false), content = content)
     }
     @Composable override fun Page(title: String, onDismiss: () -> Unit, overlay: @Composable () -> Unit,
-        fixedHeader: Boolean, headerAction: (@Composable () -> Unit)?,
+        fixedHeader: Boolean, headerAction: (@Composable () -> Unit)?, onMenu: (() -> Unit)?,
         content: @Composable ColumnScope.() -> Unit) {
         Dialog(onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
             Column(Modifier.fillMaxSize()) { Text(title); headerAction?.invoke(); content() }

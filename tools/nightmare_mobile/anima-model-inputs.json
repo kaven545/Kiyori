@@ -1,0 +1,72 @@
+{
+  "schema": 1,
+  "model": "Anima Turbo 1.1",
+  "nightmare_revision": "8e6f9a7d42a6cd32bf86a73f7d3293f54cc244f3",
+  "output_bytes": 2276712576,
+  "files": [
+    {
+      "name": "source.safetensors",
+      "repo": "circlestone-labs/Anima",
+      "revision": "6e0b2da2112573380abfb6a1435a60a994b254f2",
+      "path": "split_files/diffusion_models/anima-turbo-v1.1.safetensors",
+      "bytes": 4182230656,
+      "sha256": "fba11953276b57edf59d1dc4f1857ac05aa079c56f982b4d7c20298d57d3f7eb"
+    },
+    {
+      "name": "llm.gguf",
+      "repo": "mradermacher/Qwen3-0.6B-Base-GGUF",
+      "revision": "b8b11a6dbbb14c739e25018f3f77abac860c28f4",
+      "path": "Qwen3-0.6B-Base.Q8_0.gguf",
+      "bytes": 639447232,
+      "sha256": "4b088f1793f6cba9f0c2f77ab835ef6734f205c2159168698c6e1a51b7df168a"
+    },
+    {
+      "name": "vae.safetensors",
+      "repo": "circlestone-labs/Anima",
+      "revision": "6e0b2da2112573380abfb6a1435a60a994b254f2",
+      "path": "split_files/vae/qwen_image_vae.safetensors",
+      "bytes": 253806246,
+      "sha256": "a70580f0213e67967ee9c95f05bb400e8fb08307e017a924bf3441223e023d1f"
+    },
+    {
+      "name": "tokenizer.json",
+      "repo": "Qwen/Qwen3-0.6B-Base",
+      "revision": "da87bfb608c14b7cf20ba1ce41287e8de496c0cd",
+      "path": "tokenizer.json",
+      "bytes": 7031645,
+      "sha256": "c0382117ea329cdf097041132f6d735924b697924d6f6fc3945713e96ce87539"
+    },
+    {
+      "name": "LICENSE-Anima.md",
+      "repo": "circlestone-labs/Anima",
+      "revision": "6e0b2da2112573380abfb6a1435a60a994b254f2",
+      "path": "LICENSE.md",
+      "bytes": 18259,
+      "sha256": "761ed5af40f4be63701fdd6a52336c23778961a4fb4e3cd20e4259a501e4e7f8"
+    },
+    {
+      "name": "SOURCE-Anima.md",
+      "repo": "circlestone-labs/Anima",
+      "revision": "6e0b2da2112573380abfb6a1435a60a994b254f2",
+      "path": "README.md",
+      "bytes": 11846,
+      "sha256": "e7fe7a24e62fa12183082dac2c39ab5cb757a017d170c8cc1d0fba423c1c4b43"
+    },
+    {
+      "name": "LICENSE-Qwen.txt",
+      "repo": "Qwen/Qwen3-0.6B-Base",
+      "revision": "da87bfb608c14b7cf20ba1ce41287e8de496c0cd",
+      "path": "LICENSE",
+      "bytes": 11343,
+      "sha256": "832dd9e00a68dd83b3c3fb9f5588dad7dcf337a0db50f7d9483f310cd292e92e"
+    },
+    {
+      "name": "SOURCE-Qwen-GGUF.md",
+      "repo": "mradermacher/Qwen3-0.6B-Base-GGUF",
+      "revision": "b8b11a6dbbb14c739e25018f3f77abac860c28f4",
+      "path": "README.md",
+      "bytes": 3162,
+      "sha256": "62a6487799069daf5bf319257fd6b34ce166604d3748406f72e850968f059cae"
+    }
+  ]
+}

@@ -24,6 +24,18 @@ class InstalledModelSwitchTest {
     private lateinit var vm: HarnessViewModel
     private lateinit var original: String
 
+    @Test fun drawerHomeReturnsFromEveryManagementDestinationWithoutChangingTheGraph() {
+        val workflow = vm.canvas.workflow
+        for (view in listOf(MainView.MODELS, MainView.FLOWS, MainView.RESULTS)) {
+            vm.openDestination(view)
+            openImageGenerationHome(vm)
+            assertTrue(vm.showCanvas)
+            assertFalse(vm.libraryOpen)
+            assertTrue(vm.mainView.isCanvas)
+            assertEquals(workflow, vm.canvas.workflow)
+        }
+    }
+
     @Before fun start() {
         original = SelectedModel.id
         SelectedModel.set(app, models.first().id)
