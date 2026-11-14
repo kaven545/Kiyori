@@ -45,6 +45,7 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.res.stringResource
@@ -493,7 +494,7 @@ fun SearchResultItem(
 
                     if (result.progressPercent > 0f) {
                         TextCard(
-                            text = String.format("%.1f%%", result.progressPercent),
+                            text = String.format(LocalConfiguration.current.locales[0], "%.1f%%", result.progressPercent),
                             backgroundColor = LegadoTheme.colorScheme.secondaryContainer,
                             contentColor = LegadoTheme.colorScheme.onSecondaryContainer,
                             cornerRadius = 8.dp,

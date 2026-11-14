@@ -2,16 +2,91 @@ package io.legado.app
 
 import android.app.Application
 import com.script.rhino.RhinoScriptEngine
+import com.script.rhino.ReadOnlyJavaObject
+import com.script.rhino.RhinoWrapFactory
+import com.script.rhino.enterRhinoContext
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Assert.assertThrows
 import org.junit.Test
 import org.junit.runner.RunWith
 import io.legado.app.support.ReaderRobolectricTestRunner as RobolectricTestRunner
 import org.robolectric.annotation.Config
+import org.mozilla.javascript.Context
+import org.mozilla.javascript.lc.type.TypeInfoFactory
+import org.mozilla.javascript.BaseFunction
+import org.mozilla.javascript.Scriptable
+import com.script.rhino.suspendContinuation
+import kotlinx.coroutines.asCoroutineDispatcher
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withContext
+import java.util.concurrent.Executors
 
 @RunWith(RobolectricTestRunner::class)
 @Config(application = Application::class, sdk = [35])
 class ReaderScriptBoundaryTest {
+    @Test fun suspendedScriptsKeepTheEngineContextAndRestoreWorkerThreads() = runBlocking {
+        Executors.newSingleThreadExecutor().asCoroutineDispatcher().use { dispatcher ->
+            val scope = enterRhinoContext().let { context ->
+                try { context.initStandardObjects() } finally { Context.exit() }
+            }
+            var resumed = 0
+            scope.put("pause", scope, object : BaseFunction() {
+                override fun call(cx: Context, scope: Scriptable, thisObj: Scriptable?, args: Array<out Any?>): Any =
+                    suspendContinuation {
+                        withContext(dispatcher) {
+                            delay(1)
+                            assertTrue(Context.getCurrentContext() === cx)
+                            resumed++
+                        }
+                        "ready"
+                    }
+            })
+            assertEquals("ready!", RhinoScriptEngine.evalSuspend("pause() + '!'", scope))
+            assertNull(Context.getCurrentContext())
+            assertNull(withContext(dispatcher) { Context.getCurrentContext() })
+            assertEquals("ready!", RhinoScriptEngine.compile("pause() + '!'").evalSuspend(scope))
+            assertNull(Context.getCurrentContext())
+            assertNull(withContext(dispatcher) { Context.getCurrentContext() })
+            assertEquals(2, resumed)
+        }
+    }
+
+    @Test fun classTypeInfoAndNewObjectPathsAllRejectHostCapabilities() {
+        val context = enterRhinoContext()
+        try {
+            val scope = context.initStandardObjects()
+            val file = java.io.File("/private-reader-test")
+            assertNull(RhinoWrapFactory.wrapAsJavaObject(context, scope, file, java.io.File::class.java))
+            assertNull(RhinoWrapFactory.wrapAsJavaObject(context, scope, file,
+                TypeInfoFactory.GLOBAL.create(java.io.File::class.java)))
+            assertNull(RhinoWrapFactory.wrapNewObject(context, scope, file))
+        } finally {
+            Context.exit()
+        }
+    }
+
+    @Test fun typeInfoDispatchKeepsRegisteredObjectsReadOnly() {
+        val context = enterRhinoContext()
+        try {
+            val scope = context.initStandardObjects()
+            // 使用生产允许且实际注册为只读的规则类型；任意测试宿主类应继续被策略拒绝。
+            val value = io.legado.app.data.entities.rule.ContentRule(content = "original")
+            RhinoWrapFactory.register(value.javaClass, ReadOnlyJavaObject.factory)
+            val wrapped = RhinoWrapFactory.wrapAsJavaObject(context, scope, value,
+                TypeInfoFactory.GLOBAL.create(value.javaClass))!!
+            assertTrue(wrapped is ReadOnlyJavaObject)
+            assertFalse(wrapped.has("setContent", wrapped))
+            wrapped.put("content", wrapped, "changed")
+            assertEquals("original", value.content)
+        } finally {
+            Context.exit()
+        }
+    }
+
     @Test fun sharedSourceFlagsWorkAcrossHeaderAndLoginRules() {
         val source = io.legado.app.data.entities.BookSource(
             jsLib = """

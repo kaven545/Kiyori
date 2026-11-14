@@ -378,8 +378,13 @@ class KiyoriSettingsPagesTest {
         assertEquals(54, KIYORI_SETTINGS_HOME_ROW_HEIGHT_DP)
         assertTrue(settingsHomeSource.contains(".heightIn(min = KIYORI_SETTINGS_HOME_ROW_HEIGHT_DP.dp)"))
         assertTrue(settingsHomeSource.contains("top = 10.dp, bottom = 10.dp"))
-        assertTrue(settingsHomeSource.contains(".size(34.dp)"))
-        assertTrue(settingsHomeSource.contains("modifier = Modifier.size(17.dp)"))
+        assertTrue(settingsHomeSource.contains("KiyoriSettingsIconBadge(entry.icon)"))
+        val settingsBadgeSource = repositoryFile(
+            "apps/android/src/main/java/com/kiyori/ui/components/KiyoriSettingsIconBadge.kt",
+        ).readText()
+        // 外框和内部图标由共享徽标持有；主页只负责调用，两个尺寸断言都应跟随实际 owner。
+        assertTrue(settingsBadgeSource.contains(".size(34.dp)"))
+        assertTrue(settingsBadgeSource.contains("modifier = Modifier.size(17.dp)"))
 
         val chatHeaderSource =
             repositoryFile(

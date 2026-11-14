@@ -36,7 +36,8 @@ float UserData::getFloat(unsigned index) const
 
 std::string UserData::getString(unsigned index) const
 {
-    return index < strings.size() ? strings[index] : 0;
+    // 缺失的字符串与其他空数据一样返回空值；0 会调用 string(nullptr)，导致未定义行为。
+    return index < strings.size() ? strings[index] : std::string();
 }
 
 void ActionData::_onClear()

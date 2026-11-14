@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:kiyori_platform/kiyori_platform.dart';
 
 /// 仅内部混合页的人工消费者；列举/执行需明确点击，未选择会话时不会提交命令。

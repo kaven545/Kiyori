@@ -12,6 +12,7 @@ import javax.crypto.Mac
 import javax.crypto.SecretKey
 import org.mozilla.javascript.NativeJavaObject
 import org.mozilla.javascript.Scriptable
+import org.mozilla.javascript.lc.type.TypeInfoFactory
 
 /**
  * JCA 返回 sun.* / Android provider 的私有实现。不能放行这些包，也不能把合法摘要变成 null。
@@ -19,7 +20,7 @@ import org.mozilla.javascript.Scriptable
  * 不接受任意 staticType，避免把有宿主能力的对象伪装成允许的接口。
  */
 internal class ReaderCryptoObject private constructor(scope: Scriptable?, value: Any, api: Class<*>) :
-    NativeJavaObject(scope, null, api) {
+    NativeJavaObject(scope, null, TypeInfoFactory.GLOBAL.create(api)) {
     init { javaObject = value }
 
     companion object {

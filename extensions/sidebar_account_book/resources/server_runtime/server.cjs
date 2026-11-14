@@ -228,7 +228,8 @@ async function main() {
 
   app.use(express.static(publicDir, { etag: false, maxAge: 0 }));
 
-  app.get("*", (_request, response) => {
+  // Express 5 的命名通配符需同时匹配根路径，保持单页应用的深链入口。
+  app.get("/{*path}", (_request, response) => {
     response.sendFile(path.join(publicDir, "index.html"));
   });
 
@@ -239,10 +240,11 @@ async function main() {
     });
   });
 
-  app.listen(config.port, config.host, () => {
+  const server = app.listen(config.port, config.host, () => {
+    const address = server.address();
     console.log(JSON.stringify({
       ok: true,
-      url: `http://${config.host}:${config.port}`,
+      url: `http://${config.host}:${address.port}`,
       dataFile: config.dataFile,
       publicDir,
     }));

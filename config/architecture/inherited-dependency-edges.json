@@ -7499,265 +7499,265 @@
     },
     {
       "owner": "operit-ui--com-kiyori-feature-toolbox",
-      "path": "apps/android/src/main/java/com/kiyori/feature/toolbox/KiyoriMusicMinimizedIndicator.kt",
+      "path": "apps/android/src/main/java/com/kiyori/feature/toolbox/music/KiyoriMusicMinimizedIndicator.kt",
       "import": "com.kiyori.feature.browser.WebSessionMinimizedCloseAction",
       "count": 1
     },
     {
       "owner": "operit-ui--com-kiyori-feature-toolbox",
-      "path": "apps/android/src/main/java/com/kiyori/feature/toolbox/KiyoriMusicMinimizedIndicator.kt",
+      "path": "apps/android/src/main/java/com/kiyori/feature/toolbox/music/KiyoriMusicMinimizedIndicator.kt",
       "import": "com.kiyori.feature.browser.WebSessionMinimizedIndicator",
       "count": 1
     },
     {
       "owner": "operit-ui--com-kiyori-feature-toolbox",
-      "path": "apps/android/src/main/java/com/kiyori/feature/toolbox/MusicBackupSettings.kt",
+      "path": "apps/android/src/main/java/com/kiyori/feature/toolbox/music/MusicBackupSettings.kt",
       "import": "com.kiyori.app.ai.shell.",
       "count": 1
     },
     {
       "owner": "operit-ui--com-kiyori-feature-toolbox",
-      "path": "apps/android/src/main/java/com/kiyori/feature/toolbox/MusicBackupSettings.kt",
+      "path": "apps/android/src/main/java/com/kiyori/feature/toolbox/music/MusicBackupSettings.kt",
       "import": "com.kiyori.app.ai.shell.KiyoriSettingsDivider",
       "count": 1
     },
     {
       "owner": "operit-ui--com-kiyori-feature-toolbox",
-      "path": "apps/android/src/main/java/com/kiyori/feature/toolbox/MusicBackupSettings.kt",
+      "path": "apps/android/src/main/java/com/kiyori/feature/toolbox/music/MusicBackupSettings.kt",
       "import": "com.kiyori.app.ai.shell.KiyoriSettingsGroupSection",
       "count": 1
     },
     {
       "owner": "operit-ui--com-kiyori-feature-toolbox",
-      "path": "apps/android/src/main/java/com/kiyori/feature/toolbox/MusicBackupSettings.kt",
+      "path": "apps/android/src/main/java/com/kiyori/feature/toolbox/music/MusicBackupSettings.kt",
       "import": "com.kiyori.app.ai.shell.KiyoriSettingsRow",
       "count": 1
     },
     {
       "owner": "operit-ui--com-kiyori-feature-toolbox",
-      "path": "apps/android/src/main/java/com/kiyori/feature/toolbox/MusicBackupSettings.kt",
+      "path": "apps/android/src/main/java/com/kiyori/feature/toolbox/music/MusicBackupSettings.kt",
       "import": "com.kiyori.app.ai.shell.KiyoriSettingsRowKind",
       "count": 1
     },
     {
       "owner": "operit-ui--com-kiyori-feature-toolbox",
-      "path": "apps/android/src/main/java/com/kiyori/feature/toolbox/MusicDesktopLyricSettings.kt",
+      "path": "apps/android/src/main/java/com/kiyori/feature/toolbox/music/MusicDesktopLyricSettings.kt",
       "import": "com.kiyori.app.ai.shell.",
       "count": 1
     },
     {
       "owner": "operit-ui--com-kiyori-feature-toolbox",
-      "path": "apps/android/src/main/java/com/kiyori/feature/toolbox/MusicDesktopLyricSettings.kt",
+      "path": "apps/android/src/main/java/com/kiyori/feature/toolbox/music/MusicDesktopLyricSettings.kt",
       "import": "com.kiyori.app.ai.shell.KiyoriSettingsDivider",
       "count": 1
     },
     {
       "owner": "operit-ui--com-kiyori-feature-toolbox",
-      "path": "apps/android/src/main/java/com/kiyori/feature/toolbox/MusicDesktopLyricSettings.kt",
+      "path": "apps/android/src/main/java/com/kiyori/feature/toolbox/music/MusicDesktopLyricSettings.kt",
       "import": "com.kiyori.app.ai.shell.KiyoriSettingsGroupSection",
       "count": 1
     },
     {
       "owner": "operit-ui--com-kiyori-feature-toolbox",
-      "path": "apps/android/src/main/java/com/kiyori/feature/toolbox/MusicDesktopLyricSettings.kt",
+      "path": "apps/android/src/main/java/com/kiyori/feature/toolbox/music/MusicDesktopLyricSettings.kt",
       "import": "com.kiyori.app.ai.shell.KiyoriSettingsRow",
       "count": 1
     },
     {
       "owner": "operit-ui--com-kiyori-feature-toolbox",
-      "path": "apps/android/src/main/java/com/kiyori/feature/toolbox/MusicDesktopLyricSettings.kt",
+      "path": "apps/android/src/main/java/com/kiyori/feature/toolbox/music/MusicDesktopLyricSettings.kt",
       "import": "com.kiyori.app.ai.shell.KiyoriSettingsRowKind",
       "count": 1
     },
     {
       "owner": "operit-ui--com-kiyori-feature-toolbox",
-      "path": "apps/android/src/main/java/com/kiyori/feature/toolbox/MusicDesktopLyricSettings.kt",
+      "path": "apps/android/src/main/java/com/kiyori/feature/toolbox/music/MusicDesktopLyricSettings.kt",
       "import": "com.kiyori.app.ai.shell.KiyoriSettingsSelection",
       "count": 1
     },
     {
       "owner": "operit-ui--com-kiyori-feature-toolbox",
-      "path": "apps/android/src/main/java/com/kiyori/feature/toolbox/MusicDesktopLyricSettings.kt",
+      "path": "apps/android/src/main/java/com/kiyori/feature/toolbox/music/MusicDesktopLyricSettings.kt",
       "import": "com.kiyori.app.ai.shell.KiyoriSettingsSelectionOption",
       "count": 1
     },
     {
       "owner": "operit-ui--com-kiyori-feature-toolbox",
-      "path": "apps/android/src/main/java/com/kiyori/feature/toolbox/MusicDesktopLyricSettings.kt",
+      "path": "apps/android/src/main/java/com/kiyori/feature/toolbox/music/MusicDesktopLyricSettings.kt",
       "import": "com.kiyori.app.ai.shell.KiyoriSettingsSelectionSheet",
       "count": 1
     },
     {
       "owner": "operit-ui--com-kiyori-feature-toolbox",
-      "path": "apps/android/src/main/java/com/kiyori/feature/toolbox/MusicDownloadSettings.kt",
+      "path": "apps/android/src/main/java/com/kiyori/feature/toolbox/music/MusicDownloadSettings.kt",
       "import": "com.kiyori.app.ai.shell.",
       "count": 1
     },
     {
       "owner": "operit-ui--com-kiyori-feature-toolbox",
-      "path": "apps/android/src/main/java/com/kiyori/feature/toolbox/MusicDownloadSettings.kt",
+      "path": "apps/android/src/main/java/com/kiyori/feature/toolbox/music/MusicDownloadSettings.kt",
       "import": "com.kiyori.app.ai.shell.KiyoriSettingsDivider",
       "count": 1
     },
     {
       "owner": "operit-ui--com-kiyori-feature-toolbox",
-      "path": "apps/android/src/main/java/com/kiyori/feature/toolbox/MusicDownloadSettings.kt",
+      "path": "apps/android/src/main/java/com/kiyori/feature/toolbox/music/MusicDownloadSettings.kt",
       "import": "com.kiyori.app.ai.shell.KiyoriSettingsGroupSection",
       "count": 1
     },
     {
       "owner": "operit-ui--com-kiyori-feature-toolbox",
-      "path": "apps/android/src/main/java/com/kiyori/feature/toolbox/MusicDownloadSettings.kt",
+      "path": "apps/android/src/main/java/com/kiyori/feature/toolbox/music/MusicDownloadSettings.kt",
       "import": "com.kiyori.app.ai.shell.KiyoriSettingsRow",
       "count": 1
     },
     {
       "owner": "operit-ui--com-kiyori-feature-toolbox",
-      "path": "apps/android/src/main/java/com/kiyori/feature/toolbox/MusicDownloadSettings.kt",
+      "path": "apps/android/src/main/java/com/kiyori/feature/toolbox/music/MusicDownloadSettings.kt",
       "import": "com.kiyori.app.ai.shell.KiyoriSettingsRowKind",
       "count": 1
     },
     {
       "owner": "operit-ui--com-kiyori-feature-toolbox",
-      "path": "apps/android/src/main/java/com/kiyori/feature/toolbox/MusicDownloadSettings.kt",
+      "path": "apps/android/src/main/java/com/kiyori/feature/toolbox/music/MusicDownloadSettings.kt",
       "import": "com.kiyori.app.ai.shell.KiyoriSettingsSelection",
       "count": 1
     },
     {
       "owner": "operit-ui--com-kiyori-feature-toolbox",
-      "path": "apps/android/src/main/java/com/kiyori/feature/toolbox/MusicDownloadSettings.kt",
+      "path": "apps/android/src/main/java/com/kiyori/feature/toolbox/music/MusicDownloadSettings.kt",
       "import": "com.kiyori.app.ai.shell.KiyoriSettingsSelectionOption",
       "count": 1
     },
     {
       "owner": "operit-ui--com-kiyori-feature-toolbox",
-      "path": "apps/android/src/main/java/com/kiyori/feature/toolbox/MusicDownloadSettings.kt",
+      "path": "apps/android/src/main/java/com/kiyori/feature/toolbox/music/MusicDownloadSettings.kt",
       "import": "com.kiyori.app.ai.shell.KiyoriSettingsSelectionSheet",
       "count": 1
     },
     {
       "owner": "operit-ui--com-kiyori-feature-toolbox",
-      "path": "apps/android/src/main/java/com/kiyori/feature/toolbox/MusicDownloads.kt",
+      "path": "apps/android/src/main/java/com/kiyori/feature/toolbox/music/MusicDownloads.kt",
       "import": "com.kiyori.feature.files.components.FileManagerScrollIndicator",
       "count": 1
     },
     {
       "owner": "operit-ui--com-kiyori-feature-toolbox",
-      "path": "apps/android/src/main/java/com/kiyori/feature/toolbox/MusicPlaybackUi.kt",
+      "path": "apps/android/src/main/java/com/kiyori/feature/toolbox/music/MusicPlaybackUi.kt",
       "import": "com.kiyori.feature.player.returnFromVideoListening",
       "count": 1
     },
     {
       "owner": "operit-ui--com-kiyori-feature-toolbox",
-      "path": "apps/android/src/main/java/com/kiyori/feature/toolbox/MusicPlayerPage.kt",
+      "path": "apps/android/src/main/java/com/kiyori/feature/toolbox/music/MusicPlayerPage.kt",
       "import": "com.kiyori.feature.files.components.FileManagerScrollIndicator",
       "count": 1
     },
     {
       "owner": "operit-ui--com-kiyori-feature-toolbox",
-      "path": "apps/android/src/main/java/com/kiyori/feature/toolbox/MusicPlayerPage.kt",
+      "path": "apps/android/src/main/java/com/kiyori/feature/toolbox/music/MusicPlayerPage.kt",
       "import": "com.kiyori.feature.files.models.fileManagerCategoryAccessKey",
       "count": 1
     },
     {
       "owner": "operit-ui--com-kiyori-feature-toolbox",
-      "path": "apps/android/src/main/java/com/kiyori/feature/toolbox/MusicPlayerPage.kt",
+      "path": "apps/android/src/main/java/com/kiyori/feature/toolbox/music/MusicPlayerPage.kt",
       "import": "com.kiyori.feature.files.viewmodel.FileManagerViewModel",
       "count": 1
     },
     {
       "owner": "operit-ui--com-kiyori-feature-toolbox",
-      "path": "apps/android/src/main/java/com/kiyori/feature/toolbox/MusicSettingsPage.kt",
+      "path": "apps/android/src/main/java/com/kiyori/feature/toolbox/music/MusicSettingsPage.kt",
       "import": "com.kiyori.app.ai.shell.",
       "count": 1
     },
     {
       "owner": "operit-ui--com-kiyori-feature-toolbox",
-      "path": "apps/android/src/main/java/com/kiyori/feature/toolbox/MusicSettingsPage.kt",
+      "path": "apps/android/src/main/java/com/kiyori/feature/toolbox/music/MusicSettingsPage.kt",
       "import": "com.kiyori.app.ai.shell.KiyoriSettingsDivider",
       "count": 1
     },
     {
       "owner": "operit-ui--com-kiyori-feature-toolbox",
-      "path": "apps/android/src/main/java/com/kiyori/feature/toolbox/MusicSettingsPage.kt",
+      "path": "apps/android/src/main/java/com/kiyori/feature/toolbox/music/MusicSettingsPage.kt",
       "import": "com.kiyori.app.ai.shell.KiyoriSettingsGroupSection",
       "count": 1
     },
     {
       "owner": "operit-ui--com-kiyori-feature-toolbox",
-      "path": "apps/android/src/main/java/com/kiyori/feature/toolbox/MusicSettingsPage.kt",
+      "path": "apps/android/src/main/java/com/kiyori/feature/toolbox/music/MusicSettingsPage.kt",
       "import": "com.kiyori.app.ai.shell.KiyoriSettingsRow",
       "count": 1
     },
     {
       "owner": "operit-ui--com-kiyori-feature-toolbox",
-      "path": "apps/android/src/main/java/com/kiyori/feature/toolbox/MusicSettingsPage.kt",
+      "path": "apps/android/src/main/java/com/kiyori/feature/toolbox/music/MusicSettingsPage.kt",
       "import": "com.kiyori.app.ai.shell.KiyoriSettingsRowKind",
       "count": 1
     },
     {
       "owner": "operit-ui--com-kiyori-feature-toolbox",
-      "path": "apps/android/src/main/java/com/kiyori/feature/toolbox/MusicSettingsPage.kt",
+      "path": "apps/android/src/main/java/com/kiyori/feature/toolbox/music/MusicSettingsPage.kt",
       "import": "com.kiyori.app.ai.shell.KiyoriSettingsSelection",
       "count": 1
     },
     {
       "owner": "operit-ui--com-kiyori-feature-toolbox",
-      "path": "apps/android/src/main/java/com/kiyori/feature/toolbox/MusicSettingsPage.kt",
+      "path": "apps/android/src/main/java/com/kiyori/feature/toolbox/music/MusicSettingsPage.kt",
       "import": "com.kiyori.app.ai.shell.KiyoriSettingsSelectionOption",
       "count": 1
     },
     {
       "owner": "operit-ui--com-kiyori-feature-toolbox",
-      "path": "apps/android/src/main/java/com/kiyori/feature/toolbox/MusicSettingsPage.kt",
+      "path": "apps/android/src/main/java/com/kiyori/feature/toolbox/music/MusicSettingsPage.kt",
       "import": "com.kiyori.app.ai.shell.KiyoriSettingsSelectionSheet",
       "count": 1
     },
     {
       "owner": "operit-ui--com-kiyori-feature-toolbox",
-      "path": "apps/android/src/main/java/com/kiyori/feature/toolbox/MusicSourceSettings.kt",
+      "path": "apps/android/src/main/java/com/kiyori/feature/toolbox/music/MusicSourceSettings.kt",
       "import": "com.kiyori.app.ai.shell.",
       "count": 1
     },
     {
       "owner": "operit-ui--com-kiyori-feature-toolbox",
-      "path": "apps/android/src/main/java/com/kiyori/feature/toolbox/MusicSourceSettings.kt",
+      "path": "apps/android/src/main/java/com/kiyori/feature/toolbox/music/MusicSourceSettings.kt",
       "import": "com.kiyori.app.ai.shell.KiyoriSettingsDivider",
       "count": 1
     },
     {
       "owner": "operit-ui--com-kiyori-feature-toolbox",
-      "path": "apps/android/src/main/java/com/kiyori/feature/toolbox/MusicSourceSettings.kt",
+      "path": "apps/android/src/main/java/com/kiyori/feature/toolbox/music/MusicSourceSettings.kt",
       "import": "com.kiyori.app.ai.shell.KiyoriSettingsGroupSection",
       "count": 1
     },
     {
       "owner": "operit-ui--com-kiyori-feature-toolbox",
-      "path": "apps/android/src/main/java/com/kiyori/feature/toolbox/MusicSourceSettings.kt",
+      "path": "apps/android/src/main/java/com/kiyori/feature/toolbox/music/MusicSourceSettings.kt",
       "import": "com.kiyori.app.ai.shell.KiyoriSettingsRow",
       "count": 1
     },
     {
       "owner": "operit-ui--com-kiyori-feature-toolbox",
-      "path": "apps/android/src/main/java/com/kiyori/feature/toolbox/MusicSourceSettings.kt",
+      "path": "apps/android/src/main/java/com/kiyori/feature/toolbox/music/MusicSourceSettings.kt",
       "import": "com.kiyori.app.ai.shell.KiyoriSettingsRowKind",
       "count": 1
     },
     {
       "owner": "operit-ui--com-kiyori-feature-toolbox",
-      "path": "apps/android/src/main/java/com/kiyori/feature/toolbox/MusicSourceSettings.kt",
+      "path": "apps/android/src/main/java/com/kiyori/feature/toolbox/music/MusicSourceSettings.kt",
       "import": "com.kiyori.app.ai.shell.KiyoriSettingsSelection",
       "count": 1
     },
     {
       "owner": "operit-ui--com-kiyori-feature-toolbox",
-      "path": "apps/android/src/main/java/com/kiyori/feature/toolbox/MusicSourceSettings.kt",
+      "path": "apps/android/src/main/java/com/kiyori/feature/toolbox/music/MusicSourceSettings.kt",
       "import": "com.kiyori.app.ai.shell.KiyoriSettingsSelectionOption",
       "count": 1
     },
     {
       "owner": "operit-ui--com-kiyori-feature-toolbox",
-      "path": "apps/android/src/main/java/com/kiyori/feature/toolbox/MusicSourceSettings.kt",
+      "path": "apps/android/src/main/java/com/kiyori/feature/toolbox/music/MusicSourceSettings.kt",
       "import": "com.kiyori.app.ai.shell.KiyoriSettingsSelectionSheet",
       "count": 1
     },

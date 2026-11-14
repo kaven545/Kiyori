@@ -145,7 +145,8 @@ internal fun mangaAiAnchorSheet(source: Bitmap, anchors: List<MangaAiAnchor>): B
             paint.color = Color.BLACK; paint.textSize = 18f
             canvas.drawText(anchor.id, x + 6f, y + 20f, paint)
             val crop = anchor.textBox.pixels(source.width, source.height).apply {
-                inset(-3, -3); intersect(0, 0, source.width, source.height)
+                inset(-3, -3)
+                check(intersect(0, 0, source.width, source.height)) { "Anchor crop is outside the page" }
             }
             val scale = minOf((cellWidth - 12f) / crop.width(), (cellHeight - 34f) / crop.height())
             val w = crop.width() * scale; val h = crop.height() * scale

@@ -4,6 +4,9 @@ internal enum class MediaOperation(val title: String, val extension: String) {
     TRANSCODE("转换 MP4", "mp4"), COMPRESS("压缩视频", "mp4"), TRIM("截取片段", "mp4"), AUDIO("提取音频", "m4a"), GIF("生成 GIF", "gif")
 }
 
+/** 所有预置命令与表单共用非交互、不覆盖策略；现有文件不能触发无人可答的覆盖提示。 */
+internal fun nonOverwritingMediaCommand(options: String): String = "-nostdin -n $options"
+
 /** 常用任务只生成待审阅命令；-n 明确禁止覆盖已有文件，避免等待覆盖提示导致任务挂住。 */
 internal fun buildMediaCommand(operation: MediaOperation, input: String, output: String, start: String, duration: String): String {
     fun path(value: String): String {
@@ -30,5 +33,5 @@ internal fun buildMediaCommand(operation: MediaOperation, input: String, output:
             "-ss $from -i $source -t $length $h264"
         }
     }
-    return "-nostdin -n $options $target"
+    return nonOverwritingMediaCommand("$options $target")
 }

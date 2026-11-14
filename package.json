@@ -16,6 +16,7 @@
     "live:examples:academic": "node ./tools/example_packages/academic_packages.live.mjs",
     "test:examples:academic": "node --test ./tools/example_packages/academic_packages.test.mjs",
     "test:toolpkg:types": "tsc -p tools/compose_dsl/tsconfig.contracts.json --pretty false",
+    "prepare:runtime-tests": "node tools/example_packages/prepare_runtime_test_dependencies.mjs",
     "build:webchat": "npm --prefix apps/web-chat run build && npm --prefix apps/web-chat run sync:android-assets"
   },
   "devDependencies": {

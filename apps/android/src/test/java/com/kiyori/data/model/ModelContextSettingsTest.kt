@@ -13,8 +13,8 @@ class ModelContextSettingsTest {
         assertFalse(config.enableSummaryByMessageCount)
         assertEquals(0.70, config.effectiveSummaryTokenThreshold, 0.000001)
         val absolute = config.copy(summaryTriggerMode = SummaryTriggerMode.TOKENS, summaryTokenLimit = 240f)
-        assertEquals(240.0 / 272.0, absolute.effectiveSummaryTokenThreshold.toDouble(), 0.000001)
-        assertEquals(240.0 / 500.0, absolute.copy(contextLength = 500f).effectiveSummaryTokenThreshold.toDouble(), 0.000001)
+        assertEquals(240.0 / 272.0, absolute.effectiveSummaryTokenThreshold, 0.000001)
+        assertEquals(240.0 / 500.0, absolute.copy(contextLength = 500f).effectiveSummaryTokenThreshold, 0.000001)
     }
 
     @Test fun legacyMaxBecomesExplicitBudgetAndCustomSettingsSurvive() {

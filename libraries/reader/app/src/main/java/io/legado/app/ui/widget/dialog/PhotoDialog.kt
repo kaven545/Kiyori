@@ -1,11 +1,11 @@
 package io.legado.app.ui.widget.dialog
 
 import android.annotation.SuppressLint
-import android.graphics.Bitmap
 import android.graphics.drawable.BitmapDrawable
 import android.os.Bundle
 import android.view.View
 import android.view.ViewGroup
+import androidx.lifecycle.lifecycleScope
 import com.bumptech.glide.load.engine.DiskCacheStrategy
 import com.bumptech.glide.load.resource.bitmap.DownsampleStrategy
 import com.bumptech.glide.request.RequestOptions
@@ -18,10 +18,10 @@ import io.legado.app.help.glide.OkHttpModelLoader
 import io.legado.app.model.BookCover
 import io.legado.app.model.ImageProvider
 import io.legado.app.model.ReadBook
-import io.legado.app.utils.ImageSaveUtils.saveImageToGallery
+import io.legado.app.utils.ImageSaveUtils.saveBitmapToGallery
 import io.legado.app.utils.toastOnUi
 import io.legado.app.utils.viewbindingdelegate.viewBinding
-import java.io.ByteArrayOutputStream
+import kotlinx.coroutines.launch
 
 /**
  * 显示图片
@@ -44,11 +44,17 @@ class PhotoDialog() : BaseBottomSheetDialogFragment(R.layout.dialog_photo_view) 
     }
 
     private val binding by viewBinding(DialogPhotoViewBinding::bind)
+    private var saving = false
 
     @SuppressLint("CheckResult")
     override fun onFragmentCreated(view: View, savedInstanceState: Bundle?) {
         val arguments = arguments ?: return
         val src = arguments.getString("src") ?: return
+        // 内存图片也必须保留保存入口；不能让缓存命中的提前返回跳过监听器。
+        binding.photoView.setOnLongClickListener {
+            saveCurrentImage()
+            true
+        }
         ImageProvider.get(src)?.let {
             binding.photoView.setImageBitmap(it)
             return
@@ -73,26 +79,27 @@ class PhotoDialog() : BaseBottomSheetDialogFragment(R.layout.dialog_photo_view) 
                 .downsample(DownsampleStrategy.NONE)
                 .into(binding.photoView)
         }
-        binding.photoView.setOnLongClickListener {
-            saveCurrentImage()
-            true
-        }
     }
 
     private fun saveCurrentImage() {
+        if (saving) return
         val drawable = binding.photoView.drawable ?: return
         val bitmap = (drawable as? BitmapDrawable)?.bitmap ?: return
 
-        val byteArray = ByteArrayOutputStream().use { stream ->
-            bitmap.compress(Bitmap.CompressFormat.JPEG, 100, stream)
-            stream.toByteArray()
+        val context = requireContext().applicationContext
+        val resources = resources
+        saving = true
+        // 压缩和 MediaStore 写入不占用 UI 线程，结果返回视图生命周期。
+        viewLifecycleOwner.lifecycleScope.launch {
+            try {
+                val success = saveBitmapToGallery(context, bitmap)
+                context.toastOnUi(resources.getString(
+                    if (success) R.string.save_success else R.string.legado_md3_save_failed
+                ))
+            } finally {
+                saving = false
+            }
         }
-
-        val success = saveImageToGallery(requireContext(), byteArray)
-
-        toastOnUi(
-            if (success) "已保存到相册" else "保存失败"
-        )
     }
 
 }

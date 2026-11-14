@@ -604,17 +604,19 @@ class KiyoriApplication :
     }
 
     override fun attachBaseContext(base: Context) {
-        if (CrashProcessIdentity.currentProcessName(base) == "${base.packageName}:nightmare") {
-            super.attachBaseContext(com.abrah.nightmare.embedded.NightmareContext.wrap(base))
-            return
-        }
         // android:isolatedProcess 无应用 UID、文件访问和 DataStore 权限；不能在这里读取
         // 用户语言，否则脚本服务会在 Application 创建前卡住，主进程最终只看到超时。
         if (!Process.isApplicationUid(Process.myUid())) {
             super.attachBaseContext(base)
             return
         }
-        if (CrashProcessIdentity.currentProcessName(base) == "${base.packageName}:reader") {
+        // 只有普通应用 UID 才能查询包与进程；脚本隔离服务连 packageName 都不可访问。
+        val processName = CrashProcessIdentity.currentProcessName(base)
+        if (processName == "${base.packageName}:nightmare") {
+            super.attachBaseContext(com.abrah.nightmare.embedded.NightmareContext.wrap(base))
+            return
+        }
+        if (processName == "${base.packageName}:reader") {
             // 阅读在自身设置初始化后应用语言；不能先读取宿主偏好或设置宿主默认 Locale。
             super.attachBaseContext(base)
             return

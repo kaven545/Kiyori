@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="web_session_detected_media_count">%1$d recursos de mídia detectados</string>
+    <string name="toolbox_open_tool">Abrir %1$s</string>
+    <string name="toolbox_more_for_tool">Mais ações para %1$s</string>
+    <string name="toolbox_layout_title">Layout das ferramentas</string>
+    <string name="toolbox_layout_capsules">Cápsulas</string>
+    <string name="toolbox_layout_list">Lista compacta</string>
+    <string name="toolbox_switch_layout">Mudar para o layout %1$s</string>
+</resources>

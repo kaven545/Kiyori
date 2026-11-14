@@ -20,6 +20,7 @@ import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.animateFloatingActionButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -32,6 +33,7 @@ import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.ClipEntry
 import androidx.compose.ui.platform.LocalClipboard
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
@@ -111,6 +113,7 @@ fun ReplaceRuleScreen(
 ) {
 
     val context = LocalContext.current
+    val currentResources by rememberUpdatedState(LocalResources.current)
     val scope = rememberCoroutineScope()
 
     val rules = state.items
@@ -378,7 +381,7 @@ fun ReplaceRuleScreen(
                     onIntent(ReplaceRuleIntent.SetSortMode("name_asc"))
                     dismiss()
                     scope.launch {
-                        snackbarHostState.showSnackbar(context.getString(R.string.drag_disabled_in_sort_mode))
+                        snackbarHostState.showSnackbar(currentResources.getString(R.string.drag_disabled_in_sort_mode))
                     }
                 }
             )
@@ -388,7 +391,7 @@ fun ReplaceRuleScreen(
                     onIntent(ReplaceRuleIntent.SetSortMode("name_desc"))
                     dismiss()
                     scope.launch {
-                        snackbarHostState.showSnackbar(context.getString(R.string.drag_disabled_in_sort_mode))
+                        snackbarHostState.showSnackbar(currentResources.getString(R.string.drag_disabled_in_sort_mode))
                     }
                 }
             )

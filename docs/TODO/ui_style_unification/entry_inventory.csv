@@ -118,7 +118,7 @@ shell_surface,browser,apps/android/src/main/java/com/kiyori/feature/browser/WebS
 shell_surface,file_home,apps/android/src/main/java/com/kiyori/app/ai/shell/KiyoriFileHomePage.kt,KiyoriShellState,KiyoriFileManagementPage,review_pending
 shell_surface,toolbox,apps/android/src/main/java/com/kiyori/feature/toolbox/ToolboxPage.kt,KiyoriShellState,ToolboxPage,review_pending
 shell_surface,documents,apps/android/src/main/java/com/kiyori/feature/documents/DocumentWorkbenchHost.kt,KiyoriShellState,DocumentWorkbenchHost,review_pending
-shell_surface,music,apps/android/src/main/java/com/kiyori/feature/toolbox/MusicPlayerPage.kt,KiyoriShellState,MusicPlayerPage,review_pending
+shell_surface,music,apps/android/src/main/java/com/kiyori/feature/toolbox/music/MusicPlayerPage.kt,KiyoriShellState,MusicPlayerPage,review_pending
 activity,com.canhub.cropper.CropImageActivity,apps/android/src/main/AndroidManifest.xml,exported=implicit,,review_pending
 activity,live.pw.renderX.LatexView,apps/android/src/main/AndroidManifest.xml,exported=implicit,,review_pending
 activity,.core.tools.defaultTool.websession.browser.WebSessionPermissionRequestActivity,apps/android/src/main/AndroidManifest.xml,exported=false,,review_pending

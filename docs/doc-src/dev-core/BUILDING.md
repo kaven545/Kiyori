@@ -114,15 +114,15 @@ Neuron SDK 默认按固定摘要隔离在 `.cxx/android/mnn/sources/anima-neuron
 
 | 工具 | 版本或约束 |
 | --- | --- |
-| JDK | 27；Java/Kotlin 字节码目标为 JVM 17 |
-| Gradle / AGP / Kotlin | Wrapper 9.8.2 / 9.5.0 / 2.4.21 |
-| Android SDK | Platform 37；target SDK 36 |
+| JDK | Temurin 27.0.1.0.2+1；Java/Kotlin 字节码目标为 JVM 17 |
+| Gradle / AGP / Kotlin | Wrapper 9.9.1 / 9.5.1 / 2.4.21 |
+| Android SDK | Platform 37.2；target SDK 36 |
 | Android Build Tools | 37.0.0 |
 | Android NDK | 30.0.16248370 |
-| CMake / Ninja | 4.4.5 / 1.13.2；Kitware / Ninja 官方发行包 |
-| Rust | 1.99.1；target `aarch64-linux-android` |
-| Node.js / Go | 26.13.0 / 1.27.3 |
-| npm | 随 Node.js 26.13.0 提供；依赖由已提交的 `package-lock.json` 冻结 |
+| CMake / Ninja | 4.5.0 / 1.13.2；Kitware / Ninja 官方发行包 |
+| Rust | 1.100.0；target `aarch64-linux-android` |
+| Node.js / Go | 26.13.1 / 1.27.4 |
+| npm | 12.2.2；依赖由已提交的 `package-lock.json` 冻结 |
 | Python | 3.15.2；仓库脚本使用项目 `.venv` |
 
 版本快照的权威入口为根 `toolchains.json` 与 [跨平台工具链合同](cross_platform_toolchains.md)。实际声明在 `.github/workflows/`、`gradle/libs.versions.toml`、
@@ -152,7 +152,7 @@ git fetch upstream
 
 ### Windows
 
-安装合同中的 JDK 27、Android SDK、Node.js 26.13.0、Python 3.15.2、Go 1.27.3、Git 和 Rust 1.99.1。确保以下命令可用：
+安装合同中的 JDK 27.0.1.0.2+1、Android SDK、Node.js 26.13.1、Python 3.15.2、Go 1.27.4、Git 和 Rust 1.100.0。确保以下命令可用：
 
 ```powershell
 java -version
@@ -214,11 +214,11 @@ python3 -m venv .venv
 
 ### Rust target
 
-native ripgrep 构建锁定 Rust 1.99.1 和 Android arm64 target：
+native ripgrep 构建锁定 Rust 1.100.0 和 Android arm64 target：
 
 ```bash
-rustup toolchain install 1.99.1
-rustup target add aarch64-linux-android --toolchain 1.99.1
+rustup toolchain install 1.100.0
+rustup target add aarch64-linux-android --toolchain 1.100.0
 ```
 
 ### Native 源码快照
@@ -241,13 +241,13 @@ arm64 构建、完整 `assembleDebug`、ELF 审计和正式 readiness 更新。
 ```bash
 sdkmanager \
   "platform-tools" \
-  "platforms;android-37" \
+  "platforms;android-37.2" \
   "build-tools;37.0.0" \
   "cmdline-tools;23.0" \
   "ndk;30.0.16248370"
 ```
 
-CMake 4.4.5 与 Ninja 1.13.2 使用各自官方发行包，不向 sdkmanager 请求不存在的 CMake 包。把准确 CMake 根写入本机 `local.properties` 的 `cmake.dir`，并将其 bin 和 Ninja 加入当前构建进程 PATH。Linux CI 由 `tools/cross_platform/prepare_ci_native.py` 校验哈希并选择准确版本。
+CMake 4.5.0 与 Ninja 1.13.2 使用各自官方发行包，不向 sdkmanager 请求不存在的 CMake 包。把准确 CMake 根写入本机 `local.properties` 的 `cmake.dir`，并将其 bin 和 Ninja 加入当前构建进程 PATH。Linux CI 由 `tools/cross_platform/prepare_ci_native.py` 校验哈希并选择准确版本。
 
 本机受管 Windows 环境先执行 `. .\tools\cross_platform\activate.ps1 -Platform Android`，无需改变全局 PATH；首次进入 Flutter/Windows 基础接入见工具链合同。
 

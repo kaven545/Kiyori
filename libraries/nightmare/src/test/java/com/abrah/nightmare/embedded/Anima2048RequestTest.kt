@@ -41,7 +41,7 @@ class Anima2048RequestTest {
             ), mapOf("prompt" to Source("prompt")) + if (photo != null) mapOf("image" to Source("image")) else emptyMap()),
         ))
         val result = Executor(host, android = ApplicationProvider.getApplicationContext()).run(graph)
-        assertEquals(result.error?.toString(), null, result.error)
+        assertEquals(result.error, null, result.error)
         assertEquals("Exactly one complete 2048 request, no small canvas or host encode/sample substitution", 1, host.calls)
     }
 

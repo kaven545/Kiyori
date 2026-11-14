@@ -13,7 +13,8 @@ class KiyoriSettingsLayoutRegressionTest {
         assertEquals(54, KIYORI_SETTINGS_HOME_ROW_HEIGHT_DP)
         val home = source("app/ai/shell/KiyoriSettingsHomePage.kt")
         assertTrue(home.contains(".heightIn(min = KIYORI_SETTINGS_HOME_ROW_HEIGHT_DP.dp)"))
-        assertTrue(home.contains(".size(34.dp)"))
+        assertTrue(home.contains("KiyoriSettingsIconBadge(entry.icon)"))
+        assertTrue(source("ui/components/KiyoriSettingsIconBadge.kt").contains(".size(34.dp)"))
         assertFalse(home.contains(".height(KIYORI_SETTINGS_HOME_ROW_HEIGHT_DP.dp)"))
     }
 
@@ -31,7 +32,7 @@ class KiyoriSettingsLayoutRegressionTest {
     @Test
     fun mediaDetailsDoNotReuseTheRootScrollPosition() {
         val video = source("app/ai/shell/KiyoriPlayerSettingsPage.kt")
-        val music = source("feature/toolbox/MusicSettingsPage.kt")
+        val music = source("feature/toolbox/music/MusicSettingsPage.kt")
         assertTrue(video.contains("listState = if (detail == null) rootScroll else detailScroll"))
         assertTrue(music.contains("listState = if (desktopLyrics) lyricScroll else rootScroll"))
         assertTrue(video.contains("detailScroll.scrollToItem(0)"))

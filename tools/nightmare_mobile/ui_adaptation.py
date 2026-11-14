@@ -11,6 +11,16 @@ import re
 
 def adapt_values(path: Path, text: str) -> str:
     if path.name == "strings.xml":
+        # 百分比是说明文字而非 Formatter 参数；俄语 one 还匹配 21、31 等，必须显示实际数量。
+        for name in ("wan_stream_hint", "dit_spectrum_hint"):
+            text = text.replace(f'<string name="{name}">', f'<string name="{name}" formatted="false">')
+        if path.parent.name == "values-ru":
+            for before, after in (
+                ('<item quantity="one">Поделиться</item>', '<item quantity="one">Поделиться (%1$d)</item>'),
+                ('<item quantity="one">Поделиться изображением</item>', '<item quantity="one">Поделиться %1$d изображением</item>'),
+                ('<item quantity="one">Поделиться процессом</item>', '<item quantity="one">Поделиться %1$d процессом</item>'),
+            ):
+                text = once(text, before, after)
         # Remove the actual localized entries, not just their now-unreachable navigation.
         text = re.sub(r'\s*<string name="(?:support_[^"]+|drawer_support)">.*?</string>', "", text, flags=re.S)
         # Paths describe existing user files and must remain truthful; legal model notices
@@ -39,6 +49,35 @@ def once(text: str, before: str, after: str) -> str:
 
 def adapt(path: Path, text: str) -> str:
     name = path.name
+    if name == "TagDictionary.kt":
+        # 将源文件中的不可见 BOM 写成等价转义，保留导入 CSV 时剥离前缀的行为。
+        text = text.replace('"\ufeff"', '"\\uFEFF"')
+    if name == "SafetensorsGguf.kt":
+        # Half 数值对象负责解码；显式 Short 表达式体保留编码位模式的静态类型。
+        # Lint 32.5 会把局部声明或 return 语句的 Unit/Void 误当成位模式扩宽。
+        text = once(text, '"F16" -> Half.toFloat(bb.getShort(k * 2))',
+                    '"F16" -> Half.valueOf(bb.getShort(k * 2)).toFloat()')
+        text = once(text, '            out.putShort(Half.toHalf(d))',
+                    '            out.putShort(f16Bits(d))')
+        text = once(text, '    private fun pad(n: Long)',
+                    '    /** IEEE-754 binary16 的原始位模式，供小端 GGUF 写入，非数值转 Short。 */\n'
+                    '    private fun f16Bits(value: Float): Short = Half.toHalf(value)\n\n'
+                    '    private fun pad(n: Long)')
+    if name in {"LoraPicker.kt", "MaskWindow.kt"}:
+        variable = "ctx" if name == "LoraPicker.kt" else "context"
+        text = text.replace(f"val {variable} = androidx.compose.ui.platform.LocalContext.current",
+                            f"val {variable} = androidx.compose.ui.platform.LocalContext.current\n"
+                            "    val resources = androidx.compose.ui.platform.LocalResources.current")
+        text = text.replace(f"{variable}.getString(", "resources.getString(")
+    if name == "NodeInspector.kt":
+        text = once(text, "val ctxRes = LocalContext.current", "val ctxRes = androidx.compose.ui.platform.LocalResources.current")
+        before = "if (node.type in com.abrah.nightmare.IMAGE_SAMPLER_TYPES || node.type in com.abrah.nightmare.VIDEO_MODEL_TYPES) Unit else"
+        text = once(text, before, "if (node.type !in com.abrah.nightmare.IMAGE_SAMPLER_TYPES && node.type !in com.abrah.nightmare.VIDEO_MODEL_TYPES) {")
+        start = text.index("            if (node.type !in com.abrah.nightmare.IMAGE_SAMPLER_TYPES &&")
+        end = text.index("\n        }", start)
+        body_start = text.index("\n", start) + 1
+        text = (text[:body_start] + "\n".join("    " + line if line else line
+                for line in text[body_start:end].split("\n")) + "\n            }" + text[end:])
     if name == "MainActivity.kt":
         text = once(text, '    var saveRequest by remember { androidx.compose.runtime.mutableIntStateOf(0) }',
                     '    var saveRequest by remember { androidx.compose.runtime.mutableIntStateOf(0) }\n'

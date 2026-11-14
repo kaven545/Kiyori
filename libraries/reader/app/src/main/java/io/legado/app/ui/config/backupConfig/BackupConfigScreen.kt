@@ -24,6 +24,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -32,6 +33,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringArrayResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.KeyboardType
@@ -74,6 +76,7 @@ fun BackupConfigRouteScreen(
     viewModel: BackupConfigViewModel = koinViewModel(),
 ) {
     val context = LocalContext.current
+    val currentResources by rememberUpdatedState(LocalResources.current)
     val state = viewModel.uiState.collectAsStateWithLifecycle().value
     val snackbarHostState = remember { SnackbarHostState() }
     val selectBackupPathLauncher = rememberLauncherForActivityResult(
@@ -121,8 +124,8 @@ fun BackupConfigRouteScreen(
                 }
                 is BackupConfigEffect.ShowMessage -> {
                     val message = effect.argument?.let {
-                        context.getString(effect.messageRes, it)
-                    } ?: context.getString(effect.messageRes)
+                        currentResources.getString(effect.messageRes, it)
+                    } ?: currentResources.getString(effect.messageRes)
                     snackbarHostState.showSnackbar(message)
                 }
             }

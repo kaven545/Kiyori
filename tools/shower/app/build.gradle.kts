@@ -5,9 +5,8 @@ plugins {
 
 android {
     namespace = "com.ai.assistance.shower"
-    compileSdk {
-        version = release(36)
-    }
+    compileSdk = 37
+    compileSdkMinor = 2
 
     defaultConfig {
         applicationId = "com.ai.assistance.shower"

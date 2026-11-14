@@ -185,7 +185,7 @@ class PlayerChromeLayoutTest {
         for (text in listOf("", "在播放的同一时间轴上显示视频字幕。\n这是一段较长的双行字幕，用于检查窄屏和大字体下的排版。")) {
             renderPolish(if (text.isEmpty()) "listening-empty" else "listening-cue", 320, 420) {
                 androidx.compose.material3.Surface(Modifier.fillMaxSize()) {
-                com.kiyori.feature.toolbox.VideoListeningLyrics(
+                com.kiyori.feature.toolbox.music.VideoListeningLyrics(
                     PlayerSessionState(subtitleTracks = listOf(com.kiyori.runtime.player.PlayerTrack(1, "简体中文", "zh", true)),
                         selectedSubtitleTrackId = 1, subtitleText = text), session, true, workspace)
                 }

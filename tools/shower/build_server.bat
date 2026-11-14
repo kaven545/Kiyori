@@ -6,8 +6,10 @@ set SCRIPT_DIR=%~dp0
 cd /d "%SCRIPT_DIR%"
 
 echo [1/3] Building Shower (assembleRelease)...
-call gradlew.bat assembleRelease
-if errorlevel 1 (
+rem 输出属于父仓库，沿用根 wrapper 的固定 Gradle 和 JDK 选择，避免另建工具链 owner。
+call "%SCRIPT_DIR%..\..\gradlew.bat" -p "%SCRIPT_DIR%." assembleRelease %*
+rem 负数退出码也代表失败，不能在构建中断后继续复制旧 APK。
+if not "%errorlevel%"=="0" (
     echo [ERROR] Gradle build failed.
     exit /b 1
 )
@@ -27,7 +29,7 @@ exit /b 1
 echo [INFO] 使用 APK: %APK_PATH%
 
 rem === 3. 复制到 libraries/shower/src/main/assets 目录作为 shower-server.jar ===
-set TARGET_ASSETS_DIR=%SCRIPT_DIR%..\..\showerclient\src\main\assets
+set TARGET_ASSETS_DIR=%SCRIPT_DIR%..\..\libraries\shower\src\main\assets
 if not exist "%TARGET_ASSETS_DIR%" (
     mkdir "%TARGET_ASSETS_DIR%"
 )

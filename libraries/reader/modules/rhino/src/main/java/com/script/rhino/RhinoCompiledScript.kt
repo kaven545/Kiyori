@@ -28,8 +28,6 @@ import com.script.CompiledScript
 import com.script.ScriptEngine
 import com.script.ScriptException
 import kotlinx.coroutines.Job
-import kotlinx.coroutines.asContextElement
-import kotlinx.coroutines.withContext
 import org.mozilla.javascript.Context
 import org.mozilla.javascript.ContinuationPending
 import org.mozilla.javascript.JavaScriptException
@@ -65,7 +63,7 @@ internal class RhinoCompiledScript(
         val result: Any?
         try {
             cx.checkRecursive()
-            val ret = script.exec(cx, scope)
+            val ret = script.exec(cx, scope, scope)
             result = engine.unwrapReturnValue(ret)
         } catch (re: RhinoException) {
             val line = if (re.lineNumber() == 0) -1 else re.lineNumber()
@@ -88,8 +86,8 @@ internal class RhinoCompiledScript(
 
     override suspend fun evalSuspend(scope: Scriptable): Any? {
         val cx = enterRhinoContext()
-        var ret: Any?
-        withContext(VMBridgeReflect.contextLocal.asContextElement()) {
+        return RhinoContextLocal.withEnteredContext(cx) {
+            var ret: Any?
             cx.allowScriptRun = true
             cx.recursiveCount++
             try {
@@ -126,10 +124,9 @@ internal class RhinoCompiledScript(
             } finally {
                 cx.allowScriptRun = false
                 cx.recursiveCount--
-                Context.exit()
             }
+            engine.unwrapReturnValue(ret)
         }
-        return engine.unwrapReturnValue(ret)
     }
 
 }

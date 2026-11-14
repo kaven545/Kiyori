@@ -14,6 +14,7 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -23,6 +24,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalResources
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.ViewModelStore
@@ -1607,6 +1609,7 @@ fun MainActivity.mainEntryProvider(
 
     entry<MainRouteBookCharacterDetail> { route ->
         val context = LocalContext.current
+        val currentResources by rememberUpdatedState(LocalResources.current)
         val scope = rememberCoroutineScope()
         var pendingAvatarUri by rememberSaveable { mutableStateOf<String?>(null) }
         val viewModel = koinViewModel<BookCharacterDetailViewModel>(
@@ -1664,7 +1667,7 @@ fun MainActivity.mainEntryProvider(
                         viewModel.onIntent(CharacterDetailIntent.SetAvatarUri(avatarUri))
                     }.onFailure {
                         context.toastOnUi(
-                            it.localizedMessage ?: context.getString(R.string.legado_md3_save_failed)
+                            it.localizedMessage ?: currentResources.getString(R.string.legado_md3_save_failed)
                         )
                     }
                 }

@@ -82,6 +82,8 @@ ADB runner 显式选择入口并先 bundle，文档示例与相对依赖必须�
 
 主源码位于 `src/main/java/com/kiyori/`，按已有职责归入 `app`、`feature`、`runtime`、
 `data`、`ui`、`design`、`capability`、`integration` 和 `platform`。
+工具箱目录与偏好留在 `feature/toolbox`；音乐呈现归入其 `music/` 子包，参数工作台按
+`screens/<领域>/` 划分，继续复用 `ui/components` 的表单、输入、section 与完整输出。
 `src/compatibility/java/` 与 `src/compatibility/aidl/` 保存仍受 Android 系统组件、
 JNI/AIDL、插件 Java 桥及持久化类型约束的稳定身份；这些源码由主 source set 编译。
 Gradle namespace 和这些稳定类名目前保留原值，applicationId 为 `com.kiyori`。

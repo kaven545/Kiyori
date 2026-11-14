@@ -77,9 +77,9 @@ import com.kiyori.feature.documents.DocumentWorkspace
 import com.kiyori.feature.files.FileManagerScreen
 import com.kiyori.feature.files.components.KiyoriFileManagerMinimizedIndicator
 import com.kiyori.feature.files.rememberFileManagerViewModel
-import com.kiyori.feature.toolbox.KiyoriMusicMinimizedIndicator
-import com.kiyori.feature.toolbox.MusicPlayerPage
-import com.kiyori.feature.toolbox.MusicSettingsPage
+import com.kiyori.feature.toolbox.music.KiyoriMusicMinimizedIndicator
+import com.kiyori.feature.toolbox.music.MusicPlayerPage
+import com.kiyori.feature.toolbox.music.MusicSettingsPage
 import com.kiyori.integration.ai.onboarding.KiyoriOnboardingScreen
 import com.kiyori.integration.ai.onboarding.KiyoriPermissionsSettingsPage
 import com.kiyori.ui.common.gestures.AiContentHorizontalGestureOwnership

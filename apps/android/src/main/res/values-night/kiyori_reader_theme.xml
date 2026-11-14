@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <!-- 深色原生阅读子页与 KiyoriDarkColorScheme 使用相同语义颜色。 -->
-    <style name="KiyoriReaderTheme" parent="Base.AppTheme">
+    <style name="KiyoriReaderThemeBase" parent="Base.AppTheme">
         <item name="colorPrimary">#FF90CAF9</item>
         <item name="colorOnPrimary">#FF0A2638</item>
         <item name="colorPrimaryContainer">#FF0B5F94</item>
@@ -30,6 +30,5 @@
         <item name="android:colorBackground">@color/kiyori_background</item>
         <item name="android:windowBackground">@color/kiyori_background</item>
         <item name="android:windowLightStatusBar">false</item>
-        <item name="android:windowLightNavigationBar">false</item>
     </style>
 </resources>

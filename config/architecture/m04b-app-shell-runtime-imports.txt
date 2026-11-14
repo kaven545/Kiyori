@@ -6,9 +6,9 @@ com.kiyori.feature.agreement.screens.KiyoriLegalDocumentScreen
 com.kiyori.feature.agreement.screens.KiyoriLegalDocumentsScreen
 com.kiyori.feature.documents.DocumentWorkbenchHost
 com.kiyori.feature.documents.DocumentWorkspace
-com.kiyori.feature.toolbox.KiyoriMusicMinimizedIndicator
-com.kiyori.feature.toolbox.MusicPlayerPage
-com.kiyori.feature.toolbox.MusicSettingsPage
+com.kiyori.feature.toolbox.music.KiyoriMusicMinimizedIndicator
+com.kiyori.feature.toolbox.music.MusicPlayerPage
+com.kiyori.feature.toolbox.music.MusicSettingsPage
 com.kiyori.feature.files.FileManagerScreen
 com.kiyori.feature.files.components.KiyoriFileManagerMinimizedIndicator
 com.kiyori.feature.files.rememberFileManagerViewModel

@@ -20,7 +20,7 @@ class KiyoriMiniAppSettingsNavigationTest {
             val settings = KiyoriShellState().openSettings(origin, KiyoriSettingsRoute.MINI_APPS)
             val detail = settings.showSettingsOperitRoute()
             assertEquals(settings.settingsNavigation!!.sessionId, detail.settingsNavigation!!.sessionId)
-            assertEquals(KiyoriSettingsRoute.MINI_APPS, detail.settingsNavigation!!.currentRoute)
+            assertEquals(KiyoriSettingsRoute.MINI_APPS, detail.settingsNavigation.currentRoute)
             assertFalse(isKiyoriSettingsBackOwnedByShell(detail.settingsNavigation))
             assertEquals(settings, detail.restoreSettingsAfterOperitRoute())
             assertEquals(settings, restoreKiyoriShellState(detail.toKiyoriShellSaveableValues()).restoreSettingsAfterOperitRoute())

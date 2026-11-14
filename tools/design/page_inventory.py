@@ -90,7 +90,7 @@ def entry_inventory(root: Path = ROOT) -> str:
         ("file_home", "app/ai/shell/KiyoriFileHomePage.kt", "KiyoriFileManagementPage"),
         ("toolbox", "feature/toolbox/ToolboxPage.kt", "ToolboxPage"),
         ("documents", "feature/documents/DocumentWorkbenchHost.kt", "DocumentWorkbenchHost"),
-        ("music", "feature/toolbox/MusicPlayerPage.kt", "MusicPlayerPage"),
+        ("music", "feature/toolbox/music/MusicPlayerPage.kt", "MusicPlayerPage"),
     ):
         path = java / "com/kiyori" / relative
         if not re.search(rf"\bfun\s+{symbol}\s*\(", path.read_text(encoding="utf-8")):

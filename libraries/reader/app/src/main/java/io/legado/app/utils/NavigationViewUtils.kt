@@ -4,7 +4,6 @@ package io.legado.app.utils
 
 import android.content.res.ColorStateList
 import androidx.annotation.ColorInt
-import com.google.android.material.internal.NavigationMenuView
 import com.google.android.material.navigation.NavigationView
 
 fun NavigationView.setItemIconColors(
@@ -36,7 +35,7 @@ fun NavigationView.setItemTextColors(
 }
 
 fun NavigationView.disableScrollbar() {
-    val navigationMenuView = getChildAt(0) as? NavigationMenuView
-    navigationMenuView?.isVerticalScrollBarEnabled = false
+    // 只操作公共 View 属性，不依赖 Material 内部 RecyclerView 的实现类型。
+    getChildAt(0)?.isVerticalScrollBarEnabled = false
 }
 

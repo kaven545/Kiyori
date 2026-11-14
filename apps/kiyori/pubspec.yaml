@@ -6,6 +6,7 @@ resolution: workspace
 environment:
   sdk: '>=3.13.5 <4.0.0'
 dependencies:
+  material_ui: 1.11.0
   flutter:
     sdk: flutter
   kiyori_app:

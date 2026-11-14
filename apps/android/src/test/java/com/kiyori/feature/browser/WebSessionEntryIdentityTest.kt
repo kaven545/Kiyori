@@ -20,7 +20,7 @@ class WebSessionEntryIdentityTest {
             "files/components/FileManagerToolboxDrawer.kt" to listOf("AI", "BROWSER", "DANGER", "SECURITY", "AUTOMATION", "NETWORK", "HISTORY"),
             // 同一功能类别共用语义色；按菜单槽位强求全异会破坏阅读/浏览角色的一致性。
             "browser/BrowserToolboxDrawer.kt" to listOf("AI", "FOLDER", "BROWSER", "READING", "READING", "SECURITY",
-                "READING", "AUDIO", "BROWSER", "DOWNLOAD", "DANGER", "ACCOUNT", "BROWSER"),
+                "READING", "AUDIO", "BROWSER", "BROWSER", "DOWNLOAD", "DANGER", "ACCOUNT"),
         ).forEach { (file, expected) ->
             val roles = Regex("KiyoriIconRole\\.(\\w+)").findAll(sources().resolve(file).readText())
                 .map { it.groupValues[1] }.toList()

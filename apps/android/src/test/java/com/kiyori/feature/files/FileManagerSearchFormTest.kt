@@ -22,7 +22,7 @@ class FileManagerSearchFormTest {
     @Test fun `custom dates include the entire last day and obey local timezone`() {
         val options = FileManagerSearchForm(modifiedDays = -1, modifiedFrom = "2026-09-10", modifiedTo = "2026-09-10").options("", zone = ZoneId.of("Asia/Shanghai"))
         assertEquals(86400000L - 1, options.modifiedBefore!! - options.modifiedAfter!!)
-        assertEquals("2026-09-09T16:00:00Z", java.time.Instant.ofEpochMilli(options.modifiedAfter!!).toString())
+        assertEquals("2026-09-09T16:00:00Z", java.time.Instant.ofEpochMilli(options.modifiedAfter).toString())
     }
     @Test fun `invalid dates regex and empty conditions stay in the form`() {
         assertThrows(IllegalArgumentException::class.java) { FileManagerSearchForm().options("") }

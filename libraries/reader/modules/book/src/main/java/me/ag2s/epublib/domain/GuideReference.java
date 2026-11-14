@@ -87,7 +87,8 @@ public class GuideReference extends TitledResourceReference
     public GuideReference(Resource resource, String type, String title,
                           String fragmentId) {
         super(resource, title, fragmentId);
-        this.type = StringUtil.isNotBlank(type) ? type.toLowerCase() : null;
+        // EPUB 的类型标识与设备语言无关；土耳其语等区域不能改变 INDEX 中的 I。
+        this.type = StringUtil.isNotBlank(type) ? type.toLowerCase(java.util.Locale.ROOT) : null;
     }
 
     public String getType() {

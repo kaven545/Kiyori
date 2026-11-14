@@ -454,8 +454,8 @@ val officeRuntimeInput = providers.gradleProperty("kiyori.office.runtimeDirector
 android {
     namespace = "com.ai.assistance.operit"
     compileSdk = 37
-    // 固定的 Compose Foundation AAR 合同要求 37.1；targetSdk 保持 36。
-    compileSdkMinor = 1
+    // libarchive 稳定版要求 SDK 37.2；编译 API 升级不改变 targetSdk 36 的行为合同。
+    compileSdkMinor = 2
     ndkVersion = providers.gradleProperty("kiyori.android.ndkVersion").get()
 
     // 实际 Material 3 弹层使用库内字符串与主题；布局回归须加载合并资源，
@@ -1131,7 +1131,7 @@ val buildNativeRipgrep =
         dependencyInputs.from(rootProject.file("crates/kiyori_search/Cargo.toml"), rootProject.file("crates/kiyori_search/src"))
         libraryName.set("kiyori_search_jni")
         rustTarget.set("aarch64-linux-android")
-        rustToolchain.set("1.99.1")
+        rustToolchain.set("1.100.0")
         androidApiLevel.set(26)
         ndkVersion.set(providers.gradleProperty("kiyori.android.ndkVersion"))
         ndkDirectory.set(androidComponents.sdkComponents.ndkDirectory)
@@ -1150,7 +1150,7 @@ val buildNativeRuntime =
         dependencyInputs.from(rootProject.file("crates/kiyori_core/Cargo.toml"), rootProject.file("crates/kiyori_core/src"), rootProject.file("tools/cross_platform/test"))
         libraryName.set("kiyori_runtime_jni")
         rustTarget.set("aarch64-linux-android")
-        rustToolchain.set("1.99.1")
+        rustToolchain.set("1.100.0")
         androidApiLevel.set(26)
         ndkVersion.set(providers.gradleProperty("kiyori.android.ndkVersion"))
         ndkDirectory.set(androidComponents.sdkComponents.ndkDirectory)
@@ -1163,7 +1163,7 @@ val hostRuntimeDirectory = layout.buildDirectory.dir("native-runtime/host")
 val buildHostRuntime = tasks.register<Exec>("buildHostRuntime") {
     workingDir(rootProject.projectDir)
     executable(if (System.getProperty("os.name").lowercase().contains("windows")) "cargo.exe" else "cargo")
-    args("+1.99.1", "build", "--locked", "-p", "kiyori_runtime_jni", "--target-dir", hostRuntimeDirectory.get().asFile.absolutePath)
+    args("+1.100.0", "build", "--locked", "-p", "kiyori_runtime_jni", "--target-dir", hostRuntimeDirectory.get().asFile.absolutePath)
     inputs.files(rootProject.file("Cargo.toml"), rootProject.file("Cargo.lock"), rootProject.file("rust-toolchain.toml"))
     inputs.dir(rootProject.file("crates/kiyori_runtime_jni"))
     inputs.dir(rootProject.file("crates/kiyori_core"))
@@ -1172,6 +1172,8 @@ val buildHostRuntime = tasks.register<Exec>("buildHostRuntime") {
 }
 tasks.withType<org.gradle.api.tasks.testing.Test>().configureEach {
     dependsOn(buildHostRuntime)
+    // 截图随模块实际 buildDirectory 输出，不能在源码模块重新生成旧 build/ 目录。
+    systemProperty("kiyori.test.output", layout.buildDirectory.dir("outputs").get().asFile.absolutePath.replace('\\', '/'))
     // Robolectric 与真实 host JNI 需要 native access；授权仅限测试 JVM，不影响 APK 运行权限。
     jvmArgs("-Djava.library.path=${hostRuntimeDirectory.get().asFile.resolve("debug").absolutePath}", "--enable-native-access=ALL-UNNAMED")
     // 完整套件共用 Robolectric 沙箱，并含大型订阅编译回归；默认 512 MB 会耗尽，

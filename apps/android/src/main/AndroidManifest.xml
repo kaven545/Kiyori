@@ -2,6 +2,10 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:tools="http://schemas.android.com/tools">
 
+    <!-- 图片生成独立引擎只支持 API31+；低版本由 nightmare_embedded_supported 禁用
+         全部组件且 Launcher 拒绝交接，不能将库的真实下限伪装成宿主的 API26。 -->
+    <uses-sdk tools:overrideLibrary="com.abrah.nightmare" />
+
     <!-- Shizuku permissions -->
     <uses-feature
         android:name="android.hardware.telephony"

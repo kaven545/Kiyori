@@ -20,9 +20,12 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
 class CoverAlbumManageViewModel(
-    private val context: Context,
+    context: Context,
     private val coverAlbumUseCase: CoverAlbumUseCase,
 ) : ViewModel() {
+
+    // 相册任务可跨配置变化；仅持有应用 Context，避免延长旧 Activity 的生命周期。
+    private val context = context.applicationContext
 
     private val editingAlbumId = MutableStateFlow<String?>(null)
     private val dialog = MutableStateFlow<CoverAlbumDialog?>(null)

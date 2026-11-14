@@ -3,6 +3,7 @@ package com.ai.assistance.shower.wrappers;
 import android.annotation.SuppressLint;
 import android.content.Intent;
 import android.os.Bundle;
+import android.os.Build;
 import android.os.IBinder;
 import android.os.IInterface;
 import com.ai.assistance.shower.shell.FakeContext;
@@ -17,9 +18,13 @@ public final class ActivityManager {
 
     static ActivityManager create() {
         try {
-            Class<?> cls = Class.forName("android.app.ActivityManagerNative");
-            Method getDefaultMethod = cls.getDeclaredMethod("getDefault");
-            IInterface am = (IInterface) getDefaultMethod.invoke(null);
+            // API26 起由框架自身持有 IActivityManager 单例；旧系统使用其原有入口。
+            // 不直接反射 Stub.asInterface，避免 API36 对该入口的限制，也不建立第二份 owner。
+            Class<?> cls = Build.VERSION.SDK_INT >= 26
+                    ? android.app.ActivityManager.class
+                    : Class.forName("android.app.ActivityManagerNative");
+            Method getter = cls.getDeclaredMethod(Build.VERSION.SDK_INT >= 26 ? "getService" : "getDefault");
+            IInterface am = (IInterface) getter.invoke(null);
             return new ActivityManager(am);
         } catch (ReflectiveOperationException e) {
             throw new AssertionError(e);
@@ -28,6 +33,11 @@ public final class ActivityManager {
 
     private ActivityManager(IInterface manager) {
         this.manager = manager;
+    }
+
+    /** 广播与启动/停止应用共享同一框架接口；仅供本辅助工程的反射协议适配使用。 */
+    public IInterface getInterface() {
+        return manager;
     }
 
     private Method getStartActivityAsUserMethod() throws NoSuchMethodException, ClassNotFoundException {

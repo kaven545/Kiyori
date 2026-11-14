@@ -30,6 +30,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -41,6 +42,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -88,6 +90,7 @@ fun AllBookmarkRouteScreen(
     onBack: () -> Unit,
 ) {
     val context = LocalContext.current
+    val currentResources by rememberUpdatedState(LocalResources.current)
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     var exportMarkdown by remember { mutableStateOf(false) }
     var exportBook by remember { mutableStateOf<BookmarkBookKey?>(null) }
@@ -96,9 +99,9 @@ fun AllBookmarkRouteScreen(
             val book = exportBook
             if (uri != null && book != null) {
                 viewModel.onIntent(AllBookmarkIntent.Export(uri, exportMarkdown, book))
-            Toast.makeText(context, context.getString(R.string.export_started), Toast.LENGTH_SHORT).show()
+                Toast.makeText(context, currentResources.getString(R.string.export_started), Toast.LENGTH_SHORT).show()
+            }
         }
-    }
     LaunchedEffect(viewModel) {
         viewModel.effects.collectLatest { effect ->
             when (effect) {

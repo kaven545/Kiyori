@@ -29,6 +29,7 @@ import org.mozilla.javascript.NativeJavaPackage
 import org.mozilla.javascript.ScriptRuntime
 import org.mozilla.javascript.Scriptable
 import org.mozilla.javascript.WrapFactory
+import org.mozilla.javascript.lc.type.TypeInfo
 
 /**
  * This wrap factory is used for security reasons. JSR 223 script
@@ -51,12 +52,15 @@ object RhinoWrapFactory : WrapFactory() {
         cx: Context,
         scope: Scriptable?,
         javaObject: Any,
-        staticType: Class<*>?
+        staticType: TypeInfo
     ): Scriptable? {
         if (!RhinoClassShutter.visibleToScripts(javaObject)) {
             return ReaderCryptoObject.wrap(scope, javaObject)
         }
-        return wrapOrNull(scope, javaObject, staticType)
+        // Rhino 的 Class 重载与新对象包装均委派到 TypeInfo 入口；必须在实际
+        // 分发点执行隔离检查，否则升级后会绕过旧重载里的只读和宿主能力限制。
+        val legacyType = staticType.takeUnless { it === TypeInfo.NONE }?.asClass()
+        return wrapOrNull(scope, javaObject, legacyType)
             ?: super.wrapAsJavaObject(cx, scope, javaObject, staticType)
     }
 

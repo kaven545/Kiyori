@@ -49,6 +49,7 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
@@ -69,7 +70,9 @@ import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.layout.FirstBaseline
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.ProgressBarRangeInfo
 import androidx.compose.ui.semantics.Role
@@ -155,6 +158,7 @@ fun HomeRouteScreen(
     homepageViewModel: HomepageViewModel = koinViewModel(),
 ) {
     val context = LocalContext.current
+    val currentResources by rememberUpdatedState(LocalResources.current)
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val homepageState by homepageViewModel.uiState.collectAsStateWithLifecycle()
     var previewBook by remember { mutableStateOf<SearchBook?>(null) }
@@ -296,7 +300,7 @@ fun HomeRouteScreen(
 
                 is HomeEffect.ShowMessage -> {
                     val message = buildString {
-                        append(context.getString(effect.messageRes))
+                        append(currentResources.getString(effect.messageRes))
                         effect.detail?.takeIf { it.isNotBlank() }?.let {
                             append('\n')
                             append(it)
@@ -401,6 +405,7 @@ fun HomeScreen(
     val scrollBehavior = GlassTopAppBarDefaults.defaultScrollBehavior()
     val scope = rememberCoroutineScope()
     val context = LocalContext.current
+    val currentResources by rememberUpdatedState(LocalResources.current)
 
     val selectedSets = remember(homepageState.manageState.sets) {
         homepageState.manageState.sets.filter { it.isSelected }
@@ -673,6 +678,7 @@ private fun HomeDashboardContent(
                         icon = Icons.Default.AccessTime,
                         title = stringResource(R.string.home_total_reading_time),
                         value = String.format(
+                            LocalConfiguration.current.locales[0],
                             "%.1f",
                             state.totalReadTimeMillis / 3_600_000.0,
                         ),

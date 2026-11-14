@@ -1,5 +1,6 @@
 package io.legado.app.ui.widget.components.effect
 
+import android.os.Build
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.spring
 import androidx.compose.foundation.layout.Box
@@ -31,7 +32,7 @@ fun BgEffectBackground(
     content: @Composable (BoxScope.() -> Unit),
 ) {
     val shaderSupported = remember { isRuntimeShaderSupported() }
-    if (!shaderSupported) {
+    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU || !shaderSupported) {
         Box(modifier = modifier, content = content)
         return
     }

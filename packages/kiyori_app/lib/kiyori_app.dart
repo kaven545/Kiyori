@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:kiyori_bridge/kiyori_bridge.dart';
 import 'package:kiyori_platform/kiyori_platform.dart';
 

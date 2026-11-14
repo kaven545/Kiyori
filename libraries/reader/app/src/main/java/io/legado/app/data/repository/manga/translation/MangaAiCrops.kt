@@ -87,7 +87,10 @@ internal suspend fun measureMangaOriginalFonts(decoder: MangaRegionDecoder<Bitma
                 for (x in source.left until source.right) if (mangaInkContrast(bitmap.getPixel(x, y), bg, 48)) ink++
             }
             // Reject texture and blank ROIs instead of recording a heuristic as measured evidence.
-            val outer = Rect(source).apply { inset(-2, -2); intersect(0, 0, bitmap.width, bitmap.height) }
+            val outer = Rect(source).apply {
+                inset(-2, -2)
+                check(intersect(0, 0, bitmap.width, bitmap.height)) { "Glyph crop is outside the page" }
+            }
             for (x in outer.left until outer.right) for (y in listOf(outer.top, outer.bottom - 1)) {
                 edge++; if (!mangaInkContrast(bitmap.getPixel(x, y), bg, 32)) matching++
             }

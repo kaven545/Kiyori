@@ -1095,8 +1095,8 @@ apps/android/src/main/java/com/kiyori/feature/settings/sections/ThemeSettingsBac
 apps/android/src/main/java/com/kiyori/feature/settings/sections/ThemeSettingsCoreSections.kt,2067,Color.Red,component_review
 apps/android/src/main/java/com/kiyori/feature/settings/sections/ThemeSettingsCoreSections.kt,2068,Color.Red,component_review
 apps/android/src/main/java/com/kiyori/feature/token/TokenConfigWebViewScreen.kt,267,Color.Transparent,component_review
-apps/android/src/main/java/com/kiyori/feature/toolbox/MusicDesktopLyricSettings.kt,50,Color.Black,component_review
-apps/android/src/main/java/com/kiyori/feature/toolbox/MusicSearchUi.kt,57,Color.Transparent,component_review
+apps/android/src/main/java/com/kiyori/feature/toolbox/music/MusicDesktopLyricSettings.kt,50,Color.Black,component_review
+apps/android/src/main/java/com/kiyori/feature/toolbox/music/MusicSearchUi.kt,57,Color.Transparent,component_review
 apps/android/src/main/java/com/kiyori/feature/toolbox/screens/uidebugger/UIDebuggerComponents.kt,474,Color.Red,component_review
 apps/android/src/main/java/com/kiyori/feature/widgets/ToolPkgDesktopGlanceWidget.kt,65,Color(0xFFF6F4EE),component_review
 apps/android/src/main/java/com/kiyori/feature/widgets/ToolPkgDesktopGlanceWidget.kt,66,Color(0xFF1F242B),component_review

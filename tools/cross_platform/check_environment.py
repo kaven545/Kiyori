@@ -10,7 +10,8 @@ import sys
 import tomllib
 
 
-RELEASE = re.compile(r"\d+(?:\.\d+){0,3}(?:\+\d+)?\Z")
+# Temurin 的 CPU/PSU 修订可以有五段（如 27.0.1.0.2+1）；仍拒绝预发布和浮动版本。
+RELEASE = re.compile(r"\d+(?:\.\d+){0,4}(?:\+\d+)?\Z")
 
 
 def read_contract(repository: Path) -> dict:
@@ -46,9 +47,14 @@ def build_declaration_checks(repository: Path, contract: dict) -> list[dict]:
     expected = f"kiyori.android.ndkVersion={contract['android']['ndk']}"
     checks.append({"name": "host.ndk", "expected": expected, "ok": expected in properties.splitlines()})
     app_build = (repository / "apps/android/build.gradle.kts").read_text(encoding="utf-8")
-    old_rust = re.search(r'rustToolchain\.set\("([^"]+)"\)', app_build)
-    if old_rust:
-        checks.append({"name": "host.ripgrepRust", "expected": contract["rust"]["version"], "actual": old_rust[1], "ok": old_rust[1] == contract["rust"]["version"]})
+    # 两个 Android JNI 任务与 JVM 回归的真实 JNI 都必须核对；只匹配第一处会漏掉半升级。
+    rust_versions = re.findall(r'rustToolchain\.set\("([^"]+)"\)', app_build)
+    expected_rust = contract["rust"]["version"]
+    checks.append({"name": "host.androidJniRust", "expected": [expected_rust, expected_rust],
+                   "actual": rust_versions, "ok": rust_versions == [expected_rust, expected_rust]})
+    host_rust = re.findall(r'args\("\+([^"]+)", "build", "--locked", "-p", "kiyori_runtime_jni"', app_build)
+    checks.append({"name": "host.testJniRust", "expected": [expected_rust],
+                   "actual": host_rust, "ok": host_rust == [expected_rust]})
     expected = f"kiyori.android.cmakeVersion={contract['cmake']['version']}"
     root_build = (repository / "build.gradle.kts").read_text(encoding="utf-8")
     checks.append({"name": "host.cmakeConvention", "expected": expected,
@@ -69,7 +75,7 @@ def build_declaration_checks(repository: Path, contract: dict) -> list[dict]:
     return checks
 
 
-def command_check(name: str, executable: Path, arguments: list[str], expected: str) -> dict:
+def command_check(name: str, executable: Path, arguments: list[str], expected: str, *, machine_json: bool = False) -> dict:
     result = {"name": name, "path": str(executable), "expected": expected, "ok": False}
     if not executable.is_file():
         result["error"] = "missing_pinned_executable"
@@ -79,7 +85,11 @@ def command_check(name: str, executable: Path, arguments: list[str], expected: s
         if executable.suffix.lower() in {".bat", ".cmd"}:
             invocation = ["cmd.exe", "/d", "/c", *invocation]
         process = subprocess.run(invocation, capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=60)
-        output = (process.stdout + process.stderr).strip()
+        # Flutter 的机器协议只在 stdout；启动锁/更新提示可写入 stderr。
+        # 合并两条流会把有效 JSON 变成 Extra data，诊断仍独立保留，不能截断后假装可解析。
+        output = (process.stdout if machine_json else process.stdout + process.stderr).strip()
+        if process.stderr.strip():
+            result["stderr"] = process.stderr.strip()[:2000]
         result["exitCode"] = process.returncode
         # Command version output contains public metadata only, and stays bounded.
         result["actual"] = output[:2000]
@@ -131,7 +141,7 @@ def inspect_environment(repository: Path, environment: Path, platform: str) -> d
     flutter = environment / "Toolchains/Flutter" / contract["flutter"]["version"] / "flutter"
     rust = environment / "Toolchains/Rust/cargo/bin"
     checks = [
-        command_check("flutter", flutter / "bin/flutter.bat", ["--version", "--machine"], contract["flutter"]["version"]),
+        command_check("flutter", flutter / "bin/flutter.bat", ["--version", "--machine"], contract["flutter"]["version"], machine_json=True),
         command_check("rust", rust / "rustc.exe", [f"+{contract['rust']['version']}", "--version"], contract["rust"]["version"]),
         command_check("python.venv", repository / ".venv/Scripts/python.exe", ["--version"], contract["python"]["version"]),
         command_check("python.pip", repository / ".venv/Scripts/python.exe", ["-m", "pip", "--version"], contract["python"]["pipVersion"]),

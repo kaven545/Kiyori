@@ -1,5 +1,11 @@
 # 架构边界控制面
 
+2026-11-14 全仓维护：音乐呈现的二十个源码文件及三个测试归入 `feature/toolbox/music`，
+同步同包身份、Shell 消费者与精确路径/import 快照，保持原音乐状态和播放 owner。
+Application 在读取包名/进程名前先排除 isolated UID；图片生成库声明真实 API31 下限，
+宿主仅对该库显式 override，沿用组件版本资源和启动守卫保持 API26 安装边界。
+相关 Manifest、Application 和纯路径变更后的 Shell 摘要经审阅同步，不放宽包级规则。
+
 2026-11-14 阅读文件入口登记为非导出主进程窗口，精确允许文件管理、设置和显式宿主导航接线，
 不持有阅读运行时或新文件后端；Manifest 与主题消费者同步登记，正反向架构夹具保持覆盖。
 同时复核 `94b110aa3` 到本轮基线的既有设置会话清理差异：当前 `KiyoriApp.kt` 与基线逐字节一致，
@@ -201,6 +207,11 @@ AI 修订归唯一 `DocumentWorkspace`，办公执行仍归 ToolPkg；见[文档
 `LegadoReaderRuntime.initialize` 传入 Kiyori 的纯颜色、字体、形状与同包 View 主题资源标识，审阅后同步
 `m03-application-normalized-sha256.txt`。不初始化宿主数据库、偏好、网络或插件 owner；
 进程隔离、初始化顺序和原有早退条件保留。
+
+2026-11-14 全仓维护：修复 `attachBaseContext` 在判断隔离 UID 之前查询宿主包信息的问题。
+隔离脚本进程首先按 UID 早退，普通应用 UID 才查询进程并选择阅读或图片生成上下文；
+保留主进程与各引擎的唯一初始化所有者。API26／28 隔离启动回归验证后同步 Application
+归一化快照，未扩大 import、包根或运行时权限。
 
 | 文件 | 保护的契约 |
 | --- | --- |

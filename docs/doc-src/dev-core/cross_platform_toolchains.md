@@ -5,7 +5,7 @@
 <summary>本页导航</summary>
 
 - [版本政策](#版本政策)
-- [2026-11-04 官方稳定快照](#2026-11-04-官方稳定快照)
+- [2026-11-14 官方稳定快照](#2026-11-14-官方稳定快照)
 - [受管 Windows 环境](#受管-windows-环境)
 - [本机安装与选择例外](#本机安装与选择例外)
 - [准备步骤与可恢复点](#准备步骤与可恢复点)
@@ -19,13 +19,13 @@
 
 所有进入重构构建链的编译器、SDK、生成器和构建工具采用核对日的最新稳定版本。
 “最新”以官方发布渠道为准，不能用已安装版本、旧参考项目或搜索摘要代替。
-排除 beta、RC、alpha、preview、nightly；Python 3.15 尚处预发布时不提前采用。
+排除 beta、RC、alpha、preview、nightly；尚未正式发布的 Python 版本不提前采用。
 新稳定版先核对来源/摘要，旁装、实测，再更新准确锁定版本。
 不使用 `+`、浮动 `latest`、无校验下载或构建中的自动全局升级。
 
 Android Compose 有一项明确的 ABI 例外：2026-11-07 崩溃修复将宿主固定到当前 APK
 已使用的 Compose `1.13.0-beta01` / Material3 `1.5.0-beta01`，并使用其要求的
-compile SDK `37.1`（target SDK 保持 `36`）。版本来自根版本目录，编译图跟随实际打包图；
+至少 compile SDK `37.1`；2026-11-14 随 libarchive 稳定版升级至 `37.2`（target SDK 保持 `36`）。版本来自根版本目录，编译图跟随实际打包图；
 不因没有阅读模块而退回旧 API。原因、验证与恢复稳定版本的退出条件见
 [音乐专项](../../TODO/music_player_migration/index.md#音乐设置-slider-链接崩溃2026-11-07)。
 
@@ -33,33 +33,38 @@ compile SDK `37.1`（target SDK 保持 `36`）。版本来自根版本目录，�
 准备检查必须同时核对合同与真实输入，防止文档写了新版本而构建仍使用旧版本。
 迁移前的旧工具与产物仅作为比较和恢复点，不能算重构环境已符合最新稳定要求。
 
-## 2026-11-04 官方稳定快照
+## 2026-11-14 官方稳定快照
 
 下表是目标快照，安装/构建状态单独保存在[专项](../../TODO/kiyori_cross_platform_refactor/index.md)。
 此表不表示所有组合已实测。
 
 | 组件 | 稳定目标 | 官方依据与注意项 |
 | --- | --- | --- |
-| Flutter / Dart | `3.47.9` / 随附 `3.13.7` | [官方 archive](https://docs.flutter.dev/install/archive)及官方 release JSON；两者一起选择 |
-| Rust / edition | `1.99.1` / `2024` | [官方 release notes](https://doc.rust-lang.org/releases.html)；workspace、Native Assets 与原生 ripgrep 统一使用此版本 |
+| Flutter / Dart | `3.50.0` / 随附 `3.14.0` | [官方 archive](https://docs.flutter.dev/install/archive)及官方 release JSON；两者一起选择 |
+| Rust / edition | `1.100.0` / `2024` | [官方 release notes](https://doc.rust-lang.org/releases.html)；workspace、Native Assets 与原生 ripgrep 统一使用此版本 |
 | FRB / hooks / codegen | `2.13.0` | [FRB 发布](https://pub.dev/packages/flutter_rust_bridge)、[hooks](https://pub.dev/packages/flutter_rust_bridge_hooks)与 Cargo 发布分别核对，三个版本一致 |
-| Gradle | `9.8.2` | [官方 releases](https://gradle.org/releases/)与 current API；Wrapper 校验 distribution SHA-256 |
-| Android Gradle Plugin | `9.5.0` | [官方 AGP API 当前版本](https://developer.android.com/reference/tools/gradle-api)；全部工程统一 |
+| Gradle | `9.9.1` | [官方 releases](https://gradle.org/releases/)与 current API；Wrapper 校验 distribution SHA-256 |
+| Android Gradle Plugin | `9.5.1` | [官方 AGP API 当前版本](https://developer.android.com/reference/tools/gradle-api)；全部工程统一 |
 | Kotlin 插件 | `2.4.21` | [官方版本记录](https://kotlinlang.org/docs/releases.html)；Gradle 内置 Kotlin 随 Gradle 发行，不能擅自替换其内部库 |
-| Java | Temurin `27+35` | [官方 Temurin 发布](https://adoptium.net/temurin/releases)；[Gradle JVM 27 支持](https://docs.gradle.org/current/userguide/compatibility.html)自 9.8.0 起 |
-| Android compile SDK / Build Tools | `37` / `37.0.0` | [SDK 管理文档](https://developer.android.com/tools/sdkmanager)及 Google repository XML；min/target SDK 行为另行审查 |
+| Java | Temurin `27.0.1.0.2+1` | [官方 Temurin 发布](https://adoptium.net/temurin/releases)；[Gradle JVM 27 支持](https://docs.gradle.org/current/userguide/compatibility.html)自 9.8.0 起 |
+| Android compile SDK / Build Tools | `37.2` / `37.0.0` | [SDK 管理文档](https://developer.android.com/tools/sdkmanager)及稳定渠道 SDK 包清单；libarchive AAR 元数据要求 37.2，min/target SDK 行为另行审查 |
 | Android NDK | `30.0.16248370` | [官方 NDK r30](https://developer.android.com/ndk/downloads)；JNI、C++ runtime 与预编译库另验 |
 | SDK Command-line Tools / Platform Tools | `23.0` / `37.0.1` | Google stable repository；受管环境记录过 cmdline-tools 23 的失败，必须用新 JVM 重新验证并记录结果 |
-| CMake | Kitware `4.4.5` | [官方最新 release](https://cmake.org/download/)；Android SDK 所带 CMake 和 VS 自带 CMake不是最新版本的证明 |
+| CMake | Kitware `4.5.0` | [官方最新 release](https://cmake.org/download/)；Android SDK 所带 CMake 和 VS 自带 CMake不是最新版本的证明 |
 | Ninja | `1.13.2` | [官方 Ninja](https://ninja-build.org/)与 latest release 重定向核对 |
 | Python / pip | `3.15.2` / `26.3` | [官方稳定发布](https://www.python.org/downloads/release/python-3152/)、[pip 发布](https://pypi.org/project/pip/)；仓库 CLI 使用基于它的 `.venv`，全局 skill 仍用各自记录的运行时 |
 | Visual Studio / MSVC | `18.11.3` / `14.51.36231` | [VS release history](https://learn.microsoft.com/en-us/visualstudio/releases/2026/release-history)及 installer catalog；正式频道与 C++ 工作负载 |
 | Windows SDK | `10.0.28000.2957`，平台目录 `10.0.28000.0` | [官方 SDK 下载](https://learn.microsoft.com/en-us/windows/apps/windows-sdk/downloads)与安装器 manifest；VS 自带旧 SDK 不算此项就绪 |
-| Node / npm 与 Go | `26.13.0` / `11.20.0`；Go `1.27.3` | [Node 发布](https://nodejs.org/en/download/releases)、[Go 下载](https://go.dev/dl/)；用于现有 WebChat/Mihomo 构建，不与包依赖混同 |
+| Node / npm 与 Go | `26.13.1` / `12.2.2`；Go `1.27.4` | [Node 发布](https://nodejs.org/en/download/releases)、[Go 下载](https://go.dev/dl/)；用于现有 WebChat/Mihomo 构建，不与包依赖混同 |
 
 最新稳定工具链与业务依赖升级分别处理。迁入的新依赖采用实际核对的稳定版本并提交锁文件；
 已有 native 引擎的源码/制品 lock 不是可随意变更的 SDK 选择。
 发现真实不兼容时修复根因、保留证据和阶段阻塞，不静默降低版本、禁用断言或换实现。
+
+Flutter 3.50 将框架内 Material 导入标记为弃用，自有共享展示与探针已按
+[官方迁移指南](https://docs.flutter.dev/release/breaking-changes/material-ui-and-cupertino-ui)
+统一使用正式 `material_ui` 包；不混用两个包的 Material 类型。SDK 约束的传递依赖保留
+解析器选择，不用 dependency override 强行越过 Flutter 测试和本地化的版本约束。
 
 ## 受管 Windows 环境
 

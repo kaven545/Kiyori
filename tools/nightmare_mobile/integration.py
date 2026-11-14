@@ -234,8 +234,8 @@ def stage(output: Path) -> None:
                 t = adapt_values(p, data.decode("utf-8"))
                 t = re.sub(r'(<(?:string|color|style|dimen|bool|integer|plurals|string-array|integer-array|array)\b[^>]*\bname=")([^\"]+)(")',
                            lambda m: m[1] + "nightmare_" + m[2] + m[3], t)
-                t = re.sub(r'(<string name="nightmare_app_name">)[^<]*(</string>)',
-                           lambda m: m[1] + "图片生成" + m[2], t)
+                t = re.sub(r'<string name="nightmare_app_name">[^<]*</string>',
+                           '<string name="nightmare_app_name" translatable="false">图片生成</string>', t)
                 # Explicit style parents may name a local style without an @style reference.
                 t = re.sub(r'(parent=")([^\"]+)(")',
                            lambda m: m[1] + mapping.get(("style", m[2]), m[2]) + m[3], t)
@@ -287,6 +287,17 @@ def stage(output: Path) -> None:
         # 保留断言和截图内容，仅将原版相对产物路径放入宿主标准 build 根。
         t = t.replace('"src/test/screenshots/', '"${System.getProperty("nightmare.test.output")}/screenshots/')
         t = t.replace('File("build/', 'File("${System.getProperty("nightmare.test.output")}/build/')
+        if p.name == "NarrowPhoneTest.kt":
+            # 原说明按钮已由当前设备信息入口替代，继续逐一测量所有实际控件的可见宽度。
+            t = replace_once(t, '"What the three views are"', '"设备信息"', "device-info-width-test")
+        if p.name == "LoadReadoutTest.kt":
+            # 诊断采样在 IO 子协程结束后才释放 busy；等待真实清理完成，不放宽最终空闲断言。
+            t = replace_once(t, '        assertTrue(vm.load?.running != true)', '''        val deadline = System.nanoTime() + java.util.concurrent.TimeUnit.SECONDS.toNanos(5)
+        while (vm.load?.running == true && System.nanoTime() < deadline) {
+            org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idle()
+            Thread.sleep(10)
+        }
+        assertTrue(vm.load?.running != true)''', "await-resource-sampler-cleanup")
         if p.name == "DialogGoldenTest.kt":
             # 管理页顶栏已由宿主持有；保留原截图场景，动作随真实页面插槽移动。
             t = replace_once(t, '''            com.abrah.nightmare.ui.LibraryScreen(

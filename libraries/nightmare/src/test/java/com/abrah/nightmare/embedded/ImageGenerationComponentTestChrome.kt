@@ -3,9 +3,12 @@ package com.abrah.nightmare.embedded
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import com.abrah.nightmare.ui.ShellLoad
@@ -25,7 +28,13 @@ object ImageGenerationComponentTestChrome : ImageGenerationChrome {
         check(!open) { "Side drawer belongs to the host component suite" }
     }
     @Composable override fun TopBar(title: String, onMenu: () -> Unit, modifier: Modifier,
-        actions: @Composable () -> Unit) { Row(modifier) { Text(title); actions() } }
+        actions: @Composable () -> Unit) {
+        Row(modifier.fillMaxWidth()) {
+            IconButton(onClick = onMenu, modifier = Modifier.semantics { contentDescription = "Menu" }) { Text("☰") }
+            Text(title, Modifier.weight(1f))
+            actions()
+        }
+    }
     @Composable override fun SearchField(value: String, onValueChange: (String) -> Unit,
         modifier: Modifier, placeholder: String) {
         androidx.compose.material3.TextField(value, onValueChange, modifier, placeholder = { Text(placeholder) })

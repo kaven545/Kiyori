@@ -103,7 +103,7 @@ fun HomepageModuleFeed(
             if (infinite != null) others + infinite else others
         }
         var selectedRankingSources by rememberSaveable {
-            mutableStateOf(hashMapOf<String, String>())
+            mutableStateOf<Map<String, String>>(emptyMap())
         }
 
         val gridColumns = remember(processedModules) {
@@ -146,9 +146,7 @@ fun HomepageModuleFeed(
                         sourceTabs = rankingSources,
                         selectedSourceTitle = selectedRankingSource?.title,
                         onSourceSelected = { sourceTitle ->
-                            selectedRankingSources = HashMap(selectedRankingSources).apply {
-                                put(moduleUi.globalId, sourceTitle)
-                            }
+                            selectedRankingSources = selectedRankingSources + (moduleUi.globalId to sourceTitle)
                         },
                         onNavigate = if (moduleUi.type == HomepageModuleType.ButtonGroup) {
                             null

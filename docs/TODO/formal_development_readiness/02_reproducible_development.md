@@ -22,7 +22,7 @@ release gitlink 已退役；当前构建不读取上游发布仓库。
 - JDK 27 运行 Gradle；Java/Kotlin 字节码目标保持 JVM 17。
 - Gradle Wrapper、Android Gradle Plugin、Kotlin 与 CMake 的准确版本统一读取根
   `toolchains.json`，不在本清单重复维护易漂移的版本号。
-- Android compile SDK 37.1、target SDK 36、Build Tools 37.0.0；Compose ABI 例外见
+- Android compile SDK 37.2、target SDK 36、Build Tools 37.0.0；Compose ABI 例外见
   [工具链合同](../../doc-src/dev-core/cross_platform_toolchains.md#版本政策)，提升 target 需单独行为审查。
 - 所有 Android native 模块通过根公共约定使用 NDK 30.0.16248370 与固定 CMake；
   16 KB 能力仍需检查实际 APK 中所有源码和预编译库。

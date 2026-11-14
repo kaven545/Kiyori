@@ -8,7 +8,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.platform.LocalInspectionMode
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.SemanticsMatcher
-import androidx.compose.ui.test.hasAnyDescendant
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import io.legado.app.R
@@ -82,7 +81,8 @@ class BookSourceReorderScreenTest {
     private fun moveDown(id: String) {
         val label = RuntimeEnvironment.getApplication().getString(R.string.a11y_move_down)
         val node = compose.onNode(
-            hasAnyDescendant(hasText(id)) and SemanticsMatcher.keyIsDefined(SemanticsActions.CustomActions)
+            // 列表项合并文本与自定义操作；按读屏实际消费的同一节点定位。
+            hasText(id) and SemanticsMatcher.keyIsDefined(SemanticsActions.CustomActions)
         ).fetchSemanticsNode()
         compose.runOnIdle {
             assertTrue(node.config[SemanticsActions.CustomActions].single { it.label == label }.action())

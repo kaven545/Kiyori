@@ -4,6 +4,11 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class FFmpegCommandBuilderTest {
+    @Test fun presetCommandsPreserveOptionsAndUseTheSameNoOverwritePolicy() {
+        val options = "-i \"My Video.mp4\" -vf \"fps=10,scale=320:-1\" output.gif"
+        assertEquals("-nostdin -n $options", nonOverwritingMediaCommand(options))
+    }
+
     @Test fun commonOperationsUseTheShippedCodecAndNeverOverwriteOrPrompt() {
         MediaOperation.entries.forEach { operation ->
             val command = buildMediaCommand(operation, "/sdcard/My Video.mp4", "/sdcard/out.${operation.extension}", "1.25", "3.5")

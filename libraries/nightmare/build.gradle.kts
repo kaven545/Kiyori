@@ -24,11 +24,12 @@ val prepareNightmare = tasks.register<PrepareNightmareTask>("prepareNightmare") 
 android {
     namespace = "com.abrah.nightmare"
     compileSdk = 37
-    compileSdkMinor = 1
+    compileSdkMinor = 2
     ndkVersion = providers.gradleProperty("kiyori.android.ndkVersion").get()
     defaultConfig {
-        // 宿主仍可安装在 API26；Launcher 明确限制本工具 API31+，不伪造旧系统兼容。
-        minSdk = 26
+        // 引擎真实下限为 API31。宿主以显式 manifest override 保持 API26 安装，
+        // 所有组件由版本限定资源禁用，Launcher 也在交接前验证系统版本。
+        minSdk = 31
         ndk { abiFilters += "arm64-v8a" }
         externalNativeBuild {
             cmake { arguments += listOf("-DANDROID_STL=c++_static", "-DCMAKE_SHARED_LINKER_FLAGS=-Wl,-z,max-page-size=16384",

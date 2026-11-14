@@ -34,8 +34,6 @@ import com.script.ScriptContext
 import com.script.ScriptException
 import com.script.SimpleBindings
 import kotlinx.coroutines.Job
-import kotlinx.coroutines.asContextElement
-import kotlinx.coroutines.withContext
 import org.mozilla.javascript.Callable
 import org.mozilla.javascript.ConsString
 import org.mozilla.javascript.Context
@@ -44,6 +42,7 @@ import org.mozilla.javascript.ContinuationPending
 import org.mozilla.javascript.Function
 import org.mozilla.javascript.JavaScriptException
 import org.mozilla.javascript.RhinoException
+import org.mozilla.javascript.ScriptRuntime
 import org.mozilla.javascript.Scriptable
 import org.mozilla.javascript.ScriptableObject
 import org.mozilla.javascript.Undefined
@@ -127,8 +126,8 @@ object RhinoScriptEngine : AbstractScriptEngine(), Invocable, Compilable {
     @Throws(ContinuationPending::class)
     override suspend fun evalSuspend(reader: Reader, scope: Scriptable): Any? {
         val cx = enterRhinoContext()
-        var ret: Any?
-        withContext(VMBridgeReflect.contextLocal.asContextElement()) {
+        return RhinoContextLocal.withEnteredContext(cx) {
+            var ret: Any?
             cx.allowScriptRun = true
             cx.recursiveCount++
             try {
@@ -168,10 +167,9 @@ object RhinoScriptEngine : AbstractScriptEngine(), Invocable, Compilable {
             } finally {
                 cx.allowScriptRun = false
                 cx.recursiveCount--
-                Context.exit()
             }
+            unwrapReturnValue(ret)
         }
-        return unwrapReturnValue(ret)
     }
 
     override fun createBindings(): Bindings {
@@ -294,7 +292,7 @@ object RhinoScriptEngine : AbstractScriptEngine(), Invocable, Compilable {
 
     fun wrapArguments(args: Array<Any?>?): Array<Any?> {
         return if (args == null) {
-            Context.emptyArgs
+            ScriptRuntime.emptyArgs
         } else {
             val res = arrayOfNulls<Any>(args.size)
             for (i in res.indices) {

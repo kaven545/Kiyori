@@ -3,12 +3,14 @@ package io.legado.app.ui.config.themeManage
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalResources
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.legado.app.R
 import io.legado.app.help.config.SavedTheme
@@ -23,6 +25,7 @@ fun ThemeManageRouteScreen(
     viewModel: ThemeManageViewModel = koinViewModel(),
 ) {
     val context = LocalContext.current
+    val currentResources by rememberUpdatedState(LocalResources.current)
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     var exportTarget by remember { mutableStateOf<SavedTheme?>(null) }
 
@@ -69,9 +72,9 @@ fun ThemeManageRouteScreen(
                 )
                 is ThemeManageEffect.LegacyMigrationFinished -> {
                     val message = if (effect.failedCount == 0) {
-                        context.getString(R.string.theme_manage_migrate_success, effect.migratedCount)
+                        currentResources.getString(R.string.theme_manage_migrate_success, effect.migratedCount)
                     } else {
-                        context.getString(
+                        currentResources.getString(
                             R.string.theme_manage_migrate_partial,
                             effect.migratedCount,
                             effect.failedCount,
@@ -81,7 +84,7 @@ fun ThemeManageRouteScreen(
                 }
                 is ThemeManageEffect.ShowResult -> {
                     val message = buildString {
-                        append(context.getString(effect.messageRes))
+                        append(currentResources.getString(effect.messageRes))
                         effect.detail?.takeIf(String::isNotBlank)?.let {
                             append('\n')
                             append(it)

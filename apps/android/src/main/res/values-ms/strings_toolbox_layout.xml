@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="web_session_detected_media_count">%1$d sumber media dikesan</string>
+    <string name="toolbox_open_tool">Buka %1$s</string>
+    <string name="toolbox_more_for_tool">Tindakan lain untuk %1$s</string>
+    <string name="toolbox_layout_title">Susun atur alat</string>
+    <string name="toolbox_layout_capsules">Kapsul</string>
+    <string name="toolbox_layout_list">Senarai padat</string>
+    <string name="toolbox_switch_layout">Tukar kepada susun atur %1$s</string>
+</resources>

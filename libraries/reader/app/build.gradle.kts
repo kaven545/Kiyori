@@ -39,7 +39,7 @@ aboutLibraries {
 android {
     namespace = "io.legado.app"
     compileSdk = 37
-    compileSdkMinor = 1
+    compileSdkMinor = 2
 
     defaultConfig {
         minSdk = 26
@@ -87,6 +87,9 @@ kotlin {
 // 保留固定上游的测试进程边界。共享 worker 会让旧 Compose/Looper 队列和
 // 已缓存的 Main dispatcher 跨类残留，干扰预测返回、手势计时和朗读切书。
 tasks.withType<Test>().configureEach {
+    // Robolectric 加载 native runtime、Gson 还原不可变配置均为测试 JVM 的明确许可；
+    // JDK27 默认开始警告，不能让未来运行时把这些既有测试能力直接阻断。
+    jvmArgs("--enable-native-access=ALL-UNNAMED", "--enable-final-field-mutation=ALL-UNNAMED")
     forkEvery = 1
     maxParallelForks = 1
 }
@@ -112,6 +115,8 @@ dependencies {
     implementation(readerLibs.kotlinx.serialization.json)
     implementation(readerLibs.bundles.coroutines)
     implementation(readerLibs.core.ktx)
+    // SAF 是阅读器直接使用的 API，不能依赖其他库偶然传递提供。
+    implementation(libs.androidx.documentfile)
     implementation(readerLibs.appcompat.appcompat)
     implementation(readerLibs.activity.ktx)
     implementation(readerLibs.fragment.ktx)

@@ -69,6 +69,7 @@ object Selector {
             GradientDrawable.LINE,
             GradientDrawable.RING
         )
+        @Retention(AnnotationRetention.SOURCE)
         private annotation class Shape
 
         init {

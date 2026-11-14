@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="web_session_detected_media_count">미디어 리소스 %1$d개 감지됨</string>
+    <string name="toolbox_open_tool">%1$s 열기</string>
+    <string name="toolbox_more_for_tool">%1$s 추가 작업</string>
+    <string name="toolbox_layout_title">도구 레이아웃</string>
+    <string name="toolbox_layout_capsules">캡슐</string>
+    <string name="toolbox_layout_list">간결한 목록</string>
+    <string name="toolbox_switch_layout">%1$s 레이아웃으로 전환</string>
+</resources>

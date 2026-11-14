@@ -669,30 +669,7 @@ public class Main {
 
     private boolean sendBinderReadyViaActivityManager(Intent intent) {
         try {
-            Class<?> serviceManagerClass = Class.forName("android.os.ServiceManager");
-            Method getServiceMethod = serviceManagerClass.getDeclaredMethod("getService", String.class);
-            IBinder amBinder = (IBinder) getServiceMethod.invoke(null, "activity");
-            if (amBinder == null) {
-                logToFile("IActivityManager binder is null", null);
-                return false;
-            }
-
-            Object activityManager = null;
-            try {
-                Class<?> iActivityManagerStubClass = Class.forName("android.app.IActivityManager$Stub");
-                Method asInterfaceMethod = iActivityManagerStubClass.getDeclaredMethod("asInterface", IBinder.class);
-                activityManager = asInterfaceMethod.invoke(null, amBinder);
-            } catch (Throwable ignored) {
-            }
-
-            if (activityManager == null) {
-                try {
-                    Class<?> activityManagerNativeClass = Class.forName("android.app.ActivityManagerNative");
-                    Method asInterfaceMethod = activityManagerNativeClass.getDeclaredMethod("asInterface", IBinder.class);
-                    activityManager = asInterfaceMethod.invoke(null, amBinder);
-                } catch (Throwable ignored) {
-                }
-            }
+            Object activityManager = ServiceManager.getActivityManager().getInterface();
 
             if (activityManager == null) {
                 logToFile("Unable to obtain IActivityManager instance", null);
@@ -851,11 +828,8 @@ public class Main {
                         | VIRTUAL_DISPLAY_FLAG_DEVICE_DISPLAY_GROUP;
             }
 
-            java.lang.reflect.Constructor<DisplayManager> ctor = DisplayManager.class.getDeclaredConstructor(Context.class);
-            ctor.setAccessible(true);
-            DisplayManager dm = ctor.newInstance(FakeContext.get());
-
-            virtualDisplay = dm.createVirtualDisplay(
+            virtualDisplay = com.ai.assistance.shower.wrappers.DisplayManager.createPrivilegedVirtualDisplay(
+                    FakeContext.get(),
                     "ShowerVirtualDisplay-" + System.currentTimeMillis() % 1000,
                     alignedWidth,
                     alignedHeight,

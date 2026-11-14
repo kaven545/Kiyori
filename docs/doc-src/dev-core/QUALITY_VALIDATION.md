@@ -31,12 +31,16 @@
 `*.live.mjs` 服务测试分别执行。项目 Python 使用 `.venv`，办公测试需要其中已准备的办公库。
 
 ```powershell
+npm run prepare:runtime-tests
 node --test tools/example_packages/*.test.mjs tools/compose_dsl/*.test.mjs ci/test/music_source_bridge.test.cjs
 npm run test:toolpkg:types
 npm --prefix tools/mcp_bridge ci --ignore-scripts --no-audit --no-fund
 npm --prefix tools/mcp_bridge test
 npm --prefix apps/web-chat run typecheck
 npm run build:webchat
+. .\tools\cross_platform\activate.ps1 -Platform Shared
+flutter analyze --no-pub apps/kiyori apps/flutter_module packages
+flutter test --no-pub packages/kiyori_platform/test
 .\.venv\Scripts\python.exe -B -m pytest extensions/office_suite/resources/runtime/kiyori_office/tests -q
 ```
 
@@ -47,6 +51,11 @@ Kotlin 生成的源码，不能独立启动。Windows 真实 Bash PTY 测试需�
 音乐 LX 桥与 ToolPkg API 测试直接读取当前生产资产/源码，包含在上面的 Node 入口中。
 MCP 测试先构建并同步 Android bridge 资产，再通过本机临时端口验证 stdio、Streamable HTTP、
 SSE 的真实握手、工具列表、调用、工具错误与关闭；不连接用户服务或读取用户注册表。
+账本运行时回归在临时目录、随机回环端口验证真实 Express 的根页、深链与增删改查，
+不读取现有账本。PC Agent 的 headless 终端升级另需核对 ANSI 写入、屏幕投影与缩放；
+真实 Windows PTY 安装和设备连接仍独立验收。
+运行时测试依赖从各自唯一的 manifest/lock 安装到 `build/tooling/runtime-tests/`，
+禁止在 `extensions/*/resources/` 内安装 `node_modules`；该目录会被生产 ToolPkg 打包器明确拒绝。
 完成后审阅 `apps/android/src/main/assets/bridge/` 的生成差异，不能只更新 npm lockfile。
 
 重建示例后审阅源码与已提交分发文件的一致性：
@@ -72,9 +81,20 @@ npm --prefix extensions/toolpkg_wasm_demo run pack:toolpkg
 .\gradlew.bat :buildSrc:test testDebugUnitTest compileDebugAndroidTestKotlin compileDebugAndroidTestJavaWithJavac lintDebug --continue --stacktrace --no-build-cache --no-daemon --console=plain
 ```
 
-根聚合任务覆盖九个 Android 模块。`--continue` 收集独立任务的失败，不改变通过条件。
+根聚合任务覆盖全部十三个 Android 模块。`--continue` 收集独立任务的失败，不改变通过条件。
 AndroidTest 编译没有在设备执行 instrumentation。检查实际 XML 的测试、失败、错误、跳过数量
 及各模块 Lint 报告；`:app:lintDebug` 单独通过不能代表全仓通过。
+
+`tools/shower` 是独立辅助工程，不在上述十三个模块中。涉及其源码或工具链时，在主构建结束后串行执行：
+
+```powershell
+.\gradlew.bat -p tools/shower testDebugUnitTest lintDebug assembleDebug --no-daemon --console=plain
+```
+
+修改 Shower 服务端后还必须执行 `tools/shower/build_server.bat --no-daemon --console=plain`，
+从独立 Release APK 重建已跟踪的 `libraries/shower/src/main/assets/shower-server.jar`；
+该脚本只构建和复制，不安装或启动服务。随后重新生成宿主 Debug APK，核对随包 JAR 与
+该 Release APK 字节一致、入口/IPC 类型及版本身份。独立 Debug 构建不能证明宿主带上了新服务端。
 
 应用的宿主单元测试显式选择同版本官方 OkHttp JVM 变体，从 classpath 加载公共后缀表；
 APK 与 instrumentation 仍使用 Android AAR 的 assets 和 AndroidX Startup 初始化。

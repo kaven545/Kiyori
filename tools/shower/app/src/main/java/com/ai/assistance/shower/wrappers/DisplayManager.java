@@ -1,6 +1,7 @@
 package com.ai.assistance.shower.wrappers;
 
 import android.annotation.SuppressLint;
+import android.content.Context;
 import android.hardware.display.VirtualDisplay;
 import android.os.IBinder;
 import android.view.Display;
@@ -151,5 +152,21 @@ public final class DisplayManager {
     public VirtualDisplay createVirtualDisplay(String name, int width, int height, int displayIdToMirror, Surface surface) throws Exception {
         Method method = getCreateVirtualDisplayMethod();
         return (VirtualDisplay) method.invoke(null, name, width, height, displayIdToMirror, surface);
+    }
+
+    /**
+     * shell/root 使用框架完整的虚拟显示标志，而 SDK 的 IntDef 只暴露普通应用子集。
+     * 与其他特权显示操作一样在此适配平台反射边界，保留原始标志和系统权限检查；
+     * 反射/权限失败向调用方传播，不改用低权限显示或静默移除标志。
+     */
+    public static VirtualDisplay createPrivilegedVirtualDisplay(Context context, String name,
+            int width, int height, int dpi, Surface surface, int flags) throws ReflectiveOperationException {
+        java.lang.reflect.Constructor<android.hardware.display.DisplayManager> constructor =
+                android.hardware.display.DisplayManager.class.getDeclaredConstructor(Context.class);
+        constructor.setAccessible(true);
+        Object platformManager = constructor.newInstance(context);
+        Method method = android.hardware.display.DisplayManager.class.getMethod("createVirtualDisplay",
+                String.class, int.class, int.class, int.class, Surface.class, int.class);
+        return (VirtualDisplay) method.invoke(platformManager, name, width, height, dpi, surface, flags);
     }
 }

@@ -239,6 +239,8 @@ class ImageGenerationLogTest {
         }
         open()
         rule.onNodeWithText("参数与环境").performClick()
+        // 切换视图会在 IO 队列读取记录；等待实际摘要出现，不能依赖点击后的即时重组。
+        rule.waitUntil(10_000) { rule.onAllNodesWithText("运行摘要").fetchSemanticsNodes().isNotEmpty() }
         rule.onNodeWithText("运行摘要").performClick()
         rule.onNodeWithTag("generation-log-list").performScrollToNode(hasText("96.14 秒"))
         rule.onNodeWithText("96.14 秒").assertIsDisplayed()

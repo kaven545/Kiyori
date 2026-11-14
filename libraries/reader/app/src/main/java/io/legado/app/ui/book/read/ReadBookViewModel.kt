@@ -2756,15 +2756,6 @@ class ReadBookViewModel(
 
 }
 
-internal fun readStyleExportFileName(styleName: String): String {
-    val safeName = styleName
-        .trim()
-        .replace(Regex("[\\\\/:*?\"<>|]"), "_")
-        .trim('.')
-        .ifBlank { "readConfig" }
-    return "$safeName.zip"
-}
-
 private fun Int.coerceSearchResultIndex(resultSize: Int): Int {
     return if (resultSize <= 0) 0 else coerceIn(0, resultSize - 1)
 }

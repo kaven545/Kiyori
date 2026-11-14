@@ -11,8 +11,8 @@ action_reference,bookmarks,apps/android/src/main/java/com/kiyori/app/ai/shell/Ki
 action_reference,bookmarks,apps/android/src/main/java/com/kiyori/feature/browser/WebSessionBookmarkSheet.kt,237,SHARED_ACTION,KiyoriActionIcons glyph / shared functional palette
 action_reference,bookmarks,apps/android/src/main/java/com/kiyori/feature/browser/chrome/WebSessionBrowserMenuDrawer.kt,149,SHARED_ACTION,KiyoriActionIcons glyph / shared functional palette
 action_reference,clean,apps/android/src/main/java/com/kiyori/app/ai/shell/KiyoriMinusOnePage.kt,139,SHARED_ACTION,KiyoriActionIcons glyph / shared functional palette
-action_reference,desktopLyricOff,apps/android/src/main/java/com/kiyori/feature/toolbox/MusicDesktopLyricButton.kt,76,SHARED_ACTION,KiyoriActionIcons glyph / shared functional palette
-action_reference,desktopLyricOn,apps/android/src/main/java/com/kiyori/feature/toolbox/MusicDesktopLyricButton.kt,76,SHARED_ACTION,KiyoriActionIcons glyph / shared functional palette
+action_reference,desktopLyricOff,apps/android/src/main/java/com/kiyori/feature/toolbox/music/MusicDesktopLyricButton.kt,76,SHARED_ACTION,KiyoriActionIcons glyph / shared functional palette
+action_reference,desktopLyricOn,apps/android/src/main/java/com/kiyori/feature/toolbox/music/MusicDesktopLyricButton.kt,76,SHARED_ACTION,KiyoriActionIcons glyph / shared functional palette
 action_reference,diagnostics,apps/android/src/main/java/com/kiyori/feature/browser/WebSessionBrowserDiagnosticSheet.kt,137,SHARED_ACTION,KiyoriActionIcons glyph / shared functional palette
 action_reference,diagnostics,apps/android/src/main/java/com/kiyori/feature/browser/chrome/WebSessionBrowserMenuDrawer.kt,158,SHARED_ACTION,KiyoriActionIcons glyph / shared functional palette
 action_reference,download,apps/android/src/main/java/com/kiyori/feature/browser/chrome/WebSessionBrowserMenuDrawer.kt,151,SHARED_ACTION,KiyoriActionIcons glyph / shared functional palette
@@ -220,7 +220,7 @@ material,AddComment,apps/android/src/main/java/com/kiyori/feature/extensions/mar
 material,AddComment,apps/android/src/main/java/com/kiyori/feature/floating/ui/fullscreen/screen/FloatingFullscreenScreen.kt,424,READING,identity on neutral surfaces; explicit state/content tint preserved
 material,AddPhotoAlternate,apps/android/src/main/java/com/kiyori/feature/assistant/components/AvatarConfigSection.kt,169,IMAGE,identity on neutral surfaces; explicit state/content tint preserved
 material,AddToHomeScreen,apps/android/src/main/java/com/kiyori/feature/browser/BrowserToolboxDrawer.kt,27,NEUTRAL,identity on neutral surfaces; explicit state/content tint preserved
-material,Album,apps/android/src/main/java/com/kiyori/feature/toolbox/MusicPlayerPage.kt,430,AUDIO,identity on neutral surfaces; explicit state/content tint preserved
+material,Album,apps/android/src/main/java/com/kiyori/feature/toolbox/music/MusicPlayerPage.kt,430,AUDIO,identity on neutral surfaces; explicit state/content tint preserved
 material,Analytics,apps/android/src/main/java/com/kiyori/feature/settings/screens/ContextSummarySettingsScreen.kt,611,AUTOMATION,identity on neutral surfaces; explicit state/content tint preserved
 material,Analytics,apps/android/src/main/java/com/kiyori/feature/settings/screens/ModelConfigScreen.kt,1453,AUTOMATION,identity on neutral surfaces; explicit state/content tint preserved
 material,Analytics,apps/android/src/main/java/com/kiyori/feature/settings/screens/TokenUsageStatisticsScreen.kt,307,AUTOMATION,identity on neutral surfaces; explicit state/content tint preserved
@@ -301,8 +301,8 @@ material,ArrowDropDown,apps/android/src/main/java/com/kiyori/feature/settings/sc
 material,ArrowDropDown,apps/android/src/main/java/com/kiyori/feature/settings/screens/SpeechServicesSettingsScreen.kt,1492,NEUTRAL,identity on neutral surfaces; explicit state/content tint preserved
 material,ArrowDropDown,apps/android/src/main/java/com/kiyori/feature/settings/screens/SpeechServicesSettingsScreen.kt,1634,NEUTRAL,identity on neutral surfaces; explicit state/content tint preserved
 material,ArrowDropDown,apps/android/src/main/java/com/kiyori/feature/settings/screens/SpeechServicesSettingsScreen.kt,2369,NEUTRAL,identity on neutral surfaces; explicit state/content tint preserved
-material,ArrowDropDown,apps/android/src/main/java/com/kiyori/feature/toolbox/MusicListToolbar.kt,35,NEUTRAL,identity on neutral surfaces; explicit state/content tint preserved
-material,ArrowDropDown,apps/android/src/main/java/com/kiyori/feature/toolbox/MusicSearchUi.kt,72,NEUTRAL,identity on neutral surfaces; explicit state/content tint preserved
+material,ArrowDropDown,apps/android/src/main/java/com/kiyori/feature/toolbox/music/MusicListToolbar.kt,35,NEUTRAL,identity on neutral surfaces; explicit state/content tint preserved
+material,ArrowDropDown,apps/android/src/main/java/com/kiyori/feature/toolbox/music/MusicSearchUi.kt,72,NEUTRAL,identity on neutral surfaces; explicit state/content tint preserved
 material,ArrowDropDown,apps/android/src/main/java/com/kiyori/feature/toolbox/screens/texttospeech/TextToSpeechScreen.kt,335,NEUTRAL,identity on neutral surfaces; explicit state/content tint preserved
 material,ArrowForward,apps/android/src/main/java/com/kiyori/feature/about/screens/AboutScreen.kt,113,NEUTRAL,identity on neutral surfaces; explicit state/content tint preserved
 material,ArrowForward,apps/android/src/main/java/com/kiyori/feature/agreement/screens/KiyoriAgreementScreen.kt,660,NEUTRAL,identity on neutral surfaces; explicit state/content tint preserved
@@ -330,11 +330,11 @@ material,Assistant,apps/android/src/main/java/com/kiyori/feature/toolbox/screens
 material,Assistant,apps/android/src/main/java/com/kiyori/feature/toolbox/screens/defaultassistant/DefaultAssistantGuideScreen.kt,267,AI,identity on neutral surfaces; explicit state/content tint preserved
 material,AttachFile,apps/android/src/main/java/com/kiyori/feature/extensions/screens/SkillConfigScreen.kt,547,NEUTRAL,identity on neutral surfaces; explicit state/content tint preserved
 material,AudioFile,apps/android/src/main/java/com/kiyori/feature/files/utils/FileUtils.kt,26,AUDIO,identity on neutral surfaces; explicit state/content tint preserved
-material,AudioFile,apps/android/src/main/java/com/kiyori/feature/toolbox/MusicNavigationDrawer.kt,96,AUDIO,identity on neutral surfaces; explicit state/content tint preserved
+material,AudioFile,apps/android/src/main/java/com/kiyori/feature/toolbox/music/MusicNavigationDrawer.kt,96,AUDIO,identity on neutral surfaces; explicit state/content tint preserved
 material,Audiotrack,apps/android/src/main/java/com/kiyori/app/ai/shell/KiyoriSettingsHomePage.kt,183,AUDIO,identity on neutral surfaces; explicit state/content tint preserved
 material,Audiotrack,apps/android/src/main/java/com/kiyori/feature/player/PlayerChrome.kt,71,AUDIO,identity on neutral surfaces; explicit state/content tint preserved
 material,Audiotrack,apps/android/src/main/java/com/kiyori/feature/player/PlayerPanels.kt,123,AUDIO,identity on neutral surfaces; explicit state/content tint preserved
-material,Audiotrack,apps/android/src/main/java/com/kiyori/feature/toolbox/KiyoriMusicMinimizedIndicator.kt,67,AUDIO,identity on neutral surfaces; explicit state/content tint preserved
+material,Audiotrack,apps/android/src/main/java/com/kiyori/feature/toolbox/music/KiyoriMusicMinimizedIndicator.kt,67,AUDIO,identity on neutral surfaces; explicit state/content tint preserved
 material,Audiotrack,apps/android/src/main/java/com/kiyori/integration/ai/onboarding/KiyoriOnboardingScreen.kt,557,AUDIO,identity on neutral surfaces; explicit state/content tint preserved
 material,AutoAwesome,apps/android/src/main/java/com/kiyori/app/ai/shell/KiyoriMoreFeaturesSettingsPage.kt,116,AI,identity on neutral surfaces; explicit state/content tint preserved
 material,AutoAwesome,apps/android/src/main/java/com/kiyori/app/shell/KiyoriSoftwareHome.kt,510,AI,identity on neutral surfaces; explicit state/content tint preserved
@@ -439,8 +439,8 @@ material,Chat,apps/android/src/main/java/com/kiyori/feature/floating/ui/fullscre
 material,ChatBubble,apps/android/src/main/java/com/kiyori/feature/settings/screens/theme/ThemeSettingsTabs.kt,52,READING,identity on neutral surfaces; explicit state/content tint preserved
 material,ChatBubbleOutline,apps/android/src/main/java/com/kiyori/feature/bilibili/BiliDetailContent.kt,187,READING,identity on neutral surfaces; explicit state/content tint preserved
 material,ChatBubbleOutline,apps/android/src/main/java/com/kiyori/feature/player/PlayerPanels.kt,382,READING,identity on neutral surfaces; explicit state/content tint preserved
-material,ChatBubbleOutline,apps/android/src/main/java/com/kiyori/feature/toolbox/MusicPlaybackUi.kt,263,READING,identity on neutral surfaces; explicit state/content tint preserved
-material,ChatBubbleOutline,apps/android/src/main/java/com/kiyori/feature/toolbox/MusicPlayerPage.kt,423,READING,identity on neutral surfaces; explicit state/content tint preserved
+material,ChatBubbleOutline,apps/android/src/main/java/com/kiyori/feature/toolbox/music/MusicPlaybackUi.kt,263,READING,identity on neutral surfaces; explicit state/content tint preserved
+material,ChatBubbleOutline,apps/android/src/main/java/com/kiyori/feature/toolbox/music/MusicPlayerPage.kt,423,READING,identity on neutral surfaces; explicit state/content tint preserved
 material,Check,apps/android/src/main/java/com/kiyori/app/ai/shell/KiyoriFileHomeManager.kt,281,NEUTRAL,identity on neutral surfaces; explicit state/content tint preserved
 material,Check,apps/android/src/main/java/com/kiyori/app/ai/shell/KiyoriNetworkProxySettingsPage.kt,539,NEUTRAL,identity on neutral surfaces; explicit state/content tint preserved
 material,Check,apps/android/src/main/java/com/kiyori/app/ai/shell/KiyoriNetworkProxySettingsPage.kt,1327,NEUTRAL,identity on neutral surfaces; explicit state/content tint preserved
@@ -487,9 +487,9 @@ material,Check,apps/android/src/main/java/com/kiyori/feature/settings/screens/Mo
 material,Check,apps/android/src/main/java/com/kiyori/feature/settings/screens/WaifuModeSettingsScreen.kt,690,NEUTRAL,identity on neutral surfaces; explicit state/content tint preserved
 material,Check,apps/android/src/main/java/com/kiyori/feature/settings/sections/ModelApiSettingsSection.kt,2069,NEUTRAL,identity on neutral surfaces; explicit state/content tint preserved
 material,Check,apps/android/src/main/java/com/kiyori/feature/settings/sections/ModelApiSettingsSection.kt,2238,NEUTRAL,identity on neutral surfaces; explicit state/content tint preserved
-material,Check,apps/android/src/main/java/com/kiyori/feature/toolbox/MusicDrawers.kt,52,NEUTRAL,identity on neutral surfaces; explicit state/content tint preserved
-material,Check,apps/android/src/main/java/com/kiyori/feature/toolbox/MusicListToolbar.kt,38,NEUTRAL,identity on neutral surfaces; explicit state/content tint preserved
-material,Check,apps/android/src/main/java/com/kiyori/feature/toolbox/MusicSearchUi.kt,80,NEUTRAL,identity on neutral surfaces; explicit state/content tint preserved
+material,Check,apps/android/src/main/java/com/kiyori/feature/toolbox/music/MusicDrawers.kt,52,NEUTRAL,identity on neutral surfaces; explicit state/content tint preserved
+material,Check,apps/android/src/main/java/com/kiyori/feature/toolbox/music/MusicListToolbar.kt,38,NEUTRAL,identity on neutral surfaces; explicit state/content tint preserved
+material,Check,apps/android/src/main/java/com/kiyori/feature/toolbox/music/MusicSearchUi.kt,80,NEUTRAL,identity on neutral surfaces; explicit state/content tint preserved
 material,Check,apps/android/src/main/java/com/kiyori/feature/toolbox/screens/apppermissions/AppPermissionsScreen.kt,134,NEUTRAL,identity on neutral surfaces; explicit state/content tint preserved
 material,Check,apps/android/src/main/java/com/kiyori/feature/toolbox/screens/apppermissions/AppPermissionsScreen.kt,611,NEUTRAL,identity on neutral surfaces; explicit state/content tint preserved
 material,Check,apps/android/src/main/java/com/kiyori/feature/toolbox/screens/apppermissions/AppPermissionsScreen.kt,1036,NEUTRAL,identity on neutral surfaces; explicit state/content tint preserved
@@ -540,7 +540,7 @@ material,CheckCircle,apps/android/src/main/java/com/kiyori/ui/common/displays/UI
 material,CheckCircleOutline,apps/android/src/main/java/com/kiyori/feature/files/components/FileManagerActionsUi.kt,106,SUCCESS,identity on neutral surfaces; explicit state/content tint preserved
 material,Checklist,apps/android/src/main/java/com/kiyori/app/ai/shell/KiyoriFileSearchPage.kt,259,NEUTRAL,identity on neutral surfaces; explicit state/content tint preserved
 material,Checklist,apps/android/src/main/java/com/kiyori/feature/documents/DocumentLibraryScreen.kt,122,NEUTRAL,identity on neutral surfaces; explicit state/content tint preserved
-material,Checklist,apps/android/src/main/java/com/kiyori/feature/toolbox/MusicPlayerPage.kt,404,NEUTRAL,identity on neutral surfaces; explicit state/content tint preserved
+material,Checklist,apps/android/src/main/java/com/kiyori/feature/toolbox/music/MusicPlayerPage.kt,404,NEUTRAL,identity on neutral surfaces; explicit state/content tint preserved
 material,ChevronLeft,apps/android/src/main/java/com/kiyori/ui/common/displays/VirtualDisplayOverlay.kt,880,NEUTRAL,identity on neutral surfaces; explicit state/content tint preserved
 material,ChevronLeft,apps/android/src/main/java/com/kiyori/ui/common/displays/VirtualDisplayOverlay.kt,1003,NEUTRAL,identity on neutral surfaces; explicit state/content tint preserved
 material,ChevronRight,apps/android/src/main/java/com/kiyori/feature/bilibili/BiliDetailContent.kt,193,NEUTRAL,identity on neutral surfaces; explicit state/content tint preserved
@@ -555,7 +555,7 @@ material,ChevronRight,apps/android/src/main/java/com/kiyori/feature/files/FileMa
 material,ChevronRight,apps/android/src/main/java/com/kiyori/feature/files/components/FileManagerCategoryChrome.kt,144,NEUTRAL,identity on neutral surfaces; explicit state/content tint preserved
 material,ChevronRight,apps/android/src/main/java/com/kiyori/feature/settings/screens/ChatHistorySettingsScreen.kt,1074,NEUTRAL,identity on neutral surfaces; explicit state/content tint preserved
 material,ChevronRight,apps/android/src/main/java/com/kiyori/feature/settings/screens/ChatHistorySettingsScreen.kt,1184,NEUTRAL,identity on neutral surfaces; explicit state/content tint preserved
-material,ChevronRight,apps/android/src/main/java/com/kiyori/feature/toolbox/MusicSearchUi.kt,143,NEUTRAL,identity on neutral surfaces; explicit state/content tint preserved
+material,ChevronRight,apps/android/src/main/java/com/kiyori/feature/toolbox/music/MusicSearchUi.kt,143,NEUTRAL,identity on neutral surfaces; explicit state/content tint preserved
 material,ChevronRight,apps/android/src/main/java/com/kiyori/ui/common/displays/VirtualDisplayOverlay.kt,880,NEUTRAL,identity on neutral surfaces; explicit state/content tint preserved
 material,ChevronRight,apps/android/src/main/java/com/kiyori/ui/common/displays/VirtualDisplayOverlay.kt,1003,NEUTRAL,identity on neutral surfaces; explicit state/content tint preserved
 material,ChevronRight,libraries/terminal/src/main/java/com/ai/assistance/operit/terminal/ui/SettingsScreen.kt,1082,NEUTRAL,identity on neutral surfaces; explicit state/content tint preserved
@@ -669,14 +669,14 @@ material,Close,apps/android/src/main/java/com/kiyori/feature/settings/components
 material,Close,apps/android/src/main/java/com/kiyori/feature/settings/components/CharacterCardDialog.kt,1756,NEUTRAL,identity on neutral surfaces; explicit state/content tint preserved
 material,Close,apps/android/src/main/java/com/kiyori/feature/settings/screens/PersonaCardGenerationScreen.kt,548,NEUTRAL,identity on neutral surfaces; explicit state/content tint preserved
 material,Close,apps/android/src/main/java/com/kiyori/feature/settings/screens/ToolPermissionSettingsScreen.kt,284,NEUTRAL,identity on neutral surfaces; explicit state/content tint preserved
-material,Close,apps/android/src/main/java/com/kiyori/feature/toolbox/MusicDownloads.kt,157,NEUTRAL,identity on neutral surfaces; explicit state/content tint preserved
-material,Close,apps/android/src/main/java/com/kiyori/feature/toolbox/MusicDrawers.kt,35,NEUTRAL,identity on neutral surfaces; explicit state/content tint preserved
-material,Close,apps/android/src/main/java/com/kiyori/feature/toolbox/MusicListToolbar.kt,47,NEUTRAL,identity on neutral surfaces; explicit state/content tint preserved
-material,Close,apps/android/src/main/java/com/kiyori/feature/toolbox/MusicPlaybackUi.kt,98,NEUTRAL,identity on neutral surfaces; explicit state/content tint preserved
-material,Close,apps/android/src/main/java/com/kiyori/feature/toolbox/MusicPlaybackUi.kt,246,NEUTRAL,identity on neutral surfaces; explicit state/content tint preserved
-material,Close,apps/android/src/main/java/com/kiyori/feature/toolbox/MusicPlaybackUi.kt,316,NEUTRAL,identity on neutral surfaces; explicit state/content tint preserved
-material,Close,apps/android/src/main/java/com/kiyori/feature/toolbox/MusicPlayerPage.kt,241,NEUTRAL,identity on neutral surfaces; explicit state/content tint preserved
-material,Close,apps/android/src/main/java/com/kiyori/feature/toolbox/MusicPlayerPage.kt,262,NEUTRAL,identity on neutral surfaces; explicit state/content tint preserved
+material,Close,apps/android/src/main/java/com/kiyori/feature/toolbox/music/MusicDownloads.kt,157,NEUTRAL,identity on neutral surfaces; explicit state/content tint preserved
+material,Close,apps/android/src/main/java/com/kiyori/feature/toolbox/music/MusicDrawers.kt,35,NEUTRAL,identity on neutral surfaces; explicit state/content tint preserved
+material,Close,apps/android/src/main/java/com/kiyori/feature/toolbox/music/MusicListToolbar.kt,47,NEUTRAL,identity on neutral surfaces; explicit state/content tint preserved
+material,Close,apps/android/src/main/java/com/kiyori/feature/toolbox/music/MusicPlaybackUi.kt,98,NEUTRAL,identity on neutral surfaces; explicit state/content tint preserved
+material,Close,apps/android/src/main/java/com/kiyori/feature/toolbox/music/MusicPlaybackUi.kt,246,NEUTRAL,identity on neutral surfaces; explicit state/content tint preserved
+material,Close,apps/android/src/main/java/com/kiyori/feature/toolbox/music/MusicPlaybackUi.kt,316,NEUTRAL,identity on neutral surfaces; explicit state/content tint preserved
+material,Close,apps/android/src/main/java/com/kiyori/feature/toolbox/music/MusicPlayerPage.kt,241,NEUTRAL,identity on neutral surfaces; explicit state/content tint preserved
+material,Close,apps/android/src/main/java/com/kiyori/feature/toolbox/music/MusicPlayerPage.kt,262,NEUTRAL,identity on neutral surfaces; explicit state/content tint preserved
 material,Close,apps/android/src/main/java/com/kiyori/feature/toolbox/ToolboxPage.kt,204,NEUTRAL,identity on neutral surfaces; explicit state/content tint preserved
 material,Close,apps/android/src/main/java/com/kiyori/feature/toolbox/screens/uidebugger/UIDebuggerComponents.kt,208,NEUTRAL,identity on neutral surfaces; explicit state/content tint preserved
 material,Close,apps/android/src/main/java/com/kiyori/feature/toolbox/screens/uidebugger/UIDebuggerComponents.kt,348,NEUTRAL,identity on neutral surfaces; explicit state/content tint preserved
@@ -792,7 +792,7 @@ material,ContentCopy,apps/android/src/main/java/com/kiyori/feature/settings/scre
 material,ContentCopy,apps/android/src/main/java/com/kiyori/feature/settings/screens/ModelPromptsSettingsScreen.kt,2445,NEUTRAL,identity on neutral surfaces; explicit state/content tint preserved
 material,ContentCopy,apps/android/src/main/java/com/kiyori/feature/settings/screens/ModelPromptsSettingsScreen.kt,2916,NEUTRAL,identity on neutral surfaces; explicit state/content tint preserved
 material,ContentCopy,apps/android/src/main/java/com/kiyori/feature/settings/screens/UserPreferencesSettingsScreen.kt,459,NEUTRAL,identity on neutral surfaces; explicit state/content tint preserved
-material,ContentCopy,apps/android/src/main/java/com/kiyori/feature/toolbox/MusicPlayerPage.kt,424,NEUTRAL,identity on neutral surfaces; explicit state/content tint preserved
+material,ContentCopy,apps/android/src/main/java/com/kiyori/feature/toolbox/music/MusicPlayerPage.kt,424,NEUTRAL,identity on neutral surfaces; explicit state/content tint preserved
 material,ContentCopy,apps/android/src/main/java/com/kiyori/feature/toolbox/screens/ffmpegtoolbox/FFmpegToolboxScreen.kt,431,NEUTRAL,identity on neutral surfaces; explicit state/content tint preserved
 material,ContentCopy,apps/android/src/main/java/com/kiyori/feature/toolbox/screens/speechtotext/SpeechToTextScreen.kt,294,NEUTRAL,identity on neutral surfaces; explicit state/content tint preserved
 material,ContentCopy,apps/android/src/main/java/com/kiyori/feature/toolbox/screens/uidebugger/UIDebuggerComponents.kt,195,NEUTRAL,identity on neutral surfaces; explicit state/content tint preserved
@@ -904,9 +904,9 @@ material,DeleteOutline,apps/android/src/main/java/com/kiyori/feature/files/FileM
 material,DeleteOutline,apps/android/src/main/java/com/kiyori/feature/files/components/FileContextMenu.kt,106,DANGER,identity on neutral surfaces; explicit state/content tint preserved
 material,DeleteOutline,apps/android/src/main/java/com/kiyori/feature/files/components/FileManagerActionsUi.kt,109,DANGER,identity on neutral surfaces; explicit state/content tint preserved
 material,DeleteOutline,apps/android/src/main/java/com/kiyori/feature/player/PlayerPanels.kt,128,DANGER,identity on neutral surfaces; explicit state/content tint preserved
-material,DeleteOutline,apps/android/src/main/java/com/kiyori/feature/toolbox/MusicDownloads.kt,160,DANGER,identity on neutral surfaces; explicit state/content tint preserved
-material,DeleteOutline,apps/android/src/main/java/com/kiyori/feature/toolbox/MusicPlayerPage.kt,442,DANGER,identity on neutral surfaces; explicit state/content tint preserved
-material,DeleteOutline,apps/android/src/main/java/com/kiyori/feature/toolbox/MusicSearchUi.kt,119,DANGER,identity on neutral surfaces; explicit state/content tint preserved
+material,DeleteOutline,apps/android/src/main/java/com/kiyori/feature/toolbox/music/MusicDownloads.kt,160,DANGER,identity on neutral surfaces; explicit state/content tint preserved
+material,DeleteOutline,apps/android/src/main/java/com/kiyori/feature/toolbox/music/MusicPlayerPage.kt,442,DANGER,identity on neutral surfaces; explicit state/content tint preserved
+material,DeleteOutline,apps/android/src/main/java/com/kiyori/feature/toolbox/music/MusicSearchUi.kt,119,DANGER,identity on neutral surfaces; explicit state/content tint preserved
 material,DeleteSweep,apps/android/src/main/java/com/kiyori/feature/browser/WebSessionBrowserDiagnosticSheet.kt,178,DANGER,identity on neutral surfaces; explicit state/content tint preserved
 material,DeleteSweep,apps/android/src/main/java/com/kiyori/feature/browser/WebSessionBrowserSiteSettingsSheet.kt,401,DANGER,identity on neutral surfaces; explicit state/content tint preserved
 material,DeleteSweep,apps/android/src/main/java/com/kiyori/feature/browser/chrome/WebSessionBrowserTabOverview.kt,246,DANGER,identity on neutral surfaces; explicit state/content tint preserved
@@ -990,8 +990,8 @@ material,Download,apps/android/src/main/java/com/kiyori/feature/player/PlayerChr
 material,Download,apps/android/src/main/java/com/kiyori/feature/player/PlayerPanels.kt,110,DOWNLOAD,identity on neutral surfaces; explicit state/content tint preserved
 material,Download,apps/android/src/main/java/com/kiyori/feature/settings/screens/MnnModelDownloadScreen.kt,439,DOWNLOAD,identity on neutral surfaces; explicit state/content tint preserved
 material,Download,apps/android/src/main/java/com/kiyori/feature/settings/sections/ModelApiSettingsSection.kt,1797,DOWNLOAD,identity on neutral surfaces; explicit state/content tint preserved
-material,Download,apps/android/src/main/java/com/kiyori/feature/toolbox/MusicNavigationDrawer.kt,83,DOWNLOAD,identity on neutral surfaces; explicit state/content tint preserved
-material,Download,apps/android/src/main/java/com/kiyori/feature/toolbox/MusicPlayerPage.kt,402,DOWNLOAD,identity on neutral surfaces; explicit state/content tint preserved
+material,Download,apps/android/src/main/java/com/kiyori/feature/toolbox/music/MusicNavigationDrawer.kt,83,DOWNLOAD,identity on neutral surfaces; explicit state/content tint preserved
+material,Download,apps/android/src/main/java/com/kiyori/feature/toolbox/music/MusicPlayerPage.kt,402,DOWNLOAD,identity on neutral surfaces; explicit state/content tint preserved
 material,Download,apps/android/src/main/java/com/kiyori/integration/ai/onboarding/KiyoriOnboardingScreen.kt,543,DOWNLOAD,identity on neutral surfaces; explicit state/content tint preserved
 material,Download,apps/android/src/main/java/com/kiyori/integration/ai/onboarding/KiyoriOnboardingScreen.kt,1432,DOWNLOAD,identity on neutral surfaces; explicit state/content tint preserved
 material,Download,apps/android/src/main/java/com/kiyori/ui/common/icons/KiyoriActionIcons.kt,48,DOWNLOAD,identity on neutral surfaces; explicit state/content tint preserved
@@ -1184,11 +1184,11 @@ material,Favorite,apps/android/src/main/java/com/kiyori/feature/settings/screens
 material,Favorite,apps/android/src/main/java/com/kiyori/feature/settings/screens/TagMarketBilingualData.kt,118,FAVORITE,identity on neutral surfaces; explicit state/content tint preserved
 material,Favorite,apps/android/src/main/java/com/kiyori/feature/settings/screens/TagMarketBilingualData.kt,142,FAVORITE,identity on neutral surfaces; explicit state/content tint preserved
 material,Favorite,apps/android/src/main/java/com/kiyori/feature/settings/screens/TagMarketBilingualData.kt,168,FAVORITE,identity on neutral surfaces; explicit state/content tint preserved
-material,Favorite,apps/android/src/main/java/com/kiyori/feature/toolbox/MusicNavigationDrawer.kt,71,FAVORITE,identity on neutral surfaces; explicit state/content tint preserved
-material,Favorite,apps/android/src/main/java/com/kiyori/feature/toolbox/MusicPlaybackUi.kt,257,FAVORITE,identity on neutral surfaces; explicit state/content tint preserved
-material,FavoriteBorder,apps/android/src/main/java/com/kiyori/feature/toolbox/MusicPlaybackUi.kt,257,FAVORITE,identity on neutral surfaces; explicit state/content tint preserved
-material,FavoriteBorder,apps/android/src/main/java/com/kiyori/feature/toolbox/MusicPlayerPage.kt,401,FAVORITE,identity on neutral surfaces; explicit state/content tint preserved
-material,FavoriteBorder,apps/android/src/main/java/com/kiyori/feature/toolbox/MusicPlayerPage.kt,465,FAVORITE,identity on neutral surfaces; explicit state/content tint preserved
+material,Favorite,apps/android/src/main/java/com/kiyori/feature/toolbox/music/MusicNavigationDrawer.kt,71,FAVORITE,identity on neutral surfaces; explicit state/content tint preserved
+material,Favorite,apps/android/src/main/java/com/kiyori/feature/toolbox/music/MusicPlaybackUi.kt,257,FAVORITE,identity on neutral surfaces; explicit state/content tint preserved
+material,FavoriteBorder,apps/android/src/main/java/com/kiyori/feature/toolbox/music/MusicPlaybackUi.kt,257,FAVORITE,identity on neutral surfaces; explicit state/content tint preserved
+material,FavoriteBorder,apps/android/src/main/java/com/kiyori/feature/toolbox/music/MusicPlayerPage.kt,401,FAVORITE,identity on neutral surfaces; explicit state/content tint preserved
+material,FavoriteBorder,apps/android/src/main/java/com/kiyori/feature/toolbox/music/MusicPlayerPage.kt,465,FAVORITE,identity on neutral surfaces; explicit state/content tint preserved
 material,FileCopy,apps/android/src/main/java/com/kiyori/feature/files/components/FileManagerCopyUi.kt,102,NEUTRAL,identity on neutral surfaces; explicit state/content tint preserved
 material,FileDownload,apps/android/src/main/java/com/kiyori/feature/browser/WebSessionBrowserDiagnosticSheet.kt,168,DOWNLOAD,identity on neutral surfaces; explicit state/content tint preserved
 material,FileDownload,apps/android/src/main/java/com/kiyori/feature/browser/WebSessionUserscriptDetail.kt,468,DOWNLOAD,identity on neutral surfaces; explicit state/content tint preserved
@@ -1199,7 +1199,7 @@ material,FileDownload,apps/android/src/main/java/com/kiyori/feature/settings/scr
 material,FileDownload,apps/android/src/main/java/com/kiyori/feature/settings/screens/ModelPromptsSettingsScreen.kt,2175,DOWNLOAD,identity on neutral surfaces; explicit state/content tint preserved
 material,FileDownload,apps/android/src/main/java/com/kiyori/feature/settings/screens/ModelPromptsSettingsScreen.kt,2632,DOWNLOAD,identity on neutral surfaces; explicit state/content tint preserved
 material,FileDownload,apps/android/src/main/java/com/kiyori/feature/settings/sections/AdvancedSettingsSection.kt,554,DOWNLOAD,identity on neutral surfaces; explicit state/content tint preserved
-material,FileDownload,apps/android/src/main/java/com/kiyori/feature/toolbox/MusicPlaybackUi.kt,260,DOWNLOAD,identity on neutral surfaces; explicit state/content tint preserved
+material,FileDownload,apps/android/src/main/java/com/kiyori/feature/toolbox/music/MusicPlaybackUi.kt,260,DOWNLOAD,identity on neutral surfaces; explicit state/content tint preserved
 material,FileOpen,apps/android/src/main/java/com/kiyori/feature/chat/components/part/ToolDisplayComponents.kt,551,NEUTRAL,identity on neutral surfaces; explicit state/content tint preserved
 material,FileOpen,apps/android/src/main/java/com/kiyori/feature/player/PlayerPanels.kt,136,NEUTRAL,identity on neutral surfaces; explicit state/content tint preserved
 material,FileOpen,apps/android/src/main/java/com/kiyori/feature/settings/screens/ChatBackupSettingsScreen.kt,938,NEUTRAL,identity on neutral surfaces; explicit state/content tint preserved
@@ -1269,7 +1269,7 @@ material,FolderOpen,apps/android/src/main/java/com/kiyori/feature/knowledge/scre
 material,FolderOpen,apps/android/src/main/java/com/kiyori/feature/knowledge/screens/MemoryTopBarActions.kt,25,FOLDER,identity on neutral surfaces; explicit state/content tint preserved
 material,FolderOpen,apps/android/src/main/java/com/kiyori/feature/settings/screens/ArtifactStorageSettingsScreen.kt,138,FOLDER,identity on neutral surfaces; explicit state/content tint preserved
 material,FolderOpen,apps/android/src/main/java/com/kiyori/feature/settings/screens/ChatHistorySettingsScreen.kt,2167,FOLDER,identity on neutral surfaces; explicit state/content tint preserved
-material,FolderOpen,apps/android/src/main/java/com/kiyori/feature/toolbox/MusicPlayerPage.kt,264,FOLDER,identity on neutral surfaces; explicit state/content tint preserved
+material,FolderOpen,apps/android/src/main/java/com/kiyori/feature/toolbox/music/MusicPlayerPage.kt,264,FOLDER,identity on neutral surfaces; explicit state/content tint preserved
 material,FolderOpen,apps/android/src/main/java/com/kiyori/feature/toolbox/screens/shellexecutor/ShellCommandManager.kt,114,FOLDER,identity on neutral surfaces; explicit state/content tint preserved
 material,FolderSpecial,apps/android/src/main/java/com/kiyori/integration/ai/onboarding/KiyoriPermissionPresentation.kt,283,FOLDER,identity on neutral surfaces; explicit state/content tint preserved
 material,FolderZip,apps/android/src/main/java/com/kiyori/app/ai/shell/KiyoriFileManagementPage.kt,73,BACKUP,identity on neutral surfaces; explicit state/content tint preserved
@@ -1301,7 +1301,7 @@ material,FullscreenExit,apps/android/src/main/java/com/kiyori/ui/common/displays
 material,FullscreenExit,apps/android/src/main/java/com/kiyori/ui/common/displays/VirtualDisplayOverlay.kt,1099,NEUTRAL,identity on neutral surfaces; explicit state/content tint preserved
 material,Functions,apps/android/src/main/java/com/kiyori/feature/chat/webview/workspace/editor/completion/CompletionPopup.kt,117,CODE,identity on neutral surfaces; explicit state/content tint preserved
 material,Grain,apps/android/src/main/java/com/kiyori/app/shell/KiyoriSoftwareHome.kt,752,NEUTRAL,identity on neutral surfaces; explicit state/content tint preserved
-material,GraphicEq,apps/android/src/main/java/com/kiyori/feature/toolbox/MusicDrawers.kt,75,AUDIO,identity on neutral surfaces; explicit state/content tint preserved
+material,GraphicEq,apps/android/src/main/java/com/kiyori/feature/toolbox/music/MusicDrawers.kt,75,AUDIO,identity on neutral surfaces; explicit state/content tint preserved
 material,GridView,apps/android/src/main/java/com/kiyori/app/ai/shell/KiyoriFileSearchPage.kt,267,NEUTRAL,identity on neutral surfaces; explicit state/content tint preserved
 material,GridView,apps/android/src/main/java/com/kiyori/feature/documents/DocumentLibraryScreen.kt,131,NEUTRAL,identity on neutral surfaces; explicit state/content tint preserved
 material,GridView,apps/android/src/main/java/com/kiyori/feature/files/components/FileManagerCategoryChrome.kt,74,NEUTRAL,identity on neutral surfaces; explicit state/content tint preserved
@@ -1330,7 +1330,7 @@ material,History,apps/android/src/main/java/com/kiyori/feature/settings/componen
 material,History,apps/android/src/main/java/com/kiyori/feature/settings/components/BackupManagementCards.kt,157,BROWSER,identity on neutral surfaces; explicit state/content tint preserved
 material,History,apps/android/src/main/java/com/kiyori/feature/settings/screens/ChatHistorySettingsScreen.kt,765,BROWSER,identity on neutral surfaces; explicit state/content tint preserved
 material,History,apps/android/src/main/java/com/kiyori/feature/settings/screens/ContextSummarySettingsScreen.kt,720,BROWSER,identity on neutral surfaces; explicit state/content tint preserved
-material,History,apps/android/src/main/java/com/kiyori/feature/toolbox/MusicNavigationDrawer.kt,77,BROWSER,identity on neutral surfaces; explicit state/content tint preserved
+material,History,apps/android/src/main/java/com/kiyori/feature/toolbox/music/MusicNavigationDrawer.kt,77,BROWSER,identity on neutral surfaces; explicit state/content tint preserved
 material,History,apps/android/src/main/java/com/kiyori/feature/toolbox/screens/processlimit/ProcessLimitRemoverScreen.kt,408,BROWSER,identity on neutral surfaces; explicit state/content tint preserved
 material,History,apps/android/src/main/java/com/kiyori/feature/toolbox/screens/shellexecutor/ShellExecutorScreen.kt,212,BROWSER,identity on neutral surfaces; explicit state/content tint preserved
 material,History,apps/android/src/main/java/com/kiyori/ui/common/NavItem.kt,42,BROWSER,identity on neutral surfaces; explicit state/content tint preserved
@@ -1489,7 +1489,7 @@ material,KeyboardArrowDown,apps/android/src/main/java/com/kiyori/feature/setting
 material,KeyboardArrowDown,apps/android/src/main/java/com/kiyori/feature/settings/sections/ModelApiSettingsSection.kt,980,NEUTRAL,identity on neutral surfaces; explicit state/content tint preserved
 material,KeyboardArrowDown,apps/android/src/main/java/com/kiyori/feature/settings/sections/ModelApiSettingsSection.kt,1728,NEUTRAL,identity on neutral surfaces; explicit state/content tint preserved
 material,KeyboardArrowDown,apps/android/src/main/java/com/kiyori/feature/startup/screens/PluginLoadingScreen.kt,251,NEUTRAL,identity on neutral surfaces; explicit state/content tint preserved
-material,KeyboardArrowDown,apps/android/src/main/java/com/kiyori/feature/toolbox/MusicPlaybackUi.kt,167,NEUTRAL,identity on neutral surfaces; explicit state/content tint preserved
+material,KeyboardArrowDown,apps/android/src/main/java/com/kiyori/feature/toolbox/music/MusicPlaybackUi.kt,167,NEUTRAL,identity on neutral surfaces; explicit state/content tint preserved
 material,KeyboardArrowDown,apps/android/src/main/java/com/kiyori/runtime/tools/builtin/standard/StandardWebVisitTool.kt,1532,NEUTRAL,identity on neutral surfaces; explicit state/content tint preserved
 material,KeyboardArrowDown,apps/android/src/main/java/com/kiyori/ui/components/KiyoriScrollHandle.kt,54,NEUTRAL,identity on neutral surfaces; explicit state/content tint preserved
 material,KeyboardArrowLeft,apps/android/src/main/java/com/kiyori/app/ai/shell/KiyoriBrowserTextSizePage.kt,172,NEUTRAL,identity on neutral surfaces; explicit state/content tint preserved
@@ -1556,16 +1556,16 @@ material,Language,apps/android/src/main/java/com/kiyori/feature/files/components
 material,Language,apps/android/src/main/java/com/kiyori/feature/github/GitHubLoginWebViewDialog.kt,149,BROWSER,identity on neutral surfaces; explicit state/content tint preserved
 material,Language,apps/android/src/main/java/com/kiyori/feature/scanner/KiyoriCodeScannerPage.kt,135,BROWSER,identity on neutral surfaces; explicit state/content tint preserved
 material,Language,apps/android/src/main/java/com/kiyori/feature/settings/screens/LanguageSettingsScreen.kt,175,BROWSER,identity on neutral surfaces; explicit state/content tint preserved
-material,Language,apps/android/src/main/java/com/kiyori/feature/toolbox/MusicNavigationDrawer.kt,91,BROWSER,identity on neutral surfaces; explicit state/content tint preserved
+material,Language,apps/android/src/main/java/com/kiyori/feature/toolbox/music/MusicNavigationDrawer.kt,91,BROWSER,identity on neutral surfaces; explicit state/content tint preserved
 material,Language,apps/android/src/main/java/com/kiyori/integration/ai/onboarding/KiyoriOnboardingScreen.kt,1170,BROWSER,identity on neutral surfaces; explicit state/content tint preserved
 material,Launch,apps/android/src/main/java/com/kiyori/feature/toolbox/screens/defaultassistant/DefaultAssistantGuideScreen.kt,416,NEUTRAL,identity on neutral surfaces; explicit state/content tint preserved
 material,Layers,apps/android/src/main/java/com/kiyori/feature/documents/DocumentViewerDrawers.kt,52,NEUTRAL,identity on neutral surfaces; explicit state/content tint preserved
 material,Layers,apps/android/src/main/java/com/kiyori/feature/documents/DocumentViewerShell.kt,194,NEUTRAL,identity on neutral surfaces; explicit state/content tint preserved
 material,Layers,apps/android/src/main/java/com/kiyori/integration/ai/onboarding/KiyoriPermissionPresentation.kt,291,NEUTRAL,identity on neutral surfaces; explicit state/content tint preserved
-material,Leaderboard,apps/android/src/main/java/com/kiyori/feature/toolbox/MusicNavigationDrawer.kt,101,AUTOMATION,identity on neutral surfaces; explicit state/content tint preserved
+material,Leaderboard,apps/android/src/main/java/com/kiyori/feature/toolbox/music/MusicNavigationDrawer.kt,101,AUTOMATION,identity on neutral surfaces; explicit state/content tint preserved
 material,LibraryBooks,apps/android/src/main/java/com/kiyori/feature/browser/WebSessionHistorySheet.kt,750,DOCUMENT,identity on neutral surfaces; explicit state/content tint preserved
-material,LibraryMusic,apps/android/src/main/java/com/kiyori/feature/toolbox/MusicPlayerPage.kt,404,AUDIO,identity on neutral surfaces; explicit state/content tint preserved
-material,LibraryMusic,apps/android/src/main/java/com/kiyori/feature/toolbox/MusicPlayerPage.kt,468,AUDIO,identity on neutral surfaces; explicit state/content tint preserved
+material,LibraryMusic,apps/android/src/main/java/com/kiyori/feature/toolbox/music/MusicPlayerPage.kt,404,AUDIO,identity on neutral surfaces; explicit state/content tint preserved
+material,LibraryMusic,apps/android/src/main/java/com/kiyori/feature/toolbox/music/MusicPlayerPage.kt,468,AUDIO,identity on neutral surfaces; explicit state/content tint preserved
 material,LightMode,apps/android/src/main/java/com/kiyori/app/ai/shell/KiyoriSettingsHomePage.kt,351,APPEARANCE,identity on neutral surfaces; explicit state/content tint preserved
 material,LightMode,apps/android/src/main/java/com/kiyori/app/ai/shell/KiyoriSettingsHomePage.kt,419,APPEARANCE,identity on neutral surfaces; explicit state/content tint preserved
 material,Lightbulb,apps/android/src/main/java/com/kiyori/feature/settings/sections/ModelParametersSection.kt,420,AI,identity on neutral surfaces; explicit state/content tint preserved
@@ -1631,10 +1631,10 @@ material,Login,apps/android/src/main/java/com/kiyori/feature/extensions/screens/
 material,Login,apps/android/src/main/java/com/kiyori/feature/settings/screens/GitHubAccountScreen.kt,149,NEUTRAL,identity on neutral surfaces; explicit state/content tint preserved
 material,Logout,apps/android/src/main/java/com/kiyori/feature/extensions/screens/UnifiedMarketScreen.kt,1036,EXIT,identity on neutral surfaces; explicit state/content tint preserved
 material,Logout,apps/android/src/main/java/com/kiyori/feature/settings/screens/GitHubAccountScreen.kt,125,EXIT,identity on neutral surfaces; explicit state/content tint preserved
-material,LooksOne,apps/android/src/main/java/com/kiyori/feature/toolbox/MusicPlaybackUi.kt,243,NEUTRAL,identity on neutral surfaces; explicit state/content tint preserved
+material,LooksOne,apps/android/src/main/java/com/kiyori/feature/toolbox/music/MusicPlaybackUi.kt,243,NEUTRAL,identity on neutral surfaces; explicit state/content tint preserved
 material,Loop,apps/android/src/main/java/com/kiyori/feature/settings/sections/ThemeSettingsBackgroundSection.kt,364,AUTOMATION,identity on neutral surfaces; explicit state/content tint preserved
 material,Loop,apps/android/src/main/java/com/kiyori/feature/settings/sections/ThemeSettingsBackgroundSection.kt,366,AUTOMATION,identity on neutral surfaces; explicit state/content tint preserved
-material,Lyrics,apps/android/src/main/java/com/kiyori/feature/toolbox/MusicPlayerPage.kt,402,READING,identity on neutral surfaces; explicit state/content tint preserved
+material,Lyrics,apps/android/src/main/java/com/kiyori/feature/toolbox/music/MusicPlayerPage.kt,402,READING,identity on neutral surfaces; explicit state/content tint preserved
 material,Memory,apps/android/src/main/java/com/kiyori/feature/chat/components/AttachmentSelector.kt,202,MEMORY,identity on neutral surfaces; explicit state/content tint preserved
 material,Memory,apps/android/src/main/java/com/kiyori/feature/chat/components/AttachmentSelector.kt,417,MEMORY,identity on neutral surfaces; explicit state/content tint preserved
 material,Memory,apps/android/src/main/java/com/kiyori/feature/extensions/screens/PackageCategoryUiPolicy.kt,443,MEMORY,identity on neutral surfaces; explicit state/content tint preserved
@@ -1644,7 +1644,7 @@ material,Memory,apps/android/src/main/java/com/kiyori/ui/common/NavItem.kt,46,ME
 material,Menu,apps/android/src/main/java/com/kiyori/app/ai/components/AppContent.kt,337,NEUTRAL,identity on neutral surfaces; explicit state/content tint preserved
 material,Menu,apps/android/src/main/java/com/kiyori/app/ai/shell/KiyoriCollapsingSettingsPage.kt,273,NEUTRAL,identity on neutral surfaces; explicit state/content tint preserved
 material,Menu,apps/android/src/main/java/com/kiyori/feature/documents/DocumentViewerShell.kt,196,NEUTRAL,identity on neutral surfaces; explicit state/content tint preserved
-material,Menu,apps/android/src/main/java/com/kiyori/feature/toolbox/MusicSearchUi.kt,42,NEUTRAL,identity on neutral surfaces; explicit state/content tint preserved
+material,Menu,apps/android/src/main/java/com/kiyori/feature/toolbox/music/MusicSearchUi.kt,42,NEUTRAL,identity on neutral surfaces; explicit state/content tint preserved
 material,MenuBook,apps/android/src/main/java/com/kiyori/feature/documents/DocumentHomeScreen.kt,19,READING,identity on neutral surfaces; explicit state/content tint preserved
 material,MenuBook,apps/android/src/main/java/com/kiyori/feature/documents/DocumentViewerDrawers.kt,138,READING,identity on neutral surfaces; explicit state/content tint preserved
 material,MenuBook,apps/android/src/main/java/com/kiyori/feature/documents/DocumentViewerShell.kt,198,READING,identity on neutral surfaces; explicit state/content tint preserved
@@ -1679,7 +1679,7 @@ material,MoreHoriz,apps/android/src/main/java/com/kiyori/feature/documents/Docum
 material,MoreHoriz,apps/android/src/main/java/com/kiyori/feature/files/FileManagerCategoryScreen.kt,176,NEUTRAL,identity on neutral surfaces; explicit state/content tint preserved
 material,MoreHoriz,apps/android/src/main/java/com/kiyori/feature/settings/components/ExpandableStatusText.kt,60,NEUTRAL,identity on neutral surfaces; explicit state/content tint preserved
 material,MoreHoriz,apps/android/src/main/java/com/kiyori/feature/settings/components/ModelNameTagEditor.kt,430,NEUTRAL,identity on neutral surfaces; explicit state/content tint preserved
-material,MoreHoriz,apps/android/src/main/java/com/kiyori/feature/toolbox/MusicPlaybackUi.kt,266,NEUTRAL,identity on neutral surfaces; explicit state/content tint preserved
+material,MoreHoriz,apps/android/src/main/java/com/kiyori/feature/toolbox/music/MusicPlaybackUi.kt,266,NEUTRAL,identity on neutral surfaces; explicit state/content tint preserved
 material,MoreVert,apps/android/src/main/java/com/kiyori/app/ai/shell/KiyoriFileHomeManager.kt,129,NEUTRAL,identity on neutral surfaces; explicit state/content tint preserved
 material,MoreVert,apps/android/src/main/java/com/kiyori/app/ai/shell/KiyoriNetworkProxySettingsPage.kt,1312,NEUTRAL,identity on neutral surfaces; explicit state/content tint preserved
 material,MoreVert,apps/android/src/main/java/com/kiyori/app/ai/shell/KiyoriNetworkProxySettingsPage.kt,2118,NEUTRAL,identity on neutral surfaces; explicit state/content tint preserved
@@ -1700,8 +1700,8 @@ material,MoreVert,apps/android/src/main/java/com/kiyori/feature/player/PlayerChr
 material,MoreVert,apps/android/src/main/java/com/kiyori/feature/settings/screens/ModelPromptsSettingsScreen.kt,2393,NEUTRAL,identity on neutral surfaces; explicit state/content tint preserved
 material,MoreVert,apps/android/src/main/java/com/kiyori/feature/settings/screens/ModelPromptsSettingsScreen.kt,2864,NEUTRAL,identity on neutral surfaces; explicit state/content tint preserved
 material,MoreVert,apps/android/src/main/java/com/kiyori/feature/settings/screens/UserPreferencesSettingsScreen.kt,322,NEUTRAL,identity on neutral surfaces; explicit state/content tint preserved
-material,MoreVert,apps/android/src/main/java/com/kiyori/feature/toolbox/MusicPlaybackUi.kt,308,NEUTRAL,identity on neutral surfaces; explicit state/content tint preserved
-material,MoreVert,apps/android/src/main/java/com/kiyori/feature/toolbox/MusicPlayerPage.kt,514,NEUTRAL,identity on neutral surfaces; explicit state/content tint preserved
+material,MoreVert,apps/android/src/main/java/com/kiyori/feature/toolbox/music/MusicPlaybackUi.kt,308,NEUTRAL,identity on neutral surfaces; explicit state/content tint preserved
+material,MoreVert,apps/android/src/main/java/com/kiyori/feature/toolbox/music/MusicPlayerPage.kt,514,NEUTRAL,identity on neutral surfaces; explicit state/content tint preserved
 material,MoreVert,apps/android/src/main/java/com/kiyori/feature/toolbox/ToolboxGroupManager.kt,53,NEUTRAL,identity on neutral surfaces; explicit state/content tint preserved
 material,Movie,apps/android/src/main/java/com/kiyori/feature/bilibili/BiliHubScreen.kt,81,VIDEO,identity on neutral surfaces; explicit state/content tint preserved
 material,Movie,apps/android/src/main/java/com/kiyori/feature/bilibili/BiliLibraryScreen.kt,271,VIDEO,identity on neutral surfaces; explicit state/content tint preserved
@@ -1710,9 +1710,9 @@ material,MusicNote,apps/android/src/main/java/com/kiyori/app/ai/shell/KiyoriFile
 material,MusicNote,apps/android/src/main/java/com/kiyori/feature/browser/WebSessionHistorySheet.kt,749,AUDIO,identity on neutral surfaces; explicit state/content tint preserved
 material,MusicNote,apps/android/src/main/java/com/kiyori/feature/browser/WebSessionMediaCandidateSheet.kt,512,AUDIO,identity on neutral surfaces; explicit state/content tint preserved
 material,MusicNote,apps/android/src/main/java/com/kiyori/feature/files/FileOpenWithDialog.kt,56,AUDIO,identity on neutral surfaces; explicit state/content tint preserved
-material,MusicNote,apps/android/src/main/java/com/kiyori/feature/toolbox/MusicDownloads.kt,146,AUDIO,identity on neutral surfaces; explicit state/content tint preserved
-material,MusicNote,apps/android/src/main/java/com/kiyori/feature/toolbox/MusicPlayerPage.kt,377,AUDIO,identity on neutral surfaces; explicit state/content tint preserved
-material,MusicNote,apps/android/src/main/java/com/kiyori/feature/toolbox/MusicPlayerPage.kt,534,AUDIO,identity on neutral surfaces; explicit state/content tint preserved
+material,MusicNote,apps/android/src/main/java/com/kiyori/feature/toolbox/music/MusicDownloads.kt,146,AUDIO,identity on neutral surfaces; explicit state/content tint preserved
+material,MusicNote,apps/android/src/main/java/com/kiyori/feature/toolbox/music/MusicPlayerPage.kt,377,AUDIO,identity on neutral surfaces; explicit state/content tint preserved
+material,MusicNote,apps/android/src/main/java/com/kiyori/feature/toolbox/music/MusicPlayerPage.kt,534,AUDIO,identity on neutral surfaces; explicit state/content tint preserved
 material,MusicNote,apps/android/src/main/java/com/kiyori/feature/toolbox/ToolboxCatalog.kt,62,AUDIO,identity on neutral surfaces; explicit state/content tint preserved
 material,MyLocation,apps/android/src/main/java/com/kiyori/feature/documents/DocumentViewerDrawers.kt,112,NEUTRAL,identity on neutral surfaces; explicit state/content tint preserved
 material,MyLocation,apps/android/src/main/java/com/kiyori/feature/documents/DocumentViewerShell.kt,208,NEUTRAL,identity on neutral surfaces; explicit state/content tint preserved
@@ -1730,7 +1730,7 @@ material,Notifications,apps/android/src/main/java/com/kiyori/feature/extensions/
 material,Notifications,apps/android/src/main/java/com/kiyori/feature/floating/ui/window/components/AttachmentPanel.kt,78,WARNING,identity on neutral surfaces; explicit state/content tint preserved
 material,Notifications,apps/android/src/main/java/com/kiyori/integration/ai/onboarding/KiyoriPermissionPresentation.kt,195,WARNING,identity on neutral surfaces; explicit state/content tint preserved
 material,NotificationsActive,apps/android/src/main/java/com/kiyori/integration/ai/onboarding/KiyoriPermissionPresentation.kt,331,WARNING,identity on neutral surfaces; explicit state/content tint preserved
-material,OndemandVideo,apps/android/src/main/java/com/kiyori/feature/toolbox/MusicPlaybackUi.kt,172,VIDEO,identity on neutral surfaces; explicit state/content tint preserved
+material,OndemandVideo,apps/android/src/main/java/com/kiyori/feature/toolbox/music/MusicPlaybackUi.kt,172,VIDEO,identity on neutral surfaces; explicit state/content tint preserved
 material,OpenInBrowser,apps/android/src/main/java/com/kiyori/feature/about/screens/KiyoriOpenSourceLicensesPage.kt,219,BROWSER,identity on neutral surfaces; explicit state/content tint preserved
 material,OpenInBrowser,apps/android/src/main/java/com/kiyori/feature/about/screens/OpenSourceLicenses.kt,362,BROWSER,identity on neutral surfaces; explicit state/content tint preserved
 material,OpenInBrowser,apps/android/src/main/java/com/kiyori/feature/browser/WebSessionHistoryDialogs.kt,82,BROWSER,identity on neutral surfaces; explicit state/content tint preserved
@@ -1760,9 +1760,9 @@ material,Pause,apps/android/src/main/java/com/kiyori/feature/chat/components/Cha
 material,Pause,apps/android/src/main/java/com/kiyori/feature/documents/DocumentNovelControls.kt,434,NEUTRAL,identity on neutral surfaces; explicit state/content tint preserved
 material,Pause,apps/android/src/main/java/com/kiyori/feature/documents/DocumentViewerScreen.kt,609,NEUTRAL,identity on neutral surfaces; explicit state/content tint preserved
 material,Pause,apps/android/src/main/java/com/kiyori/feature/settings/screens/MnnModelDownloadScreen.kt,521,NEUTRAL,identity on neutral surfaces; explicit state/content tint preserved
-material,Pause,apps/android/src/main/java/com/kiyori/feature/toolbox/MusicDownloads.kt,155,NEUTRAL,identity on neutral surfaces; explicit state/content tint preserved
-material,Pause,apps/android/src/main/java/com/kiyori/feature/toolbox/MusicPlaybackUi.kt,98,NEUTRAL,identity on neutral surfaces; explicit state/content tint preserved
-material,Pause,apps/android/src/main/java/com/kiyori/feature/toolbox/MusicPlaybackUi.kt,246,NEUTRAL,identity on neutral surfaces; explicit state/content tint preserved
+material,Pause,apps/android/src/main/java/com/kiyori/feature/toolbox/music/MusicDownloads.kt,155,NEUTRAL,identity on neutral surfaces; explicit state/content tint preserved
+material,Pause,apps/android/src/main/java/com/kiyori/feature/toolbox/music/MusicPlaybackUi.kt,98,NEUTRAL,identity on neutral surfaces; explicit state/content tint preserved
+material,Pause,apps/android/src/main/java/com/kiyori/feature/toolbox/music/MusicPlaybackUi.kt,246,NEUTRAL,identity on neutral surfaces; explicit state/content tint preserved
 material,Pause,apps/android/src/main/java/com/kiyori/feature/toolbox/screens/StreamMarkdownDemo.kt,197,NEUTRAL,identity on neutral surfaces; explicit state/content tint preserved
 material,Pause,apps/android/src/main/java/com/kiyori/ui/common/displays/UIAutomationProgressOverlay.kt,503,NEUTRAL,identity on neutral surfaces; explicit state/content tint preserved
 material,Pause,apps/android/src/main/java/com/kiyori/ui/common/displays/VirtualDisplayOverlay.kt,1264,NEUTRAL,identity on neutral surfaces; explicit state/content tint preserved
@@ -1787,7 +1787,7 @@ material,Person,apps/android/src/main/java/com/kiyori/feature/settings/screens/M
 material,Person,apps/android/src/main/java/com/kiyori/feature/settings/sections/ThemeSettingsCoreSections.kt,107,ACCOUNT,identity on neutral surfaces; explicit state/content tint preserved
 material,Person,apps/android/src/main/java/com/kiyori/feature/settings/sections/ThemeSettingsCoreSections.kt,2524,ACCOUNT,identity on neutral surfaces; explicit state/content tint preserved
 material,Person,apps/android/src/main/java/com/kiyori/feature/settings/sections/ThemeSettingsFontAvatarSections.kt,311,ACCOUNT,identity on neutral surfaces; explicit state/content tint preserved
-material,PersonOutline,apps/android/src/main/java/com/kiyori/feature/toolbox/MusicPlayerPage.kt,437,ACCOUNT,identity on neutral surfaces; explicit state/content tint preserved
+material,PersonOutline,apps/android/src/main/java/com/kiyori/feature/toolbox/music/MusicPlayerPage.kt,437,ACCOUNT,identity on neutral surfaces; explicit state/content tint preserved
 material,Phone,apps/android/src/main/java/com/kiyori/feature/floating/ui/fullscreen/components/BottomControlBar.kt,346,NEUTRAL,identity on neutral surfaces; explicit state/content tint preserved
 material,Phone,apps/android/src/main/java/com/kiyori/feature/toolbox/screens/apppermissions/AppPermissionsScreen.kt,130,NEUTRAL,identity on neutral surfaces; explicit state/content tint preserved
 material,Phone,apps/android/src/main/java/com/kiyori/integration/ai/onboarding/KiyoriPermissionPresentation.kt,243,NEUTRAL,identity on neutral surfaces; explicit state/content tint preserved
@@ -1831,11 +1831,11 @@ material,PlayArrow,apps/android/src/main/java/com/kiyori/feature/extensions/dial
 material,PlayArrow,apps/android/src/main/java/com/kiyori/feature/extensions/screens/PackageManagerHeader.kt,357,NEUTRAL,identity on neutral surfaces; explicit state/content tint preserved
 material,PlayArrow,apps/android/src/main/java/com/kiyori/feature/player/PlayerPanels.kt,351,NEUTRAL,identity on neutral surfaces; explicit state/content tint preserved
 material,PlayArrow,apps/android/src/main/java/com/kiyori/feature/settings/screens/MnnModelDownloadScreen.kt,571,NEUTRAL,identity on neutral surfaces; explicit state/content tint preserved
-material,PlayArrow,apps/android/src/main/java/com/kiyori/feature/toolbox/MusicDownloads.kt,145,NEUTRAL,identity on neutral surfaces; explicit state/content tint preserved
-material,PlayArrow,apps/android/src/main/java/com/kiyori/feature/toolbox/MusicLyricsView.kt,108,NEUTRAL,identity on neutral surfaces; explicit state/content tint preserved
-material,PlayArrow,apps/android/src/main/java/com/kiyori/feature/toolbox/MusicPlaybackUi.kt,98,NEUTRAL,identity on neutral surfaces; explicit state/content tint preserved
-material,PlayArrow,apps/android/src/main/java/com/kiyori/feature/toolbox/MusicPlaybackUi.kt,246,NEUTRAL,identity on neutral surfaces; explicit state/content tint preserved
-material,PlayArrow,apps/android/src/main/java/com/kiyori/feature/toolbox/MusicPlayerPage.kt,401,NEUTRAL,identity on neutral surfaces; explicit state/content tint preserved
+material,PlayArrow,apps/android/src/main/java/com/kiyori/feature/toolbox/music/MusicDownloads.kt,145,NEUTRAL,identity on neutral surfaces; explicit state/content tint preserved
+material,PlayArrow,apps/android/src/main/java/com/kiyori/feature/toolbox/music/MusicLyricsView.kt,108,NEUTRAL,identity on neutral surfaces; explicit state/content tint preserved
+material,PlayArrow,apps/android/src/main/java/com/kiyori/feature/toolbox/music/MusicPlaybackUi.kt,98,NEUTRAL,identity on neutral surfaces; explicit state/content tint preserved
+material,PlayArrow,apps/android/src/main/java/com/kiyori/feature/toolbox/music/MusicPlaybackUi.kt,246,NEUTRAL,identity on neutral surfaces; explicit state/content tint preserved
+material,PlayArrow,apps/android/src/main/java/com/kiyori/feature/toolbox/music/MusicPlayerPage.kt,401,NEUTRAL,identity on neutral surfaces; explicit state/content tint preserved
 material,PlayArrow,apps/android/src/main/java/com/kiyori/feature/toolbox/screens/StreamMarkdownDemo.kt,197,NEUTRAL,identity on neutral surfaces; explicit state/content tint preserved
 material,PlayArrow,apps/android/src/main/java/com/kiyori/feature/toolbox/screens/sqlviewer/SqlViewerScreen.kt,172,NEUTRAL,identity on neutral surfaces; explicit state/content tint preserved
 material,PlayArrow,apps/android/src/main/java/com/kiyori/feature/toolbox/screens/texttospeech/TextToSpeechScreen.kt,458,NEUTRAL,identity on neutral surfaces; explicit state/content tint preserved
@@ -1860,12 +1860,12 @@ material,PlayCircle,apps/android/src/main/java/com/kiyori/feature/workflows/scre
 material,PlayCircle,apps/android/src/main/java/com/kiyori/feature/workflows/screens/WorkflowListScreen.kt,811,VIDEO,identity on neutral surfaces; explicit state/content tint preserved
 material,PlayCircle,apps/android/src/main/java/com/kiyori/feature/workflows/screens/WorkflowListScreen.kt,860,VIDEO,identity on neutral surfaces; explicit state/content tint preserved
 material,PlayCircle,apps/android/src/main/java/com/kiyori/integration/ai/onboarding/KiyoriOnboardingScreen.kt,550,VIDEO,identity on neutral surfaces; explicit state/content tint preserved
-material,PlaylistAdd,apps/android/src/main/java/com/kiyori/feature/toolbox/MusicPlayerPage.kt,403,NEUTRAL,identity on neutral surfaces; explicit state/content tint preserved
+material,PlaylistAdd,apps/android/src/main/java/com/kiyori/feature/toolbox/music/MusicPlayerPage.kt,403,NEUTRAL,identity on neutral surfaces; explicit state/content tint preserved
 material,PlaylistAddCheck,apps/android/src/main/java/com/kiyori/feature/settings/screens/ChatHistorySettingsScreen.kt,1305,SUCCESS,identity on neutral surfaces; explicit state/content tint preserved
 material,PlaylistPlay,apps/android/src/main/java/com/kiyori/feature/player/PlayerChrome.kt,112,NEUTRAL,identity on neutral surfaces; explicit state/content tint preserved
 material,PlaylistPlay,apps/android/src/main/java/com/kiyori/feature/player/PlayerPanels.kt,175,NEUTRAL,identity on neutral surfaces; explicit state/content tint preserved
-material,PlaylistPlay,apps/android/src/main/java/com/kiyori/feature/toolbox/MusicPlaybackUi.kt,243,NEUTRAL,identity on neutral surfaces; explicit state/content tint preserved
-material,PlaylistPlay,apps/android/src/main/java/com/kiyori/feature/toolbox/MusicPlayerPage.kt,403,NEUTRAL,identity on neutral surfaces; explicit state/content tint preserved
+material,PlaylistPlay,apps/android/src/main/java/com/kiyori/feature/toolbox/music/MusicPlaybackUi.kt,243,NEUTRAL,identity on neutral surfaces; explicit state/content tint preserved
+material,PlaylistPlay,apps/android/src/main/java/com/kiyori/feature/toolbox/music/MusicPlayerPage.kt,403,NEUTRAL,identity on neutral surfaces; explicit state/content tint preserved
 material,Policy,apps/android/src/main/java/com/kiyori/feature/about/screens/KiyoriOpenSourceLicensesPage.kt,212,SECURITY,identity on neutral surfaces; explicit state/content tint preserved
 material,Policy,apps/android/src/main/java/com/kiyori/feature/about/screens/OpenSourceLicenses.kt,349,SECURITY,identity on neutral surfaces; explicit state/content tint preserved
 material,Portrait,apps/android/src/main/java/com/kiyori/feature/chat/components/style/input/classic/ClassicChatSettingsBar.kt,438,ACCOUNT,identity on neutral surfaces; explicit state/content tint preserved
@@ -1897,9 +1897,9 @@ material,QrCode2,apps/android/src/main/java/com/kiyori/feature/scanner/KiyoriCod
 material,QrCode2,apps/android/src/main/java/com/kiyori/feature/settings/screens/ModelPromptsSettingsScreen.kt,1764,LINK,identity on neutral surfaces; explicit state/content tint preserved
 material,QrCodeScanner,apps/android/src/main/java/com/kiyori/feature/browser/WebSessionWebElementOverlays.kt,521,LINK,identity on neutral surfaces; explicit state/content tint preserved
 material,QrCodeScanner,apps/android/src/main/java/com/kiyori/feature/browser/WebSessionWebElementOverlays.kt,566,LINK,identity on neutral surfaces; explicit state/content tint preserved
-material,QueueMusic,apps/android/src/main/java/com/kiyori/feature/toolbox/MusicNavigationDrawer.kt,106,AUDIO,identity on neutral surfaces; explicit state/content tint preserved
-material,QueueMusic,apps/android/src/main/java/com/kiyori/feature/toolbox/MusicPlaybackUi.kt,106,AUDIO,identity on neutral surfaces; explicit state/content tint preserved
-material,QueueMusic,apps/android/src/main/java/com/kiyori/feature/toolbox/MusicPlaybackUi.kt,248,AUDIO,identity on neutral surfaces; explicit state/content tint preserved
+material,QueueMusic,apps/android/src/main/java/com/kiyori/feature/toolbox/music/MusicNavigationDrawer.kt,106,AUDIO,identity on neutral surfaces; explicit state/content tint preserved
+material,QueueMusic,apps/android/src/main/java/com/kiyori/feature/toolbox/music/MusicPlaybackUi.kt,106,AUDIO,identity on neutral surfaces; explicit state/content tint preserved
+material,QueueMusic,apps/android/src/main/java/com/kiyori/feature/toolbox/music/MusicPlaybackUi.kt,248,AUDIO,identity on neutral surfaces; explicit state/content tint preserved
 material,Radar,apps/android/src/main/java/com/kiyori/ui/common/icons/KiyoriActionIcons.kt,51,MEDIA_DISCOVERY,identity on neutral surfaces; explicit state/content tint preserved
 material,RadioButtonUnchecked,apps/android/src/main/java/com/kiyori/feature/browser/WebSessionDownloadDrawer.kt,974,NEUTRAL,identity on neutral surfaces; explicit state/content tint preserved
 material,RadioButtonUnchecked,apps/android/src/main/java/com/kiyori/feature/browser/WebSessionHistorySheet.kt,634,NEUTRAL,identity on neutral surfaces; explicit state/content tint preserved
@@ -1952,7 +1952,7 @@ material,Refresh,apps/android/src/main/java/com/kiyori/feature/settings/screens/
 material,Refresh,apps/android/src/main/java/com/kiyori/feature/settings/screens/MnnModelDownloadScreen.kt,665,NEUTRAL,identity on neutral surfaces; explicit state/content tint preserved
 material,Refresh,apps/android/src/main/java/com/kiyori/feature/settings/screens/SpeechServicesSettingsScreen.kt,2110,NEUTRAL,identity on neutral surfaces; explicit state/content tint preserved
 material,Refresh,apps/android/src/main/java/com/kiyori/feature/settings/screens/SpeechServicesSettingsScreen.kt,2301,NEUTRAL,identity on neutral surfaces; explicit state/content tint preserved
-material,Refresh,apps/android/src/main/java/com/kiyori/feature/toolbox/MusicDownloads.kt,155,NEUTRAL,identity on neutral surfaces; explicit state/content tint preserved
+material,Refresh,apps/android/src/main/java/com/kiyori/feature/toolbox/music/MusicDownloads.kt,155,NEUTRAL,identity on neutral surfaces; explicit state/content tint preserved
 material,Refresh,apps/android/src/main/java/com/kiyori/feature/toolbox/screens/StreamMarkdownDemo.kt,205,NEUTRAL,identity on neutral surfaces; explicit state/content tint preserved
 material,Refresh,apps/android/src/main/java/com/kiyori/feature/toolbox/screens/processlimit/ProcessLimitRemoverScreen.kt,278,NEUTRAL,identity on neutral surfaces; explicit state/content tint preserved
 material,Refresh,apps/android/src/main/java/com/kiyori/feature/toolbox/screens/shellexecutor/ShellExecutorScreen.kt,700,NEUTRAL,identity on neutral surfaces; explicit state/content tint preserved
@@ -1970,8 +1970,8 @@ material,RemoveCircleOutline,apps/android/src/main/java/com/kiyori/feature/docum
 material,RemoveCircleOutline,apps/android/src/main/java/com/kiyori/feature/toolbox/ToolboxGroupEditor.kt,148,NEUTRAL,identity on neutral surfaces; explicit state/content tint preserved
 material,Reorder,apps/android/src/main/java/com/kiyori/feature/settings/components/ModelNameTagEditor.kt,444,AUTOMATION,identity on neutral surfaces; explicit state/content tint preserved
 material,Repeat,apps/android/src/main/java/com/kiyori/feature/settings/sections/ModelParametersSection.kt,426,AUTOMATION,identity on neutral surfaces; explicit state/content tint preserved
-material,Repeat,apps/android/src/main/java/com/kiyori/feature/toolbox/MusicPlaybackUi.kt,243,AUTOMATION,identity on neutral surfaces; explicit state/content tint preserved
-material,RepeatOne,apps/android/src/main/java/com/kiyori/feature/toolbox/MusicPlaybackUi.kt,243,NEUTRAL,identity on neutral surfaces; explicit state/content tint preserved
+material,Repeat,apps/android/src/main/java/com/kiyori/feature/toolbox/music/MusicPlaybackUi.kt,243,AUTOMATION,identity on neutral surfaces; explicit state/content tint preserved
+material,RepeatOne,apps/android/src/main/java/com/kiyori/feature/toolbox/music/MusicPlaybackUi.kt,243,NEUTRAL,identity on neutral surfaces; explicit state/content tint preserved
 material,Reply,apps/android/src/main/java/com/kiyori/feature/chat/components/ChatArea.kt,1147,NEUTRAL,identity on neutral surfaces; explicit state/content tint preserved
 material,Reply,apps/android/src/main/java/com/kiyori/feature/chat/components/style/bubble/BubbleUserMessageComposable.kt,231,NEUTRAL,identity on neutral surfaces; explicit state/content tint preserved
 material,Reply,apps/android/src/main/java/com/kiyori/feature/chat/components/style/cursor/UserMessageComposable.kt,156,NEUTRAL,identity on neutral surfaces; explicit state/content tint preserved
@@ -2084,9 +2084,9 @@ material,Search,apps/android/src/main/java/com/kiyori/feature/settings/screens/S
 material,Search,apps/android/src/main/java/com/kiyori/feature/settings/screens/SpeechServicesSettingsScreen.kt,2025,BROWSER,identity on neutral surfaces; explicit state/content tint preserved
 material,Search,apps/android/src/main/java/com/kiyori/feature/settings/screens/SpeechServicesSettingsScreen.kt,2218,BROWSER,identity on neutral surfaces; explicit state/content tint preserved
 material,Search,apps/android/src/main/java/com/kiyori/feature/settings/sections/ModelApiSettingsSection.kt,2125,BROWSER,identity on neutral surfaces; explicit state/content tint preserved
-material,Search,apps/android/src/main/java/com/kiyori/feature/toolbox/MusicListToolbar.kt,31,BROWSER,identity on neutral surfaces; explicit state/content tint preserved
-material,Search,apps/android/src/main/java/com/kiyori/feature/toolbox/MusicPlayerPage.kt,260,BROWSER,identity on neutral surfaces; explicit state/content tint preserved
-material,Search,apps/android/src/main/java/com/kiyori/feature/toolbox/MusicPlayerPage.kt,264,BROWSER,identity on neutral surfaces; explicit state/content tint preserved
+material,Search,apps/android/src/main/java/com/kiyori/feature/toolbox/music/MusicListToolbar.kt,31,BROWSER,identity on neutral surfaces; explicit state/content tint preserved
+material,Search,apps/android/src/main/java/com/kiyori/feature/toolbox/music/MusicPlayerPage.kt,260,BROWSER,identity on neutral surfaces; explicit state/content tint preserved
+material,Search,apps/android/src/main/java/com/kiyori/feature/toolbox/music/MusicPlayerPage.kt,264,BROWSER,identity on neutral surfaces; explicit state/content tint preserved
 material,Search,apps/android/src/main/java/com/kiyori/feature/toolbox/ToolboxPage.kt,190,BROWSER,identity on neutral surfaces; explicit state/content tint preserved
 material,Search,apps/android/src/main/java/com/kiyori/feature/toolbox/screens/apppermissions/AppPermissionsScreen.kt,328,BROWSER,identity on neutral surfaces; explicit state/content tint preserved
 material,Search,apps/android/src/main/java/com/kiyori/runtime/tools/builtin/standard/StandardWebVisitTool.kt,381,BROWSER,identity on neutral surfaces; explicit state/content tint preserved
@@ -2187,15 +2187,15 @@ material,Shield,apps/android/src/main/java/com/kiyori/feature/settings/screens/T
 material,Shield,apps/android/src/main/java/com/kiyori/feature/toolbox/screens/apppermissions/AppPermissionsScreen.kt,653,SECURITY,identity on neutral surfaces; explicit state/content tint preserved
 material,Shield,apps/android/src/main/java/com/kiyori/integration/ai/onboarding/KiyoriOnboardingScreen.kt,536,SECURITY,identity on neutral surfaces; explicit state/content tint preserved
 material,Shield,apps/android/src/main/java/com/kiyori/integration/ai/onboarding/KiyoriPermissionPresentation.kt,363,SECURITY,identity on neutral surfaces; explicit state/content tint preserved
-material,Shuffle,apps/android/src/main/java/com/kiyori/feature/toolbox/MusicPlaybackUi.kt,243,NEUTRAL,identity on neutral surfaces; explicit state/content tint preserved
+material,Shuffle,apps/android/src/main/java/com/kiyori/feature/toolbox/music/MusicPlaybackUi.kt,243,NEUTRAL,identity on neutral surfaces; explicit state/content tint preserved
 material,SkipNext,apps/android/src/main/java/com/kiyori/feature/documents/DocumentNovelControls.kt,438,NEUTRAL,identity on neutral surfaces; explicit state/content tint preserved
 material,SkipNext,apps/android/src/main/java/com/kiyori/feature/player/PlayerChrome.kt,128,NEUTRAL,identity on neutral surfaces; explicit state/content tint preserved
 material,SkipNext,apps/android/src/main/java/com/kiyori/feature/player/PlayerFloatingWindow.kt,131,NEUTRAL,identity on neutral surfaces; explicit state/content tint preserved
-material,SkipNext,apps/android/src/main/java/com/kiyori/feature/toolbox/MusicPlaybackUi.kt,104,NEUTRAL,identity on neutral surfaces; explicit state/content tint preserved
-material,SkipNext,apps/android/src/main/java/com/kiyori/feature/toolbox/MusicPlaybackUi.kt,247,NEUTRAL,identity on neutral surfaces; explicit state/content tint preserved
+material,SkipNext,apps/android/src/main/java/com/kiyori/feature/toolbox/music/MusicPlaybackUi.kt,104,NEUTRAL,identity on neutral surfaces; explicit state/content tint preserved
+material,SkipNext,apps/android/src/main/java/com/kiyori/feature/toolbox/music/MusicPlaybackUi.kt,247,NEUTRAL,identity on neutral surfaces; explicit state/content tint preserved
 material,SkipPrevious,apps/android/src/main/java/com/kiyori/feature/documents/DocumentNovelControls.kt,430,NEUTRAL,identity on neutral surfaces; explicit state/content tint preserved
 material,SkipPrevious,apps/android/src/main/java/com/kiyori/feature/player/PlayerChrome.kt,123,NEUTRAL,identity on neutral surfaces; explicit state/content tint preserved
-material,SkipPrevious,apps/android/src/main/java/com/kiyori/feature/toolbox/MusicPlaybackUi.kt,245,NEUTRAL,identity on neutral surfaces; explicit state/content tint preserved
+material,SkipPrevious,apps/android/src/main/java/com/kiyori/feature/toolbox/music/MusicPlaybackUi.kt,245,NEUTRAL,identity on neutral surfaces; explicit state/content tint preserved
 material,Slideshow,apps/android/src/main/java/com/kiyori/feature/documents/DocumentHomeScreen.kt,18,VIDEO,identity on neutral surfaces; explicit state/content tint preserved
 material,Slideshow,apps/android/src/main/java/com/kiyori/feature/files/utils/FileUtils.kt,31,VIDEO,identity on neutral surfaces; explicit state/content tint preserved
 material,SmartDisplay,apps/android/src/main/java/com/kiyori/feature/bilibili/BiliVideoCard.kt,41,VIDEO,identity on neutral surfaces; explicit state/content tint preserved
@@ -2313,8 +2313,8 @@ material,ThumbUp,apps/android/src/main/java/com/kiyori/feature/bilibili/BiliComm
 material,ThumbUp,apps/android/src/main/java/com/kiyori/feature/bilibili/BiliLibraryScreen.kt,266,SUCCESS,identity on neutral surfaces; explicit state/content tint preserved
 material,ThumbUp,apps/android/src/main/java/com/kiyori/feature/extensions/market/MarketBrowseList.kt,500,SUCCESS,identity on neutral surfaces; explicit state/content tint preserved
 material,ThumbUp,apps/android/src/main/java/com/kiyori/feature/extensions/screens/UnifiedMarketDetailEntryScreen.kt,389,SUCCESS,identity on neutral surfaces; explicit state/content tint preserved
-material,Timer,apps/android/src/main/java/com/kiyori/feature/toolbox/MusicPlaybackUi.kt,174,HISTORY,identity on neutral surfaces; explicit state/content tint preserved
-material,Timer,apps/android/src/main/java/com/kiyori/feature/toolbox/MusicPlaybackUi.kt,280,HISTORY,identity on neutral surfaces; explicit state/content tint preserved
+material,Timer,apps/android/src/main/java/com/kiyori/feature/toolbox/music/MusicPlaybackUi.kt,174,HISTORY,identity on neutral surfaces; explicit state/content tint preserved
+material,Timer,apps/android/src/main/java/com/kiyori/feature/toolbox/music/MusicPlaybackUi.kt,280,HISTORY,identity on neutral surfaces; explicit state/content tint preserved
 material,ToggleOn,apps/android/src/main/java/com/kiyori/feature/settings/screens/ExternalHttpChatSettingsScreen.kt,219,NEUTRAL,identity on neutral surfaces; explicit state/content tint preserved
 material,Token,apps/android/src/main/java/com/kiyori/app/ai/screens/ScreenRouteRegistry.kt,317,STORAGE,identity on neutral surfaces; explicit state/content tint preserved
 material,Token,apps/android/src/main/java/com/kiyori/ui/common/NavItem.kt,53,STORAGE,identity on neutral surfaces; explicit state/content tint preserved
@@ -2352,7 +2352,7 @@ material,Tune,apps/android/src/main/java/com/kiyori/feature/settings/screens/Lay
 material,Tune,apps/android/src/main/java/com/kiyori/feature/settings/screens/theme/ThemeSettingsInterfaceTab.kt,85,SITE_SETTINGS,identity on neutral surfaces; explicit state/content tint preserved
 material,Tune,apps/android/src/main/java/com/kiyori/feature/settings/screens/theme/ThemeSettingsTabs.kt,54,SITE_SETTINGS,identity on neutral surfaces; explicit state/content tint preserved
 material,Tune,apps/android/src/main/java/com/kiyori/feature/settings/sections/ModelParametersSection.kt,379,SITE_SETTINGS,identity on neutral surfaces; explicit state/content tint preserved
-material,Tune,apps/android/src/main/java/com/kiyori/feature/toolbox/MusicPlaybackUi.kt,175,SITE_SETTINGS,identity on neutral surfaces; explicit state/content tint preserved
+material,Tune,apps/android/src/main/java/com/kiyori/feature/toolbox/music/MusicPlaybackUi.kt,175,SITE_SETTINGS,identity on neutral surfaces; explicit state/content tint preserved
 material,Tune,apps/android/src/main/java/com/kiyori/feature/toolbox/screens/sqlviewer/SqlViewerScreen.kt,147,SITE_SETTINGS,identity on neutral surfaces; explicit state/content tint preserved
 material,Tune,apps/android/src/main/java/com/kiyori/integration/ai/onboarding/KiyoriOnboardingScreen.kt,582,SITE_SETTINGS,identity on neutral surfaces; explicit state/content tint preserved
 material,Unarchive,apps/android/src/main/java/com/kiyori/feature/files/components/FileContextMenu.kt,109,BACKUP,identity on neutral surfaces; explicit state/content tint preserved
@@ -2407,7 +2407,7 @@ material,Visibility,apps/android/src/main/java/com/kiyori/feature/settings/scree
 material,Visibility,apps/android/src/main/java/com/kiyori/feature/settings/screens/SpeechServicesSettingsScreen.kt,1938,NEUTRAL,identity on neutral surfaces; explicit state/content tint preserved
 material,Visibility,apps/android/src/main/java/com/kiyori/feature/settings/screens/SpeechServicesSettingsScreen.kt,2465,NEUTRAL,identity on neutral surfaces; explicit state/content tint preserved
 material,Visibility,apps/android/src/main/java/com/kiyori/feature/settings/screens/SpeechServicesSettingsScreen.kt,2556,NEUTRAL,identity on neutral surfaces; explicit state/content tint preserved
-material,Visibility,apps/android/src/main/java/com/kiyori/feature/toolbox/MusicSearchUi.kt,108,NEUTRAL,identity on neutral surfaces; explicit state/content tint preserved
+material,Visibility,apps/android/src/main/java/com/kiyori/feature/toolbox/music/MusicSearchUi.kt,108,NEUTRAL,identity on neutral surfaces; explicit state/content tint preserved
 material,Visibility,apps/android/src/main/java/com/kiyori/feature/toolbox/screens/uidebugger/UIDebuggerComponents.kt,313,NEUTRAL,identity on neutral surfaces; explicit state/content tint preserved
 material,Visibility,apps/android/src/main/java/com/kiyori/feature/toolbox/screens/uidebugger/components/ActivityMonitorPanel.kt,136,NEUTRAL,identity on neutral surfaces; explicit state/content tint preserved
 material,Visibility,apps/android/src/main/java/com/kiyori/feature/toolbox/screens/uidebugger/components/ActivityMonitorPanel.kt,174,NEUTRAL,identity on neutral surfaces; explicit state/content tint preserved
@@ -2435,7 +2435,7 @@ material,VisibilityOff,apps/android/src/main/java/com/kiyori/feature/settings/sc
 material,VisibilityOff,apps/android/src/main/java/com/kiyori/feature/settings/screens/SpeechServicesSettingsScreen.kt,2463,NEUTRAL,identity on neutral surfaces; explicit state/content tint preserved
 material,VisibilityOff,apps/android/src/main/java/com/kiyori/feature/settings/screens/SpeechServicesSettingsScreen.kt,2554,NEUTRAL,identity on neutral surfaces; explicit state/content tint preserved
 material,VisibilityOff,apps/android/src/main/java/com/kiyori/feature/settings/screens/theme/ThemeSettingsBasicTab.kt,127,NEUTRAL,identity on neutral surfaces; explicit state/content tint preserved
-material,VisibilityOff,apps/android/src/main/java/com/kiyori/feature/toolbox/MusicSearchUi.kt,108,NEUTRAL,identity on neutral surfaces; explicit state/content tint preserved
+material,VisibilityOff,apps/android/src/main/java/com/kiyori/feature/toolbox/music/MusicSearchUi.kt,108,NEUTRAL,identity on neutral surfaces; explicit state/content tint preserved
 material,VisibilityOff,apps/android/src/main/java/com/kiyori/feature/toolbox/screens/uidebugger/UIDebuggerComponents.kt,312,NEUTRAL,identity on neutral surfaces; explicit state/content tint preserved
 material,VisibilityOff,apps/android/src/main/java/com/kiyori/feature/toolbox/screens/uidebugger/components/ActivityMonitorPanel.kt,174,NEUTRAL,identity on neutral surfaces; explicit state/content tint preserved
 material,VisibilityOff,apps/android/src/main/java/com/kiyori/feature/toolbox/screens/uidebugger/components/ActivityMonitorPanel.kt,212,NEUTRAL,identity on neutral surfaces; explicit state/content tint preserved

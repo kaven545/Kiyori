@@ -45,6 +45,15 @@ import io.legado.app.ui.widget.components.menuItem.RoundDropdownMenuItem
 import io.legado.app.ui.widget.components.modalBottomSheet.AppModalBottomSheet
 import kotlinx.collections.immutable.toImmutableList
 
+private data class ManagePage(
+    val level: Int,
+    val setUrl: String?,
+    val browseUrl: String?,
+    val browsing: Boolean,
+    val detail: Boolean,
+    val adding: Boolean,
+)
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun <T> HomepageModuleManageSheet(
@@ -233,9 +242,9 @@ fun <T> HomepageModuleManageSheet(
         }
 
         AnimatedContent(
-            targetState = currentLevel to (showCustomSetAddModules to browsingDetail),
+            targetState = ManagePage(currentLevel, setUrl, browseUrl, isBrowsing, browsingDetail, showCustomSetAddModules),
             transitionSpec = {
-                if (targetState.first > initialState.first) {
+                if (targetState.level > initialState.level) {
                     (slideInHorizontally { it } + fadeIn()).togetherWith(slideOutHorizontally { -it / 3 } + fadeOut())
                 } else {
                     (slideInHorizontally { -it / 3 } + fadeIn()).togetherWith(slideOutHorizontally { it } + fadeOut())
@@ -248,9 +257,12 @@ fun <T> HomepageModuleManageSheet(
                 alpha = 1f - (backProgress * 0.1f)
             },
             label = "PageTransition"
-        ) { _ ->
+        ) { page ->
+            // 离场内容必须使用自己的导航快照，不能在动画中切换成新页面甚至解引用 null。
+            val setUrl = page.setUrl
+            val browseUrl = page.browseUrl
             when {
-                browseUrl != null && browsingDetail -> {
+                browseUrl != null && page.detail -> {
                     SourceBrowseDetailPage(
                         browseUrl = browseUrl,
                         selectingSetUrl = selectingSetUrl,
@@ -274,9 +286,9 @@ fun <T> HomepageModuleManageSheet(
                     )
                 }
 
-                showCustomSetAddModules -> {
+                page.adding && setUrl != null -> {
                     CustomSetAddModulesPage(
-                        setUrl = selectingSetUrl!!,
+                        setUrl = setUrl,
                         allJoinedModules = state.allJoinedModules,
                         sourceNames = state.sourceNames,
                         onToggleModuleToSet = { module, inCurrentSet, isBlocked ->
@@ -284,7 +296,7 @@ fun <T> HomepageModuleManageSheet(
                                 val instanceId = state.allJoinedModules
                                     .find {
                                         it.customSetId == HomepageViewModel.customSetIdFromUrl(
-                                            selectingSetUrl!!
+                                            setUrl
                                         ) && it.sourceUrl == module.sourceUrl &&
                                                 it.moduleKey == module.moduleKey
                                     }?.id
@@ -294,14 +306,14 @@ fun <T> HomepageModuleManageSheet(
                             } else if (!isBlocked) {
                                 actions.onAssignModuleToCustomSet(
                                     module.id,
-                                    HomepageViewModel.customSetIdFromUrl(selectingSetUrl!!)
+                                    HomepageViewModel.customSetIdFromUrl(setUrl)
                                 )
                             }
                         },
                     )
                 }
 
-                isBrowsing -> {
+                page.browsing -> {
                     BrowseSourcesPage(
                         browseSources = filteredBrowseSources,
                         getSourceModules = actions.onGetSourceModules,
