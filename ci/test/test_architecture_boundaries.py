@@ -2315,6 +2315,7 @@ class ArchitectureBoundaryTest(unittest.TestCase):
                 'apps/android/src/main/java/com/kiyori/feature/browser/WebSessionBrowserScreen.kt',
             },
             "KiyoriSettingsTheme": {
+                "apps/android/src/main/java/com/kiyori/feature/reading/ReaderHostFilesActivity.kt",
                 "apps/android/src/main/java/com/kiyori/feature/reading/ReaderHostSettingsActivity.kt",
                 "apps/android/src/main/java/com/kiyori/app/ai/shell/KiyoriNetworkProxySettingsPage.kt",
                 "apps/android/src/main/java/com/kiyori/app/ai/shell/KiyoriBilibiliAccountSection.kt",
@@ -3344,6 +3345,7 @@ class ArchitectureBoundaryTest(unittest.TestCase):
               "import com.kiyori.app.theme.KiyoriTheme\n"
               "fun ReaderHostSettingsContent() { KiyoriTheme { } }\n")
         consumer_entries = [
+            ("apps/android/src/main/java/com/kiyori/feature/reading/ReaderHostFilesActivity.kt", "com.kiyori.app.theme.KiyoriTheme"),
             (reader_settings, "com.kiyori.app.theme.KiyoriTheme"),
             (
                 M04_MAIN_ACTIVITY_PATH,
@@ -3369,6 +3371,9 @@ class ArchitectureBoundaryTest(unittest.TestCase):
             )
             for relative_path in consumer_paths
         )
+        write("apps/android/src/main/java/com/kiyori/feature/reading/ReaderHostFilesActivity.kt",
+              "package com.kiyori.feature.reading\nimport com.kiyori.app.theme.KiyoriTheme\n"
+              "fun ReaderHostFilesContent() { KiyoriTheme { } }\n")
         (architecture_root / M05A3_CONSUMER_IMPORT_SNAPSHOT).write_text(
             "\n".join(
                 f"{relative_path}\t{imported}"

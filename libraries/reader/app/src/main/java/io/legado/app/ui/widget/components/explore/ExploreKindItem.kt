@@ -4,6 +4,9 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.material3.Surface
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.LocalMinimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
@@ -38,6 +41,7 @@ fun ExploreKindItem(
     onLongClick: (() -> Unit)? = null,
     textAlign: TextAlign = TextAlign.Center,
     minHeight: Dp = 0.dp,
+    compact: Boolean = false,
 ) {
     CompositionLocalProvider(
         LocalMinimumInteractiveComponentSize provides Dp.Unspecified
@@ -68,7 +72,17 @@ fun ExploreKindItem(
             modifier
         }
 
-        if (isClickable) {
+        if (compact && isClickable) {
+            // 48dp 命中区承载紧凑可视表面；不能让共用 Card 的最小高度把文字留在上缘。
+            Box(itemModifier.fillMaxWidth().heightIn(min = 48.dp)
+                .combinedClickable(onClick = onClick, onLongClick = onLongClick),
+                contentAlignment = Alignment.Center) {
+                Surface(shape = RoundedCornerShape(cornerRadius), color = containerColor,
+                    contentColor = contentColor) {
+                    KindText(displayText, true, contentColor, trailingIcon, textAlign, 32.dp)
+                }
+            }
+        } else if (isClickable) {
             GlassCard(
                 onClick = onClick,
                 onLongClick = onLongClick,
@@ -83,7 +97,7 @@ fun ExploreKindItem(
                     contentColor = contentColor,
                     trailingIcon = trailingIcon,
                     textAlign = textAlign,
-                    minHeight = minHeight,
+                    minHeight = minHeight.coerceAtLeast(48.dp),
                 )
             }
         } else {
@@ -127,11 +141,11 @@ private fun KindText(
             color = contentColor,
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(end = if (trailingIcon == null) 0.dp else 18.dp),
+                .padding(horizontal = if (trailingIcon == null) 8.dp else 28.dp),
             style = LegadoTheme.typography.labelMediumEmphasized,
             textAlign = textAlign,
             overflow = TextOverflow.Ellipsis,
-            maxLines = 1
+            maxLines = 2
         )
         if (trailingIcon != null) {
             Box(

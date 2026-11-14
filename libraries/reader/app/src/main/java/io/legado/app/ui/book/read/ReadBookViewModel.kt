@@ -825,6 +825,11 @@ class ReadBookViewModel(
                 _uiState.update { it.withMenuBack() }
             }
 
+            ReadBookIntent.CloseReadMenuRoutes -> {
+                readBookStyleConfigRepository.save()
+                _uiState.update { it.withMenuRoute(ReadBookMenuRoute.Main) }
+            }
+
             is ReadBookIntent.OpenSearch -> {
                 closeReadMenu()
                 _uiState.update { it.copy(searchContentQuery = intent.word ?: "") }

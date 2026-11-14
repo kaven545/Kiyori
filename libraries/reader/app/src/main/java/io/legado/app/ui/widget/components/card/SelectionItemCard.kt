@@ -205,6 +205,7 @@ fun SelectionItemCardContent(
         } else {
             CompactPreferenceLayout(
                 modifier = Modifier.weight(1f),
+                endPadding = 4.dp,
                 supportingContent = when {
                     supportingContent != null -> supportingContent
                     !subtitle.isNullOrBlank() -> {
@@ -229,7 +230,7 @@ fun SelectionItemCardContent(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(0.dp),
             modifier = Modifier
-                .padding(end = 8.dp)
+                .padding(end = 0.dp)
         ) {
             onEnabledChange?.let {
                 AdaptiveSwitch(

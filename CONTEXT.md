@@ -115,7 +115,7 @@ OpenAI 搜索提供独立查询与来源页面；模型服务商保存网站选�
 8. **异步发布校验代际。** 旧请求、旧 WebView、旧服务实例和清理回调不得覆盖新状态；资源释放由实际生命周期所有者完成。
 9. **敏感信息先脱敏再持久化或导出。** API Key、Authorization、Cookie、密码、私钥、令牌和签名不进入日志、审计明文或仓库。
 10. **构建通过不等于现场通过。** 设备交互、真实服务、发行签名和远端 CI 分别验收；专项 TODO 中的 `verification_pending` 保持原义。
-11. **文件管理器会话由 Shell 保留。** 设置往返与应用内最小化复用同一个 `FileManagerViewModel`；网络环境只经标准文件工具分流，未实现操作明确失败。固定 Android/Linux 双工作区路径由 `FileManagerPreferences` 持有，目录入口不自动改写 AI 对话绑定。本地 Linux 经原挂载映射复用安全文件引擎。
+11. **文件管理器会话由主进程共享。** Shell 与阅读的非导出文件窗口租用同一 `FileManagerSessionStore`，设置往返和最小化复用同一个 `FileManagerViewModel`，最后一个租用者退出才释放。网络环境只经标准文件工具分流，未实现操作明确失败。固定 Android/Linux 双工作区路径由 `FileManagerPreferences` 持有，目录入口不自动改写 AI 对话绑定。本地 Linux 经原挂载映射复用安全文件引擎。
 12. **文件管理显示偏好只有一份。** `FileManagerPreferences` 持有跨页面偏好；启动目录与初始排列只定义新会话默认值，当前目录、排序、过滤和选择归各窗格。隐藏不改变文件本体；桌面入口交给 Shell 解析，`FileManagerHistoryStore` 只保存历史，不执行任务。详细行为见 [文件管理器架构](docs/doc-src/architecture/kiyori_file_manager.md)。
 13. **文件首页不复制运行时。** Shell 持有全屏搜索、快捷文件页和分组管理呈现；首页布局与应用/目录快捷入口写入原文件偏好，搜索、六类计数与快捷目录范围消费同一次内部存储索引。应用快捷入口关联保存目录，不启动应用。首页设置来源 `FILE_MANAGEMENT_HOME` 返回原页，分类、快捷范围与双栏保留各自会话。
 

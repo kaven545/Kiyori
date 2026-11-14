@@ -519,7 +519,6 @@ private fun KiyoriSettingsHomeRow(
     onOpenMoreFeatures: () -> Unit,
 ) {
     val colors = LocalKiyoriSettingsColors.current
-    val iconColors = com.kiyori.ui.components.kiyoriIconColors(entry.icon)
     val isInteractive = entry.action != KiyoriSettingsHomeAction.NONE
     Row(
         modifier =
@@ -555,20 +554,7 @@ private fun KiyoriSettingsHomeRow(
                 .padding(start = 16.dp, end = 14.dp, top = 10.dp, bottom = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Box(
-            modifier =
-                Modifier
-                    .size(34.dp)
-                    .background(iconColors.container, KiyoriUiShapes.control),
-            contentAlignment = Alignment.Center,
-        ) {
-            KiyoriFolderIcon(
-                imageVector = entry.icon,
-                contentDescription = entry.title,
-                tint = iconColors.icon,
-                modifier = Modifier.size(17.dp),
-            )
-        }
+        com.kiyori.ui.components.KiyoriSettingsIconBadge(entry.icon)
         Spacer(modifier = Modifier.width(13.dp))
         Text(
             text = entry.title,

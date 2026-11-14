@@ -224,8 +224,7 @@ fun ExploreScreen(
                             Row(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .animateItem()
-                                    .padding(vertical = 4.dp),
+                                    .animateItem(),
                                 horizontalArrangement = Arrangement.spacedBy(8.dp)
                             ) {
                                 listItem.rowItems.forEach { (kind, span) ->
@@ -236,6 +235,7 @@ fun ExploreScreen(
                                             onOpenExploreShow(kind.title, listItem.sourceUrl, url)
                                         },
                                         modifier = Modifier.weight(span.toFloat()),
+                                        compact = true,
                                         isMiuix = composeEngine,
                                         displayNameOverride = state.kindDisplayNames[kind.title],
                                         valueOverride = state.kindValues[kind.title],

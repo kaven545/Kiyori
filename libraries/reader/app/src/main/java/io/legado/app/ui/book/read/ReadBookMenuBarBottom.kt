@@ -6,6 +6,7 @@ import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
@@ -234,54 +235,55 @@ internal fun MenuBottomBar(
                 onIntent = onIntent,
             )
         }
-        val itemsPerRow = state.menuConfig.readMenuIconItemsPerRow
-        val rowCount = state.menuConfig.readMenuIconRowCount
-        val pageSize = (itemsPerRow * rowCount).coerceAtLeast(1)
-        val pageCount = ceil(toolButtons.size / pageSize.toFloat()).roundToInt().coerceAtLeast(1)
-        val pagerState = rememberPagerState(pageCount = { pageCount })
+        BoxWithConstraints(Modifier.fillMaxWidth().padding(horizontal = 16.dp)) {
+            // 根据实际视口限制列数，固定栏每个动作保留至少 48dp；不写回用户配置。
+            val itemsPerRow = state.menuConfig.readMenuIconItemsPerRow.coerceIn(
+                1, (maxWidth / 48.dp).toInt().coerceAtLeast(1))
+            val rowCount = state.menuConfig.readMenuIconRowCount
+            val pageSize = (itemsPerRow * rowCount).coerceAtLeast(1)
+            val pageCount = ceil(toolButtons.size / pageSize.toFloat()).roundToInt().coerceAtLeast(1)
+            val pagerState = rememberPagerState(pageCount = { pageCount })
 
-        // 按钮会随书变化（换源/下载等只对在线书显示），页数可能变少，把停留页收进合法范围
-        LaunchedEffect(pageCount) {
-            if (pagerState.currentPage > pageCount - 1) {
-                pagerState.scrollToPage(pageCount - 1)
+            // 按钮会随书变化（换源/下载等只对在线书显示），页数可能变少，把停留页收进合法范围
+            LaunchedEffect(pageCount) {
+                if (pagerState.currentPage > pageCount - 1) {
+                    pagerState.scrollToPage(pageCount - 1)
+                }
             }
-        }
 
-        HorizontalPager(
-            state = pagerState,
-            modifier = Modifier
-                .fillMaxWidth(),
-        ) { page ->
-            val pageButtons = toolButtons.drop(page * pageSize).take(pageSize)
-            Column(
-                verticalArrangement = Arrangement.spacedBy(12.dp),
+            HorizontalPager(
+                state = pagerState,
                 modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 16.dp)
-                    .padding(bottom = toolButtonsBottomPadding),
-            ) {
-                pageButtons.chunked(itemsPerRow).forEach { rowButtons ->
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                    ) {
-                        rowButtons.forEach { button ->
-                            // 按 id 记槽位：按钮列表随书/配置变化时，长按展开态不会错配
-                            key(button.id) {
-                                ToolButtonItem(
-                                    button = button,
-                                    state = state,
-                                    colors = colors,
-                                    backdrop = backdrop,
-                                    glassEnabled = buttonGlassEnabled,
-                                    labelColor = labelColor,
-                                    onIntent = onIntent,
-                                    modifier = Modifier.width(
-                                        if (buttonGlassEnabled) 48.dp else 40.dp
-                                    ),
-                                )
+                    .fillMaxWidth(),
+            ) { page ->
+                val pageButtons = toolButtons.drop(page * pageSize).take(pageSize)
+                Column(
+                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(bottom = toolButtonsBottomPadding),
+                ) {
+                    pageButtons.chunked(itemsPerRow).forEach { rowButtons ->
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.Top,
+                        ) {
+                            rowButtons.forEach { button ->
+                                // 按 id 记槽位：按钮列表随书/配置变化时，长按展开态不会错配
+                                key(button.id) {
+                                    ToolButtonItem(
+                                        button = button,
+                                        state = state,
+                                        colors = colors,
+                                        backdrop = backdrop,
+                                        glassEnabled = buttonGlassEnabled,
+                                        labelColor = labelColor,
+                                        onIntent = onIntent,
+                                        modifier = Modifier.weight(1f),
+                                    )
+                                }
                             }
+                            repeat(itemsPerRow - rowButtons.size) { Spacer(Modifier.weight(1f)) }
                         }
                     }
                 }

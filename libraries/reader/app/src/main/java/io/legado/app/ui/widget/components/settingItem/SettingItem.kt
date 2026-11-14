@@ -115,11 +115,16 @@ fun SettingItem(
                                 tint = MaterialTheme.colorScheme.onSurfaceVariant
                             )
                         } else if (imageVector != null) {
-                            Icon(
-                                imageVector = imageVector,
-                                contentDescription = null,
-                                tint = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
+                            val chrome = io.legado.app.embedded.LocalReaderDesign.current?.chrome
+                            if (io.legado.app.embedded.LocalReaderSettingsIcons.current && chrome != null) {
+                                chrome.SettingsIcon(imageVector)
+                            } else {
+                                Icon(
+                                    imageVector = imageVector,
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
                         }
                     }
                 } else null,

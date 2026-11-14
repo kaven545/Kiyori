@@ -26,10 +26,11 @@ internal fun CompactPreferenceLayout(
     leadingContent: @Composable (() -> Unit)? = null,
     supportingContent: @Composable (() -> Unit)? = null,
     trailingContent: @Composable (() -> Unit)? = null,
+    endPadding: androidx.compose.ui.unit.Dp = 16.dp,
     headlineContent: @Composable () -> Unit,
 ) {
     Row(
-        modifier.fillMaxWidth().heightIn(min = 48.dp).padding(horizontal = 16.dp, vertical = 4.dp),
+        modifier.fillMaxWidth().heightIn(min = 48.dp).padding(start = 16.dp, end = endPadding, top = 4.dp, bottom = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {

@@ -64,6 +64,7 @@ fun AppModalBottomSheet(
     contentWindowInsets: @Composable () -> WindowInsets = { BottomSheetDefaults.modalWindowInsets },
     contentPaddingEnabled: Boolean = true,
     sheetGesturesEnabled: Boolean = true,
+    showHeader: Boolean = true,
     content: @Composable ColumnScope.() -> Unit
 ) {
     io.legado.app.embedded.LocalReaderDesign.current?.chrome?.let { chrome ->
@@ -80,7 +81,7 @@ fun AppModalBottomSheet(
             // 宿主已提供拉柄、可见视口及导航/IME inset；正文只负责自身布局与滚动。
             ProvideAppDensity {
                 Column(Modifier.fillMaxWidth().weight(1f).then(modifier)) {
-                    Row(Modifier.fillMaxWidth().heightIn(min = 48.dp).padding(start = 16.dp, end = 8.dp),
+                    if (showHeader) Row(Modifier.fillMaxWidth().heightIn(min = 48.dp).padding(start = 16.dp, end = 8.dp),
                         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         startAction?.invoke()
                         Text(title.orEmpty(), Modifier.weight(1f), style = androidx.compose.material3.MaterialTheme.typography.titleLarge,

@@ -10,6 +10,10 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.testTag
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Settings
+import androidx.compose.ui.graphics.toPixelMap
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.unit.Density
@@ -30,6 +34,24 @@ import org.robolectric.annotation.GraphicsMode
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 class KiyoriReaderChromeTest {
     @get:Rule val compose = createComposeRule()
+
+    @Test fun readerUsesTheExactSettingsHomeColorBadge() {
+        var showReader by mutableStateOf(false)
+        compose.setContent { MaterialTheme {
+            Box(Modifier.testTag("icon")) {
+                if (showReader) KiyoriReaderChrome.SettingsIcon(Icons.Default.Settings)
+                else KiyoriSettingsIconBadge(Icons.Default.Settings)
+            }
+        } }
+        val home = compose.onNodeWithTag("icon").captureToImage().toPixelMap()
+        // 使用同一像素位置，避免相邻控件的亚像素光栅化差异被误判成配色差异。
+        compose.runOnIdle { showReader = true }
+        compose.onNodeWithTag("icon").assertWidthIsEqualTo(34.dp).assertHeightIsEqualTo(34.dp)
+        val reader = compose.onNodeWithTag("icon").captureToImage().toPixelMap()
+        for (y in 0 until home.height) for (x in 0 until home.width) {
+            assertEquals(home[x, y], reader[x, y])
+        }
+    }
 
     @Test fun sharedReaderSheetKeepsHeaderAndActionReachableAndFinishesExternalDismissal() {
         var visible by mutableStateOf(true)

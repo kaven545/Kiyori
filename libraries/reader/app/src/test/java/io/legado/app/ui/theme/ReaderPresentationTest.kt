@@ -84,7 +84,7 @@ class ReaderPresentationTest {
         assertEquals(1, settings); assertEquals(1, chat)
         assertEquals(listOf(MyIntent.ToggleWebService), intents)
         assertEquals(listOf(PrefClickEvent.OpenAllBookmark, PrefClickEvent.OpenReadRecord,
-            PrefClickEvent.OpenBookCacheManage, PrefClickEvent.StartActivity(io.legado.app.ui.file.FileManageActivity::class.java),
+            PrefClickEvent.OpenBookCacheManage, PrefClickEvent.OpenFileManager,
             PrefClickEvent.OpenBookSourceManage, PrefClickEvent.OpenReplaceRules, PrefClickEvent.OpenTxtTocRule,
             PrefClickEvent.OpenDictRule, PrefClickEvent.OpenHighlightTagRule, PrefClickEvent.OpenAbout, PrefClickEvent.ExitApp), events)
     }

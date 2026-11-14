@@ -1,6 +1,8 @@
 package io.legado.app.ui.book.read
 
 import android.app.Application
+import androidx.compose.foundation.layout.height
+import androidx.compose.ui.Modifier
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.platform.LocalInspectionMode
@@ -69,7 +71,7 @@ class ThemeListSelectionTest {
                     ThemeListContent(
                         onIntent = { intents.add(it) },
                         onToggleDayNight = {}, onOpenBgTextConfig = {},
-                        gridMaxHeight = 400.dp, styleConfig = config.value,
+                        modifier = Modifier.height(520.dp), styleConfig = config.value,
                     )
                 }
             }

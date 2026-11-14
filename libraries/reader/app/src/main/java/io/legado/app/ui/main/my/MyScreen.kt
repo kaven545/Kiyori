@@ -52,7 +52,6 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.legado.app.R
-import io.legado.app.ui.file.FileManageActivity
 import io.legado.app.ui.theme.adaptiveContentPadding
 import io.legado.app.ui.theme.LocalBottomOverlayPadding
 import io.legado.app.ui.widget.components.AppScaffold
@@ -117,56 +116,60 @@ fun MyScreen(
     onNavigateToChat: () -> Unit,
     onNavigate: (PrefClickEvent) -> Unit,
 ) {
-    io.legado.app.ui.widget.components.ReaderSettingsPage(
-        title = stringResource(R.string.my),
-        bottomPadding = LocalBottomOverlayPadding.current,
+    androidx.compose.runtime.CompositionLocalProvider(
+        io.legado.app.embedded.LocalReaderSettingsIcons provides true,
     ) {
-        SplicedColumnGroup(title = "阅读资料") {
-            ClickableSettingItem(title = stringResource(R.string.bookmark),
-                imageVector = Icons.Default.Bookmark,
-                onClick = { onNavigate(PrefClickEvent.OpenAllBookmark) })
-            ClickableSettingItem(title = stringResource(R.string.read_record),
-                imageVector = Icons.Default.History,
-                onClick = { onNavigate(PrefClickEvent.OpenReadRecord) })
-            ClickableSettingItem(title = stringResource(R.string.cache_management),
-                imageVector = Icons.Default.Download,
-                onClick = { onNavigate(PrefClickEvent.OpenBookCacheManage) })
-            ClickableSettingItem(title = stringResource(R.string.file_manage),
-                imageVector = Icons.Default.Folder,
-                onClick = { onNavigate(PrefClickEvent.StartActivity(FileManageActivity::class.java)) })
-        }
-        SplicedColumnGroup(title = stringResource(R.string.rule_segment)) {
-            ClickableSettingItem(title = stringResource(R.string.book_source_manage),
-                description = stringResource(R.string.book_source_manage_desc),
-                imageVector = Icons.Default.Source,
-                onClick = { onNavigate(PrefClickEvent.OpenBookSourceManage) })
-            ClickableSettingItem(title = stringResource(R.string.replace_purify),
-                imageVector = Icons.Default.FindReplace,
-                onClick = { onNavigate(PrefClickEvent.OpenReplaceRules) })
-            ClickableSettingItem(title = stringResource(R.string.txt_toc_rule),
-                imageVector = Icons.AutoMirrored.Filled.Rule,
-                onClick = { onNavigate(PrefClickEvent.OpenTxtTocRule) })
-            ClickableSettingItem(title = stringResource(R.string.dict_rule),
-                imageVector = Icons.AutoMirrored.Filled.LibraryBooks,
-                onClick = { onNavigate(PrefClickEvent.OpenDictRule) })
-            ClickableSettingItem(title = stringResource(R.string.highlight_tag_config),
-                imageVector = Icons.Default.Sell,
-                onClick = { onNavigate(PrefClickEvent.OpenHighlightTagRule) })
-        }
-        SplicedColumnGroup(title = "阅读设置") {
-            ClickableSettingItem(title = stringResource(R.string.setting),
-                description = "阅读、漫画、朗读、备份与界面", imageVector = Icons.Default.Settings,
-                onClick = onOpenSettings)
-            ClickableSettingItem(title = stringResource(R.string.ai_chat),
-                imageVector = Icons.Default.AutoAwesome, onClick = onNavigateToChat)
-        }
-        SplicedColumnGroup(title = "连接与维护") {
-            WebServiceSettingBlock(uiState = state,
-                onToggleWebService = { onIntent(MyIntent.ToggleWebService) }, onNavigate = onNavigate)
-            ClickableSettingItem(title = "关于阅读", description = "开源来源、许可与诊断",
-                imageVector = Icons.Default.Info, onClick = { onNavigate(PrefClickEvent.OpenAbout) })
-            ClickableSettingItem(title = "返回 Kiyori", imageVector = Icons.AutoMirrored.Filled.ExitToApp,
-                onClick = { onNavigate(PrefClickEvent.ExitApp) })
+        io.legado.app.ui.widget.components.ReaderSettingsPage(
+            title = stringResource(R.string.my),
+            bottomPadding = LocalBottomOverlayPadding.current,
+        ) {
+            SplicedColumnGroup(title = "阅读资料") {
+                ClickableSettingItem(title = stringResource(R.string.bookmark),
+                    imageVector = Icons.Default.Bookmark,
+                    onClick = { onNavigate(PrefClickEvent.OpenAllBookmark) })
+                ClickableSettingItem(title = stringResource(R.string.read_record),
+                    imageVector = Icons.Default.History,
+                    onClick = { onNavigate(PrefClickEvent.OpenReadRecord) })
+                ClickableSettingItem(title = stringResource(R.string.cache_management),
+                    imageVector = Icons.Default.Download,
+                    onClick = { onNavigate(PrefClickEvent.OpenBookCacheManage) })
+                ClickableSettingItem(title = stringResource(R.string.file_manage),
+                    imageVector = Icons.Default.Folder,
+                    onClick = { onNavigate(PrefClickEvent.OpenFileManager) })
+            }
+            SplicedColumnGroup(title = stringResource(R.string.rule_segment)) {
+                ClickableSettingItem(title = stringResource(R.string.book_source_manage),
+                    description = stringResource(R.string.book_source_manage_desc),
+                    imageVector = Icons.Default.Source,
+                    onClick = { onNavigate(PrefClickEvent.OpenBookSourceManage) })
+                ClickableSettingItem(title = stringResource(R.string.replace_purify),
+                    imageVector = Icons.Default.FindReplace,
+                    onClick = { onNavigate(PrefClickEvent.OpenReplaceRules) })
+                ClickableSettingItem(title = stringResource(R.string.txt_toc_rule),
+                    imageVector = Icons.AutoMirrored.Filled.Rule,
+                    onClick = { onNavigate(PrefClickEvent.OpenTxtTocRule) })
+                ClickableSettingItem(title = stringResource(R.string.dict_rule),
+                    imageVector = Icons.AutoMirrored.Filled.LibraryBooks,
+                    onClick = { onNavigate(PrefClickEvent.OpenDictRule) })
+                ClickableSettingItem(title = stringResource(R.string.highlight_tag_config),
+                    imageVector = Icons.Default.Sell,
+                    onClick = { onNavigate(PrefClickEvent.OpenHighlightTagRule) })
+            }
+            SplicedColumnGroup(title = "阅读设置") {
+                ClickableSettingItem(title = stringResource(R.string.setting),
+                    description = "阅读、漫画、朗读、备份与界面", imageVector = Icons.Default.Settings,
+                    onClick = onOpenSettings)
+                ClickableSettingItem(title = stringResource(R.string.ai_chat),
+                    imageVector = Icons.Default.AutoAwesome, onClick = onNavigateToChat)
+            }
+            SplicedColumnGroup(title = "连接与维护") {
+                WebServiceSettingBlock(uiState = state,
+                    onToggleWebService = { onIntent(MyIntent.ToggleWebService) }, onNavigate = onNavigate)
+                ClickableSettingItem(title = "关于阅读", description = "开源来源、许可与诊断",
+                    imageVector = Icons.Default.Info, onClick = { onNavigate(PrefClickEvent.OpenAbout) })
+                ClickableSettingItem(title = "返回 Kiyori", imageVector = Icons.AutoMirrored.Filled.ExitToApp,
+                    onClick = { onNavigate(PrefClickEvent.ExitApp) })
+            }
         }
     }
 }

@@ -15,6 +15,9 @@ import io.legado.app.embedded.ReaderChrome
 
 /** 进程内纯 UI 适配，不初始化宿主的数据库、偏好、网络或下载 owner。 */
 internal object KiyoriReaderChrome : ReaderChrome {
+    @Composable override fun SettingsIcon(icon: androidx.compose.ui.graphics.vector.ImageVector) {
+        com.kiyori.ui.components.KiyoriSettingsIconBadge(icon)
+    }
     override fun styleLegacySheet(dialog: com.google.android.material.bottomsheet.BottomSheetDialog) {
         val sheet = dialog.findViewById<android.widget.FrameLayout>(com.google.android.material.R.id.design_bottom_sheet) ?: return
         if (sheet.findViewWithTag<android.view.View>("kiyori-sheet-handle") != null) return

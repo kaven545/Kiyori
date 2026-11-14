@@ -109,17 +109,6 @@ fun ReadConfigScreen(
                     }
                 )
 
-                SliderSettingItem(
-                    title = stringResource(R.string.menu_alpha),
-                    description = stringResource(R.string.menu_alpha_sum, settings.readMenuBlurAlpha),
-                    value = settings.readMenuBlurAlpha.toFloat(),
-                    defaultValue = 60f,
-                    valueRange = 0f..100f,
-                    onValueChange = {
-                        onIntent(ReadConfigIntent.ReadMenuBlurAlphaChanged(it.toInt()))
-                    }
-                )
-
                 SwitchSettingItem(
                     title = stringResource(R.string.read_body_to_lh),
                     checked = settings.readBodyToLh,

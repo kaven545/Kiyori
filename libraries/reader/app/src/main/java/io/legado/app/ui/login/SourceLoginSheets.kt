@@ -12,6 +12,13 @@ import android.webkit.WebSettings
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.border
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.runtime.key
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -48,11 +55,8 @@ import io.legado.app.ui.widget.components.modalBottomSheet.MarkdownSheet
 import io.legado.app.ui.rss.read.VisibleWebViewCompose
 import io.legado.app.ui.theme.LegadoTheme
 import io.legado.app.ui.theme.ThemeResolver
-import io.legado.app.ui.widget.components.AppTextField
 import io.legado.app.ui.widget.components.button.series.MediumTonalButton
 import io.legado.app.ui.widget.components.explore.ExploreKindMultiTypeItem
-import io.legado.app.ui.widget.components.explore.FlexItemLayout
-import io.legado.app.ui.widget.components.explore.calculateFlexRows
 import io.legado.app.ui.widget.components.icon.AppIcons
 import io.legado.app.ui.widget.components.log.AppLogSheet
 import io.legado.app.ui.widget.components.menuItem.RoundDropdownMenu
@@ -147,22 +151,7 @@ private fun SourceLoginFormSheet(
             )
         },
     ) {
-        val rows = remember(state.rows) {
-            calculateFlexRows(state.rows, maxSpan = 6) { row ->
-                if (row is LoginRowUi.Text) {
-                    FlexItemLayout(
-                        basisPercent = 1f,
-                        wrapBefore = true,
-                    )
-                } else {
-                    FlexItemLayout(
-                        flexGrow = row.layout.flexGrow,
-                        basisPercent = row.layout.basisPercent,
-                        wrapBefore = row.layout.wrapBefore,
-                    )
-                }
-            }
-        }
+        val rows = remember(state.rows) { sourceLoginRows(state.rows) }
         Column(
             modifier = Modifier
                 .fillMaxWidth()
@@ -176,18 +165,20 @@ private fun SourceLoginFormSheet(
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
                     rowItems.forEach { (row, span) ->
-                        SourceLoginRow(
-                            row = row,
-                            modifier = Modifier.weight(span.toFloat()),
-                            value = state.values[row.key].orEmpty(),
-                            onValueChange = {
-                                onIntent(SourceLoginIntent.ValueChanged(row.key, it))
-                            },
-                            onCommit = { onIntent(SourceLoginIntent.ValueCommitted(row.key)) },
-                            onRunAction = { longClick ->
-                                onIntent(SourceLoginIntent.RunAction(row.key, longClick))
-                            },
-                        )
+                        key(row.key) {
+                            SourceLoginRow(
+                                row = row,
+                                modifier = Modifier.weight(span.toFloat()),
+                                value = state.values[row.key].orEmpty(),
+                                onValueChange = {
+                                    onIntent(SourceLoginIntent.ValueChanged(row.key, it))
+                                },
+                                onCommit = { onIntent(SourceLoginIntent.ValueCommitted(row.key)) },
+                                onRunAction = { longClick ->
+                                    onIntent(SourceLoginIntent.RunAction(row.key, longClick))
+                                },
+                            )
+                        }
                     }
                 }
             }
@@ -207,15 +198,20 @@ private fun SourceLoginRow(
     when (row) {
         is LoginRowUi.Text -> {
             var hadFocus by remember(row.key) { mutableStateOf(false) }
-            AppTextField(
+            OutlinedTextField(
                 value = value,
                 onValueChange = onValueChange,
-                label = row.title,
+                label = { io.legado.app.ui.widget.components.text.AppText(row.title) },
+                shape = RoundedCornerShape(12.dp),
                 modifier = modifier.onFocusChanged { focus ->
                     if (hadFocus && !focus.isFocused) onCommit()
                     hadFocus = focus.isFocused
                 },
                 singleLine = true,
+                keyboardOptions = KeyboardOptions(
+                    keyboardType = if (row.password) KeyboardType.Password else KeyboardType.Text,
+                    imeAction = ImeAction.Done,
+                ),
                 visualTransformation = if (row.password) PasswordVisualTransformation()
                 else androidx.compose.ui.text.input.VisualTransformation.None,
                 keyboardActions = androidx.compose.foundation.text.KeyboardActions(
@@ -232,9 +228,9 @@ private fun SourceLoginRow(
                 kind = kind,
                 sourceUrl = null,
                 onOpenUrl = {},
-                modifier = modifier,
+                modifier = modifier.border(1.dp, LegadoTheme.colorScheme.outline, RoundedCornerShape(12.dp)),
                 backgroundColor = LegadoTheme.colorScheme.surface,
-                minHeight = 44.dp,
+                minHeight = 48.dp,
                 isMiuix = ThemeResolver.isMiuixEngine(LegadoTheme.composeEngine),
                 displayNameOverride = row.title,
                 valueOverride = value,
@@ -370,7 +366,8 @@ private fun SourceLoginWebView(
                         override fun onReceivedSslError(
                             view: WebView?, handler: SslErrorHandler?, error: SslError?
                         ) {
-                            handler?.proceed()
+                            // 登录页承载账号凭据，证书错误必须中止，不能在不可信连接上继续提交。
+                            handler?.cancel()
                         }
                     }
                     webChromeClient = object : WebChromeClient() {

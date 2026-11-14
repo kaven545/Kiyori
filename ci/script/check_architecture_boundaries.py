@@ -407,6 +407,7 @@ M05A1_EXPECTED_IMPORT_CONSUMERS = {
         'apps/android/src/main/java/com/kiyori/feature/browser/WebSessionBrowserScreen.kt',
     },
     "KiyoriSettingsTheme": {
+        "apps/android/src/main/java/com/kiyori/feature/reading/ReaderHostFilesActivity.kt",
         "apps/android/src/main/java/com/kiyori/feature/reading/ReaderHostSettingsActivity.kt",
         "apps/android/src/main/java/com/kiyori/app/ai/shell/KiyoriNetworkProxySettingsPage.kt",
         "apps/android/src/main/java/com/kiyori/app/ai/shell/KiyoriBilibiliAccountSection.kt",
@@ -635,7 +636,7 @@ M05A3_NEW_STYLE = "Theme.Kiyori"
 M05A3_OLD_STYLE = "Theme.Operit"
 M05A3_STYLE_DECLARATION_COUNT = 6
 M05A3_MANIFEST_STYLE_REFERENCE_COUNT = 6
-M05A3_CONSUMER_IMPORT_COUNT = 8
+M05A3_CONSUMER_IMPORT_COUNT = 9
 M05A3_PLAYER_BASELINE_HASH = (
     "24464268A9FF049CF4EF87DB1A8FEB5283DEF0C530AD6B615FAD0D787138833D"
 )

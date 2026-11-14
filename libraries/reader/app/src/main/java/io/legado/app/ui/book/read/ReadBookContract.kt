@@ -381,6 +381,7 @@ data class ReadBookUiState(
     ): ReadBookUiState {
         val stack = menuState.routeStack
         val next = when {
+            route == ReadBookMenuRoute.Main -> persistentListOf(ReadBookMenuRoute.Main)
             resetStack -> persistentListOf(ReadBookMenuRoute.Main, route)
             replaceTop && stack.size <= 1 -> persistentListOf(ReadBookMenuRoute.Main, route)
             replaceTop -> (stack.dropLast(1) + route).toImmutableList()
@@ -626,6 +627,7 @@ sealed interface ReadBookIntent {
      */
     data class SwitchReadMenuRoute(val route: ReadBookMenuRoute) : ReadBookIntent
     data object ReadMenuBack : ReadBookIntent
+    data object CloseReadMenuRoutes : ReadBookIntent
 
     // Search
     data class OpenSearch(

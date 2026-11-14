@@ -22,6 +22,9 @@ class ReaderDesign(
 
 /** 宿主无状态 UI 插槽；阅读仍持有导航、弹层与配置，库不反向依赖宿主模块。 */
 interface ReaderChrome {
+    @Composable fun SettingsIcon(icon: androidx.compose.ui.graphics.vector.ImageVector) {
+        androidx.compose.material3.Icon(icon, contentDescription = null)
+    }
     fun styleLegacySheet(dialog: com.google.android.material.bottomsheet.BottomSheetDialog)
     @Composable fun NavigationBar(modifier: Modifier, content: @Composable RowScope.() -> Unit)
     @Composable fun RowScope.NavigationItem(selected: Boolean, onClick: () -> Unit, label: String,
@@ -41,3 +44,6 @@ internal object ReaderDesignOwner {
 }
 
 internal val LocalReaderDesign = staticCompositionLocalOf { ReaderDesignOwner.design }
+
+/** 仅在“我的”入口使用设置首页图标，不改变正文工具图标。 */
+internal val LocalReaderSettingsIcons = staticCompositionLocalOf { false }

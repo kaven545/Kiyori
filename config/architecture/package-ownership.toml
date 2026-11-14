@@ -31,6 +31,17 @@ allowed_import_roots = ["com.kiyori.app.theme.KiyoriTheme", "com.kiyori.design.t
 forbidden_import_roots = ["com.kiyori.data", "com.kiyori.runtime", "com.kiyori.feature"]
 forbid_inherited_runtime = true
 
+# 主进程文件窗口复用宿主文件 owner，显式导航不跨进程复制阅读状态。
+[[ownership]]
+id = "kiyori-reader-host-files"
+path = "apps/android/src/main/java/com/kiyori/feature/reading/ReaderHostFilesActivity.kt"
+owner = "kiyori-reader-integration"
+sync_zone = "C"
+phase = "reader"
+allowed_import_roots = ["com.kiyori.app.theme.KiyoriTheme", "com.kiyori.design.theme.KiyoriSettingsTheme", "com.kiyori.app.ai.shell.KiyoriFileManagerSettingsPage", "com.kiyori.feature.files.FileManagerScreen", "com.kiyori.feature.files.rememberFileManagerViewModel", "io.legado.app.embedded.LegadoReaderRuntime", "com.ai.assistance.operit.ui.main.MainActivity", "com.kiyori.app.ai.screens.Screen", "com.kiyori.app.ai.screens.ScreenRouteRegistry", "com.kiyori.app.startup.KiyoriMainIntentContract", "com.kiyori.feature.widgets.ToolPkgDesktopWidgetHost"]
+forbidden_import_roots = ["com.kiyori.data", "com.kiyori.runtime"]
+forbid_inherited_runtime = false
+
 # 模态抽屉只组装共享 UI；历史命名空间不再决定其运行时归属。
 [[ownership]]
 id = "kiyori-modal-drawer-ui"

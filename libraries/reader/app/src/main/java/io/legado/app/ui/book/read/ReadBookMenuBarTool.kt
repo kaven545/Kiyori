@@ -378,11 +378,10 @@ internal fun ToolButtonItem(
                     shadow = menuTextShadow
                 ),
                 color = labelColor,
-                maxLines = 1,
-                modifier = Modifier.wrapContentWidth(
-                    align = Alignment.CenterHorizontally,
-                    unbounded = true,
-                ),
+                maxLines = 2,
+                textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+                modifier = Modifier.fillMaxWidth(),
             )
         }
     }

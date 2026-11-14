@@ -83,6 +83,7 @@ class MainViewModel(
                 )
             )
             PrefClickEvent.ExitApp -> _effects.tryEmit(MainEffect.ExitApp)
+            PrefClickEvent.OpenFileManager -> _effects.tryEmit(MainEffect.OpenFileManager)
             PrefClickEvent.OpenReadRecord -> _effects.tryEmit(MainEffect.NavigateToReadRecord)
             PrefClickEvent.OpenHighlightTagRule ->
                 _effects.tryEmit(MainEffect.NavigateToHighlightTagRule)

@@ -202,6 +202,7 @@ fun MainScreen(
                 }
 
                 MainEffect.ExitApp -> (context as? ComponentActivity)?.finish()
+                MainEffect.OpenFileManager -> context.startActivity(io.legado.app.embedded.ReaderHost.filesIntent(context))
                 MainEffect.NavigateToReadRecord -> onNavigateToReadRecord()
                 MainEffect.NavigateToHighlightTagRule -> onNavigateToHighlightTagRule()
                 MainEffect.NavigateToAbout -> onNavigateToAbout()

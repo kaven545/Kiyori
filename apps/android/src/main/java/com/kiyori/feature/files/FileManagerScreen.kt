@@ -862,7 +862,7 @@ private fun storageBookmarkDisplayPath(rawUri: String): String {
 
 @Composable
 internal fun rememberFileManagerViewModel(context: Context): FileManagerViewModel {
-    val store = remember { ViewModelStore() }
+    val store = remember { FileManagerSessionStore.acquire() }
     val applicationContext = context.applicationContext
     val viewModel = remember(store, applicationContext) {
         ViewModelProvider(
@@ -871,9 +871,9 @@ internal fun rememberFileManagerViewModel(context: Context): FileManagerViewMode
                 historyStore = com.kiyori.feature.files.viewmodel.FileManagerHistoryStore.getInstance(applicationContext)) } },
         )[FileManagerViewModel::class.java]
     }
-    // 页面有独立退出语义；清理 store 才会取消 ViewModel 的目录读取和文件工作。
+    // 阅读文件窗口与 Shell 可以同时留在返回栈，关闭一个界面不能取消另一个界面的任务。
     DisposableEffect(store) {
-        onDispose { store.clear() }
+        onDispose { FileManagerSessionStore.release(store) }
     }
     return viewModel
 }

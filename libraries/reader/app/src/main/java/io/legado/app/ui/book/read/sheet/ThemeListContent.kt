@@ -116,11 +116,8 @@ private val TopRowGap = 10.dp
 private val GridColumnOptions = listOf(2, 3, 4, 5, 6)
 
 /**
- * 阅读主题列表内容。宿主是菜单的 dialog-like 路由（ReadBookMenuRoute.ThemeList）：
- * 标题行、居中、宽度、圆角、背景（颜色/不透明度/模糊）全部由菜单面板提供，这里只管内容。
- *
- * **面板高度要恒定**：两种布局都用固定高度（网格钉死 height、流式外层限高 + 内滚），
- * 底栏做成浮层用 contentPadding/padding 让内容避让——面板是垂直居中的，一变矮就整窗上滑。
+ * 阅读主题抽屉内容。标题和视口由宿主提供；列表以 weight 使用实际剩余空间，
+ * 适配字号、窗口和管理模式变化，底部管理工具条通过列表内边距避让。
  *
  * 顶行（固定 32dp，和面板标题行的返回钮同高）：常驻搜索框（占位显示主题总数）
  * + 日夜 + 布局切换（点一下切到另一种布局，图标显示"将要切到"的那个）+ 三点菜单。
@@ -138,9 +135,6 @@ fun ThemeListContent(
     onIntent: (ReadBookIntent) -> Unit,
     onToggleDayNight: () -> Unit,
     onOpenBgTextConfig: (Int) -> Unit,
-    gridMaxHeight: Dp,
-    /** 列表区实测高度（px）回调：宿主用它反推"非网格部分"的开销，让网格自动吃满面板（见 ReadBookMenuBar）。 */
-    onGridMeasured: (Int) -> Unit = {},
     modifier: Modifier = Modifier,
     styleConfig: ReadBookStyleConfig = ReadBookStyleConfig(),
 ) {
@@ -228,9 +222,9 @@ fun ThemeListContent(
         onIntent(ReadBookIntent.MoveReadStylesToEdge(selectedIndices, toTop))
     }
 
-    Box(modifier = modifier.fillMaxWidth()) {
-        Column(modifier = Modifier.fillMaxWidth()) {
-            // "主题 / 排版"分段：只切路由（替换栈顶），两个面板其实是同一个面板、几何由 morph 平滑过渡。
+    Box(modifier = modifier.fillMaxSize()) {
+        Column(modifier = Modifier.fillMaxSize()) {
+            // "主题 / 排版"分段只替换当前抽屉路由，保留上层返回链路。
             // 管理态也保留（在最上面、不跟选择框打架；隐藏一整行会让列表高度跳一下）。
             CardTabRow(
                 tabTitles = listOf(
@@ -386,13 +380,11 @@ fun ThemeListContent(
             }
 
             if (useFlowLayout) {
-                // 流式布局：名字 chip，一行能放几个放几个。外层限高 + 内滚 ⇒ 面板总高与网格一致；
-                // 与顶行之间的间距用外层定高里的 Spacer（不吃面板高度预算）。
+                // 流式和网格共用剩余视口，切换布局时保持抽屉高度。
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(gridMaxHeight)
-                        .onSizeChanged { onGridMeasured(it.height) },
+                        .weight(1f),
                 ) {
                     Spacer(Modifier.height(TopRowGap))
                     Column(
@@ -467,10 +459,8 @@ fun ThemeListContent(
                     state = gridState,
                     modifier = Modifier
                         .fillMaxWidth()
-                        // 惰性网格必须有界高（面板内容区不滚动），这里直接钉成固定高度
-                        .height(gridMaxHeight)
-                        // 实测法要的是"列表区高度" ⇒ onSizeChanged 必须在 padding 之前（否则少算 10dp）
-                        .onSizeChanged { onGridMeasured(it.height) }
+                        // 按标题、标签和搜索行的实际高度分配剩余空间，字号变化也不裁掉列表。
+                        .weight(1f)
                         // 与顶行的间距用**视口内边距**：不跟滚动走 ⇒ 卡片滚到裁切边时恒定留出 TopRowGap。
                         // （放在 contentPadding 里会被一起滚走，卡片就会直接顶到裁切边 = "裁切边缘离顶行太近"）
                         .padding(top = TopRowGap),

@@ -62,6 +62,7 @@ fun ExploreKindMultiTypeItem(
     onLongClick: (() -> Unit)? = null,
     textAlign: TextAlign = TextAlign.Center,
     minHeight: Dp = 0.dp,
+    compact: Boolean = false,
     useCase: ExploreKindUiUseCase? = null,
     onClick: (() -> Unit)? = null,
     content: (@Composable (displayName: String, isSelected: Boolean, onClick: () -> Unit, trailingIcon: @Composable (() -> Unit)?) -> Unit)? = null
@@ -95,6 +96,7 @@ fun ExploreKindMultiTypeItem(
                 onLongClick = onLongClick,
                 textAlign = textAlign,
                 minHeight = minHeight,
+                compact = compact,
             )
         }
     }

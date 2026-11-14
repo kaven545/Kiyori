@@ -2,6 +2,8 @@ package io.legado.app.embedded
 
 import android.app.Application
 import org.junit.Assert.assertThrows
+import org.junit.Assert.assertEquals
+import io.legado.app.utils.externalFiles
 import org.junit.Test
 import org.junit.runner.RunWith
 import io.legado.app.support.ReaderRobolectricTestRunner as RobolectricTestRunner
@@ -13,6 +15,15 @@ import java.nio.file.Files
 @RunWith(RobolectricTestRunner::class)
 @Config(manifest = Config.NONE, application = Application::class, sdk = [35])
 class ReaderExternalFilesTest {
+    @Test fun hostFileEntryKeepsTheOriginalReaderRootAndExplicitComponent() {
+        val host = RuntimeEnvironment.getApplication()
+        assertEquals(ReaderContext(host).externalFiles.canonicalFile,
+            LegadoReaderRuntime.fileManagerRoot(host).canonicalFile)
+        val component = requireNotNull(ReaderHost.filesIntent(host).component)
+        assertEquals(host.packageName, component.packageName)
+        assertEquals("com.kiyori.feature.reading.ReaderHostFilesActivity", component.className)
+    }
+
     @Test fun readerResourcesAndApprovedContentRemainAccessible() {
         val reader = ReaderContext(RuntimeEnvironment.getApplication())
         listOf("https://example.invalid/cover.jpg", "data:image/png;base64,aGVsbG8=",

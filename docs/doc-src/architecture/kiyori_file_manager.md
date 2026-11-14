@@ -459,6 +459,11 @@ Linux/网络目录不新增 Android `.nomedia` 扫描，高级目录搜索仍保
 不触发额外枚举；投影发布必须同时核对目录请求和展示代际。
 
 现有 `FileManagerViewModel` 持有页面会话、左右位置、选择、目录请求代际、搜索和操作呈现。
+主进程 `FileManagerSessionStore` 由 Shell 和阅读入口的 `ReaderHostFilesActivity` 共同租用，
+两处复用同一个 ViewModel，最后一个租用者离开才清理；关闭阅读文件窗口不会取消 Shell 的任务。
+阅读入口使用非导出、主进程 Activity 保留下方阅读返回栈，打开原阅读 `root`
+（应用外部专属目录的 `legado-md3`，外部目录不可用时沿用内部专属目录），不初始化阅读运行时。
+已有写任务执行时明确提示并保持原任务，不强制切换目录。
 UI 只发送意图并显示投影。文件读写继续经 `AIToolHandler` 和既有 Android/Linux/SAF 文件能力执行。
 需要长期任务时在现有文件能力领域提取执行所有者，ViewModel 仅订阅；不另起文件系统后端。
 

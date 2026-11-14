@@ -435,25 +435,6 @@ private fun GlobalMenuTab(
             }
         }
 
-        TinySliderSettingItem(
-            title = stringResource(R.string.read_menu_blur_radius),
-            value = preferences.readMenuBlurRadius.toFloat(),
-            valueRange = 0f..32f,
-            steps = 31,
-            description = stringResource(R.string.read_menu_blur_radius_summary),
-            onValueChange = {
-                onIntent(ReadBookIntent.UpdateConfig(ConfigUpdate.MenuBlurRadius(it.toInt())))
-            },
-        )
-        TinySliderSettingItem(
-            title = stringResource(R.string.read_menu_blur_alpha),
-            value = preferences.readMenuBlurAlpha.toFloat(),
-            valueRange = 0f..100f,
-            steps = 99,
-            onValueChange = {
-                onIntent(ReadBookIntent.UpdateConfig(ConfigUpdate.MenuBlurAlpha(it.toInt())))
-            },
-        )
         TinyClearColorModeSettingItem(
             title = stringResource(R.string.read_menu_text_color),
             description = stringResource(R.string.read_menu_text_color_summary),
@@ -557,15 +538,6 @@ private fun BottomBarTab(
     onShowIconSheet: () -> Unit,
     onShowColorPicker: (Int, Int) -> Unit,
 ) {
-    val floatingBottomBar = preferences.readMenuFloatingBottomBar
-    val bottomBarBlurMode = if (
-        !floatingBottomBar &&
-        preferences.readMenuBottomBarBlurMode == ReadMenuBlurMode.LiquidGlass
-    ) {
-        ReadMenuBlurMode.Haze
-    } else {
-        preferences.readMenuBottomBarBlurMode
-    }
 
     Column(
         modifier = Modifier
@@ -644,92 +616,7 @@ private fun BottomBarTab(
             onClick = onShowIconSheet,
         )
 
-        SectionTitle(stringResource(R.string.read_menu_bottom_bar_layout))
 
-        TinySliderSettingItem(
-            title = stringResource(R.string.read_menu_bottom_corner_radius),
-            value = preferences.readMenuBottomCornerRadius.toFloat(),
-            valueRange = 0f..32f,
-            steps = 31,
-            onValueChange = {
-                onIntent(
-                    ReadBookIntent.UpdateConfig(
-                        ConfigUpdate.MenuBottomCornerRadius(it.toInt())
-                    )
-                )
-            },
-        )
-        TinySwitchSettingItem(
-            title = stringResource(R.string.read_menu_floating_bottom_bar),
-            checked = floatingBottomBar,
-            onCheckedChange = {
-                onIntent(ReadBookIntent.UpdateConfig(ConfigUpdate.FloatingBottomBar(it)))
-            },
-        )
-        TinySwitchSettingItem(
-            title = stringResource(R.string.read_menu_bar_blur),
-            checked = bottomBarBlurMode != ReadMenuBlurMode.None,
-            onCheckedChange = {
-                onIntent(
-                    ReadBookIntent.UpdateConfig(
-                        ConfigUpdate.MenuBottomBarBlurMode(
-                            if (it) ReadMenuBlurMode.Haze else ReadMenuBlurMode.None
-                        )
-                    )
-                )
-            },
-        )
-        AnimatedVisibility(visible = !floatingBottomBar) {
-            TinyDropdownSettingItem(
-                title = stringResource(R.string.read_menu_bar_blur_style),
-                selectedValue = preferences.readMenuBottomBarBlurStyle.toString(),
-                displayEntries = arrayOf(
-                    stringResource(R.string.read_menu_blur_style_solid),
-                    stringResource(R.string.read_menu_blur_style_progressive),
-                ),
-                entryValues = arrayOf(
-                    ReadMenuBlurStyle.Solid.toString(),
-                    ReadMenuBlurStyle.Progressive.toString(),
-                ),
-                onValueChange = {
-                    onIntent(
-                        ReadBookIntent.UpdateConfig(
-                            ConfigUpdate.MenuBottomBarBlurStyle(it.toInt())
-                        )
-                    )
-                },
-            )
-        }
-        AnimatedVisibility(visible = floatingBottomBar) {
-            TinySwitchSettingItem(
-                title = stringResource(R.string.read_menu_bar_liquid_glass),
-                description = stringResource(R.string.read_menu_bar_liquid_glass_summary),
-                checked = preferences.readMenuBottomBarBlurMode == ReadMenuBlurMode.LiquidGlass,
-                onCheckedChange = {
-                    onIntent(
-                        ReadBookIntent.UpdateConfig(
-                            ConfigUpdate.MenuBottomBarBlurMode(
-                                if (it) {
-                                    ReadMenuBlurMode.LiquidGlass
-                                } else if (bottomBarBlurMode != ReadMenuBlurMode.None) {
-                                    ReadMenuBlurMode.Haze
-                                } else {
-                                    ReadMenuBlurMode.None
-                                }
-                            )
-                        )
-                    )
-                },
-            )
-        }
-        TinySwitchSettingItem(
-            title = stringResource(R.string.read_menu_bar_liquid_glass_buttons),
-            description = stringResource(R.string.read_menu_bottom_bar_liquid_glass_buttons_summary),
-            checked = preferences.readMenuBottomBarLiquidGlassButtons,
-            onCheckedChange = {
-                onIntent(ReadBookIntent.UpdateConfig(ConfigUpdate.MenuBottomBarLiquidGlassButtons(it)))
-            },
-        )
     }
 }
 
@@ -740,7 +627,6 @@ private fun TopBarTab(
     preferences: ReadPreferences,
     onIntent: (ReadBookIntent) -> Unit,
 ) {
-    val topBarBlurEnabled = preferences.readMenuTopBarBlurMode == ReadMenuBlurMode.Haze
 
     val titleBarModeEntries = stringArrayResource(R.array.title_bar_mode)
     val titleBarModeValues = stringArrayResource(R.array.title_bar_mode_value)
@@ -751,30 +637,13 @@ private fun TopBarTab(
             .padding(horizontal = 16.dp)
             .verticalScroll(rememberScrollState()),
     ) {
-        TinySwitchSettingItem(
-            title = stringResource(R.string.read_menu_top_bar_title_capsule),
-            checked = preferences.readMenuTopBarTitleCapsule,
-            onCheckedChange = {
-                onIntent(
-                    ReadBookIntent.UpdateConfig(
-                        ConfigUpdate.MenuTopBarTitleCapsule(
-                            it
-                        )
-                    )
-                )
-            },
+        TinyDropdownSettingItem(
+            title = stringResource(R.string.title_bar_mode),
+            selectedValue = preferences.titleBarMode,
+            displayEntries = titleBarModeEntries,
+            entryValues = titleBarModeValues,
+            onValueChange = { onIntent(ReadBookIntent.UpdateConfig(ConfigUpdate.TitleBarMode(it))) },
         )
-        AnimatedVisibility(visible = !preferences.readMenuTopBarTitleCapsule) {
-            TinyDropdownSettingItem(
-                title = stringResource(R.string.title_bar_mode),
-                selectedValue = preferences.titleBarMode,
-                displayEntries = titleBarModeEntries,
-                entryValues = titleBarModeValues,
-                onValueChange = { value ->
-                    onIntent(ReadBookIntent.UpdateConfig(ConfigUpdate.TitleBarMode(value)))
-                },
-            )
-        }
         TinyClickableSettingItem(
             title = stringResource(R.string.title_bar_action_buttons),
             onClick = {
@@ -799,56 +668,6 @@ private fun TopBarTab(
             entryValues = arrayOf("0", "1", "2"),
             onValueChange = {
                 onIntent(ReadBookIntent.UpdateConfig(ConfigUpdate.TitleBarIconStyle(it.toInt())))
-            },
-        )
-        TinySwitchSettingItem(
-            title = stringResource(R.string.read_menu_bar_blur),
-            checked = topBarBlurEnabled,
-            onCheckedChange = {
-                onIntent(
-                    ReadBookIntent.UpdateConfig(
-                        ConfigUpdate.MenuTopBarBlurSelection(
-                            mode = if (it) ReadMenuBlurMode.Haze else ReadMenuBlurMode.None,
-                            style = preferences.readMenuTopBarBlurStyle,
-                        )
-                    )
-                )
-            },
-        )
-        TinyDropdownSettingItem(
-            title = stringResource(R.string.read_menu_bar_blur_style),
-            selectedValue = preferences.readMenuTopBarBlurStyle.toString(),
-            displayEntries = arrayOf(
-                stringResource(R.string.read_menu_blur_style_solid),
-                stringResource(R.string.read_menu_blur_style_progressive),
-            ),
-            entryValues = arrayOf(
-                ReadMenuBlurStyle.Solid.toString(),
-                ReadMenuBlurStyle.Progressive.toString(),
-            ),
-            onValueChange = {
-                onIntent(
-                    ReadBookIntent.UpdateConfig(
-                        ConfigUpdate.MenuTopBarBlurSelection(
-                            mode = preferences.readMenuTopBarBlurMode,
-                            style = it.toInt(),
-                        )
-                    )
-                )
-            },
-        )
-        TinySwitchSettingItem(
-            title = stringResource(R.string.read_menu_bar_liquid_glass_buttons),
-            description = stringResource(R.string.read_menu_top_bar_liquid_glass_buttons_summary),
-            checked = preferences.readMenuTopBarLiquidGlassButtons,
-            onCheckedChange = {
-                onIntent(
-                    ReadBookIntent.UpdateConfig(
-                        ConfigUpdate.MenuTopBarLiquidGlassButtons(
-                            it
-                        )
-                    )
-                )
             },
         )
         TinySwitchSettingItem(

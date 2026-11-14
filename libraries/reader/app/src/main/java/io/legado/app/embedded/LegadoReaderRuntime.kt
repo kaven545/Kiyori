@@ -7,6 +7,10 @@ import splitties.init.injectAsAppCtx
 
 /** 宿主仅在 :reader 进程的 Application 启动时调用。 */
 object LegadoReaderRuntime {
+    /** 主进程文件窗口只解析目录，不初始化阅读数据库、偏好或 WebView。 */
+    fun fileManagerRoot(host: android.content.Context): java.io.File =
+        java.io.File(host.getExternalFilesDir(null) ?: host.filesDir, "legado-md3")
+
     @MainThread
     fun initialize(application: Application, processName: String, design: ReaderDesign) {
         check(processName == "${application.packageName}:reader") { "阅读初始化只能在 :reader 进程运行" }
