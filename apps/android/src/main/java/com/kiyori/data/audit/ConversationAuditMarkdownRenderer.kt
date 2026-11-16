@@ -49,6 +49,20 @@ internal object ConversationAuditMarkdownRenderer {
                 )
             }
             appendLine()
+            // 对话中的诊断结论也是模型输出。先导航到真实失败事件，避免长正文掩盖传输证据。
+            val failures = snapshot.events.filter {
+                it.terminalState == "FAILED" || it.eventType == "PROVIDER_RETRY_SUPPRESSED"
+            }.takeLast(16)
+            if (failures.isNotEmpty()) {
+                appendLine("## 失败与中断索引")
+                appendLine()
+                appendLine("以下为最近 ${failures.size} 条失败或重试抑制事件；以事件与 payload 为证据，对话中的原因判断不代表应用确认。历史 ANR、配置数值与外站探测不能替代本次失败链路。")
+                appendLine()
+                failures.forEach { event ->
+                    appendLine("- 事件 ${event.sequenceNumber}：`${event.eventType}`，messageTimestamp=${event.messageTimestamp ?: "none"}，execution=${event.localExecutionId ?: "none"}。见下方同序号审计事件及 payload。")
+                }
+                appendLine()
+            }
             appendLine("## 当前对话")
             appendLine()
             appendLine(

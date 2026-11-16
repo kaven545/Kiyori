@@ -2445,10 +2445,24 @@ class MessageProcessingDelegate(
         val responsesFailure = generateSequence<Throwable>(error) { it.cause }.take(8)
             .filterIsInstance<com.kiyori.runtime.api.chat.llmprovider.OpenAIResponsesSubmissionUnknownException>()
             .firstOrNull()
+        val chatTransportFailure = generateSequence<Throwable>(error) { it.cause }.take(8)
+            .filterIsInstance<com.kiyori.runtime.api.chat.llmprovider.OpenAIChatTransportFailure>()
+            .firstOrNull()
+            ?.takeIf { it.transportDiagnostics != null }
         val causeMessage =
             if (responsesFailure != null) context.getString(
                 if (responsesFailure.responseStarted) R.string.message_responses_stream_interrupted
                 else R.string.message_responses_submission_unknown
+            )
+            else if (chatTransportFailure != null) context.getString(
+                when (chatTransportFailure.userFailureKind) {
+                    com.kiyori.runtime.api.chat.llmprovider.ChatTransportFailureKind.SUBMISSION_UNKNOWN ->
+                        R.string.message_chat_submission_unknown
+                    com.kiyori.runtime.api.chat.llmprovider.ChatTransportFailureKind.RESPONSE_INTERRUPTED ->
+                        R.string.message_responses_stream_interrupted
+                    com.kiyori.runtime.api.chat.llmprovider.ChatTransportFailureKind.CONNECTION_FAILED ->
+                        R.string.provider_error_network_interrupted
+                }
             )
             else if (error.isModelOutputLimit())
                 context.getString(R.string.message_output_token_limit)

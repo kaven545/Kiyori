@@ -1,5 +1,13 @@
 package com.kiyori.platform.util
 
+/** 代码已迁入 com.kiyori；兼容包中的实际帧仍保留，系统空闲栈不伪装成业务调用。 */
+internal fun applicationFramesFromAnrDump(stackTrace: String): List<String> =
+    stackTrace.lineSequence().map(String::trim).filter { line ->
+        line.startsWith("at ") && line.removePrefix("at ").let { frame ->
+            frame.startsWith("com.kiyori.") || frame.startsWith("com.ai.assistance.operit.")
+        }
+    }.toList()
+
 
 
 internal data class AnrMonitorObservationSnapshot(

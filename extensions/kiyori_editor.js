@@ -160,8 +160,10 @@
 - 若该配置被某些功能使用，系统会刷新对应功能服务；绑定变更也会刷新目标功能服务。
 5) 用户抱怨“输出总被截断”时：
 - 可先用 `get_function_model_config` 查看对应功能绑定配置里的 `max_tokens` 参数。
-- 对 DeepSeek 来说，默认常见是 4096；可将 `max_tokens_enabled` 打开并把 `max_tokens` 设到 8192 再测试。
-- 对其他模型，先联网确认该模型可支持的输出上限后再设置。
+- `max_tokens_enabled=false` 表示不发送该覆盖参数，界面保存的数值不是供应商实际默认上限；不能据此断言本轮按 4096 截断。
+- 先查看「对话详情」中的失败事件、Provider attempt、`finish_reason` 和请求提交阶段。只有明确的长度终态或供应商错误才能归因为输出/上下文限额，再按当前模型官方合同与用户授权调整。
+- `unexpected end of stream`、响应头缺失、HTTP/2 reset 属于传输失败；请求体已经发送时服务端结果未知，禁止自动重发、换路由或用增大 token 掩盖。工具返回失败和后续 Provider 请求失败是不同事件。
+- ANR 报告须核对时间和线程栈；历史警告文件不证明当前卡死。`Runtime.freeMemory` 只表示已分配堆内余量，不等于进程可用总内存或接近 OOM。不能仅凭 curl 失败推断 DNS 根因，更不能自动修改 DNS。
 
 【上下文总结模块（Context Summary）】
 1) 用途：
@@ -408,8 +410,10 @@
 - If a config is used by functions, corresponding function services are refreshed; binding updates also refresh target function service.
 5) When users complain about truncated outputs:
 - Use `get_function_model_config` to inspect `max_tokens` in the bound config for that function.
-- For DeepSeek, a common default is 4096; enable `max_tokens_enabled` and try setting `max_tokens` to 8192.
-- For other models, verify the supported output-token limit online before changing values.
+- `max_tokens_enabled=false` omits the override; the saved value is not the provider default and does not establish a 4096-token truncation.
+- Inspect failure events, Provider attempts, `finish_reason` and submission phase in Conversation details first. Attribute failures to output/context limits only with explicit terminal evidence, then follow the current official model contract and user authorization.
+- `unexpected end of stream`, missing response headers and HTTP/2 resets are transport failures. Once the body was sent, server completion is unknown: do not automatically resubmit, change routes or hide it by increasing tokens. A failed tool and a failed follow-up Provider request are different events.
+- Check ANR timestamps and stacks; historical warnings do not establish a current freeze. `Runtime.freeMemory` is unused allocated heap, not total remaining capacity or evidence of imminent OOM. A failed curl alone does not establish a DNS cause or authorize DNS changes.
 
 [Context summary module]
 1) Purpose:
@@ -2018,6 +2022,7 @@
     }
   ]
 }*/
+Object.defineProperty(exports, "__esModule", { value: true });
 const kiyoriEditorPackage = (function () {
     async function kiyori_editor(params) {
         try {

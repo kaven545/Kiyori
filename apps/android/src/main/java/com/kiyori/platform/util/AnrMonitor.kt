@@ -389,24 +389,12 @@ class AnrMonitor(
     private class MainThreadStack(val signature: String, val dump: String)
     
     /**
-     * 分析堆栈跟踪，提取并列出堆栈中的包名（仅保留com.ai.assistance.operit包）
+     * 保留当前业务命名空间及仍有实际代码的兼容命名空间，不以安装包名替代代码包名。
      */
     private fun analyzeStackTrace(stackTrace: String): String {
         val analysis = StringBuilder()
-        val targetPackage = "com.ai.assistance.operit"
-        val lines = mutableListOf<String>()
-        
-        for (line in stackTrace.lines()) {
-            // 匹配堆栈行格式: at package.Class.method(File.java:line)
-            val atIndex = line.indexOf("at ")
-            if (atIndex >= 0) {
-                val stackPart = line.substring(atIndex + 3).trim()
-                // 只保留com.ai.assistance.operit包的堆栈
-                if (stackPart.startsWith(targetPackage)) {
-                    lines.add(line.trim())
-                }
-            }
-        }
+        val targetPackage = "com.kiyori / com.ai.assistance.operit"
+        val lines = applicationFramesFromAnrDump(stackTrace)
         
         // 输出捕捉到的堆栈行
         if (lines.isNotEmpty()) {

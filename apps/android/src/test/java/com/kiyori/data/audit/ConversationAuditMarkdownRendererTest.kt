@@ -17,6 +17,21 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class ConversationAuditMarkdownRendererTest {
+    @Test fun failuresAreBoundedAndListedBeforeModelDiagnosisWithoutRewritingEvents() {
+        val base = snapshotWithPayload("original failure evidence", 30)
+        val events = base.events.map { it.copy(eventType = "PROVIDER_ATTEMPT_FAILED", terminalState = "FAILED") }
+        val text = render(base.copy(events = events))
+        val index = text.substringAfter("## 失败与中断索引").substringBefore("## 当前对话")
+        assertEquals(16, Regex("- 事件 ").findAll(index).count())
+        assertFalse(index.contains("事件 14："))
+        assertTrue(index.contains("事件 15："))
+        assertTrue(index.contains("事件 30："))
+        assertTrue(text.indexOf("## 失败与中断索引") < text.indexOf("## 当前对话"))
+        assertTrue(text.contains("### 1. HOOK / PROVIDER_ATTEMPT_FAILED"))
+        assertTrue(text.contains("original failure evidence"))
+        assertEquals("PROMPT_HOOK_COMPLETED", base.events.first().eventType)
+    }
+
     @Test fun oversizedUnicodePayloadIsOmittedByBytesBeforeDecodingAndSmallErrorsRemain() {
         val original = snapshotWithPayload("中".repeat(30000), 2)
         val text = render(original)

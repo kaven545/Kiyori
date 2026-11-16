@@ -4717,7 +4717,7 @@
     <string name="anr_cannot_extract_package_info">Failed to extract %1$s package information</string>
     <string name="anr_report_header">===== ANR Monitor Report =====\n</string>
     <string name="anr_report_time">Time: %1$s\n</string>
-    <string name="anr_report_anr_count">ANR Count: %1$d\n</string>
+    <string name="anr_report_anr_count">Potential ANR delayed samples (not system ANR events): %1$d\n</string>
     <string name="anr_report_warning_count">Warning Count: %1$d\n</string>
     <string name="anr_report_max_block">Max Block Time: %1$dms\n\n</string>
     <string name="anr_system_info_header">===== System Information =====\n</string>
@@ -4726,7 +4726,7 @@
     <string name="anr_memory_info">Memory Status: \n</string>
     <string name="anr_max_memory">  Max Memory: %1$dMB\n</string>
     <string name="anr_allocated_memory">  Allocated Memory: %1$dMB\n</string>
-    <string name="anr_free_memory">  Free Memory: %1$dMB\n\n</string>
+    <string name="anr_free_memory">  Unused allocated heap (not total remaining capacity): %1$dMB\n\n</string>
     <string name="anr_stack_trace_history_header">===== Stack Trace History =====\n</string>
     <string name="anr_time">Time: %1$s\n</string>
     <string name="anr_caller_info_header">===== Caller Information =====\n</string>
@@ -6475,6 +6475,7 @@
     <string name="conversation_audit_export_short">Export</string>
     <string name="conversation_audit_text_page">Page %1$d / %2$d · Characters: %3$d (exports contain all text)</string>
     <string name="message_responses_submission_unknown">Server completion could not be confirmed. Automatic resubmission was stopped to avoid duplicate requests or tool execution. Review Conversation details and confirm remote state before continuing.</string>
+    <string name="message_chat_submission_unknown">The connection broke while sending the request or waiting for response headers. Server completion is unknown, so automatic resubmission was stopped. Completed tools are not undone. Review failure events and the network route in Conversation details and confirm remote state before continuing. This error does not establish an output token limit.</string>
     <string name="message_responses_stream_interrupted">The server response started, but the connection was interrupted before completion was confirmed. This request cannot be resumed automatically with confidence and was not resent, to avoid duplicate requests or tool execution. Review Conversation details and contact your service provider if needed.</string>
     <string name="conversation_audit_previous_page">Previous page</string>
     <string name="conversation_audit_next_page">Next page</string>

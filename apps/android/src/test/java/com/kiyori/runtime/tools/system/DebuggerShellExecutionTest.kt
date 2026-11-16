@@ -40,10 +40,11 @@ class DebuggerShellExecutionTest {
         val service: IShizukuService = mock()
         val process: IRemoteProcess = mock()
         whenever(service.newProcess(any(), isNull(), isNull())).thenReturn(process)
-        whenever(process.waitFor()).thenReturn(13)
-        val result = DebuggerShellExecutor(mock()).executeWithShell("ls '/restricted'", service)
+        whenever(process.waitFor()).thenReturn(1)
+        // grep 可能只是路径的一部分，不能因此把任意 exit 1 冒充成功。
+        val result = DebuggerShellExecutor(mock()).executeWithShell("ls '/restricted/grep'", service)
         assertFalse(result.success)
-        assertEquals(13, result.exitCode)
+        assertEquals(1, result.exitCode)
     }
 
     @Test fun `public command entry cannot bypass the shell for assignment commands`() {

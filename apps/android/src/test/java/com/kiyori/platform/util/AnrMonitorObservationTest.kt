@@ -7,6 +7,27 @@ import org.junit.Test
 
 class AnrMonitorObservationTest {
     @Test
+    fun stackAnalysis_retainsCurrentAndLegacyFramesWithoutClaimingIdleSystemFrames() {
+        val dump = """
+            Main Thread 'main' (RUNNABLE):
+                at android.os.MessageQueue.nativePollOnce(Native Method)
+                at com.kiyori.runtime.tools.Executor.run(Executor.kt:42)
+                at com.ai.assistance.operit.data.model.Message.toModel(Message.kt:7)
+                at com.kiyorievil.Other.run(Other.kt:1)
+                at com.ai.assistance.operitSuffix.Other.run(Other.kt:2)
+            not a frame: com.kiyori.Main
+        """.trimIndent()
+        assertEquals(
+            listOf(
+                "at com.kiyori.runtime.tools.Executor.run(Executor.kt:42)",
+                "at com.ai.assistance.operit.data.model.Message.toModel(Message.kt:7)",
+            ),
+            applicationFramesFromAnrDump(dump),
+        )
+        assertTrue(applicationFramesFromAnrDump("at android.os.MessageQueue.nativePollOnce(Native Method)").isEmpty())
+    }
+
+    @Test
     fun startupAndReadyPhases_areSeparatedFromUserOperation() {
         val state = AnrMonitorObservationState()
 

@@ -19,6 +19,16 @@ internal class OpenAIChatTransportFailure(
     cause.message ?: "OpenAI Chat transport failed",
     cause,
 ), MessageFailureDiagnosticSource {
+    // 以实际提交边界分类；响应头 EOF 不能被提示成输出长度不足或可安全重试。
+    val userFailureKind: ChatTransportFailureKind
+        get() = when {
+            transportDiagnostics?.responseHeadersReceived == true ||
+                transportDiagnostics?.responseBodyStarted == true -> ChatTransportFailureKind.RESPONSE_INTERRUPTED
+            transportDiagnostics?.requestBodyStarted == true ||
+                (transportDiagnostics?.requestBodyBytes ?: -1L) >= 0L -> ChatTransportFailureKind.SUBMISSION_UNKNOWN
+            else -> ChatTransportFailureKind.CONNECTION_FAILED
+        }
+
     override val messageFailureExecutionId: String?
         get() = localExecutionId
 
@@ -27,4 +37,10 @@ internal class OpenAIChatTransportFailure(
 
     override val messageFailurePhase: String
         get() = transportDiagnostics?.stage?.name ?: "TRANSPORT"
+}
+
+internal enum class ChatTransportFailureKind {
+    CONNECTION_FAILED,
+    SUBMISSION_UNKNOWN,
+    RESPONSE_INTERRUPTED,
 }

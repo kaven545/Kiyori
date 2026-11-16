@@ -162,6 +162,7 @@ open class DebuggerFileSystemTools(context: Context) : AccessibilityFileSystemTo
                 )
             }
         } catch (e: Exception) {
+            if (e is kotlinx.coroutines.CancellationException) throw e
             AppLogger.e(TAG, "Error listing directory", e)
             return ToolResult(
                     toolName = tool.name,
@@ -513,7 +514,7 @@ open class DebuggerFileSystemTools(context: Context) : AccessibilityFileSystemTo
             // First check if the file exists using shell command
             val existsResult =
                     AndroidShellExecutor.executeShellCommand(
-                            "test -f '$path' && echo 'exists' || echo 'not exists'"
+                            "test -f ${shQuote(path)} && echo 'exists' || echo 'not exists'"
                     )
             if (existsResult.stdout.trim() != "exists") {
                 return ToolResult(
@@ -541,7 +542,7 @@ open class DebuggerFileSystemTools(context: Context) : AccessibilityFileSystemTo
             // Check if file is text-like by reading first few bytes (if text_only is enabled)
             if (textOnly) {
                 // First, get a sample of the file
-                val sampleResult = AndroidShellExecutor.executeShellCommand("head -c 512 '$path'")
+                val sampleResult = AndroidShellExecutor.executeShellCommand("head -c 512 ${shQuote(path)}")
                 if (!sampleResult.success) {
                     return ToolResult(
                         toolName = tool.name,
@@ -564,10 +565,10 @@ open class DebuggerFileSystemTools(context: Context) : AccessibilityFileSystemTo
             }
 
             // For text-like files, use shell `cat` to read full content
-            val result = AndroidShellExecutor.executeShellCommand("cat '$path'")
+            val result = AndroidShellExecutor.executeShellCommand("cat ${shQuote(path)}")
             if (result.success) {
                 val sizeResult =
-                    AndroidShellExecutor.executeShellCommand("stat -c %s '$path'")
+                    AndroidShellExecutor.executeShellCommand("stat -c %s ${shQuote(path)}")
                 val size =
                         sizeResult.stdout.trim().toLongOrNull()
                                 ?: result.stdout.length.toLong()
@@ -662,7 +663,7 @@ open class DebuggerFileSystemTools(context: Context) : AccessibilityFileSystemTo
 
             // For text-based files, read only the beginning.
             // Check if file is text-like by analyzing a sample
-            val sampleResult = AndroidShellExecutor.executeShellCommand("head -c 512 '$path'")
+            val sampleResult = AndroidShellExecutor.executeShellCommand("head -c 512 ${shQuote(path)}")
             if (sampleResult.success) {
                 val sampleBytes = sampleResult.stdout.toByteArray()
                 if (!FileUtils.isTextLike(sampleBytes)) {
@@ -676,11 +677,11 @@ open class DebuggerFileSystemTools(context: Context) : AccessibilityFileSystemTo
             }
 
             // Check file size to see if truncation is needed
-            val sizeResult = AndroidShellExecutor.executeShellCommand("stat -c %s '$path'")
+            val sizeResult = AndroidShellExecutor.executeShellCommand("stat -c %s ${shQuote(path)}")
             val size = sizeResult.stdout.trim().toLongOrNull() ?: 0
             val truncated = size > ToolExecutionLimits.MAX_FILE_READ_BYTES
 
-            val readCommand = "head -c ${ToolExecutionLimits.MAX_FILE_READ_BYTES} '$path'"
+            val readCommand = "head -c ${ToolExecutionLimits.MAX_FILE_READ_BYTES} ${shQuote(path)}"
             val readResult = AndroidShellExecutor.executeShellCommand(readCommand)
 
             if (!readResult.success) {
@@ -762,7 +763,7 @@ open class DebuggerFileSystemTools(context: Context) : AccessibilityFileSystemTo
             // 1. Check if file exists
             val existsResult =
                     AndroidShellExecutor.executeShellCommand(
-                            "test -f '$path' && echo 'exists' || echo 'not exists'"
+                            "test -f ${shQuote(path)} && echo 'exists' || echo 'not exists'"
                     )
             if (existsResult.stdout.trim() != "exists") {
                 return ToolResult(
@@ -774,7 +775,7 @@ open class DebuggerFileSystemTools(context: Context) : AccessibilityFileSystemTo
             }
 
             // 2. Get total number of lines
-            val wcResult = AndroidShellExecutor.executeShellCommand("cat '$path' | wc -l")
+            val wcResult = AndroidShellExecutor.executeShellCommand("cat ${shQuote(path)} | wc -l")
             if (!wcResult.success) {
                 return ToolResult(
                         toolName = tool.name,
@@ -812,7 +813,7 @@ open class DebuggerFileSystemTools(context: Context) : AccessibilityFileSystemTo
             }
 
             // 4. Extract the specific part using sed
-            val sedCommand = "sed -n '${startLine},${endLine}p' '$path'"
+            val sedCommand = "sed -n '${startLine},${endLine}p' ${shQuote(path)}"
             val partResult = AndroidShellExecutor.executeShellCommand(sedCommand)
 
             if (!partResult.success) {
@@ -852,6 +853,7 @@ open class DebuggerFileSystemTools(context: Context) : AccessibilityFileSystemTo
                     error = ""
             )
         } catch (e: Exception) {
+            if (e is kotlinx.coroutines.CancellationException) throw e
             AppLogger.e(TAG, "Error reading file part", e)
             return ToolResult(
                     toolName = tool.name,
@@ -895,7 +897,7 @@ open class DebuggerFileSystemTools(context: Context) : AccessibilityFileSystemTo
         return try {
             // 使用cat命令复制文件内容
             // 注意：使用cat而不是cp，因为cp可能保留权限属性导致仍然无法读取
-            val copyResult = AndroidShellExecutor.executeShellCommand("cat '$path' > '${tempFile.absolutePath}'")
+            val copyResult = AndroidShellExecutor.executeShellCommand("cat ${shQuote(path)} > ${shQuote(tempFile.absolutePath)}")
             
             if (!copyResult.success) {
                 AppLogger.w(
@@ -928,6 +930,7 @@ open class DebuggerFileSystemTools(context: Context) : AccessibilityFileSystemTo
             tempToolResult
             
         } catch (e: Exception) {
+            if (e is kotlinx.coroutines.CancellationException) throw e
             AppLogger.e(TAG, "Error in shell copy strategy", e)
             super.handleSpecialFileRead(tool, path, fileExt)
         } finally {
@@ -937,6 +940,7 @@ open class DebuggerFileSystemTools(context: Context) : AccessibilityFileSystemTo
                     tempFile.delete()
                 }
             } catch (e: Exception) {
+                if (e is kotlinx.coroutines.CancellationException) throw e
                 AppLogger.e(TAG, "Failed to clean up temp file", e)
             }
         }
@@ -980,12 +984,18 @@ open class DebuggerFileSystemTools(context: Context) : AccessibilityFileSystemTo
             // 确保目标目录存在
             val directory = File(path).parent
             if (directory != null) {
-                val mkdirResult = AndroidShellExecutor.executeShellCommand("mkdir -p '$directory'")
+                val mkdirResult = AndroidShellExecutor.executeShellCommand("mkdir -p ${shQuote(directory)}")
                 if (!mkdirResult.success) {
-                    AppLogger.w(
-                        TAG,
-                        "Warning: Failed to create parent directory " +
-                            "(${ShellCommandDiagnostics.describe(mkdirResult.stderr)})",
+                    return ToolResult(
+                        toolName = tool.name,
+                        success = false,
+                        result = FileOperationData(
+                            operation = if (append) "append" else "write",
+                            path = path,
+                            successful = false,
+                            details = "Parent directory creation failed",
+                        ),
+                        error = "Failed to create parent directory: ${mkdirResult.stderr}",
                     )
                 }
             }
@@ -998,18 +1008,17 @@ open class DebuggerFileSystemTools(context: Context) : AccessibilityFileSystemTo
                             android.util.Base64.NO_WRAP
                     )
 
-            // 使用两种写入方法中的一种:
-            // 方法1: 使用base64命令解码并写入文件（大内容时分块，避免命令行过长）
+            // 使用固定的 base64 写入链路；失败后不能换方法重写，append 可能已经产生部分副作用。
             val redirectOperator = if (append) ">>" else ">"
             val maxInlineBase64 = 32768
             val base64ChunkSize = 16384 // 4的倍数，保证base64解码边界正确
             val writeResult =
                     if (contentBase64.length <= maxInlineBase64) {
                         AndroidShellExecutor.executeShellCommand(
-                                "echo '$contentBase64' | base64 -d $redirectOperator '$path'"
+                                "echo '$contentBase64' | base64 -d $redirectOperator ${shQuote(path)}"
                         )
                     } else {
-                        var chunkSuccess = true
+                        var chunkFailure: AndroidShellExecutor.CommandResult? = null
                         var firstChunk = true
                         var index = 0
                         while (index < contentBase64.length) {
@@ -1018,7 +1027,7 @@ open class DebuggerFileSystemTools(context: Context) : AccessibilityFileSystemTo
                             val chunkRedirect = if (firstChunk) redirectOperator else ">>"
                             val chunkResult =
                                     AndroidShellExecutor.executeShellCommand(
-                                            "echo '$chunk' | base64 -d $chunkRedirect '$path'"
+                                            "echo '$chunk' | base64 -d $chunkRedirect ${shQuote(path)}"
                                     )
                             if (!chunkResult.success) {
                                 AppLogger.e(
@@ -1026,17 +1035,13 @@ open class DebuggerFileSystemTools(context: Context) : AccessibilityFileSystemTo
                                         "Failed to write base64 chunk " +
                                             "(${ShellCommandDiagnostics.describe(chunkResult.stderr)})"
                                 )
-                                chunkSuccess = false
+                                chunkFailure = chunkResult
                                 break
                             }
                             firstChunk = false
                             index = end
                         }
-                        if (chunkSuccess) {
-                            AndroidShellExecutor.CommandResult(true, "", "", 0)
-                        } else {
-                            AndroidShellExecutor.CommandResult(false, "", "Failed to write base64 chunks")
-                        }
+                        chunkFailure ?: AndroidShellExecutor.CommandResult(true, "", "", 0)
                     }
 
             if (!writeResult.success) {
@@ -1045,8 +1050,7 @@ open class DebuggerFileSystemTools(context: Context) : AccessibilityFileSystemTo
                     "Failed to write with base64 method " +
                         "(${ShellCommandDiagnostics.describe(writeResult.stderr)})",
                 )
-                if (content.length > maxInlineBase64) {
-                    return ToolResult(
+                return ToolResult(
                             toolName = tool.name,
                             success = false,
                             result =
@@ -1058,34 +1062,13 @@ open class DebuggerFileSystemTools(context: Context) : AccessibilityFileSystemTo
                                                     "Failed to write to file: ${writeResult.stderr}"
                                     ),
                             error = "Failed to write to file: ${writeResult.stderr}"
-                    )
-                }
-                // 方法2: 尝试直接写入，无需base64（仅适用于较小内容）
-                val fallbackResult =
-                        AndroidShellExecutor.executeShellCommand(
-                                "printf '%s' '$content' $redirectOperator '$path'"
-                        )
-                if (!fallbackResult.success) {
-                    return ToolResult(
-                            toolName = tool.name,
-                            success = false,
-                            result =
-                                    FileOperationData(
-                                            operation = if (append) "append" else "write",
-                                            path = path,
-                                            successful = false,
-                                            details =
-                                                    "Failed to write to file: ${fallbackResult.stderr}"
-                                    ),
-                            error = "Failed to write to file: ${fallbackResult.stderr}"
-                    )
-                }
+                )
             }
 
             // 验证写入是否成功
             val verifyResult =
                     AndroidShellExecutor.executeShellCommand(
-                            "test -f '$path' && echo 'exists' || echo 'not exists'"
+                            "test -f ${shQuote(path)} && echo 'exists' || echo 'not exists'"
                     )
             if (verifyResult.stdout.trim() != "exists") {
                 return ToolResult(
@@ -1107,7 +1090,7 @@ open class DebuggerFileSystemTools(context: Context) : AccessibilityFileSystemTo
             // 检查文件大小确认内容被写入
             val sizeResult =
                     AndroidShellExecutor.executeShellCommand(
-                            "stat -c %s '$path' 2>/dev/null || echo '0'"
+                            "stat -c %s ${shQuote(path)} 2>/dev/null || echo '0'"
                     )
             val size = sizeResult.stdout.trim().toLongOrNull() ?: 0
             if (size == 0L && content.isNotEmpty()) {
@@ -1143,6 +1126,7 @@ open class DebuggerFileSystemTools(context: Context) : AccessibilityFileSystemTo
                     error = ""
             )
         } catch (e: Exception) {
+            if (e is kotlinx.coroutines.CancellationException) throw e
             AppLogger.e(TAG, "Error writing to file", e)
 
             // 提供更具体的错误信息
@@ -1299,6 +1283,7 @@ open class DebuggerFileSystemTools(context: Context) : AccessibilityFileSystemTo
                 )
             }
         } catch (e: Exception) {
+            if (e is kotlinx.coroutines.CancellationException) throw e
             AppLogger.e(TAG, "Error deleting file/directory", e)
             ToolProgressBus.update(tool.name, 1f, "Delete failed")
             return ToolResult(
@@ -1349,7 +1334,7 @@ open class DebuggerFileSystemTools(context: Context) : AccessibilityFileSystemTo
             // Check if the path exists
             val existsResult =
                     AndroidShellExecutor.executeShellCommand(
-                            "test -e '$path' && echo 'exists' || echo 'not exists'"
+                            "test -e ${shQuote(path)} && echo 'exists' || echo 'not exists'"
                     )
             val exists = existsResult.success && existsResult.stdout.trim() == "exists"
 
@@ -1367,14 +1352,14 @@ open class DebuggerFileSystemTools(context: Context) : AccessibilityFileSystemTo
             // If it exists, check if it's a directory
             val isDirResult =
                     AndroidShellExecutor.executeShellCommand(
-                            "test -d '$path' && echo 'true' || echo 'false'"
+                            "test -d ${shQuote(path)} && echo 'true' || echo 'false'"
                     )
             val isDirectory = isDirResult.success && isDirResult.stdout.trim() == "true"
 
             // Get the size
             val sizeResult =
                     AndroidShellExecutor.executeShellCommand(
-                            "stat -c %s '$path' 2>/dev/null || echo '0'"
+                            "stat -c %s ${shQuote(path)} 2>/dev/null || echo '0'"
                     )
             val size = sizeResult.stdout.trim().toLongOrNull() ?: 0
 
@@ -1391,6 +1376,7 @@ open class DebuggerFileSystemTools(context: Context) : AccessibilityFileSystemTo
                     error = ""
             )
         } catch (e: Exception) {
+            if (e is kotlinx.coroutines.CancellationException) throw e
             AppLogger.e(TAG, "Error checking file existence", e)
             return ToolResult(
                     toolName = tool.name,
@@ -1445,7 +1431,7 @@ open class DebuggerFileSystemTools(context: Context) : AccessibilityFileSystemTo
 
 
         return try {
-            val result = AndroidShellExecutor.executeShellCommand("mv '$sourcePath' '$destPath'")
+            val result = AndroidShellExecutor.executeShellCommand("mv ${shQuote(sourcePath)} ${shQuote(destPath)}")
 
             if (result.success) {
                 return ToolResult(
@@ -1475,6 +1461,7 @@ open class DebuggerFileSystemTools(context: Context) : AccessibilityFileSystemTo
                 )
             }
         } catch (e: Exception) {
+            if (e is kotlinx.coroutines.CancellationException) throw e
             AppLogger.e(TAG, "Error moving file", e)
             return ToolResult(
                     toolName = tool.name,
@@ -1542,7 +1529,7 @@ open class DebuggerFileSystemTools(context: Context) : AccessibilityFileSystemTo
             // 首先检查源路径是否存在
             val existsResult =
                     AndroidShellExecutor.executeShellCommand(
-                            "test -e '$sourcePath' && echo 'exists' || echo 'not exists'"
+                            "test -e ${shQuote(sourcePath)} && echo 'exists' || echo 'not exists'"
                     )
             if (existsResult.stdout.trim() != "exists") {
                 return ToolResult(
@@ -1562,22 +1549,22 @@ open class DebuggerFileSystemTools(context: Context) : AccessibilityFileSystemTo
             // 检查是否为目录
             val isDirResult =
                     AndroidShellExecutor.executeShellCommand(
-                            "test -d '$sourcePath' && echo 'true' || echo 'false'"
+                            "test -d ${shQuote(sourcePath)} && echo 'true' || echo 'false'"
                     )
             val isDirectory = isDirResult.stdout.trim() == "true"
 
             // 确保目标父目录存在
             val destParentDir = destPath.substringBeforeLast('/')
             if (destParentDir.isNotEmpty()) {
-                AndroidShellExecutor.executeShellCommand("mkdir -p '$destParentDir'")
+                AndroidShellExecutor.executeShellCommand("mkdir -p ${shQuote(destParentDir)}")
             }
 
             // 根据是否为目录选择不同的复制命令
             val copyCommand =
                     if (isDirectory && recursive) {
-                        "cp -r '$sourcePath' '$destPath'"
+                        "cp -r ${shQuote(sourcePath)} ${shQuote(destPath)}"
                     } else if (!isDirectory) {
-                        "cp '$sourcePath' '$destPath'"
+                        "cp ${shQuote(sourcePath)} ${shQuote(destPath)}"
                     } else {
                         return ToolResult(
                                 toolName = tool.name,
@@ -1600,7 +1587,7 @@ open class DebuggerFileSystemTools(context: Context) : AccessibilityFileSystemTo
                 // 验证复制是否成功
                 val verifyResult =
                         AndroidShellExecutor.executeShellCommand(
-                                "test -e '$destPath' && echo 'exists' || echo 'not exists'"
+                                "test -e ${shQuote(destPath)} && echo 'exists' || echo 'not exists'"
                         )
                 if (verifyResult.stdout.trim() != "exists") {
                     return ToolResult(
@@ -1646,6 +1633,7 @@ open class DebuggerFileSystemTools(context: Context) : AccessibilityFileSystemTo
                 )
             }
         } catch (e: Exception) {
+            if (e is kotlinx.coroutines.CancellationException) throw e
             AppLogger.e(TAG, "Error copying file/directory", e)
             return ToolResult(
                     toolName = tool.name,
@@ -1701,7 +1689,7 @@ open class DebuggerFileSystemTools(context: Context) : AccessibilityFileSystemTo
             // 首先检查目录是否已存在
             val checkDirResult =
                     AndroidShellExecutor.executeShellCommand(
-                            "test -d '$path' && echo 'exists' || echo 'not exists'"
+                            "test -d ${shQuote(path)} && echo 'exists' || echo 'not exists'"
                     )
             
             if (checkDirResult.success && checkDirResult.stdout.trim() == "exists") {
@@ -1720,7 +1708,7 @@ open class DebuggerFileSystemTools(context: Context) : AccessibilityFileSystemTo
                 )
             }
 
-            val mkdirCommand = if (createParents) "mkdir -p '$path'" else "mkdir '$path'"
+            val mkdirCommand = if (createParents) "mkdir -p ${shQuote(path)}" else "mkdir ${shQuote(path)}"
             val result = AndroidShellExecutor.executeShellCommand(mkdirCommand)
 
             if (result.success) {
@@ -1740,7 +1728,7 @@ open class DebuggerFileSystemTools(context: Context) : AccessibilityFileSystemTo
                 // 创建失败后再次检查是否已存在（可能在执行过程中被创建）
                 val recheckDirResult =
                         AndroidShellExecutor.executeShellCommand(
-                                "test -d '$path' && echo 'exists' || echo 'not exists'"
+                                "test -d ${shQuote(path)} && echo 'exists' || echo 'not exists'"
                         )
                 
                 if (recheckDirResult.success && recheckDirResult.stdout.trim() == "exists") {
@@ -1773,6 +1761,7 @@ open class DebuggerFileSystemTools(context: Context) : AccessibilityFileSystemTo
                 )
             }
         } catch (e: Exception) {
+            if (e is kotlinx.coroutines.CancellationException) throw e
             AppLogger.e(TAG, "Error creating directory", e)
             return ToolResult(
                     toolName = tool.name,
@@ -1874,7 +1863,7 @@ open class DebuggerFileSystemTools(context: Context) : AccessibilityFileSystemTo
             // Build the command with depth control if specified
             val depthOption = if (maxDepth >= 0) "-maxdepth $maxDepth" else ""
             val command =
-                    "find '${if(path.endsWith("/")) path else "$path/"}' $depthOption $searchOption $patternForCommand"
+                    "find ${shQuote(if (path.endsWith("/")) path else "$path/")} $depthOption $searchOption $patternForCommand"
 
             val files = mutableListOf<String>()
             val foundCount = AtomicInteger(0)
@@ -1924,11 +1913,16 @@ open class DebuggerFileSystemTools(context: Context) : AccessibilityFileSystemTo
                         }
                     }
 
-                    val code = process.waitFor()
-                    stdoutJob.cancelAndJoin()
-                    stderrJob.cancelAndJoin()
-                    tickerJob.cancelAndJoin()
-                    code
+                    try {
+                        val code = process.waitFor()
+                        stdoutJob.join()
+                        stderrJob.join()
+                        tickerJob.cancelAndJoin()
+                        code
+                    } finally {
+                        // scope 退出前先解除读取阻塞，否则取消会等待仍在读取管道的子任务。
+                        process.destroy()
+                    }
                 }
 
                 if (exitCode != 0) {
@@ -1941,9 +1935,7 @@ open class DebuggerFileSystemTools(context: Context) : AccessibilityFileSystemTo
                     )
                 }
             } finally {
-                if (process.isAlive) {
-                    process.destroy()
-                }
+                process.destroy()
             }
 
             ToolProgressBus.update(tool.name, 1f, "Search completed, found ${files.size}")
@@ -1955,6 +1947,7 @@ open class DebuggerFileSystemTools(context: Context) : AccessibilityFileSystemTo
                     error = ""
             )
         } catch (e: Exception) {
+            if (e is kotlinx.coroutines.CancellationException) throw e
             AppLogger.e(TAG, "Error searching for files", e)
             ToolProgressBus.update(tool.name, 1f, "Search failed")
             return ToolResult(
@@ -2016,7 +2009,7 @@ open class DebuggerFileSystemTools(context: Context) : AccessibilityFileSystemTo
             // Check if file exists
             val existsResult =
                     AndroidShellExecutor.executeShellCommand(
-                            "test -e '$path' && echo 'exists' || echo 'not exists'"
+                            "test -e ${shQuote(path)} && echo 'exists' || echo 'not exists'"
                     )
             if (existsResult.stdout.trim() != "exists") {
                 return ToolResult(
@@ -2039,47 +2032,47 @@ open class DebuggerFileSystemTools(context: Context) : AccessibilityFileSystemTo
             }
 
             // Get file details using stat
-            val statResult = AndroidShellExecutor.executeShellCommand("stat '$path'")
+            val statResult = AndroidShellExecutor.executeShellCommand("stat ${shQuote(path)}")
 
             if (statResult.success) {
                 // Get file type
                 val fileTypeResult =
                         AndroidShellExecutor.executeShellCommand(
-                                "test -d '$path' && echo 'directory' || (test -f '$path' && echo 'file' || echo 'other')"
+                                "test -d ${shQuote(path)} && echo 'directory' || (test -f ${shQuote(path)} && echo 'file' || echo 'other')"
                         )
                 val fileType = fileTypeResult.stdout.trim()
 
                 // Get file size
                 val sizeResult =
                         AndroidShellExecutor.executeShellCommand(
-                                "stat -c %s '$path' 2>/dev/null || echo '0'"
+                                "stat -c %s ${shQuote(path)} 2>/dev/null || echo '0'"
                         )
                 val size = sizeResult.stdout.trim().toLongOrNull() ?: 0
 
                 // Get file permissions
                 val permissionsResult =
                         AndroidShellExecutor.executeShellCommand(
-                                "stat -c %A '$path' 2>/dev/null || echo ''"
+                                "stat -c %A ${shQuote(path)} 2>/dev/null || echo ''"
                         )
                 val permissions = permissionsResult.stdout.trim()
 
                 // Get owner and group
                 val ownerResult =
                         AndroidShellExecutor.executeShellCommand(
-                                "stat -c %U '$path' 2>/dev/null || echo ''"
+                                "stat -c %U ${shQuote(path)} 2>/dev/null || echo ''"
                         )
                 val owner = ownerResult.stdout.trim()
 
                 val groupResult =
                         AndroidShellExecutor.executeShellCommand(
-                                "stat -c %G '$path' 2>/dev/null || echo ''"
+                                "stat -c %G ${shQuote(path)} 2>/dev/null || echo ''"
                         )
                 val group = groupResult.stdout.trim()
 
                 // Get last modified time
                 val modifiedResult =
                         AndroidShellExecutor.executeShellCommand(
-                                "stat -c %Y '$path' 2>/dev/null || echo ''"
+                                "stat -c %Y ${shQuote(path)} 2>/dev/null || echo ''"
                         )
                 val lastModifiedEpochSec = modifiedResult.stdout.trim().toLongOrNull()
                 val lastModified =
@@ -2127,6 +2120,7 @@ open class DebuggerFileSystemTools(context: Context) : AccessibilityFileSystemTo
                 )
             }
         } catch (e: Exception) {
+            if (e is kotlinx.coroutines.CancellationException) throw e
             AppLogger.e(TAG, "Error getting file information", e)
             return ToolResult(
                     toolName = tool.name,
@@ -2384,6 +2378,7 @@ open class DebuggerFileSystemTools(context: Context) : AccessibilityFileSystemTo
                 tempZipFile.delete()
             }
         } catch (e: Exception) {
+            if (e is kotlinx.coroutines.CancellationException) throw e
             AppLogger.e(TAG, "Error compressing files", e)
             return ToolResult(
                     toolName = tool.name,
@@ -2525,8 +2520,8 @@ open class DebuggerFileSystemTools(context: Context) : AccessibilityFileSystemTo
                             }
 
                             val code = process.waitFor()
-                            stdoutJob.cancelAndJoin()
-                            stderrJob.cancelAndJoin()
+                            stdoutJob.join()
+                            stderrJob.join()
                             tickerJob.cancelAndJoin()
                             code
                         }
@@ -2552,6 +2547,7 @@ open class DebuggerFileSystemTools(context: Context) : AccessibilityFileSystemTo
                         }
                     }
                 } catch (e: Exception) {
+                    if (e is kotlinx.coroutines.CancellationException) throw e
                     AppLogger.w(
                         TAG,
                         "Device-side unzip failed (${ShellCommandDiagnostics.describe(cmd)})",
@@ -2711,6 +2707,7 @@ open class DebuggerFileSystemTools(context: Context) : AccessibilityFileSystemTo
                 tempZipFile.delete()
             }
         } catch (e: Exception) {
+            if (e is kotlinx.coroutines.CancellationException) throw e
             AppLogger.e(TAG, "Error extracting zip file", e)
             return ToolResult(
                     toolName = tool.name,
@@ -2755,7 +2752,7 @@ open class DebuggerFileSystemTools(context: Context) : AccessibilityFileSystemTo
             // 首先检查文件是否存在
             val existsResult =
                     AndroidShellExecutor.executeShellCommand(
-                            "test -f '$path' && echo 'exists' || echo 'not exists'"
+                            "test -f ${shQuote(path)} && echo 'exists' || echo 'not exists'"
                     )
             if (existsResult.stdout.trim() != "exists") {
                 return ToolResult(
@@ -2774,7 +2771,7 @@ open class DebuggerFileSystemTools(context: Context) : AccessibilityFileSystemTo
 
             // 获取文件MIME类型
             val mimeTypeResult =
-                    AndroidShellExecutor.executeShellCommand("file --mime-type -b '$path'")
+                    AndroidShellExecutor.executeShellCommand("file --mime-type -b ${shQuote(path)}")
             val mimeType =
                     if (mimeTypeResult.success) mimeTypeResult.stdout.trim()
                     else "application/octet-stream"
@@ -2811,6 +2808,7 @@ open class DebuggerFileSystemTools(context: Context) : AccessibilityFileSystemTo
                 )
             }
         } catch (e: Exception) {
+            if (e is kotlinx.coroutines.CancellationException) throw e
             AppLogger.e(TAG, "Error opening file", e)
             return ToolResult(
                     toolName = tool.name,
@@ -2966,6 +2964,7 @@ open class DebuggerFileSystemTools(context: Context) : AccessibilityFileSystemTo
                     error = "No application found to share this file type."
             )
         } catch (e: Exception) {
+            if (e is kotlinx.coroutines.CancellationException) throw e
             AppLogger.e(TAG, "Error sharing file", e)
             ToolResult(
                     toolName = tool.name,

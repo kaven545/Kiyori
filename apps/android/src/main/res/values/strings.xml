@@ -3808,6 +3808,7 @@
     <string name="conversation_audit_export_short">导出</string>
     <string name="conversation_audit_text_page">第 %1$d / %2$d 页 · 全文 %3$d 字符（导出保留全文）</string>
     <string name="message_responses_submission_unknown">无法确认服务端是否完成，已停止自动重发以避免重复请求或工具执行。请在「对话详情」查看记录，确认远端状态后再继续。</string>
+    <string name="message_chat_submission_unknown">请求发送期间或等待响应头时连接中断，服务端是否完成未知。已停止自动重发，避免重复请求。已完成的工具不会因此撤销；请在「对话详情」查看失败事件及网络路由，确认远端状态后再继续。此错误不能证明输出上限不足。</string>
     <string name="message_responses_stream_interrupted">已开始接收服务端响应，但连接在确认完成前中断。本次请求无法安全自动续接，也未重新发送，以免重复请求或工具执行。请在「对话详情」查看记录，必要时联系服务提供方核对。</string>
     <string name="conversation_audit_previous_page">上一页</string>
     <string name="conversation_audit_next_page">下一页</string>
@@ -5061,7 +5062,7 @@
     <string name="anr_cannot_extract_package_info">未能提取到%1$s 包信息</string>
     <string name="anr_report_header">===== ANR监控报告 =====\n</string>
     <string name="anr_report_time">时间: %1$s\n</string>
-    <string name="anr_report_anr_count">ANR次数: %1$d\n</string>
+    <string name="anr_report_anr_count">疑似 ANR 延迟采样数（非系统 ANR 事件）: %1$d\n</string>
     <string name="anr_report_warning_count">警告次数: %1$d\n</string>
     <string name="anr_report_max_block">最长阻塞时间: %1$dms\n\n</string>
     <string name="anr_system_info_header">===== 系统信息 =====\n</string>
@@ -5070,7 +5071,7 @@
     <string name="anr_memory_info">内存情况: \n</string>
     <string name="anr_max_memory">  最大内存: %1$dMB\n</string>
     <string name="anr_allocated_memory">  已分配内存: %1$dMB\n</string>
-    <string name="anr_free_memory">  空闲内存: %1$dMB\n\n</string>
+    <string name="anr_free_memory">  已分配堆内空闲（非总剩余容量）: %1$dMB\n\n</string>
     <string name="anr_stack_trace_history_header">===== 堆栈跟踪历史 =====\n</string>
     <string name="anr_time">时间: %1$s\n</string>
     <string name="anr_caller_info_header">===== 调用者信息 =====\n</string>

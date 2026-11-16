@@ -8,17 +8,12 @@ import com.kiyori.runtime.tools.system.ShellIdentity
 import com.kiyori.runtime.tools.system.ShizukuAuthorizer
 import java.io.BufferedReader
 import java.io.IOException
-import java.io.InputStream
 import java.io.InputStreamReader
 import java.util.concurrent.ConcurrentHashMap
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
-import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.callbackFlow
-import kotlinx.coroutines.isActive
-import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import moe.shizuku.server.IRemoteProcess
 import moe.shizuku.server.IShizukuService
@@ -163,18 +158,8 @@ class DebuggerShellExecutor(private val context: Context) : ShellExecutor {
                     val exitCode = remoteProcess.waitFor()
                     processCompleted = true
 
-                    // 确定命令是否成功
-                    val success =
-                            when {
-                                // 如果命令包含grep，即使没有找到匹配也认为成功
-                                command.contains("grep") -> exitCode == 0 || exitCode == 1
-
-                                // 对其他命令，只有exitCode=0才算成功
-                                else -> exitCode == 0
-                            }
-
                     return@withContext ShellExecutor.CommandResult(
-                            success,
+                            exitCode == 0,
                             stdout,
                             stderr,
                             exitCode
@@ -296,11 +281,11 @@ private class ShizukuShellProcess(
     }
 
     override val stdout: Flow<String> by lazy {
-        flowFromStream(ParcelFileDescriptor.AutoCloseInputStream(inputStream))
+        shellLines(ParcelFileDescriptor.AutoCloseInputStream(inputStream)) { isAlive }
     }
 
     override val stderr: Flow<String> by lazy {
-        flowFromStream(ParcelFileDescriptor.AutoCloseInputStream(errorStream))
+        shellLines(ParcelFileDescriptor.AutoCloseInputStream(errorStream)) { isAlive }
     }
 
     override val isAlive: Boolean
@@ -331,25 +316,6 @@ private class ShizukuShellProcess(
     override suspend fun waitFor(): Int = withContext(Dispatchers.IO) {
         process.waitFor()
     }
-}
-
-private fun flowFromStream(inputStream: InputStream): Flow<String> = callbackFlow {
-    val job = launch(Dispatchers.IO) {
-        try {
-            BufferedReader(InputStreamReader(inputStream)).use { reader ->
-                reader.lineSequence().forEach { line ->
-                    if (isActive) {
-                        trySend(line)
-                    }
-                }
-            }
-        } catch (e: IOException) {
-            // This is expected when the process is destroyed
-        } finally {
-            close()
-        }
-    }
-    awaitClose { job.cancel() }
 }
 
 /** 保留命令原文作为单个参数，避免重解析路径中的空格、引号、反斜杠或环境变量赋值。 */

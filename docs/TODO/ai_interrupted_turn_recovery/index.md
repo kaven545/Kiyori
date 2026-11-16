@@ -7,10 +7,72 @@ observed_at: 2026-09-03 Asia/Shanghai
 
 # AI 中断后会话损坏：根因、回合收口与恢复方案
 
+## 2026-11-16 环境诊断对话复核与标准 Shell 修复
+
+状态：代码实现与本地验收完成；设备与真实 Provider 验收保持 `verification_pending`。
+
+本轮以 `main / 02fbc7cc9c6911a6bcec4c2f1f821e05862a298d` 干净工作区为基线，
+目标是核实用户提供诊断中的实际失败、修复可证明的代码根因及相关边界，完成定向回归、
+Debug APK 和候选提交审查后提交推送。非目标为更改用户模型、DNS、代理、设备安装或
+增加自动重发。变更不涉及持久化格式，可按本轮提交 revert。
+
+### 证据与根因
+
+- 事件 164–168：第 8 个 Provider hop 的 `73997` 字节请求体已发送，HTTP/1.1、
+  `connectionReused=false`、`proxyType=HTTP`，`15156ms` 后响应头前 EOF，
+  `responseHeadersReceived=false`、`callCancelled=false`。应用正确抑制自动重发；
+  中断来自实际网络路由的响应头断连，不能证明是工具执行、ANR、token 限额或 DNS 引发。
+  源码不能判断关闭连接的是代理还是服务端，仍需该路由现场证据。
+- 文件工具的普通 `mkdir`、`find` 通过标准执行器的 `Runtime.exec(String)` 时，
+  Shell 引号成为实参字符，解释了已存在父目录仍失败及异常引号。管道命令走另一分支，
+  因而读取与写入表现不一致。标准执行器先等待退出再读取两条管道，也会使大输出阻塞。
+- 对话中的“未启用 max_tokens 就按 4096”“堆空闲 13MB 即接近 OOM”“历史 ANR
+  导致本次中断”均缺乏本次证据。配置手册原有固定数值建议会误导诊断。
+- ANR 分析仍只筛选旧 `com.ai.assistance.operit` 包，遗漏当前 `com.kiyori` 业务帧；
+  现同时保留两者并精确匹配包边界。报告的“ANR 次数”更正为疑似 ANR 延迟采样数，
+  “空闲内存”更正为已分配堆内空闲，不能据此声称系统 ANR 或接近 OOM。
+
+### 实施与验证计划
+
+1. 统一标准 Shell 解释、同时排空 stdout/stderr、关闭非交互 stdin，保留退出码与取消；
+   修复路径单引号、搜索尾部丢失、文件写入失败后的静默重写。
+2. 在现有消息 owner 投影 Chat 传输失败阶段；审计导出先展示有界失败索引，保留原事件。
+   同步中英文排障手册及生成脚本，不建立第二份审计或网络 owner。
+3. 宿主 Shell 行为回归、传输诊断/审计回归、脚本回归与类型检查；串行构建 Debug APK，
+   运行文档与正式准备检查，审计精确清单、提交推送并核对远端 ref。
+
+### 本轮验收证据（2026-11-16 Asia/Shanghai）
+
+- `:app:testDebugUnitTest` 定向运行 8 组、49 项，失败/错误/跳过均为 0：
+  `StandardShellExecutionTest` 7、`DebuggerShellExecutionTest` 3、
+  `ChatTransportFailureKindTest` 3、`LlmTransportDiagnosticsTest` 8、
+  `OpenAIProviderLocalFailureRetryTest` 1、`ConversationAuditMarkdownRendererTest` 11、
+  `AnrMonitorObservationTest` 4、`AnrCaptureBudgetTest` 12。
+  覆盖特殊字符路径、大 stdout/stderr、stdin EOF、退出码、超时与取消、慢消费者尾部、
+  分块 UTF-8/CRLF、空闲管道取消及业务栈包边界。宿主使用 Git Bash 执行原脚本，
+  Android 固定 `/system/bin/sh -c` 参数另行断言，不视为设备 Shell 实测。
+- `node --test tools/example_packages/kiyori_editor.test.mjs`：12 项通过、无失败或跳过；
+  `tsc -p extensions/tsconfig.json --noEmit --pretty false` 无错误。
+  两份生成 JS 均与现有编译器从 TypeScript 生成的结果逐字一致。
+- `:app:assembleDebug --no-daemon --console=plain` 最终构建通过；实际 APK 经
+  `tools/cross_platform/audit_android.py` 核验身份 `com.kiyori`、版本 `0.1.0 / 1`、
+  ARM64、V2 签名、可信证书、ELF/ZIP 16 KB 与运行时打包内容。
+  APK 为 `695177842` 字节，SHA-256：
+  `bbce2659e61d56c9046858ac2b10147252d3a63e42873b281720293d14a25b19`。
+- `check_documentation.py --base 02fbc7cc9c6911a6bcec4c2f1f821e05862a298d`：
+  610 个文件、0 个问题；页内导航已更新，两个文档目录无额外差异。
+  `check_formal_readiness.py --repository . --require-main` 通过；`git diff --check` 通过。
+
+设备长工具链路、Shizuku 实际 Binder/管道、真实代理 EOF、触控和网络恢复不以宿主测试
+或构建替代；本轮未安装 APK、修改模型/DNS/代理或操作设备。下一验收点是在原设备、原配置
+执行嵌套目录创建/搜索/写入及长工具对话，核对输出完整、取消收口与失败提示；
+若再次响应头 EOF，以新 attempt 与同一代理/上游日志关联确认关闭连接的一方。
+
 <!-- doc-toc:start -->
 <details>
 <summary>本页导航</summary>
 
+- [2026-11-16 环境诊断对话复核与标准 Shell 修复](#2026-11-16-环境诊断对话复核与标准-shell-修复)
 - [Astra 复发断流与实际中转对照（2026-09-14 第二轮）](#astra-复发断流与实际中转对照2026-09-14-第二轮)
 - [Responses 断流与尾事件保留（2026-09-14）](#responses-断流与尾事件保留2026-09-14)
 - [历史页图导致持续 400 与诊断重复展开（2026-09-11 第三轮）](#历史页图导致持续-400-与诊断重复展开2026-09-11-第三轮)

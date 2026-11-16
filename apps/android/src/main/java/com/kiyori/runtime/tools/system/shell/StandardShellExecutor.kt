@@ -4,328 +4,166 @@ import android.content.Context
 import com.kiyori.platform.util.AppLogger
 import com.kiyori.runtime.tools.system.AndroidPermissionLevel
 import com.kiyori.runtime.tools.system.ShellIdentity
-import java.io.BufferedReader
-import java.io.InputStreamReader
+import java.io.ByteArrayOutputStream
+import java.io.InputStream
 import java.util.concurrent.TimeUnit
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.channels.awaitClose
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.callbackFlow
+import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOn
+import kotlinx.coroutines.runInterruptible
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 
-/** 基于标准Android权限的Shell命令执行器 实现STANDARD权限级别的命令执行 */
+/** 仅以应用自身身份执行 Android Shell 源码，不改变权限路由。 */
 class StandardShellExecutor(private val context: Context) : ShellExecutor {
-    companion object {
-        private const val TAG = "StandardShellExecutor"
-        private const val COMMAND_TIMEOUT = 30L // 秒
+    override fun getPermissionLevel() = AndroidPermissionLevel.STANDARD
+    override fun isAvailable() = true
+    override fun hasPermission() = ShellExecutor.PermissionStatus.granted()
+    override fun initialize() = Unit
+    override fun requestPermission(onResult: (Boolean) -> Unit) = onResult(true)
+
+    override suspend fun executeCommand(command: String, identity: ShellIdentity): ShellExecutor.CommandResult {
+        AppLogger.d("StandardShellExecutor", "Executing standard command (${ShellCommandDiagnostics.describe(command)})")
+        return try {
+            executeStandardShellCommand(command)
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (error: Exception) {
+            AppLogger.e("StandardShellExecutor", "Error executing standard command", error)
+            ShellExecutor.CommandResult(false, "", "Error: ${error.message}", -1)
+        }
     }
-
-    override fun getPermissionLevel(): AndroidPermissionLevel = AndroidPermissionLevel.STANDARD
-
-    override fun isAvailable(): Boolean = true // 标准执行器始终可用
-
-    override fun hasPermission(): ShellExecutor.PermissionStatus =
-            ShellExecutor.PermissionStatus.granted() // 标准执行器不需要额外权限
-
-    override fun initialize() {
-        // 标准执行器不需要初始化
-    }
-
-    override fun requestPermission(onResult: (Boolean) -> Unit) {
-        // 标准执行器不需要额外权限
-        onResult(true)
-    }
-
-    override suspend fun executeCommand(
-        command: String,
-        identity: ShellIdentity
-    ): ShellExecutor.CommandResult =
-            withContext(Dispatchers.IO) {
-                AppLogger.d(
-                    TAG,
-                    "Executing standard command (${ShellCommandDiagnostics.describe(command)})",
-                )
-
-                try {
-                    // 判断是否包含shell特殊字符
-                    if (containsShellOperators(command)) {
-                        return@withContext executeWithShell(command)
-                    }
-
-                    // 使用Runtime执行简单命令
-                    val process = Runtime.getRuntime().exec(command)
-
-                    // 设置超时
-                    val completed = process.waitFor(COMMAND_TIMEOUT, TimeUnit.SECONDS)
-                    if (!completed) {
-                        process.destroy()
-                        return@withContext ShellExecutor.CommandResult(
-                                false,
-                                "",
-                                "Command timed out after $COMMAND_TIMEOUT seconds",
-                                -1
-                        )
-                    }
-
-                    // 读取标准输出
-                    val stdout =
-                            BufferedReader(InputStreamReader(process.inputStream)).use {
-                                it.readText()
-                            }
-
-                    // 读取错误输出
-                    val stderr =
-                            BufferedReader(InputStreamReader(process.errorStream)).use {
-                                it.readText()
-                            }
-
-                    val exitCode = process.exitValue()
-
-                    return@withContext ShellExecutor.CommandResult(
-                            exitCode == 0,
-                            stdout,
-                            stderr,
-                            exitCode
-                    )
-                } catch (e: Exception) {
-                    AppLogger.e(TAG, "Error executing standard command", e)
-                    return@withContext ShellExecutor.CommandResult(
-                            false,
-                            "",
-                            "Error: ${e.message}",
-                            -1
-                    )
-                }
-            }
 
     override suspend fun startProcess(command: String): ShellProcess = withContext(Dispatchers.IO) {
-        StandardShellProcess(command)
-            }
+        StandardShellProcess(startStandardShell(command))
+    }
+}
 
-    /** 通过shell解释器执行包含特殊操作符的命令 */
-    private suspend fun executeWithShell(command: String): ShellExecutor.CommandResult =
-            withContext(Dispatchers.IO) {
+// 接口传递的是 Shell 源码。Runtime.exec(String) 不解释引号，mkdir '/path' 会真的
+// 收到带单引号的路径；赋值、空参数和转义也不能靠操作符探测决定如何执行。
+internal fun standardShellArguments(command: String) = arrayOf("/system/bin/sh", "-c", command)
+
+private fun startStandardShell(command: String): Process =
+    ProcessBuilder(*standardShellArguments(command)).start()
+
+internal suspend fun executeStandardShellCommand(
+    command: String,
+    timeoutMs: Long = 30_000,
+    startProcess: (String) -> Process = ::startStandardShell,
+): ShellExecutor.CommandResult = withContext(Dispatchers.IO) {
+    val process = startProcess(command)
+    try {
+        // 非交互命令没有输入方。关闭 stdin，避免读取到 EOF 才退出的程序永远等待。
+        process.outputStream.close()
+        withTimeoutOrNull(timeoutMs) {
+            // 先启动两个读取器，再等待退出。否则大 stdout/stderr 会填满管道并阻塞子进程。
+            // finally 位于 scope 内：超时/取消先终止进程、关闭管道，再等待读取器结束。
+            coroutineScope {
+                val stdout = async { readStandardOutput(process, process.inputStream) }
+                val stderr = async { readStandardOutput(process, process.errorStream) }
                 try {
-                    // 使用sh -c执行带有shell特性的命令
-                    val process = Runtime.getRuntime().exec(arrayOf("sh", "-c", command))
-
-                    // 设置超时
-                    val completed = process.waitFor(COMMAND_TIMEOUT, TimeUnit.SECONDS)
-                    if (!completed) {
-                        process.destroy()
-                        return@withContext ShellExecutor.CommandResult(
-                                false,
-                                "",
-                                "Command timed out after $COMMAND_TIMEOUT seconds",
-                                -1
-                        )
-                    }
-
-                    // 读取标准输出
-                    val stdout =
-                            BufferedReader(InputStreamReader(process.inputStream)).use {
-                                it.readText()
-                            }
-
-                    // 读取错误输出
-                    val stderr =
-                            BufferedReader(InputStreamReader(process.errorStream)).use {
-                                it.readText()
-                            }
-
-                    val exitCode = process.exitValue()
-
-                    // 对于grep命令，即使没有匹配也认为成功
-                    val success =
-                            if (command.contains("grep")) {
-                                exitCode == 0 || exitCode == 1
-                            } else {
-                                exitCode == 0
-                            }
-
-                    return@withContext ShellExecutor.CommandResult(
-                            success,
-                            stdout,
-                            stderr,
-                            exitCode
-                    )
-                } catch (e: Exception) {
-                    AppLogger.e(TAG, "Error executing shell command", e)
-                    return@withContext ShellExecutor.CommandResult(
-                            false,
-                            "",
-                            "Error: ${e.message}",
-                            -1
-                    )
+                    val exitCode = runInterruptible { process.waitFor() }
+                    ShellExecutor.CommandResult(exitCode == 0, stdout.await(), stderr.await(), exitCode)
+                } finally {
+                    closeStandardProcess(process)
                 }
             }
+        } ?: ShellExecutor.CommandResult(false, "", "Command timed out after $timeoutMs milliseconds", -1)
+    } finally {
+        closeStandardProcess(process)
+    }
+}
 
-    /**
-     * 检测命令是否包含需要shell解释的特殊操作符
-     * @param command 要检查的命令
-     * @return 是否包含shell操作符
-     */
-    private fun containsShellOperators(command: String): Boolean {
-        // 预处理：标记引号内的内容，避免检测引号内的操作符
-        var inSingleQuotes = false
-        var inDoubleQuotes = false
-        var escaped = false
-        var i = 0
+private suspend fun readStandardOutput(process: Process, stream: InputStream): String {
+    val bytes = ByteArrayOutputStream()
+    val buffer = ByteArray(8192)
+    // 管道 read 不保证响应线程中断。只读取已就绪的字节，避免后台子进程继承管道后
+    // readText 永久等待 EOF，也避免取消清理与阻塞 read 争抢流锁。退出后排空已产生的输出。
+    while (true) {
+        currentCoroutineContext().ensureActive()
+        val available = stream.available()
+        if (available > 0) {
+            val read = stream.read(buffer, 0, minOf(available, buffer.size))
+            if (read < 0) break
+            bytes.write(buffer, 0, read)
+        } else if (!process.isAlive) {
+            break
+        } else {
+            delay(10)
+        }
+    }
+    return bytes.toString(Charsets.UTF_8.name())
+}
 
-        while (i < command.length) {
-            val c = command[i]
+private fun closeStandardProcess(process: Process) {
+    if (process.isAlive) {
+        process.destroy()
+        // destroy 是异步请求；收口前确认当前进程退出，不把仍在运行的命令报告为已取消。
+        if (!process.waitFor(200, TimeUnit.MILLISECONDS)) {
+            process.destroyForcibly()
+            check(process.waitFor(1, TimeUnit.SECONDS)) { "Shell process did not terminate after forced cancellation" }
+        }
+    }
+    listOf(process.outputStream, process.inputStream, process.errorStream).forEach { stream ->
+        runCatching { stream.close() }.onFailure { error ->
+            AppLogger.w("StandardShellExecutor", "Unable to close process pipe", error)
+        }
+    }
+}
 
-            // 处理转义字符
-            if (c == '\\' && !escaped) {
-                escaped = true
-                i++
+/** Flow 使用背压发送每行；进程退出不代表消费者已读完，调用方须等待两个流正常结束。 */
+internal class StandardShellProcess(private val process: Process) : ShellProcess {
+    init {
+        process.outputStream.close()
+    }
+
+    override val stdout = shellLines(process.inputStream) { process.isAlive }
+    override val stderr = shellLines(process.errorStream) { process.isAlive }
+    override val isAlive get() = process.isAlive
+    override fun destroy() = closeStandardProcess(process)
+    override suspend fun waitFor(): Int = runInterruptible(Dispatchers.IO) { process.waitFor() }
+
+}
+
+// 普通身份与 Shizuku 共用背压读取，按字节保留跨块 UTF-8 与 CR/LF 边界。
+// 不阻塞等待换行或 EOF，使流取消不依赖子进程是否及时关闭继承的管道。
+internal fun shellLines(stream: InputStream, isAlive: () -> Boolean): Flow<String> = flow {
+    stream.use {
+        val line = ByteArrayOutputStream()
+        val buffer = ByteArray(8192)
+        var afterCr = false
+        while (true) {
+            currentCoroutineContext().ensureActive()
+            val available = stream.available()
+            if (available == 0) {
+                if (!isAlive()) break
+                delay(10)
                 continue
             }
-
-            // 处理引号
-            if (c == '\'' && !escaped && !inDoubleQuotes) {
-                inSingleQuotes = !inSingleQuotes
-            } else if (c == '"' && !escaped && !inSingleQuotes) {
-                inDoubleQuotes = !inDoubleQuotes
-            }
-            // 只在不在引号内时检测操作符
-            else if (!inSingleQuotes && !inDoubleQuotes && !escaped) {
-                // 检测管道
-                if (c == '|') {
-                    return true
-                }
-
-                // 检测 && 和 & 操作符
-                if (c == '&') {
-                    return true
-                }
-
-                // 检测重定向
-                if (c == '>' || c == '<') {
-                    return true
-                }
-
-                // 检测分号
-                if (c == ';') {
-                    return true
-                }
-            }
-
-            escaped = false
-            i++
-        }
-
-        return false
-    }
-}
-
-/**
- * 标准的 ShellProcess 实现，使用 Runtime.exec()
- */
-private class StandardShellProcess(command: String) : ShellProcess {
-    private val process: Process = if (containsShellOperators(command)) {
-        Runtime.getRuntime().exec(arrayOf("sh", "-c", command))
-    } else {
-        Runtime.getRuntime().exec(command)
-    }
-    
-    override val stdout: Flow<String> = callbackFlow {
-        try {
-            BufferedReader(InputStreamReader(process.inputStream)).use { reader ->
-                var line: String?
-                while (reader.readLine().also { line = it } != null) {
-                    trySend(line!!)
-                }
-            }
-        } catch (e: Exception) {
-            // Process ended or error occurred
-        }
-        close()
-        awaitClose { }
-    }.flowOn(Dispatchers.IO)
-
-    override val stderr: Flow<String> = callbackFlow {
-        try {
-            BufferedReader(InputStreamReader(process.errorStream)).use { reader ->
-                var line: String?
-                while (reader.readLine().also { line = it } != null) {
-                    trySend(line!!)
-                }
-            }
-        } catch (e: Exception) {
-            // Process ended or error occurred
-        }
-        close()
-        awaitClose { }
-    }.flowOn(Dispatchers.IO)
-
-    override val isAlive: Boolean
-        get() = process.isAlive
-
-    override fun destroy() {
-        process.destroy()
-    }
-
-    override suspend fun waitFor(): Int = withContext(Dispatchers.IO) {
-        process.waitFor()
-    }
-    
-    companion object {
-        /**
-         * 检测命令是否包含需要shell解释的特殊操作符
-         */
-        private fun containsShellOperators(command: String): Boolean {
-            // 预处理：标记引号内的内容，避免检测引号内的操作符
-            var inSingleQuotes = false
-            var inDoubleQuotes = false
-            var escaped = false
-            var i = 0
-
-            while (i < command.length) {
-                val c = command[i]
-
-                // 处理转义字符
-                if (c == '\\' && !escaped) {
-                    escaped = true
-                    i++
+            val count = stream.read(buffer, 0, minOf(available, buffer.size))
+            if (count < 0) break
+            for (index in 0 until count) {
+                val byte = buffer[index]
+                if (byte == 10.toByte() && afterCr) {
+                    afterCr = false
                     continue
                 }
-
-                // 处理引号
-                if (c == '\'' && !escaped && !inDoubleQuotes) {
-                    inSingleQuotes = !inSingleQuotes
-                } else if (c == '"' && !escaped && !inSingleQuotes) {
-                    inDoubleQuotes = !inDoubleQuotes
+                afterCr = byte == 13.toByte()
+                if (afterCr || byte == 10.toByte()) {
+                    emit(line.toString(Charsets.UTF_8.name()))
+                    line.reset()
+                } else {
+                    line.write(byte.toInt())
                 }
-                // 只在不在引号内时检测操作符
-                else if (!inSingleQuotes && !inDoubleQuotes && !escaped) {
-                    // 检测管道
-                    if (c == '|') {
-                        return true
-                    }
-
-                    // 检测 && 和 & 操作符
-                    if (c == '&') {
-                        return true
-                    }
-
-                    // 检测重定向
-                    if (c == '>' || c == '<') {
-                        return true
-                    }
-
-                    // 检测分号
-                    if (c == ';') {
-                        return true
-                    }
-                }
-
-                escaped = false
-                i++
             }
-
-            return false
         }
+        if (line.size() > 0) emit(line.toString(Charsets.UTF_8.name()))
     }
-}
+}.flowOn(Dispatchers.IO)
