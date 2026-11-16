@@ -1,5 +1,6 @@
 package com.kiyori.feature.extensions.market
 
+import com.ai.assistance.operit.ui.features.packages.market.resolveToolPkgApiCompatibility
 import android.content.Context
 import com.ai.assistance.operit.data.api.ArtifactProjectVersionResponse
 import com.ai.assistance.operit.data.api.MarketV2Entry
@@ -144,6 +145,12 @@ suspend fun installArtifactProjectVersion(
     version: ArtifactProjectVersionResponse,
     onProgress: MarketInstallProgressReporter = { _, _ -> }
 ): StandalonePackageInstalledException? {
+    resolveToolPkgApiCompatibility(version.type, version.apiVersion)?.let { incompatibility ->
+        throw IllegalArgumentException(context.getString(
+            com.ai.assistance.operit.R.string.market_toolpkg_api_incompatible_message,
+            incompatibility.requiredApiVersion, incompatibility.supportedApiVersions,
+        ))
+    }
     onProgress(MarketInstallStage.CHECKING_LOCAL, null)
     val installedSnapshots =
         withContext(Dispatchers.IO) {

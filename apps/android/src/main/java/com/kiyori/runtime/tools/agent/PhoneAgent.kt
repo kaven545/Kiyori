@@ -23,6 +23,7 @@ import com.kiyori.data.preferences.androidPermissionPreferences
 import com.kiyori.platform.util.AppLogger
 import com.kiyori.platform.util.ImageOutputFormat
 import com.kiyori.platform.util.ImagePoolManager
+import com.kiyori.platform.util.stream.collectRevisionAppliedText
 import com.kiyori.platform.util.ImageRegistrationOptions
 import com.kiyori.runtime.api.chat.llmprovider.AIService
 import com.kiyori.runtime.tools.AIToolHandler
@@ -617,9 +618,9 @@ class PhoneAgent(
             preserveThinkInHistory = true
         )
 
-        val contentBuilder = StringBuilder()
-        responseStream.collect { chunk -> contentBuilder.append(chunk) }
-        val fullResponse = contentBuilder.toString().trim()
+        // A retried request republishes from its start, so the raw chunk sequence contains the
+        // discarded attempt. The agent parses the response text, which must be revision-applied.
+        val fullResponse = responseStream.collectRevisionAppliedText().trim()
         AppLogger.d("PhoneAgent", "[$agentId] _executeStep: AI response collected, length=${fullResponse.length}")
 
         val (thinking, answer) = parseThinkingAndAction(fullResponse)

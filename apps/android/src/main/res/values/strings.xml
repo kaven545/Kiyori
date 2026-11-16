@@ -6634,4 +6634,6 @@
     <string name="toolbox_layout_capsules">胶囊</string>
     <string name="toolbox_layout_list">紧凑列表</string>
     <string name="toolbox_switch_layout">切换为%1$s布局</string>
+    <string name="market_toolpkg_api_incompatible_title">无法安装：ToolPkg API 不受支持</string>
+    <string name="market_toolpkg_api_incompatible_message">该插件声明的 ToolPkg API 版本为 %1$s，本机支持的版本为 %2$s，无法安装此插件。</string>
 </resources>

@@ -231,6 +231,8 @@ fun KiyoriApp(
     fileOpenRequest: com.kiyori.feature.files.models.FileManagerOpenRequest? = null,
     onFileOpenHandled: (Long) -> Unit = {},
     initialNavItem: NavItem = NavItem.AiChat,
+    chatOpenRequest: com.kiyori.integration.ai.navigation.ChatOpenRequest? = null,
+    onChatOpenHandled: (Long) -> Unit = {},
     shortcutNavRequest: NavItem? = null,
     shortcutNavRequestId: Long = 0L,
     routeNavRequest: String? = null,
@@ -464,6 +466,14 @@ fun KiyoriApp(
         )
         lastHandledRouteRequestId = routeNavRequestId
         onRouteNavHandled(routeNavRequestId)
+    }
+
+    LaunchedEffect(chatOpenRequest?.requestId) {
+        if (chatOpenRequest != null) {
+            isNavigatingBack = false
+            routerState.resetTo(aiChatDrawerEntry.toAiPrimaryRouteEntry(RouteEntrySource.DEFAULT))
+            updateShellState(shellState.showSoftwareHomePage(com.kiyori.app.shell.SoftwareHomePage.AI_HOME))
+        }
     }
 
     LaunchedEffect(browserOpenRequestId, browserOpenRequest) {
@@ -920,6 +930,8 @@ fun KiyoriApp(
             },
         )
         CompositionLocalProvider(
+            com.kiyori.integration.ai.navigation.LocalChatOpenRequest provides chatOpenRequest,
+            com.kiyori.integration.ai.navigation.LocalConsumeChatOpenRequest provides onChatOpenHandled,
             LocalAppNavigationModel provides navigationModel,
             com.kiyori.ui.components.LocalKiyoriDrawerNetworkStatus provides
                 com.kiyori.ui.components.KiyoriDrawerNetworkStatus(isNetworkAvailable, networkType),

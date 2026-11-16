@@ -57,11 +57,12 @@ class ChatContentDaoBatchTest {
                     MessageVariantContentRow(
                         MessageVariantEntity(chatId = chatId, messageTimestamp = timestamp, variantIndex = index, content = content),
                         if (longContent) 65540L else 4L,
+                        content.toByteArray(Charsets.UTF_8),
                     )
                 }
             }
         }
-        override suspend fun queryMessageVariantContentChunk(variantId: Long, startCharacter: Long, characterCount: Int): String? = "tail"
+        override suspend fun queryMessageVariantContentChunk(variantId: Long, startByte: Long, byteCount: Int): ByteArray? = "tail".toByteArray(Charsets.UTF_8)
         override suspend fun queryMessagesForChat(chatId: String): List<MessageContentRow> = error("Unexpected query: queryMessagesForChat")
         override suspend fun queryMessagesForChatFromTimestampAsc(chatId: String, startTimestampInclusive: Long): List<MessageContentRow> = error("Unexpected query: queryMessagesForChatFromTimestampAsc")
         override suspend fun queryMessagesForChatWindowAsc(chatId: String, startTimestampInclusive: Long, endTimestampInclusive: Long): List<MessageContentRow> = error("Unexpected query: queryMessagesForChatWindowAsc")
@@ -74,7 +75,7 @@ class ChatContentDaoBatchTest {
         override suspend fun queryMessagesForChatBeforeTimestampDesc(chatId: String, maxTimestamp: Long, limit: Int): List<MessageContentRow> = error("Unexpected query: queryMessagesForChatBeforeTimestampDesc")
         override suspend fun queryMessagesForChatBeforeTimestampExclusiveDesc(chatId: String, beforeTimestampExclusive: Long, limit: Int): List<MessageContentRow> = error("Unexpected query: queryMessagesForChatBeforeTimestampExclusiveDesc")
         override suspend fun queryMessageByTimestamp(chatId: String, timestamp: Long): MessageContentRow? = error("Unexpected query: queryMessageByTimestamp")
-        override suspend fun queryMessageContentChunk(messageId: Long, startCharacter: Long, characterCount: Int): String? = error("Unexpected query: queryMessageContentChunk")
+        override suspend fun queryMessageContentChunk(messageId: Long, startByte: Long, byteCount: Int): ByteArray? = error("Unexpected query: queryMessageContentChunk")
         override suspend fun queryVariantsForChat(chatId: String): List<MessageVariantContentRow> = error("Unexpected query: queryVariantsForChat")
         override suspend fun queryVariantsForMessage(chatId: String, messageTimestamp: Long): List<MessageVariantContentRow> = error("Unexpected query: queryVariantsForMessage")
         override suspend fun queryVariantForMessage(chatId: String, messageTimestamp: Long, variantIndex: Int): MessageVariantContentRow? = error("Unexpected query: queryVariantForMessage")

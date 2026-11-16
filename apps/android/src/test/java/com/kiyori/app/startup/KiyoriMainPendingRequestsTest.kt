@@ -11,6 +11,19 @@ import org.mockito.kotlin.mock
 
 class KiyoriMainPendingRequestsTest {
     @Test
+    fun `a stale chat completion cannot consume a newer notification request`() {
+        val requests = KiyoriMainPendingRequests()
+        requests.recordChat("first-chat")
+        val first = requireNotNull(requests.chatOpenRequest)
+        requests.recordChat("second-chat")
+        val second = requireNotNull(requests.chatOpenRequest)
+        requests.consumeChat(first.requestId)
+        assertEquals(second, requests.chatOpenRequest)
+        requests.consumeChat(second.requestId)
+        assertNull(requests.chatOpenRequest)
+    }
+
+    @Test
     fun `browser and shell requests clear only after matching request id`() {
         val requests = KiyoriMainPendingRequests()
 

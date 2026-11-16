@@ -5,6 +5,21 @@ import android.content.Intent
 import android.os.Build
 import com.ai.assistance.operit.R
 import com.ai.assistance.operit.core.application.ActivityLifecycleManager
+import com.kiyori.platform.util.AppLogger
+import com.kiyori.platform.util.ChatMarkupRegex
+import com.kiyori.platform.util.ChatTrace
+import com.kiyori.runtime.api.chat.enhance.ConversationMarkupManager
+import com.kiyori.runtime.api.chat.enhance.ConversationRoundManager
+import com.kiyori.runtime.api.chat.enhance.ConversationService
+import com.kiyori.runtime.api.chat.enhance.FileBindingService
+import com.kiyori.runtime.api.chat.enhance.MultiServiceManager
+import com.kiyori.runtime.api.chat.enhance.ToolExecutionManager
+import com.kiyori.runtime.api.chat.enhance.SubtaskExecutionState
+import com.kiyori.runtime.api.chat.llmprovider.AIService
+import com.kiyori.runtime.chat.logMessageTiming
+import com.kiyori.runtime.chat.messageTimingNow
+import com.kiyori.runtime.chat.hooks.PromptHookContext
+import com.kiyori.runtime.chat.hooks.PromptHookRegistry
 import com.ai.assistance.operit.core.chat.hooks.PromptTurn
 import com.ai.assistance.operit.core.chat.hooks.PromptTurnKind
 import com.ai.assistance.operit.core.chat.hooks.appendUserTurnIfMissing
@@ -36,8 +51,6 @@ import com.kiyori.data.preferences.UserPreferencesManager
 import com.kiyori.data.preferences.preferencesManager
 import com.kiyori.data.repository.CustomEmojiRepository
 import com.kiyori.data.repository.MemoryAutoSaveCandidateRepository
-import com.kiyori.platform.util.AppLogger
-import com.kiyori.platform.util.ChatMarkupRegex
 import com.kiyori.platform.util.ChatUtils
 import com.kiyori.platform.util.LocaleUtils
 import com.kiyori.platform.util.stream.MutableSharedStream
@@ -47,6 +60,7 @@ import com.kiyori.platform.util.stream.TextStreamEvent
 import com.kiyori.platform.util.stream.TextStreamEventCarrier
 import com.kiyori.platform.util.stream.TextStreamEventType
 import com.kiyori.platform.util.stream.TextStreamRevisionTracker
+import com.kiyori.platform.util.stream.collectWithRevisionRelay
 import com.kiyori.platform.util.stream.awaitFailureOwnedTask
 import com.kiyori.platform.util.stream.newFailureOwnedTaskScope
 import com.kiyori.platform.util.stream.plugins.StreamXmlPlugin
@@ -58,13 +72,6 @@ import com.kiyori.runtime.api.chat.AssistantResponseCompletionPolicy
 import com.kiyori.runtime.api.chat.AssistantTurnDiagnostics
 import com.kiyori.runtime.api.chat.GenerationSpeedMonitor
 import com.kiyori.runtime.api.chat.ToolSubtreeTrace
-import com.kiyori.runtime.api.chat.enhance.ConversationMarkupManager
-import com.kiyori.runtime.api.chat.enhance.ConversationRoundManager
-import com.kiyori.runtime.api.chat.enhance.ConversationService
-import com.kiyori.runtime.api.chat.enhance.FileBindingService
-import com.kiyori.runtime.api.chat.enhance.MultiServiceManager
-import com.kiyori.runtime.api.chat.enhance.ToolExecutionManager
-import com.kiyori.runtime.api.chat.llmprovider.AIService
 import com.kiyori.runtime.api.chat.llmprovider.ModelMediaInputCapabilities
 import com.kiyori.runtime.api.chat.llmprovider.ProviderReplayMetadataConsumer
 import com.kiyori.runtime.api.chat.llmprovider.ProviderRequestContext
@@ -72,11 +79,7 @@ import com.kiyori.runtime.api.chat.llmprovider.ProviderUsageAccumulator
 import com.kiyori.runtime.api.chat.llmprovider.ProviderUsageReporting
 import com.kiyori.runtime.api.chat.llmprovider.ProviderUsageSnapshot
 import com.kiyori.runtime.api.chat.llmprovider.toProviderUsageAggregate
-import com.kiyori.runtime.chat.hooks.PromptHookContext
-import com.kiyori.runtime.chat.hooks.PromptHookRegistry
 import com.kiyori.runtime.chat.hooks.buildActivePromptHookMetadata
-import com.kiyori.runtime.chat.logMessageTiming
-import com.kiyori.runtime.chat.messageTimingNow
 import com.kiyori.runtime.config.SystemToolPrompts
 import com.kiyori.runtime.extensions.toolpkg.PackageManager
 import com.kiyori.runtime.tools.AIToolHandler
@@ -88,6 +91,7 @@ import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.NonCancellable
@@ -96,7 +100,6 @@ import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.cancelChildren
-import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -338,6 +341,10 @@ class EnhancedAIService private constructor(private val context: Context) {
         fun onTokenLimitExceeded() {}
 
         fun onToolInvocation(toolName: String) {}
+
+        fun onSubtaskToolResult(recordJson: String) {}
+
+        fun onSubtaskCompleted(outcomeJson: String) {}
     }
 
     data class SendMessageOptions(
@@ -371,6 +378,7 @@ class EnhancedAIService private constructor(private val context: Context) {
         var stream: Boolean = true,
         var disableWarning: Boolean = false,
         var providerRequestContext: ProviderRequestContext? = null,
+        var subtaskMaxToolCalls: Int? = null,
     )
 
     // MultiServiceManager 管理不同功能的 AIService 实例
@@ -457,8 +465,10 @@ class EnhancedAIService private constructor(private val context: Context) {
         val conversationHistory: MutableList<PromptTurn>,
         val eventChannel: MutableSharedStream<TextStreamEvent>,
         val providerRequestContext: ProviderRequestContext?,
+        val subtaskExecution: SubtaskExecutionState? = null,
         var modelExecutionSnapshot: ModelExecutionSnapshot? = null,
     ) {
+        var emittedLength: Int = 0
         private val nextProviderHopOrdinal = AtomicInteger(0)
 
         fun nextProviderRequestContext(): ProviderRequestContext? {
@@ -508,6 +518,7 @@ class EnhancedAIService private constructor(private val context: Context) {
 
     private fun invalidateExecutionContext(context: MessageExecutionContext, reason: String) {
         if (context.isConversationActive.compareAndSet(true, false)) {
+            context.subtaskExecution?.stop(SubtaskExecutionState.Reason.CANCELLED, reason)
             AppLogger.d(TAG, "执行上下文已失效: id=${context.executionId}, reason=$reason")
         }
     }
@@ -1056,6 +1067,11 @@ class EnhancedAIService private constructor(private val context: Context) {
         val tokenUsageThreshold = options.tokenUsageThreshold
         val customSystemPromptTemplate = options.customSystemPromptTemplate
         val isSubTask = options.isSubTask
+        val subtaskMaxToolCalls = options.subtaskMaxToolCalls
+        if (subtaskMaxToolCalls != null) {
+            require(isSubTask) { "subtaskMaxToolCalls is only supported for a subtask" }
+            require(subtaskMaxToolCalls in 1..64) { "subtaskMaxToolCalls must be from 1 through 64" }
+        }
         val characterName = options.characterName
         val avatarUri = options.avatarUri
         val roleCardId = options.roleCardId
@@ -1111,8 +1127,21 @@ class EnhancedAIService private constructor(private val context: Context) {
                     conversationHistory = chatHistory.toMutableList(),
                     eventChannel = eventChannel,
                     providerRequestContext = options.providerRequestContext,
+                    subtaskExecution = subtaskMaxToolCalls?.let { maximum ->
+                        SubtaskExecutionState(maximum) { recordJson ->
+                            callbacks?.onSubtaskToolResult(recordJson)
+                        }
+                    },
                 )
             registerExecutionContext(execContext)
+            // 每个工具轮的 Provider 坐标从零开始；对外流包含此前所有轮次与工具文本。
+            val outerCollector = this
+            val countingCollector = object : StreamCollector<String> {
+                override suspend fun emit(value: String) {
+                    execContext.emittedLength += value.length
+                    outerCollector.emit(value)
+                }
+            }
             var hadFatalError = false
             try {
                 // 确保所有操作都在IO线程上执行
@@ -1304,15 +1333,12 @@ class EnhancedAIService private constructor(private val context: Context) {
                                     },
                                     onNonFatalError = onNonFatalError
                             )
-                    val revisableStream = responseStream as? TextStreamEventCarrier
 
                     // 收到第一个响应，更新状态
                     var isFirstChunk = true
 
                     // 创建一个新的轮次来管理内容
                     startAssistantResponseRound(execContext)
-                    val revisionTracker = TextStreamRevisionTracker()
-                    val revisionMutex = Mutex()
 
                     // 从原始stream收集内容并处理
                     var chunkCount = 0
@@ -1320,37 +1346,25 @@ class EnhancedAIService private constructor(private val context: Context) {
                     var lastLogTime = messageTimingNow()
 
                     coroutineScope {
-                        val revisionJob =
-                            revisableStream?.let { carrier ->
-                                launch {
-                                    carrier.eventChannel.collect { event ->
-                                        execContext.eventChannel.emit(event)
-                                        when (event.eventType) {
-                                            TextStreamEventType.SAVEPOINT -> {
-                                                revisionMutex.withLock {
-                                                    revisionTracker.savepoint(event.id)
-                                                }
-                                            }
-
-                                            TextStreamEventType.ROLLBACK -> {
-                                                generationTracker.invalidate()
-                                                if (isExecutionContextActive(execContext)) generationSpeedMonitor.publish(generationTracker, null)
-                                                val snapshot =
-                                                    revisionMutex.withLock {
-                                                        revisionTracker.rollback(event.id)?.toString()
-                                                    } ?: return@collect
-                                                execContext.streamBuffer.clear()
-                                                execContext.streamBuffer.append(snapshot)
-                                                execContext.roundManager.updateContent(snapshot)
-                                            }
-                                        }
-                                    }
-                                }
-                            }
- 
+                        val roundStartLength = execContext.emittedLength
                         var generationCompleted = false
                         try {
-                            responseStream.collect { content ->
+                            responseStream.collectWithRevisionRelay(
+                                eventChannel = execContext.eventChannel,
+                                roundStartLength = roundStartLength,
+                                onRollback = { snapshot ->
+                                    generationTracker.invalidate()
+                                    if (isExecutionContextActive(execContext)) generationSpeedMonitor.publish(generationTracker, null)
+                                    execContext.streamBuffer.clear()
+                                    execContext.streamBuffer.append(snapshot)
+                                    execContext.roundManager.updateContent(snapshot)
+                                },
+                                onCompletion = { snapshot ->
+                                    execContext.streamBuffer.clear()
+                                    execContext.streamBuffer.append(snapshot)
+                                    execContext.roundManager.updateContent(snapshot)
+                                },
+                            ) { content ->
                                 if (isExecutionContextActive(execContext)) {
                                     generationSpeedMonitor.publish(generationTracker, generationTracker.onContent(content))
                                 }
@@ -1381,9 +1395,6 @@ class EnhancedAIService private constructor(private val context: Context) {
                                     lastLogTime = currentTime
                                 }
 
-                                revisionMutex.withLock {
-                                    revisionTracker.append(content)
-                                }
 
                                 // Keep both mutable accumulators synchronized without rebuilding
                                 // the complete response for every streamed chunk.
@@ -1391,7 +1402,7 @@ class EnhancedAIService private constructor(private val context: Context) {
                                 execContext.roundManager.appendChunk(content)
 
                                 // 发射当前内容片段
-                                emit(content)
+                                countingCollector.emit(content)
                             }
                             generationCompleted = true
                         } finally {
@@ -1409,7 +1420,6 @@ class EnhancedAIService private constructor(private val context: Context) {
                                     AppLogger.e(TAG, "Provider usage persistence failed", statisticsError)
                                 }
                             }
-                            revisionJob?.cancelAndJoin()
                         }
                     }
 
@@ -1438,10 +1448,17 @@ class EnhancedAIService private constructor(private val context: Context) {
                     )
                 }
             } catch (e: CancellationException) {
+                execContext.subtaskExecution?.stop(SubtaskExecutionState.Reason.CANCELLED, e.message)
                 invalidateExecutionContext(execContext, "sendMessage.collect.cancelled")
                 AppLogger.d(TAG, "sendMessage流被取消")
                 throw e
             } catch (e: Exception) {
+                if (execContext.subtaskExecution != null) {
+                    hadFatalError = true
+                    execContext.subtaskExecution.stop(SubtaskExecutionState.Reason.EXECUTION_ERROR, e.message)
+                    AppLogger.e(TAG, "Subtask model execution failed", e)
+                    throw e
+                }
                 // 取消由 CancellationException 传播；远端 Socket closed 也是连接故障，
                 // 不能按错误文本吞掉，否则外层会把零内容失败当作正常完成。
                 hadFatalError = true
@@ -1461,7 +1478,7 @@ class EnhancedAIService private constructor(private val context: Context) {
                 try {
                     // 确保流处理完成后调用；如果本轮已被取消，则不能再继续跑完成逻辑。
                     if (!hadFatalError && isExecutionContextActive(execContext)) {
-                        val collector = this
+                        val collector = countingCollector
                         withContext(Dispatchers.IO) {
                             processStreamCompletion(
                                 execContext,
@@ -1495,10 +1512,28 @@ class EnhancedAIService private constructor(private val context: Context) {
                             "跳过流完成处理：执行上下文已失效, id=${execContext.executionId}"
                         )
                     }
+                } catch (e: CancellationException) {
+                    execContext.subtaskExecution?.stop(SubtaskExecutionState.Reason.CANCELLED, e.message)
+                    throw e
+                } catch (e: Exception) {
+                    execContext.subtaskExecution?.stop(SubtaskExecutionState.Reason.EXECUTION_ERROR, e.message)
+                    throw e
                 } finally {
                     unregisterExecutionContext(execContext)
-                    withContext(NonCancellable) {
-                        releaseModelExecutionSnapshot(execContext)
+                    try {
+                        execContext.subtaskExecution?.let { state ->
+                            if (!state.isStopped()) {
+                                state.stop(
+                                    SubtaskExecutionState.Reason.EXECUTION_ERROR,
+                                    "Subtask execution ended without a terminal outcome",
+                                )
+                            }
+                            state.takeOutcomeJson()?.let { callbacks?.onSubtaskCompleted(it) }
+                        }
+                    } finally {
+                        withContext(NonCancellable) {
+                            releaseModelExecutionSnapshot(execContext)
+                        }
                     }
                 }
             }
@@ -1924,6 +1959,24 @@ class EnhancedAIService private constructor(private val context: Context) {
             // Get response content
             val content = context.streamBuffer.toString().trim()
 
+            if (context.subtaskExecution != null &&
+                SubtaskExecutionState.isFinalDeclarationCandidate(content)
+            ) {
+                // A final declaration can quote literal tool XML. Its JSON belongs to the subtask
+                // protocol parser and must never be scanned or repaired as executable tool markup.
+                finalizeAssistantResponse(
+                    context = context,
+                    content = content,
+                    enableMemoryAutoUpdate = enableMemoryAutoUpdate,
+                    onNonFatalError = onNonFatalError,
+                    isSubTask = isSubTask,
+                    chatId = chatId,
+                    notifyReplyOverride = notifyReplyOverride,
+                    memorySpaceIdOverride = memorySpaceIdOverride,
+                )
+                return
+            }
+
             // 零输出不能标记为 Completed，否则消息层只看到加载结束，既没有正文也没有错误。
             AssistantResponseCompletionPolicy.requireContent(
                 content = content,
@@ -2171,6 +2224,15 @@ class EnhancedAIService private constructor(private val context: Context) {
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
+            context.subtaskExecution?.let { state ->
+                val reason = if (e is CancellationException) {
+                    SubtaskExecutionState.Reason.CANCELLED
+                } else {
+                    SubtaskExecutionState.Reason.EXECUTION_ERROR
+                }
+                state.stop(reason, e.message)
+                throw e
+            }
             logPropagatedMessageFailure(
                 boundaryName = "enhanced_stream_completion",
                 phase = "stream_completion",
@@ -2208,6 +2270,12 @@ class EnhancedAIService private constructor(private val context: Context) {
         notifyReplyOverride: Boolean? = null,
         memorySpaceIdOverride: String? = null
     ) {
+        // Only the current revision-applied model round is the subtask's final answer. Display
+        // content also contains earlier tool rounds and must not be exported as its summary.
+        context.subtaskExecution?.stop(
+            SubtaskExecutionState.Reason.MODEL_FINISHED,
+            finalText = context.streamBuffer.toString().trim(),
+        )
         // Mark conversation as complete
         context.isConversationActive.set(false)
 
@@ -2295,6 +2363,11 @@ class EnhancedAIService private constructor(private val context: Context) {
             )
         val invocationId = toolSubtreeTrace.invocationId
 
+        if (context.subtaskExecution?.isStopped() == true) {
+            context.isConversationActive.set(false)
+            return
+        }
+
         uniqueToolInvocations.forEach { invocation ->
             onToolInvocation?.invoke(invocation.tool.name)
         }
@@ -2325,8 +2398,14 @@ class EnhancedAIService private constructor(private val context: Context) {
                 mediaInputs = ModelMediaInputCapabilities.resolve(config),
                 callerName = characterName,
                 callerChatId = chatId,
-                callerCardId = roleCardId
+                callerCardId = roleCardId,
+                subtaskExecution = context.subtaskExecution,
             )
+
+            if (context.subtaskExecution?.isStopped() == true) {
+                context.isConversationActive.set(false)
+                return@async
+            }
 
             if (allToolResults.isNotEmpty()) {
                 AppLogger.d(TAG, "所有工具结果收集完毕，准备最终处理。")
@@ -2419,6 +2498,10 @@ class EnhancedAIService private constructor(private val context: Context) {
             toolSubtreeTrace: ToolSubtreeTrace,
     ) {
         val startTime = messageTimingNow()
+        if (context.subtaskExecution?.isStopped() == true) {
+            context.isConversationActive.set(false)
+            return
+        }
         val toolNames = results.joinToString(", ") { it.toolName }
         val modelSnapshot = getModelExecutionSnapshot(
             context, functionType, chatModelConfigIdOverride, chatModelIndexOverride,
@@ -2519,6 +2602,10 @@ class EnhancedAIService private constructor(private val context: Context) {
 
             if (usageRatio >= tokenUsageThreshold) {
                 AppLogger.w(TAG, "Token usage ($usageRatio) exceeds threshold ($tokenUsageThreshold) after tool call. Triggering summary.")
+                context.subtaskExecution?.stop(
+                    SubtaskExecutionState.Reason.TOKEN_LIMIT,
+                    "Subtask context token threshold reached",
+                )
                 onTokenLimitExceeded?.invoke()
                 context.isConversationActive.set(false)
                 if (!isSubTask) {
@@ -2588,42 +2675,27 @@ class EnhancedAIService private constructor(private val context: Context) {
                 var totalChars = 0
                 var lastLogTime = messageTimingNow()
                 var isFirstChunk = true
-                val revisableStream = responseStream as? TextStreamEventCarrier
-                val revisionTracker = TextStreamRevisionTracker()
-                val revisionMutex = Mutex()
 
                 coroutineScope {
-                    val revisionJob =
-                        revisableStream?.let { carrier ->
-                            launch {
-                                carrier.eventChannel.collect { event ->
-                                    context.eventChannel.emit(event)
-                                    when (event.eventType) {
-                                        TextStreamEventType.SAVEPOINT -> {
-                                            revisionMutex.withLock {
-                                                revisionTracker.savepoint(event.id)
-                                            }
-                                        }
-
-                                        TextStreamEventType.ROLLBACK -> {
-                                            generationTracker.invalidate()
-                                            if (isExecutionContextActive(context)) generationSpeedMonitor.publish(generationTracker, null)
-                                            val snapshot =
-                                                revisionMutex.withLock {
-                                                    revisionTracker.rollback(event.id)?.toString()
-                                                } ?: return@collect
-                                            context.streamBuffer.clear()
-                                            context.streamBuffer.append(snapshot)
-                                            context.roundManager.updateContent(snapshot)
-                                        }
-                                    }
-                                }
-                            }
-                        }
-
+                    val roundStartLength = context.emittedLength
                     var generationCompleted = false
                     try {
-                        responseStream.collect { content ->
+                        responseStream.collectWithRevisionRelay(
+                            eventChannel = context.eventChannel,
+                            roundStartLength = roundStartLength,
+                            onRollback = { snapshot ->
+                                generationTracker.invalidate()
+                                if (isExecutionContextActive(context)) generationSpeedMonitor.publish(generationTracker, null)
+                                context.streamBuffer.clear()
+                                context.streamBuffer.append(snapshot)
+                                context.roundManager.updateContent(snapshot)
+                            },
+                            onCompletion = { snapshot ->
+                                context.streamBuffer.clear()
+                                context.streamBuffer.append(snapshot)
+                                context.roundManager.updateContent(snapshot)
+                            },
+                        ) { content ->
                             if (isExecutionContextActive(context)) {
                                 generationSpeedMonitor.publish(generationTracker, generationTracker.onContent(content))
                             }
@@ -2638,9 +2710,6 @@ class EnhancedAIService private constructor(private val context: Context) {
                                 )
                             }
 
-                            revisionMutex.withLock {
-                                revisionTracker.append(content)
-                            }
 
                             // 更新streamBuffer
                             context.streamBuffer.append(content)
@@ -2675,7 +2744,6 @@ class EnhancedAIService private constructor(private val context: Context) {
                                 AppLogger.e(TAG, "Provider usage persistence failed", statisticsError)
                             }
                         }
-                        revisionJob?.cancelAndJoin()
                     }
                 }
 
@@ -2734,9 +2802,14 @@ class EnhancedAIService private constructor(private val context: Context) {
                     toolSubtreeTrace,
                 )
             } catch (e: CancellationException) {
+                context.subtaskExecution?.stop(SubtaskExecutionState.Reason.CANCELLED, e.message)
                 AppLogger.d(TAG, "处理工具执行结果被取消")
                 throw e
             } catch (e: Exception) {
+                context.subtaskExecution?.let { state ->
+                    state.stop(SubtaskExecutionState.Reason.EXECUTION_ERROR, e.message)
+                    throw e
+                }
                 logPropagatedMessageFailure(
                     boundaryName = "enhanced_tool_follow_up",
                     phase = "tool_follow_up",
@@ -3140,6 +3213,8 @@ class EnhancedAIService private constructor(private val context: Context) {
 
     /** Cancel all tool executions */
     private fun cancelAllToolExecutions() {
+        // Subtask tool jobs are children of the request, not of the UI's supervisor scope.
+        toolExecutionJobs.values.forEach { it.cancel() }
         toolProcessingScope.coroutineContext.cancelChildren()
     }
 

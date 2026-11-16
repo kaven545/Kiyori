@@ -39,6 +39,9 @@ import com.kiyori.platform.util.stream.SecondaryStreamObservation
 import com.kiyori.platform.util.stream.SharedStream
 import com.kiyori.platform.util.stream.TextStreamEventCarrier
 import com.kiyori.platform.util.stream.TextStreamEventType
+import com.kiyori.platform.util.WaifuSegmentMessageStore
+import com.kiyori.platform.util.WaifuSegmentUpdate
+import com.kiyori.platform.util.stream.applyRevisionEvents
 import com.kiyori.platform.util.stream.TextStreamRevisionTracker
 import com.kiyori.platform.util.stream.claimPrimaryMessageFailureOwner
 import com.kiyori.platform.util.stream.collectForMessageFailureOwner
@@ -92,6 +95,7 @@ class MessageProcessingDelegate(
         private val getRuntimeChatHistory: suspend (String) -> List<ChatMessage>,
         private val hasUserMessage: suspend (String) -> Boolean,
         private val addMessageToChat: suspend (String, ChatMessage) -> Unit,
+        private val retractStreamingMessages: suspend (String, List<Long>) -> Unit,
         private val saveCurrentChat: suspend () -> Unit,
         private val showErrorMessage: (String) -> Unit,
         private val updateChatTitle: (chatId: String, title: String) -> Unit,
@@ -564,16 +568,13 @@ class MessageProcessingDelegate(
 
     private fun resolveFinalContent(aiMessage: ChatMessage): String {
         val sharedStream = aiMessage.contentStream as? SharedStream<String>
-        val replayChunks = sharedStream?.replayCache
-        val eventCarrier = aiMessage.contentStream as? TextStreamEventCarrier
-
-        return if (eventCarrier?.eventChannel?.replayCache?.isNotEmpty() == true) {
-            aiMessage.content
-        } else if (!replayChunks.isNullOrEmpty()) {
-            replayChunks.joinToString(separator = "")
-        } else {
-            aiMessage.content
+        val chunks = sharedStream?.replayCache
+        if (!chunks.isNullOrEmpty()) {
+            val events = (aiMessage.contentStream as? TextStreamEventCarrier)
+                ?.eventChannel?.replayCache.orEmpty()
+            return applyRevisionEvents(chunks.joinToString(""), events)
         }
+        return aiMessage.content
     }
 
     private fun ChatMessage.withTurnMetrics(
@@ -1882,44 +1883,34 @@ class MessageProcessingDelegate(
         // 留下一条 Provider 无法接受的 assistant 历史。
     }
 
-    private suspend fun emitWaifuSegment(
-        state: SendUserMessageTurnState,
-        segment: String,
-    ) {
-        if (segment.isBlank()) return
-
-        val interrupt = state.waifuEmittedMessages.isEmpty()
-        val segmentMessage =
-            ChatMessage(
-                sender = "ai",
-                content = segment,
-                contentStream = null,
-                timestamp = ChatMessageTimestampAllocator.next(),
-                roleName = state.currentRoleName,
-                provider = state.provider,
-                modelName = state.modelName,
-                sentAt = state.requestSentAt
-            )
-
-        withContext(Dispatchers.Main) {
-            state.waifuEmittedMessages += segmentMessage
-            if (
-                state.effectivePersistTurn &&
-                    AssistantReplayHistoryProjector.isDurable(segmentMessage.content)
-            ) {
-                addMessageToChat(state.chatId, segmentMessage)
-            }
-            if (getIsAutoReadEnabled()) {
-                state.didStreamAutoRead = true
-                AppLogger.d(
-                    TAG,
-                    "autoRead[waifuStream] interrupt=$interrupt len=${segment.length}"
+    private fun createWaifuMessageStore(state: SendUserMessageTurnState) =
+        WaifuSegmentMessageStore(
+            messages = state.waifuEmittedMessages,
+            createMessage = { segment ->
+                ChatMessage(
+                    sender = "ai", content = segment, contentStream = null,
+                    timestamp = ChatMessageTimestampAllocator.next(),
+                    roleName = state.currentRoleName, provider = state.provider,
+                    modelName = state.modelName, sentAt = state.requestSentAt,
                 )
-                speakMessageHandler(segment, interrupt)
-            }
-            tryEmitScrollToBottomThrottled(state.chatId)
-        }
-    }
+            },
+            appendMessage = { message, interrupt ->
+                if (state.effectivePersistTurn && AssistantReplayHistoryProjector.isDurable(message.content)) {
+                    addMessageToChat(state.chatId, message)
+                }
+                if (getIsAutoReadEnabled()) {
+                    state.didStreamAutoRead = true
+                    speakMessageHandler(message.content, interrupt)
+                }
+                tryEmitScrollToBottomThrottled(state.chatId)
+            },
+            removeMessages = { messages ->
+                // 修订属于同一回合，不能调用会取消当前生成的用户删除入口。
+                if (state.effectivePersistTurn) {
+                    retractStreamingMessages(state.chatId, messages.map { it.timestamp })
+                }
+            },
+        )
 
     private suspend fun syncWaifuMessageMetrics(
         state: SendUserMessageTurnState,
@@ -2057,6 +2048,7 @@ class MessageProcessingDelegate(
                         }
                     }
                 }
+            val waifuMessageStore = createWaifuMessageStore(state)
             val waifuSegmentsJob =
                 if (state.isWaifuModeEnabled) {
                     launch {
@@ -2079,14 +2071,14 @@ class MessageProcessingDelegate(
                                 )
                             }
                         ) {
-                            WaifuMessageProcessor.streamSegmentsWithTypingQueue(
+                            WaifuMessageProcessor.streamSegmentUpdatesWithTypingQueue(
                                 sourceStream = state.sharedCharStream,
                                 removePunctuation = state.waifuRemovePunctuation,
                                 charDelayMs = state.waifuCharDelay
-                            ).collect { segment ->
+                            ).collect { update ->
                                 observedSegments += 1
-                                observedChars += segment.length
-                                emitWaifuSegment(state, segment)
+                                if (update is WaifuSegmentUpdate.Append) observedChars += update.content.length
+                                withContext(Dispatchers.Main) { waifuMessageStore.apply(update) }
                             }
                         }
                     }
@@ -2121,7 +2113,7 @@ class MessageProcessingDelegate(
                                 when (event.eventType) {
                                     TextStreamEventType.SAVEPOINT -> {
                                         revisionMutex.withLock {
-                                            revisionTracker.savepoint(event.id)
+                                            revisionTracker.savepoint(event.id, event.contentLength)
                                             observedVisibleChars =
                                                 revisionTracker.currentContent().length
                                         }
@@ -2130,7 +2122,7 @@ class MessageProcessingDelegate(
                                     TextStreamEventType.ROLLBACK -> {
                                         val rollbackResult =
                                             revisionMutex.withLock {
-                                                revisionTracker.rollback(event.id)?.let { content ->
+                                                revisionTracker.rollback(event.id, event.contentLength, event.discardedLength)?.let { content ->
                                                     content.toString() to claimStreamingSnapshot()
                                                 }
                                             } ?: return@collect
@@ -2188,7 +2180,7 @@ class MessageProcessingDelegate(
                     // 取消时也必须先发布最终修订快照，否则随后持久化的统计会绑定到过期正文。
                     state.aiMessage.content =
                         revisionMutex.withLock {
-                            revisionTracker.currentContent().toString()
+                            revisionTracker.applyEventHistory(revisableStream?.eventChannel?.replayCache.orEmpty()).toString()
                         }
                     // 定时保存可能尚未覆盖最后一段。先封存原始尾部，再由完成/失败路径生成
                     // 可重放投影，否则未闭合工具参数被投影截断后，在审计中也无从查证。
@@ -2753,14 +2745,14 @@ class MessageProcessingDelegate(
                                 when (event.eventType) {
                                     TextStreamEventType.SAVEPOINT -> {
                                         revisionMutex.withLock {
-                                            revisionTracker.savepoint(event.id)
+                                            revisionTracker.savepoint(event.id, event.contentLength)
                                         }
                                     }
 
                                     TextStreamEventType.ROLLBACK -> {
                                         val snapshot =
                                             revisionMutex.withLock {
-                                                revisionTracker.rollback(event.id)?.toString()
+                                                revisionTracker.rollback(event.id, event.contentLength, event.discardedLength)?.toString()
                                             } ?: return@collect
                                         aiMessage.content = snapshot
                                     }
@@ -2781,7 +2773,7 @@ class MessageProcessingDelegate(
                 revisionJob?.cancelAndJoin()
                 aiMessage.content =
                     revisionMutex.withLock {
-                        revisionTracker.currentContent().toString()
+                        revisionTracker.applyEventHistory(revisableStream?.eventChannel?.replayCache.orEmpty()).toString()
                     }
             }
 

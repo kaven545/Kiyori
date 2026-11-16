@@ -59,24 +59,21 @@ fun rememberRevisableTextStream(sourceStream: Stream<String>?): Stream<String>? 
                         when (event.eventType) {
                             TextStreamEventType.SAVEPOINT -> {
                                 stateMutex.withLock {
-                                    tracker.savepoint(event.id)
+                                    tracker.savepoint(event.id, event.contentLength)
                                 }
                             }
 
                             TextStreamEventType.ROLLBACK -> {
-                                val snapshot =
-                                    stateMutex.withLock {
-                                        tracker.rollback(event.id)?.toString()
-                                    } ?: return@collect
-                                val previousDisplayStream = currentDisplayStream
-                                val replacementStream =
-                                    MutableSharedStream<String>(replay = Int.MAX_VALUE)
-                                if (snapshot.isNotEmpty()) {
-                                    replacementStream.emit(snapshot)
+                                stateMutex.withLock {
+                                    val snapshot = tracker.rollback(event.id, event.contentLength, event.discardedLength)
+                                        ?.toString() ?: return@withLock
+                                    val previous = currentDisplayStream
+                                    val replacement = MutableSharedStream<String>(replay = Int.MAX_VALUE)
+                                    if (snapshot.isNotEmpty()) replacement.emit(snapshot)
+                                    currentDisplayStream = replacement
+                                    displayStream = replacement
+                                    previous.resetReplayCache()
                                 }
-                                currentDisplayStream = replacementStream
-                                displayStream = replacementStream
-                                previousDisplayStream.resetReplayCache()
                             }
                         }
                     }
@@ -86,12 +83,10 @@ fun rememberRevisableTextStream(sourceStream: Stream<String>?): Stream<String>? 
                     sourceStream.collect { chunk ->
                         observedChunks += 1
                         observedVisibleChars += chunk.length
-                        val activeDisplayStream =
-                            stateMutex.withLock {
-                                tracker.append(chunk)
-                                currentDisplayStream
-                            }
-                        activeDisplayStream.emit(chunk)
+                        stateMutex.withLock {
+                            tracker.append(chunk)
+                            currentDisplayStream.emit(chunk)
+                        }
                     }
                 } finally {
                     eventJob.cancelAndJoin()

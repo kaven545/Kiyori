@@ -6627,4 +6627,6 @@
     <string name="toolbox_layout_capsules">Capsules</string>
     <string name="toolbox_layout_list">Compact list</string>
     <string name="toolbox_switch_layout">Switch to %1$s layout</string>
+    <string name="market_toolpkg_api_incompatible_title">Cannot Install: ToolPkg API Not Supported</string>
+    <string name="market_toolpkg_api_incompatible_message">This plugin declares ToolPkg API %1$s. This device supports %2$s, so this plugin cannot be installed.</string>
 </resources>

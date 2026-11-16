@@ -159,6 +159,8 @@ class GeminiProvider(
         cause: Throwable? = null
     ) : IOException(message, cause), HttpStatusCodeException
 
+    internal class EmptyContentsException(message: String) : IOException(message)
+
     // Token计数
     private val tokenCacheManager = TokenCacheManager()
 
@@ -613,8 +615,8 @@ class GeminiProvider(
                     put("text", textWithoutLinks)
                 })
             }
-        } else {
-            // 纯文本消息
+        } else if (text.isNotBlank()) {
+            // 空 text 未初始化 Gemini Part.data 的 oneof，不能发送给服务端。
             partsArray.put(JSONObject().apply {
                 put("text", text)
             })
@@ -629,6 +631,9 @@ class GeminiProvider(
             preserveThinkInHistory: Boolean = false
     ): Pair<Pair<JSONArray, JSONObject?>, Int> {
         val contentsArray = JSONArray()
+        fun putContent(role: String, parts: JSONArray) {
+            if (parts.length() > 0) contentsArray.put(JSONObject().put("role", role).put("parts", parts))
+        }
         var systemInstruction: JSONObject? = null
 
         val replaySafeHistory =
@@ -674,13 +679,11 @@ class GeminiProvider(
         // Find and process system message first
         val systemMessages = effectiveHistory.filter { it.kind == PromptTurnKind.SYSTEM }
         if (systemMessages.isNotEmpty()) {
-            val systemContent = systemMessages.joinToString("\n\n") { it.content }
-            logDebug("发现系统消息: ${systemContent.take(50)}...")
-
-            systemInstruction = JSONObject().apply {
-                put("parts", JSONArray().apply {
-                    put(JSONObject().apply { put("text", systemContent) })
-                })
+            val systemContent = systemMessages.map { it.content }.filter { it.isNotBlank() }.joinToString("\n\n")
+            if (systemContent.isNotBlank()) {
+                systemInstruction = JSONObject().apply {
+                    put("parts", JSONArray().put(JSONObject().put("text", systemContent)))
+                }
             }
         }
 
@@ -735,12 +738,7 @@ class GeminiProvider(
                 )
             }
 
-            contentsArray.put(
-                JSONObject().apply {
-                    put("role", "model")
-                    put("parts", partsArray)
-                }
-            )
+            putContent("model", partsArray)
 
             val callSnapshots =
                 queuedFunctionCalls.mapIndexed { index, functionCall ->
@@ -827,12 +825,7 @@ class GeminiProvider(
                         boundary = "gemini_content_part_replay",
                     )
                 }
-                contentsArray.put(
-                    JSONObject().apply {
-                        put("role", "model")
-                        put("parts", replayParts)
-                    }
-                )
+                putContent("model", replayParts)
                 continue
             }
             val contentWithoutGeminiMeta = ChatMarkupRegex.removeGeminiThoughtSignatureMeta(content)
@@ -851,12 +844,7 @@ class GeminiProvider(
                         } else {
                             emitQueuedFunctionCallsIfNeeded()
                             toolHistoryState.requireClosed("gemini_assistant_boundary")
-                            contentsArray.put(
-                                JSONObject().apply {
-                                    put("role", "model")
-                                    put("parts", buildPartsArray(contentWithoutGeminiMeta))
-                                }
-                            )
+                            putContent("model", buildPartsArray(contentWithoutGeminiMeta))
                         }
                     }
 
@@ -882,12 +870,7 @@ class GeminiProvider(
                         toolHistoryState.requireClosed("gemini_user_boundary")
                         val partsArray = JSONArray()
                         appendParts(partsArray, buildPartsArray(contentWithoutGeminiMeta))
-                        contentsArray.put(
-                            JSONObject().apply {
-                                put("role", "user")
-                                put("parts", partsArray)
-                            }
-                        )
+                        putContent("user", partsArray)
                     }
 
                     PromptTurnKind.TOOL_RESULT -> {
@@ -917,12 +900,7 @@ class GeminiProvider(
                         if (textContent.isNotEmpty()) {
                             appendParts(partsArray, buildPartsArray(textContent))
                         }
-                        contentsArray.put(
-                            JSONObject().apply {
-                                put("role", "user")
-                                put("parts", partsArray)
-                            }
-                        )
+                        putContent("user", partsArray)
                     }
 
                     PromptTurnKind.SYSTEM -> Unit
@@ -940,12 +918,7 @@ class GeminiProvider(
                         PromptTurnKind.TOOL_CALL -> "model"
                         else -> "user"
                     }
-                contentsArray.put(
-                    JSONObject().apply {
-                        put("role", geminiRole)
-                        put("parts", buildPartsArray(contentWithoutGeminiMeta))
-                    }
-                )
+                putContent(geminiRole, buildPartsArray(contentWithoutGeminiMeta))
             }
         }
 
@@ -1145,17 +1118,42 @@ class GeminiProvider(
 
         // 用于保存已接收到的内容，以便在重试时使用
         val receivedContent = StringBuilder()
+        val savepointLengths = mutableMapOf<String, Int>()
+        val savepointRawOffsets = mutableMapOf<String, Int>()
+        var discardedTotal = 0
         val requestSavepointId = "attempt_${UUID.randomUUID().toString().replace("-", "")}"
 
         suspend fun emitSavepoint(id: String) {
-            eventChannel.emit(TextStreamEvent(TextStreamEventType.SAVEPOINT, id))
+            val rawOffset = receivedContent.length + discardedTotal
+            savepointLengths[id] = receivedContent.length
+            savepointRawOffsets[id] = rawOffset
+            eventChannel.emit(
+                TextStreamEvent(
+                    eventType = TextStreamEventType.SAVEPOINT,
+                    id = id,
+                    contentLength = rawOffset
+                )
+            )
         }
 
         suspend fun emitRollback(id: String) {
-            if (receivedContent.isNotEmpty()) {
-                receivedContent.setLength(0)
+            val retainedLength = savepointLengths[id] ?: return
+            val rawOffset = savepointRawOffsets[id] ?: return
+            val discardedLength = (receivedContent.length - retainedLength).coerceAtLeast(0)
+            if (discardedLength > 0) {
+                receivedContent.setLength(retainedLength)
+                discardedTotal += discardedLength
             }
-            eventChannel.emit(TextStreamEvent(TextStreamEventType.ROLLBACK, id))
+            // The next attempt of the same savepoint starts after the range just discarded.
+            savepointRawOffsets[id] = rawOffset + discardedLength
+            eventChannel.emit(
+                TextStreamEvent(
+                    eventType = TextStreamEventType.ROLLBACK,
+                    id = id,
+                    contentLength = rawOffset,
+                    discardedLength = discardedLength
+                )
+            )
         }
 
         // 捕获stream collector的引用
@@ -1354,6 +1352,7 @@ class GeminiProvider(
         if (systemInstruction != null) {
             json.put("systemInstruction", systemInstruction)
         }
+        if (contentsArray.length() == 0) throw EmptyContentsException("Gemini request has no usable content parts")
         json.put("contents", contentsArray)
 
         // 添加生成配置

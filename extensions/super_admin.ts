@@ -105,7 +105,7 @@ METADATA
 }*/
 
 const superAdmin = (function () {
-    type TerminalCommandToolResult = TerminalCommandResultData;
+    type TerminalCommandToolResult = TerminalCommandResultData & { timeoutMsUsed?: number; context_preserved?: boolean };
 
     interface PersistedTerminalOutputResult {
         command: string;
@@ -175,7 +175,9 @@ const superAdmin = (function () {
         exitCode: number;
     }
 
-    type TerminalToolResult = TerminalCommandToolResult | PersistedTerminalOutputResult | BackgroundTerminalStartedResult;
+    interface TerminalFailure<T> { success: false; message: string; data: T; }
+    type TerminalForegroundResult = TerminalCommandToolResult | PersistedTerminalOutputResult;
+    type TerminalToolResult = TerminalForegroundResult | BackgroundTerminalStartedResult | TerminalFailure<TerminalForegroundResult>;
 
     const MAX_INLINE_TERMINAL_OUTPUT_CHARS = 12_000;
     const DEFAULT_FOREGROUND_TIMEOUT_MS = 15_000;
@@ -196,7 +198,7 @@ const superAdmin = (function () {
     }
 
     function getCurrentChatSessionSuffix(): string {
-        const chatId = getChatId();
+        const chatId = getToolSessionId();
         if (chatId === undefined) {
             return "";
         }
@@ -270,6 +272,36 @@ const superAdmin = (function () {
         const type = error instanceof Error ? error.name : typeof error;
         const message = error instanceof Error ? error.message : String(error);
         return `type=${type}, messageChars=${message.length}`;
+    }
+
+    interface TerminalExecutionFailure {
+        message: string;
+        data: TerminalCommandResultData;
+    }
+
+    function isTerminalExecutionFailure(error: unknown): error is TerminalExecutionFailure {
+        if (typeof error !== "object" || error === null ||
+            !("message" in error) || typeof error.message !== "string" || !("data" in error)) return false;
+        const data = error.data;
+        if (typeof data !== "object" || data === null) return false;
+        return "command" in data && typeof data.command === "string" &&
+            "output" in data && typeof data.output === "string" &&
+            "sessionId" in data && typeof data.sessionId === "string" &&
+            "exitCode" in data && typeof data.exitCode === "number";
+    }
+
+    async function executeTerminalWithDetails(sessionId: string, command: string, timeout: number | undefined): Promise<{
+        result: TerminalCommandResultData;
+        failureMessage: string | null;
+    }> {
+        try {
+            return { result: await Tools.System.terminal.exec(sessionId, command, timeout), failureMessage: null };
+        } catch (error) {
+            console.error(`[terminal/execute] ${describeErrorForLog(error)}`);
+            // A failed command already ran. Preserve its typed evidence without executing it again.
+            if (!isTerminalExecutionFailure(error)) throw error;
+            return { result: error.data, failureMessage: error.message };
+        }
     }
 
     async function persistTerminalOutputIfTooLong(
@@ -379,16 +411,19 @@ const superAdmin = (function () {
             const sessionId = session.sessionId;
 
             // 调用系统工具执行终端命令
-            const result = await Tools.System.terminal.exec(sessionId, command, timeout);
+            const execution = await executeTerminalWithDetails(sessionId, command, timeout);
+            const result = execution.result;
             const timedOut = result.timedOut === true;
 
             const persistedResult = await persistTerminalOutputIfTooLong(command, result);
             if (persistedResult) {
                 persistedResult.timeoutMsUsed = timeout;
-                return persistedResult;
+                return timedOut || execution.failureMessage !== null
+                    ? { success: false, message: timedOut ? `Command timed out after ${timeout}ms` : execution.failureMessage ?? "Terminal command failed", data: persistedResult }
+                    : persistedResult;
             }
 
-            return {
+            const terminalResult: TerminalCommandToolResult = {
                 command: command,
                 output: result.output,
                 exitCode: result.exitCode,
@@ -402,6 +437,10 @@ const superAdmin = (function () {
                 timeoutMsUsed: timeout,
                 context_preserved: result.contextPreserved !== false,
             };
+            return timedOut || execution.failureMessage !== null
+                ? { success: false, message: timedOut ? `Command timed out after ${timeout}ms` : execution.failureMessage ?? "Terminal command failed", data: terminalResult }
+                : terminalResult;
+
         } catch (error: unknown) {
             console.error(`[terminal] 错误 (${describeErrorForLog(error)})`);
 
@@ -419,7 +458,7 @@ const superAdmin = (function () {
      * @param sessionId - 可选会话ID；不传时使用当前对话的默认会话，无 chatId 时为 super_admin_default_session
      * @param timeoutMs - 可选超时（毫秒，最低 3000ms）；未传默认 300000ms
      */
-    async function terminal_wait(params: { sessionId?: string, timeoutMs?: number } = {}): Promise<TerminalWaitResult> {
+    async function terminal_wait(params: { sessionId?: string, timeoutMs?: number } = {}): Promise<TerminalWaitResult | TerminalFailure<TerminalWaitResult & { output: string }>> {
         try {
             const timeoutMs = params.timeoutMs;
             const timeout = parseTimeout(timeoutMs, DEFAULT_WAIT_TIMEOUT_MS);
@@ -433,14 +472,15 @@ const superAdmin = (function () {
             const marker = `__KIYORI_TERMINAL_WAIT_DONE_${Date.now()}_${Math.floor(Math.random() * 1_000_000)}__`;
             const waitCommand = `printf '${marker}\\n'`;
             const startedAt = Date.now();
-            const result = await Tools.System.terminal.exec(sessionId, waitCommand, timeout);
+            const execution = await executeTerminalWithDetails(sessionId, waitCommand, timeout);
+            const result = execution.result;
             const elapsedMs = Date.now() - startedAt;
             const timedOut = result?.timedOut === true;
 
             const outputStr = result.output;
             const markerSeen = outputStr.includes(marker);
 
-            return {
+            const waitResult: TerminalWaitResult = {
                 sessionId,
                 timedOut,
                 timeoutMsUsed: timeout,
@@ -456,6 +496,13 @@ const superAdmin = (function () {
                 contextPreserved: result.contextPreserved !== false,
                 context_preserved: result.contextPreserved !== false,
             };
+            if (execution.failureMessage !== null || !waitResult.waitCompleted) {
+                return { success: false,
+                    message: execution.failureMessage ?? (timedOut ? `Terminal wait timed out after ${timeout}ms` : "Terminal wait completed without observing the completion marker"),
+                    data: { ...waitResult, output: outputStr } };
+            }
+            return waitResult;
+
         } catch (error: unknown) {
             console.error(`[terminal_wait] 错误 (${describeErrorForLog(error)})`);
             throw error;

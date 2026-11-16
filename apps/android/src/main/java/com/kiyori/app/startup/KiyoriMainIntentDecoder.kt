@@ -13,6 +13,8 @@ import com.kiyori.feature.widgets.ToolPkgDesktopWidgetHost
  * MainActivity companion 继续暴露原字段，保持现有调用方和 Android userspace 合同不变。
  */
 internal object KiyoriMainIntentContract {
+    const val ACTION_OPEN_CHAT = com.kiyori.integration.ai.navigation.KiyoriChatOpenIntent.ACTION
+    const val EXTRA_OPEN_CHAT_ID = com.kiyori.integration.ai.navigation.KiyoriChatOpenIntent.EXTRA_CHAT_ID
     const val ACTION_OPEN_KIYORI_MUSIC = "com.kiyori.action.OPEN_MUSIC"
     const val ACTION_OPEN_SETTINGS_SHORTCUT =
         "com.ai.assistance.operit.action.OPEN_SETTINGS_SHORTCUT"
@@ -36,6 +38,8 @@ internal object KiyoriMainIntentContract {
 
 internal sealed interface KiyoriMainIntentCommand {
     data object None : KiyoriMainIntentCommand
+
+    data class OpenChat(val chatId: String) : KiyoriMainIntentCommand
 
     data class RestartPlayer(
         val runtimeGeneration: Long,
@@ -127,6 +131,15 @@ internal fun decodeKiyoriMainIntent(
     if (intent == null) {
         return KiyoriMainIntentDecoding(
             command = KiyoriMainIntentCommand.None,
+            processPendingSharedContent = false,
+        )
+    }
+
+    if (action == KiyoriMainIntentContract.ACTION_OPEN_CHAT) {
+        val chatId = intent.getStringExtra(KiyoriMainIntentContract.EXTRA_OPEN_CHAT_ID)?.trim()
+        return KiyoriMainIntentDecoding(
+            command = chatId?.takeIf { it.isNotEmpty() }?.let(KiyoriMainIntentCommand::OpenChat)
+                ?: KiyoriMainIntentCommand.None,
             processPendingSharedContent = false,
         )
     }

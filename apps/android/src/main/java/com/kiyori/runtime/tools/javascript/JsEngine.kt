@@ -49,13 +49,19 @@ import java.util.concurrent.RejectedExecutionException
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicReference
+import kotlin.coroutines.CoroutineContext
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CompletableJob
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.asCoroutineDispatcher
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import org.json.JSONArray
 import org.json.JSONObject
+import com.kiyori.platform.services.floating.ToolPkgFloatingWindowRuntime
 import org.json.JSONTokener
 
 /**
@@ -125,6 +131,7 @@ class JsEngine(
     }
     private val quickJsDispatcher = quickJsExecutor.asCoroutineDispatcher()
     private val engineScope = CoroutineScope(SupervisorJob() + quickJsDispatcher)
+    private val suspendBridgeRootJob = SupervisorJob()
     private val quickJsInitLock = Any()
     private val destroyed = AtomicBoolean(false)
 
@@ -147,6 +154,7 @@ class JsEngine(
         val executionListener: JsExecutionListener?,
         val pendingErrorDiagnostic: AtomicReference<PendingJsErrorDiagnostic?> =
             AtomicReference(null),
+        val suspendBridgeJob: CompletableJob,
     )
 
     private data class PendingJsBridgeCallback(
@@ -395,7 +403,8 @@ class JsEngine(
                     ?.ifBlank { null },
             toolPkgApiVersion = toolPkgApiVersion,
             toolPkgLogSnapshot = toolPkgExecutionContext.capture(script, functionName, params),
-            executionListener = executionListener
+            executionListener = executionListener,
+            suspendBridgeJob = SupervisorJob(suspendBridgeRootJob),
         )
     }
 
@@ -478,6 +487,7 @@ class JsEngine(
         val normalizedCallId = callId.trim()
         val removed = activeExecutionSessions.remove(normalizedCallId)
         if (removed != null) {
+            removed.suspendBridgeJob.cancel(CancellationException("JavaScript execution session ended"))
             // A hosted search must never outlive the ToolPkg execution that created it. An
             // un-awaited Promise would otherwise leave its network Call detached from chat stop,
             // timeout, and normal tool completion.
@@ -512,8 +522,7 @@ class JsEngine(
     }
 
     private fun requestPendingJsBridgeCallbackPump() {
-        ensureQuickJs()
-        if (quickJs == null || !jsEnvironmentInitialized) {
+        if (!canScheduleQuickJsWork() || quickJs == null || !jsEnvironmentInitialized) {
             return
         }
         launchQuickJsEvaluation(
@@ -585,6 +594,7 @@ class JsEngine(
         val sessions = activeExecutionSessions.values.toList()
         activeExecutionSessions.clear()
         sessions.forEach { session ->
+            session.suspendBridgeJob.cancel(CancellationException(reason))
             if (!session.future.isDone) {
                 session.future.complete(buildJsExecutionErrorPayload(reason))
             }
@@ -603,7 +613,7 @@ class JsEngine(
 
     private fun cancelExecutionSessionInJs(callId: String, reason: String) {
         initializedOpenAIWebSearchBridge()?.cancelForCall(callId = callId, reason = reason)
-        ensureQuickJs()
+        if (!canScheduleQuickJsWork() || quickJs == null || !jsEnvironmentInitialized) return
         val safeCallId = JSONObject.quote(callId)
         val safeReason = JSONObject.quote(reason)
         launchQuickJsEvaluation(
@@ -615,6 +625,9 @@ class JsEngine(
                             : (typeof window !== 'undefined' ? window : this);
                         if (typeof root.__operitCancelCallSession === 'function') {
                             root.__operitCancelCallSession($safeCallId, $safeReason);
+                        }
+                        if (typeof root.__operitJavaBridgeReleaseCallObjects === 'function') {
+                            root.__operitJavaBridgeReleaseCallObjects($safeCallId);
                         }
                     })();
                 """.trimIndent(),
@@ -737,8 +750,7 @@ class JsEngine(
                 .toString()
         }
 
-        ensureQuickJs()
-        if (quickJs == null || !jsEnvironmentInitialized) {
+        if (!canScheduleQuickJsWork() || quickJs == null || !jsEnvironmentInitialized) {
             return JSONObject()
                 .put("success", false)
                 .put("message", "java bridge callback runtime unavailable")
@@ -776,10 +788,10 @@ class JsEngine(
             return false
         }
 
-        ensureQuickJs()
-        if (quickJs == null) {
+        if (!canScheduleQuickJsWork()) {
             return false
         }
+        val engine = quickJs ?: return false
 
         val releaseScript =
             """
@@ -802,10 +814,9 @@ class JsEngine(
         return try {
             when (
                 val result =
-                    evaluateQuickJsBlocking<Any?>(
-                        script = releaseScript,
-                        fileName = "quickjs/runtime/java-bridge-release.js"
-                    )
+                    runOnQuickJsThreadBlocking {
+                        engine.evaluate<Any?>(releaseScript, "quickjs/runtime/java-bridge-release.js")
+                    }
             ) {
                 is Boolean -> result
                 is String -> result.equals("true", ignoreCase = true)
@@ -2013,6 +2024,50 @@ class JsEngine(
         }
 
         @JavascriptInterface
+        fun invokeToolPkgFloatingWindowCommand(
+            callbackId: String,
+            owner: String,
+            operation: String,
+            argsJson: String
+        ) {
+            val normalizedCallback = callbackId.trim()
+            if (normalizedCallback.isEmpty()) {
+                return
+            }
+            Thread {
+                try {
+                    val authenticatedOwner = boundToolPkgContainerName
+                    require(!authenticatedOwner.isNullOrBlank() && authenticatedOwner == owner) {
+                        "Floating window caller does not match the bound ToolPkg container"
+                    }
+                    val resultText = ToolPkgFloatingWindowRuntime.command(
+                        engineContext = context,
+                        owner = authenticatedOwner,
+                        operation = operation,
+                        argsJson = argsJson
+                    )
+                    val value = JSONTokener(resultText).nextValue()
+                    val envelope = JSONObject()
+                        .put("success", true)
+                        .put("value", value ?: JSONObject.NULL)
+                    sendToolPkgFloatingWindowResult(normalizedCallback, envelope.toString(), false)
+                } catch (error: Throwable) {
+                    AppLogger.e(
+                        TAG,
+                        "ToolPkg.ui.floatingWindows invoke failed: ${error.message}",
+                        error
+                    )
+                    sendToolPkgFloatingWindowResult(
+                        normalizedCallback,
+                        error.message?.trim().orEmpty()
+                            .ifBlank { "ToolPkg.ui.floatingWindows call failed" },
+                        true
+                    )
+                }
+            }.start()
+        }
+
+        @JavascriptInterface
         fun measureComposeText(payloadJson: String): String {
             return JsNativeInterfaceDelegates.measureComposeText(
                 context = context,
@@ -2267,44 +2322,88 @@ class JsEngine(
 
         private fun launchSuspendJavaBridgeCall(
             callbackId: String,
-            block: (normalizedCallbackId: String, resultCallback: (String) -> Unit) -> Unit
+            callId: String? = null,
+            block: (coroutineContext: CoroutineContext, resultCallback: (String) -> Unit) -> Unit
         ) {
             val normalizedCallback = callbackId.trim()
-            if (normalizedCallback.isEmpty()) {
-                return
+            require(normalizedCallback.isNotEmpty()) { "Java suspend callback id is required" }
+            check(!destroyed.get()) { "JsEngine already destroyed" }
+            val session = if (callId == null) {
+                null
+            } else {
+                val normalizedCall = callId.trim()
+                require(normalizedCall.isNotEmpty()) { "Java suspend execution call id is required" }
+                checkNotNull(resolveExecutionSession(normalizedCall)) { "JavaScript execution session has ended" }
+            }
+            val ownerJob = if (session == null) suspendBridgeRootJob else session.suspendBridgeJob
+            ownerJob.ensureActive()
+            val invocationJob = SupervisorJob(ownerJob)
+            val invocationContext = invocationJob + Dispatchers.IO
+            val callback = createSuspendJavaBridgeResultCallback(normalizedCallback, session, quickJs)
+            val delivered = AtomicBoolean(false)
+            val complete: (String) -> Unit = { resultJson ->
+                if (delivered.compareAndSet(false, true)) {
+                    try {
+                        callback(resultJson)
+                    } finally {
+                        invocationJob.complete()
+                    }
+                }
             }
             Thread {
-                block(
-                    normalizedCallback,
-                    createSuspendJavaBridgeResultCallback(normalizedCallback)
-                )
+                try {
+                    invocationContext.ensureActive()
+                    block(invocationContext, complete)
+                } catch (error: Exception) {
+                    AppLogger.e(TAG, "Java suspend bridge call failed: ${error.message}", error)
+                    complete(
+                        JSONObject()
+                            .put("success", false)
+                            .put("message", error.message ?: error.javaClass.name)
+                            .toString()
+                    )
+                }
             }.start()
         }
 
-        private fun createSuspendJavaBridgeResultCallback(callbackId: String): (String) -> Unit {
+        private fun isSuspendJavaBridgeOwnerActive(session: ExecutionSession?): Boolean {
+            if (!canScheduleQuickJsWork() || !suspendBridgeRootJob.isActive) return false
+            return session == null ||
+                (session.suspendBridgeJob.isActive && !session.future.isDone &&
+                    resolveExecutionSession(session.callId) === session)
+        }
+
+        private fun createSuspendJavaBridgeResultCallback(
+            callbackId: String,
+            session: ExecutionSession?,
+            expectedEngine: KiyoriQuickJsEngine?,
+        ): (String) -> Unit {
             return { resultJson ->
-                ensureQuickJs()
-                try {
-                    launchQuickJsEvaluation(
-                        script = buildSuspendJavaBridgeCallbackScript(
-                            callbackId = callbackId,
-                            resultJson = resultJson
-                        ),
-                        fileName = "quickjs/runtime/java-bridge-suspend-callback.js",
-                        onError = { error ->
-                            AppLogger.e(
-                                TAG,
-                                "Error delivering suspend bridge callback to JavaScript: ${error.message}",
-                                error
-                            )
+                // A late native continuation must not initialize another JS runtime or deliver
+                // its result into a different execution that now happens to use this engine.
+                if (isSuspendJavaBridgeOwnerActive(session) && jsEnvironmentInitialized &&
+                    quickJs === expectedEngine
+                ) {
+                    val engine = expectedEngine
+                    if (engine != null) {
+                        engineScope.launch {
+                            if (!isSuspendJavaBridgeOwnerActive(session) || quickJs !== engine) {
+                                return@launch
+                            }
+                            try {
+                                engine.evaluate<Any?>(
+                                    buildSuspendJavaBridgeCallbackScript(callbackId, resultJson),
+                                    "quickjs/runtime/java-bridge-suspend-callback.js",
+                                )
+                            } catch (error: Exception) {
+                                AppLogger.e(
+                                    TAG,
+                                    "Error delivering suspend bridge callback to JavaScript: ${error.message}",
+                                    error,
+                                )
+                            }
                         }
-                    )
-                } catch (error: Exception) {
-                    AppLogger.e(
-                        TAG,
-                        "Error scheduling suspend bridge callback delivery: ${error.message}",
-                        error
-                    )
+                    }
                 }
             }
         }
@@ -2445,13 +2544,35 @@ class JsEngine(
                 argsJson: String,
                 callbackId: String
         ) {
-            launchSuspendJavaBridgeCall(callbackId) { _normalizedCallback, resultCallback ->
+            dispatchJavaStaticSuspend(null, className, methodName, argsJson, callbackId)
+        }
+
+        @JavascriptInterface
+        fun javaCallStaticSuspendForCall(
+            callId: String,
+            className: String,
+            methodName: String,
+            argsJson: String,
+            callbackId: String,
+        ) {
+            dispatchJavaStaticSuspend(callId, className, methodName, argsJson, callbackId)
+        }
+
+        private fun dispatchJavaStaticSuspend(
+            callId: String?,
+            className: String,
+            methodName: String,
+            argsJson: String,
+            callbackId: String,
+        ) {
+            launchSuspendJavaBridgeCall(callbackId, callId) { coroutineContext, resultCallback ->
                 JsJavaBridgeDelegates.callStaticSuspend(
                     className = className,
                     methodName = methodName,
                     argsJson = argsJson,
                     objectRegistry = javaObjectRegistry,
                     callback = resultCallback,
+                    coroutineContext = coroutineContext,
                     jsCallbackInvoker = jsBridgeCallbackInvoker,
                     bridgeClassLoader = bridgeClassLoader()
                 )
@@ -2465,13 +2586,35 @@ class JsEngine(
                 argsJson: String,
                 callbackId: String
         ) {
-            launchSuspendJavaBridgeCall(callbackId) { _normalizedCallback, resultCallback ->
+            dispatchJavaInstanceSuspend(null, instanceHandle, methodName, argsJson, callbackId)
+        }
+
+        @JavascriptInterface
+        fun javaCallInstanceSuspendForCall(
+            callId: String,
+            instanceHandle: String,
+            methodName: String,
+            argsJson: String,
+            callbackId: String,
+        ) {
+            dispatchJavaInstanceSuspend(callId, instanceHandle, methodName, argsJson, callbackId)
+        }
+
+        private fun dispatchJavaInstanceSuspend(
+            callId: String?,
+            instanceHandle: String,
+            methodName: String,
+            argsJson: String,
+            callbackId: String,
+        ) {
+            launchSuspendJavaBridgeCall(callbackId, callId) { coroutineContext, resultCallback ->
                 JsJavaBridgeDelegates.callInstanceSuspend(
                     instanceHandle = instanceHandle,
                     methodName = methodName,
                     argsJson = argsJson,
                     objectRegistry = javaObjectRegistry,
                     callback = resultCallback,
+                    coroutineContext = coroutineContext,
                     jsCallbackInvoker = jsBridgeCallbackInvoker,
                     bridgeClassLoader = bridgeClassLoader()
                 )
@@ -2836,6 +2979,30 @@ class JsEngine(
             }
         }
 
+        /** ToolPkg.ui.floatingWindows 复用 ipc 的 JSON 信封与字符串回调脚本模式。 */
+        private fun sendToolPkgFloatingWindowResult(callbackId: String, result: String, isError: Boolean) {
+            if (!canScheduleQuickJsWork()) {
+                return
+            }
+            try {
+                ensureQuickJs()
+                val jsCode =
+                    JsNativeInterfaceDelegates.buildStringResultCallbackScript(
+                        callbackId = callbackId,
+                        result = result,
+                        isError = isError
+                    )
+                launchQuickJsEvaluation(
+                    script = jsCode,
+                    onError = { e ->
+                        AppLogger.e(TAG, "Error sending floating window result to JavaScript: ${e.message}", e)
+                    }
+                )
+            } catch (e: Exception) {
+                AppLogger.e(TAG, "Error sending floating window result to JavaScript: ${e.message}", e)
+            }
+        }
+
         @JavascriptInterface
         fun setCallResult(callId: String, result: String) {
             try {
@@ -3035,6 +3202,7 @@ class JsEngine(
         if (!destroyed.compareAndSet(false, true)) {
             return
         }
+        suspendBridgeRootJob.cancel(CancellationException("JavaScript engine destroyed"))
         val engine =
             synchronized(quickJsInitLock) {
                 quickJs.also {

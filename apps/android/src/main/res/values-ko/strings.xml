@@ -5835,4 +5835,6 @@
     <string name="xml_tag_desc_meta">메타데이터</string>
     <string name="xml_tag_menu_content_description">사용 가능한 태그 선택</string>
     <string name="xml_tag_menu_title">사용 가능한 태그</string>
+    <string name="market_toolpkg_api_incompatible_title">설치 불가: ToolPkg API가 지원되지 않음</string>
+    <string name="market_toolpkg_api_incompatible_message">이 플러그인은 ToolPkg API %1$s을(를) 선언합니다. 이 기기에서 지원하는 버전은 %2$s이므로 설치할 수 없습니다.</string>
 </resources>

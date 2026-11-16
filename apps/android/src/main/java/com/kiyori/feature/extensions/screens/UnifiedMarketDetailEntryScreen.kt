@@ -94,6 +94,7 @@ import com.kiyori.feature.extensions.market.formatMarketDetailCompactDate
 import com.kiyori.feature.extensions.market.formatMarketDetailDate
 import com.kiyori.feature.extensions.market.labelResId
 import com.kiyori.feature.extensions.market.marketDetailInitial
+import com.ai.assistance.operit.ui.features.packages.market.resolveToolPkgApiCompatibility
 import com.kiyori.feature.extensions.market.resolveMarketReviewSnapshot
 import com.kiyori.feature.extensions.screens.market.viewmodel.UnifiedMarketDetailViewModel
 
@@ -135,6 +136,8 @@ fun UnifiedMarketDetailEntryScreen(
     val installProgress = installStates[entryId]
     val localInstallState = localInstallStates[entryId]
     val isCurrentMarketCompatibilityUnsupported = entry.isUnsupportedByCurrentMarketCompatibility()
+    val toolPkgApiCompatibility = entry.resolveToolPkgApiCompatibility()
+    val isToolPkgApiUnsupported = toolPkgApiCompatibility != null
     val likes =
         if (currentReactions.isNotEmpty()) {
             currentReactions.sumOf { if (it.reaction.ifBlank { it.content } == "+1") it.total.coerceAtLeast(1) else 0 }
@@ -244,13 +247,13 @@ fun UnifiedMarketDetailEntryScreen(
                 onClick = { viewModel.installEntry(entry) },
                 enabled =
                     entry.canInstallFromUnifiedMarket() &&
-                        !isCurrentMarketCompatibilityUnsupported &&
+                        !isCurrentMarketCompatibilityUnsupported && !isToolPkgApiUnsupported &&
                         installProgress == null &&
                         localInstallState?.kind != MarketLocalInstallStateKind.INSTALLED,
                 isLoading = installProgress != null,
                 loadingLabel = installProgress?.detailLabel(),
                 icon =
-                    if (isCurrentMarketCompatibilityUnsupported) {
+                    if (isCurrentMarketCompatibilityUnsupported || isToolPkgApiUnsupported) {
                         Icons.Default.Warning
                     } else if (localInstallState.shouldShowSwitchAction()) {
                         Icons.Outlined.Update
@@ -259,7 +262,7 @@ fun UnifiedMarketDetailEntryScreen(
                     } else {
                         Icons.Outlined.Download
                     },
-                isWarning = isCurrentMarketCompatibilityUnsupported
+                isWarning = isCurrentMarketCompatibilityUnsupported || isToolPkgApiUnsupported
             ),
         secondaryAction =
             sourceUrl.takeIf { it.isNotBlank() }?.let { repositoryUrl ->
@@ -270,7 +273,16 @@ fun UnifiedMarketDetailEntryScreen(
                 )
             },
         banner =
-            if (isPreviewMode) {
+            if (toolPkgApiCompatibility != null) {
+                UnifiedMarketDetailBanner(
+                    title = stringResource(R.string.market_toolpkg_api_incompatible_title),
+                    message = stringResource(R.string.market_toolpkg_api_incompatible_message,
+                        toolPkgApiCompatibility.requiredApiVersion, toolPkgApiCompatibility.supportedApiVersions),
+                    icon = Icons.Default.Warning,
+                    containerColor = androidx.compose.material3.MaterialTheme.colorScheme.errorContainer,
+                    contentColor = androidx.compose.material3.MaterialTheme.colorScheme.onErrorContainer,
+                )
+            } else if (isPreviewMode) {
                 UnifiedMarketDetailBanner(
                     title = stringResource(R.string.market_detail_preview_title),
                     message = buildPreviewBannerMessage(context, review.state),

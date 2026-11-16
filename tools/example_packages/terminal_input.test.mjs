@@ -11,7 +11,7 @@ async function loadPackage(name, options = {}) {
         exports: {},
         complete: value => completions.push(value),
         console,
-        getChatId: () => "input-regression",
+        getToolSessionId: () => "input-regression",
         getArtifactPath: env => { assert.equal(env, "linux"); if (options.artifactError) throw new Error(options.artifactError); return '/workspace'; },
         getArtifactPaths: () => ({ android: '/sdcard/Download/Kiyori/workspace', linux: '/workspace', linuxIsLocal: true }),
         Tools: { Files: { write: async (...args) => { writes.push(args); return { successful: true }; } }, System: { terminal: {

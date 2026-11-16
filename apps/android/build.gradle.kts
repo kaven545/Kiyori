@@ -1660,6 +1660,8 @@ dependencies {
     androidTestImplementation(libs.coroutines.test)
     
     // 模拟测试框架 - 保留现有的 mockito 并新增 mockk
+    // 真实 Room 分块读取回归使用 JVM 驱动，覆盖 NUL 与 UTF-8 字节边界。
+    testImplementation(libs.sqlite.jdbc)
     testImplementation(libs.mockito.core)
     testImplementation(libs.mockito.kotlin)
     // 原 Mockito 传递 Byte Buddy 1.14.x 只能识别 JDK 21；测试限定修复 JDK 27 instrumentation。

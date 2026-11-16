@@ -275,7 +275,7 @@ class ToolboxToolListLayoutTest {
                     androidx.compose.foundation.layout.Box(Modifier.fillMaxWidth().height(1.dp)
                         .semantics { contentDescription = "form-width" })
                     com.kiyori.feature.settings.components.CompactTextFieldWithExpand(
-                        value = "Long editable content", onValueChange = {}, label = "Character name",
+                        editor = com.kiyori.ui.components.settings.rememberPromptEditorState("test", "content", "Long editable content"), label = "Character name",
                         onExpandClick = { expanded = true },
                     )
                 }

@@ -10,6 +10,7 @@ import com.ai.assistance.operit.data.model.ToolParameter
 import com.google.gson.Gson
 import com.google.gson.annotations.SerializedName
 import com.google.gson.reflect.TypeToken
+import com.kiyori.data.mcp.McpStdioConfigResolver
 import com.kiyori.data.mcp.McpPluginRuntimeIdentity
 import com.kiyori.data.mcp.McpRegistrationGeneration
 import com.kiyori.data.mcp.mergeMcpMarketMetadata
@@ -150,7 +151,9 @@ class MCPLocalServer private constructor(private val context: Context) {
             @SerializedName("autoApprove")
             val autoApprove: List<String>? = emptyList(),
             @SerializedName("env")
-            val env: Map<String, String>? = emptyMap()
+            val env: Map<String, String>? = emptyMap(),
+            @SerializedName("cwd")
+            val cwd: String? = null,
         )
     }
 
@@ -362,7 +365,8 @@ class MCPLocalServer private constructor(private val context: Context) {
             args = args,
             disabled = serverConfig.disabled,
             autoApprove = autoApprove,
-            env = env
+            env = env,
+            cwd = serverConfig.cwd?.trim()?.takeIf { it.isNotEmpty() },
         )
     }
 
@@ -504,7 +508,8 @@ class MCPLocalServer private constructor(private val context: Context) {
         args: List<String>? = emptyList(),
         env: Map<String, String>? = emptyMap(),
         disabled: Boolean = false,
-        autoApprove: List<String>? = emptyList()
+        autoApprove: List<String>? = emptyList(),
+        cwd: String? = null,
     ) {
         val normalizedCommand = command.trim()
         require(!normalizedCommand.isNullOrEmpty()) { "MCP服务器 $serverId 的 command 不能为空" }
@@ -513,6 +518,7 @@ class MCPLocalServer private constructor(private val context: Context) {
             val newServers = currentConfig.mcpServers.toMutableMap()
             newServers[serverId] = MCPConfig.ServerConfig(
                 command = normalizedCommand,
+                cwd = (cwd ?: currentConfig.mcpServers[serverId]?.cwd)?.trim()?.takeIf { it.isNotEmpty() },
                 args = args?.mapNotNull { it } ?: emptyList(),
                 disabled = disabled,
                 autoApprove = autoApprove?.mapNotNull { it } ?: emptyList(),
@@ -808,23 +814,20 @@ class MCPLocalServer private constructor(private val context: Context) {
     }
 
     fun getPluginRuntimeDirectory(pluginId: String): String {
-        val pluginHomeDir = "~/mcp_plugins"
-        return "$pluginHomeDir/${pluginId.split("/").last()}"
+        val config = getMCPServer(pluginId)
+        return McpStdioConfigResolver.resolveWorkingDirectory(
+            config?.cwd, pluginId, config?.command.orEmpty(), config?.args.orEmpty(),
+        )
     }
 
-    private fun getPluginCommandName(pluginId: String): String? {
-        return getMCPServer(pluginId)?.command
-            ?.trim()
-            ?.substringAfterLast('/')
-            ?.substringAfterLast('\\')
-            ?.lowercase(Locale.ROOT)
+    internal fun usesAppManagedRuntimeDirectory(pluginId: String): Boolean {
+        val config = getMCPServer(pluginId) ?: return true
+        return McpStdioConfigResolver.usesAppManagedRuntimeDirectory(config.command, config.args.orEmpty(), config.cwd)
     }
 
     private fun pluginRuntimeRequiresFiles(pluginId: String): Boolean {
-        return when (getPluginCommandName(pluginId)) {
-            "npx", "uvx", "uv" -> false
-            else -> true
-        }
+        val config = getMCPServer(pluginId) ?: return true
+        return McpStdioConfigResolver.requiresAppManagedInstallation(config.command, config.args.orEmpty(), config.cwd)
     }
 
     /**
@@ -840,6 +843,8 @@ class MCPLocalServer private constructor(private val context: Context) {
                 AppLogger.d(TAG, "插件 $pluginId 是远程服务，运行目录视为已就绪")
                 return@withContext true
             }
+
+            if (!usesAppManagedRuntimeDirectory(pluginId)) return@withContext true
 
             val pluginDir = getPluginRuntimeDirectory(pluginId)
             val toolHandler = AIToolHandler.getInstance(context)

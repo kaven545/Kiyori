@@ -20,6 +20,8 @@ import android.os.SystemClock
 import android.provider.Settings
 import android.util.Base64
 import android.view.MotionEvent
+import android.view.InputDevice
+import com.kiyori.runtime.browser.browser.prepareBrowserClickTarget
 import android.view.View
 import android.view.ViewGroup
 import android.webkit.ConsoleMessage
@@ -580,6 +582,11 @@ class StandardBrowserSessionTools private constructor(
                 "Ref $ref was not found in the current snapshot. Capture a new snapshot and retry."
             )
         }
+        runOnMainSync<Unit> { session.webView.requestFocus() }
+        val validatedTarget = prepareBrowserClickTarget(session, ref, selector)
+        if (validatedTarget?.optBoolean("ok", false) != true) {
+            return pageError(tool.name, session, "Click target rejected: ${validatedTarget?.optString("error") ?: "no target geometry"}")
+        }
         val clickTarget =
             when {
                 ref != null -> resolveClickTargetInfoByRef(session.webView, ref)
@@ -600,19 +607,12 @@ class StandardBrowserSessionTools private constructor(
                 else -> buildClickCodeForSelector(selector!!, button, doubleClick, modifiers)
             }
         val useNativeTap =
-            ref != null &&
                 button == "left" &&
                 !doubleClick &&
                 modifiers.isEmpty()
         val jsResult =
             when {
-                useNativeTap && dispatchNativeTapByRef(session.webView, ref) == true ->
-                    JSONObject()
-                        .put("ok", true)
-                        .put("ref", ref)
-                        .put("button", button)
-                        .put("doubleClick", false)
-                        .put("activationMethod", "native_webview_tap")
+                useNativeTap -> dispatchValidatedNativeTap(session.webView, validatedTarget)
                 ref != null ->
                     dispatchClickByRef(
                         webView = session.webView,
@@ -724,42 +724,27 @@ class StandardBrowserSessionTools private constructor(
         )
     }
 
-    private fun dispatchNativeTapByRef(webView: WebView, ref: String): Boolean {
-        val rect = resolveElementRect(webView, ref) ?: return false
-        val x = ((rect.left + rect.right) / 2f).coerceIn(1f, (webView.width - 1).coerceAtLeast(1).toFloat())
-        val y = ((rect.top + rect.bottom) / 2f).coerceIn(1f, (webView.height - 1).coerceAtLeast(1).toFloat())
+    private fun dispatchValidatedNativeTap(webView: WebView, target: JSONObject): JSONObject {
         return runOnMainSync {
+            check(webView.isAttachedToWindow) { "webview_not_attached" }
+            val point = target.getJSONObject("point")
+            val viewport = target.getJSONObject("viewport")
+            val (x, y) = nativeTapCoordinates(point.getDouble("x"), point.getDouble("y"),
+                viewport.getDouble("width"), viewport.getDouble("height"), webView.width, webView.height)
+            val downTime = SystemClock.uptimeMillis()
+            val down = MotionEvent.obtain(downTime, downTime, MotionEvent.ACTION_DOWN, x, y, 0)
+            val up = MotionEvent.obtain(downTime, downTime + 16L, MotionEvent.ACTION_UP, x, y, 0)
+            down.source = InputDevice.SOURCE_TOUCHSCREEN
+            up.source = InputDevice.SOURCE_TOUCHSCREEN
             try {
-                webView.requestFocus()
-                val downTime = SystemClock.uptimeMillis()
-                val down =
-                    MotionEvent.obtain(
-                        downTime,
-                        downTime,
-                        MotionEvent.ACTION_DOWN,
-                        x,
-                        y,
-                        0
-                    )
-                val up =
-                    MotionEvent.obtain(
-                        downTime,
-                        downTime + 16L,
-                        MotionEvent.ACTION_UP,
-                        x,
-                        y,
-                        0
-                    )
-                try {
-                    val downHandled = webView.dispatchTouchEvent(down)
-                    val upHandled = webView.dispatchTouchEvent(up)
-                    downHandled || upHandled
-                } finally {
-                    down.recycle()
-                    up.recycle()
-                }
-            } catch (_: Throwable) {
-                false
+                val downHandled = webView.dispatchTouchEvent(down)
+                val upHandled = webView.dispatchTouchEvent(up)
+                JSONObject().put("ok", downHandled && upHandled)
+                    .put("activationMethod", "native_webview_tap")
+                    .put("error", if (downHandled && upHandled) "" else "native_tap_not_accepted")
+            } finally {
+                down.recycle()
+                up.recycle()
             }
         }
     }

@@ -86,6 +86,9 @@ export async function hostRuntime(service, tools = memoryTools().tools, modules 
   for (const name of ["buildRuntimeErrorScript", "buildRuntimeToolCallScript"]) {
     run(await kotlinScript(hostDirectory + "/JsInitRuntimeScriptBuilder.kt", name), name + ".js");
   }
+  // 执行结束会释放该调用的 Java 对象；夹具加载真实桥，避免缺失清理入口产生异步拒绝。
+  run((await kotlinScript(hostDirectory + "/JsJavaBridge.kt", "buildJavaClassBridgeDefinition"))
+    .replaceAll("${'$'}", "$"), "java-bridge.js");
   const prelude = await kotlinScript(hostDirectory + "/JsExecutionScriptBuilder.kt", "buildExecutionPreludeSource");
   const execution = (await kotlinScript(hostDirectory + "/JsExecutionScriptBuilder.kt", "buildExecutionRuntimeBridgeScript"))
     .replaceAll("$TOOLPKG_EXECUTION_ENTRY_FUNCTION", "__operitExecuteScriptFunction")

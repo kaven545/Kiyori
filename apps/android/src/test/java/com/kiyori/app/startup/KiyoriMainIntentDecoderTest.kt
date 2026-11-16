@@ -12,6 +12,17 @@ import org.mockito.kotlin.mock
 import org.mockito.kotlin.whenever
 
 class KiyoriMainIntentDecoderTest {
+    @Test fun `notification chat identity is decoded without attachment processing`() {
+        val intent = mock<Intent>()
+        whenever(intent.action).thenReturn(KiyoriMainIntentContract.ACTION_OPEN_CHAT)
+        whenever(intent.getStringExtra(KiyoriMainIntentContract.EXTRA_OPEN_CHAT_ID)).thenReturn("  origin-chat  ")
+        val result = decodeKiyoriMainIntent(intent)
+        assertEquals(KiyoriMainIntentCommand.OpenChat("origin-chat"), result.command)
+        assertFalse(result.processPendingSharedContent)
+        whenever(intent.getStringExtra(KiyoriMainIntentContract.EXTRA_OPEN_CHAT_ID)).thenReturn(" ")
+        assertEquals(KiyoriMainIntentCommand.None, decodeKiyoriMainIntent(intent).command)
+    }
+
     @Test fun `audio and video VIEW do not produce attachment processing`() {
         listOf("content", "file", "https").forEach { scheme ->
             listOf("audio/mpeg", "video/mp4").forEach { mime ->

@@ -3968,12 +3968,13 @@ internal fun StandardBrowserSessionTools.resolveElementRect(
     if (!json.optBoolean("ok", false)) {
         return null
     }
+    return runOnMainSync {
     val viewportWidth = json.optDouble("viewportWidth", 0.0)
     val viewportHeight = json.optDouble("viewportHeight", 0.0)
     if (viewportWidth <= 0.0 || viewportHeight <= 0.0 || webView.width <= 0 || webView.height <= 0) {
-        return null
+        return@runOnMainSync null
     }
-    return Rect(
+    Rect(
         BrowserViewportPolicy.mapCssCoordinate(
             cssCoordinate = json.optDouble("left"),
             cssExtent = viewportWidth,
@@ -3995,6 +3996,7 @@ internal fun StandardBrowserSessionTools.resolveElementRect(
             viewExtent = webView.height,
         ),
     )
+    }
 }
 
 internal object BrowserRunCodeContract {

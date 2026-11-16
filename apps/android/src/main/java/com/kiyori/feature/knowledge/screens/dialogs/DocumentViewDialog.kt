@@ -71,7 +71,7 @@ fun DocumentViewDialog(
                     if (chunks.isEmpty()) item { Text(stringResource(R.string.document_no_content_found), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant) }
                     items(chunks, key = { it.id }) { chunk ->
                         KiyoriCompactTextField(value = chunkStates[chunk.id] ?: chunk.content, onValueChange = { onChunkChange(chunk.id, it) },
-                            modifier = Modifier.fillMaxWidth(), label = { Text(stringResource(R.string.document_block_label, chunk.chunkIndex + 1)) },
+                            modifier = Modifier.fillMaxWidth().heightIn(min = 120.dp, max = 480.dp), label = { Text(stringResource(R.string.document_block_label, chunk.chunkIndex + 1)) },
                             enabled = !isSaving, shape = KiyoriUiShapes.field)
                     }
                 }

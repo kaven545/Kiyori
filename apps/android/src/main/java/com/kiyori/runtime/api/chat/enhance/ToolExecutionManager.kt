@@ -31,6 +31,7 @@ import com.kiyori.runtime.api.chat.llmprovider.ProviderToolCallIdentityContract
 import com.kiyori.runtime.api.chat.llmprovider.ProviderToolCallKey
 import com.kiyori.runtime.api.chat.llmprovider.ProviderToolCallSignature
 import com.kiyori.runtime.extensions.toolpkg.PackageManager
+import com.kiyori.platform.util.ChatTrace
 import com.kiyori.runtime.tools.AIToolHandler
 import com.kiyori.runtime.tools.AIToolHookDecision
 import com.kiyori.runtime.tools.PackageProxyParams
@@ -48,6 +49,9 @@ import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.toList
+import kotlinx.coroutines.flow.onEach
+import org.json.JSONException
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.withContext
 import org.json.JSONObject
@@ -59,6 +63,7 @@ object ToolExecutionManager {
     private const val PACKAGE_CALLER_NAME_PARAM = "__operit_package_caller_name"
     private const val PACKAGE_CHAT_ID_PARAM = "__operit_package_chat_id"
     private const val PACKAGE_CALLER_CARD_ID_PARAM = "__operit_package_caller_card_id"
+    private const val TOOL_SESSION_ID_PARAM = "__operit_tool_session_id"
     private val toolRuntimeContextThreadLocal = ThreadLocal<ToolRuntimeContext?>()
 
     data class ToolRuntimeContext(
@@ -66,6 +71,8 @@ object ToolExecutionManager {
         val toolExposureMode: ToolExposureMode = ToolExposureMode.FULL,
         val callerChatId: String? = null,
         val mediaInputs: com.kiyori.runtime.api.chat.llmprovider.ModelMediaInputCapabilities? = null,
+        val toolSessionScopeId: String? = null,
+        val subtaskExecution: SubtaskExecutionState? = null,
     )
 
     private data class ResolvedToolTarget(
@@ -108,7 +115,8 @@ object ToolExecutionManager {
                         if (result.success) {
                             result.result.toString()
                         } else {
-                            "Step error: ${result.error ?: "Unknown error"}"
+                            "Step error: ${result.error ?: "Unknown error"}" +
+                                result.result.toString().takeIf { it.isNotBlank() }?.let { "\n$it" }.orEmpty()
                         }
                     ).trim()
                 }
@@ -178,30 +186,191 @@ object ToolExecutionManager {
         params.add(ToolParameter(name, value))
     }
 
-    private fun injectPackageCallContext(
+    internal sealed class PackageContextInjection {
+        data class Ready(val invocation: ToolInvocation) : PackageContextInjection()
+        data class Rejected(val result: ToolResult) : PackageContextInjection()
+    }
+
+    internal fun injectPackageCallContext(
         invocation: ToolInvocation,
         jsPackageNames: Set<String>,
         callerName: String?,
         callerChatId: String?,
-        callerCardId: String?
+        callerCardId: String?,
+        toolSessionScopeId: String?,
+        enforceCallerIdentity: Boolean,
     ): ToolInvocation {
-        val resolvedTargetTool = resolveToolTarget(invocation.tool).tool
+        val resolvedTargetTool = if (enforceCallerIdentity) {
+            resolveSubtaskTarget(invocation.tool)
+        } else {
+            resolveToolTarget(invocation.tool).tool
+        }
         if (!isJsPackageTool(resolvedTargetTool.name, jsPackageNames)) {
             return invocation
         }
 
         val updatedParams = invocation.tool.parameters.toMutableList()
+        // Session identity is host-owned. Remove both outer and proxy-JSON overrides from the model.
+        val authoritativeNames = mutableSetOf(TOOL_SESSION_ID_PARAM)
+        if (enforceCallerIdentity) {
+            authoritativeNames.add(PACKAGE_CHAT_ID_PARAM)
+            authoritativeNames.add(PACKAGE_CALLER_CARD_ID_PARAM)
+        }
+        updatedParams.removeAll { it.name in authoritativeNames }
+        if (invocation.tool.name == PACKAGE_PROXY_TOOL_NAME ||
+            invocation.tool.name == CliToolModeSupport.PROXY_TOOL_NAME
+        ) {
+            val names = updatedParams.filter { it.name == "tool_name" }
+            val payloads = updatedParams.filter { it.name == "params" }
+            require(names.size == 1) { "Exactly one tool_name parameter is required" }
+            require(payloads.size == 1) { "Exactly one params parameter is required" }
+            val rawParams = payloads.single()
+            run {
+                fun injectPayload(paramsObject: JSONObject, targetName: String, depth: Int): JSONObject {
+                    require(depth <= 8) { "Subtask proxy nesting exceeds 8 levels" }
+                    authoritativeNames.forEach { paramsObject.remove(it) }
+                    toolSessionScopeId?.let { paramsObject.put(TOOL_SESSION_ID_PARAM, it) }
+                    if (enforceCallerIdentity) {
+                        callerChatId?.let { paramsObject.put(PACKAGE_CHAT_ID_PARAM, it) }
+                        callerCardId?.let { paramsObject.put(PACKAGE_CALLER_CARD_ID_PARAM, it) }
+                        if (targetName == PACKAGE_PROXY_TOOL_NAME || targetName == CliToolModeSupport.PROXY_TOOL_NAME) {
+                            val nestedTarget = paramsObject.getString("tool_name")
+                            val nestedParams = JSONObject(paramsObject.get("params").toString())
+                            paramsObject.put("params", injectPayload(nestedParams, nestedTarget, depth + 1))
+                        }
+                    }
+                    return paramsObject
+                }
+                val directTarget = names.single().value.trim()
+                val paramsObject = injectPayload(JSONObject(rawParams.value), directTarget, 1)
+                updatedParams.removeAll { it.name == "params" }
+                updatedParams.add(ToolParameter("params", paramsObject.toString()))
+            }
+        }
         addPackageContextParamIfMissing(updatedParams, PACKAGE_CALLER_NAME_PARAM, callerName)
         addPackageContextParamIfMissing(updatedParams, PACKAGE_CHAT_ID_PARAM, callerChatId)
         addPackageContextParamIfMissing(updatedParams, PACKAGE_CALLER_CARD_ID_PARAM, callerCardId)
-
-        if (updatedParams.size == invocation.tool.parameters.size) {
-            return invocation
-        }
+        addPackageContextParamIfMissing(updatedParams, TOOL_SESSION_ID_PARAM, toolSessionScopeId)
 
         return invocation.copy(
             tool = invocation.tool.copy(parameters = updatedParams)
         )
+    }
+
+    /** Input errors belong to this tool's result slot, not to the enclosing conversation. */
+    internal fun preparePackageCallContext(
+        invocation: ToolInvocation,
+        jsPackageNames: Set<String>,
+        callerName: String?,
+        runtimeContext: ToolRuntimeContext,
+    ): PackageContextInjection {
+        fun rejected(message: String) = PackageContextInjection.Rejected(ToolResult(
+            toolName = resolveDisplayToolName(invocation.tool),
+            success = false,
+            result = StringResultData(""),
+            error = message,
+        ))
+        return try {
+            PackageContextInjection.Ready(injectPackageCallContext(
+                invocation = invocation,
+                jsPackageNames = jsPackageNames,
+                callerName = callerName,
+                callerChatId = runtimeContext.callerChatId,
+                callerCardId = runtimeContext.callerCardId,
+                toolSessionScopeId = runtimeContext.toolSessionScopeId,
+                enforceCallerIdentity = runtimeContext.subtaskExecution != null,
+            ))
+        } catch (_: JSONException) {
+            rejected("params must be a valid JSON object")
+        } catch (error: IllegalArgumentException) {
+            rejected(requireNotNull(error.message))
+        }
+    }
+
+    internal fun isSubtaskDelegationTarget(tool: AITool, containerPackageName: String?): Boolean {
+        val resolved = resolveSubtaskTarget(tool)
+        val packageName = resolved.name.substringBefore(':')
+        val functionName = resolved.name.substringAfter(':', "")
+        return functionName == "subagent_run" &&
+            (packageName.equals("subagent", ignoreCase = true) ||
+                packageName.equals("com.kiyori.subagent_bundle", ignoreCase = true) ||
+                containerPackageName.equals("com.kiyori.subagent_bundle", ignoreCase = true))
+    }
+
+    /** A delegated run must inspect the real leaf, including proxy calls nested inside proxy params. */
+    internal fun resolveSubtaskTarget(tool: AITool): AITool {
+        var target = tool
+        repeat(9) { depth ->
+            if (target.name != PACKAGE_PROXY_TOOL_NAME && target.name != CliToolModeSupport.PROXY_TOOL_NAME) {
+                return target
+            }
+            require(depth < 8) { "Subtask proxy nesting exceeds 8 levels" }
+            val names = target.parameters.filter { it.name == "tool_name" }
+            val payloads = target.parameters.filter { it.name == "params" }
+            require(names.size == 1 && names.single().value.isNotBlank() && payloads.size == 1) {
+                "Subtask proxy requires exactly one non-empty tool_name and one params object"
+            }
+            val payload = JSONObject(payloads.single().value)
+            val parameters = mutableListOf<ToolParameter>()
+            val keys = payload.keys()
+            while (keys.hasNext()) {
+                val name = keys.next()
+                val value = payload.get(name)
+                parameters.add(ToolParameter(name, if (value === JSONObject.NULL) "null" else value.toString()))
+            }
+            target = AITool(names.single().value.trim(), parameters)
+        }
+        throw IllegalArgumentException("Subtask proxy nesting exceeds 8 levels")
+    }
+
+    internal fun withSubtaskEvidence(result: ToolResult, recordId: String): ToolResult = result.copy(
+        result = StringResultData("Subtask evidence ID: $recordId\n${result.result}"),
+    )
+
+    /** Collect one admitted model call, including cancellation before its final flow emission. */
+    internal suspend fun collectSubtaskToolResult(
+        state: SubtaskExecutionState,
+        tool: AITool,
+        displayToolName: String,
+        wasExecuted: () -> Boolean = { true },
+        source: () -> Flow<ToolResult>,
+    ): ToolResult {
+        var lastRawResult: ToolResult? = null
+        var recorded = false
+        fun record(result: ToolResult): SubtaskExecutionState.RecordedResult {
+            // recordToolResult stores before invoking the observer. An observer failure must not
+            // create a second final record for a tool that already has evidence in the ledger.
+            recorded = true
+            return state.recordToolResult(tool, result, executed = wasExecuted())
+        }
+        try {
+            val aggregated = aggregateTerminalToolResult(displayToolName, source().onEach { lastRawResult = it }.toList())
+            val raw = lastRawResult
+            val evidence = if (raw == null) {
+                state.stop(SubtaskExecutionState.Reason.EXECUTION_ERROR, aggregated.error)
+                record(aggregated)
+            } else {
+                record(raw)
+            }
+            return withSubtaskEvidence(aggregated, evidence.id)
+        } catch (error: Exception) {
+            val cancelled = error is CancellationException
+            state.stop(
+                if (cancelled) SubtaskExecutionState.Reason.CANCELLED else SubtaskExecutionState.Reason.EXECUTION_ERROR,
+                error.message,
+            )
+            if (!recorded) {
+                val previous = lastRawResult
+                val partial = if (previous == null) StringResultData("") else previous.result
+                record(ToolResult(
+                    toolName = displayToolName,
+                    success = false,
+                    result = partial,
+                    error = if (cancelled) "Tool execution cancelled" else error.message,
+                ))
+            }
+            throw error
+        }
     }
 
     private fun getParameterValue(tool: AITool, name: String): String? {
@@ -409,7 +578,7 @@ object ToolExecutionManager {
 
         AppLogger.d(
             TAG,
-            "Found ${invocations.size} tool invocations: ${invocations.map { resolveDisplayToolName(it.tool) }}"
+            "Found ${invocations.size} tool invocations: ${invocations.map { resolveDisplayToolName(it.tool) }}, response=${ChatTrace.describe(response)}"
         )
         return invocations
     }
@@ -511,7 +680,8 @@ object ToolExecutionManager {
     fun executeToolSafely(
         invocation: ToolInvocation,
         executor: ToolExecutor,
-        toolHandler: AIToolHandler? = null
+        toolHandler: AIToolHandler? = null,
+        admitExecution: (() -> ToolResult?)? = null,
     ): Flow<ToolResult> {
         val validationResult = executor.validateParameters(invocation.tool)
         if (!validationResult.valid) {
@@ -527,6 +697,8 @@ object ToolExecutionManager {
             }
         }
 
+        val rejection = admitExecution?.invoke()
+        if (rejection != null) return flow { emit(rejection) }
         return executor.invokeAndStream(invocation.tool).catch { e ->
             // 工具主动抛出取消时，Flow.catch 在调用 Job 仍活跃的情形也可能捕获它。
             // 取消必须回到统一账本收尾，不能伪造成正常结束的失败结果。
@@ -652,6 +824,7 @@ object ToolExecutionManager {
         callerChatId: String? = null,
         callerCardId: String? = null,
         mediaInputs: com.kiyori.runtime.api.chat.llmprovider.ModelMediaInputCapabilities? = null,
+        subtaskExecution: SubtaskExecutionState? = null,
     ): List<ToolResult> = coroutineScope {
         val normalizedInvocations = normalizeProviderInvocations(invocations)
         val auditedChatId = callerChatId?.takeIf { chatId -> chatId.isNotBlank() }
@@ -698,6 +871,8 @@ object ToolExecutionManager {
                 toolExposureMode = toolExposureMode,
                 callerChatId = callerChatId,
                 mediaInputs = mediaInputs,
+                toolSessionScopeId = subtaskExecution?.toolSessionScopeId ?: callerChatId,
+                subtaskExecution = subtaskExecution,
             )
         val providerExecutionRepository =
             if (
@@ -710,9 +885,15 @@ object ToolExecutionManager {
                 null
             }
 
+        val subtaskRecordedIndices = java.util.concurrent.ConcurrentHashMap.newKeySet<Int>()
         val publication = ToolResultPublication(normalizedInvocations.size) { index, result ->
             val invocation = normalizedInvocations[index]
-            emitToolResult(result.copy(toolName = resolveDisplayToolName(invocation.tool)), invocation, collector)
+            val published = if (subtaskExecution == null || index in subtaskRecordedIndices) result else {
+                val target = runCatching { resolveSubtaskTarget(invocation.tool) }.getOrElse { invocation.tool }
+                val evidence = subtaskExecution.recordToolResult(target, result, executed = false)
+                withSubtaskEvidence(result, evidence.id)
+            }
+            emitToolResult(published.copy(toolName = resolveDisplayToolName(invocation.tool)), invocation, collector)
         }
 
         // 在权限弹窗前登记稳定身份。已完成结果仍经过原权限/暴露检查，避免权限撤销后泄露结果。
@@ -738,6 +919,32 @@ object ToolExecutionManager {
         val toolExposurePermittedInvocations = mutableListOf<IndexedValue<ToolInvocation>>()
         for ((index, invocation) in normalizedInvocations.withIndex()) {
             if (index in settledIndices) continue
+            if (subtaskExecution != null) {
+                val rejection = try {
+                    val target = resolveSubtaskTarget(invocation.tool)
+                    val container = packageManager.resolveToolPkgSubpackageRuntimeInternal(target.name.substringBefore(':'))?.containerPackageName
+                    when {
+                        subtaskExecution.isStopped() -> subtaskExecution.stopMessage()
+                        isSubtaskDelegationTarget(invocation.tool, container) -> {
+                            subtaskExecution.stop(SubtaskExecutionState.Reason.DELEGATION_DENIED, "A subtask cannot delegate another subagent task")
+                            subtaskExecution.stopMessage()
+                        }
+                        else -> null
+                    }
+                } catch (error: Exception) {
+                    if (error is CancellationException) throw error
+                    subtaskExecution.stop(SubtaskExecutionState.Reason.EXECUTION_ERROR, "Invalid subtask proxy")
+                    "Invalid subtask proxy"
+                }
+                if (rejection != null) {
+                    recordAuthorization(index, false)
+                    val rejectedResult = ToolResult(invocation.tool.name, false, StringResultData(""), rejection)
+                    appendToolResultAudit(conversationAuditRepository, callerChatId, invocation, rejectedResult,
+                        "TOOL_CALL_FAILED", "子任务边界拒绝工具调用")
+                    publication.complete(index, providerResultForInvocation(rejectedResult, invocation))
+                    continue
+                }
+            }
             val deniedResult = buildToolExposureDeniedResult(context, invocation, toolExposureMode)
             if (deniedResult == null) {
                 toolExposurePermittedInvocations.add(IndexedValue(index, invocation))
@@ -752,6 +959,7 @@ object ToolExecutionManager {
                     summary = "工具调用被工具暴露策略拒绝",
                 )
                 toolHandler.notifyToolExecutionResult(invocation.tool, deniedResult)
+                subtaskExecution?.stop(SubtaskExecutionState.Reason.PERMISSION_DENIED, deniedResult.error)
                 publication.complete(index, providerResultForInvocation(deniedResult, invocation))
             }
         }
@@ -780,6 +988,7 @@ object ToolExecutionManager {
                     summary = "工具调用被角色卡权限策略拒绝",
                 )
                 toolHandler.notifyToolExecutionResult(invocation.tool, deniedResult)
+                subtaskExecution?.stop(SubtaskExecutionState.Reason.PERMISSION_DENIED, deniedResult.error)
                 publication.complete(index, providerResultForInvocation(deniedResult, invocation))
             }
         }
@@ -806,7 +1015,8 @@ object ToolExecutionManager {
                                 eventType = "TOOL_CALL_FAILED",
                                 summary = "工具调用未获得所需权限",
                             )
-                            publication.complete(index, providerResultForInvocation(it, invocation))
+                            subtaskExecution?.stop(SubtaskExecutionState.Reason.PERMISSION_DENIED, it.error)
+                publication.complete(index, providerResultForInvocation(it, invocation))
                         }
                     }
                 }
@@ -828,26 +1038,45 @@ object ToolExecutionManager {
                     )
                     toolHandler.notifyToolExecutionResult(invocation.tool, interceptedResult)
                     toolHandler.notifyToolExecutionFinished(invocation.tool)
-                    publication.complete(index, providerResultForInvocation(interceptedResult, invocation))
+                    subtaskExecution?.stop(SubtaskExecutionState.Reason.PERMISSION_DENIED, interceptedResult.error)
+                publication.complete(index, providerResultForInvocation(interceptedResult, invocation))
                 }
             }
         }
 
-        val injectedInvocations =
-            if (callerName.isNullOrBlank() && callerChatId.isNullOrBlank() && callerCardId.isNullOrBlank()) {
-                permittedInvocations
-            } else {
-                val jsPackageNames = packageManager.getAvailablePackages().keys
-                permittedInvocations.map { (index, invocation) ->
-                    IndexedValue(index, injectPackageCallContext(
-                        invocation = invocation,
-                        jsPackageNames = jsPackageNames,
-                        callerName = callerName,
-                        callerChatId = callerChatId,
-                        callerCardId = callerCardId
-                    ))
+        val jsPackageNames = packageManager.getAvailablePackages().keys +
+            packageManager.toolPkgSubpackageByPackageNameInternal.values.map { it.subpackageId }
+        val injectedInvocations = mutableListOf<IndexedValue<ToolInvocation>>()
+        for ((index, invocation) in permittedInvocations) {
+            when (val prepared = preparePackageCallContext(invocation, jsPackageNames, callerName, toolRuntimeContext)) {
+                is PackageContextInjection.Ready -> injectedInvocations.add(IndexedValue(index, prepared.invocation))
+                is PackageContextInjection.Rejected -> {
+                    subtaskExecution?.stop(SubtaskExecutionState.Reason.EXECUTION_ERROR, prepared.result.error)
+                    appendToolResultAudit(conversationAuditRepository, callerChatId, invocation, prepared.result,
+                        "TOOL_CALL_FAILED", "工具上下文校验失败")
+                    publication.complete(index, providerResultForInvocation(prepared.result, invocation))
                 }
             }
+        }
+
+        suspend fun executeAdmitted(index: Int, invocation: ToolInvocation): ToolResult {
+            var executed = false
+            // 证据槽与真实执行分开：账本复用、参数拒绝和预算拒绝均不消耗工具次数。
+            subtaskRecordedIndices.add(index)
+            suspend fun execute() = executeTool(invocation, toolHandler, packageManager, collector, toolRuntimeContext,
+                providerExecutionRepository, authorizationReceipts[index], conversationAuditRepository, callerChatId,
+                admitExecution = {
+                    if (subtaskExecution != null && !subtaskExecution.tryStartTool()) {
+                        ToolResult(invocation.tool.name, false, StringResultData(""), subtaskExecution.stopMessage())
+                    } else { executed = true; null }
+                })
+            return if (subtaskExecution == null) execute() else collectSubtaskToolResult(
+                subtaskExecution, resolveSubtaskTarget(invocation.tool), resolveDisplayToolName(invocation.tool),
+                source = { flow { emit(execute()) } },
+                wasExecuted = { executed },
+            )
+        }
+
 
         // 4. 按并行/串行对工具进行分组
         val parallelizableToolNames = setOf(
@@ -867,17 +1096,7 @@ object ToolExecutionManager {
         val parallelJobs = parallelInvocations.map { (index, invocation) ->
             async {
                 val result =
-                    executeTool(
-                        invocation = invocation,
-                        toolHandler = toolHandler,
-                        packageManager = packageManager,
-                        collector = collector,
-                        runtimeContext = toolRuntimeContext,
-                        providerExecutionRepository = providerExecutionRepository,
-                        authorizationReceipt = authorizationReceipts[index],
-                        conversationAuditRepository = conversationAuditRepository,
-                        callerChatId = callerChatId,
-                    )
+                    executeAdmitted(index, invocation)
                 publication.complete(index, result)
             }
         }
@@ -885,17 +1104,7 @@ object ToolExecutionManager {
         // 顺序执行串行工具
         for ((index, invocation) in serialInvocations) {
             val result =
-                executeTool(
-                    invocation = invocation,
-                    toolHandler = toolHandler,
-                    packageManager = packageManager,
-                    collector = collector,
-                    runtimeContext = toolRuntimeContext,
-                    providerExecutionRepository = providerExecutionRepository,
-                    authorizationReceipt = authorizationReceipts[index],
-                    conversationAuditRepository = conversationAuditRepository,
-                    callerChatId = callerChatId,
-                )
+                executeAdmitted(index, invocation)
             publication.complete(index, result)
         }
 
@@ -918,6 +1127,7 @@ object ToolExecutionManager {
         authorizationReceipt: ToolInvocationLedgerEntity?,
         conversationAuditRepository: ConversationAuditRepository?,
         callerChatId: String?,
+        admitExecution: (() -> ToolResult?)? = null,
     ): ToolResult {
         val toolName = invocation.tool.name
         val displayToolName = resolveDisplayToolName(invocation.tool)
@@ -1018,7 +1228,7 @@ object ToolExecutionManager {
 
                 val collectedResults = mutableListOf<ToolResult>()
                 var bufferedResult: ToolResult? = null
-                executeToolSafely(invocation, executor, toolHandler).collect { rawResult ->
+                executeToolSafely(invocation, executor, toolHandler, admitExecution).collect { rawResult ->
                     // 扩展也可能产出媒体链接。交付前标明不可用内容，不能污染后续请求和持久历史。
                     val result = projectMediaResult(rawResult, runtimeContext.mediaInputs)
                     collectedResults.add(result)

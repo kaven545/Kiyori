@@ -400,7 +400,7 @@ class MCPStarter(private val context: Context) {
                 statusCallback(StartStatus.Success("Service $pluginId started successfully"))
                 return true
             } else {
-                statusCallback(StartStatus.Error("Service $pluginId started but is not active"))
+                statusCallback(StartStatus.Error(client.getLastConnectionFailureDetail() ?: "Service $pluginId started but is not active"))
                 return false
             }
         } catch (cancelled: CancellationException) {

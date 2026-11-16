@@ -49,9 +49,26 @@
 ### 1.3 API 版本与依赖
 
 `version` 表示插件自己的版本；`api_version` 表示请求的宿主 API，二者均不等于应用产品版本。
-Kiyori 支持 `1.0.0` 和 `1.0.1`；只有缺少 `api_version` 时默认 `1.0.0`，空值、格式错误
+Kiyori 支持 `1.0.0`、`1.0.1`、`1.1.0` 和 `1.2.0`；只有缺少 `api_version` 时默认 `1.0.0`，空值、格式错误
 或未知版本会拒绝加载。使用版本化接口（例如 `Tools.Chat.call`、消息菜单、聊天运行时 Hook
 和 Compose 对话框）时应明确声明 `"api_version": "1.0.1"`。
+
+`1.1.0` 增加 `ToolPkg.ui.floatingWindows`。窗口内容必须指向当前插件注册的 Compose DSL
+route；跨插件操作被拒绝。`capabilities()` 查询权限与宿主能力，`requestPermission()` 打开系统
+悬浮窗授权页。`open`、`update`、`show`、`hide`、`close`、`list` 只管理当前插件的窗口。
+`x/y` 使用屏幕物理像素，`width/height` 使用 dp；隐藏保留组合与脚本会话，关闭释放会话。
+禁用、卸载或权限撤销会清理相应窗口；Android overlay 始终位于普通应用窗口之上。
+操作失败会抛错，调用方不得把关闭或布局失败当成成功。
+
+`1.2.0` 增加按脚本执行身份绑定的 Java suspend 调用与子任务上下文。
+`getToolExecutionContext()` 在第一次 `await` 前取得当前 `callId`、聊天、角色、语言、
+`java` facade 和中间结果回调。应保留这个快照，避免并发脚本改变全局调用上下文。
+所属脚本结束或引擎销毁时取消其 suspend 调用，并拒绝迟到回调；其他脚本继续运行。
+内置 `subagent` 使用每次执行独立的工具会话、1–64 次真实调用预算、禁止再次委派的门禁，
+并以宿主工具账本和终态生成结果；模型声明或流式文本本身不能证明工具已执行。
+
+市场在下载和安装前使用同一 API 支持集合检查兼容性，应用版本兼容策略另行保留。
+API 类型的权威入口为 `extensions/types/toolpkg.d.ts` 与 `extensions/types/index.d.ts`。
 
 可通过 `requires` 声明包依赖，每项包含 `id`、`description`，以及可选的闭区间
 `min_version` / `max_version`。有版本约束时目标必须有合法的三段版本。优先使用完整包 ID；

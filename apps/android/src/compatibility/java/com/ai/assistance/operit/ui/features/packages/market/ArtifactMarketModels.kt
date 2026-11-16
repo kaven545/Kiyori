@@ -1,6 +1,8 @@
 package com.ai.assistance.operit.ui.features.packages.market
 
 import com.ai.assistance.operit.BuildConfig
+import com.kiyori.runtime.extensions.toolpkg.ToolPkgApiCompatibility
+import com.kiyori.runtime.extensions.toolpkg.ToolPkgApiVersion
 import com.ai.assistance.operit.data.api.GitHubRelease
 import com.ai.assistance.operit.data.api.MarketV2Entry
 import com.ai.assistance.operit.data.api.MarketV2Version
@@ -71,6 +73,11 @@ enum class PublishArtifactType(
         }
     }
 }
+
+data class MarketToolPkgApiCompatibility(
+    val requiredApiVersion: String,
+    val supportedApiVersions: String
+)
 
 fun PublishArtifactType.marketFormatVersion(): String {
     return when (this) {
@@ -512,6 +519,32 @@ fun MarketV2Entry.isUnsupportedByCurrentMarketCompatibility(): Boolean {
             maxSupportedAppVersion = version.maxAppVer
         )
     } == true
+}
+
+fun resolveToolPkgApiCompatibility(
+    artifactType: String,
+    apiVersion: String?,
+    supportedApiVersions: List<String> =
+        ToolPkgApiCompatibility.supportedApiVersions().map { it.toString() }
+): MarketToolPkgApiCompatibility? {
+    if (PublishArtifactType.fromWireValue(artifactType) != PublishArtifactType.PACKAGE) return null
+    val declaredVersion = apiVersion.effectiveToolPkgApiVersion()
+    // Match the loader's parsed API versions, including rejection of malformed declarations.
+    val parsedVersion = try {
+        ToolPkgApiVersion.parse(declaredVersion).toString()
+    } catch (_: IllegalArgumentException) {
+        null
+    }
+    if (parsedVersion != null && parsedVersion in supportedApiVersions) return null
+    return MarketToolPkgApiCompatibility(
+        requiredApiVersion = declaredVersion,
+        supportedApiVersions = supportedApiVersions.joinToString(", ")
+    )
+}
+
+fun MarketV2Entry.resolveToolPkgApiCompatibility(): MarketToolPkgApiCompatibility? {
+    val version = latestVersion ?: return null
+    return resolveToolPkgApiCompatibility(type, version.apiVersion)
 }
 
 fun isOperit2VersionAllowed(maxSupportedAppVersion: String?): Boolean {

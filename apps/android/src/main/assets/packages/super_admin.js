@@ -122,7 +122,7 @@ const superAdmin = (function () {
         return timeoutMs;
     }
     function getCurrentChatSessionSuffix() {
-        const chatId = getChatId();
+        const chatId = getToolSessionId();
         if (chatId === undefined) {
             return "";
         }
@@ -192,6 +192,30 @@ const superAdmin = (function () {
         const type = error instanceof Error ? error.name : typeof error;
         const message = error instanceof Error ? error.message : String(error);
         return `type=${type}, messageChars=${message.length}`;
+    }
+    function isTerminalExecutionFailure(error) {
+        if (typeof error !== "object" || error === null ||
+            !("message" in error) || typeof error.message !== "string" || !("data" in error))
+            return false;
+        const data = error.data;
+        if (typeof data !== "object" || data === null)
+            return false;
+        return "command" in data && typeof data.command === "string" &&
+            "output" in data && typeof data.output === "string" &&
+            "sessionId" in data && typeof data.sessionId === "string" &&
+            "exitCode" in data && typeof data.exitCode === "number";
+    }
+    async function executeTerminalWithDetails(sessionId, command, timeout) {
+        try {
+            return { result: await Tools.System.terminal.exec(sessionId, command, timeout), failureMessage: null };
+        }
+        catch (error) {
+            console.error(`[terminal/execute] ${describeErrorForLog(error)}`);
+            // A failed command already ran. Preserve its typed evidence without executing it again.
+            if (!isTerminalExecutionFailure(error))
+                throw error;
+            return { result: error.data, failureMessage: error.message };
+        }
     }
     async function persistTerminalOutputIfTooLong(command, result) {
         const outputStr = result.output;
@@ -284,14 +308,17 @@ const superAdmin = (function () {
             const session = await Tools.System.terminal.create(getDefaultTerminalSessionName());
             const sessionId = session.sessionId;
             // 调用系统工具执行终端命令
-            const result = await Tools.System.terminal.exec(sessionId, command, timeout);
+            const execution = await executeTerminalWithDetails(sessionId, command, timeout);
+            const result = execution.result;
             const timedOut = result.timedOut === true;
             const persistedResult = await persistTerminalOutputIfTooLong(command, result);
             if (persistedResult) {
                 persistedResult.timeoutMsUsed = timeout;
-                return persistedResult;
+                return timedOut || execution.failureMessage !== null
+                    ? { success: false, message: timedOut ? `Command timed out after ${timeout}ms` : execution.failureMessage ?? "Terminal command failed", data: persistedResult }
+                    : persistedResult;
             }
-            return {
+            const terminalResult = {
                 command: command,
                 output: result.output,
                 exitCode: result.exitCode,
@@ -305,6 +332,9 @@ const superAdmin = (function () {
                 timeoutMsUsed: timeout,
                 context_preserved: result.contextPreserved !== false,
             };
+            return timedOut || execution.failureMessage !== null
+                ? { success: false, message: timedOut ? `Command timed out after ${timeout}ms` : execution.failureMessage ?? "Terminal command failed", data: terminalResult }
+                : terminalResult;
         }
         catch (error) {
             console.error(`[terminal] 错误 (${describeErrorForLog(error)})`);
@@ -331,12 +361,13 @@ const superAdmin = (function () {
             const marker = `__KIYORI_TERMINAL_WAIT_DONE_${Date.now()}_${Math.floor(Math.random() * 1000000)}__`;
             const waitCommand = `printf '${marker}\\n'`;
             const startedAt = Date.now();
-            const result = await Tools.System.terminal.exec(sessionId, waitCommand, timeout);
+            const execution = await executeTerminalWithDetails(sessionId, waitCommand, timeout);
+            const result = execution.result;
             const elapsedMs = Date.now() - startedAt;
             const timedOut = result?.timedOut === true;
             const outputStr = result.output;
             const markerSeen = outputStr.includes(marker);
-            return {
+            const waitResult = {
                 sessionId,
                 timedOut,
                 timeoutMsUsed: timeout,
@@ -352,6 +383,12 @@ const superAdmin = (function () {
                 contextPreserved: result.contextPreserved !== false,
                 context_preserved: result.contextPreserved !== false,
             };
+            if (execution.failureMessage !== null || !waitResult.waitCompleted) {
+                return { success: false,
+                    message: execution.failureMessage ?? (timedOut ? `Terminal wait timed out after ${timeout}ms` : "Terminal wait completed without observing the completion marker"),
+                    data: { ...waitResult, output: outputStr } };
+            }
+            return waitResult;
         }
         catch (error) {
             console.error(`[terminal_wait] 错误 (${describeErrorForLog(error)})`);

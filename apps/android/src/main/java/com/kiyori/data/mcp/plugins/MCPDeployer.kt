@@ -114,6 +114,11 @@ class MCPDeployer(private val context: Context) {
 
                     val mcpLocalServer = MCPLocalServer.getInstance(context)
 
+                    if (!mcpLocalServer.usesAppManagedRuntimeDirectory(pluginId)) {
+                        statusCallback(DeploymentStatus.Success("Using configured external MCP runtime directory"))
+                        return@withContext true
+                    }
+
                     // 检查是否是虚拟路径（npx/uvx/uv 类型的插件）
                     if (pluginPath.startsWith("virtual://")) {
                         val serverConfig = mcpLocalServer.getMCPServer(pluginId)

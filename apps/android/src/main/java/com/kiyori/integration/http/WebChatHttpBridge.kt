@@ -1151,8 +1151,8 @@ class WebChatHttpBridge(
         val pipeOutput = PipedOutputStream(pipeInput)
         val activeChatId = AtomicReference(chatId)
         val streamJob: Job = serviceScope.launch(Dispatchers.IO) {
-            pipeOutput.bufferedWriter(StandardCharsets.UTF_8).use { writer ->
-                try {
+            val writer = pipeOutput.bufferedWriter(StandardCharsets.UTF_8)
+            try {
                     val switched = switchAppChatContext(
                         chatId = chatId,
                         syncActivePromptFromBinding = core.currentChatId.value != chatId
@@ -1166,7 +1166,7 @@ class WebChatHttpBridge(
                                 error = "Failed to switch chat context"
                             )
                         )
-                        return@use
+                        return@launch
                     }
                     val structuredRenderPreferences = resolveStructuredRenderPreferences()
 
@@ -1231,7 +1231,7 @@ class WebChatHttpBridge(
                                 error = "Timed out while waiting for response stream"
                             )
                         )
-                        return@use
+                        return@launch
                     }
 
                     val streamToCollect = ExternalChatResponseSanitizer.sanitizeStream(
@@ -1304,7 +1304,8 @@ class WebChatHttpBridge(
                         )
                     }
                     core.cancelMessage(activeChatId.get())
-                }
+            } finally {
+                closeSseWriter(writer, "chatId=$chatId")
             }
         }
 

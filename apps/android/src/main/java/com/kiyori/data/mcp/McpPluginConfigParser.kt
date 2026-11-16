@@ -43,6 +43,7 @@ internal fun parseMcpPluginConfig(pluginId: String, json: String): MCPLocalServe
                 require(values.isJsonArray && values.asJsonArray.all { it.isStringValue() })
             }
         }
+        fields.get("cwd")?.takeUnless { it.isJsonNull }?.let { require(it.isStringValue()) }
         fields.get("disabled")?.let { require(it.isJsonPrimitive && it.asJsonPrimitive.isBoolean) }
         fields.get("env")?.takeUnless { it.isJsonNull }?.let { environment ->
             require(environment.isJsonObject)
@@ -50,7 +51,7 @@ internal fun parseMcpPluginConfig(pluginId: String, json: String): MCPLocalServe
         }
         val parsed = Gson().fromJson(fields, MCPLocalServer.MCPConfig.ServerConfig::class.java)
         return parsed.copy(command = parsed.command.trim(), args = parsed.args.orEmpty(),
-            autoApprove = parsed.autoApprove.orEmpty(), env = parsed.env.orEmpty())
+            autoApprove = parsed.autoApprove.orEmpty(), env = parsed.env.orEmpty(), cwd = parsed.cwd?.trim()?.takeIf { it.isNotEmpty() })
     } catch (_: Exception) {
         // 解析器异常可能包含配置正文（令牌、环境变量）；不向上游传播原文或 cause。
         throw IOException("Invalid MCP server configuration")

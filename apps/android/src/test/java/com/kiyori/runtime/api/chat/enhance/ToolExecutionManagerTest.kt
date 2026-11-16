@@ -61,7 +61,7 @@ class ToolExecutionManagerTest {
     }
 
     @Test
-    fun durableTerminalResult_matchesAggregatedProviderOutcome() {
+    fun durableTerminalResult_preservesFailureEvidenceInAggregatedProviderOutcome() {
         val terminal =
             ToolExecutionManager.aggregateTerminalToolResult(
                 displayToolName = "terminal:run",
@@ -71,7 +71,7 @@ class ToolExecutionManagerTest {
                         ToolResult(
                             toolName = "terminal:run",
                             success = false,
-                            result = StringResultData("ignored"),
+                            result = StringResultData("partial terminal output"),
                             error = "second failed",
                         ),
                     ),
@@ -79,7 +79,7 @@ class ToolExecutionManagerTest {
 
         assertEquals("terminal:run", terminal.toolName)
         assertFalse(terminal.success)
-        assertEquals("first\nStep error: second failed", terminal.result.toString())
+        assertEquals("first\nStep error: second failed\npartial terminal output", terminal.result.toString())
         assertEquals("second failed", terminal.error)
     }
 

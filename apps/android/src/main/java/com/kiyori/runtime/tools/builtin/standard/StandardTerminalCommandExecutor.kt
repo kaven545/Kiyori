@@ -151,9 +151,10 @@ class StandardTerminalCommandExecutor(private val context: Context) {
                 )
                 val errorMessage =
                     when {
-                        collection.timedOut -> null
+                        collection.timedOut -> "Command timed out after ${timeout}ms"
                         !collection.capture.hasCompleted ->
                             context.getString(R.string.terminal_error_command_failed)
+                        collection.capture.exitCode != 0 -> "Command exited with code ${collection.capture.exitCode}"
                         else -> null
                     }
 
@@ -268,9 +269,10 @@ class StandardTerminalCommandExecutor(private val context: Context) {
             }
             val errorMessage =
                 when {
-                    collection.timedOut -> null
+                    collection.timedOut -> "Command timed out after ${timeout}ms"
                     !collection.capture.hasCompleted ->
                         context.getString(R.string.terminal_error_command_failed)
+                    collection.capture.exitCode != 0 -> "Command exited with code ${collection.capture.exitCode}"
                     else -> null
                 }
 
@@ -373,12 +375,13 @@ class StandardTerminalCommandExecutor(private val context: Context) {
                 val didTimeout = hiddenResult.state == HiddenExecResult.State.TIMEOUT
                 val errorMessage =
                     when {
-                        didTimeout -> null
+                        didTimeout -> "Command timed out after ${timeoutMs}ms"
                         !hiddenResult.isOk ->
                             context.getString(
                                 R.string.terminal_error_execute_hidden_command,
                                 buildHiddenExecFailureDetail(hiddenResult)
                             )
+                        hiddenResult.exitCode != 0 -> "Command exited with code ${hiddenResult.exitCode}"
                         else -> null
                     }
 

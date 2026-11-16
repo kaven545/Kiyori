@@ -22,6 +22,7 @@ import com.kiyori.platform.util.AppLogger
 import com.kiyori.platform.util.ChatMarkupRegex
 import com.kiyori.platform.util.ChatUtils
 import com.kiyori.platform.util.ImagePoolManager
+import com.kiyori.platform.util.ChatTrace
 import com.kiyori.platform.util.LocaleUtils
 import com.kiyori.platform.util.MediaPoolManager
 import com.kiyori.platform.util.stream.SharedStream
@@ -316,6 +317,10 @@ object AIMessageManager {
             stage = "buildUserMessageContent.total",
             startTimeMs = totalStartTime,
             details = "messageLength=${processedMessageText.length}, finalLength=${finalMessageContent.length}, attachments=${attachments.size}"
+        )
+        AppLogger.d(
+            TAG,
+            "buildUserMessageContent original=${ChatTrace.describe(messageText)} processed=${ChatTrace.describe(processedMessageText)} final=${ChatTrace.describe(finalMessageContent)}"
         )
         return finalMessageContent
     }
@@ -1299,6 +1304,11 @@ object AIMessageManager {
             }
         val assistantCount = processedMessages.count { it.kind == PromptTurnKind.ASSISTANT }
         val userCount = processedMessages.count { it.kind == PromptTurnKind.USER }
+        val lastUserTurn = processedMessages.lastOrNull { it.kind == PromptTurnKind.USER }
+        AppLogger.d(
+            TAG,
+            "getMemoryFromMessages source=${messages.size} result=${processedMessages.size} lastUser=${ChatTrace.describe(lastUserTurn?.content.orEmpty())}"
+        )
         logMessageTiming(
             stage = "getMemoryFromMessages.total",
             startTimeMs = totalStartTime,

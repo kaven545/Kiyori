@@ -232,6 +232,11 @@ class MainActivity : ComponentActivity() {
             when (val command = decoding.command) {
                 KiyoriMainIntentCommand.None -> false
 
+                is KiyoriMainIntentCommand.OpenChat -> {
+                    pendingRequests.recordChat(command.chatId)
+                    true
+                }
+
                 is KiyoriMainIntentCommand.RestartPlayer -> {
                     val presentation =
                         PlayerSession

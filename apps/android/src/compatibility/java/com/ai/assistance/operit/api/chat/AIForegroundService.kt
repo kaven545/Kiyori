@@ -180,12 +180,18 @@ class AIForegroundService : Service() {
             return "$REPLY_NOTIFICATION_TAG_PREFIX$suffix"
         }
 
-        private fun createMainActivityPendingIntent(context: Context): PendingIntent {
+        private fun createMainActivityPendingIntent(context: Context, chatId: String?): PendingIntent {
             val intent = Intent(context, MainActivity::class.java).apply {
                 flags =
                     Intent.FLAG_ACTIVITY_NEW_TASK or
                         Intent.FLAG_ACTIVITY_CLEAR_TOP or
                         Intent.FLAG_ACTIVITY_SINGLE_TOP
+            }
+            chatId?.trim()?.takeIf { it.isNotEmpty() }?.let { target ->
+                intent.action = com.kiyori.integration.ai.navigation.KiyoriChatOpenIntent.ACTION
+                intent.putExtra(com.kiyori.integration.ai.navigation.KiyoriChatOpenIntent.EXTRA_CHAT_ID, target)
+                // PendingIntent 的身份不比较 extras；data 按会话区分，避免后来通知覆盖旧通知。
+                intent.data = android.net.Uri.Builder().scheme("kiyori").authority("chat").appendPath(target).build()
             }
             return PendingIntent.getActivity(
                 context,
@@ -383,7 +389,7 @@ class AIForegroundService : Service() {
                         .setPriority(NotificationCompat.PRIORITY_HIGH)
                         .setDefaults(notificationDefaults)
                         .setCategory(NotificationCompat.CATEGORY_STATUS)
-                        .setContentIntent(createMainActivityPendingIntent(appContext))
+                        .setContentIntent(createMainActivityPendingIntent(appContext, chatId))
                         .setAutoCancel(true)
 
                 if (cleanedReplyContent.isNotEmpty()) {

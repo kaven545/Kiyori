@@ -12,6 +12,7 @@ import com.kiyori.platform.util.AppLogger
 import com.kiyori.runtime.tools.builtin.standard.MessageSendStreamSession
 import com.kiyori.runtime.tools.builtin.standard.MessageSendStreamStartResult
 import com.kiyori.runtime.tools.builtin.standard.StandardChatManagerTool
+import com.kiyori.platform.util.ChatTrace
 import java.util.UUID
 import java.util.concurrent.atomic.AtomicBoolean
 import kotlinx.coroutines.runBlocking
@@ -129,6 +130,11 @@ class ExternalChatRequestExecutor(context: Context) {
         }
 
         val chatTool = StandardChatManagerTool(appContext)
+
+        AppLogger.d(
+            TAG,
+            "prepareRequest resolved=${requestId != null} ${ChatTrace.describe(message)}"
+        )
 
         if (request.showFloating) {
             val params = mutableListOf<ToolParameter>()

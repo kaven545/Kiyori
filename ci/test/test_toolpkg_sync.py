@@ -147,7 +147,9 @@ class ToolPkgRuntimeFilesTest(unittest.TestCase):
             'await Tools.System.terminal.exec(sessionId, command, undefined, { timeoutPolicy: "none" });',
             source,
         )
-        self.assertEqual(source.count("await Tools.System.terminal.exec(sessionId, command, timeout);"), 1)
+        # 同一条命令只执行一次；失败输出由 executeTerminalWithDetails 保留，不能为取证重发。
+        self.assertEqual(source.count("await Tools.System.terminal.exec(sessionId, command, timeout)"), 1)
+        self.assertIn("async function executeTerminalWithDetails", source)
         self.assertIn('timeoutPolicy: timeoutMsIgnored === undefined ? "none" : "ignored"', source)
         self.assertIn("waitScope: \"shell_idle\"", source)
         self.assertIn("output_bytes", source)

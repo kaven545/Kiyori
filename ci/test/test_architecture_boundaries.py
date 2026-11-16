@@ -3714,6 +3714,11 @@ class ArchitectureBoundaryTest(unittest.TestCase):
             'apps/android/src/main/java/com/kiyori/feature/toolbox/screens/imageprocessing/ImageWorkbenchViewModel.kt',
             'apps/android/src/main/java/com/kiyori/data/anima/AnimaDiagnostics.kt',
             'apps/android/src/main/java/com/kiyori/runtime/anima/AnimaModelTransferService.kt',
+            'apps/android/src/main/java/com/kiyori/integration/http/SseWriter.kt',
+            'apps/android/src/main/java/com/kiyori/platform/services/floating/ToolPkgFloatingWindowHost.kt',
+            'apps/android/src/main/java/com/kiyori/platform/services/floating/ToolPkgFloatingWindowRuntime.kt',
+            'apps/android/src/main/java/com/kiyori/platform/services/floating/ToolPkgFloatingWindowSession.kt',
+            'apps/android/src/main/java/com/kiyori/runtime/extensions/toolpkg/floating/ToolPkgFloatingWindowController.kt',
         )
         for relative_path in consumer_paths:
             extra_import = (

@@ -18,6 +18,7 @@ let serviceInfo: McpServiceInfo;
  */
 function expandPath(filePath: string): string {
     if (!filePath) return filePath;
+    if (filePath.startsWith('$HOME/')) return path.join(os.homedir(), filePath.slice(6));
     if (filePath.startsWith('~/') || filePath === '~') {
         return path.join(os.homedir(), filePath.slice(1));
     }
@@ -54,7 +55,7 @@ const handlers = {
                 const mergedEnv = {
                     ...inheritedEnv,
                     ...serviceInfo.env,
-                    ...(serviceInfo.env?.npm_config_cache ? {} : { npm_config_cache: path.join(workingDir, '.npm-cache') }),
+                    ...(serviceInfo.env?.npm_config_cache ? {} : { npm_config_cache: path.join(os.homedir(), '.cache', 'kiyori-mcp', 'npm') }),
                     ...(serviceInfo.env?.npm_config_prefer_offline ? {} : { npm_config_prefer_offline: 'true' }),
                     ...(serviceInfo.env?.UV_LINK_MODE ? {} : { UV_LINK_MODE: 'copy' }),
                     ...(os.platform() === 'linux' ? { NODE_OPTIONS: '--openssl-legacy-provider' } : {}),

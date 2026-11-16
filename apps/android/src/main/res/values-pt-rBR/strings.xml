@@ -5868,4 +5868,6 @@ Agora é possível usar o modo AutoGLM na interface de diálogo.</string>
     <string name="xml_tag_desc_meta">Metadados</string>
     <string name="xml_tag_menu_content_description">Selecionar tags disponíveis</string>
     <string name="xml_tag_menu_title">Tags disponíveis</string>
+    <string name="market_toolpkg_api_incompatible_title">Não é possível instalar: API do ToolPkg não suportada</string>
+    <string name="market_toolpkg_api_incompatible_message">Este plugin declara a API do ToolPkg %1$s. Este dispositivo suporta %2$s, portanto o plugin não pode ser instalado.</string>
 </resources>

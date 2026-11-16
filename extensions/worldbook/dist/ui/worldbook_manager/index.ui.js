@@ -1479,6 +1479,7 @@ function Screen(ctx) {
             fillMaxSize: true
         }, [
             UI.LazyColumn({
+                key: "worldbook_form",
                 fillMaxSize: true,
                 spacing: 12,
                 padding: { horizontal: 12, vertical: 8 }
@@ -1488,6 +1489,7 @@ function Screen(ctx) {
     }
     if (view === "import") {
         return UI.LazyColumn({
+            key: "worldbook_import",
             fillMaxSize: true,
             spacing: 12,
             padding: { horizontal: 12, vertical: 8 }
@@ -1591,6 +1593,7 @@ function Screen(ctx) {
         }));
     }
     return UI.LazyColumn({
+        key: "worldbook_list",
         spacing: 10,
         padding: { horizontal: 12, vertical: 8 },
         fillMaxSize: true,

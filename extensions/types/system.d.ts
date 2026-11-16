@@ -285,6 +285,8 @@ export namespace System {
          *                  uses timeoutPolicy="none" for background jobs so the executor applies
          *                  no deadline.
          * @returns Promise resolving to the command execution result. On timeout, already captured output is returned, the exact command is cancelled, and session health/recovery/context fields describe the resulting shell. Very large output is explicitly marked and should be redirected to a file for complete retrieval.
+         * The host marks timeouts as failed tool executions; the SDK resolves their structured data.
+         * Other execution failures reject with details in error.data.
          */
         function exec(sessionId: string, command: string, timeoutMs?: number | string, options?: {
             /** Internal execution policy used by detached jobs; omits the executor deadline. */
@@ -297,7 +299,8 @@ export namespace System {
          * @param sessionId The ID of the session.
          * @param command The command to execute.
          * @param options Streaming execution options.
-         * @returns Promise resolving to the final command execution result.
+         * @returns Promise resolving to the final command execution result, including a structured `timedOut === true` result on timeout. The host records that timeout as a failed tool execution.
+         * Other execution failures reject; already delivered intermediate events remain available to the caller.
          */
         function execStreaming(sessionId: string, command: string, options?: {
             timeoutMs?: number | string;
@@ -310,6 +313,8 @@ export namespace System {
          * @param command The command to execute.
          * @param options Optional hidden executor options.
          * @returns Promise resolving to the hidden command execution result. On timeout, the current process group is cancelled; the hidden shell is kept when its protocol settles and may be recreated when it cannot settle. The returned result has `timedOut === true`.
+         * The host marks timeouts as failed tool executions; the SDK resolves their structured data.
+         * Other execution failures reject with details in error.data.
          */
         function hiddenExec(command: string, options?: {
             executorKey?: string;

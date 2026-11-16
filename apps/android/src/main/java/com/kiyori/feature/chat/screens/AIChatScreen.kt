@@ -191,6 +191,17 @@ val actualViewModel: ChatViewModel =
             )
         }
 
+    val chatOpenRequest = com.kiyori.integration.ai.navigation.LocalChatOpenRequest.current
+    val consumeChatOpenRequest = com.kiyori.integration.ai.navigation.LocalConsumeChatOpenRequest.current
+    LaunchedEffect(chatOpenRequest?.requestId) {
+        chatOpenRequest?.let { request ->
+            if (!actualViewModel.switchChatAwait(request.chatId)) {
+                onError(localizedResources.getString(R.string.chat_selection_failed))
+            }
+            consumeChatOpenRequest(request.requestId)
+        }
+    }
+
     // 设置权限系统的颜色方案
     val permissionTypography = MaterialTheme.typography
     LaunchedEffect(colorScheme, permissionTypography) {

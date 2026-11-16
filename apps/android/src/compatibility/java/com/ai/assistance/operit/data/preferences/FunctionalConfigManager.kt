@@ -26,7 +26,11 @@ data class FunctionConfigMapping(
 )
 
 /** 管理不同功能使用的模型配置 这个类用于将FunctionType映射到对应的ModelConfigID */
-class FunctionalConfigManager(private val context: Context) {
+class FunctionalConfigManager(
+        private val context: Context,
+        configDataStore: DataStore<Preferences> = context.functionalConfigDataStore,
+) {
+    private val configDataStore = configDataStore
 
     // 定义key
     companion object {
@@ -48,7 +52,7 @@ class FunctionalConfigManager(private val context: Context) {
 
     // 获取功能配置映射（保持向后兼容）
     val functionConfigMappingFlow: Flow<Map<FunctionType, String>> =
-            context.functionalConfigDataStore.data.map { preferences ->
+            configDataStore.data.map { preferences ->
                 val mappingJson = preferences[FUNCTION_CONFIG_MAPPING] ?: "{}"
                 if (mappingJson == "{}") {
                     FunctionType.values().associateWith { DEFAULT_CONFIG_ID }
@@ -71,7 +75,7 @@ class FunctionalConfigManager(private val context: Context) {
 
     // 获取完整的功能配置映射（包含modelIndex）
     val functionConfigMappingWithIndexFlow: Flow<Map<FunctionType, FunctionConfigMapping>> =
-            context.functionalConfigDataStore.data.map { preferences ->
+            configDataStore.data.map { preferences ->
                 val mappingJson = preferences[FUNCTION_CONFIG_MAPPING] ?: "{}"
                 if (mappingJson == "{}") {
                     FunctionType.values().associateWith { FunctionConfigMapping(DEFAULT_CONFIG_ID, 0) }
@@ -118,7 +122,7 @@ class FunctionalConfigManager(private val context: Context) {
     // 保存功能配置映射（包含modelIndex）
     suspend fun saveFunctionConfigMappingWithIndex(mapping: Map<FunctionType, FunctionConfigMapping>) {
         val stringMapping = mapping.entries.associate { it.key.name to it.value }
-        context.functionalConfigDataStore.edit { preferences ->
+        configDataStore.edit { preferences ->
             preferences[FUNCTION_CONFIG_MAPPING] = json.encodeToString(stringMapping)
         }
     }

@@ -60,6 +60,11 @@ TCP 协议每行一个 UTF-8 JSON 对象。它是宿主 bridge 命令，服务�
 `shutdown` 关闭并注销指定服务；终止 bridge 进程使用 `SIGINT` 或 `SIGTERM`。
 请求失败或超时不能证明远端工具未执行，宿主不得静默重复提交。
 
+本地 `mcpServers` 配置支持 `cwd`。显式目录优先，`~`、`~/` 与 `$HOME/` 在 Linux
+终端侧展开；目录不存在时启动失败。指向应用托管 `~/mcp_plugins/` 外的目录或绝对入口
+使用已有文件，宿主不再把 Android 插件副本覆盖到该位置。相对入口沿用托管目录的部署规则。
+包运行器不复制 Android 插件文件，npm 缓存固定在 `~/.cache/kiyori-mcp/npm`，避免污染服务目录。
+
 远程服务先通过 `register` 提供 `type="remote"`、`endpoint` 和
 `connectionType="httpStream"` 或 `"sse"`，再以同一 `name` 调用 `spawn`。
 认证支持显式 `bearerToken` 与 `headers`；没有隐含的交互 OAuth 登录流程。

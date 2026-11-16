@@ -64,6 +64,8 @@ internal fun KiyoriMainContentHost(
     ) {
         KiyoriApp(
             initialNavItem = contentRequests.initialNavItem,
+            chatOpenRequest = pendingRequests.chatOpenRequest,
+            onChatOpenHandled = pendingRequests::consumeChat,
             fileOpenRequest = pendingRequests.fileOpenRequest,
             onFileOpenHandled = pendingRequests::consumeFileOpen,
             shortcutNavRequest = contentRequests.shortcutNavRequest,

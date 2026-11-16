@@ -6095,4 +6095,6 @@ Ahora puede usar el modo AutoGLM en la interfaz de conversación.</string>
     <string name="xml_tag_desc_meta">Metadatos</string>
     <string name="xml_tag_menu_content_description">Seleccionar etiquetas disponibles</string>
     <string name="xml_tag_menu_title">Etiquetas disponibles</string>
+    <string name="market_toolpkg_api_incompatible_title">No se puede instalar: API de ToolPkg no compatible</string>
+    <string name="market_toolpkg_api_incompatible_message">Este complemento declara la API de ToolPkg %1$s. Este dispositivo admite %2$s, por lo que no se puede instalar.</string>
 </resources>

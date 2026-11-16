@@ -16,6 +16,16 @@ import com.kiyori.ui.common.NavItem
  * 否则状态所有权和平台生命周期会重新耦合。
  */
 internal class KiyoriMainPendingRequests {
+    private var nextChatRequestId = 0L
+    var chatOpenRequest by mutableStateOf<com.kiyori.integration.ai.navigation.ChatOpenRequest?>(null)
+        private set
+    fun recordChat(chatId: String) {
+        chatOpenRequest = com.kiyori.integration.ai.navigation.ChatOpenRequest(++nextChatRequestId, chatId)
+    }
+    fun consumeChat(requestId: Long) {
+        if (chatOpenRequest?.requestId == requestId) chatOpenRequest = null
+    }
+
     var fileOpenRequest by mutableStateOf<com.kiyori.feature.files.models.FileManagerOpenRequest?>(null)
         private set
     fun recordFileOpen(request: com.kiyori.feature.files.models.FileManagerOpenRequest) { fileOpenRequest = request }

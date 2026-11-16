@@ -5989,4 +5989,6 @@ Sekarang Anda dapat menggunakan mode AutoGLM di antarmuka percakapan.</string>
     <string name="xml_tag_desc_meta">Metadata</string>
     <string name="xml_tag_menu_content_description">Pilih tag yang tersedia</string>
     <string name="xml_tag_menu_title">Tag yang tersedia</string>
+    <string name="market_toolpkg_api_incompatible_title">Tidak dapat menginstal: API ToolPkg tidak didukung</string>
+    <string name="market_toolpkg_api_incompatible_message">Plugin ini mendeklarasikan API ToolPkg %1$s. Perangkat ini mendukung %2$s, sehingga plugin ini tidak dapat diinstal.</string>
 </resources>

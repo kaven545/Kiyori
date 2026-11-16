@@ -5985,4 +5985,6 @@ Kini anda boleh menggunakan mod AutoGLM di antara muka perbualan.</string>
     <string name="xml_tag_desc_meta">Metadata</string>
     <string name="xml_tag_menu_content_description">Pilih tag yang tersedia</string>
     <string name="xml_tag_menu_title">Tag yang tersedia</string>
+    <string name="market_toolpkg_api_incompatible_title">Tidak dapat memasang: API ToolPkg tidak disokong</string>
+    <string name="market_toolpkg_api_incompatible_message">Pemalam ini mengisytiharkan API ToolPkg %1$s. Peranti ini menyokong %2$s, jadi pemalam ini tidak dapat dipasang.</string>
 </resources>
