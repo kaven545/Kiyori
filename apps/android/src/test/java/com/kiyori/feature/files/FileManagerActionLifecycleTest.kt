@@ -48,6 +48,7 @@ class FileManagerActionLifecycleTest {
     private var malformedWrite = false
     private var operationFailed = false
     private var contradictoryWrite = false
+    private var passwordRequired = false
     @Before fun setup() { whenever(context.filesDir).thenReturn(java.io.File("/private")); whenever(context.getExternalFilesDir(null)).thenReturn(java.io.File("/storage/test/app")); Dispatchers.setMain(dispatcher); log = Mockito.mockStatic(Log::class.java); whenever(context.getString(R.string.file_manager_home)).thenReturn("Home") }
     @After fun cleanup() { store.clear(); scheduler.runCurrent(); Dispatchers.resetMain(); log.close() }
     private fun model(history: FileManagerHistoryStore? = null) = FileManagerViewModel(context, "/storage/test", dispatcher, historyStore = history) { tool ->
@@ -63,6 +64,8 @@ class FileManagerActionLifecycleTest {
             } else {
                 gate?.await()
                 if (failWrite) throw java.io.IOException("unknown")
+                if (passwordRequired) return@FileManagerViewModel ToolResult(tool.name, false,
+                    FileOperationData(tool.name, "android", "/", false, "密码不正确", errorCode = "ARCHIVE_PASSWORD_REQUIRED"))
                 ToolResult(tool.name, !operationFailed, if (malformedWrite) StringResultData("ok") else FileOperationData(tool.name, "android", "/", !operationFailed && !contradictoryWrite, "done"),
                     if (operationFailed) "cross filesystem EXDEV" else null)
             }
@@ -195,6 +198,52 @@ class FileManagerActionLifecycleTest {
         assertNull(model.pendingShare)
     }
 
+    @Test fun `archive destination is frozen independently of window switches and passwords never enter tool arguments`() = runTest(dispatcher) {
+        val model = model(); model.beginContextAction(FileManagerActionKind.ZIP); scheduler.runCurrent()
+        model.updateArchiveAction(destination = com.kiyori.feature.files.models.FileManagerLocation("/chosen", null), password = "secret", confirmation = "secret")
+        model.activatePane(FileManagerPane.RIGHT); model.navigateToPath("/other"); scheduler.runCurrent()
+        model.confirmContextAction(); scheduler.runCurrent()
+        val request = requests.single { it.name == "zip_files" }
+        assertEquals("/chosen/note.txt.zip", request.parameters.single { it.name == "destination" }.value)
+        assertTrue(request.parameters.none { it.value == "secret" })
+        assertNotNull(request.parameters.firstOrNull { it.name == "archive_password_ticket" })
+        assertNull(com.kiyori.data.preferences.ArchivePasswordTickets.take(request.parameters.single { it.name == "archive_password_ticket" }.value))
+        assertEquals("", model.actionState!!.archivePassword)
+    }
+
+    @Test fun `extracting directly uses the selected directory and ignores unused folder name`() = runTest(dispatcher) {
+        val model = model(); model.beginContextAction(FileManagerActionKind.EXTRACT); scheduler.runCurrent()
+        model.updateActionName("../unused")
+        model.updateArchiveAction(destination = FileManagerLocation("/chosen", null), intoDirectory = true)
+        model.confirmContextAction(); scheduler.runCurrent()
+        val request = requests.single { it.name == "zip_files" }
+        assertEquals("/chosen", request.parameters.single { it.name == "destination" }.value)
+        assertEquals("true", request.parameters.single { it.name == "archive_into_directory" }.value)
+    }
+
+    @Test fun `mismatched compression password never submits writes`() = runTest(dispatcher) {
+        val model = model(); model.beginContextAction(FileManagerActionKind.ZIP); scheduler.runCurrent()
+        model.updateArchiveAction(password = "first", confirmation = "second")
+        model.confirmContextAction(); scheduler.runCurrent()
+        assertTrue(requests.none { it.name == "zip_files" })
+        assertEquals("两次输入的压缩密码不一致", model.actionState!!.error)
+    }
+
+    @Test fun `definitive wrong password permits explicit correction without replaying automatically`() = runTest(dispatcher) {
+        val model = model(); model.beginContextAction(FileManagerActionKind.EXTRACT); scheduler.runCurrent()
+        model.updateArchiveAction(password = "wrong")
+        passwordRequired = true; model.confirmContextAction(); scheduler.runCurrent()
+        assertFalse(model.actionState!!.running); assertFalse(model.actionState!!.unknown)
+        assertTrue(model.actionState!!.results.isEmpty()); assertNotNull(model.actionState!!.error)
+        assertEquals(1, requests.count { it.name == "zip_files" })
+        model.updateArchiveAction(password = "correct")
+        assertNull(model.actionState!!.error)
+        passwordRequired = false; model.confirmContextAction(); scheduler.runCurrent()
+        assertEquals(2, requests.count { it.name == "zip_files" })
+        assertTrue(model.actionState!!.completed)
+        assertEquals("", model.actionState!!.archivePassword)
+    }
+
     @Test fun `right context never reads same named selection from left pane`() = runTest(dispatcher) {
         val model = model(); model.selectAll()
         model.activatePane(FileManagerPane.RIGHT); model.navigateToPath("/right"); scheduler.runCurrent()
@@ -293,6 +342,19 @@ class FileManagerActionLifecycleTest {
         assertEquals(2, model.selectionForPane(FileManagerPane.RIGHT).size)
         assertEquals(2, model.clipboardFiles.size)
     }
+    @Test fun `archive destination retains its environment for another window and sharing`() = runTest(dispatcher) {
+        val model = model()
+        model.beginContextAction(FileManagerActionKind.ZIP, shareAfter = true); scheduler.runCurrent()
+        model.updateArchiveAction(destination = FileManagerLocation("/home/user/archives", "linux"))
+        model.confirmContextAction(); scheduler.runCurrent()
+        val request = requests.single { it.name == "zip_files" }
+        assertEquals("android", request.parameters.single { it.name == "source_environment" }.value)
+        assertEquals("linux", request.parameters.single { it.name == "dest_environment" }.value)
+        assertEquals("/home/user/archives/note.txt.zip", request.parameters.single { it.name == "destination" }.value)
+        assertEquals("linux", model.pendingShare!!.environment)
+        assertEquals("/home/user/archives/note.txt.zip", model.pendingShare!!.path)
+    }
+
     @Test fun `linux delete explicitly uses checked permanent deletion in its own environment`() = runTest(dispatcher) {
         val model = model()
         model.navigateToPath("/workspace", "linux"); scheduler.runCurrent()

@@ -13,8 +13,6 @@ import java.nio.file.LinkOption.NOFOLLOW_LINKS
 import java.nio.file.StandardOpenOption.*
 import java.nio.file.attribute.BasicFileAttributes
 import java.security.MessageDigest
-import java.util.zip.ZipEntry
-import java.util.zip.ZipOutputStream
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
@@ -153,30 +151,43 @@ internal fun zipManagedEntry(source: Path, destination: Path, commit: (Path, Pat
     zipManagedEntries(listOf(source), destination, commit, checkActive)
 }
 
-internal fun zipManagedEntries(sources: List<Path>, destination: Path, commit: (Path, Path) -> Unit, checkActive: () -> Unit = {}) {
+internal fun zipManagedEntries(sources: List<Path>, destination: Path, commit: (Path, Path) -> Unit, checkActive: () -> Unit = {}, password: String? = null) {
     require(sources.isNotEmpty() && sources.size <= 100_000) { "请选择 1 至 100000 个项目" }
     val normalized = sources.map { it.toAbsolutePath().normalize() }
-    require(normalized.map { it.fileName }.distinct().size == normalized.size) { "压缩源包含重复名称" }
+    require(normalized.distinct().size == normalized.size && normalized.none { from -> normalized.any { it != from && it.startsWith(from) } }) { "压缩源包含重复或嵌套项目" }
     val parent = destination.parent.toRealPath()
     val target = parent.resolve(destination.fileName)
     val snapshots = normalized.associateWith { from ->
         require(from.fileName != null && target != from.toRealPath() && !target.startsWith(from.toRealPath())) { "压缩包不能放在源项目内部" }
         inspectManagedTree(from, checkActive)
     }
+    // 分类多选可跨父目录且 basename 相同。以共同父目录保留相对层级，不能扁平化覆盖或改名。
+    val archiveRoot = normalized.map { requireNotNull(it.parent) }.reduce { common, next ->
+        var ancestor = common
+        while (!next.startsWith(ancestor)) ancestor = requireNotNull(ancestor.parent) { "压缩源不属于同一文件系统" }
+        ancestor
+    }
     require(snapshots.values.sumOf { it.entries.size.toLong() } <= 100_000) { "压缩项目总数超过 100000" }
     val staging = Files.createTempDirectory(parent, ".kiyori-zip-")
     val payload = staging.resolve("payload")
     var failure: Throwable? = null
     try {
-        ZipOutputStream(Files.newOutputStream(payload, CREATE_NEW, WRITE)).use { zip ->
+        net.lingala.zip4j.io.outputstream.ZipOutputStream(Files.newOutputStream(payload, CREATE_NEW, WRITE), password?.toCharArray()).use { zip ->
             snapshots.forEach { (from, before) ->
             before.entries.forEach { entry ->
                 checkActive()
                 val path = from.resolve(entry.relative)
                 check(sameEntry(entry.attributes, Files.readAttributes(path, BasicFileAttributes::class.java, NOFOLLOW_LINKS))) { "压缩期间源项目发生变化" }
-                val name = from.fileName.toString() + if (entry.relative.isBlank()) "" else "/${entry.relative}"
+                val name = archiveRoot.relativize(from).toString().replace(java.io.File.separatorChar, '/') + if (entry.relative.isBlank()) "" else "/${entry.relative}"
                 require(name.split('/').none { it == ".." || it == "." || '\\' in it }) { "文件名不能安全表示为 ZIP 项目" }
-                zip.putNextEntry(ZipEntry(name + if (entry.attributes.isDirectory) "/" else "").apply { time = entry.attributes.lastModifiedTime().toMillis() })
+                managedArchiveName(name)
+                zip.putNextEntry(net.lingala.zip4j.model.ZipParameters().apply {
+                    fileNameInZip = name + if (entry.attributes.isDirectory) "/" else ""
+                    lastModifiedFileTime = entry.attributes.lastModifiedTime().toMillis()
+                    isEncryptFiles = !password.isNullOrEmpty() && !entry.attributes.isDirectory
+                    encryptionMethod = net.lingala.zip4j.model.enums.EncryptionMethod.AES
+                    aesKeyStrength = net.lingala.zip4j.model.enums.AesKeyStrength.KEY_STRENGTH_256
+                })
                 if (entry.attributes.isRegularFile) Files.newInputStream(path, READ, NOFOLLOW_LINKS).use { input ->
                     val buffer = ByteArray(64 * 1024)
                     while (true) { checkActive(); val count = input.read(buffer); if (count < 0) break; zip.write(buffer, 0, count) }
@@ -268,17 +279,43 @@ internal suspend fun executeManagedFileTool(tool: AITool, backendEnvironment: St
             "zip_files" -> {
                 val extracting = parameter("zip_mode") == "extract_no_replace"
                 require(extracting || parameter("zip_mode") == "no_replace")
-                if (extracting) extractManagedZip(source, Paths.get(requireNotNull(destination)), NativeNoReplaceCommit::commit, active)
+                val manualPassword = com.kiyori.data.preferences.ArchivePasswordTickets.take(parameter("archive_password_ticket"))
+                if (extracting) {
+                    val before = inspectManagedTree(source, active)
+                    val passwords = if (!manualPassword.isNullOrEmpty()) listOf(manualPassword) else context?.let { com.kiyori.data.preferences.archivePasswordCandidates(
+                        com.kiyori.data.preferences.ArchivePasswordVault(it).read(), source.fileName.toString()) }.orEmpty()
+                    extractManagedArchive(source, Paths.get(requireNotNull(destination)), passwords,
+                        parameter("archive_into_directory") == "true", NativeNoReplaceCommit::commit, active)
+                    var details = "解压完成，源压缩包保留"
+                    if (parameter("archive_remember_password") == "true" && !manualPassword.isNullOrEmpty()) {
+                        try { com.kiyori.data.preferences.ArchivePasswordVault(requireNotNull(context)).remember(source.fileName.toString(), manualPassword) }
+                        catch (error: Exception) { details += "；密码未能保存，请在密码管理箱中重试" }
+                    }
+                    if (parameter("archive_delete_source") == "true") {
+                        try {
+                            // 完整发布之后，按操作前指纹回收；失败保留原包，不把已发布结果当成可重试失败。
+                            val root = fileRecycleRootForSource(requireNotNull(context), source)
+                            LocalFileRecycleBin.recycle(source, root, before.fingerprint, NativeNoReplaceCommit::commit)
+                            details = details.replace("源压缩包保留", "源压缩包已移至回收站")
+                        } catch (error: Exception) { details += "；源文件未能移至回收站，请检查源位置及回收站" }
+                    }
+                    return result(true, details)
+                }
                 else {
                     val sources = parameter("sources")?.let { kotlinx.serialization.json.Json.decodeFromString<List<String>>(it) } ?: listOf(path)
                     sources.forEach { value -> PathValidator.validateAndroidPath(value, tool.name)?.let { return it } }
-                    zipManagedEntries(sources.map { Paths.get(it) }, Paths.get(requireNotNull(destination)), NativeNoReplaceCommit::commit, active)
+                    zipManagedEntries(sources.map { Paths.get(it) }, Paths.get(requireNotNull(destination)), NativeNoReplaceCommit::commit, active, manualPassword)
+                    if (parameter("archive_remember_password") == "true" && !manualPassword.isNullOrEmpty()) {
+                        try { com.kiyori.data.preferences.ArchivePasswordVault(requireNotNull(context)).remember(Paths.get(destination).fileName.toString(), manualPassword) }
+                        catch (error: Exception) { return result(true, "ZIP 压缩完成；密码未能保存，请在密码管理箱中重试") }
+                    }
                 }
                 result(true, if (extracting) "ZIP 解压完成，源压缩包保留" else "ZIP 压缩完成，源项目保留")
             }
             else -> result(false, "不支持的操作", FileCopyErrorCode.UNSUPPORTED)
         }
     } catch (cancelled: CancellationException) { throw cancelled
+    } catch (error: ArchivePasswordException) { result(false, error.message.orEmpty(), "ARCHIVE_PASSWORD_REQUIRED")
     } catch (error: LocalCopyException) { result(false, error.message ?: "操作失败", error.code, error.stagingPath)
     } catch (error: FileAlreadyExistsException) { result(false, "目标已存在，请使用其他名称", FileCopyErrorCode.CONFLICT)
     } catch (error: AccessDeniedException) { result(false, "没有访问权限：${error.file}。请检查存储权限及目录访问限制。", FileCopyErrorCode.FAILED)

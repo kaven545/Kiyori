@@ -139,6 +139,8 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        try { com.kiyori.app.startup.publishKiyoriHomeShortcuts(this) }
+        catch (failure: Exception) { AppLogger.e(TAG, "更新桌面首页快捷方式失败", failure) }
         orientationCoordinator.initialize(resources.configuration.orientation)
         AppLogger.d(TAG, "onCreate: Android SDK version: ${Build.VERSION.SDK_INT}")
 

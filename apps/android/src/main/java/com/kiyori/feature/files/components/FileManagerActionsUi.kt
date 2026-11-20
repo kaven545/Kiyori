@@ -69,7 +69,8 @@ fun FileManagerDestinationDialog(draft: FileManagerTransferDraft?, onBrowse: () 
 fun FileManagerActionDialog(
     state: FileManagerActionState?, canWrite: Boolean, onDismiss: () -> Unit,
     onNameChange: (String) -> Unit, onConfirm: () -> Unit, onInspect: (Boolean) -> Unit,
-    onStop: () -> Unit, onOpenRecycleBin: () -> Unit, onCopyText: (String) -> Unit,
+    onStop: () -> Unit, onOpenRecycleBin: () -> Unit,
+    archiveOptions: (@Composable (FileManagerActionState) -> Unit)? = null, onCopyText: (String) -> Unit,
 ) {
     if (state == null) return
     val linuxDelete = state.kind == FileManagerActionKind.DELETE && state.location.environment == "linux"
@@ -83,14 +84,15 @@ fun FileManagerActionDialog(
         FileManagerActionKind.PURGE -> "永久删除"
         FileManagerActionKind.RENAME -> if (state.files.size > 1) "批量重命名" else "重命名"
         FileManagerActionKind.ZIP -> if (state.shareAfter) "压缩并分享" else "压缩为 ZIP"
-        FileManagerActionKind.EXTRACT -> "解压 ZIP"
+        FileManagerActionKind.EXTRACT -> "解压压缩包"
         FileManagerActionKind.PROPERTIES -> "属性"
         FileManagerActionKind.TOOLS -> "文件工具"
     }
     val nameInput = state.kind in setOf(FileManagerActionKind.RENAME, FileManagerActionKind.ZIP, FileManagerActionKind.EXTRACT) &&
-        !(state.kind == FileManagerActionKind.EXTRACT && state.files.size > 1)
+        !(state.kind == FileManagerActionKind.EXTRACT && (state.files.size > 1 || state.archiveIntoDirectory))
     val nameError = if (!nameInput) null else if (state.kind == FileManagerActionKind.RENAME)
         fileManagerBatchRenameError(state.files, state.outputName) else fileManagerNameError(state.outputName)
+            ?: if (state.kind == FileManagerActionKind.ZIP && !state.outputName.endsWith(".zip", true)) "压缩包名称需以 .zip 结尾" else null
     val completedCount = state.results.count { it.outcome == FileManagerTransferOutcome.COMPLETED }
     val resultTitle = when {
         state.completed -> "操作已完成"
@@ -101,7 +103,9 @@ fun FileManagerActionDialog(
     }
     AlertDialog(
         onDismissRequest = onDismiss,
-        properties = DialogProperties(dismissOnBackPress = !state.running, dismissOnClickOutside = !write || finished),
+        properties = DialogProperties(dismissOnBackPress = !state.running, dismissOnClickOutside = !write || finished,
+            securePolicy = if (state.kind in setOf(FileManagerActionKind.ZIP, FileManagerActionKind.EXTRACT)) androidx.compose.ui.window.SecureFlagPolicy.SecureOn
+                else androidx.compose.ui.window.SecureFlagPolicy.Inherit),
         icon = { KiyoriFolderIcon(when {
             state.completed -> Icons.Rounded.CheckCircleOutline
             finished -> Icons.Rounded.Info
@@ -181,13 +185,14 @@ fun FileManagerActionDialog(
                             singleLine = true, enabled = !state.running && !state.unknown, isError = nameError != null,
                             supportingText = { nameError?.let { Text(it) } })
                         Text(if (state.kind == FileManagerActionKind.RENAME) "{name} 原名称 · {ext} 扩展名 · {n} 序号；按当前顺序编号，不覆盖同名项目。"
-                            else if (state.kind == FileManagerActionKind.EXTRACT) "解压到当前目录的新文件夹，同名不覆盖。支持未加密 ZIP，最多 100000 项、8 GiB。"
-                            else "保存在当前目录，包含所选项目本身；同名不覆盖。", style = MaterialTheme.typography.bodySmall)
+                            else if (state.kind == FileManagerActionKind.EXTRACT) "解压到目标目录的新文件夹，同名不覆盖；最多 100000 项、8 GiB。"
+                            else "包含所选项目本身；同名不覆盖。", style = MaterialTheme.typography.bodySmall)
                         if (state.kind == FileManagerActionKind.RENAME && nameError == null)
                             state.files.take(5).forEachIndexed { index, file -> Text("${file.displayName} → ${fileManagerBatchRenameName(file, index, state.outputName)}", style = MaterialTheme.typography.bodySmall) }
                     }
                 }
-                if (state.kind == FileManagerActionKind.EXTRACT && state.files.size > 1) item { Text("分别解压到当前目录的“原文件名_extracted”文件夹，同名不覆盖。", style = MaterialTheme.typography.bodySmall) }
+                if (state.kind in setOf(FileManagerActionKind.ZIP, FileManagerActionKind.EXTRACT)) item { archiveOptions?.invoke(state) }
+                if (state.kind == FileManagerActionKind.EXTRACT && state.files.size > 1) item { Text("按目标设置逐包解压；新文件夹使用原文件名，同名不覆盖。", style = MaterialTheme.typography.bodySmall) }
             }
             items(state.results) { result ->
                 Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -219,7 +224,8 @@ fun FileManagerActionDialog(
         } },
         confirmButton = {
             if (write && !finished) Button(onClick = onConfirm,
-                enabled = canWrite && !state.loading && !state.running && !state.unknown && !hasResults && state.inspections.size == state.files.size && state.error == null && nameError == null,
+                enabled = canWrite && !state.loading && !state.running && !state.unknown && !hasResults && state.inspections.size == state.files.size && state.error == null && nameError == null &&
+                    (state.kind != FileManagerActionKind.ZIP || state.archivePassword == state.archivePasswordConfirmation),
                 colors = if (purge) ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error) else ButtonDefaults.buttonColors()) {
                 Text(if (state.running) "正在执行" else when (state.kind) {
                     FileManagerActionKind.DELETE -> if (linuxDelete) "永久删除" else "移至回收站"

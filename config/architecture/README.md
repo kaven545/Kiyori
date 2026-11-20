@@ -1,5 +1,11 @@
 # 架构边界控制面
 
+2026-11-20 桌面首页与归档能力：主应用通过既有路由请求分发五个首页，精确登记快捷发布器的
+资源、稳定 MainActivity 和桌面路由 extra 依赖。文件管理内的归档列表、操作选项与路径选择仍由
+原 ViewModel/标准后端持有，新增同领域调用逐项登记，不开放新的包级豁免。
+审阅根 Composable 的首页分发与 MainActivity 发布调用后同步对应两个源码摘要；
+密码只经进程内 ticket 传递，密文独立位于 noBackupFilesDir，没有改变既有备份文件或数据 schema。
+
 2026-11-14 全仓维护：音乐呈现的二十个源码文件及三个测试归入 `feature/toolbox/music`，
 同步同包身份、Shell 消费者与精确路径/import 快照，保持原音乐状态和播放 owner。
 Application 在读取包名/进程名前先排除 isolated UID；图片生成库声明真实 API31 下限，

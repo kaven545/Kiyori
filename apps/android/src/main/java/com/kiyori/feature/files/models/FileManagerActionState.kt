@@ -22,6 +22,13 @@ data class FileManagerActionState(
     val results: List<FileManagerTransferItemResult> = emptyList(),
     val stopRequested: Boolean = false,
     val currentName: String? = null,
+    val archiveDestination: FileManagerLocation? = null,
+    val archiveOtherLocation: FileManagerLocation? = null,
+    val archiveIntoDirectory: Boolean = false,
+    val archiveDeleteSource: Boolean = false,
+    val archivePassword: String = "",
+    val archiveRememberPassword: Boolean = false,
+    val archivePasswordConfirmation: String = "",
 )
 data class FileManagerShareRequest(val path: String, val name: String, val environment: String? = null,
     val additionalPaths: List<String> = emptyList())

@@ -19,7 +19,7 @@ fun fileManagerFileKind(file: FileItem): FileManagerFileKind {
         "doc", "docx", "odt", "rtf" -> FileManagerFileKind.DOCUMENT
         "xls", "xlsx", "ods", "csv", "tsv" -> FileManagerFileKind.SHEET
         "ppt", "pptx", "odp" -> FileManagerFileKind.PRESENTATION
-        "zip", "rar", "7z", "tar", "gz", "bz2", "xz", "zst", "tgz" -> FileManagerFileKind.ARCHIVE
+        "zip", "rar", "7z", "tar", "gz", "bz2", "xz", "zst", "tgz", "tbz2", "txz" -> FileManagerFileKind.ARCHIVE
         "js", "ts", "jsx", "tsx", "py", "kt", "kts", "java", "json", "xml", "html", "css", "sh", "yml", "yaml", "toml", "c", "cpp", "rs" -> FileManagerFileKind.CODE
         "txt", "md", "markdown", "log", "ini", "conf" -> FileManagerFileKind.TEXT
         "apk", "apks", "xapk", "aab" -> FileManagerFileKind.PACKAGE

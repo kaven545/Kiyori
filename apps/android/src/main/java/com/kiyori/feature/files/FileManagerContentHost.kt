@@ -37,6 +37,7 @@ import kotlinx.coroutines.withContext
 internal fun FileManagerContentHost(viewModel: FileManagerViewModel, onOpenBrowserUrl: ((String) -> Unit)? = null,
     imageFiles: List<FileItem> = emptyList(), imageActions: GallerySourceActions) {
     val context = LocalContext.current
+    com.kiyori.feature.files.components.FileManagerArchiveHost(viewModel)
     val request = viewModel.pendingOpen
     val share = viewModel.pendingShare
     LaunchedEffect(share) {
@@ -105,6 +106,7 @@ internal fun FileContentHost(request: FileManagerOpenRequest?, onOpenBrowserUrl:
         onDismiss = { choosing = null; onFinished(target.id, null) }, onOpen = { resolved = target.copy(kind = it) }) }
     var imagePreview by remember { mutableStateOf<GalleryImage?>(null) }
     var imageQueue by remember { mutableStateOf<List<GalleryImage>>(emptyList()) }
+    var imageArchivePreview by remember { mutableStateOf(false) }
     LaunchedEffect(resolved) {
         val target = resolved ?: return@LaunchedEffect
         if (target.kind == FileManagerOpenKind.TEXT || target.kind == FileManagerOpenKind.DOCUMENT) {
@@ -153,7 +155,9 @@ internal fun FileContentHost(request: FileManagerOpenRequest?, onOpenBrowserUrl:
                 }
                 FileManagerOpenKind.IMAGE -> {
                     val modifiedAt = withContext(Dispatchers.IO) { if (uri.scheme == "file") File(uri.path.orEmpty()).lastModified() else 0L }
-                    imageQueue = imageFiles.filter { fileManagerFileKind(it) == FileManagerFileKind.IMAGE }.mapNotNull { file ->
+                    // 归档预览是私有副本，不能混入原目录图库或借用原文件的写操作。
+                    imageArchivePreview = target.archivePreview
+                    imageQueue = (if (target.archivePreview) emptyList() else imageFiles).filter { fileManagerFileKind(it) == FileManagerFileKind.IMAGE }.mapNotNull { file ->
                         file.fullPath?.let { path -> GalleryImage(file.displayName, Uri.fromFile(File(path)), FileManagerLocation(path, null), file.lastModified, file.size) }
                     }
                     imagePreview = GalleryImage(target.name, uri,
@@ -172,6 +176,7 @@ internal fun FileContentHost(request: FileManagerOpenRequest?, onOpenBrowserUrl:
         }
     }
     imagePreview?.let { initial ->
-        FileManagerImageViewer(initial, imageQueue, imageManager, imageActions, onDismiss = { imagePreview = null })
+        FileManagerImageViewer(initial, imageQueue, imageManager.takeUnless { imageArchivePreview },
+            imageActions.takeUnless { imageArchivePreview }, onDismiss = { imagePreview = null })
     }
 }

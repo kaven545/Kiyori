@@ -118,6 +118,10 @@ class FileManagerViewModel(
     },
 ) : ViewModel() {
 
+    internal val archiveSession = FileManagerArchiveSession(context, viewModelScope, directoryDispatcher) { path, name ->
+        openManagedContent(path, name, resolveFileOpenKind(name, null, settingsStore?.current?.openDefaults.orEmpty()), null, archivePreview = true)
+    }
+
     val categoryCatalog = FileManagerCategoryCatalog(initialStoragePath, viewModelScope, directoryDispatcher,
         { settingsStore?.current ?: FileManagerSettings() }, categoryScanner)
     /** 图库挂载期间由它呈现同一组操作弹窗，后台来源页不得重复挂载。 */
@@ -142,8 +146,8 @@ class FileManagerViewModel(
     fun openIndexedFile(file: FileItem, acrossCategories: Boolean = false, preferredKind: FileManagerOpenKind? = null) {
         val current = indexedFiles(listOf(file), acrossCategories).singleOrNull() ?: return
         if (pendingOpen != null || isWriting) return
-        if (preferredKind == null && settingsStore?.current?.openDefaults?.get(fileOpenFormat(current.displayName)) == null && fileManagerCategoryCanExtract(current)) {
-            extractIndexedArchive(current, acrossCategories)
+        if (preferredKind == null && fileManagerCategoryCanExtract(current)) {
+            archiveSession.open(fileManagerJoinPath(initialStoragePath, current.name), current.displayName, null)
             return
         }
         openManagedContent(fileManagerJoinPath(initialStoragePath, current.name), current.displayName, preferredKind ?: resolveFileOpenKind(current.displayName, null, settingsStore?.current?.openDefaults.orEmpty()), null)
@@ -158,7 +162,8 @@ class FileManagerViewModel(
         actionReadJob?.cancel()
         actionState = FileManagerActionState(++actionGeneration, FileManagerActionKind.EXTRACT,
             current.copy(name = current.displayName), FileManagerLocation(path.substringBeforeLast('/'), null),
-            outputName = current.displayName.substringBeforeLast('.', current.displayName) + "_extracted")
+            outputName = com.kiyori.runtime.tools.builtin.standard.archiveBaseName(current.displayName),
+            archiveOtherLocation = captureOtherArchiveLocation())
         readActionInspection(false)
     }
 
@@ -172,12 +177,21 @@ class FileManagerViewModel(
     }
 
     fun beginCategoryAction(items: List<FileItem>, kind: FileManagerActionKind, acrossCategories: Boolean = false) {
-        if (isWriting || kind !in setOf(FileManagerActionKind.DELETE, FileManagerActionKind.PROPERTIES, FileManagerActionKind.RENAME)) return
+        if (isWriting || kind !in setOf(FileManagerActionKind.DELETE, FileManagerActionKind.PROPERTIES,
+                FileManagerActionKind.RENAME, FileManagerActionKind.ZIP, FileManagerActionKind.EXTRACT)) return
         val targets = indexedFiles(items, acrossCategories)
         if (targets.isEmpty()) return
+        if (kind == FileManagerActionKind.EXTRACT && targets.any { !fileManagerCategoryCanExtract(it) }) return
         actionReadJob?.cancel()
         actionState = FileManagerActionState(++actionGeneration, kind, targets.first(), FileManagerLocation(initialStoragePath, null),
-            outputName = if (kind == FileManagerActionKind.RENAME) "{name} ({n}){ext}" else "", files = targets)
+            outputName = when (kind) {
+                FileManagerActionKind.RENAME -> "{name} ({n}){ext}"
+                FileManagerActionKind.ZIP -> if (targets.size == 1) targets.first().displayName + ".zip" else "归档.zip"
+                FileManagerActionKind.EXTRACT -> com.kiyori.runtime.tools.builtin.standard.archiveBaseName(targets.first().displayName)
+                else -> ""
+            }, files = targets, archiveOtherLocation = captureOtherArchiveLocation(),
+            archiveDestination = if (targets.size == 1) FileManagerLocation(
+                fileManagerJoinPath(initialStoragePath, targets.first().name).substringBeforeLast('/'), null) else null)
         readActionInspection(false)
     }
 
@@ -440,12 +454,13 @@ class FileManagerViewModel(
         if (pane.environment == "recycle" && kind !in setOf(FileManagerActionKind.RESTORE, FileManagerActionKind.PURGE, FileManagerActionKind.PROPERTIES)) return
         if (pane.environment != "recycle" && (!fileManagerSupportsManagedFiles(pane.environment) || kind in setOf(FileManagerActionKind.RESTORE, FileManagerActionKind.PURGE))) return
         actionReadJob?.cancel()
+        val otherPane = paneState(if (contextMenuPane == FileManagerPane.LEFT) FileManagerPane.RIGHT else FileManagerPane.LEFT)
         actionState = FileManagerActionState(++actionGeneration, kind, file, FileManagerLocation(pane.path, pane.environment),
             outputName = when (kind) {
                 FileManagerActionKind.RENAME -> "{name} ({n}){ext}"
-                FileManagerActionKind.EXTRACT -> file.displayName.substringBeforeLast('.', file.displayName) + "_extracted"
+                FileManagerActionKind.EXTRACT -> com.kiyori.runtime.tools.builtin.standard.archiveBaseName(file.displayName)
                 else -> file.displayName + ".zip"
-            }, shareAfter = shareAfter,
+            }, shareAfter = shareAfter, archiveOtherLocation = FileManagerLocation(otherPane.path, otherPane.environment),
             files = targets)
         showBottomActionMenu = false
         readActionInspection(false)
@@ -480,6 +495,39 @@ class FileManagerViewModel(
 
     fun updateActionName(name: String) {
         if (actionState?.running == false && actionState?.unknown == false) actionState = actionState?.copy(outputName = name, error = null)
+    }
+    fun updateArchiveAction(destination: FileManagerLocation? = actionState?.archiveDestination,
+        intoDirectory: Boolean = actionState?.archiveIntoDirectory ?: false,
+        deleteSource: Boolean = actionState?.archiveDeleteSource ?: false,
+        password: String = actionState?.archivePassword.orEmpty(),
+        remember: Boolean = actionState?.archiveRememberPassword ?: false,
+        confirmation: String = actionState?.archivePasswordConfirmation.orEmpty(),
+    ) {
+        val state = actionState ?: return
+        if (state.running || state.unknown || state.results.isNotEmpty()) return
+        actionState = state.copy(archiveDestination = destination, archiveIntoDirectory = intoDirectory,
+            archiveDeleteSource = deleteSource, archivePassword = password.take(1024), archiveRememberPassword = remember,
+            archivePasswordConfirmation = confirmation.take(1024), error = null)
+    }
+    fun otherArchiveLocation(): FileManagerLocation {
+        actionState?.archiveOtherLocation?.let { return it }
+        return captureOtherArchiveLocation()
+    }
+    private fun captureOtherArchiveLocation(): FileManagerLocation {
+        val pane = paneState(if (activePane == FileManagerPane.LEFT) FileManagerPane.RIGHT else FileManagerPane.LEFT)
+        return FileManagerLocation(pane.path, pane.environment)
+    }
+    fun extractBrowsingArchive() {
+        val s = archiveSession.state ?: return
+        if (s.loading || isWriting) return
+        actionReadJob?.cancel()
+        actionState = FileManagerActionState(++actionGeneration, FileManagerActionKind.EXTRACT,
+            FileItem(s.path.substringAfterLast('/'), false), FileManagerLocation(s.path.substringBeforeLast('/'), s.environment),
+            outputName = com.kiyori.runtime.tools.builtin.standard.archiveBaseName(s.name), archivePassword = s.password,
+            archiveRememberPassword = s.rememberPassword,
+            archiveDestination = FileManagerLocation(s.outputPath, s.outputEnvironment), archiveOtherLocation = captureOtherArchiveLocation())
+        archiveSession.close()
+        readActionInspection(false)
     }
     private fun actionPath(state: FileManagerActionState, file: FileItem): String =
         if (state.location.environment == "recycle") requireNotNull(file.fullPath) else fileManagerJoinPath(state.location.path, file.name)
@@ -517,10 +565,23 @@ class FileManagerViewModel(
             fileManagerBatchRenameError(state.files, state.outputName)?.let { actionState = state.copy(error = it); return }
         }
         if (state.kind == FileManagerActionKind.ZIP || state.kind == FileManagerActionKind.EXTRACT) {
-            val error = fileManagerNameError(state.outputName)
+            if (state.kind == FileManagerActionKind.ZIP && !state.outputName.endsWith(".zip", true)) {
+                actionState = state.copy(error = "压缩包名称需以 .zip 结尾"); return
+            }
+            if (state.kind == FileManagerActionKind.ZIP && state.archivePassword != state.archivePasswordConfirmation) {
+                actionState = state.copy(error = "两次输入的压缩密码不一致"); return
+            }
+            val nameUsed = state.kind == FileManagerActionKind.ZIP || !state.archiveIntoDirectory && state.files.size == 1
+            val error = if (nameUsed) fileManagerNameError(state.outputName) else null
             if (error != null) { actionState = state.copy(error = error); return }
         }
-        val destination = fileManagerJoinPath(state.location.path, state.outputName)
+        val archiveLocation = state.archiveDestination ?: state.location
+        if (state.kind in setOf(FileManagerActionKind.ZIP, FileManagerActionKind.EXTRACT) &&
+            !(fileManagerSupportsManagedFiles(archiveLocation.environment) && fileManagerSupportsManagedFiles(state.location.environment))) {
+            actionState = state.copy(error = "目标必须是手机存储或本地 Linux 目录，请重新选择"); return
+        }
+        val destination = if (state.kind == FileManagerActionKind.EXTRACT && state.archiveIntoDirectory) archiveLocation.path
+            else fileManagerJoinPath(archiveLocation.path, state.outputName)
         val batch = if (state.kind == FileManagerActionKind.ZIP) listOf(state.file) else state.files
         actionState = state.copy(running = true, error = null)
         viewModelScope.launch {
@@ -530,9 +591,10 @@ class FileManagerViewModel(
                     FileManagerActionKind.PURGE -> "永久删除"; FileManagerActionKind.RENAME -> "重命名"
                     FileManagerActionKind.ZIP -> "压缩"; FileManagerActionKind.EXTRACT -> "解压"
                     else -> state.kind.name
-                }, state.location, if (state.kind in setOf(FileManagerActionKind.ZIP, FileManagerActionKind.EXTRACT)) state.location else null, state.files.size)
+                }, state.location, if (state.kind in setOf(FileManagerActionKind.ZIP, FileManagerActionKind.EXTRACT)) archiveLocation else null, state.files.size)
                 // SnapshotStateList 的 toList 是不可变持久快照；逐项发布不复制已完成的整批结果。
                 val results = mutableStateListOf<FileManagerTransferItemResult>()
+                var passwordRequired = false
                 try {
                     for ((index, file) in batch.withIndex()) {
                         if (closed || actionState?.stopRequested == true) break
@@ -542,7 +604,8 @@ class FileManagerViewModel(
                             else if (state.kind == FileManagerActionKind.RENAME) fileManagerJoinPath(source.substringBeforeLast('/'), fileManagerBatchRenameName(file, index, state.outputName))
                             else if (state.kind == FileManagerActionKind.DELETE || state.kind == FileManagerActionKind.PURGE) ""
                             else if (state.kind == FileManagerActionKind.EXTRACT && batch.size > 1)
-                                fileManagerJoinPath(state.location.path, file.name + "_extracted") else destination
+                                if (state.archiveIntoDirectory) archiveLocation.path else fileManagerJoinPath(archiveLocation.path,
+                                    com.kiyori.runtime.tools.builtin.standard.archiveBaseName(file.displayName)) else destination
                         val parameters = when (state.kind) {
                             FileManagerActionKind.DELETE, FileManagerActionKind.PURGE -> listOf(
                                 ToolParameter("path", source), ToolParameter("recursive", file.isDirectory.toString()),
@@ -553,8 +616,13 @@ class FileManagerViewModel(
                                 ToolParameter("fingerprint", requireNotNull(state.inspections[file.name]).fingerprint))
                             FileManagerActionKind.RENAME -> listOf(ToolParameter("source", source), ToolParameter("destination", target), ToolParameter("move_mode", "rename_no_replace"))
                             else -> listOf(ToolParameter("source", source), ToolParameter("destination", target),
+                                ToolParameter("source_environment", state.location.environment ?: "android"),
+                                ToolParameter("dest_environment", archiveLocation.environment ?: "android"),
                                 ToolParameter("sources", Json.encodeToString(state.files.map { actionPath(state, it) })),
-                                ToolParameter("zip_mode", if (state.kind == FileManagerActionKind.EXTRACT) "extract_no_replace" else "no_replace"))
+                                ToolParameter("zip_mode", if (state.kind == FileManagerActionKind.EXTRACT) "extract_no_replace" else "no_replace"),
+                                ToolParameter("archive_into_directory", state.archiveIntoDirectory.toString()),
+                                ToolParameter("archive_delete_source", state.archiveDeleteSource.toString()),
+                                ToolParameter("archive_remember_password", state.archiveRememberPassword.toString()))
                         }
                         val toolName = when (state.kind) {
                             FileManagerActionKind.DELETE, FileManagerActionKind.PURGE -> "delete_file"
@@ -562,9 +630,15 @@ class FileManagerViewModel(
                             else -> "zip_files"
                         }
                         val outcome = try {
-                            val result = withContext(directoryDispatcher) { executeDirectoryTool(AITool(toolName, withEnvParams(parameters,
-                                if (state.location.environment == "recycle") "android" else state.location.environment))) }
+                            val ticket = state.archivePassword.takeIf { it.isNotEmpty() }?.let(com.kiyori.data.preferences.ArchivePasswordTickets::put)
+                            val result = try { withContext(directoryDispatcher) { executeDirectoryTool(AITool(toolName, withEnvParams(
+                                parameters + listOfNotNull(ticket?.let { ToolParameter("archive_password_ticket", it) }),
+                                if (state.location.environment == "recycle") "android" else state.location.environment))) } }
+                            finally { com.kiyori.data.preferences.ArchivePasswordTickets.take(ticket) }
                             val operation = result.result as? FileOperationData
+                            if (batch.size == 1 && state.kind == FileManagerActionKind.EXTRACT &&
+                                operation?.errorCode == "ARCHIVE_PASSWORD_REQUIRED" && operation.stagingPath == null && !result.success)
+                                passwordRequired = true
                             val status = when {
                                 operation == null || operation.stagingPath != null || result.success != operation.successful -> FileManagerTransferOutcome.UNKNOWN
                                 result.success && operation.successful -> FileManagerTransferOutcome.COMPLETED
@@ -587,16 +661,19 @@ class FileManagerViewModel(
                     finishTaskRecord(taskRecord, results)
                     if (!closed && actionState?.id == state.id) {
                         val completed = results.all { it.outcome == FileManagerTransferOutcome.COMPLETED }
-                        actionState = state.copy(running = false, completed = completed, results = results.toList(),
+                        actionState = state.copy(running = false, completed = completed,
+                            results = if (passwordRequired) emptyList() else results.toList(),
+                            archivePassword = if (passwordRequired) state.archivePassword else "", archivePasswordConfirmation = "",
                             stopRequested = actionState?.stopRequested == true,
                             unknown = results.any { it.outcome == FileManagerTransferOutcome.UNKNOWN },
                             error = if (completed) null else results.firstOrNull { it.outcome == FileManagerTransferOutcome.FAILED || it.outcome == FileManagerTransferOutcome.UNKNOWN }?.let {
                                 "${it.name}：${it.message ?: "结果未确认，请检查来源与回收站"}"
                             })
-                        if (completed && state.shareAfter) pendingShare = FileManagerShareRequest(destination, state.outputName, state.location.environment)
+                        if (completed && state.shareAfter) pendingShare = FileManagerShareRequest(destination, state.outputName, archiveLocation.environment)
                         categoryCatalog.exitSelection()
                         categoryCatalog.invalidate()
                         refreshLocation(state.location)
+                        if (state.kind in setOf(FileManagerActionKind.ZIP, FileManagerActionKind.EXTRACT)) refreshLocation(archiveLocation)
                         state.files.map { it.name.substringBeforeLast('/', "") }.filter { it.isNotEmpty() }.distinct().forEach {
                             refreshLocation(FileManagerLocation(fileManagerJoinPath(state.location.path, it), state.location.environment))
                         }
@@ -644,13 +721,17 @@ class FileManagerViewModel(
             openError = if (environment?.startsWith("network:") == true) "网络存储当前支持目录浏览，远程内容打开尚未接入。" else "此位置暂未接入内容打开，请先复制到手机存储。"
             return
         }
+        if (preferredKind == null && fileManagerCategoryCanExtract(current)) {
+            archiveSession.open(path, current.displayName, environment)
+            return
+        }
         openManagedContent(path, current.name, preferredKind ?: resolveFileOpenKind(current.name, null, settingsStore?.current?.openDefaults.orEmpty()), environment)
     }
 
     /** 文档只传递来源给唯一工作台；不在文件管理会话复制编辑缓冲区。 */
-    private fun openManagedContent(path: String, name: String, kind: FileManagerOpenKind, environment: String?) {
+    private fun openManagedContent(path: String, name: String, kind: FileManagerOpenKind, environment: String?, archivePreview: Boolean = false) {
         openError = null
-        pendingOpen = FileManagerOpenRequest(++contentGeneration, path, name, kind, environment)
+        pendingOpen = FileManagerOpenRequest(++contentGeneration, path, name, kind, environment, archivePreview = archivePreview)
     }
 
     fun openSourceFile(path: String, name: String, environment: String?, kind: FileManagerOpenKind) {

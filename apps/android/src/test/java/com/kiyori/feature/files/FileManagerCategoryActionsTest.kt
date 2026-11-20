@@ -83,6 +83,30 @@ class FileManagerCategoryActionsTest {
     }
     private fun AITool.parameter(name: String) = parameters.single { it.name == name }.value
 
+    @Test fun `category compression sends indexed source paths and chosen output`() = runTest(dispatcher) {
+        val model = model()
+        model.beginCategoryAction(images, FileManagerActionKind.ZIP); runCurrent()
+        model.updateArchiveAction(destination = FileManagerLocation("/chosen", null))
+        model.confirmContextAction(); runCurrent()
+        val request = requests.single { it.name == "zip_files" }
+        assertEquals("[\"/storage/test/A/same.jpg\",\"/storage/test/B/same.jpg\"]", request.parameter("sources"))
+        assertEquals("/chosen/归档.zip", request.parameter("destination"))
+        assertTrue(model.actionState!!.completed)
+    }
+
+    @Test fun `category batch extraction retains each indexed archive parent in source paths`() = runTest(dispatcher) {
+        val archives = listOf("A/one.zip", "B/two.7z").map { FileItem(it, false, 4, 12,
+            "/storage/test/$it", displayName = it.substringAfterLast('/')) }
+        val model = model(archives)
+        model.categoryCatalog.enter(FileManagerCategory.ARCHIVE)
+        model.beginCategoryAction(archives, FileManagerActionKind.EXTRACT); runCurrent()
+        model.updateArchiveAction(destination = FileManagerLocation("/chosen", null))
+        model.confirmContextAction(); runCurrent()
+        val archiveRequests = requests.filter { it.name == "zip_files" }
+        assertEquals(listOf("/storage/test/A/one.zip", "/storage/test/B/two.7z"), archiveRequests.map { it.parameter("source") })
+        assertEquals(listOf("/chosen/one", "/chosen/two"), archiveRequests.map { it.parameter("destination") })
+    }
+
     @Test fun `history save as copies original sources without changing current pane`() = runTest(dispatcher) {
         val model = model()
         val currentPath = model.currentPath
@@ -314,15 +338,19 @@ class FileManagerCategoryActionsTest {
     @Test fun `archive extraction confirms and targets the source parent without replacing existing output`() = runTest(dispatcher) {
         val file = FileItem("Downloads/nested/data.zip", false, fullPath = "/storage/test/Downloads/nested/data.zip", displayName = "data.zip")
         val model = model(listOf(file)); model.categoryCatalog.enter(FileManagerCategory.ARCHIVE)
-        model.openIndexedFile(file); runCurrent()
+        model.openIndexedFile(file)
         assertNull(model.pendingOpen)
+        assertNull(model.actionState)
+        assertEquals("/storage/test/Downloads/nested/data.zip", model.archiveSession.state!!.path)
+        model.archiveSession.close()
+        model.extractIndexedArchive(file); runCurrent()
         assertEquals(FileManagerActionKind.EXTRACT, model.actionState!!.kind)
         assertEquals("/storage/test/Downloads/nested", model.actionState!!.location.path)
         assertEquals(0, writes)
         model.confirmContextAction(); runCurrent()
         val request = requests.single { it.name == "zip_files" }
         assertEquals("/storage/test/Downloads/nested/data.zip", request.parameter("source"))
-        assertEquals("/storage/test/Downloads/nested/data_extracted", request.parameter("destination"))
+        assertEquals("/storage/test/Downloads/nested/data", request.parameter("destination"))
         assertEquals("extract_no_replace", request.parameter("zip_mode"))
     }
 

@@ -186,6 +186,7 @@ fun FileManagerStorageDrawer(
     onManageEntry: (FileManagerStorageEntry) -> Unit,
     onDismiss: () -> Unit,
     onRecycleBin: () -> Unit,
+    onArchivePasswords: () -> Unit = {},
     currentPath: String,
     currentEnvironment: String?,
     showBookmarks: Boolean = true,
@@ -276,6 +277,12 @@ fun FileManagerStorageDrawer(
                     headlineContent = { Text("回收站", fontSize = 12.sp) }, leadingContent = { Icon(Icons.Rounded.RestoreFromTrash, null, tint = KiyoriSemanticTone.GREEN.resolveColors().icon) },
                     supportingContent = { Text("恢复或彻底删除", fontSize = 10.sp) },
                     modifier = Modifier.padding(start = 12.dp).clickable(onClick = onRecycleBin),
+                )
+                if (category == "工具") CompactStorageRow(
+                    headlineContent = { Text("密码管理箱", fontSize = 12.sp) },
+                    leadingContent = { Icon(Icons.Rounded.Key, null, tint = MaterialTheme.colorScheme.primary) },
+                    supportingContent = { Text("压缩包密码与自动匹配", fontSize = 10.sp) },
+                    modifier = Modifier.padding(start = 12.dp).clickable(onClick = onArchivePasswords),
                 )
             }
         }

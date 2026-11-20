@@ -1455,6 +1455,8 @@ dependencies {
     implementation(libs.pdfbox)
     implementation(libs.jsch)
     implementation(libs.zip4j)
+    implementation(libs.libarchive) // 复用内置阅读已固定的 1.1.7，不引入第二套 native 归档库。
+    implementation(libs.xz) // Commons Compress 的 7z LZMA/LZMA2 解码是可选依赖，必须显式提供。
     
     // 图片加载库
     implementation(libs.coil)

@@ -280,6 +280,7 @@ internal fun FileManagerCategoryScreen(manager: FileManagerViewModel, onBack: ()
         if (!manager.imageViewerActive) FileManagerActionDialog(manager.actionState, !manager.isWriting, manager::dismissAction, manager::updateActionName,
             manager::confirmContextAction, manager::readActionInspection, manager::stopActionAfterCurrent,
             onOpenRecycleBin = { manager.openActionRecycleBin(); manager.showCategoryLocation() },
+            archiveOptions = { com.kiyori.feature.files.components.FileManagerArchiveActionOptions(manager, it) },
             onCopyText = { (context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager).setPrimaryClip(ClipData.newPlainText("${label}信息", it)) })
         if (searchDrawer) FileManagerCategorySearchDrawer(category, catalog.query, scopeLabel, { searchDrawer = false }, label = label) {
             catalog.query = it; catalog.exitSelection()
@@ -296,7 +297,7 @@ internal fun FileManagerCategoryScreen(manager: FileManagerViewModel, onBack: ()
             contextMenuFile = selection.firstOrNull(), fullPath = selection.singleOrNull()?.fullPath
                 ?: "内部存储${directory?.takeIf { it.isNotEmpty() }?.let { " / $it" }.orEmpty()}",
             environmentLabel = "内部存储", indexedFiles = true, indexedLabel = label,
-            allArchives = selection.singleOrNull()?.let(::fileManagerCategoryCanExtract) == true, selectionCount = selection.size,
+            allArchives = selection.isNotEmpty() && selection.all(::fileManagerCategoryCanExtract), selectionCount = selection.size, zipEnabled = true,
             writing = !canBrowse, localActions = true,
             onExit = { if (manager.isWriting) busyExit = true else { leaveSelection(); onBack() } }, onSettings = onSettings,
             onSelect = {}, onOpen = { openWith = selection.singleOrNull() },
@@ -311,8 +312,9 @@ internal fun FileManagerCategoryScreen(manager: FileManagerViewModel, onBack: ()
             canSelect = catalog.matchingFiles(directory).isNotEmpty(),
             onClearSelection = catalog::clearSelection,
             onSelectAll = { catalog.select(catalog.matchingFiles(directory)) },
-            onPaste = {}, canPaste = false, onRename = { manager.beginRenameIndexedFiles(selection) }, onTools = { showToolbox = true }, onZip = {},
-            onBookmark = {}, onExtract = { selection.singleOrNull()?.let(manager::extractIndexedArchive) }, onWorkspace = {},
+            onPaste = {}, canPaste = false, onRename = { manager.beginRenameIndexedFiles(selection) }, onTools = { showToolbox = true },
+            onZip = { manager.beginCategoryAction(selection, FileManagerActionKind.ZIP) },
+            onBookmark = {}, onExtract = { manager.beginCategoryAction(selection, FileManagerActionKind.EXTRACT) }, onWorkspace = {},
         )
         openWith?.let { file ->
             FileOpenWithDialog(file.displayName, onDismiss = { openWith = null },
@@ -417,8 +419,9 @@ private fun CategorySelectionMark(selected: Boolean, modifier: Modifier = Modifi
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun CategoryDestinationPicker(root: String, move: Boolean, onDismiss: () -> Unit,
-    title: String = if (move) "选择移动目标" else "选择复制目标", confirmLabel: String = "选择此文件夹", onChoose: (String) -> Unit) {
-    var path by rememberSaveable { mutableStateOf(root) }
+    title: String = if (move) "选择移动目标" else "选择复制目标", confirmLabel: String = "选择此文件夹",
+    initialPath: String = root, onChoose: (String) -> Unit) {
+    var path by rememberSaveable { mutableStateOf(initialPath) }
     var directories by remember { mutableStateOf<List<File>>(emptyList()) }
     var error by remember { mutableStateOf<String?>(null) }
     var loading by remember { mutableStateOf(true) }
@@ -452,8 +455,8 @@ internal fun CategoryDestinationPicker(root: String, move: Boolean, onDismiss: (
             } }) { padding ->
                 Column(Modifier.fillMaxSize().padding(padding)) {
                     FileManagerCategoryPathBar(path.removePrefix(root).trim('/'),
-                        if (loading) "读取中" else "${directories.size} 个文件夹") { target ->
-                        path = if (target.isEmpty()) root else "$root/$target"
+                        if (loading) "读取中" else "${directories.size} 个文件夹", rootLabel = if (root == "/") "设备目录" else "内部存储") { target ->
+                        path = if (target.isEmpty()) root else File(root, target).path
                     }
                     error?.let { Text(it, Modifier.padding(12.dp), color = MaterialTheme.colorScheme.error) }
                     LazyColumn { items(if (loading) emptyList() else directories, key = { it.path }) { directory ->

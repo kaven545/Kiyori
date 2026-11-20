@@ -55,4 +55,4 @@ fun resolveFileOpenKind(name: String, mimeType: String?, defaults: Map<String, S
 fun fileManagerOpenKind(file: FileItem): FileManagerOpenKind = fileOpenDefault(file.displayName)
 
 data class FileManagerOpenRequest(val id: Long, val path: String, val name: String, val kind: FileManagerOpenKind,
-    val environment: String? = null, val mimeType: String? = null)
+    val environment: String? = null, val mimeType: String? = null, val archivePreview: Boolean = false)

@@ -108,11 +108,11 @@ class FileManagerCategoriesTest {
         assertEquals("*/*", fileManagerShareMime(listOf("application/pdf", "application/zip")))
     }
 
-    @Test fun `archive display does not claim unsupported built in extraction or package installation`() {
+    @Test fun `archive formats enter the archive browser without changing package installation`() {
         assertTrue(fileManagerCategoryCanExtract(file("A/test.ZIP")))
         listOf("test.rar", "test.7z", "test.tar.gz").forEach {
-            assertFalse(fileManagerCategoryCanExtract(file(it)))
-            assertEquals("使用系统应用打开", fileManagerCategoryOpenLabel(file(it)))
+            assertTrue(fileManagerCategoryCanExtract(file(it)))
+            assertEquals("浏览压缩包", fileManagerCategoryOpenLabel(file(it)))
         }
         assertEquals("使用系统安装器打开", fileManagerCategoryOpenLabel(file("app.apk")))
         assertEquals("使用系统应用打开", fileManagerCategoryOpenLabel(file("app.xapk")))

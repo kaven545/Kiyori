@@ -342,6 +342,7 @@ private fun FileManagerContent(onBack: () -> Unit, onOpenSettings: () -> Unit, m
                         val pane = viewModel.activePane
                         scope.launch { storageDrawerOpen = false; viewModel.activatePane(pane); viewModel.openRecycleBin() }
                     },
+                    onArchivePasswords = { storageDrawerOpen = false; viewModel.archiveSession.vaultVisible = true },
                     onSelect = { entry ->
                         scope.launch { storageDrawerOpen = false }
                         if (entry.category == "工作区" && entry.fileBookmark == null) scope.launch {
@@ -543,7 +544,8 @@ private fun FileManagerContent(onBack: () -> Unit, onOpenSettings: () -> Unit, m
         viewModel::useOtherTransferDestination, viewModel::dismissTransferDraft)
     if (!viewModel.imageViewerActive) FileManagerActionDialog(viewModel.actionState, !viewModel.isWriting, viewModel::dismissAction,
         viewModel::updateActionName, viewModel::confirmContextAction, viewModel::readActionInspection,
-        viewModel::stopActionAfterCurrent, viewModel::openActionRecycleBin) { value ->
+        viewModel::stopActionAfterCurrent, viewModel::openActionRecycleBin,
+        archiveOptions = { com.kiyori.feature.files.components.FileManagerArchiveActionOptions(viewModel, it) }) { value ->
         val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
         clipboard.setPrimaryClip(android.content.ClipData.newPlainText("文件信息", value))
     }
@@ -807,7 +809,7 @@ private fun FileManagerContent(onBack: () -> Unit, onOpenSettings: () -> Unit, m
         recycleBin = contextState.environment == "recycle",
         onRestore = { viewModel.beginContextAction(FileManagerActionKind.RESTORE) },
         canSelect = !contextState.isLoading && contextState.error == null && contextState.files.any { it.name != ".." },
-        allArchives = contextItems.isNotEmpty() && contextItems.all { !it.isDirectory && it.name.endsWith(".zip", ignoreCase = true) },
+        allArchives = contextItems.isNotEmpty() && contextItems.all { com.kiyori.feature.files.models.fileManagerCategoryCanExtract(it) },
         onClearSelection = { viewModel.activatePane(viewModel.contextMenuPane); viewModel.clearActiveSelection() },
         onSelectAll = { viewModel.activatePane(viewModel.contextMenuPane); viewModel.selectAll() },
         onPaste = { viewModel.activatePane(viewModel.contextMenuPane); viewModel.requestPaste() },

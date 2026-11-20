@@ -81,6 +81,7 @@ fun FileContextMenu(
     indexedFiles: Boolean = false,
     indexedLabel: String = "分类",
     toolsEnabled: Boolean = true,
+    zipEnabled: Boolean = !indexedFiles,
 ) {
     if (!showMenu) return
     val hasItem = contextMenuFile != null && selectionCount > 0
@@ -106,7 +107,7 @@ fun FileContextMenu(
         MenuAction("粘贴", Icons.Outlined.ContentPaste, KiyoriIconRole.DOWNLOAD, canPaste && !indexedFiles, onPaste),
         MenuAction(if (recycleBin) "永久删除" else "删除", Icons.Outlined.DeleteOutline, KiyoriIconRole.DANGER, !writing && (localActions || recycleBin) && hasItem, onDelete),
         MenuAction(if (selectionCount > 1) "批量改名" else "重命名", Icons.Outlined.DriveFileRenameOutline, KiyoriIconRole.SITE_SETTINGS, !writing && localActions && hasItem && !recycleBin , onRename),
-        MenuAction("压缩", Icons.Outlined.FolderZip, KiyoriIconRole.BACKUP, !writing && localActions && hasItem && !indexedFiles, onZip),
+        MenuAction("压缩", Icons.Outlined.FolderZip, KiyoriIconRole.BACKUP, !writing && localActions && hasItem && zipEnabled, onZip),
         MenuAction("解压", Icons.Outlined.Unarchive, KiyoriIconRole.UPLOAD, !writing && localActions && hasItem && allArchives, onExtract),
         MenuAction("分享", Icons.Outlined.Share, KiyoriIconRole.LINK, !writing && localActions && hasItem, onShare),
         MenuAction("属性", Icons.Outlined.Info, KiyoriIconRole.STORAGE, !writing && hasItem && (localActions || recycleBin), onProperties),

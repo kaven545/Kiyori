@@ -45,7 +45,7 @@ fun FileManagerCategory.Companion.from(file: FileItem): FileManagerCategory? = w
 
 
 fun fileManagerCategoryOpenLabel(file: FileItem): String = when {
-    fileManagerCategoryCanExtract(file) -> "解压到文件夹"
+    fileManagerCategoryCanExtract(file) -> "浏览压缩包"
     fileManagerOpenKind(file) == FileManagerOpenKind.IMAGE -> "查看图片"
     fileManagerOpenKind(file) in setOf(FileManagerOpenKind.MEDIA, FileManagerOpenKind.MUSIC) -> "播放"
     fileManagerOpenKind(file) == FileManagerOpenKind.TEXT -> "查看文本"
@@ -53,9 +53,9 @@ fun fileManagerCategoryOpenLabel(file: FileItem): String = when {
     else -> "使用系统应用打开"
 }
 
-/** 现有安全解压引擎仅支持 ZIP；其他容器显式使用系统应用，不假装内置支持。 */
+/** 扩展名只决定入口；实际格式、加密及安全边界在归档引擎验证。 */
 fun fileManagerCategoryCanExtract(file: FileItem): Boolean =
-    FileManagerCategory.from(file) == FileManagerCategory.ARCHIVE && file.displayName.endsWith(".zip", ignoreCase = true)
+    !file.isDirectory && fileManagerFileKind(file) == FileManagerFileKind.ARCHIVE
 
 /** 多选分享必须根据真实类型聚合，文档混合格式不能声明为图片。 */
 fun fileManagerShareMime(types: List<String>): String {

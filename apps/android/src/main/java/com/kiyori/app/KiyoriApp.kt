@@ -431,6 +431,18 @@ fun KiyoriApp(
         if (routeNavRequestId == lastHandledRouteRequestId) {
             return@LaunchedEffect
         }
+        if (requestRouteId == com.kiyori.app.startup.KIYORI_HOME_SHORTCUT_ROUTE) {
+            val home = routeNavArgs["home"] as? String
+            if (home != null) com.kiyori.app.startup.openKiyoriHomeShortcut(shellState, home)?.let { target ->
+                if (home == "ai") routerState.resetTo(aiChatDrawerEntry.toAiPrimaryRouteEntry(RouteEntrySource.DEFAULT))
+                if (home == "browser") pendingForegroundBrowserUrl =
+                    com.kiyori.runtime.browser.browser.WebSessionBrowserSettingsStore.getInstance(context).state.value.homeUrl
+                updateShellState(target)
+            }
+            lastHandledRouteRequestId = routeNavRequestId
+            onRouteNavHandled(routeNavRequestId)
+            return@LaunchedEffect
+        }
         if (requestRouteId == com.kiyori.feature.files.FILE_MANAGER_SHORTCUT_ROUTE) {
             val entryId = routeNavArgs["entryId"] as? String
             if (entryId != null && entryId.matches(Regex("[0-9a-f]{64}"))) {

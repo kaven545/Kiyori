@@ -36,6 +36,8 @@ webkit = "1.18.0"
 itextg = "5.5.10"
 pdfbox = "2.0.27.0"
 zip4j = "2.11.6"
+libarchive = "1.1.7"
+xz = "1.12"
 coil = "2.7.0"
 jlatexmath = "0.2.0"
 renderx = "1.0.0"
@@ -184,6 +186,8 @@ androidx-webkit = { group = "androidx.webkit", name = "webkit", version.ref = "w
 itextg = { group = "com.itextpdf", name = "itextg", version.ref = "itextg" }
 pdfbox = { group = "com.tom-roush", name = "pdfbox-android", version.ref = "pdfbox" }
 zip4j = { group = "net.lingala.zip4j", name = "zip4j", version.ref = "zip4j" }
+libarchive = { module = "me.zhanghai.android.libarchive:library", version.ref = "libarchive" }
+xz = { module = "org.tukaani:xz", version.ref = "xz" }
 
 # Image loading
 coil = { group = "io.coil-kt", name = "coil", version.ref = "coil" }
