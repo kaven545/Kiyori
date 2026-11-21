@@ -43,6 +43,7 @@ fun fileManagerLocationLabel(location: FileManagerLocation): String =
     "${when {
         fileManagerIsLocal(location.environment) -> "手机存储"
         location.environment == "recycle" -> "回收站"
+        location.environment == "archive" -> "压缩包"
         location.environment == "linux" -> "Linux"
         location.environment?.startsWith("network:") == true -> "网络存储"
         else -> "授权存储"

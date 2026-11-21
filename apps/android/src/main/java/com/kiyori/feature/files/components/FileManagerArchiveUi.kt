@@ -1,7 +1,6 @@
 package com.kiyori.feature.files.components
 
 import android.view.WindowManager
-import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.layout.*
@@ -31,8 +30,6 @@ import com.kiyori.feature.files.models.FileManagerActionKind
 import com.kiyori.feature.files.models.FileManagerLocation
 import com.kiyori.feature.files.models.fileManagerIsLocal
 import com.kiyori.feature.files.viewmodel.FileManagerViewModel
-import com.kiyori.feature.files.utils.formatFileSize
-import com.kiyori.runtime.tools.builtin.standard.ManagedArchiveEntry
 import kotlinx.coroutines.*
 
 @Composable
@@ -89,87 +86,34 @@ internal fun FileManagerArchiveActionOptions(manager: FileManagerViewModel, stat
         Text(if (state.kind == FileManagerActionKind.ZIP) "支持 ZIP；密码保护使用 AES-256。请妥善保存密码。" else
             "自动尝试符合文件名条件的已有密码。格式、加密方式或分卷不受支持时会明确提示。", style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant)
-        TextButton({ manager.archiveSession.vaultVisible = true }, enabled = enabled) { Text("管理已有密码") }
+        TextButton({ manager.archiveVaultVisible = true }, enabled = enabled) { Text("管理已有密码") }
     }
     if (picker) CategoryDestinationPicker("/", false, { picker = false }, title = "选择归档保存路径",
         onChoose = { manager.updateArchiveAction(destination = FileManagerLocation(it, null)); picker = false },
         initialPath = if (fileManagerIsLocal(destination.environment)) destination.path else manager.initialPath)
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
+/** 仅承载密码表单，归档列表始终使用主页面原有双窗格。 */
 @Composable
-internal fun FileManagerArchiveHost(manager: FileManagerViewModel) {
+internal fun FileManagerArchivePrompts(manager: FileManagerViewModel) {
     val session = manager.archiveSession
-    val s = session.state
-    if (s != null) Dialog(onDismissRequest = session::close, properties = DialogProperties(usePlatformDefaultWidth = false,
-        dismissOnBackPress = false, decorFitsSystemWindows = false, securePolicy = androidx.compose.ui.window.SecureFlagPolicy.SecureOn)) {
-        BackHandler { session.back() }
-        Surface(Modifier.fillMaxSize()) {
-            Scaffold(contentWindowInsets = WindowInsets.safeDrawing, topBar = {
-                TopAppBar(title = { Column { Text(s.name, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
-                    Text("压缩包 · 只读浏览", style = MaterialTheme.typography.labelSmall) } }, navigationIcon = {
-                    IconButton(onClick = session::back) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, "返回上一级或关闭压缩包") }
-                }, actions = { IconButton(onClick = session::close) { Icon(Icons.Rounded.Close, "关闭压缩包") } })
-            }, bottomBar = {
-                Surface(shadowElevation = 2.dp) { Row(Modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = 16.dp, vertical = 8.dp),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    OutlinedButton({ session.vaultVisible = true }, Modifier.weight(1f)) { Text("密码管理箱") }
-                    Button(manager::extractBrowsingArchive, Modifier.weight(1f), enabled = !s.loading && s.fingerprint != null) { Text("解压…") }
-                } }
-            }) { padding ->
-                Column(Modifier.fillMaxSize().padding(padding)) {
-                    Text(s.directory.ifEmpty { "压缩包根目录" }, Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp), style = MaterialTheme.typography.bodySmall)
-                    OutlinedTextField(s.query, session::query, Modifier.fillMaxWidth().padding(horizontal = 16.dp),
-                        label = { Text("搜索当前目录") }, singleLine = true, leadingIcon = { Icon(Icons.Rounded.Search, null) })
-                    if (s.loading) LinearProgressIndicator(Modifier.fillMaxWidth().padding(top = 8.dp))
-                    s.error?.let { error ->
-                        Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                            Text(error, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodyMedium)
-                            if (s.needsPassword) {
-                                ArchivePasswordField(s.password, session::password)
-                                ArchiveCheck(s.rememberPassword, "打开文件或解压成功后保存密码") { session.remember(it) }
-                            }
-                            OutlinedButton(session::load, enabled = !s.loading) { Text("重新读取") }
-                        }
-                    }
-                    val rows = remember(s.entries, s.directory, s.query) { archiveDirectoryRows(s.entries, s.directory, s.query) }
-                    if (rows.isEmpty() && !s.loading && s.error == null) Text("此目录没有匹配的项目", Modifier.padding(24.dp))
-                    LazyColumn(Modifier.weight(1f)) {
-                        if (s.directory.isNotEmpty()) item { ListItem(headlineContent = { Text("..") },
-                            supportingContent = { Text("返回上一级") }, leadingContent = { Icon(Icons.Rounded.FolderOpen, null) },
-                            modifier = Modifier.clickable(enabled = !s.loading) { session.enter(s.directory.substringBeforeLast('/', "")) }) }
-                        items(rows, key = { it.name }) { entry ->
-                            ListItem(headlineContent = { Text(entry.name.substringAfterLast('/')) },
-                                supportingContent = { Text(if (entry.directory) "文件夹" else formatFileSize(entry.size) + if (entry.encrypted) " · 已加密" else "") },
-                                leadingContent = { Icon(if (entry.directory) Icons.Rounded.Folder else Icons.Rounded.InsertDriveFile, null,
-                                    tint = if (entry.directory) MaterialTheme.colorScheme.tertiary else MaterialTheme.colorScheme.primary) },
-                                modifier = Modifier.clickable(enabled = !s.loading) { session.openEntry(entry) })
-                        }
-                    }
-                    Text("打开文件使用临时副本，重启时清理。保留修改请先另存到自选目录，原压缩包不会改变。", Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
-                        style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                }
-            }
-        }
+    val state = session.state
+    var dismissed by remember(session, state?.location, session.requestVersion) { mutableStateOf(false) }
+    if (manager.isBrowsingArchive && state?.needsPassword == true && !state.loading && !dismissed) {
+        AlertDialog(onDismissRequest = { dismissed = true },
+            properties = DialogProperties(securePolicy = androidx.compose.ui.window.SecureFlagPolicy.SecureOn),
+            title = { Text("压缩包需要密码") },
+            text = { Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(state.name)
+                state.error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+                ArchivePasswordField(state.password, session::password)
+                ArchiveCheck(state.rememberPassword, "打开文件或解压成功后保存密码", onChange = session::remember)
+                TextButton({ manager.archiveVaultVisible = true }) { Text("密码管理箱") }
+            } },
+            confirmButton = { TextButton(session::load) { Text("打开") } },
+            dismissButton = { TextButton({ dismissed = true }) { Text("取消") } })
     }
-    if (session.vaultVisible) ArchivePasswordVaultDialog { session.vaultVisible = false }
-}
-
-internal fun archiveDirectoryRows(entries: List<ManagedArchiveEntry>, directory: String, query: String): List<ManagedArchiveEntry> {
-    val prefix = if (directory.isEmpty()) "" else "$directory/"
-    val result = linkedMapOf<String, ManagedArchiveEntry>()
-    entries.forEach { entry ->
-        if (entry.name.startsWith(prefix)) {
-            val relative = entry.name.removePrefix(prefix)
-            if (relative.isNotEmpty()) {
-                val child = relative.substringBefore('/')
-                val name = prefix + child
-                result.putIfAbsent(name, if ('/' in relative) ManagedArchiveEntry(name, true, 0) else entry)
-            }
-        }
-    }
-    return result.values.filter { it.name.substringAfterLast('/').contains(query, true) }
-        .sortedWith(compareByDescending<ManagedArchiveEntry> { it.directory }.thenBy(String.CASE_INSENSITIVE_ORDER) { it.name })
+    if (manager.archiveVaultVisible) ArchivePasswordVaultDialog { manager.archiveVaultVisible = false }
 }
 
 @OptIn(ExperimentalMaterial3Api::class)

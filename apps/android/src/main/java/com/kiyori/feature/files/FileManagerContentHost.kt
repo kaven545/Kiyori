@@ -37,7 +37,7 @@ import kotlinx.coroutines.withContext
 internal fun FileManagerContentHost(viewModel: FileManagerViewModel, onOpenBrowserUrl: ((String) -> Unit)? = null,
     imageFiles: List<FileItem> = emptyList(), imageActions: GallerySourceActions) {
     val context = LocalContext.current
-    com.kiyori.feature.files.components.FileManagerArchiveHost(viewModel)
+    com.kiyori.feature.files.components.FileManagerArchivePrompts(viewModel)
     val request = viewModel.pendingOpen
     val share = viewModel.pendingShare
     LaunchedEffect(share) {

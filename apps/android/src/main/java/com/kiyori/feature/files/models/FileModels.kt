@@ -6,7 +6,8 @@ package com.kiyori.feature.files.models
 data class TabItem(
     val path: String,
     val title: String,
-    val environment: String? = null
+    val environment: String? = null,
+    val archive: FileManagerArchiveLocation? = null,
 )
 
 /** 文件项数据类 */
@@ -48,6 +49,7 @@ enum class FileManagerBackAction {
 data class FileManagerLocation(
     val path: String,
     val environment: String?,
+    val archive: FileManagerArchiveLocation? = null,
 )
 
 data class FileManagerScrollPosition(
@@ -77,6 +79,8 @@ data class FileManagerPaneState(
     val totalCount: Int = 0,
     /** 与 files 同批发布的派生索引，可见项扫描/单项操作不再遍历整个目录。 */
     val filesByName: Map<String, FileItem> = emptyMap(),
+    /** 虚拟位置不属于磁盘目录；历史仅保留定位信息，不保存条目内容或密码。 */
+    val archive: FileManagerArchiveLocation? = null,
 ) {
     val filterQuery: String get() = filter.name
     val scrollKey: String get() = if (filter == FileManagerFilter(name = filter.name)) filter.name else filter.toString()

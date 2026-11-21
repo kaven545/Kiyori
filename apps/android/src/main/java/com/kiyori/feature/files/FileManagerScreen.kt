@@ -342,7 +342,7 @@ private fun FileManagerContent(onBack: () -> Unit, onOpenSettings: () -> Unit, m
                         val pane = viewModel.activePane
                         scope.launch { storageDrawerOpen = false; viewModel.activatePane(pane); viewModel.openRecycleBin() }
                     },
-                    onArchivePasswords = { storageDrawerOpen = false; viewModel.archiveSession.vaultVisible = true },
+                    onArchivePasswords = { storageDrawerOpen = false; viewModel.archiveVaultVisible = true },
                     onSelect = { entry ->
                         scope.launch { storageDrawerOpen = false }
                         if (entry.category == "工作区" && entry.fileBookmark == null) scope.launch {
@@ -394,7 +394,11 @@ private fun FileManagerContent(onBack: () -> Unit, onOpenSettings: () -> Unit, m
                     onExitFileManager = if (returnToCategory) navigateBack else exitFileManager,
                     onPathClick = { pathInput = viewModel.currentPath; showPathDialog = true },
                     onOpenStorageDrawer = { scope.launch { storageDrawerOpen = true } },
-                    onShowSearchDialog = viewModel::beginSearchDialog,
+                    onShowSearchDialog = {
+                        if (viewModel.isBrowsingArchive) {
+                            browsePane = viewModel.activePane; browseState = viewModel.activePaneState; browseKind = "filter"
+                        } else viewModel.beginSearchDialog()
+                    },
                     onShowFilter = { browsePane = viewModel.activePane; browseState = viewModel.activePaneState; browseKind = "filter" },
                     onShowSort = { browsePane = viewModel.activePane; browseState = viewModel.activePaneState; browseKind = "sort" },
                     onRefresh = { viewModel.refreshPane() },
@@ -824,8 +828,13 @@ private fun FileManagerContent(onBack: () -> Unit, onOpenSettings: () -> Unit, m
         onProperties = { viewModel.beginContextAction(FileManagerActionKind.PROPERTIES) },
         onShare = viewModel::shareContextItem,
         localActions = fileManagerSupportsManagedFiles(contextState.environment),
+        archiveBrowsing = contextState.archive != null,
+        archiveExtractEnabled = !contextState.isLoading && contextState.error == null,
         allSelected = fileManagerAllSelected(contextState.files, viewModel.selectionForPane(viewModel.contextMenuPane)),
-        onExtract = { viewModel.beginContextAction(FileManagerActionKind.EXTRACT) },
+        onExtract = {
+            if (contextState.archive != null) { viewModel.activatePane(viewModel.contextMenuPane); viewModel.extractBrowsingArchive() }
+            else viewModel.beginContextAction(FileManagerActionKind.EXTRACT)
+        },
         onInvertSelection = { viewModel.activatePane(viewModel.contextMenuPane); viewModel.invertSelection() },
         onWorkspace = {
             viewModel.contextMenuFile?.takeIf { it.isDirectory }?.let { file ->
@@ -906,8 +915,9 @@ private fun FileManagerPaneScrollEffect(
 @Composable
 private fun rememberStorageLabel(viewModel: FileManagerViewModel): String {
     val lifecycleOwner = LocalLifecycleOwner.current
-    val path = viewModel.currentPath
-    val environment = viewModel.currentEnvironment
+    val source = viewModel.activePaneState.archive?.outputLocation
+    val path = source?.path ?: viewModel.currentPath
+    val environment = if (source != null) source.environment else viewModel.currentEnvironment
     val label by produceState("", viewModel, lifecycleOwner, path, environment) {
         lifecycleOwner.lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
             while (true) {

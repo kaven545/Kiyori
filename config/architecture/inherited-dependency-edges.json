@@ -8015,24 +8015,6 @@
     },
     {
       "owner": "kiyori-app",
-      "path": "apps/android/src/main/java/com/kiyori/app/startup/KiyoriHomeShortcuts.kt",
-      "import": "com.ai.assistance.operit.R",
-      "count": 1
-    },
-    {
-      "owner": "kiyori-app",
-      "path": "apps/android/src/main/java/com/kiyori/app/startup/KiyoriHomeShortcuts.kt",
-      "import": "com.ai.assistance.operit.ui.main.MainActivity",
-      "count": 1
-    },
-    {
-      "owner": "kiyori-app",
-      "path": "apps/android/src/main/java/com/kiyori/app/startup/KiyoriHomeShortcuts.kt",
-      "import": "com.kiyori.feature.widgets.ToolPkgDesktopWidgetHost",
-      "count": 1
-    },
-    {
-      "owner": "kiyori-app",
       "path": "apps/android/src/main/java/com/kiyori/app/KiyoriApp.kt",
       "import": "com.kiyori.runtime.browser.browser.WebSessionBrowserSettingsStore.getInstance",
       "count": 1
@@ -8041,12 +8023,6 @@
       "owner": "operit-ui--com-kiyori-feature-files",
       "path": "apps/android/src/main/java/com/kiyori/feature/files/FileManagerCategoryScreen.kt",
       "import": "com.kiyori.feature.files.components.FileManagerArchiveActionOptions",
-      "count": 1
-    },
-    {
-      "owner": "operit-ui--com-kiyori-feature-files",
-      "path": "apps/android/src/main/java/com/kiyori/feature/files/FileManagerContentHost.kt",
-      "import": "com.kiyori.feature.files.components.FileManagerArchiveHost",
       "count": 1
     },
     {
@@ -8099,8 +8075,20 @@
     },
     {
       "owner": "operit-ui--com-kiyori-feature-files",
-      "path": "apps/android/src/main/java/com/kiyori/feature/files/components/FileManagerArchiveUi.kt",
-      "import": "com.kiyori.feature.files.utils.formatFileSize",
+      "path": "apps/android/src/main/java/com/kiyori/feature/files/FileManagerContentHost.kt",
+      "import": "com.kiyori.feature.files.components.FileManagerArchivePrompts",
+      "count": 1
+    },
+    {
+      "owner": "operit-ui--com-kiyori-feature-files",
+      "path": "apps/android/src/main/java/com/kiyori/feature/files/viewmodel/FileManagerArchiveSession.kt",
+      "import": "com.kiyori.feature.files.models.FileItem",
+      "count": 1
+    },
+    {
+      "owner": "operit-ui--com-kiyori-feature-files",
+      "path": "apps/android/src/main/java/com/kiyori/feature/files/viewmodel/FileManagerArchiveSession.kt",
+      "import": "com.kiyori.feature.files.models.FileManagerArchiveLocation",
       "count": 1
     }
   ]

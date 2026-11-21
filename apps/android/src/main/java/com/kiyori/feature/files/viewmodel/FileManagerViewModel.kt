@@ -118,9 +118,33 @@ class FileManagerViewModel(
     },
 ) : ViewModel() {
 
-    internal val archiveSession = FileManagerArchiveSession(context, viewModelScope, directoryDispatcher) { path, name ->
-        openManagedContent(path, name, resolveFileOpenKind(name, null, settingsStore?.current?.openDefaults.orEmpty()), null, archivePreview = true)
+    private val archiveSessions = mutableMapOf<FileManagerPane, FileManagerArchiveSession>()
+    internal val archiveSession: FileManagerArchiveSession get() = archiveSessionFor(activePane)
+    internal var archiveVaultVisible by mutableStateOf(false)
+    val isBrowsingArchive: Boolean get() = activePaneState.archive != null
+    private fun archiveSessionFor(pane: FileManagerPane): FileManagerArchiveSession = archiveSessions.getOrPut(pane) {
+        lateinit var session: FileManagerArchiveSession
+        session = FileManagerArchiveSession(context, viewModelScope, directoryDispatcher,
+            stateChanged = { state -> archiveSessions.entries.firstOrNull { it.value === session }?.key?.let { target ->
+                if (!closed && state != null && paneState(target).archive == state.location) {
+                    updatePane(target) { it.copy(entries = state.rows, isLoading = state.loading, refreshing = false,
+                        error = state.error, directoryRevision = it.directoryRevision + 1) }
+                    if (!state.loading && state.error == null) projectPane(target)
+                    else if (state.error != null) {
+                        clearPaneSelection(target)
+                        updatePane(target) { it.copy(files = emptyList(), filesByName = emptyMap(), folderCount = 0, fileCount = 0, totalCount = 0) }
+                    }
+                }
+            } },
+            navigate = { location -> archiveSessions.entries.firstOrNull { it.value === session }?.key?.let { target ->
+                navigateArchive(target, location)
+            } })
+        session
     }
+
+    private fun paneLocation(state: FileManagerPaneState) = FileManagerLocation(state.path, state.environment, state.archive)
+    private fun navigateArchive(pane: FileManagerPane, archive: FileManagerArchiveLocation) =
+        navigatePaneTo(pane, archive.displayPath, "archive", recordHistory = true, archive = archive)
 
     val categoryCatalog = FileManagerCategoryCatalog(initialStoragePath, viewModelScope, directoryDispatcher,
         { settingsStore?.current ?: FileManagerSettings() }, categoryScanner)
@@ -147,7 +171,9 @@ class FileManagerViewModel(
         val current = indexedFiles(listOf(file), acrossCategories).singleOrNull() ?: return
         if (pendingOpen != null || isWriting) return
         if (preferredKind == null && fileManagerCategoryCanExtract(current)) {
-            archiveSession.open(fileManagerJoinPath(initialStoragePath, current.name), current.displayName, null)
+            contentGeneration++
+            navigateArchive(activePane, FileManagerArchiveLocation(fileManagerJoinPath(initialStoragePath, current.name), current.displayName, null))
+            showCategoryLocation()
             return
         }
         openManagedContent(fileManagerJoinPath(initialStoragePath, current.name), current.displayName, preferredKind ?: resolveFileOpenKind(current.displayName, null, settingsStore?.current?.openDefaults.orEmpty()), null)
@@ -270,7 +296,7 @@ class FileManagerViewModel(
 
     /** 记录从分类页进入的位置；在其中继续浏览时先退目录，到达入口再回分类页。 */
     fun showCategoryLocation() {
-        categoryLocationEntry = activePane to FileManagerLocation(activePaneState.path, activePaneState.environment)
+        categoryLocationEntry = activePane to paneLocation(activePaneState)
         categoryCatalog.showingLocation = true
     }
 
@@ -298,7 +324,7 @@ class FileManagerViewModel(
     val currentEnvironment: String?
         get() = paneState(activePane).environment
     val isRecycleBin: Boolean get() = currentEnvironment == "recycle"
-    val canCreateHere: Boolean get() = !isWriting && !isLoading && error == null && !isRecycleBin
+    val canCreateHere: Boolean get() = !isWriting && !isLoading && error == null && !isRecycleBin && !isBrowsingArchive
     val canPasteHere: Boolean get() = canCreateHere && fileManagerSupportsManagedFiles(currentEnvironment) &&
         fileManagerSupportsManagedFiles(clipboardSourceEnvironment) && clipboardFiles.isNotEmpty()
 
@@ -312,13 +338,15 @@ class FileManagerViewModel(
     /** 存储入口撤销后同时清理两栏历史与剪贴板，避免另一栏继续使用已经释放的授权。 */
     fun detachStorageEnvironment(environment: String?) {
         if (environment == null || isWriting) return
+        fun matches(location: FileManagerLocation) = location.environment == environment ||
+            location.archive?.outputLocation?.environment == environment
         FileManagerPane.entries.forEach { pane ->
-            if (paneState(pane).environment == environment) navigatePaneTo(pane, initialStoragePath, null, recordHistory = false)
-            updatePane(pane) { it.copy(backStack = it.backStack.filterNot { location -> location.environment == environment },
-                forwardStack = it.forwardStack.filterNot { location -> location.environment == environment }) }
+            if (matches(paneLocation(paneState(pane)))) navigatePaneTo(pane, initialStoragePath, null, recordHistory = false)
+            updatePane(pane) { it.copy(backStack = it.backStack.filterNot(::matches),
+                forwardStack = it.forwardStack.filterNot(::matches)) }
         }
         if (clipboardSourceEnvironment == environment) clearClipboard()
-        tabs.removeAll { it.environment == environment }
+        tabs.removeAll { it.environment == environment || it.archive?.outputLocation?.environment == environment }
         if (tabs.isEmpty()) tabs.add(TabItem(initialStoragePath, context.getString(R.string.file_manager_home), null))
         activeTabIndex = activeTabIndex.coerceIn(tabs.indices)
         contextMenuFile = null; showBottomActionMenu = false
@@ -526,7 +554,6 @@ class FileManagerViewModel(
             outputName = com.kiyori.runtime.tools.builtin.standard.archiveBaseName(s.name), archivePassword = s.password,
             archiveRememberPassword = s.rememberPassword,
             archiveDestination = FileManagerLocation(s.outputPath, s.outputEnvironment), archiveOtherLocation = captureOtherArchiveLocation())
-        archiveSession.close()
         readActionInspection(false)
     }
     private fun actionPath(state: FileManagerActionState, file: FileItem): String =
@@ -714,7 +741,16 @@ class FileManagerViewModel(
         }
         if (isLoading || error != null || pendingOpen != null) return
         val current = files.firstOrNull { it.name == file.name } ?: return
+        val request = ++contentGeneration
         if (current.isDirectory) { navigateToDirectory(current); return }
+        if (isBrowsingArchive) {
+            archiveSession.openEntry(current.name) { path, name ->
+                // 提取完成可能晚于另一栏的新打开请求；旧预览不能覆盖当前文档或播放器。
+                if (!closed && contentGeneration == request && pendingOpen == null) openManagedContent(path, name,
+                    preferredKind ?: resolveFileOpenKind(name, null, settingsStore?.current?.openDefaults.orEmpty()), null, archivePreview = true)
+            }
+            return
+        }
         val path = fileManagerJoinPath(currentPath, current.name)
         val environment = currentEnvironment
         if (!fileManagerSupportsManagedFiles(environment)) {
@@ -722,7 +758,7 @@ class FileManagerViewModel(
             return
         }
         if (preferredKind == null && fileManagerCategoryCanExtract(current)) {
-            archiveSession.open(path, current.displayName, environment)
+            navigateArchive(activePane, FileManagerArchiveLocation(path, current.displayName, environment))
             return
         }
         openManagedContent(path, current.name, preferredKind ?: resolveFileOpenKind(current.name, null, settingsStore?.current?.openDefaults.orEmpty()), environment)
@@ -1066,7 +1102,7 @@ class FileManagerViewModel(
         scrollPositions[Triple(pane, location, filter)] ?: FileManagerScrollPosition()
 
     fun paneCanGoBack(pane: FileManagerPane = activePane): Boolean =
-        paneState(pane).backStack.isNotEmpty()
+        paneState(pane).backStack.isNotEmpty() || paneState(pane).archive != null
 
     fun paneCanGoForward(pane: FileManagerPane = activePane): Boolean =
         paneState(pane).forwardStack.isNotEmpty()
@@ -1194,7 +1230,7 @@ class FileManagerViewModel(
                 current.path != state.path || current.environment != state.environment) return
             updatePane(pane) { it.copy(entries = projection.entries, files = projection.files, filesByName = projection.byName,
                 folderCount = projection.folderCount, fileCount = projection.fileCount, totalCount = projection.totalCount,
-                isLoading = pane in directoryReadsPending && it.isLoading) }
+                isLoading = if (it.archive != null) archiveSessions[pane]?.state?.loading == true else pane in directoryReadsPending && it.isLoading) }
             reconcileSelection(pane, projection.byName)
             categoryReveal?.takeIf { it.first == pane && it.second == FileManagerLocation(state.path, state.environment) }?.let { reveal ->
                 val index = projection.files.indexOfFirst { it.name == reveal.third }
@@ -1343,6 +1379,10 @@ class FileManagerViewModel(
             directoryReadsPending.remove(pane)
         }
         val oldLeft = leftPane
+        val leftArchive = archiveSessions.remove(FileManagerPane.LEFT)
+        val rightArchive = archiveSessions.remove(FileManagerPane.RIGHT)
+        if (rightArchive != null) archiveSessions[FileManagerPane.LEFT] = rightArchive
+        if (leftArchive != null) archiveSessions[FileManagerPane.RIGHT] = leftArchive
         leftPane = rightPane.copy(refreshing = false, presentationVersion = oldLeft.presentationVersion + 1)
         rightPane = oldLeft.copy(refreshing = false, presentationVersion = rightPane.presentationVersion + 1)
         val selected = leftSelectedFiles; leftSelectedFiles = rightSelectedFiles; rightSelectedFiles = selected
@@ -1354,6 +1394,8 @@ class FileManagerViewModel(
         contextMenuPane = otherPane(contextMenuPane)
         searchOriginPane = otherPane(searchOriginPane)
         searchDialogPane = otherPane(searchDialogPane)
+        categoryLocationEntry = categoryLocationEntry?.let { otherPane(it.first) to it.second }
+        categoryReveal = categoryReveal?.let { Triple(otherPane(it.first), it.second, it.third) }
         networkRefreshTimes.clear()
         FileManagerPane.entries.forEach { pane -> if (loading[otherPane(pane)] == true) loadPaneDirectory(pane, background = !paneState(pane).isLoading) }
         syncActiveTab(activePane)
@@ -1366,7 +1408,7 @@ class FileManagerViewModel(
         val sourcePane = activePane
         val targetPane = if (sourcePane == FileManagerPane.LEFT) FileManagerPane.RIGHT else FileManagerPane.LEFT
         val source = paneState(sourcePane)
-        navigatePaneTo(targetPane, source.path, source.environment, recordHistory = true)
+        navigatePaneTo(targetPane, source.path, source.environment, recordHistory = true, archive = source.archive)
     }
 
     // 取消负责及时停止工作，代际校验负责拒绝同路径刷新或 A-B-A 导航中晚到的结果。
@@ -1375,6 +1417,7 @@ class FileManagerViewModel(
     fun refreshVisibleDirectories() {
         if (closed || isWriting || showBottomActionMenu) return
         FileManagerPane.entries.forEach { pane ->
+            if (paneState(pane).archive != null) return@forEach
             if (paneState(pane).environment?.startsWith("network:") == true) {
                 val now = System.nanoTime()
                 if (now - (networkRefreshTimes[pane] ?: 0L) < 30_000_000_000L) return@forEach
@@ -1392,6 +1435,16 @@ class FileManagerViewModel(
         background: Boolean = false,
         manualRefresh: Boolean = false,
     ) {
+        val archive = paneState(pane).archive
+        if (archive != null && path == archive.displayPath && environment == "archive") {
+            directoryJobs.remove(pane)?.cancel()
+            projectionJobs.remove(pane)?.cancel()
+            directoryReadsPending.remove(pane)
+            directoryRequestVersions[pane] = (directoryRequestVersions[pane] ?: 0L) + 1L
+            archiveSessionFor(pane).open(archive, refresh = manualRefresh)
+            return
+        }
+        if (environment == "archive") { openError = "归档位置已失效，请从原目录重新打开压缩包"; return }
         projectionJobs.remove(pane)?.cancel()
         directoryJobs.remove(pane)?.cancel()
         startedPanes.add(pane)
@@ -1523,19 +1576,22 @@ class FileManagerViewModel(
         path: String,
         environment: String?,
         recordHistory: Boolean,
+        archive: FileManagerArchiveLocation? = null,
     ) {
         if (categoryReveal?.first == pane) categoryReveal = null
         val current = paneState(pane)
-        if (current.path == path && current.environment == environment) {
+        if (current.path == path && current.environment == environment && current.archive == archive) {
             loadPaneDirectory(pane, path, environment)
             return
         }
         clearPaneSelection(pane)
-        val location = FileManagerLocation(current.path, current.environment)
+        val location = paneLocation(current)
+        if (archive == null) archiveSessions[pane]?.close()
         updatePane(pane) {
             it.copy(
                 path = path,
                 environment = environment,
+                archive = archive,
                 files = emptyList(),
                 entries = emptyList(),
                 folderCount = 0, fileCount = 0, totalCount = 0, filesByName = emptyMap(),
@@ -1555,6 +1611,11 @@ class FileManagerViewModel(
             navigateUp()
             return
         }
+        activePaneState.archive?.let { archive ->
+            if (activePaneState.filesByName[dir.name]?.isDirectory != true) return
+            navigateArchive(activePane, archive.copy(directory = listOf(archive.directory, dir.name).filter { it.isNotEmpty() }.joinToString("/")))
+            return
+        }
         navigatePaneTo(
             pane = activePane,
             path = fileManagerJoinPath(currentPath, dir.name),
@@ -1567,6 +1628,14 @@ class FileManagerViewModel(
     fun navigateUp(): Boolean {
         if (isRecycleBin) return navigateBackDirectory()
         val state = paneState(activePane)
+        state.archive?.let { archive ->
+            when {
+                archive.directory.isNotEmpty() -> navigateArchive(activePane, archive.copy(directory = archive.directory.substringBeforeLast('/', "")))
+                archive.parent != null -> navigateArchive(activePane, archive.parent)
+                else -> navigatePaneTo(activePane, archive.outputLocation.path, archive.outputLocation.environment, recordHistory = true)
+            }
+            return true
+        }
         val parentPath = fileManagerParentPath(state.path) ?: return false
         navigatePaneTo(activePane, parentPath, state.environment, recordHistory = true)
         return true
@@ -1589,7 +1658,7 @@ class FileManagerViewModel(
             return true
         }
         if (returnToCategory && categoryLocationEntry ==
-            (activePane to FileManagerLocation(activePaneState.path, activePaneState.environment))) return false
+            (activePane to paneLocation(activePaneState))) return false
         return navigateBackDirectory()
     }
 
@@ -1609,12 +1678,14 @@ class FileManagerViewModel(
         if (previous == null) {
             return navigateUp()
         }
-        val current = FileManagerLocation(state.path, state.environment)
+        val current = paneLocation(state)
         clearPaneSelection(pane)
+        if (previous.archive == null) archiveSessions[pane]?.close()
         updatePane(pane) {
             it.copy(
                 path = previous.path,
                 environment = previous.environment,
+                archive = previous.archive,
                 files = emptyList(),
                 entries = emptyList(),
                 folderCount = 0, fileCount = 0, totalCount = 0, filesByName = emptyMap(),
@@ -1633,12 +1704,14 @@ class FileManagerViewModel(
         val pane = activePane
         val state = paneState(pane)
         val next = state.forwardStack.lastOrNull() ?: return false
-        val current = FileManagerLocation(state.path, state.environment)
+        val current = paneLocation(state)
         clearPaneSelection(pane)
+        if (next.archive == null) archiveSessions[pane]?.close()
         updatePane(pane) {
             it.copy(
                 path = next.path,
                 environment = next.environment,
+                archive = next.archive,
                 files = emptyList(),
                 entries = emptyList(),
                 folderCount = 0, fileCount = 0, totalCount = 0, filesByName = emptyMap(),
@@ -1655,6 +1728,23 @@ class FileManagerViewModel(
 
     fun navigateToPath(path: String, environment: String? = currentEnvironment) {
         if (path.isEmpty()) return
+        if (environment == "archive") {
+            val archive = activePaneState.archive ?: return
+            // 内层包的路径栏也能回到外层包；不能把外层虚拟路径交给真实目录工具。
+            val target = generateSequence(archive) { it.parent }.firstOrNull {
+                val root = it.copy(directory = "").displayPath
+                path == root.trimEnd('/') || path.startsWith(root)
+            }
+            if (target != null) {
+                val root = target.copy(directory = "").displayPath
+                val directory = if (path == root.trimEnd('/')) "" else path.removePrefix(root).trim('/')
+                if (directory.split('/').any { it == "." || it == ".." }) { openError = "请输入归档内的有效目录"; return }
+                navigateArchive(activePane, target.copy(directory = directory))
+            } else {
+                navigateToPath(path, archive.outputLocation.environment)
+            }
+            return
+        }
         if (environment == "recycle" && path != "/回收站") {
             openError = "回收站只提供恢复与彻底删除。浏览普通目录请先从存储抽屉切换位置。"
             return
@@ -1674,6 +1764,7 @@ class FileManagerViewModel(
         updatedTabs[activeTabIndex] = updatedTabs[activeTabIndex].copy(
             path = state.path,
             environment = state.environment,
+            archive = state.archive,
         )
         tabs.clear()
         tabs.addAll(updatedTabs)
@@ -1693,14 +1784,14 @@ class FileManagerViewModel(
         tabs.removeAt(index)
         activeTabIndex = activeTabIndex.coerceAtMost(tabs.lastIndex)
         val tab = tabs[activeTabIndex]
-        navigatePaneTo(activePane, tab.path, tab.environment, recordHistory = true)
+        navigatePaneTo(activePane, tab.path, tab.environment, recordHistory = true, archive = tab.archive)
     }
 
     fun switchTab(index: Int) {
         if (index !in tabs.indices) return
         activeTabIndex = index
         val tab = tabs[index]
-        navigatePaneTo(activePane, tab.path, tab.environment, recordHistory = true)
+        navigatePaneTo(activePane, tab.path, tab.environment, recordHistory = true, archive = tab.archive)
     }
 
     fun createNewFolder(folderName: String) = createEntry(folderName, directory = true)
@@ -1708,7 +1799,7 @@ class FileManagerViewModel(
     fun createNewFile(fileName: String) = createEntry(fileName, directory = false)
 
     fun beginCreateEntry() {
-        if (isWriting || isRecycleBin) return
+        if (!canCreateHere) return
         creationLocation = FileManagerLocation(currentPath, currentEnvironment)
         newEntryName = ""
         creationError = null
@@ -1728,6 +1819,7 @@ class FileManagerViewModel(
         creationError = fileManagerNameError(name)
         if (creationError != null) return
         val location = creationLocation ?: FileManagerLocation(currentPath, currentEnvironment)
+        if (location.environment == "archive" || location.archive != null) { creationError = "压缩包内不能新建项目，请先解压"; return }
         if (location.environment == "recycle") { creationError = "回收站不能新建项目"; return }
         creationLocation = location
         isCreating = true
@@ -1786,6 +1878,10 @@ class FileManagerViewModel(
     }
 
     fun searchFiles(query: String, requestedLocation: FileManagerLocation? = null, requestedPane: FileManagerPane = activePane) {
+        if ((if (requestedLocation != null) requestedLocation.environment else currentEnvironment) == "archive") {
+            openError = "归档内请使用顶栏筛选搜索当前目录；递归与内容搜索请先解压。"
+            return
+        }
         val options = try { searchForm.options(query) } catch (failure: IllegalArgumentException) {
             searchError = failure.message; return
         }
@@ -1910,6 +2006,7 @@ class FileManagerViewModel(
     private var clipboardVersion = 0L
 
     fun setClipboard(files: List<FileItem>, isCut: Boolean) {
+        if (isBrowsingArchive) { openError = "请先解压到目标目录，再复制或移动其中的文件"; return }
         clipboardVersion++
         clipboardFiles.clear()
         clipboardFiles.addAll(files.filter { it.name != ".." })
@@ -2202,6 +2299,7 @@ class FileManagerViewModel(
         val file = contextMenuFile ?: return
         if (file.name == "..") return
         val pane = paneState(contextMenuPane)
+        if (pane.archive != null) { openError = "压缩包内不能重命名，请先解压"; return }
         renameState = FileManagerRenameState(
             request = FileManagerRenameRequest(file.name, FileManagerLocation(pane.path, pane.environment)),
             newName = file.name,
@@ -2222,6 +2320,9 @@ class FileManagerViewModel(
     fun confirmRename() {
         if (isWriting || renameState.unknown || closed) return
         val request = renameState.request ?: return
+        if (request.location.environment == "archive" || request.location.archive != null) {
+            renameState = renameState.copy(error = "压缩包内不能重命名，请先解压"); return
+        }
         val name = renameState.newName
         val error = fileManagerNameError(name) ?: if (name == request.name) "请输入不同的名称" else null
         if (error != null) {
@@ -2288,6 +2389,8 @@ class FileManagerViewModel(
 
     override fun onCleared() {
         closed = true
+        archiveSessions.values.forEach { it.dispose() }
+        archiveSessions.clear()
         stopTransferAfterCurrent()
     }
 

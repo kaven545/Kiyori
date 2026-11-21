@@ -1,6 +1,6 @@
 package com.kiyori.feature.files
 
-import com.kiyori.feature.files.components.archiveDirectoryRows
+import com.kiyori.feature.files.viewmodel.archiveDirectoryRows
 import com.kiyori.runtime.tools.builtin.standard.ManagedArchiveEntry
 import org.junit.Assert.*
 import org.junit.Test

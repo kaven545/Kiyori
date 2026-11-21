@@ -82,6 +82,8 @@ fun FileContextMenu(
     indexedLabel: String = "分类",
     toolsEnabled: Boolean = true,
     zipEnabled: Boolean = !indexedFiles,
+    archiveBrowsing: Boolean = false,
+    archiveExtractEnabled: Boolean = true,
 ) {
     if (!showMenu) return
     val hasItem = contextMenuFile != null && selectionCount > 0
@@ -108,15 +110,16 @@ fun FileContextMenu(
         MenuAction(if (recycleBin) "永久删除" else "删除", Icons.Outlined.DeleteOutline, KiyoriIconRole.DANGER, !writing && (localActions || recycleBin) && hasItem, onDelete),
         MenuAction(if (selectionCount > 1) "批量改名" else "重命名", Icons.Outlined.DriveFileRenameOutline, KiyoriIconRole.SITE_SETTINGS, !writing && localActions && hasItem && !recycleBin , onRename),
         MenuAction("压缩", Icons.Outlined.FolderZip, KiyoriIconRole.BACKUP, !writing && localActions && hasItem && zipEnabled, onZip),
-        MenuAction("解压", Icons.Outlined.Unarchive, KiyoriIconRole.UPLOAD, !writing && localActions && hasItem && allArchives, onExtract),
+        MenuAction(if (archiveBrowsing) "解压当前压缩包" else "解压", Icons.Outlined.Unarchive, KiyoriIconRole.UPLOAD,
+            !writing && (archiveBrowsing && archiveExtractEnabled || localActions && hasItem && allArchives), onExtract),
         MenuAction("分享", Icons.Outlined.Share, KiyoriIconRole.LINK, !writing && localActions && hasItem, onShare),
         MenuAction("属性", Icons.Outlined.Info, KiyoriIconRole.STORAGE, !writing && hasItem && (localActions || recycleBin), onProperties),
         MenuAction("工具箱", KiyoriActionIcons.toolbox, KiyoriIconRole.TOOLS, toolsEnabled, onTools),
         MenuAction(if (allSelected) "全不选" else "全选", Icons.Outlined.SelectAll, KiyoriIconRole.SECURITY, canSelect, if (allSelected) onClearSelection else onSelectAll),
         MenuAction("反选", Icons.Outlined.FlipToBack, KiyoriIconRole.AUTOMATION, canSelect, onInvertSelection),
         MenuAction("打开方式", Icons.AutoMirrored.Outlined.OpenInNew, KiyoriIconRole.BROWSER, singleItem && !writing && localActions && !contextMenuFile.isDirectory, onOpen),
-        MenuAction("加书签", Icons.Outlined.BookmarkAdd, KiyoriIconRole.FAVORITE, singleItem && !recycleBin && !indexedFiles, onBookmark),
-        MenuAction("加工作区", Icons.Outlined.CreateNewFolder, KiyoriIconRole.ACCOUNT, singleItem && !recycleBin && contextMenuFile.isDirectory && !indexedFiles, onWorkspace),
+        MenuAction("加书签", Icons.Outlined.BookmarkAdd, KiyoriIconRole.FAVORITE, singleItem && !recycleBin && !indexedFiles && !archiveBrowsing, onBookmark),
+        MenuAction("加工作区", Icons.Outlined.CreateNewFolder, KiyoriIconRole.ACCOUNT, singleItem && !recycleBin && contextMenuFile.isDirectory && !indexedFiles && !archiveBrowsing, onWorkspace),
     )
     // 复用浏览器菜单几何和动画：无展开锚点，手势只滚动内容，不能把菜单上拉为全屏。
     KiyoriContentTheme {
@@ -147,7 +150,8 @@ fun FileContextMenu(
                                 Text("${if (indexedFiles) indexedLabel else if (sourceIsLeft) "左栏" else "右栏"} · ${if (recycleBin) "回收站" else environmentLabel} · ${if (hasItem) "${selectionCount.coerceAtLeast(1)} 项" else "未选择项目"}", style = MaterialTheme.typography.labelMedium)
                                 Text(fullPath, maxLines = 1, overflow = TextOverflow.StartEllipsis, style = MaterialTheme.typography.bodySmall)
                                 if (selectionCount > 1 && !recycleBin) Text(if (indexedFiles) "打开方式需单选" else "打开方式、添加书签和工作区需单选", style = MaterialTheme.typography.labelSmall)
-                                if (!localActions && !recycleBin) Text("此位置支持浏览与收藏；文件写操作尚未接入", style = MaterialTheme.typography.labelSmall)
+                                if (archiveBrowsing) Text("压缩包内只读浏览；文件临时副本会被后续清理，保留修改请先另存，复制或移动前请先解压。", style = MaterialTheme.typography.labelSmall)
+                                else if (!localActions && !recycleBin) Text("此位置支持浏览与收藏；文件写操作尚未接入", style = MaterialTheme.typography.labelSmall)
                             }
                             actions.chunked(5).forEach { row ->
                                 Row(Modifier.fillMaxWidth()) {
