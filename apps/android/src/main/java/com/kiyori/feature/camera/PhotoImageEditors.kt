@@ -181,12 +181,14 @@ internal fun PhotoCameraPreview(state: PhotoCameraState, modifier: Modifier, onE
 /**
  * 框选页。裁剪库负责 EXIF、缩放/平移与角点约束；输出写入本应用 FileProvider 的缓存 URI
  * （裁剪库只接受 content://，传 file:// 会抛 SecurityException）。
- * [floating] 为浮球截图版：隐藏状态栏、提示叠在图上、左右为纯文字按钮，并提供「关闭悬浮窗」。
+ * [floating] 为浮球截图版：隐藏状态栏，截图等比缩小在上方区域（参考图 y 56dp 起、距底 158dp 止），
+ * 提示叠在图片下部，底部黑色操作区放返回 / 确认 / 旋转，右上角为「关闭悬浮窗」。
  */
 @Composable
 internal fun PhotoCropScreen(
     source: Uri,
     floating: Boolean,
+    backLabel: String,
     onBack: () -> Unit,
     onCropped: (Uri) -> Unit,
     onError: (String) -> Unit,
@@ -206,7 +208,8 @@ internal fun PhotoCropScreen(
             borderCornerThickness = with(density) { 3.2.dp.toPx() }
             borderCornerLength = with(density) { 16.dp.toPx() }
             borderCornerOffset = with(density) { 1.6.dp.toPx() }
-            backgroundColor = PhotoTokens.CROP_MASK
+            // 浮球截图通常是浅色页面，参考图框外压暗到约 29% 亮度；相机照片沿用较浅遮罩。
+            backgroundColor = if (floating) PhotoTokens.CROP_MASK_SCREEN else PhotoTokens.CROP_MASK
             showProgressBar = false
         })
     } }
@@ -214,7 +217,10 @@ internal fun PhotoCropScreen(
     var saving by remember(source) { mutableStateOf(false) }
     var imageWidth by remember(source) { mutableIntStateOf(3) }
     var imageHeight by remember(source) { mutableIntStateOf(4) }
-    // 用户旋转次数单独记录：载入时的 EXIF 方向已写入位图，奇数次 90° 旋转才对调宽高。
+    // wholeImageRect 是未按 EXIF 旋转的原图尺寸，显示方向由 rotatedDegrees（EXIF + 用户旋转）决定；
+    // 只按 wholeImageRect 算比例会把竖拍照片放进横向 4:3 盒子而缩成窄条。
+    var degrees by remember(source) { mutableIntStateOf(0) }
+    // 用户旋转次数单独保存，仅用于进程重建后重放；比例与初始框一律读取裁剪库的实际角度。
     var turns by rememberSaveable(source) { mutableIntStateOf(0) }
     var initialRectApplied by remember(source) { mutableStateOf(false) }
     var output by remember(source) { mutableStateOf<File?>(null) }
@@ -223,6 +229,7 @@ internal fun PhotoCropScreen(
             if (failure != null) { AppLogger.e("PhotoCrop", "载入图片失败", failure); latestError("无法读取这张图片，请重新取图"); return@setOnSetImageUriCompleteListener }
             cropView.wholeImageRect?.let { rect -> if (rect.width() > 0 && rect.height() > 0) { imageWidth = rect.width(); imageHeight = rect.height() } }
             repeat(turns) { cropView.rotateImage(90) }
+            degrees = cropView.rotatedDegrees
             loaded = true
         }
         view.setOnCropImageCompleteListener { _, result ->
@@ -243,19 +250,22 @@ internal fun PhotoCropScreen(
             if (saving) output?.delete()
         }
     }
-    // 视图按图片比例重新布局后再设置初始框（x 8%–92%、y 40%–70%），否则会被首帧布局覆盖。
+    // 视图按图片比例重新布局后再设置初始框，否则会被首帧布局覆盖。框按显示方向的比例给出，
+    // 再换算到裁剪库使用的未旋转坐标；用户旋转过的图片保留裁剪库默认框。
     LaunchedEffect(loaded) {
         if (!loaded || initialRectApplied || turns != 0) return@LaunchedEffect
         withFrameNanos { }; withFrameNanos { }
         try {
             view.wholeImageRect?.let { whole ->
-                view.cropRect = Rect((whole.width() * .08f).toInt(), (whole.height() * .40f).toInt(), (whole.width() * .92f).toInt(), (whole.height() * .70f).toInt())
+                val display = if (floating) PHOTO_SCREEN_INITIAL_CROP else PHOTO_CAMERA_INITIAL_CROP
+                val rect = photoCropRectForDisplay(whole.width(), whole.height(), view.rotatedDegrees, display)
+                view.cropRect = Rect(rect[0], rect[1], rect[2], rect[3])
             }
         } catch (failure: Exception) { AppLogger.w("PhotoCrop", "无法设置初始框选区", failure) }
         initialRectApplied = true
     }
-    val ratio = if (turns % 2 == 0) imageWidth.toFloat() / imageHeight else imageHeight.toFloat() / imageWidth
-    fun rotate() { if (loaded && !saving) { view.rotateImage(90); turns = (turns + 1) % 4 } }
+    val ratio = photoDisplayAspectRatio(imageWidth, imageHeight, degrees).coerceIn(.2f, 5f)
+    fun rotate() { if (loaded && !saving) { view.rotateImage(90); turns = (turns + 1) % 4; degrees = view.rotatedDegrees } }
     fun confirm() {
         if (!loaded || saving) return
         var file: File? = null
@@ -276,34 +286,44 @@ internal fun PhotoCropScreen(
     BoxWithConstraints(Modifier.fillMaxSize().background(Color.Black)) {
         val width = maxWidth
         val scale = width / PhotoTokens.REFERENCE_WIDTH
-        Column(Modifier.fillMaxSize()) {
-            if (floating) Spacer(Modifier.height(56.dp)) else Spacer(Modifier.statusBarsPadding().height(63.2.dp))
-            Box(Modifier.fillMaxWidth().weight(1f, fill = false).aspectRatio(ratio.coerceIn(.2f, 5f)), contentAlignment = Alignment.Center) {
+        if (floating) {
+            // 参考图：图片区 y 56dp 至距底 158dp；按比例等比缩放后水平居中（竖屏截图约占宽度 74%）。
+            val regionTop = 56.dp
+            val regionHeight = (maxHeight - regionTop - 158.dp).coerceAtLeast(120.dp)
+            val fitWidth = minOf(width, regionHeight * ratio)
+            val fitHeight = fitWidth / ratio
+            Box(Modifier.align(Alignment.TopCenter).padding(top = regionTop + (regionHeight - fitHeight) / 2).size(fitWidth, fitHeight),
+                contentAlignment = Alignment.Center) {
                 AndroidView(factory = { view }, modifier = Modifier.fillMaxSize())
                 if (!loaded || saving) CircularProgressIndicator(color = Color.White, strokeWidth = 2.dp)
-                if (floating) Text(hint, Modifier.align(Alignment.BottomCenter).padding(bottom = 28.dp), style = PhotoHintStyle)
+                Text(hint, Modifier.align(Alignment.BottomCenter).padding(bottom = 30.dp), style = PhotoHintStyle, maxLines = 1)
             }
-            Box(Modifier.fillMaxWidth().height(if (floating) 140.dp else 172.dp)) {
-                if (floating) {
-                    Text("返回", Modifier.centerAt(scale * 71.5f, 72.dp).plainClick("返回原应用", onClick = onBack).padding(12.dp), color = Color.White, fontSize = 15.sp)
-                    PhotoConfirmButton(Modifier.centerAt(width / 2, 72.dp), 70.dp, loaded, saving, ::confirm)
-                    Text("旋转", Modifier.centerAt(scale * 312.5f, 72.dp).plainClick("顺时针旋转90度", onClick = ::rotate).padding(12.dp), color = Color.White, fontSize = 15.sp)
-                } else {
-                    Text(hint, Modifier.centerAt(width / 2, 58.5.dp), style = PhotoHintStyle)
-                    PhotoCropSideButton(PhotoGlyph.UNDO, "重拍", Modifier.centerAt(scale * 71.5f, 137.dp), onBack)
-                    PhotoConfirmButton(Modifier.centerAt(width / 2, 137.dp), 64.dp, loaded, saving, ::confirm)
-                    PhotoCropSideButton(PhotoGlyph.ROTATE, "旋转", Modifier.centerAt(scale * 312.5f, 137.dp), ::rotate)
-                }
+            val buttonY = maxHeight - 86.7.dp
+            Text("返回", Modifier.centerAt(scale * 80f, buttonY).plainClick("返回原应用", onClick = onBack).padding(12.dp), color = Color.White, fontSize = 15.sp)
+            PhotoConfirmButton(Modifier.centerAt(width / 2, buttonY), 70.dp, loaded, saving, ::confirm)
+            Text("旋转", Modifier.centerAt(scale * 304f, buttonY).plainClick("顺时针旋转90度", onClick = ::rotate).padding(12.dp), color = Color.White, fontSize = 15.sp)
+            Row(Modifier.align(Alignment.TopEnd).padding(top = 107.6.dp, end = 21.dp).size(94.5.dp, 30.dp)
+                .background(Color.Black, RoundedCornerShape(10.dp)).border(1.dp, Color(0xFF666666), RoundedCornerShape(10.dp))
+                .plainClick("关闭悬浮窗", onClick = onCloseFloating), verticalAlignment = Alignment.CenterVertically) {
+                Spacer(Modifier.width(9.dp))
+                PhotoGlyphIcon(PhotoGlyph.POWER, Modifier.size(14.dp), strokeWidth = 1.6.dp)
+                Spacer(Modifier.width(5.dp))
+                Text("关闭悬浮窗", color = Color.White, fontSize = 13.sp, maxLines = 1)
+            }
+        } else Column(Modifier.fillMaxSize()) {
+            // 参考图：图片顶 103dp（含状态栏），满宽 3:4；其下 172dp 操作区，提示 58.5dp、按钮 137dp。
+            Spacer(Modifier.statusBarsPadding().height(63.2.dp))
+            Box(Modifier.fillMaxWidth().weight(1f, fill = false).aspectRatio(ratio), contentAlignment = Alignment.Center) {
+                AndroidView(factory = { view }, modifier = Modifier.fillMaxSize())
+                if (!loaded || saving) CircularProgressIndicator(color = Color.White, strokeWidth = 2.dp)
+            }
+            Box(Modifier.fillMaxWidth().height(172.dp)) {
+                Text(hint, Modifier.centerAt(width / 2, 58.5.dp), style = PhotoHintStyle)
+                PhotoCropSideButton(PhotoGlyph.UNDO, backLabel, Modifier.centerAt(scale * 71.5f, 137.dp), onBack)
+                PhotoConfirmButton(Modifier.centerAt(width / 2, 137.dp), 64.dp, loaded, saving, ::confirm)
+                PhotoCropSideButton(PhotoGlyph.ROTATE, "旋转", Modifier.centerAt(scale * 312.5f, 137.dp), ::rotate)
             }
             Spacer(Modifier.navigationBarsPadding())
-        }
-        if (floating) Row(Modifier.align(Alignment.TopEnd).padding(top = 110.dp, end = 13.dp).size(97.dp, 31.dp)
-            .background(Color.Black, RoundedCornerShape(10.dp)).border(1.dp, Color(0xFF666666), RoundedCornerShape(10.dp))
-            .plainClick("关闭悬浮窗", onClick = onCloseFloating), verticalAlignment = Alignment.CenterVertically) {
-            Spacer(Modifier.width(10.dp))
-            PhotoGlyphIcon(PhotoGlyph.POWER, Modifier.size(14.dp), strokeWidth = 1.6.dp)
-            Spacer(Modifier.width(5.dp))
-            Text("关闭悬浮窗", color = Color.White, fontSize = 13.sp, maxLines = 1)
         }
     }
 }

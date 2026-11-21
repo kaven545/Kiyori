@@ -19,7 +19,7 @@ internal fun launchPhotoWorkbench(context: Context, tool: PhotoTool = PhotoTool.
     context.startActivity(intent)
 }
 
-class PhotoWorkbenchActivity : ComponentActivity() {
+open class PhotoWorkbenchActivity : ComponentActivity() {
     private val model: PhotoWorkbenchViewModel by viewModels()
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -27,8 +27,10 @@ class PhotoWorkbenchActivity : ComponentActivity() {
         // 相机工作台始终为黑底，系统栏使用浅色图标，与取景页一致。
         enableEdgeToEdge(statusBarStyle = SystemBarStyle.dark(Color.TRANSPARENT), navigationBarStyle = SystemBarStyle.dark(Color.BLACK))
         if (savedInstanceState == null) acceptIntent(intent)
-        setContent { KiyoriTheme { PhotoWorkbenchScreen(model, ::finish) } }
+        setContent { KiyoriTheme { PhotoWorkbenchScreen(model, ::closeWorkbench) } }
     }
+    /** 首页与 AI 入口在 Kiyori 主任务内，结束后回到调用页。 */
+    protected open fun closeWorkbench() = finish()
     override fun onNewIntent(intent: Intent) { super.onNewIntent(intent); setIntent(intent); acceptIntent(intent) }
     private fun acceptIntent(intent: Intent) {
         val image = intent.data
@@ -48,6 +50,15 @@ class PhotoWorkbenchActivity : ComponentActivity() {
         private const val EXTRA_CURRENT_CHAT = "photo_current_chat"
         private const val EXTRA_CHAT_ID = "photo_chat_id"
         internal fun intent(context: Context, tool: PhotoTool = PhotoTool.QUESTION, useCurrentChat: Boolean = false, chatId: String? = null) = Intent(context, PhotoWorkbenchActivity::class.java).putExtra(EXTRA_TOOL, tool.name).putExtra(EXTRA_CURRENT_CHAT, useCurrentChat).putExtra(EXTRA_CHAT_ID, chatId)
-        internal fun screenshotIntent(context: Context, uri: android.net.Uri) = Intent(context, PhotoWorkbenchActivity::class.java).setData(uri).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+        /**
+         * 搜题球截图入口。目标 Activity 在清单中声明独立 taskAffinity + singleTask：
+         * 若仍用主 Activity 加 NEW_TASK，系统会把整个 Kiyori 主任务拉到前台，结束后露出首页而不是原应用。
+         */
+        internal fun screenshotIntent(context: Context, uri: android.net.Uri) = Intent(context, PhotoFloatingWorkbenchActivity::class.java).setData(uri).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
     }
+}
+
+/** 搜题球专用宿主：独立任务、不进最近任务；结束时移除整个任务，返回点击搜题球前的应用。 */
+class PhotoFloatingWorkbenchActivity : PhotoWorkbenchActivity() {
+    override fun closeWorkbench() = finishAndRemoveTask()
 }

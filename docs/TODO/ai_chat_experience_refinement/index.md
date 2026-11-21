@@ -4,6 +4,64 @@ status: verification_pending
 
 # AI 对话全界面与交互优化
 
+## 2026-11-21 拍照工作台第二轮：浮球回原应用、像素对齐与答案排版
+
+状态：`verification_pending`。起点 `34320b7d6`。代码、定向单元与构建验证见下方记录；
+未连接 Android 设备，像素叠图与现场交互未运行。
+
+- 目标：搜题球每搜完一题回到正在使用的应用；删除「深度解题」的「新」角标与「悬浮窗搜题」上方
+  「双击问」；浮球截图框选页、拍照问 AI 提问页按参考图重排；答案/历史抽屉与浏览器「历史」「下载」
+  抽屉同一宿主、标题栏与初始高度；拍题回答逐项解析并给出知识点与易错点；修复流式闪烁。
+- 非目标：不实现图片工具胶囊（找同款等）、长按语音与 AI 生成的建议问题；不改历史 schema、
+  模型配置或版本号。
+
+### 根因核实
+
+| 问题 | 根因 | 修复 |
+| --- | --- | --- |
+| 浮球搜题后回到 Kiyori 首页 | 截图 Intent 以 `NEW_TASK` 启动主任务中的 `PhotoWorkbenchActivity`，选屏页也无独立 affinity，系统把整个主任务拉到前台 | 新增 `PhotoFloatingWorkbenchActivity`（独立 `taskAffinity`、`singleTask`、不进最近任务，结束 `finishAndRemoveTask`）；选屏页改独立透明任务 |
+| 框选页图片缩成窄条 | `wholeImageRect` 是未旋转原图尺寸，竖拍照片按横向 4:3 计算盒子（实机盒高约 304dp，图宽约 228dp） | 比例与初始框按 `rotatedDegrees` 换算（`photoDisplayAspectRatio`、`photoCropRectForDisplay`），框内用实际角度而非 `turns` |
+| 答案文字持续闪烁 | 每段流把累积字符串交给 `MarkdownTextComposable`；静态渲染器 `remember(content)` 新建状态并以新 `rendererId` 重建画布、异步重解析全文 | 生成中改用 `toCharStream` + 流式渲染器，完成后共用同一渲染状态，再淡入分区排版 |
+| 抽屉与浏览器不一致 | 答案抽屉传入 `.72f` 并使用 `KiyoriDrawerScaffold` 纯文字标题 | 统一为默认高度、`KiyoriAccentTheme`、`WebSessionDrawerHeader`；历史抽屉同步 |
+
+### 逐页对照（参考图 1440×3104，1dp = 3.75px）
+
+| 页面 | 参考量取 | 改动前实机 | 本轮实现 |
+| --- | --- | --- | --- |
+| 浮球框选：图片区 | x 49.7–334.4dp，y 56–669.6dp，等比居中 | 满屏铺图，按钮压在图上 | 区域 y 56dp 至距底 158dp，按比例居中 |
+| 浮球框选：遮罩 | 框外白色压到 RGB 75 | 约 32% 黑 | `CROP_MASK_SCREEN` 约 71% 黑 |
+| 浮球框选：提示 | 中心 y 630dp（图片内下部），14sp 粗体 | 叠在底部按钮行 | 图片底内 30dp |
+| 浮球框选：按钮 | 返回 x 80dp、确认 x 192dp 外径 70dp、旋转 x 304dp，中心 y 741dp（距底 86.7dp） | 返回 x 71.5、旋转 x 312.5，紧贴图片 | 按参考坐标，距底 86.7dp |
+| 浮球框选：关闭悬浮窗 | x 269–363dp，y 107.6–137.8dp | 右边距 13dp、97×31dp | 右边距 21dp、94.5×30dp |
+| 拍题框选 | 图片顶 103dp 满宽 3:4，初始框 x 8%–92%、y 40%–70% | 竖拍图在横向盒内缩小，初始框偏移 | 比例与初始框按显示方向 |
+| 拍照问 AI：结构 | 拍照后直接进提问页，右上裁剪图标中心 (352, 94)dp | 先框选，再进黑底输入页 | 直接进提问页，点裁剪图标才框选 |
+| 拍照问 AI：图片 | y 123–635dp 满宽 | 居中缩小 | 顶 123dp，满宽 Fit |
+| 拍照问 AI：胶囊 | 左 16.5dp、高 36dp，行距约 8.5dp，工具行底距图片底约 10dp | 横向 chip 行 | 两条建议问题 + 工具行 |
+| 拍照问 AI：输入框 | y 651–704.6dp，左右 16.5dp，2dp 白描边，底色 RGB 40 | 52dp 深色胶囊 | 53.6dp、圆角 26.8dp、笔加星图标 |
+| 拍照问 AI：底部 | 返回中心 x 74.5dp；确认实心圆直径 63dp、RGB 41,85,236，中心距输入框底 52.4dp | 无 | 按参考坐标，三键导航时整体上移 |
+
+### 本轮本地验证
+
+- 定向单元 `:app:testDebugUnitTest --tests com.kiyori.feature.camera.PhotoQuestionPresentationTest`：
+  2026-11-21 退出 0，26 项通过、0 失败、0 跳过（新增逐项解析/知识点/易错点解析、旧格式兼容、
+  逐项解析回退、粗体答案前缀、显示比例与初始框坐标换算共 7 项）。
+- 文档检查 `check_documentation.py --base 34320b7d6`：610 个文件、0 个问题；`git diff --check` 通过。
+- 最终串行 `:app:assembleDebug --no-daemon --console=plain`：2026-11-21 退出 0，3 分 21 秒，
+  332 项任务（30 项执行、302 项最新）。产物 `build/android/app/outputs/apk/debug/app-debug.apk`
+  695366778 字节，23:18:18（Asia/Shanghai）生成，SHA-256：
+  `952b77fe91e6094aab4f027af0f3c09257f721a1c72bf4913e89d9bf86a6668c`。合并清单含
+  `PhotoFloatingWorkbenchActivity`（`:photo_floating`）与选屏页 `:photo_screen_permission` 任务亲和性。
+- 未连接设备：任务栈（`adb shell dumpsys activity activities`）、参考图叠图、流式无闪烁、
+  键盘与旋转、TalkBack/大字体/深色模式均为 `verification_pending`。
+
+### 自查补充
+
+- 浮球多次搜题：每题新建独立任务，ViewModel 状态不跨题；工作台可见时隐藏球，结束后球恢复。
+- 拍照问 AI 的待发送图可能就是源图：框选、重新框选与替换时不删除源图，页面结束时统一清理。
+- 生成中贴底跟随，用户上滑阅读时不抢滚动；键盘弹出时隐藏复制行，抽屉锚点由共享宿主抬高。
+- TalkBack：分区标题标记为 heading，选项卡片合并朗读并标出「本题答案」；颜色使用语义色，
+  深色模式自动换色。
+
 ## 2026-11-21 拍照工作台参考相机界面还原与裁剪崩溃修复
 
 状态：`verification_pending`。界面还原、悬浮球统一、裁剪崩溃修复与缓存清理已实现并通过本地

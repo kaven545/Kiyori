@@ -38,6 +38,8 @@ internal class PhotoWorkbenchViewModel(application: Application, private val sav
     var cropped by mutableStateOf(saved.get<String>("cropped")); private set
     var floating by mutableStateOf(saved.get<Boolean>("floating") ?: false); private set
     var chatId by mutableStateOf(saved.get<String>("chatId")); private set
+    /** 拍照问 AI 默认发送整图；用户点裁剪图标时才进入框选，框选页返回后保留原图。 */
+    var cropRequested by mutableStateOf(saved.get<Boolean>("cropRequested") ?: false); private set
     var boundChatId by mutableStateOf(saved.get<String>("boundChatId")); private set
     private var promptState by mutableStateOf(saved.get<String>("prompt") ?: "")
     var prompt: String
@@ -97,7 +99,9 @@ internal class PhotoWorkbenchViewModel(application: Application, private val sav
                 // 相机原片与浮球截图已复制为本次源图，立即释放；相册等外部 URI 不属于本应用，不做删除。
                 withContext(Dispatchers.IO) { ownedPhotoCacheFile(uri)?.delete(); discardOwned(source, cropped) }
                 source = input; saved["source"] = source
-                cropped = null; saved["cropped"] = null
+                // 拍题与浮球截图先框选；拍照问 AI 与参考相机一致，拍完直接进入提问页并发送整图。
+                cropped = if (tool == PhotoTool.ASK_AI && !fromScreen) input else null; saved["cropped"] = cropped
+                cropRequested = false; saved["cropRequested"] = false
                 floating = fromScreen; saved["floating"] = floating
                 chatId = null; saved["chatId"] = null
                 if (fromScreen) { boundChatId = null; saved["boundChatId"] = null; launchedFromChat = false; saved["launchedFromChat"] = false; selectTool(PhotoTool.QUESTION) }
@@ -109,15 +113,22 @@ internal class PhotoWorkbenchViewModel(application: Application, private val sav
     fun acceptCrop(uri: Uri) {
         val previous = cropped
         cropped = uri.toString(); saved["cropped"] = cropped; error = null
-        if (previous != cropped) discardOwned(previous)
+        cropRequested = false; saved["cropRequested"] = false
+        // 拍照问 AI 的待发送图可能就是源图本身，源图要留给再次框选。
+        if (previous != cropped && previous != source) discardOwned(previous)
     }
+    fun requestCrop() {
+        if (preparing || core.isLoading.value || source == null) return
+        cropRequested = true; saved["cropRequested"] = true
+    }
+    fun cancelCrop() { cropRequested = false; saved["cropRequested"] = false }
     fun reportError(message: String) { error = message }
     fun clearError() { error = null; core.getUiStateDelegate().clearError() }
     fun newImage() {
         if (preparing || core.isLoading.value) return
         discardOwned(source, cropped)
-        source = null; cropped = null; chatId = null; prompt = ""; followUpDraft = ""; pendingFollowUp = null; floating = false
-        listOf("source", "cropped", "chatId", "prompt", "floating").forEach { saved.remove<Any>(it) }
+        source = null; cropped = null; chatId = null; prompt = ""; followUpDraft = ""; pendingFollowUp = null; floating = false; cropRequested = false
+        listOf("source", "cropped", "chatId", "prompt", "floating", "cropRequested").forEach { saved.remove<Any>(it) }
         core.clearAttachments(); clearError()
     }
     fun recrop() {
@@ -125,7 +136,7 @@ internal class PhotoWorkbenchViewModel(application: Application, private val sav
         // 已发送的图片已复制到会话目录；旧裁剪输出只是缓存中间图，重新框选时立即释放。
         val previous = cropped
         cropped = null; saved["cropped"] = null
-        discardOwned(previous)
+        if (previous != source) discardOwned(previous)
     }
 
     fun openHistory(id: String) {
@@ -140,6 +151,7 @@ internal class PhotoWorkbenchViewModel(application: Application, private val sav
                 selectTool(if (meta?.group == PHOTO_AI_HISTORY_GROUP || id == boundChatId) PhotoTool.ASK_AI else PhotoTool.QUESTION)
                 discardOwned(source, cropped)
                 source = null; cropped = null; saved["source"] = null; saved["cropped"] = null
+                cropRequested = false; saved["cropRequested"] = false
             } catch (cancelled: CancellationException) { throw cancelled }
             catch (failure: Exception) { fail(failure) }
             finally { preparing = false }
@@ -150,8 +162,9 @@ internal class PhotoWorkbenchViewModel(application: Application, private val sav
         if (preparing || core.isLoading.value) return
         val image = cropped
         if (chatId == null && image == null) { error = "请先拍照或从相册选图并完成裁剪"; return }
-        if (tool == PhotoTool.ASK_AI && followUp == null && prompt.isBlank()) { error = "写下你想问 AI 的问题"; return }
-        val question = followUp?.trim() ?: if (tool == PhotoTool.QUESTION) photoQuestionPrompt(kind, prompt) else photoAskPrompt(prompt)
+        // 拍照问 AI 未输入问题时直接确认，按参考相机发送默认的「看图说明」问题。
+        val askText = prompt.trim().ifBlank { PHOTO_ASK_DEFAULT_QUESTION }
+        val question = followUp?.trim() ?: if (tool == PhotoTool.QUESTION) photoQuestionPrompt(kind, prompt) else photoAskPrompt(askText)
         if (question.isBlank()) return
         saved["prompt"] = prompt
         preparation = viewModelScope.launch {
@@ -168,7 +181,7 @@ internal class PhotoWorkbenchViewModel(application: Application, private val sav
                     val group = when { floating -> FLOATING_QUESTION_HISTORY_GROUP; tool == PhotoTool.QUESTION -> PHOTO_QUESTION_HISTORY_GROUP; else -> PHOTO_AI_HISTORY_GROUP }
                     val chat = history.createNewChat(group = group, setAsCurrentChat = false)
                     id = chat.id; chatId = id; saved["chatId"] = id
-                    history.updateChatTitle(id, "${group} · ${if (tool == PhotoTool.QUESTION) kind.label else prompt.take(28)}")
+                    history.updateChatTitle(id, "${group} · ${if (tool == PhotoTool.QUESTION) kind.label else askText.take(28)}")
                     check(core.switchChatLocalAwait(id) { chatId == id }) { "无法准备图片对话" }
                     if (launchedFromChat && tool == PhotoTool.ASK_AI && boundChatId == null) {
                         // 从空的 AI 输入页进入时，首个图片会话成为该页选中对话；首页和浮球不写全局选择。

@@ -27,7 +27,6 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
-import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
@@ -116,17 +115,20 @@ import androidx.compose.ui.unit.sp
 internal object PhotoTokens {
     val Blue = Color(0xFF2653F6)
     val ConfirmInner = Color(0xFF5660F6)
+    /** 拍照问 AI 提问页的实心确认圆（参考图取色 RGB 41,85,236）。 */
+    val AskConfirm = Color(0xFF2955EC)
     val Capsule = Color(0xFF232323)
     val Divider = Color(0xFF444444)
     val Scrim = Color.Black.copy(alpha = .6f)
     val TabIdle = Color(0xFF999999)
     val ShutterInner = Color(0xFF353535)
-    val Badge = Color(0xFFEC6454)
     val ChipIdle = Color.White.copy(alpha = .55f)
     val Grid = Color.White.copy(alpha = .3f)
     val DarkChip = Color(0xFF2B2B2B)
     val DarkButton = Color(0xFF2B2B2B)
     const val CROP_MASK = 0x52000000
+    /** 浮球截图框选：参考图框外白色压到 RGB 75，约 71% 黑色遮罩。 */
+    const val CROP_MASK_SCREEN = 0xB5000000.toInt()
     const val REFERENCE_WIDTH = 384f
 }
 
@@ -141,7 +143,7 @@ internal enum class PhotoAction(val label: String) {
     HD("超清模式"), SETTINGS("更多设置"),
 }
 
-internal data class PhotoChip(val label: String, val icon: ImageVector, val badge: Boolean = false)
+internal data class PhotoChip(val label: String, val icon: ImageVector)
 
 internal data class PhotoModeSpec(
     val segments: List<String>,
@@ -169,7 +171,7 @@ internal val PhotoTool.spec: PhotoModeSpec
             listOf(PhotoAction.RECENT_CORRECT, PhotoAction.STUDY), listOf(PhotoAction.ALBUM), PhotoOverlay.GRID)
         PhotoTool.QUESTION -> PhotoModeSpec(listOf("拍整页", "拍单题", "拍教辅", "录错题"), 1, PhotoSideMode.EXPANDED,
             listOf(PhotoAction.FLOAT_SEARCH, PhotoAction.SETTINGS),
-            listOf(PhotoChip("深度解题", Icons.Outlined.Psychology, badge = true), PhotoChip("极速拍题", Icons.Outlined.Bolt)), 1,
+            listOf(PhotoChip("深度解题", Icons.Outlined.Psychology), PhotoChip("极速拍题", Icons.Outlined.Bolt)), 1,
             listOf(PhotoAction.HISTORY, PhotoAction.STUDY), listOf(PhotoAction.FLOAT_SEARCH, PhotoAction.ALBUM), PhotoOverlay.FOCUS)
         PhotoTool.ASK_AI -> PhotoModeSpec(listOf("拍单图", "拍多图"), 0, PhotoSideMode.COLLAPSED, emptyList(), emptyList(), 0,
             listOf(PhotoAction.CHAT_HISTORY), listOf(PhotoAction.ALBUM), PhotoOverlay.STARS)
@@ -233,7 +235,7 @@ private val LabelShadow = Shadow(Color.Black.copy(alpha = .45f), Offset(0f, 1.5f
 
 /* ---------------- 自绘图标 ---------------- */
 
-internal enum class PhotoGlyph { SCAN_FRAME, FLOAT_SEARCH, HEX_SETTINGS, CHAT_HISTORY, STUDY, CLOSE, CHEVRON_DOWN, CHEVRON_UP, CHEVRON_RIGHT, CHECK, UNDO, ROTATE, POWER, ARROW_UP, BACK }
+internal enum class PhotoGlyph { SCAN_FRAME, FLOAT_SEARCH, HEX_SETTINGS, CHAT_HISTORY, STUDY, CLOSE, CHEVRON_DOWN, CHEVRON_UP, CHEVRON_RIGHT, CHECK, UNDO, ROTATE, POWER, ARROW_UP, BACK, CROP, PEN_SPARK, ARROW_RIGHT }
 
 @Composable
 internal fun PhotoGlyphIcon(glyph: PhotoGlyph, modifier: Modifier, color: Color = Color.White, strokeWidth: Dp = 1.8.dp) {
@@ -309,6 +311,29 @@ private fun DrawScope.drawPhotoGlyph(glyph: PhotoGlyph, color: Color, stroke: Fl
         }
         PhotoGlyph.ARROW_UP -> { seg(.5f, .9f, .5f, .1f); seg(.18f, .42f, .5f, .1f); seg(.82f, .42f, .5f, .1f) }
         PhotoGlyph.BACK -> { seg(.62f, .1f, .26f, .5f); seg(.26f, .5f, .62f, .9f) }
+        PhotoGlyph.ARROW_RIGHT -> { seg(.1f, .5f, .9f, .5f); seg(.56f, .16f, .9f, .5f); seg(.9f, .5f, .56f, .84f) }
+        // 裁剪：两条互相嵌套的直角折线，右上与左下各带一段旋转箭头（参考图右上角的裁剪入口）。
+        PhotoGlyph.CROP -> {
+            seg(.3f, .08f, .3f, .7f); seg(.3f, .7f, .92f, .7f)
+            seg(.08f, .3f, .7f, .3f); seg(.7f, .3f, .7f, .92f)
+            drawArc(color, 200f, 70f, false, Offset(.06f * w, .04f * h), Size(.5f * w, .5f * h), style = line)
+            drawArc(color, 20f, 70f, false, Offset(.44f * w, .46f * h), Size(.5f * w, .5f * h), style = line)
+        }
+        // 笔加星：输入框左侧「写问题」图标。
+        PhotoGlyph.PEN_SPARK -> {
+            val pen = Path().apply {
+                moveTo(.16f * w, .84f * h); cubicTo(.2f * w, .5f * h, .44f * w, .2f * h, .8f * w, .1f * h)
+                cubicTo(.74f * w, .42f * h, .5f * w, .66f * h, .16f * w, .84f * h)
+            }
+            drawPath(pen, color, style = line)
+            seg(.16f, .84f, .5f, .5f)
+            val c = p(.82f, .8f); val r = .14f * w
+            val star = Path().apply {
+                moveTo(c.x, c.y - r); quadraticTo(c.x, c.y, c.x + r, c.y); quadraticTo(c.x, c.y, c.x, c.y + r)
+                quadraticTo(c.x, c.y, c.x - r, c.y); quadraticTo(c.x, c.y, c.x, c.y - r); close()
+            }
+            drawPath(star, color)
+        }
     }
 }
 
@@ -475,11 +500,6 @@ private fun PhotoChipRow(chips: List<PhotoChip>, selected: Int, onSelect: (Int) 
                         Text(item.label, color = color, fontSize = 12.sp, fontWeight = if (active) FontWeight.Bold else FontWeight.Normal,
                             style = TextStyle(shadow = LabelShadow), maxLines = 1)
                     }
-                    if (item.badge) Box(Modifier.align(Alignment.TopEnd).offset(x = 2.dp, y = 1.dp).size(18.dp, 16.dp)
-                        .background(PhotoTokens.Badge, RoundedCornerShape(topStart = 8.dp, topEnd = 8.dp, bottomEnd = 8.dp, bottomStart = 2.dp)),
-                        contentAlignment = Alignment.Center) {
-                        Text("新", color = Color.White, fontSize = 10.sp, fontWeight = FontWeight.Bold)
-                    }
                 }
             }
         }
@@ -500,12 +520,6 @@ private fun PhotoBottomArea(tool: PhotoTool, spec: PhotoModeSpec, onToolSelected
                 PhotoActionIcon(action, Modifier.size(24.dp))
             }
             Text(action.label, Modifier.centerAt(cx, 133.9.dp), color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.Bold, maxLines = 1)
-            if (tool == PhotoTool.QUESTION && action == PhotoAction.FLOAT_SEARCH) {
-                Box(Modifier.centerAt(cx, 73.9.dp + 21.9.dp / 2).size(41.6.dp, 21.9.dp).background(PhotoTokens.Blue, RoundedCornerShape(6.dp)),
-                    contentAlignment = Alignment.Center) {
-                    Text("双击问", color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.Bold, maxLines = 1)
-                }
-            }
         }
         PhotoShutter(Modifier.centerAt(width / 2, 119.dp), enabled = tool != PhotoTool.COUNT, capturing = capturing, label = "拍摄${tool.label}", onClick = onShutter)
     }

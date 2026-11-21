@@ -111,8 +111,15 @@
         <!-- The cropper library is a NoActionBar app by default; keep its cancel/confirm menu visible. -->
         <activity android:name="com.kiyori.feature.camera.PhotoWorkbenchActivity"
             android:exported="false" android:launchMode="singleTop" />
+        <!-- 搜题球入口使用独立任务：不把 Kiyori 主任务拉到前台，结束后露出用户正在使用的应用。 -->
+        <activity android:name="com.kiyori.feature.camera.PhotoFloatingWorkbenchActivity"
+            android:exported="false" android:launchMode="singleTask"
+            android:taskAffinity=":photo_floating" android:excludeFromRecents="true"
+            android:autoRemoveFromRecents="true" />
         <activity android:name="com.kiyori.feature.camera.PhotoScreenPermissionActivity"
-            android:exported="false" android:theme="@style/Theme.Kiyori" android:excludeFromRecents="true" />
+            android:exported="false" android:theme="@android:style/Theme.Translucent.NoTitleBar"
+            android:taskAffinity=":photo_screen_permission" android:excludeFromRecents="true"
+            android:autoRemoveFromRecents="true" />
         <service android:name="com.kiyori.feature.camera.PhotoQuestionFloatingService"
             android:exported="false" android:foregroundServiceType="specialUse|mediaProjection">
             <property android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"

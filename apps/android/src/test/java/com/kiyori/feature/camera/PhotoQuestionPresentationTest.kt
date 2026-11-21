@@ -70,6 +70,58 @@ class PhotoQuestionPresentationTest {
             assertTrue(prompt.contains("用户补充：保留单位"))
         }
     }
+    @Test fun `current prompt asks for per option verdicts knowledge and pitfalls`() {
+        val prompt = photoQuestionPrompt(QuestionKind.CHOICE, "")
+        listOf("## 逐项解析", "## 知识点", "## 易错点", "## 记忆技巧", "- A：正确。理由").forEach { assertTrue(it, prompt.contains(it)) }
+        // 结果抽屉按这个前缀识别拍题请求并只显示补充要求，前缀不能随提示词改写。
+        assertTrue(prompt.startsWith("请仔细阅读这张图片，只解答框选的题目"))
+    }
+    @Test fun `new sectioned answer exposes verdicts knowledge pitfalls and memory`() {
+        val text = "## 题型\n单选题\n## 题目\n错误的是\n## 选项\nA. 甲\nB. 乙\n## 答案\nB．乙\n" +
+            "## 逐项解析\n- A：正确。符合定义\n- **B**：**错误**。偷换概念\n续行说明\n## 解析\n思路\n## 知识点\n- 定义\n## 易错点\n- 混淆\n## 记忆技巧\n口诀"
+        val parsed = requireNotNull(parsePhotoAnswer(text))
+        assertEquals("思路", parsed.analysis)
+        assertEquals("- 定义", parsed.knowledge)
+        assertEquals("- 混淆", parsed.pitfalls)
+        assertEquals("口诀", parsed.memory)
+        assertEquals("", parsed.takeaway)
+        val verdicts = parsePhotoOptionVerdicts(parsed.optionAnalysis)
+        assertEquals(listOf("A", "B"), verdicts.map { it.label })
+        assertEquals(listOf(true, false), verdicts.map { it.correct })
+        assertEquals("符合定义", verdicts[0].reason)
+        assertEquals("偷换概念\n续行说明", verdicts[1].reason)
+    }
+    @Test fun `legacy saved answers keep rendering through takeaway`() {
+        val parsed = requireNotNull(parsePhotoAnswer("## 题型\n选择题\n## 答案\nC\n## 解析\n旧解析\n## 要点\n旧要点"))
+        assertEquals("旧要点", parsed.takeaway)
+        assertEquals("", parsed.optionAnalysis)
+        assertEquals("", parsed.knowledge)
+    }
+    @Test fun `option verdicts fall back to original text when layout is not explicit`() {
+        assertTrue(parsePhotoOptionVerdicts("先看题干\n- A：正确。").isEmpty())
+        assertTrue(parsePhotoOptionVerdicts("- A：正确。一\n- A：错误。二").isEmpty())
+        val unknown = parsePhotoOptionVerdicts("A. 需要结合图示判断")
+        assertNull(unknown.single().correct)
+        assertEquals("需要结合图示判断", unknown.single().reason)
+    }
+    @Test fun `bold or prefixed answers still mark selected options`() {
+        assertEquals(setOf("C"), photoSelectedOptions("**C**. 压电材料"))
+        assertEquals(setOf("B"), photoSelectedOptions("正确答案：B"))
+    }
+    @Test fun `display ratio swaps for quarter turns`() {
+        assertEquals(4f / 3f, photoDisplayAspectRatio(4000, 3000, 0), 1e-4f)
+        assertEquals(3f / 4f, photoDisplayAspectRatio(4000, 3000, 90), 1e-4f)
+        assertEquals(4f / 3f, photoDisplayAspectRatio(4000, 3000, 180), 1e-4f)
+        assertEquals(3f / 4f, photoDisplayAspectRatio(4000, 3000, -90), 1e-4f)
+    }
+    @Test fun `initial crop maps display fractions back to unrotated image coordinates`() {
+        val display = floatArrayOf(.1f, .4f, .9f, .7f)
+        assertArrayEquals(intArrayOf(100, 400, 900, 700), photoCropRectForDisplay(1000, 1000, 0, display))
+        // 顺时针 90°：显示的上下对应原图左右，显示的左右对应原图下上。
+        assertArrayEquals(intArrayOf(400, 100, 700, 900), photoCropRectForDisplay(1000, 1000, 90, display))
+        assertArrayEquals(intArrayOf(100, 300, 900, 600), photoCropRectForDisplay(1000, 1000, 180, display))
+        assertArrayEquals(intArrayOf(300, 100, 600, 900), photoCropRectForDisplay(1000, 1000, 270, display))
+    }
     @Test fun `photo question keeps user question separate and requires uncertainty disclosure`() {
         val prompt = photoAskPrompt("  图里的原理是什么？  ")
         assertTrue(prompt.endsWith("\n\n图里的原理是什么？"))
