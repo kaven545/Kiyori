@@ -1,10 +1,7 @@
 package com.kiyori.feature.chat.components
 
-import android.Manifest
 import android.content.Context
-import android.content.pm.PackageManager
 import android.net.Uri
-import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
@@ -73,8 +70,6 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Popup
 import androidx.compose.ui.window.PopupProperties
-import androidx.core.content.ContextCompat
-import androidx.core.content.FileProvider
 import com.ai.assistance.operit.R
 import com.kiyori.data.skill.SkillRepository
 import com.kiyori.design.theme.KiyoriSurfaceTokens
@@ -83,7 +78,8 @@ import com.kiyori.runtime.extensions.toolpkg.PackageManager as ToolPackageManage
 import com.kiyori.runtime.tools.AIToolHandler
 import com.kiyori.ui.components.KiyoriSearchField
 import com.kiyori.ui.components.kiyoriIconColor
-import java.io.File
+import com.kiyori.feature.camera.launchPhotoWorkbench
+import com.kiyori.feature.camera.PhotoTool
 import kotlinx.coroutines.launch
 import androidx.compose.ui.platform.LocalResources
 
@@ -99,7 +95,7 @@ fun AttachmentSelectorPanel(
         onAttachLocation: () -> Unit = {},
         onAttachMemory: () -> Unit = {},
         onAttachPackage: (String) -> Unit = {},
-        onTakePhoto: (Uri) -> Unit,
+        photoChatId: String?,
         userQuery: String = "",
         externalCameraCaptureRequestId: Long? = null,
         onExternalCameraCaptureHandled: (Long) -> Unit = {},
@@ -108,15 +104,15 @@ fun AttachmentSelectorPanel(
     val context = LocalContext.current
     val localizedResources = LocalResources.current
     val coroutineScope = rememberCoroutineScope()
-    val launchCameraCapture = rememberCameraCaptureLauncher(
-        onTakePhoto = onTakePhoto,
+    val launchPhotoWorkbench = rememberPhotoWorkbenchLauncher(
+        photoChatId = photoChatId,
         onDismiss = onDismiss,
     )
 
     LaunchedEffect(visible, externalCameraCaptureRequestId) {
         val requestId = externalCameraCaptureRequestId
         if (visible && requestId != null) {
-            launchCameraCapture()
+            launchPhotoWorkbench()
             onExternalCameraCaptureHandled(requestId)
         }
     }
@@ -198,7 +194,7 @@ fun AttachmentSelectorPanel(
                                 AttachmentPanelItem(
                                         icon = Icons.Outlined.PhotoCamera,
                                         label = localizedResources.getString(R.string.attachment_camera),
-                                        onClick = launchCameraCapture
+                                        onClick = launchPhotoWorkbench
                                 ),
                                 AttachmentPanelItem(
                                         icon = Icons.Outlined.Memory,
@@ -349,7 +345,7 @@ fun AttachmentSelectorPopupPanel(
         onAttachLocation: () -> Unit = {},
         onAttachMemory: () -> Unit = {},
         onAttachPackage: (String) -> Unit = {},
-        onTakePhoto: (Uri) -> Unit,
+        photoChatId: String?,
         externalCameraCaptureRequestId: Long? = null,
         onExternalCameraCaptureHandled: (Long) -> Unit = {},
         onDismiss: () -> Unit
@@ -359,15 +355,15 @@ fun AttachmentSelectorPopupPanel(
     val context = LocalContext.current
     val localizedResources = LocalResources.current
     val coroutineScope = rememberCoroutineScope()
-    val launchCameraCapture = rememberCameraCaptureLauncher(
-            onTakePhoto = onTakePhoto,
+    val launchPhotoWorkbench = rememberPhotoWorkbenchLauncher(
+            photoChatId = photoChatId,
             onDismiss = onDismiss,
     )
 
     LaunchedEffect(externalCameraCaptureRequestId) {
         val requestId = externalCameraCaptureRequestId
         if (requestId != null) {
-            launchCameraCapture()
+            launchPhotoWorkbench()
             onExternalCameraCaptureHandled(requestId)
         }
     }
@@ -414,7 +410,7 @@ fun AttachmentSelectorPopupPanel(
                     AttachmentPanelItem(
                             icon = Icons.Outlined.PhotoCamera,
                             label = localizedResources.getString(R.string.attachment_camera),
-                            onClick = launchCameraCapture
+                            onClick = launchPhotoWorkbench
                     ),
                     AttachmentPanelItem(
                             icon = Icons.Outlined.Memory,
@@ -560,66 +556,18 @@ private data class AttachmentPackageOption(
 )
 
 @Composable
-private fun rememberCameraCaptureLauncher(
-        onTakePhoto: (Uri) -> Unit,
+private fun rememberPhotoWorkbenchLauncher(
+        photoChatId: String?,
         onDismiss: () -> Unit
 ): () -> Unit {
     val context = LocalContext.current
-    val localizedResources = LocalResources.current
-    val latestOnTakePhoto by rememberUpdatedState(onTakePhoto)
+    val latestChatId by rememberUpdatedState(photoChatId)
     val latestOnDismiss by rememberUpdatedState(onDismiss)
-    var tempCameraUri by remember { mutableStateOf<Uri?>(null) }
-
-    val takePictureLauncher =
-            rememberLauncherForActivityResult(contract = ActivityResultContracts.TakePicture()) { success ->
-                val capturedUri = tempCameraUri
-                tempCameraUri = null
-                if (success && capturedUri != null) {
-                    latestOnTakePhoto(capturedUri)
-                    latestOnDismiss()
-                }
-            }
-
-    fun launchCameraCapture() {
-        val uri = createTempCameraUri(context)
-        tempCameraUri = uri
-        takePictureLauncher.launch(uri)
-    }
-
-    val requestCameraPermissionLauncher =
-            rememberLauncherForActivityResult(contract = ActivityResultContracts.RequestPermission()) { isGranted ->
-                if (isGranted) {
-                    launchCameraCapture()
-                } else {
-                    Toast.makeText(
-                                    context,
-                                    localizedResources.getString(R.string.camera_permission_denied_toast),
-                                    Toast.LENGTH_SHORT
-                            )
-                            .show()
-                }
-            }
-
+    // 直接启动工作台 Activity；不经过一次性组合状态，避免重组或重建时重复打开相机。
     return {
-        val hasCameraPermission =
-                ContextCompat.checkSelfPermission(context, Manifest.permission.CAMERA) ==
-                        PackageManager.PERMISSION_GRANTED
-        if (hasCameraPermission) {
-            launchCameraCapture()
-        } else {
-            requestCameraPermissionLauncher.launch(Manifest.permission.CAMERA)
-        }
+        launchPhotoWorkbench(context, PhotoTool.ASK_AI, useCurrentChat = true, chatId = latestChatId)
+        latestOnDismiss()
     }
-}
-
-private fun createTempCameraUri(context: Context): Uri {
-    val authority = "${context.applicationContext.packageName}.fileprovider"
-    val tmpFile =
-            File.createTempFile("temp_image_", ".jpg", context.cacheDir).apply {
-                createNewFile()
-                deleteOnExit()
-            }
-    return FileProvider.getUriForFile(context, authority, tmpFile)
 }
 
 private fun getAttachmentSource(uri: Uri): String? {

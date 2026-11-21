@@ -52,6 +52,7 @@ class ChatHistoryDelegate(
         private val context: Context,
         private val coroutineScope: CoroutineScope,
         private val selectionMode: ChatSelectionMode = ChatSelectionMode.FOLLOW_GLOBAL,
+        private val initializeFromGlobalSelection: Boolean = true,
         private val onTokenStatisticsLoaded:
             (
                 chatId: String,
@@ -738,6 +739,8 @@ class ChatHistoryDelegate(
 
         coroutineScope.launch {
             var localInitialized = false
+            // 相机等短期窗口在显式取图/选择历史后才绑定会话，不读取主界面的初始选择。
+            if (selectionMode == ChatSelectionMode.LOCAL_ONLY && !initializeFromGlobalSelection) return@launch
             currentChatSelectionReadState.collectLatest { state ->
                 when (state) {
                     ChatSelectionReadState.Loading -> Unit

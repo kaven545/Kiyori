@@ -72,6 +72,16 @@ interface ConversationAuditDao {
     )
     fun observeLastEvent(chatId: String): Flow<ConversationAuditEventEntity?>
 
+    @Query("""
+        SELECT * FROM conversation_audit_events
+        WHERE chatId = :chatId AND messageTimestamp = :messageTimestamp
+          AND (variantIndex = :variantIndex OR variantIndex IS NULL)
+          AND eventType IN ('PROVIDER_TERMINAL', 'PROVIDER_TERMINAL_ERROR', 'ASSISTANT_PROJECTION_UPDATED')
+          AND terminalState IS NOT NULL
+        ORDER BY sequenceNumber DESC LIMIT 1
+    """)
+    fun observeMessageTerminal(chatId: String, messageTimestamp: Long, variantIndex: Int): Flow<ConversationAuditEventEntity?>
+
     @Query(
         """
         SELECT * FROM conversation_audit_events

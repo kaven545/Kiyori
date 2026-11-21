@@ -36,7 +36,8 @@ import kotlinx.coroutines.flow.combine
 class ChatServiceCore(
     private val context: Context,
     private val coroutineScope: CoroutineScope,
-    private val selectionMode: ChatSelectionMode = ChatSelectionMode.FOLLOW_GLOBAL
+    private val selectionMode: ChatSelectionMode = ChatSelectionMode.FOLLOW_GLOBAL,
+    private val initializeFromGlobalSelection: Boolean = true,
 ) {
     companion object {
         private const val TAG = "ChatServiceCore"
@@ -71,6 +72,7 @@ class ChatServiceCore(
     init {
         AppLogger.d(TAG, "ChatServiceCore 初始化")
         initializeDelegates()
+        coroutineScope.coroutineContext[Job]?.invokeOnCompletion { workspaceChangeTracker.clearOwner(workspaceTrackerOwnerId) }
     }
     
     private fun initializeDelegates() {
@@ -108,6 +110,7 @@ class ChatServiceCore(
             context = context,
             coroutineScope = coroutineScope,
             selectionMode = selectionMode,
+            initializeFromGlobalSelection = initializeFromGlobalSelection,
             onTokenStatisticsLoaded = {
                     chatId,
                     inputTokens,

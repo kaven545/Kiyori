@@ -163,6 +163,7 @@ import com.kiyori.ui.common.rememberLocal
 import com.kiyori.ui.components.KiyoriDrawerScaffold
 import com.kiyori.ui.components.KiyoriFolderIcon
 import com.kiyori.ui.components.KiyoriModalBottomDrawer
+import com.kiyori.feature.camera.FLOATING_QUESTION_HISTORY_GROUP
 import java.time.LocalDateTime
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
@@ -2472,6 +2473,27 @@ fun ChatHistorySelector(
                 contentPadding = PaddingValues(top = 8.dp, bottom = 24.dp),
                 verticalArrangement = Arrangement.spacedBy(2.dp)
             ) {
+                // 空分组只作入口提示；实际会话统一来自 Room 的 group，不创建占位聊天。
+                if (searchQuery.isBlank() && chatHistories.none { it.group == FLOATING_QUESTION_HISTORY_GROUP }) {
+                    item(key = "floating-question-reserved-group") {
+                        var expanded by remember { mutableStateOf(false) }
+                        Column {
+                            Row(
+                                Modifier.fillMaxWidth().clip(KiyoriUiShapes.control)
+                                    .clickable(role = Role.Button) { expanded = !expanded }
+                                    .heightIn(min = 48.dp).padding(horizontal = 8.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                            ) {
+                                KiyoriFolderIcon(imageVector = Icons.Outlined.Folder, contentDescription = null)
+                                Text(FLOATING_QUESTION_HISTORY_GROUP, Modifier.weight(1f), style = MaterialTheme.typography.titleSmall)
+                                Text("0", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                Icon(if (expanded) Icons.Default.KeyboardArrowUp else Icons.Default.KeyboardArrowDown, if (expanded) "收起悬浮搜题" else "展开悬浮搜题")
+                            }
+                            if (expanded) Text("暂无搜题记录。使用搜题悬浮球截图并确认解题后，对话默认保存在此分组。", Modifier.padding(horizontal = 16.dp, vertical = 12.dp), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                    }
+                }
                 if (filteredHistories.isEmpty()) {
                     item(key = "history-placeholder-state") {
                         when {

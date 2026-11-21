@@ -207,6 +207,14 @@ class MessageCoordinationDelegate(
         )
     }
 
+    /** 图片等输入端的能力预检必须使用发送时同一角色绑定，不能只检查全局 CHAT 映射。 */
+    suspend fun resolveInputModelConfig(chatId: String?, roleCardIdOverride: String? = null): com.ai.assistance.operit.data.model.ModelConfigData {
+        val roleCardId = resolveRoleCardId(chatId, roleCardIdOverride)
+        val (configId, modelIndex) = resolveRoleCardChatModelOverrides(roleCardId)
+        val service = if (chatId != null) EnhancedAIService.getChatInstance(context, chatId) else EnhancedAIService.getInstance(context)
+        return service.getModelConfigForFunction(FunctionType.CHAT, configId, modelIndex)
+    }
+
     private suspend fun resolveBoundRoleCardId(chatId: String?): String? {
         if (chatId.isNullOrBlank()) {
             return null

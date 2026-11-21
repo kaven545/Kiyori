@@ -92,6 +92,7 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.repeatOnLifecycle
 import com.ai.assistance.operit.R
 import com.kiyori.app.ai.AiHomeQuickAction
+import com.kiyori.feature.camera.launchPhotoWorkbench
 import com.kiyori.app.ai.weather.KiyoriWeatherRepository
 import com.kiyori.app.ai.weather.KiyoriWeatherState
 import com.kiyori.app.ai.weather.KiyoriWeatherVisual
@@ -396,6 +397,7 @@ private fun KiyoriHomeSearchFrame(
     useShortViewportLayout: Boolean,
     modifier: Modifier = Modifier,
 ) {
+    val context = LocalContext.current
     Box(
         modifier =
             modifier
@@ -465,7 +467,7 @@ private fun KiyoriHomeSearchFrame(
                     KiyoriHomeToolButton(
                         icon = Icons.Outlined.PhotoCamera,
                         contentDescription = stringResource(R.string.attachment_camera),
-                        onClick = { onAiQuickAction(AiHomeQuickAction.CAPTURE_PHOTO) },
+                        onClick = { launchPhotoWorkbench(context) },
                     )
                 }
             }

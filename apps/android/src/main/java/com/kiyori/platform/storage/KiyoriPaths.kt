@@ -11,6 +11,10 @@ import java.io.File
  * 如果在 facade 或消费者中重新拼接路径，同一数据可能被写入两个不同目录。
  */
 object KiyoriPaths {
+    fun photoConversationImagesDir(context: Context, chatId: String): File {
+        require(chatId.isNotBlank() && chatId != "." && chatId != ".." && '/' !in chatId && '\\' !in chatId)
+        return ensureDir(File(File(File(context.filesDir, PRIVATE_DIR_NAME), "photo-conversations"), chatId))
+    }
     fun imageProcessingModelsDir(context: Context): File = File(context.filesDir, "Kiyori/models/image-processing").apply { mkdirs() }
     fun imageProcessingRuntimeDir(context: Context): File = File(context.filesDir, "Kiyori/image-processing-runtime").apply { mkdirs() }
     fun imageProcessingSessionDir(context: Context): File = File(context.cacheDir, "image-processing/${java.util.UUID.randomUUID()}").apply { mkdirs() }

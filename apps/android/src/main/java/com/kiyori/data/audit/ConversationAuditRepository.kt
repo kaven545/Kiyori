@@ -646,6 +646,9 @@ class ConversationAuditRepository private constructor(
 
     fun observeAudit(chatId: String): Flow<ConversationAuditEntity?> = dao.observeAudit(chatId)
 
+    fun observeMessageTerminal(chatId: String, messageTimestamp: Long, variantIndex: Int): Flow<ConversationAuditEventEntity?> =
+        dao.observeMessageTerminal(chatId, messageTimestamp, variantIndex)
+
     fun observeLastEvent(chatId: String): Flow<ConversationAuditEventEntity?> =
         dao.observeLastEvent(chatId)
 

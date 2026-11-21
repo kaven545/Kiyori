@@ -109,6 +109,15 @@
         tools:replace="android:theme,android:icon,android:roundIcon">
 
         <!-- The cropper library is a NoActionBar app by default; keep its cancel/confirm menu visible. -->
+        <activity android:name="com.kiyori.feature.camera.PhotoWorkbenchActivity"
+            android:exported="false" android:launchMode="singleTop" />
+        <activity android:name="com.kiyori.feature.camera.PhotoScreenPermissionActivity"
+            android:exported="false" android:theme="@style/Theme.Kiyori" android:excludeFromRecents="true" />
+        <service android:name="com.kiyori.feature.camera.PhotoQuestionFloatingService"
+            android:exported="false" android:foregroundServiceType="specialUse|mediaProjection">
+            <property android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
+                android:value="User-started floating question capture control; captures only after explicit screen consent and a user click." />
+        </service>
         <activity
             android:name="com.canhub.cropper.CropImageActivity"
             android:theme="@style/Theme.Kiyori.Cropper"
