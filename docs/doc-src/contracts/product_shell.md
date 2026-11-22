@@ -49,6 +49,26 @@ MainActivity 保持稳定 Manifest 启动入口、公开 action/extra、Android 
   文件首页设置使用 `FILE_MANAGEMENT_HOME` 来源，权限子页逐级返回、设置根回原文件首页；
   双栏文件会话继续使用原 `FILE_MANAGER` 来源。详细布局与索引边界见[文件管理器架构](../architecture/kiyori_file_manager.md#首页存储位置)。
 
+
+## 负一屏清理
+
+`KiyoriDataCleanupPage` 是 `KiyoriShellChild.DATA_CLEANUP` 覆盖层，只做选择、确认与结果汇总，
+每个类别调用唯一 owner 的清除接口，不复制记录：
+
+| 类别 | owner 与动作 | 默认勾选 |
+| --- | --- | --- |
+| 缓存 | `KiyoriCacheSweeper` 清理 `cacheDir` / `externalCacheDir`，再以临时 `WebView.clearCache(true)` 释放网页缓存 | 是 |
+| 网页浏览历史 | `WebSessionHistoryStore.deleteHistory(null, null)` | 是 |
+| 小程序历史记录 | `DocumentWorkspace.removeHistoryRecords`（收藏保留）与 `MusicWorkspace.clearHistory` | 是 |
+| 搜索记录 | 浏览器 `clearSearchHistory`、`SettingsSearchHistoryStore.clear`、`MusicWorkspace.clearSearches` | 是 |
+| Cookie 与登录状态 | `CookiePrivacyManager.clearAllCookies`、`WebStorage.deleteAllData`、HTTP 认证 | 否 |
+| 网页账号密码 | `BrowserCredentialVault.clearAll`；保险库不可用时禁用 | 否 |
+
+- 缓存清理不进入 `Kiyori/`（ToolPkg 缓存与构建事务由模块回收）和 `WebView/`（Chromium 索引），
+  不跟随符号链接，并保留 5 分钟内修改过的条目，避免删除拍照、分享、上传等进行中的临时文件。
+- Cookie 与密码属于敏感类别，需要主动勾选；确认弹窗以错误色提示不可恢复。产品账号（GitHub、哔哩哔哩等）不在清理范围。
+- 结果按类别汇总成功与失败；任一类别失败不阻止其他类别，失败只记录异常类型。
+
 ## 模态 AI 抽屉
 
 - 品牌右侧模块名与返回 AI 首页的列表项显示“AI助手”，快捷行下不显示“AI功能”分组标题。
@@ -215,7 +235,7 @@ AI/音乐左抽屉和浏览器/文件菜单的图标底行也共用50dp；保留
 - Kiyori 固定配色与语义色属于 `com.kiyori.design.theme`；偏好、字体和 Glass 由应用主题适配，不能另建颜色或偏好所有者。
 - 设置首页扫一扫采用浅绿色功能图标；负一屏收藏抽屉的标题徽标、选中分类与勾选状态采用红色强调，历史维持原功能色；书签卡片轻微增强蓝紫色背景，以便与历史卡片区分，左侧图标不叠加独立底色。
 - 浅色主操作蓝为 `#256DB0`，实心按钮配白字，大面积背景与文字保持中性；浏览器动作颜色表消费共享功能身份。选中底栏填充 `#FFC153`，天气太阳独立使用 `#B87300 / #FFD166`；浅色太阳针对灰画布加深以保持图形对比度。
-- 首启与重看引导遵循应用宿主的实际明暗模式，不单独跟随系统覆盖手动选择。负一屏四张数据卡和八个快捷占位保持原顺序、空点击与禁用语义，仅统一功能图形和色彩；详细规则见[图标规范](../architecture/kiyori_iconography.md)。
+- 首启与重看引导遵循应用宿主的实际明暗模式，不单独跟随系统覆盖手动选择。负一屏四张数据卡和八个快捷工具保持原顺序；快捷工具使用实心身份色，新版、手册、版本保留空点击，其余入口见[负一屏](../architecture/kiyori_product_shell_and_navigation.md#负一屏)；详细规则见[图标规范](../architecture/kiyori_iconography.md)。
 - 已接受产品契约决定行为，Operit 原版决定通用视觉处理，固定旧 Kiyori 参考决定页面内容结构；参考源不是运行时依赖。
 - 每个 Activity 根建立自己的 `KiyoriStatusBarAppearanceScope`；声明按稳定 owner 更新、释放。`KiyoriApplicationSystemBars` 是应用 Window 外观唯一写入者，独立播放器全屏策略另有所有者。
 - 页面背景延伸到物理顶边，可见状态栏透明，图标亮度跟随实际前景。抽屉遮罩全屏，面板顶边从状态栏底部开始，仅处理横向与底部安全区。

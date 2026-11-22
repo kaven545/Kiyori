@@ -1,0 +1,420 @@
+package com.kiyori.app.ai.shell
+
+import android.text.format.Formatter
+import android.webkit.WebStorage
+import android.webkit.WebView
+import android.webkit.WebViewDatabase
+import android.widget.Toast
+import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.selection.toggleable
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Apps
+import androidx.compose.material.icons.rounded.CleaningServices
+import androidx.compose.material.icons.rounded.Cookie
+import androidx.compose.material.icons.rounded.History
+import androidx.compose.material.icons.rounded.Key
+import androidx.compose.material.icons.automirrored.rounded.ManageSearch
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.Checkbox
+import androidx.compose.material3.CheckboxDefaults
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import com.ai.assistance.operit.core.tools.defaultTool.websession.browser.BrowserCredentialVault
+import com.kiyori.data.preferences.SettingsSearchHistoryStore
+import com.kiyori.design.theme.KiyoriIconRole
+import com.kiyori.design.theme.KiyoriUiShapes
+import com.kiyori.design.theme.LocalKiyoriSettingsColors
+import com.kiyori.feature.browser.WebSessionBrowserMenuIconBadge
+import com.kiyori.feature.documents.DocumentWorkspace
+import com.kiyori.platform.logging.KiyoriLogger
+import com.kiyori.runtime.browser.browser.WebSessionHistoryStore
+import com.kiyori.runtime.player.MusicWorkspace
+import com.kiyori.runtime.tools.builtin.standard.CookiePrivacyManager
+import com.kiyori.ui.components.settings.KiyoriCollapsingSettingsPage
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.catch
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+
+private const val CLEANUP_TAG = "DataCleanup"
+
+/**
+ * 负一屏“清理”页：集中管理本机缓存、浏览痕迹与网站登录数据。
+ *
+ * 每个类别都直接调用其唯一 owner 的清除接口（历史库、搜索库、文档/音乐工作区、Cookie、密码保险库），
+ * 页面只负责选择、确认与结果汇总，不复制任何记录。
+ */
+@Composable
+internal fun KiyoriDataCleanupPage(
+    onBack: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val context = LocalContext.current
+    val appContext = context.applicationContext
+    val scope = rememberCoroutineScope()
+    val historyStore = remember(appContext) { WebSessionHistoryStore.getInstance(appContext) }
+    val settingsSearchStore = remember(appContext) { SettingsSearchHistoryStore(appContext) }
+    val vault = remember(appContext) { BrowserCredentialVault.getInstance(appContext) }
+    val documents = remember(appContext) { DocumentWorkspace.getInstance(appContext) }
+    val music = remember(appContext) { MusicWorkspace.getInstance(appContext) }
+    val sweeper = remember { KiyoriCacheSweeper() }
+    LaunchedEffect(documents) { documents.prepareSettings() }
+
+    val webHistory by historyStore.historyFlow.collectAsState(initial = emptyList())
+    val webSearches by historyStore.searchHistoryFlow.collectAsState(initial = emptyList())
+    // 设置搜索库在数据损坏时会抛出；这里只用于计数，读取失败按 0 展示，清除仍会覆盖损坏内容。
+    val settingsSearchCount by remember(settingsSearchStore) {
+        settingsSearchStore.history.map { it.size }.catch { emit(0) }
+    }.collectAsState(initial = 0)
+    val vaultState by vault.state.collectAsState()
+    val miniAppHistoryCount = documents.recent.count { !it.historyRemoved } + music.history.size
+    val searchCount = webSearches.size + settingsSearchCount + music.searches.size
+
+    var cacheRefresh by remember { mutableIntStateOf(0) }
+    var cacheBytes by remember { mutableStateOf<Long?>(null) }
+    LaunchedEffect(cacheRefresh) {
+        cacheBytes = withContext(Dispatchers.IO) { sweeper.measure(cacheRoots(appContext)) }
+    }
+
+    var selectedNames by rememberSaveable {
+        mutableStateOf(kiyoriDefaultCleanupSelection.map { it.name })
+    }
+    val selected = selectedNames.mapNotNullTo(linkedSetOf()) { name -> KiyoriCleanupCategory.entries.firstOrNull { it.name == name } }
+    var confirming by remember { mutableStateOf(false) }
+    var running by remember { mutableStateOf(false) }
+
+    fun available(category: KiyoriCleanupCategory): Boolean = when (category) {
+        KiyoriCleanupCategory.CACHE -> (cacheBytes ?: 0L) > 0L
+        KiyoriCleanupCategory.WEB_HISTORY -> webHistory.isNotEmpty()
+        KiyoriCleanupCategory.MINI_APP_HISTORY -> miniAppHistoryCount > 0
+        KiyoriCleanupCategory.SEARCH_HISTORY -> searchCount > 0
+        // Cookie 数量无法廉价读取，始终允许清除。
+        KiyoriCleanupCategory.COOKIES -> true
+        KiyoriCleanupCategory.PASSWORDS -> vaultState.isAvailable && vaultState.credentials.isNotEmpty()
+    }
+    val actionable = selected.filter(::available)
+
+    fun toggle(category: KiyoriCleanupCategory) {
+        selectedNames = if (category in selected) selectedNames - category.name else selectedNames + category.name
+    }
+
+    suspend fun clear(category: KiyoriCleanupCategory): KiyoriCleanupOutcome = try {
+        when (category) {
+            KiyoriCleanupCategory.CACHE -> {
+                val freed = withContext(Dispatchers.IO) { sweeper.sweep(cacheRoots(appContext), System.currentTimeMillis()) }
+                // WebView 磁盘缓存由 Chromium 自己维护索引，只能经 WebView 接口清除；临时实例用完立即销毁。
+                withContext(Dispatchers.Main) { WebView(context).apply { clearCache(true); destroy() } }
+                KiyoriCleanupOutcome(category, true, Formatter.formatShortFileSize(context, freed))
+            }
+            KiyoriCleanupCategory.WEB_HISTORY -> {
+                val count = webHistory.size
+                historyStore.deleteHistory(category = null, cutoffTimeMillis = null)
+                KiyoriCleanupOutcome(category, true, "$count 条")
+            }
+            KiyoriCleanupCategory.MINI_APP_HISTORY -> withContext(Dispatchers.Main) {
+                val count = miniAppHistoryCount
+                // 收藏的文档只隐藏历史行而保留收藏；音乐收藏位于独立列表，不受影响。
+                documents.removeHistoryRecords(documents.recent.filter { !it.historyRemoved })
+                music.clearHistory()
+                val remaining = documents.recent.count { !it.historyRemoved } + music.history.size
+                if (remaining == 0) KiyoriCleanupOutcome(category, true, "$count 条")
+                else KiyoriCleanupOutcome(category, false, music.error ?: documents.settingsError ?: "资料仍在读取，请稍后重试")
+            }
+            KiyoriCleanupCategory.SEARCH_HISTORY -> {
+                val count = searchCount
+                historyStore.clearSearchHistory()
+                settingsSearchStore.clear()
+                withContext(Dispatchers.Main) { music.clearSearches() }
+                if (music.searches.isEmpty()) KiyoriCleanupOutcome(category, true, "$count 条")
+                else KiyoriCleanupOutcome(category, false, music.error ?: "音乐搜索记录未清除")
+            }
+            KiyoriCleanupCategory.COOKIES -> {
+                CookiePrivacyManager.clearAllCookies()
+                withContext(Dispatchers.Main) {
+                    // 多数网站把登录令牌放在 localStorage / IndexedDB，只清 Cookie 仍会保持登录。
+                    WebStorage.getInstance().deleteAllData()
+                    WebViewDatabase.getInstance(context).clearHttpAuthUsernamePassword()
+                }
+                KiyoriCleanupOutcome(category, true)
+            }
+            KiyoriCleanupCategory.PASSWORDS -> KiyoriCleanupOutcome(category, true, "${vault.clearAll()} 个")
+        }
+    } catch (cancelled: CancellationException) {
+        throw cancelled
+    } catch (error: Exception) {
+        KiyoriLogger.e(CLEANUP_TAG, "清理 ${category.name} 失败：${error.javaClass.simpleName}")
+        KiyoriCleanupOutcome(category, false, "请重试")
+    }
+
+    fun runCleanup() {
+        val targets = actionable.toList()
+        if (targets.isEmpty() || running) return
+        running = true
+        scope.launch {
+            try {
+                val outcomes = targets.map { clear(it) }
+                Toast.makeText(context, summarizeKiyoriCleanup(outcomes), Toast.LENGTH_LONG).show()
+            } finally {
+                running = false
+                cacheRefresh++
+            }
+        }
+    }
+
+    // 始终注册：清理进行中必须吞掉 Back，否则 Shell 的返回处理会在半途关闭页面。
+    BackHandler { if (!running) onBack() }
+
+    KiyoriCollapsingSettingsPage(title = "清理", onBack = { if (!running) onBack() }, modifier = modifier) {
+        item {
+            KiyoriCleanupSummaryCard(
+                cacheText = cacheBytes?.let { Formatter.formatShortFileSize(context, it) } ?: "计算中…",
+                selectedCount = actionable.size,
+                running = running,
+                onClean = { confirming = true },
+            )
+        }
+        item {
+            KiyoriSettingsGroupSection("存储空间", "保留下载文件、文档、对话与 5 分钟内仍在使用的临时文件；扩展运行缓存由各模块自行回收。") {
+                KiyoriCleanupRow(
+                    category = KiyoriCleanupCategory.CACHE,
+                    icon = Icons.Rounded.CleaningServices,
+                    role = KiyoriIconRole.DOWNLOAD,
+                    description = "临时文件、网页缓存与预览缩略图",
+                    value = cacheBytes?.let { Formatter.formatShortFileSize(context, it) },
+                    checked = KiyoriCleanupCategory.CACHE in selected,
+                    enabled = !running && available(KiyoriCleanupCategory.CACHE),
+                    onToggle = ::toggle,
+                )
+            }
+        }
+        item {
+            KiyoriSettingsGroupSection("浏览痕迹", "收藏、书签与下载记录不受影响。") {
+                KiyoriCleanupRow(
+                    category = KiyoriCleanupCategory.WEB_HISTORY,
+                    icon = Icons.Rounded.History,
+                    role = KiyoriIconRole.BROWSER,
+                    description = "浏览器访问过的网页与在线播放记录",
+                    value = "${webHistory.size} 条",
+                    checked = KiyoriCleanupCategory.WEB_HISTORY in selected,
+                    enabled = !running && available(KiyoriCleanupCategory.WEB_HISTORY),
+                    onToggle = ::toggle,
+                )
+                KiyoriSettingsDivider()
+                KiyoriCleanupRow(
+                    category = KiyoriCleanupCategory.MINI_APP_HISTORY,
+                    icon = Icons.Rounded.Apps,
+                    role = KiyoriIconRole.EXTENSION,
+                    description = "文档最近打开与音乐播放记录",
+                    value = "$miniAppHistoryCount 条",
+                    checked = KiyoriCleanupCategory.MINI_APP_HISTORY in selected,
+                    enabled = !running && available(KiyoriCleanupCategory.MINI_APP_HISTORY),
+                    onToggle = ::toggle,
+                )
+                KiyoriSettingsDivider()
+                KiyoriCleanupRow(
+                    category = KiyoriCleanupCategory.SEARCH_HISTORY,
+                    icon = Icons.AutoMirrored.Rounded.ManageSearch,
+                    role = KiyoriIconRole.LINK,
+                    description = "网页搜索、设置搜索与音乐搜索记录",
+                    value = "$searchCount 条",
+                    checked = KiyoriCleanupCategory.SEARCH_HISTORY in selected,
+                    enabled = !running && available(KiyoriCleanupCategory.SEARCH_HISTORY),
+                    onToggle = ::toggle,
+                )
+            }
+        }
+        item {
+            KiyoriSettingsGroupSection("账号与登录", "清除后网站需要重新登录；密码删除后无法恢复。应用内的 GitHub、哔哩哔哩等产品账号不受影响。") {
+                KiyoriCleanupRow(
+                    category = KiyoriCleanupCategory.COOKIES,
+                    icon = Icons.Rounded.Cookie,
+                    role = KiyoriIconRole.WARNING,
+                    description = "网站 Cookie、本地存储与 HTTP 认证",
+                    value = null,
+                    checked = KiyoriCleanupCategory.COOKIES in selected,
+                    enabled = !running,
+                    onToggle = ::toggle,
+                )
+                KiyoriSettingsDivider()
+                KiyoriCleanupRow(
+                    category = KiyoriCleanupCategory.PASSWORDS,
+                    icon = Icons.Rounded.Key,
+                    role = KiyoriIconRole.DANGER,
+                    description = vaultState.errorMessage ?: if (vaultState.isLoading) "正在读取密码保险库…" else "浏览器保存的网站账号与密码",
+                    value = if (vaultState.isAvailable) "${vaultState.credentials.size} 个" else null,
+                    checked = KiyoriCleanupCategory.PASSWORDS in selected,
+                    enabled = !running && available(KiyoriCleanupCategory.PASSWORDS),
+                    onToggle = ::toggle,
+                )
+            }
+        }
+        item { Spacer(Modifier.heightIn(min = 24.dp)) }
+    }
+
+    if (confirming) {
+        val sensitive = actionable.filter { it.sensitive }
+        AlertDialog(
+            onDismissRequest = { confirming = false },
+            shape = KiyoriUiShapes.dialog,
+            title = { Text("清理所选数据？") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(actionable.joinToString("、") { it.title })
+                    if (sensitive.isNotEmpty()) Text(
+                        "${sensitive.joinToString("、") { it.title }}清除后无法恢复，网站需要重新登录。",
+                        color = MaterialTheme.colorScheme.error,
+                        style = MaterialTheme.typography.bodySmall,
+                    )
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { confirming = false; runCleanup() }) {
+                    Text("清理", color = if (sensitive.isNotEmpty()) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary)
+                }
+            },
+            dismissButton = { TextButton(onClick = { confirming = false }) { Text("取消") } },
+        )
+    }
+}
+
+private fun cacheRoots(context: android.content.Context): List<java.io.File> =
+    listOfNotNull(context.cacheDir, context.externalCacheDir)
+
+@Composable
+private fun KiyoriCleanupSummaryCard(
+    cacheText: String,
+    selectedCount: Int,
+    running: Boolean,
+    onClean: () -> Unit,
+) {
+    val colors = LocalKiyoriSettingsColors.current
+    KiyoriSettingsGroupSection(title = "", description = "") {
+        Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 20.dp)) {
+            Text("可释放缓存", style = MaterialTheme.typography.bodyMedium, color = colors.secondaryText)
+            Text(
+                cacheText,
+                style = MaterialTheme.typography.headlineMedium,
+                fontWeight = FontWeight.Bold,
+                color = colors.primaryText,
+                modifier = Modifier.padding(top = 4.dp),
+            )
+            Text(
+                if (selectedCount == 0) "未选择可清理的项目" else "已选择 $selectedCount 项",
+                style = MaterialTheme.typography.bodySmall,
+                color = colors.secondaryText,
+                modifier = Modifier.padding(top = 4.dp),
+            )
+            Spacer(Modifier.size(16.dp))
+            Button(
+                onClick = onClean,
+                enabled = selectedCount > 0 && !running,
+                shape = KiyoriUiShapes.control,
+                colors = ButtonDefaults.buttonColors(containerColor = colors.accent, contentColor = colors.accentContent),
+                modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
+            ) {
+                if (running) {
+                    CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp, color = colors.accentContent)
+                    Spacer(Modifier.width(10.dp))
+                    Text("正在清理…")
+                } else {
+                    Text("清理所选项目", fontWeight = FontWeight.SemiBold)
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun KiyoriCleanupRow(
+    category: KiyoriCleanupCategory,
+    icon: ImageVector,
+    role: KiyoriIconRole,
+    description: String,
+    value: String?,
+    checked: Boolean,
+    enabled: Boolean,
+    onToggle: (KiyoriCleanupCategory) -> Unit,
+) {
+    val colors = LocalKiyoriSettingsColors.current
+    Row(
+        modifier =
+            Modifier
+                .fillMaxWidth()
+                .heightIn(min = 56.dp)
+                .toggleable(value = checked, enabled = enabled, role = Role.Checkbox, onValueChange = { onToggle(category) })
+                .padding(start = 16.dp, end = 8.dp, top = 10.dp, bottom = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Box(Modifier.alpha(if (enabled) 1f else 0.5f)) {
+            WebSessionBrowserMenuIconBadge(
+                imageVector = icon,
+                role = role,
+                contentDescription = null,
+                containerSize = 36.dp,
+                iconSize = 20.dp,
+            )
+        }
+        Spacer(Modifier.width(12.dp))
+        Column(Modifier.weight(1f)) {
+            Text(
+                category.title,
+                style = MaterialTheme.typography.bodyLarge,
+                fontWeight = FontWeight.Medium,
+                color = if (enabled) colors.primaryText else colors.secondaryText,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            Text(
+                description,
+                style = MaterialTheme.typography.bodySmall,
+                color = colors.secondaryText,
+                modifier = Modifier.padding(top = 2.dp),
+            )
+        }
+        value?.let {
+            Text(it, style = MaterialTheme.typography.bodySmall, color = colors.secondaryText, modifier = Modifier.padding(start = 8.dp))
+        }
+        Checkbox(
+            checked = checked && enabled,
+            onCheckedChange = null,
+            enabled = enabled,
+            colors = CheckboxDefaults.colors(checkedColor = colors.accent, checkmarkColor = colors.accentContent),
+            modifier = Modifier.padding(start = 4.dp).size(40.dp),
+        )
+    }
+}

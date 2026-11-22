@@ -232,6 +232,17 @@ internal class BrowserCredentialVault private constructor(context: Context) {
         }
     }
 
+    /** 清空全部网站密码并返回删除数量；保险库不可用时抛出，避免把解锁失败误报为“已清空”。 */
+    suspend fun clearAll(): Int {
+        readiness.await()
+        return lock.withLock {
+            requireAvailable()
+            val removed = credentials.size
+            if (removed > 0) persist(emptyList())
+            removed
+        }
+    }
+
     private fun load() {
         lock.withLock {
             try {

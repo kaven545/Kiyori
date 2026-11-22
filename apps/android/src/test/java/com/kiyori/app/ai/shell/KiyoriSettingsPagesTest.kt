@@ -1453,16 +1453,30 @@ class KiyoriSettingsPagesTest {
         )
         assertEquals(
             listOf(
-                KiyoriIconRole.HISTORY,
-                KiyoriIconRole.READING,
-                KiyoriIconRole.STORAGE,
+                KiyoriIconRole.VIDEO,
+                KiyoriIconRole.MEMORY,
+                KiyoriIconRole.LINK,
                 KiyoriIconRole.BROWSER,
-                KiyoriIconRole.TOOLS,
-                KiyoriIconRole.DANGER,
+                KiyoriIconRole.FOLDER,
+                KiyoriIconRole.DOWNLOAD,
                 KiyoriIconRole.BACKUP,
-                KiyoriIconRole.EXIT,
+                KiyoriIconRole.DANGER,
             ),
             kiyoriMinusOneQuickTools.map(KiyoriMinusOneQuickTool::role),
+        )
+        // “新版 / 手册 / 版本”是保留入口，只有其余五项产生导航。
+        assertEquals(
+            listOf(
+                KiyoriMinusOneQuickToolAction.NONE,
+                KiyoriMinusOneQuickToolAction.NONE,
+                KiyoriMinusOneQuickToolAction.NONE,
+                KiyoriMinusOneQuickToolAction.OPEN_WEB_SEARCH,
+                KiyoriMinusOneQuickToolAction.OPEN_TOOLBOX,
+                KiyoriMinusOneQuickToolAction.OPEN_DATA_CLEANUP,
+                KiyoriMinusOneQuickToolAction.OPEN_DATA_BACKUP,
+                KiyoriMinusOneQuickToolAction.EXIT_APP,
+            ),
+            kiyoriMinusOneQuickTools.map(KiyoriMinusOneQuickTool::action),
         )
         assertEquals(
             kiyoriMinusOneQuickTools.size,

@@ -19,14 +19,20 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
+import androidx.compose.material.icons.automirrored.rounded.MenuBook
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.Download
+import androidx.compose.material.icons.rounded.CleaningServices
+import androidx.compose.material.icons.rounded.CloudUpload
+import androidx.compose.material.icons.rounded.HomeRepairService
+import androidx.compose.material.icons.rounded.Info
+import androidx.compose.material.icons.rounded.NewReleases
+import androidx.compose.material.icons.rounded.PowerSettingsNew
+import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -35,18 +41,16 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.semantics.disabled
-import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
-import com.ai.assistance.operit.R
 import com.ai.assistance.operit.core.tools.defaultTool.websession.browser.WebSessionBookmark
 import com.kiyori.design.theme.KiyoriTopBarGeometry
 import com.kiyori.ui.components.KiyoriTopBarIconButton
@@ -74,10 +78,22 @@ internal data class KiyoriMinusOneDataItem(
     val action: KiyoriMinusOneDataAction = KiyoriMinusOneDataAction.NONE,
 )
 
+/** 快捷工具的导航意图；页面只声明意图，实际目的地由 Shell 回调解析。 */
+internal enum class KiyoriMinusOneQuickToolAction {
+    /** 产品保留入口：保持可点击外观，但不产生导航或副作用。 */
+    NONE,
+    OPEN_WEB_SEARCH,
+    OPEN_TOOLBOX,
+    OPEN_DATA_CLEANUP,
+    OPEN_DATA_BACKUP,
+    EXIT_APP,
+}
+
 internal data class KiyoriMinusOneQuickTool(
     val title: String,
     val icon: ImageVector,
     val role: KiyoriIconRole,
+    val action: KiyoriMinusOneQuickToolAction,
 )
 
 internal val kiyoriMinusOneDataItems =
@@ -112,48 +128,17 @@ internal val kiyoriMinusOneDataItems =
         ),
     )
 
+// 八个入口各取一个互不相同的功能身份色；实心色块保证在浅色与深色主题下都清晰可辨。
 internal val kiyoriMinusOneQuickTools =
     listOf(
-        KiyoriMinusOneQuickTool(
-            "新版",
-            KiyoriActionIcons.update,
-            KiyoriIconRole.HISTORY,
-        ),
-        KiyoriMinusOneQuickTool(
-            "手册",
-            KiyoriActionIcons.reader,
-            KiyoriIconRole.READING,
-        ),
-        KiyoriMinusOneQuickTool(
-            "版本",
-            KiyoriActionIcons.information,
-            KiyoriIconRole.STORAGE,
-        ),
-        KiyoriMinusOneQuickTool(
-            "搜索",
-            KiyoriActionIcons.search,
-            KiyoriIconRole.BROWSER,
-        ),
-        KiyoriMinusOneQuickTool(
-            "工具箱",
-            KiyoriActionIcons.toolbox,
-            KiyoriIconRole.TOOLS,
-        ),
-        KiyoriMinusOneQuickTool(
-            "清理",
-            KiyoriActionIcons.clean,
-            KiyoriIconRole.DANGER,
-        ),
-        KiyoriMinusOneQuickTool(
-            "备份",
-            KiyoriActionIcons.backup,
-            KiyoriIconRole.BACKUP,
-        ),
-        KiyoriMinusOneQuickTool(
-            "退出",
-            KiyoriActionIcons.exit,
-            KiyoriIconRole.EXIT,
-        ),
+        KiyoriMinusOneQuickTool("新版", Icons.Rounded.NewReleases, KiyoriIconRole.VIDEO, KiyoriMinusOneQuickToolAction.NONE),
+        KiyoriMinusOneQuickTool("手册", Icons.AutoMirrored.Rounded.MenuBook, KiyoriIconRole.MEMORY, KiyoriMinusOneQuickToolAction.NONE),
+        KiyoriMinusOneQuickTool("版本", Icons.Rounded.Info, KiyoriIconRole.LINK, KiyoriMinusOneQuickToolAction.NONE),
+        KiyoriMinusOneQuickTool("搜索", Icons.Rounded.Search, KiyoriIconRole.BROWSER, KiyoriMinusOneQuickToolAction.OPEN_WEB_SEARCH),
+        KiyoriMinusOneQuickTool("工具箱", Icons.Rounded.HomeRepairService, KiyoriIconRole.FOLDER, KiyoriMinusOneQuickToolAction.OPEN_TOOLBOX),
+        KiyoriMinusOneQuickTool("清理", Icons.Rounded.CleaningServices, KiyoriIconRole.DOWNLOAD, KiyoriMinusOneQuickToolAction.OPEN_DATA_CLEANUP),
+        KiyoriMinusOneQuickTool("备份", Icons.Rounded.CloudUpload, KiyoriIconRole.BACKUP, KiyoriMinusOneQuickToolAction.OPEN_DATA_BACKUP),
+        KiyoriMinusOneQuickTool("退出", Icons.Rounded.PowerSettingsNew, KiyoriIconRole.DANGER, KiyoriMinusOneQuickToolAction.EXIT_APP),
     )
 
 @Composable
@@ -164,6 +149,7 @@ internal fun KiyoriMinusOnePage(
     onOpenBookmarkDrawer: () -> Unit,
     onOpenHistoryDrawer: () -> Unit,
     onOpenDownloadDrawer: () -> Unit,
+    onQuickToolAction: (KiyoriMinusOneQuickToolAction) -> Unit,
     onClose: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -198,7 +184,7 @@ internal fun KiyoriMinusOnePage(
                 onOpenHistoryDrawer = onOpenHistoryDrawer,
                 onOpenDownloadDrawer = onOpenDownloadDrawer,
             )
-            KiyoriMinusOneQuickToolsSection()
+            KiyoriMinusOneQuickToolsSection(onQuickToolAction)
         }
     }
 }
@@ -339,66 +325,64 @@ private fun KiyoriMinusOneDataSection(
 }
 
 @Composable
-private fun KiyoriMinusOneQuickToolsSection() {
+private fun KiyoriMinusOneQuickToolsSection(onAction: (KiyoriMinusOneQuickToolAction) -> Unit) {
     Card(
         shape = RoundedCornerShape(18.dp),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
         modifier = Modifier.fillMaxWidth(),
     ) {
         Column(modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 14.dp)) {
-            Row(
-                modifier = Modifier.fillMaxWidth().padding(horizontal = 6.dp),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Text(
-                    "快捷工具",
-                    style = MaterialTheme.typography.bodyLarge,
-                    fontWeight = FontWeight.SemiBold,
-                    color = MaterialTheme.colorScheme.onSurface,
-                )
-                Icon(
-                    imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
-                    contentDescription = null,
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.size(18.dp),
-                )
-            }
+            Text(
+                "快捷工具",
+                style = MaterialTheme.typography.bodyLarge,
+                fontWeight = FontWeight.SemiBold,
+                color = MaterialTheme.colorScheme.onSurface,
+                modifier = Modifier.padding(horizontal = 6.dp),
+            )
             Spacer(modifier = Modifier.height(12.dp))
-            Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 kiyoriMinusOneQuickTools.chunked(4).forEach { rowItems ->
                     Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
-                        rowItems.forEach { tool ->
-                            Column(
-                                modifier =
-                                    Modifier
-                                        .width(64.dp)
-                                        .alpha(0.58f)
-                                        .semantics { disabled() },
-                                horizontalAlignment = Alignment.CenterHorizontally,
-                                verticalArrangement = Arrangement.spacedBy(6.dp),
-                            ) {
-                                WebSessionBrowserMenuIconBadge(
-                                    imageVector = tool.icon,
-                                    role = tool.role,
-                                    contentDescription = tool.title,
-                                    containerSize = 40.dp,
-                                    iconSize = 24.dp,
-                                    shape = RoundedCornerShape(12.dp),
-                                )
-                                Text(
-                                    text = tool.title,
-                                    style = MaterialTheme.typography.bodyMedium,
-                                    fontWeight = FontWeight.Medium,
-                                    color = MaterialTheme.colorScheme.onSurface,
-                                    textAlign = TextAlign.Center,
-                                    maxLines = 1,
-                                )
-                            }
-                        }
+                        rowItems.forEach { tool -> KiyoriMinusOneQuickToolCell(tool) { onAction(tool.action) } }
                     }
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun KiyoriMinusOneQuickToolCell(tool: KiyoriMinusOneQuickTool, onClick: () -> Unit) {
+    // 实心身份色 + 白色图形：原先整列降到 58% 透明度并沿用浅色底，入口看起来像禁用态。
+    // 色块固定取浅色主题的饱和身份色；深色主题的提亮色与白色图形对比不足，不能复用。
+    val container = tool.role.lightIcon
+    Column(
+        modifier =
+            Modifier
+                .width(72.dp)
+                .clip(RoundedCornerShape(14.dp))
+                .clickable(role = Role.Button, onClickLabel = tool.title, onClick = onClick)
+                .padding(vertical = 6.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        Box(
+            modifier =
+                Modifier
+                    .size(44.dp)
+                    .clip(RoundedCornerShape(14.dp))
+                    .background(Brush.linearGradient(listOf(lerp(container, Color.White, 0.16f), container))),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(tool.icon, contentDescription = null, tint = Color.White, modifier = Modifier.size(24.dp))
+        }
+        Text(
+            text = tool.title,
+            style = MaterialTheme.typography.bodyMedium,
+            fontWeight = FontWeight.Medium,
+            color = MaterialTheme.colorScheme.onSurface,
+            textAlign = TextAlign.Center,
+            maxLines = 1,
+        )
     }
 }

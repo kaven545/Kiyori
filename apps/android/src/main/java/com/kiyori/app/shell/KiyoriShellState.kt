@@ -37,6 +37,8 @@ enum class SoftwareHomePage(val pagerIndex: Int) {
 enum class KiyoriShellChild {
     FULL_SCREEN_WEB_SEARCH,
     FILE_MANAGER,
+    /** 负一屏“清理”：覆盖在来源页之上，关闭后回到原页面而不经过设置首页。 */
+    DATA_CLEANUP,
 }
 
 enum class KiyoriShellExternalDestination {
@@ -617,7 +619,9 @@ internal fun KiyoriShellState.openExternalChild(
 ): KiyoriShellState {
     val owner =
         when (destination) {
-            KiyoriShellChild.FULL_SCREEN_WEB_SEARCH -> PrimaryDestination.SOFTWARE_HOME
+            KiyoriShellChild.FULL_SCREEN_WEB_SEARCH,
+            KiyoriShellChild.DATA_CLEANUP,
+            -> PrimaryDestination.SOFTWARE_HOME
             KiyoriShellChild.FILE_MANAGER -> PrimaryDestination.FILE_MANAGEMENT_HOME
         }
     return selectPrimary(owner).openChild(destination)

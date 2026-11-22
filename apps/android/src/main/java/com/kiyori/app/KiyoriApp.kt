@@ -49,6 +49,7 @@ import com.kiyori.app.shell.KiyoriShellExternalDestination
 import com.kiyori.app.shell.KiyoriShellState
 import com.kiyori.app.shell.KiyoriShellStateSaver
 import com.kiyori.app.shell.KiyoriWebSearchRequest
+import com.kiyori.app.shell.resolveExternalBrowserReturnTarget
 import com.kiyori.app.shell.PrimaryDestination
 import com.kiyori.app.shell.SoftwareHomePage
 import com.kiyori.app.shell.openExternalDestination
@@ -826,8 +827,9 @@ fun KiyoriApp(
                     )
                 }
             }
+            // 搜索可能来自软件首页或负一屏；按当前来源记录返回点，退出浏览器时回到发起页。
             updateShellState(
-                shellState.openBrowser(KiyoriBrowserReturnTarget.SOFTWARE_HOME),
+                shellState.openBrowser(shellState.resolveExternalBrowserReturnTarget()),
             )
         }
     }
@@ -1089,6 +1091,8 @@ fun KiyoriApp(
                         ).show()
                     }
                 },
+                // 负一屏“退出”是用户显式的退出动作，不再走返回键的二次确认窗口。
+                onExitApp = { activity.finishAffinity() },
                 browserHome = { modifier, systemBackEnabled ->
                     androidx.compose.runtime.CompositionLocalProvider(
                         com.kiyori.app.ai.components.LocalKiyoriOpenFileManager provides { updateShellState(shellState.openFileManager()) },

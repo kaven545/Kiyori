@@ -215,3 +215,14 @@ nightmare 1,724 项（7 跳过）均 0 失败；`:buildSrc:test` 与 AndroidTest
 单次进程排除过期环境 Token 后使用本机既有认证读取，未变更全局认证或远端设置。
 Git 推送 dry-run 成功。当前授权包含提交推送，不包含启用 Actions 或消耗 CI 资源，
 本轮保留禁用状态，本地验证和远端运行状态分别交付。
+
+## 2026-11-22 负一屏快捷工具接线
+
+- 目标：快捷工具改为实心身份色；搜索、工具箱、清理、备份、退出接入真实目的地，新版/手册/版本保留空点击；新增数据与缓存清理页。
+- 范围：`KiyoriMinusOnePage`、`KiyoriShellChild.DATA_CLEANUP`、`KiyoriDataCleanupPage`、`BrowserCredentialVault.clearAll`；契约见[应用壳与导航](../../doc-src/contracts/product_shell.md#负一屏清理)。
+- 顺带修复：负一屏全屏搜索提交后浏览器返回点固定为软件首页，现按 `resolveExternalBrowserReturnTarget()` 返回负一屏。
+- 定向单测：`KiyoriDataCleanupTest`（5）、`KiyoriSettingsPagesTest`（27）、`KiyoriShellStateTest`（86）全部通过。
+- 文档检查：`check_documentation.py --base 3ee034e20` 613 个文件 0 个问题。
+- 构建（2026-11-22）：`gradlew.bat :app:assembleDebug --no-daemon --console=plain` 成功，用时 2m 57s；
+  `app-debug.apk` 688439971 字节，SHA-256 `2f63ed3732dc7d9639f6afbafe31904ca76d888b227cf479c8ba6f9281461dcc`。
+- 设备验收：`verification_pending`（未在真机/模拟器上目视核对配色、清理结果与退出行为）。

@@ -55,7 +55,9 @@ import com.kiyori.app.ai.shell.KiyoriBrowserSettingsPage
 import com.kiyori.app.ai.shell.KiyoriDownloadDrawerHost
 import com.kiyori.app.ai.shell.KiyoriDownloadSettingsPage
 import com.kiyori.app.ai.shell.KiyoriFileManagerSettingsPage
+import com.kiyori.app.ai.shell.KiyoriDataCleanupPage
 import com.kiyori.app.ai.shell.KiyoriMinusOnePage
+import com.kiyori.app.ai.shell.KiyoriMinusOneQuickToolAction
 import com.kiyori.app.ai.shell.KiyoriMoreFeaturesSettingsPage
 import com.kiyori.app.ai.shell.KiyoriNetworkProxySettingsPage
 import com.kiyori.app.ai.shell.KiyoriPlayerSettingsPage
@@ -138,6 +140,7 @@ internal fun KiyoriAppShell(
     onOpenBrowserWorkspace: (KiyoriBrowserWorkspaceRoute) -> Unit,
     onSubmitWebSearch: (KiyoriWebSearchRequest) -> Unit,
     onRequestExit: () -> Unit,
+    onExitApp: () -> Unit,
     browserHome: @Composable (Modifier, Boolean) -> Unit,
     aiHost: @Composable () -> Unit,
 ) {
@@ -377,6 +380,19 @@ internal fun KiyoriAppShell(
                         onOpenDownloadDrawer = {
                             latestOnStateChange(latestState.openDownloadDrawer())
                         },
+                        onQuickToolAction = { action ->
+                            when (action) {
+                                KiyoriMinusOneQuickToolAction.NONE -> Unit
+                                KiyoriMinusOneQuickToolAction.OPEN_WEB_SEARCH ->
+                                    latestOnStateChange(latestState.openChild(KiyoriShellChild.FULL_SCREEN_WEB_SEARCH))
+                                KiyoriMinusOneQuickToolAction.OPEN_TOOLBOX ->
+                                    latestOnStateChange(latestState.openToolbox(fromAi = false))
+                                KiyoriMinusOneQuickToolAction.OPEN_DATA_CLEANUP ->
+                                    latestOnStateChange(latestState.openChild(KiyoriShellChild.DATA_CLEANUP))
+                                KiyoriMinusOneQuickToolAction.OPEN_DATA_BACKUP -> onOpenDataSettingsFromKiyoriSettings()
+                                KiyoriMinusOneQuickToolAction.EXIT_APP -> onExitApp()
+                            }
+                        },
                         onClose = {
                             latestOnStateChange(
                                 latestState.showSoftwareHomePage(SoftwareHomePage.HOME),
@@ -592,6 +608,11 @@ internal fun KiyoriAppShell(
                         KiyoriFullScreenWebSearchPage(
                             onBack = { onStateChange(state.closeChild()) },
                             onSubmitSearch = onSubmitWebSearch,
+                            modifier = Modifier.fillMaxSize(),
+                        )
+                    KiyoriShellChild.DATA_CLEANUP ->
+                        KiyoriDataCleanupPage(
+                            onBack = { latestOnStateChange(latestState.closeChild()) },
                             modifier = Modifier.fillMaxSize(),
                         )
                     KiyoriShellChild.FILE_MANAGER, null -> Unit
@@ -1127,7 +1148,7 @@ internal fun shouldPresentKiyoriSettingsOverlay(state: KiyoriShellState): Boolea
 }
 
 internal fun shouldAnimateKiyoriShellChildOverlay(state: KiyoriShellState): Boolean =
-    state.child == KiyoriShellChild.FULL_SCREEN_WEB_SEARCH
+    state.child == KiyoriShellChild.FULL_SCREEN_WEB_SEARCH || state.child == KiyoriShellChild.DATA_CLEANUP
 
 internal fun shouldAcceptKiyoriHomePagerInput(
     state: KiyoriShellState,
