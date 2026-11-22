@@ -8,9 +8,9 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.text.selection.SelectionContainer
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.Code
@@ -31,13 +31,15 @@ import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import com.kiyori.runtime.browser.browser.BrowserConsoleEntry
 import com.kiyori.design.theme.KiyoriBrowserTheme
-import com.kiyori.ui.components.KiyoriModalBottomDrawer
-import com.kiyori.ui.components.KiyoriSearchField
 import com.kiyori.design.theme.KiyoriSemanticTone
 import com.kiyori.design.theme.KiyoriUiShapes
+import com.kiyori.runtime.browser.browser.BrowserConsoleEntry
+import com.kiyori.ui.components.KiyoriModalBottomDrawer
+import com.kiyori.ui.components.KiyoriOutlinedTextField
+import com.kiyori.ui.components.KiyoriSearchField
 import java.util.UUID
+import kotlin.coroutines.resume
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -45,7 +47,6 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withTimeoutOrNull
 import org.json.JSONObject
-import kotlin.coroutines.resume
 
 private data class ConsoleRun(val id: Int, val source: String, val mode: BrowserConsoleMode,
     val text: String, val type: String, val error: Boolean, val elapsed: Long)
@@ -236,10 +237,10 @@ internal fun BrowserConsoleContent(tools: BrowserPageTools, webView: WebView, do
                             }
                         }
                     }
-                    OutlinedTextField(value = source, onValueChange = { oversizedInput = it.length > BROWSER_CONSOLE_SOURCE_LIMIT; if (!oversizedInput) source = it },
+                    KiyoriOutlinedTextField(value = source, onValueChange = { oversizedInput = it.length > BROWSER_CONSOLE_SOURCE_LIMIT; if (!oversizedInput) source = it },
                         modifier = Modifier.fillMaxWidth().heightIn(max = 150.dp).onPreviewKeyEvent { event ->
                             if (event.type == KeyEventType.KeyDown && event.key == Key.Enter && (event.isCtrlPressed || event.isMetaPressed)) { run(); true } else false
-                        }, enabled = !busy, minLines = if (compact) 1 else 2, maxLines = 5, shape = KiyoriUiShapes.field,
+                        }, enabled = !busy, minLines = if (compact) 1 else 2, maxLines = 5,
                         label = { Text("JavaScript") }, placeholder = { Text(if (mode == BrowserConsoleMode.EXPRESSION) "document.title" else "console.log('Hello');\nreturn document.title;") },
                         isError = oversizedInput, supportingText = if (oversizedInput) { { Text("输入超过 32000 字符，已保留原内容") } } else null,
                         textStyle = MaterialTheme.typography.bodyMedium.copy(fontFamily = FontFamily.Monospace),

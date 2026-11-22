@@ -19,6 +19,8 @@ import com.ai.assistance.operit.data.model.LogicNode
 import com.ai.assistance.operit.data.model.WorkflowNode
 import com.ai.assistance.operit.data.model.WorkflowNodeConnection
 import com.kiyori.design.theme.KiyoriUiShapes
+import com.kiyori.ui.components.KiyoriAlertDialog
+import com.kiyori.ui.components.KiyoriOutlinedTextField
 
 /**
  * 连接菜单对话框
@@ -47,9 +49,8 @@ fun ConnectionMenuDialog(
 
     var editingConnectionId by remember { mutableStateOf<String?>(null) }
     
-    AlertDialog(
+    KiyoriAlertDialog(
         onDismissRequest = onDismiss,
-        shape = KiyoriUiShapes.dialog,
         title = {
             Column {
                 Text(stringResource(R.string.workflow_manage_connections))
@@ -277,9 +278,8 @@ private fun ConnectionConditionDialog(
     var mode by remember { mutableStateOf(initialMode) }
     var custom by remember { mutableStateOf(if (initialMode == ConnectionConditionMode.CUSTOM) initialTrimmed else "") }
 
-    AlertDialog(
+    KiyoriAlertDialog(
         onDismissRequest = onDismiss,
-        shape = KiyoriUiShapes.dialog,
         title = {
             Column {
                 Text(text = stringResource(R.string.workflow_edit_connection_condition_title))
@@ -330,13 +330,12 @@ private fun ConnectionConditionDialog(
                     Text(stringResource(R.string.workflow_connection_condition_custom))
                 }
 
-                OutlinedTextField(
+                KiyoriOutlinedTextField(
                     value = custom,
                     onValueChange = { custom = it },
                     enabled = mode == ConnectionConditionMode.CUSTOM,
                     modifier = Modifier.fillMaxWidth(),
                     singleLine = true,
-                    shape = KiyoriUiShapes.field,
                 )
             }
         },

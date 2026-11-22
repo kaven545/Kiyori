@@ -27,6 +27,7 @@ import com.kiyori.design.theme.LocalKiyoriSettingsColors
 import com.kiyori.feature.github.GitHubLoginWebViewDialog
 import com.kiyori.feature.github.GitHubOAuthCoordinator
 import com.kiyori.integration.ai.github.*
+import com.kiyori.ui.components.KiyoriAlertDialog
 import java.text.DateFormat
 import java.util.Date
 import kotlinx.coroutines.CancellationException
@@ -154,9 +155,9 @@ internal fun KiyoriGitHubAccountSection() {
         }
     }
     if (login) GitHubLoginWebViewDialog(onDismissRequest = { login = false }, onLoginSuccess = { message = "GitHub 登录成功"; error = false })
-    if (remove) AlertDialog(onDismissRequest = { remove = false }, title = { Text("移除本地 GitHub 账号？") },
+    if (remove) KiyoriAlertDialog(onDismissRequest = { remove = false }, title = { Text("移除本地 GitHub 账号？") },
         text = { Text("清除本机保存的账号、令牌及待完成的登录。扩展市场的发布、管理和通知需要重新登录；浏览器登录与已发布内容不受影响。") },
-        confirmButton = { TextButton(onClick = { remove = false; action("已移除本地 GitHub 账号") { auth.logout() } }) { Text("移除") } },
+        confirmButton = { TextButton(onClick = { remove = false; action("已移除本地 GitHub 账号") { auth.logout() } }, colors = androidx.compose.material3.ButtonDefaults.textButtonColors(contentColor = androidx.compose.material3.MaterialTheme.colorScheme.error)) { Text("移除") } },
         dismissButton = { TextButton(onClick = { remove = false }) { Text("取消") } })
 }
 

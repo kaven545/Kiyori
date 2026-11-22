@@ -11,6 +11,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.unit.dp
 import com.kiyori.ui.components.KiyoriDrawerScaffold
 import com.kiyori.ui.components.KiyoriModalBottomDrawer
+import com.kiyori.ui.components.KiyoriOutlinedTextField
 
 /** 与 AI 快捷项一致的操作抽屉；所有数据操作交还原工作流 owner。 */
 @Composable
@@ -30,7 +31,7 @@ internal fun ImageGenerationWorkflowMenu(name: String, names: List<String>, erro
             }
             when (mode) {
                 "rename" -> {
-                    OutlinedTextField(value, { value = it; onDismissError() }, Modifier.fillMaxWidth(),
+                    KiyoriOutlinedTextField(value, { value = it; onDismissError() }, Modifier.fillMaxWidth(),
                         singleLine = true, label = { Text("工作流名称") },
                         textStyle = MaterialTheme.typography.bodyMedium,
                         isError = localError != null,

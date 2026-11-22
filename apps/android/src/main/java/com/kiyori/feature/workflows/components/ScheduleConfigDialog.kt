@@ -19,6 +19,8 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import com.ai.assistance.operit.R
 import com.kiyori.design.theme.KiyoriUiShapes
+import com.kiyori.ui.components.KiyoriAlertDialog
+import com.kiyori.ui.components.KiyoriOutlinedTextField
 import java.text.SimpleDateFormat
 import java.util.*
 
@@ -104,9 +106,8 @@ fun ScheduleConfigDialog(
         "0 9 * * 1-5" to stringResource(R.string.workflow_cron_preset_workday_9am)
     )
 
-    AlertDialog(
+    KiyoriAlertDialog(
         onDismissRequest = onDismiss,
-        shape = KiyoriUiShapes.dialog,
         title = { Text(stringResource(R.string.workflow_schedule_dialog_title)) },
         text = {
             Column(
@@ -120,7 +121,7 @@ fun ScheduleConfigDialog(
                     expanded = scheduleTypeExpanded,
                     onExpandedChange = { scheduleTypeExpanded = !scheduleTypeExpanded }
                 ) {
-                    OutlinedTextField(
+                    KiyoriOutlinedTextField(
                         value = scheduleTypes[scheduleType] ?: "",
                         onValueChange = {},
                         readOnly = true,
@@ -162,7 +163,7 @@ fun ScheduleConfigDialog(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
-                            OutlinedTextField(
+                            KiyoriOutlinedTextField(
                                 value = intervalValue,
                                 onValueChange = { intervalValue = it },
                                 label = { Text(stringResource(R.string.workflow_interval_value_label)) },
@@ -175,7 +176,7 @@ fun ScheduleConfigDialog(
                                 onExpandedChange = { intervalUnitExpanded = !intervalUnitExpanded },
                                 modifier = Modifier.weight(1f)
                             ) {
-                                OutlinedTextField(
+                                KiyoriOutlinedTextField(
                                     value = intervalUnits[intervalUnit] ?: "",
                                     onValueChange = {},
                                     readOnly = true,
@@ -235,7 +236,7 @@ fun ScheduleConfigDialog(
                                     ).show()
                                 }
                         ) {
-                            OutlinedTextField(
+                            KiyoriOutlinedTextField(
                                 value = String.format(currentLocale, "%04d-%02d-%02d", selectedYear, selectedMonth + 1, selectedDay),
                                 onValueChange = {},
                                 readOnly = true,
@@ -277,7 +278,7 @@ fun ScheduleConfigDialog(
                                     ).show()
                                 }
                         ) {
-                            OutlinedTextField(
+                            KiyoriOutlinedTextField(
                                 value = String.format(currentLocale, "%02d:%02d", selectedHour, selectedMinute),
                                 onValueChange = {},
                                 readOnly = true,
@@ -330,7 +331,7 @@ fun ScheduleConfigDialog(
                             expanded = cronPresetExpanded,
                             onExpandedChange = { cronPresetExpanded = !cronPresetExpanded }
                         ) {
-                            OutlinedTextField(
+                            KiyoriOutlinedTextField(
                                 value = stringResource(R.string.workflow_select_preset_template),
                                 onValueChange = {},
                                 readOnly = true,
@@ -368,7 +369,7 @@ fun ScheduleConfigDialog(
                         
                         Spacer(modifier = Modifier.height(8.dp))
                         
-                        OutlinedTextField(
+                        KiyoriOutlinedTextField(
                             value = cronExpression,
                             onValueChange = { cronExpression = it },
                             label = { Text(stringResource(R.string.workflow_cron_expression_label)) },

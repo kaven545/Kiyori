@@ -68,8 +68,8 @@ import com.kiyori.design.theme.resolveColors
 import com.kiyori.platform.util.AppLogger
 import com.kiyori.runtime.browser.browser.BrowserDiagnosticCategory
 import com.kiyori.runtime.browser.browser.BrowserDiagnosticEntry
-import com.kiyori.runtime.browser.browser.BrowserDiagnosticRetention
 import com.kiyori.runtime.browser.browser.BrowserDiagnosticLevel
+import com.kiyori.runtime.browser.browser.BrowserDiagnosticRetention
 import com.kiyori.runtime.browser.browser.BrowserDiagnosticScope
 import com.kiyori.runtime.browser.browser.filterBrowserDiagnosticEntries
 import com.kiyori.runtime.browser.browser.formatBrowserDiagnosticReport
@@ -78,8 +78,8 @@ import java.text.DateFormat
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
@@ -401,7 +401,7 @@ private fun DiagnosticRow(entry: BrowserDiagnosticEntry) {
         }.resolveColors()
     Surface(
         modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(8.dp),
+        shape = KiyoriUiShapes.small,
         color = MaterialTheme.colorScheme.surface,
     ) {
         SelectionContainer {

@@ -1,5 +1,6 @@
 package com.kiyori.feature.knowledge.screens.dialogs
 
+import com.kiyori.ui.components.KiyoriAlertDialog
 import com.kiyori.ui.components.KiyoriCompactTextField
 
 import androidx.compose.foundation.layout.*
@@ -14,7 +15,6 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.*
 import androidx.compose.material3.*
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.HorizontalDivider
@@ -104,7 +104,7 @@ fun MemoryInfoDialog(
             }
         }
     }
-    if (confirmDelete) AlertDialog(onDismissRequest = { confirmDelete = false }, title = { Text(stringResource(R.string.memory_delete)) },
+    if (confirmDelete) KiyoriAlertDialog(onDismissRequest = { confirmDelete = false }, title = { Text(stringResource(R.string.memory_delete)) },
         text = { Text(stringResource(R.string.library_delete_confirm)) },
         confirmButton = { TextButton(onClick = { confirmDelete = false; onDelete() }, enabled = !isSaving) { Text(stringResource(R.string.memory_delete), color = MaterialTheme.colorScheme.error) } },
         dismissButton = { TextButton(onClick = { confirmDelete = false }) { Text(stringResource(R.string.memory_cancel)) } })
@@ -122,9 +122,8 @@ fun EdgeInfoDialog(
     val sourceNode = graph.nodes.find { it.id == edge.sourceId }
     val targetNode = graph.nodes.find { it.id == edge.targetId }
 
-    AlertDialog(
+    KiyoriAlertDialog(
         onDismissRequest = onDismiss,
-        shape = KiyoriUiShapes.dialog,
         title = { Text(stringResource(R.string.memory_link_details)) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -164,9 +163,8 @@ fun EditEdgeDialog(
     var weight by remember { mutableStateOf(edge.weight.toString()) }
     var description by remember { mutableStateOf("") } // 假设需要编辑description
 
-    AlertDialog(
+    KiyoriAlertDialog(
         onDismissRequest = onDismiss,
-        shape = KiyoriUiShapes.dialog,
         title = { Text(stringResource(R.string.memory_edit_link)) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -194,9 +192,8 @@ fun LinkMemoryDialog(
     var type by remember { mutableStateOf("related") }
     var weight by remember { mutableStateOf("1.0") }
     var description by remember { mutableStateOf("") }
-    AlertDialog(
+    KiyoriAlertDialog(
         onDismissRequest = onDismiss,
-        shape = KiyoriUiShapes.dialog,
         title = { Text(stringResource(R.string.memory_link_nodes, sourceNodeLabel, targetNodeLabel)) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -238,9 +235,8 @@ fun BatchDeleteConfirmDialog(
     onDismiss: () -> Unit,
     onConfirm: () -> Unit
 ) {
-    AlertDialog(
+    KiyoriAlertDialog(
         onDismissRequest = onDismiss,
-        shape = KiyoriUiShapes.dialog,
         title = { Text(stringResource(R.string.confirm_delete)) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {

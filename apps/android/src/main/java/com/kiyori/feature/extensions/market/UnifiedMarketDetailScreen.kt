@@ -27,11 +27,10 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.AddComment
-import androidx.compose.material3.AlertDialog
+import androidx.compose.material.icons.outlined.MoreVert
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
@@ -45,7 +44,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.SecondaryTabRow
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Tab
@@ -80,12 +78,14 @@ import coil.compose.rememberAsyncImagePainter
 import com.ai.assistance.operit.R
 import com.ai.assistance.operit.data.api.MarketV2Comment
 import com.kiyori.app.ai.components.LocalAppBarContentColor
-import com.kiyori.ui.components.LocalIsCurrentScreen
 import com.kiyori.app.ai.navigation.LocalTopBarTitleContent
 import com.kiyori.app.ai.navigation.TopBarTitleContent
 import com.kiyori.design.theme.KiyoriUiShapes
 import com.kiyori.ui.common.displays.MarkdownTextComposable
 import com.kiyori.ui.common.icons.rememberRemoteLogoPainter
+import com.kiyori.ui.components.KiyoriAlertDialog
+import com.kiyori.ui.components.KiyoriOutlinedTextField
+import com.kiyori.ui.components.LocalIsCurrentScreen
 import com.kiyori.ui.components.kiyoriIconColor
 import java.text.SimpleDateFormat
 import java.util.Locale
@@ -205,7 +205,8 @@ fun UnifiedMarketDetailScreen(
     metadataRows: List<UnifiedMarketDetailInfoRow>,
     reactions: UnifiedMarketDetailReactionsState?,
     comments: UnifiedMarketDetailCommentsState,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    snackbarHost: @Composable () -> Unit = {},
 ) {
     var selectedTabIndex by remember { mutableIntStateOf(0) }
     val listState = rememberLazyListState()
@@ -322,6 +323,8 @@ fun UnifiedMarketDetailScreen(
             )
         }
 
+        snackbarHost()
+
         Surface(shadowElevation = 6.dp) {
             Column(
                 modifier =
@@ -380,7 +383,7 @@ private fun UnifiedMarketDetailHeaderCard(
                     ) {
                         header.badges.forEach { badge ->
                             Surface(
-                                shape = RoundedCornerShape(999.dp),
+                                shape = KiyoriUiShapes.pill,
                                 color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.35f)
                             ) {
                                 Text(
@@ -791,7 +794,7 @@ private fun UnifiedMarketDetailBannerCard(
 
     Surface(
         color = containerColor,
-        shape = RoundedCornerShape(16.dp)
+        shape = KiyoriUiShapes.card
     ) {
         Row(
             modifier =
@@ -857,7 +860,7 @@ private fun UnifiedMarketDetailSectionCard(
 
         if (section.isCodeBlock) {
             Surface(
-                shape = RoundedCornerShape(14.dp),
+                shape = KiyoriUiShapes.card,
                 color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.35f)
             ) {
                 Text(
@@ -1075,7 +1078,7 @@ private fun UnifiedMarketDetailEmptyCommentsCard() {
         colors = CardDefaults.cardColors(
             containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.25f)
         ),
-        shape = RoundedCornerShape(16.dp)
+        shape = KiyoriUiShapes.card
     ) {
         Column(
             modifier =
@@ -1138,7 +1141,7 @@ private fun UnifiedMarketDetailCommentCard(
                     Modifier
                         .fillMaxWidth()
                         .combinedClickable(
-                            onClick = {},
+                            onClick = { menuExpanded = true },
                             onLongClick = { menuExpanded = true }
                         )
                         .padding(vertical = 4.dp),
@@ -1204,6 +1207,9 @@ private fun UnifiedMarketDetailCommentCard(
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
+                IconButton(onClick = { menuExpanded = true }) {
+                    Icon(Icons.Outlined.MoreVert, contentDescription = stringResource(R.string.more))
+                }
             }
 
             DropdownMenu(
@@ -1253,12 +1259,12 @@ fun UnifiedMarketDetailCommentDialog(
     isEditing: Boolean = false,
     errorMessage: String? = null,
 ) {
-    AlertDialog(
+    KiyoriAlertDialog(
         onDismissRequest = { if (!isPosting) onDismiss() },
         title = { Text(text = stringResource(if (isEditing) R.string.market_comment_edit_title else R.string.mcp_plugin_add_comment)) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(12.dp), modifier = Modifier.verticalScroll(rememberScrollState())) {
-                OutlinedTextField(
+                KiyoriOutlinedTextField(
                     value = commentText,
                     onValueChange = onCommentTextChange,
                     modifier = Modifier.fillMaxWidth(),

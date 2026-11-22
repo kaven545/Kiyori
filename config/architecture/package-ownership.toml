@@ -78,7 +78,7 @@ path = "apps/android/src/main/java/com/kiyori/feature/camera/PhotoWorkbenchScree
 owner = "kiyori-photo-workbench"
 sync_zone = "C"
 phase = "android-photo"
-allowed_import_roots = ["com.ai.assistance.operit.data.model.ChatMessage", "com.ai.assistance.operit.data.model.ConversationAuditEventEntity", "com.ai.assistance.operit.data.model.InputProcessingState", "com.kiyori.data.model.FLOATING_QUESTION_HISTORY_GROUP", "com.kiyori.data.model.PHOTO_AI_HISTORY_GROUP", "com.kiyori.data.model.PHOTO_QUESTION_HISTORY_GROUP", "com.kiyori.design.theme.KiyoriAccentTheme", "com.kiyori.design.theme.KiyoriSemanticTone", "com.kiyori.design.theme.resolveColors", "com.kiyori.feature.browser.WebSessionBrowserMenuTone", "com.kiyori.feature.browser.WebSessionDrawerHeader", "com.kiyori.feature.camera", "com.kiyori.feature.chat.components.part.CustomXmlRenderer", "com.kiyori.feature.chat.components.rememberRevisableTextStream", "com.kiyori.platform.logging.KiyoriLogger", "com.kiyori.platform.util.ChatMarkupRegex", "com.kiyori.platform.util.ChatUtils", "com.kiyori.platform.util.markdown.toCharStream", "com.kiyori.ui.common.displays.MarkdownTextComposable", "com.kiyori.ui.common.icons.KiyoriActionIcons", "com.kiyori.ui.common.markdown.StreamMarkdownRenderer", "com.kiyori.ui.common.markdown.StreamMarkdownRendererState", "com.kiyori.ui.components.KiyoriModalBottomDrawer"]
+allowed_import_roots = ["com.ai.assistance.operit.data.model.ChatMessage", "com.ai.assistance.operit.data.model.ConversationAuditEventEntity", "com.ai.assistance.operit.data.model.InputProcessingState", "com.kiyori.data.model.FLOATING_QUESTION_HISTORY_GROUP", "com.kiyori.data.model.PHOTO_AI_HISTORY_GROUP", "com.kiyori.data.model.PHOTO_QUESTION_HISTORY_GROUP", "com.kiyori.design.theme.KiyoriAccentTheme", "com.kiyori.design.theme.KiyoriSemanticTone", "com.kiyori.design.theme.resolveColors", "com.kiyori.feature.browser.WebSessionBrowserMenuTone", "com.kiyori.feature.browser.WebSessionDrawerHeader", "com.kiyori.feature.camera", "com.kiyori.feature.chat.components.part.CustomXmlRenderer", "com.kiyori.feature.chat.components.rememberRevisableTextStream", "com.kiyori.platform.logging.KiyoriLogger", "com.kiyori.platform.util.ChatMarkupRegex", "com.kiyori.platform.util.ChatUtils", "com.kiyori.platform.util.markdown.toCharStream", "com.kiyori.ui.common.displays.MarkdownTextComposable", "com.kiyori.ui.common.icons.KiyoriActionIcons", "com.kiyori.ui.common.markdown.StreamMarkdownRenderer", "com.kiyori.ui.common.markdown.StreamMarkdownRendererState", "com.kiyori.ui.components.KiyoriAlertDialog", "com.kiyori.ui.components.KiyoriModalBottomDrawer"]
 forbidden_import_roots = []
 forbid_inherited_runtime = false
 
@@ -297,6 +297,7 @@ sync_zone = "C"
 phase = "kazumi-anime"
 allowed_import_roots = [
   "com.kiyori.feature.anime",
+  "com.kiyori.design.theme.KiyoriUiShapes",
   "com.kiyori.design.theme.kiyoriSurfaceColors",
   "com.kiyori.feature.bilibili.BiliSearchTopBar",
   "com.kiyori.feature.bilibili.BiliTopBar",
@@ -340,6 +341,42 @@ allowed_import_roots = [
   "com.kiyori.runtime.tools.builtin.standard.StandardBrowserSessionTools",
   "com.kiyori.platform.logging.KiyoriLogger",
   "com.kiyori.design.theme.KiyoriSemanticTone",
+  "com.kiyori.ui.components.KiyoriAlertDialog",
+]
+forbidden_import_roots = []
+forbid_inherited_runtime = false
+
+# 数据清理页装配领域清理入口。每项操作继续交给原存储 owner。
+[[ownership]]
+id = "kiyori-data-cleanup-page"
+path = "apps/android/src/main/java/com/kiyori/app/shell/KiyoriDataCleanupPage.kt"
+owner = "kiyori-personal-data-composition"
+sync_zone = "C"
+phase = "personal-data"
+allowed_import_roots = [
+  "com.ai.assistance.operit.core.tools.defaultTool.websession.browser.BrowserCredentialVault",
+  "com.kiyori.app.ai.shell.KiyoriCacheSweeper",
+  "com.kiyori.app.ai.shell.KiyoriCleanupCategory",
+  "com.kiyori.app.ai.shell.KiyoriCleanupOutcome",
+  "com.kiyori.app.ai.shell.KiyoriSettingsDivider",
+  "com.kiyori.app.ai.shell.KiyoriSettingsGroupSection",
+  "com.kiyori.app.ai.shell.kiyoriDefaultCleanupSelection",
+  "com.kiyori.app.ai.shell.summarizeKiyoriCleanup",
+  "com.kiyori.data.preferences.SettingsSearchHistoryStore",
+  "com.kiyori.design.theme.KiyoriIconRole",
+  "com.kiyori.design.theme.KiyoriSemanticTone",
+  "com.kiyori.design.theme.KiyoriUiShapes",
+  "com.kiyori.design.theme.LocalKiyoriSettingsColors",
+  "com.kiyori.design.theme.resolveKiyoriIconColors",
+  "com.kiyori.feature.documents.DocumentWorkspace",
+  "com.kiyori.platform.logging.KiyoriLogger",
+  "com.kiyori.runtime.browser.browser.WebSessionHistoryStore",
+  "com.kiyori.runtime.player.MusicWorkspace",
+  "com.kiyori.runtime.tools.builtin.standard.CookiePrivacyManager",
+  "com.kiyori.ui.components.KiyoriConfirmDialog",
+  "com.kiyori.ui.components.KiyoriSemanticIconBadge",
+  "com.kiyori.ui.components.rememberKiyoriSnackbarFeedback",
+  "com.kiyori.ui.components.settings.KiyoriCollapsingSettingsPage",
 ]
 forbidden_import_roots = []
 forbid_inherited_runtime = false

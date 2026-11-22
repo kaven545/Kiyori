@@ -3,9 +3,8 @@ package com.kiyori.feature.settings.screens
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Analytics
@@ -16,6 +15,8 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableDoubleStateOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -31,19 +32,19 @@ import androidx.compose.ui.unit.dp
 import com.ai.assistance.operit.R
 import com.ai.assistance.operit.data.model.BillingMode
 import com.ai.assistance.operit.data.preferences.ApiPreferences
-import com.kiyori.ui.components.KiyoriTopBarIconButton
-import com.kiyori.app.ai.shell.KIYORI_SETTINGS_FIELD_CORNER_RADIUS_DP
-import com.kiyori.ui.components.settings.KiyoriSettingsWorkspacePage
 import com.kiyori.app.ai.shell.kiyoriSettingsOutlinedTextFieldColors
 import com.kiyori.data.collects.DefaultModelPricingCollect
 import com.kiyori.data.collects.PricingCurrency
 import com.kiyori.data.repository.ChatHistoryManager
+import com.kiyori.design.theme.KiyoriUiShapes
 import com.kiyori.design.theme.LocalKiyoriSettingsColors
 import com.kiyori.platform.util.AppLogger
+import com.kiyori.ui.components.KiyoriAlertDialog
+import com.kiyori.ui.components.KiyoriOutlinedTextField
+import com.kiyori.ui.components.KiyoriTopBarIconButton
+import com.kiyori.ui.components.settings.KiyoriSettingsWorkspacePage
 import java.util.Locale
 import kotlinx.coroutines.launch
-import androidx.compose.runtime.mutableDoubleStateOf
-import androidx.compose.runtime.mutableIntStateOf
 
 private data class ModelCost(
     val amount: Double,
@@ -295,7 +296,7 @@ fun TokenUsageStatisticsScreen(
                 item {
                     Card(
                         modifier = Modifier.fillMaxWidth(),
-                        shape = RoundedCornerShape(16.dp),
+                        shape = KiyoriUiShapes.card,
                         colors =
                             CardDefaults.cardColors(
                                 containerColor = settingsColors.cardBackground
@@ -422,7 +423,7 @@ fun TokenUsageStatisticsScreen(
             BillingMode.COUNT -> countPriceInputIsValid
         }
 
-        AlertDialog(
+        KiyoriAlertDialog(
             onDismissRequest = { showPricingDialog = false },
             title = {
                 Text(text = stringResource(id = R.string.settings_edit_model_pricing, selectedModel))
@@ -474,7 +475,7 @@ fun TokenUsageStatisticsScreen(
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
 
-                        OutlinedTextField(
+                        KiyoriOutlinedTextField(
                             value = inputPrice,
                             onValueChange = { inputPrice = it },
                             label = {
@@ -484,11 +485,10 @@ fun TokenUsageStatisticsScreen(
                             },
                             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                             modifier = Modifier.fillMaxWidth(),
-                            shape = RoundedCornerShape(KIYORI_SETTINGS_FIELD_CORNER_RADIUS_DP.dp),
                             colors = kiyoriSettingsOutlinedTextFieldColors(),
                         )
 
-                        OutlinedTextField(
+                        KiyoriOutlinedTextField(
                             value = cachedInputPrice,
                             onValueChange = { cachedInputPrice = it },
                             label = {
@@ -498,11 +498,10 @@ fun TokenUsageStatisticsScreen(
                             },
                             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                             modifier = Modifier.fillMaxWidth(),
-                            shape = RoundedCornerShape(KIYORI_SETTINGS_FIELD_CORNER_RADIUS_DP.dp),
                             colors = kiyoriSettingsOutlinedTextFieldColors(),
                         )
 
-                        OutlinedTextField(
+                        KiyoriOutlinedTextField(
                             value = outputPrice,
                             onValueChange = { outputPrice = it },
                             label = {
@@ -512,7 +511,6 @@ fun TokenUsageStatisticsScreen(
                             },
                             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                             modifier = Modifier.fillMaxWidth(),
-                            shape = RoundedCornerShape(KIYORI_SETTINGS_FIELD_CORNER_RADIUS_DP.dp),
                             colors = kiyoriSettingsOutlinedTextFieldColors(),
                         )
                     } else {
@@ -525,7 +523,7 @@ fun TokenUsageStatisticsScreen(
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
 
-                        OutlinedTextField(
+                        KiyoriOutlinedTextField(
                             value = pricePerRequest,
                             onValueChange = { pricePerRequest = it },
                             label = {
@@ -538,7 +536,6 @@ fun TokenUsageStatisticsScreen(
                             },
                             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                             modifier = Modifier.fillMaxWidth(),
-                            shape = RoundedCornerShape(KIYORI_SETTINGS_FIELD_CORNER_RADIUS_DP.dp),
                             colors = kiyoriSettingsOutlinedTextFieldColors(),
                         )
                     }
@@ -623,7 +620,7 @@ fun TokenUsageStatisticsScreen(
     }
 
     if (showResetModelDialog && resetModel.isNotEmpty()) {
-        AlertDialog(
+        KiyoriAlertDialog(
             onDismissRequest = { showResetModelDialog = false },
             title = {
                 Text(text = stringResource(id = R.string.settings_reset_model_confirmation))
@@ -656,7 +653,7 @@ fun TokenUsageStatisticsScreen(
     }
 
     if (showResetDialog) {
-        AlertDialog(
+        KiyoriAlertDialog(
             onDismissRequest = { showResetDialog = false },
             title = {
                 Text(text = stringResource(id = R.string.settings_reset_confirmation))
@@ -698,7 +695,7 @@ private fun ExchangeRateSettingsCard(
     val settingsColors = LocalKiyoriSettingsColors.current
     Card(
         modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(16.dp),
+        shape = KiyoriUiShapes.card,
         colors = CardDefaults.cardColors(containerColor = settingsColors.cardBackground),
         elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
     ) {
@@ -718,13 +715,12 @@ private fun ExchangeRateSettingsCard(
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
 
-            OutlinedTextField(
+            KiyoriOutlinedTextField(
                 value = rateInput,
                 onValueChange = { onRateInputChange(it) },
                 label = { Text(stringResource(id = R.string.settings_usd_to_cny_rate_label)) },
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                 modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(KIYORI_SETTINGS_FIELD_CORNER_RADIUS_DP.dp),
                 colors = kiyoriSettingsOutlinedTextFieldColors(),
             )
 
@@ -760,7 +756,7 @@ private fun TokenUsageModelCard(
     Card(
         modifier = Modifier.fillMaxWidth(),
         onClick = onClick,
-        shape = RoundedCornerShape(16.dp),
+        shape = KiyoriUiShapes.card,
         colors = CardDefaults.cardColors(containerColor = settingsColors.cardBackground),
         elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
     ) {

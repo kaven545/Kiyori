@@ -1,6 +1,7 @@
 apps/android/src/main/java/com/kiyori/app/KiyoriApp.kt
 apps/android/src/main/java/com/kiyori/app/KiyoriApplication.kt
 apps/android/src/main/java/com/kiyori/app/ai/shell/KiyoriSettingsSearchPage.kt
+apps/android/src/main/java/com/kiyori/app/shell/KiyoriDataCleanupPage.kt
 apps/android/src/main/java/com/kiyori/app/shell/KiyoriHistoryDrawerHost.kt
 apps/android/src/main/java/com/kiyori/app/startup/KiyoriMainDisplayCoordinator.kt
 apps/android/src/main/java/com/kiyori/app/startup/KiyoriMainOrientationCoordinator.kt

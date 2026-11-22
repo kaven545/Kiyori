@@ -1,7 +1,9 @@
 package com.kiyori.feature.toolbox.screens.sqlviewer
 
+import com.kiyori.ui.components.KiyoriAlertDialog
 import com.kiyori.ui.components.KiyoriCompactTextField
 
+import android.content.ClipData
 import android.content.Context
 import android.graphics.Paint
 import android.graphics.Typeface
@@ -11,18 +13,19 @@ import android.view.GestureDetector
 import android.view.MotionEvent
 import android.view.ScaleGestureDetector
 import android.widget.OverScroller
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.outlined.Clear
@@ -41,6 +44,8 @@ import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.input.pointer.pointerInteropFilter
 import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.ClipEntry
+import androidx.compose.ui.platform.LocalClipboard
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
@@ -55,17 +60,13 @@ import androidx.compose.ui.viewinterop.AndroidView
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.NavController
 import com.ai.assistance.operit.R
-import com.kiyori.ui.components.LocalIsCurrentScreen
 import com.kiyori.design.theme.KiyoriUiShapes
 import com.kiyori.ui.components.KiyoriDrawerScaffold
 import com.kiyori.ui.components.KiyoriModalBottomDrawer
+import com.kiyori.ui.components.LocalIsCurrentScreen
+import com.kiyori.ui.components.RegisterRouteBackGuard
 import com.kiyori.ui.components.ToolboxSection
 import com.kiyori.ui.components.ToolboxTextOutput
-import com.kiyori.ui.components.RegisterRouteBackGuard
-import androidx.activity.compose.BackHandler
-import android.content.ClipData
-import androidx.compose.ui.platform.ClipEntry
-import androidx.compose.ui.platform.LocalClipboard
 import kotlin.math.roundToInt
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
@@ -388,7 +389,7 @@ fun SqlViewerScreen(navController: NavController? = null) {
             }
         }
     }
-    if (isCurrentScreen) confirmation?.let { sql -> AlertDialog(onDismissRequest = { confirmation = null },
+    if (isCurrentScreen) confirmation?.let { sql -> KiyoriAlertDialog(onDismissRequest = { confirmation = null },
         title = { Text("确认执行 SQL？") }, text = { Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text("这条语句可能修改应用数据库。执行成功后无法从此页面撤销；请确认已备份所需数据。")
             ToolboxTextOutput(sql)
@@ -396,7 +397,7 @@ fun SqlViewerScreen(navController: NavController? = null) {
             confirmation = null; awaitingResult = true
             viewModel.runQuery(sql, pageSize ?: state.pageSize, 0, enablePaging, append = false)
         }) { Text("确认执行") } }, dismissButton = { TextButton(onClick = { confirmation = null }) { Text("取消") } }) }
-    if (isCurrentScreen) selectedCell?.let { (title, value) -> AlertDialog(onDismissRequest = { selectedCell = null },
+    if (isCurrentScreen) selectedCell?.let { (title, value) -> KiyoriAlertDialog(onDismissRequest = { selectedCell = null },
         title = { Text(title) }, text = { ToolboxTextOutput(value) },
         confirmButton = { TextButton(onClick = {
             if (value.toByteArray(Charsets.UTF_8).size > 900_000) copyMessage = "此单元格超过剪贴板限额，请缩小查询。"

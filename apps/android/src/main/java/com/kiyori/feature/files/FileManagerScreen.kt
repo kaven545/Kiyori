@@ -49,6 +49,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.core.net.toUri
@@ -106,6 +107,8 @@ import com.kiyori.feature.files.models.fileManagerSupportsManagedFiles
 import com.kiyori.feature.files.viewmodel.FileManagerViewModel
 import com.kiyori.platform.util.AppLogger
 import com.kiyori.platform.window.KiyoriStatusBarAppearanceOverride
+import com.kiyori.ui.components.KiyoriAlertDialog
+import com.kiyori.ui.components.KiyoriOutlinedTextField
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.collect
@@ -114,7 +117,6 @@ import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import androidx.compose.ui.platform.LocalResources
 
 private const val FILE_MANAGER_TAG = "ToolboxFileManager"
 
@@ -401,6 +403,8 @@ private fun FileManagerContent(onBack: () -> Unit, onOpenSettings: () -> Unit, m
                     },
                     onShowFilter = { browsePane = viewModel.activePane; browseState = viewModel.activePaneState; browseKind = "filter" },
                     onShowSort = { browsePane = viewModel.activePane; browseState = viewModel.activePaneState; browseKind = "sort" },
+                    canNavigateUp = viewModel.canNavigateUp,
+                    onNavigateUp = { viewModel.navigateUp() },
                     onRefresh = { viewModel.refreshPane() },
                 )
                 Box(modifier = Modifier.weight(1f).fillMaxSize()) {
@@ -520,7 +524,7 @@ private fun FileManagerContent(onBack: () -> Unit, onOpenSettings: () -> Unit, m
         selectAll = viewModel::selectAll, invertSelection = viewModel::invertSelection,
     ))
     pendingStorageRemoval?.let { entry ->
-        AlertDialog(onDismissRequest = { if (!removingStorage) pendingStorageRemoval = null }, title = { Text("移除${entry.title}？") },
+        KiyoriAlertDialog(onDismissRequest = { if (!removingStorage) pendingStorageRemoval = null }, title = { Text("移除${entry.title}？") },
             text = { Text("仅移除此存储入口或收藏记录，不删除文件。${if (entry.bookmarkUri != null) "此应用会释放对应的目录授权。" else ""}") },
             confirmButton = { TextButton(enabled = !removingStorage && !viewModel.isWriting, onClick = {
                 removingStorage = true
@@ -541,7 +545,7 @@ private fun FileManagerContent(onBack: () -> Unit, onOpenSettings: () -> Unit, m
                     } catch (failure: Exception) { bookmarkError = "移除失败，请重试；未删除任何文件" }
                     finally { removingStorage = false }
                 }
-            }) { Text(if (removingStorage) "正在移除" else "移除入口") } },
+            }, colors = androidx.compose.material3.ButtonDefaults.textButtonColors(contentColor = androidx.compose.material3.MaterialTheme.colorScheme.error)) { Text(if (removingStorage) "正在移除" else "移除入口") } },
             dismissButton = { TextButton(enabled = !removingStorage, onClick = { pendingStorageRemoval = null }) { Text("取消") } })
     }
     FileManagerDestinationDialog(viewModel.transferDraft, viewModel::browseTransferDestination,
@@ -553,13 +557,13 @@ private fun FileManagerContent(onBack: () -> Unit, onOpenSettings: () -> Unit, m
         val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
         clipboard.setPrimaryClip(android.content.ClipData.newPlainText("文件信息", value))
     }
-    bookmarkError?.let { message -> AlertDialog(onDismissRequest = { bookmarkError = null }, title = { Text("存储入口") },
+    bookmarkError?.let { message -> KiyoriAlertDialog(onDismissRequest = { bookmarkError = null }, title = { Text("存储入口") },
         text = { Text(message) }, confirmButton = { TextButton(onClick = { bookmarkError = null }) { Text("知道了") } }) }
     pendingFileBookmark?.let { bookmark ->
-        AlertDialog(onDismissRequest = { if (!savingBookmark) pendingFileBookmark = null }, title = { Text(if (addingWorkspace) "添加工作区" else "添加书签") },
+        KiyoriAlertDialog(onDismissRequest = { if (!savingBookmark) pendingFileBookmark = null }, title = { Text(if (addingWorkspace) "添加工作区" else "添加书签") },
             text = { androidx.compose.foundation.layout.Column {
                 Text(bookmark.path)
-                androidx.compose.material3.OutlinedTextField(fileBookmarkName, { fileBookmarkName = it }, singleLine = true,
+                KiyoriOutlinedTextField(fileBookmarkName, { fileBookmarkName = it }, singleLine = true,
                     label = { Text(if (addingWorkspace) "工作区名称" else "书签名称") }, enabled = !savingBookmark)
             } },
             confirmButton = { TextButton(enabled = !savingBookmark && fileBookmarkName.isNotBlank(), onClick = {
@@ -584,7 +588,7 @@ private fun FileManagerContent(onBack: () -> Unit, onOpenSettings: () -> Unit, m
     }
 
     if (showExitWhileCopying) {
-        AlertDialog(
+        KiyoriAlertDialog(
             onDismissRequest = { showExitWhileCopying = false },
             title = { Text("文件操作仍在进行") },
             text = { Text(if (viewModel.transferState.running) "可继续浏览，或等待当前项目完成后停止。完成前请保留文件管理器页面。" else "正在保存操作结果，请等待完成后再退出。") },
@@ -613,9 +617,9 @@ private fun FileManagerContent(onBack: () -> Unit, onOpenSettings: () -> Unit, m
         onStop = viewModel::stopTransferAfterCurrent,
     )
     if (showBookmarkDialog && pendingBookmarkUri != null) {
-        AlertDialog(
+        KiyoriAlertDialog(
             onDismissRequest = {
-                if (savingBookmark) return@AlertDialog
+                if (savingBookmark) return@KiyoriAlertDialog
                 showBookmarkDialog = false
                 pendingBookmarkUri = null
                 bookmarkNameError = null
@@ -678,7 +682,7 @@ private fun FileManagerContent(onBack: () -> Unit, onOpenSettings: () -> Unit, m
     }
 
     if (showPathDialog) {
-        AlertDialog(
+        KiyoriAlertDialog(
             onDismissRequest = { showPathDialog = false },
             title = { Text("跳转") },
             text = {
@@ -758,8 +762,8 @@ private fun FileManagerContent(onBack: () -> Unit, onOpenSettings: () -> Unit, m
     if (showNetworkDialog) com.kiyori.feature.files.components.FileManagerNetworkDialog(
         editingNetwork, networkGroups, onDismiss = { showNetworkDialog = false },
     )
-    if (showNetworkGroup) AlertDialog(onDismissRequest = { showNetworkGroup = false }, title = { Text("添加网络分组") },
-        text = { androidx.compose.material3.OutlinedTextField(networkGroupName, { networkGroupName = it }, singleLine = true, label = { Text("分组名称") }) },
+    if (showNetworkGroup) KiyoriAlertDialog(onDismissRequest = { showNetworkGroup = false }, title = { Text("添加网络分组") },
+        text = { KiyoriOutlinedTextField(networkGroupName, { networkGroupName = it }, singleLine = true, label = { Text("分组名称") }) },
         confirmButton = { TextButton(enabled = networkGroupName.isNotBlank(), onClick = {
             scope.launch {
                 try { apiPreferences.addFileNetworkGroup(networkGroupName); showNetworkGroup = false }

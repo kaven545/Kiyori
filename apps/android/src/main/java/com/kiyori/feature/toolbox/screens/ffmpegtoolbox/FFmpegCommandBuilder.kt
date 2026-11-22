@@ -35,3 +35,23 @@ internal fun buildMediaCommand(operation: MediaOperation, input: String, output:
     }
     return nonOverwritingMediaCommand("$options $target")
 }
+
+/**
+ * 按输入文件推荐不覆盖原文件的输出路径：同目录、原名加操作后缀、使用该操作的扩展名。
+ * 输入不是绝对路径时返回 null，由用户手动填写；命令里仍有 `-n` 防止覆盖已有文件。
+ */
+internal fun suggestMediaOutputPath(input: String, operation: MediaOperation): String? {
+    val clean = input.trim()
+    if (!clean.startsWith('/') || clean.endsWith('/')) return null
+    val directory = clean.substringBeforeLast('/')
+    val name = clean.substringAfterLast('/')
+    val base = name.substringBeforeLast('.', name).ifBlank { return null }
+    val suffix = when (operation) {
+        MediaOperation.TRANSCODE -> "converted"
+        MediaOperation.COMPRESS -> "compressed"
+        MediaOperation.TRIM -> "clip"
+        MediaOperation.AUDIO -> "audio"
+        MediaOperation.GIF -> "anim"
+    }
+    return "$directory/${base}_$suffix.${operation.extension}"
+}

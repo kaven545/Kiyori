@@ -1,5 +1,6 @@
 package com.kiyori.feature.knowledge.screens.dialogs
 
+import com.kiyori.ui.components.KiyoriAlertDialog
 import com.kiyori.ui.components.KiyoriCompactTextField
 
 import androidx.compose.foundation.layout.Arrangement
@@ -10,7 +11,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -36,10 +36,9 @@ fun MemorySearchSimulationDialog(
     onRun: () -> Unit,
     onDismiss: () -> Unit
 ) {
-    AlertDialog(
+    KiyoriAlertDialog(
         modifier = Modifier.fillMaxHeight(0.9f),
         onDismissRequest = onDismiss,
-        shape = KiyoriUiShapes.dialog,
         title = { Text(stringResource(R.string.memory_search_simulation_title)) },
         text = {
             Column(

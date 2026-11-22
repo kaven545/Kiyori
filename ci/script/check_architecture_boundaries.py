@@ -431,6 +431,7 @@ M05A1_EXPECTED_IMPORT_CONSUMERS = {
         'apps/android/src/main/java/com/kiyori/ui/components/settings/KiyoriSettingsWorkspacePage.kt',
     },
     "LocalKiyoriSettingsColors": {
+        "apps/android/src/main/java/com/kiyori/app/shell/KiyoriDataCleanupPage.kt",
         "apps/android/src/main/java/com/kiyori/integration/ai/KiyoriGitHubAccountSection.kt",
         "apps/android/src/main/java/com/kiyori/app/ai/shell/KiyoriFileManagerSettingsPage.kt",
         "apps/android/src/main/java/com/kiyori/app/ai/shell/KiyoriBilibiliAccountSection.kt",
@@ -508,9 +509,9 @@ M05A2_CONSUMER_IMPORT_SNAPSHOT = (
     "m05a2-semantic-consumer-imports.txt"
 )
 M05A2_DESIGN_PACKAGE = "com.kiyori.design.theme"
-M05A2_PRODUCTION_CONSUMER_COUNT = 87
+M05A2_PRODUCTION_CONSUMER_COUNT = 89
 M05A2_EXTERNAL_TEST_CONSUMER_COUNT = 5
-M05A2_CONSUMER_IMPORT_COUNT = 145
+M05A2_CONSUMER_IMPORT_COUNT = 148
 M05A2_MOVED_IMPORT_SYMBOLS = {
     "KiyoriSemanticTone",
     "kiyoriSemanticToneForStableId",
@@ -564,7 +565,6 @@ M05A2_SEMANTIC_COLOR_LITERALS = (
 M05A2_EXPECTED_QUALIFIED_REFERENCES = {
     "KiyoriSemanticColors": {
         "apps/android/src/main/java/com/kiyori/feature/toolbox/screens/logcat/LogModels.kt",
-        "apps/android/src/main/java/com/kiyori/feature/toolbox/screens/logcat/LogcatComponents.kt",
         "apps/android/src/main/java/com/kiyori/ui/components/KiyoriNavigationDrawerContent.kt",
         "apps/android/src/main/java/com/kiyori/ui/components/KiyoriSemanticIconBadge.kt",
     },
@@ -705,7 +705,7 @@ M05B_NEW_FORMATTER_IMPORT = (
 M05B_OLD_FORMATTER_IMPORT = (
     "com.kiyori.platform.util.ThrowableTextFormatter"
 )
-M05B_KIYORI_CONSUMER_COUNT = 36
+M05B_KIYORI_CONSUMER_COUNT = 37
 M05B_HASHED_PATHS = (
     M05B_LOGGER_PATH,
     M05B_LOG_MIGRATION_PATH,
@@ -898,6 +898,7 @@ M05E_HASHED_PATHS = (
     M05E_OPERIT_BACKUP_DIRS_PATH,
 )
 M05E_DIRECT_PATH_CONSUMER_PATHS = (
+    "apps/android/src/main/java/com/kiyori/data/repository/ChatHistoryManager.kt",
     "apps/android/src/main/java/com/kiyori/feature/camera/PhotoWorkbenchViewModel.kt",
     "apps/android/src/main/java/com/kiyori/data/imageprocessing/RealSrModels.kt",
     "apps/android/src/main/java/com/kiyori/feature/toolbox/screens/imageprocessing/ImageWorkbenchViewModel.kt",
@@ -3215,6 +3216,7 @@ def check_m04b_shell_state_owner(root: Path, errors: list[str]) -> None:
             "com.kiyori.app.shell.PrimaryDestination",
             "com.kiyori.app.shell.SoftwareHomePage",
             "com.kiyori.app.shell.openExternalDestination",
+            "com.kiyori.app.shell.resolveExternalBrowserReturnTarget",
             "com.kiyori.app.shell.shouldPresentKiyoriPluginLoading",
         }
         if (root / M04B_APP_SHELL_PATH).is_file():
@@ -5556,9 +5558,9 @@ def check_m04d_main_orientation_coordinator(
         errors.append(
             "ARCH035 orientation dialog stringResource call count differs"
         )
-    if len(re.findall(r"\bAlertDialog\s*\(", coordinator_code)) != 1:
+    if len(re.findall(r"\bKiyoriAlertDialog\s*\(", coordinator_code)) != 1:
         errors.append(
-            "ARCH035 orientation dialog must render exactly one AlertDialog"
+            "ARCH035 orientation dialog must render exactly one KiyoriAlertDialog"
         )
     for forbidden_token in (
         "MutableStateFlow",

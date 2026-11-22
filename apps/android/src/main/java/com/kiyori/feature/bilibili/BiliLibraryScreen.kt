@@ -18,7 +18,6 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.unit.dp
-import com.kiyori.ui.components.LocalIsCurrentScreen
 import com.kiyori.app.ai.shell.BilibiliLoginDialog
 import com.kiyori.platform.accounts.bilibili.BilibiliAccountRepository
 import com.kiyori.platform.bilibili.*
@@ -32,6 +31,7 @@ import com.kiyori.platform.bilibili.BiliShelf
 import com.kiyori.platform.bilibili.BiliVideoSearchController
 import com.kiyori.platform.bilibili.bangumiError
 import com.kiyori.ui.components.KiyoriSearchField
+import com.kiyori.ui.components.LocalIsCurrentScreen
 import com.kiyori.ui.components.kiyoriIconColor
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
@@ -276,8 +276,9 @@ private fun shelfIcon(shelf: BiliShelf) = when (shelf) {
 
 @Composable
 internal fun BiliError(message: String, retry: () -> Unit) {
-    Column(Modifier.fillMaxWidth().padding(20.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-        Text(message, color = MaterialTheme.colorScheme.error)
-        TextButton(onClick = retry) { Text("重试") }
-    }
+    com.kiyori.ui.components.KiyoriStateMessage(
+        title = "内容加载失败",
+        description = message.takeUnless { it == "内容加载失败" }.orEmpty(),
+        action = { TextButton(onClick = retry) { Text("重试") } },
+    )
 }

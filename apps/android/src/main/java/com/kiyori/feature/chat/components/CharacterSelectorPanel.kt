@@ -16,7 +16,6 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.Sort
 import androidx.compose.material.icons.outlined.Edit
@@ -33,6 +32,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -47,10 +47,10 @@ import com.kiyori.data.preferences.CharacterCardManager
 import com.kiyori.data.preferences.CharacterGroupCardManager
 import com.kiyori.data.preferences.UserPreferencesManager
 import com.kiyori.design.theme.KiyoriSemanticTone
+import com.kiyori.design.theme.KiyoriUiShapes
 import com.kiyori.design.theme.resolveColors
 import com.kiyori.ui.common.rememberLocal
 import kotlinx.coroutines.flow.flowOf
-import androidx.compose.ui.platform.LocalResources
 
 private enum class CharacterSelectorSortOption {
     DEFAULT,
@@ -143,12 +143,12 @@ fun CharacterSelectorPanel(
                     .padding(top = 60.dp, start = 20.dp, end = 20.dp)
             ) {
                 Surface(
-                    shape = RoundedCornerShape(16.dp),
+                    shape = KiyoriUiShapes.card,
                     modifier = Modifier
                         .fillMaxWidth()
                         .shadow(
                             elevation = 16.dp,
-                            shape = RoundedCornerShape(16.dp),
+                            shape = KiyoriUiShapes.card,
                             spotColor = panelColors.icon.copy(alpha = 0.12f)
                         )
                         .clickable(enabled = false) {},
@@ -195,9 +195,9 @@ fun CharacterSelectorPanel(
                                     modifier = Modifier.border(
                                         width = 0.5.dp,
                                         color = MaterialTheme.colorScheme.outlineVariant,
-                                        shape = RoundedCornerShape(12.dp)
+                                        shape = KiyoriUiShapes.control
                                     ),
-                                    shape = RoundedCornerShape(12.dp),
+                                    shape = KiyoriUiShapes.control,
                                     containerColor = MaterialTheme.colorScheme.surface,
                                     tonalElevation = 0.dp,
                                     shadowElevation = 0.dp
@@ -335,7 +335,7 @@ fun CharacterItem(
         modifier = Modifier
             .fillMaxWidth()
             .clickable { onClick() },
-        shape = RoundedCornerShape(12.dp),
+        shape = KiyoriUiShapes.control,
         color = backgroundColor,
         border = androidx.compose.foundation.BorderStroke(
             width = if (isSelected) 1.dp else 0.5.dp,
@@ -458,7 +458,7 @@ fun CharacterGroupItem(
         modifier = Modifier
             .fillMaxWidth()
             .clickable { onClick() },
-        shape = RoundedCornerShape(12.dp),
+        shape = KiyoriUiShapes.control,
         color = backgroundColor,
         border = androidx.compose.foundation.BorderStroke(
             width = if (isSelected) 1.dp else 0.5.dp,

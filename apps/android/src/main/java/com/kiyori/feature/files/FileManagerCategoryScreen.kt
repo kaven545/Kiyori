@@ -11,7 +11,6 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.grid.*
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.DriveFileMove
@@ -82,6 +81,7 @@ import com.kiyori.feature.files.utils.formatFileSize
 import com.kiyori.feature.files.viewmodel.FileManagerViewModel
 import com.kiyori.platform.util.ReferentialKey
 import com.kiyori.platform.window.KiyoriStatusBarAppearanceOverride
+import com.kiyori.ui.components.KiyoriAlertDialog
 import com.kiyori.ui.components.KiyoriBottomBarRow
 import com.kiyori.ui.components.KiyoriFolderIcon
 import java.io.File
@@ -260,7 +260,7 @@ internal fun FileManagerCategoryScreen(manager: FileManagerViewModel, onBack: ()
             }
         }
         folderMenu?.let { folder ->
-            AlertDialog(onDismissRequest = { folderMenu = null }, title = { Text(folder.name) },
+            KiyoriAlertDialog(onDismissRequest = { folderMenu = null }, title = { Text(folder.name) },
                 text = { Text("选择其中${label}会加入当前范围内该文件夹及子文件夹的匹配文件，并遵循当前搜索与筛选条件；文件夹本身不会被移动或删除。") },
                 confirmButton = { TextButton(enabled = canBrowse, onClick = {
                     catalog.addAll(catalog.matchingFiles(folder.path)); folderMenu = null
@@ -274,7 +274,7 @@ internal fun FileManagerCategoryScreen(manager: FileManagerViewModel, onBack: ()
                 manager.prepareCategoryTransfer(files, it, move); transfer = null
             })
         }
-        if (busyExit) AlertDialog(onDismissRequest = { busyExit = false }, title = { Text("文件操作仍在进行") },
+        if (busyExit) KiyoriAlertDialog(onDismissRequest = { busyExit = false }, title = { Text("文件操作仍在进行") },
             text = { Text("请等待本次操作完成；复制或移动可在进度窗口选择完成当前项后停止。") },
             confirmButton = { TextButton(onClick = { busyExit = false; manager.showTransferDetails = true }) { Text("查看进度") } })
         if (!manager.imageViewerActive) FileManagerActionDialog(manager.actionState, !manager.isWriting, manager::dismissAction, manager::updateActionName,
@@ -407,7 +407,7 @@ internal fun CategoryCatalogItem(file: FileItem, grid: Boolean, selectionMode: B
 
 @Composable
 private fun CategorySelectionMark(selected: Boolean, modifier: Modifier = Modifier) {
-    val shape = RoundedCornerShape(4.dp)
+    val shape = KiyoriUiShapes.extraSmall
     Box(modifier.size(18.dp).clip(shape)
         .background(if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surface.copy(alpha = 0.72f))
         .border(1.5.dp, MaterialTheme.colorScheme.primary, shape)
@@ -446,7 +446,7 @@ internal fun CategoryDestinationPicker(root: String, move: Boolean, onDismiss: (
         BackHandler(onBack = ::up)
         Surface(Modifier.fillMaxSize()) {
             Scaffold(contentWindowInsets = WindowInsets.safeDrawing, topBar = {
-                TopAppBar(title = { Text(title, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis) }, navigationIcon = {
+                TopAppBar(title = { Text(title, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis) }, navigationIcon = {
                     IconButton(onClick = ::up) { Icon(Icons.AutoMirrored.Filled.ArrowBack, if (path == root) "取消选择目标" else "返回上一级", Modifier.size(KiyoriSearchGeometry.icon.dp), tint = MaterialTheme.colorScheme.onSurface) }
                 })
             }, bottomBar = { KiyoriBottomBarRow(horizontalArrangement = Arrangement.End) {

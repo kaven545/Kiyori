@@ -1,34 +1,29 @@
 package com.kiyori.app.ai.shell
 
-import com.kiyori.ui.components.settings.KiyoriCollapsingSettingsPage
 import android.content.ClipData
 import android.content.ClipDescription
 import android.content.ClipboardManager
 import android.content.Context
 import android.os.Build
 import android.os.PersistableBundle
-import android.widget.Toast
-import androidx.compose.foundation.background
 import androidx.activity.compose.BackHandler
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
-import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.ContentCopy
 import androidx.compose.material.icons.rounded.Visibility
 import androidx.compose.material.icons.rounded.VisibilityOff
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -54,10 +49,15 @@ import com.kiyori.design.theme.KiyoriUiShapes
 import com.kiyori.design.theme.LocalKiyoriSettingsColors
 import com.kiyori.platform.util.AppLogger
 import com.kiyori.runtime.browser.browser.WebSessionBrowserSettings
+import com.kiyori.ui.components.KiyoriAlertDialog
+import com.kiyori.ui.components.KiyoriConfirmDialog
+import com.kiyori.ui.components.KiyoriOutlinedTextField
 import com.kiyori.ui.components.KiyoriSearchField
+import com.kiyori.ui.components.rememberKiyoriSnackbarFeedback
+import com.kiyori.ui.components.settings.KiyoriCollapsingSettingsPage
 import java.util.Locale
-import kotlinx.coroutines.launch
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.launch
 
 private const val BROWSER_PASSWORD_MANAGER_TAG = "BrowserPasswordManager"
 
@@ -74,12 +74,14 @@ internal fun KiyoriBrowserPasswordManagerPage(
 ) {
     val context = androidx.compose.ui.platform.LocalContext.current
     val scope = rememberCoroutineScope()
+    val feedback = rememberKiyoriSnackbarFeedback()
     var searchQuery by rememberSaveable { mutableStateOf("") }
     var selectedCredentialId by rememberSaveable { mutableStateOf<String?>(null) }
     var selectedCredential by remember { mutableStateOf<BrowserSavedCredential?>(null) }
     var editCredential by remember { mutableStateOf<BrowserSavedCredential?>(null) }
     var deleteCredential by remember { mutableStateOf<BrowserSavedCredential?>(null) }
     var credentialOperationBusy by remember { mutableStateOf(false) }
+    var credentialOperationError by remember { mutableStateOf<String?>(null) }
     val filteredCredentials =
         remember(vaultState.credentials, searchQuery) {
             filterBrowserCredentialSummaries(vaultState.credentials, searchQuery)
@@ -105,7 +107,7 @@ internal fun KiyoriBrowserPasswordManagerPage(
                 error,
             )
             selectedCredentialId = null
-            Toast.makeText(context, "网站密码读取失败", Toast.LENGTH_SHORT).show()
+            feedback.show("网站密码读取失败，请点击条目重试")
         }
     }
 
@@ -113,6 +115,7 @@ internal fun KiyoriBrowserPasswordManagerPage(
         title = "网站密码管理",
         onBack = { if (!credentialOperationBusy) onBack() },
         modifier = modifier,
+        snackbarHostState = feedback.hostState,
     ) {
         item {
             KiyoriSettingsGroupSection(
@@ -203,20 +206,20 @@ internal fun KiyoriBrowserPasswordManagerPage(
                     label = "网站账号",
                     text = credential.username,
                 )
-                Toast.makeText(context, "账号已复制", Toast.LENGTH_SHORT).show()
             },
             onCopyPassword = {
                 context.copySensitiveBrowserCredential(
                     label = "网站密码",
                     text = credential.password,
                 )
-                Toast.makeText(context, "密码已复制", Toast.LENGTH_SHORT).show()
             },
             onEdit = {
+                credentialOperationError = null
                 editCredential = credential
                 selectedCredentialId = null
             },
             onDelete = {
+                credentialOperationError = null
                 deleteCredential = credential
                 selectedCredentialId = null
             },
@@ -227,15 +230,17 @@ internal fun KiyoriBrowserPasswordManagerPage(
         BrowserCredentialEditDialog(
             credential = credential,
             busy = credentialOperationBusy,
+            error = credentialOperationError,
             onDismiss = { if (!credentialOperationBusy) editCredential = null },
             onSave = { username, password ->
                 if (!credentialOperationBusy) {
                     credentialOperationBusy = true
+                    credentialOperationError = null
                     scope.launch {
                         try {
                             onUpdateCredential(credential.id, username, password)
                             editCredential = null
-                            Toast.makeText(context, "网站密码已更新", Toast.LENGTH_SHORT).show()
+                            feedback.show("网站密码已更新")
                         } catch (cancelled: CancellationException) {
                             throw cancelled
                         } catch (error: Exception) {
@@ -244,11 +249,7 @@ internal fun KiyoriBrowserPasswordManagerPage(
                                 "Unable to update saved browser credential",
                                 error,
                             )
-                            Toast.makeText(
-                                context,
-                                "网站密码更新失败",
-                                Toast.LENGTH_SHORT,
-                            ).show()
+                            credentialOperationError = "网站密码更新失败，输入已保留，请重试"
                         } finally {
                             credentialOperationBusy = false
                         }
@@ -259,62 +260,40 @@ internal fun KiyoriBrowserPasswordManagerPage(
     }
 
     deleteCredential?.let { credential ->
-        AlertDialog(
-            onDismissRequest = { if (!credentialOperationBusy) deleteCredential = null },
-            title = { Text("删除网站密码？") },
-            text = {
-                Text(
-                    "将删除 ${credential.origin} 中账号 ${credential.username} 的保存记录。该操作不会退出网站登录状态。",
-                )
+        KiyoriConfirmDialog(
+            onDismiss = { deleteCredential = null },
+            title = "删除网站密码？",
+            message = "将删除 ${credential.origin} 中账号 ${credential.username} 的保存记录。该操作不会退出网站登录状态。",
+            extraContent = {
+                credentialOperationError?.let { Text(it, color = MaterialTheme.colorScheme.error) }
             },
-            confirmButton = {
-                TextButton(
-                    enabled = !credentialOperationBusy,
-                    onClick = {
-                        if (!credentialOperationBusy) {
-                            credentialOperationBusy = true
-                            scope.launch {
-                                try {
-                                    val deleted = onDeleteCredential(credential.id)
-                                    deleteCredential = null
-                                    Toast.makeText(
-                                        context,
-                                        if (deleted) "网站密码已删除" else "该记录已不存在",
-                                        Toast.LENGTH_SHORT,
-                                    ).show()
-                                } catch (cancelled: CancellationException) {
-                                    throw cancelled
-                                } catch (error: Exception) {
-                                    AppLogger.e(
-                                        BROWSER_PASSWORD_MANAGER_TAG,
-                                        "Unable to delete saved browser credential",
-                                        error,
-                                    )
-                                    Toast.makeText(
-                                        context,
-                                        "网站密码删除失败",
-                                        Toast.LENGTH_SHORT,
-                                    ).show()
-                                } finally {
-                                    credentialOperationBusy = false
-                                }
-                            }
+            destructive = true,
+            busy = credentialOperationBusy,
+            confirmText = "删除",
+            onConfirm = {
+                if (!credentialOperationBusy) {
+                    credentialOperationBusy = true
+                    credentialOperationError = null
+                    scope.launch {
+                        try {
+                            val deleted = onDeleteCredential(credential.id)
+                            deleteCredential = null
+                            feedback.show(if (deleted) "网站密码已删除" else "该记录已不存在")
+                        } catch (cancelled: CancellationException) {
+                            throw cancelled
+                        } catch (error: Exception) {
+                            AppLogger.e(
+                                BROWSER_PASSWORD_MANAGER_TAG,
+                                "Unable to delete saved browser credential",
+                                error,
+                            )
+                            credentialOperationError = "网站密码删除失败，请重试"
+                        } finally {
+                            credentialOperationBusy = false
                         }
-                    },
-                ) {
-                    Text(
-                        text = "删除",
-                        color = MaterialTheme.colorScheme.error,
-                        fontWeight = FontWeight.SemiBold,
-                    )
+                    }
                 }
             },
-            dismissButton = {
-                TextButton(enabled = !credentialOperationBusy, onClick = { deleteCredential = null }) {
-                    Text("取消")
-                }
-            },
-            shape = KiyoriUiShapes.dialog,
         )
     }
 }
@@ -438,7 +417,8 @@ private fun BrowserCredentialDetailDialog(
     onDelete: () -> Unit,
 ) {
     var showPassword by remember(credential.id) { mutableStateOf(false) }
-    AlertDialog(
+    var copyNotice by remember(credential.id) { mutableStateOf<String?>(null) }
+    KiyoriAlertDialog(
         onDismissRequest = onDismiss,
         title = {
             Column {
@@ -466,7 +446,7 @@ private fun BrowserCredentialDetailDialog(
                 BrowserCredentialValueCard(
                     label = "账号",
                     value = credential.username,
-                    onCopy = onCopyUsername,
+                    onCopy = { onCopyUsername(); copyNotice = "账号已复制" },
                 )
                 BrowserCredentialValueCard(
                     label = "密码",
@@ -476,7 +456,7 @@ private fun BrowserCredentialDetailDialog(
                         } else {
                             "•".repeat(credential.password.length.coerceIn(8, 16))
                         },
-                    onCopy = onCopyPassword,
+                    onCopy = { onCopyPassword(); copyNotice = "密码已复制" },
                     trailingAction = {
                         IconButton(onClick = { showPassword = !showPassword }) {
                             Icon(
@@ -492,6 +472,9 @@ private fun BrowserCredentialDetailDialog(
                         }
                     },
                 )
+                copyNotice?.let {
+                    Text(it, color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.bodyMedium)
+                }
             }
         },
         confirmButton = {
@@ -512,7 +495,6 @@ private fun BrowserCredentialDetailDialog(
                 )
             }
         },
-        shape = KiyoriUiShapes.dialog,
     )
 }
 
@@ -529,7 +511,7 @@ private fun BrowserCredentialValueCard(
                 .fillMaxWidth()
                 .background(
                     MaterialTheme.colorScheme.surfaceContainerLow,
-                    RoundedCornerShape(14.dp),
+                    KiyoriUiShapes.card,
                 )
                 .padding(start = 14.dp, top = 10.dp, bottom = 10.dp, end = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -563,6 +545,7 @@ private fun BrowserCredentialValueCard(
 private fun BrowserCredentialEditDialog(
     credential: BrowserSavedCredential,
     busy: Boolean,
+    error: String?,
     onDismiss: () -> Unit,
     onSave: (String, String) -> Unit,
 ) {
@@ -575,7 +558,7 @@ private fun BrowserCredentialEditDialog(
             password.isNotEmpty() &&
             password.length <= 4_096
 
-    AlertDialog(
+    KiyoriAlertDialog(
         onDismissRequest = onDismiss,
         title = {
             Text(
@@ -595,7 +578,8 @@ private fun BrowserCredentialEditDialog(
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
-                OutlinedTextField(
+                error?.let { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodyMedium) }
+                KiyoriOutlinedTextField(
                     value = username,
                     onValueChange = { value ->
                         if (value.length <= 512) {
@@ -606,9 +590,8 @@ private fun BrowserCredentialEditDialog(
                     singleLine = true,
                     enabled = !busy,
                     label = { Text("账号") },
-                    shape = RoundedCornerShape(14.dp),
                 )
-                OutlinedTextField(
+                KiyoriOutlinedTextField(
                     value = password,
                     onValueChange = { value ->
                         if (value.length <= 4_096) {
@@ -619,7 +602,6 @@ private fun BrowserCredentialEditDialog(
                     singleLine = true,
                     enabled = !busy,
                     label = { Text("密码") },
-                    shape = RoundedCornerShape(14.dp),
                     visualTransformation =
                         if (showPassword) {
                             VisualTransformation.None
@@ -658,7 +640,6 @@ private fun BrowserCredentialEditDialog(
                 Text("取消")
             }
         },
-            shape = KiyoriUiShapes.dialog,
     )
 }
 

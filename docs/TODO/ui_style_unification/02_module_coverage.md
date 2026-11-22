@@ -9,6 +9,57 @@
 
 ## 共用规则与页面族
 
+### 2026-11-22 默认对话分组与导航续做
+
+负一屏标题和八个快捷图标、文件顶栏上一级、普通聊天默认分组及空组拖拽序列纳入本轮。
+默认组只合并显示旧null记录，专用拍题入口仍显式指定原分类；文件上级导航沿用当前窗格owner。
+实施与验收状态统一在专项index首节回填，未完成逐页功能复核或设备现场的模块继续pending。
+
+### 2026-11-22 全应用离线复核
+
+| 页面族 | 本轮复核入口与离线证据 | 现场验收 |
+| --- | --- | --- |
+| Shell、数据与设置 | 负一屏和工具箱入口、Shell 状态、文件首页导航、历史管理、密码和清理失败重试 | 手势、读屏、长语言、持久化覆盖升级 |
+| 文件、文档与阅读 | 文件顶栏窄屏布局、双栏和压缩包、目录回退和回收站。文档阅读栏、抽屉与办公交互走宿主回归 | SAF、网络存储、真实文档、阅读进度和导航 |
+| 浏览器与下载 | 浏览器栏、控制台短屏布局、书签和导入待确认状态。已确认写入归同一书签存储，失败后保留可重试内容 | WebView、网页权限、真实下载、IME |
+| AI、扩展、工作流和知识库 | 默认历史分组、排序、角色和目录删除。MCP 重试、市场页面反馈、工作流列表读取、记忆库路径和悬浮窗口尺寸策略 | 模型流式回复、执行和拖拽、实际服务、文件 Provider、OEM 悬浮窗 |
+| 音乐、播放器、番剧和哔哩哔哩 | 音乐返回和播放策略、播放器多尺寸布局、番剧路由、哔哩哔哩和媒体卡片投影 | 播放与下载、帐号、字幕和画中画 |
+| 相机、扫码、首启和权限 | 拍题呈现、扫码状态和取消、可达入口和共享对话框 | 相机与扫码、系统权限、启动与帐号回调 |
+| 工具箱 | 核对原生和插件入口、共用布局、执行与结果，按工具记录在[工具箱专项](../toolbox_refinement/index.md) | 真正编解码、模型、语音、系统权限、插件和账号服务 |
+
+源码复核覆盖上述入口与状态链。入口清单仍记录逐页动态状态，所有设备和真实业务服务验收维持
+`verification_pending`。反馈迁移覆盖本轮修复的页面，浏览器诊断与脚本抽屉等剩余窗口继续单独审查。
+
+### 保留的颜色与反馈边界
+
+最终 Android 主源码中的 521 处 `Color(0x…)` 按下表核对用途。精确表达式与行号见
+[颜色清单](../icon_color_refinement/color_inventory.csv)。目录名称和统计以本批源码为准。
+
+| 范围 | 文件与命中数 | 保留依据 |
+| --- | --- | --- |
+| 主题与语义令牌 | `KiyoriColorSchemes`、`KiyoriIconColors`、`KiyoriSemanticColors`、`KiyoriUiTokens`，314 处 | 颜色和深浅角色的来源 |
+| 软件首页 | `KiyoriSoftwareHome`，7 处 | 搜索框品牌渐变及选中状态浅深配对 |
+| 桌面 Glance 与插件组件 | `VoiceAssistantGlanceWidget`、`ToolPkgDesktopWidgetDslRenderer`、`ToolPkgDesktopGlanceWidget`，20 处 | Launcher 中单独绘制的配色和插件 DSL 默认色 |
+| 相机与图像编辑 | `PhotoWorkbenchScreen`、`PhotoImageEditors`、`PhotoCameraChrome`，24 处 | 预览上的取景、裁剪和参考相机界面的覆层 |
+| 悬浮窗、OCR、诊断覆盖层 | `FloatingScreenOcrScreen`、`GlassyChip`、`BottomControlBar`、`SiriBall`、`BallParticles`、`WaveVisualizer`、`UIOperationOverlay`、`RainbowBorderOverlay`、`FpsCounter`，36 处 | 跨应用透明覆盖、动作识别指示和 FPS 分级 |
+| 播放器 | `PlayerScreen`、`PlayerOverlayTheme`、`PlayerGestureLayer`、`PlayerFloatingProgress`、`PlayerDiagnosticsPanel`、`PlayerControls`，31 处 | 视频上的 HUD、手势反馈和诊断，保持覆层对比与媒体控制语义 |
+| 代码与编辑器 | `EnhancedCodeBlock`、`CanvasMonospaceCodeBlockBody`、`EditorTheme`，58 处 | 语法高亮、编辑器主题和代码内容层 |
+| 选择器与图谱 | `ColorPickerDialog`、`GraphVisualizer`、`GraphModels`，27 处 | 用户实际可选的颜色与图谱节点、关系编码 |
+| 文件管理与浏览器 | `KiyoriFileManagerMinimizedIndicator`、`WebSessionDownloadDrawer`，2 处 | 已有最小化状态标识和下载浅色强调，深色使用语义绿 |
+| 网页工具内容 | `StandardWebVisitTool`，2 处 | 网页工具结果里的遮罩警告文案及其底色成对使用 |
+
+手写形状保留在非对称聊天气泡、扫描/预览几何、媒体叠层、代码表面和独立编辑器等有专用契约处。
+终端、图谱、正文、歌词与字幕沿用自身排版尺度。剩余普通界面形状、字号和 Toast 已计入静态对照，
+其中下载、主题、对话附件和独立编辑弹层仍有历史反馈调用，不能将统计解释为全部页面反馈已迁完。
+跨系统窗口、后台任务和页面窗口的临时反馈需分别核对生命周期与可见容器，实际表现保留
+`verification_pending`。
+
+### 2026-11-22 设置与扩展续做边界
+
+历史管理已补齐残留角色群分配入口、失败保留和逐工作区删除结果；删除时重新核对绑定和根目录，
+只移除成功项。MCP 配置的页面反馈与导入弹窗错误各归当前可见宿主，描述生成失败保留草稿并可重试。
+这些是定向操作链的修复，不代表全部设置或扩展/市场逐页验收完成；真实服务与设备视觉仍待验证。
+
 ### 2026-11-11 媒体与抽屉增量盘点
 
 宿主主源码排除函数定义后有 45 处 `KiyoriModalBottomDrawer` 调用、5 处直接

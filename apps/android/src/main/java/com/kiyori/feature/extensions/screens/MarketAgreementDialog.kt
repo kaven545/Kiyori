@@ -6,7 +6,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -22,6 +21,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import com.ai.assistance.operit.R
 import com.kiyori.data.preferences.MarketAgreementPreferences
+import com.kiyori.ui.components.KiyoriAlertDialog
 import kotlinx.coroutines.delay
 
 @Composable
@@ -42,7 +42,7 @@ fun MarketAgreementDialog(
         isAcceptEnabled = true
     }
 
-    AlertDialog(
+    KiyoriAlertDialog(
         onDismissRequest = {
             if (!mandatory) onDismissRequest()
         },

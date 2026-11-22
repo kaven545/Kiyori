@@ -12,9 +12,10 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import com.ai.assistance.operit.ui.main.MainActivity
-import com.kiyori.ui.components.settings.SettingsTextField
-import com.kiyori.platform.accounts.doubao.DoubaoAccountRepository
 import com.kiyori.integration.ai.accounts.mutateDoubaoAccount
+import com.kiyori.platform.accounts.doubao.DoubaoAccountRepository
+import com.kiyori.ui.components.KiyoriAlertDialog
+import com.kiyori.ui.components.settings.SettingsTextField
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 
@@ -52,7 +53,7 @@ internal fun KiyoriDoubaoAccountSection() {
         TextButton(onClick = { remove = true }, enabled = !busy) { Text("移除本地豆包账号") }
         error?.let { Text(it, Modifier.padding(18.dp), color = MaterialTheme.colorScheme.error) }
     }
-    if (dialog) AlertDialog(onDismissRequest = { if (!busy) { dialog = false; cookie = "" } }, title = { Text("登录豆包") }, text = {
+    if (dialog) KiyoriAlertDialog(onDismissRequest = { if (!busy) { dialog = false; cookie = "" } }, title = { Text("登录豆包") }, text = {
         Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Text("登录态仅用于豆包官网的账号验证、语音识别和语音合成。网页接口受账号额度及官网规则限制。", style = MaterialTheme.typography.bodySmall)
             OutlinedButton(enabled = !busy, onClick = { action { repository.importBrowser(); cookie = ""; dialog = false } }) { Text("一键读取浏览器并登录") }
@@ -70,6 +71,6 @@ internal fun KiyoriDoubaoAccountSection() {
         }
     }, confirmButton = { TextButton(onClick = { action { repository.login(cookie); cookie = ""; dialog = false } }, enabled = !busy && cookie.isNotBlank()) { Text("验证并登录") } },
         dismissButton = { TextButton(onClick = { dialog = false; cookie = "" }, enabled = !busy) { Text("关闭") } })
-    if (remove) AlertDialog(onDismissRequest = { remove = false }, title = { Text("移除本地豆包账号？") }, text = { Text("删除本机加密凭据，语音转文字恢复未登录时的游客入口。不会退出浏览器网页。") },
-        confirmButton = { TextButton(onClick = { remove = false; action { repository.logout() } }) { Text("移除") } }, dismissButton = { TextButton(onClick = { remove = false }) { Text("取消") } })
+    if (remove) KiyoriAlertDialog(onDismissRequest = { remove = false }, title = { Text("移除本地豆包账号？") }, text = { Text("删除本机加密凭据，语音转文字恢复未登录时的游客入口。不会退出浏览器网页。") },
+        confirmButton = { TextButton(onClick = { remove = false; action { repository.logout() } }, colors = androidx.compose.material3.ButtonDefaults.textButtonColors(contentColor = androidx.compose.material3.MaterialTheme.colorScheme.error)) { Text("移除") } }, dismissButton = { TextButton(onClick = { remove = false }) { Text("取消") } })
 }

@@ -32,6 +32,7 @@ import com.kiyori.runtime.player.musicDownloadLocation
 import com.kiyori.runtime.player.musicDownloadTrack
 import com.kiyori.runtime.player.musicLocalFile
 import com.kiyori.runtime.player.musicLocalReadable
+import com.kiyori.ui.components.KiyoriAlertDialog
 import java.util.Locale
 import kotlinx.coroutines.*
 import org.json.JSONObject
@@ -162,9 +163,9 @@ internal fun MusicDownloads(workspace: MusicWorkspace, tasks: List<BrowserDownlo
             }
         }
     }
-    deleteId?.let { id -> AlertDialog(onDismissRequest = { deleteId = null }, title = { Text("删除下载记录？") },
+    deleteId?.let { id -> KiyoriAlertDialog(onDismissRequest = { deleteId = null }, title = { Text("删除下载记录？") },
         text = { Text("已下载的文件会保留。关闭过标签写入的歌曲可能失去原曲资料关联；授权目录中的文件可通过选择文件重新打开。") },
         confirmButton = { TextButton(onClick = {
             tasks.firstOrNull { it.id == id }?.let { act(it, BrowserDownloadAction.DELETE_RECORD) }; deleteId = null
-        }) { Text("删除记录") } }, dismissButton = { TextButton(onClick = { deleteId = null }) { Text("取消") } }) }
+        }, colors = androidx.compose.material3.ButtonDefaults.textButtonColors(contentColor = androidx.compose.material3.MaterialTheme.colorScheme.error)) { Text("删除记录") } }, dismissButton = { TextButton(onClick = { deleteId = null }) { Text("取消") } }) }
 }

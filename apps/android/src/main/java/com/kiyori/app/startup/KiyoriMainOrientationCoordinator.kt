@@ -1,6 +1,6 @@
 package com.kiyori.app.startup
 
-import androidx.compose.material3.AlertDialog
+import com.kiyori.ui.components.KiyoriAlertDialog
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -83,7 +83,7 @@ internal fun KiyoriMainOrientationDialog(
     onConfirm: () -> Unit,
     onDismiss: () -> Unit,
 ) {
-    AlertDialog(
+    KiyoriAlertDialog(
         onDismissRequest = onDismiss,
         title = {
             Text(text = stringResource(id = R.string.dialog_title_orientation_change))

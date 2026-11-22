@@ -7,21 +7,22 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import com.ai.assistance.operit.core.tools.defaultTool.websession.browser.*
+import com.kiyori.design.theme.KiyoriSemanticTone
 import com.kiyori.feature.browser.WebSessionHistorySheet
 import com.kiyori.feature.browser.chrome.WebSessionBrowserBottomDrawer
 import com.kiyori.feature.browser.chrome.resolveWebSessionBrowserChromeLayout
 import com.kiyori.feature.documents.DocumentWorkspace
 import com.kiyori.feature.documents.RecentDocument
+import com.kiyori.platform.logging.KiyoriLogger
 import com.kiyori.runtime.browser.browser.BrowserHistoryMediaLaunchMode
 import com.kiyori.runtime.browser.browser.WebSessionHistoryStore
 import com.kiyori.runtime.browser.browser.playHistoryMedia
 import com.kiyori.runtime.player.MusicTrack
 import com.kiyori.runtime.player.MusicWorkspace
 import com.kiyori.runtime.tools.builtin.standard.StandardBrowserSessionTools
-import com.kiyori.platform.logging.KiyoriLogger
-import com.kiyori.design.theme.KiyoriSemanticTone
-import kotlinx.coroutines.launch
+import com.kiyori.ui.components.KiyoriAlertDialog
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.launch
 
 @Composable
 internal fun KiyoriHistoryDrawerHost(
@@ -102,7 +103,7 @@ internal fun KiyoriHistoryDrawerHost(
                 WebSessionHistorySheet(
                     entries = projection.entries, bookmarkFolders = folders, systemBackEnabled = isVisible,
                     onOpenEntry = ::open, onOpenWebUrl = onOpenWebHistory,
-                    onBookmarkMutation = { mutation -> scope.launch { store.applyBookmarkMutation(mutation) } },
+                    onBookmarkMutation = store::applyBookmarkMutation,
                     onDeleteHistory = { _, _ -> }, onDeleteHistoryEntries = ::remove,
                     title = if (favoritesOnly) "收藏" else "历史",
                     accentTone = if (favoritesOnly) KiyoriSemanticTone.RED else null,
@@ -130,7 +131,7 @@ internal fun KiyoriHistoryDrawerHost(
         val doc = projection.documents[selected.url]
         val track = projection.music[selected.url]
         val favorite = doc?.favorite ?: music.favorites.any { it.key == track?.key }
-        AlertDialog(onDismissRequest = { actionId = null }, title = { Text(selected.title) },
+        KiyoriAlertDialog(onDismissRequest = { actionId = null }, title = { Text(selected.title) },
             text = { Column {
                 TextButton(onClick = { actionId = null; open(selected) }) { Text(if (doc != null) "继续阅读" else "播放歌曲") }
                 TextButton(enabled = if (doc != null) documents.settingsReady else music.canEdit, onClick = {

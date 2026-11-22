@@ -16,6 +16,8 @@ import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.ClipEntry
 import androidx.compose.ui.platform.LocalClipboard
 import androidx.compose.ui.unit.dp
+import com.kiyori.ui.components.KiyoriAlertDialog
+import com.kiyori.ui.components.KiyoriOutlinedTextField
 import kotlin.math.roundToInt
 import kotlinx.coroutines.launch
 import org.json.JSONObject
@@ -75,10 +77,10 @@ internal fun DocumentNovelPresetEditor(workspace: DocumentWorkspace, index: Int,
     fun update(colors: DocumentPaperColors) {
         serialized = documentNovelPresetJson(draft.name, if (night) draft.day else colors, if (night) colors else draft.night)
     }
-    AlertDialog(onDismissRequest = onDismiss, title = { Text("编辑预设") }, text = {
+    KiyoriAlertDialog(onDismissRequest = onDismiss, title = { Text("编辑预设") }, text = {
         DocumentReaderDialogStyle(workspace)
         Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            OutlinedTextField(name, { name = it.take(24) }, label = { Text("预设名称") }, singleLine = true, isError = name.isBlank())
+            KiyoriOutlinedTextField(name, { name = it.take(24) }, label = { Text("预设名称") }, singleLine = true, isError = name.isBlank())
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 FilterChip(!night, { night = false }, label = { Text("日间") })
                 FilterChip(night, { night = true }, label = { Text("夜间") })
@@ -123,13 +125,13 @@ internal fun DocumentNovelPresetEditor(workspace: DocumentWorkspace, index: Int,
             customColors = prefs.novel.customColors + mapOf(index * 2 to draft.day, index * 2 + 1 to draft.night))))
         onDismiss()
     }) { Text("保存") } }, dismissButton = { TextButton(onDismiss) { Text("取消") } })
-    if (deleting) AlertDialog(onDismissRequest = { deleting = false }, title = { Text("删除阅读预设") },
+    if (deleting) KiyoriAlertDialog(onDismissRequest = { deleting = false }, title = { Text("删除阅读预设") },
         text = { Text("删除“${original.presetName(index)}”及其独立排版；其他预设和原书保持不变。") },
         confirmButton = { TextButton({
             val prefs = workspace.editorPreferences
             workspace.updateEditorPreferences(prefs.copy(novel = prefs.novel.removePreset(index)))
             onDismiss()
-        }) { Text("删除") } }, dismissButton = { TextButton({ deleting = false }) { Text("取消") } })
+        }, colors = androidx.compose.material3.ButtonDefaults.textButtonColors(contentColor = androidx.compose.material3.MaterialTheme.colorScheme.error)) { Text("删除") } }, dismissButton = { TextButton({ deleting = false }) { Text("取消") } })
     colorField?.let { label ->
         val color = when (label) { "背景" -> paper.background; "正文" -> paper.text; "次要文字" -> paper.secondary; else -> accent }
         DocumentNovelColorPicker(workspace, label, color, onDismiss = { colorField = null }) { chosen ->
@@ -138,10 +140,10 @@ internal fun DocumentNovelPresetEditor(workspace: DocumentWorkspace, index: Int,
             colorField = null
         }
     }
-    if (importing) AlertDialog(onDismissRequest = { importing = false }, title = { Text("导入阅读预设") }, text = {
+    if (importing) KiyoriAlertDialog(onDismissRequest = { importing = false }, title = { Text("导入阅读预设") }, text = {
         DocumentReaderDialogStyle(workspace)
         Column(Modifier.verticalScroll(rememberScrollState())) {
-            OutlinedTextField(importText, { importText = it.take(4097); error = null }, label = { Text("粘贴 Kiyori 预设 JSON") },
+            KiyoriOutlinedTextField(importText, { importText = it.take(4097); error = null }, label = { Text("粘贴 Kiyori 预设 JSON") },
                 minLines = 4, maxLines = 8, isError = error != null)
             error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
             Text("仅导入名称和日夜配色，保存后生效。", style = MaterialTheme.typography.bodySmall)
@@ -159,11 +161,11 @@ internal fun DocumentNovelColorPicker(workspace: DocumentWorkspace, label: Strin
     var hex by rememberSaveable(original) { mutableStateOf(documentNovelColorHex(original)) }
     val parsed = documentNovelParseColor(hex)
     val color = parsed ?: original
-    AlertDialog(onDismissRequest = onDismiss, title = { Text(label) }, text = {
+    KiyoriAlertDialog(onDismissRequest = onDismiss, title = { Text(label) }, text = {
         DocumentReaderDialogStyle(workspace)
         Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Box(Modifier.fillMaxWidth().height(48.dp).background(Color(color), MaterialTheme.shapes.medium))
-            OutlinedTextField(hex, { hex = it.take(9) }, label = { Text("HEX · RGB / ARGB") }, singleLine = true, isError = parsed == null)
+            KiyoriOutlinedTextField(hex, { hex = it.take(9) }, label = { Text("HEX · RGB / ARGB") }, singleLine = true, isError = parsed == null)
             listOf("红" to 16, "绿" to 8, "蓝" to 0).forEach { (channel, shift) ->
                 Text("$channel ${(color shr shift) and 255}")
                 Slider(((color shr shift) and 255).toFloat(), { value ->

@@ -4,7 +4,6 @@ import android.app.Activity
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
-import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
@@ -34,6 +33,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -48,29 +48,35 @@ import com.ai.assistance.operit.data.model.CharacterGroupChatStats
 import com.ai.assistance.operit.data.model.ChatHistory
 import com.ai.assistance.operit.data.model.ImportStrategy
 import com.ai.assistance.operit.data.model.MemorySpace
-import com.kiyori.ui.components.settings.KiyoriSettingsWorkspacePage
 import com.kiyori.data.preferences.CharacterCardManager
 import com.kiyori.data.preferences.CharacterGroupCardManager
 import com.kiyori.data.preferences.UserPreferencesManager
 import com.kiyori.data.repository.ChatHistoryManager
 import com.kiyori.data.repository.MemoryRepository
+import com.kiyori.data.repository.UnboundWorkspaceDeletionResult
+import com.kiyori.design.theme.KiyoriUiShapes
 import com.kiyori.feature.settings.components.CharacterCardAssignDialog
 import com.kiyori.feature.settings.components.CharacterGroupAssignDialog
 import com.kiyori.platform.util.AppLogger
 import com.kiyori.platform.util.OperitPaths
 import com.kiyori.runtime.api.chat.library.ChatMemoryRebuildManager
 import com.kiyori.runtime.api.chat.library.ChatMemoryWindowPlanner
+import com.kiyori.ui.components.KiyoriAlertDialog
+import com.kiyori.ui.components.KiyoriConfirmDialog
 import com.kiyori.ui.components.KiyoriFolderIcon
+import com.kiyori.ui.components.KiyoriOutlinedTextField
 import com.kiyori.ui.components.KiyoriSearchField
+import com.kiyori.ui.components.rememberKiyoriSnackbarFeedback
+import com.kiyori.ui.components.settings.KiyoriSettingsWorkspacePage
 import java.io.File
 import java.util.*
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
-import androidx.compose.ui.platform.LocalResources
 
 /**
  * 无绑定工作区信息
@@ -86,6 +92,7 @@ fun ChatHistorySettingsScreen(onBackPressed: () -> Unit) {
     val context = LocalContext.current
     val localizedResources = LocalResources.current
     val scope = rememberCoroutineScope()
+    val feedback = rememberKiyoriSnackbarFeedback()
 
     val chatHistoryManager = remember { ChatHistoryManager.getInstance(context) }
     val characterCardManager = remember { CharacterCardManager.getInstance(context) }
@@ -256,17 +263,19 @@ fun ChatHistorySettingsScreen(onBackPressed: () -> Unit) {
     var pendingAssignStat by remember { mutableStateOf<CharacterCardChatStats?>(null) }
     var selectedCharacterCardId by remember { mutableStateOf<String?>(null) }
     var assignInProgress by remember { mutableStateOf(false) }
+    var assignError by remember { mutableStateOf<String?>(null) }
     var pendingMissingStat by remember { mutableStateOf<CharacterCardChatStats?>(null) }
     var showMissingActionDialog by remember { mutableStateOf(false) }
     var showDeleteMissingDialog by remember { mutableStateOf(false) }
     var deleteMissingInProgress by remember { mutableStateOf(false) }
+    var deleteMissingError by remember { mutableStateOf<String?>(null) }
 
     var showAssignGroupDialog by remember { mutableStateOf(false) }
     var pendingAssignGroupStat by remember { mutableStateOf<CharacterGroupChatStats?>(null) }
-    var selectedCharacterGroupId by remember { mutableStateOf<String?>(null) }
-    var assignGroupInProgress by remember { mutableStateOf(false) }
     var pendingMissingGroupStat by remember { mutableStateOf<CharacterGroupChatStats?>(null) }
     var showMissingGroupActionDialog by remember { mutableStateOf(false) }
+    var clearGroupInProgress by remember { mutableStateOf(false) }
+    var clearGroupError by remember { mutableStateOf<String?>(null) }
 
     val isScreenLoading =
         isCharacterCardStatsLoading ||
@@ -277,6 +286,7 @@ fun ChatHistorySettingsScreen(onBackPressed: () -> Unit) {
     KiyoriSettingsWorkspacePage(
         title = stringResource(R.string.screen_title_chat_history_settings),
         onBack = onBackPressed,
+        snackbarHostState = feedback.hostState,
     ) { paddingValues ->
         Box(modifier = Modifier.fillMaxSize().padding(paddingValues)) {
             LazyColumn(
@@ -308,6 +318,7 @@ fun ChatHistorySettingsScreen(onBackPressed: () -> Unit) {
                     isLoading = isCharacterGroupStatsLoading || characterGroupsLoading,
                     onAssignMissing = { stat ->
                         pendingMissingGroupStat = stat
+                        clearGroupError = null
                         showMissingGroupActionDialog = true
                     }
                 )
@@ -319,9 +330,10 @@ fun ChatHistorySettingsScreen(onBackPressed: () -> Unit) {
                     characterGroups = availableCharacterGroups,
                     memoryRebuildManager = memoryRebuildManager,
                     memoryRebuildProgress = memoryRebuildProgress,
+                    onFeedback = feedback::show,
                     onApply = { selectedIds, targetCharacterName, targetCharacterGroupId, targetGroupName, shouldUnbindCharacterCard, shouldUnbindCharacterGroup ->
                         if (selectedIds.isEmpty()) {
-                            Toast.makeText(context, localizedResources.getString(R.string.please_select_chats_first), Toast.LENGTH_SHORT).show()
+                            feedback.show(localizedResources.getString(R.string.please_select_chats_first))
                             return@ChatHistoryBatchSelectorCard false
                         }
                         try {
@@ -380,14 +392,11 @@ fun ChatHistorySettingsScreen(onBackPressed: () -> Unit) {
                             }
                             
                             val message = messageParts.joinToString("；")
-                            Toast.makeText(context, message, Toast.LENGTH_SHORT).show()
+                            feedback.show(message)
                             true
-                        } catch (e: Exception) {
-                            Toast.makeText(
-                                context,
-                                localizedResources.getString(R.string.batch_update_failed, e.localizedMessage ?: e.toString()),
-                                Toast.LENGTH_LONG
-                            ).show()
+                        } catch (cancelled: CancellationException) { throw cancelled }
+                        catch (e: Exception) {
+                            feedback.show(localizedResources.getString(R.string.batch_update_failed, e.localizedMessage ?: e.toString()))
                             false
                         }
                     }
@@ -399,26 +408,12 @@ fun ChatHistorySettingsScreen(onBackPressed: () -> Unit) {
                 UnboundWorkspaceCard(
                     unboundWorkspaces = unboundWorkspaces,
                     onDelete = { selectedWorkspacePaths ->
-                        try {
-                            val deletedCount = withContext(Dispatchers.IO) {
-                                var count = 0
-                                selectedWorkspacePaths.forEach { workspacePath ->
-                                    val workspaceDir = File(workspacePath)
-                                    if (workspaceDir.exists() && workspaceDir.deleteRecursively()) {
-                                        count++
-                                    }
-                                }
-                                count
-                            }
-
-                            Toast.makeText(context, localizedResources.getString(R.string.deleted_unbound_workspaces, deletedCount), Toast.LENGTH_SHORT).show()
-
-                            // 刷新列表
-                            unboundWorkspaces = unboundWorkspaces.filter { it.fullPath !in selectedWorkspacePaths }
-                        } catch (e: Exception) {
-                            AppLogger.e("ChatHistorySettings", "删除工作区失败", e)
-                            Toast.makeText(context, localizedResources.getString(R.string.delete_failed, e.localizedMessage ?: ""), Toast.LENGTH_LONG).show()
+                        val result = chatHistoryManager.deleteUnboundWorkspaces(selectedWorkspacePaths)
+                        unboundWorkspaces = unboundWorkspaces.filter { it.fullPath !in result.deletedPaths }
+                        if (result.deletedPaths.isNotEmpty()) {
+                            feedback.show(localizedResources.getString(R.string.deleted_unbound_workspaces, result.deletedPaths.size))
                         }
+                        result
                     }
                 )
             }
@@ -453,7 +448,7 @@ fun ChatHistorySettingsScreen(onBackPressed: () -> Unit) {
     if (showMissingActionDialog && pendingMissingStat != null) {
         val stat = pendingMissingStat!!
         val displayName = stat.characterCardName ?: localizedResources.getString(R.string.unbound_character_card)
-        AlertDialog(
+        KiyoriAlertDialog(
             onDismissRequest = {
                 showMissingActionDialog = false
                 pendingMissingStat = null
@@ -483,6 +478,7 @@ fun ChatHistorySettingsScreen(onBackPressed: () -> Unit) {
                 TextButton(
                     onClick = {
                         pendingAssignStat = stat
+                        assignError = null
                         selectedCharacterCardId = availableCharacterCards.firstOrNull()?.id
                         showMissingActionDialog = false
                         pendingMissingStat = null
@@ -497,6 +493,7 @@ fun ChatHistorySettingsScreen(onBackPressed: () -> Unit) {
                 TextButton(
                     onClick = {
                         showMissingActionDialog = false
+                        deleteMissingError = null
                         showDeleteMissingDialog = true
                     }
                 ) {
@@ -519,10 +516,12 @@ fun ChatHistorySettingsScreen(onBackPressed: () -> Unit) {
         } else {
             localizedResources.getString(R.string.missing_character_group_id, missingGroupId)
         }
-        AlertDialog(
+        KiyoriAlertDialog(
             onDismissRequest = {
-                showMissingGroupActionDialog = false
-                pendingMissingGroupStat = null
+                if (!clearGroupInProgress) {
+                    showMissingGroupActionDialog = false
+                    pendingMissingGroupStat = null
+                }
             },
             title = {
                 Text(text = localizedResources.getString(R.string.missing_group_entry_action_title))
@@ -536,6 +535,7 @@ fun ChatHistorySettingsScreen(onBackPressed: () -> Unit) {
                             stat.chatCount
                         )
                     )
+                    clearGroupError?.let { Text(it, color = MaterialTheme.colorScheme.error) }
                     if (availableCharacterGroups.isEmpty()) {
                         Text(
                             text = localizedResources.getString(R.string.no_available_character_groups_toast),
@@ -549,12 +549,11 @@ fun ChatHistorySettingsScreen(onBackPressed: () -> Unit) {
                 TextButton(
                     onClick = {
                         pendingAssignGroupStat = stat
-                        selectedCharacterGroupId = availableCharacterGroups.firstOrNull()?.id
                         showMissingGroupActionDialog = false
                         pendingMissingGroupStat = null
                         showAssignGroupDialog = true
                     },
-                    enabled = availableCharacterGroups.isNotEmpty() && !missingGroupId.isNullOrBlank()
+                    enabled = !clearGroupInProgress && availableCharacterGroups.isNotEmpty() && !missingGroupId.isNullOrBlank()
                 ) {
                     Text(localizedResources.getString(R.string.action_assign_to_group))
                 }
@@ -562,27 +561,23 @@ fun ChatHistorySettingsScreen(onBackPressed: () -> Unit) {
             dismissButton = {
                 TextButton(
                     onClick = {
-                        showMissingGroupActionDialog = false
-                        pendingMissingGroupStat = null
-                        if (!missingGroupId.isNullOrBlank()) {
+                        if (!clearGroupInProgress && !missingGroupId.isNullOrBlank()) {
+                            clearGroupInProgress = true
+                            clearGroupError = null
                             scope.launch {
                                 try {
-                                    chatHistoryManager.clearCharacterGroupBinding(missingGroupId)
-                                    Toast.makeText(
-                                        context,
-                                        localizedResources.getString(R.string.removed_character_group_binding, stat.chatCount),
-                                        Toast.LENGTH_SHORT
-                                    ).show()
-                                } catch (e: Exception) {
-                                    Toast.makeText(
-                                        context,
-                                        localizedResources.getString(R.string.delete_failed, e.localizedMessage ?: e.toString()),
-                                        Toast.LENGTH_LONG
-                                    ).show()
-                                }
+                                    val count = chatHistoryManager.clearCharacterGroupBinding(missingGroupId)
+                                    feedback.show(localizedResources.getString(R.string.removed_character_group_binding, count))
+                                    showMissingGroupActionDialog = false
+                                    pendingMissingGroupStat = null
+                                } catch (cancelled: CancellationException) { throw cancelled }
+                                catch (e: Exception) {
+                                    clearGroupError = localizedResources.getString(R.string.delete_failed, e.localizedMessage ?: e.toString())
+                                } finally { clearGroupInProgress = false }
                             }
                         }
-                    }
+                    },
+                    enabled = !clearGroupInProgress,
                 ) {
                     Text(
                         text = localizedResources.getString(R.string.remove_character_group_binding),
@@ -596,7 +591,7 @@ fun ChatHistorySettingsScreen(onBackPressed: () -> Unit) {
     if (showDeleteMissingDialog && pendingMissingStat != null) {
         val stat = pendingMissingStat!!
         val displayName = stat.characterCardName ?: localizedResources.getString(R.string.unbound_character_card)
-        AlertDialog(
+        KiyoriAlertDialog(
             onDismissRequest = {
                 if (!deleteMissingInProgress) {
                     showDeleteMissingDialog = false
@@ -607,13 +602,10 @@ fun ChatHistorySettingsScreen(onBackPressed: () -> Unit) {
                 Text(text = localizedResources.getString(R.string.confirm_delete))
             },
             text = {
-                Text(
-                    text = localizedResources.getString(
-                        R.string.delete_residual_chats_confirmation,
-                        displayName,
-                        stat.chatCount
-                    )
-                )
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(localizedResources.getString(R.string.delete_residual_chats_confirmation, displayName, stat.chatCount))
+                    deleteMissingError?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+                }
             },
             confirmButton = {
                 TextButton(
@@ -622,6 +614,7 @@ fun ChatHistorySettingsScreen(onBackPressed: () -> Unit) {
                             return@TextButton
                         }
                         deleteMissingInProgress = true
+                        deleteMissingError = null
                         scope.launch {
                             try {
                                 val deletedCount = chatHistoryManager.deleteChatsByCharacterCardBinding(stat.characterCardName)
@@ -635,22 +628,18 @@ fun ChatHistorySettingsScreen(onBackPressed: () -> Unit) {
                                 } else {
                                     localizedResources.getString(R.string.deleted_residual_chats_count, deletedCount)
                                 }
-                                Toast.makeText(context, toastText, Toast.LENGTH_SHORT).show()
+                                feedback.show(toastText)
                                 showDeleteMissingDialog = false
                                 pendingMissingStat = null
-                            } catch (e: Exception) {
-                                Toast.makeText(
-                                    context,
-                                    localizedResources.getString(R.string.delete_failed, e.localizedMessage ?: e.toString()),
-                                    Toast.LENGTH_LONG
-                                ).show()
+                            } catch (cancelled: CancellationException) { throw cancelled }
+                            catch (e: Exception) {
+                                deleteMissingError = localizedResources.getString(R.string.delete_failed, e.localizedMessage ?: e.toString())
                             } finally {
                                 deleteMissingInProgress = false
                             }
                         }
                     },
-                    enabled = !deleteMissingInProgress
-                ) {
+                    enabled = !deleteMissingInProgress, colors = androidx.compose.material3.ButtonDefaults.textButtonColors(contentColor = androidx.compose.material3.MaterialTheme.colorScheme.error)) {
                     if (deleteMissingInProgress) {
                         CircularProgressIndicator(
                             modifier = Modifier.size(16.dp),
@@ -682,7 +671,7 @@ fun ChatHistorySettingsScreen(onBackPressed: () -> Unit) {
             missingChatCount = pendingAssignStat?.chatCount ?: 0,
             characterCards = availableCharacterCards,
             selectedCardId = selectedCharacterCardId,
-            onCardSelected = { selectedCharacterCardId = it },
+            onCardSelected = { selectedCharacterCardId = it; assignError = null },
             onDismiss = {
                 if (!assignInProgress) {
                     showAssignCharacterDialog = false
@@ -699,45 +688,95 @@ fun ChatHistorySettingsScreen(onBackPressed: () -> Unit) {
                 }
 
                 if (stat == null) {
-                    Toast.makeText(context, localizedResources.getString(R.string.no_chat_stats_to_assign), Toast.LENGTH_SHORT).show()
+                    feedback.show(localizedResources.getString(R.string.no_chat_stats_to_assign))
                     showAssignCharacterDialog = false
                     return@CharacterCardAssignDialog
                 }
 
                 if (targetCard == null) {
-                    Toast.makeText(context, localizedResources.getString(R.string.please_select_a_character_card), Toast.LENGTH_SHORT).show()
+                    assignError = localizedResources.getString(R.string.please_select_a_character_card)
                     return@CharacterCardAssignDialog
                 }
 
                 assignInProgress = true
+                assignError = null
                 scope.launch {
                     try {
                         chatHistoryManager.reassignChatsToCharacterCard(
                             sourceCharacterCardName = stat.characterCardName,
                             targetCharacterCardName = targetCard.name
                         )
-                        Toast.makeText(
-                            context,
-                            localizedResources.getString(R.string.assigned_to_character_card, targetCard.name),
-                            Toast.LENGTH_SHORT
-                        ).show()
+                        feedback.show(localizedResources.getString(R.string.assigned_to_character_card, targetCard.name))
                         showAssignCharacterDialog = false
                         pendingAssignStat = null
                         selectedCharacterCardId = null
-                    } catch (e: Exception) {
-                        Toast.makeText(
-                            context,
-                            localizedResources.getString(R.string.assign_failed_error, e.localizedMessage ?: e.toString()),
-                            Toast.LENGTH_LONG
-                        ).show()
+                    } catch (cancelled: CancellationException) { throw cancelled }
+                    catch (e: Exception) {
+                        assignError = localizedResources.getString(R.string.assign_failed_error, e.localizedMessage ?: e.toString())
                     } finally {
                         assignInProgress = false
                     }
                 }
             },
-            inProgress = assignInProgress
+            inProgress = assignInProgress,
+            errorMessage = assignError,
         )
     }
+
+    if (showAssignGroupDialog && pendingAssignGroupStat != null) {
+        ChatHistoryGroupAssignDialog(
+            stat = pendingAssignGroupStat!!,
+            groups = availableCharacterGroups,
+            onDismiss = { showAssignGroupDialog = false; pendingAssignGroupStat = null },
+            onReassign = { source, target -> chatHistoryManager.reassignChatsToCharacterGroup(source, target) },
+            onAssigned = { count, name ->
+                showAssignGroupDialog = false
+                pendingAssignGroupStat = null
+                feedback.show(localizedResources.getString(R.string.assigned_chats_to_character_group, count, name))
+            },
+        )
+    }
+}
+
+/** 复用原仓库操作；失败保留目标和弹窗，只有成功后由页面关闭并刷新反馈。 */
+@Composable
+internal fun ChatHistoryGroupAssignDialog(
+    stat: CharacterGroupChatStats,
+    groups: List<CharacterGroupCard>,
+    onDismiss: () -> Unit,
+    onReassign: suspend (String?, String) -> Int,
+    onAssigned: (Int, String) -> Unit,
+) {
+    val resources = LocalResources.current
+    val scope = rememberCoroutineScope()
+    var selected by remember(stat) { mutableStateOf(groups.firstOrNull()?.id) }
+    var busy by remember { mutableStateOf(false) }
+    var error by remember { mutableStateOf<String?>(null) }
+    CharacterGroupAssignDialog(
+        missingChatCount = stat.chatCount,
+        characterGroups = groups,
+        selectedGroupId = selected,
+        onGroupSelected = { selected = it; error = null },
+        onDismiss = onDismiss,
+        inProgress = busy,
+        errorMessage = error,
+        onConfirm = {
+            val target = groups.firstOrNull { it.id == selected }
+            if (!busy && target != null) {
+                busy = true
+                error = null
+                scope.launch {
+                    try {
+                        val count = onReassign(stat.characterGroupId, target.id)
+                        onAssigned(count, target.name)
+                    } catch (cancelled: CancellationException) { throw cancelled }
+                    catch (failure: Exception) {
+                        error = resources.getString(R.string.assign_failed_error, failure.localizedMessage ?: failure.toString())
+                    } finally { busy = false }
+                }
+            }
+        },
+    )
 }
 
 @OptIn(ExperimentalLayoutApi::class)
@@ -990,7 +1029,7 @@ private fun CharacterGroupStatRow(
 
     val rowModifier = Modifier
         .fillMaxWidth()
-        .clip(RoundedCornerShape(14.dp))
+        .clip(KiyoriUiShapes.card)
         .let {
             if (isMissingGroup && onAssignMissing != null) {
                 it.clickable { onAssignMissing() }
@@ -1012,7 +1051,7 @@ private fun CharacterGroupStatRow(
             Box(
                 modifier = Modifier
                     .size(48.dp)
-                    .clip(RoundedCornerShape(12.dp))
+                    .clip(KiyoriUiShapes.control)
                     .background(
                         if (!avatarUri.isNullOrBlank()) Color.Transparent
                         else MaterialTheme.colorScheme.secondaryContainer
@@ -1037,7 +1076,7 @@ private fun CharacterGroupStatRow(
             }
         } else {
             Surface(
-                shape = RoundedCornerShape(12.dp),
+                shape = KiyoriUiShapes.control,
                 color = iconBackground.copy(alpha = 0.6f)
             ) {
                 Icon(
@@ -1109,7 +1148,7 @@ private fun CharacterCardStatRow(
 
     val rowModifier = Modifier
         .fillMaxWidth()
-        .clip(RoundedCornerShape(14.dp))
+        .clip(KiyoriUiShapes.card)
         .let {
             if (needsAttention && onAssignMissing != null) {
                 it.clickable { onAssignMissing() }
@@ -1131,7 +1170,7 @@ private fun CharacterCardStatRow(
             Box(
                 modifier = Modifier
                     .size(48.dp)
-                    .clip(RoundedCornerShape(12.dp))
+                    .clip(KiyoriUiShapes.control)
                     .background(
                         if (!avatarUri.isNullOrBlank()) Color.Transparent
                         else MaterialTheme.colorScheme.secondaryContainer
@@ -1155,7 +1194,7 @@ private fun CharacterCardStatRow(
             }
         } else {
             Surface(
-                shape = RoundedCornerShape(12.dp),
+                shape = KiyoriUiShapes.control,
                 color = iconBackground.copy(alpha = 0.6f)
             ) {
                 Icon(
@@ -1204,6 +1243,7 @@ private fun ChatHistoryBatchSelectorCard(
     characterGroups: List<CharacterGroupCard>,
     memoryRebuildManager: ChatMemoryRebuildManager,
     memoryRebuildProgress: ChatMemoryRebuildManager.Progress,
+    onFeedback: (String) -> Unit,
     onApply: suspend (
         selectedChatIds: List<String>,
         targetCharacterCardName: String?,
@@ -1227,6 +1267,7 @@ private fun ChatHistoryBatchSelectorCard(
     var targetGroupName by remember { mutableStateOf("") }
     var submitting by remember { mutableStateOf(false) }
     var deleteInProgress by remember { mutableStateOf(false) }
+    var deleteError by remember { mutableStateOf<String?>(null) }
     var showDeleteConfirmDialog by remember { mutableStateOf(false) }
     var selectedMemoryWindowSize by remember {
         mutableIntStateOf(ChatMemoryWindowPlanner.DEFAULT_WINDOW_MESSAGE_COUNT)
@@ -1379,7 +1420,7 @@ private fun ChatHistoryBatchSelectorCard(
                     modifier = Modifier
                         .fillMaxWidth()
                         .heightIn(max = 320.dp)
-                        .clip(RoundedCornerShape(12.dp))
+                        .clip(KiyoriUiShapes.control)
                         .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.3f))
                 ) {
                     itemsIndexed(filteredHistories, key = { _, history -> history.id }) { index, history ->
@@ -1483,7 +1524,7 @@ private fun ChatHistoryBatchSelectorCard(
             }
 
             Button(
-                onClick = { showDeleteConfirmDialog = true },
+                onClick = { deleteError = null; showDeleteConfirmDialog = true },
                 enabled = hasSelection && !submitting && !deleteInProgress && !memoryRebuildRunning,
                 modifier = Modifier.fillMaxWidth(),
                 colors = ButtonDefaults.buttonColors(
@@ -1507,14 +1548,14 @@ private fun ChatHistoryBatchSelectorCard(
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 ExposedDropdownMenuBox(
                     expanded = dropdownExpanded,
-                    onExpandedChange = { dropdownExpanded = it }
+                    onExpandedChange = { if (!submitting && !deleteInProgress) dropdownExpanded = it }
                 ) {
                     val targetLabel = when {
                         targetIsUnbind -> localizedResources.getString(R.string.remove_character_card_binding)
                         !selectedTargetName.isNullOrBlank() -> selectedTargetName!!
                         else -> ""
                     }
-                    OutlinedTextField(
+                    KiyoriOutlinedTextField(
                         value = targetLabel,
                         onValueChange = {},
                         readOnly = true,
@@ -1564,7 +1605,7 @@ private fun ChatHistoryBatchSelectorCard(
                 }
                 ExposedDropdownMenuBox(
                     expanded = groupDropdownExpanded,
-                    onExpandedChange = { groupDropdownExpanded = it }
+                    onExpandedChange = { if (!submitting && !deleteInProgress) groupDropdownExpanded = it }
                 ) {
                     val targetGroupLabel = when {
                         targetGroupIsUnbind -> localizedResources.getString(R.string.remove_character_group_binding)
@@ -1572,7 +1613,7 @@ private fun ChatHistoryBatchSelectorCard(
                             characterGroupNameById[selectedTargetGroupId] ?: selectedTargetGroupId!!
                         else -> ""
                     }
-                    OutlinedTextField(
+                    KiyoriOutlinedTextField(
                         value = targetGroupLabel,
                         onValueChange = {},
                         readOnly = true,
@@ -1620,9 +1661,10 @@ private fun ChatHistoryBatchSelectorCard(
                         }
                     }
                 }
-                OutlinedTextField(
+                KiyoriOutlinedTextField(
                     value = targetGroupName,
                     onValueChange = { targetGroupName = it },
+                    enabled = !submitting && !deleteInProgress,
                     singleLine = true,
                     maxLines = 1,
                     label = { Text(stringResource(R.string.target_group_optional)) },
@@ -1642,26 +1684,27 @@ private fun ChatHistoryBatchSelectorCard(
                     Button(
                         onClick = {
                             if (!canSubmit) return@Button
+                            submitting = true
                             scope.launch {
-                                submitting = true
-                                val groupName = targetGroupName.takeIf { it.isNotBlank() }
-                                val success = onApply(
-                                    selectedChatIds.toList(),
-                                    if (targetIsUnbind) null else selectedTargetName,
-                                    if (targetGroupIsUnbind) null else selectedTargetGroupId,
-                                    groupName,
-                                    targetIsUnbind,
-                                    targetGroupIsUnbind
-                                )
-                                if (success) {
-                                    selectedChatIds = emptySet()
-                                    targetGroupName = ""
-                                    selectedTargetName = null
-                                    targetIsUnbind = false
-                                    selectedTargetGroupId = null
-                                    targetGroupIsUnbind = false
-                                }
-                                submitting = false
+                                try {
+                                    val groupName = targetGroupName.takeIf { it.isNotBlank() }
+                                    val success = onApply(
+                                        selectedChatIds.toList(),
+                                        if (targetIsUnbind) null else selectedTargetName,
+                                        if (targetGroupIsUnbind) null else selectedTargetGroupId,
+                                        groupName,
+                                        targetIsUnbind,
+                                        targetGroupIsUnbind
+                                    )
+                                    if (success) {
+                                        selectedChatIds = emptySet()
+                                        targetGroupName = ""
+                                        selectedTargetName = null
+                                        targetIsUnbind = false
+                                        selectedTargetGroupId = null
+                                        targetGroupIsUnbind = false
+                                    }
+                                } finally { submitting = false }
                             }
                         },
                         enabled = canSubmit,
@@ -1690,7 +1733,7 @@ private fun ChatHistoryBatchSelectorCard(
                         onClick = {
                             selectedChatIds = emptySet()
                         },
-                        enabled = selectedChatIds.isNotEmpty() && !deleteInProgress,
+                        enabled = selectedChatIds.isNotEmpty() && !submitting && !deleteInProgress,
                         modifier = Modifier.align(Alignment.CenterVertically)
                     ) {
                         Text(localizedResources.getString(R.string.cancel_selection))
@@ -1701,7 +1744,7 @@ private fun ChatHistoryBatchSelectorCard(
     }
 
     if (showDeleteConfirmDialog) {
-        AlertDialog(
+        KiyoriAlertDialog(
             onDismissRequest = {
                 if (!deleteInProgress) {
                     showDeleteConfirmDialog = false
@@ -1709,19 +1752,19 @@ private fun ChatHistoryBatchSelectorCard(
             },
             title = { Text(localizedResources.getString(R.string.confirm_delete)) },
             text = {
-                Text(
-                    localizedResources.getString(
-                        R.string.delete_selected_chats_confirmation,
-                        selectedChatIds.size
-                    )
-                )
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(localizedResources.getString(R.string.delete_selected_chats_confirmation, selectedChatIds.size))
+                    deleteError?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+                }
             },
             confirmButton = {
                 TextButton(
                     onClick = {
+                        if (deleteInProgress) return@TextButton
                         val targets = selectedChatIds.toList()
+                        deleteInProgress = true
+                        deleteError = null
                         scope.launch {
-                            deleteInProgress = true
                             try {
                                 val result = deleteSelectedChatHistories(context, targets)
                                 val message =
@@ -1737,18 +1780,12 @@ private fun ChatHistoryBatchSelectorCard(
                                             result.deletedCount
                                         )
                                     }
-                                Toast.makeText(context, message, Toast.LENGTH_SHORT).show()
+                                onFeedback(message)
                                 selectedChatIds = emptySet()
                                 showDeleteConfirmDialog = false
-                            } catch (e: Exception) {
-                                Toast.makeText(
-                                    context,
-                                    localizedResources.getString(
-                                        R.string.delete_failed,
-                                        e.localizedMessage ?: e.toString()
-                                    ),
-                                    Toast.LENGTH_LONG
-                                ).show()
+                            } catch (cancelled: CancellationException) { throw cancelled }
+                            catch (e: Exception) {
+                                deleteError = localizedResources.getString(R.string.delete_failed, e.localizedMessage ?: e.toString())
                             } finally {
                                 deleteInProgress = false
                             }
@@ -1783,7 +1820,7 @@ private fun ChatHistoryBatchSelectorCard(
 
     if (showMemoryRebuildConfirmDialog) {
         var selectedDateRange by remember { mutableStateOf<com.kiyori.runtime.api.chat.library.ChatMemoryDateRange?>(null) }
-        AlertDialog(
+        KiyoriAlertDialog(
             onDismissRequest = { if (!memoryRebuildRunning) showMemoryRebuildConfirmDialog = false },
             title = { Text(stringResource(R.string.chat_memory_rebuild_confirm_title)) },
             text = {
@@ -1800,7 +1837,7 @@ private fun ChatHistoryBatchSelectorCard(
                         expanded = expanded,
                         onExpandedChange = { expanded = it },
                     ) {
-                        OutlinedTextField(
+                        KiyoriOutlinedTextField(
                             value = localizedResources.getString(
                                 R.string.chat_memory_rebuild_window_size_value,
                                 selectedMemoryWindowSize,
@@ -1930,7 +1967,7 @@ private fun SectionHeader(
             verticalAlignment = Alignment.CenterVertically
         ) {
         Surface(
-            shape = RoundedCornerShape(14.dp),
+            shape = KiyoriUiShapes.card,
             color = MaterialTheme.colorScheme.primary.copy(alpha = 0.12f)
     ) {
         KiyoriFolderIcon(
@@ -1959,14 +1996,16 @@ private fun SectionHeader(
  * 无绑定工作区管理卡片
  */
 @Composable
-private fun UnboundWorkspaceCard(
+internal fun UnboundWorkspaceCard(
     unboundWorkspaces: List<UnboundWorkspaceInfo>,
-    onDelete: suspend (Set<String>) -> Unit
+    onDelete: suspend (Set<String>) -> UnboundWorkspaceDeletionResult
 ) {
     val scope = rememberCoroutineScope()
     var selectedWorkspaces by remember { mutableStateOf<Set<String>>(emptySet()) }
     var showDeleteConfirmDialog by remember { mutableStateOf(false) }
     var deleteInProgress by remember { mutableStateOf(false) }
+    var deleteError by remember { mutableStateOf<String?>(null) }
+    val resources = LocalResources.current
     
     ElevatedCard(modifier = Modifier.fillMaxWidth()) {
         Column(
@@ -2018,7 +2057,7 @@ private fun UnboundWorkspaceCard(
                     modifier = Modifier
                         .fillMaxWidth()
                         .heightIn(max = 320.dp)
-                        .clip(RoundedCornerShape(12.dp))
+                        .clip(KiyoriUiShapes.control)
                         .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.3f))
                 ) {
                     itemsIndexed(unboundWorkspaces, key = { _, workspace -> workspace.fullPath }) { index, workspace ->
@@ -2043,7 +2082,7 @@ private fun UnboundWorkspaceCard(
                 
                 // 删除按钮
                 Button(
-                    onClick = { showDeleteConfirmDialog = true },
+                    onClick = { deleteError = null; showDeleteConfirmDialog = true },
                     enabled = selectedWorkspaces.isNotEmpty() && !deleteInProgress,
                     modifier = Modifier.fillMaxWidth(),
                     colors = ButtonDefaults.buttonColors(
@@ -2067,57 +2106,39 @@ private fun UnboundWorkspaceCard(
         }
     }
     
-    // 删除确认对话框
     if (showDeleteConfirmDialog) {
-        AlertDialog(
-            onDismissRequest = {
+        KiyoriConfirmDialog(
+            title = stringResource(R.string.confirm_delete),
+            message = stringResource(R.string.delete_workspaces_confirmation, selectedWorkspaces.size),
+            confirmText = stringResource(R.string.delete),
+            destructive = true,
+            busy = deleteInProgress,
+            onDismiss = { showDeleteConfirmDialog = false },
+            extraContent = { deleteError?.let { Text(it, color = MaterialTheme.colorScheme.error) } },
+            onConfirm = {
                 if (!deleteInProgress) {
-                    showDeleteConfirmDialog = false
-                }
-            },
-            title = { Text(stringResource(R.string.confirm_delete)) },
-            text = { 
-                Text(stringResource(R.string.delete_workspaces_confirmation, selectedWorkspaces.size))
-            },
-            confirmButton = {
-                TextButton(
-                    onClick = {
-                        val targets = selectedWorkspaces
-                        scope.launch {
-                            deleteInProgress = true
-                            try {
-                                onDelete(targets)
-                                selectedWorkspaces = emptySet()
+                    val targets = selectedWorkspaces
+                    deleteInProgress = true
+                    deleteError = null
+                    scope.launch {
+                        try {
+                            val result = onDelete(targets)
+                            selectedWorkspaces = result.failedPaths
+                            if (result.failedPaths.isEmpty()) {
                                 showDeleteConfirmDialog = false
-                            } finally {
-                                deleteInProgress = false
+                            } else {
+                                deleteError = resources.getString(
+                                    R.string.delete_failed,
+                                    result.failedPaths.joinToString("、") { File(it).name },
+                                )
                             }
-                        }
-                    },
-                    enabled = !deleteInProgress,
-                    colors = ButtonDefaults.textButtonColors(
-                        contentColor = MaterialTheme.colorScheme.error
-                    )
-                ) {
-                    if (deleteInProgress) {
-                        CircularProgressIndicator(
-                            modifier = Modifier.size(16.dp),
-                            strokeWidth = 2.dp,
-                            color = MaterialTheme.colorScheme.error
-                        )
-                    } else {
-                        Text(stringResource(R.string.delete))
+                        } catch (cancelled: CancellationException) { throw cancelled }
+                        catch (failure: Exception) {
+                            deleteError = resources.getString(R.string.delete_failed, failure.localizedMessage ?: failure.toString())
+                        } finally { deleteInProgress = false }
                     }
                 }
             },
-            dismissButton = {
-                TextButton(
-                    onClick = { showDeleteConfirmDialog = false },
-                    enabled = !deleteInProgress
-                ) {
-                    Text(stringResource(R.string.cancel))
-                }
-            }
         )
     }
 }

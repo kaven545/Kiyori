@@ -162,10 +162,10 @@ fun FileListItem(
                     style = MaterialTheme.typography.bodyMedium.copy(fontSize = 12.sp * scale, lineHeight = 16.sp * scale),
                     maxLines = displaySettings.filenameLines, overflow = TextOverflow.Ellipsis)
                 file.recycledOriginalPath?.let { original ->
-                    Text(original, fontSize = 10.sp, maxLines = 1, overflow = TextOverflow.StartEllipsis,
+                    Text(original, style = MaterialTheme.typography.labelSmall, maxLines = 1, overflow = TextOverflow.StartEllipsis,
                         color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
-                if (file.recycleProblem != null) Text("回收记录需检查", fontSize = 10.sp, color = MaterialTheme.colorScheme.error)
+                if (file.recycleProblem != null) Text("回收记录需检查", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.error)
                 if (file.name != "..") FileManagerFittedText(
                     text = listOfNotNull(dateLabel.ifBlank { "修改时间未知" },
                         if (!file.isDirectory) formatFileSize(file.size)

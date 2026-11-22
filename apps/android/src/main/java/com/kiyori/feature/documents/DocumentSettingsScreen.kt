@@ -12,7 +12,6 @@ import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
-import com.kiyori.ui.components.settings.KiyoriCollapsingSettingsPage
 import com.kiyori.app.ai.shell.KiyoriSettingsDivider
 import com.kiyori.app.ai.shell.KiyoriSettingsGroupSection
 import com.kiyori.app.ai.shell.KiyoriSettingsRow
@@ -21,6 +20,9 @@ import com.kiyori.app.ai.shell.KiyoriSettingsSelection
 import com.kiyori.app.ai.shell.KiyoriSettingsSelectionOption
 import com.kiyori.app.ai.shell.KiyoriSettingsSelectionSheet
 import com.kiyori.design.theme.KiyoriSettingsTheme
+import com.kiyori.ui.components.KiyoriAlertDialog
+import com.kiyori.ui.components.KiyoriOutlinedTextField
+import com.kiyori.ui.components.settings.KiyoriCollapsingSettingsPage
 
 /** 每个入口都建立完整主题和不透明表面；不能依赖背景宿主是否绘制或消费安全区。 */
 @Composable
@@ -99,14 +101,14 @@ private fun DocumentSettingsContent(workspace: DocumentWorkspace, onBack: () -> 
         }
         item { Spacer(Modifier.navigationBarsPadding().height(12.dp)) }
     }
-    information?.let { (title, description) -> AlertDialog(onDismissRequest = { information = null }, title = { Text(title) },
+    information?.let { (title, description) -> KiyoriAlertDialog(onDismissRequest = { information = null }, title = { Text(title) },
         text = { Text(description, Modifier.verticalScroll(rememberScrollState())) },
         confirmButton = { TextButton(onClick = { information = null }) { Text("知道了") } }) }
     selection?.let { value -> KiyoriSettingsSelectionSheet(value, onDismiss = { selection = null }, onSelect = { it.onSelect() }) }
-    if (clearHistory) AlertDialog(onDismissRequest = { clearHistory = false }, title = { Text("清除最近记录？") },
+    if (clearHistory) KiyoriAlertDialog(onDismissRequest = { clearHistory = false }, title = { Text("清除最近记录？") },
         text = { Text("将移除 ${workspace.recent.count { !it.favorite }} 条未收藏记录。收藏、书签、草稿和原文件保持不变。") },
-        confirmButton = { TextButton(onClick = { workspace.clearRecent(); clearHistory = false }) { Text("清除记录") } }, dismissButton = { TextButton(onClick = { clearHistory = false }) { Text("取消") } })
-    if (about) AlertDialog(onDismissRequest = { about = false }, title = { Text("格式与能力") }, text = {
+        confirmButton = { TextButton(onClick = { workspace.clearRecent(); clearHistory = false }, colors = androidx.compose.material3.ButtonDefaults.textButtonColors(contentColor = androidx.compose.material3.MaterialTheme.colorScheme.error)) { Text("清除记录") } }, dismissButton = { TextButton(onClick = { clearHistory = false }) { Text("取消") } })
+    if (about) KiyoriAlertDialog(onDismissRequest = { about = false }, title = { Text("格式与能力") }, text = {
         Text("办公文档\nDOCX、XLSX、PPTX 使用内置办公组件预览原版布局，当前为只读。缺少原字体时分页与换行可能变化。\n\n文本与代码\nUTF-8 文本在 1 MiB 内可编辑、64 MiB 内可阅读；保存默认生成副本。单个文件打开上限为 64 MiB。\n\nPDF 与电子书\nPDF 支持连续页面预览。Markdown 和 EPUB 提供安全阅读，不自动加载外部资源。", Modifier.verticalScroll(rememberScrollState()))
     }, confirmButton = { TextButton(onClick = { about = false }) { Text("知道了") } })
 }
@@ -124,9 +126,9 @@ internal fun DocumentCreateDialog(onDismiss: () -> Unit, onCreate: (String, Stri
     val template = documentTemplates[templateIndex]
     var name by rememberSaveable { mutableStateOf(template.name) }
     val valid = name.isNotBlank() && DocumentKind.detect(name)?.editable == true && name.none { it == '/' || it == '\\' || it.code < 32 }
-    AlertDialog(onDismissRequest = onDismiss, icon = { Icon(Icons.AutoMirrored.Outlined.NoteAdd, null) }, title = { Text("新建文本或代码") },
+    KiyoriAlertDialog(onDismissRequest = onDismiss, icon = { Icon(Icons.AutoMirrored.Outlined.NoteAdd, null) }, title = { Text("新建文本或代码") },
         text = { Column(Modifier.verticalScroll(rememberScrollState())) {
-            OutlinedTextField(name, { name = it }, Modifier.fillMaxWidth(), label = { Text("文件名") }, singleLine = true, isError = !valid,
+            KiyoriOutlinedTextField(name, { name = it }, Modifier.fillMaxWidth(), label = { Text("文件名") }, singleLine = true, isError = !valid,
                 supportingText = { Text("包含扩展名，例如 笔记.md 或 main.py") })
             documentTemplates.forEachIndexed { index, item ->
                 TextButton(onClick = { templateIndex = index; name = item.name }, modifier = Modifier.fillMaxWidth()) {
@@ -142,10 +144,10 @@ internal fun DocumentCreateDialog(onDismiss: () -> Unit, onCreate: (String, Stri
 internal fun DocumentSaveDialog(document: WorkspaceDocument, busy: Boolean, onDismiss: () -> Unit, onSave: (String) -> Unit, onExport: (String) -> Unit) {
     var name by rememberSaveable(document.id) { mutableStateOf(document.name.substringBeforeLast('.', document.name) + "_edited." + document.name.substringAfterLast('.', "txt")) }
     val valid = name.isNotBlank() && name !in setOf(".", "..") && name.none { it == '/' || it == '\\' || it.code < 32 }
-    AlertDialog(onDismissRequest = { if (!busy) onDismiss() }, icon = { Icon(Icons.Outlined.SaveAs, null) }, title = { Text("保存副本") }, text = {
+    KiyoriAlertDialog(onDismissRequest = { if (!busy) onDismiss() }, icon = { Icon(Icons.Outlined.SaveAs, null) }, title = { Text("保存副本") }, text = {
         Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Text("原文件保持不变。同目录保存不会覆盖同名文件。", style = MaterialTheme.typography.bodyMedium)
-            OutlinedTextField(name, { name = it }, label = { Text("副本名称") }, singleLine = true, isError = !valid, enabled = !busy)
+            KiyoriOutlinedTextField(name, { name = it }, label = { Text("副本名称") }, singleLine = true, isError = !valid, enabled = !busy)
             Text("系统导出可以选择其他目录。若提供者写入失败，请检查目标是否留下不完整文件。", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
     }, confirmButton = { TextButton(onClick = { if (document.source.startsWith('/')) onSave(name) else onExport(name) }, enabled = valid && !busy) { Text(if (document.source.startsWith('/')) "同目录保存" else "选择位置") } },

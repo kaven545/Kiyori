@@ -6,7 +6,6 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CheckCircle
@@ -25,6 +24,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.ai.assistance.operit.R
+import com.kiyori.design.theme.KiyoriUiShapes
 import com.kiyori.ui.components.kiyoriIconColor
 
 @Composable
@@ -50,7 +50,7 @@ fun KiyoriTerminalWizardCard(
     Surface(
         modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp),
         color = MaterialTheme.colorScheme.surface,
-        shape = RoundedCornerShape(12.dp),
+        shape = KiyoriUiShapes.control,
         tonalElevation = 1.dp,
         shadowElevation = 0.dp
     ) {
@@ -85,11 +85,11 @@ fun KiyoriTerminalWizardCard(
                 TextButton(
                     onClick = { onToggleWizard(!showWizard) },
                     contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
-                    shape = RoundedCornerShape(8.dp)
+                    shape = KiyoriUiShapes.small
                 ) {
                     Text(
                         stringResource(if (showWizard) R.string.wizard_collapse else R.string.wizard_expand),
-                        fontSize = 14.sp,
+                        style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.primary
                     )
                 }
@@ -191,12 +191,12 @@ fun KiyoriTerminalWizardCard(
                         Button(
                             onClick = onOpenTerminalScreen,
                             modifier = Modifier.fillMaxWidth(),
-                            shape = RoundedCornerShape(8.dp),
+                            shape = KiyoriUiShapes.small,
                             contentPadding = PaddingValues(vertical = 12.dp)
                         ) {
                             Icon(Icons.Outlined.Settings, contentDescription = null, modifier = Modifier.size(18.dp))
                             Spacer(modifier = Modifier.width(8.dp))
-                            Text(stringResource(R.string.go_to_terminal_config), fontSize = 14.sp)
+                            Text(stringResource(R.string.go_to_terminal_config), style = MaterialTheme.typography.bodyMedium)
                         }
                     } else {
                         Text(
@@ -210,12 +210,12 @@ fun KiyoriTerminalWizardCard(
                         OutlinedButton(
                             onClick = onOpenTerminalScreen,
                             modifier = Modifier.fillMaxWidth(),
-                            shape = RoundedCornerShape(8.dp),
+                            shape = KiyoriUiShapes.small,
                             contentPadding = PaddingValues(vertical = 12.dp)
                         ) {
                             Icon(Icons.Default.Terminal, contentDescription = null, modifier = Modifier.size(18.dp))
                             Spacer(modifier = Modifier.width(8.dp))
-                            Text(stringResource(R.string.open_terminal), fontSize = 14.sp)
+                            Text(stringResource(R.string.open_terminal), style = MaterialTheme.typography.bodyMedium)
                         }
                     }
                 }

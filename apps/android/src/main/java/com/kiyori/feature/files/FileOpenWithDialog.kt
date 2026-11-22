@@ -22,6 +22,8 @@ import com.kiyori.feature.files.models.fileOpenDefault
 import com.kiyori.feature.files.models.fileOpenFormat
 import com.kiyori.feature.files.models.fileOpenFormatLabel
 import com.kiyori.feature.files.models.resolveFileOpenKind
+import com.kiyori.ui.components.KiyoriAlertDialog
+import com.kiyori.ui.components.KiyoriOutlinedTextField
 
 /** 所有文件列表共用选择与默认规则，点击只执行一次；设置入口不执行文件。 */
 @Composable
@@ -40,7 +42,7 @@ internal fun FileOpenWithDialog(
     var rememberChoice by remember(name) { mutableStateOf(settingsOnly) }
     val choices = FileManagerOpenKind.entries.filter { settingsOnly || it != FileManagerOpenKind.CHOOSE }
         .sortedBy { if (it == recommended) 0 else 1 }
-    AlertDialog(onDismissRequest = onDismiss,
+    KiyoriAlertDialog(onDismissRequest = onDismiss,
         title = { Text(if (settingsOnly) "默认打开方式" else "打开方式") },
         text = { Column(Modifier.verticalScroll(rememberScrollState())) {
             Text(name, style = MaterialTheme.typography.titleSmall, maxLines = 2, overflow = TextOverflow.Ellipsis)
@@ -96,10 +98,10 @@ internal fun FileOpenDefaultsDialog(onDismiss: () -> Unit) {
     val settings by preferences.state.collectAsState()
     var format by remember { mutableStateOf("") }
     var editing by remember { mutableStateOf<String?>(null) }
-    AlertDialog(onDismissRequest = onDismiss, title = { Text("按格式设置打开方式") }, text = {
+    KiyoriAlertDialog(onDismissRequest = onDismiss, title = { Text("按格式设置打开方式") }, text = {
         Column(Modifier.verticalScroll(rememberScrollState())) {
             Text("应用于文件管理、下载和系统交给 Kiyori 的文件。不会改变 Android 对其他应用的默认设置。", style = MaterialTheme.typography.bodySmall)
-            OutlinedTextField(format, { format = it.trim().removePrefix(".").lowercase().take(20) }, label = { Text("文件扩展名，例如 mp3") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+            KiyoriOutlinedTextField(format, { format = it.trim().removePrefix(".").lowercase().take(20) }, label = { Text("文件扩展名，例如 mp3") }, singleLine = true, modifier = Modifier.fillMaxWidth())
             TextButton(enabled = format.matches(Regex("[a-z0-9][a-z0-9_+-]{0,19}")), onClick = { editing = "ext:$format" }) { Text("设置此格式") }
             if (settings.openDefaults.isEmpty()) Text("尚未自定义：音频用音乐播放器，视频用视频播放器。", Modifier.padding(vertical = 12.dp))
             settings.openDefaults.toSortedMap().forEach { (key, kind) ->

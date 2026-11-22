@@ -14,20 +14,18 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ErrorOutline
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.ExposedDropdownMenu
 import androidx.compose.material3.ExposedDropdownMenuAnchorType
 import androidx.compose.material3.ExposedDropdownMenuBox
-import androidx.compose.material3.ExposedDropdownMenu
 import androidx.compose.material3.ExposedDropdownMenuDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.SegmentedButton
 import androidx.compose.material3.SegmentedButtonDefaults
 import androidx.compose.material3.SingleChoiceSegmentedButtonRow
@@ -63,11 +61,13 @@ import com.ai.assistance.operit.ui.features.packages.market.PublishArtifactType
 import com.ai.assistance.operit.ui.features.packages.market.PublishProgressStage
 import com.ai.assistance.operit.ui.features.packages.market.effectiveToolPkgApiVersion
 import com.ai.assistance.operit.ui.features.packages.market.isOperit2VersionAllowed
-import com.kiyori.ui.components.LocalIsCurrentScreen
 import com.kiyori.app.ai.navigation.RegisterRouteBackGuard
 import com.kiyori.capability.extensions.market.sameArtifactRuntimePackageId
 import com.kiyori.feature.extensions.market.GitHubForgePublishService
 import com.kiyori.feature.extensions.screens.artifact.viewmodel.ArtifactMarketViewModel
+import com.kiyori.ui.components.KiyoriAlertDialog
+import com.kiyori.ui.components.KiyoriOutlinedTextField
+import com.kiyori.ui.components.LocalIsCurrentScreen
 import kotlinx.coroutines.CancellationException
 
 private data class ArtifactPublishEditInfo(
@@ -473,7 +473,7 @@ fun ArtifactPublishScreen(
         }
 
         if (isEditMode) {
-            OutlinedTextField(
+            KiyoriOutlinedTextField(
                 enabled = !isFormLocked,
                 value = selectorDisplayName,
                 onValueChange = {},
@@ -501,7 +501,7 @@ fun ArtifactPublishScreen(
                     }
                 }
             ) {
-                OutlinedTextField(
+                KiyoriOutlinedTextField(
                     enabled = !isFormLocked,
                     value = selectorDisplayName,
                     onValueChange = {},
@@ -597,7 +597,7 @@ fun ArtifactPublishScreen(
                     )
                 }
                 if (useGitHubReleaseAsset) {
-                    OutlinedTextField(
+                    KiyoriOutlinedTextField(
                         enabled = !isFormLocked,
                         value = githubRepositoryUrl,
                         onValueChange = {
@@ -642,7 +642,7 @@ fun ArtifactPublishScreen(
                             expanded = releaseSelectorExpanded && !isFormLocked && isCurrentScreen,
                             onExpandedChange = { if (!isFormLocked) releaseSelectorExpanded = !releaseSelectorExpanded }
                         ) {
-                            OutlinedTextField(
+                            KiyoriOutlinedTextField(
                                 enabled = !isFormLocked,
                                 value = selectedGitHubRelease?.name.orEmpty().ifBlank { selectedReleaseTag },
                                 onValueChange = {},
@@ -687,7 +687,7 @@ fun ArtifactPublishScreen(
                                 expanded = releaseAssetSelectorExpanded && !isFormLocked && isCurrentScreen,
                                 onExpandedChange = { if (!isFormLocked) releaseAssetSelectorExpanded = !releaseAssetSelectorExpanded }
                             ) {
-                                OutlinedTextField(
+                                KiyoriOutlinedTextField(
                                     enabled = !isFormLocked,
                                     value = selectedGitHubReleaseAsset?.name.orEmpty(),
                                     onValueChange = {},
@@ -723,7 +723,7 @@ fun ArtifactPublishScreen(
             }
         }
 
-        OutlinedTextField(
+        KiyoriOutlinedTextField(
             enabled = !isFormLocked,
             value = displayName,
             onValueChange = {
@@ -745,7 +745,7 @@ fun ArtifactPublishScreen(
                 }
             }
         )
-        OutlinedTextField(
+        KiyoriOutlinedTextField(
             enabled = !isFormLocked,
             value = description,
             onValueChange = {
@@ -757,7 +757,7 @@ fun ArtifactPublishScreen(
             modifier = Modifier.fillMaxWidth(),
             minLines = 3,
         )
-        OutlinedTextField(
+        KiyoriOutlinedTextField(
             enabled = !isFormLocked,
             value = detail,
             onValueChange = {
@@ -783,7 +783,7 @@ fun ArtifactPublishScreen(
                     .takeIf { it.isNotBlank() }
                     ?.let { selected -> marketCategoryLabel(selected) }
                     .orEmpty()
-            OutlinedTextField(
+            KiyoriOutlinedTextField(
                 enabled = !isFormLocked && categories.isNotEmpty() && !isContinuationCategoryLocked,
                 value = selectedCategoryLabel,
                 onValueChange = {},
@@ -891,7 +891,7 @@ viewModel.clearPendingMarketRegistrationRetry()
                 }
             }
         }
-        OutlinedTextField(
+        KiyoriOutlinedTextField(
             enabled = !isFormLocked,
             value = version,
             onValueChange = {
@@ -912,7 +912,7 @@ viewModel.clearPendingMarketRegistrationRetry()
             }
         )
         toolPkgApiVersion?.let { apiVersionValue ->
-            OutlinedTextField(
+            KiyoriOutlinedTextField(
                 value = apiVersionValue,
                 onValueChange = {},
                 label = { Text(stringResource(R.string.toolpkg_api_version_label)) },
@@ -924,7 +924,7 @@ viewModel.clearPendingMarketRegistrationRetry()
                 }
             )
         }
-        OutlinedTextField(
+        KiyoriOutlinedTextField(
             enabled = !isFormLocked,
             value = minSupportedAppVersion,
             onValueChange = {
@@ -937,7 +937,7 @@ viewModel.clearPendingMarketRegistrationRetry()
             singleLine = true,
             supportingText = { Text(stringResource(R.string.min_supported_version_input_hint)) }
         )
-        OutlinedTextField(
+        KiyoriOutlinedTextField(
             enabled = !isFormLocked,
             value = maxSupportedAppVersion,
             onValueChange = {
@@ -1019,7 +1019,7 @@ viewModel.clearPendingMarketRegistrationRetry()
     }
 
     if (isCurrentScreen && showDiscard) {
-        AlertDialog(
+        KiyoriAlertDialog(
             onDismissRequest = { showDiscard = false },
             title = { Text(stringResource(R.string.pkg_env_discard_title)) },
             text = { Text(stringResource(R.string.market_publish_discard_message)) },
@@ -1028,7 +1028,7 @@ viewModel.clearPendingMarketRegistrationRetry()
         )
     }
     if (isCurrentScreen && isPublishing) {
-        AlertDialog(
+        KiyoriAlertDialog(
             onDismissRequest = {},
             title = { Text(stringResource(R.string.publishing_progress)) },
             text = {
@@ -1043,7 +1043,7 @@ viewModel.clearPendingMarketRegistrationRetry()
     }
 
     if (isCurrentScreen && showConfirmationDialog && (selectedArtifact != null || isEditMode)) {
-        AlertDialog(
+        KiyoriAlertDialog(
             onDismissRequest = { showConfirmationDialog = false },
             title = {
                 Text(
@@ -1194,7 +1194,7 @@ viewModel.clearPendingMarketRegistrationRetry()
     }
 
     if (isCurrentScreen && showOperit2WarningDialog) {
-        AlertDialog(
+        KiyoriAlertDialog(
             onDismissRequest = { showOperit2WarningDialog = false },
             title = { Text(stringResource(R.string.operit2_version_warning_title)) },
             text = { Text(stringResource(R.string.operit2_version_warning_message)) },
@@ -1217,7 +1217,7 @@ viewModel.clearPendingMarketRegistrationRetry()
     }
 
     if (isCurrentScreen && requiresForgeInitialization && !showSecondForgeConfirm) {
-        AlertDialog(
+        KiyoriAlertDialog(
             onDismissRequest = {
                 showSecondForgeConfirm = false
                 viewModel.dismissForgeInitializationPrompt()
@@ -1243,7 +1243,7 @@ viewModel.clearPendingMarketRegistrationRetry()
     }
 
     if (isCurrentScreen && requiresForgeInitialization && showSecondForgeConfirm) {
-        AlertDialog(
+        KiyoriAlertDialog(
             onDismissRequest = {
                 showSecondForgeConfirm = false
                 viewModel.dismissForgeInitializationPrompt()
@@ -1274,7 +1274,7 @@ viewModel.clearPendingMarketRegistrationRetry()
     }
 
     if (isCurrentScreen && !isPublishing && showRegistrationRecovery) pendingRegistration?.let { pending ->
-        AlertDialog(
+        KiyoriAlertDialog(
             onDismissRequest = { showRegistrationRecovery = false; viewModel.dismissRegistrationRecovery() },
             title = { Text(stringResource(R.string.market_registration_partial_title)) },
             text = {
@@ -1291,7 +1291,7 @@ viewModel.clearPendingMarketRegistrationRetry()
         )
     }
     if (isCurrentScreen) publishSuccess?.let { message ->
-        AlertDialog(
+        KiyoriAlertDialog(
             onDismissRequest = {},
             title = {
                 Text(

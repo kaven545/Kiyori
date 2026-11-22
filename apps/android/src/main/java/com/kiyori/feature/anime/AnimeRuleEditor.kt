@@ -10,6 +10,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import com.kiyori.ui.components.KiyoriAlertDialog
+import com.kiyori.ui.components.KiyoriOutlinedTextField
 import org.json.JSONObject
 
 /** 表单与 JSON 操作同一个草稿，未展示的旧字段和未知字段无损保留。 */
@@ -36,7 +38,7 @@ import org.json.JSONObject
     @Composable fun field(label: String,vararg path: String,multiline: Boolean = false,json: Boolean = false) {
         val source = value(path.toList())
         var draft by remember(source) { mutableStateOf(source) }
-        OutlinedTextField(draft,{ text ->
+        KiyoriOutlinedTextField(draft,{ text ->
             draft = text
             if(!json) write(path.toList(),text)
             else try { write(path.toList(),JSONObject(text.ifBlank { "{}" })); invalidFields = invalidFields - path.joinToString(".") }
@@ -53,7 +55,7 @@ import org.json.JSONObject
                 Text(if(existingKey == null) "新建规则" else "编辑规则",style = MaterialTheme.typography.titleMedium)
                 (error ?: saveError)?.let { Text(it,color = MaterialTheme.colorScheme.error) }
                 TextButton({ if(parsed != null && invalidFields.isEmpty()) { jsonMode = !jsonMode; error = null } else error = "请先修正 JSON 字段" }) { Text(if(jsonMode) "切换表单" else "切换原始 JSON") }
-                if(jsonMode) OutlinedTextField(raw,{ raw = it; error = null },Modifier.fillMaxWidth().weight(1f),textStyle = MaterialTheme.typography.bodySmall)
+                if(jsonMode) KiyoriOutlinedTextField(raw,{ raw = it; error = null },Modifier.fillMaxWidth().weight(1f),textStyle = MaterialTheme.typography.bodySmall)
                 else Column(Modifier.weight(1f).verticalScroll(rememberScrollState()),verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     // JSON 子字段无效时不能卸载其输入草稿，否则会留下无法修复的校验标记。
                     AnimeFilterStrip(listOf("基础","搜索","选集","解析与验证"),section) {
@@ -127,5 +129,5 @@ import org.json.JSONObject
             }
         }
     }
-    if(discard) AlertDialog(onDismissRequest = { discard = false },title = { Text("放弃未保存的规则修改？") },confirmButton = { TextButton(onClose) { Text("放弃修改") } },dismissButton = { TextButton({ discard = false }) { Text("继续编辑") } })
+    if(discard) KiyoriAlertDialog(onDismissRequest = { discard = false },title = { Text("放弃未保存的规则修改？") },confirmButton = { TextButton(onClose) { Text("放弃修改") } },dismissButton = { TextButton({ discard = false }) { Text("继续编辑") } })
 }

@@ -1,6 +1,5 @@
 package com.kiyori.app.ai.shell
 
-import com.kiyori.ui.components.settings.KiyoriCollapsingSettingsPage
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.*
@@ -17,6 +16,9 @@ import com.kiyori.platform.logging.KiyoriLogger
 import com.kiyori.platform.storage.KiyoriArtifactStoragePolicy
 import com.kiyori.platform.storage.KiyoriExportPreferences
 import com.kiyori.platform.storage.KiyoriPaths
+import com.kiyori.ui.components.KiyoriAlertDialog
+import com.kiyori.ui.components.KiyoriOutlinedTextField
+import com.kiyori.ui.components.settings.KiyoriCollapsingSettingsPage
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -120,9 +122,9 @@ internal fun KiyoriStoragePathsPage(
                 }
             }
         }
-        if (editing) AlertDialog(onDismissRequest = { if (!saving) editing = false }, title = { Text("导出根目录") },
+        if (editing) KiyoriAlertDialog(onDismissRequest = { if (!saving) editing = false }, title = { Text("导出根目录") },
             text = { Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                OutlinedTextField(draft, { draft = it; error = null }, Modifier.fillMaxWidth(), enabled = !saving,
+                KiyoriOutlinedTextField(draft, { draft = it; error = null }, Modifier.fillMaxWidth(), enabled = !saving,
                     label = { Text("绝对路径") }, isError = error != null)
                 Text("使用公共 Download 下的专用目录，以保持 Android MediaStore 导出兼容。只影响之后的导出。", style = MaterialTheme.typography.bodySmall)
                 TextButton(enabled = !saving, onClick = { draft = KiyoriExportPreferences.defaultRoot(); error = null }) { Text("填入默认路径") }

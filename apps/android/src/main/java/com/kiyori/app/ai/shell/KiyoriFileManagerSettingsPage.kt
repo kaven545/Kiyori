@@ -1,11 +1,10 @@
 package com.kiyori.app.ai.shell
 
-import com.kiyori.ui.components.settings.KiyoriCollapsingSettingsPage
-import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material3.*
@@ -30,7 +29,10 @@ import com.kiyori.design.theme.KiyoriSettingsTheme
 import com.kiyori.design.theme.LocalKiyoriSettingsColors
 import com.kiyori.feature.files.viewmodel.FileManagerHistoryStore
 import com.kiyori.platform.util.AppLogger
+import com.kiyori.ui.components.KiyoriAlertDialog
+import com.kiyori.ui.components.KiyoriOutlinedTextField
 import com.kiyori.ui.components.KiyoriSearchField
+import com.kiyori.ui.components.settings.KiyoriCollapsingSettingsPage
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 
@@ -322,12 +324,12 @@ private fun fileSettingsSelection(panel: FileSettingsPanel, settings: FileManage
 private fun FileSettingsPathDialog(panel: FileSettingsPanel, settings: FileManagerSettings, onDismiss: () -> Unit, onSave: (String) -> Unit) {
     var value by rememberSaveable(panel) { mutableStateOf(when (panel) { FileSettingsPanel.LEFT_PATH -> settings.leftStartPath; FileSettingsPanel.RIGHT_PATH -> settings.rightStartPath; FileSettingsPanel.ANDROID_WORKSPACE -> settings.defaultWorkspacePath; else -> settings.linuxWorkspacePath }) }
     var error by remember { mutableStateOf<String?>(null) }
-    AlertDialog(onDismissRequest = onDismiss, title = { Text(panel.title) }, text = {
+    KiyoriAlertDialog(onDismissRequest = onDismiss, title = { Text(panel.title) }, text = {
         Column(Modifier.heightIn(max = 400.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             val workspace = panel in setOf(FileSettingsPanel.ANDROID_WORKSPACE, FileSettingsPanel.LINUX_WORKSPACE)
             Text(if (workspace) "留空恢复默认工作区路径；保存后入口立即更新，不会迁移文件，也不改变已打开的位置。" else
                 "留空使用手机内部存储。只在下次新建文件会话时生效，不会移动文件。", style = MaterialTheme.typography.bodySmall)
-            OutlinedTextField(value, { value = it; error = null }, Modifier.fillMaxWidth(), singleLine = false,
+            KiyoriOutlinedTextField(value, { value = it; error = null }, Modifier.fillMaxWidth(), singleLine = false,
                 label = { Text("绝对目录路径") }, placeholder = { Text(if (panel == FileSettingsPanel.LINUX_WORKSPACE) "/workspace" else "/storage/emulated/0/Download") },
                 isError = error != null, supportingText = { Text(error ?: "不使用 .、.. 或控制字符") })
         }
@@ -348,7 +350,7 @@ private fun FileSettingsHiddenSheet(locations: Boolean, settings: FileManagerSet
     val entries = if (locations) settings.drawerHidden.toList().sorted() else settings.manuallyHiddenFiles.map { it.path }.sorted()
     var query by remember { mutableStateOf("") }
     val visible = entries.filter { it.contains(query.trim(), ignoreCase = true) }
-    AlertDialog(onDismissRequest = onDismiss, title = { Text(if (locations) "隐藏的本地入口" else "手动隐藏清单") }, text = {
+    KiyoriAlertDialog(onDismissRequest = onDismiss, title = { Text(if (locations) "隐藏的本地入口" else "手动隐藏清单") }, text = {
         Column(Modifier.heightIn(max = 440.dp)) {
             Text("${entries.size} 项 · 只改变侧栏或列表显示，不修改文件", style = MaterialTheme.typography.bodySmall)
             KiyoriSearchField(query, { query = it }, Modifier.fillMaxWidth().padding(vertical = 8.dp), singleLine = true, label = { Text("筛选路径或名称") })
@@ -366,7 +368,7 @@ private fun FileSettingsHiddenSheet(locations: Boolean, settings: FileManagerSet
 }
 
 @Composable
-private fun FileSettingsHelpDialog(onDismiss: () -> Unit) = AlertDialog(onDismissRequest = onDismiss, title = { Text("回收与恢复说明") }, text = {
+private fun FileSettingsHelpDialog(onDismiss: () -> Unit) = KiyoriAlertDialog(onDismissRequest = onDismiss, title = { Text("回收与恢复说明") }, text = {
     Column(Modifier.heightIn(max = 400.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Text("本地删除会先移到源存储卷的回收目录，保留原始位置；回收失败会显示原因，不会静默改为永久删除。")
         Text("恢复时若原位置已有同名文件会停止操作，不覆盖现有文件。永久删除需再次确认，且无法恢复。")
@@ -383,7 +385,7 @@ private fun FileSettingsConfirmation(panel: FileSettingsPanel, settings: FileMan
         FileSettingsPanel.RESET_DRAWER -> "将恢复分类、内置入口和顺序，保留自建入口、别名、授权和书签。"
         else -> "将恢复启动位置、显示、小文件过滤、排序和刷新偏好；侧栏、隐藏清单与历史记录会保留。"
     }
-    AlertDialog(onDismissRequest = { if (!busy) onDismiss() }, title = { Text(panel.title) }, text = {
+    KiyoriAlertDialog(onDismissRequest = { if (!busy) onDismiss() }, title = { Text(panel.title) }, text = {
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) { Text(message); error?.let { Text(it, color = MaterialTheme.colorScheme.error) } }
     }, confirmButton = { TextButton(enabled = !busy, onClick = onConfirm) { Text(if (busy) "处理中…" else "确认") } },
         dismissButton = { TextButton(enabled = !busy, onClick = onDismiss) { Text("取消") } })

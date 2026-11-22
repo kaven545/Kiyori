@@ -20,8 +20,9 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.core.net.toUri
 import com.ai.assistance.operit.R
-import com.kiyori.runtime.browser.browser.WebSessionWebViewHost
 import com.kiyori.runtime.browser.browser.BrowserConsoleEntry
+import com.kiyori.runtime.browser.browser.WebSessionWebViewHost
+import com.kiyori.ui.components.KiyoriAlertDialog
 import com.kiyori.ui.components.KiyoriSearchField
 import java.io.File
 import java.security.MessageDigest
@@ -190,7 +191,7 @@ private fun BrowserFindDialog(webView: WebView, documentKey: String, onDismiss: 
             webView.findAllAsync(query)
         }
     }
-    AlertDialog(onDismissRequest = onDismiss, title = { Text("页内查找") }, text = {
+    KiyoriAlertDialog(onDismissRequest = onDismiss, title = { Text("页内查找") }, text = {
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
             WebSessionSearchField(query, { query = it }, { query = "" }, "输入要查找的文字", WebSessionBrowserMenuTone.TOOLBOX)
             Text(matches, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)

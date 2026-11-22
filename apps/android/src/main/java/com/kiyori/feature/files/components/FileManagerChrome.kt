@@ -16,6 +16,7 @@ import androidx.compose.material.icons.automirrored.filled.ArrowForward
 import androidx.compose.material.icons.automirrored.outlined.Sort
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material.icons.outlined.Add
+import androidx.compose.material.icons.outlined.ArrowUpward
 import androidx.compose.material.icons.outlined.Clear
 import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.ContentPaste
@@ -33,8 +34,10 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -43,9 +46,9 @@ import com.ai.assistance.operit.ui.features.toolbox.screens.filemanager.models.*
 import com.kiyori.design.theme.KIYORI_DRAWER_HEADER_TOP_SPACING_DP
 import com.kiyori.design.theme.KIYORI_SECONDARY_BAR_CONTENT_HEIGHT_DP
 import com.kiyori.design.theme.KIYORI_SECONDARY_BAR_VERTICAL_PADDING_DP
-import com.kiyori.ui.components.KiyoriContentTheme
 import com.kiyori.design.theme.KiyoriSearchGeometry
 import com.kiyori.design.theme.KiyoriSemanticTone
+import com.kiyori.design.theme.KiyoriTopBarGeometry
 import com.kiyori.design.theme.KiyoriUiShapes
 import com.kiyori.design.theme.rememberKiyoriUiTokens
 import com.kiyori.design.theme.resolveColors
@@ -57,6 +60,7 @@ import com.kiyori.feature.files.models.*
 import com.kiyori.feature.files.models.FileManagerPane
 import com.kiyori.ui.components.KiyoriActionRole
 import com.kiyori.ui.components.KiyoriBottomBarRow
+import com.kiyori.ui.components.KiyoriContentTheme
 import com.kiyori.ui.components.KiyoriFolderIcon
 import com.kiyori.ui.components.KiyoriModalBottomDrawer
 import com.kiyori.ui.components.KiyoriToolbarAction
@@ -71,34 +75,64 @@ fun FileManagerTopBar(
     folderCount: Int, fileCount: Int, selectedCount: Int, storageLabel: String,
     isSearching: Boolean, refreshing: Boolean, hasFilter: Boolean, totalCount: Int,
     onExitFileManager: () -> Unit, onPathClick: () -> Unit, onOpenStorageDrawer: () -> Unit,
-    onShowSearchDialog: () -> Unit, onShowFilter: () -> Unit, onShowSort: () -> Unit, onRefresh: () -> Unit,
+    onShowSearchDialog: () -> Unit, onShowFilter: () -> Unit, onShowSort: () -> Unit,
+    canNavigateUp: Boolean, onNavigateUp: () -> Unit, onRefresh: () -> Unit,
 ) {
     // 文件工具继承产品画布和强调色；状态栏消费仍由原文件宿主持有。
     KiyoriContentTheme {
         Column(Modifier.fillMaxWidth()) {
-            TopAppBar(
-                windowInsets = WindowInsets.statusBars,
-                title = { Text("文件管理", fontSize = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 1) },
-                navigationIcon = {
-                    IconButton(onClick = onExitFileManager) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "返回文件管理首页", Modifier.size(KiyoriSearchGeometry.icon.dp)) }
-                },
-                actions = { KiyoriTopBarActions {
-                    KiyoriToolbarAction(Icons.Outlined.Search, "搜索当前列", KiyoriActionRole.NAVIGATE,
-                        badge = isSearching, onClick = onShowSearchDialog)
-                    KiyoriToolbarAction(Icons.Outlined.Tune, "筛选当前列", KiyoriActionRole.ORGANIZE,
-                        selected = hasFilter, badge = hasFilter, onClick = onShowFilter)
-                    KiyoriToolbarAction(Icons.AutoMirrored.Outlined.Sort, "排序当前列", KiyoriActionRole.ARRANGE, onClick = onShowSort)
-                    KiyoriToolbarAction(Icons.Outlined.Refresh, "刷新当前列", KiyoriActionRole.EXECUTE,
-                        loading = refreshing, onClick = onRefresh)
-                } },
-                colors = TopAppBarDefaults.topAppBarColors(
-                    containerColor = MaterialTheme.colorScheme.background,
-                    scrolledContainerColor = MaterialTheme.colorScheme.background,
-                    titleContentColor = MaterialTheme.colorScheme.onBackground,
-                    navigationIconContentColor = MaterialTheme.colorScheme.onBackground,
-                    actionIconContentColor = MaterialTheme.colorScheme.onBackground,
-                ),
-            )
+            BoxWithConstraints(Modifier.fillMaxWidth()) {
+                val title = "文件管理"
+                val titleStyle = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold)
+                val titleWidth = with(LocalDensity.current) {
+                    rememberTextMeasurer().measure(title, style = titleStyle, maxLines = 1).size.width.toDp()
+                }
+                // 按实际字号给标题留位。换行后补回 Material 顶栏自带的 4dp 末端间距。
+                val actionSize = KiyoriTopBarGeometry.action.dp
+                val inlineWidth = titleWidth + actionSize * 6 + 16.dp
+                val stackedActions = maxWidth < maxOf(352.dp, inlineWidth)
+                val toolbarActions: @Composable () -> Unit = {
+                    KiyoriTopBarActions {
+                        KiyoriToolbarAction(Icons.Outlined.Search, "搜索当前列", KiyoriActionRole.NAVIGATE,
+                            badge = isSearching, onClick = onShowSearchDialog)
+                        KiyoriToolbarAction(Icons.Outlined.Tune, "筛选当前列", KiyoriActionRole.ORGANIZE,
+                            selected = hasFilter, badge = hasFilter, onClick = onShowFilter)
+                        KiyoriToolbarAction(Icons.AutoMirrored.Outlined.Sort, "排序当前列", KiyoriActionRole.ARRANGE, onClick = onShowSort)
+                        KiyoriToolbarAction(Icons.Outlined.ArrowUpward, "上一级", KiyoriActionRole.NAVIGATE,
+                            enabled = canNavigateUp, onClick = onNavigateUp)
+                        KiyoriToolbarAction(Icons.Outlined.Refresh, "刷新当前列", KiyoriActionRole.EXECUTE,
+                            loading = refreshing, onClick = onRefresh)
+                    }
+                }
+                Column {
+                    TopAppBar(
+                        windowInsets = WindowInsets.statusBars,
+                        title = { Text(title, style = titleStyle, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                        navigationIcon = {
+                            IconButton(onClick = onExitFileManager) {
+                                Icon(Icons.AutoMirrored.Filled.ArrowBack, "返回文件管理首页", Modifier.size(KiyoriSearchGeometry.icon.dp))
+                            }
+                        },
+                        actions = { if (!stackedActions) toolbarActions() },
+                        colors = TopAppBarDefaults.topAppBarColors(
+                            containerColor = MaterialTheme.colorScheme.background,
+                            scrolledContainerColor = MaterialTheme.colorScheme.background,
+                            titleContentColor = MaterialTheme.colorScheme.onBackground,
+                            navigationIconContentColor = MaterialTheme.colorScheme.onBackground,
+                            actionIconContentColor = MaterialTheme.colorScheme.onBackground,
+                        ),
+                    )
+                    if (stackedActions) {
+                        Row(
+                            Modifier.fillMaxWidth().height(actionSize).background(MaterialTheme.colorScheme.background)
+                                .padding(end = (KiyoriTopBarGeometry.endPadding - KiyoriTopBarGeometry.materialEndPadding).dp),
+                            horizontalArrangement = Arrangement.End,
+                        ) {
+                            toolbarActions()
+                        }
+                    }
+                }
+            }
             HorizontalDivider(thickness = 0.5.dp, color = MaterialTheme.colorScheme.outlineVariant)
             // 与 AI 第二栏一致：浅灰半透明层叠在白底上，36dp 内容加上下各 2dp。
             Surface(color = MaterialTheme.colorScheme.background, modifier = Modifier.fillMaxWidth()) {
@@ -221,7 +255,7 @@ fun FileManagerStorageDrawer(
         }.forEach { category ->
             var expanded by androidx.compose.runtime.saveable.rememberSaveable(category) { mutableStateOf(true) }
             CompactStorageRow(
-                headlineContent = { Text(category, fontSize = 13.sp, fontWeight = FontWeight.Medium) },
+                headlineContent = { Text(category, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium) },
                 trailingContent = { Icon(if (expanded) Icons.Rounded.ExpandLess else Icons.Rounded.ExpandMore, if (expanded) "收起$category" else "展开$category") },
                 modifier = Modifier.clickable { expanded = !expanded },
             )
@@ -229,7 +263,7 @@ fun FileManagerStorageDrawer(
                 val items = entries.filter { it.category == category }
                 items.filter { category != "网络" }.forEach { entry ->
                     CompactStorageRow(
-                        headlineContent = { Text(entry.title, fontSize = 12.sp, maxLines = 2, overflow = TextOverflow.Ellipsis) },
+                        headlineContent = { Text(entry.title, style = MaterialTheme.typography.bodySmall, maxLines = 2, overflow = TextOverflow.Ellipsis) },
                         supportingContent = {
                             LeadingEllipsisPath(entry.subtitle ?: entry.path)
                             if (category == "本地" && entry.environment.isNullOrBlank()) StorageUsageIndicator(entry.path)
@@ -262,7 +296,7 @@ fun FileManagerStorageDrawer(
                             modifier = Modifier.padding(start = 20.dp).clickable { groupExpanded = !groupExpanded },
                         )
                         if (groupExpanded) grouped.forEach { entry -> CompactStorageRow(
-                            headlineContent = { Text(entry.title, fontSize = 12.sp) },
+                            headlineContent = { Text(entry.title, style = MaterialTheme.typography.bodySmall) },
                             supportingContent = { LeadingEllipsisPath(entry.subtitle.orEmpty(), MaterialTheme.typography.bodySmall) },
                             leadingContent = { Icon(Icons.Rounded.Cloud, null, tint = KiyoriSemanticTone.CYAN.resolveColors().icon) },
                             modifier = Modifier.padding(start = 20.dp).combinedClickable(
@@ -274,14 +308,14 @@ fun FileManagerStorageDrawer(
                 }
                 if (category == "书签" && items.isEmpty()) Text("长按项目 → 加书签", Modifier.padding(start = 28.dp, bottom = 12.dp), style = MaterialTheme.typography.bodySmall)
                 if (category == "工具") CompactStorageRow(
-                    headlineContent = { Text("回收站", fontSize = 12.sp) }, leadingContent = { Icon(Icons.Rounded.RestoreFromTrash, null, tint = KiyoriSemanticTone.GREEN.resolveColors().icon) },
-                    supportingContent = { Text("恢复或彻底删除", fontSize = 10.sp) },
+                    headlineContent = { Text("回收站", style = MaterialTheme.typography.bodySmall) }, leadingContent = { Icon(Icons.Rounded.RestoreFromTrash, null, tint = KiyoriSemanticTone.GREEN.resolveColors().icon) },
+                    supportingContent = { Text("恢复或彻底删除", style = MaterialTheme.typography.labelSmall) },
                     modifier = Modifier.padding(start = 12.dp).clickable(onClick = onRecycleBin),
                 )
                 if (category == "工具") CompactStorageRow(
-                    headlineContent = { Text("密码管理箱", fontSize = 12.sp) },
+                    headlineContent = { Text("密码管理箱", style = MaterialTheme.typography.bodySmall) },
                     leadingContent = { Icon(Icons.Rounded.Key, null, tint = MaterialTheme.colorScheme.primary) },
-                    supportingContent = { Text("压缩包密码与自动匹配", fontSize = 10.sp) },
+                    supportingContent = { Text("压缩包密码与自动匹配", style = MaterialTheme.typography.labelSmall) },
                     modifier = Modifier.padding(start = 12.dp).clickable(onClick = onArchivePasswords),
                 )
             }
@@ -338,10 +372,10 @@ private fun StorageUsageIndicator(path: String) {
     usage?.let { (used, total) ->
         val fraction = if (total > 0) (used.toFloat() / total).coerceIn(0f, 1f) else 0f
         Column(Modifier.fillMaxWidth().padding(top = 4.dp)) {
-            Text("已用 ${compactStorageSize(used)} / ${compactStorageSize(total)} · ${(fraction * 100).toInt()}%", fontSize = 10.sp, lineHeight = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text("已用 ${compactStorageSize(used)} / ${compactStorageSize(total)} · ${(fraction * 100).toInt()}%", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             LinearProgressIndicator(progress = { fraction }, Modifier.fillMaxWidth().height(3.dp))
         }
-    } ?: Text("容量暂不可用", fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    } ?: Text("容量暂不可用", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
 }
 
 private fun compactStorageSize(bytes: Long): String {

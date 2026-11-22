@@ -1,5 +1,6 @@
 package com.kiyori.feature.toolbox.screens.uidebugger
 
+import com.kiyori.ui.components.KiyoriAlertDialog
 import com.kiyori.ui.components.KiyoriCompactTextField
 
 import androidx.compose.foundation.Canvas
@@ -19,7 +20,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Build
@@ -29,7 +29,6 @@ import androidx.compose.material.icons.filled.Visibility
 import androidx.compose.material.icons.filled.VisibilityOff
 import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.ContentCopy
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.FloatingActionButton
@@ -528,7 +527,7 @@ fun ElementInfoPanel(
             
             Box(
                 modifier = Modifier
-                    .clip(RoundedCornerShape(4.dp))
+                    .clip(KiyoriUiShapes.extraSmall)
                     .background(MaterialTheme.colorScheme.primaryContainer)
                     .padding(horizontal = 8.dp, vertical = 4.dp)
             ) {
@@ -639,9 +638,8 @@ fun CreatePackageDialog(
     var packageName by remember { mutableStateOf("") }
     var description by remember { mutableStateOf("") }
 
-    AlertDialog(
+    KiyoriAlertDialog(
         onDismissRequest = onDismiss,
-        shape = KiyoriUiShapes.dialog,
         title = {
             Text(stringResource(R.string.uidebugger_create_new_package))
         },

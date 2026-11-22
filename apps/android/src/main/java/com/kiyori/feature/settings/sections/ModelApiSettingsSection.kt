@@ -1,6 +1,5 @@
 package com.kiyori.feature.settings.sections
 
-import com.kiyori.ui.components.settings.SettingsTextField
 import android.annotation.SuppressLint
 import android.content.res.Resources
 import androidx.compose.animation.AnimatedVisibility
@@ -11,7 +10,6 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsFocusedAsState
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
@@ -74,9 +72,11 @@ import com.kiyori.runtime.api.chat.llmprovider.EndpointCompleter
 import com.kiyori.runtime.api.chat.llmprovider.LlamaProvider
 import com.kiyori.runtime.api.chat.llmprovider.ModelListFetcher
 import com.kiyori.runtime.extensions.plugins.toolpkg.ToolPkgAiProviderRegistry
+import com.kiyori.ui.components.KiyoriAlertDialog
 import com.kiyori.ui.components.KiyoriModalBottomDrawer
 import com.kiyori.ui.components.KiyoriSearchField
 import com.kiyori.ui.components.kiyoriIconColor
+import com.kiyori.ui.components.settings.SettingsTextField
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -821,7 +821,7 @@ fun ModelApiSettingsSection(
             modifier = Modifier
                     .fillMaxWidth()
                     .padding(vertical = 4.dp),
-            shape = RoundedCornerShape(12.dp),
+            shape = KiyoriUiShapes.control,
             colors = CardDefaults.cardColors(containerColor = kiyoriSurfaceColors().card),
             elevation = CardDefaults.cardElevation(defaultElevation = KiyoriSurfaceTokens.flatElevation)
     ) {
@@ -991,7 +991,7 @@ fun ModelApiSettingsSection(
                     Dialog(onDismissRequest = { showEndpointDialog = false }) {
                         Surface(
                             modifier = Modifier.fillMaxWidth(),
-                            shape = RoundedCornerShape(16.dp),
+                            shape = KiyoriUiShapes.card,
                             color = MaterialTheme.colorScheme.surface
                         ) {
                             Column(modifier = Modifier.padding(16.dp)) {
@@ -1007,7 +1007,7 @@ fun ModelApiSettingsSection(
                                         modifier =
                                             Modifier
                                                 .fillMaxWidth()
-                                                .clip(RoundedCornerShape(8.dp))
+                                                .clip(KiyoriUiShapes.small)
                                                 .clickable {
                                                     apiEndpointInput = endpoint
                                                     syncMoonshotModelForEndpoint(endpoint)
@@ -1168,7 +1168,7 @@ fun ModelApiSettingsSection(
 
     pendingUpstreamModelSelection?.let { pending ->
         val replacementModelName = pending.change.nextModels.first()
-        AlertDialog(
+        KiyoriAlertDialog(
             onDismissRequest = { pendingUpstreamModelSelection = null },
             title = { Text(stringResource(R.string.model_upstream_bound_change_title)) },
             text = {
@@ -1208,7 +1208,7 @@ fun ModelApiSettingsSection(
 
     pendingModelDeletion?.let { pending ->
         val replacementModelName = pending.nextModels.first()
-        AlertDialog(
+        KiyoriAlertDialog(
             onDismissRequest = { pendingModelDeletion = null },
             title = { Text(stringResource(R.string.model_delete_bound_title)) },
             text = {
@@ -1234,8 +1234,7 @@ fun ModelApiSettingsSection(
                                 nextModels = pending.nextModels
                             )
                         }
-                    }
-                ) {
+                    }, colors = androidx.compose.material3.ButtonDefaults.buttonColors(containerColor = androidx.compose.material3.MaterialTheme.colorScheme.error, contentColor = androidx.compose.material3.MaterialTheme.colorScheme.onError)) {
                     Text(stringResource(R.string.delete_action))
                 }
             },
@@ -1248,7 +1247,7 @@ fun ModelApiSettingsSection(
     }
 
     modelClearDialogState?.let { clearDialogState ->
-        AlertDialog(
+        KiyoriAlertDialog(
             onDismissRequest = {
                 if (clearDialogState !is ModelClearDialogState.Checking) {
                     modelClearDialogState = null
@@ -1503,7 +1502,7 @@ internal fun SettingsSectionHeader(
 internal fun SettingsInfoBanner(text: String) {
     Surface(
             modifier = Modifier.fillMaxWidth(),
-            shape = RoundedCornerShape(8.dp),
+            shape = KiyoriUiShapes.small,
             color = MaterialTheme.colorScheme.tertiaryContainer
     ) {
         Row(
@@ -1543,7 +1542,7 @@ private fun SettingsSelectorRow(
     Surface(
             modifier = Modifier
                     .fillMaxWidth()
-                    .clip(RoundedCornerShape(10.dp))
+                    .clip(KiyoriUiShapes.control)
                     .semantics(mergeDescendants = true) {
                         contentDescription = semanticDescription
                     }
@@ -1623,7 +1622,7 @@ internal fun SettingsSwitchRow(
 ) {
     Surface(
             modifier = Modifier.fillMaxWidth(),
-            shape = RoundedCornerShape(10.dp),
+            shape = KiyoriUiShapes.control,
             color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.35f)
     ) {
         Row(
@@ -1696,7 +1695,7 @@ private fun MnnSettingsBlock(
             Dialog(onDismissRequest = { showForwardTypeDialog = false }) {
                 Surface(
                         modifier = Modifier.fillMaxWidth(),
-                        shape = RoundedCornerShape(16.dp),
+                        shape = KiyoriUiShapes.card,
                         color = MaterialTheme.colorScheme.surface
                 ) {
                     Column(modifier = Modifier.padding(16.dp)) {
@@ -1721,7 +1720,7 @@ private fun MnnSettingsBlock(
                                                 onForwardTypeSelected(type)
                                                 showForwardTypeDialog = false
                                             },
-                                    shape = RoundedCornerShape(8.dp),
+                                    shape = KiyoriUiShapes.small,
                                     color =
                                             if (mnnForwardTypeInput == type)
                                                     MaterialTheme.colorScheme.primaryContainer
@@ -1906,7 +1905,7 @@ private fun ApiProtocolSelectionSheet(
                                     onProtocolSelected(option.protocol)
                                     dismissDrawer()
                                 },
-                        shape = RoundedCornerShape(16.dp),
+                        shape = KiyoriUiShapes.card,
                         color =
                             if (isSelected) {
                                 MaterialTheme.colorScheme.primaryContainer
@@ -2067,7 +2066,7 @@ private fun ApiProviderSelectionSheet(
                                                     onProviderSelected(provider)
                                                     dismissDrawer()
                                                 },
-                                        shape = RoundedCornerShape(8.dp),
+                                        shape = KiyoriUiShapes.small,
                                         color =
                                             if (isSelected) {
                                                 MaterialTheme.colorScheme.primaryContainer

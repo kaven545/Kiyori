@@ -10,7 +10,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ErrorOutline
@@ -46,6 +45,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.ai.assistance.operit.R
+import com.kiyori.design.theme.KiyoriUiShapes
 import com.kiyori.platform.util.AppLogger
 import com.kiyori.runtime.api.chat.llmprovider.OpenAIHostedWebSearchContract
 import com.kiyori.runtime.api.chat.llmprovider.OpenAIHostedWebSearchEvidence
@@ -124,7 +124,7 @@ internal fun OpenAIWebSearchToolResultDisplay(
             if (evidence.evidenceMode == OpenAIHostedWebSearchEvidenceMode.NONE) {
                 Surface(
                     color = MaterialTheme.colorScheme.tertiaryContainer.copy(alpha = 0.55f),
-                    shape = RoundedCornerShape(10.dp),
+                    shape = KiyoriUiShapes.control,
                 ) {
                     Row(
                         modifier =
@@ -382,7 +382,7 @@ private fun OpenAIWebSearchCard(
 ) {
     Card(
         modifier = modifier.fillMaxWidth().padding(vertical = 4.dp),
-        shape = RoundedCornerShape(16.dp),
+        shape = KiyoriUiShapes.card,
         colors = CardDefaults.cardColors(containerColor = containerColor),
     ) {
         Column(
@@ -445,7 +445,7 @@ private fun OpenAIWebSearchSection(
     Surface(
         modifier = Modifier.fillMaxWidth(),
         color = MaterialTheme.colorScheme.surfaceContainer,
-        shape = RoundedCornerShape(10.dp),
+        shape = KiyoriUiShapes.control,
     ) {
         Column {
             Row(
@@ -528,7 +528,7 @@ private fun OpenAIWebSearchSourceRow(
                         Modifier.clickable(onClick = action)
                     } ?: Modifier
                 ),
-        shape = RoundedCornerShape(10.dp),
+        shape = KiyoriUiShapes.control,
         color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.45f),
     ) {
         Row(

@@ -6,7 +6,6 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowForward
 import androidx.compose.material.icons.filled.*
@@ -17,6 +16,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -34,8 +34,8 @@ import com.ai.assistance.operit.data.model.getValidModelIndex
 import com.ai.assistance.operit.data.preferences.FunctionConfigMapping
 import com.ai.assistance.operit.data.preferences.FunctionalConfigManager
 import com.ai.assistance.operit.util.AssetCopyUtils
-import com.kiyori.ui.components.settings.KiyoriSettingsWorkspacePage
 import com.kiyori.data.preferences.ModelConfigManager
+import com.kiyori.design.theme.KiyoriUiShapes
 import com.kiyori.design.theme.LocalKiyoriSettingsColors
 import com.kiyori.feature.settings.components.ExpandableStatusText
 import com.kiyori.platform.util.AppLogger
@@ -47,9 +47,10 @@ import com.kiyori.runtime.api.chat.llmprovider.MediaCapabilityProbe
 import com.kiyori.runtime.api.chat.llmprovider.MediaLinkBuilder
 import com.kiyori.runtime.api.chat.llmprovider.ModelConnectionTestOutcome
 import com.kiyori.runtime.config.FunctionalPrompts
+import com.kiyori.ui.components.KiyoriAlertDialog
+import com.kiyori.ui.components.settings.KiyoriSettingsWorkspacePage
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
-import androidx.compose.ui.platform.LocalResources
 
 private const val FUNCTIONAL_CONFIG_LOG_TAG = "FunctionalConfigScreen"
 
@@ -143,7 +144,7 @@ fun FunctionalConfigScreen(
                 item {
                     Card(
                             modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp),
-                            shape = RoundedCornerShape(12.dp),
+                            shape = KiyoriUiShapes.control,
                             colors =
                                     CardDefaults.cardColors(
                                             containerColor = settingsColors.cardBackground
@@ -246,7 +247,7 @@ fun FunctionalConfigScreen(
                                 showResetDialog = true
                             },
                             modifier = Modifier.fillMaxWidth(),
-                            shape = RoundedCornerShape(8.dp),
+                            shape = KiyoriUiShapes.small,
                             border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline)
                     ) {
                         Icon(
@@ -264,7 +265,7 @@ fun FunctionalConfigScreen(
     }
 
     if (showResetDialog) {
-        AlertDialog(
+        KiyoriAlertDialog(
             onDismissRequest = { showResetDialog = false },
             title = { Text(stringResource(R.string.functional_config_reset_title)) },
             text = { Text(stringResource(R.string.functional_config_reset_message)) },
@@ -375,7 +376,7 @@ fun FunctionConfigCard(
 
     Card(
             modifier = Modifier.fillMaxWidth(),
-            shape = RoundedCornerShape(16.dp),
+            shape = KiyoriUiShapes.card,
             colors = CardDefaults.cardColors(containerColor = settingsColors.cardBackground),
             border =
                     BorderStroke(
@@ -404,7 +405,7 @@ fun FunctionConfigCard(
                 // 当前配置
                 Surface(
                         modifier = Modifier.fillMaxWidth().clickable { expanded = !expanded },
-                        shape = RoundedCornerShape(8.dp),
+                        shape = KiyoriUiShapes.small,
                         color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f)
                 ) {
                     Row(
@@ -816,7 +817,7 @@ fun FunctionConfigCard(
                                 },
                                 modifier = Modifier.heightIn(min = 40.dp),
                                 contentPadding = PaddingValues(horizontal = 8.dp),
-                                shape = RoundedCornerShape(4.dp)
+                                shape = KiyoriUiShapes.extraSmall
                             ) {
                                 if (isTestingConnection) {
                                     CircularProgressIndicator(
@@ -886,7 +887,7 @@ fun FunctionConfigCard(
                                                         }
                                                     }
                                                 },
-                                        shape = RoundedCornerShape(8.dp),
+                                        shape = KiyoriUiShapes.small,
                                         color =
                                                 if (isSelected) MaterialTheme.colorScheme.primaryContainer
                                                 else MaterialTheme.colorScheme.surface,
@@ -980,7 +981,7 @@ fun FunctionConfigCard(
                                                             expandedConfigId = null
                                                         }
                                                     },
-                                                shape = RoundedCornerShape(6.dp),
+                                                shape = KiyoriUiShapes.small,
                                                 color = if (isModelSelected)
                                                     MaterialTheme.colorScheme.primary.copy(alpha = 0.15f)
                                                 else

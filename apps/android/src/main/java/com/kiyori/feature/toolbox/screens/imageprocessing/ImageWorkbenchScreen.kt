@@ -6,15 +6,16 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.selection.selectable
-import androidx.compose.foundation.selection.toggleable
-import androidx.compose.foundation.gestures.detectTransformGestures
 import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.gestures.detectTransformGestures
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.*
 import androidx.compose.material3.*
@@ -23,8 +24,8 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
@@ -33,21 +34,21 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.semantics.Role
-import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
-import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.viewmodel.compose.viewModel
 import coil.compose.AsyncImage
 import com.kiyori.data.imageprocessing.*
 import com.kiyori.design.theme.KiyoriUiShapes
 import com.kiyori.ui.components.*
+import com.kiyori.ui.components.KiyoriAlertDialog
 import java.io.File
 import kotlinx.coroutines.launch
 
@@ -224,13 +225,13 @@ internal fun ImageWorkbenchScreen(tool: ImageTool) {
             }
         }
     }
-    if (cancelDialog) AlertDialog(onDismissRequest = { cancelDialog = false }, icon = { Icon(Icons.Outlined.StopCircle, null) },
+    if (cancelDialog) KiyoriAlertDialog(onDismissRequest = { cancelDialog = false }, icon = { Icon(Icons.Outlined.StopCircle, null) },
         title = { Text("取消当前操作？") }, text = { Text("等待当前处理停止后即可离开。原图和上一次完整结果会保留，模型下载可继续。") },
         confirmButton = { TextButton(onClick = { cancelDialog = false; vm.cancel() }) { Text("取消操作") } },
         dismissButton = { TextButton(onClick = { cancelDialog = false }) { Text("继续处理") } })
-    if (deleteDialog) AlertDialog(onDismissRequest = { deleteDialog = false }, title = { Text("删除所选模型？") },
+    if (deleteDialog) KiyoriAlertDialog(onDismissRequest = { deleteDialog = false }, title = { Text("删除所选模型？") },
         text = { Text("删除“${vm.selectedModel?.name.orEmpty()}”及其下载断点，其他模型和图片会保留。") },
-        confirmButton = { TextButton(onClick = { deleteDialog = false; vm.deleteModel() }) { Text("删除") } },
+        confirmButton = { TextButton(onClick = { deleteDialog = false; vm.deleteModel() }, colors = androidx.compose.material3.ButtonDefaults.textButtonColors(contentColor = androidx.compose.material3.MaterialTheme.colorScheme.error)) { Text("删除") } },
         dismissButton = { TextButton(onClick = { deleteDialog = false }) { Text("保留") } })
     previewFile?.let { file -> ImageZoomDialog(file) { previewFile = null } }
 }

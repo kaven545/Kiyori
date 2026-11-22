@@ -1,6 +1,7 @@
 package com.kiyori.feature.camera
 
 import com.kiyori.data.model.PHOTO_AI_HISTORY_GROUP
+import com.kiyori.ui.components.KiyoriAlertDialog
 
 import com.kiyori.data.model.PHOTO_QUESTION_HISTORY_GROUP
 
@@ -208,8 +209,8 @@ internal fun PhotoWorkbenchScreen(vm: PhotoWorkbenchViewModel, onClose: () -> Un
     }
     if (results) PhotoResultDrawer(vm, messages, busy, onDismiss = { results = false })
     if (history) PhotoHistoryDrawer(vm, onDismiss = { history = false }, onOpen = { id -> vm.openHistory(id); history = false; results = true })
-    if (closeConfirm) AlertDialog(onDismissRequest = { closeConfirm = false }, title = { Text("停止回答并离开？") }, text = { Text("已经保存的图片和对话会保留在 AI 历史。") }, confirmButton = { TextButton(onClick = { vm.cancel(); onClose() }) { Text("停止并离开") } }, dismissButton = { TextButton(onClick = { closeConfirm = false }) { Text("继续查看") } })
-    if (overlayExplain) AlertDialog(
+    if (closeConfirm) KiyoriAlertDialog(onDismissRequest = { closeConfirm = false }, title = { Text("停止回答并离开？") }, text = { Text("已经保存的图片和对话会保留在 AI 历史。") }, confirmButton = { TextButton(onClick = { vm.cancel(); onClose() }) { Text("停止并离开") } }, dismissButton = { TextButton(onClick = { closeConfirm = false }) { Text("继续查看") } })
+    if (overlayExplain) KiyoriAlertDialog(
         onDismissRequest = { overlayExplain = false },
         title = { Text("开启悬浮窗搜题") },
         text = { Text("搜题球需要「显示在其他应用上层」权限。开启后在其他应用里点击搜题球，先选择要截取的应用或全屏，再次点击即可截图框题；截图只在你确认后发送给 AI。") },

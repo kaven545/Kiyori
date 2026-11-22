@@ -31,14 +31,15 @@ import com.ai.assistance.operit.R
 import com.ai.assistance.operit.data.mnn.DownloadState
 import com.ai.assistance.operit.data.mnn.MnnModel
 import com.ai.assistance.operit.data.mnn.MnnModelDownloadManager
-import com.kiyori.ui.components.KiyoriTopBarIconButton
-import com.kiyori.app.ai.shell.KIYORI_SETTINGS_FIELD_CORNER_RADIUS_DP
-import com.kiyori.ui.components.settings.KiyoriSettingsWorkspacePage
 import com.kiyori.app.ai.shell.kiyoriSettingsOutlinedTextFieldColors
+import com.kiyori.design.theme.KiyoriUiShapes
 import com.kiyori.design.theme.LocalKiyoriSettingsColors
 import com.kiyori.platform.util.AppLogger
+import com.kiyori.ui.components.KiyoriAlertDialog
 import com.kiyori.ui.components.KiyoriSearchField
+import com.kiyori.ui.components.KiyoriTopBarIconButton
 import com.kiyori.ui.components.kiyoriIconColor
+import com.kiyori.ui.components.settings.KiyoriSettingsWorkspacePage
 import kotlinx.coroutines.launch
 
 private const val MNN_MODEL_DOWNLOAD_LOG_TAG = "MnnModelDownloadScreen"
@@ -260,7 +261,7 @@ fun MnnModelDownloadScreen(
     
     // 删除确认对话框
     showDeleteDialog?.let { modelName ->
-        AlertDialog(
+        KiyoriAlertDialog(
             onDismissRequest = { showDeleteDialog = null },
             title = { Text(stringResource(R.string.mnn_delete_model)) },
             text = { Text(stringResource(R.string.mnn_confirm_delete)) },
@@ -274,8 +275,7 @@ fun MnnModelDownloadScreen(
                                 if (deleted) deleteModelDoneMessage else deleteModelFailedMessage
                             )
                         }
-                    }
-                ) {
+                    }, colors = androidx.compose.material3.ButtonDefaults.textButtonColors(contentColor = androidx.compose.material3.MaterialTheme.colorScheme.error)) {
                     Text(stringResource(R.string.delete))
                 }
             },
@@ -313,7 +313,7 @@ private fun ModelCard(
     
     Surface(
         modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(16.dp),
+        shape = KiyoriUiShapes.card,
         color = settingsColors.cardBackground,
         tonalElevation = 0.dp,
     ) {

@@ -23,13 +23,13 @@ import androidx.compose.ui.platform.ViewRootForTest
 import androidx.compose.ui.semantics.*
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
+import com.ai.assistance.operit.R
 import com.kiyori.app.ai.shell.*
+import com.kiyori.design.theme.KiyoriSettingsTheme
+import com.kiyori.feature.files.components.FileManagerTopBar
 import com.kiyori.ui.components.settings.KiyoriCollapsingSettingsHeader
 import com.kiyori.ui.components.settings.KiyoriSettingsNavigationIcon
 import com.kiyori.ui.components.settings.calculateKiyoriSettingsHeaderFrame
-import com.ai.assistance.operit.R
-import com.kiyori.design.theme.KiyoriSettingsTheme
-import com.kiyori.feature.files.components.FileManagerTopBar
 import java.time.Duration
 import org.junit.Assert.*
 import org.junit.Test
@@ -64,27 +64,61 @@ class KiyoriTopBarLayoutTest {
                         } }
                     })
                     FileManagerTopBar("/", 0, 0, 0, "", false, false, false, 0,
-                        {}, {}, {}, {}, {}, {}, {})
+                        {}, {}, {}, {}, {}, {}, false, {}, {})
                 }
             }.use { rendered ->
                 val settings = rendered.actions().filter { it.label().startsWith("设置") }
                 val ai = rendered.actions().filter { it.label().startsWith("AI") }
-                val files = rendered.actions().filter { it.label() in listOf("搜索当前列", "筛选当前列", "排序当前列", "刷新当前列") }
-                assertEquals(4, settings.size); assertEquals(4, ai.size); assertEquals(4, files.size)
+                val files = rendered.actions().filter { it.label() in listOf("搜索当前列", "筛选当前列", "排序当前列", "上一级", "刷新当前列") }
+                assertEquals(4, settings.size); assertEquals(4, ai.size); assertEquals(5, files.size)
                 for (group in listOf(settings, ai, files)) {
                     group.forEachIndexed { index, node ->
                         assertEquals(48f, node.boundsInRoot.width, .1f)
                         assertEquals(48f, node.boundsInRoot.height, .1f)
-                        assertEquals((width - 200 + index * 48).toFloat(), node.boundsInRoot.left, .1f)
+                        assertEquals((width - group.size * 48 - 8 + index * 48).toFloat(), node.boundsInRoot.left, .1f)
                         if (index > 0) assertEquals(group[index - 1].boundsInRoot.right, node.boundsInRoot.left, .1f)
                     }
                 }
                 assertEquals(32f, settings.first().boundsInRoot.center.y, .1f)
                 assertEquals(96f, ai.first().boundsInRoot.center.y, .1f)
-                assertEquals(160f, files.first().boundsInRoot.center.y, .1f)
+                assertEquals(if (width < 352) 216f else 160f, files.first().boundsInRoot.center.y, .1f)
+                assertNotNull(files[3].config.getOrNull(SemanticsProperties.Disabled))
                 assertTrue(icons.isNotEmpty())
                 icons.forEach { assertEquals(22f, it.width, .1f); assertEquals(22f, it.height, .1f) }
             }
+        }
+    }
+
+    @Test fun fileParentButtonIsBetweenSortAndRefreshAndCallsOnlyParentNavigation() {
+        val clicked = mutableListOf<String>()
+        render(360) {
+            FileManagerTopBar("/storage/emulated/0/Download", 0, 0, 0, "", false, false, false, 0,
+                {}, {}, {}, {}, {}, { clicked += "sort" }, true, { clicked += "up" }, { clicked += "refresh" })
+        }.use { rendered ->
+            val actions = rendered.actions().filter { it.label() in listOf("排序当前列", "上一级", "刷新当前列") }
+            assertEquals(listOf("排序当前列", "上一级", "刷新当前列"), actions.map { it.label() })
+            rendered.tap(actions[1].boundsInRoot.center.x, actions[1].boundsInRoot.center.y)
+            assertEquals(listOf("up"), clicked)
+        }
+    }
+
+    @Test fun minusOneQuickToolsShareNarrowWidthAndKeepEveryActionReachable() {
+        val clicked = mutableListOf<KiyoriMinusOneQuickToolAction>()
+        render(280, font = 2f) {
+            Box(Modifier.padding(horizontal = 12.dp)) {
+                KiyoriMinusOneQuickToolsSection { clicked += it }
+            }
+        }.use { rendered ->
+            val actions = rendered.actions().sortedWith(
+                compareBy({ it.boundsInRoot.top }, { it.boundsInRoot.left })
+            )
+            assertEquals(8, actions.size)
+            for (node in actions) {
+                assertEquals(58f, node.boundsInRoot.width, .1f)
+                assertTrue(node.boundsInRoot.height >= 48f)
+                rendered.tap(node.boundsInRoot.center.x, node.boundsInRoot.center.y)
+            }
+            assertEquals(kiyoriMinusOneQuickTools.map { it.action }, clicked)
         }
     }
 

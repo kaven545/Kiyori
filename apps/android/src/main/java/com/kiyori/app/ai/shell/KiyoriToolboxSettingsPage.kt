@@ -1,27 +1,27 @@
 package com.kiyori.app.ai.shell
 
-import com.kiyori.ui.components.settings.KiyoriCollapsingSettingsPage
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.*
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.StarOutline
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.unit.dp
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.dp
 import com.ai.assistance.operit.R
 import com.kiyori.capability.settings.navigation.KiyoriSettingsDetail
-import com.kiyori.design.theme.KiyoriSemanticTone
 import com.kiyori.data.preferences.ToolboxViewMode
+import com.kiyori.design.theme.KiyoriSemanticTone
 import com.kiyori.feature.toolbox.ToolboxFavoritesEditor
 import com.kiyori.feature.toolbox.ToolboxGroupManager
 import com.kiyori.feature.toolbox.ToolboxPreferenceNotice
 import com.kiyori.feature.toolbox.rememberToolboxCatalog
 import com.kiyori.feature.toolbox.rememberToolboxPreferences
+import com.kiyori.ui.components.KiyoriAlertDialog
+import com.kiyori.ui.components.settings.KiyoriCollapsingSettingsPage
 import kotlinx.coroutines.launch
 
 @Composable
@@ -100,7 +100,7 @@ internal fun KiyoriToolboxSettingsPage(
             },
         ), onDismiss = { choosingLayout = false }, onSelect = { it.onSelect() },
     )
-    if (clearColors) AlertDialog(
+    if (clearColors) KiyoriAlertDialog(
         onDismissRequest = { if (!preferences.saving) clearColors = false },
         title = { Text("清除所有自定义颜色？") },
         text = { androidx.compose.foundation.layout.Column {
@@ -109,7 +109,7 @@ internal fun KiyoriToolboxSettingsPage(
         } },
         confirmButton = { TextButton(enabled = !preferences.saving, onClick = { scope.launch {
             if (preferences.save { clearToolColors() }) clearColors = false
-        } }) { Text("清除颜色") } },
+        } }, colors = androidx.compose.material3.ButtonDefaults.textButtonColors(contentColor = androidx.compose.material3.MaterialTheme.colorScheme.error)) { Text("清除颜色") } },
         dismissButton = { TextButton(enabled = !preferences.saving, onClick = { clearColors = false }) { Text("取消") } },
     )
 }

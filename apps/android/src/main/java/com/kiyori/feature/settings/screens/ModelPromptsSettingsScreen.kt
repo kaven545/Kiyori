@@ -12,8 +12,8 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.*
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -57,6 +57,7 @@ import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
@@ -78,8 +79,6 @@ import com.ai.assistance.operit.data.model.TagType
 import com.canhub.cropper.CropImageContract
 import com.canhub.cropper.CropImageContractOptions
 import com.canhub.cropper.CropImageOptions
-import com.kiyori.app.ai.shell.KIYORI_SETTINGS_FIELD_CORNER_RADIUS_DP
-import com.kiyori.ui.components.settings.KiyoriSettingsWorkspacePage
 import com.kiyori.app.ai.shell.kiyoriSettingsOutlinedTextFieldColors
 import com.kiyori.data.preferences.ActivePromptManager
 import com.kiyori.data.preferences.CharacterCardBilingualData
@@ -87,7 +86,7 @@ import com.kiyori.data.preferences.CharacterCardManager
 import com.kiyori.data.preferences.CharacterGroupCardManager
 import com.kiyori.data.preferences.PromptTagManager
 import com.kiyori.data.preferences.UserPreferencesManager
-import com.kiyori.ui.components.settings.rememberPromptEditorState
+import com.kiyori.design.theme.KiyoriUiShapes
 import com.kiyori.feature.settings.components.CharacterCardDialog
 import com.kiyori.feature.settings.components.CompactAvatarPicker
 import com.kiyori.feature.settings.components.CompactTextFieldWithExpand
@@ -95,7 +94,11 @@ import com.kiyori.platform.util.AppLogger
 import com.kiyori.platform.util.ColorQrCodeUtil
 import com.kiyori.platform.util.FileUtils
 import com.kiyori.ui.common.rememberLocal
+import com.kiyori.ui.components.KiyoriAlertDialog
+import com.kiyori.ui.components.KiyoriOutlinedTextField
 import com.kiyori.ui.components.kiyoriIconColor
+import com.kiyori.ui.components.settings.KiyoriSettingsWorkspacePage
+import com.kiyori.ui.components.settings.rememberPromptEditorState
 import java.io.BufferedReader
 import java.io.ByteArrayOutputStream
 import java.io.File
@@ -112,7 +115,6 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import org.json.JSONObject
-import androidx.compose.ui.platform.LocalResources
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalAnimationApi::class, ExperimentalLayoutApi::class)
 @Composable
@@ -901,7 +903,7 @@ fun ModelPromptsSettingsScreen(
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(horizontal = 12.dp, vertical = 8.dp),
-                    shape = RoundedCornerShape(12.dp),
+                    shape = KiyoriUiShapes.control,
                     color = MaterialTheme.colorScheme.surfaceContainerLow,
                     border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
                 ) {
@@ -1078,7 +1080,7 @@ fun ModelPromptsSettingsScreen(
                                 .fillMaxWidth()
                         .align(Alignment.BottomCenter)
                         .padding(12.dp),
-                    shape = RoundedCornerShape(6.dp),
+                    shape = KiyoriUiShapes.small,
                     colors = CardDefaults.cardColors(
                         containerColor = MaterialTheme.colorScheme.primaryContainer
                                     )
@@ -1116,7 +1118,7 @@ fun ModelPromptsSettingsScreen(
                         .fillMaxWidth()
                         .align(Alignment.BottomCenter)
                         .padding(12.dp),
-                    shape = RoundedCornerShape(6.dp),
+                    shape = KiyoriUiShapes.small,
                     colors = CardDefaults.cardColors(
                         containerColor = MaterialTheme.colorScheme.primaryContainer
                     )
@@ -1154,7 +1156,7 @@ fun ModelPromptsSettingsScreen(
                                 .fillMaxWidth()
                         .align(Alignment.BottomCenter)
                         .padding(12.dp),
-                    shape = RoundedCornerShape(6.dp),
+                    shape = KiyoriUiShapes.small,
                     colors = CardDefaults.cardColors(
                         containerColor = MaterialTheme.colorScheme.primaryContainer
                     )
@@ -1192,7 +1194,7 @@ fun ModelPromptsSettingsScreen(
                                     .fillMaxWidth()
                         .align(Alignment.BottomCenter)
                         .padding(12.dp),
-                    shape = RoundedCornerShape(6.dp),
+                    shape = KiyoriUiShapes.small,
                     colors = CardDefaults.cardColors(
                         containerColor = MaterialTheme.colorScheme.errorContainer
                     )
@@ -1415,7 +1417,7 @@ fun ModelPromptsSettingsScreen(
     }
 
     if (showDeleteGroupCardConfirm && deletingGroupCard != null) {
-        AlertDialog(
+        KiyoriAlertDialog(
             onDismissRequest = {
                 if (!promptMutationBusy) {
                     showDeleteGroupCardConfirm = false
@@ -1435,7 +1437,7 @@ fun ModelPromptsSettingsScreen(
                 }
             },
             confirmButton = {
-                Button(enabled = !promptMutationBusy, onClick = { confirmDeleteGroupCard() }) {
+                Button(enabled = !promptMutationBusy, onClick = { confirmDeleteGroupCard() }, colors = androidx.compose.material3.ButtonDefaults.buttonColors(containerColor = androidx.compose.material3.MaterialTheme.colorScheme.error, contentColor = androidx.compose.material3.MaterialTheme.colorScheme.onError)) {
                     Text(stringResource(R.string.delete))
                 }
             },
@@ -1455,7 +1457,7 @@ fun ModelPromptsSettingsScreen(
 
     // 删除角色卡确认对话框
     if (showDeleteCharacterCardConfirm) {
-        AlertDialog(
+        KiyoriAlertDialog(
             onDismissRequest = {
                 if (!promptMutationBusy) {
                     showDeleteCharacterCardConfirm = false
@@ -1473,8 +1475,7 @@ fun ModelPromptsSettingsScreen(
             confirmButton = {
                 Button(
                     enabled = !promptMutationBusy,
-                    onClick = { confirmDeleteCharacterCard() }
-                ) {
+                    onClick = { confirmDeleteCharacterCard() }, colors = androidx.compose.material3.ButtonDefaults.buttonColors(containerColor = androidx.compose.material3.MaterialTheme.colorScheme.error, contentColor = androidx.compose.material3.MaterialTheme.colorScheme.onError)) {
                     Text(stringResource(R.string.delete))
                 }
             },
@@ -1495,7 +1496,7 @@ fun ModelPromptsSettingsScreen(
 
     // 角色卡变更提示
     if (showChatManagementPrompt) {
-        AlertDialog(
+        KiyoriAlertDialog(
             onDismissRequest = { showChatManagementPrompt = false },
             title = { Text(stringResource(R.string.character_card_change_title)) },
             text = { Text(stringResource(R.string.character_card_change_prompt)) },
@@ -1519,7 +1520,7 @@ fun ModelPromptsSettingsScreen(
 
     // 重置默认角色卡确认对话框
     if (showResetDefaultConfirm) {
-        AlertDialog(
+        KiyoriAlertDialog(
             onDismissRequest = { if (!promptMutationBusy) showResetDefaultConfirm = false },
             title = { Text(stringResource(R.string.reset_default_character)) },
             text = {
@@ -1549,7 +1550,7 @@ fun ModelPromptsSettingsScreen(
 
     // 删除标签确认对话框
     if (showDeleteTagConfirm) {
-        AlertDialog(
+        KiyoriAlertDialog(
             onDismissRequest = {
                 if (!promptMutationBusy) {
                     showDeleteTagConfirm = false
@@ -1567,8 +1568,7 @@ fun ModelPromptsSettingsScreen(
             confirmButton = {
                 Button(
                     enabled = !promptMutationBusy,
-                    onClick = { confirmDeleteTag() }
-                ) {
+                    onClick = { confirmDeleteTag() }, colors = androidx.compose.material3.ButtonDefaults.buttonColors(containerColor = androidx.compose.material3.MaterialTheme.colorScheme.error, contentColor = androidx.compose.material3.MaterialTheme.colorScheme.onError)) {
                     Text(stringResource(R.string.delete))
                 }
             },
@@ -1588,7 +1588,7 @@ fun ModelPromptsSettingsScreen(
     }
 
     if (showTagExportSelectionDialog) {
-        AlertDialog(
+        KiyoriAlertDialog(
             onDismissRequest = { showTagExportSelectionDialog = false },
             title = { Text(stringResource(R.string.tag_export_select_title)) },
             text = {
@@ -1691,7 +1691,7 @@ fun ModelPromptsSettingsScreen(
     }
 
     if (showExportModeDialog) {
-        AlertDialog(
+        KiyoriAlertDialog(
             onDismissRequest = { showExportModeDialog = false },
             title = { Text(stringResource(R.string.export)) },
             text = {
@@ -1859,7 +1859,7 @@ fun ModelPromptsSettingsScreen(
     }
 
     if (showExportSavedDialog) {
-        AlertDialog(
+        KiyoriAlertDialog(
             onDismissRequest = { showExportSavedDialog = false },
             title = { Text(stringResource(R.string.save_successful)) },
             text = {
@@ -1933,7 +1933,7 @@ fun ModelPromptsSettingsScreen(
             isExportGenerating = false
         }
 
-        AlertDialog(
+        KiyoriAlertDialog(
             onDismissRequest = {
                 showExportDialog = false
                 exportCharacterCardId = ""
@@ -2110,9 +2110,9 @@ private fun PromptTargetTab(
     Surface(
         modifier = modifier
             .heightIn(min = 48.dp)
-            .clip(RoundedCornerShape(8.dp))
+            .clip(KiyoriUiShapes.small)
             .selectable(selected = selected, role = androidx.compose.ui.semantics.Role.Tab, onClick = onClick),
-        shape = RoundedCornerShape(8.dp),
+        shape = KiyoriUiShapes.small,
         color = containerColor,
     ) {
         Row(
@@ -2299,7 +2299,7 @@ fun CharacterCardTab(
                             expanded = sortMenuExpanded,
                             onDismissRequest = { sortMenuExpanded = false },
                             modifier = Modifier
-                                .background(MaterialTheme.colorScheme.surfaceContainer, RoundedCornerShape(8.dp))
+                                .background(MaterialTheme.colorScheme.surfaceContainer, KiyoriUiShapes.small)
                         ) {
                             DropdownMenuItem(
                                 text = { Text(stringResource(R.string.character_card_sort_default)) },
@@ -2404,7 +2404,7 @@ fun CharacterCardItem(
 
     Card(
         modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(8.dp),
+        shape = KiyoriUiShapes.small,
         colors = CardDefaults.cardColors(
             containerColor = MaterialTheme.colorScheme.surface
         ),
@@ -2441,7 +2441,7 @@ fun CharacterCardItem(
                         if (isActive) {
                             Spacer(modifier = Modifier.height(4.dp))
                             Surface(
-                                shape = RoundedCornerShape(12.dp),
+                                shape = KiyoriUiShapes.control,
                                 color = MaterialTheme.colorScheme.primaryContainer,
                             ) {
                                 Row(
@@ -2484,7 +2484,7 @@ fun CharacterCardItem(
                         expanded = showMenu,
                         onDismissRequest = { showMenu = false },
                         modifier = Modifier
-                            .background(MaterialTheme.colorScheme.surfaceContainer, RoundedCornerShape(8.dp))
+                            .background(MaterialTheme.colorScheme.surfaceContainer, KiyoriUiShapes.small)
                     ) {
                         if (!isActive) {
                             DropdownMenuItem(
@@ -2619,7 +2619,7 @@ fun CharacterCardItem(
                         val tag = allTags.find { it.id == tagId }
                         tag?.let {
                             Surface(
-                                shape = RoundedCornerShape(12.dp),
+                                shape = KiyoriUiShapes.control,
                                 color = MaterialTheme.colorScheme.secondaryContainer,
                             ) {
                                 Text(
@@ -2865,7 +2865,7 @@ private fun GroupCardItem(
 
     Card(
         modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(8.dp),
+        shape = KiyoriUiShapes.small,
         colors = CardDefaults.cardColors(
             containerColor = MaterialTheme.colorScheme.surface
         ),
@@ -2908,7 +2908,7 @@ private fun GroupCardItem(
                         Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                             if (isActive) {
                                 Surface(
-                                    shape = RoundedCornerShape(12.dp),
+                                    shape = KiyoriUiShapes.control,
                                     color = MaterialTheme.colorScheme.primaryContainer,
                                 ) {
                                     Row(
@@ -2952,7 +2952,7 @@ private fun GroupCardItem(
                         onDismissRequest = { showMenu = false },
                         modifier = Modifier.background(
                             MaterialTheme.colorScheme.surfaceContainer,
-                            RoundedCornerShape(8.dp)
+                            KiyoriUiShapes.small
                         )
                     ) {
                         if (!isActive) {
@@ -3092,7 +3092,7 @@ private fun GroupCardDialog(
                 .fillMaxWidth(0.95f)
                 .wrapContentHeight()
                 .imePadding(),
-            shape = RoundedCornerShape(12.dp),
+            shape = KiyoriUiShapes.control,
             colors = CardDefaults.cardColors(
                 containerColor = MaterialTheme.colorScheme.surface
             ),
@@ -3168,7 +3168,7 @@ private fun GroupCardDialog(
                     if (selectableCards.isNotEmpty()) {
                         val selectedCardName = selectableCards.firstOrNull { it.id == selectedAddMemberId }?.name ?: ""
                         Box(modifier = Modifier.fillMaxWidth()) {
-                            OutlinedTextField(
+                            KiyoriOutlinedTextField(
                                 value = selectedCardName,
                                 onValueChange = {},
                                 readOnly = true,
@@ -3182,10 +3182,6 @@ private fun GroupCardDialog(
                                 },
                                 modifier = Modifier.fillMaxWidth(),
                                 textStyle = LocalTextStyle.current.copy(fontSize = 12.sp),
-                                shape =
-                                    RoundedCornerShape(
-                                        KIYORI_SETTINGS_FIELD_CORNER_RADIUS_DP.dp
-                                    ),
                                 colors = kiyoriSettingsOutlinedTextFieldColors(),
                             )
                             Box(
@@ -3223,7 +3219,7 @@ private fun GroupCardDialog(
                                 selectedAddMemberId = next
                             },
                             modifier = Modifier.heightIn(min = 40.dp),
-                            shape = RoundedCornerShape(12.dp)
+                            shape = KiyoriUiShapes.control
                         ) {
                             Icon(
                                 imageVector = Icons.Outlined.Add,
@@ -3258,7 +3254,7 @@ private fun GroupCardDialog(
                                     colors = CardDefaults.cardColors(
                                         containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.3f)
                                     ),
-                                    shape = RoundedCornerShape(6.dp)
+                                    shape = KiyoriUiShapes.small
                                 ) {
                                     Row(
                                         modifier = Modifier
@@ -3304,7 +3300,7 @@ private fun GroupCardDialog(
                         onClick = onDismiss,
                         enabled = !busy,
                         modifier = Modifier.weight(1f),
-                        shape = RoundedCornerShape(6.dp)
+                        shape = KiyoriUiShapes.small
                     ) {
                         Text(stringResource(R.string.cancel), style = MaterialTheme.typography.bodyMedium)
                     }
@@ -3329,7 +3325,7 @@ private fun GroupCardDialog(
                             )
                         },
                         modifier = Modifier.weight(1f),
-                        shape = RoundedCornerShape(6.dp)
+                        shape = KiyoriUiShapes.small
                     ) {
                         Text(stringResource(R.string.save), style = MaterialTheme.typography.bodyMedium)
                     }
@@ -3348,7 +3344,7 @@ fun TagItem(
                                         ) {
                                             Card(
         modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(6.dp),
+        shape = KiyoriUiShapes.small,
         colors = CardDefaults.cardColors(
             containerColor = MaterialTheme.colorScheme.surface
         )
@@ -3419,7 +3415,7 @@ fun TagDialog(
     val descriptionEditor = rememberPromptEditorState(tag.id, "description", tag.description)
     val promptEditor = rememberPromptEditorState(tag.id, "promptContent", tag.promptContent)
 
-    AlertDialog(
+    KiyoriAlertDialog(
         onDismissRequest = { if (!busy) onDismiss() },
             title = {
                 Text(
@@ -3444,7 +3440,7 @@ fun TagDialog(
                     scrollState = nameEditor.scrollState,
                     label = { Text(stringResource(R.string.tag_name)) },
                     modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(KIYORI_SETTINGS_FIELD_CORNER_RADIUS_DP.dp),
+                    shape = KiyoriUiShapes.field,
                     colors = kiyoriSettingsOutlinedTextFieldColors(),
                 )
 
@@ -3454,7 +3450,7 @@ fun TagDialog(
                     scrollState = descriptionEditor.scrollState,
                     label = { Text(stringResource(R.string.description_optional)) },
                     modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(KIYORI_SETTINGS_FIELD_CORNER_RADIUS_DP.dp),
+                    shape = KiyoriUiShapes.field,
                     colors = kiyoriSettingsOutlinedTextFieldColors(),
                 )
 
@@ -3467,7 +3463,7 @@ fun TagDialog(
                         .fillMaxWidth()
                         .heightIn(min = 120.dp, max = 280.dp),
                     lineLimits = TextFieldLineLimits.MultiLine(minHeightInLines = 4, maxHeightInLines = 12),
-                    shape = RoundedCornerShape(KIYORI_SETTINGS_FIELD_CORNER_RADIUS_DP.dp),
+                    shape = KiyoriUiShapes.field,
                     colors = kiyoriSettingsOutlinedTextFieldColors(),
                 )
                 }

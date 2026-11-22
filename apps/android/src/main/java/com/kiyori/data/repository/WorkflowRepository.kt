@@ -173,16 +173,17 @@ class WorkflowRepository(private val context: Context) {
     suspend fun getAllWorkflows(): Result<List<Workflow>> = withContext(Dispatchers.IO) {
         try {
             val workflowDir = getWorkflowDirectory()
-            val workflows = workflowDir.listFiles { file ->
+            val files = workflowDir.listFiles { file ->
                 file.isFile && file.extension == "json"
-            }?.mapNotNull { file ->
+            } ?: throw java.io.IOException(context.getString(R.string.workflow_load_failed))
+            val workflows = files.mapNotNull { file ->
                 try {
                     readWorkflowFile(file)
                 } catch (e: Exception) {
                     AppLogger.e(TAG, "Failed to parse workflow file: ${file.name}", e)
                     null
                 }
-            }?.sortedByDescending { it.updatedAt } ?: emptyList()
+            }.sortedByDescending { it.updatedAt }
             
             Result.success(workflows)
         } catch (e: Exception) {

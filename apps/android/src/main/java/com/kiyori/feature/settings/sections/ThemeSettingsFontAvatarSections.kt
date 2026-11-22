@@ -22,7 +22,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Switch
@@ -39,6 +38,7 @@ import com.kiyori.data.preferences.DisplayPreferencesManager
 import com.kiyori.data.preferences.UserPreferencesManager
 import com.kiyori.feature.settings.components.AvatarPicker
 import com.kiyori.feature.settings.components.ChatStyleOption
+import com.kiyori.ui.components.KiyoriOutlinedTextField
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
 
@@ -363,13 +363,12 @@ internal fun ThemeSettingsAvatarSection(
                 modifier = Modifier.padding(bottom = 8.dp),
             )
 
-            OutlinedTextField(
+            KiyoriOutlinedTextField(
                 value = globalUserNameInput ?: "",
                 onValueChange = { onGlobalUserNameInputChange(it) },
                 label = { Text(stringResource(id = R.string.global_user_name_label)) },
                 placeholder = { Text(stringResource(id = R.string.global_user_name_placeholder)) },
                 modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(8.dp),
                 singleLine = true,
                 trailingIcon = {
                     if (globalUserNameInput.isNullOrEmpty()) {

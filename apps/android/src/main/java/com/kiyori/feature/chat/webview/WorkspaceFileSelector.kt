@@ -31,6 +31,7 @@ import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
@@ -40,6 +41,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.ai.assistance.operit.R
 import com.kiyori.data.skill.SkillRepository
+import com.kiyori.design.theme.KiyoriUiShapes
 import com.kiyori.design.theme.isLiquidGlassSupported
 import com.kiyori.design.theme.isWaterGlassSupported
 import com.kiyori.design.theme.liquidGlass
@@ -55,7 +57,6 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
-import androidx.compose.ui.platform.LocalResources
 
 private const val MAX_FILE_SUGGESTIONS = 10
 
@@ -397,7 +398,7 @@ private fun MentionSuggestionPackageRow(
     onClick: () -> Unit,
 ) {
     val colors = MaterialTheme.colorScheme
-    val rowShape = RoundedCornerShape(10.dp)
+    val rowShape = KiyoriUiShapes.control
     val interactionSource = remember { MutableInteractionSource() }
     val isPressed by interactionSource.collectIsPressedAsState()
     val pressedBackground =
@@ -458,7 +459,7 @@ private fun MentionSuggestionFileRow(
     onClick: () -> Unit,
 ) {
     val colors = MaterialTheme.colorScheme
-    val rowShape = RoundedCornerShape(10.dp)
+    val rowShape = KiyoriUiShapes.control
     val interactionSource = remember { MutableInteractionSource() }
     val isPressed by interactionSource.collectIsPressedAsState()
     val pressedBackground =

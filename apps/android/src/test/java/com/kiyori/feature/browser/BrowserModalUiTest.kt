@@ -5,34 +5,35 @@ import android.os.Looper
 import android.view.View
 import android.view.ViewGroup
 import androidx.activity.ComponentActivity
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.ui.Modifier
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.snapshots.Snapshot
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.ComposeView
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.ViewRootForTest
+import androidx.compose.ui.semantics.*
+import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithText
-import androidx.compose.ui.test.assertIsDisplayed
-import androidx.compose.ui.semantics.*
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.unit.Density
 import com.ai.assistance.operit.core.tools.defaultTool.websession.browser.WebSessionBookmarkDraft
-import com.ai.assistance.operit.core.tools.defaultTool.websession.browser.WebSessionPageSourceState
 import com.ai.assistance.operit.core.tools.defaultTool.websession.browser.WebSessionBookmarkFolder
-import com.kiyori.runtime.browser.browser.BrowserDiagnosticRetention
+import com.ai.assistance.operit.core.tools.defaultTool.websession.browser.WebSessionPageSourceState
 import com.kiyori.design.theme.KiyoriBrowserTheme
+import com.kiyori.runtime.browser.browser.BrowserDiagnosticRetention
 import java.io.File
 import java.time.Duration
+import kotlinx.coroutines.CompletableDeferred
 import org.junit.Assert.*
-import org.junit.Test
 import org.junit.Rule
+import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
@@ -199,6 +200,77 @@ class BrowserModalUiTest {
                 assertTrue(save.boundsInRoot.bottom <= layout.height)
                 fixture.screenshot("add-bookmark-compact")
             }
+        }
+    }
+
+    @Test fun `bookmark editor keeps the draft until persistence succeeds`() {
+        val firstWrite = CompletableDeferred<Unit>()
+        val submitted = mutableListOf<WebSessionBookmarkDraft>()
+        val draft = WebSessionBookmarkDraft("待保存", "https://example.test", "", null)
+        var dismissals = 0
+        Fixture(360, 640, 1f, false).use { fixture ->
+            fixture.mount {
+                WebSessionBookmarkEditorDialog(
+                    title = "加书签",
+                    tone = WebSessionBrowserMenuTone.ADD_BOOKMARK,
+                    initialDraft = draft,
+                    folderOptions = emptyList(),
+                    onDismiss = { dismissals++ },
+                    onConfirm = {
+                        submitted += it
+                        if (submitted.size == 1) firstWrite.await()
+                    },
+                )
+            }
+            fixture.click(fixture.text("保存"))
+            assertEquals(listOf(draft), submitted)
+            assertEquals(0, dismissals)
+            assertTrue(generateSequence(fixture.text("取消")) { it.parent }.any {
+                it.config.getOrNull(SemanticsProperties.Disabled) != null
+            })
+            firstWrite.completeExceptionally(java.io.IOException("offline test failure"))
+            repeat(4) { fixture.frame() }
+            assertEquals(0, dismissals)
+            fixture.text("操作失败，请重试。")
+            fixture.click(fixture.text("保存"))
+            assertEquals(listOf(draft, draft), submitted)
+            assertEquals(1, dismissals)
+        }
+    }
+
+    @Test fun `bookmark text import preserves multiline draft on failure and waits for success`() {
+        val firstWrite = CompletableDeferred<Unit>()
+        val submitted = mutableListOf<String>()
+        val draft = "{\n  \"bookmarks\": []\n}"
+        var dismissals = 0
+        Fixture(280, 420, 2f, false).use { fixture ->
+            fixture.mount {
+                WebSessionBookmarkTextDialog(
+                    title = "书签导入",
+                    initialValue = draft,
+                    confirmText = "导入",
+                    multiline = true,
+                    onDismiss = { dismissals++ },
+                    onConfirm = {
+                        submitted += it
+                        if (submitted.size == 1) firstWrite.await()
+                        null
+                    },
+                )
+            }
+            fixture.click(fixture.text("导入"))
+            assertEquals(listOf(draft), submitted)
+            assertEquals(0, dismissals)
+            assertTrue(generateSequence(fixture.text("取消")) { it.parent }.any {
+                it.config.getOrNull(SemanticsProperties.Disabled) != null
+            })
+            firstWrite.completeExceptionally(java.io.IOException("offline test failure"))
+            repeat(4) { fixture.frame() }
+            assertEquals(0, dismissals)
+            fixture.text("操作失败，请重试。")
+            fixture.click(fixture.text("导入"))
+            assertEquals(listOf(draft, draft), submitted)
+            assertEquals(1, dismissals)
         }
     }
 

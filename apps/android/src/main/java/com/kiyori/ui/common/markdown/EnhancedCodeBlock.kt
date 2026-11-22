@@ -4,7 +4,6 @@ import android.view.MotionEvent
 import android.webkit.WebView
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Fullscreen
 import androidx.compose.material.icons.filled.PlayArrow
@@ -17,9 +16,9 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalWindowInfo
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -33,6 +32,7 @@ import androidx.compose.ui.viewinterop.AndroidView
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import com.ai.assistance.operit.R
+import com.kiyori.design.theme.KiyoriUiShapes
 import com.kiyori.platform.util.RenderProcessSafeWebViewClient
 import com.kiyori.ui.common.copyPlainTextToClipboard
 import com.kiyori.ui.common.gestures.rememberAiContentHorizontalGestureOwner
@@ -140,7 +140,7 @@ fun EnhancedCodeBlock(code: String, language: String = "", modifier: Modifier = 
             .padding(vertical = 2.dp)
             .semantics { contentDescription = accessibilityDesc },
         color = codeBlockBackground,
-        shape = RoundedCornerShape(4.dp)
+        shape = KiyoriUiShapes.extraSmall
     ) {
         Column {
             // 顶部工具栏
@@ -290,7 +290,7 @@ fun EnhancedCodeBlock(code: String, language: String = "", modifier: Modifier = 
                         .align(Alignment.End)
                         .padding(4.dp),
                     color = Color(0xFF0366D6),
-                    shape = RoundedCornerShape(4.dp)
+                    shape = KiyoriUiShapes.extraSmall
                 ) {
                     Text(
                         text = stringResource(R.string.common_copied),

@@ -59,6 +59,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.ai.assistance.operit.R
 import com.ai.assistance.operit.ui.features.player.PlayerActivity
+import com.kiyori.design.theme.KiyoriUiShapes
 import com.kiyori.runtime.player.LongPressSpeedBoostResult
 import com.kiyori.runtime.player.PlayerDoubleTapAction
 import com.kiyori.runtime.player.PlayerSession
@@ -551,12 +552,12 @@ private fun PlayerCenterGestureFeedback(
         modifier =
             modifier
                 .width(148.dp)
-                .clip(RoundedCornerShape(16.dp))
+                .clip(KiyoriUiShapes.card)
                 .background(Color(0xD91A1D25))
                 .border(
                     width = 1.dp,
                     color = Color.White.copy(alpha = 0.14f),
-                    shape = RoundedCornerShape(16.dp),
+                    shape = KiyoriUiShapes.card,
                 )
                 .padding(horizontal = 12.dp, vertical = 10.dp),
         horizontalAlignment = Alignment.CenterHorizontally,

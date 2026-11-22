@@ -24,6 +24,7 @@ import com.kiyori.runtime.player.MusicListBackup
 import com.kiyori.runtime.player.MusicListBackups
 import com.kiyori.runtime.player.MusicWorkspace
 import com.kiyori.runtime.player.readBytesBounded
+import com.kiyori.ui.components.KiyoriAlertDialog
 import kotlinx.coroutines.*
 
 /** SAF 只读入选定备份、写出用户选择的文档；预览之前不会改动音乐资料。 */
@@ -92,7 +93,7 @@ internal fun MusicBackupSettings(workspace: MusicWorkspace) {
     }
     preview?.let { backup ->
         val conflicts = backup.lists.count { imported -> imported.id == "love" || workspace.playlists.any { it.id == imported.id } }
-        AlertDialog(onDismissRequest = { if (!busy) preview = null }, title = { Text("导入列表预览") }, text = {
+        KiyoriAlertDialog(onDismissRequest = { if (!busy) preview = null }, title = { Text("导入列表预览") }, text = {
             // 整份备份仍保留；逐行测量，避免大量列表与系统大字体撑爆单个弹窗文本布局。
             LazyColumn(Modifier.fillMaxWidth().heightIn(max = 440.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 item { Text("格式：${backup.format}\n${backup.lists.size} 个列表 · ${backup.trackCount} 首在线歌曲\n$conflicts 个列表 ID 与本机相同") }
@@ -114,7 +115,7 @@ internal fun MusicBackupSettings(workspace: MusicWorkspace) {
             }
         }, dismissButton = { TextButton(enabled = !busy, onClick = { preview = null }) { Text("取消") } })
     }
-    if (exportConfirm) AlertDialog(onDismissRequest = { if (!busy) exportConfirm = false }, title = { Text("导出 LX 在线列表") }, text = {
+    if (exportConfirm) KiyoriAlertDialog(onDismissRequest = { if (!busy) exportConfirm = false }, title = { Text("导出 LX 在线列表") }, text = {
         Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text("导出收藏及 ${workspace.playlists.size} 个自建列表，保留歌曲平台、身份、顺序和基本元数据。")
             Text("此为 LX 兼容列表子集，不含账户、脚本、设置、历史、下载记录、歌词附件、音质缓存或列表云关联。含本地文件或直链时整批拒绝，不静默漏掉歌曲。")

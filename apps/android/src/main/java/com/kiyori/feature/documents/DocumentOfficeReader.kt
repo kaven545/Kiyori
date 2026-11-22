@@ -39,6 +39,7 @@ import androidx.core.graphics.createBitmap
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.repeatOnLifecycle
+import com.kiyori.ui.components.KiyoriAlertDialog
 import java.nio.ByteBuffer
 import kotlin.math.ceil
 import kotlin.math.floor
@@ -110,7 +111,7 @@ internal fun DocumentOfficeExportsDialog(workspace: DocumentWorkspace, onDismiss
     var discard by remember { mutableStateOf<DocumentOfficeExportRecord?>(null) }
     var discardDelivered by remember { mutableStateOf(false) }
     LaunchedEffect(workspace) { workspace.refreshOfficeExports() }
-    AlertDialog(onDismissRequest = { if (!workspace.busy) onDismiss() }, title = { Text("私有办公副本") }, text = {
+    KiyoriAlertDialog(onDismissRequest = { if (!workspace.busy) onDismiss() }, title = { Text("私有办公副本") }, text = {
         Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Text("这里保留导出时的固定副本与记录。删除仅释放应用私有空间，不删除原文件或已选择的外部目标。")
             workspace.officeExportUsage?.let { usage ->
@@ -147,12 +148,12 @@ internal fun DocumentOfficeExportsDialog(workspace: DocumentWorkspace, onDismiss
         }
     }, confirmButton = { TextButton(onClick = onDismiss, enabled = !workspace.busy) { Text("关闭") } })
     discard?.let { row ->
-        AlertDialog(onDismissRequest = { discard = null }, title = { Text("删除这个私有副本？") },
+        KiyoriAlertDialog(onDismissRequest = { discard = null }, title = { Text("删除这个私有副本？") },
             text = { Text("将永久删除 ${row.token.takeLast(8)} 对应的私有文件与交付记录。若交付结果未确认，请先检查外部目标；删除后无法从这里恢复。") },
-            confirmButton = { TextButton(onClick = { discard = null; workspace.discardOfficeExport(row.token) }, enabled = !workspace.busy) { Text("删除") } },
+            confirmButton = { TextButton(onClick = { discard = null; workspace.discardOfficeExport(row.token) }, enabled = !workspace.busy, colors = androidx.compose.material3.ButtonDefaults.textButtonColors(contentColor = androidx.compose.material3.MaterialTheme.colorScheme.error)) { Text("删除") } },
             dismissButton = { TextButton(onClick = { discard = null }) { Text("取消") } })
     }
-    if (discardDelivered) AlertDialog(onDismissRequest = { discardDelivered = false }, title = { Text("清理全部已交付副本？") },
+    if (discardDelivered) KiyoriAlertDialog(onDismissRequest = { discardDelivered = false }, title = { Text("清理全部已交付副本？") },
         text = { Text("只删除记录为「曾完成交付与回读」的私有副本。未确认与损坏的记录不在此列，仍需逐个确认。删除不会检查或改动外部目标。") },
         confirmButton = { TextButton(onClick = { discardDelivered = false; workspace.discardDeliveredOfficeExports() }, enabled = !workspace.busy) { Text("清理") } },
         dismissButton = { TextButton(onClick = { discardDelivered = false }) { Text("取消") } })

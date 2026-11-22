@@ -71,69 +71,79 @@ internal fun resolveKiyoriIconColors(
 /** Filled / Outlined / Rounded / AutoMirrored 的同一图形共享身份；未知的扩展图形交给调用者。 */
 internal fun kiyoriIconRole(name: String): KiyoriIconRole? = when (name.substringAfterLast('.')) {
     "FindInPage", "FindReplace", "Language", "OpenInBrowser", "Public", "Search",
-    "SearchOff", "Web", "History" -> KiyoriIconRole.BROWSER
+    "SearchOff", "Web", "History", "ManageSearch" -> KiyoriIconRole.BROWSER
     "Link", "LinkOff", "QrCode2", "QrCodeScanner", "Share" -> KiyoriIconRole.LINK
     "Badge", "AccountCircle", "AssignmentInd", "Contacts", "Face", "Group",
     "Groups", "People", "Person", "Portrait", "AccountBox", "PersonOutline" -> KiyoriIconRole.ACCOUNT
-    "CloudDownload", "Download", "FileDownload", "SaveAlt" -> KiyoriIconRole.DOWNLOAD
+    "CloudDownload", "Download", "FileDownload", "SaveAlt", "DownloadForOffline" -> KiyoriIconRole.DOWNLOAD
     "CloudUpload", "FileUpload", "Upload", "UploadFile" -> KiyoriIconRole.UPLOAD
     "KiyoriAiSparkle", "Assistant", "AutoAwesome", "Lightbulb", "Psychology",
     "Science", "SmartToy" -> KiyoriIconRole.AI
     "Memory" -> KiyoriIconRole.MEMORY
     "Dashboard", "Extension", "Store" -> KiyoriIconRole.EXTENSION
-    "Apps", "BusinessCenter" -> KiyoriIconRole.TOOLS
+    "Apps", "BusinessCenter", "Category", "HomeRepairService", "CleaningServices", "CleanHands" -> KiyoriIconRole.TOOLS
     "Widgets" -> KiyoriIconRole.NETWORK
     "CreateNewFolder", "DriveFileMove", "Folder", "FolderCopy", "FolderOpen",
     "FolderSpecial", "SnippetFolder", "WorkOutline", "Workspaces" -> KiyoriIconRole.FOLDER
     "Article", "Description", "EventNote", "InsertDriveFile", "LibraryBooks",
-    "NoteAdd", "TextFields", "TextSnippet" -> KiyoriIconRole.DOCUMENT
+    "NoteAdd", "TextFields", "TextSnippet", "BorderColor", "FactCheck" -> KiyoriIconRole.DOCUMENT
     "Api", "Code", "DataObject", "Difference", "Functions",
-    "Html", "Source" -> KiyoriIconRole.CODE
+    "Html", "Source", "Calculate", "Dataset", "Rule" -> KiyoriIconRole.CODE
     "Keyboard", "Terminal" -> KiyoriIconRole.TERMINAL
     "AddPhotoAlternate", "BrokenImage", "CameraAlt", "Collections", "Crop",
     "Image", "PhotoCamera", "PhotoLibrary", "Screenshot", "ScreenshotMonitor",
-    "Wallpaper" -> KiyoriIconRole.IMAGE
+    "Wallpaper", "Cameraswitch", "CropFree", "HideImage", "ImageSearch", "PhotoSizeSelectSmall" -> KiyoriIconRole.IMAGE
     "PlayCircle", "Slideshow", "VideoFile", "VideoLibrary", "VideoSettings",
-    "Videocam", "LiveTv", "Movie", "OndemandVideo", "SmartDisplay" -> KiyoriIconRole.VIDEO
+    "Videocam", "LiveTv", "Movie", "OndemandVideo", "SmartDisplay", "Animation", "Hd", "HighQuality", "PlayCircleOutline" -> KiyoriIconRole.VIDEO
     "AudioFile", "Audiotrack", "Mic", "MicNone", "MicOff",
     "MusicNote", "RecordVoiceOver", "VolumeOff", "VolumeUp", "Album", "GraphicEq",
-    "Headphones", "LibraryMusic", "QueueMusic" -> KiyoriIconRole.AUDIO
+    "Headphones", "LibraryMusic", "QueueMusic", "Equalizer", "Waves" -> KiyoriIconRole.AUDIO
     "AccessibilityNew", "Fingerprint", "Key", "Lock", "LockOpen",
-    "Policy", "PrivacyTip", "Security", "Shield", "VpnKey" -> KiyoriIconRole.SECURITY
+    "Policy", "PrivacyTip", "Security", "Shield", "VpnKey", "Cookie", "VerifiedUser" -> KiyoriIconRole.SECURITY
     "CalendarToday", "DateRange", "HourglassBottom", "HourglassEmpty",
     "SystemUpdate", "PendingActions", "Schedule", "Update", "CalendarMonth", "Timer",
-    "WatchLater" -> KiyoriIconRole.HISTORY
+    "WatchLater", "AccessTime" -> KiyoriIconRole.HISTORY
     "AutoFixHigh", "Brightness4", "Brightness6", "BrightnessAuto", "Brush",
-    "ColorLens", "DarkMode", "FormatSize", "LightMode", "Palette" -> KiyoriIconRole.APPEARANCE
+    "ColorLens", "DarkMode", "FormatSize", "LightMode", "Palette", "Colorize", "FormatColorFill",
+    "FormatColorText", "Highlight", "Style", "WbTwilight" -> KiyoriIconRole.APPEARANCE
     "Build", "DriveFileRenameOutline", "Edit", "EditNote", "Handyman",
     "SettingsApplications", "TouchApp" -> KiyoriIconRole.TOOLS
     "Archive", "Backup", "FolderZip", "Restore", "Save",
-    "SaveAs", "Unarchive" -> KiyoriIconRole.BACKUP
+    "SaveAs", "Unarchive", "CloudSync", "SettingsBackupRestore" -> KiyoriIconRole.BACKUP
     "Bluetooth", "Cloud", "CloudOff", "CloudQueue", "DesktopWindows",
     "DeviceHub", "Devices", "Dns", "Hub", "NetworkCheck",
     "PhoneAndroid", "Router", "Sensors", "SettingsEthernet", "Smartphone",
-    "Wifi", "WifiOff" -> KiyoriIconRole.NETWORK
+    "Wifi", "WifiOff", "Cast", "Computer", "Lan", "ScreenShare" -> KiyoriIconRole.NETWORK
     "FlashOn", "Notifications", "NotificationsActive", "PriorityHigh", "Warning",
     "WarningAmber", "WbSunny", "Whatshot", "LocalFireDepartment", "FlashlightOff",
-    "FlashlightOn" -> KiyoriIconRole.WARNING
+    "FlashlightOn", "Bolt", "ReportProblem", "RunningWithErrors" -> KiyoriIconRole.WARNING
     "Block", "Delete", "DeleteForever", "DeleteOutline", "DeleteSweep",
     "Error", "ErrorOutline", "FolderOff", "PictureAsPdf" -> KiyoriIconRole.DANGER
     "Android", "CheckCircle", "CheckCircleOutline", "PlaylistAddCheck", "RestoreFromTrash",
-    "TableChart", "TableView", "ThumbUp" -> KiyoriIconRole.SUCCESS
-    "BookmarkAdded", "BookmarkAdd", "Favorite", "FavoriteBorder", "PushPin", "Star", "StarOutline" -> KiyoriIconRole.FAVORITE
-    "Bookmarks", "Bookmark", "BookmarkBorder" -> KiyoriIconRole.BOOKMARK
-    "Radar" -> KiyoriIconRole.MEDIA_DISCOVERY
+    "TableChart", "TableView", "ThumbUp", "DoneAll" -> KiyoriIconRole.SUCCESS
+    "BookmarkAdded", "BookmarkAdd", "Favorite", "FavoriteBorder", "PushPin", "Star", "StarOutline", "StarBorder", "StarHalf" -> KiyoriIconRole.FAVORITE
+    "Bookmarks", "Bookmark", "BookmarkBorder", "CollectionsBookmark" -> KiyoriIconRole.BOOKMARK
+    "Radar", "Explore", "Subscriptions", "RssFeed" -> KiyoriIconRole.MEDIA_DISCOVERY
     "BugReport" -> KiyoriIconRole.DIAGNOSTICS
     "Tune", "WebAsset" -> KiyoriIconRole.SITE_SETTINGS
     "ExitToApp", "Logout" -> KiyoriIconRole.EXIT
-    "Settings" -> KiyoriIconRole.SETTINGS
+    "Settings", "DisplaySettings" -> KiyoriIconRole.SETTINGS
     "Class", "CreditCard", "Inventory2", "Label", "SdCard", "Storage",
-    "Tag", "Token", "Paid" -> KiyoriIconRole.STORAGE
+    "Tag", "Token", "Paid", "Payment", "Sell", "ShoppingCart" -> KiyoriIconRole.STORAGE
     "AddComment", "Book", "Call", "Chat", "ChatBubble",
     "Comment", "Email", "Forum", "MenuBook", "Message",
-    "PermPhoneMsg", "Sms", "Translate", "ChatBubbleOutline", "Lyrics", "Subtitles" -> KiyoriIconRole.READING
+    "PermPhoneMsg", "Sms", "Translate", "ChatBubbleOutline", "Lyrics", "Subtitles", "AutoStories", "School" -> KiyoriIconRole.READING
     "AccountTree", "Analytics", "AutoMode", "BarChart", "Loop",
-    "Reorder", "Repeat", "Segment", "Speed", "Leaderboard" -> KiyoriIconRole.AUTOMATION
+    "Reorder", "Repeat", "Segment", "Speed", "Leaderboard", "Autorenew", "CallSplit", "Merge", "Route", "Sync", "Timeline" -> KiyoriIconRole.AUTOMATION
+    "DocumentScanner" -> KiyoriIconRole.SCANNER
+    // 编辑器排版、定位和播放控制默认使用中性色；显式状态或媒体前景仍由调用方优先持有。
+    "AlignHorizontalCenter", "AlignHorizontalLeft", "AlignHorizontalRight", "ArrowDropUp", "ArrowLeft", "ArrowRight",
+    "AspectRatio", "ClearAll", "Compress", "ContentCut", "CopyAll", "Create", "FilterAlt", "FilterList", "Flight",
+    "FormatAlignJustify", "FormatIndentIncrease", "FormatItalic", "FormatLineSpacing", "FormatListNumbered",
+    "FormatUnderlined", "Gesture", "GridOn", "Height", "ImportExport", "IosShare", "LineWeight", "LocationSearching",
+    "MenuOpen", "Numbers", "PauseCircleOutline", "PowerSettingsNew", "Replay", "Shortcut",
+    "SpaceBar", "Spellcheck", "StopCircle", "StrikethroughS", "TableRows", "Title", "Toc", "TrackChanges", "UnfoldMore",
+    "ViewAgenda", "ViewCarousel", "ViewHeadline", "ViewInAr" -> KiyoriIconRole.NEUTRAL
     "AcUnit", "Add", "AddBox", "AddCircleOutline", "AddToHomeScreen",
     "AppShortcut", "ArrowBack", "ArrowDownward", "ArrowDropDown", "ArrowForward",
     "ArrowUpward", "AttachFile", "BatteryChargingFull", "Cancel", "Check",

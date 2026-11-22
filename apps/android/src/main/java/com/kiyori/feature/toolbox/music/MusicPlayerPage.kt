@@ -2,6 +2,7 @@ package com.kiyori.feature.toolbox.music
 
 import android.content.ClipData
 import androidx.compose.ui.platform.ClipEntry
+import com.kiyori.ui.components.KiyoriAlertDialog
 import com.kiyori.ui.components.KiyoriCompactTextField
 
 import android.content.Intent
@@ -460,20 +461,20 @@ internal fun MusicPlayerPage(onBack: () -> Unit, onClose: () -> Unit, fileManage
                 }
             }
         }
-        listName?.let { name -> AlertDialog(onDismissRequest = { listName = null }, title = { Text(if (renamingList) "重命名列表" else "新建列表") }, text = {
+        listName?.let { name -> KiyoriAlertDialog(onDismissRequest = { listName = null }, title = { Text(if (renamingList) "重命名列表" else "新建列表") }, text = {
             KiyoriCompactTextField(name, { listName = it.take(80) }, singleLine = true, label = { Text("列表名称") })
         }, confirmButton = { TextButton(enabled = name.isNotBlank() && workspace.canEdit, onClick = {
             perform { if (renamingList && selectedList != null) workspace.renameList(selectedList.id, name) else workspace.createList(name) }; listName = null
         }) { Text("保存") } }, dismissButton = { TextButton(onClick = { listName = null }) { Text("取消") } }) }
-        deleteList?.let { id -> AlertDialog(onDismissRequest = { deleteList = null }, title = { Text("删除这个列表？") }, text = { Text("仅删除列表记录，保留音乐文件和下载。") },
-            confirmButton = { TextButton(onClick = { workspace.deleteList(id); deleteList = null }) { Text("删除") } }, dismissButton = { TextButton(onClick = { deleteList = null }) { Text("取消") } }) }
-        removeTracks?.let { request -> AlertDialog(onDismissRequest = { removeTracks = null }, title = { Text("移除 ${request.keys.size} 首歌曲？") },
+        deleteList?.let { id -> KiyoriAlertDialog(onDismissRequest = { deleteList = null }, title = { Text("删除这个列表？") }, text = { Text("仅删除列表记录，保留音乐文件和下载。") },
+            confirmButton = { TextButton(onClick = { workspace.deleteList(id); deleteList = null }, colors = androidx.compose.material3.ButtonDefaults.textButtonColors(contentColor = androidx.compose.material3.MaterialTheme.colorScheme.error)) { Text("删除") } }, dismissButton = { TextButton(onClick = { deleteList = null }) { Text("取消") } }) }
+        removeTracks?.let { request -> KiyoriAlertDialog(onDismissRequest = { removeTracks = null }, title = { Text("移除 ${request.keys.size} 首歌曲？") },
             text = { Text(if (request.tab == "播放历史") "仅清除选中的播放记录，不删除文件、收藏或正在播放的队列。" else "仅从当前收藏或列表移除记录，不删除文件，也不影响正在播放的队列。") },
             confirmButton = { TextButton(enabled = workspace.canEdit, onClick = {
                 val success = if (request.tab == "播放历史") workspace.removeHistoryTracks(request.keys)
                     else workspace.removeLibraryTracks(request.listId, request.keys)
                 if (success) { removeTracks = null; finishSelection() }
-            }) { Text("移除") } }, dismissButton = { TextButton(onClick = { removeTracks = null }) { Text("取消") } }) }
+            }, colors = androidx.compose.material3.ButtonDefaults.textButtonColors(contentColor = androidx.compose.material3.MaterialTheme.colorScheme.error)) { Text("移除") } }, dismissButton = { TextButton(onClick = { removeTracks = null }) { Text("取消") } }) }
         addTracks?.let { batch -> MusicDrawer("添加 ${batch.size} 首到列表", onDismiss = { addTracks = null }) { close ->
             LazyColumn(Modifier.weight(1f)) {
                 item { MusicActionRow("我的收藏", Icons.Outlined.FavoriteBorder, KiyoriSemanticTone.RED, enabled = workspace.canEdit) {

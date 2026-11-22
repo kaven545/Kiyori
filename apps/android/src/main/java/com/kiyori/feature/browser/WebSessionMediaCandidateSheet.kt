@@ -294,7 +294,7 @@ private fun BrowserMediaCandidateCard(
                     onClick = onOpenActions,
                     onLongClick = onOpenActions,
                 ),
-        shape = RoundedCornerShape(10.dp),
+        shape = KiyoriUiShapes.control,
         color = MaterialTheme.colorScheme.surface,
         tonalElevation = 0.dp,
         shadowElevation = 0.dp,

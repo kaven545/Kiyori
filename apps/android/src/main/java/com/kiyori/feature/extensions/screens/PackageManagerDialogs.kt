@@ -9,7 +9,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
@@ -20,6 +19,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import com.ai.assistance.operit.R
 import com.kiyori.runtime.extensions.toolpkg.PackageManager
+import com.kiyori.ui.components.KiyoriAlertDialog
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 
@@ -38,7 +38,7 @@ fun PackageLoadErrorsDialog(
     val deletedSources = remember { mutableStateListOf<String>() }
     val dismiss: () -> Unit = { if (!deleting) onDismiss() }
 
-    AlertDialog(
+    KiyoriAlertDialog(
         onDismissRequest = dismiss,
         title = { Text(text = stringResource(R.string.error_occurred_simple)) },
         text = {
@@ -90,7 +90,7 @@ fun PackageLoadErrorsDialog(
         }
     )
     deleteTarget?.let { target ->
-        AlertDialog(
+        KiyoriAlertDialog(
             onDismissRequest = { if (!deleting) deleteTarget = null },
             title = { Text(stringResource(R.string.pkg_confirm_delete)) },
             text = {
@@ -124,8 +124,7 @@ fun PackageLoadErrorsDialog(
                                 }
                             }
                         }
-                    },
-                ) { Text(stringResource(if (deleting) R.string.pkg_details_deleting else R.string.pkg_delete)) }
+                    }, colors = androidx.compose.material3.ButtonDefaults.textButtonColors(contentColor = androidx.compose.material3.MaterialTheme.colorScheme.error)) { Text(stringResource(if (deleting) R.string.pkg_details_deleting else R.string.pkg_delete)) }
             },
             dismissButton = {
                 TextButton(enabled = !deleting, onClick = { deleteTarget = null }) { Text(stringResource(R.string.pkg_cancel)) }

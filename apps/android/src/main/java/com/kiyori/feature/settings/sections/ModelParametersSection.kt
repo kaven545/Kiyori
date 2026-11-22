@@ -10,7 +10,6 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
@@ -39,7 +38,10 @@ import com.ai.assistance.operit.data.model.StandardModelParameters
 import com.ai.assistance.operit.data.preferences.ApiPreferences
 import com.kiyori.data.preferences.ModelConfigManager
 import com.kiyori.design.theme.KiyoriSurfaceTokens
+import com.kiyori.design.theme.KiyoriUiShapes
 import com.kiyori.design.theme.kiyoriSurfaceColors
+import com.kiyori.ui.components.KiyoriAlertDialog
+import com.kiyori.ui.components.KiyoriOutlinedTextField
 import com.kiyori.ui.components.kiyoriIconColor
 import java.util.UUID
 import kotlinx.coroutines.flow.first
@@ -360,7 +362,7 @@ fun ModelParametersSection(
         modifier = Modifier
             .fillMaxWidth()
             .padding(vertical = 4.dp),
-            shape = RoundedCornerShape(12.dp),
+            shape = KiyoriUiShapes.control,
             colors = CardDefaults.cardColors(containerColor = kiyoriSurfaceColors().card),
             elevation = CardDefaults.cardElevation(defaultElevation = KiyoriSurfaceTokens.flatElevation)
     ) {
@@ -778,7 +780,7 @@ private fun AddCustomParameterDialog(
     val mustBeBooleanText = stringResource(R.string.must_be_boolean)
     val mustBeJsonText = stringResource(R.string.must_be_valid_json)
 
-    AlertDialog(
+    KiyoriAlertDialog(
         onDismissRequest = onDismiss,
         title = { Text(dialogTitle) },
         text = {
@@ -789,7 +791,7 @@ private fun AddCustomParameterDialog(
                     .verticalScroll(rememberScrollState())
             ) {
                 // 参数名称 - 总是显示
-                OutlinedTextField(
+                KiyoriOutlinedTextField(
                     value = name,
                     onValueChange = { 
                         name = it
@@ -816,7 +818,7 @@ private fun AddCustomParameterDialog(
                     expanded = valueTypeExpanded,
                     onExpandedChange = { valueTypeExpanded = !valueTypeExpanded }
                 ) {
-                    OutlinedTextField(
+                    KiyoriOutlinedTextField(
                         value = valueType.toDisplayString(),
                         onValueChange = {},
                         readOnly = true,
@@ -852,7 +854,7 @@ private fun AddCustomParameterDialog(
                 Spacer(modifier = Modifier.height(8.dp))
 
                 // Default Value - 总是显示
-                OutlinedTextField(
+                KiyoriOutlinedTextField(
                     value = defaultValue,
                     onValueChange = {
                         defaultValue = it
@@ -884,7 +886,7 @@ private fun AddCustomParameterDialog(
 
                 // 以下字段只在编辑模式下显示
                 if (isEditing) {
-                    OutlinedTextField(
+                    KiyoriOutlinedTextField(
                         value = apiName,
                         onValueChange = { apiName = it },
                         label = { Text(parameterApiNameText) },
@@ -893,7 +895,7 @@ private fun AddCustomParameterDialog(
                     )
                     Spacer(modifier = Modifier.height(8.dp))
 
-                    OutlinedTextField(
+                    KiyoriOutlinedTextField(
                         value = description,
                         onValueChange = { description = it },
                         label = { Text(parameterDescriptionText) },
@@ -903,7 +905,7 @@ private fun AddCustomParameterDialog(
 
                     // Min/Max Value
                     Row(Modifier.fillMaxWidth()) {
-                        OutlinedTextField(
+                        KiyoriOutlinedTextField(
                             value = minValue,
                             onValueChange = { minValue = it },
                             label = { Text(parameterMinValueText) },
@@ -912,7 +914,7 @@ private fun AddCustomParameterDialog(
                             enabled = valueType == ParameterValueType.INT || valueType == ParameterValueType.FLOAT
                     )
                     Spacer(modifier = Modifier.width(8.dp))
-                        OutlinedTextField(
+                        KiyoriOutlinedTextField(
                             value = maxValue,
                             onValueChange = { maxValue = it },
                             label = { Text(parameterMaxValueText) },
@@ -948,7 +950,7 @@ private fun AddCustomParameterDialog(
                     expanded = categoryExpanded,
                     onExpandedChange = { categoryExpanded = !categoryExpanded }
                 ) {
-                    OutlinedTextField(
+                    KiyoriOutlinedTextField(
                         value = category.toDisplayString(),
                         onValueChange = {},
                         readOnly = true,
@@ -1107,7 +1109,7 @@ private fun ParametersEmptyState(message: String) {
             modifier = Modifier
                     .fillMaxWidth()
                     .padding(vertical = 12.dp),
-            shape = RoundedCornerShape(12.dp),
+            shape = KiyoriUiShapes.control,
             color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.25f)
     ) {
         Column(
@@ -1154,7 +1156,7 @@ private fun ParameterItem(
             modifier = Modifier
                     .fillMaxWidth()
                     .padding(vertical = 4.dp),
-            shape = RoundedCornerShape(12.dp),
+            shape = KiyoriUiShapes.control,
             color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.35f)
     ) {
         Column(modifier = Modifier.padding(12.dp)) {
@@ -1242,7 +1244,7 @@ private fun ParameterItem(
             }
 
         if (showDeleteConfirm) {
-            AlertDialog(
+            KiyoriAlertDialog(
                 onDismissRequest = { showDeleteConfirm = false },
                 title = { Text(stringResource(R.string.confirm_delete)) },
                 text = { Text(parameter.name) },
@@ -1250,7 +1252,7 @@ private fun ParameterItem(
                     TextButton(onClick = {
                         showDeleteConfirm = false
                         onDeleteClick()
-                    }) {
+                    }, colors = androidx.compose.material3.ButtonDefaults.textButtonColors(contentColor = androidx.compose.material3.MaterialTheme.colorScheme.error)) {
                         Text(stringResource(R.string.delete_action))
                     }
                 },
@@ -1274,7 +1276,7 @@ private fun ParameterItem(
                             mutableStateOf(currentValue.toString())
                         }
 
-                        OutlinedTextField(
+                        KiyoriOutlinedTextField(
                                 value = textValue,
                                 onValueChange = {
                                     textValue = it
@@ -1314,7 +1316,7 @@ private fun ParameterItem(
                             mutableStateOf(currentValue.toString())
                         }
 
-                        OutlinedTextField(
+                        KiyoriOutlinedTextField(
                                 value = textValue,
                                 onValueChange = {
                                     textValue = it
@@ -1349,7 +1351,7 @@ private fun ParameterItem(
                     ParameterValueType.STRING -> {
                         val currentValue = parameter.requireCurrentValue<String>()
 
-                        OutlinedTextField(
+                        KiyoriOutlinedTextField(
                                 value = currentValue,
                                 onValueChange = { onValueChange(it) },
                                 label = { Text(valueText) },
@@ -1379,7 +1381,7 @@ private fun ParameterItem(
                         val currentValue = parameter.requireCurrentValue<String>()
                         var textValue by remember { mutableStateOf(currentValue) }
                         val mustBeJsonTextLocal = stringResource(R.string.must_be_valid_json)
-                        OutlinedTextField(
+                        KiyoriOutlinedTextField(
                                 value = textValue,
                                 onValueChange = {
                                     textValue = it
@@ -1438,7 +1440,7 @@ private fun TemperatureRecommendationRow() {
         )
 
         Card(
-                shape = RoundedCornerShape(16.dp),
+                shape = KiyoriUiShapes.card,
                 colors =
                         CardDefaults.cardColors(
                                 containerColor = MaterialTheme.colorScheme.primaryContainer

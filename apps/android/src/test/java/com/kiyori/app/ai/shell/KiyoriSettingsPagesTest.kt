@@ -1,16 +1,6 @@
 package com.kiyori.app.ai.shell
 
-import com.kiyori.ui.components.settings.KIYORI_SETTINGS_WORKSPACE_COLLAPSE_DISTANCE_DP
-import com.kiyori.ui.components.settings.KIYORI_SETTINGS_WORKSPACE_HORIZONTAL_PADDING_DP
-import com.kiyori.ui.components.settings.KIYORI_SETTINGS_WORKSPACE_TOP_BAR_HEIGHT_DP
-import com.kiyori.ui.components.settings.KIYORI_SETTINGS_WORKSPACE_VERTICAL_PADDING_DP
-import com.kiyori.ui.components.settings.KiyoriCollapsingSettingsHeader
-import com.kiyori.ui.components.settings.KiyoriCollapsingSettingsPage
-import com.kiyori.ui.components.settings.KiyoriSettingsWorkspacePage
-import com.kiyori.ui.components.settings.calculateKiyoriSettingsHeaderCollapseProgress
-import com.kiyori.ui.components.settings.calculateKiyoriSettingsHeaderFrame
-import com.kiyori.ui.components.settings.calculateKiyoriSettingsHeaderTitleEndPadding
-import com.kiyori.ui.components.settings.calculateKiyoriSettingsWorkspaceHeaderOffset
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.unit.dp
 import com.ai.assistance.operit.R
 import com.ai.assistance.operit.data.preferences.FileManagerSettings
@@ -22,6 +12,7 @@ import com.kiyori.data.preferences.UserPreferencesManager
 import com.kiyori.design.theme.KiyoriIconRole
 import com.kiyori.design.theme.KiyoriSemanticTone
 import com.kiyori.design.theme.KiyoriSettingsHomeIconPalette
+import com.kiyori.design.theme.KiyoriUiShapes
 import com.kiyori.feature.browser.WebSessionBrowserMenuTone
 import com.kiyori.integration.ai.navigation.AppRouteCatalog
 import com.kiyori.integration.ai.onboarding.KIYORI_PERMISSION_SETTINGS_PAGE_TITLE
@@ -43,6 +34,17 @@ import com.kiyori.runtime.browser.browser.formatWebTextZoomPercent
 import com.kiyori.runtime.browser.browser.isSupportedBrowserHomeUrl
 import com.kiyori.runtime.browser.browser.parseAutomaticFloatingDurationSeconds
 import com.kiyori.runtime.browser.userscript.ui.WebSessionUserscriptUiState
+import com.kiyori.ui.components.settings.KIYORI_SETTINGS_WORKSPACE_COLLAPSE_DISTANCE_DP
+import com.kiyori.ui.components.settings.KIYORI_SETTINGS_WORKSPACE_HORIZONTAL_PADDING_DP
+import com.kiyori.ui.components.settings.KIYORI_SETTINGS_WORKSPACE_TOP_BAR_HEIGHT_DP
+import com.kiyori.ui.components.settings.KIYORI_SETTINGS_WORKSPACE_VERTICAL_PADDING_DP
+import com.kiyori.ui.components.settings.KiyoriCollapsingSettingsHeader
+import com.kiyori.ui.components.settings.KiyoriCollapsingSettingsPage
+import com.kiyori.ui.components.settings.KiyoriSettingsWorkspacePage
+import com.kiyori.ui.components.settings.calculateKiyoriSettingsHeaderCollapseProgress
+import com.kiyori.ui.components.settings.calculateKiyoriSettingsHeaderFrame
+import com.kiyori.ui.components.settings.calculateKiyoriSettingsHeaderTitleEndPadding
+import com.kiyori.ui.components.settings.calculateKiyoriSettingsWorkspaceHeaderOffset
 import java.io.File
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -156,7 +158,7 @@ class KiyoriSettingsPagesTest {
         assertEquals(10, KIYORI_SETTINGS_SELECTION_OPTION_VERTICAL_PADDING_DP)
         assertEquals(21, KIYORI_SETTINGS_SELECTION_CHECK_ICON_SIZE_DP)
         assertEquals(12, KIYORI_SETTINGS_SELECTION_CANCEL_VERTICAL_PADDING_DP)
-        assertEquals(12, KIYORI_SETTINGS_FIELD_CORNER_RADIUS_DP)
+        assertEquals(RoundedCornerShape(12.dp), KiyoriUiShapes.field)
         assertEquals(18, KIYORI_SETTINGS_FIELD_HORIZONTAL_PADDING_DP)
         assertEquals(56, KIYORI_SETTINGS_WORKSPACE_TOP_BAR_HEIGHT_DP)
         assertEquals(16, KIYORI_SETTINGS_WORKSPACE_HORIZONTAL_PADDING_DP)

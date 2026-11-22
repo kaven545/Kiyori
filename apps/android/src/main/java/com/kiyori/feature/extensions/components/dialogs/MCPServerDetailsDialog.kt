@@ -7,8 +7,6 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -16,6 +14,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -30,14 +29,15 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import com.ai.assistance.operit.R
 import com.ai.assistance.operit.data.mcp.MCPLocalServer
+import com.kiyori.design.theme.KiyoriUiShapes
 import com.kiyori.feature.extensions.components.dialogs.actions.MCPServerDetailsActions
 import com.kiyori.feature.extensions.components.dialogs.content.MCPServerConfigContent
 import com.kiyori.feature.extensions.components.dialogs.content.MCPServerDetailsContent
 import com.kiyori.feature.extensions.components.dialogs.header.MCPServerDetailsHeader
 import com.kiyori.feature.extensions.components.dialogs.tabs.MCPServerDetailsTabs
+import com.kiyori.ui.components.KiyoriAlertDialog
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
-import androidx.compose.runtime.mutableIntStateOf
 
 /**
  * A dialog that displays detailed information about an MCP server.
@@ -95,7 +95,7 @@ fun MCPServerDetailsDialog(
                                         max = screenHeight * 0.7f // Reduced maximum height
                                 ) // Responsive height
                                 .padding(vertical = 8.dp), // Reduced vertical padding
-                shape = RoundedCornerShape(16.dp),
+                shape = KiyoriUiShapes.card,
                 color = MaterialTheme.colorScheme.surface,
                 tonalElevation = 2.dp
         ) {
@@ -172,7 +172,7 @@ fun MCPServerDetailsDialog(
         }
     }
     if (discardRequested || uninstallRequested) {
-        AlertDialog(
+        KiyoriAlertDialog(
             onDismissRequest = { discardRequested = false; uninstallRequested = false },
             title = { Text(stringResource(if (uninstallRequested) R.string.uninstall else R.string.mcp_unsaved_config)) },
             text = { Text(if (uninstallRequested) server.name else stringResource(R.string.mcp_discard_config)) },

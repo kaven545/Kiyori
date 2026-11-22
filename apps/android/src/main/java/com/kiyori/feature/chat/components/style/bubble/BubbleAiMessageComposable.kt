@@ -1,6 +1,5 @@
 package com.kiyori.feature.chat.components.style.bubble
 
-import androidx.compose.ui.unit.IntOffset
 import android.annotation.SuppressLint
 import android.content.Intent
 import android.net.Uri
@@ -36,6 +35,7 @@ import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
 import coil.compose.rememberAsyncImagePainter
@@ -44,6 +44,7 @@ import com.kiyori.data.preferences.CharacterCardManager
 import com.kiyori.data.preferences.DisplayPreferencesManager
 import com.kiyori.data.preferences.ToolCollapseMode
 import com.kiyori.data.preferences.UserPreferencesManager
+import com.kiyori.design.theme.KiyoriUiShapes
 import com.kiyori.design.theme.ProvideAiMarkdownTextLayoutSettings
 import com.kiyori.design.theme.applyFontFamilyToTypography
 import com.kiyori.design.theme.isLiquidGlassSupported
@@ -349,7 +350,7 @@ fun BubbleAiMessageComposable(
                         modifier = Modifier
                             .widthIn(max = maxBubbleWidth)
                             .heightIn(max = 80.dp)
-                            .clip(RoundedCornerShape(16.dp)),
+                            .clip(KiyoriUiShapes.card),
                         contentScale = ContentScale.Fit,
                     )
                 } else {
@@ -553,7 +554,7 @@ fun BubbleAiMessageComposable(
                         modifier = Modifier
                             .widthIn(max = maxBubbleWidth)
                             .heightIn(max = 80.dp)
-                            .clip(RoundedCornerShape(16.dp)),
+                            .clip(KiyoriUiShapes.card),
                         contentScale = ContentScale.Fit
                     )
                 } else {

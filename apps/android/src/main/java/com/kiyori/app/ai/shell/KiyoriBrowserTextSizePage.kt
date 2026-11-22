@@ -1,6 +1,5 @@
 package com.kiyori.app.ai.shell
 
-import com.kiyori.ui.components.settings.KiyoriCollapsingSettingsPage
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -8,15 +7,14 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowLeft
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderDefaults
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -31,12 +29,14 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.kiyori.design.theme.KiyoriUiShapes
 import com.kiyori.design.theme.LocalKiyoriSettingsColors
 import com.kiyori.runtime.browser.browser.DEFAULT_WEB_TEXT_ZOOM_PERCENT
 import com.kiyori.runtime.browser.browser.MAX_WEB_TEXT_ZOOM_PERCENT
 import com.kiyori.runtime.browser.browser.MIN_WEB_TEXT_ZOOM_PERCENT
 import com.kiyori.runtime.browser.browser.WEB_TEXT_ZOOM_STEP_PERCENT
 import com.kiyori.runtime.browser.browser.formatWebTextZoomPercent
+import com.kiyori.ui.components.settings.KiyoriCollapsingSettingsPage
 import kotlin.math.roundToInt
 
 @Composable
@@ -117,7 +117,7 @@ private fun BrowserTextSizePreview(percent: Int) {
                 .fillMaxWidth()
                 .background(
                     color = colors.pageBackground,
-                    shape = RoundedCornerShape(14.dp),
+                    shape = KiyoriUiShapes.card,
                 )
                 .padding(horizontal = 24.dp, vertical = 34.dp),
         horizontalAlignment = Alignment.CenterHorizontally,

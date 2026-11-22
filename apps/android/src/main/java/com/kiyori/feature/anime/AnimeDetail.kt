@@ -6,11 +6,10 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.*
 import androidx.compose.material.icons.automirrored.outlined.StarHalf
+import androidx.compose.material.icons.outlined.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -22,11 +21,12 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.Constraints
+import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
-import kotlinx.coroutines.flow.distinctUntilChanged
+import com.kiyori.design.theme.KiyoriUiShapes
 import com.kiyori.ui.components.LocalIsCurrentScreen
+import kotlinx.coroutines.flow.distinctUntilChanged
 
 private val detailTabs = listOf("概览","吐槽","角色","关联","制作")
 
@@ -87,7 +87,7 @@ private val detailTabs = listOf("概览","吐槽","角色","关联","制作")
                             Text("标签",style = MaterialTheme.typography.titleMedium,fontWeight = FontWeight.SemiBold)
                             CompositionLocalProvider(LocalMinimumInteractiveComponentSize provides 0.dp) {
                                 FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp),verticalArrangement = Arrangement.spacedBy(6.dp)) { subject.tags.forEach { tag ->
-                                    Surface(onClick = { onTag(tag) },shape = RoundedCornerShape(8.dp),color = MaterialTheme.colorScheme.surfaceContainerHigh) {
+                                    Surface(onClick = { onTag(tag) },shape = KiyoriUiShapes.small,color = MaterialTheme.colorScheme.surfaceContainerHigh) {
                                         Text(tag,Modifier.padding(horizontal = 10.dp,vertical = 6.dp),style = MaterialTheme.typography.labelMedium)
                                     }
                                 } }
@@ -95,7 +95,7 @@ private val detailTabs = listOf("概览","吐槽","角色","关联","制作")
                         }
                         if(subject.information.isNotBlank()) {
                             Text("条目信息",style = MaterialTheme.typography.titleMedium,fontWeight = FontWeight.SemiBold)
-                            Surface(shape = RoundedCornerShape(14.dp),color = MaterialTheme.colorScheme.surfaceContainerLow) {
+                            Surface(shape = KiyoriUiShapes.card,color = MaterialTheme.colorScheme.surfaceContainerLow) {
                                 SelectionContainer { Text(subject.information,Modifier.fillMaxWidth().padding(16.dp),style = MaterialTheme.typography.bodyMedium) }
                             }
                         }
@@ -111,7 +111,7 @@ private val detailTabs = listOf("概览","吐槽","角色","关联","制作")
                 1 -> {
                     item { TextButton(onReview,Modifier.padding(horizontal = 16.dp,vertical = 8.dp)) { Text("评分与吐槽") } }
                     items(comments.indices.toList(),key = { "comment:$it" }) { i ->
-                        Surface(Modifier.fillMaxWidth().padding(horizontal = 16.dp,vertical = 6.dp),shape = RoundedCornerShape(14.dp),color = MaterialTheme.colorScheme.surfaceContainerLow) {
+                        Surface(Modifier.fillMaxWidth().padding(horizontal = 16.dp,vertical = 6.dp),shape = KiyoriUiShapes.card,color = MaterialTheme.colorScheme.surfaceContainerLow) {
                             Column(Modifier.padding(16.dp),verticalArrangement = Arrangement.spacedBy(8.dp)) {
                                 Text(comments[i].title,style = MaterialTheme.typography.titleSmall,color = MaterialTheme.colorScheme.primary)
                                 SelectionContainer { Text(comments[i].description,style = MaterialTheme.typography.bodyMedium) }
@@ -134,9 +134,9 @@ private val detailTabs = listOf("概览","吐槽","角色","关联","制作")
                 3 -> {
                     if(related.isEmpty()) item { AnimeMessage("暂无关联番剧") }
                     items(related,key = { "related:${it.id}" }) { item ->
-                        Surface(onClick = { onRelated(item) },modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp,vertical = 6.dp),shape = RoundedCornerShape(14.dp),color = MaterialTheme.colorScheme.surfaceContainerLow) {
+                        Surface(onClick = { onRelated(item) },modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp,vertical = 6.dp),shape = KiyoriUiShapes.card,color = MaterialTheme.colorScheme.surfaceContainerLow) {
                             Row(Modifier.padding(8.dp),horizontalArrangement = Arrangement.spacedBy(12.dp),verticalAlignment = Alignment.CenterVertically) {
-                                AsyncImage(animeDisplayImage(item.cover),item.name,Modifier.width(64.dp).height(92.dp).clip(RoundedCornerShape(10.dp)),contentScale = ContentScale.Crop)
+                                AsyncImage(animeDisplayImage(item.cover),item.name,Modifier.width(64.dp).height(92.dp).clip(KiyoriUiShapes.control),contentScale = ContentScale.Crop)
                                 Column(Modifier.weight(1f),verticalArrangement = Arrangement.spacedBy(8.dp)) {
                                     Text(item.name,style = MaterialTheme.typography.titleSmall,fontWeight = FontWeight.SemiBold)
                                     Text(item.date,style = MaterialTheme.typography.bodySmall,color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -182,7 +182,7 @@ private val detailTabs = listOf("概览","吐槽","角色","关联","制作")
         Column(Modifier.fillMaxWidth().padding(start = 16.dp,end = 16.dp,top = 16.dp),verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Text(subject.name,style = MaterialTheme.typography.headlineSmall,fontWeight = FontWeight.SemiBold)
             Layout(content = {
-                AsyncImage(animeDisplayImage(subject.cover),"${subject.name}封面",Modifier.clip(RoundedCornerShape(14.dp)),contentScale = ContentScale.Crop)
+                AsyncImage(animeDisplayImage(subject.cover),"${subject.name}封面",Modifier.clip(KiyoriUiShapes.card),contentScale = ContentScale.Crop)
                 Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     if(subject.originalName.isNotBlank() && subject.originalName != subject.name) Text(subject.originalName,style = MaterialTheme.typography.bodySmall,color = MaterialTheme.colorScheme.onSurfaceVariant)
                     Text("放送开始",style = MaterialTheme.typography.labelMedium,color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -240,9 +240,9 @@ private val detailTabs = listOf("概览","吐槽","角色","关联","制作")
 }
 
 @Composable private fun AnimePersonRow(item: AnimeInformationItem,clickable: Boolean,onClick: () -> Unit) {
-    Surface(onClick = onClick,enabled = clickable && item.id > 0,modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp,vertical = 6.dp),shape = RoundedCornerShape(14.dp),color = MaterialTheme.colorScheme.surfaceContainerLow) {
+    Surface(onClick = onClick,enabled = clickable && item.id > 0,modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp,vertical = 6.dp),shape = KiyoriUiShapes.card,color = MaterialTheme.colorScheme.surfaceContainerLow) {
         Row(Modifier.padding(12.dp),verticalAlignment = Alignment.CenterVertically,horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            if(item.image.isNotBlank()) AsyncImage(animeDisplayImage(item.image),null,Modifier.size(56.dp).clip(RoundedCornerShape(12.dp)),contentScale = ContentScale.Crop)
+            if(item.image.isNotBlank()) AsyncImage(animeDisplayImage(item.image),null,Modifier.size(56.dp).clip(KiyoriUiShapes.control),contentScale = ContentScale.Crop)
             else Icon(Icons.Outlined.PersonOutline,null,Modifier.size(40.dp),tint = MaterialTheme.colorScheme.onSurfaceVariant)
             Column(Modifier.weight(1f),verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 Text(item.title,style = MaterialTheme.typography.titleSmall)

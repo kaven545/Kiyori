@@ -20,7 +20,9 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.DialogProperties
 import com.ai.assistance.operit.data.preferences.FileManagerHiddenEntry
 import com.kiyori.feature.files.viewmodel.FileManagerViewModel
+import com.kiyori.ui.components.KiyoriAlertDialog
 import com.kiyori.ui.components.KiyoriModalBottomDrawer
+import com.kiyori.ui.components.KiyoriOutlinedTextField
 
 /** 手动隐藏只改变应用内可见性；编辑清单不会重命名、移动或删除真实文件。 */
 @Composable
@@ -70,11 +72,11 @@ internal fun FileManagerHiddenDrawer(model: FileManagerViewModel, onDismiss: () 
             }
         }
         editing?.let { original ->
-            AlertDialog(onDismissRequest = { editing = null }, title = { Text("编辑隐藏路径") },
+            KiyoriAlertDialog(onDismissRequest = { editing = null }, title = { Text("编辑隐藏路径") },
                 properties = DialogProperties(dismissOnClickOutside = false),
                 text = { Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text("只修改隐藏清单。文件已移动时，可更新为它的新路径。", style = MaterialTheme.typography.bodySmall)
-                    OutlinedTextField(path, { path = it; error = null }, Modifier.fillMaxWidth(), label = { Text("完整路径") },
+                    KiyoriOutlinedTextField(path, { path = it; error = null }, Modifier.fillMaxWidth(), label = { Text("完整路径") },
                         isError = error != null, supportingText = { error?.let { Text(it) } }, minLines = 2, maxLines = 5)
                 } },
                 confirmButton = { TextButton({

@@ -8,8 +8,8 @@ import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.outlined.KeyboardArrowRight
 import androidx.compose.material.icons.automirrored.outlined.ArrowForward
+import androidx.compose.material.icons.automirrored.outlined.KeyboardArrowRight
 import androidx.compose.material.icons.outlined.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -19,18 +19,20 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.input.ImeAction
-import androidx.compose.ui.text.input.PasswordVisualTransformation
-import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
-import com.kiyori.ui.components.LocalIsCurrentScreen
 import com.kiyori.runtime.browser.browser.WEB_SESSION_ANDROID_USER_AGENT
+import com.kiyori.ui.components.KiyoriAlertDialog
+import com.kiyori.ui.components.KiyoriOutlinedTextField
 import com.kiyori.ui.components.KiyoriSearchField
+import com.kiyori.ui.components.LocalIsCurrentScreen
 import com.kiyori.ui.components.kiyoriIconColor
 import kotlinx.coroutines.*
 
@@ -172,7 +174,7 @@ import kotlinx.coroutines.*
             finally { busy = false }
         }
     }
-    AlertDialog(onDismissRequest = onDismiss,title = { Text(if(state.profile == null) "登录 Bangumi" else "Bangumi 账号") },
+    KiyoriAlertDialog(onDismissRequest = onDismiss,title = { Text(if(state.profile == null) "登录 Bangumi" else "Bangumi 账号") },
         text = { Column(Modifier.verticalScroll(rememberScrollState()),verticalArrangement = Arrangement.spacedBy(8.dp)) {
             state.profile?.let { Text("${it.nickname} · @${it.username}") }
             if(state.profile != null && onSync != null) OutlinedButton(onSync,Modifier.fillMaxWidth(),enabled = !busy) { Text("管理账号与本地资料同步") }
@@ -181,12 +183,12 @@ import kotlinx.coroutines.*
                 for(choice in listOf(AnimeBangumiLoginMode.TOKEN,AnimeBangumiLoginMode.COOKIE)) FilterChip(mode == choice,
                     { mode = choice; raw = ""; reveal = false; error = null },enabled = !busy,label = { Text(choice.label) })
             }
-            OutlinedTextField(raw,{ if(it.length <= if(mode == AnimeBangumiLoginMode.COOKIE) 16384 else 4096) raw = it },Modifier.fillMaxWidth(),label = { Text("粘贴 ${mode.label}") },enabled = !busy,singleLine = true,
+            KiyoriOutlinedTextField(raw,{ if(it.length <= if(mode == AnimeBangumiLoginMode.COOKIE) 16384 else 4096) raw = it },Modifier.fillMaxWidth(),label = { Text("粘贴 ${mode.label}") },enabled = !busy,singleLine = true,
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password,autoCorrectEnabled = false),
                 visualTransformation = if(reveal) androidx.compose.ui.text.input.VisualTransformation.None else PasswordVisualTransformation(),
                 trailingIcon = { IconButton({ reveal = !reveal },enabled = !busy) { Icon(if(reveal) Icons.Outlined.VisibilityOff else Icons.Outlined.Visibility,if(reveal) "隐藏登录信息" else "显示登录信息") } })
             if(mode == AnimeBangumiLoginMode.COOKIE) {
-                OutlinedTextField(ua,{ ua = it },Modifier.fillMaxWidth(),label = { Text("浏览器 UA",maxLines = 1) },enabled = !busy,maxLines = 3)
+                KiyoriOutlinedTextField(ua,{ ua = it },Modifier.fillMaxWidth(),label = { Text("浏览器 UA",maxLines = 1) },enabled = !busy,maxLines = 3)
                 Text("默认是内置浏览器安卓 UA；从其他浏览器复制旧站 Cookie 时请填写原 UA。",style = MaterialTheme.typography.bodySmall)
                 if(!busy) AnimeChoiceMenu(site,animeBangumiBrowserSites) { site = it }
                 else Text(site,style = MaterialTheme.typography.bodySmall)
@@ -201,7 +203,7 @@ import kotlinx.coroutines.*
             if(state.mode != null) TextButton({ logout = true },enabled = !busy) { Text("退出本机账号") }
         } },confirmButton = { TextButton({ perform { account.login(network,if(mode == AnimeBangumiLoginMode.COOKIE) AnimeBangumiSession.cookie(raw,ua) else AnimeBangumiSession.token(raw)) } },enabled = !busy && raw.isNotBlank()) { Text("验证并登录") } },
         dismissButton = { TextButton(onDismiss) { Text(if(state.profile == null) "暂不登录" else "关闭") } })
-    if(logout) AlertDialog(onDismissRequest = { logout = false },title = { Text("退出本机 Bangumi 账号？") },
+    if(logout) KiyoriAlertDialog(onDismissRequest = { logout = false },title = { Text("退出本机 Bangumi 账号？") },
         text = { Text("移除番剧登录凭据并关闭账号自动同步；本地追番、观看历史、WebDAV 配置和浏览器登录信息保留。") },
         confirmButton = { TextButton({ logout = false; perform { account.logout() } }) { Text("退出") } },dismissButton = { TextButton({ logout = false }) { Text("取消") } })
 }

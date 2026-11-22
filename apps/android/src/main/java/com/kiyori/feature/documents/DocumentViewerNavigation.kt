@@ -9,6 +9,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.*
 import androidx.compose.ui.unit.dp
+import com.kiyori.ui.components.KiyoriAlertDialog
+import com.kiyori.ui.components.KiyoriOutlinedTextField
 import com.kiyori.ui.components.KiyoriScrollHandle
 
 /** 只投影画布事实和命令，不持有另一个页码或视口。失效/离开画布时撤销投影。 */
@@ -58,10 +60,10 @@ private fun DocumentViewerCellDialog(snapshot: DocumentCanvasNavigationSnapshot,
     var address by remember(snapshot.facts.index) { mutableStateOf("") }
     var error by remember(snapshot.facts.index) { mutableStateOf<String?>(null) }
     val item = documentViewerNavigationItems(snapshot.facts).single { it.action == DocumentNavigationAction.GO_TO_CELL }
-    AlertDialog(onDismissRequest = onDismiss, title = { Text("跳转到单元格") }, text = {
+    KiyoriAlertDialog(onDismissRequest = onDismiss, title = { Text("跳转到单元格") }, text = {
         Column {
             Text(snapshot.usedRange.orEmpty())
-            OutlinedTextField(address, { address = it; error = null }, singleLine = true, label = { Text("例如 A1 或 B12") },
+            KiyoriOutlinedTextField(address, { address = it; error = null }, singleLine = true, label = { Text("例如 A1 或 B12") },
                 isError = error != null, supportingText = { Text(error ?: item.blockedReason ?: "超出已用范围的地址仅能定位到一个视口内的空白区域") })
         }
     }, confirmButton = { TextButton(enabled = item.enabled, onClick = {

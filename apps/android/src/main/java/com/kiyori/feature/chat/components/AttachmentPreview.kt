@@ -13,7 +13,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Description
 import androidx.compose.material.icons.filled.Image
@@ -29,13 +28,14 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.ai.assistance.operit.R
 import com.ai.assistance.operit.data.model.AttachmentInfo
+import com.kiyori.design.theme.KiyoriUiShapes
 import com.kiyori.feature.chat.attachments.AttachmentUtils
 import com.kiyori.ui.components.kiyoriIconColor
-import androidx.compose.ui.platform.LocalResources
 
 /** A component that shows previews of attachments to be sent with a message */
 @Composable
@@ -84,11 +84,11 @@ private fun AttachmentItem(attachment: AttachmentInfo, onRemove: () -> Unit, onI
 
     Box(
             modifier =
-                    Modifier.clip(RoundedCornerShape(8.dp))
+                    Modifier.clip(KiyoriUiShapes.small)
                             .border(
                                     width = 1.dp,
                                     color = MaterialTheme.colorScheme.outline.copy(alpha = 0.5f),
-                                    shape = RoundedCornerShape(8.dp)
+                                    shape = KiyoriUiShapes.small
                             )
                             .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.3f))
                             .clickable(onClick = onInsert)

@@ -27,13 +27,12 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.LibraryBooks
 import androidx.compose.material.icons.filled.CheckCircle
-import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.Favorite
+import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.MusicNote
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.RadioButtonUnchecked
@@ -63,8 +62,8 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -89,7 +88,6 @@ import com.kiyori.design.theme.KiyoriSemanticTone
 import com.kiyori.design.theme.KiyoriUiShapes
 import com.kiyori.design.theme.resolveColors
 import com.kiyori.platform.util.ReferentialKey
-import com.kiyori.runtime.browser.browser.normalizeWebSessionBookmarkUrl
 import com.kiyori.ui.common.icons.KiyoriActionIcons
 import com.kiyori.ui.components.KiyoriModalBottomDrawer
 import com.kiyori.ui.components.KiyoriSearchField
@@ -119,7 +117,7 @@ internal fun WebSessionHistorySheet(
     systemBackEnabled: Boolean,
     onOpenEntry: (WebSessionHistoryEntry) -> Boolean,
     onOpenWebUrl: (String) -> Unit,
-    onBookmarkMutation: (WebSessionBookmarkMutation) -> Unit,
+    onBookmarkMutation: suspend (WebSessionBookmarkMutation) -> Unit,
     onDeleteHistory: (WebSessionHistoryCategory?, Long?) -> Unit,
     onDeleteHistoryEntries: (Set<WebSessionHistoryEntryKey>) -> Unit,
     modifier: Modifier = Modifier,
@@ -137,9 +135,6 @@ internal fun WebSessionHistorySheet(
     val context = LocalContext.current
     val linkCopiedMessage = stringResource(R.string.web_session_history_link_copied)
     val titleCopiedMessage = stringResource(R.string.web_session_history_title_copied)
-    val invalidBookmarkUrlMessage =
-        stringResource(R.string.web_session_history_invalid_bookmark_url)
-    val bookmarkSavedMessage = stringResource(R.string.web_session_history_bookmark_saved)
     var selectedFilter by rememberSaveable { mutableStateOf(WebSessionHistoryFilter.ALL) }
     var query by rememberSaveable { mutableStateOf("") }
     var showDeleteRangeSheet by remember { mutableStateOf(false) }
@@ -486,26 +481,7 @@ internal fun WebSessionHistorySheet(
             folderOptions = bookmarkFolderOptions,
             onDismiss = { bookmarkDraft = null },
             onConfirm = { confirmed ->
-                if (normalizeWebSessionBookmarkUrl(confirmed.url) == null) {
-                    Toast.makeText(
-                        context,
-                        invalidBookmarkUrlMessage,
-                        Toast.LENGTH_SHORT,
-                    ).show()
-                } else {
-                    onBookmarkMutation(
-                        WebSessionBookmarkMutation.SaveBookmark(
-                            draft = confirmed,
-                            secret = false,
-                        )
-                    )
-                    bookmarkDraft = null
-                    Toast.makeText(
-                        context,
-                        bookmarkSavedMessage,
-                        Toast.LENGTH_SHORT,
-                    ).show()
-                }
+                onBookmarkMutation(WebSessionBookmarkMutation.SaveBookmark(confirmed, secret = false))
             },
         )
     }
@@ -580,7 +556,7 @@ private fun HistoryEntryRow(
                     onClick = onClick,
                     onLongClick = onLongClick,
                 ).semantics { if (batchMode) this.selected = selected },
-        shape = RoundedCornerShape(8.dp),
+        shape = KiyoriUiShapes.small,
         color = MaterialTheme.colorScheme.surface,
         tonalElevation = 0.dp,
         shadowElevation = 0.dp,
@@ -595,7 +571,7 @@ private fun HistoryEntryRow(
                 contentDescription = null,
                 containerSize = 38.dp,
                 iconSize = 20.dp,
-                shape = RoundedCornerShape(10.dp),
+                shape = KiyoriUiShapes.control,
             )
             Column(
                 modifier = Modifier.weight(1f).padding(start = 10.dp),

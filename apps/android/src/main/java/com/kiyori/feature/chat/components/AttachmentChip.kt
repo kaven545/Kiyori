@@ -12,7 +12,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Description
 import androidx.compose.material.icons.filled.Image
@@ -31,6 +30,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
@@ -39,7 +39,6 @@ import com.ai.assistance.operit.data.model.AttachmentInfo
 import com.kiyori.design.theme.KiyoriUiShapes
 import com.kiyori.ui.components.kiyoriIconColor
 import java.io.File
-import androidx.compose.ui.platform.LocalResources
 
 @Composable
 fun AttachmentChip(attachmentInfo: AttachmentInfo, onRemove: () -> Unit, onInsert: () -> Unit) {
@@ -61,7 +60,7 @@ fun AttachmentChip(attachmentInfo: AttachmentInfo, onRemove: () -> Unit, onInser
         Box(
             modifier =
                 Modifier.size(72.dp)
-                    .clip(RoundedCornerShape(12.dp))
+                    .clip(KiyoriUiShapes.control)
         ) {
             AsyncImage(
                 model = imageModel,
@@ -75,7 +74,7 @@ fun AttachmentChip(attachmentInfo: AttachmentInfo, onRemove: () -> Unit, onInser
                     Modifier.align(Alignment.TopEnd)
                         .padding(3.dp)
                         .size(40.dp),
-                shape = RoundedCornerShape(999.dp),
+                shape = KiyoriUiShapes.pill,
                 color = Color.Black.copy(alpha = 0.55f),
             ) {
                 IconButton(onClick = onRemove, modifier = Modifier.fillMaxSize()) {

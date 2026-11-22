@@ -10,7 +10,6 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import com.ai.assistance.operit.core.player.*
 import com.kiyori.app.ai.shell.*
-import com.kiyori.ui.components.settings.KiyoriCollapsingSettingsPage
 import com.kiyori.app.ai.shell.KiyoriSettingsDivider
 import com.kiyori.app.ai.shell.KiyoriSettingsGroupSection
 import com.kiyori.app.ai.shell.KiyoriSettingsRow
@@ -25,6 +24,8 @@ import com.kiyori.runtime.player.MusicRepeatMode
 import com.kiyori.runtime.player.MusicWorkspace
 import com.kiyori.runtime.player.PlayerPresentation
 import com.kiyori.runtime.player.PlayerSession
+import com.kiyori.ui.components.KiyoriAlertDialog
+import com.kiyori.ui.components.settings.KiyoriCollapsingSettingsPage
 import kotlinx.coroutines.*
 
 @Composable
@@ -140,12 +141,12 @@ private fun MusicSettingsBody(workspace: MusicWorkspace, onBack: () -> Unit) {
         } else item { MusicDesktopLyricSettings(workspace) }
     }
     selection?.let { value -> KiyoriSettingsSelectionSheet(value, onDismiss = { selection = null }, onSelect = { it.onSelect() }) }
-    confirmation?.let { action -> AlertDialog(onDismissRequest = { confirmation = null }, title = { Text("$action？") },
+    confirmation?.let { action -> KiyoriAlertDialog(onDismissRequest = { confirmation = null }, title = { Text("$action？") },
         text = { Text("清除后无法撤销，音乐文件和收藏会保留。") },
         confirmButton = { TextButton(enabled = editable, onClick = {
             if (action == "清空搜索历史") workspace.clearSearches() else workspace.clearHistory()
             confirmation = null
-        }) { Text("清除") } }, dismissButton = { TextButton(onClick = { confirmation = null }) { Text("取消") } }) }
+        }, colors = androidx.compose.material3.ButtonDefaults.textButtonColors(contentColor = androidx.compose.material3.MaterialTheme.colorScheme.error)) { Text("清除") } }, dismissButton = { TextButton(onClick = { confirmation = null }) { Text("取消") } }) }
 
 }
 

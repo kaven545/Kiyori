@@ -40,14 +40,12 @@ import androidx.compose.material.icons.outlined.Speed
 import androidx.compose.material.icons.outlined.TipsAndUpdates
 import androidx.compose.material.icons.outlined.Tune
 import androidx.compose.material.icons.outlined.Whatshot
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Surface
@@ -59,6 +57,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -93,6 +92,7 @@ import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -160,11 +160,11 @@ import com.kiyori.runtime.api.chat.library.MemoryAutoSaveScheduler
 import com.kiyori.runtime.tools.ToolProgressBus
 import com.kiyori.ui.common.animations.SimpleAnimatedVisibility
 import com.kiyori.ui.common.icons.MaterialIconNameResolver
+import com.kiyori.ui.components.KiyoriAlertDialog
+import com.kiyori.ui.components.KiyoriOutlinedTextField
 import kotlin.math.roundToInt
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
-import androidx.compose.ui.platform.LocalResources
-import androidx.compose.runtime.mutableFloatStateOf
 
 @Composable
 fun AgentChatInputSection(
@@ -271,7 +271,7 @@ fun AgentChatInputSection(
             inputState is InputProcessingState.Summarizing ||
             inputState is InputProcessingState.Receiving
     if (showTokenLimitDialog.value) {
-        AlertDialog(
+        KiyoriAlertDialog(
             onDismissRequest = {
                 showTokenLimitDialog.value = false
             },
@@ -852,7 +852,7 @@ fun AgentChatInputSection(
                             .fillMaxWidth()
                             .padding(horizontal = 12.dp, vertical = 8.dp),
                 ) {
-                    OutlinedTextField(
+                    KiyoriOutlinedTextField(
                         value = userMessage,
                         onValueChange = onUserMessageChange,
                         visualTransformation = mentionVisualTransformation,
@@ -900,7 +900,6 @@ fun AgentChatInputSection(
                                 unfocusedContainerColor = Color.Transparent,
                                 disabledContainerColor = Color.Transparent,
                             ),
-                        shape = KiyoriUiShapes.field,
                         trailingIcon = {
                             IconButton(onClick = { showFullscreenInput.value = true }) {
                                 Icon(
@@ -1172,7 +1171,7 @@ fun AgentChatInputSection(
                                 .fillMaxWidth()
                                 .padding(horizontal = 12.dp, vertical = 8.dp),
                     ) {
-                        OutlinedTextField(
+                        KiyoriOutlinedTextField(
                             value = userMessage,
                             onValueChange = onUserMessageChange,
                             visualTransformation = mentionVisualTransformation,
@@ -1220,7 +1219,6 @@ fun AgentChatInputSection(
                                     unfocusedContainerColor = Color.Transparent,
                                     disabledContainerColor = Color.Transparent,
                                 ),
-                            shape = KiyoriUiShapes.field,
                             trailingIcon = {
                                 IconButton(onClick = { showFullscreenInput.value = true }) {
                                     Icon(
@@ -1760,13 +1758,13 @@ private fun AgentThinkingSettingsItem(
         Spacer(modifier = Modifier.width(8.dp))
         Text(
             text = stringResource(R.string.thinking_settings) + ":",
-            fontSize = 13.sp,
+            style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurface,
         )
         Spacer(modifier = Modifier.width(8.dp))
         Text(
             text = thinkingTypeText,
-            fontSize = 13.sp,
+            style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.primary,
             maxLines = 2,
             overflow = TextOverflow.Ellipsis,
@@ -1864,7 +1862,7 @@ private fun AgentThinkingSliderSettingItem(
             }
             Text(
                 text = label,
-                fontSize = 13.sp,
+                style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurface,
             )
             Spacer(modifier = Modifier.weight(1f))
@@ -1878,7 +1876,7 @@ private fun AgentThinkingSliderSettingItem(
                             )
                         )
                     ),
-                fontSize = 13.sp,
+                style = MaterialTheme.typography.bodyMedium,
                 fontWeight = FontWeight.Bold,
                 color = MaterialTheme.colorScheme.primary,
             )
@@ -1918,7 +1916,7 @@ private fun AgentThinkingSubSettingItem(
         modifier =
             Modifier
                 .fillMaxWidth()
-                .clip(RoundedCornerShape(4.dp))
+                .clip(KiyoriUiShapes.extraSmall)
                 .background(
                     if (isChecked) {
                         MaterialTheme.colorScheme.primary.copy(alpha = 0.1f)
@@ -1954,7 +1952,7 @@ private fun AgentThinkingSubSettingItem(
             }
             Text(
                 text = title,
-                fontSize = 13.sp,
+                style = MaterialTheme.typography.bodyMedium,
                 fontWeight = if (isChecked) FontWeight.Bold else FontWeight.Normal,
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
@@ -2044,13 +2042,13 @@ private fun AgentModelSelectorItem(
         Spacer(modifier = Modifier.width(8.dp))
         Text(
             text = stringResource(R.string.model) + ":",
-            fontSize = 13.sp,
+            style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurface,
         )
         Spacer(modifier = Modifier.width(8.dp))
         Text(
             text = currentModelName.ifEmpty { stringResource(R.string.common_not_selected) },
-            fontSize = 13.sp,
+            style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.primary,
             maxLines = 2,
             overflow = TextOverflow.Ellipsis,
@@ -2094,7 +2092,7 @@ private fun AgentModelSelectorItem(
                             modifier =
                                 Modifier
                                     .fillMaxWidth()
-                                    .clip(RoundedCornerShape(4.dp))
+                                    .clip(KiyoriUiShapes.extraSmall)
                                     .background(
                                         if (isSelected) {
                                             MaterialTheme.colorScheme.primary.copy(alpha = 0.1f)
@@ -2130,7 +2128,7 @@ private fun AgentModelSelectorItem(
                                         } else {
                                             MaterialTheme.colorScheme.onSurface
                                         },
-                                    fontSize = 13.sp,
+                                    style = MaterialTheme.typography.bodyMedium,
                                     maxLines = 2,
                                     overflow = TextOverflow.Ellipsis,
                                     modifier = Modifier.weight(1f),
@@ -2181,7 +2179,7 @@ private fun AgentModelSelectorItem(
                                         modifier =
                                             Modifier
                                                 .fillMaxWidth()
-                                                .clip(RoundedCornerShape(4.dp))
+                                                .clip(KiyoriUiShapes.extraSmall)
                                                 .background(
                                                     if (isModelSelected) {
                                                         MaterialTheme.colorScheme.primary.copy(alpha = 0.15f)
@@ -2202,7 +2200,7 @@ private fun AgentModelSelectorItem(
                                     ) {
                                         Text(
                                             text = modelName,
-                                            fontSize = 12.sp,
+                                            style = MaterialTheme.typography.bodySmall,
                                             fontWeight =
                                                 if (isModelSelected) {
                                                     FontWeight.Bold
@@ -2242,7 +2240,7 @@ private fun AgentModelSelectorItem(
                 Text(
                     text = stringResource(R.string.manage_config),
                     color = MaterialTheme.colorScheme.primary,
-                    fontSize = 13.sp,
+                    style = MaterialTheme.typography.bodyMedium,
                 )
             }
         }
@@ -2547,13 +2545,13 @@ private fun AgentMemorySelectorItem(
         Spacer(modifier = Modifier.width(8.dp))
         Text(
             text = stringResource(R.string.memory) + ":",
-            fontSize = 13.sp,
+            style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurface,
         )
         Spacer(modifier = Modifier.width(8.dp))
         Text(
             text = currentProfileName,
-            fontSize = 13.sp,
+            style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.primary,
             maxLines = 2,
             overflow = TextOverflow.Ellipsis,
@@ -2582,7 +2580,7 @@ private fun AgentMemorySelectorItem(
                     modifier =
                         Modifier
                             .fillMaxWidth()
-                            .clip(RoundedCornerShape(4.dp))
+                            .clip(KiyoriUiShapes.extraSmall)
                             .background(
                                 if (isSelected) {
                                     MaterialTheme.colorScheme.primary.copy(alpha = 0.1f)
@@ -2602,7 +2600,7 @@ private fun AgentMemorySelectorItem(
                             } else {
                                 MaterialTheme.colorScheme.onSurface
                             },
-                        fontSize = 13.sp,
+                        style = MaterialTheme.typography.bodyMedium,
                         maxLines = 2,
                         overflow = TextOverflow.Ellipsis,
                     )
@@ -2622,7 +2620,7 @@ private fun AgentMemorySelectorItem(
                 Text(
                     text = stringResource(R.string.manage_config),
                     color = MaterialTheme.colorScheme.primary,
-                    fontSize = 13.sp,
+                    style = MaterialTheme.typography.bodyMedium,
                 )
             }
             AgentSimpleToggleSettingItem(
@@ -2684,13 +2682,13 @@ private fun AgentSettingsGroupHeader(
         Spacer(modifier = Modifier.width(8.dp))
         Text(
             text = title,
-            fontSize = 13.sp,
+            style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurface,
         )
         Spacer(modifier = Modifier.width(8.dp))
         Text(
             text = value,
-            fontSize = 13.sp,
+            style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.primary,
             maxLines = 2,
             overflow = TextOverflow.Ellipsis,
@@ -2764,7 +2762,7 @@ private fun AgentToolsPermissionGroupItem(
                 Text(
                     text = stringResource(R.string.manage_tools),
                     color = MaterialTheme.colorScheme.primary,
-                    fontSize = 13.sp,
+                    style = MaterialTheme.typography.bodyMedium,
                 )
             }
         }
@@ -2786,7 +2784,7 @@ private fun AgentPermissionSegmentedControl(
         Text(
             text = stringResource(R.string.permission_level),
             color = MaterialTheme.colorScheme.onSurfaceVariant,
-            fontSize = 12.sp,
+            style = MaterialTheme.typography.bodySmall,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
         )
@@ -2809,7 +2807,7 @@ private fun AgentPermissionSegmentedControl(
                     Modifier
                         .weight(1f)
                         .heightIn(min = 40.dp)
-                        .clip(RoundedCornerShape(999.dp))
+                        .clip(KiyoriUiShapes.pill)
                         .background(
                             if (isSelected) {
                                 MaterialTheme.colorScheme.primary
@@ -2824,7 +2822,7 @@ private fun AgentPermissionSegmentedControl(
                             } else {
                                 MaterialTheme.colorScheme.outline.copy(alpha = 0.65f)
                             },
-                            RoundedCornerShape(999.dp),
+                            KiyoriUiShapes.pill,
                         )
                         .padding(horizontal = 10.dp)
                         .clickable { onSelectPermissionLevel(level) },
@@ -2838,7 +2836,7 @@ private fun AgentPermissionSegmentedControl(
                         } else {
                             MaterialTheme.colorScheme.onSurface
                     },
-                    fontSize = 12.sp,
+                    style = MaterialTheme.typography.bodySmall,
                     fontWeight = FontWeight.Bold,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
@@ -2996,7 +2994,7 @@ private fun AgentSimpleToggleSettingItem(
         Spacer(modifier = Modifier.width(8.dp))
         Text(
             text = title,
-            fontSize = 13.sp,
+            style = MaterialTheme.typography.bodyMedium,
             maxLines = 2,
             overflow = TextOverflow.Ellipsis,
             color =
@@ -3082,7 +3080,7 @@ private fun AgentActionSettingItem(
         Spacer(modifier = Modifier.width(8.dp))
         Text(
             text = title,
-            fontSize = 13.sp,
+            style = MaterialTheme.typography.bodyMedium,
             maxLines = 2,
             overflow = TextOverflow.Ellipsis,
             color = MaterialTheme.colorScheme.onSurface,
@@ -3140,16 +3138,15 @@ private fun AgentInfoPopup(
                 ) {
                     Text(
                         text = infoPopupContent.first,
-                        fontSize = 16.sp,
+                        style = MaterialTheme.typography.bodyLarge,
                         fontWeight = FontWeight.Bold,
                         color = MaterialTheme.colorScheme.onSurface,
                     )
                     Spacer(modifier = Modifier.height(8.dp))
                     Text(
                         text = infoPopupContent.second,
-                        fontSize = 14.sp,
+                        style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        lineHeight = 20.sp,
                     )
                 }
             }

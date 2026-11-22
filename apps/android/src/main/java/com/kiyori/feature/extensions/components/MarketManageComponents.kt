@@ -17,13 +17,11 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Error
 import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material.icons.outlined.Add
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -52,6 +50,7 @@ import com.kiyori.feature.extensions.market.MarketReviewReason
 import com.kiyori.feature.extensions.market.MarketReviewState
 import com.kiyori.feature.extensions.market.labelResId
 import com.kiyori.ui.components.CustomScaffold
+import com.kiyori.ui.components.KiyoriAlertDialog
 import com.kiyori.ui.components.kiyoriIconColor
 
 @Composable
@@ -228,7 +227,7 @@ fun MarketManageLabelChip(
 ) {
     Surface(
         modifier = modifier,
-        shape = RoundedCornerShape(999.dp),
+        shape = KiyoriUiShapes.pill,
         color = containerColor
     ) {
         Text(
@@ -327,7 +326,7 @@ private fun MarketReviewFlowStep(
     ) {
         Surface(
             modifier = Modifier.size(7.dp),
-            shape = RoundedCornerShape(999.dp),
+            shape = KiyoriUiShapes.pill,
             color = contentColor
         ) {}
         Spacer(modifier = Modifier.width(4.dp))
@@ -348,7 +347,7 @@ private fun MarketReviewFlowConnector(color: Color) {
         modifier = Modifier
             .width(10.dp)
             .height(1.dp),
-        shape = RoundedCornerShape(999.dp),
+        shape = KiyoriUiShapes.pill,
         color = color.copy(alpha = 0.75f)
     ) {}
 }
@@ -481,7 +480,7 @@ fun MarketManageDeleteDialog(
     canConfirm: Boolean = true,
     errorMessage: String? = null,
 ) {
-    AlertDialog(
+    KiyoriAlertDialog(
         onDismissRequest = { if (!isSaving) onDismiss() },
         title = { Text(titleText) },
         text = {

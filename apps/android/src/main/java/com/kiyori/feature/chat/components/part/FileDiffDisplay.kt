@@ -6,7 +6,6 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Difference
 import androidx.compose.material.icons.filled.SubdirectoryArrowRight
@@ -23,6 +22,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.ai.assistance.operit.R
+import com.kiyori.design.theme.KiyoriUiShapes
 import com.kiyori.ui.components.kiyoriIconColor
 
 // Define a local data class for UI purposes to avoid dependency on the core tools package.
@@ -61,7 +61,7 @@ fun FileDiffDisplay(diff: FileDiff) {
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(4.dp))
+            .clip(KiyoriUiShapes.extraSmall)
             .clickable { showDetailDialog = true }
             .padding(start = 24.dp,bottom = 8.dp) // 左侧的缩进
     ) {

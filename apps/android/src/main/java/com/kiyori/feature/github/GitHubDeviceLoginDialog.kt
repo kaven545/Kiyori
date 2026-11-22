@@ -17,6 +17,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import com.ai.assistance.operit.data.preferences.GitHubAuthPreferences
 import com.kiyori.integration.ai.github.GitHubDeviceLoginState
+import com.kiyori.ui.components.KiyoriAlertDialog
 import kotlinx.coroutines.launch
 
 @Composable
@@ -66,7 +67,7 @@ internal fun GitHubDeviceLoginDialogContent(
         }
     }
 
-    AlertDialog(
+    KiyoriAlertDialog(
         // 返回键/阴影只收起展示；只有明确点击“取消登录”才停止授权。
         onDismissRequest = { if (!cancelling) dismiss() },
         title = { Text("GitHub 验证码授权") },

@@ -1,16 +1,16 @@
 package com.kiyori.feature.toolbox.screens.apppermissions
 
-import androidx.compose.ui.platform.testTag
-import androidx.compose.foundation.selection.toggleable
-import androidx.activity.compose.BackHandler
-import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.ui.res.stringResource
-import com.kiyori.ui.components.LocalIsCurrentScreen
-import com.kiyori.ui.components.RegisterRouteBackGuard
+import android.content.ActivityNotFoundException
 import android.content.Context
+import android.content.Intent
 import android.content.pm.ApplicationInfo
 import android.content.pm.PackageManager
 import android.content.pm.PermissionInfo as AndroidPermissionInfo
+import android.net.Uri
+import android.provider.Settings
+import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.*
 import androidx.compose.animation.core.*
 import androidx.compose.foundation.Image
@@ -20,8 +20,10 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.DirectionsRun
@@ -32,6 +34,7 @@ import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material3.*
 import androidx.compose.material3.MaterialTheme.colorScheme
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -39,11 +42,15 @@ import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalResources
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.core.content.pm.PermissionInfoCompat
 import androidx.core.graphics.drawable.toBitmap
 import androidx.navigation.NavController
@@ -53,22 +60,17 @@ import com.kiyori.design.theme.KiyoriUiShapes
 import com.kiyori.design.theme.resolveColors
 import com.kiyori.platform.util.AppLogger
 import com.kiyori.runtime.tools.system.AndroidShellExecutor
-import com.kiyori.ui.components.CustomScaffold
+import com.kiyori.ui.components.KiyoriAlertDialog
 import com.kiyori.ui.components.KiyoriCompactTextField
-import androidx.compose.foundation.text.KeyboardActions
-import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.ui.platform.LocalFocusManager
-import androidx.compose.ui.text.input.ImeAction
 import com.kiyori.ui.components.KiyoriSemanticIconBadge
+import com.kiyori.ui.components.LocalIsCurrentScreen
+import com.kiyori.ui.components.RegisterRouteBackGuard
 import com.kiyori.ui.components.kiyoriIconColor
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import androidx.compose.ui.platform.LocalResources
-
-private const val RESET_PERMISSION_OPERATION = "reset_permissions"
 
 data class AppInfo(
         val name: String,
@@ -270,55 +272,32 @@ fun AppPermissionsScreen(navController: NavController) {
         }
     }
 
-    // 重置应用权限
-    fun resetAppPermissions() {
-        val packageName = selectedApp?.packageName ?: return
-
-        if (permissionMutationJob?.isActive == true) return
-        permissionMutationRawName = RESET_PERMISSION_OPERATION
-        permissionMutationJob = coroutineScope.launch {
-            try {
-                val result =
-                        withContext(Dispatchers.IO) {
-                            AndroidShellExecutor.executeShellCommand(
-                                    "pm reset-permissions $packageName"
-                            )
-                        }
-
-                if (result.success) {
-                    if (selectedApp?.packageName == packageName) {
-                        loadAppPermissions(packageName)
-                    }
-                } else {
-                    if (selectedApp?.packageName == packageName) {
-                        errorMessage =
-                            localizedResources.getString(
-                                R.string.toolbox_permissions_reset_error,
-                                result.stderr,
-                            )
-                        showError = true
-                    }
-                }
-            } catch (error: CancellationException) {
-                throw error
-            } catch (e: Exception) {
-                if (selectedApp?.packageName == packageName) {
-                    errorMessage =
-                        localizedResources.getString(
-                            R.string.toolbox_permissions_reset_error,
-                            e.message ?: "",
-                        )
-                    showError = true
-                }
-            } finally {
-                permissionMutationRawName = null
-            }
+    var settingsPackage by rememberSaveable { mutableStateOf<String?>(null) }
+    val settingsLauncher = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) {
+        val packageName = settingsPackage
+        settingsPackage = null
+        if (active && packageName != null && selectedApp?.packageName == packageName) {
+            loadAppPermissions(packageName)
         }
     }
 
-    CustomScaffold(
-            // 移除顶部应用栏
-            ) { paddingValues ->
+    fun openAppSettings(packageName: String) {
+        // Android 的 pm reset-permissions 会处理所有应用。这里只向系统设置传递选中应用的包名。
+        settingsPackage = packageName
+        try {
+            settingsLauncher.launch(
+                Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", packageName, null))
+            )
+        } catch (failure: ActivityNotFoundException) {
+            AppLogger.w("AppPermissions", "System app details activity is unavailable")
+            settingsPackage = null
+            errorMessage = localizedResources.getString(R.string.cannot_open_permission_settings)
+            showError = true
+        }
+    }
+
+    // 顶栏由工具路由宿主绘制；这里只铺内容画布，不再套无栏 Scaffold。
+    Box(Modifier.fillMaxSize().background(colorScheme.background)) {
         AnimatedContent(
                 targetState = selectedApp,
                 transitionSpec = {
@@ -331,7 +310,7 @@ fun AppPermissionsScreen(navController: NavController) {
                     }
                 }
         ) { targetApp ->
-            Box(modifier = Modifier.padding(paddingValues)) {
+            Box(modifier = Modifier.fillMaxSize()) {
                 if (targetApp == null) {
                     // 应用列表视图
                     Column(modifier = Modifier.fillMaxSize()) {
@@ -449,14 +428,7 @@ fun AppPermissionsScreen(navController: NavController) {
                             ) {
                                 // 返回按钮
                                 IconButton(
-                                        onClick = {
-                                            permissionLoadJob?.cancel()
-                                            permissionMutationJob?.cancel()
-                                            permissionMutationRawName = null
-                                            selectedAppPermissions = emptyList()
-                                            isPermissionLoading = false
-                                            selectedApp = null
-                                        },
+                                        onClick = ::closeApp,
                                         modifier = Modifier.size(48.dp)
                                 ) {
                                     Icon(
@@ -512,13 +484,11 @@ fun AppPermissionsScreen(navController: NavController) {
                                     )
                                 }
 
-                                // 重置权限按钮
                                 FilledTonalIconButton(
-                                        onClick = { resetAppPermissions() },
-                                        enabled =
-                                                !isPermissionLoading &&
-                                                    permissionMutationRawName == null,
-                                        modifier = Modifier.size(40.dp),
+                                        onClick = { openAppSettings(targetApp.packageName) },
+                                        enabled = selectedApp == targetApp && !isPermissionLoading &&
+                                            permissionMutationRawName == null && settingsPackage == null,
+                                        modifier = Modifier.size(48.dp),
                                         colors =
                                                 IconButtonDefaults.filledTonalIconButtonColors(
                                                         containerColor =
@@ -526,8 +496,8 @@ fun AppPermissionsScreen(navController: NavController) {
                                                 )
                                 ) {
                                     Icon(
-                                            imageVector = Icons.Default.RestartAlt,
-                                            contentDescription = localizedResources.getString(R.string.toolbox_permissions_reset),
+                                            imageVector = Icons.Default.Settings,
+                                            contentDescription = stringResource(R.string.settings),
                                             tint = colorScheme.onSecondaryContainer,
                                             modifier = Modifier.size(20.dp)
                                     )
@@ -548,7 +518,7 @@ fun AppPermissionsScreen(navController: NavController) {
 
                             Card(
                                     modifier = Modifier.fillMaxWidth().padding(16.dp),
-                                    shape = RoundedCornerShape(16.dp),
+                                    shape = KiyoriUiShapes.card,
                                     colors =
                                             CardDefaults.cardColors(
                                                     containerColor =
@@ -755,7 +725,7 @@ fun AppPermissionsScreen(navController: NavController) {
 
     // 错误弹窗，改进UI
     if (active && showError && errorMessage != null) {
-        AlertDialog(
+        KiyoriAlertDialog(
                 onDismissRequest = { showError = false },
                 title = {
                     Row(verticalAlignment = Alignment.CenterVertically) {
@@ -779,7 +749,6 @@ fun AppPermissionsScreen(navController: NavController) {
                                     )
                     ) { Text(localizedResources.getString(R.string.confirm)) }
                 },
-                shape = RoundedCornerShape(16.dp),
                 containerColor = colorScheme.surface,
                 iconContentColor = colorScheme.error
         )
@@ -829,8 +798,8 @@ fun AppItem(app: AppInfo, onClick: () -> Unit) {
     Card(
             onClick = onClick,
             modifier = Modifier.fillMaxWidth().padding(vertical = 6.dp),
-            elevation = CardDefaults.cardElevation(defaultElevation = 1.dp),
-            shape = RoundedCornerShape(12.dp),
+            elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
+            shape = KiyoriUiShapes.control,
             colors =
                     CardDefaults.cardColors(
                             containerColor = colorScheme.surface,
@@ -949,9 +918,9 @@ fun PermissionItem(
                             .padding(vertical = 6.dp, horizontal = 2.dp)
                             .shadow(
                                     elevation = animatedElevation,
-                                    shape = RoundedCornerShape(12.dp)
+                                    shape = KiyoriUiShapes.control
                             ),
-            shape = RoundedCornerShape(12.dp),
+            shape = KiyoriUiShapes.control,
             elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
             colors =
                     CardDefaults.cardColors(
@@ -1035,8 +1004,7 @@ fun PermissionItem(
                             style = MaterialTheme.typography.bodySmall,
                             color =
                                     if (permission.granted) colorScheme.onSurfaceVariant
-                                    else colorScheme.onSurfaceVariant.copy(alpha = 0.7f),
-                            lineHeight = 16.sp
+                                    else colorScheme.onSurfaceVariant.copy(alpha = 0.7f)
                     )
                 }
 

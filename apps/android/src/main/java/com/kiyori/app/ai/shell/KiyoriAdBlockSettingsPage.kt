@@ -1,20 +1,18 @@
 package com.kiyori.app.ai.shell
 
-import com.kiyori.ui.components.settings.KiyoriCollapsingSettingsPage
-import android.widget.Toast
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Block
 import androidx.compose.material.icons.filled.CheckCircle
@@ -30,13 +28,11 @@ import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material.icons.outlined.Refresh
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
@@ -71,7 +67,11 @@ import com.kiyori.runtime.browser.browser.BrowserAdBlockSubscriptionGroup
 import com.kiyori.runtime.browser.browser.BrowserAdBlockSubscriptionRefreshOrigin
 import com.kiyori.runtime.browser.browser.BrowserAdBlockSubscriptionRefreshProgress
 import com.kiyori.runtime.browser.browser.browserAdBlockSubscriptionRefreshErrorMessage
+import com.kiyori.ui.components.KiyoriAlertDialog
+import com.kiyori.ui.components.KiyoriOutlinedTextField
 import com.kiyori.ui.components.KiyoriSearchField
+import com.kiyori.ui.components.rememberKiyoriSnackbarFeedback
+import com.kiyori.ui.components.settings.KiyoriCollapsingSettingsPage
 import java.text.DateFormat
 import java.text.NumberFormat
 import java.util.Date
@@ -138,6 +138,8 @@ internal fun KiyoriAdBlockSettingsPage(
     modifier: Modifier = Modifier,
 ) {
     val context = LocalContext.current
+    // 结果提示属于本页，用页内 Snackbar；离开页面后不再弹出与当前界面无关的提示。
+    val feedback = rememberKiyoriSnackbarFeedback()
     val appContext = context.applicationContext
     val store = remember(appContext) { BrowserAdBlockStore.getInstance(appContext) }
     val state by store.state.collectAsState()
@@ -166,11 +168,7 @@ internal fun KiyoriAdBlockSettingsPage(
         mutation: () -> Unit,
     ): Boolean {
         if (!runtimeStatus.ready) {
-            Toast.makeText(
-                context,
-                browserAdBlockRuntimeStatusDescription(runtimeStatus),
-                Toast.LENGTH_SHORT,
-            ).show()
+            feedback.show(browserAdBlockRuntimeStatusDescription(runtimeStatus))
             return false
         }
         return try {
@@ -178,22 +176,14 @@ internal fun KiyoriAdBlockSettingsPage(
             true
         } catch (error: Exception) {
             AppLogger.e("KiyoriAdBlockSettings", "Failed to $action", error)
-            Toast.makeText(
-                context,
-                "广告拦截设置保存失败",
-                Toast.LENGTH_SHORT,
-            ).show()
+            feedback.show("广告拦截设置保存失败")
             false
         }
     }
 
     fun refreshSubscription(subscription: BrowserAdBlockSubscription) {
         if (!runtimeStatus.ready) {
-            Toast.makeText(
-                context,
-                browserAdBlockRuntimeStatusDescription(runtimeStatus),
-                Toast.LENGTH_SHORT,
-            ).show()
+            feedback.show(browserAdBlockRuntimeStatusDescription(runtimeStatus))
             return
         }
         if (subscription.id in refreshingSubscriptionIds || subscriptionRefreshProgress != null) {
@@ -202,11 +192,7 @@ internal fun KiyoriAdBlockSettingsPage(
         scope.launch {
             store.refreshSubscription(subscription.id).fold(
                 onSuccess = {
-                    Toast.makeText(
-                        context,
-                        "订阅“${subscription.name}”已更新",
-                        Toast.LENGTH_SHORT,
-                    ).show()
+                    feedback.show("订阅“${subscription.name}”已更新")
                 },
                 onFailure = { error ->
                     AppLogger.e(
@@ -214,11 +200,7 @@ internal fun KiyoriAdBlockSettingsPage(
                         "Failed to refresh subscription ${subscription.id}",
                         error,
                     )
-                    Toast.makeText(
-                        context,
-                        browserAdBlockSubscriptionRefreshErrorMessage(error),
-                        Toast.LENGTH_SHORT,
-                    ).show()
+                    feedback.show(browserAdBlockSubscriptionRefreshErrorMessage(error))
                 },
             )
         }
@@ -226,11 +208,7 @@ internal fun KiyoriAdBlockSettingsPage(
 
     fun refreshAllSubscriptions() {
         if (!runtimeStatus.ready) {
-            Toast.makeText(
-                context,
-                browserAdBlockRuntimeStatusDescription(runtimeStatus),
-                Toast.LENGTH_SHORT,
-            ).show()
+            feedback.show(browserAdBlockRuntimeStatusDescription(runtimeStatus))
             return
         }
         if (subscriptionRefreshProgress != null || refreshingSubscriptionIds.isNotEmpty()) {
@@ -245,7 +223,7 @@ internal fun KiyoriAdBlockSettingsPage(
                     } else {
                         "更新完成：成功 ${summary.refreshedCount}，失败 ${summary.failedCount}"
                     }
-                Toast.makeText(context, message, Toast.LENGTH_SHORT).show()
+                feedback.show(message)
             } catch (error: CancellationException) {
                 throw error
             } catch (error: Exception) {
@@ -254,7 +232,7 @@ internal fun KiyoriAdBlockSettingsPage(
                     "Failed to refresh all ad-block subscriptions",
                     error,
                 )
-                Toast.makeText(context, "订阅更新失败", Toast.LENGTH_SHORT).show()
+                feedback.show("订阅更新失败")
             }
         }
     }
@@ -266,6 +244,7 @@ internal fun KiyoriAdBlockSettingsPage(
         title = section.title,
         onBack = onBack,
         modifier = modifier,
+        snackbarHostState = feedback.hostState,
     ) {
         when (section) {
             KiyoriAdBlockSettingsSection.OVERVIEW -> {
@@ -823,9 +802,8 @@ internal fun KiyoriAdBlockSettingsPage(
     }
 
     deleteRequest?.let { request ->
-        AlertDialog(
+        KiyoriAlertDialog(
             onDismissRequest = { deleteRequest = null },
-            shape = KiyoriUiShapes.dialog,
             title = { Text(request.title) },
             text = {
                 Text(
@@ -1664,14 +1642,13 @@ private fun KiyoriAdBlockEditorDialog(
                 onDismiss = onDismiss,
                 onConfirm = { onSaveNetworkRule(request.rule, value) },
             ) {
-                OutlinedTextField(
+                KiyoriOutlinedTextField(
                     value = value,
                     onValueChange = { value = it },
                     label = { Text("规则") },
                     modifier = Modifier.fillMaxWidth(),
                     minLines = 2,
                     maxLines = 5,
-                    shape = RoundedCornerShape(KIYORI_SETTINGS_FIELD_CORNER_RADIUS_DP.dp),
                     colors = kiyoriSettingsOutlinedTextFieldColors(),
                 )
             }
@@ -1691,23 +1668,21 @@ private fun KiyoriAdBlockEditorDialog(
                 onDismiss = onDismiss,
                 onConfirm = { onSaveElementRule(request.rule, domain, selector) },
             ) {
-                OutlinedTextField(
+                KiyoriOutlinedTextField(
                     value = domain,
                     onValueChange = { domain = it },
                     label = { Text("站点域名") },
                     modifier = Modifier.fillMaxWidth(),
                     singleLine = true,
-                    shape = RoundedCornerShape(KIYORI_SETTINGS_FIELD_CORNER_RADIUS_DP.dp),
                     colors = kiyoriSettingsOutlinedTextFieldColors(),
                 )
-                OutlinedTextField(
+                KiyoriOutlinedTextField(
                     value = selector,
                     onValueChange = { selector = it },
                     label = { Text("CSS selector") },
                     modifier = Modifier.fillMaxWidth(),
                     minLines = 2,
                     maxLines = 5,
-                    shape = RoundedCornerShape(KIYORI_SETTINGS_FIELD_CORNER_RADIUS_DP.dp),
                     colors = kiyoriSettingsOutlinedTextFieldColors(),
                 )
             }
@@ -1722,13 +1697,12 @@ private fun KiyoriAdBlockEditorDialog(
                 onDismiss = onDismiss,
                 onConfirm = { onSaveAllowlistDomain(domain) },
             ) {
-                OutlinedTextField(
+                KiyoriOutlinedTextField(
                     value = domain,
                     onValueChange = { domain = it },
                     label = { Text("站点域名") },
                     modifier = Modifier.fillMaxWidth(),
                     singleLine = true,
-                    shape = RoundedCornerShape(KIYORI_SETTINGS_FIELD_CORNER_RADIUS_DP.dp),
                     colors = kiyoriSettingsOutlinedTextFieldColors(),
                 )
             }
@@ -1755,23 +1729,21 @@ private fun KiyoriAdBlockEditorDialog(
                     onSaveSubscription(request.subscription, name, url)
                 },
             ) {
-                OutlinedTextField(
+                KiyoriOutlinedTextField(
                     value = name,
                     onValueChange = { name = it },
                     label = { Text("订阅名称") },
                     modifier = Modifier.fillMaxWidth(),
                     singleLine = true,
-                    shape = RoundedCornerShape(KIYORI_SETTINGS_FIELD_CORNER_RADIUS_DP.dp),
                     colors = kiyoriSettingsOutlinedTextFieldColors(),
                 )
-                OutlinedTextField(
+                KiyoriOutlinedTextField(
                     value = url,
                     onValueChange = { url = it },
                     label = { Text("HTTP(S) 订阅地址") },
                     modifier = Modifier.fillMaxWidth(),
                     minLines = 2,
                     maxLines = 4,
-                    shape = RoundedCornerShape(KIYORI_SETTINGS_FIELD_CORNER_RADIUS_DP.dp),
                     colors = kiyoriSettingsOutlinedTextFieldColors(),
                 )
             }
@@ -1788,9 +1760,8 @@ private fun AdBlockEditorDialogFrame(
     onConfirm: () -> Unit,
     fields: @Composable () -> Unit,
 ) {
-    AlertDialog(
+    KiyoriAlertDialog(
         onDismissRequest = onDismiss,
-        shape = KiyoriUiShapes.dialog,
         title = { Text(title) },
         text = {
             Column(

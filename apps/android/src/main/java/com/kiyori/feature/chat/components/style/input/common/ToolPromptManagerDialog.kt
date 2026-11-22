@@ -11,8 +11,6 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -34,8 +32,10 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.ai.assistance.operit.R
+import com.kiyori.design.theme.KiyoriUiShapes
 import com.kiyori.platform.util.LocaleUtils
 import com.kiyori.runtime.config.SystemToolPrompts
+import com.kiyori.ui.components.KiyoriAlertDialog
 import sh.calvin.reorderable.ReorderableItem
 import sh.calvin.reorderable.rememberReorderableLazyListState
 
@@ -77,7 +77,7 @@ fun ToolPromptManagerDialog(
         onSaveToolOrder(newOrder)
     }
 
-    AlertDialog(
+    KiyoriAlertDialog(
         onDismissRequest = onDismissRequest,
         confirmButton = {
             TextButton(onClick = onDismissRequest) {
@@ -87,7 +87,7 @@ fun ToolPromptManagerDialog(
         title = {
             Text(
                 text = stringResource(R.string.tool_prompt_manager_title),
-                fontSize = 16.sp,
+                style = MaterialTheme.typography.bodyLarge,
                 fontWeight = FontWeight.Bold,
             )
         },
@@ -118,12 +118,12 @@ fun ToolPromptManagerDialog(
                                 .fillMaxWidth()
                                 .then(
                                     if (isDragging) {
-                                        Modifier.shadow(elevation, RoundedCornerShape(8.dp))
+                                        Modifier.shadow(elevation, KiyoriUiShapes.small)
                                     } else {
                                         Modifier
                                     }
                                 ),
-                            shape = RoundedCornerShape(8.dp),
+                            shape = KiyoriUiShapes.small,
                             color = if (isDragging) {
                                 MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f)
                             } else {
@@ -141,13 +141,13 @@ fun ToolPromptManagerDialog(
                                 Column(modifier = Modifier.weight(1f)) {
                                     Text(
                                         text = tool.name,
-                                        fontSize = 13.sp,
+                                        style = MaterialTheme.typography.bodyMedium,
                                         fontWeight = FontWeight.Medium,
                                         color = MaterialTheme.colorScheme.onSurface,
                                     )
                                     Text(
                                         text = tool.categoryName,
-                                        fontSize = 11.sp,
+                                        style = MaterialTheme.typography.labelSmall,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                                     )
                                 }
@@ -182,7 +182,7 @@ fun ToolPromptManagerDialog(
                         Text(
                             text = stringResource(R.string.manage_packages),
                             color = MaterialTheme.colorScheme.primary,
-                            fontSize = 13.sp,
+                            style = MaterialTheme.typography.bodyMedium,
                         )
                     }
                 }

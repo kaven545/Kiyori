@@ -12,7 +12,6 @@ import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -26,14 +25,15 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.ClipEntry
 import androidx.compose.ui.platform.LocalClipboard
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.platform.LocalView
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import com.kiyori.design.theme.KiyoriUiShapes
 import com.kiyori.feature.chat.webview.workspace.editor.EDITOR_QUICK_SYMBOLS
 import com.kiyori.feature.chat.webview.workspace.editor.EditorInteractionState
 import com.kiyori.feature.chat.webview.workspace.editor.NativeCodeEditor
@@ -41,7 +41,9 @@ import com.kiyori.feature.files.FileManagerContentHost
 import com.kiyori.feature.files.GallerySourceActions
 import com.kiyori.feature.files.models.FileManagerLocation
 import com.kiyori.feature.files.viewmodel.FileManagerViewModel
+import com.kiyori.ui.components.KiyoriAlertDialog
 import com.kiyori.ui.components.KiyoriModalBottomDrawer
+import com.kiyori.ui.components.KiyoriOutlinedTextField
 import com.kiyori.ui.components.KiyoriSearchField
 import kotlin.math.roundToInt
 import kotlinx.coroutines.CancellationException
@@ -262,7 +264,7 @@ internal fun DocumentViewerScreen(workspace: DocumentWorkspace, onHome: () -> Un
         }
     }
 
-    if (readerVersionChoice) AlertDialog(
+    if (readerVersionChoice) KiyoriAlertDialog(
         onDismissRequest = { readerVersionChoice = false },
         icon = { Icon(Icons.Outlined.MenuBook, null) },
         title = { Text("选择阅读版本") },
@@ -539,7 +541,7 @@ internal fun DocumentViewerScreen(workspace: DocumentWorkspace, onHome: () -> Un
     // 打开抽屉后 panel 变化不会自动关闭旧抽屉；OUTLINE 由 PAGE_LAYOUT 触发时共用同一层。
     if (officeExports) DocumentOfficeExportsDialog(workspace) { officeExports = false }
     // 未配置语音服务不能静默失败：按钮照常可点，引擎拒绝初始化时把用户送到语音设置。
-    if (voiceSetup) AlertDialog(onDismissRequest = { voiceSetup = false },
+    if (voiceSetup) KiyoriAlertDialog(onDismissRequest = { voiceSetup = false },
         icon = { Icon(Icons.Outlined.RecordVoiceOver, null) }, title = { Text("语音服务尚未就绪") },
         text = { Text("朗读复用应用的语音服务，当前引擎没有完成初始化。请先在语音设置中选择并测试一个 TTS 服务，" +
             "再回到文档继续朗读。前往设置会离开工作台，当前文档与阅读位置保留。" +
@@ -558,7 +560,7 @@ internal fun DocumentViewerScreen(workspace: DocumentWorkspace, onHome: () -> Un
         imageActions = GallerySourceActions(settings = onSettings)) }
     pendingLink?.let { target ->
         val problem = remember(target) { runCatching { documentWebLink(target) }.exceptionOrNull()?.message }
-        AlertDialog(onDismissRequest = { pendingLink = null }, title = { Text("打开文档中的链接") }, text = {
+        KiyoriAlertDialog(onDismissRequest = { pendingLink = null }, title = { Text("打开文档中的链接") }, text = {
             Column(Modifier.heightIn(max = 280.dp).verticalScroll(rememberScrollState())) {
                 Text("请核对目标地址。打开后将在浏览器的新标签中查看，当前文档会保留。", style = MaterialTheme.typography.bodyMedium)
                 Spacer(Modifier.height(12.dp))
@@ -701,8 +703,8 @@ private fun DocumentViewerSymbols(enabled: Boolean, onSymbol: (String) -> Unit) 
     LazyRow(Modifier.fillMaxWidth().height(48.dp), contentPadding = PaddingValues(horizontal = 4.dp)) {
         items(EDITOR_QUICK_SYMBOLS) { symbol ->
             Box(Modifier.width(40.dp).fillMaxHeight().clickable(enabled = enabled) { onSymbol(symbol) }, contentAlignment = Alignment.Center) {
-                Box(Modifier.size(32.dp).clip(RoundedCornerShape(6.dp))
-                    .border(1.dp, MaterialTheme.colorScheme.outlineVariant, RoundedCornerShape(6.dp)), contentAlignment = Alignment.Center) {
+                Box(Modifier.size(32.dp).clip(KiyoriUiShapes.small)
+                    .border(1.dp, MaterialTheme.colorScheme.outlineVariant, KiyoriUiShapes.small), contentAlignment = Alignment.Center) {
                     Text(symbol, style = MaterialTheme.typography.bodyMedium)
                 }
             }
@@ -732,7 +734,7 @@ private fun DocumentViewerFindBar(mode: DocumentViewerMode, search: DocumentSear
         if (mode == DocumentViewerMode.EDIT) {
             TextButton(onClick = { onShowReplace(!showReplace) }) { Text(if (showReplace) "收起替换" else "替换文字") }
             if (showReplace) {
-                OutlinedTextField(replacement, onReplacement, Modifier.fillMaxWidth(), label = { Text("替换为") }, singleLine = true)
+                KiyoriOutlinedTextField(replacement, onReplacement, Modifier.fillMaxWidth(), label = { Text("替换为") }, singleLine = true)
                 Row {
                     TextButton(onClick = onReplaceCurrent, enabled = !busy && results.matches.isNotEmpty()) { Text("替换当前") }
                     TextButton(onClick = onReplaceAll, enabled = !busy && results.matches.isNotEmpty() && !results.truncated) { Text("全部替换") }
@@ -746,8 +748,8 @@ private fun DocumentViewerFindBar(mode: DocumentViewerMode, search: DocumentSear
 private fun DocumentGoToLineDialog(document: WorkspaceDocument, cursorLine: Int, onJump: (Int) -> Unit, onDismiss: () -> Unit) {
     var value by remember { mutableStateOf(cursorLine.toString()) }
     var error by remember { mutableStateOf<String?>(null) }
-    AlertDialog(onDismissRequest = onDismiss, title = { Text("跳转到行") }, text = {
-        OutlinedTextField(value, { value = it; error = null }, label = { Text("行号") }, singleLine = true,
+    KiyoriAlertDialog(onDismissRequest = onDismiss, title = { Text("跳转到行") }, text = {
+        KiyoriOutlinedTextField(value, { value = it; error = null }, label = { Text("行号") }, singleLine = true,
             isError = error != null, supportingText = { error?.let { Text(it) } })
     }, confirmButton = { TextButton(onClick = {
         try { onJump(documentLineOffset(document.text, value.toIntOrNull() ?: 0)); onDismiss() }

@@ -1,17 +1,18 @@
 package com.kiyori.feature.anime
 
 import com.kiyori.platform.logging.KiyoriLogger
+import com.kiyori.ui.components.KiyoriAlertDialog
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
-import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
+import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.KeyboardArrowRight
 import androidx.compose.material.icons.automirrored.outlined.ViewList
@@ -30,17 +31,17 @@ import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import com.kiyori.ui.components.LocalIsCurrentScreen
 import com.kiyori.feature.bilibili.BiliSearchTopBar
 import com.kiyori.feature.bilibili.BiliTopBar
 import com.kiyori.feature.bilibili.bangumi.BangumiCoverCard
 import com.kiyori.platform.bilibili.BangumiCard
 import com.kiyori.ui.components.*
-import kotlinx.coroutines.*
+import com.kiyori.ui.components.LocalIsCurrentScreen
 import java.time.LocalDate
+import kotlinx.coroutines.*
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
-import kotlinx.coroutines.flow.distinctUntilChanged
 
 /** 宿主注入来源保持的设置入口；番剧页面不直接依赖产品壳。 */
 internal val LocalAnimeOpenSettingsHome = staticCompositionLocalOf<(() -> Unit)?> { null }
@@ -422,7 +423,20 @@ internal fun AnimeScreen(offlinePreview: Boolean = false,networkOverride: AnimeN
             when {
                 subjectId != null -> {
                     val subject = detail
-                    if(subject == null) AnimeMessage(detailError ?: "加载番剧详情…")
+                    if (subject == null) {
+                        val message = detailError
+                        if (message == null) {
+                            KiyoriStateMessage(title = "加载番剧详情…", badge = {
+                                CircularProgressIndicator(Modifier.size(28.dp))
+                            })
+                        } else {
+                            KiyoriStateMessage(
+                                title = "无法加载番剧详情",
+                                description = message,
+                                action = { TextButton(onClick = { detailRefresh++ }) { Text("重试") } },
+                            )
+                        }
+                    }
                     else AnimeDetail(subject,episodes,related,detailError,library,orderedSourceRules,selectedRule,{ cancelOperation(); selectedRule = it; sourceItems = null; roads = null },
                         sourceKeyword,{ sourceKeyword = it },sourceItems,roads,roadIndex,{ roadIndex = it },
                         onCollect = { status -> run("保存追番") { repo.collect(subject,status) } },
@@ -536,7 +550,7 @@ internal fun AnimeScreen(offlinePreview: Boolean = false,networkOverride: AnimeN
             })
     }
     }
-    if(operationLabel.isNotEmpty() && operationModal) AlertDialog(onDismissRequest = ::cancelOperation,title = { Text(operationLabel) },
+    if(operationLabel.isNotEmpty() && operationModal) KiyoriAlertDialog(onDismissRequest = ::cancelOperation,title = { Text(operationLabel) },
         text = { Row(verticalAlignment = Alignment.CenterVertically,horizontalArrangement = Arrangement.spacedBy(16.dp)) {
             CircularProgressIndicator(Modifier.size(28.dp)); Text("正在处理，请稍候")
         } },confirmButton = { TextButton(::cancelOperation) { Text("取消") } })

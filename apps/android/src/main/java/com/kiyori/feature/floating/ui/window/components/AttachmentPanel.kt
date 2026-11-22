@@ -200,7 +200,7 @@ private fun AttachmentOption(icon: ImageVector, label: String, onClick: () -> Un
         Box(
             modifier = Modifier
                 .size(50.dp)
-                .clip(RoundedCornerShape(12.dp))
+                .clip(KiyoriUiShapes.control)
                 .background(
                     com.kiyori.ui.components.kiyoriIconColors(icon).container
                 ),

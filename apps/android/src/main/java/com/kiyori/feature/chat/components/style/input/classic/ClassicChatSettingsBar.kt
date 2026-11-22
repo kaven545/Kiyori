@@ -9,7 +9,6 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.toggleable
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
@@ -39,6 +38,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -93,7 +93,6 @@ import java.text.DecimalFormat
 import kotlin.math.roundToInt
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
-import androidx.compose.ui.platform.LocalResources
 
 @Composable
 fun ClassicChatSettingsBar(
@@ -755,7 +754,7 @@ fun ClassicChatSettingsBar(
                         ) {
                             Text(
                                 text = infoPopupContent!!.first,
-                                fontSize = 16.sp,
+                                style = MaterialTheme.typography.bodyLarge,
                                 fontWeight = FontWeight.Bold,
                                 color = MaterialTheme.colorScheme.onSurface,
                                 textAlign = TextAlign.Center
@@ -765,10 +764,8 @@ fun ClassicChatSettingsBar(
 
                             Text(
                                 text = infoPopupContent!!.second,
-                                fontSize = 14.sp,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                lineHeight = 20.sp
-                            )
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
                     }
                 }
@@ -832,7 +829,7 @@ private fun SettingItem(
         // 文本
         Text(
             text = title,
-            fontSize = 13.sp,
+            style = MaterialTheme.typography.bodyMedium,
             fontWeight = FontWeight.Normal,
             maxLines = 2,
             overflow = TextOverflow.Ellipsis,
@@ -906,7 +903,7 @@ private fun SettingSliderItem(
             }
             Text(
                 text = label,
-                fontSize = 13.sp,
+                style = MaterialTheme.typography.bodyMedium,
                 fontWeight = FontWeight.Normal,
                 color = MaterialTheme.colorScheme.onSurface,
                 modifier = Modifier.padding(horizontal = 8.dp)
@@ -917,14 +914,14 @@ private fun SettingSliderItem(
                     text = valueLabel(sliderValue),
                     color = MaterialTheme.colorScheme.primary,
                     fontWeight = FontWeight.Bold,
-                    fontSize = 13.sp,
+                    style = MaterialTheme.typography.bodyMedium,
                     textAlign = TextAlign.Center,
                     modifier =
                         Modifier
                             .width(50.dp)
                             .background(
                                 MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f),
-                                RoundedCornerShape(4.dp),
+                                KiyoriUiShapes.extraSmall,
                             )
                             .padding(horizontal = 4.dp, vertical = 2.dp),
                 )
@@ -941,7 +938,7 @@ private fun SettingSliderItem(
                         .width(50.dp)
                         .background(
                             MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f),
-                            RoundedCornerShape(4.dp)
+                            KiyoriUiShapes.extraSmall
                         )
                         .padding(horizontal = 4.dp, vertical = 2.dp),
                     textStyle = TextStyle(
@@ -971,7 +968,7 @@ private fun SettingSliderItem(
                 if (unitText != null) {
                     Text(
                         text = unitText,
-                        fontSize = 13.sp,
+                        style = MaterialTheme.typography.bodyMedium,
                         fontWeight = FontWeight.Bold,
                         color = MaterialTheme.colorScheme.primary,
                         modifier = Modifier.padding(start = 2.dp)
@@ -1063,7 +1060,7 @@ private fun ClassicSettingsFoldSection(
             Text(
                 text = title,
                 color = MaterialTheme.colorScheme.onSurface,
-                fontSize = 13.sp,
+                style = MaterialTheme.typography.bodyMedium,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
             )
@@ -1072,7 +1069,7 @@ private fun ClassicSettingsFoldSection(
                 text = value,
                 modifier = Modifier.weight(1f),
                 color = MaterialTheme.colorScheme.primary,
-                fontSize = 13.sp,
+                style = MaterialTheme.typography.bodyMedium,
                 fontWeight = FontWeight.Bold,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
@@ -1123,7 +1120,7 @@ private fun ToolPermissionSettingItem(
             Text(
                 text = stringResource(R.string.permission_level),
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
-                fontSize = 12.sp,
+                style = MaterialTheme.typography.bodySmall,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
             )
@@ -1146,7 +1143,7 @@ private fun ToolPermissionSettingItem(
                         Modifier
                             .weight(1f)
                             .heightIn(min = 40.dp)
-                            .clip(RoundedCornerShape(999.dp))
+                            .clip(KiyoriUiShapes.pill)
                             .background(
                                 if (isSelected) MaterialTheme.colorScheme.primary
                                 else Color.Transparent
@@ -1155,7 +1152,7 @@ private fun ToolPermissionSettingItem(
                                 1.dp,
                                 if (isSelected) MaterialTheme.colorScheme.primary
                                 else MaterialTheme.colorScheme.outline.copy(alpha = 0.65f),
-                                RoundedCornerShape(999.dp)
+                                KiyoriUiShapes.pill
                             )
                             .padding(horizontal = 10.dp)
                             .clickable {
@@ -1176,7 +1173,7 @@ private fun ToolPermissionSettingItem(
                         color =
                             if (isSelected) MaterialTheme.colorScheme.onPrimary
                             else MaterialTheme.colorScheme.onSurface,
-                        fontSize = 12.sp,
+                        style = MaterialTheme.typography.bodySmall,
                         fontWeight = FontWeight.Bold,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
@@ -1199,7 +1196,7 @@ private fun ToolPermissionSettingItem(
             Text(
                 text = stringResource(R.string.manage_tools),
                 color = MaterialTheme.colorScheme.primary,
-                fontSize = 13.sp
+                style = MaterialTheme.typography.bodyMedium
             )
         }
     }
@@ -1235,7 +1232,7 @@ private fun ThinkingSettingsItem(
         Box(
             modifier =
                 Modifier.fillMaxWidth()
-                    .clip(RoundedCornerShape(4.dp))
+                    .clip(KiyoriUiShapes.extraSmall)
                     .background(
                         if (isChecked) MaterialTheme.colorScheme.primary.copy(alpha = 0.1f)
                         else Color.Transparent
@@ -1268,7 +1265,7 @@ private fun ThinkingSettingsItem(
                 }
                 Text(
                     text = title,
-                    fontSize = 13.sp,
+                    style = MaterialTheme.typography.bodyMedium,
                     fontWeight = if (isChecked) FontWeight.Bold else FontWeight.Normal,
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
@@ -1341,7 +1338,7 @@ private fun ThinkingSettingsItem(
             ) {
                 Text(
                     text = stringResource(R.string.thinking_settings) + ":",
-                    fontSize = 13.sp,
+                    style = MaterialTheme.typography.bodyMedium,
                     fontWeight = FontWeight.Normal,
                     color = MaterialTheme.colorScheme.onSurface,
                     modifier = Modifier.clearAndSetSemantics {}
@@ -1349,7 +1346,7 @@ private fun ThinkingSettingsItem(
                 Spacer(modifier = Modifier.width(8.dp))
                 Text(
                     text = thinkingTypeText,
-                    fontSize = 13.sp,
+                    style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.primary,
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
@@ -1489,7 +1486,7 @@ private fun MemorySelectorItem(
             ) {
                 Text(
                     text = stringResource(R.string.memory) + ":",
-                    fontSize = 13.sp,
+                    style = MaterialTheme.typography.bodyMedium,
                     fontWeight = FontWeight.Normal,
                     color = MaterialTheme.colorScheme.onSurface,
                     modifier = Modifier.clearAndSetSemantics {}
@@ -1497,7 +1494,7 @@ private fun MemorySelectorItem(
                 Spacer(modifier = Modifier.width(8.dp))
                 Text(
                     text = currentProfile?.name ?: stringResource(R.string.common_not_selected),
-                    fontSize = 13.sp,
+                    style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.primary,
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
@@ -1529,7 +1526,7 @@ private fun MemorySelectorItem(
                     Box(
                             modifier =
                                     Modifier.fillMaxWidth()
-                            .clip(RoundedCornerShape(4.dp))
+                            .clip(KiyoriUiShapes.extraSmall)
                                             .background(
                                                     if (isSelected)
                                                             MaterialTheme.colorScheme.primary.copy(
@@ -1549,7 +1546,7 @@ private fun MemorySelectorItem(
                                 color =
                                         if (isSelected) MaterialTheme.colorScheme.primary
                                         else MaterialTheme.colorScheme.onSurface,
-                            fontSize = 13.sp,
+                            style = MaterialTheme.typography.bodyMedium,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
                         )
@@ -1565,7 +1562,7 @@ private fun MemorySelectorItem(
                         .clickable(onClick = onManageClick),
                     contentAlignment = Alignment.Center
                 ) {
-                    Text(stringResource(R.string.manage_config), color = MaterialTheme.colorScheme.primary, fontSize = 13.sp)
+                    Text(stringResource(R.string.manage_config), color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.bodyMedium)
                 }
             }
         }
@@ -1641,7 +1638,7 @@ private fun ModelSelectorItem(
             ) {
                 Text(
                     text = stringResource(R.string.model) + ":",
-                    fontSize = 13.sp,
+                    style = MaterialTheme.typography.bodyMedium,
                     fontWeight = FontWeight.Normal,
                     color = MaterialTheme.colorScheme.onSurface,
                     modifier = Modifier.clearAndSetSemantics {}
@@ -1653,7 +1650,7 @@ private fun ModelSelectorItem(
                     val selectedModel = getModelByIndex(config.modelName, validIndex)
                     Text(
                         text = selectedModel.ifEmpty { stringResource(R.string.common_not_selected) },
-                        fontSize = 13.sp,
+                        style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.primary,
                         maxLines = 2,
                         overflow = TextOverflow.Ellipsis,
@@ -1664,7 +1661,7 @@ private fun ModelSelectorItem(
                     )
                 } ?: Text(
                     text = stringResource(R.string.common_not_selected),
-                    fontSize = 13.sp,
+                    style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.primary,
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
@@ -1699,7 +1696,7 @@ private fun ModelSelectorItem(
                         Box(
                                 modifier =
                                         Modifier.fillMaxWidth()
-                                .clip(RoundedCornerShape(4.dp))
+                                .clip(KiyoriUiShapes.extraSmall)
                                                 .background(
                                                         if (isSelected)
                                                                 MaterialTheme.colorScheme.primary.copy(
@@ -1735,7 +1732,7 @@ private fun ModelSelectorItem(
                                         color =
                                                 if (isSelected) MaterialTheme.colorScheme.primary
                                                 else MaterialTheme.colorScheme.onSurface,
-                                    fontSize = 13.sp,
+                                    style = MaterialTheme.typography.bodyMedium,
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis,
                                     modifier = Modifier.weight(1f)
@@ -1780,7 +1777,7 @@ private fun ModelSelectorItem(
                                     Box(
                                         modifier = Modifier
                                             .fillMaxWidth()
-                                            .clip(RoundedCornerShape(4.dp))
+                                            .clip(KiyoriUiShapes.extraSmall)
                                             .background(
                                                 if (isModelSelected)
                                                     MaterialTheme.colorScheme.primary.copy(alpha = 0.15f)
@@ -1799,7 +1796,7 @@ private fun ModelSelectorItem(
                                     ) {
                                         Text(
                                             text = modelName,
-                                            fontSize = 12.sp,
+                                            style = MaterialTheme.typography.bodySmall,
                                             fontWeight = if (isModelSelected) FontWeight.Bold else FontWeight.Normal,
                                             color = if (isModelSelected) 
                                                 MaterialTheme.colorScheme.primary 
@@ -1827,7 +1824,7 @@ private fun ModelSelectorItem(
                         .clickable(onClick = onManageClick),
                     contentAlignment = Alignment.Center
                 ) {
-                    Text(stringResource(R.string.manage_config), color = MaterialTheme.colorScheme.primary, fontSize = 13.sp)
+                    Text(stringResource(R.string.manage_config), color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.bodyMedium)
                 }
             }
         }
@@ -1851,9 +1848,9 @@ private fun ActionSettingItem(
                         .border(
                                 1.dp,
                                 MaterialTheme.colorScheme.primary.copy(alpha = 0.7f),
-                                RoundedCornerShape(8.dp)
+                                KiyoriUiShapes.small
                         )
-                        .clip(RoundedCornerShape(8.dp))
+                        .clip(KiyoriUiShapes.small)
                         .semantics {
                             contentDescription = title
                         }
@@ -1885,7 +1882,7 @@ private fun ActionSettingItem(
         // 文本
         Text(
             text = title,
-            fontSize = 13.sp,
+            style = MaterialTheme.typography.bodyMedium,
             fontWeight = FontWeight.Normal,
             maxLines = 2,
             overflow = TextOverflow.Ellipsis,

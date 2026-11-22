@@ -1,9 +1,5 @@
 package com.kiyori.app.ai.shell
 
-import com.kiyori.ui.components.settings.KiyoriCollapsingSettingsHeader
-import com.kiyori.ui.components.settings.KiyoriSettingsGroupCard
-import com.kiyori.ui.components.settings.KiyoriSettingsNavigationIcon
-import com.kiyori.ui.components.settings.calculateKiyoriSettingsHeaderFrame
 import android.os.Environment
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -36,13 +32,12 @@ import com.ai.assistance.operit.data.preferences.FileManagerHomeShortcut
 import com.ai.assistance.operit.data.preferences.FileManagerPreferences
 import com.ai.assistance.operit.data.preferences.FileManagerSettings
 import com.ai.assistance.operit.data.preferences.homeLayout
-import com.kiyori.design.theme.KiyoriTopBarGeometry
-import com.kiyori.ui.components.KiyoriTopBarIconButton
 import com.kiyori.capability.files.FileManagerCategory
 import com.kiyori.data.preferences.*
 import com.kiyori.design.theme.KiyoriSemanticTone
 import com.kiyori.design.theme.KiyoriSettingsHomeIconPalette
 import com.kiyori.design.theme.KiyoriSettingsTheme
+import com.kiyori.design.theme.KiyoriTopBarGeometry
 import com.kiyori.design.theme.KiyoriUiShapes
 import com.kiyori.design.theme.LocalKiyoriSettingsColors
 import com.kiyori.design.theme.resolveSettingsHomeIconColors
@@ -52,8 +47,14 @@ import com.kiyori.feature.files.models.fileManagerShortcutCount
 import com.kiyori.feature.files.models.fileManagerShortcutRoots
 import com.kiyori.feature.files.prepareFileManagerWorkspace
 import com.kiyori.feature.files.viewmodel.FileManagerViewModel
+import com.kiyori.ui.components.KiyoriAlertDialog
 import com.kiyori.ui.components.KiyoriSemanticIconBadge
+import com.kiyori.ui.components.KiyoriTopBarIconButton
 import com.kiyori.ui.components.kiyoriIconColor
+import com.kiyori.ui.components.settings.KiyoriCollapsingSettingsHeader
+import com.kiyori.ui.components.settings.KiyoriSettingsGroupCard
+import com.kiyori.ui.components.settings.KiyoriSettingsNavigationIcon
+import com.kiyori.ui.components.settings.calculateKiyoriSettingsHeaderFrame
 import kotlinx.coroutines.*
 
 internal data class KiyoriFileHomeEntry(val id: String, val title: String, val detail: String,
@@ -263,7 +264,7 @@ internal fun KiyoriFileManagementPage(
             configureApplication = null
             openQuick(updated)
         } }
-        error?.let { message -> AlertDialog(onDismissRequest = { error = null }, title = { Text("无法打开") },
+        error?.let { message -> KiyoriAlertDialog(onDismissRequest = { error = null }, title = { Text("无法打开") },
             text = { Text(message) }, confirmButton = { TextButton({ error = null }) { Text("知道了") } }) }
     }
 }

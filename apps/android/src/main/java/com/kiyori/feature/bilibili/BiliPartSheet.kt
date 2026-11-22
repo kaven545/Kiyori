@@ -8,13 +8,13 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.selection.toggleable
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
+import com.kiyori.design.theme.KiyoriUiShapes
 import com.kiyori.feature.bilibili.bangumi.BangumiChoiceChip
 import com.kiyori.platform.bilibili.BiliPart
 import com.kiyori.platform.bilibili.biliEpisodeRanges
@@ -88,7 +88,7 @@ internal fun BiliPartSheet(
                     val checked = part.key in selected
                     val metadata = listOf(part.section, if (part.duration > 0) "${part.duration / 60}:${(part.duration % 60).toString().padStart(2, '0')}" else "").filter(String::isNotBlank).joinToString(" · ")
                     // 字体与间距紧凑化，整行仍保留48dp点击区；控件不建立第二点击所有者。
-                    Surface(shape = RoundedCornerShape(8.dp), color = if (checked) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.surface) {
+                    Surface(shape = KiyoriUiShapes.small, color = if (checked) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.surface) {
                         Row(Modifier.fillMaxWidth().heightIn(min = 48.dp)
                             .then(if (multiple) Modifier.toggleable(checked, role = Role.Checkbox) { toggle(part) }
                                 else Modifier.selectable(checked, role = Role.RadioButton) { toggle(part) })

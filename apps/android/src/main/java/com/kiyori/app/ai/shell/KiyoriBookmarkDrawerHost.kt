@@ -8,7 +8,6 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -18,7 +17,6 @@ import com.kiyori.feature.browser.WebSessionBookmarkSheet
 import com.kiyori.feature.browser.chrome.WebSessionBrowserBottomDrawer
 import com.kiyori.feature.browser.chrome.resolveWebSessionBrowserChromeLayout
 import com.kiyori.runtime.browser.browser.WebSessionHistoryStore
-import kotlinx.coroutines.launch
 
 @Composable
 internal fun KiyoriBookmarkDrawerHost(
@@ -39,7 +37,6 @@ internal fun KiyoriBookmarkDrawerHost(
     }
 
     val context = LocalContext.current
-    val scope = rememberCoroutineScope()
     val store = remember(context) { WebSessionHistoryStore.getInstance(context) }
     val bookmarks by store.bookmarksFlow.collectAsState(initial = emptyList<WebSessionBookmark>())
     val folders by store.bookmarkFoldersFlow.collectAsState(initial = emptyList<WebSessionBookmarkFolder>())
@@ -65,9 +62,7 @@ internal fun KiyoriBookmarkDrawerHost(
                 // 关闭动画会继续挂载 Sheet；此时必须撤销内部 BackHandler，
                 // 避免隐藏的文件夹、搜索或拖拽状态继续消费系统 Back。
                 systemBackEnabled = isVisible,
-                onMutation = { mutation ->
-                    scope.launch { store.applyBookmarkMutation(mutation) }
-                },
+                onMutation = store::applyBookmarkMutation,
                 onOpenBookmark = onOpenBookmark,
                 onOpenBookmarkInTab = onOpenBookmarkInTab,
                 modifier = Modifier.fillMaxSize(),

@@ -42,7 +42,6 @@ import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material.icons.outlined.Visibility
 import androidx.compose.material.icons.outlined.VisibilityOff
 import androidx.compose.material.icons.outlined.VpnKey
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
@@ -92,9 +91,11 @@ import com.kiyori.app.ai.shell.BilibiliLoginDialog
 import com.kiyori.data.preferences.EnvironmentEditConflictException
 import com.kiyori.data.preferences.EnvironmentValueEdit
 import com.kiyori.design.theme.KiyoriSemanticTone
+import com.kiyori.design.theme.KiyoriUiShapes
 import com.kiyori.design.theme.resolveColors
 import com.kiyori.platform.accounts.bilibili.BilibiliAccountRepository
 import com.kiyori.platform.accounts.bilibili.accountErrorMessage
+import com.kiyori.ui.components.KiyoriAlertDialog
 import com.kiyori.ui.components.KiyoriDraggableBottomDrawer
 import com.kiyori.ui.components.KiyoriSearchField
 import com.kiyori.ui.components.KiyoriSemanticIconBadge
@@ -288,7 +289,7 @@ internal fun PackageEnvironmentVariablesSheet(
         }
     }
     if (pendingExit != null) {
-        AlertDialog(
+        KiyoriAlertDialog(
             onDismissRequest = { pendingExit = null },
             title = { Text(stringResource(R.string.pkg_env_discard_title)) },
             text = { Text(stringResource(R.string.pkg_env_discard_message)) },
@@ -545,7 +546,7 @@ private fun PackageEnvironmentVariableGroupCard(
 
     Surface(
         modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(12.dp),
+        shape = KiyoriUiShapes.control,
         color = MaterialTheme.colorScheme.surface,
         border = BorderStroke(1.dp, colors.icon.copy(alpha = 0.2f)),
         tonalElevation = 0.dp,
@@ -1030,7 +1031,7 @@ private fun PackageEnvironmentStatusChip(
 ) {
     Surface(
         modifier = Modifier.widthIn(max = 116.dp),
-        shape = RoundedCornerShape(999.dp),
+        shape = KiyoriUiShapes.pill,
         color = containerColor,
     ) {
         Text(

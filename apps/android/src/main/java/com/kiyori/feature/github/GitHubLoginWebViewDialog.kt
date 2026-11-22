@@ -10,8 +10,8 @@ import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.Refresh
@@ -20,10 +20,11 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.unit.dp
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
@@ -32,6 +33,8 @@ import com.ai.assistance.operit.data.preferences.GitHubAuthPreferences
 import com.kiyori.integration.ai.github.*
 import com.kiyori.platform.util.RenderProcessSafeWebViewClient
 import com.kiyori.ui.components.CustomScaffold
+import com.kiyori.ui.components.KiyoriAlertDialog
+import com.kiyori.ui.components.KiyoriOutlinedTextField
 import com.kiyori.ui.components.KiyoriTopBarActions
 import com.kiyori.ui.components.KiyoriTopBarIconButton
 import kotlinx.coroutines.CancellationException
@@ -39,7 +42,6 @@ import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import androidx.compose.ui.platform.LocalResources
 
 @Composable
 fun GitHubLoginWebViewDialog(onDismissRequest: () -> Unit, onLoginSuccess: (() -> Unit)? = null) {
@@ -69,7 +71,7 @@ private fun GitHubLoginMethodDialog(onDismissRequest: () -> Unit, onLoginSuccess
     val configured = GitHubAuthPreferences.isOAuthConfigured
     val deviceConfigured = GitHubAuthPreferences.isDeviceFlowConfigured
 
-    AlertDialog(onDismissRequest = { token = ""; onDismissRequest() },
+    KiyoriAlertDialog(onDismissRequest = { token = ""; onDismissRequest() },
         title = { Text(stringResource(R.string.login_github)) },
         text = {
             Column(Modifier.heightIn(max = 480.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -118,7 +120,7 @@ private fun GitHubLoginMethodDialog(onDismissRequest: () -> Unit, onLoginSuccess
                         try { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://github.com/settings/tokens/new"))) }
                         catch (_: Exception) { error = "无法打开浏览器，请访问 GitHub 设置中的 Personal access tokens（classic）" }
                     }) { Text("前往 GitHub 创建令牌") }
-                    OutlinedTextField(value = token, onValueChange = { if (it.length <= 512) token = it },
+                    KiyoriOutlinedTextField(value = token, onValueChange = { if (it.length <= 512) token = it },
                         label = { Text("个人访问令牌（classic）") }, enabled = !launching, singleLine = true,
                         visualTransformation = PasswordVisualTransformation(), modifier = Modifier.fillMaxWidth(),
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password, autoCorrectEnabled = false))

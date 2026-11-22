@@ -27,6 +27,7 @@ import com.kiyori.runtime.player.PlayerPresentation
 import com.kiyori.runtime.player.PlayerQueueResolver
 import com.kiyori.runtime.player.PlayerSession
 import com.kiyori.runtime.player.PlayerSettingsStore
+import com.kiyori.ui.components.KiyoriAlertDialog
 import java.io.File
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -68,7 +69,7 @@ internal fun FileManagerContentHost(viewModel: FileManagerViewModel, onOpenBrows
     }
     FileContentHost(request, onOpenBrowserUrl, onFinished = viewModel::finishOpen, imageManager = viewModel, imageFiles = imageFiles, imageActions = imageActions)
     viewModel.openError?.let { error ->
-        AlertDialog(onDismissRequest = viewModel::dismissOpenError,
+        KiyoriAlertDialog(onDismissRequest = viewModel::dismissOpenError,
             title = { Text("无法打开") }, text = { Text(error) },
             confirmButton = { TextButton(onClick = viewModel::dismissOpenError) { Text("知道了") } })
     }

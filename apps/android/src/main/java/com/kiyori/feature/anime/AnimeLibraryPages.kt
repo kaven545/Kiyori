@@ -1,28 +1,30 @@
 package com.kiyori.feature.anime
 
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.DeleteOutline
 import androidx.compose.material.icons.outlined.History
-import androidx.compose.foundation.clickable
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import coil.compose.AsyncImage
+import com.kiyori.ui.components.KiyoriAlertDialog
+import com.kiyori.ui.components.KiyoriOutlinedTextField
 import java.time.Instant
 import java.time.ZoneId
 
@@ -100,9 +102,9 @@ import java.time.ZoneId
             }
         }
     }
-    deleting?.let { ids -> AlertDialog(onDismissRequest = { deleting = null },title = { Text("删除 ${ids.size} 部番剧的观看记录？") },
+    deleting?.let { ids -> KiyoriAlertDialog(onDismissRequest = { deleting = null },title = { Text("删除 ${ids.size} 部番剧的观看记录？") },
         text = { Text("所选番剧的各来源、线路和集数进度都会移除；下载文件与追番保留。") },
-        confirmButton = { TextButton({ run("删除观看记录") { repo.removeHistories(ids); deleting = null; selection = selection?.minus(ids) } }) { Text("删除") } },
+        confirmButton = { TextButton({ run("删除观看记录") { repo.removeHistories(ids); deleting = null; selection = selection?.minus(ids) } }, colors = androidx.compose.material3.ButtonDefaults.textButtonColors(contentColor = androidx.compose.material3.MaterialTheme.colorScheme.error)) { Text("删除") } },
         dismissButton = { TextButton({ deleting = null }) { Text("取消") } }) }
 }
 
@@ -129,8 +131,8 @@ import java.time.ZoneId
                 Column(Modifier.weight(1f).verticalScroll(rememberScrollState()),verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     AnimeChoiceMenu(status,collectionFilters.drop(1),{ status = it })
                     AnimeChoiceMenu(if(score == 0) "未评分" else "$score 分",listOf("未评分") + (1..10).map { "$it 分" }) { score = it.removeSuffix(" 分").toIntOrNull() ?: 0 }
-                    OutlinedTextField(comment,{ comment = it },Modifier.fillMaxWidth(),label = { Text("吐槽 · ${comment.length}/380") },minLines = 4,isError = comment.length > 380)
-                    OutlinedTextField(tags,{ tags = it },Modifier.fillMaxWidth(),label = { Text("标签，以顿号或逗号分隔 · 最多 10 个") },isError = !valid)
+                    KiyoriOutlinedTextField(comment,{ comment = it },Modifier.fillMaxWidth(),label = { Text("吐槽 · ${comment.length}/380") },minLines = 4,isError = comment.length > 380)
+                    KiyoriOutlinedTextField(tags,{ tags = it },Modifier.fillMaxWidth(),label = { Text("标签，以顿号或逗号分隔 · 最多 10 个") },isError = !valid)
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp)) { subject.tags.take(10).forEach { tag ->
                         SuggestionChip({ if(tag !in parsedTags) tags = (parsedTags + tag).joinToString("、") },label = { Text(tag) })
                     } }
@@ -144,9 +146,9 @@ import java.time.ZoneId
             }
         }
     }
-    if(confirmPublish) AlertDialog(onDismissRequest = { confirmPublish = false },title = { Text("发布评分与吐槽？") },text = { Text("将使用已保存的 Bangumi 账号更新此条目的追番状态、评分、吐槽、标签与可见性。") },
+    if(confirmPublish) KiyoriAlertDialog(onDismissRequest = { confirmPublish = false },title = { Text("发布评分与吐槽？") },text = { Text("将使用已保存的 Bangumi 账号更新此条目的追番状态、评分、吐槽、标签与可见性。") },
         confirmButton = { TextButton({ confirmPublish = false; save(true) }) { Text("确认发布") } },dismissButton = { TextButton({ confirmPublish = false }) { Text("取消") } })
-    if(confirmDiscard) AlertDialog(onDismissRequest = { confirmDiscard = false },title = { Text("放弃尚未保存的修改？") },
+    if(confirmDiscard) KiyoriAlertDialog(onDismissRequest = { confirmDiscard = false },title = { Text("放弃尚未保存的修改？") },
         confirmButton = { TextButton(onClose) { Text("放弃修改") } },dismissButton = { TextButton({ confirmDiscard = false }) { Text("继续编辑") } })
 }
 
@@ -154,10 +156,10 @@ import java.time.ZoneId
     var text by remember(subject.id) { mutableStateOf(aliases.joinToString("\n")) }
     val values = text.lines().map(String::trim).filter(String::isNotBlank).distinct()
     val valid = values.size <= 100 && values.all { it.length <= 200 }
-    AlertDialog(onDismissRequest = onClose,title = { Text("管理别名 · ${subject.name}") },text = {
+    KiyoriAlertDialog(onDismissRequest = onClose,title = { Text("管理别名 · ${subject.name}") },text = {
         Column {
             Text("每行一个别名，所有来源共用；可添加自定义检索词或移除不需要的别名。")
-            OutlinedTextField(text,{ text = it },Modifier.fillMaxWidth(),minLines = 4,maxLines = 10,isError = !valid)
+            KiyoriOutlinedTextField(text,{ text = it },Modifier.fillMaxWidth(),minLines = 4,maxLines = 10,isError = !valid)
         }
     },confirmButton = { TextButton({ onSave(values); onClose() },enabled = valid) { Text("保存别名") } },dismissButton = { TextButton(onClose) { Text("取消") } })
 }
@@ -174,7 +176,7 @@ import java.time.ZoneId
         catch(e: Exception) { error = e.message ?: "角色评论加载失败" }
         finally { loading = false }
     }
-    AlertDialog(onDismissRequest = onClose,title = { Text(item.title) },text = {
+    KiyoriAlertDialog(onDismissRequest = onClose,title = { Text(item.title) },text = {
         LazyColumn(verticalArrangement = Arrangement.spacedBy(12.dp)) {
             if(item.image.isNotBlank()) item { AsyncImage(animeDisplayImage(item.image),item.title,Modifier.fillMaxWidth().heightIn(max = 260.dp)) }
             item { Text(item.description.ifBlank { "此角色暂无简介" }) }

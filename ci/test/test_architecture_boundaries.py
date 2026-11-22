@@ -511,6 +511,7 @@ class ArchitectureBoundaryTest(unittest.TestCase):
                 "import com.kiyori.app.shell.PrimaryDestination\n"
                 "import com.kiyori.app.shell.SoftwareHomePage\n"
                 "import com.kiyori.app.shell.openExternalDestination\n"
+                "import com.kiyori.app.shell.resolveExternalBrowserReturnTarget\n"
                 "import com.kiyori.app.shell.shouldPresentKiyoriPluginLoading\n"
                 "import com.kiyori.capability.browser.presentation.KiyoriBrowserExitPresentation\n"
             ),
@@ -1569,6 +1570,7 @@ class ArchitectureBoundaryTest(unittest.TestCase):
         coordinator_imports = (
             "com.ai.assistance.operit.R",
             "com.kiyori.platform.logging.KiyoriLogger",
+            "com.kiyori.ui.components.KiyoriAlertDialog",
         )
         coordinator.write_text(
             "package com.kiyori.app.startup\n\n"
@@ -1588,7 +1590,7 @@ class ArchitectureBoundaryTest(unittest.TestCase):
             + "}\n"
             + "@Composable\n"
             + "fun KiyoriMainOrientationDialog(onConfirm: () -> Unit, onDismiss: () -> Unit) {\n"
-            + "    AlertDialog(\n"
+            + "    KiyoriAlertDialog(\n"
             + "        onDismissRequest = onDismiss,\n"
             + "        title = { stringResource(R.string.dialog_title_orientation_change) },\n"
             + "        text = { stringResource(R.string.dialog_message_orientation_change) },\n"
@@ -2339,6 +2341,7 @@ class ArchitectureBoundaryTest(unittest.TestCase):
                 'apps/android/src/main/java/com/kiyori/ui/components/settings/KiyoriSettingsWorkspacePage.kt',
             },
             "LocalKiyoriSettingsColors": {
+                "apps/android/src/main/java/com/kiyori/app/shell/KiyoriDataCleanupPage.kt",
                 "apps/android/src/main/java/com/kiyori/integration/ai/KiyoriGitHubAccountSection.kt",
                 "apps/android/src/main/java/com/kiyori/app/ai/shell/KiyoriFileManagerSettingsPage.kt",
                 "apps/android/src/main/java/com/kiyori/app/ai/shell/KiyoriBilibiliAccountSection.kt",
@@ -2660,7 +2663,8 @@ class ArchitectureBoundaryTest(unittest.TestCase):
             "apps/android/src/main/java/com/kiyori/feature/chat/components/part/ToolDisplayComponents.kt": ["KiyoriSemanticTone", "resolveColors"],
             "apps/android/src/main/java/com/kiyori/feature/browser/WebSessionBrowserDiagnosticSheet.kt": ["KiyoriSemanticTone", "resolveColors"],
             "apps/android/src/main/java/com/kiyori/feature/toolbox/screens/logcat/LogModels.kt": ["KiyoriSemanticTone"],
-            "apps/android/src/main/java/com/kiyori/feature/toolbox/screens/logcat/LogcatComponents.kt": ["kiyoriSemanticToneForStableId"],
+            "apps/android/src/main/java/com/kiyori/app/ai/shell/KiyoriMinusOnePage.kt": ["KiyoriSemanticTone"],
+            "apps/android/src/main/java/com/kiyori/app/shell/KiyoriDataCleanupPage.kt": ["KiyoriSemanticTone"],
         }
         drawer_paths = {
             "apps/android/src/main/java/com/kiyori/feature/player/PlayerOverlayTheme.kt": ["KiyoriSemanticTone"],
@@ -2741,7 +2745,7 @@ class ArchitectureBoundaryTest(unittest.TestCase):
                 document_library_path,
             }:
                 imports_by_path[relative_path] = ["KiyoriSemanticTone"]
-                if Path(relative_path).name in {"FileManagerChrome.kt", "FileManagerStorageManagement.kt", "PackageCategoryFilterRow.kt", "DocumentLibraryScreen.kt"}:
+                if Path(relative_path).name in {"FileManagerChrome.kt", "FileManagerStorageManagement.kt", "PackageCategoryFilterRow.kt", "DocumentLibraryScreen.kt", "WebSessionDownloadDrawer.kt"}:
                     imports_by_path[relative_path].append("resolveColors")
                 continue
             if index < stable_id_consumer_indices[0] or index == page_source_consumer_index:
@@ -2751,7 +2755,7 @@ class ArchitectureBoundaryTest(unittest.TestCase):
                 symbols.remove("KiyoriSemanticTone")
             # 图标身份解析收敛到共享组件；旧页面移除五项 import，共享组件增加两项。
             # AI 抽屉将颜色解析移到共享展示组件，原 consumer 少一个 resolver import。
-            if index < stable_id_consumer_indices[0] - 8 or index == page_source_consumer_index:
+            if index < stable_id_consumer_indices[0] - 9 or index == page_source_consumer_index:
                 symbols.append("resolveColors")
             if index in stable_id_consumer_indices:
                 symbols.append("kiyoriSemanticToneForStableId")
@@ -3692,6 +3696,7 @@ class ArchitectureBoundaryTest(unittest.TestCase):
         )
 
         consumer_paths = (
+            "apps/android/src/main/java/com/kiyori/app/shell/KiyoriDataCleanupPage.kt",
             M03_APPLICATION_PATH,
             'apps/android/src/main/java/com/kiyori/feature/camera/PhotoWorkbenchScreen.kt',
             'apps/android/src/main/java/com/kiyori/feature/camera/PhotoImageEditors.kt',

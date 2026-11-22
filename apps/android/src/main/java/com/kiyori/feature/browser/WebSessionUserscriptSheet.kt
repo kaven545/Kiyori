@@ -43,7 +43,6 @@ import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
@@ -87,6 +86,7 @@ import com.kiyori.runtime.browser.userscript.buildUserscriptLogEntryReport
 import com.kiyori.runtime.browser.userscript.buildUserscriptLogReport
 import com.kiyori.runtime.browser.userscript.isUserscriptRuntimePermissionActionEnabled
 import com.kiyori.runtime.browser.userscript.ui.WebSessionUserscriptUiState
+import com.kiyori.ui.components.KiyoriOutlinedTextField
 import kotlinx.coroutines.launch
 
 private enum class UserscriptLogFilter {
@@ -1585,7 +1585,7 @@ internal fun UserscriptInstallFromUrlDialog(
             modifier = Modifier.widthIn(min = 300.dp, max = 420.dp),
         ) {
             Column(modifier = Modifier.fillMaxWidth().padding(20.dp)) {
-                OutlinedTextField(
+                KiyoriOutlinedTextField(
                     value = value,
                     onValueChange = onValueChanged,
                     singleLine = true,

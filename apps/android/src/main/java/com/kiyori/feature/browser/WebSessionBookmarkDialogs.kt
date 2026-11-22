@@ -23,26 +23,35 @@ import androidx.compose.material.icons.filled.Bookmark
 import androidx.compose.material.icons.filled.Folder
 import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material.icons.outlined.Tune
+import androidx.compose.material3.Button
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.Button
-import com.kiyori.runtime.browser.browser.normalizeWebSessionBookmarkUrl
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
+import com.ai.assistance.operit.R
 import com.ai.assistance.operit.core.tools.defaultTool.websession.browser.WebSessionBookmarkDraft
 import com.kiyori.design.theme.KiyoriUiShapes
+import com.kiyori.platform.util.AppLogger
+import com.kiyori.runtime.browser.browser.normalizeWebSessionBookmarkUrl
+import com.kiyori.ui.components.KiyoriOutlinedTextField
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.launch
 
 internal data class WebSessionBookmarkFolderOption(
     val id: Long,
@@ -57,7 +66,7 @@ internal fun WebSessionBookmarkEditorDialog(
     initialDraft: WebSessionBookmarkDraft,
     folderOptions: List<WebSessionBookmarkFolderOption>,
     onDismiss: () -> Unit,
-    onConfirm: (WebSessionBookmarkDraft) -> Unit,
+    onConfirm: suspend (WebSessionBookmarkDraft) -> Unit,
 ) {
     var bookmarkTitle by remember(initialDraft) { mutableStateOf(initialDraft.title) }
     var bookmarkUrl by remember(initialDraft) { mutableStateOf(initialDraft.url) }
@@ -69,9 +78,12 @@ internal fun WebSessionBookmarkEditorDialog(
     var folderTextEdited by remember(initialDraft) { mutableStateOf(false) }
     var showFolderPicker by remember { mutableStateOf(false) }
     var showIconField by remember(initialDraft) { mutableStateOf(initialDraft.iconUrl.isNotBlank()) }
+    val scope = rememberCoroutineScope()
+    var saving by remember(initialDraft) { mutableStateOf(false) }
+    var saveError by remember(initialDraft) { mutableStateOf(false) }
     val validUrl = normalizeWebSessionBookmarkUrl(bookmarkUrl)
 
-    WebSessionBrowserModalDialog(onDismissRequest = onDismiss) {
+    WebSessionBrowserModalDialog(onDismissRequest = { if (!saving) onDismiss() }) {
         WebSessionBrowserDialogSurface(
             icon = Icons.Filled.Bookmark,
             tone = tone,
@@ -90,36 +102,36 @@ internal fun WebSessionBookmarkEditorDialog(
                             .padding(20.dp),
                     verticalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
-                    OutlinedTextField(
+                    KiyoriOutlinedTextField(
                         value = bookmarkTitle,
                         onValueChange = { bookmarkTitle = it },
+                        enabled = !saving,
                         label = { Text("网站名称") },
                         singleLine = true,
                         modifier = Modifier.fillMaxWidth(),
-                        shape = KiyoriUiShapes.field,
                     )
-                    OutlinedTextField(
+                    KiyoriOutlinedTextField(
                         value = bookmarkUrl,
                         onValueChange = { bookmarkUrl = it },
+                        enabled = !saving,
                         label = { Text("网址") },
                         singleLine = true,
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri),
                         isError = bookmarkUrl.isNotBlank() && validUrl == null,
                         supportingText = { Text(if (bookmarkUrl.isNotBlank() && validUrl == null) "请输入有效的 HTTP 或 HTTPS 网址" else "支持 HTTP / HTTPS；未填写名称时使用网址") },
                         modifier = Modifier.fillMaxWidth(),
-                        shape = KiyoriUiShapes.field,
                     )
-                    if (showIconField) OutlinedTextField(
+                    if (showIconField) KiyoriOutlinedTextField(
                         value = bookmarkIconUrl,
                         onValueChange = { bookmarkIconUrl = it },
+                        enabled = !saving,
                         label = { Text("网址图标") },
                         singleLine = true,
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri),
                         modifier = Modifier.fillMaxWidth(),
-                        shape = KiyoriUiShapes.field,
                     )
-                    else TextButton(onClick = { showIconField = true }) { Text("自定义网站图标（可选）") }
-                    OutlinedTextField(
+                    else TextButton(onClick = { showIconField = true }, enabled = !saving) { Text("自定义网站图标（可选）") }
+                    KiyoriOutlinedTextField(
                         value = folderText,
                         onValueChange = {
                             folderText = it
@@ -127,25 +139,34 @@ internal fun WebSessionBookmarkEditorDialog(
                             folderTextEdited = true
                         },
                         label = { Text("书签文件夹") },
+                        enabled = !saving,
                         singleLine = true,
                         trailingIcon = {
-                            IconButton(onClick = { showFolderPicker = true }) {
+                            IconButton(onClick = { showFolderPicker = true }, enabled = !saving) {
                                 Icon(Icons.Filled.ArrowDropDown, contentDescription = "选择书签文件夹")
                             }
                         },
                         modifier = Modifier.fillMaxWidth(),
-                        shape = KiyoriUiShapes.field,
                     )
+                    if (saveError) {
+                        Text(
+                            text = stringResource(R.string.kiyori_settings_operation_failed),
+                            color = MaterialTheme.colorScheme.error,
+                            style = MaterialTheme.typography.bodySmall,
+                        )
+                    }
                 }
+                if (saving) LinearProgressIndicator(Modifier.fillMaxWidth())
                 HorizontalDivider()
                 Row(
                     modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 8.dp),
                     horizontalArrangement = Arrangement.End,
                 ) {
-                    TextButton(onClick = onDismiss) { Text("取消") }
+                    TextButton(onClick = onDismiss, enabled = !saving) { Text("取消") }
                     Button(
-                        enabled = validUrl != null,
+                        enabled = validUrl != null && !saving,
                         onClick = {
+                            if (saving) return@Button
                             val normalizedFolder = folderText.trim()
                             val newFolderTitle =
                                 if (
@@ -157,15 +178,29 @@ internal fun WebSessionBookmarkEditorDialog(
                                 } else {
                                     ""
                                 }
-                            onConfirm(
-                                WebSessionBookmarkDraft(
-                                    title = bookmarkTitle.trim(),
-                                    url = bookmarkUrl.trim(),
-                                    iconUrl = bookmarkIconUrl.trim(),
-                                    folderId = if (newFolderTitle.isBlank()) selectedFolderId else null,
-                                    newFolderTitle = newFolderTitle,
-                                ),
+                            val draft = WebSessionBookmarkDraft(
+                                title = bookmarkTitle.trim(),
+                                url = bookmarkUrl.trim(),
+                                iconUrl = bookmarkIconUrl.trim(),
+                                folderId = if (newFolderTitle.isBlank()) selectedFolderId else null,
+                                newFolderTitle = newFolderTitle,
                             )
+                            saving = true
+                            saveError = false
+                            scope.launch(start = CoroutineStart.UNDISPATCHED) {
+                                try {
+                                    onConfirm(draft)
+                                    ensureActive()
+                                    onDismiss()
+                                } catch (cancelled: CancellationException) {
+                                    throw cancelled
+                                } catch (failure: Exception) {
+                                    AppLogger.e("WebSessionBookmarkEditor", "Bookmark write failed: ${failure.javaClass.simpleName}")
+                                    saveError = true
+                                } finally {
+                                    saving = false
+                                }
+                            }
                         },
                     ) {
                         Text("保存")
@@ -248,30 +283,70 @@ internal fun WebSessionBookmarkTextDialog(
     title: String,
     initialValue: String,
     confirmText: String = "确定",
+    multiline: Boolean = false,
     onDismiss: () -> Unit,
-    onConfirm: (String) -> Unit,
+    onConfirm: suspend (String) -> String?,
 ) {
+    val scope = rememberCoroutineScope()
+    val writeError = stringResource(R.string.kiyori_settings_operation_failed)
     var value by remember(initialValue) { mutableStateOf(initialValue) }
-    WebSessionBrowserModalDialog(onDismissRequest = onDismiss) {
+    var saving by remember(initialValue) { mutableStateOf(false) }
+    var error by remember(initialValue) { mutableStateOf<String?>(null) }
+    WebSessionBrowserModalDialog(onDismissRequest = { if (!saving) onDismiss() }) {
         WebSessionBrowserDialogSurface(
             icon = Icons.Filled.Bookmark,
             tone = WebSessionBrowserMenuTone.BOOKMARKS,
             title = title,
             modifier = Modifier.widthIn(min = 300.dp, max = 380.dp),
         ) {
-            Column(modifier = Modifier.fillMaxWidth().padding(20.dp)) {
-                OutlinedTextField(
-                    value = value,
-                    onValueChange = { value = it },
-                    modifier = Modifier.fillMaxWidth(),
-                    minLines = if (title == "书签导入") 5 else 1,
-                    maxLines = if (title == "书签导入") 10 else 1,
-                    shape = KiyoriUiShapes.field,
-                )
-                Spacer(modifier = Modifier.height(10.dp))
-                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-                    TextButton(onClick = onDismiss) { Text("取消") }
-                    Button(onClick = { onConfirm(value.trim()) }, enabled = value.isNotBlank()) { Text(confirmText) }
+            Column(modifier = Modifier.fillMaxWidth()) {
+                Column(
+                    modifier = Modifier.weight(1f, fill = false).fillMaxWidth()
+                        .verticalScroll(rememberScrollState()).padding(20.dp),
+                ) {
+                    KiyoriOutlinedTextField(
+                        value = value,
+                        onValueChange = {
+                            value = it
+                            error = null
+                        },
+                        modifier = Modifier.fillMaxWidth(),
+                        enabled = !saving,
+                        isError = error != null,
+                        supportingText = error?.let { message -> { Text(message) } },
+                        minLines = if (multiline) 5 else 1,
+                        maxLines = if (multiline) 10 else 1,
+                    )
+                }
+                if (saving) LinearProgressIndicator(Modifier.fillMaxWidth())
+                HorizontalDivider()
+                Row(
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 10.dp),
+                    horizontalArrangement = Arrangement.End,
+                ) {
+                    TextButton(onClick = onDismiss, enabled = !saving) { Text("取消") }
+                    Button(
+                        enabled = value.isNotBlank() && !saving,
+                        onClick = {
+                            if (saving) return@Button
+                            saving = true
+                            error = null
+                            scope.launch(start = CoroutineStart.UNDISPATCHED) {
+                                try {
+                                    val validationError = onConfirm(value.trim())
+                                    ensureActive()
+                                    if (validationError == null) onDismiss() else error = validationError
+                                } catch (cancelled: CancellationException) {
+                                    throw cancelled
+                                } catch (failure: Exception) {
+                                    AppLogger.e("WebSessionBookmarkTextDialog", "Bookmark write failed: ${failure.javaClass.simpleName}")
+                                    error = writeError
+                                } finally {
+                                    saving = false
+                                }
+                            }
+                        },
+                    ) { Text(confirmText) }
                 }
             }
         }

@@ -23,10 +23,12 @@ import java.net.URI
 import java.net.URISyntaxException
 import java.util.Locale
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.withContext
 import kotlinx.serialization.decodeFromString
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
@@ -192,20 +194,29 @@ internal class WebSessionHistoryStore private constructor(private val context: C
     }
 
     suspend fun applyBookmarkMutation(mutation: WebSessionBookmarkMutation) {
-        context.webSessionHistoryDataStore.edit { preferences ->
-            val current =
-                WebSessionBookmarkCollection(
-                    folders = decodeBookmarkFolders(preferences[KEY_BOOKMARK_FOLDERS]),
-                    bookmarks = decodeBookmarks(preferences[KEY_BOOKMARKS]),
-                )
-            val updated =
-                applyWebSessionBookmarkMutation(
-                    collection = current,
-                    mutation = mutation,
-                    now = System.currentTimeMillis(),
-                )
-            preferences[KEY_BOOKMARK_FOLDERS] = json.encodeToString(updated.folders)
-            preferences[KEY_BOOKMARKS] = json.encodeToString(updated.bookmarks)
+        // 已确认的书签操作属于应用级存储。关闭抽屉可以取消界面，底层事务继续提交。
+        withContext(NonCancellable) {
+            context.webSessionHistoryDataStore.edit { preferences ->
+                val current =
+                    WebSessionBookmarkCollection(
+                        folders = decodeBookmarkFolders(preferences[KEY_BOOKMARK_FOLDERS]),
+                        bookmarks = decodeBookmarks(preferences[KEY_BOOKMARKS]),
+                    )
+                val updated =
+                    applyWebSessionBookmarkMutation(
+                        collection = current,
+                        mutation = mutation,
+                        now = System.currentTimeMillis(),
+                    )
+                if (mutation is WebSessionBookmarkMutation.SaveBookmark ||
+                    mutation is WebSessionBookmarkMutation.UpdateBookmark
+                ) {
+                    // 保存策略以原对象表示无效 URL、目标或文件夹；把拒绝交还给仍持有草稿的弹窗。
+                    check(updated !== current) { "Bookmark editor target is no longer valid" }
+                }
+                preferences[KEY_BOOKMARK_FOLDERS] = json.encodeToString(updated.folders)
+                preferences[KEY_BOOKMARKS] = json.encodeToString(updated.bookmarks)
+            }
         }
     }
 

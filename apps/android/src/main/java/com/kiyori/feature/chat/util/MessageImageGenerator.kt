@@ -14,7 +14,6 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.CompositionLocalProvider
@@ -38,6 +37,7 @@ import com.ai.assistance.operit.R
 import com.ai.assistance.operit.data.model.ChatMessage
 import com.kiyori.data.preferences.UserPreferencesManager
 import com.kiyori.design.theme.AppBackgroundLayer
+import com.kiyori.design.theme.KiyoriUiShapes
 import com.kiyori.design.theme.resolveThemeColorScheme
 import com.kiyori.feature.chat.components.ChatStyle
 import com.kiyori.feature.chat.components.style.bubble.BubbleStyleChatMessage
@@ -174,7 +174,7 @@ object MessageImageGenerator {
                                             .padding(12.dp),
                                         verticalArrangement = Arrangement.spacedBy(8.dp)
                                     ) {
-                                        val cardShape = RoundedCornerShape(12.dp)
+                                        val cardShape = KiyoriUiShapes.control
 
                                         Box(
                                             modifier =
@@ -224,7 +224,7 @@ object MessageImageGenerator {
                                                     // 品牌名称
                                                     Text(
                                                         text = "Kiyori",
-                                                        fontSize = 16.sp,
+                                                        style = MaterialTheme.typography.bodyLarge,
                                                         fontWeight = FontWeight.Bold,
                                                         color = colorScheme.onSurface
                                                     )

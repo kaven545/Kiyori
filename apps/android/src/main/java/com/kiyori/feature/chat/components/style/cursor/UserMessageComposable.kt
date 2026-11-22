@@ -21,7 +21,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Reply
@@ -53,6 +52,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontFamily
@@ -62,6 +62,7 @@ import androidx.compose.ui.window.Dialog
 import com.ai.assistance.operit.R
 import com.ai.assistance.operit.data.model.ChatMessage
 import com.ai.assistance.operit.data.model.ChatMessageDisplayMode
+import com.kiyori.design.theme.KiyoriUiShapes
 import com.kiyori.design.theme.isLiquidGlassSupported
 import com.kiyori.design.theme.isWaterGlassSupported
 import com.kiyori.design.theme.liquidGlass
@@ -78,7 +79,6 @@ import java.io.File
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import androidx.compose.ui.platform.LocalResources
 
 /**
  * A composable function for rendering user messages in a Cursor IDE style. Supports text selection
@@ -148,7 +148,7 @@ fun UserMessageComposable(
                     .fillMaxWidth()
                     .padding(bottom = 4.dp),
                 color = MaterialTheme.colorScheme.surfaceVariant,
-                shape = RoundedCornerShape(8.dp)
+                shape = KiyoriUiShapes.small
             ) {
                 Row(
                     modifier = Modifier.padding(8.dp),
@@ -251,7 +251,7 @@ fun UserMessageComposable(
                 )
                 .waterGlass(
                     enabled = waterGlassEnabled,
-                    shape = RoundedCornerShape(8.dp),
+                    shape = KiyoriUiShapes.small,
                     containerColor = effectiveBackgroundColor,
                     shadowElevation = 10.dp,
                     borderWidth = 0.7.dp,
@@ -259,7 +259,7 @@ fun UserMessageComposable(
                 )
                 .liquidGlass(
                     enabled = liquidGlassEnabled,
-                    shape = RoundedCornerShape(8.dp),
+                    shape = KiyoriUiShapes.small,
                     containerColor = effectiveBackgroundColor,
                     shadowElevation = 10.dp,
                     borderWidth = 0.28.dp,
@@ -275,7 +275,7 @@ fun UserMessageComposable(
                         effectiveBackgroundColor
                     },
             ),
-            shape = RoundedCornerShape(8.dp)
+            shape = KiyoriUiShapes.small
         ) {
             Column(modifier = Modifier
                 .fillMaxWidth()
@@ -329,7 +329,7 @@ fun UserMessageComposable(
                 modifier = Modifier
                     .fillMaxWidth()
                     .wrapContentHeight(),
-                shape = RoundedCornerShape(12.dp),
+                shape = KiyoriUiShapes.control,
                 color = MaterialTheme.colorScheme.surface,
                 tonalElevation = 4.dp
             ) {
@@ -372,7 +372,7 @@ fun UserMessageComposable(
                         modifier = Modifier
                             .fillMaxWidth()
                             .heightIn(max = 500.dp)
-                            .clip(RoundedCornerShape(8.dp))
+                            .clip(KiyoriUiShapes.small)
                     ) {
                         selectedImageBitmap.value?.let { bitmap ->
                             Image(
@@ -710,7 +710,7 @@ private fun AttachmentTag(
                 onClick = { onClick(attachment) }
             )
             .padding(vertical = 2.dp),
-        shape = RoundedCornerShape(12.dp),
+        shape = KiyoriUiShapes.control,
         color = backgroundColor.copy(alpha = 0.5f)
     ) {
         Row(

@@ -1,5 +1,6 @@
 package com.kiyori.feature.toolbox.music
 
+import com.kiyori.ui.components.KiyoriAlertDialog
 import com.kiyori.ui.components.KiyoriCompactTextField
 
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -111,7 +112,7 @@ internal fun MusicSourceSettings(workspace: MusicWorkspace) {
     }
     selection?.let { KiyoriSettingsSelectionSheet(it, onDismiss = { selection = null }, onSelect = { it.onSelect() }) }
     workspace.sourceLibrary.items.firstOrNull { it.id == detailId }?.let { item ->
-        AlertDialog(onDismissRequest = { if (!working) detailId = null }, title = { Text(item.name) }, text = {
+        KiyoriAlertDialog(onDismissRequest = { if (!working) detailId = null }, title = { Text(item.name) }, text = {
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 Text(listOf("版本：${item.version.ifBlank { "未声明" }}", "作者：${item.author.ifBlank { "未声明" }}",
                     "状态：${if (item.id == workspace.sourceLibrary.activeId) "当前使用" else "未启用"}").joinToString("\n"))
@@ -147,14 +148,14 @@ internal fun MusicSourceSettings(workspace: MusicWorkspace) {
             }
         }, confirmButton = { TextButton(enabled = !working, onClick = { detailId = null }) { Text("完成") } })
     }
-    removeId?.let { id -> AlertDialog(onDismissRequest = { if (!working) removeId = null }, title = { Text("移除音源？") },
+    removeId?.let { id -> KiyoriAlertDialog(onDismissRequest = { if (!working) removeId = null }, title = { Text("移除音源？") },
         text = { Column {
             Text("仅移除此音源的脚本和链接，收藏与列表保留。若移除当前音源，需要手动选择其他音源。")
             error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
         } },
-        confirmButton = { TextButton(enabled = editable, onClick = { run { workspace.removeSource(id); detailId = null; removeId = null } }) { Text("移除") } },
+        confirmButton = { TextButton(enabled = editable, onClick = { run { workspace.removeSource(id); detailId = null; removeId = null } }, colors = androidx.compose.material3.ButtonDefaults.textButtonColors(contentColor = androidx.compose.material3.MaterialTheme.colorScheme.error)) { Text("移除") } },
         dismissButton = { TextButton(enabled = !working, onClick = { removeId = null }) { Text("取消") } }) }
-    url?.let { input -> AlertDialog(onDismissRequest = { if (!working) url = null }, title = { Text(if (replacementId == null) "在线导入音源" else "更新音源链接") }, text = {
+    url?.let { input -> KiyoriAlertDialog(onDismissRequest = { if (!working) url = null }, title = { Text(if (replacementId == null) "在线导入音源" else "更新音源链接") }, text = {
         Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Text("输入 HTTPS 脚本链接。链接与脚本加密保存在本机，更新失败会保留原版本。")
             KiyoriCompactTextField(input, { url = it }, Modifier.fillMaxWidth(), label = { Text("音源链接") },

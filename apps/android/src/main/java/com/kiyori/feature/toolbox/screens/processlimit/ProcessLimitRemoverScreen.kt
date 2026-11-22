@@ -15,11 +15,12 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.NavController
 import com.ai.assistance.operit.R
-import com.kiyori.ui.components.LocalIsCurrentScreen
 import com.kiyori.design.theme.KiyoriUiShapes
+import com.kiyori.runtime.tools.system.AndroidShellExecutor
+import com.kiyori.ui.components.KiyoriAlertDialog
+import com.kiyori.ui.components.LocalIsCurrentScreen
 import com.kiyori.ui.components.ToolboxSection
 import com.kiyori.ui.components.ToolboxTextOutput
-import com.kiyori.runtime.tools.system.AndroidShellExecutor
 import java.text.DateFormat
 import java.util.Date
 
@@ -83,13 +84,13 @@ fun ProcessLimitRemoverScreen(navController: NavController? = null) {
             itemsIndexed(model.history) { _, record -> OperationRecordCard(record) }
         }
     }
-    if (active && pending != null) AlertDialog(onDismissRequest = { pending = null }, title = {
+    if (active && pending != null) KiyoriAlertDialog(onDismissRequest = { pending = null }, title = {
         Text(stringResource(if (pending == ProcessLimitAction.REMOVE) R.string.process_limit_action_remove else R.string.process_limit_action_restore))
     }, text = { Text(stringResource(R.string.process_limit_warnings_desc)) },
         confirmButton = { TextButton(onClick = { pending?.let(model::executeAction); pending = null }, enabled = !model.busy) { Text(stringResource(R.string.confirm)) } },
         dismissButton = { TextButton(onClick = { pending = null }) { Text(stringResource(R.string.cancel)) } })
-    if (active && clear) AlertDialog(onDismissRequest = { clear = false }, title = { Text("清空操作记录？") }, text = { Text("仅清空当前会话的记录，系统配置保持当前值。") },
-        confirmButton = { TextButton(onClick = { model.clearHistory(); clear = false }, enabled = !model.busy) { Text(stringResource(R.string.clear)) } },
+    if (active && clear) KiyoriAlertDialog(onDismissRequest = { clear = false }, title = { Text("清空操作记录？") }, text = { Text("仅清空当前会话的记录，系统配置保持当前值。") },
+        confirmButton = { TextButton(onClick = { model.clearHistory(); clear = false }, enabled = !model.busy, colors = androidx.compose.material3.ButtonDefaults.textButtonColors(contentColor = androidx.compose.material3.MaterialTheme.colorScheme.error)) { Text(stringResource(R.string.clear)) } },
         dismissButton = { TextButton(onClick = { clear = false }) { Text(stringResource(R.string.cancel)) } })
 }
 

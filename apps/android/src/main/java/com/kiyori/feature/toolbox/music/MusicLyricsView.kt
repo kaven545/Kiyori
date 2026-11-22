@@ -100,7 +100,7 @@ internal fun MusicLyricsView(
                 HorizontalDivider(Modifier.align(Alignment.Center).padding(start = 56.dp, end = 52.dp),
                     thickness = 0.5.dp, color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.12f))
                 Text(musicTime(((preview?.seconds ?: 0.0) - offset).coerceAtLeast(0.0)),
-                    Modifier.align(Alignment.CenterStart).padding(start = 16.dp), fontSize = 10.sp,
+                    Modifier.align(Alignment.CenterStart).padding(start = 16.dp), style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant)
                 IconButton(onClick = {
                     preview?.let { seek((it.seconds - offset).coerceAtLeast(0.0)); follow = true }

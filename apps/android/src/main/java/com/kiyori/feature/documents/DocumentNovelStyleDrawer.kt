@@ -37,6 +37,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.kiyori.ui.components.KiyoriAlertDialog
 import kotlin.math.roundToInt
 
 /** ReadStyleDialog 的功能分组；偏好预览与提交均由 Workspace 持有。 */
@@ -125,7 +126,7 @@ internal fun DocumentNovelStyleDrawer(workspace: DocumentWorkspace, onExit: () -
             TextButton(onDismiss) { Text("完成") }
         }
     }
-    if (reset) AlertDialog(onDismissRequest = { reset = false }, title = { Text("恢复默认排版") },
+    if (reset) KiyoriAlertDialog(onDismissRequest = { reset = false }, title = { Text("恢复默认排版") },
         text = { Text("恢复字体、间距和翻页方式，保留自定义预设、日夜模式及阅读设置。") },
         confirmButton = { TextButton({
             change(style.copy(textSize = 24, lineSpacing = 11, paragraphSpacing = 2, letterSpacing = 0,
@@ -133,7 +134,7 @@ internal fun DocumentNovelStyleDrawer(workspace: DocumentWorkspace, onExit: () -
                 titleSize = 4, titleTop = 0, titleBottom = 0, titleMode = 0, pageAnimation = 3))
             reset = false
         }) { Text("恢复") } }, dismissButton = { TextButton({ reset = false }) { Text("取消") } })
-    detail?.let { title -> AlertDialog(onDismissRequest = { workspace.cancelEditorPreferencePreview(); detail = null },
+    detail?.let { title -> KiyoriAlertDialog(onDismissRequest = { workspace.cancelEditorPreferencePreview(); detail = null },
         title = { Text(title) }, text = { DocumentReaderDialogStyle(workspace); Column(Modifier.verticalScroll(rememberScrollState())) {
             when (title) {
                 "字重" -> listOf("常规", "加粗", "纤细").forEachIndexed { index, label ->

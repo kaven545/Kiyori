@@ -26,11 +26,9 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.HorizontalDivider
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
@@ -63,6 +61,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.kiyori.design.theme.KiyoriUiShapes
 import com.kiyori.runtime.player.Anime4KMode
 import com.kiyori.runtime.player.PLAYER_SPEED_MENU_OPTIONS
 import com.kiyori.runtime.player.PlayerChapter
@@ -71,6 +70,8 @@ import com.kiyori.runtime.player.PlayerSessionState
 import com.kiyori.runtime.player.PlayerSettings
 import com.kiyori.runtime.player.formatPlayerSpeedLabel
 import com.kiyori.runtime.player.parsePlayerSpeedInput
+import com.kiyori.ui.components.KiyoriAlertDialog
+import com.kiyori.ui.components.KiyoriOutlinedTextField
 import java.util.Locale
 
 internal val PlayerAccent: Color
@@ -158,7 +159,7 @@ internal fun PlayerControls(
 
 @Composable
 internal fun Anime4KTextControl(mode: Anime4KMode, onClick: () -> Unit, modifier: Modifier = Modifier) {
-    Column(modifier.size(48.dp).clip(RoundedCornerShape(8.dp)).clickable(onClick = onClick),
+    Column(modifier.size(48.dp).clip(KiyoriUiShapes.small).clickable(onClick = onClick),
         horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
         Text("超分", color = Color.White, fontSize = 11.sp, lineHeight = 14.sp, maxLines = 1, softWrap = false)
         Text(formatAnime4KControlMode(mode), color = Color.White.copy(alpha = 0.78f), fontSize = 9.sp,
@@ -168,7 +169,7 @@ internal fun Anime4KTextControl(mode: Anime4KMode, onClick: () -> Unit, modifier
 
 @Composable
 internal fun PlayerSpeedControl(speed: Double, modifier: Modifier = Modifier, onClick: () -> Unit) {
-    Column(modifier.size(48.dp).clip(RoundedCornerShape(8.dp)).clickable(onClick = onClick),
+    Column(modifier.size(48.dp).clip(KiyoriUiShapes.small).clickable(onClick = onClick),
         horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
         Text("倍速", color = Color.White, fontSize = 11.sp, lineHeight = 14.sp, maxLines = 1, softWrap = false)
         Text(formatPlayerSpeedLabel(speed), color = Color.White.copy(alpha = 0.78f), fontSize = 9.sp,
@@ -257,7 +258,7 @@ private fun PlayerCustomSpeedDialog(
             mutableStateOf(formatPlayerSpeedLabel(currentSpeed).removeSuffix("x"))
         }
     val parsedSpeed = parsePlayerSpeedInput(input)
-    AlertDialog(
+    KiyoriAlertDialog(
         onDismissRequest = onDismiss,
         containerColor = PlayerPopupBackground,
         title = {
@@ -268,7 +269,7 @@ private fun PlayerCustomSpeedDialog(
             )
         },
         text = {
-            OutlinedTextField(
+            KiyoriOutlinedTextField(
                 value = input,
                 onValueChange = { value ->
                     if (value.length <= 4) {
@@ -305,7 +306,6 @@ private fun PlayerCustomSpeedDialog(
                 Text("取消", color = PlayerPopupMutedText)
             }
         },
-        shape = RoundedCornerShape(20.dp),
     )
 }
 
@@ -357,7 +357,7 @@ private fun PlayerPopupMenu(
                             Modifier
                                 .fillMaxWidth()
                                 .heightIn(min = if (compactItems) 36.dp else 52.dp)
-                                .clip(RoundedCornerShape(14.dp))
+                                .clip(KiyoriUiShapes.card)
                                 .background(
                                     if (item.selected) {
                                         PlayerAccent.copy(alpha = 0.16f)
@@ -573,9 +573,9 @@ internal fun PlayerSeekPreviewCard(
         modifier =
             modifier
                 .width(176.dp)
-                .clip(RoundedCornerShape(10.dp))
+                .clip(KiyoriUiShapes.control)
                 .background(Color(0xE8191A1D))
-                .border(1.dp, Color.White.copy(alpha = 0.22f), RoundedCornerShape(10.dp))
+                .border(1.dp, Color.White.copy(alpha = 0.22f), KiyoriUiShapes.control)
                 .padding(5.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {

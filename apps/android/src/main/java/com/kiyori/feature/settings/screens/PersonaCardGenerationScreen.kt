@@ -34,7 +34,6 @@ import com.ai.assistance.operit.data.model.PromptTag
 import com.ai.assistance.operit.data.model.ToolResult
 import com.ai.assistance.operit.data.preferences.ApiPreferences
 import com.ai.assistance.operit.data.preferences.FunctionalConfigManager
-import com.kiyori.ui.components.settings.KiyoriSettingsWorkspacePage
 import com.kiyori.app.ai.shell.kiyoriSettingsOutlinedTextFieldColors
 import com.kiyori.data.preferences.ActivePromptManager
 import com.kiyori.data.preferences.CharacterCardBilingualData
@@ -46,6 +45,9 @@ import com.kiyori.platform.util.ChatMarkupRegex
 import com.kiyori.platform.util.stream.Stream
 import com.kiyori.runtime.api.chat.llmprovider.AIService
 import com.kiyori.runtime.config.FunctionalPrompts
+import com.kiyori.ui.components.KiyoriAlertDialog
+import com.kiyori.ui.components.KiyoriOutlinedTextField
+import com.kiyori.ui.components.settings.KiyoriSettingsWorkspacePage
 import java.text.SimpleDateFormat
 import java.util.*
 import kotlinx.coroutines.*
@@ -582,7 +584,7 @@ fun PersonaCardGenerationScreen(
 
                     // 选择不同角色卡
                     ExposedDropdownMenuBox(expanded = expanded, onExpandedChange = { expanded = !expanded }) {
-                        OutlinedTextField(
+                        KiyoriOutlinedTextField(
                             value = activeCard?.name ?: context.getString(R.string.no_character_card),
                             onValueChange = {},
                             readOnly = true,
@@ -634,13 +636,13 @@ fun PersonaCardGenerationScreen(
 
                     // 新建角色卡弹窗
                     if (showCreateDialog) {
-                        AlertDialog(
+                        KiyoriAlertDialog(
                             onDismissRequest = { if (!cardOperationBusy) showCreateDialog = false },
                             title = { Text(context.getString(R.string.new_character_card)) },
                             text = {
                                 Column(Modifier.heightIn(max = 360.dp).verticalScroll(rememberScrollState())) {
                                     if (cardOperationFailed) Text(context.getString(R.string.kiyori_settings_operation_failed), color = MaterialTheme.colorScheme.error)
-                                    OutlinedTextField(
+                                    KiyoriOutlinedTextField(
                                         value = newCardName,
                                         onValueChange = { newCardName = it; cardOperationFailed = false },
                                         enabled = !cardOperationBusy,
@@ -692,7 +694,7 @@ fun PersonaCardGenerationScreen(
 
                     // 删除角色卡确认对话框
                     if (showDeleteConfirm) {
-                        AlertDialog(
+                        KiyoriAlertDialog(
                             onDismissRequest = { if (!cardOperationBusy) showDeleteConfirm = false },
                             title = { Text(context.getString(R.string.delete_character_card)) },
                             text = { Column {
@@ -731,7 +733,7 @@ fun PersonaCardGenerationScreen(
                     Spacer(Modifier.height(8.dp))
                     
                     // 角色名称
-                    OutlinedTextField(
+                    KiyoriOutlinedTextField(
                         value = editName,
                         onValueChange = { newValue ->
                             editName = newValue
@@ -746,7 +748,7 @@ fun PersonaCardGenerationScreen(
                     Spacer(Modifier.height(8.dp))
                     
                     // 角色描述
-                    OutlinedTextField(
+                    KiyoriOutlinedTextField(
                         value = editDescription,
                         onValueChange = { newValue ->
                             editDescription = newValue
@@ -761,7 +763,7 @@ fun PersonaCardGenerationScreen(
                     Spacer(Modifier.height(8.dp))
                     
                     // 角色设定
-                    OutlinedTextField(
+                    KiyoriOutlinedTextField(
                         value = editCharacterSetting,
                         onValueChange = { newValue ->
                             editCharacterSetting = newValue
@@ -776,7 +778,7 @@ fun PersonaCardGenerationScreen(
                     Spacer(Modifier.height(8.dp))
                     
                     // 开场白
-                    OutlinedTextField(
+                    KiyoriOutlinedTextField(
                         value = editOpeningStatement,
                         onValueChange = { newValue ->
                             editOpeningStatement = newValue
@@ -791,7 +793,7 @@ fun PersonaCardGenerationScreen(
                     Spacer(Modifier.height(8.dp))
                     
                     // 其他内容（聊天）
-                    OutlinedTextField(
+                    KiyoriOutlinedTextField(
                         value = editOtherContentChat,
                         onValueChange = { newValue ->
                             editOtherContentChat = newValue
@@ -806,7 +808,7 @@ fun PersonaCardGenerationScreen(
                     Spacer(Modifier.height(8.dp))
 
                     // 其他内容（语音）
-                    OutlinedTextField(
+                    KiyoriOutlinedTextField(
                         value = editOtherContentVoice,
                         onValueChange = { newValue ->
                             editOtherContentVoice = newValue
@@ -821,7 +823,7 @@ fun PersonaCardGenerationScreen(
                     Spacer(Modifier.height(8.dp))
                     
                     // 高级自定义提示词
-                    OutlinedTextField(
+                    KiyoriOutlinedTextField(
                         value = editAdvancedCustomPrompt,
                         onValueChange = { newValue ->
                             editAdvancedCustomPrompt = newValue
@@ -836,7 +838,7 @@ fun PersonaCardGenerationScreen(
                     Spacer(Modifier.height(8.dp))
                     
                     // 备注信息
-                    OutlinedTextField(
+                    KiyoriOutlinedTextField(
                         value = editMarks,
                         onValueChange = { newValue ->
                             editMarks = newValue
@@ -945,7 +947,7 @@ fun PersonaCardGenerationScreen(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Box(modifier = Modifier.weight(1f)) {
-                        OutlinedTextField(
+                        KiyoriOutlinedTextField(
                             value = userInput,
                             onValueChange = { userInput = it },
                             modifier = Modifier
@@ -987,7 +989,7 @@ fun PersonaCardGenerationScreen(
     
     // 对话数量限制警告对话框
     if (showMessageLimitWarning) {
-        AlertDialog(
+        KiyoriAlertDialog(
             onDismissRequest = { showMessageLimitWarning = false },
             title = { Text(context.getString(R.string.message_limit_reached_title)) },
             text = { 
@@ -997,7 +999,7 @@ fun PersonaCardGenerationScreen(
                 TextButton(onClick = {
                     showMessageLimitWarning = false
                     showClearHistoryConfirm = true
-                }) { Text(context.getString(R.string.go_clear)) }
+                }, colors = androidx.compose.material3.ButtonDefaults.textButtonColors(contentColor = androidx.compose.material3.MaterialTheme.colorScheme.error)) { Text(context.getString(R.string.go_clear)) }
             },
             dismissButton = {
                 TextButton(onClick = { showMessageLimitWarning = false }) { Text(context.getString(R.string.cancel)) }
@@ -1007,7 +1009,7 @@ fun PersonaCardGenerationScreen(
     
     // 清空对话记录确认对话框
     if (showClearHistoryConfirm) {
-        AlertDialog(
+        KiyoriAlertDialog(
             onDismissRequest = { showClearHistoryConfirm = false },
             title = { Text(context.getString(R.string.clear_chat_history)) },
             text = { Text(context.getString(R.string.confirm_clear_chat_history)) },
@@ -1027,7 +1029,7 @@ fun PersonaCardGenerationScreen(
                         ))
                         saveChatHistory()
                     }
-                }) { Text(context.getString(R.string.clear)) }
+                }, colors = androidx.compose.material3.ButtonDefaults.textButtonColors(contentColor = androidx.compose.material3.MaterialTheme.colorScheme.error)) { Text(context.getString(R.string.clear)) }
             },
             dismissButton = {
                 TextButton(onClick = { showClearHistoryConfirm = false }) { Text(context.getString(R.string.cancel)) }

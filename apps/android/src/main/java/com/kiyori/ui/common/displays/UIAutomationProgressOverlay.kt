@@ -480,13 +480,13 @@ private fun ProgressCard(
                             )
                             Text(
                                 text = "${stringResource(R.string.common_phone_agent)} ${info.currentStep}/${info.totalSteps}",
-                                fontSize = 14.sp,
+                                style = MaterialTheme.typography.bodyMedium,
                                 fontWeight = FontWeight.SemiBold
                             )
                         }
                         Text(
                             text = info.statusText,
-                            fontSize = 13.sp,
+                            style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.8f),
                             maxLines = 2,
                             overflow = TextOverflow.Ellipsis,

@@ -1,6 +1,5 @@
 package com.kiyori.feature.knowledge.screens
 
-import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
@@ -18,6 +17,7 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.SnackbarHost
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -39,7 +39,6 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import com.ai.assistance.operit.R
 import com.ai.assistance.operit.data.model.MemoryLibraryPolicy
 import com.ai.assistance.operit.ui.features.memory.screens.FolderNavigator
-import com.kiyori.ui.components.LocalIsCurrentScreen
 import com.kiyori.data.preferences.preferencesManager
 import com.kiyori.feature.knowledge.screens.dialogs.BatchDeleteConfirmDialog
 import com.kiyori.feature.knowledge.screens.dialogs.DiaryViewDialog
@@ -55,6 +54,8 @@ import com.kiyori.feature.knowledge.viewmodel.MemoryViewModel
 import com.kiyori.feature.knowledge.viewmodel.MemoryViewModelFactory
 import com.kiyori.ui.components.CustomScaffold
 import com.kiyori.ui.components.KiyoriModalBottomDrawer
+import com.kiyori.ui.components.LocalIsCurrentScreen
+import com.kiyori.ui.components.rememberKiyoriSnackbarFeedback
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
@@ -118,9 +119,11 @@ fun MemoryScreen() {
         catch (e: Exception) { spaceError = resources.getString(R.string.library_space_error, e.message ?: e.javaClass.simpleName) }
     }
 
-    LaunchedEffect(uiState.message) {
+    val feedback = rememberKiyoriSnackbarFeedback()
+    LaunchedEffect(isCurrentScreen, viewModel, uiState.message) {
+        if (!isCurrentScreen) return@LaunchedEffect
         val message = uiState.message ?: return@LaunchedEffect
-        Toast.makeText(context, message, Toast.LENGTH_SHORT).show()
+        feedback.show(message)
         viewModel.clearMessage()
     }
 
@@ -130,13 +133,14 @@ fun MemoryScreen() {
             val target = pendingImportViewModel
             importProfileId = null
             if (uris.isNotEmpty()) {
-                if (target == null) Toast.makeText(context, resources.getString(R.string.library_import_retry), Toast.LENGTH_LONG).show()
+                if (target == null) feedback.show(resources.getString(R.string.library_import_retry))
                 else target.importDocuments(uris, importFolderPath)
             }
         }
     )
 
     CustomScaffold(
+        snackbarHost = { if (isCurrentScreen) SnackbarHost(feedback.hostState) },
         floatingActionButton = {
             Column(
                 horizontalAlignment = Alignment.End,

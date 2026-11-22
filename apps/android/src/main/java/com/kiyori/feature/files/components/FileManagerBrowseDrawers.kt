@@ -28,6 +28,7 @@ import com.kiyori.feature.files.models.fileManagerLocationLabel
 import com.kiyori.feature.files.models.from
 import com.kiyori.ui.components.KiyoriDrawerScaffold
 import com.kiyori.ui.components.KiyoriModalBottomDrawer
+import com.kiyori.ui.components.KiyoriOutlinedTextField
 
 /** 所有浏览表单共享表面、位置说明、滚动正文及固定底部操作。 */
 @Composable
@@ -86,8 +87,8 @@ internal fun FileManagerFilterFormDrawer(title: String, location: String, initia
     }) { _ ->
         Text("多个条件需同时满足；修改后点击应用生效，返回不保存。", style = MaterialTheme.typography.bodySmall)
         FileManagerFormSection("名称与类型")
-        OutlinedTextField(draft.name, { draft = draft.copy(name = it) }, Modifier.fillMaxWidth(),
-            label = { Text("名称包含") }, singleLine = true, shape = MaterialTheme.shapes.medium)
+        KiyoriOutlinedTextField(draft.name, { draft = draft.copy(name = it) }, Modifier.fillMaxWidth(),
+            label = { Text("名称包含") }, singleLine = true,)
         if (!filesOnly) FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             FileManagerItemType.entries.forEach { type -> FilterChip(draft.type == type, { draft = draft.copy(type = type) }, label = { Text(type.label) }) }
         }
@@ -102,7 +103,7 @@ internal fun FileManagerFilterFormDrawer(title: String, location: String, initia
                 }, label = { Text(format.uppercase(java.util.Locale.ROOT)) })
             }
         }
-        OutlinedTextField(draft.formats, { draft = draft.copy(formats = it) }, Modifier.fillMaxWidth(),
+        KiyoriOutlinedTextField(draft.formats, { draft = draft.copy(formats = it) }, Modifier.fillMaxWidth(),
             label = { Text("扩展名，用逗号分隔") }, placeholder = { Text("例如 ${categoryFormats.take(2).joinToString().ifEmpty { "pdf, tar.gz" }}") }, singleLine = true)
         if (allowNoExtension) Row(Modifier.fillMaxWidth().toggleable(draft.noExtension, role = Role.Checkbox,
             onValueChange = { draft = draft.copy(noExtension = it) }), verticalAlignment = Alignment.CenterVertically) {
@@ -113,9 +114,9 @@ internal fun FileManagerFilterFormDrawer(title: String, location: String, initia
             FileManagerSizeUnit.entries.forEach { unit -> FilterChip(draft.unit == unit, { draft = draft.copy(unit = unit) }, label = { Text(unit.name) }) }
         }
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            OutlinedTextField(draft.minimum, { draft = draft.copy(minimum = it) }, Modifier.weight(1f), label = { Text("最小值") }, singleLine = true,
+            KiyoriOutlinedTextField(draft.minimum, { draft = draft.copy(minimum = it) }, Modifier.weight(1f), label = { Text("最小值") }, singleLine = true,
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal))
-            OutlinedTextField(draft.maximum, { draft = draft.copy(maximum = it) }, Modifier.weight(1f), label = { Text("最大值") }, singleLine = true,
+            KiyoriOutlinedTextField(draft.maximum, { draft = draft.copy(maximum = it) }, Modifier.weight(1f), label = { Text("最大值") }, singleLine = true,
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal))
         }
         FileManagerFormSection("修改时间", "依据文件最后修改时间，不读取照片拍摄时间。")
@@ -125,9 +126,9 @@ internal fun FileManagerFilterFormDrawer(title: String, location: String, initia
             }
         }
         if (draft.days < 0) {
-            OutlinedTextField(draft.from, { draft = draft.copy(from = it) }, Modifier.fillMaxWidth(),
+            KiyoriOutlinedTextField(draft.from, { draft = draft.copy(from = it) }, Modifier.fillMaxWidth(),
                 label = { Text("起始日期") }, placeholder = { Text("yyyy-MM-dd，留空不限") }, singleLine = true)
-            OutlinedTextField(draft.to, { draft = draft.copy(to = it) }, Modifier.fillMaxWidth(),
+            KiyoriOutlinedTextField(draft.to, { draft = draft.copy(to = it) }, Modifier.fillMaxWidth(),
                 label = { Text("结束日期（包含当天）") }, placeholder = { Text("yyyy-MM-dd，留空不限") }, singleLine = true)
         }
         Text(scopeDescription ?: if (filesOnly) "只筛选当前分类已索引的文件，不重新扫描或修改文件。" else "只改变当前列的显示范围；文件大小和格式条件不匹配文件夹。",

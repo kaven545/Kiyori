@@ -18,10 +18,11 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
-import com.kiyori.ui.components.LocalIsCurrentScreen
 import com.kiyori.feature.bilibili.BiliTopBar
 import com.kiyori.platform.logging.KiyoriLogger
+import com.kiyori.ui.components.KiyoriAlertDialog
 import com.kiyori.ui.components.KiyoriTopBarIconButton
+import com.kiyori.ui.components.LocalIsCurrentScreen
 import com.kiyori.ui.components.kiyoriIconColor
 import kotlinx.coroutines.*
 
@@ -164,7 +165,7 @@ import kotlinx.coroutines.*
             }
         }
     }
-    if(operationLabel.isNotBlank()) AlertDialog(onDismissRequest = ::cancel,title = { Text(operationLabel) },text = { CircularProgressIndicator() },
+    if(operationLabel.isNotBlank()) KiyoriAlertDialog(onDismissRequest = ::cancel,title = { Text(operationLabel) },text = { CircularProgressIndicator() },
         confirmButton = { TextButton(::cancel) { Text("取消") } })
     captcha?.let { request -> AnimeVerificationDialog(request,{ captcha = null }) { html ->
         run("读取来源验证结果") {

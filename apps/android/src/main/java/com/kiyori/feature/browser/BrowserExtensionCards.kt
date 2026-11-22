@@ -10,7 +10,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.MaterialTheme
@@ -33,6 +32,7 @@ import androidx.compose.ui.unit.dp
 import com.ai.assistance.operit.R
 import com.ai.assistance.operit.core.tools.defaultTool.websession.extension.InstalledBrowserExtension
 import com.kiyori.runtime.browser.presentation.BrowserPresentationCoordinator
+import com.kiyori.ui.components.KiyoriAlertDialog
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 
@@ -81,7 +81,7 @@ internal fun BrowserExtensionCards(
     if (selected != null && deleteId == null && error == null) {
         val sourceEntry = selected.bundle.files[selectedSourcePath]?.let { selectedSourcePath.orEmpty() to it }
             ?: selected.bundle.files.toSortedMap().entries.firstOrNull()?.let { it.key to it.value }
-        AlertDialog(
+        KiyoriAlertDialog(
             onDismissRequest = { selectedId = null; sourceMenuExpanded = false },
             title = { Text(selected.bundle.manifest.name) },
             text = {
@@ -134,15 +134,15 @@ internal fun BrowserExtensionCards(
         )
     }
     val deleting = items.firstOrNull { it.id == deleteId }
-    if (deleting != null && error == null) AlertDialog(
+    if (deleting != null && error == null) KiyoriAlertDialog(
         onDismissRequest = { deleteId = null },
         title = { Text(stringResource(R.string.browser_extension_delete)) },
         text = { Text(stringResource(R.string.browser_extension_delete_confirm, deleting.bundle.manifest.name)) },
         confirmButton = { TextButton(enabled = !busy, onClick = {
             perform { coordinator.deleteBrowserExtension(deleting.id, deleting.revision); deleteId = null; selectedId = null }
-        }) { Text(stringResource(R.string.browser_extension_delete)) } },
+        }, colors = androidx.compose.material3.ButtonDefaults.textButtonColors(contentColor = androidx.compose.material3.MaterialTheme.colorScheme.error)) { Text(stringResource(R.string.browser_extension_delete)) } },
         dismissButton = { TextButton(onClick = { deleteId = null }) { Text(stringResource(android.R.string.cancel)) } },
     )
-    error?.let { message -> AlertDialog(onDismissRequest = { error = null }, text = { Text(message) },
+    error?.let { message -> KiyoriAlertDialog(onDismissRequest = { error = null }, text = { Text(message) },
         confirmButton = { TextButton(onClick = { error = null }) { Text(stringResource(android.R.string.ok)) } }) }
 }

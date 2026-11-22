@@ -38,7 +38,6 @@ import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material.icons.outlined.FileDownload
 import androidx.compose.material.icons.outlined.Search
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
@@ -85,6 +84,7 @@ import com.kiyori.design.theme.KiyoriUiShapes
 import com.kiyori.design.theme.LocalKiyoriSettingsColors
 import com.kiyori.design.theme.resolveColors
 import com.kiyori.platform.util.AppLogger
+import com.kiyori.ui.components.KiyoriAlertDialog
 import com.kiyori.ui.components.KiyoriSearchField
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -237,7 +237,7 @@ fun ConversationDetailsScreen(
 
     if (showAnnotationDialog && systemBackEnabled) {
         KiyoriSettingsTheme {
-            AlertDialog(
+            KiyoriAlertDialog(
                 onDismissRequest = {
                     if (!isAddingAnnotation) showAnnotationDialog = false
                 },
@@ -1073,7 +1073,7 @@ private fun AuditConversation(
     }
 
     if (systemBackEnabled) editingMessage?.let { original ->
-        AlertDialog(
+        KiyoriAlertDialog(
             onDismissRequest = {
                 if (!isSaving) {
                     editingMessage = null
@@ -1423,7 +1423,7 @@ private fun ExportConversationDialog(
             }
         }
     }
-    AlertDialog(
+    KiyoriAlertDialog(
         onDismissRequest = { if (!isExporting) onDismiss() },
         title = { Text(stringResource(R.string.conversation_audit_export_title)) },
         text = {

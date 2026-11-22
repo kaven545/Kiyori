@@ -50,6 +50,7 @@ import com.ai.assistance.operit.core.tools.defaultTool.websession.browser.WebSes
 import com.ai.assistance.operit.core.tools.defaultTool.websession.browser.WebSessionUserscriptWorkbenchTab
 import com.ai.assistance.operit.core.tools.defaultTool.websession.userscript.UserscriptPageMenuCommand
 import com.kiyori.design.theme.KiyoriSemanticTone
+import com.kiyori.design.theme.KiyoriUiShapes
 import com.kiyori.design.theme.resolveColors
 import com.kiyori.runtime.browser.browser.BrowserPluginAction
 import com.kiyori.runtime.browser.browser.BrowserPluginAvailability
@@ -417,7 +418,7 @@ private fun BrowserPluginCurrentPageProviderSection(
 ) {
     Surface(
         modifier = Modifier.fillMaxWidth().clickable(onClick = onOpenProvider),
-        shape = RoundedCornerShape(12.dp),
+        shape = KiyoriUiShapes.control,
         color = MaterialTheme.colorScheme.surface,
     ) {
         Row(
@@ -579,7 +580,7 @@ private fun BrowserPluginPageEntryCard(
                                 .clickable {
                                     onInvokeMenuCommand(command.commandId)
                                 },
-                        shape = RoundedCornerShape(10.dp),
+                        shape = KiyoriUiShapes.control,
                         color = MaterialTheme.colorScheme.surfaceContainerLow,
                     ) {
                         Row(

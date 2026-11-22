@@ -4,9 +4,8 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.selection.toggleable
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Message
 import androidx.compose.material.icons.filled.*
@@ -25,16 +24,19 @@ import androidx.compose.ui.unit.dp
 import com.ai.assistance.operit.R
 import com.ai.assistance.operit.api.chat.AIForegroundService
 import com.ai.assistance.operit.data.preferences.ApiPreferences
-import com.kiyori.ui.components.settings.KiyoriSettingsWorkspacePage
 import com.kiyori.data.preferences.AndroidPermissionPreferences
 import com.kiyori.data.preferences.DisplayPreferencesManager
 import com.kiyori.data.preferences.RootCommandExecutionMode
 import com.kiyori.data.preferences.ToolCollapseMode
 import com.kiyori.data.preferences.UserPreferencesManager
 import com.kiyori.data.preferences.androidPermissionPreferences
+import com.kiyori.design.theme.KiyoriUiShapes
 import com.kiyori.platform.services.floating.StatusIndicatorStyle
 import com.kiyori.runtime.tools.system.AndroidPermissionLevel
+import com.kiyori.ui.components.KiyoriAlertDialog
+import com.kiyori.ui.components.KiyoriOutlinedTextField
 import com.kiyori.ui.components.kiyoriIconColor
+import com.kiyori.ui.components.settings.KiyoriSettingsWorkspacePage
 import kotlin.math.roundToInt
 import kotlinx.coroutines.launch
 
@@ -212,7 +214,7 @@ fun GlobalDisplaySettingsScreen(
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(bottom = 4.dp)
-                    .clip(RoundedCornerShape(6.dp))
+                    .clip(KiyoriUiShapes.small)
                     .background(componentBackgroundColor)
                     .padding(horizontal = 12.dp, vertical = 8.dp)
             ) {
@@ -260,7 +262,7 @@ fun GlobalDisplaySettingsScreen(
                 }
             }
 
-            OutlinedTextField(
+            KiyoriOutlinedTextField(
                 value = userNameInput,
                 onValueChange = { userNameInput = it },
                 label = { Text(stringResource(R.string.global_user_name)) },
@@ -373,7 +375,7 @@ fun GlobalDisplaySettingsScreen(
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(bottom = 4.dp)
-                        .clip(RoundedCornerShape(6.dp))
+                        .clip(KiyoriUiShapes.small)
                         .background(componentBackgroundColor)
                         .padding(horizontal = 12.dp, vertical = 8.dp)
                 ) {
@@ -459,7 +461,7 @@ fun GlobalDisplaySettingsScreen(
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(bottom = 4.dp)
-                    .clip(RoundedCornerShape(6.dp))
+                    .clip(KiyoriUiShapes.small)
                     .background(componentBackgroundColor)
                     .padding(horizontal = 12.dp, vertical = 8.dp)
             ) {
@@ -498,7 +500,7 @@ fun GlobalDisplaySettingsScreen(
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(bottom = 4.dp)
-                    .clip(RoundedCornerShape(6.dp))
+                    .clip(KiyoriUiShapes.small)
                     .background(componentBackgroundColor)
                     .padding(horizontal = 12.dp, vertical = 8.dp)
             ) {
@@ -603,7 +605,7 @@ fun GlobalDisplaySettingsScreen(
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(bottom = 4.dp)
-                    .clip(RoundedCornerShape(6.dp))
+                    .clip(KiyoriUiShapes.small)
                     .background(componentBackgroundColor)
                     .padding(horizontal = 12.dp, vertical = 8.dp)
             ) {
@@ -669,7 +671,7 @@ fun GlobalDisplaySettingsScreen(
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(bottom = 4.dp)
-                    .clip(RoundedCornerShape(6.dp))
+                    .clip(KiyoriUiShapes.small)
                     .background(componentBackgroundColor)
                     .padding(horizontal = 12.dp, vertical = 8.dp)
             ) {
@@ -716,7 +718,7 @@ fun GlobalDisplaySettingsScreen(
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(bottom = 4.dp)
-                    .clip(RoundedCornerShape(6.dp))
+                    .clip(KiyoriUiShapes.small)
                     .background(componentBackgroundColor)
                     .padding(horizontal = 12.dp, vertical = 8.dp)
             ) {
@@ -815,7 +817,7 @@ fun GlobalDisplaySettingsScreen(
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(bottom = 4.dp)
-                        .clip(RoundedCornerShape(6.dp))
+                        .clip(KiyoriUiShapes.small)
                         .background(componentBackgroundColor)
                         .padding(horizontal = 12.dp, vertical = 8.dp)
                 ) {
@@ -865,7 +867,7 @@ fun GlobalDisplaySettingsScreen(
                     }
 
                     Spacer(modifier = Modifier.height(8.dp))
-                    OutlinedTextField(
+                    KiyoriOutlinedTextField(
                         value = customSuCommandInput,
                         onValueChange = { customSuCommandInput = it },
                         label = { Text(stringResource(id = R.string.root_custom_su_command)) },
@@ -928,7 +930,7 @@ fun GlobalDisplaySettingsScreen(
 
     }
     if (showResetConfirmation) {
-        AlertDialog(
+        KiyoriAlertDialog(
             onDismissRequest = { if (!resetBusy) showResetConfirmation = false },
             title = { Text(stringResource(R.string.reset_all_display_settings)) },
             text = { Text(stringResource(if (resetFailed) R.string.kiyori_settings_operation_failed else R.string.kiyori_display_reset_confirm)) },
@@ -992,7 +994,7 @@ private fun DisplayToggleItem(
         modifier = Modifier
             .fillMaxWidth()
             .padding(bottom = 4.dp)
-            .clip(RoundedCornerShape(6.dp))
+            .clip(KiyoriUiShapes.small)
             .background(backgroundColor)
             .toggleable(value = checked, role = androidx.compose.ui.semantics.Role.Switch, onValueChange = onCheckedChange)
             .heightIn(min = 48.dp)

@@ -20,7 +20,6 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -51,6 +50,7 @@ import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.TextUnit.Companion.Unspecified
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.kiyori.design.theme.KiyoriUiShapes
 import com.kiyori.design.theme.LocalAiMarkdownTextLayoutSettings
 import com.kiyori.platform.util.AppLogger
 import com.kiyori.platform.util.markdown.MarkdownNodeStable
@@ -611,7 +611,7 @@ private fun renderNodeContent(
             Surface(
                 modifier = Modifier.fillMaxWidth().padding(vertical = 1.dp),
                 color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.2f),
-                shape = RoundedCornerShape(4.dp)
+                shape = KiyoriUiShapes.extraSmall
             ) {
                 Box(
                     modifier = Modifier
@@ -619,7 +619,7 @@ private fun renderNodeContent(
                         .border(
                             width = 2.dp,
                             color = MaterialTheme.colorScheme.primary.copy(alpha = 0.15f),
-                            shape = RoundedCornerShape(4.dp)
+                            shape = KiyoriUiShapes.extraSmall
                         )
                         .padding(4.dp)
                 ) {
@@ -714,7 +714,7 @@ private fun renderNodeContent(
             Surface(
                 modifier = Modifier.fillMaxWidth().padding(vertical = 2.dp),
                 color = Color.Transparent,
-                shape = RoundedCornerShape(4.dp)
+                shape = KiyoriUiShapes.extraSmall
             ) {
                 Box(
                     modifier = Modifier

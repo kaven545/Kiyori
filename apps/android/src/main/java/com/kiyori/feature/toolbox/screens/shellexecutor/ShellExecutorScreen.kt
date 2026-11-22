@@ -1,5 +1,6 @@
 package com.kiyori.feature.toolbox.screens.shellexecutor
 
+import com.kiyori.ui.components.KiyoriAlertDialog
 import com.kiyori.ui.components.KiyoriCompactTextField
 
 import androidx.compose.animation.AnimatedVisibility
@@ -15,7 +16,6 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.text.selection.SelectionContainer
@@ -36,6 +36,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
@@ -46,16 +47,16 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.NavController
 import com.ai.assistance.operit.R
-import com.kiyori.ui.components.LocalIsCurrentScreen
 import com.kiyori.design.theme.KiyoriSemanticTone
 import com.kiyori.design.theme.KiyoriUiShapes
 import com.kiyori.design.theme.resolveColors
 import com.kiyori.runtime.tools.system.AndroidShellExecutor
+import com.kiyori.ui.common.copyPlainTextToClipboard
 import com.kiyori.ui.components.KiyoriFolderIcon
+import com.kiyori.ui.components.LocalIsCurrentScreen
 import com.kiyori.ui.components.kiyoriIconColor
 import java.text.SimpleDateFormat
 import java.util.*
-import androidx.compose.ui.platform.LocalResources
 
 /** 命令执行记录数据类 */
 data class CommandRecord(
@@ -429,7 +430,7 @@ fun ShellExecutorScreen(navController: NavController? = null) {
     }
 
     if (isCurrentScreen && showClearHistory) {
-        AlertDialog(
+        KiyoriAlertDialog(
             onDismissRequest = { showClearHistory = false },
             title = { Text(stringResource(R.string.shell_executor_clear_history)) },
             text = { Text(stringResource(R.string.shell_executor_clear_history_confirm)) },
@@ -443,7 +444,7 @@ fun ShellExecutorScreen(navController: NavController? = null) {
 
     // 错误提示
     if (isCurrentScreen && errorMessage != null) {
-        AlertDialog(
+        KiyoriAlertDialog(
             onDismissRequest = { state.clearError() },
             title = {
                 Row(verticalAlignment = Alignment.CenterVertically) {
@@ -470,7 +471,6 @@ fun ShellExecutorScreen(navController: NavController? = null) {
                     )
                 ) { Text(stringResource(R.string.shell_executor_confirm)) }
             },
-            shape = RoundedCornerShape(16.dp),
             containerColor = MaterialTheme.colorScheme.surface
         )
     }
@@ -523,7 +523,7 @@ fun CommandResultCard(record: CommandRecord, onReExecute: () -> Unit = {}, canEx
     
     Card(
         modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(16.dp),
+        shape = KiyoriUiShapes.card,
         colors = CardDefaults.cardColors(
             containerColor = backgroundColor
         ),
@@ -626,7 +626,7 @@ fun CommandResultCard(record: CommandRecord, onReExecute: () -> Unit = {}, canEx
                         Surface(
                             modifier = Modifier.fillMaxWidth(),
                             color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f),
-                            shape = RoundedCornerShape(8.dp)
+                            shape = KiyoriUiShapes.small
                         ) {
                             ShellOutputText(record.result.stdout)
                         }
@@ -647,7 +647,7 @@ fun CommandResultCard(record: CommandRecord, onReExecute: () -> Unit = {}, canEx
                         Surface(
                             modifier = Modifier.fillMaxWidth(),
                             color = MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.5f),
-                            shape = RoundedCornerShape(8.dp)
+                            shape = KiyoriUiShapes.small
                         ) {
                             ShellOutputText(record.result.stderr, MaterialTheme.colorScheme.onErrorContainer)
                         }
@@ -667,6 +667,22 @@ fun CommandResultCard(record: CommandRecord, onReExecute: () -> Unit = {}, canEx
                         )
 
                         Spacer(modifier = Modifier.weight(1f))
+
+                        // 复制完整输出：stdout 与 stderr 分段保留，便于粘贴到对话或问题反馈。
+                        val context = LocalContext.current
+                        val copyText = remember(record) { shellRecordClipboardText(record) }
+                        TextButton(
+                            onClick = { context.copyPlainTextToClipboard("shell", copyText) },
+                            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.ContentCopy,
+                                contentDescription = null,
+                                modifier = Modifier.size(14.dp)
+                            )
+                            Spacer(modifier = Modifier.width(4.dp))
+                            Text(stringResource(android.R.string.copy), style = MaterialTheme.typography.labelSmall)
+                        }
 
                         // 重新执行按钮
                         TextButton(
@@ -690,6 +706,14 @@ fun CommandResultCard(record: CommandRecord, onReExecute: () -> Unit = {}, canEx
             }
         }
     }
+}
+
+/** 剪贴板文本：命令、标准输出、标准错误与退出码，空段省略。 */
+internal fun shellRecordClipboardText(record: CommandRecord): String = buildString {
+    append("$ ").append(record.command)
+    if (record.result.stdout.isNotEmpty()) append("\n").append(record.result.stdout.trimEnd())
+    if (record.result.stderr.isNotEmpty()) append("\n[stderr]\n").append(record.result.stderr.trimEnd())
+    append("\n[exit ").append(record.result.exitCode).append("]")
 }
 
 /** 长输出在有界区域内滚动，保留完整内容与文本选择，避免一张历史卡占满页面。 */

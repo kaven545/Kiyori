@@ -34,7 +34,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Error
 import androidx.compose.material.icons.filled.KeyboardArrowDown
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -67,6 +66,7 @@ import com.kiyori.data.mcp.plugins.MCPStarter
 import com.kiyori.design.theme.KiyoriUiShapes
 import com.kiyori.feature.startup.components.SmoothLinearProgressIndicator
 import com.kiyori.platform.util.AppLogger
+import com.kiyori.ui.components.KiyoriAlertDialog
 import com.kiyori.ui.components.kiyoriIconColor
 import java.util.concurrent.atomic.AtomicBoolean
 import kotlin.math.roundToInt
@@ -1023,9 +1023,8 @@ fun PluginLoadingScreenWithState(loadingState: PluginLoadingState, modifier: Mod
 
     selectedLogPluginId?.let { pluginId ->
         val logText = pluginLogs[pluginId].orEmpty()
-        AlertDialog(
+        KiyoriAlertDialog(
             onDismissRequest = { selectedLogPluginId = null },
-            shape = KiyoriUiShapes.dialog,
             title = { Text(text = pluginId) },
             text = {
                 SelectionContainer {

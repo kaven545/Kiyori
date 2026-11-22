@@ -6,7 +6,6 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Code
 import androidx.compose.material.icons.filled.ContentCopy
@@ -25,6 +24,7 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import com.ai.assistance.operit.R
+import com.kiyori.design.theme.KiyoriUiShapes
 import com.kiyori.feature.chat.components.compactDialogHeightWhenShort
 import com.kiyori.feature.chat.components.rememberCompactDialogMetrics
 import com.kiyori.ui.components.kiyoriIconColor
@@ -62,7 +62,7 @@ fun ContentDetailDialog(
     ) {
         Card(
             modifier = cardModifier,
-            shape = RoundedCornerShape(16.dp),
+            shape = KiyoriUiShapes.card,
             elevation = CardDefaults.cardElevation(defaultElevation = 6.dp),
             colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
         ) {
@@ -113,7 +113,7 @@ fun ContentDetailDialog(
                         .heightIn(min = 50.dp, max = contentMaxHeight)
                         .background(
                             color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f),
-                            shape = RoundedCornerShape(8.dp)
+                            shape = KiyoriUiShapes.small
                         )
                         .padding(8.dp)
                 ) {

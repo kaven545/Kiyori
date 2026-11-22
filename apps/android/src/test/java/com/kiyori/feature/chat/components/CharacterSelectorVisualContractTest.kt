@@ -1,6 +1,10 @@
 package com.kiyori.feature.chat.components
 
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.unit.dp
+import com.kiyori.design.theme.KiyoriUiShapes
 import java.io.File
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -31,7 +35,8 @@ class CharacterSelectorVisualContractTest {
                 .substringAfter("expanded = sortMenuExpanded")
                 .substringBefore("DropdownMenuItem(")
 
-        assertTrue(sortMenu.contains("shape = RoundedCornerShape(12.dp)"))
+        assertTrue(sortMenu.contains("shape = KiyoriUiShapes.control"))
+        assertEquals(RoundedCornerShape(12.dp), KiyoriUiShapes.control)
         assertTrue(sortMenu.contains("containerColor = MaterialTheme.colorScheme.surface"))
         assertTrue(sortMenu.contains("tonalElevation = 0.dp"))
         assertTrue(sortMenu.contains("shadowElevation = 0.dp"))

@@ -1,12 +1,12 @@
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
-import ts from 'typescript';
+import { stripTypeScriptTypes } from 'node:module';
 
-// Execute the actual theme adapter using the existing TypeScript toolchain.
+// Execute the actual theme adapter using the pinned Node runtime's type stripping.
 // No DOM, server, generated source file or extra testing dependency is needed.
 const base = new URL('../src/ui/features/chat/util/', import.meta.url);
 const moduleUrl = (source) => 'data:text/javascript;base64,' + Buffer.from(
-  ts.transpileModule(source, { compilerOptions: { module: ts.ModuleKind.ESNext } }).outputText
+  stripTypeScriptTypes(source)
 ).toString('base64');
 const paletteUrl = moduleUrl(await readFile(new URL('iconPalette.ts', base), 'utf8'));
 const source = (await readFile(new URL('chatTheme.ts', base), 'utf8'))

@@ -15,6 +15,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.DialogProperties
 import com.ai.assistance.operit.R
+import com.kiyori.ui.components.KiyoriAlertDialog
 
 /** Command result dialog that shows command execution output with scrollable content */
 @Composable
@@ -29,7 +30,7 @@ fun CommandResultDialog(
         allowCopy: Boolean = true
 ) {
     if (showDialog) {
-        AlertDialog(
+        KiyoriAlertDialog(
                 onDismissRequest = onDismiss,
                 title = { 
                     Column {
@@ -61,17 +62,13 @@ fun CommandResultDialog(
                                         Text(
                                             text = content,
                                             fontFamily = FontFamily.Monospace,
-                                            fontSize = 13.sp,
-                                            lineHeight = 18.sp
-                                        )
+                                            style = MaterialTheme.typography.bodyMedium)
                                     }
                                 } else {
                                     Text(
                                         text = content,
                                         fontFamily = FontFamily.Monospace,
-                                        fontSize = 13.sp,
-                                        lineHeight = 18.sp
-                                    )
+                                        style = MaterialTheme.typography.bodyMedium)
                                 }
                             }
                         }

@@ -21,6 +21,7 @@ import com.ai.assistance.operit.R
 import com.kiyori.design.theme.KiyoriSurfaceTokens
 import com.kiyori.design.theme.KiyoriUiShapes
 import com.kiyori.design.theme.kiyoriSurfaceColors
+import com.kiyori.ui.components.KiyoriOutlinedTextField
 
 /**
  * 环境变量管理对话框
@@ -67,7 +68,7 @@ fun MCPEnvironmentVariablesDialog(
                             ) {
                                 Column(modifier = Modifier.weight(1f)) {
                                     Text(text = key, style = MaterialTheme.typography.bodyMedium)
-                                    OutlinedTextField(
+                                    KiyoriOutlinedTextField(
                                         value = value,
                                         onValueChange = { updated ->
                                             val index = envVarsList.indexOfFirst { it.first == key }
@@ -96,7 +97,7 @@ fun MCPEnvironmentVariablesDialog(
                 }
 
                 // 添加新环境变量
-                OutlinedTextField(
+                KiyoriOutlinedTextField(
                         value = newKey,
                         onValueChange = { newKey = it },
                         label = { Text(stringResource(R.string.mcp_var_name)) },
@@ -106,7 +107,7 @@ fun MCPEnvironmentVariablesDialog(
 
                 Spacer(modifier = Modifier.height(8.dp))
 
-                OutlinedTextField(
+                KiyoriOutlinedTextField(
                         value = newValue,
                         visualTransformation = PasswordVisualTransformation(),
                         onValueChange = { newValue = it },

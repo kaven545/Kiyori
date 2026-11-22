@@ -5,7 +5,6 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -26,6 +25,7 @@ import androidx.media3.common.MediaItem
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.ui.PlayerView
 import com.ai.assistance.operit.R
+import com.kiyori.design.theme.KiyoriUiShapes
 
 private val MARKDOWN_AUDIO_EXTENSIONS =
     setOf("mp3", "wav", "ogg", "oga", "m4a", "aac", "flac", "opus", "weba")
@@ -105,7 +105,7 @@ fun MarkdownAudioRenderer(
             },
             modifier = Modifier
                 .fillMaxWidth()
-                .clip(RoundedCornerShape(12.dp))
+                .clip(KiyoriUiShapes.control)
                 .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.18f))
                 .padding(vertical = 8.dp)
         )

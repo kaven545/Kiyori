@@ -69,6 +69,7 @@ import com.ai.assistance.operit.data.model.InputProcessingState
 import com.ai.assistance.operit.data.model.PromptFunctionType
 import com.kiyori.data.preferences.CharacterCardManager
 import com.kiyori.data.preferences.UserPreferencesManager
+import com.kiyori.design.theme.KiyoriUiShapes
 import com.kiyori.feature.chat.components.AttachmentChip
 import com.kiyori.feature.chat.components.ChatMessageHeightMemory
 import com.kiyori.feature.chat.components.ScrollToBottomButton
@@ -88,6 +89,7 @@ import com.kiyori.platform.util.AppLogger
 import com.kiyori.runtime.extensions.plugins.chatview.ChatViewEvent
 import com.kiyori.runtime.extensions.plugins.chatview.ChatViewHookParams
 import com.kiyori.runtime.extensions.plugins.chatview.ChatViewHookPluginRegistry
+import com.kiyori.ui.components.KiyoriOutlinedTextField
 import java.util.UUID
 import kotlin.math.roundToInt
 import kotlinx.coroutines.CancellationException
@@ -277,7 +279,7 @@ private fun RecentChatSelectorOverlay(
                 .padding(horizontal = 16.dp, vertical = 12.dp)
                 .fillMaxWidth()
                 .align(Alignment.TopCenter),
-            shape = RoundedCornerShape(16.dp),
+            shape = KiyoriUiShapes.card,
             colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
         ) {
             Column(modifier = Modifier.fillMaxWidth()) {
@@ -1056,7 +1058,7 @@ private fun ColumnScope.InputTextField(
             .fillMaxSize()
             .weight(1f)
     ) {
-        OutlinedTextField(
+        KiyoriOutlinedTextField(
             value = floatContext.userMessage,
             onValueChange = { floatContext.userMessage = it },
             placeholder = { Text(stringResource(R.string.floating_enter_your_question)) },
@@ -1085,9 +1087,7 @@ private fun ColumnScope.InputTextField(
             colors = OutlinedTextFieldDefaults.colors(
                 focusedBorderColor = MaterialTheme.colorScheme.primary,
                 unfocusedBorderColor = MaterialTheme.colorScheme.outline
-            ),
-            shape = RoundedCornerShape(12.dp)
-        )
+            ),)
 
         // 发送/取消按钮
         FloatingActionButton(

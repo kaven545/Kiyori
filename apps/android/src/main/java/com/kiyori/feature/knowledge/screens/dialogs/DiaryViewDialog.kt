@@ -1,5 +1,6 @@
 package com.kiyori.feature.knowledge.screens.dialogs
 
+import com.kiyori.ui.components.KiyoriAlertDialog
 import com.kiyori.ui.components.KiyoriCompactTextField
 
 import androidx.compose.foundation.background
@@ -211,7 +212,7 @@ fun DiaryViewDialog(
         }
     }
 
-    if (confirmDelete) AlertDialog(
+    if (confirmDelete) KiyoriAlertDialog(
         onDismissRequest = { confirmDelete = false },
         title = { Text(stringResource(R.string.memory_delete)) },
         text = { Text(stringResource(R.string.library_delete_confirm)) },
@@ -223,7 +224,7 @@ fun DiaryViewDialog(
         dismissButton = { TextButton(onClick = { confirmDelete = false }) { Text(stringResource(R.string.memory_cancel)) } },
     )
 
-    if (confirmClose) AlertDialog(
+    if (confirmClose) KiyoriAlertDialog(
         onDismissRequest = { confirmClose = false },
         title = { Text(stringResource(R.string.library_diary_close_title)) },
         text = {
@@ -247,7 +248,7 @@ fun DiaryViewDialog(
         dismissButton = { TextButton(onClick = { confirmClose = false }) { Text(stringResource(R.string.memory_cancel)) } },
     )
 
-    if (confirmDiscard) AlertDialog(
+    if (confirmDiscard) KiyoriAlertDialog(
         onDismissRequest = { confirmDiscard = false },
         title = { Text(stringResource(R.string.library_discard_title)) },
         text = { Text(stringResource(R.string.library_discard_message)) },

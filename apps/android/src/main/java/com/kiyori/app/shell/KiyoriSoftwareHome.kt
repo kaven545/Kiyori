@@ -92,14 +92,15 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.repeatOnLifecycle
 import com.ai.assistance.operit.R
 import com.kiyori.app.ai.AiHomeQuickAction
-import com.kiyori.integration.camera.launchPhotoWorkbench
 import com.kiyori.app.ai.weather.KiyoriWeatherRepository
 import com.kiyori.app.ai.weather.KiyoriWeatherState
 import com.kiyori.app.ai.weather.KiyoriWeatherVisual
 import com.kiyori.design.theme.KiyoriSemanticTone
+import com.kiyori.design.theme.KiyoriUiShapes
 import com.kiyori.design.theme.kiyoriWeatherSunColor
 import com.kiyori.design.theme.resolveColors
 import com.kiyori.feature.browser.chrome.WebSessionBrowserWindowCountIcon
+import com.kiyori.integration.camera.launchPhotoWorkbench
 import kotlin.math.roundToInt
 import kotlinx.coroutines.delay
 
@@ -552,7 +553,7 @@ private fun KiyoriSearchAiSegmentOption(
             modifier
                 .fillMaxHeight()
                 .padding(2.dp)
-                .clip(RoundedCornerShape(8.dp))
+                .clip(KiyoriUiShapes.small)
                 .background(backgroundColor)
                 .selectable(
                     selected = selected,
@@ -655,7 +656,7 @@ private fun KiyoriWeatherButton(
     Surface(
         onClick = onClick,
         modifier = modifier.defaultMinSize(minWidth = 48.dp).height(48.dp),
-        shape = RoundedCornerShape(8.dp),
+        shape = KiyoriUiShapes.small,
         color = Color.Transparent,
         contentColor = MaterialTheme.colorScheme.onBackground,
         enabled = state != KiyoriWeatherState.Loading,

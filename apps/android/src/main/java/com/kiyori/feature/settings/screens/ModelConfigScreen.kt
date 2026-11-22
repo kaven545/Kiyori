@@ -11,7 +11,6 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.List
@@ -45,8 +44,6 @@ import com.ai.assistance.operit.data.model.ModelConfigData
 import com.ai.assistance.operit.data.model.SummaryTriggerMode
 import com.ai.assistance.operit.data.model.getModelList
 import com.ai.assistance.operit.data.preferences.FunctionalConfigManager
-import com.kiyori.app.ai.shell.KIYORI_SETTINGS_FIELD_CORNER_RADIUS_DP
-import com.kiyori.ui.components.settings.KiyoriSettingsWorkspacePage
 import com.kiyori.app.ai.shell.kiyoriSettingsOutlinedTextFieldColors
 import com.kiyori.data.preferences.ModelConfigManager
 import com.kiyori.design.theme.KiyoriUiShapes
@@ -66,14 +63,17 @@ import com.kiyori.feature.settings.sections.ModelParametersSection
 import com.kiyori.feature.settings.sections.SettingsInfoBanner
 import com.kiyori.feature.settings.sections.SettingsSectionHeader
 import com.kiyori.feature.settings.sections.SettingsSwitchRow
-import com.kiyori.ui.components.settings.SettingsTextField
 import com.kiyori.platform.util.AppLogger
 import com.kiyori.runtime.api.chat.llmprovider.AIService
 import com.kiyori.runtime.api.chat.llmprovider.ApiKeyPoolAvailabilityTester
 import com.kiyori.runtime.api.chat.llmprovider.ModelConfigConnectionTester
 import com.kiyori.runtime.api.chat.llmprovider.ModelConnectionTestOutcome
 import com.kiyori.runtime.api.chat.llmprovider.ModelConnectionTestType
+import com.kiyori.ui.components.KiyoriAlertDialog
+import com.kiyori.ui.components.KiyoriOutlinedTextField
 import com.kiyori.ui.components.kiyoriIconColor
+import com.kiyori.ui.components.settings.KiyoriSettingsWorkspacePage
+import com.kiyori.ui.components.settings.SettingsTextField
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -296,7 +296,7 @@ fun ModelConfigScreen(
             item {
                 Card(
                     modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(16.dp),
+                    shape = KiyoriUiShapes.card,
                     colors = CardDefaults.cardColors(containerColor = settingsColors.cardBackground),
                     border =
                         BorderStroke(
@@ -352,7 +352,7 @@ fun ModelConfigScreen(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .clickable { isDropdownExpanded = true },
-                            shape = RoundedCornerShape(8.dp),
+                            shape = KiyoriUiShapes.small,
                             color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f),
                             tonalElevation = 0.5.dp,
                         ) {
@@ -615,7 +615,7 @@ fun ModelConfigScreen(
                                     colors = CardDefaults.cardColors(
                                         containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.4f)
                                     ),
-                                    shape = RoundedCornerShape(8.dp)
+                                    shape = KiyoriUiShapes.small
                                 ) {
                                     Column(modifier = Modifier.padding(12.dp)) {
                                         if (testedModelName.isNotEmpty()) {
@@ -808,7 +808,7 @@ fun ModelConfigScreen(
 
         // 新建配置对话框
         if (showAddConfigDialog) {
-            AlertDialog(
+            KiyoriAlertDialog(
                 onDismissRequest = {
                     showAddConfigDialog = false
                     newConfigName = ""
@@ -828,7 +828,7 @@ fun ModelConfigScreen(
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                         Spacer(modifier = Modifier.height(8.dp))
-                        OutlinedTextField(
+                        KiyoriOutlinedTextField(
                             value = newConfigName,
                             onValueChange = { newConfigName = it },
                             label = {
@@ -844,10 +844,6 @@ fun ModelConfigScreen(
                                 )
                             },
                             modifier = Modifier.fillMaxWidth(),
-                            shape =
-                                RoundedCornerShape(
-                                    KIYORI_SETTINGS_FIELD_CORNER_RADIUS_DP.dp
-                                ),
                             colors = kiyoriSettingsOutlinedTextFieldColors(),
                             singleLine = true,
                         )
@@ -866,7 +862,7 @@ fun ModelConfigScreen(
                                 }
                             }
                         },
-                        shape = RoundedCornerShape(8.dp)
+                        shape = KiyoriUiShapes.small
                     ) { Text(stringResource(R.string.create_action), style = MaterialTheme.typography.bodyMedium) }
                 },
                 dismissButton = {
@@ -876,14 +872,12 @@ fun ModelConfigScreen(
                             newConfigName = ""
                         }
                     ) { Text(stringResource(R.string.cancel_action), style = MaterialTheme.typography.bodyMedium) }
-                },
-                shape = RoundedCornerShape(12.dp)
-            )
+                },)
         }
 
         // 重命名配置对话框
         if (showRenameConfigDialog) {
-            AlertDialog(
+            KiyoriAlertDialog(
                 onDismissRequest = {
                     showRenameConfigDialog = false
                     renameConfigName = ""
@@ -903,7 +897,7 @@ fun ModelConfigScreen(
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                         Spacer(modifier = Modifier.height(8.dp))
-                        OutlinedTextField(
+                        KiyoriOutlinedTextField(
                             value = renameConfigName,
                             onValueChange = { renameConfigName = it },
                             label = {
@@ -913,10 +907,6 @@ fun ModelConfigScreen(
                                 )
                             },
                             modifier = Modifier.fillMaxWidth(),
-                            shape =
-                                RoundedCornerShape(
-                                    KIYORI_SETTINGS_FIELD_CORNER_RADIUS_DP.dp
-                                ),
                             colors = kiyoriSettingsOutlinedTextFieldColors(),
                             singleLine = true,
                         )
@@ -938,7 +928,7 @@ fun ModelConfigScreen(
                                 }
                             }
                         },
-                        shape = RoundedCornerShape(8.dp)
+                        shape = KiyoriUiShapes.small
                     ) { Text(stringResource(R.string.confirm_rename), style = MaterialTheme.typography.bodyMedium) }
                 },
                 dismissButton = {
@@ -948,13 +938,11 @@ fun ModelConfigScreen(
                             renameConfigName = ""
                         }
                     ) { Text(stringResource(R.string.cancel_action), style = MaterialTheme.typography.bodyMedium) }
-                },
-                shape = RoundedCornerShape(12.dp)
-            )
+                },)
         }
 
         pendingDeletion?.let { deletion ->
-            AlertDialog(
+            KiyoriAlertDialog(
                 onDismissRequest = { pendingDeletion = null },
                 title = { Text(stringResource(R.string.model_config_delete_title)) },
                 text = {
@@ -1062,9 +1050,9 @@ private fun CustomHeadersSettingsSection(
         modifier = Modifier
             .fillMaxWidth()
             .padding(vertical = 4.dp),
-        shape = RoundedCornerShape(12.dp),
+        shape = KiyoriUiShapes.control,
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-        elevation = CardDefaults.cardElevation(defaultElevation = 1.dp)
+        elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
     ) {
         Column(
             modifier = Modifier.padding(16.dp),
@@ -1184,7 +1172,7 @@ private fun CustomHeadersSettingsSection(
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
-                            OutlinedTextField(
+                            KiyoriOutlinedTextField(
                                 value = header.first,
                                 onValueChange = { newValue ->
                                     headersState =
@@ -1198,7 +1186,7 @@ private fun CustomHeadersSettingsSection(
                                 label = { Text(stringResource(R.string.headers_key_label)) },
                                 singleLine = true
                             )
-                            OutlinedTextField(
+                            KiyoriOutlinedTextField(
                                 value = header.second,
                                 onValueChange = { newValue ->
                                     headersState =
@@ -1450,9 +1438,9 @@ private fun ContextSummarySettingsSection(
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(vertical = 4.dp),
-            shape = RoundedCornerShape(12.dp),
+            shape = KiyoriUiShapes.control,
             colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-            elevation = CardDefaults.cardElevation(defaultElevation = 1.dp)
+            elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
         ) {
             Column(
                 modifier = Modifier.padding(16.dp),
@@ -1537,9 +1525,9 @@ private fun ContextSummarySettingsSection(
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(vertical = 4.dp),
-            shape = RoundedCornerShape(12.dp),
+            shape = KiyoriUiShapes.control,
             colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-            elevation = CardDefaults.cardElevation(defaultElevation = 1.dp)
+            elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
         ) {
             Column(
                 modifier = Modifier.padding(16.dp),

@@ -2,11 +2,11 @@ package com.kiyori.feature.files.components
 
 import android.view.WindowManager
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
@@ -25,18 +25,20 @@ import androidx.compose.ui.window.DialogWindowProvider
 import com.kiyori.data.preferences.ArchivePasswordRecord
 import com.kiyori.data.preferences.ArchivePasswordVault
 import com.kiyori.feature.files.CategoryDestinationPicker
-import com.kiyori.feature.files.models.FileManagerActionState
 import com.kiyori.feature.files.models.FileManagerActionKind
+import com.kiyori.feature.files.models.FileManagerActionState
 import com.kiyori.feature.files.models.FileManagerLocation
 import com.kiyori.feature.files.models.fileManagerIsLocal
 import com.kiyori.feature.files.viewmodel.FileManagerViewModel
+import com.kiyori.ui.components.KiyoriAlertDialog
+import com.kiyori.ui.components.KiyoriOutlinedTextField
 import kotlinx.coroutines.*
 
 @Composable
 internal fun ArchivePasswordField(value: String, onChange: (String) -> Unit, enabled: Boolean = true,
     label: String = "密码（留空自动匹配密码箱）") {
     var visible by remember { mutableStateOf(false) }
-    OutlinedTextField(value, onChange, Modifier.fillMaxWidth(), label = { Text(label) }, enabled = enabled,
+    KiyoriOutlinedTextField(value, onChange, Modifier.fillMaxWidth(), label = { Text(label) }, enabled = enabled,
         singleLine = true, visualTransformation = if (visible) VisualTransformation.None else PasswordVisualTransformation(),
         keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(keyboardType = androidx.compose.ui.text.input.KeyboardType.Password),
         trailingIcon = { IconButton(onClick = { visible = !visible }) { Icon(if (visible) Icons.Rounded.VisibilityOff else Icons.Rounded.Visibility,
@@ -100,7 +102,7 @@ internal fun FileManagerArchivePrompts(manager: FileManagerViewModel) {
     val state = session.state
     var dismissed by remember(session, state?.location, session.requestVersion) { mutableStateOf(false) }
     if (manager.isBrowsingArchive && state?.needsPassword == true && !state.loading && !dismissed) {
-        AlertDialog(onDismissRequest = { dismissed = true },
+        KiyoriAlertDialog(onDismissRequest = { dismissed = true },
             properties = DialogProperties(securePolicy = androidx.compose.ui.window.SecureFlagPolicy.SecureOn),
             title = { Text("压缩包需要密码") },
             text = { Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -148,7 +150,7 @@ internal fun ArchivePasswordVaultDialog(onDismiss: () -> Unit) {
                 })
             }) { padding -> Column(Modifier.fillMaxSize().padding(padding)) {
                 Text("密码仅在本设备加密保存，不进入备份；卸载或清除数据会丢失。匹配条件为空时用于所有压缩包。", Modifier.padding(16.dp), style = MaterialTheme.typography.bodySmall)
-                OutlinedTextField(query, { query = it }, Modifier.fillMaxWidth().padding(horizontal = 16.dp), label = { Text("搜索名称或匹配条件") }, singleLine = true)
+                KiyoriOutlinedTextField(query, { query = it }, Modifier.fillMaxWidth().padding(horizontal = 16.dp), label = { Text("搜索名称或匹配条件") }, singleLine = true)
                 if (loading) LinearProgressIndicator(Modifier.fillMaxWidth())
                 error?.let { Text(it, Modifier.padding(16.dp), color = MaterialTheme.colorScheme.error); TextButton(::refresh) { Text("重新读取") } }
                 if (!loading && error == null && records.isEmpty()) Text("尚未保存密码，点击右上角添加。", Modifier.padding(24.dp))
@@ -168,7 +170,7 @@ internal fun ArchivePasswordVaultDialog(onDismiss: () -> Unit) {
                 finally { loading = false }
             }
         } }
-        deleting?.let { record -> AlertDialog(onDismissRequest = { deleting = null }, title = { Text("删除已保存密码？") },
+        deleting?.let { record -> KiyoriAlertDialog(onDismissRequest = { deleting = null }, title = { Text("删除已保存密码？") },
             text = { Text("删除“${record.label}”后，该密码不再自动参与匹配，压缩包文件不会改变。") },
             confirmButton = { TextButton(onClick = { deleting = null; loading = true; scope.launch {
                 try { withContext(Dispatchers.IO) { vault.delete(record.id) }; records = withContext(Dispatchers.IO) { vault.read() } }
@@ -183,11 +185,11 @@ private fun ArchivePasswordEditor(record: ArchivePasswordRecord, submitted: Bool
     var label by remember(record.id) { mutableStateOf(record.label) }
     var password by remember(record.id) { mutableStateOf(record.password) }
     var match by remember(record.id) { mutableStateOf(record.match) }
-    AlertDialog(onDismissRequest = { if (!submitted) onDismiss() }, title = { Text(if (record.label.isEmpty()) "添加密码" else "编辑密码") },
+    KiyoriAlertDialog(onDismissRequest = { if (!submitted) onDismiss() }, title = { Text(if (record.label.isEmpty()) "添加密码" else "编辑密码") },
         text = { Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            OutlinedTextField(label, { label = it.take(120) }, Modifier.fillMaxWidth(), label = { Text("名称") }, singleLine = true, enabled = !submitted)
+            KiyoriOutlinedTextField(label, { label = it.take(120) }, Modifier.fillMaxWidth(), label = { Text("名称") }, singleLine = true, enabled = !submitted)
             ArchivePasswordField(password, { password = it.take(1024) }, !submitted, "压缩包密码")
-            OutlinedTextField(match, { match = it.take(200) }, Modifier.fillMaxWidth(), label = { Text("文件名包含（可选）") }, enabled = !submitted,
+            KiyoriOutlinedTextField(match, { match = it.take(200) }, Modifier.fillMaxWidth(), label = { Text("文件名包含（可选）") }, enabled = !submitted,
                 supportingText = { Text("留空匹配所有压缩包；填写后只尝试文件名包含此文字的包。") })
             error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
         } }, confirmButton = { Button(onClick = { onSave(record.copy(label = label.trim(), password = password, match = match.trim())) },

@@ -2,6 +2,8 @@ package com.kiyori.feature.chat.components
 
 import androidx.compose.ui.unit.IntOffset
 import com.ai.assistance.operit.data.model.messageTokenStatistics
+import com.kiyori.design.theme.KiyoriUiShapes
+import com.kiyori.ui.components.KiyoriAlertDialog
 
 import android.widget.Toast
 import androidx.compose.animation.core.RepeatMode
@@ -17,8 +19,6 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsDraggedAsState
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -32,8 +32,9 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
@@ -51,7 +52,6 @@ import androidx.compose.material.icons.outlined.DeleteSweep
 import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material.icons.outlined.Extension
 import androidx.compose.material.icons.outlined.Refresh
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -79,8 +79,8 @@ import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInParent
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
@@ -787,7 +787,7 @@ private fun MessageItem(
                 if (isSelected) {
                     Modifier.background(
                         color = MaterialTheme.colorScheme.primary.copy(alpha = 0.1f),
-                        shape = RoundedCornerShape(8.dp)
+                        shape = KiyoriUiShapes.small
                     )
                 } else Modifier
             )
@@ -900,7 +900,7 @@ private fun MessageItem(
             onDismissRequest = { showContextMenu = false },
             modifier = Modifier
                 .width(180.dp)
-                .background(MaterialTheme.colorScheme.surface, shape = RoundedCornerShape(6.dp)),
+                .background(MaterialTheme.colorScheme.surface, shape = KiyoriUiShapes.small),
             properties = PopupProperties(
                 focusable = true,
                 dismissOnBackPress = true,
@@ -1272,7 +1272,7 @@ private fun MessageItem(
         }
 
         if (enableDialogs && isHiddenUserMessage && showHiddenUserMessageDialog) {
-            AlertDialog(
+            KiyoriAlertDialog(
                 onDismissRequest = { showHiddenUserMessageDialog = false },
                 title = { Text(text = stringResource(R.string.chat_hidden_user_message_badge)) },
                 text = {
@@ -1300,7 +1300,7 @@ private fun MessageItem(
         }
 
         if (showDeleteMessageConfirmDialog) {
-            AlertDialog(
+            KiyoriAlertDialog(
                 onDismissRequest = { showDeleteMessageConfirmDialog = false },
                 title = { Text(text = stringResource(R.string.confirm_delete)) },
                 text = { Text(text = stringResource(R.string.chat_delete_message_confirm_message)) },
@@ -1309,8 +1309,7 @@ private fun MessageItem(
                         onClick = {
                             onDeleteMessage?.invoke(index)
                             showDeleteMessageConfirmDialog = false
-                        }
-                    ) {
+                        }, colors = androidx.compose.material3.ButtonDefaults.textButtonColors(contentColor = androidx.compose.material3.MaterialTheme.colorScheme.error)) {
                         Text(text = stringResource(R.string.confirm_delete_action))
                     }
                 },

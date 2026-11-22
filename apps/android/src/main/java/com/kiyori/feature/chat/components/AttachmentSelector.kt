@@ -43,7 +43,6 @@ import androidx.compose.material.icons.outlined.Notifications
 import androidx.compose.material.icons.outlined.PhotoCamera
 import androidx.compose.material.icons.outlined.ScreenshotMonitor
 import androidx.compose.material.icons.outlined.Search
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -66,6 +65,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Popup
@@ -73,14 +73,15 @@ import androidx.compose.ui.window.PopupProperties
 import com.ai.assistance.operit.R
 import com.kiyori.data.skill.SkillRepository
 import com.kiyori.design.theme.KiyoriSurfaceTokens
+import com.kiyori.design.theme.KiyoriUiShapes
 import com.kiyori.design.theme.kiyoriSurfaceColors
+import com.kiyori.integration.camera.launchPhotoAttachmentWorkbench
 import com.kiyori.runtime.extensions.toolpkg.PackageManager as ToolPackageManager
 import com.kiyori.runtime.tools.AIToolHandler
+import com.kiyori.ui.components.KiyoriAlertDialog
 import com.kiyori.ui.components.KiyoriSearchField
 import com.kiyori.ui.components.kiyoriIconColor
-import com.kiyori.integration.camera.launchPhotoAttachmentWorkbench
 import kotlinx.coroutines.launch
-import androidx.compose.ui.platform.LocalResources
 
 /** 简约风格的附件选择器组件 */
 @OptIn(ExperimentalFoundationApi::class)
@@ -591,7 +592,7 @@ private fun AttachmentOption(icon: ImageVector, label: String, onClick: () -> Un
         Box(
                 modifier =
                         Modifier.size(56.dp)
-                                .clip(RoundedCornerShape(12.dp))
+                                .clip(KiyoriUiShapes.control)
                                 .background(
                                         com.kiyori.ui.components.kiyoriIconColors(icon).container
                                 ),
@@ -667,7 +668,7 @@ fun PackageSelectorDialog(
         }
     }
 
-    AlertDialog(
+    KiyoriAlertDialog(
             onDismissRequest = onDismiss,
             title = {
                 Text(
@@ -732,7 +733,7 @@ fun PackageSelectorDialog(
                             filteredPackageOptions.forEach { option ->
                                 Surface(
                                         modifier = Modifier.fillMaxWidth().padding(vertical = 2.dp),
-                                        shape = RoundedCornerShape(8.dp),
+                                        shape = KiyoriUiShapes.small,
                                         color = Color.Transparent,
                                         onClick = { onPackageSelected(option.packageName) }
                                 ) {

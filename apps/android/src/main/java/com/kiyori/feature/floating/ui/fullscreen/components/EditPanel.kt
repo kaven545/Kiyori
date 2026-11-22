@@ -30,7 +30,6 @@ import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -45,6 +44,7 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
 import com.ai.assistance.operit.R
 import com.kiyori.design.theme.KiyoriUiShapes
+import com.kiyori.ui.components.KiyoriOutlinedTextField
 
 /**
  * 编辑面板组件
@@ -96,7 +96,7 @@ fun EditPanel(
             )
 
             // 输入框
-            OutlinedTextField(
+            KiyoriOutlinedTextField(
                 value = editableText,
                 onValueChange = onTextChange,
                 modifier = Modifier
@@ -119,7 +119,6 @@ fun EditPanel(
                     imeAction = ImeAction.Send
                 ),
                 keyboardActions = KeyboardActions(onSend = { if (editableText.isNotBlank()) onSend() }),
-                shape = KiyoriUiShapes.field,
                 maxLines = 4
             )
             

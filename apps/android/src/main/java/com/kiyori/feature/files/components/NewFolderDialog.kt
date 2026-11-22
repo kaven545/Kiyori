@@ -8,10 +8,8 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.FilterChip
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -25,6 +23,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.DialogProperties
 import com.kiyori.feature.files.models.FileManagerLocation
 import com.kiyori.feature.files.models.fileManagerNameError
+import com.kiyori.ui.components.KiyoriAlertDialog
+import com.kiyori.ui.components.KiyoriOutlinedTextField
 
 /** 单一提交入口；失败保留输入，布局随字体增长。 */
 @Composable
@@ -43,7 +43,7 @@ fun FileManagerNewEntryDialog(
     if (!showDialog) return
     var folder by rememberSaveable { mutableStateOf(true) }
     val validation = fileManagerNameError(entryName)
-    AlertDialog(
+    KiyoriAlertDialog(
         onDismissRequest = { if (!isCreating) onDismiss() },
         properties = DialogProperties(dismissOnBackPress = !isCreating, dismissOnClickOutside = false),
         title = { Text("创建新项目") },
@@ -54,7 +54,7 @@ fun FileManagerNewEntryDialog(
                     FilterChip(selected = folder, onClick = { folder = true }, label = { Text("文件夹") }, enabled = !isCreating && !unknown)
                     FilterChip(selected = !folder, onClick = { folder = false }, label = { Text("空白文件") }, enabled = !isCreating && !unknown)
                 }
-                OutlinedTextField(
+                KiyoriOutlinedTextField(
                     value = entryName,
                     onValueChange = onEntryNameChange,
                     enabled = !isCreating && !unknown,

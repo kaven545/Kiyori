@@ -9,7 +9,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -28,6 +27,7 @@ import com.ai.assistance.operit.R
 import com.kiyori.data.mcp.InstallProgress
 import com.kiyori.data.mcp.InstallResult
 import com.kiyori.design.theme.KiyoriUiShapes
+import com.kiyori.ui.components.KiyoriAlertDialog
 
 /**
  * MCP 安装/卸载进度对话框
@@ -50,8 +50,7 @@ fun MCPInstallProgressDialog(
 ) {
     if (installProgress == null && result == null) return
 
-    AlertDialog(
-            shape = KiyoriUiShapes.dialog,
+    KiyoriAlertDialog(
             onDismissRequest = {
                 // 操作完成或失败时才允许关闭
                 if (installProgress is InstallProgress.Finished || result != null) {

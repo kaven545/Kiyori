@@ -19,7 +19,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.foundation.layout.wrapContentWidth
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.outlined.Close
@@ -32,6 +31,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -56,6 +56,7 @@ import androidx.compose.ui.window.DialogProperties
 import coil.compose.SubcomposeAsyncImage
 import coil.request.ImageRequest
 import com.ai.assistance.operit.R
+import com.kiyori.design.theme.KiyoriUiShapes
 import com.kiyori.platform.network.KiyoriNetworkModule
 import com.kiyori.platform.network.KiyoriNetworkProxyManager
 import com.kiyori.platform.util.AppLogger
@@ -67,7 +68,6 @@ import java.util.Locale
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import androidx.compose.runtime.mutableFloatStateOf
 
 private const val TAG = "MarkdownImageRenderer"
 
@@ -167,7 +167,7 @@ fun MarkdownImageRenderer(
                 modifier =
                         Modifier.wrapContentHeight()
                             .fillMaxWidth()
-                                .clip(RoundedCornerShape(12.dp)) // 增加圆角大小为12dp
+                                .clip(KiyoriUiShapes.control) // 增加圆角大小为12dp
                                 .clickable(enabled = enableDialogs) { showFullScreen = true }
         ) {
             SubcomposeAsyncImage(
@@ -178,7 +178,7 @@ fun MarkdownImageRenderer(
                                     .build(),
                     contentDescription = null,
                     modifier =
-                            Modifier.clip(RoundedCornerShape(12.dp))
+                            Modifier.clip(KiyoriUiShapes.control)
                                 .align(Alignment.Center)
                                     .heightIn(max = maxImageHeight.dp),
                     contentScale = ContentScale.Fit,

@@ -70,6 +70,7 @@ import com.kiyori.feature.chat.components.style.bubble.BubbleImageStyleConfig
 import com.kiyori.feature.chat.viewmodel.ChatHistoryDisplayMode
 import com.kiyori.feature.chat.viewmodel.ChatViewModel
 import com.kiyori.platform.util.AppLogger
+import com.kiyori.ui.components.KiyoriAlertDialog
 import java.io.File
 import kotlin.math.roundToInt
 import kotlinx.coroutines.CancellationException
@@ -765,7 +766,7 @@ fun ChatScreenContent(
         }
 
         if (showDeleteSelectedConfirmDialog) {
-            AlertDialog(
+            KiyoriAlertDialog(
                 onDismissRequest = { showDeleteSelectedConfirmDialog = false },
                 title = { Text(stringResource(R.string.confirm_delete)) },
                 text = { Text(stringResource(R.string.chat_delete_selected_messages_confirmation, pendingDeleteTimestamps.size)) },
@@ -776,15 +777,13 @@ fun ChatScreenContent(
                             selectedMessageTimestamps = emptySet()
                             isMultiSelectMode = false
                             showDeleteSelectedConfirmDialog = false
-                        }
-                    ) { Text(stringResource(R.string.confirm_delete_action)) }
+                        }, colors = androidx.compose.material3.ButtonDefaults.textButtonColors(contentColor = androidx.compose.material3.MaterialTheme.colorScheme.error)) { Text(stringResource(R.string.confirm_delete_action)) }
                 },
                 dismissButton = {
                     TextButton(onClick = { showDeleteSelectedConfirmDialog = false }) {
                         Text(stringResource(R.string.common_cancel))
                     }
                 },
-                shape = KiyoriUiShapes.dialog,
             )
         }
 

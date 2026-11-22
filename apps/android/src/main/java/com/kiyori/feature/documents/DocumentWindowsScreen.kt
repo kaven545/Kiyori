@@ -23,6 +23,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.kiyori.design.theme.KiyoriUiShapes
+import com.kiyori.ui.components.KiyoriAlertDialog
 import com.kiyori.ui.components.KiyoriBottomBarItem
 import com.kiyori.ui.components.KiyoriBottomBarRow
 
@@ -105,7 +106,7 @@ internal fun DocumentWindowsScreen(workspace: DocumentWorkspace, onBack: () -> U
                 { if (closed) clearHistory = true else closeAll = true }, destructive = true)
         }
     }
-    if (closeAll) AlertDialog(onDismissRequest = { closeAll = false }, title = { Text("关闭全部 ${opened.size} 个窗口？") },
+    if (closeAll) KiyoriAlertDialog(onDismissRequest = { closeAll = false }, title = { Text("关闭全部 ${opened.size} 个窗口？") },
         text = { Text(if (needsRecovery) "当前文档有未保存修改或待确认操作。放弃并关闭会丢弃这些修改；最近关闭只能重新读取原文件。" else
             "关闭后可以从最近关闭重新打开源文件，原文件和收藏保持不变。") },
         confirmButton = { TextButton({ workspace.clearDocument(discard = needsRecovery, closeAll = true); closeAll = false }, enabled = !operating) {
@@ -114,12 +115,12 @@ internal fun DocumentWindowsScreen(workspace: DocumentWorkspace, onBack: () -> U
             if (needsRecovery) TextButton({ closeAll = false; onContinue() }) { Text("继续处理") }
             TextButton({ closeAll = false }) { Text("取消") }
         } })
-    removing?.let { row -> AlertDialog(onDismissRequest = { removing = null }, title = { Text("移除关闭记录？") },
+    removing?.let { row -> KiyoriAlertDialog(onDismissRequest = { removing = null }, title = { Text("移除关闭记录？") },
         text = { Text("${row.name}\n仅移除此关闭记录，原文件、最近打开和收藏保持不变。") },
-        confirmButton = { TextButton({ workspace.removeRecentlyClosed(row); removing = null }) { Text("移除记录") } },
+        confirmButton = { TextButton({ workspace.removeRecentlyClosed(row); removing = null }, colors = androidx.compose.material3.ButtonDefaults.textButtonColors(contentColor = androidx.compose.material3.MaterialTheme.colorScheme.error)) { Text("移除记录") } },
         dismissButton = { TextButton({ removing = null }) { Text("取消") } }) }
     closing?.let { document ->
-        AlertDialog(onDismissRequest = { closing = null }, title = { Text("关闭 ${document.name}？") },
+        KiyoriAlertDialog(onDismissRequest = { closing = null }, title = { Text("关闭 ${document.name}？") },
             text = { Text("此文档有未保存修改或待确认操作。关闭将放弃当前会话；原文件保持不变，最近关闭只能重新读取源文件。") },
             confirmButton = { TextButton(onClick = { workspace.clearDocument(true); closing = null }, enabled = !operating) { Text("放弃并关闭") } },
             dismissButton = { Row {
@@ -127,11 +128,11 @@ internal fun DocumentWindowsScreen(workspace: DocumentWorkspace, onBack: () -> U
                 TextButton(onClick = { closing = null }) { Text("取消") }
             } })
     }
-    if (clearHistory) AlertDialog(onDismissRequest = { clearHistory = false }, title = { Text("清空最近关闭？") },
+    if (clearHistory) KiyoriAlertDialog(onDismissRequest = { clearHistory = false }, title = { Text("清空最近关闭？") },
         text = { Text("只移除关闭记录，原文件、最近打开和收藏保持不变。") },
-        confirmButton = { TextButton(onClick = { workspace.clearRecentlyClosed(); clearHistory = false }) { Text("清空记录") } },
+        confirmButton = { TextButton(onClick = { workspace.clearRecentlyClosed(); clearHistory = false }, colors = androidx.compose.material3.ButtonDefaults.textButtonColors(contentColor = androidx.compose.material3.MaterialTheme.colorScheme.error)) { Text("清空记录") } },
         dismissButton = { TextButton(onClick = { clearHistory = false }) { Text("取消") } })
-    if (discardDraft) AlertDialog(onDismissRequest = { discardDraft = false }, title = { Text("丢弃未保存草稿？") },
+    if (discardDraft) KiyoriAlertDialog(onDismissRequest = { discardDraft = false }, title = { Text("丢弃未保存草稿？") },
         text = { Text("草稿中的修改将无法恢复，原文件保持不变。") },
         confirmButton = { TextButton(onClick = { workspace.clearDocument(true); discardDraft = false }, enabled = !operating) { Text("丢弃草稿") } },
         dismissButton = { TextButton(onClick = { discardDraft = false }) { Text("取消") } })

@@ -14,7 +14,6 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CheckCircle
@@ -49,7 +48,10 @@ import com.kiyori.design.theme.resolveColors
 import com.kiyori.feature.workflows.viewmodel.WorkflowViewModel
 import com.kiyori.runtime.extensions.toolpkg.PackageManager
 import com.kiyori.ui.components.CustomScaffold
+import com.kiyori.ui.components.KiyoriAlertDialog
+import com.kiyori.ui.components.KiyoriOutlinedTextField
 import com.kiyori.ui.components.KiyoriSemanticIconBadge
+import com.kiyori.ui.components.KiyoriStateMessage
 import java.text.SimpleDateFormat
 import java.util.*
 
@@ -84,6 +86,7 @@ fun WorkflowListScreen(
     }
 
     val selectedCount = selectedWorkflowIds.size
+    val listError = viewModel.workflowListError
 
     CustomScaffold(
         snackbarHost = { SnackbarHost(snackbarHostState) },
@@ -180,63 +183,28 @@ fun WorkflowListScreen(
                     CircularProgressIndicator(modifier = Modifier.align(Alignment.Center))
                 }
                 viewModel.workflows.isEmpty() -> {
-                    Column(
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .padding(48.dp),
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.Center
-                    ) {
-                        KiyoriSemanticIconBadge(
-                            imageVector = Icons.Outlined.PlayCircle,
-                            tone = KiyoriSemanticTone.ORANGE,
-                            contentDescription = null,
-                            containerSize = 72.dp,
-                            iconSize = 38.dp,
-                            shape = KiyoriUiShapes.field,
+                    val statusModifier = Modifier.align(Alignment.Center).verticalScroll(rememberScrollState())
+                    if (listError != null) {
+                        WorkflowListError(listError, onRetry = { viewModel.loadWorkflows() }, modifier = statusModifier)
+                    } else {
+                        KiyoriStateMessage(
+                            title = stringResource(R.string.workflow_start_creation),
+                            description = stringResource(R.string.workflow_automation_desc),
+                            modifier = statusModifier,
+                            badge = {
+                                KiyoriSemanticIconBadge(
+                                    imageVector = Icons.Outlined.PlayCircle,
+                                    tone = KiyoriSemanticTone.ORANGE,
+                                    contentDescription = null,
+                                )
+                            },
+                            action = {
+                                FilledTonalButton(
+                                    onClick = { showCreateDialog = true },
+                                    shape = KiyoriUiShapes.control,
+                                ) { Text(stringResource(R.string.workflow_new)) }
+                            },
                         )
-                        
-                        Spacer(modifier = Modifier.height(24.dp))
-                        
-                        Text(
-                            text = stringResource(R.string.workflow_start_creation),
-                            style = MaterialTheme.typography.headlineSmall.copy(
-                                fontWeight = FontWeight.SemiBold
-                            ),
-                            color = MaterialTheme.colorScheme.onSurface
-                        )
-
-                        Spacer(modifier = Modifier.height(8.dp))
-
-                        Text(
-                            text = stringResource(R.string.workflow_automation_desc),
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f)
-                        )
-
-                        Spacer(modifier = Modifier.height(32.dp))
-
-                        FilledTonalButton(
-                            onClick = { showCreateDialog = true },
-                            modifier = Modifier.height(48.dp),
-                            contentPadding = PaddingValues(horizontal = 28.dp),
-                            colors =
-                                ButtonDefaults.filledTonalButtonColors(
-                                    containerColor = workflowColors.container,
-                                    contentColor = workflowColors.icon,
-                                ),
-                        ) {
-                            Icon(
-                                Icons.Outlined.Add,
-                                contentDescription = null,
-                                modifier = Modifier.size(20.dp)
-                            )
-                            Spacer(modifier = Modifier.width(8.dp))
-                            Text(
-                                text = stringResource(R.string.workflow_new),
-                                style = MaterialTheme.typography.labelLarge
-                            )
-                        }
                     }
                 }
                 else -> {
@@ -245,6 +213,11 @@ fun WorkflowListScreen(
                         contentPadding = PaddingValues(horizontal = 20.dp, vertical = 20.dp),
                         verticalArrangement = Arrangement.spacedBy(12.dp)
                     ) {
+                        if (listError != null) {
+                            item(key = "workflow-list-read-error") {
+                                WorkflowListError(listError, onRetry = { viewModel.loadWorkflows() })
+                            }
+                        }
                         if (isSelectionMode) {
                             item {
                                 WorkflowSelectionBar(
@@ -382,7 +355,7 @@ fun WorkflowListScreen(
             }
 
             if (showDeleteSelectedDialog) {
-                AlertDialog(
+                KiyoriAlertDialog(
                     onDismissRequest = { showDeleteSelectedDialog = false },
                     title = { Text(stringResource(R.string.workflow_confirm_delete_title)) },
                     text = {
@@ -404,8 +377,7 @@ fun WorkflowListScreen(
                                     isSelectionMode = false
                                 }
                             },
-                            enabled = selectedCount > 0
-                        ) {
+                            enabled = selectedCount > 0, colors = androidx.compose.material3.ButtonDefaults.textButtonColors(contentColor = androidx.compose.material3.MaterialTheme.colorScheme.error)) {
                             Text(stringResource(R.string.workflow_delete))
                         }
                     },
@@ -418,6 +390,21 @@ fun WorkflowListScreen(
             }
         }
     }
+}
+
+@Composable
+private fun WorkflowListError(message: String, onRetry: () -> Unit, modifier: Modifier = Modifier) {
+    val title = stringResource(R.string.workflow_load_failed)
+    KiyoriStateMessage(
+        title = title,
+        description = message.takeUnless { it == title }.orEmpty(),
+        modifier = modifier,
+        action = {
+            FilledTonalButton(onClick = onRetry, shape = KiyoriUiShapes.control) {
+                Text(stringResource(R.string.toolbox_retry))
+            }
+        },
+    )
 }
 
 @Composable
@@ -471,7 +458,7 @@ private fun TemplateTypeDialog(
     onSelectSpeechTriggerTemplate: () -> Unit,
     onSelectToolPkgTemplate: (PackageManager.ToolPkgWorkflowTemplate) -> Unit
 ) {
-    AlertDialog(
+    KiyoriAlertDialog(
         onDismissRequest = onDismiss,
         icon = {
             KiyoriSemanticIconBadge(
@@ -589,7 +576,7 @@ private fun TemplateTypeItem(
                 contentDescription = null,
                 containerSize = 34.dp,
                 iconSize = 18.dp,
-                shape = RoundedCornerShape(10.dp),
+                shape = KiyoriUiShapes.control,
             )
             Column(
                 modifier = Modifier.weight(1f),
@@ -690,7 +677,7 @@ fun WorkflowCard(
                     contentDescription = null,
                     containerSize = 34.dp,
                     iconSize = 18.dp,
-                    shape = RoundedCornerShape(10.dp),
+                    shape = KiyoriUiShapes.control,
                 )
                 Spacer(modifier = Modifier.width(10.dp))
                 Text(
@@ -925,7 +912,7 @@ fun CreateWorkflowDialog(
     var name by remember { mutableStateOf("") }
     var description by remember { mutableStateOf("") }
     
-    AlertDialog(
+    KiyoriAlertDialog(
         onDismissRequest = onDismiss,
         icon = {
             KiyoriSemanticIconBadge(
@@ -940,7 +927,7 @@ fun CreateWorkflowDialog(
                 modifier = Modifier.fillMaxWidth(),
                 verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
-                OutlinedTextField(
+                KiyoriOutlinedTextField(
                     value = name,
                     onValueChange = { name = it },
                     label = { Text(stringResource(R.string.workflow_name)) },
@@ -948,7 +935,7 @@ fun CreateWorkflowDialog(
                     singleLine = true
                 )
                 
-                OutlinedTextField(
+                KiyoriOutlinedTextField(
                     value = description,
                     onValueChange = { description = it },
                     label = { Text(stringResource(R.string.workflow_description)) },

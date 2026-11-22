@@ -37,7 +37,6 @@ import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Restore
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Storage
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -57,6 +56,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -78,7 +78,6 @@ import com.ai.assistance.operit.data.model.ChatHistory
 import com.ai.assistance.operit.data.model.ImportStrategy
 import com.ai.assistance.operit.data.model.MemorySpace
 import com.ai.assistance.operit.ui.main.MainActivity
-import com.kiyori.ui.components.settings.KiyoriSettingsWorkspacePage
 import com.kiyori.data.audit.ConversationAuditRepository
 import com.kiyori.data.audit.ConversationAuditStorageSummary
 import com.kiyori.data.backup.RoomDatabaseBackupManager
@@ -114,6 +113,8 @@ import com.kiyori.feature.settings.components.RoomDbBackupListItem
 import com.kiyori.feature.settings.components.SectionHeader
 import com.kiyori.platform.storage.KiyoriBackupPaths
 import com.kiyori.platform.util.AppLogger
+import com.kiyori.ui.components.KiyoriAlertDialog
+import com.kiyori.ui.components.settings.KiyoriSettingsWorkspacePage
 import java.io.File
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -123,7 +124,6 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import androidx.compose.runtime.mutableIntStateOf
 
 enum class RoomDatabaseBackupOperation {
     IDLE,
@@ -1493,7 +1493,7 @@ fun ChatBackupSettingsScreen(onBackPressed: () -> Unit) {
             ?: pendingRoomDbRestoreUri?.lastPathSegment
             ?: "-"
 
-        AlertDialog(
+        KiyoriAlertDialog(
             onDismissRequest = {
                 showRoomDbRestoreConfirmDialog = false
                 pendingRoomDbRestoreUri = null
@@ -1561,7 +1561,7 @@ fun ChatBackupSettingsScreen(onBackPressed: () -> Unit) {
     if (showRawSnapshotRestoreConfirmDialog) {
         val targetName = pendingRawSnapshotRestoreUri?.lastPathSegment ?: "-"
 
-        AlertDialog(
+        KiyoriAlertDialog(
             onDismissRequest = {
                 showRawSnapshotRestoreConfirmDialog = false
                 pendingRawSnapshotRestoreUri = null
@@ -1649,7 +1649,7 @@ fun ChatBackupSettingsScreen(onBackPressed: () -> Unit) {
     }
 
     if (showRoomDbRestoreRestartDialog) {
-        AlertDialog(
+        KiyoriAlertDialog(
             onDismissRequest = { showRoomDbRestoreRestartDialog = false },
             title = { Text(stringResource(R.string.backup_room_db_restart_title)) },
             text = { Text(stringResource(R.string.backup_room_db_restart_message)) },
@@ -1676,7 +1676,7 @@ fun ChatBackupSettingsScreen(onBackPressed: () -> Unit) {
     }
 
     if (showRawSnapshotRestoreRestartDialog) {
-        AlertDialog(
+        KiyoriAlertDialog(
             onDismissRequest = { showRawSnapshotRestoreRestartDialog = false },
             title = { Text(stringResource(R.string.backup_raw_snapshot_restart_title)) },
             text = { Text(stringResource(R.string.backup_raw_snapshot_restart_message)) },

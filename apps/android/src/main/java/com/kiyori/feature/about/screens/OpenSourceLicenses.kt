@@ -9,7 +9,6 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.OpenInBrowser
 import androidx.compose.material.icons.filled.Policy
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -26,6 +25,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.core.net.toUri
 import com.ai.assistance.operit.R
 import com.kiyori.design.theme.KiyoriUiShapes
+import com.kiyori.ui.components.KiyoriAlertDialog
 
 internal const val KIYORI_OPEN_SOURCE_INVENTORY_VERSION = "2026-09-06-r1"
 
@@ -314,9 +314,8 @@ fun LicenseDialog(onDismiss: () -> Unit) {
     val libraries = remember { getOpenSourceLibraries() }
     val context = LocalContext.current
 
-    AlertDialog(
+    KiyoriAlertDialog(
         onDismissRequest = onDismiss,
-        shape = KiyoriUiShapes.dialog,
         title = { Text(stringResource(id = R.string.open_source_licenses)) },
         text = {
             LazyColumn(modifier = Modifier.fillMaxWidth()) {

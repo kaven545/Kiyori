@@ -1,7 +1,5 @@
 package com.kiyori.feature.player
 
-import androidx.compose.material.icons.automirrored.outlined.OpenInNew
-import androidx.compose.material.icons.automirrored.outlined.Comment
 import android.provider.OpenableColumns
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -12,9 +10,10 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.selection.toggleable
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
+import androidx.compose.material.icons.automirrored.outlined.Comment
+import androidx.compose.material.icons.automirrored.outlined.OpenInNew
 import androidx.compose.material.icons.automirrored.outlined.PlaylistPlay
 import androidx.compose.material.icons.outlined.*
 import androidx.compose.material3.*
@@ -34,6 +33,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.ai.assistance.operit.core.player.*
+import com.kiyori.design.theme.KiyoriUiShapes
 import com.kiyori.runtime.player.*
 import com.kiyori.runtime.player.Anime4KMode
 import com.kiyori.runtime.player.PlayerDecoderBackend
@@ -44,6 +44,7 @@ import com.kiyori.runtime.player.PlayerSettings
 import com.kiyori.runtime.player.PlayerSettingsStore
 import com.kiyori.runtime.player.PlayerVideoFitMode
 import com.kiyori.runtime.player.playerDownloadUnavailableReason
+import com.kiyori.ui.components.KiyoriOutlinedTextField
 import java.util.Locale
 import kotlinx.coroutines.CancellationException
 
@@ -155,7 +156,7 @@ internal fun PlayerPanelHost(initial: PlayerPanel, session: PlayerSession, state
                     if (subtitle) {
                         PlayerOnlineSubtitles(session, state)
                         var subtitleUrl by remember(state.request?.requestId) { mutableStateOf("") }
-                        OutlinedTextField(subtitleUrl, { subtitleUrl = it }, Modifier.fillMaxWidth(), singleLine = true, label = { Text("HTTPS 字幕链接") })
+                        KiyoriOutlinedTextField(subtitleUrl, { subtitleUrl = it }, Modifier.fillMaxWidth(), singleLine = true, label = { Text("HTTPS 字幕链接") })
                         OutlinedButton({
                             val url = subtitleUrl.trim()
                             state.request?.requestId?.let { id -> session.loadOnlineSubtitle(id,
@@ -182,7 +183,7 @@ internal fun PlayerPanelHost(initial: PlayerPanel, session: PlayerSession, state
                     if(state.request?.source == PlayerMediaSource.ANIME) {
                         var text by remember { mutableStateOf("") }
                         var message by remember { mutableStateOf<String?>(null) }
-                        OutlinedTextField(text,{ if(it.length <= 100) text = it },Modifier.fillMaxWidth(),label = { Text("本地弹幕（不会上传服务）") })
+                        KiyoriOutlinedTextField(text,{ if(it.length <= 100) text = it },Modifier.fillMaxWidth(),label = { Text("本地弹幕（不会上传服务）") })
                         Button({ try { session.companions.addLocal(text,state.positionSeconds); text = ""; message = null } catch(e: Exception) { message = e.message } },Modifier.fillMaxWidth(),enabled = text.isNotBlank()) { Text("显示本地弹幕") }
                         message?.let { PlayerPanelNotice(it,true) }
                     }
@@ -275,7 +276,7 @@ internal fun PlayerPanelFrame(title: String, onBack: (() -> Unit)? = null, onDis
                 .then(modifier)
                 .semantics { paneTitle = title }
                 .clickable(interactionSource = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }, indication = null) {},
-                shape = RoundedCornerShape(16.dp),
+                shape = KiyoriUiShapes.card,
                 color = PlayerPopupBackground, tonalElevation = 0.dp) {
                 Column {
                     Row(Modifier.fillMaxWidth().padding(start = 6.dp, end = 4.dp, top = 2.dp, bottom = 2.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -301,7 +302,7 @@ internal fun PlayerSectionLabel(title: String, detail: String = "") {
 
 @Composable
 internal fun PlayerPanelNotice(text: String, error: Boolean = false) {
-    Surface(shape = RoundedCornerShape(10.dp), color = if (error) MaterialTheme.colorScheme.errorContainer else MaterialTheme.colorScheme.surfaceContainerHigh) {
+    Surface(shape = KiyoriUiShapes.control, color = if (error) MaterialTheme.colorScheme.errorContainer else MaterialTheme.colorScheme.surfaceContainerHigh) {
         Text(text, Modifier.fillMaxWidth().padding(10.dp), style = MaterialTheme.typography.bodyMedium,
             color = if (error) MaterialTheme.colorScheme.onErrorContainer else MaterialTheme.colorScheme.onSurfaceVariant)
     }
@@ -310,7 +311,7 @@ internal fun PlayerPanelNotice(text: String, error: Boolean = false) {
 @Composable
 internal fun PlayerPanelAction(title: String, description: String, icon: ImageVector, selected: Boolean = false,
     modifier: Modifier = Modifier, enabled: Boolean = true, onClick: () -> Unit) {
-    Surface(onClick = onClick, enabled = enabled, modifier = modifier.fillMaxWidth(), shape = RoundedCornerShape(10.dp),
+    Surface(onClick = onClick, enabled = enabled, modifier = modifier.fillMaxWidth(), shape = KiyoriUiShapes.control,
         color = if (selected) MaterialTheme.colorScheme.primary.copy(alpha = 0.15f) else MaterialTheme.colorScheme.surfaceContainerLow) {
         Row(Modifier.padding(horizontal = 10.dp, vertical = 8.dp).heightIn(min = 28.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             Icon(icon, null, Modifier.size(20.dp), tint = Color.White)
@@ -375,7 +376,7 @@ private fun PlayerQueuePanel(session: PlayerSession, state: PlayerSessionState, 
     val filtered = remember(items, filter) { items.filter { it.second.contains(filter, true) || (it.first + 1).toString() == filter } }
     LaunchedEffect(filter, current) { val index = filtered.indexOfFirst { it.first == current }; if (index >= 0) listState.scrollToItem(index) }
     Column(Modifier.fillMaxSize().padding(horizontal = 14.dp)) {
-        OutlinedTextField(filter, { filter = it }, Modifier.fillMaxWidth().padding(vertical = 12.dp), singleLine = true, label = { Text(if (chapters) "搜索章节" else "搜索集数或标题") }, leadingIcon = { Icon(Icons.Outlined.Search, null) })
+        KiyoriOutlinedTextField(filter, { filter = it }, Modifier.fillMaxWidth().padding(vertical = 12.dp), singleLine = true, label = { Text(if (chapters) "搜索章节" else "搜索集数或标题") }, leadingIcon = { Icon(Icons.Outlined.Search, null) })
         if (filtered.isEmpty()) PlayerPanelNotice(if (items.isEmpty()) "当前视频没有${if (chapters) "章节" else "选集"}信息" else "没有匹配结果")
         LazyColumn(state = listState, verticalArrangement = Arrangement.spacedBy(8.dp), contentPadding = PaddingValues(bottom = 20.dp)) {
             itemsIndexed(filtered, key = { _, item -> item.first }) { _, (index, title) ->
@@ -397,17 +398,17 @@ private fun PlayerDanmakuNetwork(session: PlayerSession, settings: PlayerSetting
     var error by remember { mutableStateOf<String?>(null) }
     var resultsPage by remember(companion.episodes) { mutableIntStateOf(0) }
     PlayerSectionLabel("网络来源", "支持 HTTPS XML / 弹弹Play JSON 链接；搜索使用你配置的兼容服务。")
-    OutlinedTextField(url, { url = it }, Modifier.fillMaxWidth(), label = { Text("弹幕文件链接") }, singleLine = true)
+    KiyoriOutlinedTextField(url, { url = it }, Modifier.fillMaxWidth(), label = { Text("弹幕文件链接") }, singleLine = true)
     OutlinedButton({ try { session.companions.loadUrl(url); error = null } catch (_: Exception) { error = "请输入有效 HTTPS 地址" } }, Modifier.fillMaxWidth(), enabled = url.isNotBlank() && !companion.loading) { Text("加载链接") }
-    OutlinedTextField(server, { server = it }, Modifier.fillMaxWidth(), label = { Text("弹弹Play 兼容服务器") }, singleLine = true)
+    KiyoriOutlinedTextField(server, { server = it }, Modifier.fillMaxWidth(), label = { Text("弹弹Play 兼容服务器") }, singleLine = true)
     var appId by remember { mutableStateOf("") }
     var appSecret by remember { mutableStateOf("") }
     Text("官方服务需要为 Kiyori 申请的 AppId / AppSecret；凭据加密保存在本机，只用于 api.dandanplay.net。留空保存可清除凭据。",style = MaterialTheme.typography.bodySmall)
-    OutlinedTextField(appId,{ appId = it },Modifier.fillMaxWidth(),label = { Text("弹弹Play AppId") },singleLine = true)
-    OutlinedTextField(appSecret,{ appSecret = it },Modifier.fillMaxWidth(),label = { Text("弹弹Play AppSecret") },singleLine = true,visualTransformation = androidx.compose.ui.text.input.PasswordVisualTransformation())
+    KiyoriOutlinedTextField(appId,{ appId = it },Modifier.fillMaxWidth(),label = { Text("弹弹Play AppId") },singleLine = true)
+    KiyoriOutlinedTextField(appSecret,{ appSecret = it },Modifier.fillMaxWidth(),label = { Text("弹弹Play AppSecret") },singleLine = true,visualTransformation = androidx.compose.ui.text.input.PasswordVisualTransformation())
     OutlinedButton({ try { store.setDanmakuCredentials(appId,appSecret); appId = ""; appSecret = ""; error = null } catch(_: Exception) { error = "弹幕凭据保存失败，请检查输入和系统密钥库" } },Modifier.fillMaxWidth()) { Text("保存或清除弹幕凭据") }
     OutlinedButton({ try { store.setDanmaku(settings.danmaku.copy(server = server.trim())); error = null } catch(_: Exception) { error = "弹幕服务器保存失败" } },Modifier.fillMaxWidth()) { Text("保存弹幕服务器") }
-    OutlinedTextField(query, { query = it }, Modifier.fillMaxWidth(), label = { Text("番剧名称") }, singleLine = true)
+    KiyoriOutlinedTextField(query, { query = it }, Modifier.fillMaxWidth(), label = { Text("番剧名称") }, singleLine = true)
     Button({ try { session.companions.search(server, query); store.setDanmaku(settings.danmaku.copy(server = server.trim())); error = null } catch (_: Exception) { error = "请输入有效 HTTPS 服务地址与番剧名称" } }, Modifier.fillMaxWidth(), enabled = server.isNotBlank() && query.isNotBlank() && !companion.loading) { Text("搜索剧集") }
     error?.let { PlayerPanelNotice(it, true) }
     val pageCount = (companion.episodes.size + 29) / 30

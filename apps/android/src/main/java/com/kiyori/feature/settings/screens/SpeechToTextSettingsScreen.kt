@@ -11,25 +11,26 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.platform.LocalUriHandler
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.ai.assistance.operit.R
+import com.kiyori.design.theme.KiyoriUiShapes
+import com.kiyori.runtime.api.speech.OfficialSttPresets
+import com.kiyori.runtime.api.speech.SpeechServiceFactory.SpeechServiceType
+import com.kiyori.ui.components.KiyoriAlertDialog
 import com.kiyori.ui.components.LocalIsCurrentScreen
+import com.kiyori.ui.components.settings.KiyoriSettingsWorkspacePage
+import com.kiyori.ui.components.settings.SettingsTextField
 import com.kiyori.ui.speech.SpeechConfigCard
 import com.kiyori.ui.speech.SpeechProfileDropdown
-import com.kiyori.ui.components.settings.SettingsTextField
-import com.kiyori.ui.components.settings.KiyoriSettingsWorkspacePage
-import com.kiyori.design.theme.KiyoriUiShapes
 import com.kiyori.ui.speech.SpeechProfilesViewModel
 import com.kiyori.ui.speech.descriptionRes
 import com.kiyori.ui.speech.titleRes
 import com.kiyori.ui.speech.validateSpeechProfile
-import com.kiyori.runtime.api.speech.SpeechServiceFactory.SpeechServiceType
-import com.kiyori.runtime.api.speech.OfficialSttPresets
 
 /** 与工具箱同一 profiles；编辑草稿显式保存，试用只打开工作台，不自动发送。 */
 @OptIn(ExperimentalMaterial3Api::class)
@@ -162,7 +163,7 @@ internal fun SpeechToTextSettingsScreen(onBack: () -> Unit, onWorkbench: () -> U
             }
         }
     }
-    if (addDialog) AlertDialog(onDismissRequest = { if (!state.saving) addDialog = false }, title = { Text(stringResource(R.string.speech_stt_add_profile)) },
+    if (addDialog) KiyoriAlertDialog(onDismissRequest = { if (!state.saving) addDialog = false }, title = { Text(stringResource(R.string.speech_stt_add_profile)) },
         text = { Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
             SettingsTextField(value = newName, onValueChange = { newName = it }, title = stringResource(R.string.speech_stt_profile_name), singleLine = true, enabled = !state.saving)
             SpeechEnginePicker(newType, !state.saving) { newType = it }
@@ -170,14 +171,14 @@ internal fun SpeechToTextSettingsScreen(onBack: () -> Unit, onWorkbench: () -> U
         } }, confirmButton = { TextButton(enabled = newName.isNotBlank() && !state.saving, onClick = {
             model.create(newName, newType) { newName = ""; addDialog = false; savedNotice = false }
         }) { Text(stringResource(R.string.speech_stt_add_profile)) } }, dismissButton = { TextButton(enabled = !state.saving, onClick = { addDialog = false }) { Text(stringResource(android.R.string.cancel)) } })
-    if (leaving != null) AlertDialog(onDismissRequest = { leaving = null }, title = { Text(stringResource(R.string.speech_stt_unsaved)) },
+    if (leaving != null) KiyoriAlertDialog(onDismissRequest = { leaving = null }, title = { Text(stringResource(R.string.speech_stt_unsaved)) },
         text = { Text(stringResource(R.string.speech_stt_discard_detail)) }, confirmButton = { TextButton(onClick = {
             val action = leaving; leaving = null; model.discard(); action?.invoke()
         }) { Text(stringResource(R.string.speech_stt_discard)) } }, dismissButton = { TextButton(onClick = { leaving = null }) { Text(stringResource(android.R.string.cancel)) } })
-    if (deleteId != null) AlertDialog(onDismissRequest = { deleteId = null }, title = { Text(stringResource(R.string.speech_stt_delete_profile)) },
+    if (deleteId != null) KiyoriAlertDialog(onDismissRequest = { deleteId = null }, title = { Text(stringResource(R.string.speech_stt_delete_profile)) },
         text = { Text(stringResource(R.string.speech_stt_delete_detail)) }, confirmButton = { TextButton(enabled = !state.saving, onClick = {
             deleteId?.let(model::delete); deleteId = null
-        }) { Text(stringResource(R.string.speech_stt_delete_profile)) } }, dismissButton = { TextButton(onClick = { deleteId = null }) { Text(stringResource(android.R.string.cancel)) } })
+        }, colors = androidx.compose.material3.ButtonDefaults.textButtonColors(contentColor = androidx.compose.material3.MaterialTheme.colorScheme.error)) { Text(stringResource(R.string.speech_stt_delete_profile)) } }, dismissButton = { TextButton(onClick = { deleteId = null }) { Text(stringResource(android.R.string.cancel)) } })
 }
 
 @Composable

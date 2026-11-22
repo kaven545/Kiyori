@@ -1340,10 +1340,8 @@ internal fun StandardBrowserSessionTools.createBrowserHostCallbacks(
             }
         }
 
-        override fun onBookmarkMutation(mutation: WebSessionBookmarkMutation) {
-            ioScope.launch {
-                historyStore.applyBookmarkMutation(mutation)
-            }
+        override suspend fun onBookmarkMutation(mutation: WebSessionBookmarkMutation) {
+            historyStore.applyBookmarkMutation(mutation)
         }
 
         override fun onOpenBookmarkInTab(url: String, active: Boolean) {

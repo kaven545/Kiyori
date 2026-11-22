@@ -6,7 +6,6 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -220,7 +219,7 @@ fun MCPDeployProgressDialog(
                             modifier =
                                     Modifier.fillMaxWidth()
                                             .heightIn(max = 180.dp)
-                                            .clip(RoundedCornerShape(12.dp))
+                                            .clip(KiyoriUiShapes.control)
                                             .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.7f))
                     ) {
                         LazyColumn(

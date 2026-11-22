@@ -14,7 +14,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AccountCircle
 import androidx.compose.material.icons.filled.ChevronRight
@@ -45,12 +44,12 @@ import coil.compose.rememberAsyncImagePainter
 import com.ai.assistance.operit.R
 import com.ai.assistance.operit.data.api.MarketV2Entry
 import com.ai.assistance.operit.data.api.MarketV2PublisherEntrySummary
-import com.kiyori.ui.components.LocalIsCurrentScreen
 import com.kiyori.design.theme.KiyoriUiShapes
 import com.kiyori.feature.extensions.market.BindMarketSearchToTopBar
 import com.kiyori.feature.extensions.market.MarketStatsType
 import com.kiyori.feature.extensions.market.UnifiedMarketBrowseConfig
 import com.kiyori.feature.extensions.screens.market.viewmodel.UnifiedMarketAuthorViewModel
+import com.kiyori.ui.components.LocalIsCurrentScreen
 import com.kiyori.ui.components.kiyoriIconColor
 
 @Composable
@@ -285,7 +284,7 @@ private fun MarketAuthorEntryCard(
 private fun MarketAuthorEntryRelationChip(relation: String) {
     val isContributor = relation.equals("contributor", ignoreCase = true)
     Surface(
-        shape = RoundedCornerShape(999.dp),
+        shape = KiyoriUiShapes.pill,
         color =
             if (isContributor) {
                 MaterialTheme.colorScheme.tertiaryContainer

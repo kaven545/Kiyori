@@ -67,6 +67,7 @@ import com.ai.assistance.operit.R
 import com.ai.assistance.operit.data.model.ChatMessage
 import com.ai.assistance.operit.data.model.ChatMessageDisplayMode
 import com.ai.assistance.operit.data.model.ChatMessageLocatorPreview
+import com.kiyori.design.theme.KiyoriUiShapes
 import com.kiyori.feature.chat.components.lazy.LazyListState as ChatLazyListState
 import com.kiyori.platform.util.AppLogger
 import com.kiyori.ui.components.KiyoriSearchField
@@ -780,7 +781,7 @@ private fun ChatMessageLocatorDialog(
 
                     Surface(
                         modifier = Modifier.size(52.dp),
-                        shape = RoundedCornerShape(16.dp),
+                        shape = KiyoriUiShapes.card,
                         color =
                             if (favoritesOnly) {
                                 MaterialTheme.colorScheme.primaryContainer
@@ -1093,7 +1094,7 @@ internal fun ChatMessageLocatorRow(
                     Modifier
                         .weight(1f)
                         .height(38.dp)
-                        .clip(RoundedCornerShape(12.dp))
+                        .clip(KiyoriUiShapes.control)
                         .background(MaterialTheme.colorScheme.surfaceContainerHighest.copy(alpha = 0.42f)),
             ) {
                 Box(
@@ -1101,7 +1102,7 @@ internal fun ChatMessageLocatorRow(
                         Modifier
                             .fillMaxHeight()
                             .fillMaxWidth(messageBarFraction(messageLength, maxMessageLength))
-                            .clip(RoundedCornerShape(12.dp))
+                            .clip(KiyoriUiShapes.control)
                             .background(fillColor.copy(alpha = fillAlpha)),
                 )
                 Text(

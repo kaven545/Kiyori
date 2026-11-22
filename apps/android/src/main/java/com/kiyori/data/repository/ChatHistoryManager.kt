@@ -47,6 +47,7 @@ import com.kiyori.data.exporter.HtmlExporter
 import com.kiyori.data.exporter.MarkdownExporter
 import com.kiyori.data.exporter.TextExporter
 import com.kiyori.platform.storage.KiyoriBackupPaths
+import com.kiyori.platform.storage.KiyoriPaths
 import com.kiyori.platform.util.AppLogger
 import com.kiyori.platform.util.ChatUtils
 import com.kiyori.platform.util.LocaleUtils
@@ -2557,17 +2558,12 @@ class ChatHistoryManager private constructor(private val context: Context) {
 
         val localizedContext = LocaleUtils.getLocalizedContext(context)
 
-        // 确定新对话的分组
-        val finalGroup = when {
-            // 如果显式指定了分组，使用指定的分组
-            group != null -> group
-            // 如果要继承分组，尝试从指定的对话获取分组
-            inheritGroupFromChatId != null -> {
+        val finalGroup = com.kiyori.data.model.resolveNewChatHistoryGroup(
+            explicitGroup = group,
+            inheritedGroup = if (group == null && inheritGroupFromChatId != null) {
                 chatDao.getChatById(inheritGroupFromChatId)?.group
-            }
-            // 默认为空分组（不分组）
-            else -> null
-        }
+            } else null,
+        )
 
         val newHistory =
             ChatHistory(
@@ -2606,6 +2602,20 @@ class ChatHistoryManager private constructor(private val context: Context) {
 
         return newHistory
     }
+
+    internal suspend fun deleteUnboundWorkspaces(selectedPaths: Set<String>): UnboundWorkspaceDeletionResult =
+        database.withTransaction {
+            // UI 列表可能尚未收到最新绑定。持有 Room 的写入事务期间读取并处理目标，
+            // 防止一次已提交的绑定在读取和删除目录之间被忽略。
+            val boundPaths = chatDao.getAllChatsDirectly().mapNotNull { it.workspace }
+            withContext(Dispatchers.IO) {
+                deleteUnboundWorkspaceDirectories(
+                    selectedPaths = selectedPaths,
+                    workspaceRoots = listOf(File(context.filesDir, "workspace"), KiyoriPaths.workspaceDir()),
+                    boundPaths = boundPaths,
+                )
+            }
+        }
 
     /** 更新聊天工作区 */
     suspend fun updateChatWorkspace(chatId: String, workspace: String?, workspaceEnv: String?, expectedWorkspace: String? = null, expectedEnvironment: String? = null) {

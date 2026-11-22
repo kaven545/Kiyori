@@ -17,7 +17,6 @@ import androidx.compose.foundation.interaction.DragInteraction
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.VolumeOff
 import androidx.compose.material.icons.automirrored.rounded.VolumeUp
@@ -41,6 +40,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
@@ -60,11 +60,11 @@ import androidx.media3.ui.PlayerView
 import coil.compose.rememberAsyncImagePainter
 import com.ai.assistance.operit.R
 import com.kiyori.data.preferences.UserPreferencesManager
+import com.kiyori.design.theme.KiyoriUiShapes
 import com.kiyori.feature.settings.components.MediaTypeOption
 import com.kiyori.ui.components.kiyoriIconColor
 import kotlin.math.abs
 import kotlinx.coroutines.flow.collect
-import androidx.compose.runtime.mutableFloatStateOf
 
 private fun calculateLuminance(color: Color): Float {
     return 0.299f * color.red + 0.587f * color.green + 0.114f * color.blue
@@ -199,11 +199,11 @@ internal fun ThemeSettingsBackgroundSection(
                             Modifier.fillMaxWidth()
                                 .height(200.dp)
                                 .padding(bottom = 16.dp)
-                                .clip(RoundedCornerShape(8.dp))
+                                .clip(KiyoriUiShapes.small)
                                 .border(
                                     1.dp,
                                     MaterialTheme.colorScheme.outline,
-                                    RoundedCornerShape(8.dp),
+                                    KiyoriUiShapes.small,
                                 )
                                 .background(Color.Black.copy(alpha = 0.1f)),
                     ) {
@@ -389,11 +389,11 @@ internal fun ThemeSettingsBackgroundSection(
                             Modifier.fillMaxWidth()
                                 .height(150.dp)
                                 .padding(bottom = 16.dp)
-                                .clip(RoundedCornerShape(8.dp))
+                                .clip(KiyoriUiShapes.small)
                                 .border(
                                     1.dp,
                                     MaterialTheme.colorScheme.outline,
-                                    RoundedCornerShape(8.dp),
+                                    KiyoriUiShapes.small,
                                 )
                                 .background(MaterialTheme.colorScheme.surfaceVariant),
                         contentAlignment = Alignment.Center,

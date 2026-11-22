@@ -8,7 +8,6 @@ import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.*
@@ -23,7 +22,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
-import com.kiyori.ui.components.KiyoriTopBarIconButton
+import com.kiyori.design.theme.KiyoriUiShapes
 import com.kiyori.platform.bilibili.*
 import com.kiyori.platform.bilibili.BiliComment
 import com.kiyori.platform.bilibili.BiliCommentOrder
@@ -31,6 +30,8 @@ import com.kiyori.platform.bilibili.BiliCommentsController
 import com.kiyori.platform.bilibili.BiliLibraryApi
 import com.kiyori.platform.bilibili.BiliPart
 import com.kiyori.platform.bilibili.text
+import com.kiyori.ui.components.KiyoriAlertDialog
+import com.kiyori.ui.components.KiyoriTopBarIconButton
 import com.kiyori.ui.components.kiyoriIconColor
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -161,10 +162,10 @@ private fun BiliCommentCard(comment: BiliComment, active: Boolean, showReplies: 
             Text(if (expanded) "收起" else "展开全文", style = MaterialTheme.typography.labelMedium)
         }
         if (comment.pictures.isNotEmpty()) LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            items(comment.pictures) { url -> AsyncImage(url, "查看评论配图", Modifier.size(88.dp).clip(RoundedCornerShape(8.dp)).clickable { picture = url }, contentScale = ContentScale.Crop) }
+            items(comment.pictures) { url -> AsyncImage(url, "查看评论配图", Modifier.size(88.dp).clip(KiyoriUiShapes.small).clickable { picture = url }, contentScale = ContentScale.Crop) }
         }
         if (showReplies && (comment.replyCount > 0 || comment.replies.isNotEmpty())) Surface(onClick = onReplies,
-            modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(8.dp), color = MaterialTheme.colorScheme.surfaceContainerLow) {
+            modifier = Modifier.fillMaxWidth(), shape = KiyoriUiShapes.small, color = MaterialTheme.colorScheme.surfaceContainerLow) {
             Column(Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 comment.replies.take(2).forEach { reply ->
                     Text("${reply.name}：${reply.message}", maxLines = 2, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodySmall)
@@ -175,6 +176,6 @@ private fun BiliCommentCard(comment: BiliComment, active: Boolean, showReplies: 
         }
         HorizontalDivider(Modifier.padding(top = 6.dp), thickness = 0.5.dp, color = MaterialTheme.colorScheme.outlineVariant)
     }
-    picture?.takeIf { active }?.let { url -> AlertDialog(onDismissRequest = { picture = null }, confirmButton = { TextButton(onClick = { picture = null }) { Text("关闭") } },
+    picture?.takeIf { active }?.let { url -> KiyoriAlertDialog(onDismissRequest = { picture = null }, confirmButton = { TextButton(onClick = { picture = null }) { Text("关闭") } },
         text = { AsyncImage(url, "评论配图", Modifier.fillMaxWidth().heightIn(max = 480.dp), contentScale = ContentScale.Fit) }) }
 }

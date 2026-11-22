@@ -38,28 +38,29 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
-import com.kiyori.design.theme.KiyoriTopBarGeometry
-import com.kiyori.design.theme.KiyoriSearchGeometry
-import com.kiyori.ui.components.KiyoriTopBarIconButton
+import com.ai.assistance.operit.R
 import com.kiyori.app.ai.navigation.LocalAppNavigationModel
 import com.kiyori.app.ai.navigation.NavigationEntrySpec
+import com.kiyori.data.preferences.ToolboxDisplayPreferences
+import com.kiyori.data.preferences.ToolboxPreferences
+import com.kiyori.data.preferences.ToolboxViewMode
+import com.kiyori.design.theme.KiyoriSearchGeometry
+import com.kiyori.design.theme.KiyoriSettingsHomeIconPalette
+import com.kiyori.design.theme.KiyoriSettingsTheme
+import com.kiyori.design.theme.KiyoriTopBarGeometry
+import com.kiyori.design.theme.LocalKiyoriSettingsColors
+import com.kiyori.design.theme.resolveSettingsHomeIconColors
+import com.kiyori.platform.logging.KiyoriLogger
+import com.kiyori.ui.components.KiyoriAlertDialog
+import com.kiyori.ui.components.KiyoriModalBottomDrawer
+import com.kiyori.ui.components.KiyoriSearchField
+import com.kiyori.ui.components.KiyoriSearchTopBar
+import com.kiyori.ui.components.KiyoriTopBarIconButton
+import com.kiyori.ui.components.kiyoriIconColor
 import com.kiyori.ui.components.settings.KiyoriCollapsingSettingsHeader
 import com.kiyori.ui.components.settings.KiyoriSettingsGroupCard
 import com.kiyori.ui.components.settings.KiyoriSettingsNavigationIcon
 import com.kiyori.ui.components.settings.calculateKiyoriSettingsHeaderFrame
-import com.kiyori.data.preferences.ToolboxDisplayPreferences
-import com.kiyori.data.preferences.ToolboxPreferences
-import com.kiyori.data.preferences.ToolboxViewMode
-import com.ai.assistance.operit.R
-import com.kiyori.design.theme.KiyoriSettingsHomeIconPalette
-import com.kiyori.design.theme.KiyoriSettingsTheme
-import com.kiyori.design.theme.LocalKiyoriSettingsColors
-import com.kiyori.design.theme.resolveSettingsHomeIconColors
-import com.kiyori.platform.logging.KiyoriLogger
-import com.kiyori.ui.components.KiyoriModalBottomDrawer
-import com.kiyori.ui.components.KiyoriSearchField
-import com.kiyori.ui.components.KiyoriSearchTopBar
-import com.kiyori.ui.components.kiyoriIconColor
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
@@ -366,7 +367,7 @@ internal fun ToolboxPage(
             }
         }
         details?.takeIf { active && tools.any { current -> current.id == it.id } }?.let { tool ->
-            AlertDialog(onDismissRequest = { details = null }, icon = { ToolboxToolIcon(tool, palette) }, title = { Text(tool.title) },
+            KiyoriAlertDialog(onDismissRequest = { details = null }, icon = { ToolboxToolIcon(tool, palette) }, title = { Text(tool.title) },
                 text = { Text(tool.description.ifBlank { "此工具由已启用的扩展提供。" }, Modifier.verticalScroll(rememberScrollState())) },
                 confirmButton = { TextButton(onClick = { details = null }) { Text("关闭") } })
         }

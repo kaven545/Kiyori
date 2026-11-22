@@ -3,7 +3,6 @@ package com.kiyori.feature.extensions.screens
 import android.annotation.SuppressLint
 import android.content.Context
 import android.provider.OpenableColumns
-import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
@@ -28,17 +27,17 @@ import androidx.compose.material.icons.outlined.Folder
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
-import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.scale
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalResources
+import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
@@ -49,7 +48,6 @@ import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.ai.assistance.operit.R
 import com.ai.assistance.operit.data.mcp.MCPLocalServer
-import com.kiyori.ui.components.LocalIsCurrentScreen
 import com.kiyori.data.mcp.InstallProgress
 import com.kiyori.data.mcp.InstallResult
 import com.kiyori.data.mcp.MCPRepository
@@ -58,6 +56,7 @@ import com.kiyori.data.mcp.plugins.MCPDeployer
 import com.kiyori.data.mcp.validateMcpHeaders
 import com.kiyori.data.mcp.validateMcpRemoteEndpoint
 import com.kiyori.design.theme.KiyoriSemanticTone
+import com.kiyori.design.theme.KiyoriUiShapes
 import com.kiyori.design.theme.resolveColors
 import com.kiyori.feature.extensions.components.dialogs.MCPServerDetailsDialog
 import com.kiyori.feature.extensions.dialogs.MCPPackageDetailsDialog
@@ -69,8 +68,13 @@ import com.kiyori.feature.extensions.screens.mcp.viewmodel.MCPDeployViewModel
 import com.kiyori.feature.extensions.screens.mcp.viewmodel.MCPViewModel
 import com.kiyori.feature.startup.screens.LocalPluginLoadingState
 import com.kiyori.platform.util.AppLogger
+import com.kiyori.ui.components.KiyoriAlertDialog
 import com.kiyori.ui.components.KiyoriFolderIcon
+import com.kiyori.ui.components.KiyoriOutlinedTextField
 import com.kiyori.ui.components.KiyoriSemanticIconBadge
+import com.kiyori.ui.components.KiyoriSnackbarFeedback
+import com.kiyori.ui.components.LocalIsCurrentScreen
+import com.kiyori.ui.components.rememberKiyoriSnackbarFeedback
 import java.util.*
 import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.first
@@ -86,6 +90,21 @@ internal fun mcpImportTabIndices(): IntRange = 0..3
 fun MCPConfigScreen(
     onNavigateToMCPMarket: () -> Unit = {},
     searchQuery: String = ""
+) {
+    val feedback = rememberKiyoriSnackbarFeedback()
+    Box(Modifier.fillMaxSize()) {
+        MCPConfigContent(onNavigateToMCPMarket, searchQuery, feedback)
+        SnackbarHost(feedback.hostState, Modifier.align(Alignment.BottomCenter).padding(16.dp))
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+@SuppressLint("StateFlowValueCalledInComposition")
+private fun MCPConfigContent(
+    onNavigateToMCPMarket: () -> Unit,
+    searchQuery: String,
+    feedback: KiyoriSnackbarFeedback,
 ) {
     val context = LocalContext.current
     val isCurrentScreen = LocalIsCurrentScreen.current
@@ -238,6 +257,8 @@ fun MCPConfigScreen(
     var isImporting by remember { mutableStateOf(false) }
     // 新增：导入方式选择和压缩包路径
     var importTabIndex by remember { mutableIntStateOf(0) } // 0: 仓库导入, 1: 压缩包导入
+    var importNotice by remember(showImportDialog, importTabIndex) { mutableStateOf<String?>(null) }
+    var importNoticeIsError by remember(showImportDialog, importTabIndex) { mutableStateOf(true) }
     var zipFilePath by remember { mutableStateOf("") }
     var isSelectingZip by remember { mutableStateOf(false) }
 
@@ -270,7 +291,7 @@ fun MCPConfigScreen(
                     viewModel.setSelectedZipUri(uri)
                 }
             } catch (cancelled: CancellationException) { throw cancelled }
-            catch (_: Exception) { Toast.makeText(context, resources.getString(R.string.mcp_zip_selection_failed), Toast.LENGTH_LONG).show() }
+            catch (_: Exception) { importNotice = resources.getString(R.string.mcp_zip_selection_failed) }
             finally { isSelectingZip = false }
         }
     }
@@ -432,7 +453,7 @@ fun MCPConfigScreen(
             throw cancelled
         } catch (e: Exception) {
             AppLogger.e("MCPConfigScreen", "Error fetching tools", e)
-            Toast.makeText(context, resources.getString(R.string.tools_load_error, e.message), Toast.LENGTH_SHORT).show()
+            feedback.show(resources.getString(R.string.tools_load_error, e.message))
         } finally {
             isToolsLoading = false
         }
@@ -443,7 +464,7 @@ fun MCPConfigScreen(
     LaunchedEffect(deploymentStatus) {
         if (deploymentStatus is MCPDeployer.DeploymentStatus.Success) {
             currentDeployingPlugin?.let { pluginId ->
-                Toast.makeText(context, resources.getString(R.string.plugin_deployed_success, getPluginDisplayName(pluginId, mcpRepository)), Toast.LENGTH_SHORT).show()
+                feedback.show(resources.getString(R.string.plugin_deployed_success, getPluginDisplayName(pluginId, mcpRepository)))
             }
         }
     }
@@ -544,7 +565,7 @@ fun MCPConfigScreen(
                 viewModel.updateRemoteServer(updatedServer, editingRemoteServer!!)
                 showRemoteEditDialog = false
                 editingRemoteServer = null
-                Toast.makeText(context, resources.getString(R.string.remote_service_updated, updatedServer.name), Toast.LENGTH_SHORT).show()
+                feedback.show(resources.getString(R.string.remote_service_updated, updatedServer.name))
             },
             onRegenerateDescription = { server, pluginName ->
                 viewModel.generatePluginDescription(
@@ -593,9 +614,17 @@ fun MCPConfigScreen(
 
     // 导入插件对话框
     if (isCurrentScreen && showImportDialog) {
-        AlertDialog(
+        KiyoriAlertDialog(
             onDismissRequest = { if (!isImporting) showImportDialog = false },
-            title = { Text(stringResource(R.string.import_or_connect_mcp_service)) },
+            title = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(stringResource(R.string.import_or_connect_mcp_service))
+                    importNotice?.let {
+                        Text(it, style = MaterialTheme.typography.bodyMedium,
+                            color = if (importNoticeIsError) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                }
+            },
             text = {
                 Column(
                     modifier = Modifier
@@ -721,7 +750,7 @@ fun MCPConfigScreen(
                                 }
                             }
                             
-                            OutlinedTextField(
+                            KiyoriOutlinedTextField(
                                 enabled = !isImporting,
                                 value = repoUrlInput,
                                 onValueChange = { repoUrlInput = it },
@@ -740,7 +769,7 @@ fun MCPConfigScreen(
                                 modifier = Modifier.fillMaxWidth(),
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
-                                OutlinedTextField(
+                                KiyoriOutlinedTextField(
                                 enabled = !isImporting,
                                     value = zipFilePath,
                                     onValueChange = { /* 只读 */ },
@@ -756,7 +785,7 @@ fun MCPConfigScreen(
                                     try { zipPicker.launch(arrayOf("application/zip", "application/x-zip-compressed", "application/octet-stream")) }
                                     catch (_: Exception) {
                                         isSelectingZip = false
-                                        Toast.makeText(context, resources.getString(R.string.mcp_zip_selection_failed), Toast.LENGTH_LONG).show()
+                                        importNotice = resources.getString(R.string.mcp_zip_selection_failed)
                                     }
                                 }) {
                                     KiyoriFolderIcon(Icons.Outlined.Folder, contentDescription = stringResource(R.string.select_file))
@@ -767,7 +796,7 @@ fun MCPConfigScreen(
                             // 连接远程服务
                             Text(stringResource(R.string.enter_remote_service_info), style = MaterialTheme.typography.bodyMedium)
 
-                            OutlinedTextField(
+                            KiyoriOutlinedTextField(
                                 enabled = !isImporting,
                                 value = remoteEndpointInput,
                                 onValueChange = { remoteEndpointInput = it },
@@ -785,7 +814,7 @@ fun MCPConfigScreen(
                                 expanded = remoteConnectionTypeExpanded,
                                 onExpandedChange = { if (!isImporting) remoteConnectionTypeExpanded = !remoteConnectionTypeExpanded },
                             ) {
-                                OutlinedTextField(
+                                KiyoriOutlinedTextField(
                                 enabled = !isImporting,
                                     modifier = Modifier
                                         .fillMaxWidth()
@@ -815,7 +844,7 @@ fun MCPConfigScreen(
                             
                             Spacer(modifier = Modifier.height(8.dp))
                             
-                            OutlinedTextField(
+                            KiyoriOutlinedTextField(
                                 enabled = !isImporting,
                                 value = remoteBearerToken,
                                 visualTransformation = PasswordVisualTransformation(),
@@ -838,7 +867,7 @@ fun MCPConfigScreen(
                             // 配置导入
                             Text(stringResource(R.string.mcp_paste_config_json), style = MaterialTheme.typography.bodyMedium)
 
-                            OutlinedTextField(
+                            KiyoriOutlinedTextField(
                                 enabled = !isImporting,
                                 value = configJsonInput,
                                 onValueChange = { configJsonInput = it },
@@ -866,7 +895,8 @@ fun MCPConfigScreen(
                                         try {
                                             context.startActivity(android.content.Intent.createChooser(fileIntent, resources.getString(R.string.mcp_open_config_file)))
                                         } catch (e2: Exception) {
-                                            Toast.makeText(context, resources.getString(R.string.mcp_config_file_location, mcpLocalServer.getConfigFilePath()), Toast.LENGTH_LONG).show()
+                                            importNoticeIsError = false
+                                            importNotice = resources.getString(R.string.mcp_config_file_location, mcpLocalServer.getConfigFilePath())
                                         }
                                     }
                                 },
@@ -883,7 +913,7 @@ fun MCPConfigScreen(
                         HorizontalDivider(modifier = Modifier.padding(vertical = 4.dp))
                         Text(stringResource(R.string.service_metadata), style = MaterialTheme.typography.titleSmall)
                         
-                        OutlinedTextField(
+                        KiyoriOutlinedTextField(
                                 enabled = !isImporting,
                             value = pluginNameInput,
                             onValueChange = { newValue ->
@@ -909,6 +939,9 @@ fun MCPConfigScreen(
                 Button(
                     onClick = {
                         val isRemote = importTabIndex == 2
+                        if (isImporting) return@Button
+                        importNotice = null
+                        importNoticeIsError = true
                         val isConfigImport = importTabIndex == 3
                         val isRepoImport = importTabIndex == 0 && repoUrlInput.isNotBlank() && pluginNameInput.isNotBlank()
                         val isZipImport = importTabIndex == 1 && zipFilePath.isNotBlank() && pluginNameInput.isNotBlank()
@@ -923,31 +956,32 @@ fun MCPConfigScreen(
                                         val result = mcpLocalServer.mergeConfigFromJson(submittedConfig)
                                         result.onSuccess { count ->
                                             AppLogger.i("MCPConfigScreen", "配置导入成功，合并了 $count 个服务器")
-                                            Toast.makeText(context, resources.getString(R.string.mcp_merged_servers, count), Toast.LENGTH_SHORT).show()
+                                            feedback.show(resources.getString(R.string.mcp_merged_servers, count))
                                             refreshMcpScreen()
                                             configJsonInput = ""
                                             showImportDialog = false
                                         }.onFailure { error ->
+                                            if (error is CancellationException) throw error
                                             AppLogger.e("MCPConfigScreen", "配置导入失败: ${error.message}", error)
-                                            Toast.makeText(context, resources.getString(R.string.mcp_merge_failed, error.message ?: resources.getString(R.string.unknown_error)), Toast.LENGTH_LONG).show()
+                                            importNotice = resources.getString(R.string.mcp_merge_failed, error.message ?: resources.getString(R.string.unknown_error))
                                         }
                                     } catch (cancelled: CancellationException) {
                                         throw cancelled
                                     } catch (e: Exception) {
                                         AppLogger.e("MCPConfigScreen", "配置导入异常", e)
-                                        Toast.makeText(context, resources.getString(R.string.mcp_import_exception, e.message ?: resources.getString(R.string.unknown_error)), Toast.LENGTH_LONG).show()
+                                        importNotice = resources.getString(R.string.mcp_import_exception, e.message ?: resources.getString(R.string.unknown_error))
                                     } finally {
                                         isImporting = false
                                     }
                                 }
                             } else {
-                                Toast.makeText(context, resources.getString(R.string.mcp_please_enter_config), Toast.LENGTH_SHORT).show()
+                                importNotice = resources.getString(R.string.mcp_please_enter_config)
                             }
                         } else if (isRepoImport || isZipImport || isRemoteConnect) {
                             // 检查插件ID是否冲突
                             val proposedId = pluginNameInput.trim().replace(" ", "_").lowercase(Locale.ROOT)
                             if (visiblePluginIds.contains(proposedId)) {
-                                Toast.makeText(context, resources.getString(R.string.plugin_already_exists, pluginNameInput), Toast.LENGTH_SHORT).show()
+                                importNotice = resources.getString(R.string.plugin_already_exists, pluginNameInput)
                                 return@Button
                             }
 
@@ -956,7 +990,7 @@ fun MCPConfigScreen(
                                     validateMcpRemoteEndpoint(remoteEndpointInput.trim(), remoteConnectionType)
                                     validateMcpHeaders(remoteHeaders.map { it.key.trim() to it.value })
                                 } catch (_: IllegalArgumentException) {
-                                    Toast.makeText(context, resources.getString(R.string.mcp_edit_save_failed), Toast.LENGTH_LONG).show()
+                                    importNotice = resources.getString(R.string.mcp_edit_save_failed)
                                     return@Button
                                 }
                             }
@@ -994,10 +1028,10 @@ fun MCPConfigScreen(
                                         remoteEndpointInput = ""
                                         remoteBearerToken = ""
                                         remoteHeaders = emptyList()
-                                        Toast.makeText(context, resources.getString(R.string.remote_service_added, server.name), Toast.LENGTH_SHORT).show()
+                                        feedback.show(resources.getString(R.string.remote_service_added, server.name))
                                     } catch (cancelled: CancellationException) { throw cancelled }
                                     catch (_: Exception) {
-                                        Toast.makeText(context, resources.getString(R.string.mcp_edit_save_failed), Toast.LENGTH_LONG).show()
+                                        importNotice = resources.getString(R.string.mcp_edit_save_failed)
                                     } finally { isImporting = false }
                                 }
                                 return@Button
@@ -1030,7 +1064,7 @@ fun MCPConfigScreen(
                                 1 -> resources.getString(R.string.select_zip_and_enter_name)
                                 else -> resources.getString(R.string.enter_complete_remote_info)
                             }
-                            Toast.makeText(context, errorMessage, Toast.LENGTH_SHORT).show()
+                            importNotice = errorMessage
                         }
                     },
                     enabled = !isImporting && 
@@ -1089,11 +1123,7 @@ fun MCPConfigScreen(
                 pluginLoadingState.show()
                 pluginLoadingState.initializeMCPServer(context, lifecycleScope)
             } else {
-                Toast.makeText(
-                    context,
-                    resources.getString(R.string.plugin_loading_failed),
-                    Toast.LENGTH_SHORT,
-                ).show()
+                feedback.show(resources.getString(R.string.plugin_loading_failed))
             }
         },
         onMarketClick = onNavigateToMCPMarket,
@@ -1170,7 +1200,7 @@ fun MCPConfigScreen(
                             colors = CardDefaults.cardColors(
                                 containerColor = MaterialTheme.colorScheme.surfaceContainerLow
                             ),
-                            shape = RoundedCornerShape(16.dp),
+                            shape = KiyoriUiShapes.card,
                         ) {
                             Row(
                                 modifier = Modifier
@@ -1194,7 +1224,7 @@ fun MCPConfigScreen(
                                             .size(8.dp)
                                             .background(
                                                 color = statusColors.icon,
-                                                shape = RoundedCornerShape(4.dp)
+                                                shape = KiyoriUiShapes.extraSmall
                                             )
                                     )
                                     Text(
@@ -1308,7 +1338,7 @@ fun MCPConfigScreen(
                                                 try { mcpLocalServer.setServerEnabled(pluginId, isChecked) }
                                                 catch (cancelled: CancellationException) { throw cancelled }
                                                 catch (_: Exception) {
-                                                    Toast.makeText(context, resources.getString(R.string.save_failed), Toast.LENGTH_LONG).show()
+                                                    feedback.show(resources.getString(R.string.save_failed))
                                                 } finally { updatingEnabled = false }
                                             }
                                         }
@@ -1520,7 +1550,7 @@ private fun PluginListItem(
         colors = CardDefaults.cardColors(
             containerColor = MaterialTheme.colorScheme.surface
         ),
-        elevation = CardDefaults.cardElevation(defaultElevation = 1.dp)
+        elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
     ) {
         Column(
             modifier = Modifier
@@ -1540,7 +1570,7 @@ private fun PluginListItem(
                         contentDescription = null,
                         containerSize = 30.dp,
                         iconSize = 17.dp,
-                        shape = RoundedCornerShape(8.dp),
+                        shape = KiyoriUiShapes.small,
                     )
 
                     // 运行状态指示点
@@ -1584,7 +1614,7 @@ private fun PluginListItem(
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .clip(RoundedCornerShape(12.dp))
+                        .clip(KiyoriUiShapes.control)
                         .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.18f))
                         .clickable(onClick = onToolsClick)
                         .padding(horizontal = 8.dp, vertical = 6.dp)
@@ -1599,7 +1629,7 @@ private fun PluginListItem(
                         ) {
                             items(toolNames.take(5)) { toolName ->
                                 Surface(
-                                    shape = RoundedCornerShape(10.dp),
+                                    shape = KiyoriUiShapes.control,
                                     color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.6f)
                                 ) {
                                     Text(
@@ -1616,7 +1646,7 @@ private fun PluginListItem(
                             if (toolNames.size > 5) {
                                 item {
                                     Surface(
-                                        shape = RoundedCornerShape(10.dp),
+                                        shape = KiyoriUiShapes.control,
                                         color = MaterialTheme.colorScheme.outline.copy(alpha = 0.1f)
                                     ) {
                                         Text(
@@ -1702,16 +1732,18 @@ fun RemoteServerEditDialog(
     var isRegeneratingDescription by remember(server.id) { mutableStateOf(false) }
     var isSaving by remember(server.id) { mutableStateOf(false) }
     var saveError by remember(server.id) { mutableStateOf(false) }
+    var descriptionNotice by remember(server.id) { mutableStateOf<String?>(null) }
+    var descriptionFailed by remember(server.id) { mutableStateOf(false) }
     val isRemote = server.type == "remote"
     var discardRequested by remember(server.id) { mutableStateOf(false) }
     val dirty = name != server.name || description != server.description ||
         (isRemote && (endpoint != server.endpoint.orEmpty() || connectionType != (server.connectionType ?: "httpStream") ||
             bearerToken != server.bearerToken.orEmpty() || headers.map { it.key to it.value } != server.headers.orEmpty().toList()))
     val requestDismiss: () -> Unit = {
-        if (!isSaving) { if (dirty) discardRequested = true else onDismiss() }
+        if (!isSaving && !isRegeneratingDescription) { if (dirty) discardRequested = true else onDismiss() }
     }
 
-    AlertDialog(
+    KiyoriAlertDialog(
         onDismissRequest = requestDismiss,
         title = { Text(if(isRemote) stringResource(R.string.edit_remote_service) else stringResource(R.string.edit_plugin_info)) },
         text = {
@@ -1720,14 +1752,17 @@ fun RemoteServerEditDialog(
                 verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 if (saveError) Text(stringResource(R.string.mcp_edit_save_failed), color = MaterialTheme.colorScheme.error)
-                OutlinedTextField(
+                descriptionNotice?.let {
+                    Text(it, color = if (descriptionFailed) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+                KiyoriOutlinedTextField(
                     value = name,
                     onValueChange = { name = it },
                     enabled = !isSaving && !isRegeneratingDescription,
                     label = { Text(stringResource(R.string.name)) },
                     modifier = Modifier.fillMaxWidth()
                 )
-                OutlinedTextField(
+                KiyoriOutlinedTextField(
                     value = description,
                     onValueChange = { description = it },
                     enabled = !isSaving && !isRegeneratingDescription,
@@ -1740,28 +1775,21 @@ fun RemoteServerEditDialog(
                 ) {
                     FilledTonalButton(
                         onClick = {
+                            if (isSaving || isRegeneratingDescription) return@FilledTonalButton
+                            isRegeneratingDescription = true
+                            descriptionNotice = null
+                            descriptionFailed = false
                             scope.launch {
-                                isRegeneratingDescription = true
                                 try {
-                                    onRegenerateDescription(server, name)
-                                        .onSuccess { generatedDescription ->
-                                            description = generatedDescription
-                                            Toast.makeText(
-                                                context,
-                                                resources.getString(R.string.mcp_regenerate_description_success),
-                                                Toast.LENGTH_SHORT
-                                            ).show()
-                                        }
-                                        .onFailure { error ->
-                                            Toast.makeText(
-                                                context,
-                                                resources.getString(
-                                                    R.string.mcp_regenerate_description_failed,
-                                                    error.message ?: resources.getString(R.string.unknown_error)
-                                                ),
-                                                Toast.LENGTH_LONG
-                                            ).show()
-                                        }
+                                    description = onRegenerateDescription(server, name).getOrThrow()
+                                    descriptionNotice = resources.getString(R.string.mcp_regenerate_description_success)
+                                } catch (cancelled: CancellationException) { throw cancelled }
+                                catch (failure: Exception) {
+                                    descriptionFailed = true
+                                    descriptionNotice = resources.getString(
+                                        R.string.mcp_regenerate_description_failed,
+                                        failure.message ?: resources.getString(R.string.unknown_error),
+                                    )
                                 } finally {
                                     isRegeneratingDescription = false
                                 }
@@ -1793,7 +1821,7 @@ fun RemoteServerEditDialog(
                     }
                 }
                 if(isRemote) {
-                    OutlinedTextField(
+                    KiyoriOutlinedTextField(
                         value = endpoint,
                         onValueChange = { endpoint = it },
                     enabled = !isSaving,
@@ -1806,7 +1834,7 @@ fun RemoteServerEditDialog(
                         expanded = expanded,
                         onExpandedChange = { if (!isSaving) expanded = !expanded },
                     ) {
-                        OutlinedTextField(
+                        KiyoriOutlinedTextField(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .menuAnchor(ExposedDropdownMenuAnchorType.PrimaryNotEditable),
@@ -1833,7 +1861,7 @@ fun RemoteServerEditDialog(
                         }
                     }
                     
-                    OutlinedTextField(
+                    KiyoriOutlinedTextField(
                         value = bearerToken,
                         visualTransformation = PasswordVisualTransformation(),
                         onValueChange = { bearerToken = it },
@@ -1891,13 +1919,13 @@ fun RemoteServerEditDialog(
             }
         },
         dismissButton = {
-            TextButton(onClick = requestDismiss, enabled = !isSaving) {
+            TextButton(onClick = requestDismiss, enabled = !isSaving && !isRegeneratingDescription) {
                 Text(stringResource(R.string.cancel))
             }
         }
     )
     if (discardRequested) {
-        AlertDialog(onDismissRequest = { discardRequested = false },
+        KiyoriAlertDialog(onDismissRequest = { discardRequested = false },
             title = { Text(stringResource(R.string.mcp_unsaved_config)) },
             text = { Text(stringResource(R.string.mcp_discard_config)) },
             confirmButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.confirm)) } },
@@ -1958,7 +1986,7 @@ private fun RemoteHeadersEditor(
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    OutlinedTextField(
+                    KiyoriOutlinedTextField(
                         value = header.key,
                         enabled = enabled,
                         onValueChange = { newKey ->
@@ -1972,7 +2000,7 @@ private fun RemoteHeadersEditor(
                         modifier = Modifier.weight(1f),
                         singleLine = true
                     )
-                    OutlinedTextField(
+                    KiyoriOutlinedTextField(
                         value = header.value,
                         enabled = enabled,
                         visualTransformation = PasswordVisualTransformation(),

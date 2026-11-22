@@ -5,8 +5,8 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.PlayArrow
@@ -22,12 +22,13 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.ai.assistance.operit.R
+import com.kiyori.design.theme.KiyoriUiShapes
+import com.kiyori.ui.components.KiyoriAlertDialog
+import com.kiyori.ui.components.KiyoriCompactTextField
 import com.kiyori.ui.components.LocalIsCurrentScreen
 import com.kiyori.ui.components.RegisterRouteBackGuard
-import com.kiyori.design.theme.KiyoriUiShapes
 import com.kiyori.ui.components.ToolboxSection
 import com.kiyori.ui.components.toolboxOutputChunks
-import com.kiyori.ui.components.KiyoriCompactTextField
 
 @Composable
 fun AutoGlmToolScreen(onBack: () -> Unit, onModelSettings: () -> Unit) {
@@ -84,7 +85,7 @@ internal fun AutoGlmTaskPage(onBack: () -> Unit, viewModel: AutoGlmViewModel) {
         }
     }
     }
-    if (active && confirmExit) AlertDialog(onDismissRequest = { confirmExit = false },
+    if (active && confirmExit) KiyoriAlertDialog(onDismissRequest = { confirmExit = false },
         title = { Text("取消当前自动化任务？") }, text = { Text("已完成的设备操作不会撤销，取消后可以返回工具箱。") },
         confirmButton = { TextButton(onClick = { confirmExit = false; leaveAfterCancel = true; viewModel.cancelTask() }) { Text("取消任务") } },
         dismissButton = { TextButton(onClick = { confirmExit = false }) { Text("继续执行") } })

@@ -1,11 +1,11 @@
 package com.kiyori.feature.bilibili
 
+import android.content.ClipData
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.*
@@ -17,7 +17,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
-import android.content.ClipData
 import androidx.compose.ui.platform.ClipEntry
 import androidx.compose.ui.platform.LocalClipboard
 import androidx.compose.ui.platform.LocalContext
@@ -25,6 +24,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
+import com.kiyori.design.theme.KiyoriUiShapes
 import com.kiyori.platform.bilibili.*
 import com.kiyori.platform.bilibili.BangumiException
 import com.kiyori.platform.bilibili.BiliDetail
@@ -141,7 +141,7 @@ internal fun BiliDetailContent(detail: BiliDetail, api: BiliLibraryApi, active: 
     LazyColumn(state = listState, contentPadding = PaddingValues(start = 12.dp, end = 12.dp, top = 10.dp, bottom = if (busy) 96.dp else 24.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         item {
             if (detail.seasonId > 0) Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                AsyncImage(detail.cover, null, Modifier.width(92.dp).aspectRatio(0.72f).clip(RoundedCornerShape(10.dp)), contentScale = ContentScale.Crop)
+                AsyncImage(detail.cover, null, Modifier.width(92.dp).aspectRatio(0.72f).clip(KiyoriUiShapes.control), contentScale = ContentScale.Crop)
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     SelectionContainer { Text(detail.title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold) }
                     if (detail.subtitle.isNotBlank()) Text(detail.subtitle, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary)
@@ -155,7 +155,7 @@ internal fun BiliDetailContent(detail: BiliDetail, api: BiliLibraryApi, active: 
                     }
                 }
             } else {
-                AsyncImage(detail.cover, null, Modifier.fillMaxWidth().heightIn(max = 200.dp).aspectRatio(16f / 9f).clip(RoundedCornerShape(12.dp)), contentScale = ContentScale.Crop)
+                AsyncImage(detail.cover, null, Modifier.fillMaxWidth().heightIn(max = 200.dp).aspectRatio(16f / 9f).clip(KiyoriUiShapes.control), contentScale = ContentScale.Crop)
                 SelectionContainer { Text(detail.title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(top = 10.dp)) }
             }
             if (detail.author.isNotBlank()) Row(Modifier.padding(top = 6.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -339,7 +339,7 @@ private fun <T> BiliChoice(label: String, values: List<T>, selected: T?, text: (
     LaunchedEffect(enabled, values) { if (!enabled || values.isEmpty()) expanded = false }
     ExposedDropdownMenuBox(expanded, { if (enabled && values.isNotEmpty()) expanded = !expanded }) {
         Surface(modifier = Modifier.menuAnchor(ExposedDropdownMenuAnchorType.PrimaryNotEditable, enabled = enabled && values.isNotEmpty()).fillMaxWidth(),
-            shape = RoundedCornerShape(10.dp), color = MaterialTheme.colorScheme.surfaceContainerLow) {
+            shape = KiyoriUiShapes.control, color = MaterialTheme.colorScheme.surfaceContainerLow) {
             Row(Modifier.heightIn(min = 44.dp).padding(horizontal = 12.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text(label, Modifier.width(64.dp), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)

@@ -315,12 +315,8 @@ internal fun WebSessionBrowserNetworkLog(
                 actionEntry = null
             },
             onBlock = {
+                // 浏览器规则所有者负责报告实际保存结果，包括重复规则或写入失败。
                 onBlockUrl(entry.url)
-                Toast.makeText(
-                    context,
-                    R.string.web_session_network_log_block_rule_saved,
-                    Toast.LENGTH_SHORT,
-                ).show()
                 actionEntry = null
             },
             onViewDetails = {
@@ -392,7 +388,7 @@ private fun BrowserNetworkLogRow(
     val host = browserNetworkHost(entry.url).ifBlank { entry.url.substringBefore(':') }
     Surface(
         modifier = Modifier.fillMaxWidth().clickable(role = Role.Button, onClick = onClick),
-        shape = RoundedCornerShape(8.dp),
+        shape = KiyoriUiShapes.small,
         color = MaterialTheme.colorScheme.surface,
         tonalElevation = 0.dp,
         shadowElevation = 0.dp,
@@ -527,7 +523,7 @@ private fun BrowserNetworkImageThumbnail(
         modifier =
             Modifier
                 .size(52.dp)
-                .clip(RoundedCornerShape(8.dp))
+                .clip(KiyoriUiShapes.small)
                 .background(MaterialTheme.colorScheme.surfaceContainer),
         contentScale = ContentScale.Crop,
         loading = {

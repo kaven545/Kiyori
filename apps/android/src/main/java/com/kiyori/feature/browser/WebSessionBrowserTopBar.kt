@@ -89,9 +89,6 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.zIndex
 import com.ai.assistance.operit.R
-import com.kiyori.ui.components.CompactHistoryAction
-import com.kiyori.ui.components.SearchHistoryClearConfirmationDialog
-import com.kiyori.ui.components.SearchHistoryTag
 import com.ai.assistance.operit.core.tools.defaultTool.websession.browser.WebSessionSearchRecord
 import com.kiyori.design.theme.KiyoriSearchGeometry
 import com.kiyori.design.theme.KiyoriSemanticTone
@@ -106,6 +103,9 @@ import com.kiyori.feature.browser.chrome.WEB_SESSION_BROWSER_TOP_VERTICAL_PADDIN
 import com.kiyori.runtime.browser.browser.WebSessionIncognitoAvailability
 import com.kiyori.runtime.browser.browser.WebSessionProfile
 import com.kiyori.runtime.browser.browser.WebSessionSearchEngine
+import com.kiyori.ui.components.CompactHistoryAction
+import com.kiyori.ui.components.SearchHistoryClearConfirmationDialog
+import com.kiyori.ui.components.SearchHistoryTag
 
 internal const val WEB_SESSION_SEARCH_SCREEN_INPUT_MAX_LINES = 3
 internal const val WEB_SESSION_SEARCH_SCREEN_INPUT_LINE_HEIGHT_SP = 18
@@ -315,7 +315,7 @@ private fun WebSessionQuickSearchEngineChip(
         modifier =
             Modifier
                 .height(WEB_SESSION_SEARCH_ENGINE_SWITCH_BAR_CHIP_HEIGHT_DP.dp)
-                .clip(RoundedCornerShape(14.dp))
+                .clip(KiyoriUiShapes.card)
                 .background(
                     if (selected) {
                         MaterialTheme.colorScheme.primaryContainer
@@ -338,7 +338,7 @@ private fun WebSessionQuickSearchEngineChip(
             modifier =
                 Modifier
                     .size(WEB_SESSION_SEARCH_ENGINE_SWITCH_BAR_ICON_SIZE_DP.dp)
-                    .clip(RoundedCornerShape(4.dp)),
+                    .clip(KiyoriUiShapes.extraSmall),
         )
         Text(
             text = engine.displayName,
@@ -566,7 +566,7 @@ internal fun WebSessionBrowserSearchScreen(
                             Row(
                                 modifier =
                                     Modifier
-                                        .clip(RoundedCornerShape(8.dp))
+                                        .clip(KiyoriUiShapes.small)
                                         .clickable(
                                             role = Role.Button,
                                             onClick = {

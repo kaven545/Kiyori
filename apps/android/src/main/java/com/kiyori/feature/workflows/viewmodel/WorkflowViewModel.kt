@@ -56,6 +56,9 @@ class WorkflowViewModel(application: Application) : AndroidViewModel(application
     var workflows by mutableStateOf<List<Workflow>>(emptyList())
         private set
 
+    var workflowListError by mutableStateOf<String?>(null)
+        private set
+
     var toolPkgWorkflowTemplates by mutableStateOf<List<PackageManager.ToolPkgWorkflowTemplate>>(emptyList())
         private set
     
@@ -106,10 +109,18 @@ class WorkflowViewModel(application: Application) : AndroidViewModel(application
         viewModelScope.launch {
             try {
                 if (!listReadState.isCurrent(request)) return@launch
-                error = null
                 repository.getAllWorkflows().fold(
-                    onSuccess = { if (listReadState.isCurrent(request)) workflows = it },
-                    onFailure = { if (listReadState.isCurrent(request)) error = it.message ?: app.getString(R.string.workflow_load_failed) }
+                    onSuccess = { loaded ->
+                        if (listReadState.isCurrent(request)) {
+                            workflows = loaded
+                            workflowListError = null
+                        }
+                    },
+                    onFailure = { failure ->
+                        if (listReadState.isCurrent(request)) {
+                            workflowListError = failure.message ?: app.getString(R.string.workflow_load_failed)
+                        }
+                    },
                 )
             } finally {
                 listReadState.finish(request)

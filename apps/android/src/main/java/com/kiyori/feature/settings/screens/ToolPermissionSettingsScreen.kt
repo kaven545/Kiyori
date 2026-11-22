@@ -3,13 +3,11 @@ package com.kiyori.feature.settings.screens
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.selection.toggleable
-import androidx.compose.ui.semantics.Role
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.Close
@@ -21,12 +19,11 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import com.ai.assistance.operit.R
-import com.kiyori.app.ai.shell.KIYORI_SETTINGS_FIELD_CORNER_RADIUS_DP
-import com.kiyori.ui.components.settings.KiyoriSettingsWorkspacePage
 import com.kiyori.app.ai.shell.kiyoriSettingsOutlinedTextFieldColors
 import com.kiyori.design.theme.KiyoriUiShapes
 import com.kiyori.design.theme.LocalKiyoriSettingsColors
@@ -34,6 +31,7 @@ import com.kiyori.feature.permissions.PermissionLevel
 import com.kiyori.feature.permissions.ToolPermissionSystem
 import com.kiyori.runtime.tools.AIToolHandler
 import com.kiyori.ui.components.KiyoriSearchField
+import com.kiyori.ui.components.settings.KiyoriSettingsWorkspacePage
 import java.util.Locale
 import kotlinx.coroutines.launch
 
@@ -109,7 +107,7 @@ fun ToolPermissionSettingsScreen(navigateBack: () -> Unit) {
         item {
             Card(
                 modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(16.dp),
+                shape = KiyoriUiShapes.card,
                 colors = CardDefaults.cardColors(containerColor = settingsColors.cardBackground),
                 elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
             ) {
@@ -142,7 +140,7 @@ fun ToolPermissionSettingsScreen(navigateBack: () -> Unit) {
         item {
             Card(
                 modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(16.dp),
+                shape = KiyoriUiShapes.card,
                 colors = CardDefaults.cardColors(containerColor = settingsColors.cardBackground),
                 elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
             ) {
@@ -215,7 +213,7 @@ private fun PermissionGroup(
     }
 
     Card(
-        shape = RoundedCornerShape(16.dp),
+        shape = KiyoriUiShapes.card,
         colors = CardDefaults.cardColors(containerColor = settingsColors.cardBackground),
         elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
     ) {
@@ -270,7 +268,7 @@ private fun ToolChip(toolName: String, onRemove: () -> Unit) {
     Row(
         modifier = Modifier
             .padding(vertical = 4.dp)
-            .clip(RoundedCornerShape(8.dp))
+            .clip(KiyoriUiShapes.small)
             .background(MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.5f))
             .padding(horizontal = 12.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -406,7 +404,7 @@ private fun ToolSelectorDialog(
                     modifier = Modifier
                         .align(Alignment.End)
                         .padding(horizontal = 24.dp),
-                    shape = RoundedCornerShape(16.dp)
+                    shape = KiyoriUiShapes.card
                 ) {
                     Text(stringResource(R.string.done))
                 }
@@ -435,9 +433,9 @@ fun CompactPermissionLevelSelector(
 
             Box(
                 modifier = Modifier
-                    .clip(RoundedCornerShape(12.dp))
+                    .clip(KiyoriUiShapes.control)
                     .background(containerColor)
-                    .border(1.dp, MaterialTheme.colorScheme.primary, RoundedCornerShape(12.dp))
+                    .border(1.dp, MaterialTheme.colorScheme.primary, KiyoriUiShapes.control)
                     .clickable { onLevelSelected(level) }
                     .padding(horizontal = 12.dp, vertical = 6.dp)
             ) {

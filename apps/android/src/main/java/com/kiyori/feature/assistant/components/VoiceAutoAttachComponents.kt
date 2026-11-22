@@ -12,23 +12,20 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.LocationOn
 import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material.icons.filled.Schedule
 import androidx.compose.material.icons.filled.ScreenshotMonitor
 import androidx.compose.material.icons.outlined.Add
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.ExposedDropdownMenu
 import androidx.compose.material3.ExposedDropdownMenuAnchorType
 import androidx.compose.material3.ExposedDropdownMenuBox
-import androidx.compose.material3.ExposedDropdownMenu
 import androidx.compose.material3.ExposedDropdownMenuDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
@@ -46,9 +43,11 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.ai.assistance.operit.R
 import com.ai.assistance.operit.data.preferences.WakeWordPreferences
-import com.kiyori.app.ai.shell.KIYORI_SETTINGS_FIELD_CORNER_RADIUS_DP
 import com.kiyori.app.ai.shell.kiyoriSettingsOutlinedTextFieldColors
+import com.kiyori.design.theme.KiyoriUiShapes
 import com.kiyori.design.theme.LocalKiyoriSettingsColors
+import com.kiyori.ui.components.KiyoriAlertDialog
+import com.kiyori.ui.components.KiyoriOutlinedTextField
 
 @Composable
 fun CompactSwitchRow(
@@ -167,7 +166,7 @@ private fun VoiceAutoAttachTile(
         modifier = Modifier
             .fillMaxWidth()
             .clickable { onClick() },
-        shape = RoundedCornerShape(14.dp),
+        shape = KiyoriUiShapes.card,
         color = colors.cardBackground,
         border = BorderStroke(0.8.dp, colors.divider),
         tonalElevation = 0.dp,
@@ -220,7 +219,7 @@ private fun VoiceAutoAttachAddTile(onClick: () -> Unit) {
         modifier = Modifier
             .fillMaxWidth()
             .clickable { onClick() },
-        shape = RoundedCornerShape(14.dp),
+        shape = KiyoriUiShapes.card,
         color = colors.cardBackground,
         border = BorderStroke(0.8.dp, colors.divider),
         tonalElevation = 0.dp,
@@ -260,7 +259,7 @@ private fun VoiceAutoAttachItemDialog(
     var keywords by remember(item.id) { mutableStateOf(item.keywords) }
     var deleteConfirmVisible by remember(item.id) { mutableStateOf(false) }
 
-    AlertDialog(
+    KiyoriAlertDialog(
         onDismissRequest = onDismiss,
         title = { Text(text = voiceAutoAttachTypeTitle(item.type)) },
         text = {
@@ -271,17 +270,13 @@ private fun VoiceAutoAttachItemDialog(
                     checked = enabled,
                     onCheckedChange = { enabled = it }
                 )
-                OutlinedTextField(
+                KiyoriOutlinedTextField(
                     modifier = Modifier.fillMaxWidth(),
                     value = keywords,
                     onValueChange = { keywords = it },
                     singleLine = true,
                     label = { Text(text = voiceAutoAttachKeywordLabel(item.type)) },
                     supportingText = { Text(text = stringResource(R.string.voice_keyword_attachments_keyword_supporting)) },
-                    shape =
-                        RoundedCornerShape(
-                            KIYORI_SETTINGS_FIELD_CORNER_RADIUS_DP.dp,
-                        ),
                     colors = kiyoriSettingsOutlinedTextFieldColors(),
                 )
             }
@@ -308,7 +303,7 @@ private fun VoiceAutoAttachItemDialog(
     )
 
     if (deleteConfirmVisible) {
-        AlertDialog(
+        KiyoriAlertDialog(
             onDismissRequest = { deleteConfirmVisible = false },
             title = {
                 Text(stringResource(R.string.voice_keyword_attachments_delete_confirm_title))
@@ -353,7 +348,7 @@ private fun VoiceAutoAttachCreateDialog(
     var expanded by remember { mutableStateOf(false) }
     var selectedType by remember(availableTypes) { mutableStateOf(availableTypes.firstOrNull()) }
 
-    AlertDialog(
+    KiyoriAlertDialog(
         onDismissRequest = onDismiss,
         title = { Text(text = stringResource(R.string.voice_keyword_attachments_add_item_title)) },
         text = {
@@ -362,7 +357,7 @@ private fun VoiceAutoAttachCreateDialog(
                     expanded = expanded,
                     onExpandedChange = { expanded = it }
                 ) {
-                    OutlinedTextField(
+                    KiyoriOutlinedTextField(
                         modifier = Modifier
                             .menuAnchor(ExposedDropdownMenuAnchorType.PrimaryNotEditable)
                             .fillMaxWidth(),
@@ -372,10 +367,6 @@ private fun VoiceAutoAttachCreateDialog(
                         singleLine = true,
                         label = { Text(text = stringResource(R.string.voice_keyword_attachments_type_label)) },
                         trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = expanded) },
-                        shape =
-                            RoundedCornerShape(
-                                KIYORI_SETTINGS_FIELD_CORNER_RADIUS_DP.dp,
-                            ),
                         colors = kiyoriSettingsOutlinedTextFieldColors(),
                     )
 

@@ -1,5 +1,6 @@
 package com.kiyori.feature.toolbox.screens.tooltester
 
+import com.kiyori.ui.components.KiyoriAlertDialog
 import com.kiyori.ui.components.KiyoriCompactTextField
 
 import android.content.ClipData
@@ -15,6 +16,8 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.outlined.Close
+import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -37,11 +40,10 @@ import com.ai.assistance.operit.R
 import com.ai.assistance.operit.data.model.AITool
 import com.ai.assistance.operit.data.model.ToolParameter
 import com.ai.assistance.operit.data.model.ToolResult
-import com.kiyori.ui.components.LocalIsCurrentScreen
 import com.kiyori.design.theme.KiyoriUiShapes
 import com.kiyori.platform.util.OperitPaths
 import com.kiyori.runtime.tools.AIToolHandler
-import com.kiyori.ui.components.CustomScaffold
+import com.kiyori.ui.components.LocalIsCurrentScreen
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -81,11 +83,11 @@ fun ToolTesterScreen(navController: NavController) {
     LaunchedEffect(isCurrentScreen) { if (!isCurrentScreen) state.requestStop() }
     DisposableEffect(state) { onDispose { state.requestStop() } }
 
-    CustomScaffold { padding ->
+    Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
         LazyVerticalGrid(
             columns = GridCells.Adaptive((104f * androidx.compose.ui.platform.LocalDensity.current.fontScale.coerceAtLeast(1f)).dp),
             state = gridState,
-            modifier = Modifier.fillMaxSize().padding(padding).imePadding(),
+            modifier = Modifier.fillMaxSize().imePadding(),
             contentPadding = PaddingValues(16.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp),
             horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -101,9 +103,14 @@ fun ToolTesterScreen(navController: NavController) {
                         modifier = Modifier.fillMaxWidth().focusRequester(focusRequester).testTag("tool_tester_input"),
                         minLines = 1, maxLines = 4,
                     )
-                    KiyoriCompactTextField(filter, { filter = it }, singleLine = true,
+                    com.kiyori.ui.components.KiyoriSearchField(filter, { filter = it }, Modifier.fillMaxWidth(),
                         placeholder = { Text("筛选工具名称、ID 或说明") },
-                        trailingIcon = { if (filter.isNotEmpty()) TextButton(onClick = { filter = "" }) { Text(stringResource(R.string.clear)) } })
+                        leadingIcon = { Icon(androidx.compose.material.icons.Icons.Outlined.Search, null, Modifier.size(20.dp)) },
+                        trailingIcon = if (filter.isNotEmpty()) { {
+                            IconButton(onClick = { filter = "" }) {
+                                Icon(androidx.compose.material.icons.Icons.Outlined.Close, stringResource(R.string.clear))
+                            }
+                        } } else null)
                     Text("${visibleGroups.sumOf { it.tests.size }} / ${toolGroups.sumOf { it.tests.size }} 项 · 批量测试范围不受筛选影响",
                         style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     if (state.isRunning) {
@@ -119,7 +126,8 @@ fun ToolTesterScreen(navController: NavController) {
                 }
             }
             if (visibleGroups.isEmpty()) item(span = { GridItemSpan(maxLineSpan) }) {
-                Text("没有匹配的工具，请调整筛选条件。", style = MaterialTheme.typography.bodySmall)
+                com.kiyori.ui.components.KiyoriStateMessage("没有匹配的工具", "调整筛选关键词；批量测试范围不受筛选影响。",
+                    action = { TextButton(onClick = { filter = "" }) { Text(stringResource(R.string.clear)) } })
             }
             visibleGroups.forEach { group ->
                 item(span = { GridItemSpan(maxLineSpan) }) {
@@ -137,7 +145,7 @@ fun ToolTesterScreen(navController: NavController) {
     }
 
     if (isCurrentScreen && showBatchConfirm) {
-        AlertDialog(
+        KiyoriAlertDialog(
             onDismissRequest = { showBatchConfirm = false },
             title = { Text(stringResource(R.string.start_comprehensive_test)) },
             text = {

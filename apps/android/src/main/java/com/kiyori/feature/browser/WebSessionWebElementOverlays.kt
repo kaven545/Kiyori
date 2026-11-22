@@ -42,13 +42,11 @@ import androidx.compose.material.icons.filled.TouchApp
 import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.ContentCopy
 import androidx.compose.material.icons.outlined.Download
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -85,7 +83,9 @@ import com.kiyori.runtime.browser.browser.buildBrowserWebElementActionPlan
 import com.kiyori.runtime.browser.browser.externalOpenUrl
 import com.kiyori.runtime.browser.browser.imageUrl
 import com.kiyori.runtime.browser.browser.isHttpBrowserNetworkUrl
+import com.kiyori.ui.components.KiyoriAlertDialog
 import com.kiyori.ui.components.KiyoriModalBottomDrawer
+import com.kiyori.ui.components.KiyoriOutlinedTextField
 
 internal const val WEB_SESSION_AD_MARKING_WORKBENCH_HEIGHT_DP = 300
 internal const val WEB_SESSION_AD_MARKING_FOOTER_BUTTON_HEIGHT_DP = 40
@@ -593,7 +593,7 @@ internal fun WebSessionQrCodeDialog(
                                         .fillMaxWidth()
                                         .background(
                                             MaterialTheme.colorScheme.surfaceContainerLow,
-                                            RoundedCornerShape(14.dp),
+                                            KiyoriUiShapes.card,
                                         )
                                         .padding(14.dp),
                             )
@@ -861,7 +861,7 @@ private fun AdMarkingTopButton(
         Box(contentAlignment = Alignment.Center) {
             Text(
                 text = label,
-                fontSize = 12.sp,
+                style = MaterialTheme.typography.bodySmall,
                 fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
                 color =
                     if (enabled) {
@@ -925,11 +925,10 @@ private fun AdMarkingFooterButton(
         ) {
             Text(
                 text = label,
-                fontSize = 10.5.sp,
+                style = MaterialTheme.typography.labelSmall,
                 fontWeight = FontWeight.Medium,
                 textAlign = TextAlign.Center,
                 maxLines = 2,
-                lineHeight = 12.sp,
                 color =
                     if (enabled) {
                         androidx.compose.ui.graphics.Color.Unspecified
@@ -970,7 +969,7 @@ internal fun WebSessionAdMarkingRuleEditor(
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
-                OutlinedTextField(
+                KiyoriOutlinedTextField(
                     value = ruleDraft,
                     onValueChange = onRuleDraftChange,
                     modifier = Modifier.fillMaxWidth().heightIn(min = 96.dp, max = 180.dp),
@@ -1158,7 +1157,7 @@ internal fun WebSessionAdMarkingNavigationRequestDialog(
     onDismiss: () -> Unit,
     onAllow: () -> Unit,
 ) {
-    AlertDialog(
+    KiyoriAlertDialog(
         onDismissRequest = onDismiss,
         title = { Text("确认跳转") },
         text = {

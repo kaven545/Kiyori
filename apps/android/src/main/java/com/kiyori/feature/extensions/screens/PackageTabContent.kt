@@ -28,13 +28,14 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.scale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.ai.assistance.operit.R
 import com.ai.assistance.operit.core.tools.ToolPackage
+import com.kiyori.design.theme.KiyoriUiShapes
 import com.kiyori.feature.extensions.components.EmptyState
-import androidx.compose.ui.platform.LocalResources
 
 @OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
@@ -211,7 +212,7 @@ private fun PackageListItemWithTag(
                     contentDescription = null,
                     containerSize = 34.dp,
                     iconSize = 19.dp,
-                    shape = RoundedCornerShape(10.dp),
+                    shape = KiyoriUiShapes.control,
                 )
                 Spacer(modifier = Modifier.width(12.dp))
                 Column(modifier = Modifier.weight(1f)) {

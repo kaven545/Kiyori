@@ -6,6 +6,15 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class KiyoriIconColorsTest {
+    @Test fun newlyInventoriedVariantsKeepTheirFunctionalIdentity() {
+        listOf("PlayCircleOutline" to "PlayCircle", "PauseCircleOutline" to "Pause",
+            "StarBorder" to "StarOutline", "StarHalf" to "Star", "DownloadForOffline" to "Download",
+            "Computer" to "DesktopWindows", "CloudSync" to "Backup", "AutoStories" to "MenuBook",
+            "PhotoSizeSelectSmall" to "Image", "DocumentScanner" to "DocumentScanner").forEach { (variant, base) ->
+            assertNotNull(variant, kiyoriIconRole(variant))
+            assertEquals(variant, kiyoriIconRole(base), kiyoriIconRole("Outlined.$variant"))
+        }
+    }
     @Test
     fun `all roles are distinguishable and readable on badges and plain surfaces`() {
         for (dark in listOf(false, true)) {

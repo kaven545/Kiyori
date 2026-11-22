@@ -1,11 +1,5 @@
 package com.kiyori.feature.toolbox.screens.speechtotext
 
-import com.kiyori.ui.speech.SpeechConfigCard
-import com.kiyori.ui.speech.SpeechProfileDropdown
-import com.kiyori.ui.speech.SpeechProfilesViewModel
-import com.kiyori.ui.speech.descriptionRes
-import com.kiyori.ui.speech.titleRes
-import com.kiyori.ui.speech.validateSpeechProfile
 import android.Manifest
 import android.content.ClipData
 import android.content.ClipboardManager
@@ -14,7 +8,6 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.Uri
 import android.provider.OpenableColumns
-import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -30,6 +23,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
@@ -38,25 +32,37 @@ import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.ai.assistance.operit.R
-import com.kiyori.ui.components.LocalIsCurrentScreen
-import com.kiyori.ui.components.settings.KiyoriSettingsWorkspacePage
-import com.kiyori.ui.components.settings.SettingsTextField
 import com.kiyori.design.theme.KiyoriUiShapes
 import com.kiyori.runtime.api.speech.SpeechServiceFactory.SpeechServiceType
+import com.kiyori.ui.components.KiyoriConfirmDialog
+import com.kiyori.ui.components.LocalIsCurrentScreen
+import com.kiyori.ui.components.rememberKiyoriSnackbarFeedback
+import com.kiyori.ui.components.settings.KiyoriSettingsWorkspacePage
+import com.kiyori.ui.components.settings.SettingsTextField
+import com.kiyori.ui.speech.SpeechConfigCard
+import com.kiyori.ui.speech.SpeechProfileDropdown
+import com.kiyori.ui.speech.SpeechProfilesViewModel
+import com.kiyori.ui.speech.descriptionRes
+import com.kiyori.ui.speech.titleRes
+import com.kiyori.ui.speech.validateSpeechProfile
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import androidx.compose.ui.platform.LocalResources
+
+private enum class TranscriptionStopAction { STOP, STOP_AND_RETURN }
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-internal fun SpeechToTextScreen(onSettings: () -> Unit, onBack: () -> Unit) {
+internal fun SpeechToTextScreen(
+    onSettings: () -> Unit,
+    onBack: () -> Unit,
+    model: SpeechToTextViewModel = viewModel(key = "speech-workbench"),
+    profilesModel: SpeechProfilesViewModel = viewModel(key = "speech-profiles"),
+) {
     val context = LocalContext.current
     val localizedResources = LocalResources.current
     val scope = rememberCoroutineScope()
-    val model: SpeechToTextViewModel = viewModel(key = "speech-workbench")
-    val profilesModel: SpeechProfilesViewModel = viewModel(key = "speech-profiles")
     val state by model.state.collectAsState()
     val profiles by profilesModel.state.collectAsState()
     val profile = state.activeProfile ?: profiles.snapshot?.current
@@ -67,7 +73,7 @@ internal fun SpeechToTextScreen(onSettings: () -> Unit, onBack: () -> Unit) {
     var fileName by rememberSaveable { mutableStateOf("") }
     var language by rememberSaveable { mutableStateOf("zh") }
     var clearDialog by rememberSaveable { mutableStateOf(false) }
-    var cancelDialog by rememberSaveable { mutableStateOf(false) }
+    var stopAction by rememberSaveable { mutableStateOf<TranscriptionStopAction?>(null) }
     var exitAfterCancel by remember { mutableStateOf(false) }
     var pendingPermissionProfile by remember { mutableStateOf<String?>(null) }
     var exporting by remember { mutableStateOf(false) }
@@ -78,9 +84,17 @@ internal fun SpeechToTextScreen(onSettings: () -> Unit, onBack: () -> Unit) {
         onDispose { lifecycleOwner.lifecycle.removeObserver(observer); model.cancel() }
     }
     LaunchedEffect(currentScreen) { if (!currentScreen) model.cancel() }
-    LaunchedEffect(state.busy, exitAfterCancel) { if (!state.busy && exitAfterCancel) { exitAfterCancel = false; onBack() } }
-    BackHandler(enabled = currentScreen && (state.busy || exporting || profiles.saving)) {
-        if (state.busy) { cancelDialog = true; exitAfterCancel = true }
+    LaunchedEffect(state.busy, exitAfterCancel) {
+        if (!state.busy && exitAfterCancel) {
+            exitAfterCancel = false
+            onBack()
+        }
+    }
+    fun requestStopAndReturn() {
+        if (!exitAfterCancel) stopAction = TranscriptionStopAction.STOP_AND_RETURN
+    }
+    BackHandler(enabled = currentScreen && (state.busy || exitAfterCancel || exporting || profiles.saving)) {
+        if (state.busy) requestStopAndReturn()
     }
 
     val permission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
@@ -105,6 +119,8 @@ internal fun SpeechToTextScreen(onSettings: () -> Unit, onBack: () -> Unit) {
             }
         }
     }
+    // 简短反馈走页面自己的 Snackbar 宿主，不用脱离页面层级的 Toast。
+    val feedback = rememberKiyoriSnackbarFeedback()
     val exporter = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("text/plain")) { target ->
         val text = model.takeExport()
         if (target != null && text != null) {
@@ -114,7 +130,7 @@ internal fun SpeechToTextScreen(onSettings: () -> Unit, onBack: () -> Unit) {
                     withContext(Dispatchers.IO) {
                         checkNotNull(context.contentResolver.openOutputStream(target, "wt")).bufferedWriter(Charsets.UTF_8).use { it.write(text) }
                     }
-                    Toast.makeText(context, R.string.speech_stt_saved, Toast.LENGTH_SHORT).show()
+                    feedback.show(localizedResources.getString(R.string.speech_stt_saved))
                 } catch (cancelled: CancellationException) { throw cancelled
                 } catch (error: Exception) { model.reportError(localizedResources.getString(R.string.speech_stt_export_failed))
                 } finally { exporting = false }
@@ -124,7 +140,11 @@ internal fun SpeechToTextScreen(onSettings: () -> Unit, onBack: () -> Unit) {
 
     KiyoriSettingsWorkspacePage(
         title = stringResource(R.string.screen_title_speech_to_text),
-        onBack = { if (state.busy) { cancelDialog = true; exitAfterCancel = true } else if (!exporting && !profiles.saving) onBack() },
+        snackbarHostState = feedback.hostState,
+        onBack = {
+            if (state.busy) requestStopAndReturn()
+            else if (!exitAfterCancel && !exporting && !profiles.saving) onBack()
+        },
         headerAction = {
             IconButton(onClick = onSettings, enabled = !state.busy && !profiles.saving && !exporting) {
                 Icon(Icons.Outlined.Settings, stringResource(R.string.speech_stt_manage))
@@ -239,16 +259,28 @@ internal fun SpeechToTextScreen(onSettings: () -> Unit, onBack: () -> Unit) {
                         }) {
                         Text(stringResource(if (state.phase == TranscriptionPhase.RECORDING) R.string.speech_stt_finish_record else if (fileMode) R.string.speech_stt_start_file else R.string.speech_stt_start_record))
                     }
-                    if (state.busy) TextButton(onClick = { cancelDialog = true; exitAfterCancel = false }, enabled = state.phase != TranscriptionPhase.CANCELLING,
+                    if (state.busy) TextButton(onClick = { stopAction = TranscriptionStopAction.STOP }, enabled = state.phase != TranscriptionPhase.CANCELLING,
                         modifier = Modifier.align(Alignment.CenterHorizontally)) { Text(stringResource(R.string.speech_stt_cancel)) }
                 }
             }
         }
     }
-    if (clearDialog) AlertDialog(onDismissRequest = { clearDialog = false }, title = { Text(stringResource(R.string.speech_stt_clear_confirm)) },
-        text = { Text(stringResource(R.string.speech_stt_clear_detail)) }, confirmButton = { TextButton(onClick = { model.clear(); clearDialog = false }) { Text(stringResource(R.string.speech_stt_clear)) } },
-        dismissButton = { TextButton(onClick = { clearDialog = false }) { Text(stringResource(android.R.string.cancel)) } })
-    if (cancelDialog) AlertDialog(onDismissRequest = { cancelDialog = false; exitAfterCancel = false }, title = { Text(stringResource(R.string.speech_stt_cancel_confirm)) },
-        text = { Text(stringResource(R.string.speech_stt_cancel_detail)) }, confirmButton = { TextButton(onClick = { cancelDialog = false; model.cancel() }) { Text(stringResource(R.string.speech_stt_cancel_confirm)) } },
-        dismissButton = { TextButton(onClick = { cancelDialog = false; exitAfterCancel = false }) { Text(stringResource(R.string.speech_stt_keep_working)) } })
+    if (clearDialog) KiyoriConfirmDialog(
+        title = stringResource(R.string.speech_stt_clear_confirm), message = stringResource(R.string.speech_stt_clear_detail),
+        confirmText = stringResource(R.string.speech_stt_clear), destructive = true, busy = state.busy,
+        onConfirm = { model.clear(); clearDialog = false }, onDismiss = { clearDialog = false },
+    )
+    stopAction?.let { action ->
+        KiyoriConfirmDialog(
+            title = stringResource(R.string.speech_stt_cancel_confirm), message = stringResource(R.string.speech_stt_cancel_detail),
+            confirmText = stringResource(R.string.speech_stt_cancel_confirm), dismissText = stringResource(R.string.speech_stt_keep_working),
+            onConfirm = {
+                stopAction = null
+                // 识别可能在弹窗打开时完成，只有确认后才允许自动返回。
+                exitAfterCancel = action == TranscriptionStopAction.STOP_AND_RETURN
+                model.cancel()
+            },
+            onDismiss = { stopAction = null },
+        )
+    }
 }

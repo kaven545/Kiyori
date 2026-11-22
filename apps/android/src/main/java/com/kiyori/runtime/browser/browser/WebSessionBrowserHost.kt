@@ -109,7 +109,7 @@ internal class WebSessionBrowserHost(
         fun onCloseCurrentTab()
         fun onCloseAllTabs(profile: WebSessionProfile)
         fun onRemoveBookmark(url: String)
-        fun onBookmarkMutation(mutation: WebSessionBookmarkMutation)
+        suspend fun onBookmarkMutation(mutation: WebSessionBookmarkMutation)
         fun onOpenBookmarkInTab(url: String, active: Boolean)
         fun onOpenUrl(url: String)
         fun onOpenExternalUrl(url: String)

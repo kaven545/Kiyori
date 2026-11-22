@@ -18,6 +18,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.kiyori.ui.components.KiyoriAlertDialog
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -142,7 +143,7 @@ internal fun DocumentNovelInfoChoices(style: DocumentNovelStyle, change: (Docume
             }
         } }
     }
-    field?.let { selected -> AlertDialog(onDismissRequest = { field = null },
+    field?.let { selected -> KiyoriAlertDialog(onDismissRequest = { field = null },
         title = { Text("${if (selected < 3) "页眉" else "页脚"} · ${listOf("左侧", "中间", "右侧")[selected % 3]}") },
         text = { Column(Modifier.verticalScroll(rememberScrollState())) {
             documentNovelInfoLabels.forEachIndexed { value, label -> DocumentNovelChoice(label, info.slots()[selected] == value) {

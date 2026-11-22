@@ -11,23 +11,20 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AddPhotoAlternate
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.material.icons.outlined.Edit
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.ExposedDropdownMenu
 import androidx.compose.material3.ExposedDropdownMenuAnchorType
 import androidx.compose.material3.ExposedDropdownMenuBox
-import androidx.compose.material3.ExposedDropdownMenu
 import androidx.compose.material3.ExposedDropdownMenuDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
@@ -46,8 +43,8 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.ai.assistance.operit.R
-import com.kiyori.app.ai.shell.KIYORI_SETTINGS_FIELD_CORNER_RADIUS_DP
 import com.kiyori.app.ai.shell.kiyoriSettingsOutlinedTextFieldColors
+import com.kiyori.design.theme.KiyoriUiShapes
 import com.kiyori.feature.assistant.viewmodel.AssistantConfigViewModel
 import com.kiyori.runtime.avatar.common.control.AvatarController
 import com.kiyori.runtime.avatar.common.control.AvatarSettingKeys
@@ -56,6 +53,8 @@ import com.kiyori.runtime.avatar.common.state.AvatarCustomMoodDefinition
 import com.kiyori.runtime.avatar.common.state.AvatarEmotion
 import com.kiyori.runtime.avatar.common.state.AvatarMoodTypeDefinition
 import com.kiyori.runtime.avatar.common.state.AvatarMoodTypes
+import com.kiyori.ui.components.KiyoriAlertDialog
+import com.kiyori.ui.components.KiyoriOutlinedTextField
 import com.kiyori.ui.components.kiyoriIconColor
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
@@ -545,7 +544,7 @@ private fun MoodTriggerMappingSection(
     }
 
     deletingCustomMood?.let { definition ->
-        AlertDialog(
+        KiyoriAlertDialog(
             onDismissRequest = { deletingCustomMood = null },
             title = { Text(stringResource(R.string.avatar_delete_custom_mood_type)) },
             text = {
@@ -713,7 +712,7 @@ private fun MoodMappingCard(
             .fillMaxWidth()
             .background(
                 MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.35f),
-                RoundedCornerShape(10.dp)
+                KiyoriUiShapes.control
             )
             .padding(10.dp)
     ) {
@@ -838,7 +837,7 @@ private fun AnimationSelectionField(
             }
         }
     ) {
-        OutlinedTextField(
+        KiyoriOutlinedTextField(
             modifier =
                 Modifier
                     .menuAnchor(ExposedDropdownMenuAnchorType.PrimaryNotEditable)
@@ -855,7 +854,6 @@ private fun AnimationSelectionField(
                     expanded = expanded
                 )
             },
-            shape = RoundedCornerShape(KIYORI_SETTINGS_FIELD_CORNER_RADIUS_DP.dp),
             colors = kiyoriSettingsOutlinedTextFieldColors(),
         )
 
@@ -893,7 +891,7 @@ private fun MoodTypeEditorDialog(
     }
     val canConfirm = keyInput.trim().isNotEmpty() && promptHintInput.trim().isNotEmpty()
 
-    AlertDialog(
+    KiyoriAlertDialog(
         onDismissRequest = onDismiss,
         title = {
             Text(
@@ -907,15 +905,11 @@ private fun MoodTypeEditorDialog(
         },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                OutlinedTextField(
+                KiyoriOutlinedTextField(
                     value = keyInput,
                     onValueChange = { keyInput = it },
                     singleLine = true,
                     label = { Text(stringResource(R.string.avatar_custom_type_key)) },
-                    shape =
-                        RoundedCornerShape(
-                            KIYORI_SETTINGS_FIELD_CORNER_RADIUS_DP.dp,
-                        ),
                     colors = kiyoriSettingsOutlinedTextFieldColors(),
                 )
                 Text(
@@ -929,14 +923,10 @@ private fun MoodTypeEditorDialog(
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
-                OutlinedTextField(
+                KiyoriOutlinedTextField(
                     value = promptHintInput,
                     onValueChange = { promptHintInput = it },
                     label = { Text(stringResource(R.string.avatar_custom_type_prompt_hint_label)) },
-                    shape =
-                        RoundedCornerShape(
-                            KIYORI_SETTINGS_FIELD_CORNER_RADIUS_DP.dp,
-                        ),
                     colors = kiyoriSettingsOutlinedTextFieldColors(),
                 )
                 Text(
@@ -980,7 +970,7 @@ private fun AllAvatarImportGuideSection(modifier: Modifier = Modifier) {
             .fillMaxWidth()
             .background(
                 MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.35f),
-                RoundedCornerShape(10.dp)
+                KiyoriUiShapes.control
             )
             .padding(10.dp)
     ) {
@@ -1023,7 +1013,7 @@ fun ModelSelector(
     var renameInput by remember { mutableStateOf("") }
 
     showDeleteDialog?.let { modelId ->
-        AlertDialog(
+        KiyoriAlertDialog(
             onDismissRequest = { showDeleteDialog = null },
             title = { Text(stringResource(R.string.confirm_delete_model_title)) },
             text = { Text(stringResource(R.string.confirm_delete_model_message)) },
@@ -1050,21 +1040,17 @@ fun ModelSelector(
 
     if (showRenameDialog != null) {
         val canRename = renameInput.trim().isNotEmpty()
-        AlertDialog(
+        KiyoriAlertDialog(
             onDismissRequest = { showRenameDialog = null },
             title = { Text(stringResource(R.string.rename_avatar_model_title)) },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text(stringResource(R.string.rename_avatar_model_message))
-                    OutlinedTextField(
+                    KiyoriOutlinedTextField(
                         value = renameInput,
                         onValueChange = { renameInput = it },
                         singleLine = true,
                         label = { Text(stringResource(R.string.avatar_model_name_label)) },
-                        shape =
-                            RoundedCornerShape(
-                                KIYORI_SETTINGS_FIELD_CORNER_RADIUS_DP.dp,
-                            ),
                         colors = kiyoriSettingsOutlinedTextFieldColors(),
                     )
                 }
@@ -1091,7 +1077,7 @@ fun ModelSelector(
     }
 
     ExposedDropdownMenuBox(expanded = expanded, onExpandedChange = { expanded = !expanded }) {
-        OutlinedTextField(
+        KiyoriOutlinedTextField(
             value = currentModel?.name ?: stringResource(R.string.select_model),
             onValueChange = {},
             readOnly = true,
@@ -1104,7 +1090,6 @@ fun ModelSelector(
                     .menuAnchor(ExposedDropdownMenuAnchorType.PrimaryNotEditable)
                     .fillMaxWidth(),
             enabled = models.isNotEmpty(),
-            shape = RoundedCornerShape(KIYORI_SETTINGS_FIELD_CORNER_RADIUS_DP.dp),
             colors = kiyoriSettingsOutlinedTextFieldColors(),
         )
         ExposedDropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {

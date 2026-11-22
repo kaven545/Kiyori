@@ -10,7 +10,6 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -23,6 +22,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.ai.assistance.operit.core.player.*
+import com.kiyori.design.theme.KiyoriUiShapes
 import com.kiyori.runtime.player.*
 import com.kiyori.runtime.player.PlayerDebugLogBuffer
 import com.kiyori.runtime.player.PlayerDebugLogFilter
@@ -66,7 +66,7 @@ internal fun ColumnScope.PlayerDiagnosticsContent(state: PlayerSessionState) {
     LazyColumn(Modifier.weight(1f).fillMaxWidth(), contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp),
         verticalArrangement = Arrangement.spacedBy(6.dp)) {
         item(key = "summary") {
-            Surface(shape = RoundedCornerShape(10.dp), color = MaterialTheme.colorScheme.surfaceContainerLow) {
+            Surface(shape = KiyoriUiShapes.control, color = MaterialTheme.colorScheme.surfaceContainerLow) {
                 Column(Modifier.padding(horizontal = 10.dp, vertical = 6.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Text("${snapshot.lineCount} 条 · 最新在前", Modifier.weight(1f), style = MaterialTheme.typography.bodySmall, color = PlayerPopupMutedText)
@@ -94,7 +94,7 @@ internal fun ColumnScope.PlayerDiagnosticsContent(state: PlayerSessionState) {
                 else -> PlayerPopupMutedText
             }
             SelectionContainer {
-                Column(Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surfaceContainerLow, RoundedCornerShape(8.dp)).padding(8.dp)) {
+                Column(Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surfaceContainerLow, KiyoriUiShapes.small).padding(8.dp)) {
                     Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                         Text(entry.level.displayName, color = levelColor, fontSize = 10.sp)
                         Text(entry.timestamp.takeLast(12), color = PlayerPopupMutedText, fontSize = 10.sp)

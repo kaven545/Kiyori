@@ -15,14 +15,13 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.ime
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
-import androidx.compose.foundation.layout.navigationBarsPadding
-import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
@@ -33,17 +32,15 @@ import androidx.compose.material.icons.automirrored.filled.Undo
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.material.icons.outlined.Close
-import androidx.compose.material.icons.outlined.MoreVert
-import androidx.compose.material.icons.outlined.FindReplace
 import androidx.compose.material.icons.outlined.DoneAll
+import androidx.compose.material.icons.outlined.FindReplace
+import androidx.compose.material.icons.outlined.MoreVert
 import androidx.compose.material.icons.outlined.Search
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -61,28 +58,28 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
-import androidx.compose.ui.graphics.luminance
-import androidx.compose.ui.graphics.toArgb
-import androidx.compose.ui.window.Dialog
-import androidx.compose.ui.window.DialogProperties
-import androidx.compose.ui.window.DialogWindowProvider
-import androidx.core.graphics.drawable.toDrawable
-import androidx.core.view.WindowCompat
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
+import androidx.compose.ui.window.DialogWindowProvider
+import androidx.core.graphics.drawable.toDrawable
 import androidx.core.net.toUri
+import androidx.core.view.WindowCompat
 import com.ai.assistance.operit.R
 import com.ai.assistance.operit.core.tools.defaultTool.websession.browser.WebSessionPageSourceState
 import com.kiyori.design.theme.KiyoriBottomBarGeometry
@@ -100,7 +97,9 @@ import com.kiyori.runtime.browser.browser.BrowserPageSourceLayoutStats
 import com.kiyori.runtime.browser.browser.analyzeBrowserPageSourceLayout
 import com.kiyori.runtime.browser.browser.browserPageSourceLineStartOffset
 import com.kiyori.runtime.browser.browser.buildBrowserPageSourceDiff
+import com.kiyori.ui.components.KiyoriAlertDialog
 import com.kiyori.ui.components.KiyoriBottomBarRow
+import com.kiyori.ui.components.KiyoriOutlinedTextField
 import com.kiyori.ui.components.KiyoriSearchField
 
 @Composable
@@ -411,7 +410,7 @@ internal fun WebSessionPageSourceEditor(
     }
 
     if (applyConfirmationVisible) {
-        AlertDialog(
+        KiyoriAlertDialog(
             onDismissRequest = { applyConfirmationVisible = false },
             title = { Text(stringResource(R.string.web_session_source_apply_title)) },
             text = { Text(stringResource(R.string.web_session_source_apply_message)) },
@@ -434,7 +433,7 @@ internal fun WebSessionPageSourceEditor(
     }
 
     if (reloadConfirmationVisible) {
-        AlertDialog(
+        KiyoriAlertDialog(
             onDismissRequest = { reloadConfirmationVisible = false },
             title = { Text(stringResource(R.string.web_session_source_reload_title)) },
             text = { Text(stringResource(R.string.web_session_source_reload_message)) },
@@ -459,12 +458,12 @@ internal fun WebSessionPageSourceEditor(
     if (jumpToLineVisible && content != null) {
         val targetLine = jumpToLineInput.toIntOrNull()
         val targetLineValid = targetLine != null && targetLine in 1..layoutStats.lineCount
-        AlertDialog(
+        KiyoriAlertDialog(
             onDismissRequest = { jumpToLineVisible = false },
             title = { Text(stringResource(R.string.web_session_source_jump_to_line)) },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    OutlinedTextField(
+                    KiyoriOutlinedTextField(
                         value = jumpToLineInput,
                         onValueChange = { value ->
                             jumpToLineInput = value.filter(Char::isDigit)
@@ -507,7 +506,7 @@ internal fun WebSessionPageSourceEditor(
     }
 
     if (state.exitPromptVisible) {
-        AlertDialog(
+        KiyoriAlertDialog(
             onDismissRequest = onDismissExitPrompt,
             title = { Text(stringResource(R.string.web_session_source_leave_title)) },
             text = { Text(stringResource(R.string.web_session_source_leave_message)) },
@@ -717,7 +716,7 @@ private fun PageSourceEditorMetadata(
                     ),
                 modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
-                fontSize = 11.sp,
+                style = MaterialTheme.typography.labelSmall,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
@@ -830,7 +829,7 @@ private fun PageSourceEditorCommandBar(
                 onClick = onJumpToLine,
             )
             Surface(
-                shape = RoundedCornerShape(10.dp),
+                shape = KiyoriUiShapes.control,
                 color = MaterialTheme.colorScheme.surfaceContainerHighest,
                 contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
             ) {
@@ -975,7 +974,7 @@ private fun PageSourceFooterAction(
                 .heightIn(min = maxOf(48.dp, KiyoriBottomBarGeometry.actionHeight.dp))
                 .alpha(if (enabled) 1f else 0.38f)
                 .clickable(enabled = enabled, onClick = onClick),
-        shape = RoundedCornerShape(12.dp),
+        shape = KiyoriUiShapes.control,
         color = colors.container,
         contentColor = colors.content,
     ) {
@@ -1097,7 +1096,7 @@ private fun PageSourceDiffDialog(
     diff: BrowserPageSourceDiff,
     onDismiss: () -> Unit,
 ) {
-    AlertDialog(
+    KiyoriAlertDialog(
         onDismissRequest = onDismiss,
         title = { Text(stringResource(R.string.web_session_source_diff_title)) },
         text = {
@@ -1131,14 +1130,14 @@ private fun PageSourceDiffDialog(
                             style = MaterialTheme.typography.bodySmall,
                         )
                         Surface(
-                            shape = RoundedCornerShape(10.dp),
+                            shape = KiyoriUiShapes.control,
                             color = MaterialTheme.colorScheme.surfaceContainerHighest,
                         ) {
                             Text(
                                 text = diff.unifiedDiff,
                                 modifier = Modifier.padding(10.dp),
                                 fontFamily = FontFamily.Monospace,
-                                fontSize = 11.sp,
+                                style = MaterialTheme.typography.labelSmall,
                             )
                         }
                     }

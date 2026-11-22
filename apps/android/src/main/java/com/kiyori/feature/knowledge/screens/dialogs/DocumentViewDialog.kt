@@ -1,5 +1,6 @@
 package com.kiyori.feature.knowledge.screens.dialogs
 
+import com.kiyori.ui.components.KiyoriAlertDialog
 import com.kiyori.ui.components.KiyoriCompactTextField
 
 import androidx.compose.foundation.layout.*
@@ -86,11 +87,11 @@ fun DocumentViewDialog(
             }
         }
     }
-    if (confirmDiscard) AlertDialog(onDismissRequest = { confirmDiscard = false }, title = { Text(stringResource(R.string.library_discard_title)) },
+    if (confirmDiscard) KiyoriAlertDialog(onDismissRequest = { confirmDiscard = false }, title = { Text(stringResource(R.string.library_discard_title)) },
         text = { Text(stringResource(R.string.library_discard_message)) },
         confirmButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.library_discard)) } },
         dismissButton = { TextButton(onClick = { confirmDiscard = false }) { Text(stringResource(R.string.library_keep_editing)) } })
-    if (confirmDelete) AlertDialog(onDismissRequest = { confirmDelete = false }, title = { Text(stringResource(R.string.memory_delete_document)) },
+    if (confirmDelete) KiyoriAlertDialog(onDismissRequest = { confirmDelete = false }, title = { Text(stringResource(R.string.memory_delete_document)) },
         text = { Text(stringResource(R.string.library_delete_confirm)) },
         confirmButton = { TextButton(onClick = { confirmDelete = false; onDelete() }, enabled = !isSaving) { Text(stringResource(R.string.memory_delete), color = MaterialTheme.colorScheme.error) } },
         dismissButton = { TextButton(onClick = { confirmDelete = false }) { Text(stringResource(R.string.memory_cancel)) } })

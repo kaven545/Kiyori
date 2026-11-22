@@ -104,7 +104,9 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -163,11 +165,11 @@ import androidx.webkit.ScriptHandler
 import androidx.webkit.WebViewCompat
 import androidx.webkit.WebViewFeature
 import com.ai.assistance.operit.R
-import com.kiyori.ui.components.LocalIsCurrentScreen
 import com.kiyori.app.ai.components.LocalSetScreenSoftInputMode
 import com.kiyori.app.ai.components.LocalSetUseScreenImePadding
 import com.kiyori.app.ai.navigation.LocalTopBarTitleContent
 import com.kiyori.app.ai.navigation.TopBarTitleContent
+import com.kiyori.design.theme.KiyoriUiShapes
 import com.kiyori.design.theme.getSystemFontFamily
 import com.kiyori.design.theme.loadCustomFontFamily
 import com.kiyori.feature.token.webview.WebViewConfig
@@ -188,6 +190,8 @@ import com.kiyori.ui.common.displays.MarkdownTextComposable
 import com.kiyori.ui.common.markdown.DefaultXmlRenderer
 import com.kiyori.ui.common.markdown.StreamMarkdownRenderer
 import com.kiyori.ui.components.CustomScaffold
+import com.kiyori.ui.components.KiyoriAlertDialog
+import com.kiyori.ui.components.LocalIsCurrentScreen
 import java.io.ByteArrayInputStream
 import java.io.File
 import java.io.InputStream
@@ -213,8 +217,6 @@ import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import org.json.JSONObject
-import androidx.compose.runtime.mutableFloatStateOf
-import androidx.compose.runtime.mutableLongStateOf
 
 private const val TAG = "ToolPkgComposeDslScreen"
 private val composeDslFilePickerMainHandler by lazy { Handler(Looper.getMainLooper()) }
@@ -2011,7 +2013,7 @@ private fun ToolPkgComposeDslDialogSession(
 
     when {
         isLoading -> {
-            androidx.compose.material3.AlertDialog(
+            KiyoriAlertDialog(
                 onDismissRequest = onDismiss,
                 title = {
                     Text(text = request.title)
@@ -2035,7 +2037,7 @@ private fun ToolPkgComposeDslDialogSession(
             )
         }
         errorMessage != null -> {
-            androidx.compose.material3.AlertDialog(
+            KiyoriAlertDialog(
                 onDismissRequest = onDismiss,
                 title = {
                     Text(text = request.title)
@@ -2335,7 +2337,7 @@ internal fun renderComposeDslAlertDialogNode(
             null
         }
 
-    androidx.compose.material3.AlertDialog(
+    KiyoriAlertDialog(
         onDismissRequest = {
             finishAction(onDismissRequestActionId, props.bool("closeOnDismissRequest", true))
         },
@@ -2375,7 +2377,6 @@ internal fun renderComposeDslAlertDialogNode(
         icon = iconContent,
         title = titleContent,
         text = textContent,
-        shape = props.shapeOrNull() ?: RoundedCornerShape(28.dp),
         containerColor = props.colorOrNull("containerColor") ?: MaterialTheme.colorScheme.surface,
         iconContentColor = props.colorOrNull("iconContentColor") ?: MaterialTheme.colorScheme.secondary,
         titleContentColor = props.colorOrNull("titleContentColor") ?: MaterialTheme.colorScheme.onSurface,
@@ -2449,7 +2450,7 @@ internal fun RenderComposeDslDialogNode(
     ) {
         androidx.compose.material3.Surface(
             modifier = applyScopedCommonModifier(Modifier, props, modifierResolver),
-            shape = props.shapeOrNull() ?: RoundedCornerShape(28.dp),
+            shape = props.shapeOrNull() ?: KiyoriUiShapes.dialog,
             color = props.colorOrNull("containerColor") ?: MaterialTheme.colorScheme.surface,
             tonalElevation = props.dp("tonalElevation", 6.dp)
         ) {

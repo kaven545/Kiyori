@@ -22,6 +22,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.kiyori.ui.components.KiyoriAlertDialog
 
 /**
  * 三个抽屉的内容。职责严格分开：顶栏三横管**文件**，底栏工具管**当前格式的内容呈现**，
@@ -201,7 +202,7 @@ private fun DocumentPaperThemeRow(selected: DocumentPaperTheme, onSelect: (Docum
 @Composable
 internal fun DocumentInformationDialog(document: WorkspaceDocument, onDismiss: () -> Unit) {
     val source = documentSourceKind(document.source, document.environment)
-    AlertDialog(onDismissRequest = onDismiss, title = { Text("文件信息") }, text = {
+    KiyoriAlertDialog(onDismissRequest = onDismiss, title = { Text("文件信息") }, text = {
         SelectionContainer {
             Text("${document.name}\n\n${document.kind.label} · ${source.label}\n${documentByteLabel(document.snapshot.length())}" +
                 "\n\n${document.source}\n\n${document.content.notice ?: "文本修改采用另存副本。"}",

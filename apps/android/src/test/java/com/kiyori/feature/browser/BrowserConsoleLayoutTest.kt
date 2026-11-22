@@ -7,7 +7,9 @@ import android.view.ViewGroup
 import android.webkit.WebView
 import androidx.activity.ComponentActivity
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.runtime.BroadcastFrameClock
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.Recomposer
 import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.ui.platform.ComposeView
 import androidx.compose.ui.platform.LocalDensity
@@ -18,11 +20,15 @@ import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.unit.Density
+import com.kiyori.design.theme.KiyoriBrowserTheme
 import com.kiyori.runtime.browser.browser.BrowserConsoleEntry
 import com.kiyori.runtime.browser.browser.WebSessionWebViewHost
-import com.kiyori.design.theme.KiyoriBrowserTheme
 import java.io.File
 import java.time.Duration
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.launch
 import org.junit.Assert.*
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -42,6 +48,12 @@ class BrowserConsoleLayoutTest {
         for ((width, height, font) in listOf(Triple(360, 640, 1f), Triple(360, 360, 1f), Triple(280, 520, 1f), Triple(280, 640, 2f), Triple(640, 280, 1f))) {
             val controller = Robolectric.buildActivity(ComponentActivity::class.java).setup()
             val view = ComposeView(controller.get())
+            // measure/layout 本身不会可靠地推进 Window Recomposer；用真实帧时钟驱动字段编辑与重组。
+            val clock = BroadcastFrameClock()
+            val scope = CoroutineScope(Dispatchers.Main + clock)
+            val recomposer = Recomposer(scope.coroutineContext)
+            scope.launch { recomposer.runRecomposeAndApplyChanges() }
+            view.setParentCompositionContext(recomposer)
             val webView = WebView(controller.get())
             val host = WebSessionWebViewHost().apply { setActiveWebView(webView) }
             val tools = BrowserPageTools(host).apply {
@@ -62,9 +74,12 @@ class BrowserConsoleLayoutTest {
                     target.layout(0, 0, width, height)
                 }
                 val decor: View = view
+                var frameTime = System.nanoTime()
                 fun frame() {
                     Snapshot.sendApplyNotifications()
                     shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(100))
+                    clock.sendFrame(frameTime.also { frameTime += 100_000_000L })
+                    shadowOf(Looper.getMainLooper()).idle()
                     // Robolectric 不运行真实 Window traversal；每帧显式完成 measure/layout/draw，
                     // 否则 LazyColumn 的新 item 尚未布局就读取语义，会误报日志不存在。
                     view.forceLayout()
@@ -132,7 +147,10 @@ class BrowserConsoleLayoutTest {
                 assertTrue(requireNotNull(search.config.getOrNull(SemanticsActions.SetText)?.action)(AnnotatedString("unmatched")))
                 repeat(3) { frame() }
                 assertNotNull(label("没有符合筛选条件的日志。"))
-            } finally { view.disposeComposition(); webView.destroy(); controller.pause().stop().destroy() }
+            } finally {
+                view.disposeComposition(); recomposer.cancel(); scope.cancel()
+                webView.destroy(); controller.pause().stop().destroy()
+            }
         }
     }
 }

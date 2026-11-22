@@ -84,6 +84,7 @@ import com.kiyori.design.theme.KiyoriBrowserTheme
 import com.kiyori.design.theme.KiyoriSearchGeometry
 import com.kiyori.design.theme.KiyoriSemanticTone
 import com.kiyori.design.theme.KiyoriUiShapes
+import com.kiyori.design.theme.resolveColors
 import com.kiyori.platform.util.AppLogger
 import com.kiyori.runtime.browser.browser.BrowserDownloadBatchAction
 import com.kiyori.runtime.browser.browser.BrowserDownloadCategory
@@ -115,7 +116,14 @@ import java.util.Date
 import java.util.Locale
 import kotlinx.coroutines.launch
 
-private val DownloadAccentColor = Color(0xFF27A866)
+/**
+ * 下载抽屉强调色。浅色保留既定的下载绿（其他抽屉以此为视觉基准）；深色改用语义绿色，
+ * 固定浅色绿在深色表面上过亮且与其余深色功能色不成套。
+ */
+private val DownloadAccentColor: Color
+    @Composable get() = if (MaterialTheme.colorScheme.background.luminance() < 0.5f) {
+        com.kiyori.design.theme.KiyoriSemanticTone.GREEN.resolveColors().icon
+    } else Color(0xFF27A866)
 private const val DOWNLOAD_DRAWER_TAG = "WebSessionDownloadDrawer"
 
 private data class BrowserDownloadDeleteRequest(
@@ -678,7 +686,7 @@ private fun DownloadMenuTrigger(modifier: Modifier = Modifier) {
                     Modifier
                         .width(2.dp)
                         .height(height)
-                        .background(iconColor, RoundedCornerShape(999.dp)),
+                        .background(iconColor, KiyoriUiShapes.pill),
             )
         }
     }
@@ -713,7 +721,7 @@ private fun DownloadTab(
                     .height(3.dp)
                     .background(
                         if (selected) DownloadAccentColor else Color.Transparent,
-                        RoundedCornerShape(999.dp),
+                        KiyoriUiShapes.pill,
                     ),
         )
     }
@@ -1179,7 +1187,7 @@ private fun DownloadActionDialog(
                                             .height(WebSessionBrowserPopupItemHeight)
                                             .background(
                                                 MaterialTheme.colorScheme.surfaceContainer,
-                                                RoundedCornerShape(12.dp),
+                                                KiyoriUiShapes.control,
                                             )
                                             .clickable(onClick = action.onClick),
                                     contentAlignment = Alignment.Center,
@@ -1290,7 +1298,7 @@ private fun drawerStatusColor(status: String): Color =
     when (status) {
         "completed" -> DownloadAccentColor
         "failed" -> MaterialTheme.colorScheme.error
-        "downloading", "connecting" -> Color(0xFF1A73E8)
+        "downloading", "connecting" -> com.kiyori.design.theme.KiyoriSemanticTone.BLUE.resolveColors().icon
         else -> MaterialTheme.colorScheme.onSurfaceVariant
     }
 

@@ -20,8 +20,6 @@ import androidx.compose.ui.unit.sp
 import com.ai.assistance.operit.R
 import com.ai.assistance.operit.data.model.ActivePrompt
 import com.ai.assistance.operit.data.preferences.ApiPreferences
-import com.kiyori.app.ai.shell.KIYORI_SETTINGS_FIELD_CORNER_RADIUS_DP
-import com.kiyori.ui.components.settings.KiyoriSettingsWorkspacePage
 import com.kiyori.app.ai.shell.kiyoriSettingsOutlinedTextFieldColors
 import com.kiyori.data.preferences.ActivePromptManager
 import com.kiyori.data.preferences.CharacterCardManager
@@ -29,13 +27,15 @@ import com.kiyori.data.preferences.CharacterGroupCardManager
 import com.kiyori.data.preferences.WaifuPreferences
 import com.kiyori.design.theme.KiyoriSemanticTone
 import com.kiyori.design.theme.resolveColors
+import com.kiyori.platform.util.AppLogger
+import com.kiyori.ui.components.KiyoriOutlinedTextField
 import com.kiyori.ui.components.kiyoriIconColor
+import com.kiyori.ui.components.settings.KiyoriSettingsWorkspacePage
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
-import com.kiyori.platform.util.AppLogger
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -461,7 +461,7 @@ fun WaifuModeSettingsScreen(
                         )
                         Spacer(modifier = Modifier.height(12.dp))
 
-                        OutlinedTextField(
+                        KiyoriOutlinedTextField(
                             value = customPromptText,
                             onValueChange = { newText ->
                                 customPromptText = newText
@@ -474,10 +474,6 @@ fun WaifuModeSettingsScreen(
                             placeholder = { Text(stringResource(R.string.waifu_custom_prompt_placeholder)) },
                             minLines = 4,
                             maxLines = 8,
-                            shape =
-                                RoundedCornerShape(
-                                    KIYORI_SETTINGS_FIELD_CORNER_RADIUS_DP.dp
-                                ),
                             colors = kiyoriSettingsOutlinedTextFieldColors(),
                         )
 
@@ -633,7 +629,7 @@ fun WaifuModeSettingsScreen(
                             
                             var promptText by remember { mutableStateOf(selfiePrompt) }
                             
-                            OutlinedTextField(
+                            KiyoriOutlinedTextField(
                                 value = promptText,
                                 onValueChange = { newText ->
                                     promptText = newText
@@ -646,10 +642,6 @@ fun WaifuModeSettingsScreen(
                                 placeholder = { Text(stringResource(R.string.appearance_prompt_placeholder)) },
                                 minLines = 3,
                                 maxLines = 6,
-                                shape =
-                                    RoundedCornerShape(
-                                        KIYORI_SETTINGS_FIELD_CORNER_RADIUS_DP.dp
-                                    ),
                                 colors = kiyoriSettingsOutlinedTextFieldColors(),
                             )
                             

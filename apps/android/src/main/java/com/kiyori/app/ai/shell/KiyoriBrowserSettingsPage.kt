@@ -1,6 +1,5 @@
 package com.kiyori.app.ai.shell
 
-import com.kiyori.ui.components.settings.KiyoriCollapsingSettingsPage
 import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Column
@@ -18,10 +17,8 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.CropSquare
 import androidx.compose.material.icons.outlined.Home
 import androidx.compose.material.icons.outlined.Language
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.RadioButtonDefaults
 import androidx.compose.material3.Surface
@@ -70,6 +67,9 @@ import com.kiyori.runtime.browser.presentation.BrowserPresentationCoordinator
 import com.kiyori.runtime.browser.userscript.isUserscriptRuntimePermissionActionEnabled
 import com.kiyori.runtime.browser.userscript.ui.WebSessionUserscriptUiState
 import com.kiyori.runtime.tools.builtin.standard.CookiePrivacyManager
+import com.kiyori.ui.components.KiyoriAlertDialog
+import com.kiyori.ui.components.KiyoriOutlinedTextField
+import com.kiyori.ui.components.settings.KiyoriCollapsingSettingsPage
 import java.net.URI
 import java.util.Locale
 import kotlinx.coroutines.launch
@@ -492,9 +492,8 @@ internal fun KiyoriBrowserSettingsPage(
     }
 
     if (showClearCookieConfirm) {
-        AlertDialog(
+        KiyoriAlertDialog(
             onDismissRequest = { showClearCookieConfirm = false },
-            shape = KiyoriUiShapes.dialog,
             title = { Text(stringResource(R.string.clear_cookies_dialog_title)) },
             text = { Text(stringResource(R.string.clear_cookies_dialog_message)) },
             confirmButton = {
@@ -546,12 +545,11 @@ internal fun KiyoriBrowserSettingsPage(
     if (showCustomFloatingDurationDialog) {
         val parsedDuration =
             parseAutomaticFloatingDurationSeconds(customFloatingDurationSeconds)
-        AlertDialog(
+        KiyoriAlertDialog(
             onDismissRequest = { showCustomFloatingDurationDialog = false },
-            shape = KiyoriUiShapes.dialog,
             title = { Text("自定义自动悬浮时长") },
             text = {
-                OutlinedTextField(
+                KiyoriOutlinedTextField(
                     value = customFloatingDurationSeconds,
                     onValueChange = { value ->
                         if (value.length <= 5 && value.all(Char::isDigit)) {
@@ -577,7 +575,6 @@ internal fun KiyoriBrowserSettingsPage(
                         )
                     },
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                    shape = KiyoriUiShapes.field,
                 )
             },
             confirmButton = {
@@ -1211,7 +1208,7 @@ private fun KiyoriBrowserHomepageEditDialog(
 ) {
     var inputValue by remember(initialValue) { mutableStateOf(initialValue) }
 
-    AlertDialog(
+    KiyoriAlertDialog(
         onDismissRequest = onDismiss,
         containerColor = MaterialTheme.colorScheme.surface,
         title = {
@@ -1223,12 +1220,11 @@ private fun KiyoriBrowserHomepageEditDialog(
             )
         },
         text = {
-            OutlinedTextField(
+            KiyoriOutlinedTextField(
                 value = inputValue,
                 onValueChange = { inputValue = it },
                 singleLine = true,
                 modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(14.dp),
                 label = { Text("网址") },
                 placeholder = { Text("输入 HTTP/HTTPS 网址") },
                 supportingText = {
@@ -1255,6 +1251,5 @@ private fun KiyoriBrowserHomepageEditDialog(
                 )
             }
         },
-        shape = KiyoriUiShapes.dialog,
     )
 }

@@ -11,7 +11,6 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.*
 import androidx.compose.material3.*
@@ -32,13 +31,12 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
-import com.kiyori.ui.components.LocalIsCurrentScreen
+import com.kiyori.design.theme.KiyoriUiShapes
 import com.kiyori.feature.bilibili.*
 import com.kiyori.feature.bilibili.BiliBrowseActions
 import com.kiyori.feature.bilibili.BiliResourceScreen
 import com.kiyori.feature.bilibili.BiliSearchTopBar
 import com.kiyori.feature.bilibili.BiliTopBar
-import com.kiyori.ui.components.KiyoriFilterExpansion
 import com.kiyori.platform.accounts.bilibili.BilibiliAccountRepository
 import com.kiyori.platform.bilibili.*
 import com.kiyori.platform.bilibili.BangumiApi
@@ -48,6 +46,9 @@ import com.kiyori.platform.bilibili.BangumiFilter
 import com.kiyori.platform.bilibili.BangumiPager
 import com.kiyori.platform.bilibili.bangumiError
 import com.kiyori.platform.bilibili.text
+import com.kiyori.ui.components.KiyoriFilterExpansion
+import com.kiyori.ui.components.KiyoriStateMessage
+import com.kiyori.ui.components.LocalIsCurrentScreen
 import com.kiyori.ui.components.kiyoriIconColor
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
@@ -235,15 +236,22 @@ internal fun BangumiScreen(onBack: () -> Unit, onRootChanged: (Boolean) -> Unit 
 
 @Composable
 internal fun BangumiStatus(error: String?, loading: Boolean, retry: () -> Unit) {
-    Column(Modifier.fillMaxWidth().padding(24.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-        if (loading) CircularProgressIndicator(Modifier.size(28.dp))
-        else if (error != null) { Text(error); TextButton(onClick = retry) { Text("重试") } }
+    if (loading) {
+        Box(Modifier.fillMaxWidth().padding(24.dp), contentAlignment = Alignment.Center) {
+            CircularProgressIndicator(Modifier.size(28.dp))
+        }
+    } else if (error != null) {
+        KiyoriStateMessage(
+            title = "内容加载失败",
+            description = error.takeUnless { it == "内容加载失败" }.orEmpty(),
+            action = { TextButton(onClick = retry) { Text("重试") } },
+        )
     }
 }
 
 @Composable
 internal fun BangumiCoverCard(card: BangumiCard, modifier: Modifier = Modifier, onClick: () -> Unit) {
-    Card(onClick = onClick, enabled = card.id > 0, modifier = modifier, shape = RoundedCornerShape(12.dp),
+    Card(onClick = onClick, enabled = card.id > 0, modifier = modifier, shape = KiyoriUiShapes.control,
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface, disabledContainerColor = MaterialTheme.colorScheme.surface),
         elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)) {
         BangumiPoster(card)
@@ -264,12 +272,12 @@ private fun BangumiSectionTitle(text: String, icon: androidx.compose.ui.graphics
 
 @Composable
 private fun BangumiPoster(card: BangumiCard, modifier: Modifier = Modifier) {
-    Box(modifier.fillMaxWidth().aspectRatio(0.72f).clip(RoundedCornerShape(10.dp))
+    Box(modifier.fillMaxWidth().aspectRatio(0.72f).clip(KiyoriUiShapes.control)
         .background(MaterialTheme.colorScheme.surfaceContainerHighest)) {
         AsyncImage(card.cover, card.title, Modifier.matchParentSize(), contentScale = ContentScale.Crop)
         if (card.badge.isNotBlank()) Surface(Modifier.align(Alignment.TopEnd).padding(4.dp).widthIn(max = 80.dp),
             color = MaterialTheme.colorScheme.primaryContainer, contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
-            shape = RoundedCornerShape(4.dp)) {
+            shape = KiyoriUiShapes.extraSmall) {
             Text(card.badge, Modifier.padding(horizontal = 5.dp, vertical = 2.dp), style = MaterialTheme.typography.labelSmall,
                 maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
@@ -290,7 +298,7 @@ private fun BangumiPoster(card: BangumiCard, modifier: Modifier = Modifier) {
 @Composable
 internal fun BangumiChoiceChip(selected: Boolean, label: String, onClick: () -> Unit) {
     Surface(modifier = Modifier.selectable(selected, role = Role.RadioButton, onClick = onClick),
-        shape = RoundedCornerShape(999.dp),
+        shape = KiyoriUiShapes.pill,
         color = if (selected) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.surfaceContainerLow,
         contentColor = if (selected) MaterialTheme.colorScheme.onSecondaryContainer else MaterialTheme.colorScheme.onSurfaceVariant,
         border = if (selected) null else BorderStroke(0.5.dp, MaterialTheme.colorScheme.outlineVariant)) {
@@ -302,7 +310,7 @@ internal fun BangumiChoiceChip(selected: Boolean, label: String, onClick: () -> 
 
 @Composable
 private fun BangumiSearchCard(card: BangumiCard, onClick: () -> Unit) {
-    Surface(onClick = onClick, shape = RoundedCornerShape(12.dp), color = MaterialTheme.colorScheme.surface) {
+    Surface(onClick = onClick, shape = KiyoriUiShapes.control, color = MaterialTheme.colorScheme.surface) {
     Row(Modifier.fillMaxWidth().padding(10.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
         BangumiPoster(card.copy(corner = ""), Modifier.width(78.dp))
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {

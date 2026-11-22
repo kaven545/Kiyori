@@ -37,3 +37,5 @@ com.kiyori.app.ai.shell.KiyoriSettingsSearchPage
 com.kiyori.app.ai.shell.KiyoriSettingsSearchTarget
 com.kiyori.capability.settings.navigation.KiyoriSettingsDetail
 com.kiyori.feature.scanner.KiyoriCodeScannerPage
+com.kiyori.app.ai.shell.KiyoriMinusOneQuickToolAction
+com.kiyori.ui.components.KiyoriAlertDialog

@@ -13,6 +13,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import com.kiyori.runtime.browser.browser.*
+import com.kiyori.ui.components.KiyoriAlertDialog
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 
@@ -49,7 +50,7 @@ internal fun BrowserSelectedTextTranslationDialog(text: String, onDismiss: () ->
             }, onDismiss = { settings = false })
         return
     }
-    AlertDialog(onDismissRequest = onDismiss,
+    KiyoriAlertDialog(onDismissRequest = onDismiss,
         title = { Text("翻译选中文本") },
         text = {
             Column(Modifier.heightIn(max = 420.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {

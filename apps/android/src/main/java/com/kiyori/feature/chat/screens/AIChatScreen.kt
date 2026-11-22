@@ -75,7 +75,6 @@ import com.kiyori.app.ai.AiHomeQuickAction
 import com.kiyori.app.ai.PendingAiHomeActionHandler
 import com.kiyori.app.ai.PendingChatDraftHandler
 import com.kiyori.app.ai.SharedFileHandler
-import com.kiyori.ui.components.LocalIsCurrentScreen
 import com.kiyori.app.ai.components.LocalKiyoriAiHostSystemBackEnabled
 import com.kiyori.app.ai.components.LocalSetScreenSoftInputMode
 import com.kiyori.app.ai.components.LocalSetUseScreenImePadding
@@ -140,7 +139,9 @@ import com.kiyori.ui.common.rememberLocal
 import com.kiyori.ui.components.CustomScaffold
 import com.kiyori.ui.components.ErrorDialog
 import com.kiyori.ui.components.KiyoriActionRole
+import com.kiyori.ui.components.KiyoriAlertDialog
 import com.kiyori.ui.components.KiyoriToolbarAction
+import com.kiyori.ui.components.LocalIsCurrentScreen
 import java.io.File
 import java.util.UUID
 import kotlinx.coroutines.CancellationException
@@ -469,7 +470,7 @@ val actualViewModel: ChatViewModel =
 
     // 模型建议对话框
     if (showModelSuggestionDialog) {
-        AlertDialog(
+        KiyoriAlertDialog(
             onDismissRequest = { showModelSuggestionDialog = false },
             title = { Text(stringResource(R.string.model_suggestion_title)) },
             text = { Text(stringResource(R.string.model_suggestion_message)) },
@@ -494,7 +495,6 @@ val actualViewModel: ChatViewModel =
                     Text(stringResource(R.string.ignore))
                 }
             },
-            shape = KiyoriUiShapes.dialog,
         )
     }
 
@@ -1586,14 +1586,13 @@ val actualViewModel: ChatViewModel =
 
     // Show popup message dialog when needed
     popupMessage?.let { message ->
-        AlertDialog(
+        KiyoriAlertDialog(
                 onDismissRequest = { actualViewModel.clearPopupMessage() },
                 title = { Text(stringResource(R.string.dialog_title_prompt)) },
                 text = { Text(message) },
                 confirmButton = {
                     TextButton(onClick = { actualViewModel.clearPopupMessage() }) { Text(stringResource(R.string.ok)) }
                 },
-                shape = KiyoriUiShapes.dialog,
         )
     }
 

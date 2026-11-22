@@ -55,13 +55,14 @@ import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -96,6 +97,7 @@ import androidx.compose.ui.unit.sp
 import com.ai.assistance.operit.R
 import com.kiyori.feature.floating.FloatContext
 import com.kiyori.feature.floating.FloatingMode
+import com.kiyori.ui.components.KiyoriOutlinedTextField
 import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.cos
@@ -104,8 +106,6 @@ import kotlin.math.sin
 import kotlin.random.Random
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withTimeoutOrNull
-import androidx.compose.runtime.mutableFloatStateOf
-import androidx.compose.runtime.mutableIntStateOf
 
 /**
  * 底部控制栏组件
@@ -312,7 +312,7 @@ fun BottomControlBar(
                             .clip(CircleShape)
                             .background(pillColor)
                     ) {
-                        OutlinedTextField(
+                        KiyoriOutlinedTextField(
                             value = userMessage,
                             onValueChange = { if (!isHoldToSpeakMode) onUserMessageChange(it) },
                             modifier = Modifier

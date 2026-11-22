@@ -11,7 +11,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Lock
@@ -32,6 +31,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.ai.assistance.operit.R
+import com.kiyori.design.theme.KiyoriUiShapes
 import com.kiyori.ui.components.kiyoriIconColor
 
 /**
@@ -56,7 +56,7 @@ fun RootWizardCard(
         Surface(
                 modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp),
                 color = MaterialTheme.colorScheme.surface,
-                shape = RoundedCornerShape(12.dp),
+                shape = KiyoriUiShapes.control,
                 tonalElevation = 1.dp,
                 shadowElevation = 0.dp
         ) {
@@ -86,13 +86,13 @@ fun RootWizardCard(
                                         onClick = onToggleWizard,
                                         contentPadding =
                                                 PaddingValues(horizontal = 8.dp, vertical = 4.dp),
-                                        shape = RoundedCornerShape(8.dp)
+                                        shape = KiyoriUiShapes.small
                                 ) {
                                         Text(
                                                 if (showWizard)
                                                         stringResource(R.string.wizard_collapse)
                                                 else stringResource(R.string.wizard_expand),
-                                                fontSize = 14.sp,
+                                                style = MaterialTheme.typography.bodyMedium,
                                                 color = MaterialTheme.colorScheme.primary
                                         )
                                 }
@@ -119,7 +119,7 @@ fun RootWizardCard(
                                                 MaterialTheme.colorScheme.surfaceVariant.copy(
                                                         alpha = 0.5f
                                                 ),
-                                shape = RoundedCornerShape(8.dp)
+                                shape = KiyoriUiShapes.small
                         ) {
                                 Column(modifier = Modifier.padding(12.dp)) {
                                         // 进度指示器
@@ -198,7 +198,7 @@ fun RootWizardCard(
                                                         color =
                                                                 MaterialTheme.colorScheme
                                                                         .primaryContainer,
-                                                        shape = RoundedCornerShape(8.dp)
+                                                        shape = KiyoriUiShapes.small
                                                 ) {
                                                         Row(
                                                                 modifier = Modifier.padding(16.dp),
@@ -251,7 +251,7 @@ fun RootWizardCard(
                                                                 onRequestRoot()
                                                         },
                                                         modifier = Modifier.fillMaxWidth(),
-                                                        shape = RoundedCornerShape(8.dp),
+                                                        shape = KiyoriUiShapes.small,
                                                         contentPadding =
                                                                 PaddingValues(vertical = 12.dp)
                                                 ) {
@@ -260,7 +260,7 @@ fun RootWizardCard(
                                                                         R.string
                                                                                 .root_wizard_test_command
                                                                 ),
-                                                                fontSize = 14.sp
+                                                                style = MaterialTheme.typography.bodyMedium
                                                         )
                                                 }
                                         }
@@ -288,7 +288,7 @@ fun RootWizardCard(
                                                                         MaterialTheme.colorScheme
                                                                                 .primaryContainer
                                                                                 .copy(alpha = 0.3f),
-                                                                shape = RoundedCornerShape(8.dp)
+                                                                shape = KiyoriUiShapes.small
                                                         ) {
                                                                 Column(
                                                                         modifier =
@@ -347,7 +347,7 @@ fun RootWizardCard(
                                                         Button(
                                                                 onClick = onRequestRoot,
                                                                 modifier = Modifier.fillMaxWidth(),
-                                                                shape = RoundedCornerShape(8.dp),
+                                                                shape = KiyoriUiShapes.small,
                                                                 contentPadding =
                                                                         PaddingValues(
                                                                                 vertical = 12.dp
@@ -358,7 +358,7 @@ fun RootWizardCard(
                                                                                 R.string
                                                                                         .root_wizard_request_permission
                                                                         ),
-                                                                        fontSize = 14.sp
+                                                                        style = MaterialTheme.typography.bodyMedium
                                                                 )
                                                         }
 
@@ -367,7 +367,7 @@ fun RootWizardCard(
                                                         OutlinedButton(
                                                                 onClick = onWatchTutorial,
                                                                 modifier = Modifier.fillMaxWidth(),
-                                                                shape = RoundedCornerShape(8.dp),
+                                                                shape = KiyoriUiShapes.small,
                                                                 contentPadding =
                                                                         PaddingValues(
                                                                                 vertical = 12.dp
@@ -378,7 +378,7 @@ fun RootWizardCard(
                                                                                 R.string
                                                                                         .root_wizard_view_tutorial
                                                                         ),
-                                                                        fontSize = 14.sp
+                                                                        style = MaterialTheme.typography.bodyMedium
                                                                 )
                                                         }
                                                 }
@@ -406,7 +406,7 @@ fun RootWizardCard(
                                                                 color =
                                                                         MaterialTheme.colorScheme
                                                                                 .errorContainer,
-                                                                shape = RoundedCornerShape(8.dp)
+                                                                shape = KiyoriUiShapes.small
                                                         ) {
                                                                 Column(
                                                                         modifier =
@@ -457,7 +457,7 @@ fun RootWizardCard(
                                                         ElevatedButton(
                                                                 onClick = onWatchTutorial,
                                                                 modifier = Modifier.fillMaxWidth(),
-                                                                shape = RoundedCornerShape(8.dp),
+                                                                shape = KiyoriUiShapes.small,
                                                                 contentPadding =
                                                                         PaddingValues(
                                                                                 vertical = 12.dp
@@ -468,7 +468,7 @@ fun RootWizardCard(
                                                                                 R.string
                                                                                         .root_wizard_view_tutorial
                                                                         ),
-                                                                        fontSize = 14.sp
+                                                                        style = MaterialTheme.typography.bodyMedium
                                                                 )
                                                         }
                                                 }

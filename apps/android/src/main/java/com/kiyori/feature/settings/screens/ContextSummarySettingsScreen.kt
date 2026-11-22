@@ -16,7 +16,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.toggleable
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
@@ -27,7 +26,6 @@ import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.Link
 import androidx.compose.material.icons.filled.RestartAlt
 import androidx.compose.material.icons.filled.Summarize
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
@@ -69,11 +67,13 @@ import com.ai.assistance.operit.data.model.SummaryTriggerMode
 import com.ai.assistance.operit.data.preferences.ApiPreferences
 import com.ai.assistance.operit.data.preferences.FunctionConfigMapping
 import com.ai.assistance.operit.data.preferences.FunctionalConfigManager
-import com.kiyori.ui.components.settings.KiyoriSettingsWorkspacePage
 import com.kiyori.data.preferences.ModelConfigManager
+import com.kiyori.design.theme.KiyoriUiShapes
 import com.kiyori.design.theme.LocalKiyoriSettingsColors
 import com.kiyori.platform.util.AppLogger
+import com.kiyori.ui.components.KiyoriAlertDialog
 import com.kiyori.ui.components.kiyoriIconColor
+import com.kiyori.ui.components.settings.KiyoriSettingsWorkspacePage
 import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.debounce
@@ -328,7 +328,7 @@ fun ContextSummarySettingsScreen(onBackPressed: () -> Unit) {
     }
 
     if (showResetHistoryDialog) {
-        AlertDialog(
+        KiyoriAlertDialog(
             onDismissRequest = { showResetHistoryDialog = false },
             title = { Text(stringResource(R.string.context_reset_history_title)) },
             text = { Text(stringResource(R.string.context_reset_history_message)) },
@@ -829,7 +829,7 @@ private fun BoundModelConfigCard(configDisplayName: String, backgroundColor: Col
         modifier =
             Modifier.fillMaxWidth()
                 .padding(bottom = 4.dp)
-                .clip(RoundedCornerShape(6.dp))
+                .clip(KiyoriUiShapes.small)
                 .background(backgroundColor)
                 .padding(horizontal = 12.dp, vertical = 8.dp),
     ) {
@@ -857,7 +857,7 @@ private fun SettingsInfoBanner(text: String, backgroundColor: Color) {
         modifier =
             Modifier.fillMaxWidth()
                 .padding(bottom = 4.dp)
-                .clip(RoundedCornerShape(6.dp))
+                .clip(KiyoriUiShapes.small)
                 .background(backgroundColor)
                 .padding(horizontal = 12.dp, vertical = 8.dp)
     )
@@ -899,7 +899,7 @@ private fun SettingsSwitchRow(
         modifier =
             Modifier.fillMaxWidth()
                 .padding(bottom = 4.dp)
-                .clip(RoundedCornerShape(6.dp))
+                .clip(KiyoriUiShapes.small)
                 .background(backgroundColor)
                 .toggleable(value = checked, enabled = enabled, role = androidx.compose.ui.semantics.Role.Switch, onValueChange = onCheckedChange)
                 .heightIn(min = 48.dp)
@@ -942,7 +942,7 @@ private fun SettingsInputField(
         modifier =
             Modifier.fillMaxWidth()
                 .padding(bottom = 4.dp)
-                .clip(RoundedCornerShape(6.dp))
+                .clip(KiyoriUiShapes.small)
                 .background(backgroundColor)
                 .padding(horizontal = 12.dp, vertical = 8.dp)
                 .alpha(contentAlpha),
@@ -971,7 +971,7 @@ private fun SettingsInputField(
                 enabled = enabled,
                 modifier =
                     Modifier.width(if (allowDecimal) 88.dp else 72.dp)
-                        .background(MaterialTheme.colorScheme.surfaceVariant, RoundedCornerShape(6.dp))
+                        .background(MaterialTheme.colorScheme.surfaceVariant, KiyoriUiShapes.small)
                         .padding(horizontal = 8.dp, vertical = 6.dp),
                 textStyle =
                     TextStyle(
@@ -1028,7 +1028,7 @@ private fun SettingsMultilineTextField(
         modifier =
             Modifier.fillMaxWidth()
                 .padding(bottom = 4.dp)
-                .clip(RoundedCornerShape(6.dp))
+                .clip(KiyoriUiShapes.small)
                 .background(backgroundColor)
                 .padding(horizontal = 12.dp, vertical = 8.dp)
                 .alpha(contentAlpha)
@@ -1055,7 +1055,7 @@ private fun SettingsMultilineTextField(
             modifier =
                 Modifier.fillMaxWidth()
                     .heightIn(min = 80.dp)
-                    .background(MaterialTheme.colorScheme.surfaceVariant, RoundedCornerShape(6.dp))
+                    .background(MaterialTheme.colorScheme.surfaceVariant, KiyoriUiShapes.small)
                     .padding(horizontal = 10.dp, vertical = 8.dp),
             textStyle =
                 TextStyle(

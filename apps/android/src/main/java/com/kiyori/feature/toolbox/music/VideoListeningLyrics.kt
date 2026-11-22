@@ -23,7 +23,7 @@ internal fun VideoListeningLyrics(state: PlayerSessionState, session: PlayerSess
     Column(Modifier.fillMaxSize().padding(horizontal = 24.dp), horizontalAlignment = Alignment.CenterHorizontally) {
         Box {
             TextButton(onClick = { tracks = true }, enabled = owns && state.subtitleTracks.isNotEmpty()) {
-                Text("视频字幕 · ${state.subtitleTracks.firstOrNull { it.id == state.selectedSubtitleTrackId }?.title ?: "未开启"}", fontSize = 12.sp)
+                Text("视频字幕 · ${state.subtitleTracks.firstOrNull { it.id == state.selectedSubtitleTrackId }?.title ?: "未开启"}", style = MaterialTheme.typography.bodySmall)
             }
             DropdownMenu(tracks, { tracks = false }) {
                 state.subtitleTracks.forEach { track -> DropdownMenuItem(text = { Text(track.title) }, onClick = {
@@ -43,7 +43,7 @@ internal fun VideoListeningLyrics(state: PlayerSessionState, session: PlayerSess
             Text(text, textAlign = TextAlign.Center, fontSize = workspace.number("lyric.size", 18.0).toFloat().sp,
                 color = if (state.subtitleText.isNotBlank()) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant)
         }
-        Text("字幕随视频同步 · 画面内嵌文字与图片字幕无法转为歌词", fontSize = 11.sp,
+        Text("字幕随视频同步 · 画面内嵌文字与图片字幕无法转为歌词", style = MaterialTheme.typography.labelSmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.Center,
             modifier = Modifier.padding(vertical = 8.dp))
     }

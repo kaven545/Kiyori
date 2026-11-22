@@ -20,14 +20,13 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
@@ -45,6 +44,7 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
+import com.kiyori.design.theme.KiyoriUiShapes
 import com.kiyori.feature.chat.webview.workspace.editor.completion.CompletionItem
 import com.kiyori.feature.chat.webview.workspace.editor.completion.CompletionPopup
 import com.kiyori.feature.chat.webview.workspace.editor.theme.EditorTheme
@@ -261,15 +261,15 @@ private fun SymbolButton(symbol: String, theme: EditorTheme, onClick: () -> Unit
     Box(
         modifier =
             Modifier.size(48.dp)
-                .clip(RoundedCornerShape(8.dp))
-                .border(width = 1.dp, color = theme.gutterBorder, shape = RoundedCornerShape(8.dp))
+                .clip(KiyoriUiShapes.small)
+                .border(width = 1.dp, color = theme.gutterBorder, shape = KiyoriUiShapes.small)
                 .clickable(onClick = onClick)
                 .padding(4.dp),
         contentAlignment = Alignment.Center
     ) {
         Text(
             text = symbol,
-            fontSize = 18.sp,
+            style = MaterialTheme.typography.titleMedium,
             textAlign = TextAlign.Center,
             color = theme.textColor
         )

@@ -3,7 +3,6 @@ package com.kiyori.feature.extensions.screens.mcp.components
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -106,7 +105,7 @@ fun MCPCommandsEditDialog(
 
                 // 提示信息
                 Card(
-                        shape = RoundedCornerShape(8.dp),
+                        shape = KiyoriUiShapes.small,
                         colors =
                                 CardDefaults.cardColors(
                                         containerColor =
@@ -182,7 +181,7 @@ fun MCPCommandsEditDialog(
                         modifier =
                                 Modifier.fillMaxWidth()
                                         .heightIn(min = 160.dp, max = 240.dp)
-                                        .clip(RoundedCornerShape(8.dp))
+                                        .clip(KiyoriUiShapes.small)
                                         .background(
                                                 MaterialTheme.colorScheme.surfaceVariant.copy(
                                                         alpha = 0.5f

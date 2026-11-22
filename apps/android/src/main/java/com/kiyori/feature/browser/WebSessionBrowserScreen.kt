@@ -2,15 +2,7 @@ package com.kiyori.feature.browser
 
 import android.net.Uri
 import android.text.format.Formatter
-import android.widget.Toast
 import androidx.activity.compose.BackHandler
-import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.ui.graphics.luminance
-import androidx.compose.material.icons.outlined.FullscreenExit
-import androidx.compose.material3.Icon
-import androidx.compose.material3.FilledIconButton
-import kotlinx.coroutines.launch
-import com.kiyori.data.preferences.UserPreferencesManager
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
@@ -37,9 +29,10 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Language
-import androidx.compose.material3.AlertDialog
+import androidx.compose.material.icons.outlined.FullscreenExit
+import androidx.compose.material3.FilledIconButton
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -50,10 +43,12 @@ import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
@@ -86,6 +81,7 @@ import com.ai.assistance.operit.core.tools.defaultTool.websession.browser.buildW
 import com.ai.assistance.operit.core.tools.defaultTool.websession.browser.currentPluginRoute
 import com.ai.assistance.operit.core.tools.defaultTool.websession.browser.popBrowserPluginRoute
 import com.ai.assistance.operit.core.tools.defaultTool.websession.browser.pushBrowserPluginRoute
+import com.kiyori.data.preferences.UserPreferencesManager
 import com.kiyori.design.theme.KiyoriBrowserTheme
 import com.kiyori.design.theme.KiyoriUiShapes
 import com.kiyori.feature.browser.WebSessionBrowserNetworkLog
@@ -98,12 +94,12 @@ import com.kiyori.feature.browser.chrome.WebSessionBrowserTabOverview
 import com.kiyori.feature.browser.chrome.resolveWebSessionBrowserChromeLayout
 import com.kiyori.runtime.browser.browser.BrowserAdBlockState
 import com.kiyori.runtime.browser.browser.BrowserDiagnosticScope
-import com.kiyori.runtime.browser.browser.BrowserNetworkLogEntryKind
 import com.kiyori.runtime.browser.browser.BrowserDownloadEngine
 import com.kiyori.runtime.browser.browser.BrowserDownloadRenameMode
 import com.kiyori.runtime.browser.browser.BrowserGestureNavigationFrameLayout
 import com.kiyori.runtime.browser.browser.BrowserHomeMode
 import com.kiyori.runtime.browser.browser.BrowserImageViewerItem
+import com.kiyori.runtime.browser.browser.BrowserNetworkLogEntryKind
 import com.kiyori.runtime.browser.browser.BrowserPluginKind
 import com.kiyori.runtime.browser.browser.DEFAULT_BROWSER_HOME_URL
 import com.kiyori.runtime.browser.browser.INITIAL_BROWSER_HOME_URL
@@ -126,9 +122,12 @@ import com.kiyori.runtime.player.PlayerMediaSource
 import com.kiyori.runtime.player.PlayerPresentation
 import com.kiyori.runtime.player.PlayerSession
 import com.kiyori.runtime.player.PlayerSessionState
+import com.kiyori.ui.components.KiyoriAlertDialog
+import com.kiyori.ui.components.KiyoriOutlinedTextField
 import java.util.Locale
 import kotlin.math.roundToInt
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 
 internal fun WebSessionBrowserSheetRoute.isWebSessionBrowserDrawerRoute(): Boolean =
     this != WebSessionBrowserSheetRoute.NONE &&
@@ -173,7 +172,7 @@ internal fun WebSessionBrowserScreen(
     onCloseCurrentTab: () -> Unit,
     onCloseAllTabs: (WebSessionProfile) -> Unit,
     onRemoveBookmark: (String) -> Unit,
-    onBookmarkMutation: (WebSessionBookmarkMutation) -> Unit,
+    onBookmarkMutation: suspend (WebSessionBookmarkMutation) -> Unit,
     onOpenBookmarkInTab: (String, Boolean) -> Unit,
     onOpenUrl: (String) -> Unit,
     onOpenExternalUrl: (String) -> Unit,
@@ -1134,7 +1133,7 @@ internal fun WebSessionBrowserScreen(
         }
 
         hostState.pluginEditorExitPromptDraftId?.let { draftId ->
-            AlertDialog(
+            KiyoriAlertDialog(
                 onDismissRequest = {
                     onHostStateChange { current ->
                         current.copy(pluginEditorExitPromptDraftId = null)
@@ -1251,13 +1250,7 @@ internal fun WebSessionBrowserScreen(
                 folderOptions = bookmarkFolderOptions,
                 onDismiss = { addBookmarkDraft = null },
                 onConfirm = { confirmed ->
-                    if (normalizeWebSessionBookmarkUrl(confirmed.url) == null) {
-                        Toast.makeText(context, "请输入有效的 HTTP 或 HTTPS 网址", Toast.LENGTH_SHORT).show()
-                    } else {
-                        onBookmarkMutation(WebSessionBookmarkMutation.SaveBookmark(confirmed, secret = false))
-                        addBookmarkDraft = null
-                        Toast.makeText(context, "书签已保存", Toast.LENGTH_SHORT).show()
-                    }
+                    onBookmarkMutation(WebSessionBookmarkMutation.SaveBookmark(confirmed, secret = false))
                 },
             )
         }
@@ -1455,7 +1448,7 @@ private fun PendingDialogOverlay(
                     style = MaterialTheme.typography.bodyMedium
                 )
                 if (dialog.type.equals("prompt", ignoreCase = true)) {
-                    OutlinedTextField(
+                    KiyoriOutlinedTextField(
                         value = promptValue,
                         onValueChange = onPromptValueChange,
                         modifier = Modifier.fillMaxWidth(),
@@ -1492,7 +1485,7 @@ private fun WebSessionBrowserDrawerContent(
     adBlockState: BrowserAdBlockState,
     networkProxyEnabled: Boolean,
     onDismiss: () -> Unit,
-    onBookmarkMutation: (WebSessionBookmarkMutation) -> Unit,
+    onBookmarkMutation: suspend (WebSessionBookmarkMutation) -> Unit,
     onOpenBookmarkInTab: (String, Boolean) -> Unit,
     onOpenUrl: (String) -> Unit,
     onOpenHistoryEntry: (WebSessionHistoryEntry) -> Boolean,

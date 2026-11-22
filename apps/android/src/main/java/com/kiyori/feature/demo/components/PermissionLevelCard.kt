@@ -41,6 +41,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -49,6 +50,7 @@ import androidx.compose.ui.unit.sp
 import com.ai.assistance.operit.R
 import com.kiyori.data.preferences.androidPermissionPreferences
 import com.kiyori.design.theme.KiyoriSemanticTone
+import com.kiyori.design.theme.KiyoriUiShapes
 import com.kiyori.design.theme.resolveColors
 import com.kiyori.platform.util.AppLogger
 import com.kiyori.runtime.tools.system.AndroidPermissionLevel
@@ -56,7 +58,6 @@ import com.kiyori.runtime.tools.system.AndroidShellExecutor
 import com.kiyori.ui.components.KiyoriSemanticIconBadge
 import com.kiyori.ui.components.kiyoriIconColor
 import kotlinx.coroutines.launch
-import androidx.compose.ui.platform.LocalResources
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalAnimationApi::class)
 @Composable
@@ -139,7 +140,7 @@ fun PermissionLevelCard(
 
     Card(
             modifier = Modifier.fillMaxWidth().padding(bottom = 12.dp),
-            shape = RoundedCornerShape(12.dp),
+            shape = KiyoriUiShapes.control,
             colors =
                     CardDefaults.cardColors(
                             containerColor = MaterialTheme.colorScheme.surface,
@@ -171,7 +172,7 @@ fun PermissionLevelCard(
                         contentDescription = stringResource(R.string.permission_level_icon),
                         containerSize = 34.dp,
                         iconSize = 19.dp,
-                        shape = RoundedCornerShape(10.dp)
+                        shape = KiyoriUiShapes.control
                 )
 
                 Spacer(modifier = Modifier.width(10.dp))
@@ -242,7 +243,7 @@ fun PermissionLevelCard(
                                             .widthIn(max = 120.dp)
                                             .heightIn(max = 32.dp),
                             contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
-                            shape = RoundedCornerShape(4.dp),
+                            shape = KiyoriUiShapes.extraSmall,
                             colors =
                                     ButtonDefaults.buttonColors(
                                             containerColor = MaterialTheme.colorScheme.primary
@@ -250,7 +251,7 @@ fun PermissionLevelCard(
                     ) {
                         Text(
                             text = stringResource(R.string.set_as_current_level), 
-                            fontSize = 12.sp,
+                            style = MaterialTheme.typography.bodySmall,
                             textAlign = TextAlign.Center,
                             modifier = Modifier.fillMaxWidth()
                         ) 
@@ -488,7 +489,7 @@ private fun PermissionLevelSelector(
                     text = {
                         Text(
                                 text = level.name,
-                                fontSize = 12.sp,
+                                style = MaterialTheme.typography.bodySmall,
                                 fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal,
                                 color =
                                         when {
@@ -530,7 +531,7 @@ private fun PermissionSectionContainer(
     Box(
             modifier =
                     Modifier.fillMaxWidth()
-                            .clip(RoundedCornerShape(8.dp))
+                            .clip(KiyoriUiShapes.small)
                             .let {
                                 when {
                                     // 当前活动权限级别用实线边框
@@ -538,7 +539,7 @@ private fun PermissionSectionContainer(
                                             it.border(
                                                     1.dp,
                                                     MaterialTheme.colorScheme.primary,
-                                                    RoundedCornerShape(8.dp)
+                                                    KiyoriUiShapes.small
                                             )
                                     // 仅查看的权限级别没有特殊边框
                                     else -> it
@@ -612,7 +613,7 @@ private fun StandardPermissionSection(
         // 使用Surface提供一个轻微的背景色，而不是独立的卡片
         Surface(
                 color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.2f),
-                shape = RoundedCornerShape(8.dp)
+                shape = KiyoriUiShapes.small
         ) {
             Column(
                     modifier = Modifier.padding(8.dp),
@@ -699,7 +700,7 @@ private fun AccessibilityPermissionSection(
 
         Surface(
                 color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.2f),
-                shape = RoundedCornerShape(8.dp)
+                shape = KiyoriUiShapes.small
         ) {
             Column(
                     modifier = Modifier.padding(8.dp),
@@ -767,7 +768,7 @@ private fun AccessibilityPermissionSection(
 
         Surface(
                 color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.2f),
-                shape = RoundedCornerShape(8.dp)
+                shape = KiyoriUiShapes.small
         ) {
             Column(
                     modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
@@ -865,7 +866,7 @@ private fun AdminPermissionSection(
         val warningColors = KiyoriSemanticTone.ORANGE.resolveColors()
         Surface(
                 color = warningColors.container,
-                shape = RoundedCornerShape(8.dp),
+                shape = KiyoriUiShapes.small,
                 border = BorderStroke(1.dp, warningColors.icon.copy(alpha = 0.5f))
         ) {
             Row(
@@ -896,7 +897,7 @@ private fun AdminPermissionSection(
 
         Surface(
                 color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.2f),
-                shape = RoundedCornerShape(8.dp)
+                shape = KiyoriUiShapes.small
         ) {
             Column(
                     modifier = Modifier.padding(8.dp),
@@ -1004,7 +1005,7 @@ private fun DebuggerPermissionSection(
 
         Surface(
                 color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.2f),
-                shape = RoundedCornerShape(8.dp)
+                shape = KiyoriUiShapes.small
         ) {
             Column(
                     modifier = Modifier.padding(8.dp),
@@ -1072,7 +1073,7 @@ private fun DebuggerPermissionSection(
 
         Surface(
                 color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.2f),
-                shape = RoundedCornerShape(8.dp)
+                shape = KiyoriUiShapes.small
         ) {
             Column(
                     modifier = Modifier.padding(8.dp),
@@ -1170,7 +1171,7 @@ private fun RootPermissionSection(
 
         Surface(
                 color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.2f),
-                shape = RoundedCornerShape(8.dp)
+                shape = KiyoriUiShapes.small
         ) {
             Column(
                     modifier = Modifier.padding(8.dp),
@@ -1240,7 +1241,7 @@ private fun RootPermissionSection(
         // Root权限状态
         Surface(
                 color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.2f),
-                shape = RoundedCornerShape(8.dp)
+                shape = KiyoriUiShapes.small
         ) {
             Column(
                     modifier = Modifier.padding(8.dp),
@@ -1259,7 +1260,7 @@ private fun RootPermissionSection(
 
         Surface(
                 color = MaterialTheme.colorScheme.primary.copy(alpha = 0.08f),
-                shape = RoundedCornerShape(8.dp)
+                shape = KiyoriUiShapes.small
         ) {
             Row(
                     modifier = Modifier.padding(12.dp),

@@ -31,7 +31,6 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
@@ -81,7 +80,7 @@ import androidx.core.net.toUri
 import androidx.core.view.WindowCompat
 import com.ai.assistance.operit.R
 import com.kiyori.design.theme.KiyoriTopBarGeometry
-import com.kiyori.ui.components.KiyoriTopBarIconButton
+import com.kiyori.design.theme.KiyoriUiShapes
 import com.kiyori.runtime.browser.browser.BROWSER_READER_EXTRACTION_SCRIPT
 import com.kiyori.runtime.browser.browser.BROWSER_READER_FONT_SCALES
 import com.kiyori.runtime.browser.browser.BROWSER_READER_MAX_CHARACTERS
@@ -92,6 +91,7 @@ import com.kiyori.runtime.browser.browser.browserReaderFontScaleIndex
 import com.kiyori.runtime.browser.browser.browserReaderSpeechText
 import com.kiyori.runtime.browser.browser.parseBrowserReaderArticle
 import com.kiyori.ui.common.rememberLocal
+import com.kiyori.ui.components.KiyoriTopBarIconButton
 
 // 正文保留独立字号和行距；界面配色与系统栏跟随宿主，深色模式不再突然切到白屏。
 private val READER_BACKGROUND: Color @Composable get() = MaterialTheme.colorScheme.surface
@@ -609,7 +609,7 @@ private fun BrowserReaderContent(
                         modifier = Modifier
                             .width(40.dp)
                             .height(2.dp)
-                            .clip(RoundedCornerShape(999.dp))
+                            .clip(KiyoriUiShapes.pill)
                             .background(READER_DIVIDER),
                     )
                     Spacer(modifier = Modifier.height(14.dp))
@@ -701,7 +701,7 @@ private fun BrowserReaderBlockView(
                     modifier = Modifier
                         .width(3.dp)
                         .fillMaxHeight()
-                        .clip(RoundedCornerShape(999.dp))
+                        .clip(KiyoriUiShapes.pill)
                         .background(READER_DIVIDER),
                 )
                 Spacer(modifier = Modifier.width(12.dp))
@@ -719,7 +719,7 @@ private fun BrowserReaderBlockView(
             Box(
                 modifier = container
                     .padding(bottom = 14.dp)
-                    .clip(RoundedCornerShape(8.dp))
+                    .clip(KiyoriUiShapes.small)
                     .background(READER_SURFACE)
                     .padding(horizontal = 12.dp, vertical = 10.dp),
             ) {

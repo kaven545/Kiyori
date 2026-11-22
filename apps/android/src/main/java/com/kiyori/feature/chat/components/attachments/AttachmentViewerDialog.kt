@@ -20,7 +20,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.VolumeUp
@@ -244,7 +243,7 @@ fun AttachmentViewerDialog(
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .heightIn(max = mediaMaxHeight)
-                                    .clip(RoundedCornerShape(8.dp))
+                                    .clip(KiyoriUiShapes.small)
                             ) {
                                 Image(
                                     bitmap = imageBitmapState.value!!.asImageBitmap(),
@@ -307,7 +306,7 @@ fun AttachmentViewerDialog(
                                 .border(
                                     width = 1.dp,
                                     color = MaterialTheme.colorScheme.surfaceVariant,
-                                    shape = RoundedCornerShape(4.dp)
+                                    shape = KiyoriUiShapes.extraSmall
                                 )
                                 .padding(8.dp)
                                 .verticalScroll(rememberScrollState())

@@ -27,10 +27,12 @@ import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import com.kiyori.runtime.browser.browser.*
 import com.kiyori.runtime.player.*
+import com.kiyori.ui.components.KiyoriAlertDialog
+import com.kiyori.ui.components.KiyoriOutlinedTextField
+import java.util.Base64
 import kotlinx.coroutines.*
 import org.json.JSONArray
 import org.json.JSONObject
-import java.util.Base64
 
 internal typealias AnimeRun = (String,suspend () -> Unit) -> Unit
 
@@ -104,7 +106,7 @@ internal typealias AnimeRun = (String,suspend () -> Unit) -> Unit
         } }
         }
         if(repositoryOptions) {
-        item { OutlinedTextField(repository,{ repository = it },Modifier.fillMaxWidth(),label = { Text("规则仓库根地址") },singleLine = true) }
+        item { KiyoriOutlinedTextField(repository,{ repository = it },Modifier.fillMaxWidth(),label = { Text("规则仓库根地址") },singleLine = true) }
         item { FlowRow(Modifier.fillMaxWidth(),horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Button({ run("读取规则仓库") {
                 val normalized = normalizedRepository(repository); val items = network.catalog(normalized)
@@ -200,15 +202,15 @@ internal typealias AnimeRun = (String,suspend () -> Unit) -> Unit
             }
         }
     }
-    if(removeSelection) AlertDialog(onDismissRequest = { removeSelection = false },title = { Text("移除 ${selection?.size} 条规则？") },text = { Text("观看历史和离线下载保留。") },
+    if(removeSelection) KiyoriAlertDialog(onDismissRequest = { removeSelection = false },title = { Text("移除 ${selection?.size} 条规则？") },text = { Text("观看历史和离线下载保留。") },
         confirmButton = { TextButton({ run("批量移除规则") {
             val keys = selection.orEmpty()
             repo.update { s -> s.copy(rules = s.rules.filter { it.key !in keys },disabled = s.disabled - keys,
                 deletedRules = s.deletedRules + keys.associateWith { System.currentTimeMillis() }) }
             selection = null; removeSelection = false
-        } }) { Text("确认移除") } },dismissButton = { TextButton({ removeSelection = false }) { Text("取消") } })
-    importText?.let { value -> AlertDialog(onDismissRequest = { importText = null },title = { Text("导入 Kazumi 规则") },
-        text = { OutlinedTextField(value,{ importText = it },Modifier.fillMaxWidth().heightIn(min = 180.dp,max = 360.dp),
+        } }, colors = androidx.compose.material3.ButtonDefaults.textButtonColors(contentColor = androidx.compose.material3.MaterialTheme.colorScheme.error)) { Text("确认移除") } },dismissButton = { TextButton({ removeSelection = false }) { Text("取消") } })
+    importText?.let { value -> KiyoriAlertDialog(onDismissRequest = { importText = null },title = { Text("导入 Kazumi 规则") },
+        text = { KiyoriOutlinedTextField(value,{ importText = it },Modifier.fillMaxWidth().heightIn(min = 180.dp,max = 360.dp),
             label = { Text("JSON、kazumi:// 或规则文件 URL") },minLines = 5) },
         confirmButton = { TextButton({ run("导入规则") {
             val raw = if(value.trim().startsWith("https://") || value.trim().startsWith("http://")) network.get(animeUrl(value)) else value
@@ -220,8 +222,8 @@ internal typealias AnimeRun = (String,suspend () -> Unit) -> Unit
             imported(repo.importRules(raw)); edit = null; editorError = null
         } catch(e: CancellationException) { throw e } catch(e: Exception) { editorError = e.message; throw e }
     } } }
-    remove?.let { rule -> AlertDialog(onDismissRequest = { remove = null },title = { Text("移除 ${rule.name}？") },text = { Text("观看历史保留；重新导入同名规则后可继续观看。") },
-        confirmButton = { TextButton({ run("移除规则") { repo.deleteRule(rule); remove = null } }) { Text("移除") } },dismissButton = { TextButton({ remove = null }) { Text("取消") } }) }
+    remove?.let { rule -> KiyoriAlertDialog(onDismissRequest = { remove = null },title = { Text("移除 ${rule.name}？") },text = { Text("观看历史保留；重新导入同名规则后可继续观看。") },
+        confirmButton = { TextButton({ run("移除规则") { repo.deleteRule(rule); remove = null } }, colors = androidx.compose.material3.ButtonDefaults.textButtonColors(contentColor = androidx.compose.material3.MaterialTheme.colorScheme.error)) { Text("移除") } },dismissButton = { TextButton({ remove = null }) { Text("取消") } }) }
     testRule?.let { rule -> Dialog({ testRule = null },properties = DialogProperties(usePlatformDefaultWidth = false)) {
         Surface(Modifier.fillMaxSize().padding(12.dp),shape = MaterialTheme.shapes.medium) { Column(Modifier.padding(12.dp)) {
             Text("${rule.name} · 规则测试",style = MaterialTheme.typography.titleMedium)
@@ -309,8 +311,8 @@ internal typealias AnimeRun = (String,suspend () -> Unit) -> Unit
         }
     }
     }
-    deletion?.let { ids -> AlertDialog(onDismissRequest = { deletion = null },title = { Text("删除 ${ids.size} 个下载及离线文件？") },
-        confirmButton = { TextButton({ ids.forEach { manager.performAction(it,BrowserDownloadAction.DELETE_WITH_FILE) }; run("删除下载关联") { repo.removeDownloads(ids) }; deletion = null }) { Text("删除文件") } },
+    deletion?.let { ids -> KiyoriAlertDialog(onDismissRequest = { deletion = null },title = { Text("删除 ${ids.size} 个下载及离线文件？") },
+        confirmButton = { TextButton({ ids.forEach { manager.performAction(it,BrowserDownloadAction.DELETE_WITH_FILE) }; run("删除下载关联") { repo.removeDownloads(ids) }; deletion = null }, colors = androidx.compose.material3.ButtonDefaults.textButtonColors(contentColor = androidx.compose.material3.MaterialTheme.colorScheme.error)) { Text("删除文件") } },
         dismissButton = { TextButton({ deletion = null }) { Text("取消") } }) }
 }
 

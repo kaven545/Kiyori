@@ -55,6 +55,7 @@ import com.ai.assistance.operit.R
 import com.ai.assistance.operit.util.streamnative.nativeMarkdownSplitByBlock
 import com.ai.assistance.operit.util.streamnative.nativeMarkdownSplitByInline
 import com.ai.assistance.operit.util.streamnative.stripMarkdownInlineCodeDelimiters
+import com.kiyori.design.theme.KiyoriUiShapes
 import com.kiyori.platform.util.AppLogger
 import com.kiyori.platform.util.markdown.MarkdownNode
 import com.kiyori.platform.util.markdown.MarkdownNodeStable
@@ -283,7 +284,7 @@ class DefaultXmlRenderer : XmlContentRenderer {
                     .padding(vertical = 4.dp)
                     .semantics { contentDescription = xmlBlockDesc },
                 color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.1f),
-                shape = RoundedCornerShape(4.dp)
+                shape = KiyoriUiShapes.extraSmall
         ) {
             Column(
                     modifier =
@@ -688,7 +689,7 @@ fun StreamMarkdownRenderer(
     }
 
     // 渲染Markdown内容 - 使用统一的Canvas渲染器
-    Surface(modifier = modifier, color = Color.Transparent, shape = RoundedCornerShape(4.dp)) {
+    Surface(modifier = modifier, color = Color.Transparent, shape = KiyoriUiShapes.extraSmall) {
         CompositionLocalProvider(LocalMarkdownRenderMode provides MarkdownRenderMode.STREAMING) {
             key(rendererId) {
                 UnifiedMarkdownCanvas(
@@ -1085,7 +1086,7 @@ fun StreamMarkdownRenderer(
     }
 
     // 渲染Markdown内容 - 使用统一的Canvas渲染器
-    Surface(modifier = modifier, color = Color.Transparent, shape = RoundedCornerShape(4.dp)) {
+    Surface(modifier = modifier, color = Color.Transparent, shape = KiyoriUiShapes.extraSmall) {
         CompositionLocalProvider(LocalMarkdownRenderMode provides MarkdownRenderMode.STATIC) {
             key(rendererId) {
                 UnifiedMarkdownCanvas(

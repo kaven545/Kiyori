@@ -2,7 +2,6 @@ package com.kiyori.feature.demo.wizards
 
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Update
@@ -16,6 +15,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.ai.assistance.operit.R
+import com.kiyori.design.theme.KiyoriUiShapes
 import com.kiyori.ui.components.kiyoriIconColor
 
 @Composable
@@ -38,7 +38,7 @@ fun ShizukuWizardCard(
     Surface(
             modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp),
             color = MaterialTheme.colorScheme.surface,
-            shape = RoundedCornerShape(12.dp),
+            shape = KiyoriUiShapes.control,
             tonalElevation = 1.dp,
             shadowElevation = 0.dp
     ) {
@@ -92,12 +92,12 @@ fun ShizukuWizardCard(
                 TextButton(
                         onClick = { onToggleWizard(!showWizard) },
                         contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
-                        shape = RoundedCornerShape(8.dp)
+                        shape = KiyoriUiShapes.small
                 ) {
                     Text(
                             if (showWizard) stringResource(R.string.wizard_collapse)
                             else stringResource(R.string.wizard_expand),
-                            fontSize = 14.sp,
+                            style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.primary
                     )
                 }
@@ -112,7 +112,7 @@ fun ShizukuWizardCard(
                     color =
                             if (isComplete) MaterialTheme.colorScheme.primary.copy(alpha = 0.08f)
                             else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f),
-                    shape = RoundedCornerShape(8.dp)
+                    shape = KiyoriUiShapes.small
             ) {
                 Column(modifier = Modifier.padding(12.dp)) {
                     // 进度指示器
@@ -192,11 +192,11 @@ fun ShizukuWizardCard(
                                         onClick = onInstallBundled,
                                         modifier = Modifier.fillMaxWidth(),
                                         contentPadding = PaddingValues(vertical = 12.dp),
-                                        shape = RoundedCornerShape(8.dp)
+                                        shape = KiyoriUiShapes.small
                                 ) {
                                     Text(
                                             stringResource(R.string.shizuku_wizard_install_bundled),
-                                            fontSize = 14.sp
+                                            style = MaterialTheme.typography.bodyMedium
                                     )
                                 }
                             }
@@ -219,7 +219,7 @@ fun ShizukuWizardCard(
                                             MaterialTheme.colorScheme.primaryContainer.copy(
                                                     alpha = 0.3f
                                             ),
-                                    shape = RoundedCornerShape(8.dp)
+                                    shape = KiyoriUiShapes.small
                             ) {
                                 Column(modifier = Modifier.padding(12.dp)) {
                                     Text(
@@ -256,7 +256,7 @@ fun ShizukuWizardCard(
                                             MaterialTheme.colorScheme.secondaryContainer.copy(
                                                     alpha = 0.3f
                                             ),
-                                    shape = RoundedCornerShape(8.dp)
+                                    shape = KiyoriUiShapes.small
                             ) {
                                 Column(modifier = Modifier.padding(12.dp)) {
                                     Text(
@@ -294,11 +294,11 @@ fun ShizukuWizardCard(
                                         onClick = onWatchTutorial,
                                         modifier = Modifier.weight(1f),
                                         contentPadding = PaddingValues(vertical = 12.dp),
-                                        shape = RoundedCornerShape(8.dp)
+                                        shape = KiyoriUiShapes.small
                                 ) {
                                     Text(
                                             stringResource(R.string.wizard_open_docs),
-                                            fontSize = 14.sp
+                                            style = MaterialTheme.typography.bodyMedium
                                     )
                                 }
 
@@ -306,11 +306,11 @@ fun ShizukuWizardCard(
                                         onClick = onOpenShizuku,
                                         modifier = Modifier.weight(1f),
                                         contentPadding = PaddingValues(vertical = 12.dp),
-                                        shape = RoundedCornerShape(8.dp)
+                                        shape = KiyoriUiShapes.small
                                 ) {
                                     Text(
                                             stringResource(R.string.shizuku_wizard_open_shizuku),
-                                            fontSize = 14.sp
+                                            style = MaterialTheme.typography.bodyMedium
                                     )
                                 }
                             }
@@ -330,7 +330,7 @@ fun ShizukuWizardCard(
 
                             Surface(
                                     color = MaterialTheme.colorScheme.errorContainer,
-                                    shape = RoundedCornerShape(8.dp)
+                                    shape = KiyoriUiShapes.small
                             ) {
                                 Column(modifier = Modifier.padding(12.dp)) {
                                     Text(
@@ -362,12 +362,12 @@ fun ShizukuWizardCard(
                             Button(
                                     onClick = onRequestPermission,
                                     modifier = Modifier.fillMaxWidth(),
-                                    shape = RoundedCornerShape(8.dp),
+                                    shape = KiyoriUiShapes.small,
                                     contentPadding = PaddingValues(vertical = 12.dp)
                             ) {
                                 Text(
                                         stringResource(R.string.shizuku_wizard_grant_permission),
-                                        fontSize = 14.sp
+                                        style = MaterialTheme.typography.bodyMedium
                                 )
                             }
                         }
@@ -378,7 +378,7 @@ fun ShizukuWizardCard(
                         Column {
                             Surface(
                                     color = MaterialTheme.colorScheme.primaryContainer,
-                                    shape = RoundedCornerShape(8.dp)
+                                    shape = KiyoriUiShapes.small
                             ) {
                                 Row(
                                         modifier = Modifier.padding(16.dp),
@@ -407,7 +407,7 @@ fun ShizukuWizardCard(
 
                                 Surface(
                                         color = MaterialTheme.colorScheme.secondaryContainer,
-                                        shape = RoundedCornerShape(8.dp)
+                                        shape = KiyoriUiShapes.small
                                 ) {
                                     Column(modifier = Modifier.padding(16.dp)) {
                                         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -458,7 +458,7 @@ fun ShizukuWizardCard(
                                                     color =
                                                             MaterialTheme.colorScheme.background
                                                                     .copy(alpha = 0.5f),
-                                                    shape = RoundedCornerShape(4.dp)
+                                                    shape = KiyoriUiShapes.extraSmall
                                             ) {
                                                 Column(modifier = Modifier.padding(8.dp)) {
                                                     Text(
@@ -502,7 +502,7 @@ fun ShizukuWizardCard(
                                                 onClick = onUpdateShizuku,
                                                 modifier = Modifier.fillMaxWidth(),
                                                 contentPadding = PaddingValues(vertical = 12.dp),
-                                                shape = RoundedCornerShape(8.dp)
+                                                shape = KiyoriUiShapes.small
                                         ) {
                                             Row(verticalAlignment = Alignment.CenterVertically) {
                                                 Icon(
@@ -517,7 +517,7 @@ fun ShizukuWizardCard(
                                                         stringResource(
                                                                 R.string.shizuku_wizard_update
                                                         ),
-                                                        fontSize = 14.sp
+                                                        style = MaterialTheme.typography.bodyMedium
                                                 )
                                             }
                                         }

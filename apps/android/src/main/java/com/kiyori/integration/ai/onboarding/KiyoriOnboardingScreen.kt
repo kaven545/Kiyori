@@ -51,8 +51,8 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.filled.DoneAll
 import androidx.compose.material.icons.filled.Clear
+import androidx.compose.material.icons.filled.DoneAll
 import androidx.compose.material.icons.outlined.AccountTree
 import androidx.compose.material.icons.outlined.Apps
 import androidx.compose.material.icons.outlined.Audiotrack
@@ -70,7 +70,6 @@ import androidx.compose.material.icons.outlined.Security
 import androidx.compose.material.icons.outlined.Shield
 import androidx.compose.material.icons.outlined.Terminal
 import androidx.compose.material.icons.outlined.Tune
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Checkbox
@@ -133,6 +132,7 @@ import com.kiyori.feature.agreement.screens.KiyoriLegalDocument
 import com.kiyori.platform.logging.KiyoriLogger
 import com.kiyori.runtime.tools.system.RootAuthorizer
 import com.kiyori.ui.common.icons.KiyoriActionIcons
+import com.kiyori.ui.components.KiyoriAlertDialog
 import kotlinx.coroutines.launch
 
 @Composable
@@ -758,7 +758,7 @@ internal fun KiyoriOnboardingScreen(
                 }
             }
             if (showAgreementExitConfirmation) {
-                AlertDialog(
+                KiyoriAlertDialog(
                     onDismissRequest = { showAgreementExitConfirmation = false },
                     title = { Text(stringResource(R.string.onb_p5_exit_title)) },
                     text = { Text(stringResource(R.string.onb_p5_exit_body)) },

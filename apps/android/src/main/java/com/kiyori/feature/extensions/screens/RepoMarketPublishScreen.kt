@@ -17,7 +17,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ArrowDropDown
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.outlined.Terminal
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -29,7 +28,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -45,6 +43,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
@@ -52,14 +51,15 @@ import com.ai.assistance.operit.R
 import com.ai.assistance.operit.data.api.MarketStatsApiService
 import com.ai.assistance.operit.data.api.MarketV2Entry
 import com.ai.assistance.operit.data.api.MarketV2ManifestCategory
-import com.kiyori.ui.components.LocalIsCurrentScreen
 import com.kiyori.app.ai.navigation.RegisterRouteBackGuard
 import com.kiyori.feature.extensions.market.MarketStatsType
 import com.kiyori.feature.extensions.screens.market.viewmodel.RepoMarketPublishViewModel
 import com.kiyori.feature.extensions.screens.market.viewmodel.RepoPublishDraft
 import com.kiyori.feature.extensions.screens.market.viewmodel.RepoPublishSuccessAction
+import com.kiyori.ui.components.KiyoriAlertDialog
+import com.kiyori.ui.components.KiyoriOutlinedTextField
+import com.kiyori.ui.components.LocalIsCurrentScreen
 import kotlinx.coroutines.CancellationException
-import androidx.compose.ui.platform.LocalResources
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -164,7 +164,7 @@ fun RepoMarketPublishScreen(
     ) {
         RepoPublishInfoCard(type = type, isEditMode = isEditMode, isVersionMode = isVersionMode)
 
-        OutlinedTextField(
+        KiyoriOutlinedTextField(
             value = title,
             onValueChange = { title = it },
             label = { Text(repoNameLabel(type)) },
@@ -174,7 +174,7 @@ fun RepoMarketPublishScreen(
             isError = title.isBlank()
         )
 
-        OutlinedTextField(
+        KiyoriOutlinedTextField(
             value = description,
             onValueChange = { description = it },
             label = { Text(repoDescriptionLabel(type)) },
@@ -185,7 +185,7 @@ fun RepoMarketPublishScreen(
             isError = description.isBlank()
         )
 
-        OutlinedTextField(
+        KiyoriOutlinedTextField(
             value = detail,
             onValueChange = { detail = it },
             label = { Text(stringResource(R.string.market_detail_section_details)) },
@@ -195,7 +195,7 @@ fun RepoMarketPublishScreen(
             enabled = !isPublishing
         )
 
-        OutlinedTextField(
+        KiyoriOutlinedTextField(
             value = repositoryUrl,
             onValueChange = {
                 if (!isEditMode) {
@@ -252,7 +252,7 @@ fun RepoMarketPublishScreen(
 
         if (!isEditMode || isVersionMode) {
             if (type == MarketStatsType.MCP) {
-                OutlinedTextField(
+                KiyoriOutlinedTextField(
                     value = installConfig,
                     onValueChange = { installConfig = it },
                     label = { Text(stringResource(R.string.install_config)) },
@@ -268,7 +268,7 @@ fun RepoMarketPublishScreen(
                 )
             }
 
-            OutlinedTextField(
+            KiyoriOutlinedTextField(
                 value = version,
                 onValueChange = { version = it },
                 label = { Text(stringResource(if (isVersionMode) R.string.repo_publish_new_version_label else R.string.version_label)) },
@@ -374,7 +374,7 @@ fun RepoMarketPublishScreen(
     }
 
     if (isCurrentScreen && showDiscard) {
-        AlertDialog(
+        KiyoriAlertDialog(
             onDismissRequest = { showDiscard = false },
             title = { Text(stringResource(R.string.pkg_env_discard_title)) },
             text = { Text(stringResource(R.string.market_publish_discard_message)) },
@@ -385,7 +385,7 @@ fun RepoMarketPublishScreen(
         )
     }
     if (isCurrentScreen) successAction?.let { action ->
-        AlertDialog(
+        KiyoriAlertDialog(
             onDismissRequest = { },
             title = { Text(stringResource(repoSuccessTitle(action))) },
             text = { Text(repoSuccessMessage(type = type, action = action)) },
@@ -419,7 +419,7 @@ private fun RepoCategoryDropdown(
             .orEmpty()
 
     Box(modifier = modifier) {
-        OutlinedTextField(
+        KiyoriOutlinedTextField(
             value = selectedLabel,
             onValueChange = {},
             label = { Text(stringResource(R.string.market_detail_category_label)) },
@@ -515,7 +515,7 @@ private fun RepoPublishConfirmDialog(
     onDismiss: () -> Unit,
     onConfirm: () -> Unit
 ) {
-    AlertDialog(
+    KiyoriAlertDialog(
         onDismissRequest = onDismiss,
         title = {
             Text(

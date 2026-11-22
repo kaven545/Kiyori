@@ -43,6 +43,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.ai.assistance.operit.R
 import com.kiyori.design.theme.KiyoriSemanticTone
+import com.kiyori.design.theme.KiyoriUiShapes
 import com.kiyori.design.theme.resolveColors
 import com.kiyori.feature.extensions.components.EmptyState
 import com.kiyori.runtime.extensions.toolpkg.PackageManager
@@ -163,12 +164,12 @@ fun PluginTabContent(
                                 .fillMaxWidth()
                                 .then(
                                     if (isDragging) {
-                                        Modifier.shadow(elevation, RoundedCornerShape(12.dp))
+                                        Modifier.shadow(elevation, KiyoriUiShapes.control)
                                     } else {
                                         Modifier
                                     }
                                 ),
-                            shape = RoundedCornerShape(12.dp),
+                            shape = KiyoriUiShapes.control,
                             // Keep the dragged item opaque so its elevation shadow is not composited with the page behind it.
                             color = if (isDragging) {
                                 MaterialTheme.colorScheme.surfaceVariant
@@ -189,7 +190,7 @@ fun PluginTabContent(
                                             MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.3f)
                                         }
                                     ),
-                                shape = RoundedCornerShape(12.dp)
+                                shape = KiyoriUiShapes.control
                             ) {
                                 Row(
                                     modifier = Modifier

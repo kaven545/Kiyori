@@ -11,12 +11,11 @@ import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.text.input.TextFieldLineLimits
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.input.TextFieldLineLimits
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
@@ -34,6 +33,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
@@ -58,17 +58,16 @@ import com.kiyori.data.preferences.ModelConfigManager
 import com.kiyori.data.preferences.UserPreferencesManager
 import com.kiyori.data.skill.SkillRepository
 import com.kiyori.design.theme.KiyoriUiShapes
-import com.kiyori.platform.util.LocaleUtils
 import com.kiyori.platform.util.AppLogger
+import com.kiyori.platform.util.LocaleUtils
 import com.kiyori.runtime.config.SystemToolPrompts
 import com.kiyori.runtime.extensions.toolpkg.PackageManager
 import com.kiyori.runtime.tools.AIToolHandler
 import com.kiyori.ui.components.KiyoriSearchField
 import com.kiyori.ui.components.kiyoriIconColor
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.CancellationException
-import androidx.compose.ui.platform.LocalResources
 
 // 角色卡名片对话框
 @OptIn(ExperimentalLayoutApi::class)
@@ -583,7 +582,7 @@ fun CharacterCardDialog(
                                             CharacterCardChatModelBindingMode.FIXED_CONFIG
                                         }
                                 },
-                            shape = RoundedCornerShape(8.dp),
+                            shape = KiyoriUiShapes.small,
                             color = MaterialTheme.colorScheme.surface,
                             border = BorderStroke(
                                 width = 0.8.dp,
@@ -624,7 +623,7 @@ fun CharacterCardDialog(
                                     .clickable(enabled = !busy && configSummaries.isNotEmpty()) {
                                         showFixedConfigPickerDialog = true
                                     },
-                                shape = RoundedCornerShape(8.dp),
+                                shape = KiyoriUiShapes.small,
                                 color = MaterialTheme.colorScheme.surface,
                                 border = BorderStroke(
                                     width = 0.8.dp,
@@ -712,7 +711,7 @@ fun CharacterCardDialog(
                                             CharacterCardMemoryProfileBindingMode.FIXED_PROFILE
                                         }
                                 },
-                            shape = RoundedCornerShape(8.dp),
+                            shape = KiyoriUiShapes.small,
                             color = MaterialTheme.colorScheme.surface,
                             border = BorderStroke(
                                 width = 0.8.dp,
@@ -753,7 +752,7 @@ fun CharacterCardDialog(
                                     .clickable(enabled = !busy && preferenceProfiles.isNotEmpty()) {
                                         showFixedMemoryProfilePickerDialog = true
                                     },
-                                shape = RoundedCornerShape(8.dp),
+                                shape = KiyoriUiShapes.small,
                                 color = MaterialTheme.colorScheme.surface,
                                 border = BorderStroke(
                                     width = 0.8.dp,
@@ -820,7 +819,7 @@ fun CharacterCardDialog(
                                         enabled = !normalizedToolAccessConfig.enabled
                                     )
                                 },
-                            shape = RoundedCornerShape(8.dp),
+                            shape = KiyoriUiShapes.small,
                             color = MaterialTheme.colorScheme.surface,
                             border = BorderStroke(
                                 width = 0.8.dp,
@@ -858,7 +857,7 @@ fun CharacterCardDialog(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .clickable(enabled = !busy) { showToolAccessDialog = true },
-                            shape = RoundedCornerShape(8.dp),
+                            shape = KiyoriUiShapes.small,
                             color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.35f),
                             border = BorderStroke(
                                 width = 0.8.dp,
@@ -936,7 +935,7 @@ fun CharacterCardDialog(
                         onClick = onDismiss,
                         enabled = !busy,
                         modifier = Modifier.weight(1f),
-                        shape = RoundedCornerShape(6.dp)
+                        shape = KiyoriUiShapes.small
                     ) {
                         Text(stringResource(R.string.cancel), style = MaterialTheme.typography.bodyMedium)
                     }
@@ -1004,7 +1003,7 @@ fun CharacterCardDialog(
                             )
                         },
                         modifier = Modifier.weight(1f),
-                        shape = RoundedCornerShape(6.dp)
+                        shape = KiyoriUiShapes.small
                     ) {
                         Text(stringResource(R.string.save), style = MaterialTheme.typography.bodyMedium)
                     }
@@ -1362,7 +1361,7 @@ private fun CharacterCardFixedModelPickerDialog(
             modifier = Modifier
                 .fillMaxWidth(0.9f)
                 .wrapContentHeight(),
-            shape = RoundedCornerShape(10.dp),
+            shape = KiyoriUiShapes.control,
             colors = CardDefaults.cardColors(
                 containerColor = MaterialTheme.colorScheme.surface
             ),
@@ -1409,7 +1408,7 @@ private fun CharacterCardFixedModelPickerDialog(
                                             onSelect(summary.id, 0)
                                         }
                                     },
-                                shape = RoundedCornerShape(6.dp),
+                                shape = KiyoriUiShapes.small,
                                 color = if (isSelectedConfig) {
                                     MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.65f)
                                 } else {
@@ -1486,7 +1485,7 @@ private fun CharacterCardFixedModelPickerDialog(
                                                 .fillMaxWidth()
                                                 .padding(vertical = 1.dp)
                                                 .clickable { onSelect(summary.id, index) },
-                                            shape = RoundedCornerShape(4.dp),
+                                            shape = KiyoriUiShapes.extraSmall,
                                             color = if (isModelSelected) {
                                                 MaterialTheme.colorScheme.primary.copy(alpha = 0.12f)
                                             } else {
@@ -1560,7 +1559,7 @@ private fun CharacterCardFixedMemoryProfilePickerDialog(
             modifier = Modifier
                 .fillMaxWidth(0.9f)
                 .wrapContentHeight(),
-            shape = RoundedCornerShape(10.dp),
+            shape = KiyoriUiShapes.control,
             colors = CardDefaults.cardColors(
                 containerColor = MaterialTheme.colorScheme.surface
             ),
@@ -1596,7 +1595,7 @@ private fun CharacterCardFixedMemoryProfilePickerDialog(
                                 .fillMaxWidth()
                                 .padding(vertical = 2.dp)
                                 .clickable { onSelect(profile.id) },
-                            shape = RoundedCornerShape(6.dp),
+                            shape = KiyoriUiShapes.small,
                             color = if (isSelected) {
                                 MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.65f)
                             } else {

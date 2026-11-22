@@ -5,9 +5,9 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
@@ -17,7 +17,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.foundation.text.selection.SelectionContainer
@@ -29,7 +28,6 @@ import androidx.compose.material.icons.filled.Restore
 import androidx.compose.material.icons.outlined.ContentCopy
 import androidx.compose.material.icons.outlined.MoreVert
 import androidx.compose.material.icons.outlined.Save
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -55,26 +53,28 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.dp
 import com.ai.assistance.operit.R
-import com.kiyori.ui.components.LocalIsCurrentScreen
 import com.kiyori.app.ai.components.LocalSetScreenSoftInputMode
 import com.kiyori.app.ai.components.LocalSetUseScreenImePadding
-import com.kiyori.ui.components.settings.KiyoriSettingsWorkspacePage
 import com.kiyori.data.preferences.UserProfileDocumentRepository
+import com.kiyori.design.theme.KiyoriUiShapes
 import com.kiyori.design.theme.LocalKiyoriSettingsColors
 import com.kiyori.feature.settings.components.rememberMarkdownSyntaxOutputTransformation
 import com.kiyori.ui.common.copyPlainTextToClipboard
 import com.kiyori.ui.common.displays.MarkdownTextComposable
+import com.kiyori.ui.components.KiyoriAlertDialog
 import com.kiyori.ui.components.KiyoriModalBottomDrawer
+import com.kiyori.ui.components.LocalIsCurrentScreen
 import com.kiyori.ui.components.kiyoriIconColor
-import kotlinx.coroutines.launch
+import com.kiyori.ui.components.settings.KiyoriSettingsWorkspacePage
 import kotlinx.coroutines.CancellationException
-import androidx.compose.ui.platform.LocalResources
+import kotlinx.coroutines.launch
 
 @Suppress("DEPRECATION")
 @OptIn(ExperimentalLayoutApi::class)
@@ -184,7 +184,7 @@ fun UserPreferencesSettingsScreen(onNavigateBack: () -> Unit) {
 
                 Surface(
                     modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(14.dp),
+                    shape = KiyoriUiShapes.card,
                     color = MaterialTheme.colorScheme.surfaceContainer
                 ) {
                     FlowRow(
@@ -249,7 +249,7 @@ fun UserPreferencesSettingsScreen(onNavigateBack: () -> Unit) {
 
                 Surface(
                     modifier = Modifier.fillMaxWidth().weight(1f),
-                    shape = RoundedCornerShape(16.dp),
+                    shape = KiyoriUiShapes.card,
                     color = MaterialTheme.colorScheme.surfaceContainerLow
                 ) {
                     if (loading) {
@@ -372,7 +372,7 @@ fun UserPreferencesSettingsScreen(onNavigateBack: () -> Unit) {
     }
 
     if (showDiscardDialog) {
-        AlertDialog(
+        KiyoriAlertDialog(
             onDismissRequest = { showDiscardDialog = false },
             title = { Text(stringResource(R.string.user_md_unsaved_title)) },
             text = { Text(stringResource(R.string.user_md_unsaved_message)) },
@@ -395,7 +395,7 @@ fun UserPreferencesSettingsScreen(onNavigateBack: () -> Unit) {
     }
 
     if (showResetDialog) {
-        AlertDialog(
+        KiyoriAlertDialog(
             onDismissRequest = { showResetDialog = false },
             title = { Text(stringResource(R.string.user_md_reset_title)) },
             text = { Text(stringResource(R.string.user_md_reset_message)) },
@@ -408,8 +408,7 @@ fun UserPreferencesSettingsScreen(onNavigateBack: () -> Unit) {
                         }
                         selectedTab = 0
                         showResetDialog = false
-                    }
-                ) {
+                    }, colors = androidx.compose.material3.ButtonDefaults.textButtonColors(contentColor = androidx.compose.material3.MaterialTheme.colorScheme.error)) {
                     Text(stringResource(R.string.user_md_reset))
                 }
             },

@@ -34,6 +34,7 @@
 [data-icon-role="site_settings"] { color: var(--kiyori-icon-site_settings); }
 [data-icon-role="exit"] { color: var(--kiyori-icon-exit); }
 [data-icon-role="settings"] { color: var(--kiyori-icon-settings); }
+[data-icon-role="scanner"] { color: var(--kiyori-icon-scanner); }
 
 /* Disabled controls retain their parent's state color rather than an enabled identity. */
 button:disabled [data-icon-role],

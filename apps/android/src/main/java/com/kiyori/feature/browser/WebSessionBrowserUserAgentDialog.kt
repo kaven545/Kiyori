@@ -15,16 +15,14 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.foundation.selection.selectable
-import androidx.compose.ui.semantics.Role
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -37,6 +35,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import com.ai.assistance.operit.R
@@ -47,6 +46,7 @@ import com.kiyori.runtime.browser.browser.extractWebSessionUserAgentHost
 import com.kiyori.runtime.browser.browser.normalizeWebSessionUserAgentDomain
 import com.kiyori.runtime.browser.browser.resolveWebSessionPresetUserAgent
 import com.kiyori.ui.common.icons.KiyoriActionIcons
+import com.kiyori.ui.components.KiyoriOutlinedTextField
 
 private enum class UserAgentDialogPage {
     CHOOSER,
@@ -227,14 +227,13 @@ private fun CustomGlobalUserAgentDialog(
                         .padding(20.dp),
                 verticalArrangement = Arrangement.spacedBy(14.dp),
             ) {
-                OutlinedTextField(
+                KiyoriOutlinedTextField(
                     value = value,
                     onValueChange = onValueChange,
                     label = { Text(stringResource(R.string.web_session_user_agent_input_hint)) },
                     minLines = 3,
                     maxLines = 6,
                     modifier = Modifier.fillMaxWidth(),
-                    shape = KiyoriUiShapes.field,
                 )
                 Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
                     TextButton(onClick = onDismiss) { Text(stringResource(android.R.string.cancel)) }
@@ -291,24 +290,22 @@ private fun CustomSiteUserAgentDialog(
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
-                OutlinedTextField(
+                KiyoriOutlinedTextField(
                     value = domain,
                     onValueChange = onDomainChange,
                     label = { Text(stringResource(R.string.web_session_user_agent_domain)) },
                     singleLine = true,
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri),
                     modifier = Modifier.fillMaxWidth(),
-                    shape = KiyoriUiShapes.field,
                     isError = domain.isNotBlank() && !domainIsValid,
                 )
-                OutlinedTextField(
+                KiyoriOutlinedTextField(
                     value = userAgent,
                     onValueChange = onUserAgentChange,
                     label = { Text(stringResource(R.string.web_session_user_agent_rule_hint)) },
                     minLines = 3,
                     maxLines = 6,
                     modifier = Modifier.fillMaxWidth(),
-                    shape = KiyoriUiShapes.field,
                 )
                 Row(
                     modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),

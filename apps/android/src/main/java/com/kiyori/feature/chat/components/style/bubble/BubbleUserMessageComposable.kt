@@ -35,6 +35,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontFamily
@@ -49,6 +50,7 @@ import com.ai.assistance.operit.data.model.ChatMessageDisplayMode
 import com.kiyori.data.preferences.CharacterCardManager
 import com.kiyori.data.preferences.DisplayPreferencesManager
 import com.kiyori.data.preferences.UserPreferencesManager
+import com.kiyori.design.theme.KiyoriUiShapes
 import com.kiyori.design.theme.applyFontFamilyToTypography
 import com.kiyori.design.theme.isLiquidGlassSupported
 import com.kiyori.design.theme.isWaterGlassSupported
@@ -68,7 +70,6 @@ import java.io.File
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import androidx.compose.ui.platform.LocalResources
 
 @SuppressLint("UnusedBoxWithConstraintsScope")
 @OptIn(ExperimentalFoundationApi::class)
@@ -273,7 +274,7 @@ fun BubbleUserMessageComposable(
                                     selectedImageBitmap.value = bitmap
                                     showImagePreview.value = true
                                 },
-                            shape = RoundedCornerShape(8.dp),
+                            shape = KiyoriUiShapes.small,
                             elevation = CardDefaults.cardElevation(defaultElevation = 2.dp)
                         ) {
                             Image(
@@ -686,7 +687,7 @@ fun BubbleUserMessageComposable(
                 modifier = Modifier
                     .fillMaxWidth()
                     .wrapContentHeight(),
-                shape = RoundedCornerShape(12.dp),
+                shape = KiyoriUiShapes.control,
                 color = MaterialTheme.colorScheme.surface,
                 tonalElevation = 4.dp
             ) {
@@ -729,7 +730,7 @@ fun BubbleUserMessageComposable(
                         modifier = Modifier
                             .fillMaxWidth()
                             .heightIn(max = 500.dp)
-                            .clip(RoundedCornerShape(8.dp))
+                            .clip(KiyoriUiShapes.small)
                     ) {
                         selectedImageBitmap.value?.let { bitmap ->
                             Image(
@@ -1059,7 +1060,7 @@ private fun AttachmentTag(
                     onClick = { onClick(attachment) }
                 )
                 .padding(vertical = 2.dp),
-        shape = RoundedCornerShape(12.dp),
+        shape = KiyoriUiShapes.control,
         color = backgroundColor.copy(alpha = 0.5f)
     ) {
         Row(

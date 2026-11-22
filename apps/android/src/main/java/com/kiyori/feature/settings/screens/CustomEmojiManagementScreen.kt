@@ -28,13 +28,14 @@ import androidx.compose.ui.window.Dialog
 import coil.compose.AsyncImage
 import com.ai.assistance.operit.R
 import com.ai.assistance.operit.data.model.CustomEmoji
-import com.kiyori.app.ai.shell.KIYORI_SETTINGS_FIELD_CORNER_RADIUS_DP
-import com.kiyori.ui.components.settings.KiyoriSettingsWorkspacePage
 import com.kiyori.app.ai.shell.kiyoriSettingsOutlinedTextFieldColors
 import com.kiyori.data.preferences.CustomEmojiPreferences
 import com.kiyori.design.theme.LocalKiyoriSettingsColors
 import com.kiyori.feature.settings.viewmodels.CustomEmojiViewModel
+import com.kiyori.ui.components.KiyoriAlertDialog
+import com.kiyori.ui.components.KiyoriOutlinedTextField
 import com.kiyori.ui.components.kiyoriIconColor
+import com.kiyori.ui.components.settings.KiyoriSettingsWorkspacePage
 import kotlinx.coroutines.launch
 
 /**
@@ -271,7 +272,7 @@ fun CustomEmojiManagementScreen(
 
     // 删除类别确认对话框
     if (showDeleteCategoryDialog) {
-        AlertDialog(
+        KiyoriAlertDialog(
             onDismissRequest = { showDeleteCategoryDialog = false },
             title = { Text(stringResource(R.string.delete_category)) },
             text = { Text(stringResource(R.string.confirm_delete_category, selectedCategory)) },
@@ -283,8 +284,7 @@ fun CustomEmojiManagementScreen(
                             showDeleteCategoryDialog = false
                         }
                     },
-                    enabled = canDeleteSelectedCategory,
-                ) {
+                    enabled = canDeleteSelectedCategory, colors = androidx.compose.material3.ButtonDefaults.textButtonColors(contentColor = androidx.compose.material3.MaterialTheme.colorScheme.error)) {
                     Text(stringResource(R.string.delete))
                 }
             },
@@ -298,7 +298,7 @@ fun CustomEmojiManagementScreen(
 
     // 删除表情确认对话框
     showDeleteEmojiDialog?.let { emoji ->
-        AlertDialog(
+        KiyoriAlertDialog(
             onDismissRequest = { showDeleteEmojiDialog = null },
             title = { Text(stringResource(R.string.delete_emoji)) },
             text = { Text(stringResource(R.string.confirm_delete_emoji)) },
@@ -307,8 +307,7 @@ fun CustomEmojiManagementScreen(
                     onClick = {
                         viewModel.deleteEmoji(emoji.id)
                         showDeleteEmojiDialog = null
-                    }
-                ) {
+                    }, colors = androidx.compose.material3.ButtonDefaults.textButtonColors(contentColor = androidx.compose.material3.MaterialTheme.colorScheme.error)) {
                     Text(stringResource(R.string.delete))
                 }
             },
@@ -322,7 +321,7 @@ fun CustomEmojiManagementScreen(
 
     // 重置确认对话框
     if (showResetDialog) {
-        AlertDialog(
+        KiyoriAlertDialog(
             onDismissRequest = { showResetDialog = false },
             title = { Text(stringResource(R.string.reset_to_default_emoji)) },
             text = { Text(stringResource(R.string.reset_emoji_warning)) },
@@ -385,14 +384,13 @@ private fun CategorySelector(
         onExpandedChange = { expanded = it },
         modifier = modifier
     ) {
-        OutlinedTextField(
+        KiyoriOutlinedTextField(
             value = selectedCategory,
             onValueChange = {},
             readOnly = true,
             label = { Text(stringResource(R.string.select_category)) },
             trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = expanded) },
             colors = kiyoriSettingsOutlinedTextFieldColors(),
-            shape = RoundedCornerShape(KIYORI_SETTINGS_FIELD_CORNER_RADIUS_DP.dp),
             modifier = Modifier
                 .menuAnchor(ExposedDropdownMenuAnchorType.PrimaryNotEditable)
                 .fillMaxWidth()
@@ -514,14 +512,14 @@ private fun CreateCategoryDialog(
     var categoryName by remember { mutableStateOf("") }
     var isError by remember { mutableStateOf(false) }
 
-    AlertDialog(
+    KiyoriAlertDialog(
         onDismissRequest = onDismiss,
         title = { Text(stringResource(R.string.create_category)) },
         text = {
             Column {
                 Text(stringResource(R.string.category_name_hint))
                 Spacer(modifier = Modifier.height(8.dp))
-                OutlinedTextField(
+                KiyoriOutlinedTextField(
                     value = categoryName,
                     onValueChange = {
                         // 目录标识固定为 ASCII；地区大小写和未归一化输入不能影响校验。
@@ -537,7 +535,6 @@ private fun CreateCategoryDialog(
                     },
                     singleLine = true,
                     colors = kiyoriSettingsOutlinedTextFieldColors(),
-                    shape = RoundedCornerShape(KIYORI_SETTINGS_FIELD_CORNER_RADIUS_DP.dp),
                 )
             }
         },

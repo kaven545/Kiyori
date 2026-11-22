@@ -5,16 +5,17 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.*
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
+import androidx.compose.material.icons.outlined.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.unit.dp
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import com.kiyori.ui.components.KiyoriOutlinedTextField
 
 /** 来源搜索与选集从资料正文移入底部面板，播放/下载保留原始索引与历史身份。 */
 @Composable internal fun AnimeWatchContent(subject: AnimeSubject,library: AnimeLibraryState,rules: List<AnimeRule>,selectedRule: String,
@@ -59,7 +60,7 @@ import androidx.compose.ui.text.font.FontWeight
         error?.let { item { Text(it,color = MaterialTheme.colorScheme.error,style = MaterialTheme.typography.bodySmall) } }
         if(notice.isNotBlank()) item { Text(notice,style = MaterialTheme.typography.bodySmall) }
         if(roads == null) {
-            item { OutlinedTextField(keyword,onKeyword,Modifier.fillMaxWidth(),singleLine = true,
+            item { KiyoriOutlinedTextField(keyword,onKeyword,Modifier.fillMaxWidth(),singleLine = true,
                 textStyle = MaterialTheme.typography.bodyMedium,
                 trailingIcon = { IconButton(onSearch,enabled = keyword.isNotBlank()) { Icon(Icons.Outlined.Search,"搜索全部来源") } }) }
             item { FlowRow(Modifier.fillMaxWidth(),horizontalArrangement = Arrangement.spacedBy(2.dp)) {

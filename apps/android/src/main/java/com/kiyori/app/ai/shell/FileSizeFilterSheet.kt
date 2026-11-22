@@ -14,6 +14,7 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import com.kiyori.ui.components.KiyoriDrawerScaffold
 import com.kiyori.ui.components.KiyoriModalBottomDrawer
+import com.kiyori.ui.components.KiyoriOutlinedTextField
 
 internal val fileSizeFilterPresets = listOf(0L, 30L * 1024, 100L * 1024, 500L * 1024, 1024L * 1024)
 
@@ -55,7 +56,7 @@ internal fun FileSizeFilterSheet(title: String, minimum: Long, onDismiss: () -> 
                     }
                 }
             }
-            if (selected == null) OutlinedTextField(custom, { custom = it }, Modifier.fillMaxWidth(),
+            if (selected == null) KiyoriOutlinedTextField(custom, { custom = it }, Modifier.fillMaxWidth(),
                 label = { Text("自定义大小（KB）") }, singleLine = true,
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                 isError = custom.isNotEmpty() && customBytes == null,

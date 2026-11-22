@@ -3,7 +3,6 @@ package com.kiyori.feature.extensions.screens
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
-import android.widget.Toast
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -19,7 +18,6 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.OpenInNew
 import androidx.compose.material.icons.filled.CalendarToday
@@ -34,13 +32,13 @@ import androidx.compose.material.icons.outlined.Download
 import androidx.compose.material.icons.outlined.History
 import androidx.compose.material.icons.outlined.ThumbUp
 import androidx.compose.material.icons.outlined.Update
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -70,7 +68,8 @@ import com.ai.assistance.operit.data.preferences.GitHubAuthPreferences
 import com.ai.assistance.operit.ui.features.packages.market.PublishArtifactType
 import com.ai.assistance.operit.ui.features.packages.market.effectiveToolPkgApiVersion
 import com.ai.assistance.operit.ui.features.packages.market.isUnsupportedByCurrentMarketCompatibility
-import com.kiyori.ui.components.LocalIsCurrentScreen
+import com.ai.assistance.operit.ui.features.packages.market.resolveToolPkgApiCompatibility
+import com.kiyori.design.theme.KiyoriUiShapes
 import com.kiyori.feature.extensions.market.MarketInstallProgress
 import com.kiyori.feature.extensions.market.MarketInstallStage
 import com.kiyori.feature.extensions.market.MarketLocalInstallState
@@ -94,9 +93,11 @@ import com.kiyori.feature.extensions.market.formatMarketDetailCompactDate
 import com.kiyori.feature.extensions.market.formatMarketDetailDate
 import com.kiyori.feature.extensions.market.labelResId
 import com.kiyori.feature.extensions.market.marketDetailInitial
-import com.ai.assistance.operit.ui.features.packages.market.resolveToolPkgApiCompatibility
 import com.kiyori.feature.extensions.market.resolveMarketReviewSnapshot
 import com.kiyori.feature.extensions.screens.market.viewmodel.UnifiedMarketDetailViewModel
+import com.kiyori.ui.components.KiyoriAlertDialog
+import com.kiyori.ui.components.LocalIsCurrentScreen
+import com.kiyori.ui.components.rememberKiyoriSnackbarFeedback
 
 @Composable
 fun UnifiedMarketDetailEntryScreen(
@@ -108,6 +109,7 @@ fun UnifiedMarketDetailEntryScreen(
 ) {
     val context = LocalContext.current
     val isCurrentScreen = LocalIsCurrentScreen.current
+    val feedback = rememberKiyoriSnackbarFeedback()
     val viewModel: UnifiedMarketDetailViewModel =
         viewModel(
             key = "market-detail-${initialEntry.id}",
@@ -187,7 +189,7 @@ fun UnifiedMarketDetailEntryScreen(
 
     errorMessage?.takeIf { isCurrentScreen && !showCommentDialog && !showEditCommentDialog && deletingComment == null }?.let { error ->
         LaunchedEffect(error) {
-            Toast.makeText(context, error, Toast.LENGTH_LONG).show()
+            feedback.show(error)
             viewModel.clearError()
         }
     }
@@ -448,7 +450,10 @@ fun UnifiedMarketDetailEntryScreen(
                     deletingComment = comment
                     viewModel.clearError()
                 }
-            )
+            ),
+        snackbarHost = {
+            if (isCurrentScreen) SnackbarHost(feedback.hostState)
+        }
     )
 
     if (showEditCommentDialog && isCurrentScreen) {
@@ -481,7 +486,7 @@ fun UnifiedMarketDetailEntryScreen(
     }
 
     if (showDiscardComment && isCurrentScreen) {
-        AlertDialog(
+        KiyoriAlertDialog(
             onDismissRequest = { showDiscardComment = false },
             title = { Text(stringResource(R.string.pkg_env_discard_title)) },
             text = { Text(stringResource(R.string.market_comment_discard_message)) },
@@ -492,7 +497,7 @@ fun UnifiedMarketDetailEntryScreen(
 
     deletingComment?.takeIf { isCurrentScreen }?.let { target ->
         val deleting = target.id in isDeletingComment
-        AlertDialog(
+        KiyoriAlertDialog(
             onDismissRequest = { if (!deleting) deletingComment = null },
             title = { Text(stringResource(R.string.market_comment_delete_title)) },
             text = {
@@ -504,7 +509,7 @@ fun UnifiedMarketDetailEntryScreen(
             },
             confirmButton = { TextButton(enabled = !deleting, onClick = {
                 viewModel.deleteComment(entryId, target.id) { deletingComment = null }
-            }) { Text(stringResource(R.string.delete)) } },
+            }, colors = androidx.compose.material3.ButtonDefaults.textButtonColors(contentColor = androidx.compose.material3.MaterialTheme.colorScheme.error)) { Text(stringResource(R.string.delete)) } },
             dismissButton = { TextButton(enabled = !deleting, onClick = { deletingComment = null; viewModel.clearError() }) { Text(stringResource(R.string.cancel)) } },
         )
     }
@@ -529,7 +534,7 @@ private fun MarketVersionHistoryDialog(
     onNavigateToAuthor: (String, String, String) -> Unit,
     onSelectVersion: (MarketV2Version) -> Unit
 ) {
-    AlertDialog(
+    KiyoriAlertDialog(
         onDismissRequest = onDismiss,
         title = { Text(text = stringResource(R.string.market_detail_version_history_title)) },
         text = {
@@ -570,7 +575,7 @@ private fun MarketVersionHistoryRow(
             Modifier
                 .fillMaxWidth()
                 .clickable(onClick = onClick),
-        shape = RoundedCornerShape(16.dp),
+        shape = KiyoriUiShapes.card,
         color =
             if (selected) {
                 MaterialTheme.colorScheme.primaryContainer

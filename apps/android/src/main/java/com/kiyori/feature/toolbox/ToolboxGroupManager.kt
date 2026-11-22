@@ -1,6 +1,8 @@
 package com.kiyori.feature.toolbox
 
+import com.kiyori.ui.components.KiyoriAlertDialog
 import com.kiyori.ui.components.KiyoriCompactTextField
+import com.kiyori.ui.components.KiyoriConfirmDialog
 
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -80,7 +82,7 @@ internal fun ToolboxGroupManager(tools: List<ToolboxItem>, preferences: ToolboxP
     }
     naming?.let { id ->
         val error = toolboxGroupNameError(name, display.layout.groups.filter { it.id != id })
-        AlertDialog(onDismissRequest = { if (!preferences.saving) naming = null },
+        KiyoriAlertDialog(onDismissRequest = { if (!preferences.saving) naming = null },
             title = { Text(if (id == "new") "新建分组" else "重命名分组") },
             text = {
                 Column {
@@ -97,16 +99,19 @@ internal fun ToolboxGroupManager(tools: List<ToolboxItem>, preferences: ToolboxP
         )
     }
     deleting?.let { id ->
-        AlertDialog(onDismissRequest = { if (!preferences.saving) deleting = null },
-            title = { Text("删除${groups.firstOrNull { it.id == id }?.title.orEmpty()}？") },
-            text = { Column {
-                Text("该组的工具（包括暂时停用的工具）会移入未分组，不会卸载插件。")
+        KiyoriConfirmDialog(onDismiss = { deleting = null },
+            title = "删除${groups.firstOrNull { it.id == id }?.title.orEmpty()}？",
+            message = "该组的工具（包括暂时停用的工具）会移入未分组，不会卸载插件。",
+            extraContent = {
                 preferences.error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
-            } },
-            confirmButton = { TextButton(enabled = enabled, onClick = { scope.launch {
+            },
+            confirmEnabled = preferences.value != null,
+            busy = preferences.saving,
+            destructive = true,
+            confirmText = "删除分组",
+            onConfirm = { scope.launch {
                 if (preferences.save { deleteGroup(id) }) deleting = null
-            } }) { Text("删除分组") } },
-            dismissButton = { TextButton(enabled = enabled, onClick = { deleting = null }) { Text("取消") } },
+            } },
         )
     }
     editing?.let { ToolboxGroupEditor(tools, preferences, it, display.colors, onDismiss = { editing = null }) }

@@ -5,7 +5,6 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
@@ -20,6 +19,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.scale
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -33,6 +33,7 @@ import com.kiyori.design.theme.KiyoriUiShapes
 import com.kiyori.platform.util.AppLogger
 import com.kiyori.runtime.extensions.toolpkg.PackageManager
 import com.kiyori.ui.common.icons.rememberLogoPainter
+import com.kiyori.ui.components.KiyoriAlertDialog
 import com.kiyori.ui.components.KiyoriFolderIcon
 import com.kiyori.ui.components.kiyoriIconColor
 import kotlinx.coroutines.CancellationException
@@ -41,7 +42,6 @@ import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import androidx.compose.ui.platform.LocalResources
 
 @Composable
 fun PackageDetailsDialog(
@@ -182,7 +182,7 @@ fun PackageDetailsDialog(
     val selectedTabIndex = requestedTabIndex.coerceIn(0, states.size)
 
     if (showDeleteConfirmDialog) {
-        AlertDialog(
+        KiyoriAlertDialog(
             onDismissRequest = { if (!deleting) showDeleteConfirmDialog = false },
             title = { Text(stringResource(R.string.pkg_confirm_delete)) },
             text = {
@@ -290,7 +290,7 @@ fun PackageDetailsDialog(
                                     MaterialTheme.colorScheme.primaryContainer 
                                 else 
                                     MaterialTheme.colorScheme.secondaryContainer,
-                                shape = RoundedCornerShape(4.dp)
+                                shape = KiyoriUiShapes.extraSmall
                             ) {
                                 Text(
                                     text = if (metaPackage?.isBuiltIn == true) stringResource(R.string.builtin) else stringResource(R.string.external),
@@ -827,7 +827,7 @@ private fun ToolPkgPluginConfigCard(
                 enabled = enabled,
                 modifier = Modifier.fillMaxWidth(),
                 color = MaterialTheme.colorScheme.surface,
-                shape = RoundedCornerShape(12.dp)
+                shape = KiyoriUiShapes.control
             ) {
                 Row(
                     modifier = Modifier
@@ -853,7 +853,7 @@ private fun ToolPkgPluginConfigCard(
                     Spacer(modifier = Modifier.width(8.dp))
                     Surface(
                         color = MaterialTheme.colorScheme.secondaryContainer,
-                        shape = RoundedCornerShape(999.dp)
+                        shape = KiyoriUiShapes.pill
                     ) {
                         Text(
                             text = stringResource(R.string.pkg_plugin_config_open_action),
@@ -880,7 +880,7 @@ private fun ToolPkgWorkflowTemplatesCard(
             Surface(
                 modifier = Modifier.fillMaxWidth(),
                 color = MaterialTheme.colorScheme.surface,
-                shape = RoundedCornerShape(12.dp)
+                shape = KiyoriUiShapes.control
             ) {
                 Row(
                     modifier = Modifier
@@ -931,7 +931,7 @@ private fun ToolPkgWorkspaceTemplatesCard(
             Surface(
                 modifier = Modifier.fillMaxWidth(),
                 color = MaterialTheme.colorScheme.surface,
-                shape = RoundedCornerShape(12.dp)
+                shape = KiyoriUiShapes.control
             ) {
                 Row(
                     modifier = Modifier
@@ -967,7 +967,7 @@ private fun ToolPkgWorkspaceTemplatesCard(
                     Spacer(modifier = Modifier.width(8.dp))
                     Surface(
                         color = MaterialTheme.colorScheme.secondaryContainer,
-                        shape = RoundedCornerShape(999.dp)
+                        shape = KiyoriUiShapes.pill
                     ) {
                         Text(
                             text = template.projectType,
@@ -1061,7 +1061,7 @@ private fun ToolCard(
                     tool.parameters.take(3).forEach { param ->
                         Surface(
                             color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.5f),
-                            shape = RoundedCornerShape(4.dp)
+                            shape = KiyoriUiShapes.extraSmall
                         ) {
                             Text(
                                 text = param.name,

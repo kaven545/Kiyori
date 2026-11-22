@@ -19,6 +19,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.unit.dp
 import com.ai.assistance.operit.R
 import com.ai.assistance.operit.ui.features.memory.screens.FolderExpandedState
@@ -26,13 +27,13 @@ import com.kiyori.data.preferences.preferencesManager
 import com.kiyori.data.repository.MemoryRepository
 import com.kiyori.platform.util.AppLogger
 import com.kiyori.ui.common.rememberLocal
+import com.kiyori.ui.components.KiyoriAlertDialog
 import com.kiyori.ui.components.KiyoriFolderIcon
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.serializer
-import androidx.compose.ui.platform.LocalResources
 
 /**
  * 文件夹树节点数据类
@@ -98,7 +99,7 @@ fun MemoryFolderSelectionDialog(
         }
     }
     
-    AlertDialog(
+    KiyoriAlertDialog(
         onDismissRequest = onDismiss,
         title = {
             Text(localizedResources.getString(R.string.select_memory_folder))

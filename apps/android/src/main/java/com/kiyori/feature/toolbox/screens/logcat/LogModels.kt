@@ -35,3 +35,7 @@ internal fun resolveLogLevelColors(level: LogLevel, isDark: Boolean): KiyoriSema
     return if (tone == null) resolveKiyoriIconColors(KiyoriIconRole.NEUTRAL, isDark)
         else resolveKiyoriSemanticColors(tone, isDark)
 }
+
+/** 模块标签使用有限的可读语义色对，避免 HSL 黄色标签低对比度和 abs(Int.MIN_VALUE) 溢出。 */
+internal fun resolveLogTagColors(input: String, isDark: Boolean): KiyoriSemanticColors =
+    resolveKiyoriSemanticColors(com.kiyori.design.theme.kiyoriSemanticToneForStableId(input), isDark)

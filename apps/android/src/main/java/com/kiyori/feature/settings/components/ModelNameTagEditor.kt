@@ -20,7 +20,6 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.CloudDownload
@@ -32,7 +31,6 @@ import androidx.compose.material.icons.outlined.Clear
 import androidx.compose.material.icons.outlined.ContentCopy
 import androidx.compose.material.icons.outlined.DeleteSweep
 import androidx.compose.material.icons.outlined.MoreHoriz
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
@@ -44,7 +42,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -69,8 +66,11 @@ import com.ai.assistance.operit.R
 import com.ai.assistance.operit.data.model.moveModelName
 import com.ai.assistance.operit.data.model.parseModelNameInput
 import com.ai.assistance.operit.data.model.serializeModelNames
+import com.kiyori.design.theme.KiyoriUiShapes
 import com.kiyori.ui.common.copyPlainTextToClipboard
+import com.kiyori.ui.components.KiyoriAlertDialog
 import com.kiyori.ui.components.KiyoriModalBottomDrawer
+import com.kiyori.ui.components.KiyoriOutlinedTextField
 import com.kiyori.ui.components.kiyoriIconColor
 import sh.calvin.reorderable.ReorderableItem
 import sh.calvin.reorderable.rememberReorderableLazyListState
@@ -247,7 +247,7 @@ internal fun ModelNameTagEditor(
         if (models.isEmpty()) {
             Surface(
                 modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(14.dp),
+                shape = KiyoriUiShapes.card,
                 color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f),
                 border =
                     BorderStroke(
@@ -275,7 +275,7 @@ internal fun ModelNameTagEditor(
         } else {
             Surface(
                 modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(14.dp),
+                shape = KiyoriUiShapes.card,
                 color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.32f),
                 border =
                     BorderStroke(
@@ -612,7 +612,7 @@ internal fun ModelNameTag(
     onLongPress: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val shape = RoundedCornerShape(12.dp)
+    val shape = KiyoriUiShapes.control
     Surface(
         modifier =
             modifier
@@ -703,7 +703,7 @@ private fun ModelOverflowChip(
 ) {
     Surface(
         onClick = onClick,
-        shape = RoundedCornerShape(12.dp),
+        shape = KiyoriUiShapes.control,
         color = MaterialTheme.colorScheme.secondaryContainer
     ) {
         Text(
@@ -723,7 +723,7 @@ private fun ModelManualAddDialog(
     var input by remember { mutableStateOf("") }
     val parsedModels = remember(input) { parseModelNameInput(input) }
 
-    AlertDialog(
+    KiyoriAlertDialog(
         onDismissRequest = onDismissRequest,
         title = { Text(stringResource(R.string.model_add_title)) },
         text = {
@@ -733,7 +733,7 @@ private fun ModelManualAddDialog(
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
-                OutlinedTextField(
+                KiyoriOutlinedTextField(
                     value = input,
                     onValueChange = { input = it },
                     modifier = Modifier.fillMaxWidth(),
@@ -823,13 +823,13 @@ private fun ModelSortSheet(
                                         if (isDragging) {
                                             Modifier.shadow(
                                                 elevation = 8.dp,
-                                                shape = RoundedCornerShape(14.dp)
+                                                shape = KiyoriUiShapes.card
                                             )
                                         } else {
                                             Modifier
                                         }
                                     ),
-                            shape = RoundedCornerShape(14.dp),
+                            shape = KiyoriUiShapes.card,
                             color =
                                 if (isDragging) {
                                     MaterialTheme.colorScheme.surfaceContainerHighest

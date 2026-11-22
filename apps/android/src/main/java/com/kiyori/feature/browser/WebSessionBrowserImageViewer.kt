@@ -17,9 +17,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.Surface
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -52,6 +51,7 @@ import androidx.core.view.WindowCompat
 import coil.compose.SubcomposeAsyncImage
 import coil.request.ImageRequest
 import com.kiyori.design.theme.KiyoriBottomBarGeometry
+import com.kiyori.design.theme.KiyoriUiShapes
 import com.kiyori.runtime.browser.browser.BROWSER_IMAGE_VIEWER_MIN_SCALE
 import com.kiyori.runtime.browser.browser.BrowserImageViewerItem
 import com.kiyori.runtime.browser.browser.BrowserImageViewerSnapshot
@@ -354,7 +354,7 @@ internal fun WebSessionBrowserImageViewer(
                                 .navigationBarsPadding()
                                 .padding(20.dp)
                                 .clickable(role = Role.Button) { onSave(currentItem) },
-                        shape = RoundedCornerShape(16.dp),
+                        shape = KiyoriUiShapes.card,
                         color = Color.White,
                     ) {
                         Text(

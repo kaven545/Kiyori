@@ -6,19 +6,19 @@ import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.takeOrElse
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.error
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
-import com.kiyori.design.theme.LocalCompactToolboxForms
-import com.kiyori.design.theme.KiyoriUiShapes
-import androidx.compose.ui.res.stringResource
 import com.ai.assistance.operit.R
+import com.kiyori.design.theme.KiyoriUiShapes
+import com.kiyori.design.theme.LocalCompactToolboxForms
 
 /** DSL 保留 TextFieldValue 的 selection / IME composing 和 echo guard，只替换工具表单装饰。 */
 @OptIn(ExperimentalMaterial3Api::class)
@@ -34,11 +34,11 @@ internal fun ToolboxAwareTextField(
     shape: Shape = KiyoriUiShapes.field,
 ) {
     if (!LocalCompactToolboxForms.current) {
-        OutlinedTextField(value, onValueChange, modifier = modifier, label = label, placeholder = placeholder,
+        KiyoriOutlinedTextField(value, onValueChange, modifier = modifier, label = label, placeholder = placeholder,
             prefix = prefix, suffix = suffix, leadingIcon = leadingIcon, trailingIcon = trailingIcon,
             supportingText = supportingText, singleLine = singleLine, minLines = minLines, maxLines = maxLines,
             enabled = enabled, readOnly = readOnly, isError = isError,
-            textStyle = MaterialTheme.typography.bodyMedium.merge(textStyle), visualTransformation = visualTransformation, shape = shape)
+            textStyle = MaterialTheme.typography.bodyMedium.merge(textStyle), visualTransformation = visualTransformation,)
         return
     }
     val interactions = remember { MutableInteractionSource() }

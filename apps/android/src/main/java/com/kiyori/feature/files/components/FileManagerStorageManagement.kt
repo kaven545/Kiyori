@@ -19,6 +19,8 @@ import com.ai.assistance.operit.data.preferences.FileManagerSettings
 import com.ai.assistance.operit.data.preferences.validFileManagerStartPath
 import com.kiyori.design.theme.KiyoriSemanticTone
 import com.kiyori.design.theme.resolveColors
+import com.kiyori.ui.components.KiyoriAlertDialog
+import com.kiyori.ui.components.KiyoriOutlinedTextField
 
 /** 与 AI 侧栏一样显式处理遮罩；Material3 的 gesturesEnabled 会同时禁用遮罩关闭。 */
 @Composable
@@ -63,7 +65,7 @@ fun projectFileManagerStorageEntries(entries: List<FileManagerStorageEntry>, set
 fun FileManagerStorageMenu(entry: FileManagerStorageEntry, onDismiss: () -> Unit, onAction: (String) -> Unit) {
     val actions = if (entry.isDefaultWorkspace) listOf("设置路径", "排序", "创建快捷方式") else if (entry.category == "本地") listOf("重命名", "删除", "隐藏", "排序")
         else listOf("编辑", "删除", "排序", "创建快捷方式")
-    AlertDialog(onDismissRequest = onDismiss, title = {
+    KiyoriAlertDialog(onDismissRequest = onDismiss, title = {
         Text(entry.title, maxLines = 2, overflow = TextOverflow.Ellipsis)
     }, text = {
         Column(Modifier.verticalScroll(rememberScrollState())) {
@@ -89,12 +91,12 @@ fun FileManagerStorageEditDialog(entry: FileManagerStorageEntry, busy: Boolean, 
     val canEditPath = entry.category != "本地"
     val valid = name.trim().isNotEmpty() && name.length <= 80 && name.none { it.isISOControl() } &&
         (!canEditPath || validFileManagerStartPath(path.trim()))
-    AlertDialog(onDismissRequest = { if (!busy) onDismiss() }, title = { Text(if (canEditPath) "编辑${entry.category}" else "重命名入口") },
+    KiyoriAlertDialog(onDismissRequest = { if (!busy) onDismiss() }, title = { Text(if (canEditPath) "编辑${entry.category}" else "重命名入口") },
         properties = DialogProperties(dismissOnBackPress = !busy, dismissOnClickOutside = false),
         text = { Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            OutlinedTextField(name, { name = it }, Modifier.fillMaxWidth(), label = { Text("名称") }, singleLine = true, enabled = !busy,
+            KiyoriOutlinedTextField(name, { name = it }, Modifier.fillMaxWidth(), label = { Text("名称") }, singleLine = true, enabled = !busy,
                 supportingText = { Text("最多 80 个字符") })
-            if (canEditPath) OutlinedTextField(path, { path = it }, Modifier.fillMaxWidth(), label = { Text("绝对路径") }, enabled = !busy,
+            if (canEditPath) KiyoriOutlinedTextField(path, { path = it }, Modifier.fillMaxWidth(), label = { Text("绝对路径") }, enabled = !busy,
                 isError = !validFileManagerStartPath(path.trim()), supportingText = { Text("沿用此入口的存储环境；不移动文件") })
             else Text("只修改侧栏中的名称，不重命名文件夹或改变存储授权。", style = MaterialTheme.typography.bodySmall)
             error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
@@ -106,7 +108,7 @@ fun FileManagerStorageEditDialog(entry: FileManagerStorageEntry, busy: Boolean, 
 @Composable
 fun FileManagerStorageSortDialog(entries: List<FileManagerStorageEntry>, category: String, onDismiss: () -> Unit, onSave: (List<String>) -> Unit) {
     var ordered by remember { mutableStateOf(entries.filter { it.category == category && !it.isFixedLocal }) }
-    AlertDialog(onDismissRequest = onDismiss, title = { Text("排序 · $category") }, text = {
+    KiyoriAlertDialog(onDismissRequest = onDismiss, title = { Text("排序 · $category") }, text = {
         Column(Modifier.heightIn(max = 420.dp).verticalScroll(rememberScrollState())) {
             Text("使用上下箭头调整顺序，保存后应用。根目录与内部存储保持固定。", style = MaterialTheme.typography.bodySmall)
             ordered.forEachIndexed { index, entry ->

@@ -15,7 +15,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
@@ -29,7 +28,6 @@ import androidx.compose.material.icons.filled.Visibility
 import androidx.compose.material.icons.filled.VisibilityOff
 import androidx.compose.material.icons.outlined.ContentCopy
 import androidx.compose.material.icons.outlined.Refresh
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
@@ -39,7 +37,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
@@ -56,7 +53,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
@@ -64,17 +63,17 @@ import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
 import com.ai.assistance.operit.R
 import com.ai.assistance.operit.api.chat.AIForegroundService
-import com.kiyori.app.ai.shell.KIYORI_SETTINGS_FIELD_CORNER_RADIUS_DP
-import com.kiyori.ui.components.settings.KiyoriSettingsWorkspacePage
 import com.kiyori.app.ai.shell.kiyoriSettingsOutlinedTextFieldColors
 import com.kiyori.data.preferences.ExternalHttpApiPreferences
+import com.kiyori.design.theme.KiyoriUiShapes
 import com.kiyori.design.theme.LocalKiyoriSettingsColors
 import com.kiyori.integration.http.ExternalChatHttpNetworkInfo
-import kotlinx.coroutines.launch
-import kotlinx.coroutines.CancellationException
 import com.kiyori.platform.util.AppLogger
-import androidx.compose.ui.platform.LocalResources
-import androidx.compose.ui.platform.LocalConfiguration
+import com.kiyori.ui.components.KiyoriAlertDialog
+import com.kiyori.ui.components.KiyoriOutlinedTextField
+import com.kiyori.ui.components.settings.KiyoriSettingsWorkspacePage
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.launch
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -281,7 +280,7 @@ adb shell am broadcast \
                     Icon(Icons.Default.Router, contentDescription = null)
                 }
             ) {
-                OutlinedTextField(
+                KiyoriOutlinedTextField(
                     enabled = !saving && !resettingToken,
                     value = portText,
                     onValueChange = { newValue ->
@@ -291,7 +290,6 @@ adb shell am broadcast \
                     label = { Text(stringResource(R.string.external_http_chat_port)) },
                     singleLine = true,
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                    shape = RoundedCornerShape(KIYORI_SETTINGS_FIELD_CORNER_RADIUS_DP.dp),
                     colors = kiyoriSettingsOutlinedTextFieldColors(),
                 )
                 Spacer(modifier = Modifier.height(8.dp))
@@ -320,7 +318,7 @@ adb shell am broadcast \
                     Icon(Icons.Default.Key, contentDescription = null)
                 }
             ) {
-                OutlinedTextField(
+                KiyoriOutlinedTextField(
                     enabled = !saving && !resettingToken,
                     value = bearerTokenText,
                     onValueChange = { bearerTokenText = it },
@@ -353,7 +351,6 @@ adb shell am broadcast \
                             )
                         }
                     },
-                    shape = RoundedCornerShape(KIYORI_SETTINGS_FIELD_CORNER_RADIUS_DP.dp),
                     colors = kiyoriSettingsOutlinedTextFieldColors(),
                 )
                 Spacer(modifier = Modifier.height(8.dp))
@@ -569,7 +566,7 @@ adb shell am broadcast \
     }
 
     if (showResetTokenDialog) {
-        AlertDialog(
+        KiyoriAlertDialog(
             onDismissRequest = { if (!resettingToken) showResetTokenDialog = false },
             title = { Text(stringResource(R.string.external_http_chat_reset_token_title)) },
             text = {
@@ -636,7 +633,7 @@ private fun SettingsCard(
 ) {
     Card(
         modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(16.dp),
+        shape = KiyoriUiShapes.card,
         colors = CardDefaults.cardColors(containerColor = containerColor),
         border = androidx.compose.foundation.BorderStroke(1.dp, borderColor),
         elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
@@ -678,7 +675,7 @@ private fun ExampleBlock(
 ) {
     Card(
         modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(14.dp),
+        shape = KiyoriUiShapes.card,
         colors = CardDefaults.cardColors(containerColor = containerColor),
         elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
     ) {

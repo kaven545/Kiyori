@@ -17,6 +17,7 @@ import com.kiyori.feature.files.models.FileManagerLocation
 import com.kiyori.feature.files.models.FileManagerTransferOutcome
 import com.kiyori.feature.files.models.FileManagerTransferState
 import com.kiyori.feature.files.models.fileManagerLocationLabel
+import com.kiyori.ui.components.KiyoriAlertDialog
 import java.text.DateFormat
 import java.util.Date
 
@@ -41,9 +42,9 @@ fun FileManagerSearchHistoryDrawer(records: List<FileManagerSearchRecord>, error
             }
         }
     }
-    if (confirmClear) AlertDialog(onDismissRequest = { confirmClear = false }, title = { Text("清空搜索记录？") },
+    if (confirmClear) KiyoriAlertDialog(onDismissRequest = { confirmClear = false }, title = { Text("清空搜索记录？") },
         text = { Text("仅删除保存的搜索记录与结果，不删除文件。") },
-        confirmButton = { TextButton({ onDelete(null); confirmClear = false }) { Text("清空") } },
+        confirmButton = { TextButton({ onDelete(null); confirmClear = false }, colors = androidx.compose.material3.ButtonDefaults.textButtonColors(contentColor = androidx.compose.material3.MaterialTheme.colorScheme.error)) { Text("清空") } },
         dismissButton = { TextButton({ confirmClear = false }) { Text("取消") } })
 }
 
@@ -108,9 +109,9 @@ fun FileManagerTaskDrawer(initialRecent: Boolean, records: List<FileManagerTaskR
             }
         }
     }
-    if (confirmClear) AlertDialog(onDismissRequest = { confirmClear = false }, title = { Text("清空任务记录？") },
+    if (confirmClear) KiyoriAlertDialog(onDismissRequest = { confirmClear = false }, title = { Text("清空任务记录？") },
         text = { Text("不删除文件、不撤销操作，也不取消进行中的任务。") },
-        confirmButton = { TextButton({ onDelete(null); confirmClear = false }) { Text("清空") } },
+        confirmButton = { TextButton({ onDelete(null); confirmClear = false }, colors = androidx.compose.material3.ButtonDefaults.textButtonColors(contentColor = androidx.compose.material3.MaterialTheme.colorScheme.error)) { Text("清空") } },
         dismissButton = { TextButton({ confirmClear = false }) { Text("取消") } })
 }
 

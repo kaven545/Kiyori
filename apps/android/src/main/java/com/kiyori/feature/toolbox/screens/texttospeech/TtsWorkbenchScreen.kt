@@ -1,8 +1,5 @@
 package com.kiyori.feature.toolbox.screens.texttospeech
 
-import com.kiyori.ui.speech.TtsAudioPreview
-import com.kiyori.ui.speech.TtsProfilesViewModel
-import com.kiyori.ui.speech.TtsWorkbenchViewModel
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -20,13 +17,17 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.viewmodel.compose.viewModel
+import com.kiyori.design.theme.KiyoriUiShapes
+import com.kiyori.runtime.api.voice.OfficialTtsPresets
+import com.kiyori.ui.components.KiyoriConfirmDialog
 import com.kiyori.ui.components.LocalIsCurrentScreen
 import com.kiyori.ui.components.settings.KiyoriSettingsWorkspacePage
-import com.kiyori.design.theme.KiyoriUiShapes
 import com.kiyori.ui.components.settings.SettingsTextField
 import com.kiyori.ui.speech.SpeechConfigCard
 import com.kiyori.ui.speech.SpeechProfileDropdown
-import com.kiyori.runtime.api.voice.OfficialTtsPresets
+import com.kiyori.ui.speech.TtsAudioPreview
+import com.kiyori.ui.speech.TtsProfilesViewModel
+import com.kiyori.ui.speech.TtsWorkbenchViewModel
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 
@@ -137,8 +138,14 @@ internal fun TtsWorkbenchScreen(onSettings: () -> Unit, onBack: () -> Unit) {
             }
         }
     }
-    if (clear) AlertDialog(onDismissRequest = { clear = false }, title = { Text("清空文字和生成结果？") }, text = { Text("已导出的文件保留，原始文档不会被修改。") },
-        confirmButton = { TextButton(onClick = { model.clear(); exported = false; clear = false }) { Text("清空") } }, dismissButton = { TextButton(onClick = { clear = false }) { Text("取消") } })
-    if (exit) AlertDialog(onDismissRequest = { exit = false }, title = { Text("取消当前任务并返回？") }, text = { Text("已发送的云端请求可能已经消耗额度。") },
-        confirmButton = { TextButton(onClick = { exitAfterCancel = true; model.cancel(); exit = false }) { Text("取消任务并返回") } }, dismissButton = { TextButton(onClick = { exit = false }) { Text("继续合成") } })
+    if (clear) KiyoriConfirmDialog(
+        title = "清空文字和生成结果？", message = "已导出的文件保留，原始文档不会被修改。",
+        confirmText = "清空", destructive = true, busy = busy,
+        onConfirm = { model.clear(); exported = false; clear = false }, onDismiss = { clear = false },
+    )
+    if (exit) KiyoriConfirmDialog(
+        title = "取消当前任务并返回？", message = "已发送的云端请求可能已经消耗额度。",
+        confirmText = "取消任务并返回", dismissText = "继续合成",
+        onConfirm = { exitAfterCancel = true; model.cancel(); exit = false }, onDismiss = { exit = false },
+    )
 }

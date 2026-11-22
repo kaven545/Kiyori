@@ -3,7 +3,6 @@ package com.kiyori.feature.player
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material.icons.automirrored.outlined.PlaylistPlay
@@ -26,6 +25,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.ai.assistance.operit.core.player.*
+import com.kiyori.design.theme.KiyoriUiShapes
 import com.kiyori.runtime.player.*
 import com.kiyori.runtime.player.PlayerSession
 import com.kiyori.runtime.player.PlayerSessionState
@@ -82,8 +82,8 @@ private fun PlayerPrimaryActions(onPanel: (PlayerPanel) -> Unit, onInteraction: 
 internal fun PlayerChromeButton(icon: ImageVector, label: String, background: Boolean = true, enabled: Boolean = true,
     modifier: Modifier = Modifier, tint: Color = Color.White, iconSize: Dp = 20.dp, onClick: () -> Unit) {
     // 热区保持 48dp；视觉衬底只有 32dp，避免四个入口形成大块深色胶囊。
-    Box(modifier.size(48.dp).clip(RoundedCornerShape(12.dp)).clickable(enabled = enabled, role = Role.Button, onClick = onClick), contentAlignment = Alignment.Center) {
-        Box(Modifier.size(maxOf(32.dp, iconSize)).background(if (background) Color.Black.copy(alpha = 0.18f) else Color.Transparent, RoundedCornerShape(10.dp)), contentAlignment = Alignment.Center) {
+    Box(modifier.size(48.dp).clip(KiyoriUiShapes.control).clickable(enabled = enabled, role = Role.Button, onClick = onClick), contentAlignment = Alignment.Center) {
+        Box(Modifier.size(maxOf(32.dp, iconSize)).background(if (background) Color.Black.copy(alpha = 0.18f) else Color.Transparent, KiyoriUiShapes.control), contentAlignment = Alignment.Center) {
             Icon(icon, contentDescription = label, modifier = Modifier.size(iconSize), tint = tint.copy(alpha = if (enabled) 1f else 0.32f))
         }
     }
@@ -119,7 +119,7 @@ internal fun BoxScope.PlayerBottomControls(state: PlayerSessionState, settings: 
             Spacer(Modifier.width(8.dp))
             Text(chapterAtPosition(chapters, position)?.title.orEmpty(), Modifier.weight(1f), color = Color.White.copy(alpha = 0.72f),
                 fontSize = 10.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            Row(Modifier.clip(RoundedCornerShape(8.dp)).clickable(role = Role.Button) { onInteraction(); onPanel(PlayerPanel.QUEUE) }
+            Row(Modifier.clip(KiyoriUiShapes.small).clickable(role = Role.Button) { onInteraction(); onPanel(PlayerPanel.QUEUE) }
                 .padding(horizontal = 8.dp, vertical = 5.dp), verticalAlignment = Alignment.CenterVertically) {
                 Icon(Icons.AutoMirrored.Outlined.PlaylistPlay, null, Modifier.size(18.dp), tint = Color.White)
                 Spacer(Modifier.width(4.dp))
@@ -175,13 +175,13 @@ internal fun playerFloatingControlScale(widthDp: Float, heightDp: Float): Float 
 internal fun PlayerNineControlRow(items: List<@Composable () -> Unit>, modifier: Modifier = Modifier) {
     require(items.size == 9)
     PlayerTransportRow(modifier) {
-        items.forEach { item -> Box(Modifier.weight(1f).height(48.dp).clip(RoundedCornerShape(8.dp)), contentAlignment = Alignment.Center) { item() } }
+        items.forEach { item -> Box(Modifier.weight(1f).height(48.dp).clip(KiyoriUiShapes.small), contentAlignment = Alignment.Center) { item() } }
     }
 }
 
 @Composable
 internal fun PlayerDanmakuButton(enabled: Boolean, onClick: () -> Unit) {
-    Box(Modifier.size(48.dp).clip(RoundedCornerShape(10.dp)).clickable(role = Role.Button, onClick = onClick), contentAlignment = Alignment.Center) {
+    Box(Modifier.size(48.dp).clip(KiyoriUiShapes.control).clickable(role = Role.Button, onClick = onClick), contentAlignment = Alignment.Center) {
         Icon(if (enabled) PlayerDanmakuOnIcon else PlayerDanmakuOffIcon, if (enabled) "弹幕设置，显示已开启" else "弹幕设置，显示已关闭",
             Modifier.size(24.dp), tint = Color.White)
     }

@@ -1,6 +1,5 @@
 package com.kiyori.feature.settings.sections
 
-import com.kiyori.ui.components.settings.SettingsTextField
 import android.content.Intent
 import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -11,7 +10,6 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.HelpOutline
@@ -28,6 +26,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
@@ -42,12 +41,16 @@ import com.ai.assistance.operit.data.model.ApiKeyInfo
 import com.ai.assistance.operit.data.model.ModelConfigData
 import com.kiyori.data.preferences.ModelConfigManager
 import com.kiyori.design.theme.KiyoriSurfaceTokens
+import com.kiyori.design.theme.KiyoriUiShapes
 import com.kiyori.design.theme.kiyoriSurfaceColors
 import com.kiyori.feature.settings.ModelConfigSaveCoordinator
 import com.kiyori.feature.settings.RegisterModelConfigSaveAction
 import com.kiyori.platform.util.AppLogger
 import com.kiyori.runtime.api.chat.llmprovider.ApiKeyPoolAvailabilityTester
+import com.kiyori.ui.components.KiyoriAlertDialog
+import com.kiyori.ui.components.KiyoriOutlinedTextField
 import com.kiyori.ui.components.kiyoriIconColor
+import com.kiyori.ui.components.settings.SettingsTextField
 import java.util.*
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.collectLatest
@@ -57,7 +60,6 @@ import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
-import androidx.compose.ui.platform.LocalResources
 
 @OptIn(kotlinx.coroutines.FlowPreview::class)
 @Composable
@@ -248,7 +250,7 @@ fun AdvancedSettingsSection(
         modifier = Modifier
             .fillMaxWidth()
             .padding(vertical = 4.dp),
-        shape = RoundedCornerShape(12.dp),
+        shape = KiyoriUiShapes.control,
         colors = CardDefaults.cardColors(containerColor = kiyoriSurfaceColors().card),
         elevation = CardDefaults.cardElevation(defaultElevation = KiyoriSurfaceTokens.flatElevation)
     ) {
@@ -274,7 +276,7 @@ fun AdvancedSettingsSection(
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(bottom = 8.dp),
-                shape = RoundedCornerShape(10.dp),
+                shape = KiyoriUiShapes.control,
                 color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.35f)
             ) {
                 Column(modifier = Modifier.padding(12.dp)) {
@@ -586,7 +588,7 @@ fun AdvancedSettingsSection(
     }
 
     if (showClearPoolConfirmDialog) {
-        AlertDialog(
+        KiyoriAlertDialog(
             onDismissRequest = { showClearPoolConfirmDialog = false },
             title = { Text(stringResource(R.string.clear_api_key_pool)) },
             text = { Text(stringResource(R.string.clear_api_key_pool_confirm_message, apiKeyPool.size)) },
@@ -597,8 +599,7 @@ fun AdvancedSettingsSection(
                         saveChanges()
                         showClearPoolConfirmDialog = false
                         showNotification(localizedResources.getString(R.string.api_key_pool_cleared))
-                    }
-                ) {
+                    }, colors = androidx.compose.material3.ButtonDefaults.buttonColors(containerColor = androidx.compose.material3.MaterialTheme.colorScheme.error, contentColor = androidx.compose.material3.MaterialTheme.colorScheme.onError)) {
                     Text(stringResource(R.string.confirm_delete))
                 }
             },
@@ -703,11 +704,11 @@ private fun ApiKeyEditDialog(
     var key by remember { mutableStateOf(keyInfo?.key ?: "") }
     val isNew = keyInfo == null
 
-    AlertDialog(
+    KiyoriAlertDialog(
         onDismissRequest = onDismiss,
         title = { Text(if (isNew) stringResource(R.string.add_api_key) else stringResource(R.string.edit_api_key)) },
         text = {
-            OutlinedTextField(
+            KiyoriOutlinedTextField(
                 value = key,
                 onValueChange = { key = it },
                 label = { Text(stringResource(R.string.api_key)) },

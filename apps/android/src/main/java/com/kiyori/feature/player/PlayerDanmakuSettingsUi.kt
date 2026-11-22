@@ -19,6 +19,8 @@ import androidx.compose.ui.window.DialogProperties
 import com.ai.assistance.operit.core.player.PlayerDanmakuSettings
 import com.kiyori.design.theme.KiyoriUiShapes
 import com.kiyori.runtime.player.*
+import com.kiyori.ui.components.KiyoriAlertDialog
+import com.kiyori.ui.components.KiyoriOutlinedTextField
 import com.kiyori.ui.components.KiyoriSearchField
 import com.kiyori.ui.components.kiyoriIconColor
 import okhttp3.HttpUrl.Companion.toHttpUrl
@@ -85,7 +87,7 @@ import okhttp3.HttpUrl.Companion.toHttpUrl
         }
     }
     if(shield) DanmakuShieldDialog(store,{ shield = false })
-    if(reset) AlertDialog(onDismissRequest = { reset = false },title = { Text("恢复默认弹幕设置？") },
+    if(reset) KiyoriAlertDialog(onDismissRequest = { reset = false },title = { Text("恢复默认弹幕设置？") },
         text = { Text("恢复显示、样式与来源筛选；保留屏蔽规则、服务地址和加密凭据。") },
         confirmButton = { TextButton({ store.setDanmaku(PlayerDanmakuSettings(server = value.server,blockedWords = value.blockedWords)); reset = false }) { Text("恢复默认") } },
         dismissButton = { TextButton({ reset = false }) { Text("取消") } })
@@ -109,14 +111,14 @@ import okhttp3.HttpUrl.Companion.toHttpUrl
     var appId by remember { mutableStateOf("") }; var secret by remember { mutableStateOf("") }
     var message by remember { mutableStateOf<String?>(null) }
     Text("兼容服务使用 HTTPS；官方服务需要你为 Kiyori 申请的 AppId / AppSecret，凭据仅加密保存在本机。",style = MaterialTheme.typography.bodySmall,color = MaterialTheme.colorScheme.onSurfaceVariant)
-    OutlinedTextField(server,{ server = it },Modifier.fillMaxWidth(),label = { Text("弹幕服务器") },singleLine = true,textStyle = MaterialTheme.typography.bodyMedium)
+    KiyoriOutlinedTextField(server,{ server = it },Modifier.fillMaxWidth(),label = { Text("弹幕服务器") },singleLine = true,textStyle = MaterialTheme.typography.bodyMedium)
     OutlinedButton({ try {
         val url = server.trim().toHttpUrl()
         require(url.isHttps && url.username.isBlank() && url.password.isBlank())
         store.setDanmaku(store.current.danmaku.copy(server = url.toString().trimEnd('/'))); message = "服务地址已保存"
     } catch(_: IllegalArgumentException) { message = "请输入不含凭据的有效 HTTPS 地址" } },Modifier.fillMaxWidth()) { Text("保存服务地址") }
-    OutlinedTextField(appId,{ appId = it },Modifier.fillMaxWidth(),label = { Text("AppId") },singleLine = true)
-    OutlinedTextField(secret,{ secret = it },Modifier.fillMaxWidth(),label = { Text("AppSecret") },singleLine = true,visualTransformation = PasswordVisualTransformation())
+    KiyoriOutlinedTextField(appId,{ appId = it },Modifier.fillMaxWidth(),label = { Text("AppId") },singleLine = true)
+    KiyoriOutlinedTextField(secret,{ secret = it },Modifier.fillMaxWidth(),label = { Text("AppSecret") },singleLine = true,visualTransformation = PasswordVisualTransformation())
     OutlinedButton({ try { require(appId.isNotBlank() && secret.isNotBlank()); store.setDanmakuCredentials(appId,secret); appId = ""; secret = ""; message = "凭据已加密保存" }
         catch(_: Exception) { message = "凭据保存失败，请核对输入和系统密钥库" } },Modifier.fillMaxWidth(),enabled = appId.isNotBlank() && secret.isNotBlank()) { Text("保存凭据") }
     message?.let { Text(it,style = MaterialTheme.typography.bodySmall) }
@@ -163,6 +165,6 @@ import okhttp3.HttpUrl.Companion.toHttpUrl
         }
         BackHandler { close() }
     }
-    if(discard) AlertDialog(onDismissRequest = { discard = false },title = { Text("放弃尚未添加的规则？") },
+    if(discard) KiyoriAlertDialog(onDismissRequest = { discard = false },title = { Text("放弃尚未添加的规则？") },
         confirmButton = { TextButton(onClose) { Text("放弃") } },dismissButton = { TextButton({ discard = false }) { Text("继续编辑") } })
 }

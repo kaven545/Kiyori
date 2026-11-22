@@ -3,7 +3,6 @@ package com.kiyori.feature.chat.components
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Description
@@ -28,6 +27,7 @@ import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import com.ai.assistance.operit.R
 import com.ai.assistance.operit.ui.features.chat.webview.workspace.WorkspaceBackupManager
+import com.kiyori.design.theme.KiyoriUiShapes
 
 enum class WorkspaceChangeConfirmMode {
     ROLLBACK,
@@ -56,7 +56,7 @@ fun WorkspaceChangeConfirmDialog(
     ) {
         Card(
             modifier = cardModifier,
-            shape = RoundedCornerShape(16.dp),
+            shape = KiyoriUiShapes.card,
             colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
         ) {
             Column(
@@ -118,7 +118,7 @@ fun WorkspaceChangeConfirmDialog(
                         modifier = Modifier
                             .fillMaxWidth()
                             .heightIn(min = 80.dp, max = previewMaxHeight)
-                            .clip(RoundedCornerShape(8.dp))
+                            .clip(KiyoriUiShapes.small)
                             .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.6f))
                             .padding(horizontal = 8.dp, vertical = 6.dp)
                     ) {
@@ -162,7 +162,7 @@ fun WorkspaceChangeConfirmDialog(
 
                                     Box(
                                         modifier = Modifier
-                                            .clip(RoundedCornerShape(4.dp))
+                                            .clip(KiyoriUiShapes.extraSmall)
                                             .background(statusColor.copy(alpha = 0.15f))
                                             .padding(horizontal = 6.dp, vertical = 2.dp)
                                     ) {

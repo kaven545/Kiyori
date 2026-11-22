@@ -2,12 +2,11 @@ package com.kiyori.feature.settings.screens
 
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Label
 import androidx.compose.material.icons.filled.Book
@@ -23,22 +22,24 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.ai.assistance.operit.R
 import com.ai.assistance.operit.data.model.PromptTag
 import com.ai.assistance.operit.data.model.TagType
-import com.kiyori.app.ai.shell.KIYORI_SETTINGS_FIELD_CORNER_RADIUS_DP
-import com.kiyori.ui.components.settings.KiyoriSettingsWorkspacePage
 import com.kiyori.app.ai.shell.kiyoriSettingsOutlinedTextFieldColors
 import com.kiyori.data.preferences.PromptTagManager
+import com.kiyori.design.theme.KiyoriUiShapes
 import com.kiyori.design.theme.LocalKiyoriSettingsColors
-import com.kiyori.ui.components.kiyoriIconColor
-import kotlinx.coroutines.launch
-import kotlinx.coroutines.CancellationException
 import com.kiyori.platform.util.AppLogger
-import androidx.compose.ui.platform.LocalResources
+import com.kiyori.ui.components.KiyoriAlertDialog
+import com.kiyori.ui.components.KiyoriOutlinedTextField
+import com.kiyori.ui.components.kiyoriIconColor
+import com.kiyori.ui.components.settings.KiyoriSettingsWorkspacePage
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.launch
 
 // Import bilingual preset tags
 // Note: presetTags list has been moved to TagMarketBilingualData.kt for better bilingual support
@@ -100,7 +101,7 @@ fun TagMarketScreen(onBackPressed: () -> Unit) {
     }
 
     if (showCreateDialog && selectedPreset != null) {
-        AlertDialog(
+        KiyoriAlertDialog(
             onDismissRequest = { if (!creatingTag) showCreateDialog = false },
             title = { Text(stringResource(R.string.add_tag)) },
             text = {
@@ -108,14 +109,13 @@ fun TagMarketScreen(onBackPressed: () -> Unit) {
                     if (createFailed) Text(stringResource(R.string.kiyori_settings_operation_failed), color = MaterialTheme.colorScheme.error)
                     Text(stringResource(R.string.add_to_tag_library, selectedPreset?.getLocalizedName(context) ?: ""))
                     Spacer(modifier = Modifier.height(16.dp))
-                    OutlinedTextField(
+                    KiyoriOutlinedTextField(
                         value = newTagName,
                         onValueChange = { newTagName = it; createFailed = false },
                         enabled = !creatingTag,
                         label = { Text(stringResource(R.string.tag_name)) },
                         singleLine = true,
                         modifier = Modifier.fillMaxWidth(),
-                        shape = RoundedCornerShape(KIYORI_SETTINGS_FIELD_CORNER_RADIUS_DP.dp),
                         colors = kiyoriSettingsOutlinedTextFieldColors(),
                     )
                 }
@@ -166,7 +166,7 @@ private fun PresetTagCard(preset: PresetTagBilingual, context: android.content.C
     val settingsColors = LocalKiyoriSettingsColors.current
     Card(
         modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(16.dp),
+        shape = KiyoriUiShapes.card,
         colors = CardDefaults.cardColors(containerColor = settingsColors.cardBackground),
         border = BorderStroke(1.dp, settingsColors.divider),
         elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
@@ -189,7 +189,7 @@ private fun PresetTagCard(preset: PresetTagBilingual, context: android.content.C
                 )
                 // 标签类型徽章 (Tag type badge)
                 Surface(
-                    shape = RoundedCornerShape(8.dp),
+                    shape = KiyoriUiShapes.small,
                     color = MaterialTheme.colorScheme.secondaryContainer,
                     contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
                 ) {
@@ -223,7 +223,7 @@ private fun PresetTagCard(preset: PresetTagBilingual, context: android.content.C
             Button(
                 onClick = { onUseClick(preset) },
                 modifier = Modifier.align(Alignment.End),
-                shape = RoundedCornerShape(8.dp)
+                shape = KiyoriUiShapes.small
             ) {
                 Icon(Icons.Outlined.Add, contentDescription = null, modifier = Modifier.size(18.dp))
                 Spacer(modifier = Modifier.width(4.dp))

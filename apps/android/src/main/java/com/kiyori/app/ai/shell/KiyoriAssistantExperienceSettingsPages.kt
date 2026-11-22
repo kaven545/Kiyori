@@ -1,6 +1,5 @@
 package com.kiyori.app.ai.shell
 
-import com.kiyori.ui.components.settings.KiyoriCollapsingSettingsPage
 import android.Manifest
 import android.app.Activity
 import android.content.Intent
@@ -24,21 +23,19 @@ import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material.icons.filled.Mic
 import androidx.compose.material.icons.filled.RecordVoiceOver
 import androidx.compose.material.icons.outlined.Tune
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.ExposedDropdownMenu
 import androidx.compose.material3.ExposedDropdownMenuAnchorType
 import androidx.compose.material3.ExposedDropdownMenuBox
-import androidx.compose.material3.ExposedDropdownMenu
 import androidx.compose.material3.ExposedDropdownMenuDefaults
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
@@ -74,6 +71,9 @@ import com.kiyori.feature.assistant.viewmodel.AssistantConfigViewModel
 import com.kiyori.platform.util.AppLogger
 import com.kiyori.runtime.api.speech.PersonalWakeEnrollment
 import com.kiyori.runtime.avatar.impl.factory.AvatarControllerFactoryImpl
+import com.kiyori.ui.components.KiyoriAlertDialog
+import com.kiyori.ui.components.KiyoriOutlinedTextField
+import com.kiyori.ui.components.settings.KiyoriCollapsingSettingsPage
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 
@@ -415,7 +415,7 @@ internal fun KiyoriVoiceWakeupSettingsPage(
                                 WakeWordPreferences.WakeRecognitionMode.PERSONAL_TEMPLATE ->
                                     stringResource(R.string.voice_wakeup_mode_personal)
                             }
-                        OutlinedTextField(
+                        KiyoriOutlinedTextField(
                             modifier =
                                 Modifier
                                     .menuAnchor(ExposedDropdownMenuAnchorType.PrimaryNotEditable)
@@ -430,7 +430,6 @@ internal fun KiyoriVoiceWakeupSettingsPage(
                             },
                             colors =
                                 kiyoriSettingsOutlinedTextFieldColors(),
-                            shape = RoundedCornerShape(KIYORI_SETTINGS_FIELD_CORNER_RADIUS_DP.dp),
                         )
                         ExposedDropdownMenu(
                             expanded = modeExpanded,
@@ -491,7 +490,7 @@ internal fun KiyoriVoiceWakeupSettingsPage(
                     )
 
                     if (wakeRecognitionMode == WakeWordPreferences.WakeRecognitionMode.STT) {
-                        OutlinedTextField(
+                        KiyoriOutlinedTextField(
                             modifier =
                                 Modifier
                                     .fillMaxWidth()
@@ -517,7 +516,6 @@ internal fun KiyoriVoiceWakeupSettingsPage(
                             },
                             colors =
                                 kiyoriSettingsOutlinedTextFieldColors(),
-                            shape = RoundedCornerShape(KIYORI_SETTINGS_FIELD_CORNER_RADIUS_DP.dp),
                         )
                         KiyoriSettingsRow(
                             title = stringResource(R.string.voice_wakeup_regex_title),
@@ -580,7 +578,7 @@ internal fun KiyoriVoiceWakeupSettingsPage(
                     title = stringResource(R.string.kiyori_voice_wakeup_response_title),
                     description = stringResource(R.string.kiyori_voice_wakeup_response_desc),
                 ) {
-                    OutlinedTextField(
+                    KiyoriOutlinedTextField(
                         modifier =
                             Modifier
                                 .fillMaxWidth()
@@ -614,7 +612,6 @@ internal fun KiyoriVoiceWakeupSettingsPage(
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                         colors =
                             kiyoriSettingsOutlinedTextFieldColors(),
-                        shape = RoundedCornerShape(KIYORI_SETTINGS_FIELD_CORNER_RADIUS_DP.dp),
                     )
                     KiyoriSettingsRow(
                         title = stringResource(R.string.voice_wakeup_greeting_title),
@@ -629,7 +626,7 @@ internal fun KiyoriVoiceWakeupSettingsPage(
                             }
                         },
                     )
-                    OutlinedTextField(
+                    KiyoriOutlinedTextField(
                         modifier =
                             Modifier
                                 .fillMaxWidth()
@@ -656,7 +653,6 @@ internal fun KiyoriVoiceWakeupSettingsPage(
                         },
                         colors =
                             kiyoriSettingsOutlinedTextFieldColors(),
-                        shape = RoundedCornerShape(KIYORI_SETTINGS_FIELD_CORNER_RADIUS_DP.dp),
                     )
                     KiyoriSettingsRow(
                         title = stringResource(R.string.voice_wakeup_create_new_chat_title),
@@ -673,7 +669,7 @@ internal fun KiyoriVoiceWakeupSettingsPage(
                             }
                         },
                     )
-                    OutlinedTextField(
+                    KiyoriOutlinedTextField(
                         modifier =
                             Modifier
                                 .fillMaxWidth()
@@ -707,7 +703,6 @@ internal fun KiyoriVoiceWakeupSettingsPage(
                         },
                         colors =
                             kiyoriSettingsOutlinedTextFieldColors(),
-                        shape = RoundedCornerShape(KIYORI_SETTINGS_FIELD_CORNER_RADIUS_DP.dp),
                     )
                 }
             }
@@ -762,7 +757,7 @@ internal fun KiyoriVoiceWakeupSettingsPage(
         }
 
         if (clearPersonalWakeConfirmVisible) {
-            AlertDialog(
+            KiyoriAlertDialog(
                 onDismissRequest = { clearPersonalWakeConfirmVisible = false },
                 title = {
                     Text(stringResource(R.string.voice_wakeup_personal_clear_confirm_title))
@@ -779,8 +774,7 @@ internal fun KiyoriVoiceWakeupSettingsPage(
                             ) {
                                 wakePrefs.savePersonalWakeTemplates(emptyList())
                             }
-                        },
-                    ) {
+                        }, colors = androidx.compose.material3.ButtonDefaults.textButtonColors(contentColor = androidx.compose.material3.MaterialTheme.colorScheme.error)) {
                         Text(stringResource(R.string.voice_wakeup_personal_clear))
                     }
                 },
@@ -816,7 +810,7 @@ private fun PersonalWakeConfigDialog(
     var recordingError by remember { mutableStateOf<String?>(null) }
     val canSave = step1 != null && step2 != null && step3 != null && recordingStep == 0
 
-    AlertDialog(
+    KiyoriAlertDialog(
         onDismissRequest = { if (recordingStep == 0) onDismiss() },
         title = { Text(stringResource(R.string.voice_wakeup_personal_config_dialog_title)) },
         text = {

@@ -48,6 +48,12 @@ data class KiyoriUiTokens(
 
 /** Product-wide shapes. Keep controls compact and reserve larger radii for genuinely framed content. */
 object KiyoriUiShapes {
+    /** 4dp：徽标、细小标记与代码片段。 */
+    val extraSmall = RoundedCornerShape(4.dp)
+    /** 8dp：缩略图、标签与列表内的小容器。 */
+    val small = RoundedCornerShape(8.dp)
+    /** 胶囊：仅用于明确的胶囊控件（标签、分段、计数），不用于普通导航入口。 */
+    val pill = RoundedCornerShape(percent = 50)
     val card = RoundedCornerShape(16.dp)
     val control = RoundedCornerShape(12.dp)
     val field = RoundedCornerShape(12.dp)

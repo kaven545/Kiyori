@@ -11,7 +11,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Apps
 import androidx.compose.material3.MaterialTheme
@@ -26,6 +25,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.ai.assistance.operit.R
 import com.kiyori.design.theme.KiyoriSemanticTone
+import com.kiyori.design.theme.KiyoriUiShapes
 import com.kiyori.design.theme.resolveColors
 import com.kiyori.ui.components.KiyoriFolderIcon
 
@@ -78,7 +78,7 @@ private fun PackageCategoryFilterChip(
     val selectedContainer = categoryColors?.container ?: allColors.container
     Surface(
         modifier = Modifier.heightIn(min = 34.dp).selectable(selected = selected, role = Role.Tab, onClick = onClick),
-        shape = RoundedCornerShape(8.dp),
+        shape = KiyoriUiShapes.small,
         color = if (selected) selectedContainer else MaterialTheme.colorScheme.surface,
         border =
             BorderStroke(

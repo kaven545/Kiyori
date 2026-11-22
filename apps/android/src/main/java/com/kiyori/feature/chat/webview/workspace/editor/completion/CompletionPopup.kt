@@ -6,7 +6,6 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Label
 import androidx.compose.material.icons.filled.*
@@ -25,6 +24,7 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Popup
 import androidx.compose.ui.window.PopupPositionProvider
 import androidx.compose.ui.window.PopupProperties
+import com.kiyori.design.theme.KiyoriUiShapes
 import com.kiyori.feature.chat.webview.workspace.editor.theme.EditorTheme
 
 /** 光标坐标已处于窗口空间，不能再次叠加 Popup 父锚点；下方不足时放到上方。 */
@@ -71,7 +71,7 @@ fun CompletionPopup(
         ) 
     ) {
         Surface(
-            shape = RoundedCornerShape(10.dp),
+            shape = KiyoriUiShapes.control,
             shadowElevation = 12.dp,
             color = theme.gutterBackground,
             contentColor = theme.textColor,
@@ -140,7 +140,7 @@ fun CompletionItemRow(
         Column {
             Text(
                 text = item.label,
-                fontSize = 14.sp,
+                style = MaterialTheme.typography.bodyMedium,
                 fontWeight = FontWeight.Medium,
                 color = theme.textColor
             )
@@ -149,7 +149,7 @@ fun CompletionItemRow(
             if (item.detail != null) {
                 Text(
                     text = item.detail,
-                    fontSize = 12.sp,
+                    style = MaterialTheme.typography.bodySmall,
                     color = theme.lineNumberColor
                 )
             }

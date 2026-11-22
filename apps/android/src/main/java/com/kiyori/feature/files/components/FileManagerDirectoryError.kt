@@ -11,7 +11,6 @@ import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.FolderOff
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -27,6 +26,7 @@ import androidx.compose.ui.platform.ClipEntry
 import androidx.compose.ui.platform.LocalClipboard
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import com.kiyori.ui.components.KiyoriAlertDialog
 import com.kiyori.ui.components.KiyoriFolderIcon
 import kotlinx.coroutines.launch
 
@@ -50,7 +50,7 @@ internal fun FileManagerDirectoryError(path: String, detail: String, onRetry: ()
         TextButton(onClick = { showDetails = true }) { Text("查看详情") }
     }
     if (showDetails) {
-        AlertDialog(
+        KiyoriAlertDialog(
             onDismissRequest = { showDetails = false },
             title = { Text("目录读取详情") },
             text = {

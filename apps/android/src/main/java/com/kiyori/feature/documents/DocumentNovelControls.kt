@@ -31,6 +31,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.kiyori.ui.components.KiyoriAlertDialog
 import com.kiyori.ui.components.KiyoriScrollHandle
 import com.kiyori.ui.components.KiyoriSearchField
 import kotlin.math.roundToInt
@@ -273,9 +274,9 @@ internal fun DocumentNovelDirectory(workspace: DocumentWorkspace, sections: List
             }
         }
     }
-    pendingDelete?.let { mark -> AlertDialog(onDismissRequest = { pendingDelete = null },
+    pendingDelete?.let { mark -> KiyoriAlertDialog(onDismissRequest = { pendingDelete = null },
         title = { Text("删除书签") }, text = { Text(mark.title) },
-        confirmButton = { TextButton({ workspace.removeBookmark(mark); pendingDelete = null }) { Text("删除") } },
+        confirmButton = { TextButton({ workspace.removeBookmark(mark); pendingDelete = null }, colors = androidx.compose.material3.ButtonDefaults.textButtonColors(contentColor = androidx.compose.material3.MaterialTheme.colorScheme.error)) { Text("删除") } },
         dismissButton = { TextButton({ pendingDelete = null }) { Text("取消") } }) }
 }
 

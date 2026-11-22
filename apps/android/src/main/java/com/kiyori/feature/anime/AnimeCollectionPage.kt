@@ -9,6 +9,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
+import com.kiyori.ui.components.KiyoriAlertDialog
 import java.util.Locale
 
 internal fun sortedAnimeCollection(entries: List<AnimeLibraryEntry>,sort: String): List<AnimeLibraryEntry> {
@@ -63,7 +64,7 @@ internal fun sortedAnimeCollection(entries: List<AnimeLibraryEntry>,sort: String
     }
     action?.let { status ->
         val selected = state.library.filter { it.subject.id in selection.orEmpty() }
-        AlertDialog(onDismissRequest = { action = null },title = { Text("将 ${selected.size} 部番剧改为「$status」？") },
+        KiyoriAlertDialog(onDismissRequest = { action = null },title = { Text("将 ${selected.size} 部番剧改为「$status」？") },
             text = { Text("仅修改本地追番；观看进度和下载文件保留，保存的评分不会清空。") },
             confirmButton = { TextButton({ run("批量修改追番") { repo.collectMany(selected.map { it.subject },status); selection = null; action = null } }) { Text("确认修改") } },
             dismissButton = { TextButton({ action = null }) { Text("取消") } })

@@ -16,6 +16,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
@@ -31,13 +32,14 @@ import com.kiyori.design.theme.KiyoriUiShapes
 import com.kiyori.platform.util.AppLogger
 import com.kiyori.runtime.extensions.toolpkg.PackageManager
 import com.kiyori.runtime.tools.javascript.JsToolManager
+import com.kiyori.ui.components.KiyoriAlertDialog
+import com.kiyori.ui.components.KiyoriOutlinedTextField
 import com.kiyori.ui.components.kiyoriIconColor
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import androidx.compose.ui.platform.LocalResources
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -164,7 +166,7 @@ fun ScriptExecutionDialog(
                                     (normalizedParamName == "prompt" ||
                                         normalizedParamName.endsWith("_prompt"))
 
-                            OutlinedTextField(
+                            KiyoriOutlinedTextField(
                                 readOnly = executing,
                                 value = paramValues[param.name] ?: "",
                                 onValueChange = { value ->
@@ -317,7 +319,7 @@ fun ScriptExecutionDialog(
         }
     }
     if (showCloseConfirm) {
-        AlertDialog(
+        KiyoriAlertDialog(
             onDismissRequest = { showCloseConfirm = false },
             title = { Text(stringResource(R.string.pkg_script_close_title)) },
             text = { Text(stringResource(R.string.pkg_script_close_message)) },

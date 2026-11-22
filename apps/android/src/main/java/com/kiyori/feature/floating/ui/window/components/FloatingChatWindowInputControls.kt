@@ -28,7 +28,6 @@ import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextField
@@ -68,6 +67,7 @@ import com.kiyori.feature.chat.components.AttachmentChip
 import com.kiyori.feature.floating.FloatContext
 import com.kiyori.feature.floating.FloatingMode
 import com.kiyori.feature.floating.ui.window.viewmodel.FloatingChatWindowModeViewModel
+import com.kiyori.ui.components.KiyoriOutlinedTextField
 import kotlin.math.roundToInt
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -142,7 +142,7 @@ private fun BottomInputBar(
             verticalArrangement = Arrangement.spacedBy(4.dp),
         ) {
             // 输入框
-            OutlinedTextField(
+            KiyoriOutlinedTextField(
                 value = floatContext.userMessage,
                 onValueChange = { floatContext.userMessage = it },
                 placeholder = {
@@ -182,9 +182,7 @@ private fun BottomInputBar(
                 colors = OutlinedTextFieldDefaults.colors(
                     focusedBorderColor = MaterialTheme.colorScheme.primary,
                     unfocusedBorderColor = MaterialTheme.colorScheme.outline
-                ),
-                shape = KiyoriUiShapes.field
-            )
+                ),)
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.End,

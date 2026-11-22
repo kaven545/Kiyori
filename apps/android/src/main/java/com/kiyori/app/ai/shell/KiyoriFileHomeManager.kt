@@ -36,7 +36,9 @@ import com.ai.assistance.operit.data.preferences.homeLayout
 import com.ai.assistance.operit.data.preferences.withHomeLayout
 import com.kiyori.data.preferences.*
 import com.kiyori.design.theme.KiyoriSemanticTone
+import com.kiyori.ui.components.KiyoriAlertDialog
 import com.kiyori.ui.components.KiyoriFolderIcon
+import com.kiyori.ui.components.KiyoriOutlinedTextField
 import com.kiyori.ui.components.KiyoriSearchField
 import java.io.File
 import java.util.UUID
@@ -163,14 +165,14 @@ internal fun KiyoriFileHomeManager(group: String, entries: List<KiyoriFileHomeEn
             else current.homeShortcuts + shortcut) }
         addFolder = false; editing = null
     }
-    removing?.let { shortcut -> AlertDialog(onDismissRequest = { removing = null }, title = { Text("移除快捷入口？") },
+    removing?.let { shortcut -> KiyoriAlertDialog(onDismissRequest = { removing = null }, title = { Text("移除快捷入口？") },
         text = { Text("仅移除“${shortcut.title}”的快捷入口，不删除文件或卸载应用。") },
         confirmButton = { TextButton({ preferences.update { current -> current.copy(homeShortcuts = current.homeShortcuts.filterNot { it.id == shortcut.id })
-            .withHomeLayout(group) { it.copy(order = it.order - shortcut.id, hidden = it.hidden - shortcut.id) } }; removing = null }) { Text("移除") } },
+            .withHomeLayout(group) { it.copy(order = it.order - shortcut.id, hidden = it.hidden - shortcut.id) } }; removing = null }, colors = androidx.compose.material3.ButtonDefaults.textButtonColors(contentColor = androidx.compose.material3.MaterialTheme.colorScheme.error)) { Text("移除") } },
         dismissButton = { TextButton({ removing = null }) { Text("取消") } }) }
-    if (reset) AlertDialog(onDismissRequest = { reset = false }, title = { Text("重置${title}布局？") },
+    if (reset) KiyoriAlertDialog(onDismissRequest = { reset = false }, title = { Text("重置${title}布局？") },
         text = { Text("恢复默认排列并显示全部入口，保留已添加的应用和目录。") },
-        confirmButton = { TextButton({ preferences.update { it.withHomeLayout(group) { FileManagerHomeLayout() } }; reset = false }) { Text("重置") } },
+        confirmButton = { TextButton({ preferences.update { it.withHomeLayout(group) { FileManagerHomeLayout() } }; reset = false }, colors = androidx.compose.material3.ButtonDefaults.textButtonColors(contentColor = androidx.compose.material3.MaterialTheme.colorScheme.error)) { Text("重置") } },
         dismissButton = { TextButton({ reset = false }) { Text("取消") } })
 }
 
@@ -205,13 +207,13 @@ internal fun FileHomeShortcutEditor(initial: FileManagerHomeShortcut?, existing:
             path = if (application) (path.lines().filter(String::isNotBlank) + selected).distinct().joinToString("\n") else selected
             error = null; pickDirectory = false
         })
-    else AlertDialog(onDismissRequest = { if (!saving) onDismiss() },
+    else KiyoriAlertDialog(onDismissRequest = { if (!saving) onDismiss() },
         title = { Text(if (application) "应用文件目录" else if (initial == null) "添加目录" else "编辑快捷入口") },
         text = { Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            OutlinedTextField(title, { title = it; error = null }, label = { Text("名称") }, singleLine = true, enabled = !saving)
+            KiyoriOutlinedTextField(title, { title = it; error = null }, label = { Text("名称") }, singleLine = true, enabled = !saving)
             if (application) Text("应用：${initial.target}", style = MaterialTheme.typography.bodySmall)
             if (discovering) LinearProgressIndicator(Modifier.fillMaxWidth())
-            OutlinedTextField(path, { path = it; error = null }, label = { Text(if (application) "保存目录（每行一个）" else "绝对目录路径") },
+            KiyoriOutlinedTextField(path, { path = it; error = null }, label = { Text(if (application) "保存目录（每行一个）" else "绝对目录路径") },
                 placeholder = { Text("/storage/emulated/0/Download") }, enabled = !saving && !discovering,
                 minLines = if (application) 2 else 1, maxLines = 5)
             TextButton({ pickDirectory = true }, enabled = !saving && !discovering) {
@@ -261,7 +263,7 @@ private fun FileHomeApplicationPicker(added: Set<String>, onDismiss: () -> Unit,
             error = "无法读取应用列表，请关闭后重试。"
         }
     }
-    AlertDialog(onDismissRequest = onDismiss, title = { Text("添加应用文件") }, text = {
+    KiyoriAlertDialog(onDismissRequest = onDismiss, title = { Text("添加应用文件") }, text = {
         Column(Modifier.fillMaxWidth().heightIn(max = 520.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             KiyoriSearchField(query, { query = it }, Modifier.fillMaxWidth(), singleLine = true, label = { Text("搜索应用名称或包名") })
             when {

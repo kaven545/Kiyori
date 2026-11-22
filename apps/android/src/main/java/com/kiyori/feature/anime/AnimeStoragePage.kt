@@ -8,6 +8,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
+import com.kiyori.ui.components.KiyoriAlertDialog
 
 @Composable internal fun AnimeStoragePage(repo: AnimeRepository,state: AnimeLibraryState,run: AnimeRun,onOpenPage: (AnimePage) -> Unit) {
     var clear by remember { mutableStateOf<String?>(null) }
@@ -39,11 +40,11 @@ import androidx.compose.ui.unit.dp
             } }
         }
     }
-    clear?.let { kind -> AlertDialog(onDismissRequest = { clear = null },title = { Text("清空本地$kind？") },
+    clear?.let { kind -> KiyoriAlertDialog(onDismissRequest = { clear = null },title = { Text("清空本地$kind？") },
         text = { Text("将清理 ${if(kind == "观看历史") historyIds.size else searchKeys.size} 条已选记录。追番、来源规则、账号收藏及下载文件保留；可先在多设备同步中导出备份。") },
         confirmButton = { TextButton({ run("清空本地$kind") {
             if(kind == "观看历史") repo.removeHistories(historyIds)
             else repo.removeSearches(searchKeys)
             clear = null
-        } }) { Text("清空") } },dismissButton = { TextButton({ clear = null }) { Text("取消") } }) }
+        } }, colors = androidx.compose.material3.ButtonDefaults.textButtonColors(contentColor = androidx.compose.material3.MaterialTheme.colorScheme.error)) { Text("清空") } },dismissButton = { TextButton({ clear = null }) { Text("取消") } }) }
 }

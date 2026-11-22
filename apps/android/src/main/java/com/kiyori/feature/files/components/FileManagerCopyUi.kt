@@ -34,6 +34,7 @@ import com.kiyori.feature.files.models.FileManagerTransferState
 import com.kiyori.feature.files.models.fileManagerLocationLabel
 import com.kiyori.feature.files.models.fileManagerTransferError
 import com.kiyori.feature.files.utils.formatFileSize
+import com.kiyori.ui.components.KiyoriAlertDialog
 import com.kiyori.ui.components.KiyoriModalBottomDrawer
 import java.text.DateFormat
 import java.util.Date
@@ -58,7 +59,7 @@ fun FileManagerCopyConfirmation(request: FileManagerCopyRequest?, onConfirm: () 
     if (request == null) return
     val verb = if (request.moveRequested) "移动" else "复制"
     val requestError = fileManagerTransferError(request)
-    AlertDialog(
+    KiyoriAlertDialog(
         onDismissRequest = onDismiss,
         title = { Text("$verb ${request.files.size} 个项目") },
         text = {
@@ -95,7 +96,7 @@ fun FileManagerCopyConflictDialog(
         submitted = true
         onResolve(conflict.id, FileManagerConflictDecision(action, applyToFollowing))
     }
-    AlertDialog(
+    KiyoriAlertDialog(
         // Back 明确停止未执行项；外部触摸不意外终止整个批次。
         onDismissRequest = onStop,
         properties = DialogProperties(dismissOnClickOutside = false),

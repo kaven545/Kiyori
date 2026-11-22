@@ -1,6 +1,5 @@
 package com.kiyori.runtime.tools.builtin.standard
 
-import androidx.compose.ui.unit.IntOffset
 import android.content.Context
 import android.graphics.Color as AndroidColor
 import android.graphics.PixelFormat
@@ -52,6 +51,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
@@ -73,6 +73,7 @@ import com.ai.assistance.operit.data.model.AITool
 import com.ai.assistance.operit.data.model.ToolResult
 import com.ai.assistance.operit.data.model.ToolValidationResult
 import com.kiyori.data.preferences.DisplayPreferencesManager
+import com.kiyori.design.theme.KiyoriUiShapes
 import com.kiyori.platform.network.KiyoriNetworkErrorCode
 import com.kiyori.platform.network.KiyoriNetworkException
 import com.kiyori.platform.network.KiyoriNetworkModule
@@ -1231,7 +1232,7 @@ class StandardWebVisitTool(private val context: Context) : ToolExecutor {
                             )
 
                             Surface(
-                                    shape = RoundedCornerShape(999.dp),
+                                    shape = KiyoriUiShapes.pill,
                                     color = MaterialTheme.colorScheme.primaryContainer
                             ) {
                                 Text(
@@ -1252,7 +1253,7 @@ class StandardWebVisitTool(private val context: Context) : ToolExecutor {
                                                 .border(
                                                         width = 1.dp,
                                                         color = MaterialTheme.colorScheme.outlineVariant,
-                                                        shape = RoundedCornerShape(10.dp)
+                                                        shape = KiyoriUiShapes.control
                                                 )
                                                 .padding(horizontal = 12.dp, vertical = 8.dp)
                         ) {
@@ -1260,7 +1261,7 @@ class StandardWebVisitTool(private val context: Context) : ToolExecutor {
                                 Row(verticalAlignment = Alignment.CenterVertically) {
                                     if (hasSslError.value) {
                                         Surface(
-                                                shape = RoundedCornerShape(999.dp),
+                                                shape = KiyoriUiShapes.pill,
                                                 color = Color(0xFFFFE6CC)
                                         ) {
                                             Text(
@@ -1506,7 +1507,7 @@ class StandardWebVisitTool(private val context: Context) : ToolExecutor {
                                         }
                                     }
                             ,
-                                    shape = RoundedCornerShape(12.dp),
+                                    shape = KiyoriUiShapes.control,
                                     modifier = Modifier.weight(1f).heightIn(min = 42.dp)
                             ) {
                                 Text(
@@ -1573,7 +1574,7 @@ class StandardWebVisitTool(private val context: Context) : ToolExecutor {
                                             ButtonDefaults.buttonColors(
                                                     containerColor = MaterialTheme.colorScheme.primary
                                             ),
-                                    shape = RoundedCornerShape(12.dp),
+                                    shape = KiyoriUiShapes.control,
                                     modifier = Modifier.weight(1f).heightIn(min = 42.dp)
                             ) {
                                 Text(

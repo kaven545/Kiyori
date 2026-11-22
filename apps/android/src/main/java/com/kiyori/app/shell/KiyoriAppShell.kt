@@ -1,5 +1,6 @@
 package com.kiyori.app.shell
 
+import com.kiyori.ui.components.KiyoriAlertDialog
 import androidx.activity.OnBackPressedDispatcher
 import androidx.activity.OnBackPressedDispatcherOwner
 import androidx.activity.compose.BackHandler
@@ -55,7 +56,6 @@ import com.kiyori.app.ai.shell.KiyoriBrowserSettingsPage
 import com.kiyori.app.ai.shell.KiyoriDownloadDrawerHost
 import com.kiyori.app.ai.shell.KiyoriDownloadSettingsPage
 import com.kiyori.app.ai.shell.KiyoriFileManagerSettingsPage
-import com.kiyori.app.ai.shell.KiyoriDataCleanupPage
 import com.kiyori.app.ai.shell.KiyoriMinusOnePage
 import com.kiyori.app.ai.shell.KiyoriMinusOneQuickToolAction
 import com.kiyori.app.ai.shell.KiyoriMoreFeaturesSettingsPage
@@ -152,7 +152,7 @@ internal fun KiyoriAppShell(
         }, resolveDefault = true,
         onOpenMusic = { onStateChange(state.copy(musicVisible = true, musicSessionOpen = true)) },
         onFinished = { id, error -> fileOpenError = error; onFileOpenHandled(id) })
-    fileOpenError?.let { message -> androidx.compose.material3.AlertDialog(
+    fileOpenError?.let { message -> KiyoriAlertDialog(
         onDismissRequest = { fileOpenError = null }, title = { androidx.compose.material3.Text("无法打开文件") },
         text = { androidx.compose.material3.Text(message) },
         confirmButton = { androidx.compose.material3.TextButton(onClick = { fileOpenError = null }) { androidx.compose.material3.Text("知道了") } }) }

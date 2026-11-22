@@ -2,7 +2,6 @@ package com.kiyori.feature.demo.wizards
 
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.TouchApp
@@ -17,6 +16,9 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.ai.assistance.operit.R
+import com.kiyori.design.theme.KiyoriUiShapes
+import com.kiyori.ui.components.KiyoriAlertDialog
+import com.kiyori.ui.components.KiyoriOutlinedTextField
 import com.kiyori.ui.components.kiyoriIconColor
 
 /**
@@ -53,7 +55,7 @@ fun AccessibilityWizardCard(
     Surface(
         modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp),
         color = MaterialTheme.colorScheme.surface,
-        shape = RoundedCornerShape(12.dp),
+        shape = KiyoriUiShapes.control,
         tonalElevation = 1.dp,
         shadowElevation = 0.dp
     ) {
@@ -82,12 +84,12 @@ fun AccessibilityWizardCard(
                 TextButton(
                     onClick = onToggleWizard,
                     contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
-                    shape = RoundedCornerShape(8.dp)
+                    shape = KiyoriUiShapes.small
                 ) {
                     Text(
                         if (showWizard) stringResource(R.string.wizard_collapse)
                         else stringResource(R.string.wizard_expand),
-                        fontSize = 14.sp,
+                        style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.primary
                     )
                 }
@@ -106,7 +108,7 @@ fun AccessibilityWizardCard(
             Surface(
                 color = if (isComplete) MaterialTheme.colorScheme.primary.copy(alpha = 0.08f)
                 else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f),
-                shape = RoundedCornerShape(8.dp)
+                shape = KiyoriUiShapes.small
             ) {
                 Column(modifier = Modifier.padding(12.dp)) {
                     // 进度指示器
@@ -169,12 +171,12 @@ fun AccessibilityWizardCard(
                             Button(
                                 onClick = { showWarningDialog = true },
                                 modifier = Modifier.fillMaxWidth(),
-                                shape = RoundedCornerShape(8.dp),
+                                shape = KiyoriUiShapes.small,
                                 contentPadding = PaddingValues(vertical = 12.dp)
                             ) {
                                 Text(
                                     stringResource(R.string.accessibility_wizard_install_provider),
-                                    fontSize = 14.sp
+                                    style = MaterialTheme.typography.bodyMedium
                                 )
                             }
                         }
@@ -193,7 +195,7 @@ fun AccessibilityWizardCard(
 
                             Surface(
                                 color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.3f),
-                                shape = RoundedCornerShape(8.dp)
+                                shape = KiyoriUiShapes.small
                             ) {
                                 Column(modifier = Modifier.padding(12.dp)) {
                                     Text(
@@ -217,12 +219,12 @@ fun AccessibilityWizardCard(
                             Button(
                                 onClick = onOpenAccessibilitySettings,
                                 modifier = Modifier.fillMaxWidth(),
-                                shape = RoundedCornerShape(8.dp),
+                                shape = KiyoriUiShapes.small,
                                 contentPadding = PaddingValues(vertical = 12.dp)
                             ) {
                                 Text(
                                     stringResource(R.string.accessibility_wizard_open_settings),
-                                    fontSize = 14.sp
+                                    style = MaterialTheme.typography.bodyMedium
                                 )
                             }
                         }
@@ -233,7 +235,7 @@ fun AccessibilityWizardCard(
                         Column {
                             Surface(
                                 color = MaterialTheme.colorScheme.primaryContainer,
-                                shape = RoundedCornerShape(8.dp)
+                                shape = KiyoriUiShapes.small
                             ) {
                                 Row(
                                     modifier = Modifier.padding(16.dp),
@@ -282,7 +284,7 @@ fun AccessibilityWizardCard(
         val expectedText = stringResource(R.string.a11y_wizard_risk_acknowledgment)
         val expectedTextEn = "I understand and acknowledge the risks of account bans and restricted account functions caused by accessibility permissions, and I bear the consequences myself"
 
-        AlertDialog(
+        KiyoriAlertDialog(
             onDismissRequest = { showWarningDialog = false },
             icon = {
                 Icon(
@@ -310,7 +312,7 @@ fun AccessibilityWizardCard(
                     
                     Spacer(modifier = Modifier.height(16.dp))
                     
-                    OutlinedTextField(
+                    KiyoriOutlinedTextField(
                         value = confirmText,
                         onValueChange = { 
                             confirmText = it
@@ -368,7 +370,7 @@ private fun UpdateAvailableInfo(
 ) {
     Surface(
         color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.5f),
-        shape = RoundedCornerShape(8.dp)
+        shape = KiyoriUiShapes.small
     ) {
         Column(modifier = Modifier.padding(12.dp)) {
             Text(
@@ -396,7 +398,7 @@ private fun UpdateAvailableInfo(
             Button(
                 onClick = onUpdate,
                 modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(8.dp)
+                shape = KiyoriUiShapes.small
             ) {
                 Text(stringResource(R.string.a11y_update_now))
             }

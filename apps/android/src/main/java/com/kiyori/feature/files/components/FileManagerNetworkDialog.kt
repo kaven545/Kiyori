@@ -18,6 +18,8 @@ import com.ai.assistance.operit.data.preferences.ApiPreferences
 import com.kiyori.runtime.tools.builtin.standard.*
 import com.kiyori.runtime.tools.builtin.standard.NetworkDirectoryClient
 import com.kiyori.runtime.tools.builtin.standard.networkRemotePath
+import com.kiyori.ui.components.KiyoriAlertDialog
+import com.kiyori.ui.components.KiyoriOutlinedTextField
 import java.net.URI
 import java.util.UUID
 import kotlinx.coroutines.CancellationException
@@ -83,7 +85,7 @@ internal fun FileManagerNetworkDialog(profile: NetworkStorageProfile?, groups: L
             } finally { busy = false }
         }
     }
-    AlertDialog(onDismissRequest = { if (!busy) onDismiss() },
+    KiyoriAlertDialog(onDismissRequest = { if (!busy) onDismiss() },
         properties = DialogProperties(dismissOnBackPress = !busy, dismissOnClickOutside = false),
         title = { Text(if (profile == null) "添加网络存储" else "编辑网络存储") }, text = {
         Column(Modifier.heightIn(max = 520.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -91,16 +93,16 @@ internal fun FileManagerNetworkDialog(profile: NetworkStorageProfile?, groups: L
                 NetworkStorageProtocol.entries.forEach { item -> FilterChip(selected = item == protocol, enabled = !busy, onClick = { protocol = item },
                     label = { Text(when (item) { NetworkStorageProtocol.WEBDAV -> "WebDAV"; NetworkStorageProtocol.S3 -> "对象存储"; else -> item.name }) }) }
             }
-            OutlinedTextField(name, { name = it }, modifier = Modifier.fillMaxWidth(), label = { Text("名称") }, singleLine = true, enabled = !busy)
-            OutlinedTextField(endpoint, { endpoint = it }, modifier = Modifier.fillMaxWidth(), label = { Text("服务器地址与端口") }, placeholder = { Text("example.com") }, singleLine = true, enabled = !busy)
-            OutlinedTextField(username, { username = it }, modifier = Modifier.fillMaxWidth(), label = { Text(if (protocol == NetworkStorageProtocol.S3) "Access Key ID" else "用户名") }, singleLine = true, enabled = !busy)
-            OutlinedTextField(secret, { secret = it }, modifier = Modifier.fillMaxWidth(), label = { Text(if (profile != null) "密码 / Secret Key（留空保留）" else "密码 / Secret Key") },
+            KiyoriOutlinedTextField(name, { name = it }, modifier = Modifier.fillMaxWidth(), label = { Text("名称") }, singleLine = true, enabled = !busy)
+            KiyoriOutlinedTextField(endpoint, { endpoint = it }, modifier = Modifier.fillMaxWidth(), label = { Text("服务器地址与端口") }, placeholder = { Text("example.com") }, singleLine = true, enabled = !busy)
+            KiyoriOutlinedTextField(username, { username = it }, modifier = Modifier.fillMaxWidth(), label = { Text(if (protocol == NetworkStorageProtocol.S3) "Access Key ID" else "用户名") }, singleLine = true, enabled = !busy)
+            KiyoriOutlinedTextField(secret, { secret = it }, modifier = Modifier.fillMaxWidth(), label = { Text(if (profile != null) "密码 / Secret Key（留空保留）" else "密码 / Secret Key") },
                 visualTransformation = PasswordVisualTransformation(), singleLine = true, enabled = !busy)
-            OutlinedTextField(root, { root = it }, modifier = Modifier.fillMaxWidth(), label = { Text("根目录 / 对象前缀") }, singleLine = true, enabled = !busy)
-            if (protocol == NetworkStorageProtocol.SFTP) OutlinedTextField(fingerprint, { fingerprint = it }, modifier = Modifier.fillMaxWidth(), label = { Text("SHA256 主机公钥指纹") }, maxLines = 3, enabled = !busy)
+            KiyoriOutlinedTextField(root, { root = it }, modifier = Modifier.fillMaxWidth(), label = { Text("根目录 / 对象前缀") }, singleLine = true, enabled = !busy)
+            if (protocol == NetworkStorageProtocol.SFTP) KiyoriOutlinedTextField(fingerprint, { fingerprint = it }, modifier = Modifier.fillMaxWidth(), label = { Text("SHA256 主机公钥指纹") }, maxLines = 3, enabled = !busy)
             if (protocol == NetworkStorageProtocol.S3) {
-                OutlinedTextField(bucket, { bucket = it }, modifier = Modifier.fillMaxWidth(), label = { Text("存储桶") }, singleLine = true, enabled = !busy)
-                OutlinedTextField(region, { region = it }, modifier = Modifier.fillMaxWidth(), label = { Text("区域") }, singleLine = true, enabled = !busy)
+                KiyoriOutlinedTextField(bucket, { bucket = it }, modifier = Modifier.fillMaxWidth(), label = { Text("存储桶") }, singleLine = true, enabled = !busy)
+                KiyoriOutlinedTextField(region, { region = it }, modifier = Modifier.fillMaxWidth(), label = { Text("区域") }, singleLine = true, enabled = !busy)
             }
             if (groups.isNotEmpty()) FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 (listOf("") + groups).forEach { item -> FilterChip(item == group, { group = item }, enabled = !busy, label = { Text(item.ifEmpty { "未分组" }) }) }

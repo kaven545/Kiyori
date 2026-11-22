@@ -21,6 +21,7 @@ import com.ai.assistance.operit.R
 import com.ai.assistance.operit.core.tools.DirectoryListingData
 import com.ai.assistance.operit.data.model.AITool
 import com.ai.assistance.operit.data.model.ToolParameter
+import com.kiyori.design.theme.KiyoriUiShapes
 import com.kiyori.feature.files.models.FileItem
 import com.kiyori.platform.util.AppLogger
 import com.kiyori.runtime.tools.AIToolHandler
@@ -151,7 +152,7 @@ fun FileListPane(
                     Surface(
                             modifier = Modifier.padding(8.dp),
                             color = MaterialTheme.colorScheme.errorContainer,
-                            shape = RoundedCornerShape(8.dp)
+                            shape = KiyoriUiShapes.small
                     ) {
                         Row(
                                 modifier = Modifier.padding(8.dp),

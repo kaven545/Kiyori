@@ -28,15 +28,17 @@ import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import com.ai.assistance.operit.R
-import com.kiyori.ui.components.LocalIsCurrentScreen
 import com.kiyori.app.ai.components.LocalSetScreenSoftInputMode
 import com.kiyori.app.ai.components.LocalSetUseScreenImePadding
 import com.kiyori.app.ai.shell.KiyoriSettingsGroupSection
-import com.kiyori.ui.components.settings.KiyoriSettingsWorkspacePage
 import com.kiyori.platform.storage.ArtifactPathRules
 import com.kiyori.platform.storage.KiyoriArtifactStoragePolicy
 import com.kiyori.platform.util.AppLogger
+import com.kiyori.ui.components.KiyoriAlertDialog
 import com.kiyori.ui.components.KiyoriFolderIcon
+import com.kiyori.ui.components.KiyoriOutlinedTextField
+import com.kiyori.ui.components.LocalIsCurrentScreen
+import com.kiyori.ui.components.settings.KiyoriSettingsWorkspacePage
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
@@ -185,7 +187,7 @@ fun ArtifactStorageSettingsScreen(onBackPressed: () -> Unit) {
         }
     }
     if (showLeaveDialog && isCurrentScreen) {
-        AlertDialog(
+        KiyoriAlertDialog(
             onDismissRequest = { if (!busy) showLeaveDialog = false }, title = { Text(stringResource(R.string.save_changes_question)) },
             text = { Text(stringResource(R.string.artifact_storage_leave_help)) },
             confirmButton = { TextButton(enabled = !busy && valid, onClick = { save(leave = true) }) { Text(stringResource(R.string.artifact_storage_save)) } },
@@ -203,7 +205,7 @@ fun ArtifactStorageSettingsScreen(onBackPressed: () -> Unit) {
 @Composable
 private fun ArtifactPathField(value: String, onChange: (String) -> Unit, enabled: Boolean, invalid: Boolean, errorRes: Int) {
     val clipboard = LocalClipboardManager.current
-    OutlinedTextField(
+    KiyoriOutlinedTextField(
         value = value, onValueChange = onChange, modifier = Modifier.fillMaxWidth(), enabled = enabled, singleLine = true, isError = invalid,
         label = { Text(stringResource(R.string.artifact_storage_path)) },
         keyboardOptions = KeyboardOptions(autoCorrectEnabled = false, keyboardType = KeyboardType.Uri),

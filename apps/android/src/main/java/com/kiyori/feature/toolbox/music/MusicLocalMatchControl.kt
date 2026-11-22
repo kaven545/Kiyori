@@ -1,5 +1,6 @@
 package com.kiyori.feature.toolbox.music
 
+import com.kiyori.ui.components.KiyoriAlertDialog
 import com.kiyori.ui.components.KiyoriCompactTextField
 
 import androidx.compose.foundation.clickable
@@ -65,7 +66,7 @@ private fun MusicLocalMatchDialog(track: MusicTrack, workspace: MusicWorkspace, 
             finally { loading = false }
         }
     }
-    AlertDialog(onDismissRequest = onDismiss, title = { Text("匹配在线歌曲资料") }, text = {
+    KiyoriAlertDialog(onDismissRequest = onDismiss, title = { Text("匹配在线歌曲资料") }, text = {
         Column {
             Text("音频始终来自本地文件。选择正确版本后，只补全缺失资料。", style = MaterialTheme.typography.bodySmall)
             FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp)) {

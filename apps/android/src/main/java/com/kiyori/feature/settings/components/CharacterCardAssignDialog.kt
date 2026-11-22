@@ -2,9 +2,6 @@ package com.kiyori.feature.settings.components
 
 import android.net.Uri
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.selection.selectable
-import androidx.compose.foundation.selection.selectableGroup
-import androidx.compose.ui.semantics.Role
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -18,9 +15,10 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
@@ -38,14 +36,16 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import coil.compose.rememberAsyncImagePainter
 import com.ai.assistance.operit.R
 import com.ai.assistance.operit.data.model.CharacterCard
 import com.kiyori.data.preferences.UserPreferencesManager
-import androidx.compose.ui.platform.LocalResources
+import com.kiyori.ui.components.KiyoriAlertDialog
 
 @Composable
 fun CharacterCardAssignDialog(
@@ -55,19 +55,24 @@ fun CharacterCardAssignDialog(
     onCardSelected: (String) -> Unit,
     onDismiss: () -> Unit,
     onConfirm: () -> Unit,
-    inProgress: Boolean
+    inProgress: Boolean,
+    errorMessage: String? = null,
 ) {
     val context = LocalContext.current
     val localizedResources = LocalResources.current
-    AlertDialog(
+    KiyoriAlertDialog(
         onDismissRequest = { if (!inProgress) onDismiss() },
         title = { Text(localizedResources.getString(R.string.assign_to_character_card_title)) },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Column(
+                modifier = Modifier.heightIn(max = 420.dp).verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
                 Text(
                     text = localizedResources.getString(R.string.unbound_chats_select_card, missingChatCount),
                     style = MaterialTheme.typography.bodyMedium
                 )
+                errorMessage?.let { Text(it, color = MaterialTheme.colorScheme.error) }
                 if (characterCards.isEmpty()) {
                     Text(
                         text = localizedResources.getString(R.string.no_cards_create_first),
@@ -78,9 +83,7 @@ fun CharacterCardAssignDialog(
                     Column(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .heightIn(max = 360.dp)
                             .selectableGroup()
-                            .verticalScroll(rememberScrollState())
                     ) {
                         characterCards.forEach { card ->
                             CharacterCardAssignOption(

@@ -28,7 +28,9 @@ import com.kiyori.feature.files.models.fileManagerLocationLabel
 import com.kiyori.feature.files.models.fileManagerNameError
 import com.kiyori.feature.files.models.fileManagerTransferError
 import com.kiyori.feature.files.utils.formatFileSize
+import com.kiyori.ui.components.KiyoriAlertDialog
 import com.kiyori.ui.components.KiyoriFolderIcon
+import com.kiyori.ui.components.KiyoriOutlinedTextField
 import java.text.SimpleDateFormat
 import java.util.Date
 
@@ -47,7 +49,7 @@ fun FileManagerDestinationDialog(draft: FileManagerTransferDraft?, onBrowse: () 
     if (draft == null) return
     val verb = if (draft.move) "移动" else "复制"
     val otherError = fileManagerTransferError(FileManagerCopyRequest(draft.files, draft.source, draft.other, draft.move))
-    AlertDialog(onDismissRequest = onDismiss, title = { Text("$verb · 选择目标") },
+    KiyoriAlertDialog(onDismissRequest = onDismiss, title = { Text("$verb · 选择目标") },
         text = { Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Text("已选 ${draft.files.size} 项", style = MaterialTheme.typography.titleSmall)
             FileManagerLocationCard("来源", draft.source)
@@ -101,7 +103,7 @@ fun FileManagerActionDialog(
         completedCount > 0 -> "部分项目已完成"
         else -> "操作未完成"
     }
-    AlertDialog(
+    KiyoriAlertDialog(
         onDismissRequest = onDismiss,
         properties = DialogProperties(dismissOnBackPress = !state.running, dismissOnClickOutside = !write || finished,
             securePolicy = if (state.kind in setOf(FileManagerActionKind.ZIP, FileManagerActionKind.EXTRACT)) androidx.compose.ui.window.SecureFlagPolicy.SecureOn
@@ -180,7 +182,7 @@ fun FileManagerActionDialog(
                 }
                 if (nameInput && !hasResults) item {
                     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        OutlinedTextField(state.outputName, onNameChange, modifier = Modifier.fillMaxWidth(),
+                        KiyoriOutlinedTextField(state.outputName, onNameChange, modifier = Modifier.fillMaxWidth(),
                             label = { Text(when (state.kind) { FileManagerActionKind.RENAME -> "名称模板"; FileManagerActionKind.EXTRACT -> "目标文件夹名称"; else -> "压缩包名称" }) },
                             singleLine = true, enabled = !state.running && !state.unknown, isError = nameError != null,
                             supportingText = { nameError?.let { Text(it) } })

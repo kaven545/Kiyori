@@ -38,6 +38,8 @@ import com.kiyori.feature.files.models.FileManagerSearchForm
 import com.kiyori.feature.files.models.FileSearchSizePreset
 import com.kiyori.feature.files.utils.formatFileSize
 import com.kiyori.feature.files.utils.getFileIcon
+import com.kiyori.ui.components.KiyoriAlertDialog
+import com.kiyori.ui.components.KiyoriOutlinedTextField
 import com.kiyori.ui.components.KiyoriSearchField
 
 /** 一个入口配置当前目录与递归搜索；高级条件始终经过同一状态所有者和后端校验。 */
@@ -95,9 +97,9 @@ fun SearchDialog(showDialog: Boolean, searchQuery: String, onQueryChange: (Strin
                     changeForm(draftForm.copy(sizePreset = FileSearchSizePreset.entries[index]))
                 }
                 if (draftForm.sizePreset == FileSearchSizePreset.CUSTOM) Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    OutlinedTextField(draftForm.minimumMiB, { changeForm(draftForm.copy(minimumMiB = it)) }, Modifier.weight(1f),
+                    KiyoriOutlinedTextField(draftForm.minimumMiB, { changeForm(draftForm.copy(minimumMiB = it)) }, Modifier.weight(1f),
                         label = { Text("最小 MiB") }, singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal))
-                    OutlinedTextField(draftForm.maximumMiB, { changeForm(draftForm.copy(maximumMiB = it)) }, Modifier.weight(1f),
+                    KiyoriOutlinedTextField(draftForm.maximumMiB, { changeForm(draftForm.copy(maximumMiB = it)) }, Modifier.weight(1f),
                         label = { Text("最大 MiB") }, singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal))
                 }
                 FileManagerFormSection("修改时间")
@@ -105,10 +107,10 @@ fun SearchDialog(showDialog: Boolean, searchQuery: String, onQueryChange: (Strin
                 val timeLabels = listOf("任意时间", "最近 24 小时", "最近 7 天", "最近 30 天", "最近 365 天", "自定义日期")
                 SearchChoice(timeLabels[days.indexOf(draftForm.modifiedDays).coerceAtLeast(0)], timeLabels) { changeForm(draftForm.copy(modifiedDays = days[it])) }
                 if (draftForm.modifiedDays < 0) {
-                    OutlinedTextField(draftForm.modifiedFrom, { changeForm(draftForm.copy(modifiedFrom = it)) }, Modifier.fillMaxWidth(), label = { Text("起始日期（yyyy-MM-dd）") }, singleLine = true)
-                    OutlinedTextField(draftForm.modifiedTo, { changeForm(draftForm.copy(modifiedTo = it)) }, Modifier.fillMaxWidth(), label = { Text("结束日期（包含当天）") }, placeholder = { Text("yyyy-MM-dd，留空不限") }, singleLine = true)
+                    KiyoriOutlinedTextField(draftForm.modifiedFrom, { changeForm(draftForm.copy(modifiedFrom = it)) }, Modifier.fillMaxWidth(), label = { Text("起始日期（yyyy-MM-dd）") }, singleLine = true)
+                    KiyoriOutlinedTextField(draftForm.modifiedTo, { changeForm(draftForm.copy(modifiedTo = it)) }, Modifier.fillMaxWidth(), label = { Text("结束日期（包含当天）") }, placeholder = { Text("yyyy-MM-dd，留空不限") }, singleLine = true)
                 }
-                OutlinedTextField(draftForm.content, { changeForm(draftForm.copy(content = it)) }, Modifier.fillMaxWidth(),
+                KiyoriOutlinedTextField(draftForm.content, { changeForm(draftForm.copy(content = it)) }, Modifier.fillMaxWidth(),
                     label = { Text("文件中包含内容") }, placeholder = { Text("留空不读取文件内容") }, maxLines = 3)
                 Text("内容搜索支持 4 MiB 内的 UTF-8 文本；大小与内容条件仅匹配文件。", style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -165,9 +167,8 @@ fun SearchResultsDialog(
     previewLocalFiles: Boolean = false,
 ) {
     if (showDialog) {
-        AlertDialog(
+        KiyoriAlertDialog(
             onDismissRequest = onDismiss,
-            shape = KiyoriUiShapes.dialog,
             title = { 
                 Row(
                     modifier = Modifier.fillMaxWidth(),

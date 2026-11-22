@@ -6,7 +6,6 @@ import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.PlayArrow
@@ -34,6 +33,7 @@ import com.ai.assistance.operit.data.model.LogicNode
 import com.ai.assistance.operit.data.model.TriggerNode
 import com.ai.assistance.operit.data.model.WorkflowNode
 import com.kiyori.design.theme.KiyoriSemanticTone
+import com.kiyori.design.theme.KiyoriUiShapes
 import com.kiyori.design.theme.resolveColors
 import com.kiyori.runtime.workflows.NodeExecutionState
 import kotlinx.coroutines.delay
@@ -171,9 +171,9 @@ fun DraggableNodeCard(
                             } else {
                                 nodeColors.icon.copy(alpha = 0.58f)
                             },
-                    shape = RoundedCornerShape(8.dp)
+                    shape = KiyoriUiShapes.small
                 ),
-            shape = RoundedCornerShape(8.dp),
+            shape = KiyoriUiShapes.small,
             elevation = CardDefaults.cardElevation(
                 defaultElevation = if (isDragging) 12.dp else 3.dp
             ),
@@ -193,7 +193,7 @@ fun DraggableNodeCard(
             ) {
                 // 顶部：类型标签
                 Surface(
-                    shape = RoundedCornerShape(4.dp),
+                    shape = KiyoriUiShapes.extraSmall,
                     color = nodeColors.container,
                     modifier = Modifier.fillMaxWidth()
                 ) {
@@ -211,7 +211,7 @@ fun DraggableNodeCard(
                         Spacer(modifier = Modifier.width(4.dp))
                         Text(
                             text = nodeStyle.label,
-                            fontSize = 10.sp,
+                            style = MaterialTheme.typography.labelSmall,
                             fontWeight = FontWeight.Medium,
                             color = nodeColors.icon
                         )
@@ -221,13 +221,12 @@ fun DraggableNodeCard(
                 // 中间：节点名称
                 Text(
                     text = node.name,
-                    fontSize = 13.sp,
+                    style = MaterialTheme.typography.bodyMedium,
                     fontWeight = FontWeight.SemiBold,
                     color = MaterialTheme.colorScheme.onSurface,
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
                     textAlign = TextAlign.Center,
-                    lineHeight = 16.sp,
                     modifier = Modifier
                         .fillMaxWidth()
                         .weight(1f)
@@ -251,7 +250,7 @@ fun DraggableNodeCard(
                                 Spacer(modifier = Modifier.width(4.dp))
                                 Text(
                                     text = stringResource(R.string.workflow_node_running),
-                                    fontSize = 9.sp,
+                                    style = MaterialTheme.typography.labelSmall,
                                     color = runningColors.icon,
                                     fontWeight = FontWeight.Medium
                                 )
@@ -266,7 +265,7 @@ fun DraggableNodeCard(
                                 Spacer(modifier = Modifier.width(4.dp))
                                 Text(
                                     text = stringResource(R.string.workflow_node_success),
-                                    fontSize = 9.sp,
+                                    style = MaterialTheme.typography.labelSmall,
                                     color = successColors.icon,
                                     fontWeight = FontWeight.Medium
                                 )
@@ -281,7 +280,7 @@ fun DraggableNodeCard(
                                 Spacer(modifier = Modifier.width(4.dp))
                                 Text(
                                     text = stringResource(R.string.workflow_node_skipped),
-                                    fontSize = 9.sp,
+                                    style = MaterialTheme.typography.labelSmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                                     fontWeight = FontWeight.Medium
                                 )
@@ -296,7 +295,7 @@ fun DraggableNodeCard(
                                 Spacer(modifier = Modifier.width(4.dp))
                                 Text(
                                     text = stringResource(R.string.workflow_node_failed),
-                                    fontSize = 9.sp,
+                                    style = MaterialTheme.typography.labelSmall,
                                     color = failedColors.icon,
                                     fontWeight = FontWeight.Medium
                                 )
@@ -307,7 +306,7 @@ fun DraggableNodeCard(
                 } else if (node.description.isNotEmpty()) {
                     Text(
                         text = node.description,
-                        fontSize = 9.sp,
+                        style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,

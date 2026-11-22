@@ -22,6 +22,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -35,6 +36,7 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntSize
@@ -44,8 +46,7 @@ import coil.compose.rememberAsyncImagePainter
 import coil.request.CachePolicy
 import coil.request.ImageRequest
 import com.ai.assistance.operit.R
-import androidx.compose.ui.platform.LocalResources
-import androidx.compose.runtime.mutableFloatStateOf
+import com.kiyori.design.theme.KiyoriUiShapes
 
 private const val WORKSPACE_IMAGE_MIN_SCALE = 1f
 private const val WORKSPACE_IMAGE_DOUBLE_TAP_SCALE = 2.5f
@@ -177,7 +178,7 @@ internal fun WorkspaceImagePreview(
                     .align(Alignment.BottomStart)
                     .padding(16.dp),
             color = Color.Black.copy(alpha = 0.72f),
-            shape = RoundedCornerShape(12.dp)
+            shape = KiyoriUiShapes.control
         ) {
             Text(
                 text = fileName,

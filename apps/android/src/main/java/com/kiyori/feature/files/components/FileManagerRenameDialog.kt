@@ -14,13 +14,15 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.DialogProperties
 import com.kiyori.feature.files.models.FileManagerRenameState
 import com.kiyori.feature.files.models.fileManagerNameError
+import com.kiyori.ui.components.KiyoriAlertDialog
+import com.kiyori.ui.components.KiyoriOutlinedTextField
 
 @Composable
 fun FileManagerRenameDialog(state: FileManagerRenameState, onChange: (String) -> Unit,
     onConfirm: () -> Unit, onDismiss: () -> Unit) {
     val request = state.request ?: return
     val validation = fileManagerNameError(state.newName)
-    AlertDialog(
+    KiyoriAlertDialog(
         onDismissRequest = { if (!state.running) onDismiss() },
         properties = DialogProperties(dismissOnBackPress = !state.running, dismissOnClickOutside = false),
         title = { Text("重命名项目") },
@@ -28,7 +30,7 @@ fun FileManagerRenameDialog(state: FileManagerRenameState, onChange: (String) ->
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 FileManagerLocationCard("所在目录", request.location)
                 SelectionContainer { Text("原名称：${request.name}") }
-                OutlinedTextField(value = state.newName, onValueChange = onChange,
+                KiyoriOutlinedTextField(value = state.newName, onValueChange = onChange,
                     label = { Text("新名称（保留需要的扩展名）") }, singleLine = true,
                     enabled = !state.running && !state.unknown,
                     isError = state.error != null || validation != null,

@@ -31,7 +31,6 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -65,6 +64,7 @@ import com.kiyori.runtime.browser.browser.BrowserDownloadSettings
 import com.kiyori.runtime.browser.browser.resolveManualBrowserDownloadFileName
 import com.kiyori.runtime.browser.browser.validateBrowserManualDownload
 import com.kiyori.ui.components.KiyoriFolderIcon
+import com.kiyori.ui.components.KiyoriOutlinedTextField
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.yield
@@ -188,7 +188,7 @@ internal fun AddBrowserDownloadDialog(
                             Text(if (pasting) "读取中" else "粘贴链接")
                         }
                     }
-                    OutlinedTextField(
+                    KiyoriOutlinedTextField(
                         value = url,
                         onValueChange = { url = it; clipboardMessage = null; submissionError = null },
                         enabled = !submitting,
@@ -196,7 +196,6 @@ internal fun AddBrowserDownloadDialog(
                         placeholder = { Text("https://example.com/file.zip") },
                         minLines = 2,
                         maxLines = 4,
-                        shape = MaterialTheme.shapes.medium,
                         isError = attempted && validation.urlError != null,
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri, imeAction = ImeAction.Done),
                         keyboardActions = KeyboardActions(onDone = { focusManager.clearFocus() }),
@@ -241,7 +240,7 @@ internal fun AddBrowserDownloadDialog(
                         AnimatedVisibility(visible = namingExpanded) {
                             Column(modifier = Modifier.padding(start = 14.dp, end = 14.dp, bottom = 14.dp),
                                 verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                                OutlinedTextField(
+                                KiyoriOutlinedTextField(
                                     value = fileName,
                                     onValueChange = { fileName = it; submissionError = null },
                                     enabled = !submitting,
@@ -249,7 +248,6 @@ internal fun AddBrowserDownloadDialog(
                                     label = { Text("文件名") },
                                     placeholder = { Text("留空，从链接识别") },
                                     singleLine = true,
-                                    shape = MaterialTheme.shapes.medium,
                                     isError = attempted && validation.fileNameError != null,
                                     supportingText = if (attempted && validation.fileNameError != null) {
                                         { Text(validation.fileNameError.orEmpty()) }
@@ -257,7 +255,7 @@ internal fun AddBrowserDownloadDialog(
                                     keyboardOptions = KeyboardOptions(imeAction = ImeAction.Next),
                                     keyboardActions = KeyboardActions(onNext = { focusManager.moveFocus(FocusDirection.Down) }),
                                 )
-                                OutlinedTextField(
+                                KiyoriOutlinedTextField(
                                     value = suffix,
                                     onValueChange = { suffix = it; submissionError = null },
                                     enabled = !submitting,
@@ -265,7 +263,6 @@ internal fun AddBrowserDownloadDialog(
                                     label = { Text("扩展名") },
                                     placeholder = { Text("留空，保留原扩展名") },
                                     singleLine = true,
-                                    shape = MaterialTheme.shapes.medium,
                                     isError = attempted && validation.suffixError != null,
                                     supportingText = { Text(if (attempted) validation.suffixError ?: "如 mp4、zip；修改扩展名不会转换格式" else "如 mp4、zip；修改扩展名不会转换格式") },
                                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Ascii, imeAction = ImeAction.Done),

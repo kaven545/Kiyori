@@ -19,7 +19,6 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -35,7 +34,6 @@ import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
@@ -64,6 +62,7 @@ import androidx.compose.ui.unit.sp
 import com.ai.assistance.operit.R
 import com.kiyori.design.theme.KiyoriSearchGeometry
 import com.kiyori.design.theme.KiyoriSemanticTone
+import com.kiyori.design.theme.KiyoriUiShapes
 import com.kiyori.design.theme.resolveColors
 import com.kiyori.feature.browser.chrome.WEB_SESSION_BROWSER_BOTTOM_ACTION_SIZE_DP
 import com.kiyori.feature.chat.webview.workspace.editor.CodeEditor
@@ -73,6 +72,7 @@ import com.kiyori.runtime.browser.userscript.UserscriptMetadataEditorPolicy
 import com.kiyori.runtime.browser.userscript.ui.UserscriptEditorUiState
 import com.kiyori.runtime.browser.userscript.ui.WebSessionUserscriptUiState
 import com.kiyori.ui.components.KiyoriBottomBarRow
+import com.kiyori.ui.components.KiyoriOutlinedTextField
 import com.kiyori.ui.components.KiyoriSearchField
 import kotlinx.coroutines.delay
 
@@ -501,7 +501,7 @@ private fun UserscriptEditorSearchAction(
         modifier =
             Modifier
                 .height(40.dp)
-                .clip(RoundedCornerShape(8.dp))
+                .clip(KiyoriUiShapes.small)
                 .clickable(enabled = enabled, onClick = onClick)
                 .alpha(if (enabled) 1f else 0.38f)
                 .padding(horizontal = 10.dp),
@@ -580,7 +580,7 @@ private fun UserscriptEditorFooterAction(
         modifier =
             modifier
                 .height(WEB_SESSION_BROWSER_BOTTOM_ACTION_SIZE_DP.dp)
-                .clip(RoundedCornerShape(10.dp))
+                .clip(KiyoriUiShapes.control)
                 .background(
                     if (primary) {
                         tone.container
@@ -661,41 +661,41 @@ private fun UserscriptMetadataDialog(
                         style = MaterialTheme.typography.bodySmall,
                     )
                 }
-                OutlinedTextField(name, { name = it }, label = { Text("@name") })
-                OutlinedTextField(namespace, { namespace = it }, label = { Text("@namespace") })
-                OutlinedTextField(version, { version = it }, label = { Text("@version") })
-                OutlinedTextField(description, { description = it }, label = { Text("@description") })
-                OutlinedTextField(
+                KiyoriOutlinedTextField(name, { name = it }, label = { Text("@name") })
+                KiyoriOutlinedTextField(namespace, { namespace = it }, label = { Text("@namespace") })
+                KiyoriOutlinedTextField(version, { version = it }, label = { Text("@version") })
+                KiyoriOutlinedTextField(description, { description = it }, label = { Text("@description") })
+                KiyoriOutlinedTextField(
                     matches,
                     { matches = it },
                     label = { Text("@match") },
                     minLines = 3,
                 )
-                OutlinedTextField(
+                KiyoriOutlinedTextField(
                     includes,
                     { includes = it },
                     label = { Text("@include") },
                     minLines = 2,
                 )
-                OutlinedTextField(
+                KiyoriOutlinedTextField(
                     excludes,
                     { excludes = it },
                     label = { Text("@exclude") },
                     minLines = 2,
                 )
-                OutlinedTextField(
+                KiyoriOutlinedTextField(
                     excludeMatches,
                     { excludeMatches = it },
                     label = { Text("@exclude-match") },
                     minLines = 2,
                 )
-                OutlinedTextField(
+                KiyoriOutlinedTextField(
                     runAt,
                     { runAt = it },
                     label = { Text("@run-at") },
                     singleLine = true,
                 )
-                OutlinedTextField(
+                KiyoriOutlinedTextField(
                     injectInto,
                     { injectInto = it },
                     label = { Text("@inject-into") },
@@ -712,13 +712,13 @@ private fun UserscriptMetadataDialog(
                         onCheckedChange = { noFrames = it },
                     )
                 }
-                OutlinedTextField(
+                KiyoriOutlinedTextField(
                     grants,
                     { grants = it },
                     label = { Text("@grant") },
                     minLines = 3,
                 )
-                OutlinedTextField(
+                KiyoriOutlinedTextField(
                     connects,
                     { connects = it },
                     label = { Text("@connect") },

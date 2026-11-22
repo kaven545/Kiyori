@@ -7,22 +7,23 @@ import android.util.AtomicFile
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import com.kiyori.platform.network.KiyoriNetworkModule
 import com.kiyori.platform.network.applyKiyoriNetworkProxy
-import kotlinx.coroutines.*
-import okhttp3.*
-import okhttp3.HttpUrl.Companion.toHttpUrl
-import okhttp3.MediaType.Companion.toMediaType
-import okhttp3.RequestBody.Companion.toRequestBody
-import org.json.JSONObject
+import com.kiyori.runtime.player.*
+import com.kiyori.ui.components.KiyoriAlertDialog
+import com.kiyori.ui.components.KiyoriOutlinedTextField
 import java.io.File
 import java.io.IOException
 import java.security.KeyStore
@@ -32,15 +33,16 @@ import javax.crypto.Cipher
 import javax.crypto.KeyGenerator
 import javax.crypto.SecretKey
 import javax.crypto.spec.GCMParameterSpec
-import com.kiyori.runtime.player.*
 import kotlin.coroutines.resume
 import kotlin.coroutines.resumeWithException
+import kotlinx.coroutines.*
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.selection.toggleable
-import androidx.compose.ui.semantics.Role
+import okhttp3.*
+import okhttp3.HttpUrl.Companion.toHttpUrl
+import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.RequestBody.Companion.toRequestBody
+import org.json.JSONObject
 
 /** 凭据只进入宿主私有加密文件；番剧备份绝不包含凭据。 */
 internal class AnimeSyncCredentials(context: Context, private val keyProvider: () -> SecretKey = ::key) {
@@ -341,11 +343,11 @@ internal suspend fun publishAnimeReview(network: AnimeNetwork,session: AnimeBang
             }
             AnimePanel("WebDAV 多设备同步","填写已有目录中 JSON 文件的 HTTPS 地址。先读取合并，再通过 ETag 防止覆盖其他设备的新资料。") {
                 val endpointValid = runCatching { animeDavEndpoint(url) }.isSuccess
-                OutlinedTextField(url,{ url = it; dirty = true },Modifier.fillMaxWidth(),label = { Text("WebDAV 地址",maxLines = 1) },singleLine = true,
+                KiyoriOutlinedTextField(url,{ url = it; dirty = true },Modifier.fillMaxWidth(),label = { Text("WebDAV 地址",maxLines = 1) },singleLine = true,
                     isError = url.isNotBlank() && !endpointValid,keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(keyboardType = androidx.compose.ui.text.input.KeyboardType.Uri,autoCorrectEnabled = false),
                     supportingText = { if(url.isNotBlank() && !endpointValid) Text("请输入不含账号密码或片段的 HTTPS 文件地址") })
-                OutlinedTextField(user,{ user = it; dirty = true },Modifier.fillMaxWidth(),label = { Text("用户名") },singleLine = true)
-                OutlinedTextField(password,{ password = it; dirty = true },Modifier.fillMaxWidth(),label = { Text("密码") },visualTransformation = PasswordVisualTransformation(),singleLine = true,
+                KiyoriOutlinedTextField(user,{ user = it; dirty = true },Modifier.fillMaxWidth(),label = { Text("用户名") },singleLine = true)
+                KiyoriOutlinedTextField(password,{ password = it; dirty = true },Modifier.fillMaxWidth(),label = { Text("密码") },visualTransformation = PasswordVisualTransformation(),singleLine = true,
                     keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(keyboardType = androidx.compose.ui.text.input.KeyboardType.Password,autoCorrectEnabled = false))
                 OutlinedButton({ run("WebDAV 同步") { AnimeWebDav().sync(repo,url,user,password,selection,playerSettings); lastResult = "WebDAV 多设备同步完成"; notice(requireNotNull(lastResult)) } },Modifier.fillMaxWidth(),enabled = endpointValid && selection.anySelected() && configLoaded) { Text("立即双向同步") }
                 AnimeToggleRow("自动多设备同步","保存开启后，在进入番剧和本地资料变更时同步；会写入 WebDAV",automaticDav) { automaticDav = it; dirty = true }
@@ -360,13 +362,13 @@ internal suspend fun publishAnimeReview(network: AnimeNetwork,session: AnimeBang
         if(dirty) Text("有未保存的同步设置",style = MaterialTheme.typography.bodySmall,color = MaterialTheme.colorScheme.primary)
         }
     }
-    if(discard) AlertDialog(onDismissRequest = { discard = false },title = { Text("放弃未保存的同步设置？") },
+    if(discard) KiyoriAlertDialog(onDismissRequest = { discard = false },title = { Text("放弃未保存的同步设置？") },
         text = { Text("已保存配置和本地资料保留，本次表单修改将丢弃。") },
         confirmButton = { TextButton({ dirty = false; discard = false; onLeave() }) { Text("放弃修改") } },
         dismissButton = { TextButton({ discard = false }) { Text("继续编辑") } })
     if(login) AnimeBangumiLoginDialog(accountState,network,{ login = false },{ automaticBangumi = false },
         { site -> login = false; onBrowserLogin(site) },{ login = false })
-    importUri?.let { uri -> AlertDialog(onDismissRequest = { importUri = null },title = { Text("合并所选备份资料？") },
+    importUri?.let { uri -> KiyoriAlertDialog(onDismissRequest = { importUri = null },title = { Text("合并所选备份资料？") },
         text = { Text("规则按名称合并，追番和历史采用较新的记录；本地偏好、下载文件与账号凭据保留。旧删除记录不会被复活。") },
         confirmButton = { TextButton({ run("恢复番剧资料") { restoreAnimeBackup(repo,readAnimeDocument(context,uri,16*1024*1024),selection,playerSettings); importUri = null; notice("所选资料已合并") } }) { Text("合并") } },
         dismissButton = { TextButton({ importUri = null }) { Text("取消") } }) }
@@ -379,7 +381,7 @@ internal suspend fun publishAnimeReview(network: AnimeNetwork,session: AnimeBang
 
 @Composable internal fun AnimeBangumiSyncPreviewDialog(preview: AnimeBangumiPreparedSync,onDismiss: () -> Unit,onConfirm: () -> Unit) {
         val plan = preview.plan
-        AlertDialog(onDismissRequest = onDismiss,title = { Text(if(preview.uploadOnly) "确认上传本地追番？" else "确认「${preview.priority.label}」同步？") },
+        KiyoriAlertDialog(onDismissRequest = onDismiss,title = { Text(if(preview.uploadOnly) "确认上传本地追番？" else "确认「${preview.priority.label}」同步？") },
             text = { LazyColumn(Modifier.fillMaxWidth().heightIn(max = 420.dp),verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 item { Text("账号：${preview.profile.nickname} · @${preview.profile.username}") }
                 item { Text("上传 ${plan.uploads.size} 部 · 更新本地 ${plan.localUpdates.size} 部") }

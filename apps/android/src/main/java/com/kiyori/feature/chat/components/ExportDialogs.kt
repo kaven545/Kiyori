@@ -9,7 +9,6 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Android
@@ -24,6 +23,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -35,12 +35,15 @@ import com.canhub.cropper.CropImageContract
 import com.canhub.cropper.CropImageContractOptions
 import com.canhub.cropper.CropImageOptions
 import com.canhub.cropper.CropImageView
+import com.kiyori.design.theme.KiyoriUiShapes
 import com.kiyori.platform.util.AppLogger
 import com.kiyori.platform.util.OperitPaths
 import com.kiyori.platform.util.UriSerializer
 import com.kiyori.runtime.subpack.ApkEditor
 import com.kiyori.runtime.subpack.ExeEditor
 import com.kiyori.ui.common.rememberLocal
+import com.kiyori.ui.components.KiyoriAlertDialog
+import com.kiyori.ui.components.KiyoriOutlinedTextField
 import com.kiyori.ui.components.kiyoriIconColor
 import java.io.File
 import java.io.FileInputStream
@@ -53,7 +56,6 @@ import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import androidx.compose.ui.platform.LocalResources
 
 /** 导出选择对话框，用于选择导出平台 */
 @Composable
@@ -70,7 +72,7 @@ fun ExportPlatformDialog(
     ) {
         Card(
                 modifier = Modifier.fillMaxWidth(0.9f).wrapContentHeight(),
-                shape = RoundedCornerShape(16.dp),
+                shape = KiyoriUiShapes.card,
                 colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
         ) {
             Column(
@@ -132,7 +134,7 @@ private fun PlatformButton(
     ) {
         Card(
                 modifier = Modifier.size(60.dp).align(Alignment.CenterHorizontally),
-                shape = RoundedCornerShape(8.dp),
+                shape = KiyoriUiShapes.small,
                 colors =
                         CardDefaults.cardColors(
                                 containerColor = com.kiyori.ui.components.kiyoriIconColors(icon).container
@@ -220,7 +222,7 @@ fun AndroidExportDialog(
     ) {
         Card(
                 modifier = cardModifier,
-                shape = RoundedCornerShape(16.dp),
+                shape = KiyoriUiShapes.card,
                 colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
         ) {
             Column(
@@ -235,7 +237,7 @@ fun AndroidExportDialog(
 
                 Spacer(modifier = Modifier.height(16.dp))
 
-                OutlinedTextField(
+                KiyoriOutlinedTextField(
                         value = packageName,
                         onValueChange = { 
                             // 只允许小写字母、数字和点号
@@ -255,7 +257,7 @@ fun AndroidExportDialog(
 
                 Spacer(modifier = Modifier.height(12.dp))
 
-                OutlinedTextField(
+                KiyoriOutlinedTextField(
                         value = appName,
                         onValueChange = { appName = it },
                         label = { Text(localizedResources.getString(R.string.app_name_label)) },
@@ -281,12 +283,12 @@ fun AndroidExportDialog(
                     Box(
                             modifier =
                                     Modifier.size(80.dp)
-                                            .clip(RoundedCornerShape(8.dp))
+                                            .clip(KiyoriUiShapes.small)
                                             .background(MaterialTheme.colorScheme.surfaceVariant)
                                             .border(
                                                     1.dp,
                                                     MaterialTheme.colorScheme.outline,
-                                                    RoundedCornerShape(8.dp)
+                                                    KiyoriUiShapes.small
                                             )
                                             .clickable { imagePicker.launch("image/*") },
                             contentAlignment = Alignment.Center
@@ -305,7 +307,7 @@ fun AndroidExportDialog(
 
                 Spacer(modifier = Modifier.height(16.dp))
 
-                OutlinedTextField(
+                KiyoriOutlinedTextField(
                         value = versionName,
                         onValueChange = { 
                             versionName = it
@@ -324,7 +326,7 @@ fun AndroidExportDialog(
 
                 Spacer(modifier = Modifier.height(12.dp))
 
-                OutlinedTextField(
+                KiyoriOutlinedTextField(
                         value = versionCode,
                         onValueChange = { versionCode = it },
                         label = { Text(localizedResources.getString(R.string.version_code)) },
@@ -403,7 +405,7 @@ fun WindowsExportDialog(
     ) {
         Card(
                 modifier = cardModifier,
-                shape = RoundedCornerShape(16.dp),
+                shape = KiyoriUiShapes.card,
                 colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
         ) {
             Column(
@@ -418,7 +420,7 @@ fun WindowsExportDialog(
 
                 Spacer(modifier = Modifier.height(16.dp))
 
-                OutlinedTextField(
+                KiyoriOutlinedTextField(
                         value = appName,
                         onValueChange = { appName = it },
                         label = { Text(localizedResources.getString(R.string.app_name)) },
@@ -444,12 +446,12 @@ fun WindowsExportDialog(
                     Box(
                             modifier =
                                     Modifier.size(80.dp)
-                                            .clip(RoundedCornerShape(8.dp))
+                                            .clip(KiyoriUiShapes.small)
                                             .background(MaterialTheme.colorScheme.surfaceVariant)
                                             .border(
                                                     1.dp,
                                                     MaterialTheme.colorScheme.outline,
-                                                    RoundedCornerShape(8.dp)
+                                                    KiyoriUiShapes.small
                                             )
                                             .clickable { imagePicker.launch("image/*") },
                             contentAlignment = Alignment.Center
@@ -496,7 +498,7 @@ private fun ExportIconPreview(uri: Uri?) {
         coil.compose.AsyncImage(
             model = uri,
             contentDescription = localizedResources.getString(R.string.app_icon),
-            modifier = Modifier.size(70.dp).clip(RoundedCornerShape(4.dp)),
+            modifier = Modifier.size(70.dp).clip(KiyoriUiShapes.extraSmall),
             contentScale = ContentScale.Fit,
             onLoading = { loading = true; failed = false },
             onSuccess = { loading = false },
@@ -580,7 +582,7 @@ fun ExportProgressDialog(progress: Float, status: String, onCancel: () -> Unit) 
     ) {
         Card(
                 modifier = Modifier.fillMaxWidth(0.9f).wrapContentHeight(),
-                shape = RoundedCornerShape(16.dp),
+                shape = KiyoriUiShapes.card,
                 colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
         ) {
             Column(
@@ -624,7 +626,7 @@ fun ExportCompleteDialog(
 ) {
     val context = LocalContext.current
     val localizedResources = LocalResources.current
-    AlertDialog(
+    KiyoriAlertDialog(
         onDismissRequest = onDismiss,
         title = {
             Text(

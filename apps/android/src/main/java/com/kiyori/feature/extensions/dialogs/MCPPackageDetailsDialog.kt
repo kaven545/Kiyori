@@ -20,7 +20,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Apps
@@ -30,14 +29,12 @@ import androidx.compose.material.icons.filled.Error
 import androidx.compose.material.icons.filled.Extension
 import androidx.compose.material.icons.outlined.PlayArrow
 import androidx.compose.material.icons.outlined.Settings
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -52,6 +49,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
@@ -71,13 +69,14 @@ import com.kiyori.data.mcp.plugins.MCPBridgeClient
 import com.kiyori.design.theme.KiyoriUiShapes
 import com.kiyori.platform.util.AppLogger
 import com.kiyori.runtime.tools.AIToolHandler
+import com.kiyori.ui.components.KiyoriAlertDialog
+import com.kiyori.ui.components.KiyoriOutlinedTextField
 import com.kiyori.ui.components.kiyoriIconColor
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.json.JSONObject
-import androidx.compose.ui.platform.LocalResources
 
 @Composable
 fun MCPPackageDetailsDialog(
@@ -344,7 +343,7 @@ private fun MCPPackageToolCard(
                         tool.parameters.forEach { param ->
                             Surface(
                                 color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.55f),
-                                shape = RoundedCornerShape(6.dp)
+                                shape = KiyoriUiShapes.small
                             ) {
                                 Text(
                                     text = buildString {
@@ -461,7 +460,7 @@ private fun MCPToolExecutionDialog(
                                 val expectsStructuredValue =
                                     param.type.equals("object", ignoreCase = true) ||
                                         param.type.equals("array", ignoreCase = true)
-                                OutlinedTextField(
+                                KiyoriOutlinedTextField(
                                     value = paramValues[param.name].orEmpty(),
                                     enabled = !executing,
                                     onValueChange = { value ->
@@ -674,7 +673,7 @@ private fun MCPToolExecutionDialog(
         }
     }
     if (closeRequested) {
-        AlertDialog(onDismissRequest = { closeRequested = false },
+        KiyoriAlertDialog(onDismissRequest = { closeRequested = false },
             title = { Text(stringResource(R.string.pkg_script_close_title)) },
             text = { Text(stringResource(R.string.pkg_script_close_message)) },
             confirmButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.confirm)) } },

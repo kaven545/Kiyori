@@ -1,9 +1,59 @@
 package com.kiyori.feature.chat.components
 
 import com.ai.assistance.operit.data.model.ChatHistory
+import com.kiyori.data.model.DEFAULT_AI_HISTORY_GROUP
+import com.kiyori.data.model.FLOATING_QUESTION_HISTORY_GROUP
+import com.kiyori.data.model.chatHistoryDisplayGroup
+import com.kiyori.data.repository.ChatGroupScope
 import com.kiyori.data.repository.ChatOrderMove
 import com.kiyori.data.repository.ChatPositionSnapshot
 import com.kiyori.feature.chat.viewmodel.ChatHistoryDisplayMode
+
+internal sealed interface HistoryListItem {
+    data class CharacterHeader(
+        val key: String,
+        val name: String,
+        val characterCardName: String? = null,
+        val characterGroupId: String? = null,
+    ) : HistoryListItem
+    data class Header(
+        val key: String,
+        val name: String,
+        val groupValue: String?,
+        val scope: ChatGroupScope? = ChatGroupScope.All,
+        val empty: Boolean = false,
+    ) : HistoryListItem
+    data class Item(val history: ChatHistory) : HistoryListItem
+}
+
+/** 分组头与实际聊天共用同一扁平序列，保证 LazyColumn 与拖拽索引一致。 */
+internal fun historyFolderItems(
+    histories: List<ChatHistory>,
+    binding: String?,
+    scope: ChatGroupScope?,
+    collapsed: Set<String>,
+    query: String,
+): List<HistoryListItem> {
+    val groups = histories.groupBy { chatHistoryDisplayGroup(it.group) }
+    val names = buildList {
+        val showEmptyFolders = binding == null && query.isBlank()
+        if (showEmptyFolders || DEFAULT_AI_HISTORY_GROUP in groups) add(DEFAULT_AI_HISTORY_GROUP)
+        if (showEmptyFolders || FLOATING_QUESTION_HISTORY_GROUP in groups) add(FLOATING_QUESTION_HISTORY_GROUP)
+        addAll(groups.keys.filter { it != DEFAULT_AI_HISTORY_GROUP && it != FLOATING_QUESTION_HISTORY_GROUP })
+    }
+    return names.flatMap { name ->
+        val members = groups[name].orEmpty()
+        val key = historyGroupKey(binding, name)
+        val header = HistoryListItem.Header(key, name, name, scope, empty = members.isEmpty())
+        listOf(header) + if (isHistorySectionExpanded(key, collapsed, query)) {
+            members.map { HistoryListItem.Item(it) }
+        } else emptyList()
+    }
+}
+
+/** 同一显示分组内重排不得顺带把旧 null 记录改写成新分组名。 */
+internal fun historyGroupAfterMove(original: String?, target: String?): String? =
+    if (chatHistoryDisplayGroup(original) == target) original else target
 
 internal enum class HistoryMenuMove { BOTTOM, UP, DOWN }
 
@@ -22,7 +72,7 @@ internal fun sameHistorySortSection(a: ChatHistory, b: ChatHistory, mode: ChatHi
         return if (group != null) null to group
         else chat.characterCardName?.takeIf(String::isNotBlank) to null
     }
-    return a.group == b.group &&
+    return chatHistoryDisplayGroup(a.group) == chatHistoryDisplayGroup(b.group) &&
         (mode != ChatHistoryDisplayMode.BY_CHARACTER_CARD || binding(a) == binding(b))
 }
 

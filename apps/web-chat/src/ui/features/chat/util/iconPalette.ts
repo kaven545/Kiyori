@@ -36,6 +36,7 @@ export const kiyoriIconPalette = {
   site_settings: ['#AA7952', '#E8BC94'],
   exit: ['#C95181', '#F799B8'],
   settings: ['#6B7585', '#B9C1CD'],
+  scanner: ['#52935F', '#A4DCA8'],
 } as const;
 
 export const kiyoriStatusPalette = {

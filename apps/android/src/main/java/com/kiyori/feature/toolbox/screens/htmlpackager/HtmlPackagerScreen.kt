@@ -1,12 +1,13 @@
 package com.kiyori.feature.toolbox.screens.htmlpackager
 
+import com.kiyori.ui.components.KiyoriAlertDialog
 import com.kiyori.ui.components.KiyoriCompactTextField
 
 import android.content.Context
 import android.net.Uri
 import android.provider.DocumentsContract
-import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
@@ -35,8 +36,8 @@ import com.kiyori.feature.chat.components.exportAndroidApp
 import com.kiyori.feature.chat.components.exportWindowsApp
 import com.kiyori.runtime.tools.AIToolHandler
 import com.kiyori.ui.components.CustomScaffold
-import com.kiyori.ui.components.ToolboxSection
 import com.kiyori.ui.components.RegisterRouteBackGuard
+import com.kiyori.ui.components.ToolboxSection
 import java.io.File
 import java.io.FileOutputStream
 import java.io.IOException
@@ -267,7 +268,7 @@ fun HtmlPackagerScreen(onGoBack: () -> Unit) {
         }
     }
 
-    if (active && confirmLeave) AlertDialog(onDismissRequest = { confirmLeave = false }, title = { Text("取消本次导出？") },
+    if (active && confirmLeave) KiyoriAlertDialog(onDismissRequest = { confirmLeave = false }, title = { Text("取消本次导出？") },
         text = { Text("等待任务取消并清理临时副本后返回。原项目文件不会被修改。") },
         confirmButton = { TextButton(onClick = { confirmLeave = false; leaving = true; exportJob?.cancel() }) { Text("取消导出并返回") } },
         dismissButton = { TextButton(onClick = { confirmLeave = false }) { Text("继续导出") } })

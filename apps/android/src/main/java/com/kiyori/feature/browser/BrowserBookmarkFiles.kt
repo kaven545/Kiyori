@@ -1,6 +1,5 @@
 package com.kiyori.feature.browser
 
-import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.runtime.*
@@ -27,14 +26,16 @@ private val BookmarkFileJson = Json { ignoreUnknownKeys = true; encodeDefaults =
 
 /** 文件选择器只交接用户主动选择的备份；解析通过后整体交给原书签 owner 合并。 */
 @Composable
-internal fun rememberBrowserBookmarkFiles(onImport: (WebSessionBookmarkArchive, Boolean) -> Unit): BrowserBookmarkFiles {
+internal fun rememberBrowserBookmarkFiles(
+    notify: (String) -> Unit,
+    onImport: suspend (WebSessionBookmarkArchive, Boolean) -> Unit,
+): BrowserBookmarkFiles {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val importArchive by rememberUpdatedState(onImport)
     var busy by remember { mutableStateOf(false) }
     var pendingExport by remember { mutableStateOf<WebSessionBookmarkArchive?>(null) }
     var pendingImportSecret by remember { mutableStateOf(false) }
-    fun notify(text: String) { Toast.makeText(context, text, Toast.LENGTH_LONG).show() }
     val exportFile = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri ->
         val archive = pendingExport
         pendingExport = null
@@ -69,8 +70,7 @@ internal fun rememberBrowserBookmarkFiles(onImport: (WebSessionBookmarkArchive, 
                         }
                     }
                     importArchive(archive, secret)
-                    // owner 异步持久化；这里仅确认解析和交接，不能提前声称保存成功。
-                    notify("书签备份已验证，已提交合并")
+                    notify("书签导入完成")
                 } catch (cancelled: CancellationException) { throw cancelled }
                 catch (error: Exception) {
                     KiyoriLogger.w("BrowserBookmarks", "Import failed: ${error.javaClass.simpleName}")

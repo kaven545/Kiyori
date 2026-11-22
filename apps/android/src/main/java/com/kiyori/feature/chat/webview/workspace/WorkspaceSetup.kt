@@ -8,7 +8,6 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
@@ -20,21 +19,23 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.ai.assistance.operit.R
 import com.ai.assistance.operit.ui.features.chat.webview.workspace.FileBrowser
+import com.kiyori.design.theme.KiyoriUiShapes
 import com.kiyori.feature.chat.webview.createAndGetDefaultWorkspace
 import com.kiyori.feature.chat.webview.createWorkspaceFromTemplate
 import com.kiyori.feature.chat.webview.getWorkspacePath
 import com.kiyori.runtime.extensions.toolpkg.PackageManager
 import com.kiyori.runtime.tools.AIToolHandler
+import com.kiyori.ui.components.KiyoriAlertDialog
 import com.kiyori.ui.components.KiyoriFolderIcon
 import com.kiyori.ui.components.kiyoriIconColor
 import java.io.File
 import kotlinx.coroutines.*
-import androidx.compose.ui.platform.LocalResources
 
 /**
  * VSCode风格的工作区设置组件
@@ -122,7 +123,7 @@ fun WorkspaceSetup(chatId: String, isVisible: Boolean = true, onBindWorkspace: s
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
             if (isVisible && showProjectTypeDialog) {
-                AlertDialog(
+                KiyoriAlertDialog(
                     onDismissRequest = {
                         if (!isImportingToolPkgTemplate) {
                             showProjectTypeDialog = false
@@ -399,7 +400,7 @@ fun ProjectTypeCard(
             containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f)
         ),
         border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.2f)),
-        shape = RoundedCornerShape(12.dp)
+        shape = KiyoriUiShapes.control
     ) {
         Row(
             modifier = Modifier
@@ -411,7 +412,7 @@ fun ProjectTypeCard(
             // 图标
             Surface(
                 modifier = Modifier.size(48.dp),
-                shape = RoundedCornerShape(8.dp),
+                shape = KiyoriUiShapes.small,
                 color = MaterialTheme.colorScheme.primaryContainer
             ) {
                 Box(
@@ -469,7 +470,7 @@ fun WorkspaceOption(
         modifier = Modifier
             .width(160.dp) // 调整大小
             .heightIn(min = 160.dp)
-            .clip(RoundedCornerShape(12.dp)) // 更圆的角
+            .clip(KiyoriUiShapes.control) // 更圆的角
             .clickable(onClick = onClick),
         colors = CardDefaults.cardColors(
             containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f)

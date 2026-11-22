@@ -72,6 +72,41 @@ Typography与Shapes，阅读UI不另选独立引擎、玻璃材质或应用配�
 单列表单限制可读宽度；宽屏集合增加列数或使用列表详情，不单纯拉长字段。
 按实际可用窗口和字体度量决策，不凭设备型号判断布局。
 
+## 弹窗、输入框与形状令牌
+
+弹窗统一由 `ui.components.KiyoriAlertDialog` 持有：参数与 Material3 `AlertDialog` 对齐，
+形状固定为 `KiyoriUiShapes.dialog`（28dp），容器默认浮层表面，不接受调用方圆角。
+常用场景直接使用同文件中的变体，不再各页手写：
+
+| 组件 | 用途 |
+| --- | --- |
+| `KiyoriConfirmDialog` | 普通/危险确认；`destructive` 只把确认按钮改为 error 色，`busy` 时内嵌进度并禁止外部关闭 |
+| `KiyoriTextInputDialog` | 单行/多行输入；`validate` 返回错误文案时禁用确认，单行回车提交，打开即聚焦并全选 |
+| `KiyoriChoiceDialog` | 单选列表；整行 `selectable` + `Role.RadioButton`，48dp 命中区，选择即生效 |
+| `KiyoriDetailDialog` | 信息/错误详情；可选择、可滚动、可复制，`monospace` 用于堆栈与日志；`ErrorDialog` 委托于此 |
+| `KiyoriDialogConfirmButton` / `KiyoriDialogDismissButton` | 业务弹窗保留自定义正文时使用的按钮；取消在左、确认在右 |
+
+通用确认和输入弹窗的 `busy` 禁用确认、取消、系统返回和外部点击，避免未退出的任务被误关后重复提交；
+需要真正取消执行的业务应显式接入原任务 owner，不把关闭弹窗当作取消任务。
+输入草稿与选区使用可保存状态，Activity 重建后恢复；说明与字段共用有界滚动正文，
+避免短屏/大字体时说明独占空间、字段可见区域归零，多行字段自身保留有界编辑滚动。
+详情的复制状态跟随具体正文，换一份详情不能沿用上一份“已复制”。
+
+描边输入框统一使用 `KiyoriOutlinedTextField`（String 与 `TextFieldValue` 两个重载），形状固定为
+`KiyoriUiShapes.field`（12dp）；Material 默认 4dp 与各页手写圆角不再出现。颜色仍可按领域投影传入
+（例如设置页 `kiyoriSettingsOutlinedTextFieldColors()`）。紧凑工具表单继续使用 `KiyoriCompactTextField`，
+搜索使用 `KiyoriSearchField`。使用 `TextFieldState` 新 API 的提示词/角色卡编辑器与插件 DSL 渲染器直接调用
+Material 组件，但显式使用 `field` 令牌；相机追问栏按参考图保留 24dp 胶囊。
+`KiyoriDialogAndFieldContractTest` 在源码层面防止回退。
+
+`KiyoriUiShapes` 形状阶梯：`extraSmall` 4dp（徽标、代码片段）、`small` 8dp（缩略图、标签）、
+`control`/`field` 12dp、`card` 16dp、`dialog` 28dp、`sheet` 顶部 28dp、`pill` 50%（仅明确的胶囊控件）。
+2026-11-22 起业务页的 4/6/8/10/12/14/16/28/999dp 手写圆角映射到对应令牌（6→8、10→12、14→16 为有意收敛）；
+聊天气泡的非对称圆角、0dp、播放器小窗、引导页度量与相机参考图尺寸保留原值。
+
+工具页正文由 Shell 路由宿主绘制顶栏、返回与安全区；工具正文只铺内容画布，不再套无栏 `CustomScaffold`。
+仍使用 `CustomScaffold` 的页面依赖其 FAB、Snackbar 或自有顶栏槽位，不属于工具正文。
+
 ## 工具目录与工作台
 
 工具目录消费唯一注册清单与 `ToolboxPreferences`，不新增目录、顺序或分组状态。
@@ -88,6 +123,8 @@ DSL 插件继承宿主主题与控件语义，内容和状态仍由插件契约�
 加载要说明正在进行的任务；可知进度用确定进度，未知时用等待说明。
 空态区分尚未配置、没有内容和搜索无匹配，并提供相应动作。
 错误内联到相关输入或任务，保留上下文；Snackbar 用于简短反馈，Dialog 用于必要决策。
+`rememberKiyoriSnackbarFeedback` 由页面持有单一宿主，连续反馈取消前一显示或排队请求，仅显示最新消息；
+页面退出时由其组合 scope 取消，不能继续向已离开的页面排队。
 模态不叠放，系统 Back 先关闭当前弹层，再退所属页面与来源。
 
 Insets 由原页面宿主消费一次，IME 不遮挡输入与执行操作。窗口变化不能清空草稿、

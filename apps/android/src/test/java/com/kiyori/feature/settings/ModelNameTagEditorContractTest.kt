@@ -1,7 +1,10 @@
 package com.kiyori.feature.settings
 
+import com.kiyori.design.theme.KiyoriUiShapes
+import com.kiyori.feature.settings.components.ModelSettingsActionShape
 import java.io.File
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -53,7 +56,8 @@ class ModelNameTagEditorContractTest {
         assertFalse(editor.contains("FlowRowOverflow"))
 
         assertTrue(tokens.contains("ModelSettingsActionHeight = 48.dp"))
-        assertTrue(tokens.contains("ModelSettingsActionShape = RoundedCornerShape(12.dp)"))
+        assertTrue(tokens.contains("ModelSettingsActionShape = KiyoriUiShapes.control"))
+        assertSame(KiyoriUiShapes.control, ModelSettingsActionShape)
         assertTrue(tokens.contains("ModelSettingsActionIconSize = 17.dp"))
 
         val modelTagBlock =

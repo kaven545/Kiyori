@@ -12,7 +12,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
@@ -51,11 +50,12 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.ai.assistance.operit.R
-import com.kiyori.ui.components.settings.KiyoriSettingsWorkspacePage
 import com.kiyori.data.preferences.UserPreferencesManager
+import com.kiyori.design.theme.KiyoriUiShapes
 import com.kiyori.design.theme.ProvideAiMarkdownTextLayoutSettings
 import com.kiyori.ui.common.displays.MarkdownTextComposable
 import com.kiyori.ui.components.kiyoriIconColor
+import com.kiyori.ui.components.settings.KiyoriSettingsWorkspacePage
 import java.text.DecimalFormat
 import kotlinx.coroutines.launch
 
@@ -313,7 +313,7 @@ private fun CompactEditableFloatSettingItem(
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .background(backgroundColor, RoundedCornerShape(10.dp))
+            .background(backgroundColor, KiyoriUiShapes.control)
             .padding(horizontal = 10.dp, vertical = 8.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp)
     ) {
@@ -353,7 +353,7 @@ private fun CompactEditableFloatSettingItem(
                             } else {
                                 MaterialTheme.colorScheme.surface
                             },
-                            shape = RoundedCornerShape(4.dp)
+                            shape = KiyoriUiShapes.extraSmall
                         )
                         .padding(horizontal = 6.dp, vertical = 5.dp),
                     textStyle = TextStyle(

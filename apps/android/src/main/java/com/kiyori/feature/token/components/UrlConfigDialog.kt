@@ -15,6 +15,7 @@ import com.ai.assistance.operit.ui.features.token.model.TabConfig
 import com.ai.assistance.operit.ui.features.token.model.UrlConfig
 import com.kiyori.design.theme.KiyoriToolboxTheme
 import com.kiyori.platform.network.isServiceWebsiteUrl
+import com.kiyori.ui.components.KiyoriAlertDialog
 import com.kiyori.ui.components.KiyoriCompactTextField
 
 @Composable
@@ -29,7 +30,7 @@ fun UrlConfigDialog(currentConfig: UrlConfig, onSave: (UrlConfig) -> Unit, onDis
     val valid = name.isNotBlank() && isServiceWebsiteUrl(signInUrl) && prepared.isNotEmpty() &&
         prepared.all { it.title.isNotBlank() && isServiceWebsiteUrl(it.url) }
     KiyoriToolboxTheme {
-        AlertDialog(onDismissRequest = { if (!saving) onDismiss() },
+        KiyoriAlertDialog(onDismissRequest = { if (!saving) onDismiss() },
             title = { Text(stringResource(R.string.custom_url_config)) },
             text = {
                 Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {

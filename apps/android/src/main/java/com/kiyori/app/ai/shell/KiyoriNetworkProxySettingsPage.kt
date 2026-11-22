@@ -1,7 +1,5 @@
 package com.kiyori.app.ai.shell
 
-import com.kiyori.ui.components.settings.KiyoriCollapsingSettingsPage
-import com.kiyori.ui.components.settings.KiyoriSettingsGroupCard
 import android.net.Uri
 import android.provider.OpenableColumns
 import androidx.activity.compose.BackHandler
@@ -25,10 +23,9 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.text.selection.SelectionContainer
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.Sort
 import androidx.compose.material.icons.filled.Check
@@ -50,7 +47,6 @@ import androidx.compose.material.icons.outlined.Refresh
 import androidx.compose.material.icons.outlined.SaveAlt
 import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material.icons.outlined.Tune
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
@@ -61,7 +57,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -89,11 +84,11 @@ import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.core.net.toUri
-import com.kiyori.design.theme.KiyoriTopBarGeometry
-import com.kiyori.ui.components.KiyoriTopBarIconButton
 import com.kiyori.design.theme.KiyoriSemanticTone
-import com.kiyori.design.theme.LocalKiyoriSettingsColors
 import com.kiyori.design.theme.KiyoriSettingsTheme
+import com.kiyori.design.theme.KiyoriTopBarGeometry
+import com.kiyori.design.theme.KiyoriUiShapes
+import com.kiyori.design.theme.LocalKiyoriSettingsColors
 import com.kiyori.feature.extensions.screens.ScriptPackageCatalogEntry
 import com.kiyori.feature.extensions.screens.buildScriptPackageCatalog
 import com.kiyori.feature.extensions.screens.resolvePackageCategoryVisual
@@ -129,7 +124,12 @@ import com.kiyori.platform.network.isKiyoriNetworkRulePatternValid
 import com.kiyori.runtime.extensions.toolpkg.PackageManager as ToolPackageManager
 import com.kiyori.runtime.tools.AIToolHandler
 import com.kiyori.ui.common.copyPlainTextToClipboard
+import com.kiyori.ui.components.KiyoriAlertDialog
+import com.kiyori.ui.components.KiyoriOutlinedTextField
 import com.kiyori.ui.components.KiyoriSearchField
+import com.kiyori.ui.components.KiyoriTopBarIconButton
+import com.kiyori.ui.components.settings.KiyoriCollapsingSettingsPage
+import com.kiyori.ui.components.settings.KiyoriSettingsGroupCard
 import java.io.ByteArrayOutputStream
 import java.io.IOException
 import java.text.DecimalFormat
@@ -1295,12 +1295,12 @@ private fun KiyoriNetworkProxySettingsPageContent(
                 config?.customRules?.firstOrNull { it.id == selected.ruleId }
             }
         val validPattern = isCustomRuleInputValid(customRulePattern, customRuleType)
-        AlertDialog(
+        KiyoriAlertDialog(
             onDismissRequest = { if (activeOperation == null) customRuleEditor = null },
             title = { Text(if (editor is CustomRuleEditor.Add) "添加自定义规则" else "编辑自定义规则") },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    OutlinedTextField(
+                    KiyoriOutlinedTextField(
                         value = customRulePattern,
                         onValueChange = { customRulePattern = it },
                         label = { Text("匹配内容") },
@@ -1384,7 +1384,7 @@ private fun KiyoriNetworkProxySettingsPageContent(
     subscriptionRuleEditor?.let { editor ->
         val subscription = config?.subscriptions?.firstOrNull { it.id == editor.subscriptionId }
         val ruleStillExists = editor.ruleIndex in subscription?.rules.orEmpty().indices
-        AlertDialog(
+        KiyoriAlertDialog(
             onDismissRequest = { if (activeOperation == null) subscriptionRuleEditor = null },
             title = { Text("编辑当前订阅规则") },
             text = {
@@ -1394,7 +1394,7 @@ private fun KiyoriNetworkProxySettingsPageContent(
                         color = LocalKiyoriSettingsColors.current.secondaryText,
                         style = MaterialTheme.typography.bodySmall,
                     )
-                    OutlinedTextField(
+                    KiyoriOutlinedTextField(
                         value = subscriptionRuleText,
                         onValueChange = { subscriptionRuleText = it },
                         label = { Text("Mihomo 规则") },
@@ -1438,7 +1438,7 @@ private fun KiyoriNetworkProxySettingsPageContent(
 
     deleteCustomRuleId?.let { ruleId ->
         val rule = config?.customRules?.firstOrNull { it.id == ruleId }
-        AlertDialog(
+        KiyoriAlertDialog(
             onDismissRequest = { deleteCustomRuleId = null },
             title = { Text("删除自定义规则？") },
             text = { Text(rule?.pattern.orEmpty()) },
@@ -1451,8 +1451,7 @@ private fun KiyoriNetworkProxySettingsPageContent(
                             "自定义规则已删除。",
                             onSuccess = { deleteCustomRuleId = null },
                         ) { manager.removeCustomRule(ruleId) }
-                    },
-                ) { Text("删除") }
+                    }, colors = androidx.compose.material3.ButtonDefaults.textButtonColors(contentColor = androidx.compose.material3.MaterialTheme.colorScheme.error)) { Text("删除") }
             },
             dismissButton = { TextButton(onClick = { deleteCustomRuleId = null }) { Text("取消") } },
         )
@@ -1463,7 +1462,7 @@ private fun KiyoriNetworkProxySettingsPageContent(
         if (subscription == null) {
             deleteSubscriptionId = null
         } else {
-            AlertDialog(
+            KiyoriAlertDialog(
                 onDismissRequest = { deleteSubscriptionId = null },
                 title = { Text("删除 ${subscription.displayName}？") },
                 text = { Text("将删除该订阅的加密 YAML、策略选择和测速记录。正在使用时必须先切换或关闭代理。") },
@@ -1473,7 +1472,7 @@ private fun KiyoriNetworkProxySettingsPageContent(
                         runOperation(NetworkProxyOperation("delete_subscription", NetworkProxyOperationArea.SUBSCRIPTIONS, "正在删除订阅"), "订阅已删除。") {
                             manager.removeSubscription(subscription.id)
                         }
-                    }) { Text("删除") }
+                    }, colors = androidx.compose.material3.ButtonDefaults.buttonColors(containerColor = androidx.compose.material3.MaterialTheme.colorScheme.error, contentColor = androidx.compose.material3.MaterialTheme.colorScheme.onError)) { Text("删除") }
                 },
                 dismissButton = { TextButton(onClick = { deleteSubscriptionId = null }) { Text("取消") } },
             )
@@ -1481,7 +1480,7 @@ private fun KiyoriNetworkProxySettingsPageContent(
     }
 
     if (resetDialogVisible) {
-        AlertDialog(
+        KiyoriAlertDialog(
             onDismissRequest = { if (activeOperation == null) resetDialogVisible = false },
             title = { Text("重置网络代理？") },
             text = { Text("这会停止内嵌 Mihomo，并删除全部订阅、脚本规则、自定义规则和加密代理配置。") },
@@ -1490,14 +1489,14 @@ private fun KiyoriNetworkProxySettingsPageContent(
                     runOperation(NetworkProxyOperation("reset", NetworkProxyOperationArea.ADVANCED, "正在重置网络代理"), "网络代理设置已重置。", onSuccess = { resetDialogVisible = false }) {
                         manager.reset()
                     }
-                }) { Text("重置") }
+                }, colors = androidx.compose.material3.ButtonDefaults.buttonColors(containerColor = androidx.compose.material3.MaterialTheme.colorScheme.error, contentColor = androidx.compose.material3.MaterialTheme.colorScheme.onError)) { Text("重置") }
             },
             dismissButton = { TextButton(enabled = activeOperation == null, onClick = { resetDialogVisible = false }) { Text("取消") } },
         )
     }
 
     if (clearLogDialogVisible) {
-        AlertDialog(
+        KiyoriAlertDialog(
             onDismissRequest = { clearLogDialogVisible = false },
             title = { Text("清空代理日志？") },
             text = { Text("这会删除当前进程内的全部代理日志，不会修改订阅、节点或连接模式。") },
@@ -1512,8 +1511,7 @@ private fun KiyoriNetworkProxySettingsPageContent(
                                 "代理日志已清空。",
                                 isError = false,
                             )
-                    },
-                ) {
+                    }, colors = androidx.compose.material3.ButtonDefaults.buttonColors(containerColor = androidx.compose.material3.MaterialTheme.colorScheme.error, contentColor = androidx.compose.material3.MaterialTheme.colorScheme.onError)) {
                     Text("清空")
                 }
             },
@@ -1547,7 +1545,7 @@ private fun SubscriptionEditorDialog(
     val requiresUrl = editor is SubscriptionEditor.AddUrl || existing?.sourceType == KiyoriSubscriptionSourceType.URL
     val nameValid = name.isBlank() || name.trim().length <= KiyoriNetworkProxyConfig.MAX_SUBSCRIPTION_NAME_LENGTH
     val urlValid = !requiresUrl || url.trim().startsWith("https://")
-    AlertDialog(
+    KiyoriAlertDialog(
         onDismissRequest = { if (!busy) onDismiss() },
         title = {
             Text(
@@ -1563,7 +1561,7 @@ private fun SubscriptionEditorDialog(
                 modifier = Modifier.heightIn(max = 440.dp).verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
-                OutlinedTextField(
+                KiyoriOutlinedTextField(
                     value = name,
                     onValueChange = onNameChange,
                     singleLine = true,
@@ -1574,7 +1572,7 @@ private fun SubscriptionEditorDialog(
                     colors = kiyoriSettingsOutlinedTextFieldColors(),
                 )
                 if (requiresUrl) {
-                    OutlinedTextField(
+                    KiyoriOutlinedTextField(
                         value = url,
                         onValueChange = onUrlChange,
                         singleLine = true,
@@ -2366,7 +2364,7 @@ private fun NetworkProxySegmentedMode(
                         .weight(1f)
                         .background(
                             if (isSelected) colors.accent else colors.pageBackground,
-                            RoundedCornerShape(12.dp),
+                            KiyoriUiShapes.control,
                         ).clickable(enabled = enabled) { onSelect(mode) }
                         .padding(vertical = 8.dp),
                 horizontalArrangement = Arrangement.Center,

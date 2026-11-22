@@ -31,7 +31,6 @@ import androidx.compose.material.icons.filled.Build
 import androidx.compose.material.icons.outlined.AttachFile
 import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.Folder
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
@@ -39,7 +38,6 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.SecondaryScrollableTabRow
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
@@ -76,7 +74,9 @@ import com.kiyori.design.theme.KiyoriUiShapes
 import com.kiyori.design.theme.resolveColors
 import com.kiyori.runtime.tools.skill.SkillPackage
 import com.kiyori.ui.common.displays.MarkdownTextComposable
+import com.kiyori.ui.components.KiyoriAlertDialog
 import com.kiyori.ui.components.KiyoriFolderIcon
+import com.kiyori.ui.components.KiyoriOutlinedTextField
 import java.io.File
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -379,7 +379,7 @@ fun SkillConfigScreen(
     }
 
     if (showImportDialog) {
-        AlertDialog(
+        KiyoriAlertDialog(
             onDismissRequest = { if (!isImporting) showImportDialog = false },
             title = { Text(stringResource(R.string.import_or_install_skill)) },
             text = {
@@ -452,7 +452,7 @@ fun SkillConfigScreen(
                                 }
                             }
 
-                            OutlinedTextField(
+                            KiyoriOutlinedTextField(
                                 value = repoUrlInput,
                                 onValueChange = { repoUrlInput = it },
                                 label = { Text(stringResource(R.string.repo_link)) },
@@ -474,7 +474,7 @@ fun SkillConfigScreen(
                                 modifier = Modifier.fillMaxWidth(),
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
-                                OutlinedTextField(
+                                KiyoriOutlinedTextField(
                                     value = zipFileName,
                                     onValueChange = { },
                                     label = { Text(stringResource(R.string.skill_zip_package)) },
@@ -498,7 +498,7 @@ fun SkillConfigScreen(
                         }
 
                         2 -> {
-                            OutlinedTextField(
+                            KiyoriOutlinedTextField(
                                 value = manualSkillId,
                                 onValueChange = { manualSkillId = it },
                                 label = { Text(stringResource(R.string.skillmgr_direct_skill_id)) },
@@ -508,7 +508,7 @@ fun SkillConfigScreen(
                                 enabled = !isImporting
                             )
 
-                            OutlinedTextField(
+                            KiyoriOutlinedTextField(
                                 value = manualSkillDescription,
                                 onValueChange = { manualSkillDescription = it },
                                 label = { Text(stringResource(R.string.skillmgr_direct_description)) },
@@ -517,7 +517,7 @@ fun SkillConfigScreen(
                                 enabled = !isImporting
                             )
 
-                            OutlinedTextField(
+                            KiyoriOutlinedTextField(
                                 value = manualSkillContent,
                                 onValueChange = { manualSkillContent = it },
                                 label = { Text(stringResource(R.string.skillmgr_direct_content)) },
@@ -820,7 +820,7 @@ private fun SkillDetailDialog(
     var confirmDelete by remember { mutableStateOf(false) }
     val dismiss: () -> Unit = { if (!deleting) onDismiss() }
 
-    AlertDialog(
+    KiyoriAlertDialog(
         onDismissRequest = dismiss,
         title = { Text(text = skill.name) },
         text = {
@@ -936,7 +936,7 @@ private fun SkillDetailDialog(
             }
         },
         confirmButton = {
-            TextButton(enabled = !deleting, onClick = { deleteFailed = false; confirmDelete = true }) {
+            TextButton(enabled = !deleting, onClick = { deleteFailed = false; confirmDelete = true }, colors = androidx.compose.material3.ButtonDefaults.textButtonColors(contentColor = androidx.compose.material3.MaterialTheme.colorScheme.error)) {
                 Text(text = stringResource(R.string.skillmgr_delete))
             }
         },
@@ -947,7 +947,7 @@ private fun SkillDetailDialog(
         }
     )
     if (confirmDelete) {
-        AlertDialog(
+        KiyoriAlertDialog(
             onDismissRequest = { if (!deleting) confirmDelete = false },
             title = { Text(stringResource(R.string.pkg_confirm_delete)) },
             text = {
@@ -972,7 +972,7 @@ private fun SkillDetailDialog(
                             } finally { deleting = false }
                         }
                     }
-                }) { Text(stringResource(if (deleting) R.string.pkg_details_deleting else R.string.skillmgr_delete)) }
+                }, colors = androidx.compose.material3.ButtonDefaults.textButtonColors(contentColor = androidx.compose.material3.MaterialTheme.colorScheme.error)) { Text(stringResource(if (deleting) R.string.pkg_details_deleting else R.string.skillmgr_delete)) }
             },
             dismissButton = {
                 TextButton(enabled = !deleting, onClick = { confirmDelete = false }) { Text(stringResource(R.string.cancel)) }
@@ -1008,7 +1008,7 @@ private fun SkillLoadErrorsDialog(
 ) {
     val scrollState = rememberScrollState()
 
-    AlertDialog(
+    KiyoriAlertDialog(
         onDismissRequest = onDismiss,
         title = { Text(text = stringResource(R.string.error_occurred_simple)) },
         text = {

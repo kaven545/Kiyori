@@ -10,7 +10,6 @@ import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -32,6 +31,7 @@ import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.ui.AspectRatioFrameLayout
 import androidx.media3.ui.PlayerView
 import com.ai.assistance.operit.R
+import com.kiyori.design.theme.KiyoriUiShapes
 
 private val MARKDOWN_VIDEO_EXTENSIONS =
     setOf("mp4", "webm", "mkv", "mov", "m4v", "3gp", "avi", "ogv")
@@ -93,7 +93,7 @@ fun MarkdownVideoRenderer(
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .clip(RoundedCornerShape(12.dp))
+                .clip(KiyoriUiShapes.control)
                 .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.18f))
         ) {
             AndroidView(

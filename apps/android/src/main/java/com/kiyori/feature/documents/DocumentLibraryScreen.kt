@@ -24,9 +24,11 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.kiyori.design.theme.KiyoriUiShapes
+import com.kiyori.design.theme.resolveColors
 import com.kiyori.feature.files.components.FileManagerCategorySelectionTopBar
 import com.kiyori.feature.files.viewmodel.FileManagerViewModel
 import com.kiyori.ui.components.KiyoriActionRole
+import com.kiyori.ui.components.KiyoriAlertDialog
 import com.kiyori.ui.components.KiyoriFolderIcon
 import com.kiyori.ui.components.KiyoriToolbarAction
 
@@ -190,12 +192,12 @@ internal fun DocumentHomeScreen(workspace: DocumentWorkspace, onOpen: () -> Unit
         DocumentLibraryPanel.SORT -> DocumentSortDrawer(sort, reverse, { panel = null }) { mode, direction -> sort = mode; reverse = direction }
         null -> Unit
     }
-    removal?.let { rows -> AlertDialog(onDismissRequest = { removal = null }, icon = { Icon(Icons.Outlined.DeleteOutline, null) },
+    removal?.let { rows -> KiyoriAlertDialog(onDismissRequest = { removal = null }, icon = { Icon(Icons.Outlined.DeleteOutline, null) },
         title = { Text("移除 ${rows.size} 条记录？") },
         text = { Text("${if (rows.any { it.favorite }) "所选收藏也将从列表移除。" else ""}原文件、当前文档、书签和草稿保持不变。") },
         confirmButton = { TextButton({ workspace.removeRecentRecords(rows); removal = null; finishSelection() }, enabled = !operating) { Text("移除", color = MaterialTheme.colorScheme.error) } },
         dismissButton = { TextButton({ removal = null }) { Text("取消") } }) }
-    if (busyExit) AlertDialog(onDismissRequest = { busyExit = false }, title = { Text("文件操作进行中") },
+    if (busyExit) KiyoriAlertDialog(onDismissRequest = { busyExit = false }, title = { Text("文件操作进行中") },
         text = { Text("请等待当前操作结束，或在进度窗口中停止后再退出工作台。") },
         confirmButton = { TextButton({ busyExit = false }) { Text("继续等待") } })
 }
@@ -261,7 +263,7 @@ private fun DocumentRecordCard(workspace: DocumentWorkspace, row: RecentDocument
 
 @Composable
 private fun DocumentFavoriteButton(row: RecentDocument, enabled: Boolean, onClick: () -> Unit) {
-    val color = if (row.favorite) Color(0xFFFFC107) else MaterialTheme.colorScheme.onSurfaceVariant
+    val color = if (row.favorite) com.kiyori.design.theme.KiyoriSemanticTone.ORANGE.resolveColors().icon else MaterialTheme.colorScheme.onSurfaceVariant
     IconToggleButton(checked = row.favorite, onCheckedChange = { onClick() }, enabled = enabled,
         colors = IconButtonDefaults.iconToggleButtonColors(contentColor = color, checkedContentColor = color)) {
         Icon(if (row.favorite) Icons.Outlined.Star else Icons.Outlined.StarOutline,

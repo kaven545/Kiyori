@@ -1620,12 +1620,6 @@
     {
       "owner": "operit-ui--com-kiyori-feature-assistant",
       "path": "apps/android/src/main/java/com/kiyori/feature/assistant/components/AvatarConfigSection.kt",
-      "import": "com.kiyori.app.ai.shell.KIYORI_SETTINGS_FIELD_CORNER_RADIUS_DP",
-      "count": 1
-    },
-    {
-      "owner": "operit-ui--com-kiyori-feature-assistant",
-      "path": "apps/android/src/main/java/com/kiyori/feature/assistant/components/AvatarConfigSection.kt",
       "import": "com.kiyori.app.ai.shell.kiyoriSettingsOutlinedTextFieldColors",
       "count": 1
     },
@@ -1639,12 +1633,6 @@
       "owner": "operit-ui--com-kiyori-feature-assistant",
       "path": "apps/android/src/main/java/com/kiyori/feature/assistant/components/AvatarPreviewSection.kt",
       "import": "com.kiyori.feature.assistant.viewmodel.AssistantConfigViewModel",
-      "count": 1
-    },
-    {
-      "owner": "operit-ui--com-kiyori-feature-assistant",
-      "path": "apps/android/src/main/java/com/kiyori/feature/assistant/components/VoiceAutoAttachComponents.kt",
-      "import": "com.kiyori.app.ai.shell.KIYORI_SETTINGS_FIELD_CORNER_RADIUS_DP",
       "count": 1
     },
     {
@@ -6984,12 +6972,6 @@
     {
       "owner": "operit-ui--com-kiyori-feature-settings",
       "path": "apps/android/src/main/java/com/kiyori/feature/settings/screens/CustomEmojiManagementScreen.kt",
-      "import": "com.kiyori.app.ai.shell.KIYORI_SETTINGS_FIELD_CORNER_RADIUS_DP",
-      "count": 1
-    },
-    {
-      "owner": "operit-ui--com-kiyori-feature-settings",
-      "path": "apps/android/src/main/java/com/kiyori/feature/settings/screens/CustomEmojiManagementScreen.kt",
       "import": "com.kiyori.app.ai.shell.kiyoriSettingsOutlinedTextFieldColors",
       "count": 1
     },
@@ -6997,12 +6979,6 @@
       "owner": "operit-ui--com-kiyori-feature-settings",
       "path": "apps/android/src/main/java/com/kiyori/feature/settings/screens/CustomEmojiManagementScreen.kt",
       "import": "com.kiyori.feature.settings.viewmodels.CustomEmojiViewModel",
-      "count": 1
-    },
-    {
-      "owner": "operit-ui--com-kiyori-feature-settings",
-      "path": "apps/android/src/main/java/com/kiyori/feature/settings/screens/ExternalHttpChatSettingsScreen.kt",
-      "import": "com.kiyori.app.ai.shell.KIYORI_SETTINGS_FIELD_CORNER_RADIUS_DP",
       "count": 1
     },
     {
@@ -7020,19 +6996,7 @@
     {
       "owner": "operit-ui--com-kiyori-feature-settings",
       "path": "apps/android/src/main/java/com/kiyori/feature/settings/screens/MnnModelDownloadScreen.kt",
-      "import": "com.kiyori.app.ai.shell.KIYORI_SETTINGS_FIELD_CORNER_RADIUS_DP",
-      "count": 1
-    },
-    {
-      "owner": "operit-ui--com-kiyori-feature-settings",
-      "path": "apps/android/src/main/java/com/kiyori/feature/settings/screens/MnnModelDownloadScreen.kt",
       "import": "com.kiyori.app.ai.shell.kiyoriSettingsOutlinedTextFieldColors",
-      "count": 1
-    },
-    {
-      "owner": "operit-ui--com-kiyori-feature-settings",
-      "path": "apps/android/src/main/java/com/kiyori/feature/settings/screens/ModelConfigScreen.kt",
-      "import": "com.kiyori.app.ai.shell.KIYORI_SETTINGS_FIELD_CORNER_RADIUS_DP",
       "count": 1
     },
     {
@@ -7140,12 +7104,6 @@
     {
       "owner": "operit-ui--com-kiyori-feature-settings",
       "path": "apps/android/src/main/java/com/kiyori/feature/settings/screens/ModelPromptsSettingsScreen.kt",
-      "import": "com.kiyori.app.ai.shell.KIYORI_SETTINGS_FIELD_CORNER_RADIUS_DP",
-      "count": 1
-    },
-    {
-      "owner": "operit-ui--com-kiyori-feature-settings",
-      "path": "apps/android/src/main/java/com/kiyori/feature/settings/screens/ModelPromptsSettingsScreen.kt",
       "import": "com.kiyori.app.ai.shell.kiyoriSettingsOutlinedTextFieldColors",
       "count": 1
     },
@@ -7176,12 +7134,6 @@
     {
       "owner": "operit-ui--com-kiyori-feature-settings",
       "path": "apps/android/src/main/java/com/kiyori/feature/settings/screens/TagMarketScreen.kt",
-      "import": "com.kiyori.app.ai.shell.KIYORI_SETTINGS_FIELD_CORNER_RADIUS_DP",
-      "count": 1
-    },
-    {
-      "owner": "operit-ui--com-kiyori-feature-settings",
-      "path": "apps/android/src/main/java/com/kiyori/feature/settings/screens/TagMarketScreen.kt",
       "import": "com.kiyori.app.ai.shell.kiyoriSettingsOutlinedTextFieldColors",
       "count": 1
     },
@@ -7194,19 +7146,7 @@
     {
       "owner": "operit-ui--com-kiyori-feature-settings",
       "path": "apps/android/src/main/java/com/kiyori/feature/settings/screens/TokenUsageStatisticsScreen.kt",
-      "import": "com.kiyori.app.ai.shell.KIYORI_SETTINGS_FIELD_CORNER_RADIUS_DP",
-      "count": 1
-    },
-    {
-      "owner": "operit-ui--com-kiyori-feature-settings",
-      "path": "apps/android/src/main/java/com/kiyori/feature/settings/screens/TokenUsageStatisticsScreen.kt",
       "import": "com.kiyori.app.ai.shell.kiyoriSettingsOutlinedTextFieldColors",
-      "count": 1
-    },
-    {
-      "owner": "operit-ui--com-kiyori-feature-settings",
-      "path": "apps/android/src/main/java/com/kiyori/feature/settings/screens/ToolPermissionSettingsScreen.kt",
-      "import": "com.kiyori.app.ai.shell.KIYORI_SETTINGS_FIELD_CORNER_RADIUS_DP",
       "count": 1
     },
     {
@@ -7243,12 +7183,6 @@
       "owner": "operit-ui--com-kiyori-feature-settings",
       "path": "apps/android/src/main/java/com/kiyori/feature/settings/screens/UserPreferencesSettingsScreen.kt",
       "import": "com.kiyori.feature.settings.components.rememberMarkdownSyntaxOutputTransformation",
-      "count": 1
-    },
-    {
-      "owner": "operit-ui--com-kiyori-feature-settings",
-      "path": "apps/android/src/main/java/com/kiyori/feature/settings/screens/WaifuModeSettingsScreen.kt",
-      "import": "com.kiyori.app.ai.shell.KIYORI_SETTINGS_FIELD_CORNER_RADIUS_DP",
       "count": 1
     },
     {
@@ -7813,12 +7747,6 @@
       "owner": "operit-ui--com-kiyori-feature-toolbox",
       "path": "apps/android/src/main/java/com/kiyori/feature/toolbox/screens/ToolboxScreen.kt",
       "import": "com.kiyori.feature.toolbox.screens.defaultassistant.DefaultAssistantGuideScreen",
-      "count": 1
-    },
-    {
-      "owner": "operit-ui--com-kiyori-feature-toolbox",
-      "path": "apps/android/src/main/java/com/kiyori/feature/toolbox/screens/ToolboxScreen.kt",
-      "import": "com.kiyori.feature.toolbox.screens.ffmpegtoolbox.FFmpegToolboxScreen",
       "count": 1
     },
     {

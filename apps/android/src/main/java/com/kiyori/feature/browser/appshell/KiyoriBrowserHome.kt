@@ -4,7 +4,6 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -25,6 +24,7 @@ import com.kiyori.runtime.browser.browser.WebSessionWebViewHost
 import com.kiyori.runtime.browser.presentation.BrowserAppPresentationLease
 import com.kiyori.runtime.browser.presentation.BrowserAppPresentationReleaseMode
 import com.kiyori.runtime.browser.presentation.BrowserPresentationCoordinator
+import com.kiyori.ui.components.KiyoriAlertDialog
 
 internal enum class KiyoriBrowserHomeBackSource {
     TOP_BAR,
@@ -213,9 +213,8 @@ internal fun KiyoriBrowserHome(
                 )
             }
             launchPrompt?.let { prompt ->
-                AlertDialog(
+                KiyoriAlertDialog(
                     onDismissRequest = { pendingRestoreDecision = false },
-                    shape = KiyoriUiShapes.dialog,
                     title = { Text(prompt.title) },
                     text = { Text(prompt.summary) },
                     confirmButton = {

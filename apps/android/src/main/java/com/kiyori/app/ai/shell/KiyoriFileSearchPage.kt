@@ -44,9 +44,9 @@ import com.ai.assistance.operit.data.preferences.FileManagerSortMode
 import com.ai.assistance.operit.ui.features.toolbox.screens.filemanager.models.*
 import com.kiyori.capability.files.FileManagerCategory
 import com.kiyori.design.theme.KiyoriBottomBarGeometry
-import com.kiyori.design.theme.KiyoriSettingsTheme
 import com.kiyori.design.theme.KiyoriSearchGeometry
 import com.kiyori.design.theme.KiyoriSemanticTone
+import com.kiyori.design.theme.KiyoriSettingsTheme
 import com.kiyori.design.theme.KiyoriUiShapes
 import com.kiyori.feature.browser.WebSessionBrowserMenuTone
 import com.kiyori.feature.documents.DocumentSearchCategory
@@ -85,6 +85,7 @@ import com.kiyori.feature.files.viewmodel.FileManagerViewModel
 import com.kiyori.platform.util.ReferentialKey
 import com.kiyori.platform.window.KiyoriStatusBarAppearanceOverride
 import com.kiyori.ui.components.KiyoriActionRole
+import com.kiyori.ui.components.KiyoriAlertDialog
 import com.kiyori.ui.components.KiyoriSearchTopBar
 import com.kiyori.ui.components.KiyoriToolbarAction
 import java.io.File
@@ -395,7 +396,7 @@ internal fun KiyoriFileSearchPage(manager: FileManagerViewModel, active: Boolean
                 Button({ sort = sortDraft; descending = descendingDraft; dismiss() }, Modifier.weight(1f)) { Text("应用排序") }
             }
         }) { FileManagerSortOptions(sortDraft, descendingDraft, { sortDraft = it }, { descendingDraft = it }) }
-        if (busyExit) AlertDialog(onDismissRequest = { busyExit = false }, title = { Text("文件操作进行中") },
+        if (busyExit) KiyoriAlertDialog(onDismissRequest = { busyExit = false }, title = { Text("文件操作进行中") },
             text = { Text("请等待当前操作结束，或在进度窗口中停止后再退出搜索。") },
             confirmButton = { TextButton({ busyExit = false }) { Text("继续等待") } })
     }

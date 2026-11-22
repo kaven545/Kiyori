@@ -5,11 +5,13 @@ apps/android/src/main/java/com/kiyori/app/ai/shell/KiyoriFileHomeManager.kt	com.
 apps/android/src/main/java/com/kiyori/app/ai/shell/KiyoriFileHomePage.kt	com.kiyori.design.theme.KiyoriSemanticTone
 apps/android/src/main/java/com/kiyori/app/ai/shell/KiyoriFileManagementPage.kt	com.kiyori.design.theme.KiyoriSemanticTone
 apps/android/src/main/java/com/kiyori/app/ai/shell/KiyoriFileSearchPage.kt	com.kiyori.design.theme.KiyoriSemanticTone
+apps/android/src/main/java/com/kiyori/app/ai/shell/KiyoriMinusOnePage.kt	com.kiyori.design.theme.KiyoriSemanticTone
 apps/android/src/main/java/com/kiyori/app/ai/shell/KiyoriMoreFeaturesSettingsPage.kt	com.kiyori.design.theme.KiyoriSemanticTone
 apps/android/src/main/java/com/kiyori/app/ai/shell/KiyoriNetworkProxySettingsPage.kt	com.kiyori.design.theme.KiyoriSemanticTone
 apps/android/src/main/java/com/kiyori/app/ai/shell/KiyoriSettingsUi.kt	com.kiyori.design.theme.KiyoriSemanticTone
 apps/android/src/main/java/com/kiyori/app/ai/shell/KiyoriToolboxSettingsPage.kt	com.kiyori.design.theme.KiyoriSemanticTone
 apps/android/src/main/java/com/kiyori/app/shell/KiyoriAiDrawer.kt	com.kiyori.design.theme.KiyoriSemanticTone
+apps/android/src/main/java/com/kiyori/app/shell/KiyoriDataCleanupPage.kt	com.kiyori.design.theme.KiyoriSemanticTone
 apps/android/src/main/java/com/kiyori/app/shell/KiyoriHistoryDrawerHost.kt	com.kiyori.design.theme.KiyoriSemanticTone
 apps/android/src/main/java/com/kiyori/app/shell/KiyoriPrimaryNavigation.kt	com.kiyori.design.theme.KiyoriBottomNavigationSelectedFillColor
 apps/android/src/main/java/com/kiyori/app/shell/KiyoriSoftwareHome.kt	com.kiyori.design.theme.KiyoriSemanticTone
@@ -26,6 +28,7 @@ apps/android/src/main/java/com/kiyori/feature/browser/WebSessionBrowserPluginShe
 apps/android/src/main/java/com/kiyori/feature/browser/WebSessionBrowserTopBar.kt	com.kiyori.design.theme.KiyoriSemanticTone
 apps/android/src/main/java/com/kiyori/feature/browser/WebSessionBrowserTopBar.kt	com.kiyori.design.theme.resolveColors
 apps/android/src/main/java/com/kiyori/feature/browser/WebSessionDownloadDrawer.kt	com.kiyori.design.theme.KiyoriSemanticTone
+apps/android/src/main/java/com/kiyori/feature/browser/WebSessionDownloadDrawer.kt	com.kiyori.design.theme.resolveColors
 apps/android/src/main/java/com/kiyori/feature/browser/WebSessionHistoryDialogs.kt	com.kiyori.design.theme.KiyoriSemanticTone
 apps/android/src/main/java/com/kiyori/feature/browser/WebSessionHistoryDialogs.kt	com.kiyori.design.theme.resolveColors
 apps/android/src/main/java/com/kiyori/feature/browser/WebSessionHistorySheet.kt	com.kiyori.design.theme.KiyoriSemanticTone
@@ -61,6 +64,7 @@ apps/android/src/main/java/com/kiyori/feature/chat/screens/AIChatScreen.kt	com.k
 apps/android/src/main/java/com/kiyori/feature/demo/components/PermissionLevelCard.kt	com.kiyori.design.theme.KiyoriSemanticTone
 apps/android/src/main/java/com/kiyori/feature/demo/components/PermissionLevelCard.kt	com.kiyori.design.theme.resolveColors
 apps/android/src/main/java/com/kiyori/feature/demo/screens/ShizukuDemoScreen.kt	com.kiyori.design.theme.KiyoriSemanticTone
+apps/android/src/main/java/com/kiyori/feature/documents/DocumentLibraryScreen.kt	com.kiyori.design.theme.resolveColors
 apps/android/src/main/java/com/kiyori/feature/extensions/components/EmptyState.kt	com.kiyori.design.theme.KiyoriSemanticTone
 apps/android/src/main/java/com/kiyori/feature/extensions/components/PackageItem.kt	com.kiyori.design.theme.KiyoriSemanticTone
 apps/android/src/main/java/com/kiyori/feature/extensions/components/PackageItem.kt	com.kiyori.design.theme.resolveColors
@@ -113,7 +117,6 @@ apps/android/src/main/java/com/kiyori/feature/toolbox/music/MusicPlayerPage.kt	c
 apps/android/src/main/java/com/kiyori/feature/toolbox/screens/apppermissions/AppPermissionsScreen.kt	com.kiyori.design.theme.KiyoriSemanticTone
 apps/android/src/main/java/com/kiyori/feature/toolbox/screens/apppermissions/AppPermissionsScreen.kt	com.kiyori.design.theme.resolveColors
 apps/android/src/main/java/com/kiyori/feature/toolbox/screens/logcat/LogModels.kt	com.kiyori.design.theme.KiyoriSemanticTone
-apps/android/src/main/java/com/kiyori/feature/toolbox/screens/logcat/LogcatComponents.kt	com.kiyori.design.theme.kiyoriSemanticToneForStableId
 apps/android/src/main/java/com/kiyori/feature/toolbox/screens/shellexecutor/ShellExecutorScreen.kt	com.kiyori.design.theme.KiyoriSemanticTone
 apps/android/src/main/java/com/kiyori/feature/toolbox/screens/shellexecutor/ShellExecutorScreen.kt	com.kiyori.design.theme.resolveColors
 apps/android/src/main/java/com/kiyori/feature/workflows/components/DraggableNodeCard.kt	com.kiyori.design.theme.KiyoriSemanticTone

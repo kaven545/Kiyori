@@ -32,6 +32,8 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -55,8 +57,6 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.consumeAsFlow
-import androidx.compose.runtime.mutableFloatStateOf
-import androidx.compose.runtime.mutableIntStateOf
 
 private const val TAG = "StreamMarkdownDemo"
 
@@ -210,7 +210,7 @@ private fun ControlPanel(
             }
         }
         Spacer(modifier = Modifier.height(8.dp))
-        Text(stringResource(R.string.stream_markdown_speed, String.format(currentLocale, "%.1f", speedFactor)), fontSize = 14.sp)
+        Text(stringResource(R.string.stream_markdown_speed, String.format(currentLocale, "%.1f", speedFactor)), style = MaterialTheme.typography.bodyMedium)
         Slider(
                 value = speedFactor,
                 onValueChange = onSpeedChange,

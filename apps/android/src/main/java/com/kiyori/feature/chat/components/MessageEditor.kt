@@ -47,7 +47,10 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import com.ai.assistance.operit.R
+import com.kiyori.design.theme.KiyoriUiShapes
 import com.kiyori.platform.util.AppLogger
+import com.kiyori.ui.components.KiyoriAlertDialog
+import com.kiyori.ui.components.KiyoriOutlinedTextField
 import com.kiyori.ui.components.kiyoriIconColor
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.currentCoroutineContext
@@ -234,7 +237,7 @@ fun MessageEditor(
                         .heightIn(max = 450.dp)
                 ) {
                     if (isRawEditMode) {
-                        OutlinedTextField(
+                        KiyoriOutlinedTextField(
                             value = editingMessageContent.value,
                             enabled = !saving,
                             onValueChange = { editingMessageContent.value = it },
@@ -247,7 +250,6 @@ fun MessageEditor(
                             ),
                             maxLines = 16,
                             minLines = 6,
-                            shape = RoundedCornerShape(12.dp),
                             colors = OutlinedTextFieldDefaults.colors(
                                 focusedBorderColor = MaterialTheme.colorScheme.primary,
                                 unfocusedBorderColor = MaterialTheme.colorScheme.outline.copy(alpha = 0.5f),
@@ -279,7 +281,7 @@ fun MessageEditor(
                                 when (part.type) {
                                     PartType.TEXT -> {
                                         Box(modifier = Modifier.padding(bottom = 8.dp)) {
-                                            OutlinedTextField(
+                                            KiyoriOutlinedTextField(
                                                 value = part.content,
                                                 enabled = !saving,
                                                 onValueChange = { newText ->
@@ -292,7 +294,6 @@ fun MessageEditor(
                                                     .heightIn(min = 56.dp, max = 260.dp),
                                                 label = { Text(localizedResources.getString(R.string.text_label), style = MaterialTheme.typography.bodySmall) },
                                                 placeholder = { Text(localizedResources.getString(R.string.input_text_content)) },
-                                                shape = RoundedCornerShape(12.dp),
                                                 colors = OutlinedTextFieldDefaults.colors(
                                                     focusedBorderColor = MaterialTheme.colorScheme.primary,
                                                     unfocusedBorderColor = MaterialTheme.colorScheme.outline.copy(alpha = 0.5f),
@@ -345,7 +346,7 @@ fun MessageEditor(
                                 OutlinedButton(
                                     onClick = { updateParts(partsState + ParsedMessagePart(PartType.TEXT, "")) },
                                     enabled = !saving,
-                                    shape = RoundedCornerShape(16.dp),
+                                    shape = KiyoriUiShapes.card,
                                     border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.5f)),
                                     colors = ButtonDefaults.outlinedButtonColors(
                                         contentColor = MaterialTheme.colorScheme.primary
@@ -368,7 +369,7 @@ fun MessageEditor(
                                 OutlinedButton(
                                     onClick = { showCreateTagDialog = true },
                                     enabled = !saving,
-                                    shape = RoundedCornerShape(16.dp),
+                                    shape = KiyoriUiShapes.card,
                                     border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.5f)),
                                     colors = ButtonDefaults.outlinedButtonColors(
                                         contentColor = MaterialTheme.colorScheme.primary
@@ -409,7 +410,7 @@ fun MessageEditor(
                     TextButton(
                         onClick = { requestClose() },
                         enabled = !saving,
-                        shape = RoundedCornerShape(16.dp)
+                        shape = KiyoriUiShapes.card
                     ) {
                         Text(
                             localizedResources.getString(R.string.cancel),
@@ -424,7 +425,7 @@ fun MessageEditor(
                         OutlinedButton(
                             onClick = { save() },
                             enabled = !saving,
-                            shape = RoundedCornerShape(16.dp),
+                            shape = KiyoriUiShapes.card,
                             border = ButtonDefaults.outlinedButtonBorder(enabled = true).copy(
                                 width = 1.dp
                             )
@@ -441,7 +442,7 @@ fun MessageEditor(
                         Button(
                             onClick = onResend,
                             enabled = !saving,
-                            shape = RoundedCornerShape(16.dp),
+                            shape = KiyoriUiShapes.card,
                             contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
                             colors = ButtonDefaults.buttonColors(
                                 containerColor = MaterialTheme.colorScheme.primary
@@ -463,7 +464,7 @@ fun MessageEditor(
                         Button(
                             onClick = { save() },
                             enabled = !saving,
-                            shape = RoundedCornerShape(16.dp)
+                            shape = KiyoriUiShapes.card
                         ) {
                             Text(
                                 localizedResources.getString(if (saving) R.string.chat_metadata_saving else R.string.save),
@@ -497,7 +498,7 @@ fun MessageEditor(
         )
     }
     if (confirmDiscard) {
-        AlertDialog(
+        KiyoriAlertDialog(
             onDismissRequest = { confirmDiscard = false },
             title = { Text(localizedResources.getString(R.string.pkg_env_discard_title)) },
             text = { Text(localizedResources.getString(R.string.chat_message_edit_discard)) },
@@ -530,7 +531,7 @@ private fun XmlTagItem(
         modifier = Modifier
             .fillMaxWidth()
             .animateContentSize(),
-        shape = RoundedCornerShape(12.dp),
+        shape = KiyoriUiShapes.control,
         colors = CardDefaults.cardColors(
             containerColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.08f)
         ),
@@ -713,7 +714,7 @@ private fun TagEditorDialog(
                 Spacer(modifier = Modifier.height(16.dp))
 
                 // Tag name
-                OutlinedTextField(
+                KiyoriOutlinedTextField(
                     value = tagName,
                     onValueChange = { tagName = it },
                     label = { Text(observableResources.getString(R.string.tag_name), style=MaterialTheme.typography.bodySmall) },
@@ -771,7 +772,6 @@ private fun TagEditorDialog(
                         }
                     },
                     modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(12.dp),
                     textStyle = MaterialTheme.typography.bodyMedium,
                     colors = OutlinedTextFieldDefaults.colors(
                         focusedBorderColor = MaterialTheme.colorScheme.primary,
@@ -782,13 +782,12 @@ private fun TagEditorDialog(
                 Spacer(modifier = Modifier.height(12.dp))
 
                 // Attributes
-                OutlinedTextField(
+                KiyoriOutlinedTextField(
                     value = attributes,
                     onValueChange = { attributes = it },
                     label = { Text(observableResources.getString(R.string.attributes_optional), style=MaterialTheme.typography.bodySmall) },
                     placeholder = { Text(observableResources.getString(R.string.attributes_example)) },
                     modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(12.dp),
                     textStyle = MaterialTheme.typography.bodyMedium,
                     colors = OutlinedTextFieldDefaults.colors(
                         focusedBorderColor = MaterialTheme.colorScheme.primary,
@@ -799,14 +798,13 @@ private fun TagEditorDialog(
                 Spacer(modifier = Modifier.height(12.dp))
 
                 // Content
-                OutlinedTextField(
+                KiyoriOutlinedTextField(
                     value = content,
                     onValueChange = { content = it },
                     label = { Text(observableResources.getString(R.string.content_label), style=MaterialTheme.typography.bodySmall) },
                     modifier = Modifier
                         .fillMaxWidth()
                         .height(120.dp),
-                    shape = RoundedCornerShape(12.dp),
                     textStyle = MaterialTheme.typography.bodyMedium,
                     colors = OutlinedTextFieldDefaults.colors(
                         focusedBorderColor = MaterialTheme.colorScheme.primary,
@@ -828,7 +826,7 @@ private fun TagEditorDialog(
                 ) {
                     OutlinedButton(
                         onClick = onDismiss,
-                        shape = RoundedCornerShape(16.dp),
+                        shape = KiyoriUiShapes.card,
                         border = ButtonDefaults.outlinedButtonBorder(enabled = true).copy(
                             width = 1.dp
                         ),
@@ -846,7 +844,7 @@ private fun TagEditorDialog(
                             onSave(ParsedMessagePart(PartType.XML, content, tagName, attributes))
                         },
                         enabled = tagName.isNotBlank(),
-                        shape = RoundedCornerShape(16.dp),
+                        shape = KiyoriUiShapes.card,
                         modifier = Modifier.weight(1f)
                     ) {
                         Text(

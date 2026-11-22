@@ -6,9 +6,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -18,6 +16,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.ai.assistance.operit.R
 import com.kiyori.design.theme.KiyoriUiShapes
+import com.kiyori.ui.components.KiyoriAlertDialog
+import com.kiyori.ui.components.KiyoriOutlinedTextField
 
 @Composable
 fun CreateScriptDialog(
@@ -26,9 +26,8 @@ fun CreateScriptDialog(
     onDismiss: () -> Unit,
     onConfirm: () -> Unit
 ) {
-    AlertDialog(
+    KiyoriAlertDialog(
         onDismissRequest = onDismiss,
-        shape = KiyoriUiShapes.dialog,
         title = { Text(text = stringResource(R.string.create_script)) },
         text = {
             Column(
@@ -47,7 +46,7 @@ fun CreateScriptDialog(
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
-                OutlinedTextField(
+                KiyoriOutlinedTextField(
                     value = requirement,
                     onValueChange = onRequirementChange,
                     modifier = Modifier
@@ -56,7 +55,6 @@ fun CreateScriptDialog(
                     placeholder = {
                         Text(text = stringResource(R.string.create_script_requirement_hint))
                     },
-                    shape = KiyoriUiShapes.field,
                 )
             }
         },

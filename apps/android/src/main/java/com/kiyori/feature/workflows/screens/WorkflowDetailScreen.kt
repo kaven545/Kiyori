@@ -9,7 +9,6 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ArrowBack
@@ -31,6 +30,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLocale
+import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
@@ -61,13 +61,14 @@ import com.kiyori.platform.util.AppLogger
 import com.kiyori.runtime.config.SystemToolPrompts
 import com.kiyori.runtime.tools.AIToolHandler
 import com.kiyori.ui.components.CustomScaffold
+import com.kiyori.ui.components.KiyoriAlertDialog
+import com.kiyori.ui.components.KiyoriOutlinedTextField
 import com.kiyori.ui.components.KiyoriSemanticIconBadge
 import java.text.SimpleDateFormat
 import java.util.Date
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
-import androidx.compose.ui.platform.LocalResources
 
 @Composable
 private fun ConditionOperator.toDisplayText(): String {
@@ -365,7 +366,7 @@ fun WorkflowDetailScreen(
 
             // 删除确认对话框
             if (showDeleteDialog) {
-                AlertDialog(
+                KiyoriAlertDialog(
                     onDismissRequest = { showDeleteDialog = false },
                     title = { Text(stringResource(R.string.workflow_confirm_delete_title)) },
                     text = {
@@ -401,7 +402,7 @@ fun WorkflowDetailScreen(
 
             // 触发结果提示
             showTriggerResult?.let { result ->
-                AlertDialog(
+                KiyoriAlertDialog(
                     onDismissRequest = { showTriggerResult = null },
                     title = { Text(stringResource(R.string.workflow_execution_result_title)) },
                     text = { Text(result) },
@@ -430,7 +431,7 @@ fun WorkflowDetailScreen(
 
             // 错误提示
             viewModel.error?.let { error ->
-                AlertDialog(
+                KiyoriAlertDialog(
                     onDismissRequest = { viewModel.clearError() },
                     title = { Text(stringResource(R.string.error_title)) },
                     text = { Text(error) },
@@ -459,7 +460,7 @@ fun WorkflowDetailScreen(
             // 删除节点确认对话框
             showDeleteNodeDialog?.let { nodeId ->
                 val node = workflow?.nodes?.find { it.id == nodeId }
-                AlertDialog(
+                KiyoriAlertDialog(
                     onDismissRequest = { showDeleteNodeDialog = null },
                     title = { Text(stringResource(R.string.workflow_confirm_delete_title)) },
                     text = {
@@ -584,7 +585,7 @@ private fun SpeedDialAction(
         horizontalArrangement = Arrangement.spacedBy(16.dp)
     ) {
         Card(
-            shape = RoundedCornerShape(12.dp),
+            shape = KiyoriUiShapes.control,
             colors =
                 CardDefaults.cardColors(
                     containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
@@ -626,7 +627,7 @@ private fun WorkflowExecutionLogDialog(
         }
     }
 
-    AlertDialog(
+    KiyoriAlertDialog(
         onDismissRequest = onDismiss,
         title = {
             Text(
@@ -1024,7 +1025,7 @@ fun NodeDialog(
         "app_open" to stringResource(R.string.workflow_trigger_type_app_open)
     )
 
-    AlertDialog(
+    KiyoriAlertDialog(
         onDismissRequest = onDismiss,
         title = {
             Text(
@@ -1048,7 +1049,7 @@ fun NodeDialog(
                         expanded = expanded,
                         onExpandedChange = { expanded = !expanded }
                     ) {
-                        OutlinedTextField(
+                        KiyoriOutlinedTextField(
                             value = nodeTypes[nodeType] ?: "",
                             onValueChange = {},
                             readOnly = true,
@@ -1076,7 +1077,7 @@ fun NodeDialog(
                     }
                 }
 
-                OutlinedTextField(
+                KiyoriOutlinedTextField(
                     value = name,
                     onValueChange = { name = it },
                     label = { Text(stringResource(R.string.workflow_node_name_label)) },
@@ -1111,7 +1112,7 @@ fun NodeDialog(
                     }
                 )
 
-                OutlinedTextField(
+                KiyoriOutlinedTextField(
                     value = description,
                     onValueChange = { description = it },
                     label = { Text(stringResource(R.string.workflow_node_description_label)) },
@@ -1135,7 +1136,7 @@ fun NodeDialog(
                             expanded = actionTypeExpanded,
                             onExpandedChange = { actionTypeExpanded = !actionTypeExpanded }
                         ) {
-                            OutlinedTextField(
+                            KiyoriOutlinedTextField(
                                 value = actionType,
                                 onValueChange = {
                                     actionType = it
@@ -1205,7 +1206,7 @@ fun NodeDialog(
                                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                                 ) {
                                     // 参数名输入
-                                    OutlinedTextField(
+                                    KiyoriOutlinedTextField(
                                         value = param.key,
                                         onValueChange = { newKey ->
                                             val newList = actionConfigPairs.toMutableList()
@@ -1217,7 +1218,7 @@ fun NodeDialog(
                                     )
                                     
                                     // 参数值输入框（如果是引用则显示节点名称）
-                                    OutlinedTextField(
+                                    KiyoriOutlinedTextField(
                                         value = if (param.isReference) {
                                             // 显示引用节点的名称
                                             workflow.nodes.find { it.id == param.value }?.name
@@ -1374,7 +1375,7 @@ fun NodeDialog(
                             expanded = conditionOperatorExpanded,
                             onExpandedChange = { conditionOperatorExpanded = !conditionOperatorExpanded }
                         ) {
-                            OutlinedTextField(
+                            KiyoriOutlinedTextField(
                                 value = conditionOperator.toDisplayText(),
                                 onValueChange = {},
                                 readOnly = true,
@@ -1410,7 +1411,7 @@ fun NodeDialog(
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
-                            OutlinedTextField(
+                            KiyoriOutlinedTextField(
                                 value = if (conditionLeftIsReference) {
                                     workflow.nodes.find { it.id == conditionLeftValue }?.name
                                         ?: stringResource(R.string.workflow_unknown_node)
@@ -1480,7 +1481,7 @@ fun NodeDialog(
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
-                            OutlinedTextField(
+                            KiyoriOutlinedTextField(
                                 value = if (conditionRightIsReference) {
                                     workflow.nodes.find { it.id == conditionRightValue }?.name
                                         ?: stringResource(R.string.workflow_unknown_node)
@@ -1553,7 +1554,7 @@ fun NodeDialog(
                             expanded = logicOperatorExpanded,
                             onExpandedChange = { logicOperatorExpanded = !logicOperatorExpanded }
                         ) {
-                            OutlinedTextField(
+                            KiyoriOutlinedTextField(
                                 value = logicOperator.toDisplayText(),
                                 onValueChange = {},
                                 readOnly = true,
@@ -1592,7 +1593,7 @@ fun NodeDialog(
                             expanded = extractModeExpanded,
                             onExpandedChange = { extractModeExpanded = !extractModeExpanded }
                         ) {
-                            OutlinedTextField(
+                            KiyoriOutlinedTextField(
                                 value = extractMode.toDisplayText(),
                                 onValueChange = {},
                                 readOnly = true,
@@ -1621,7 +1622,7 @@ fun NodeDialog(
 
                         when (extractMode) {
                             ExtractMode.REGEX, ExtractMode.JSON -> {
-                                OutlinedTextField(
+                                KiyoriOutlinedTextField(
                                     value = extractExpression,
                                     onValueChange = { extractExpression = it },
                                     label = {
@@ -1638,7 +1639,7 @@ fun NodeDialog(
                                 )
 
                                 if (extractMode == ExtractMode.REGEX) {
-                                    OutlinedTextField(
+                                    KiyoriOutlinedTextField(
                                         value = extractGroupText,
                                         onValueChange = { extractGroupText = it },
                                         label = { Text(stringResource(R.string.workflow_group_index_label)) },
@@ -1647,7 +1648,7 @@ fun NodeDialog(
                                     )
                                 }
 
-                                OutlinedTextField(
+                                KiyoriOutlinedTextField(
                                     value = extractDefaultValue,
                                     onValueChange = { extractDefaultValue = it },
                                     label = { Text(stringResource(R.string.workflow_default_value_label)) },
@@ -1657,7 +1658,7 @@ fun NodeDialog(
                             }
 
                             ExtractMode.SUB -> {
-                                OutlinedTextField(
+                                KiyoriOutlinedTextField(
                                     value = extractStartIndexText,
                                     onValueChange = { extractStartIndexText = it },
                                     label = { Text(stringResource(R.string.workflow_start_index_label)) },
@@ -1665,7 +1666,7 @@ fun NodeDialog(
                                     singleLine = true
                                 )
 
-                                OutlinedTextField(
+                                KiyoriOutlinedTextField(
                                     value = extractLengthText,
                                     onValueChange = { extractLengthText = it },
                                     label = { Text(stringResource(R.string.workflow_length_label)) },
@@ -1673,7 +1674,7 @@ fun NodeDialog(
                                     singleLine = true
                                 )
 
-                                OutlinedTextField(
+                                KiyoriOutlinedTextField(
                                     value = extractDefaultValue,
                                     onValueChange = { extractDefaultValue = it },
                                     label = { Text(stringResource(R.string.workflow_default_value_label)) },
@@ -1694,7 +1695,7 @@ fun NodeDialog(
                                                 verticalAlignment = Alignment.CenterVertically,
                                                 horizontalArrangement = Arrangement.spacedBy(8.dp)
                                             ) {
-                                                OutlinedTextField(
+                                                KiyoriOutlinedTextField(
                                                     value = if (other.isReference) {
                                                         workflow.nodes.find { it.id == other.value }?.name ?: stringResource(R.string.workflow_unknown_node)
                                                     } else {
@@ -1805,7 +1806,7 @@ fun NodeDialog(
                                 }
 
                                 if (extractUseFixed) {
-                                    OutlinedTextField(
+                                    KiyoriOutlinedTextField(
                                         value = extractFixedValue,
                                         onValueChange = { extractFixedValue = it },
                                         label = { Text(stringResource(R.string.workflow_fixed_integer_label)) },
@@ -1814,7 +1815,7 @@ fun NodeDialog(
                                     )
                                 }
 
-                                OutlinedTextField(
+                                KiyoriOutlinedTextField(
                                     value = extractRandomMinText,
                                     onValueChange = { extractRandomMinText = it },
                                     label = { Text(stringResource(R.string.workflow_min_value_label)) },
@@ -1822,7 +1823,7 @@ fun NodeDialog(
                                     singleLine = true
                                 )
 
-                                OutlinedTextField(
+                                KiyoriOutlinedTextField(
                                     value = extractRandomMaxText,
                                     onValueChange = { extractRandomMaxText = it },
                                     label = { Text(stringResource(R.string.workflow_max_value_label)) },
@@ -1851,7 +1852,7 @@ fun NodeDialog(
                                 }
 
                                 if (extractUseFixed) {
-                                    OutlinedTextField(
+                                    KiyoriOutlinedTextField(
                                         value = extractFixedValue,
                                         onValueChange = { extractFixedValue = it },
                                         label = { Text(stringResource(R.string.workflow_fixed_string_label)) },
@@ -1860,7 +1861,7 @@ fun NodeDialog(
                                     )
                                 }
 
-                                OutlinedTextField(
+                                KiyoriOutlinedTextField(
                                     value = extractRandomStringLengthText,
                                     onValueChange = { extractRandomStringLengthText = it },
                                     label = { Text(stringResource(R.string.workflow_string_length_label)) },
@@ -1868,7 +1869,7 @@ fun NodeDialog(
                                     singleLine = true
                                 )
 
-                                OutlinedTextField(
+                                KiyoriOutlinedTextField(
                                     value = extractRandomStringCharset,
                                     onValueChange = { extractRandomStringCharset = it },
                                     label = { Text(stringResource(R.string.workflow_charset_label)) },
@@ -1885,7 +1886,7 @@ fun NodeDialog(
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.spacedBy(8.dp)
                             ) {
-                                OutlinedTextField(
+                                KiyoriOutlinedTextField(
                                     value = if (extractSourceIsReference) {
                                         workflow.nodes.find { it.id == extractSourceValue }?.name
                                             ?: stringResource(R.string.workflow_unknown_node)
@@ -1960,7 +1961,7 @@ fun NodeDialog(
                             expanded = triggerTypeExpanded,
                             onExpandedChange = { triggerTypeExpanded = !triggerTypeExpanded }
                         ) {
-                            OutlinedTextField(
+                            KiyoriOutlinedTextField(
                                 value = triggerTypes[triggerType] ?: "",
                                 onValueChange = {},
                                 readOnly = true,
@@ -2018,7 +2019,7 @@ fun NodeDialog(
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
                         } else if (triggerType != "manual") {
-                            OutlinedTextField(
+                            KiyoriOutlinedTextField(
                                 value = triggerConfig,
                                 onValueChange = { triggerConfig = it },
                                 label = { Text(stringResource(R.string.workflow_trigger_config_json_label)) },
@@ -2288,7 +2289,7 @@ fun EditWorkflowDialog(
     var description by remember { mutableStateOf(workflow.description) }
     var enabled by remember { mutableStateOf(workflow.enabled) }
 
-    AlertDialog(
+    KiyoriAlertDialog(
         onDismissRequest = onDismiss,
         title = { Text(stringResource(R.string.workflow_edit_dialog_title)) },
         text = {
@@ -2296,7 +2297,7 @@ fun EditWorkflowDialog(
                 modifier = Modifier.fillMaxWidth(),
                 verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
-                OutlinedTextField(
+                KiyoriOutlinedTextField(
                     value = name,
                     onValueChange = { name = it },
                     label = { Text(stringResource(R.string.workflow_name)) },
@@ -2304,7 +2305,7 @@ fun EditWorkflowDialog(
                     singleLine = true
                 )
 
-                OutlinedTextField(
+                KiyoriOutlinedTextField(
                     value = description,
                     onValueChange = { description = it },
                     label = { Text(stringResource(R.string.workflow_description)) },

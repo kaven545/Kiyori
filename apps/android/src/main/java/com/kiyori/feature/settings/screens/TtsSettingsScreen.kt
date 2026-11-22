@@ -21,15 +21,16 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import com.ai.assistance.operit.api.voice.HttpTtsResponsePipelineStep
 import com.ai.assistance.operit.data.preferences.SpeechServiceProfilesPreferences.TtsProfile
 import com.ai.assistance.operit.data.preferences.SpeechServicesPreferences
-import com.kiyori.ui.components.LocalIsCurrentScreen
-import com.kiyori.ui.components.settings.KiyoriSettingsWorkspacePage
 import com.kiyori.design.theme.KiyoriUiShapes
-import com.kiyori.ui.components.settings.SettingsTextField
-import com.kiyori.ui.speech.SpeechConfigCard
-import com.kiyori.ui.speech.SpeechProfileDropdown
-import com.kiyori.ui.speech.*
 import com.kiyori.runtime.api.voice.*
 import com.kiyori.runtime.api.voice.VoiceServiceFactory.VoiceServiceType
+import com.kiyori.ui.components.KiyoriAlertDialog
+import com.kiyori.ui.components.LocalIsCurrentScreen
+import com.kiyori.ui.components.settings.KiyoriSettingsWorkspacePage
+import com.kiyori.ui.components.settings.SettingsTextField
+import com.kiyori.ui.speech.*
+import com.kiyori.ui.speech.SpeechConfigCard
+import com.kiyori.ui.speech.SpeechProfileDropdown
 import kotlinx.coroutines.*
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
@@ -202,17 +203,17 @@ internal fun TtsSettingsScreen(onBack: () -> Unit, onWorkbench: () -> Unit) {
             }
         }
     }
-    if (add) AlertDialog(onDismissRequest = { if (!busy) add = false }, title = { Text("新建语音配置") }, text = {
+    if (add) KiyoriAlertDialog(onDismissRequest = { if (!busy) add = false }, title = { Text("新建语音配置") }, text = {
         Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
             SettingsTextField(title = "名称", value = name, onValueChange = { name = it }, enabled = !busy)
             SpeechProfileDropdown(OfficialTtsPresets.title(newType), !busy, VoiceServiceType.entries.map { it.name to OfficialTtsPresets.title(it) }) { newType = VoiceServiceType.valueOf(it) }
         }
     }, confirmButton = { TextButton(onClick = { model.create(name, newType) { add = false; name = "" } }, enabled = !busy && name.isNotBlank()) { Text("创建") } }, dismissButton = { TextButton(onClick = { add = false }, enabled = !busy) { Text("取消") } })
-    if (leave != null) AlertDialog(onDismissRequest = { leave = null }, title = { Text("有未保存的更改") }, text = { Text("保存后继续，或放弃当前草稿。") },
+    if (leave != null) KiyoriAlertDialog(onDismissRequest = { leave = null }, title = { Text("有未保存的更改") }, text = { Text("保存后继续，或放弃当前草稿。") },
         confirmButton = { TextButton(onClick = { val action = leave; model.save { leave = null; action?.invoke() } }, enabled = profile?.name?.isNotBlank() == true && !busy && !invalidJson && !invalidRules) { Text("保存并继续") } },
         dismissButton = { TextButton(onClick = { val action = leave; model.discard(); invalidFields.clear(); draftEpoch++; leave = null; action?.invoke() }) { Text("放弃更改") } })
-    if (delete != null) AlertDialog(onDismissRequest = { delete = null }, title = { Text("删除配置？") }, text = { Text("该操作不删除系统音色或平台账号。") },
-        confirmButton = { TextButton(onClick = { delete?.let(model::delete); delete = null }) { Text("删除") } }, dismissButton = { TextButton(onClick = { delete = null }) { Text("取消") } })
+    if (delete != null) KiyoriAlertDialog(onDismissRequest = { delete = null }, title = { Text("删除配置？") }, text = { Text("该操作不删除系统音色或平台账号。") },
+        confirmButton = { TextButton(onClick = { delete?.let(model::delete); delete = null }, colors = androidx.compose.material3.ButtonDefaults.textButtonColors(contentColor = androidx.compose.material3.MaterialTheme.colorScheme.error)) { Text("删除") } }, dismissButton = { TextButton(onClick = { delete = null }) { Text("取消") } })
 }
 
 @Composable

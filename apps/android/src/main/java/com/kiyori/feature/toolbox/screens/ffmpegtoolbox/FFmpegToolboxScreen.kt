@@ -13,6 +13,7 @@ import androidx.compose.ui.platform.ClipEntry
 import androidx.compose.ui.platform.LocalClipboard
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.dp
@@ -21,15 +22,14 @@ import androidx.navigation.NavController
 import com.ai.assistance.operit.R
 import com.ai.assistance.operit.core.tools.FFmpegResultData
 import com.kiyori.design.theme.KiyoriUiShapes
-import com.kiyori.ui.components.ToolboxSection
-import com.kiyori.ui.components.ToolboxForm
-import com.kiyori.ui.components.ToolboxTextOutput
 import com.kiyori.runtime.tools.AIToolHandler
 import com.kiyori.ui.components.KiyoriCompactTextField
+import com.kiyori.ui.components.ToolboxForm
+import com.kiyori.ui.components.ToolboxSection
+import com.kiyori.ui.components.ToolboxTextOutput
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import androidx.compose.ui.platform.LocalResources
 
 @Composable
 fun FFmpegToolboxScreen(navController: NavController) {
@@ -51,6 +51,11 @@ fun FFmpegToolboxScreen(navController: NavController) {
     var duration by rememberSaveable { mutableStateOf("10") }
     var builderError by remember { mutableStateOf<String?>(null) }
     var advanced by rememberSaveable { mutableStateOf(state.command.isNotBlank()) }
+    // 输出路径未被用户手动改过时，跟随输入与操作自动推荐；手动编辑后不再覆盖用户的值。
+    var outputAuto by rememberSaveable { mutableStateOf(true) }
+    fun refreshSuggestedOutput() {
+        if (outputAuto) outputPath = suggestMediaOutputPath(input, operation).orEmpty()
+    }
     val commands = listOf(
         // 产品运行时的合格 H.264 编码器是 libopenh264；x264/CRF/preset 不在制品合同中。
         CommandTemplate(stringResource(R.string.ffmpeg_video_conversion), stringResource(R.string.ffmpeg_video_conversion_desc), nonOverwritingMediaCommand("-i input.mp4 -c:v libopenh264 -profile:v constrained_baseline -pix_fmt yuv420p -c:a aac output.mp4")),
@@ -65,11 +70,12 @@ fun FFmpegToolboxScreen(navController: NavController) {
         ToolboxSection("常用任务", Icons.Outlined.VideoSettings) {
             FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 MediaOperation.entries.forEach { item -> FilterChip(selected = operation == item, enabled = !state.busy,
-                    onClick = { operation = item; builderError = null }, label = { Text(item.title) }) }
+                    onClick = { operation = item; builderError = null; refreshSuggestedOutput() }, label = { Text(item.title) }) }
             }
-            KiyoriCompactTextField(input, { input = it }, label = { Text("输入文件") }, singleLine = true, enabled = !state.busy,
+            KiyoriCompactTextField(input, { input = it; refreshSuggestedOutput() }, label = { Text("输入文件") }, singleLine = true, enabled = !state.busy,
                 placeholder = { Text("/storage/emulated/0/Download/input.mp4") })
-            KiyoriCompactTextField(outputPath, { outputPath = it }, label = { Text("输出文件 · .${operation.extension}") }, singleLine = true, enabled = !state.busy)
+            KiyoriCompactTextField(outputPath, { outputPath = it; outputAuto = it.isBlank() }, label = { Text("输出文件 · .${operation.extension}") }, singleLine = true, enabled = !state.busy,
+                supportingText = if (outputAuto && outputPath.isNotBlank()) { { Text("已按输入文件自动生成，可直接修改") } } else null)
             if (operation == MediaOperation.TRIM) {
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     KiyoriCompactTextField(start, { start = it }, Modifier.weight(1f), label = { Text("起点 / 秒") }, singleLine = true, enabled = !state.busy)

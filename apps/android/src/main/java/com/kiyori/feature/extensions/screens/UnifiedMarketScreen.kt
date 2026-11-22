@@ -20,7 +20,6 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -51,7 +50,6 @@ import androidx.compose.material.icons.outlined.Notifications
 import androidx.compose.material.icons.outlined.Refresh
 import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material.icons.outlined.Settings
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -96,7 +94,6 @@ import com.ai.assistance.operit.data.api.MarketV2Notification
 import com.ai.assistance.operit.data.preferences.GitHubAuthPreferences
 import com.ai.assistance.operit.data.preferences.GitHubUser
 import com.ai.assistance.operit.ui.features.packages.market.PublishArtifactType
-import com.kiyori.ui.components.LocalIsCurrentScreen
 import com.kiyori.data.preferences.MarketAgreementPreferences
 import com.kiyori.design.theme.KiyoriSurfaceTokens
 import com.kiyori.design.theme.KiyoriUiShapes
@@ -111,9 +108,11 @@ import com.kiyori.feature.extensions.market.toUnifiedMarketBrowseEntry
 import com.kiyori.feature.extensions.screens.market.viewmodel.UnifiedMarketBrowseScope
 import com.kiyori.feature.extensions.screens.market.viewmodel.UnifiedMarketBrowseViewModel
 import com.kiyori.feature.github.GitHubLoginWebViewDialog
+import com.kiyori.ui.components.KiyoriAlertDialog
 import com.kiyori.ui.components.KiyoriBottomBarItem
 import com.kiyori.ui.components.KiyoriBottomBarRow
 import com.kiyori.ui.components.KiyoriFolderIcon
+import com.kiyori.ui.components.LocalIsCurrentScreen
 import com.kiyori.ui.components.kiyoriIconColor
 import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.flow.combine
@@ -620,7 +619,7 @@ private fun MarketNotificationsPane(onNavigateToDetail: (MarketV2Entry) -> Unit)
     }
 
     selectedNotification?.takeIf { isCurrentScreen }?.let { notification ->
-        AlertDialog(
+        KiyoriAlertDialog(
             onDismissRequest = { viewModel.cancelOpeningNotificationEntry(); selectedNotification = null },
             title = { Text(notification.title.ifBlank { notificationKindLabel(notification.kind) }) },
             text = {
@@ -909,7 +908,7 @@ private fun MarketActionChooserDialog(
     onDismiss: () -> Unit,
     actions: List<MarketDialogAction>
 ) {
-    AlertDialog(
+    KiyoriAlertDialog(
         onDismissRequest = onDismiss,
         title = { Text(text = title) },
         text = {
@@ -922,7 +921,7 @@ private fun MarketActionChooserDialog(
                                 onDismiss()
                                 action.onClick()
                             },
-                        shape = RoundedCornerShape(14.dp),
+                        shape = KiyoriUiShapes.card,
                         color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f)
                     ) {
                         Row(

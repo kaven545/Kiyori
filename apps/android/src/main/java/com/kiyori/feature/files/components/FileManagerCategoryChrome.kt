@@ -64,7 +64,7 @@ internal fun FileManagerCategoryBrowseTopBar(category: FileManagerCategory, grid
     TopAppBar(
         windowInsets = WindowInsets.statusBars,
         expandedHeight = TopAppBarDefaults.TopAppBarExpandedHeight,
-        title = { Text(label, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 1) },
+        title = { Text(label, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold, maxLines = 1) },
         navigationIcon = { IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "返回上一级", Modifier.size(KiyoriSearchGeometry.icon.dp)) } },
         actions = { com.kiyori.ui.components.KiyoriTopBarActions {
             KiyoriToolbarAction(Icons.Outlined.Search, "搜索${label}", KiyoriActionRole.NAVIGATE, badge = hasQuery, onClick = onSearch)
@@ -96,11 +96,11 @@ internal fun FileManagerCategorySelectionTopBar(count: Int, onSelectAll: () -> U
         Box(Modifier.fillMaxWidth().windowInsetsPadding(WindowInsets.statusBars)
             .height(TopAppBarDefaults.TopAppBarExpandedHeight).padding(horizontal = 4.dp)) {
             TextButton(onClick = onSelectAll, enabled = canSelectAll, modifier = Modifier.align(Alignment.CenterStart)) {
-                Text("全选", color = accent.copy(alpha = if (canSelectAll) 1f else 0.38f), fontSize = 16.sp)
+                Text("全选", color = accent.copy(alpha = if (canSelectAll) 1f else 0.38f), style = MaterialTheme.typography.bodyLarge)
             }
             Text("已选择 $count 项", Modifier.align(Alignment.Center).padding(horizontal = 80.dp), style = MaterialTheme.typography.titleMedium,
                 fontSize = 18.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            TextButton(onClick = onCancel, modifier = Modifier.align(Alignment.CenterEnd)) { Text("取消", color = accent, fontSize = 16.sp) }
+            TextButton(onClick = onCancel, modifier = Modifier.align(Alignment.CenterEnd)) { Text("取消", color = accent, style = MaterialTheme.typography.bodyLarge) }
         }
     }
 }

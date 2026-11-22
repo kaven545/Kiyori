@@ -28,6 +28,7 @@ import com.kiyori.app.ai.navigation.LocalAppNavigationModel
 import com.kiyori.app.ai.navigation.NavigationEntrySpec
 import com.kiyori.design.theme.KiyoriSettingsTheme
 import com.kiyori.feature.files.viewmodel.FileManagerViewModel
+import com.kiyori.ui.components.KiyoriAlertDialog
 import kotlinx.coroutines.delay
 
 /** Shell 只挂载一个窗口；页面/面板是呈现状态，正文与事务仍由 Workspace 独占。 */
@@ -250,7 +251,7 @@ internal fun DocumentWorkbench(workspace: DocumentWorkspace, onOpenOffice: (() -
             exportIdentity = current.id; exportRevision = current.revision
             export.launch(it); save = false
         })
-    if (close || closeDocument) AlertDialog(onDismissRequest = { close = false; closeDocument = false },
+    if (close || closeDocument) KiyoriAlertDialog(onDismissRequest = { close = false; closeDocument = false },
         icon = { Icon(Icons.Outlined.EditNote, null) }, title = { Text(if (closeDocument) "关闭当前文档？" else "保留修改后返回？") },
         text = { Text(if (current?.kind?.office == true) {
             "${officeProtection.label}。请先导出当前修订；私有副本不等于已保存到所选位置。操作结果待确认时请先检查目标文件。明确关闭会放弃当前会话，已保留的私有输出不会被删除。"

@@ -1,5 +1,6 @@
 package com.kiyori.feature.knowledge.screens.dialogs
 
+import com.kiyori.ui.components.KiyoriAlertDialog
 import com.kiyori.ui.components.KiyoriCompactTextField
 
 import androidx.compose.foundation.layout.*
@@ -79,7 +80,7 @@ fun EditMemoryDialog(
         folderPath != (memory?.folderPath ?: defaultFolder) || credibility != (memory?.credibility ?: 0.8f) ||
         importance != (memory?.importance ?: 0.5f) || tags != (memory?.tags?.map { it.name } ?: emptyList<String>()) || tagDraft.isNotBlank()
     if (showDiscard) {
-        AlertDialog(
+        KiyoriAlertDialog(
         onDismissRequest = { showDiscard = false },
         title = { Text(stringResource(R.string.library_discard_title)) },
         text = { Text(stringResource(R.string.library_discard_message)) },

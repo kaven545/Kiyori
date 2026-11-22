@@ -29,6 +29,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
@@ -52,6 +53,7 @@ import androidx.compose.ui.unit.dp
 import coil.compose.rememberAsyncImagePainter
 import com.ai.assistance.operit.R
 import com.kiyori.data.preferences.UserPreferencesManager
+import com.kiyori.design.theme.KiyoriUiShapes
 import com.kiyori.design.theme.applyFontFamilyToTypography
 import com.kiyori.design.theme.resolveConfiguredFontFamily
 import com.kiyori.feature.chat.components.ChatStyle
@@ -67,7 +69,6 @@ import kotlin.math.min
 import kotlin.math.roundToInt
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
-import androidx.compose.runtime.mutableFloatStateOf
 
 internal typealias SaveThemeSettingsAction = (suspend () -> Unit) -> Unit
 
@@ -81,7 +82,7 @@ internal fun ThemeSettingsCharacterBindingInfoCard(
     Card(
         modifier = Modifier.fillMaxWidth().padding(bottom = 12.dp),
         colors = cardColors,
-        shape = RoundedCornerShape(8.dp),
+        shape = KiyoriUiShapes.small,
     ) {
         Row(
             modifier = Modifier.fillMaxWidth().padding(12.dp),
@@ -2192,7 +2193,7 @@ private fun ChatStylePreviewCard(
 
             if (chatStyle == ChatStyle.CURSOR) {
                 Surface(
-                    shape = RoundedCornerShape(8.dp),
+                    shape = KiyoriUiShapes.small,
                     color = userColor,
                     tonalElevation = 1.dp,
                 ) {

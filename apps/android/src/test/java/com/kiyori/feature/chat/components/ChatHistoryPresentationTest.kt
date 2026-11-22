@@ -1,6 +1,9 @@
 package com.kiyori.feature.chat.components
 
 import com.ai.assistance.operit.data.model.ChatHistory
+import com.kiyori.data.model.DEFAULT_AI_HISTORY_GROUP
+import com.kiyori.data.model.FLOATING_QUESTION_HISTORY_GROUP
+import com.kiyori.data.repository.ChatGroupScope
 import com.kiyori.data.repository.ChatOrderChangedException
 import com.kiyori.data.repository.applyChatOrderMove
 import com.kiyori.feature.chat.viewmodel.ChatHistoryDisplayMode
@@ -17,6 +20,53 @@ class ChatHistoryPresentationTest {
     private val hidden = chat("hidden")
     private val b = chat("b")
     private val all = listOf(a, other, hidden, b)
+
+    @Test fun defaultFolderLeadsAndMergesLegacyUngroupedWithoutMutatingRecords() {
+        val legacy = chat("legacy", null)
+        val current = chat("current", DEFAULT_AI_HISTORY_GROUP)
+        val floating = chat("question", FLOATING_QUESTION_HISTORY_GROUP)
+        val items = historyFolderItems(listOf(other, floating, legacy, current), null, ChatGroupScope.All, emptySet(), "")
+        val headers = items.filterIsInstance<HistoryListItem.Header>()
+        assertEquals(listOf(DEFAULT_AI_HISTORY_GROUP, FLOATING_QUESTION_HISTORY_GROUP, "other"), headers.map { it.name })
+        assertEquals(listOf("legacy", "current", "question", "other"), items.filterIsInstance<HistoryListItem.Item>().map { it.history.id })
+        assertNull(legacy.group)
+        assertTrue(sameHistorySortSection(legacy, current, ChatHistoryDisplayMode.BY_FOLDER))
+        assertNull(historyGroupAfterMove(null, DEFAULT_AI_HISTORY_GROUP))
+        assertEquals(FLOATING_QUESTION_HISTORY_GROUP, historyGroupAfterMove(null, FLOATING_QUESTION_HISTORY_GROUP))
+    }
+
+    @Test fun reservedEmptyFoldersShareTheDragSequenceAndSearchOmitsUnmatchedFolders() {
+        val items = historyFolderItems(listOf(other), null, ChatGroupScope.All, emptySet(), "")
+        assertEquals(4, items.size)
+        assertTrue((items[0] as HistoryListItem.Header).empty)
+        assertTrue((items[1] as HistoryListItem.Header).empty)
+        assertEquals("other", (items[3] as HistoryListItem.Item).history.id)
+        val searched = historyFolderItems(listOf(other), null, ChatGroupScope.All, emptySet(), "needle")
+        assertEquals(listOf("other"), searched.filterIsInstance<HistoryListItem.Header>().map { it.name })
+        assertTrue(historyFolderItems(emptyList(), null, ChatGroupScope.All, emptySet(), "needle").isEmpty())
+    }
+
+    @Test fun defaultFolderCollapseKeepsRecordsAndCharacterScope() {
+        val scope = ChatGroupScope.Card("writer")
+        val key = historyGroupKey("writer", DEFAULT_AI_HISTORY_GROUP)
+        val items = historyFolderItems(listOf(chat("legacy", null, "writer")), "writer", scope, setOf(key), "")
+        val collapsedHeader = items.single() as HistoryListItem.Header
+        assertEquals(scope, collapsedHeader.scope)
+        assertEquals(DEFAULT_AI_HISTORY_GROUP, collapsedHeader.name)
+        assertFalse(collapsedHeader.empty)
+        assertEquals(1, historyFolderItems(listOf(chat("legacy", null)), "writer", scope, setOf(key), "AI")
+            .filterIsInstance<HistoryListItem.Item>().size)
+    }
+
+    @Test fun defaultFolderReorderKeepsPersistedNullAndExplicitGroup() {
+        val legacy = chat("legacy", null)
+        val current = chat("current", DEFAULT_AI_HISTORY_GROUP)
+        val values = listOf(current, legacy)
+        val move = historyMenuMove(legacy, values, values, ChatHistoryDisplayMode.BY_FOLDER, HistoryMenuMove.UP)!!
+        val result = applyChatOrderMove(values, move)
+        assertEquals(listOf("legacy", "current"), result.map { it.id })
+        assertEquals(listOf(null, DEFAULT_AI_HISTORY_GROUP), result.map { it.group })
+    }
 
     @Test fun movingUpUsesSameFolderAndPreservesOtherRows() {
         val move = historyMenuMove(b, listOf(a, other, b), all,

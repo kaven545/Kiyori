@@ -32,6 +32,7 @@ import com.google.zxing.BarcodeFormat
 import com.google.zxing.EncodeHintType
 import com.google.zxing.qrcode.QRCodeWriter
 import com.kiyori.design.theme.KiyoriSettingsTheme
+import com.kiyori.design.theme.KiyoriUiShapes
 import com.kiyori.design.theme.LocalKiyoriSettingsColors
 import com.kiyori.platform.accounts.bilibili.*
 import com.kiyori.platform.accounts.bilibili.BilibiliAccountRepository
@@ -39,6 +40,8 @@ import com.kiyori.platform.accounts.bilibili.BilibiliCookiePolicy
 import com.kiyori.platform.accounts.bilibili.BilibiliLoginController
 import com.kiyori.platform.accounts.bilibili.BilibiliLoginMethod
 import com.kiyori.platform.accounts.bilibili.accountErrorMessage
+import com.kiyori.ui.components.KiyoriAlertDialog
+import com.kiyori.ui.components.KiyoriOutlinedTextField
 import java.text.DateFormat
 import java.util.Date
 import kotlinx.coroutines.CancellationException
@@ -107,7 +110,7 @@ internal fun KiyoriBilibiliAccountSection() {
         }
     }
     if (showLogin) BilibiliLoginDialog(repository) { showLogin = false; error = null }
-    if (showRemove) AlertDialog(
+    if (showRemove) KiyoriAlertDialog(
         onDismissRequest = { showRemove = false },
         title = { Text("移除哔哩哔哩账号") },
         text = { Text("将删除 Kiyori 保存的哔哩哔哩账号与凭据。浏览器及哔哩哔哩客户端的登录状态不受影响。") },
@@ -203,7 +206,7 @@ internal fun BilibiliLoginDialog(repository: BilibiliAccountRepository, onDismis
                         Text("请在普通模式完成网页登录，再回到此处一键导入。浏览器切换账号后需要重新导入；移除本地账号不会退出网页。",
                             style = MaterialTheme.typography.bodySmall, color = colors.secondaryText)
                         HorizontalDivider()
-                        OutlinedTextField(value = cookie, onValueChange = { if (it.length <= BilibiliCookiePolicy.MAX_LENGTH) cookie = it },
+                        KiyoriOutlinedTextField(value = cookie, onValueChange = { if (it.length <= BilibiliCookiePolicy.MAX_LENGTH) cookie = it },
                             enabled = !state.busy, modifier = Modifier.fillMaxWidth(), label = { Text("粘贴 Cookie") },
                             supportingText = { Text("粘贴完整的 Cookie 请求头，需包含 SESSDATA") },
                             singleLine = true, visualTransformation = PasswordVisualTransformation(),
@@ -236,7 +239,7 @@ private fun BilibiliQrImage(url: String?) {
         }
     }
     Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
-        Box(Modifier.size(220.dp).background(Color.White, RoundedCornerShape(14.dp)), contentAlignment = Alignment.Center) {
+        Box(Modifier.size(220.dp).background(Color.White, KiyoriUiShapes.card), contentAlignment = Alignment.Center) {
             bitmap?.let { Image(it.asImageBitmap(), "哔哩哔哩登录二维码", modifier = Modifier.fillMaxSize()) }
                 ?: Text("登录二维码", color = Color.DarkGray)
         }

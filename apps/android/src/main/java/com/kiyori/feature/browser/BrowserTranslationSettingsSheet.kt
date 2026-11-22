@@ -3,6 +3,9 @@ package com.kiyori.feature.browser
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Close
+import androidx.compose.material.icons.outlined.Translate
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
@@ -15,13 +18,12 @@ import com.ai.assistance.operit.data.model.ApiProtocol
 import com.ai.assistance.operit.data.model.ModelConfigSummary
 import com.kiyori.data.preferences.ModelConfigManager
 import com.kiyori.runtime.browser.browser.*
-import kotlinx.coroutines.launch
-import kotlinx.coroutines.Job
-import kotlinx.coroutines.CancellationException
+import com.kiyori.ui.components.KiyoriAlertDialog
 import com.kiyori.ui.components.KiyoriModalBottomDrawer
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.Translate
-import androidx.compose.material.icons.outlined.Close
+import com.kiyori.ui.components.KiyoriOutlinedTextField
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.launch
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -72,15 +74,15 @@ internal fun BrowserTranslationSettingsSheet(
                 Box(Modifier.weight(1f)) { TranslationChoice("源语言", draft.source, browserTranslationLanguages, editable) { draft = draft.copy(source = it) } }
                 Box(Modifier.weight(1f)) { TranslationChoice("目标语言", draft.target, browserTranslationLanguages.filterKeys { it != "auto" }, editable) { draft = draft.copy(target = it) } }
             }
-            OutlinedTextField(draft.endpoint, { draft = draft.copy(endpoint = it.trim()) }, Modifier.fillMaxWidth(), label = { Text("完整接口地址") }, singleLine = true, enabled = editable,
+            KiyoriOutlinedTextField(draft.endpoint, { draft = draft.copy(endpoint = it.trim()) }, Modifier.fillMaxWidth(), label = { Text("完整接口地址") }, singleLine = true, enabled = editable,
                 supportingText = { Text("HTTPS；仅 localhost / 127.0.0.1 允许 HTTP。本机服务仍受 Android 网络策略约束。") })
-            if (draft.provider == BrowserTranslationProvider.BAIDU) OutlinedTextField(draft.appId, { draft = draft.copy(appId = it.trim()) }, Modifier.fillMaxWidth(), label = { Text("百度 APP ID") }, singleLine = true, enabled = editable)
-            OutlinedTextField(draft.key, { draft = draft.copy(key = it.trim()) }, Modifier.fillMaxWidth(), label = { Text(if (draft.provider == BrowserTranslationProvider.BAIDU) "百度密钥" else "API Key（按服务要求）") }, singleLine = true, enabled = editable,
+            if (draft.provider == BrowserTranslationProvider.BAIDU) KiyoriOutlinedTextField(draft.appId, { draft = draft.copy(appId = it.trim()) }, Modifier.fillMaxWidth(), label = { Text("百度 APP ID") }, singleLine = true, enabled = editable)
+            KiyoriOutlinedTextField(draft.key, { draft = draft.copy(key = it.trim()) }, Modifier.fillMaxWidth(), label = { Text(if (draft.provider == BrowserTranslationProvider.BAIDU) "百度密钥" else "API Key（按服务要求）") }, singleLine = true, enabled = editable,
                 visualTransformation = if (showKey) VisualTransformation.None else PasswordVisualTransformation(),
                 trailingIcon = { TextButton(onClick = { showKey = !showKey }) { Text(if (showKey) "隐藏" else "显示") } })
-            if (draft.provider == BrowserTranslationProvider.MICROSOFT) OutlinedTextField(draft.region, { draft = draft.copy(region = it.trim()) }, Modifier.fillMaxWidth(), label = { Text("资源区域（按资源要求填写）") }, singleLine = true, enabled = editable)
+            if (draft.provider == BrowserTranslationProvider.MICROSOFT) KiyoriOutlinedTextField(draft.region, { draft = draft.copy(region = it.trim()) }, Modifier.fillMaxWidth(), label = { Text("资源区域（按资源要求填写）") }, singleLine = true, enabled = editable)
             if (draft.provider in setOf(BrowserTranslationProvider.MODEL, BrowserTranslationProvider.DEEPSEEK)) {
-                OutlinedTextField(draft.model, { draft = draft.copy(model = it.trim()) }, Modifier.fillMaxWidth(), label = { Text("翻译模型名称") }, singleLine = true, enabled = editable)
+                KiyoriOutlinedTextField(draft.model, { draft = draft.copy(model = it.trim()) }, Modifier.fillMaxWidth(), label = { Text("翻译模型名称") }, singleLine = true, enabled = editable)
                 Text("支持 Chat Completions 协议；不沿用聊天记录、工具、系统提示词或轮换池。复制 AI 配置后可独立编辑。其他协议不会被转换或替代。", style = MaterialTheme.typography.bodySmall)
                 summaries.forEach { summary ->
                     TextButton(enabled = editable, onClick = {
@@ -131,7 +133,7 @@ internal fun BrowserTranslationSettingsSheet(
         }
         }
     }
-    if (confirmClear) AlertDialog(onDismissRequest = { confirmClear = false }, title = { Text("清除翻译配置？") },
+    if (confirmClear) KiyoriAlertDialog(onDismissRequest = { confirmClear = false }, title = { Text("清除翻译配置？") },
         text = { Text("删除本机保存的全部翻译服务配置和密钥。AI 对话原有设置不受影响。") },
         confirmButton = { TextButton(onClick = {
             confirmClear = false
@@ -140,9 +142,9 @@ internal fun BrowserTranslationSettingsSheet(
                 try { if (onClear()) draft = BrowserTranslationConfig() }
                 finally { saving = false }
             }
-        }) { Text("清除") } },
+        }, colors = androidx.compose.material3.ButtonDefaults.textButtonColors(contentColor = androidx.compose.material3.MaterialTheme.colorScheme.error)) { Text("清除") } },
         dismissButton = { TextButton(onClick = { confirmClear = false }) { Text("取消") } })
-    if (testDialog) AlertDialog(onDismissRequest = { testJob?.cancel(); testDialog = false }, title = { Text("测试翻译服务") },
+    if (testDialog) KiyoriAlertDialog(onDismissRequest = { testJob?.cancel(); testDialog = false }, title = { Text("测试翻译服务") },
         text = { Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Text(testResult ?: "将固定测试文字 Hello, world! 发送至 ${draft.provider.label}，可能产生少量费用。不发送网页，不保存配置。")
             if (testRunning) LinearProgressIndicator(Modifier.fillMaxWidth())

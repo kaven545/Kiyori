@@ -27,6 +27,8 @@ import com.kiyori.design.theme.KiyoriUiShapes
 import com.kiyori.design.theme.getTextColorForBackground
 import com.kiyori.design.theme.isHighContrast
 import com.kiyori.ui.common.readPlainTextFromClipboard
+import com.kiyori.ui.components.KiyoriAlertDialog
+import com.kiyori.ui.components.KiyoriOutlinedTextField
 import kotlin.math.*
 import kotlinx.coroutines.launch
 
@@ -216,7 +218,7 @@ fun ColorPickerDialog(
         }
     }
 
-    AlertDialog(
+    KiyoriAlertDialog(
         onDismissRequest = onDismiss,
         title = {
             Text(
@@ -351,7 +353,7 @@ fun ColorPickerDialog(
                                     modifier = Modifier.fillMaxWidth(),
                                     verticalAlignment = Alignment.CenterVertically
                                 ) {
-                                    OutlinedTextField(
+                                    KiyoriOutlinedTextField(
                                         value = hexInput,
                                         onValueChange = { hexInput = it.uppercase() },
                                         label = { Text("HEX") },
@@ -383,7 +385,7 @@ fun ColorPickerDialog(
                                         modifier = Modifier.fillMaxWidth(),
                                         horizontalArrangement = Arrangement.spacedBy(8.dp)
                                     ) {
-                                        OutlinedTextField(
+                                        KiyoriOutlinedTextField(
                                             value = rgbR,
                                             onValueChange = { if (it.all { char -> char.isDigit() } && it.length <= 3) rgbR = it },
                                             label = { Text("R") },
@@ -392,7 +394,7 @@ fun ColorPickerDialog(
                                             singleLine = true,
                                             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number)
                                         )
-                                        OutlinedTextField(
+                                        KiyoriOutlinedTextField(
                                             value = rgbG,
                                             onValueChange = { if (it.all { char -> char.isDigit() } && it.length <= 3) rgbG = it },
                                             label = { Text("G") },
@@ -401,7 +403,7 @@ fun ColorPickerDialog(
                                             singleLine = true,
                                             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number)
                                         )
-                                        OutlinedTextField(
+                                        KiyoriOutlinedTextField(
                                             value = rgbB,
                                             onValueChange = { if (it.all { char -> char.isDigit() } && it.length <= 3) rgbB = it },
                                             label = { Text("B") },
@@ -425,7 +427,7 @@ fun ColorPickerDialog(
                                         modifier = Modifier.fillMaxWidth(),
                                         horizontalArrangement = Arrangement.spacedBy(8.dp)
                                     ) {
-                                        OutlinedTextField(
+                                        KiyoriOutlinedTextField(
                                             value = hsvH,
                                             onValueChange = { if (it.all { char -> char.isDigit() } && it.length <= 3) hsvH = it },
                                             label = { Text("H") },
@@ -434,7 +436,7 @@ fun ColorPickerDialog(
                                             singleLine = true,
                                             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number)
                                         )
-                                        OutlinedTextField(
+                                        KiyoriOutlinedTextField(
                                             value = hsvS,
                                             onValueChange = { if (it.all { char -> char.isDigit() } && it.length <= 3) hsvS = it },
                                             label = { Text("S%") },
@@ -443,7 +445,7 @@ fun ColorPickerDialog(
                                             singleLine = true,
                                             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number)
                                         )
-                                        OutlinedTextField(
+                                        KiyoriOutlinedTextField(
                                             value = hsvV,
                                             onValueChange = { if (it.all { char -> char.isDigit() } && it.length <= 3) hsvV = it },
                                             label = { Text("V%") },

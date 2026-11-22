@@ -18,6 +18,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import com.ai.assistance.operit.R
 import com.kiyori.platform.util.AppLogger
+import com.kiyori.ui.components.KiyoriAlertDialog
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -27,7 +28,7 @@ fun AutomationPackageDetailsDialog(
 ) {
     val context = LocalContext.current
     val displayMessage = message ?: stringResource(R.string.pkg_automation_removed)
-    AlertDialog(
+    KiyoriAlertDialog(
         onDismissRequest = onDismiss,
                 title = { Text(stringResource(R.string.pkg_tip)) },
         text = {

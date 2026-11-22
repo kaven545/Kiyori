@@ -66,6 +66,7 @@ import androidx.lifecycle.setViewTreeViewModelStoreOwner
 import androidx.savedstate.setViewTreeSavedStateRegistryOwner
 import com.ai.assistance.operit.R
 import com.kiyori.data.preferences.UserPreferencesManager
+import com.kiyori.design.theme.KiyoriUiShapes
 import com.kiyori.feature.floating.ui.ball.rememberParticleSystem
 import com.kiyori.platform.services.ServiceLifecycleOwner
 import com.kiyori.platform.util.AppLogger
@@ -776,7 +777,7 @@ class VirtualDisplayOverlay private constructor(private val context: Context, pr
                                 ) {
                                     Row(
                                         modifier = Modifier
-                                            .clip(RoundedCornerShape(999.dp))
+                                            .clip(KiyoriUiShapes.pill)
                                             .background(Color.Black.copy(alpha = 0.45f))
                                             .padding(horizontal = 6.dp, vertical = 2.dp),
                                         verticalAlignment = Alignment.CenterVertically,
@@ -876,12 +877,12 @@ class VirtualDisplayOverlay private constructor(private val context: Context, pr
                     }
 
                     if (snapped) {
-                        val handleShape = RoundedCornerShape(12.dp)
+                        val handleShape = KiyoriUiShapes.control
                         val arrowIcon = if (snappedToRight) Icons.Filled.ChevronLeft else Icons.Filled.ChevronRight
 
                         val density = LocalDensity.current
                         val iconSizeDp = 30.dp
-                        val iconShape = RoundedCornerShape(8.dp)
+                        val iconShape = KiyoriUiShapes.small
                         val offscreenPaddingDp = 12.dp
                         val iconSizePx = with(density) { iconSizeDp.roundToPx().coerceAtLeast(1) }
                         val appIconBitmap: ImageBitmap? by produceState<ImageBitmap?>(
@@ -999,7 +1000,7 @@ class VirtualDisplayOverlay private constructor(private val context: Context, pr
                         }
 
                         if (snapped) {
-                            val handleShape = RoundedCornerShape(12.dp)
+                            val handleShape = KiyoriUiShapes.control
                             val arrowIcon = if (snappedToRight) Icons.Filled.ChevronLeft else Icons.Filled.ChevronRight
                             Box(
                                 modifier = Modifier
@@ -1063,7 +1064,7 @@ class VirtualDisplayOverlay private constructor(private val context: Context, pr
                                 ) {
                                     Row(
                                         modifier = Modifier
-                                            .clip(RoundedCornerShape(999.dp))
+                                            .clip(KiyoriUiShapes.pill)
                                             .background(Color.Black.copy(alpha = 0.45f))
                                             .padding(horizontal = 6.dp, vertical = 2.dp),
                                         verticalAlignment = Alignment.CenterVertically,
@@ -1127,7 +1128,7 @@ class VirtualDisplayOverlay private constructor(private val context: Context, pr
                                 ) {
                                     Row(
                                         modifier = Modifier
-                                            .clip(RoundedCornerShape(999.dp))
+                                            .clip(KiyoriUiShapes.pill)
                                             .background(Color.Black.copy(alpha = 0.35f))
                                             .padding(horizontal = 6.dp, vertical = 2.dp),
                                         verticalAlignment = Alignment.CenterVertically,
@@ -1254,7 +1255,7 @@ class VirtualDisplayOverlay private constructor(private val context: Context, pr
                 ) {
                     Text(
                         text = "$currentStep/$totalSteps",
-                        fontSize = 12.sp,
+                        style = MaterialTheme.typography.bodySmall,
                         fontWeight = FontWeight.SemiBold
                     )
                 }

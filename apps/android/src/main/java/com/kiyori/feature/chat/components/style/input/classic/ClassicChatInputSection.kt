@@ -49,6 +49,7 @@ import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.TextStyle
@@ -83,7 +84,7 @@ import com.kiyori.feature.floating.FloatingMode
 import com.kiyori.platform.util.ChatUtils
 import com.kiyori.runtime.tools.ToolProgressBus
 import com.kiyori.ui.common.animations.SimpleAnimatedVisibility
-import androidx.compose.ui.platform.LocalResources
+import com.kiyori.ui.components.KiyoriAlertDialog
 
 @Composable
 fun ClassicChatInputSection(
@@ -149,7 +150,7 @@ fun ClassicChatInputSection(
             inputState is InputProcessingState.Receiving
 
     if (showTokenLimitDialog.value) {
-        AlertDialog(
+        KiyoriAlertDialog(
             onDismissRequest = {
                 showTokenLimitDialog.value = false
             },
