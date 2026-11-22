@@ -65,7 +65,9 @@
   `37262bdf23f951db03314c153afe4acc22ea07c1077bc7861d786bb6a3854e48`，
   `com.kiyori / 0.1.0 / 1`、targetSdk 36、arm64-v8a、唯一 launcher；实包内已核到新增字符串资源
   `string/kiyori_dialog_copied` 与本轮新增组件类。
-- 提交与远端 ref 以 Git 记录为准。设备、IME、TalkBack、OEM 系统栏、真实模型/媒体/账号服务
+- 提交与远端 ref：源码提交 `bc12cecf61f34a9a2527116e4f4799000dc2e8a1` 已推送 `origin/main`，
+  推送后本地 HEAD、tracking ref 与远端 `refs/heads/main` 一致，工作树干净；该候选的仓库卫生与
+  Markdown 链接检查均为 0 错误、0 警告。设备、IME、TalkBack、OEM 系统栏、真实模型/媒体/账号服务
   仍未验收，继续 `verification_pending`，不把构建或实包成功当作界面验收。
 
 ## 2026-11-22 负一屏、文件导航与默认对话分组续做
