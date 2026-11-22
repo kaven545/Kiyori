@@ -118,24 +118,6 @@
 | --- | --- |
 | [README.md](../apps/android/src/main/java/com/kiyori/runtime/tools/javascript/README.md) | Script 开发指南 |
 
-## apps/flutter_module
-
-| 文档 | 用途或标题 |
-| --- | --- |
-| [README.md](../apps/flutter_module/README.md) | Kiyori 过渡 Flutter module |
-
-## apps/kiyori
-
-| 文档 | 用途或标题 |
-| --- | --- |
-| [README.md](../apps/kiyori/README.md) | Kiyori Flutter runner |
-
-## apps/kiyori/ios/Runner/Assets.xcassets/LaunchImage.imageset
-
-| 文档 | 用途或标题 |
-| --- | --- |
-| [README.md](../apps/kiyori/ios/Runner/Assets.xcassets/LaunchImage.imageset/README.md) | iOS 启动图资源 |
-
 ## buildSrc
 
 | 文档 | 用途或标题 |
@@ -223,6 +205,12 @@
 | 文档 | 用途或标题 |
 | --- | --- |
 | [index.md](TODO/android_coexistence/index.md) | Android 独立身份与双应用并存 |
+
+## docs/TODO/android_focus
+
+| 文档 | 用途或标题 |
+| --- | --- |
+| [index.md](TODO/android_focus/index.md) | Android 专注与 Flutter 多平台退役 |
 
 ## docs/TODO/android_toolchain_16kb_native
 
@@ -958,6 +946,7 @@
 | [README.md](doc-src/contracts/README.md) | 运行时契约索引 |
 | [ai_execution.md](doc-src/contracts/ai_execution.md) | AI 请求与执行契约 |
 | [ai_interaction.md](doc-src/contracts/ai_interaction.md) | AI 对话交互契约 |
+| [android_rust_runtime_boundary.md](doc-src/contracts/android_rust_runtime_boundary.md) | Android 与 Rust 运行时边界 |
 | [artifact_storage.md](doc-src/contracts/artifact_storage.md) | AI 产物存储契约 |
 | [bilibili_account.md](doc-src/contracts/bilibili_account.md) | 哔哩哔哩产品账号 |
 | [bilibili_bangumi.md](doc-src/contracts/bilibili_bangumi.md) | 哔哩番剧 |
@@ -989,6 +978,7 @@
 | [0006_browser_topbar_search_toolbox_windows.md](doc-src/decisions/0006_browser_topbar_search_toolbox_windows.md) | 浏览器顶栏、全屏搜索、浏览器菜单与窗口重构决策 |
 | [0007_professional_browser_theme.md](doc-src/decisions/0007_professional_browser_theme.md) | 固定 Kiyori 主题、设置视觉与浏览器保护色域 |
 | [0008_kiyori_flutter_rust_migration.md](doc-src/decisions/0008_kiyori_flutter_rust_migration.md) | ADR 0008：Kiyori 跨平台架构与渐进迁移 |
+| [0009_android_focus_and_flutter_retirement.md](doc-src/decisions/0009_android_focus_and_flutter_retirement.md) | ADR 0009：专注原生 Android 与退役 Flutter 接入 |
 
 ## docs/doc-src/dev-core
 
@@ -1003,6 +993,9 @@
 | [PLAYER_NATIVE_STACK.md](doc-src/dev-core/PLAYER_NATIVE_STACK.md) | 播放器与 FFmpegKit 原生依赖栈 |
 | [QUALITY_VALIDATION.md](doc-src/dev-core/QUALITY_VALIDATION.md) | 全仓质量验证 |
 | [REPOSITORY_LAYOUT.md](doc-src/dev-core/REPOSITORY_LAYOUT.md) | Kiyori 仓库布局 |
+| [android_installation.md](doc-src/dev-core/android_installation.md) | Android 安装、身份与数据兼容 |
+| [android_toolchains.md](doc-src/dev-core/android_toolchains.md) | Android 工具链与开发宿主 |
+| [android_validation.md](doc-src/dev-core/android_validation.md) | Android 构建验证与交付 |
 | [cross_platform_android_upgrade.md](doc-src/dev-core/cross_platform_android_upgrade.md) | Android 连续构建、覆盖升级与数据迁移 |
 | [cross_platform_repository_layout.md](doc-src/dev-core/cross_platform_repository_layout.md) | 跨平台仓库目录与依赖规范 |
 | [cross_platform_toolchains.md](doc-src/dev-core/cross_platform_toolchains.md) | 跨平台工具链准备与稳定版本策略 |
@@ -1189,6 +1182,12 @@
 | [JS_ADB_README.md](../tools/adb/JS_ADB_README.md) | ADB JavaScript Executor |
 | [JS_ADB_README_zh.md](../tools/adb/JS_ADB_README_zh.md) | ADB JavaScript 执行与调试说明 |
 
+## tools/android
+
+| 文档 | 用途或标题 |
+| --- | --- |
+| [README.md](../tools/android/README.md) | Android 开发与交付工具 |
+
 ## tools/anima
 
 | 文档 | 用途或标题 |
@@ -1201,12 +1200,6 @@
 | --- | --- |
 | [COMPOSE_DSL_DEBUG_README.md](../tools/compose_dsl/COMPOSE_DSL_DEBUG_README.md) | Compose DSL 界面转储 |
 | [README.md](../tools/compose_dsl/README.md) | Compose DSL 制品生成器 |
-
-## tools/cross_platform
-
-| 文档 | 用途或标题 |
-| --- | --- |
-| [README.md](../tools/cross_platform/README.md) | 跨平台开发入口 |
 
 ## tools/local_image_generation
 

@@ -8,8 +8,8 @@ use kiyori_core::assistant::responses_execution::{
 use kiyori_core::assistant::responses_request::compile_request;
 use serde_json::{Value, json};
 
-mod committed;
 mod anima;
+mod committed;
 
 #[unsafe(no_mangle)]
 pub extern "system" fn Java_com_kiyori_platform_ai_KiyoriResponsesCore_projectUsage(

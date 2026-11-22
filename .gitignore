@@ -28,12 +28,6 @@ build/
 /apps/android/release/
 /captures/
 /target/
-.dart_tool/
-.flutter-plugins-dependencies
-.android/
-.ios/
-**/flutter/ephemeral/
-**/Flutter/ephemeral/
 .uv-caches/
 __pycache__/
 *.py[cod]

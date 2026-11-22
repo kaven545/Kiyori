@@ -16,8 +16,6 @@ import android.view.HapticFeedbackConstants
 import android.view.View
 import android.view.WindowManager
 import android.widget.Toast
-import androidx.activity.ComponentActivity
-import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.DocumentScanner
 import androidx.compose.material.icons.outlined.ScreenShare
@@ -45,7 +43,7 @@ import com.ai.assistance.operit.R
 import com.kiyori.feature.browser.WebSessionFloatingTheme
 import com.kiyori.feature.browser.WebSessionMinimizedCloseAction
 import com.kiyori.feature.browser.WebSessionMinimizedIndicator
-import com.kiyori.platform.util.AppLogger
+import com.kiyori.platform.logging.KiyoriLogger
 import com.kiyori.runtime.browser.browser.BROWSER_MINIMIZED_INDICATOR_CLOSE_ACTION_OVERLAP_DP
 import com.kiyori.runtime.browser.browser.BROWSER_MINIMIZED_INDICATOR_CLOSE_ACTION_SIZE_DP
 import com.kiyori.runtime.browser.browser.BrowserMinimizedIndicatorCloseEvent
@@ -114,7 +112,7 @@ class PhotoQuestionFloatingService : Service() {
                 }
             }
         } catch (failure: Exception) {
-            AppLogger.e("PhotoFloating", "悬浮搜题启动或授权失败", failure)
+            KiyoriLogger.e("PhotoFloating", "悬浮搜题启动或授权失败", failure)
             Toast.makeText(this, "悬浮搜题未启动：请检查悬浮窗和录屏授权后重试", Toast.LENGTH_LONG).show()
             stopSelf()
         }
@@ -207,12 +205,12 @@ class PhotoQuestionFloatingService : Service() {
             setContent { WebSessionFloatingTheme { WebSessionMinimizedCloseAction("关闭搜题球", onCloseBrowser = { stopSelf() }) } }
         }
         try { windows.addView(view, params); closeAction = view; closeActionParams = params }
-        catch (failure: Exception) { AppLogger.w("PhotoFloating", "无法显示搜题球关闭按钮", failure) }
+        catch (failure: Exception) { KiyoriLogger.w("PhotoFloating", "无法显示搜题球关闭按钮", failure) }
     }
 
     private fun hideCloseAction() {
         val view = closeAction ?: return
-        try { windows.removeView(view) } catch (failure: Exception) { AppLogger.w("PhotoFloating", "无法移除搜题球关闭按钮", failure) }
+        try { windows.removeView(view) } catch (failure: Exception) { KiyoriLogger.w("PhotoFloating", "无法移除搜题球关闭按钮", failure) }
         closeAction = null; closeActionParams = null
     }
 
@@ -254,7 +252,7 @@ class PhotoQuestionFloatingService : Service() {
         if (selecting) return
         selecting = true; refreshVisibility()
         try { startActivity(Intent(this, PhotoScreenPermissionActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
-        catch (failure: Exception) { selecting = false; refreshVisibility(); AppLogger.e("PhotoFloating", "无法打开选屏", failure); Toast.makeText(this, "无法打开系统选屏，请回到应用重新开启", Toast.LENGTH_LONG).show() }
+        catch (failure: Exception) { selecting = false; refreshVisibility(); KiyoriLogger.e("PhotoFloating", "无法打开选屏", failure); Toast.makeText(this, "无法打开系统选屏，请回到应用重新开启", Toast.LENGTH_LONG).show() }
     }
 
     private fun captureScreen() {
@@ -283,7 +281,7 @@ class PhotoQuestionFloatingService : Service() {
                 Toast.makeText(this@PhotoQuestionFloatingService, "暂未收到屏幕画面，请确认所选应用可见后重试", Toast.LENGTH_LONG).show()
             } catch (cancelled: CancellationException) { throw cancelled }
             catch (failure: Exception) {
-                AppLogger.e("PhotoFloating", "截图失败", failure)
+                KiyoriLogger.e("PhotoFloating", "截图失败", failure)
                 Toast.makeText(this@PhotoQuestionFloatingService, "截图失败，请确认授权画面可见后重试；受保护页面不能截图", Toast.LENGTH_LONG).show()
             } finally { captureJob = null; refreshVisibility() }
         }
@@ -296,14 +294,14 @@ class PhotoQuestionFloatingService : Service() {
         super.onConfigurationChanged(newConfig)
         capture?.onDisplayConfigurationChanged()
         try { moveIndicatorBy(0, 0) }
-        catch (failure: Exception) { AppLogger.e("PhotoFloating", "浮球窗口已不可用", failure); stopSelf() }
+        catch (failure: Exception) { KiyoriLogger.e("PhotoFloating", "浮球窗口已不可用", failure); stopSelf() }
     }
     override fun onDestroy() {
         active = false; handler.removeCallbacksAndMessages(null); scope.cancel()
         capture?.release(); capture = null
         projection?.stop(); projection = null
         hideCloseAction()
-        indicator?.let { view -> try { if (view.isAttachedToWindow) windows.removeView(view) } catch (failure: Exception) { AppLogger.w("PhotoFloating", "无法移除搜题球", failure) } }
+        indicator?.let { view -> try { if (view.isAttachedToWindow) windows.removeView(view) } catch (failure: Exception) { KiyoriLogger.w("PhotoFloating", "无法移除搜题球", failure) } }
         indicator = null; indicatorParams = null
         overlayOwner?.apply { handleLifecycleEvent(Lifecycle.Event.ON_PAUSE); handleLifecycleEvent(Lifecycle.Event.ON_STOP); handleLifecycleEvent(Lifecycle.Event.ON_DESTROY) }
         overlayOwner = null
@@ -339,16 +337,5 @@ private class PhotoOverlayLifecycleOwner : LifecycleOwner, ViewModelStoreOwner, 
     fun handleLifecycleEvent(event: Lifecycle.Event) {
         if (Looper.myLooper() == Looper.getMainLooper()) lifecycleRegistry.handleLifecycleEvent(event)
         else Handler(Looper.getMainLooper()).post { lifecycleRegistry.handleLifecycleEvent(event) }
-    }
-}
-
-/** 系统拥有来源选择与授权界面；取消不会创建 projection，不重用授权 Intent。 */
-class PhotoScreenPermissionActivity : ComponentActivity() {
-    private val permission = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
-        PhotoQuestionFloatingService.consent(this, result.resultCode, result.data); finish()
-    }
-    override fun onCreate(savedInstanceState: Bundle?) {
-        super.onCreate(savedInstanceState)
-        if (savedInstanceState == null) permission.launch(getSystemService(MediaProjectionManager::class.java).createScreenCaptureIntent())
     }
 }

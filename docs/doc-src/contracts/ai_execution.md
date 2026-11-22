@@ -401,7 +401,7 @@ DeepSeek 已知别名在通用兼容入口按模型及显式所选协议编译�
 - 自动分组使用 `kiyori_resp_` 与版本化 Kiyori v2 摘要；Kotlin/Rust 共享 UTF-16 键序、标准
   JSON 字符串转义和有限 binary64 数值位模式。数值投影仅用于分组，不改变正文或工具参数
   精确身份；首次版本切换重新建立远端缓存分组。正式格式见
-  [跨平台运行时边界](cross_platform_runtime_boundary.md#responses-请求编译与失败决策)。
+  [Android Rust 运行时边界](android_rust_runtime_boundary.md#responses-请求编译与失败决策)。
 - Responses 实时消息投影先构造隔离候选，再由唯一 Room writer 原子提交事件/游标/消息与审计。
   真实提交结果确认后才推进内存 owner；失败、取消或写入 unknown 不允许内存游标抢先前进。
   重复结果核对 local execution、response、sequence、type、原 payload 与摘要，不再次发射。

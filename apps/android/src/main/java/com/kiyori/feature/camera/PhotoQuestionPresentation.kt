@@ -4,7 +4,6 @@ import android.content.Context
 import android.net.Uri
 import java.io.File
 
-internal const val FLOATING_QUESTION_HISTORY_GROUP = "悬浮搜题"
 
 /** 工作台写入缓存目录的中间图片前缀；其余缓存（安装包、其他功能临时文件）不在清理范围内。 */
 internal val PHOTO_CACHE_PREFIXES = listOf("photo_input_", "photo_crop_", "photo_capture_", "question_screen_")
@@ -25,8 +24,6 @@ internal fun ownedPhotoCacheFile(cacheDir: File, authority: String, scheme: Stri
     val root = runCatching { cacheDir.canonicalFile }.getOrNull() ?: return null
     return canonical.takeIf { it.parentFile == root && PHOTO_CACHE_PREFIXES.any { prefix -> it.name.startsWith(prefix) } }
 }
-internal const val PHOTO_QUESTION_HISTORY_GROUP = "拍题"
-internal const val PHOTO_AI_HISTORY_GROUP = "拍照问AI"
 
 /** 顺序即取景页模式 tab 的顺序（与参考相机一致）。 */
 internal enum class PhotoTool(val label: String) {

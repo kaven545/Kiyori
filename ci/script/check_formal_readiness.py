@@ -85,9 +85,6 @@ def check_git_identity(root: Path, errors: list[str], require_main: bool) -> Non
     version_name = re.search(r'versionName\s*=\s*"([^"]+)"', app_build)
     if version_name is None or version_name.group(1) != "0.1.0":
         errors.append("unpublished Kiyori must retain versionName = 0.1.0")
-    for relative in ("apps/kiyori/pubspec.yaml", "apps/flutter_module/pubspec.yaml"):
-        if not re.search(r"^version: 0\.1\.0\+1\s*$", (root / relative).read_text(encoding="utf-8"), re.MULTILINE):
-            errors.append(f"{relative} must retain development version 0.1.0+1")
     for name in ("accessibility", "desktop"):
         if (root / f"apps/android/src/main/assets/{name}_version.txt").read_text(encoding="utf-8").strip() != "0.1.0":
             errors.append(f"bundled {name} must retain development version 0.1.0")
@@ -378,6 +375,23 @@ def check_ci_android_toolchain(root: Path, errors: list[str]) -> None:
             )
 
 
+RETIRED_PLATFORM_PATHS = (
+    "pubspec.yaml", "pubspec.lock", "analysis_options.yaml", ".dart_tool",
+    "apps/kiyori", "apps/flutter_module", "apps/android/foundation",
+    "packages/kiyori_app", "packages/kiyori_bridge", "packages/kiyori_platform",
+    "crates/kiyori_ffi", "tools/cross_platform", "build/windows",
+    "build/native_assets", "build/test_cache", "build/unit_test_assets",
+)
+
+
+def check_retired_platforms(root: Path, errors: list[str]) -> None:
+    """Reject retired product inputs and generated runners, including ignored local remnants."""
+    for relative in RETIRED_PLATFORM_PATHS:
+        path = root / relative
+        if path.exists() or path.is_symlink():
+            errors.append(f"retired product platform path must be absent: {relative}")
+
+
 def main() -> int:
     parser = argparse.ArgumentParser()
     parser.add_argument("--repository", type=Path, default=Path.cwd())
@@ -396,6 +410,7 @@ def main() -> int:
     check_native_source_pins(root, errors)
     check_ssh_secret_transport(root, errors)
     check_ci_android_toolchain(root, errors)
+    check_retired_platforms(root, errors)
 
     if errors:
         print("Formal development readiness: FAIL", file=sys.stderr)
@@ -413,6 +428,7 @@ def main() -> int:
     print("- exact llama.cpp and MNN native source commits")
     print("- SSH password transport avoids command text and server AcceptEnv dependency")
     print("- CI Android platform matches app compileSdk")
+    print("- retired Flutter and non-Android product inputs are absent")
     return 0
 
 

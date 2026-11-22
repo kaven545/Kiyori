@@ -7,7 +7,7 @@
 ## 1. 项目边界
 
 - Kiyori 始终处于未发布的开发阶段，无需反复询问发布状态。替换内部方案时完整清理失效实现，保留仍有实际用途的部分。
-- 未发布开发期，自有应用与辅助 APK 固定 `versionName = "0.1.0"`、`versionCode = 1`；Flutter 为 `0.1.0+1`，自有库版本为 `0.1.0`。构建、导出和内测附件更新不递增这些值，按 Git 提交和 SHA-256 识别构建；只有用户明确改变版本策略时才调整。第三方软件、系统发行版、协议/API、数据 schema 和资源修订号不属于产品版本。
+- 未发布开发期，自有应用与辅助 APK 固定 `versionName = "0.1.0"`、`versionCode = 1`；自有库版本为 `0.1.0`。构建、导出和内测附件更新不递增这些值，按 Git 提交和 SHA-256 识别构建；只有用户明确改变版本策略时才调整。第三方软件、系统发行版、协议/API、数据 schema 和资源修订号不属于产品版本。
 - 保持已有用户接口、数据与外部互操作契约。包名、协议、持久化格式、AIDL/JNI 等稳定标识的变化必须先有明确兼容设计；内部迭代不等同于破坏用户接口。
 - 优先定位根因，复用唯一状态所有者。未经用户明确要求，禁止新增回退、降级、静默替代或兜底逻辑。
 - 不进行无关重构、依赖升级或顺手清理。保留现有用户改动，禁止覆盖来源不明的文件。
@@ -20,10 +20,11 @@
 4. 明确目标、范围、非目标、风险和验收方式；多步骤任务在 [开发任务索引](docs/TODO/README.md) 对应的专项 `index.md` 中细化计划。
 5. 只有会实质改变行为、数据、兼容性或授权边界的歧义才集中澄清；其余通过源码、文档和低风险验证主动解决。
 
-跨平台重构从[跨平台专项](docs/TODO/kiyori_cross_platform_refactor/index.md)进入，
-先读目录、工具链与运行时合同。新构建链采用 `toolchains.json` 中核对过的最新稳定版本，
-缺项或组合不兼容明确报告，禁止静默降级。基础探针不接管现有数据或业务 owner；
-原生完整 APK 收尾要求继续有效，现场与覆盖升级单独验收。
+持续开发专注原生 Android，从[Android 专注专项](docs/TODO/android_focus/index.md)和
+[ADR 0009](docs/doc-src/decisions/0009_android_focus_and_flutter_retirement.md)进入。
+Kotlin/Compose 持有 UI 与宿主业务；保留现有 Android Rust/JNI，不要求逐领域迁入 Rust。
+工具链合同为 `toolchains.json` 与 [Android 工具链](docs/doc-src/dev-core/android_toolchains.md)，
+Flutter/多平台接入已退役；开发宿主工具与 Android 产品目标分开，现场与覆盖升级单独验收。
 
 ## 3. 实现与工具约束
 

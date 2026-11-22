@@ -1,7 +1,7 @@
 <div align="center">
   <img src="apps/android/src/main/assets/logo.svg" width="128" height="128" alt="Kiyori 标志">
   <h1>Kiyori</h1>
-  <p><strong>人与 AI 共用的工作环境 · 从 Android 迈向全平台</strong></p>
+  <p><strong>人与 AI 共用的 Android 工作环境</strong></p>
   <p>让人与 AI 在同一个工作环境中理解信息、使用工具、完成任务。</p>
   <p>AI 对话 · 终端 · 浏览器 · 播放器 · 文件管理 · 可扩展工作流</p>
   <p>
@@ -40,16 +40,16 @@
 首页 · AI 对话 · 浏览器／工具箱 · 双栏文件管理 · AI 扩展。浏览器中的 GoTab 为第三方网页；AI 回复属于模型输出，能力范围以本文及用户指南为准。[查看全部 9 张截图与入口导览](docs/user-guide/interface_gallery.md)。
 
 
-> 本仓库是唯一 **Kiyori 主项目**，正在同仓迁向 Flutter/Dart/Rust 自有架构，优先 Android 与 Windows。完整 Android 宿主仍使用 Kotlin，安装包为 `com.kiyori`；Windows 当前为基础接入验证入口。[Kiyori Flutter](https://github.com/Kiyori-CN/Kiyori-flutter) 停止独立开发，源码与历史只读参考。已有 `com.kiyori` 安装可能来自历史原生或 Flutter，安装前需核对来源、签名和数据，详见 [身份与数据契约](docs/TODO/formal_development_readiness/04_identity_and_data_migration.md)。
+> 本仓库是唯一 **Kiyori 主项目**，专注 Android，采用 Kotlin / Jetpack Compose 与现有 Rust/JNI 核心。Flutter 与多平台产品接入已退役，见 [架构决策](docs/doc-src/decisions/0009_android_focus_and_flutter_retirement.md)。已有 `com.kiyori` 安装仍需核对来源、签名和数据，详见 [安装合同](docs/doc-src/dev-core/android_installation.md)。
 
-**Kiyori 将 AI 对话、浏览器、终端、文件、文档与媒体连接成一个可观察、可操作的人机协作工作环境。** 当前完整应用以 Android 为基础，正在通过 Flutter/Dart 与 Rust 逐领域重构，目标覆盖 Android、Windows、Linux、macOS 与 iOS。
+**Kiyori 将 AI 对话、浏览器、终端、文件、文档与媒体连接成一个可观察、可操作的人机协作工作环境。** 产品专注 Android，继续完善手机、平板、折叠屏与不同窗口尺寸下的原生体验。
 
 我们希望你能够在手机上提出目标，与 AI 共同研究和制定方案，使用真实网页、终端和文件完成工作，再检查过程与结果。可以把这种目标体验理解为“手机上的 Codex”：围绕任务协作，把讨论、操作和产物连接起来，并针对 Android 的触控、权限、存储与生命周期重新设计。
 
-**AGI 是长期研发方向。** Kiyori 基于 Operit 等开源基础演进，已有 Android 上的 AI、浏览器、终端、文件与媒体能力；Windows 已有基础接入，其他平台与完整业务迁移分阶段推进。首次查看可从[项目导览与代表任务](docs/user-guide/project_overview.md)了解实现、上游与验证边界。
+**AGI 是长期研发方向。** Kiyori 基于 Operit 等开源基础演进，已有 Android 上的 AI、浏览器、终端、文件与媒体能力；后续开发围绕 Android 的完整能力、稳定性和体验推进。首次查看可从[项目导览与代表任务](docs/user-guide/project_overview.md)了解实现、上游与验证边界。
 
 > [!IMPORTANT]
-> **项目尚未正式发行。** [内测预发布](https://github.com/Kiyori-CN/Kiyori/releases/tag/v0.1.0-internal) 提供 `com.kiyori / 0.1.0+1` 的 Android ARM64 Debug native 与 hybrid 附件。首次体验按发布页说明选择 native 包；hybrid 用于 Flutter/Rust 过渡接入验证。核对同批校验文件与对应源码说明，也可从源码构建。开发期自有应用与辅助 APK 的版本固定为 `0.1.0 / 1`，不同构建以 SHA-256 区分。安装前核对包名、签名与摘要；旧 `versionCode 45` 主应用不能普通覆盖降级，旧无障碍支持和 Desktop 也需重装，详见[安装限制](docs/doc-src/dev-core/cross_platform_android_upgrade.md)。卸载会删除对应应用的私有数据，请先完成可恢复备份。功能实现、自动检查、真机体验和正式发行分别验收；各专项的实际状态见 [开发任务索引](docs/TODO/README.md)。
+> **项目尚未正式发行。** [内测预发布](https://github.com/Kiyori-CN/Kiyori/releases/tag/v0.1.0-internal) 历史记录包含 `com.kiyori / 0.1.0 / 1` 的 Android ARM64 Debug native 与 hybrid 附件；本次方向调整不更新远端附件。当前源码只构建 native，首次体验按发布页核对并选择原生包；历史 hybrid 对应旧过渡源码。核对同批校验文件与对应源码说明，也可从源码构建。开发期自有应用与辅助 APK 的版本固定为 `0.1.0 / 1`，不同构建以 SHA-256 区分。安装前核对包名、签名与摘要；旧 `versionCode 45` 主应用不能普通覆盖降级，旧无障碍支持和 Desktop 也需重装，详见[安装限制](docs/doc-src/dev-core/android_installation.md)。卸载会删除对应应用的私有数据，请先完成可恢复备份。功能实现、自动检查、真机体验和正式发行分别验收；各专项的实际状态见 [开发任务索引](docs/TODO/README.md)。
 
 ## 目录
 
@@ -81,8 +81,8 @@
 5. **面向真实 Android 使用。** 把触控体验、系统权限、应用生命周期、网络条件、文件访问与资源消耗作为产品设计的一部分。
 
 现阶段的完整 Android 能力由原生产品壳、共享浏览器和既有 AI 运行时提供。
-迁移采用 Flutter/Dart 展示、Rust 领域与应用服务、平台原生适配的自有架构；
-逐领域接管现有事实所有者并保持界面与功能一致，详见 [跨平台路线](docs/doc-src/decisions/0008_kiyori_flutter_rust_migration.md)。
+长期使用 Kotlin / Jetpack Compose 承担原生界面与 Android 业务，保留已接入的 Rust 协议与算法核心；
+继续复用现有状态所有者，详见 [Android 架构决策](docs/doc-src/decisions/0009_android_focus_and_flutter_retirement.md)。
 
 ## 人与 AI 如何协作
 
@@ -255,7 +255,7 @@ OpenAI 搜索、Brave 搜索和学术工具使用各自的配置；Bilibili 工�
 | **已有实现基础** | AI 对话与工具、共享浏览器、终端、文件管理、视频与音乐、文档工作台、哔哩哔哩、下载、记忆、扩展和工作流 |
 | **需要自行准备** | 模型服务与 Key、端侧模型、终端工具链、扩展环境变量、远程服务和对应权限 |
 | **持续建设** | 跨模块任务协作、跨环境文件操作与恢复，以及已接入领域的格式、服务兼容性和设备体验 |
-| **跨平台重构** | 同仓 Flutter/Dart/Rust 基础接入已建立；Android 保留完整原生宿主，Windows 基础入口可构建，业务迁移按 [专项](docs/TODO/kiyori_cross_platform_refactor/index.md) 推进 |
+| **Android 专注** | 原生 Kotlin/Compose 与现有 Rust/JNI 持续维护；Flutter 和多平台产品路线已退出，实施及验收见 [专项](docs/TODO/android_focus/index.md) |
 | **分别验收** | 真机触控、OEM 行为、长期运行、网络服务、模型兼容性与性能 |
 | **尚未提供** | 公开正式发行渠道、面向所有机型或所有服务的完成保证 |
 
@@ -272,7 +272,7 @@ OpenAI 搜索、Brave 搜索和学术工具使用各自的配置；Bilibili 工�
 | 应用标识 | `com.kiyori` |
 | 版本 | 以下载页说明、[构建配置](apps/android/build.gradle.kts) 与实际 APK 为准 |
 | 存储 | 为 APK、终端环境、模型、工作区与下载分别预留空间；需求随使用方式变化 |
-| 获取方式 | 下载[内测预发布](https://github.com/Kiyori-CN/Kiyori/releases/tag/v0.1.0-internal)的 native Debug APK 作为首次体验；hybrid 用于过渡接入验证，也可按下文从源码构建；安装前核对版本、签名和备份 |
+| 获取方式 | 下载[内测预发布](https://github.com/Kiyori-CN/Kiyori/releases/tag/v0.1.0-internal)的 native Debug APK 作为首次体验；当前源码只生成原生包，历史 hybrid 对应旧路线，也可按下文构建；安装前核对版本、签名和备份 |
 
 当前 APK 不适用于仅支持 32 位 ARM 或 x86/x86_64 的设备与模拟器。旧 Operit 与 Kiyori 使用不同 application ID，可以作为独立应用安装，数据迁移需显式导入。
 
@@ -375,11 +375,9 @@ Linux/macOS 使用 `./gradlew`。标准产物为 `build/android/app/outputs/apk/
 
 ## 架构与仓库导览
 
-Kiyori 的目标架构由 Flutter/Dart 共享展示、Rust 核心及平台适配组成。
-当前完整 Android 应用继续由 Kotlin、Jetpack Compose 与原生引擎提供，
-混合入口在同一宿主中接入共享 Flutter 与 Rust；逐领域迁移后退出旧实现。
-Windows runner 使用同一共享代码，目前只提供基础验证，尚未具备完整 Android 产品能力。
-WebChat 使用 React、TypeScript 与 Vite。详细边界见 [跨平台架构](docs/doc-src/architecture/kiyori_cross_platform_architecture.md)。
+Kiyori 专注原生 Android，使用 Kotlin、Jetpack Compose 与现有 native 引擎。
+Rust 经 JNI 承担已有搜索、AI 协议与算法能力，网络、数据库和权限继续由各自原有状态所有者持有。
+WebChat 使用 React、TypeScript 与 Vite。语言职责与取舍见 [Android 架构决策](docs/doc-src/decisions/0009_android_focus_and_flutter_retirement.md)。
 
 ### 关键设计
 
@@ -394,8 +392,7 @@ WebChat 使用 React、TypeScript 与 Vite。详细边界见 [跨平台架构](d
 | 目录 | 职责 |
 | --- | --- |
 | `apps/android/` | 产品壳、AI 与浏览器、文件、媒体集成 |
-| `apps/kiyori/`、`apps/flutter_module/` | 共享 Flutter runner 与过渡 Android Add-to-app 启动层 |
-| `packages/`、`crates/` | 共享 Dart 展示、类型化平台边界、Rust 核心及 FFI |
+| `crates/` | Android 使用的 Rust 核心、搜索与 JNI 适配 |
 | `libraries/terminal/` | 固定 gitlink 的 KiyoriTerminalCore |
 | `libraries/llama/`、`libraries/mnn/`、`libraries/quickjs/` | 端侧推理与脚本运行时 |
 | `libraries/dragonbones/`、`libraries/mmd/`、`libraries/fbx/`、`libraries/shower/` | 动画、模型与虚拟显示模块 |
@@ -403,7 +400,7 @@ WebChat 使用 React、TypeScript 与 Vite。详细边界见 [跨平台架构](d
 | `buildSrc/`、`tools/`、`ci/`、`config/` | 构建任务、宿主工具、验证与架构约束 |
 | `docs/` | 用户指南、正式设计、专项与历史证据 |
 
-九个 Android 模块由根 settings 声明，`buildSrc` 不进入 APK。实际包归属与兼容边界见
+Android 模块由根 settings 声明，`buildSrc` 不进入 APK。实际包归属与兼容边界见
 [项目上下文](CONTEXT.md)、[仓库架构](docs/doc-src/architecture/repository_architecture.md)
 与 [目录规范](docs/doc-src/dev-core/REPOSITORY_LAYOUT.md)。
 
@@ -446,7 +443,7 @@ Android 系统权限、工具是否允许调用、具体操作风险是不同层
 | 问题 | 说明与下一步 |
 | --- | --- |
 | 已经实现 AGI 或完全自主操作手机了吗？ | AGI 是长期研发方向。当前执行范围取决于工具实现、模型、权限与设备条件。 |
-| 有官方 APK 吗？ | [内测附件](https://github.com/Kiyori-CN/Kiyori/releases/tag/v0.1.0-internal)提供 `com.kiyori / 0.1.0+1` 的 native 与 hybrid Debug APK，首次体验选 native，尚非稳定发行；也可从源码构建。安装前核对包名、签名与 SHA-256；旧 `45` 安装先核对备份和降级限制。 |
+| 有官方 APK 吗？ | [内测附件](https://github.com/Kiyori-CN/Kiyori/releases/tag/v0.1.0-internal)保留过往 native/hybrid Debug 构建的发布说明，当前源码仅生成 native；首次体验按发布页核对原生包，尚非稳定发行；也可从源码构建。安装前核对包名、签名与 SHA-256；旧 `45` 安装先核对备份和降级限制。 |
 | 必须有 API Key、Root 或 Shizuku 吗？ | 普通浏览不需要；云模型需认证，端侧推理需模型，特权按功能启用。 |
 | 能离线或连接电脑上的模型吗？ | 端侧推理与远程服务分别配置；手机上的 `localhost` 指手机本身。联网工具仍需网络。 |
 | 支持 Chrome 扩展与完整 Playwright 吗？ | 当前提供 Kiyori 扩展格式、用户脚本与项目实现的浏览器 API 子集。 |

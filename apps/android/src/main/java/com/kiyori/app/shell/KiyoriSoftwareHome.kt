@@ -92,7 +92,7 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.repeatOnLifecycle
 import com.ai.assistance.operit.R
 import com.kiyori.app.ai.AiHomeQuickAction
-import com.kiyori.feature.camera.launchPhotoWorkbench
+import com.kiyori.integration.camera.launchPhotoWorkbench
 import com.kiyori.app.ai.weather.KiyoriWeatherRepository
 import com.kiyori.app.ai.weather.KiyoriWeatherState
 import com.kiyori.app.ai.weather.KiyoriWeatherVisual

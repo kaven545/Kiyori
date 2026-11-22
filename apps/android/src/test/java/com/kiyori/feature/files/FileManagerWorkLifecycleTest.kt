@@ -137,7 +137,7 @@ class FileManagerWorkLifecycleTest {
         scheduler.runCurrent()
     }
 
-    @Test fun `unknown creation result retains input and forbids resubmission until dismissed`() = runTest(dispatcher) {
+    @Test fun `unknown creation result retains input until dismissed and directory refresh completes`() = runTest(dispatcher) {
         val model = model()
         model.beginCreateEntry()
         model.newEntryName = "unknown"
@@ -152,7 +152,15 @@ class FileManagerWorkLifecycleTest {
         assertEquals(1, requests.size)
         model.dismissCreateEntry()
         assertFalse(model.showNewEntryDialog)
+        // 关闭未知结果会刷新真实目录；刷新期间新建入口仍必须禁用，不能把旧列表当作已核对。
+        assertTrue(model.isLoading)
         model.beginCreateEntry()
+        assertFalse(model.showNewEntryDialog)
+        assertTrue(model.creationUnknown)
+        scheduler.runCurrent()
+        assertFalse(model.isLoading)
+        model.beginCreateEntry()
+        assertTrue(model.showNewEntryDialog)
         assertFalse(model.creationUnknown)
     }
 

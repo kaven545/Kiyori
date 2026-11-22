@@ -508,9 +508,9 @@ M05A2_CONSUMER_IMPORT_SNAPSHOT = (
     "m05a2-semantic-consumer-imports.txt"
 )
 M05A2_DESIGN_PACKAGE = "com.kiyori.design.theme"
-M05A2_PRODUCTION_CONSUMER_COUNT = 86
+M05A2_PRODUCTION_CONSUMER_COUNT = 87
 M05A2_EXTERNAL_TEST_CONSUMER_COUNT = 5
-M05A2_CONSUMER_IMPORT_COUNT = 143
+M05A2_CONSUMER_IMPORT_COUNT = 145
 M05A2_MOVED_IMPORT_SYMBOLS = {
     "KiyoriSemanticTone",
     "kiyoriSemanticToneForStableId",
@@ -636,7 +636,7 @@ M05A3_NEW_STYLE = "Theme.Kiyori"
 M05A3_OLD_STYLE = "Theme.Operit"
 M05A3_STYLE_DECLARATION_COUNT = 6
 M05A3_MANIFEST_STYLE_REFERENCE_COUNT = 6
-M05A3_CONSUMER_IMPORT_COUNT = 9
+M05A3_CONSUMER_IMPORT_COUNT = 10
 M05A3_PLAYER_BASELINE_HASH = (
     "24464268A9FF049CF4EF87DB1A8FEB5283DEF0C530AD6B615FAD0D787138833D"
 )
@@ -705,7 +705,7 @@ M05B_NEW_FORMATTER_IMPORT = (
 M05B_OLD_FORMATTER_IMPORT = (
     "com.kiyori.platform.util.ThrowableTextFormatter"
 )
-M05B_KIYORI_CONSUMER_COUNT = 32
+M05B_KIYORI_CONSUMER_COUNT = 36
 M05B_HASHED_PATHS = (
     M05B_LOGGER_PATH,
     M05B_LOG_MIGRATION_PATH,
@@ -898,6 +898,7 @@ M05E_HASHED_PATHS = (
     M05E_OPERIT_BACKUP_DIRS_PATH,
 )
 M05E_DIRECT_PATH_CONSUMER_PATHS = (
+    "apps/android/src/main/java/com/kiyori/feature/camera/PhotoWorkbenchViewModel.kt",
     "apps/android/src/main/java/com/kiyori/data/imageprocessing/RealSrModels.kt",
     "apps/android/src/main/java/com/kiyori/feature/toolbox/screens/imageprocessing/ImageWorkbenchViewModel.kt",
     "apps/android/src/main/java/com/kiyori/runtime/imageprocessing/RealSrRunner.kt",
@@ -9345,6 +9346,10 @@ def check_m05b_platform_logging(
                     "apps/android/src/main/java/com/kiyori/platform/"
                 )
                 and relative_path not in {
+                    "apps/android/src/main/java/com/kiyori/feature/camera/PhotoWorkbenchScreen.kt",
+                    "apps/android/src/main/java/com/kiyori/feature/camera/PhotoImageEditors.kt",
+                    "apps/android/src/main/java/com/kiyori/feature/camera/PhotoQuestionFloatingService.kt",
+                    "apps/android/src/main/java/com/kiyori/feature/camera/PhotoWorkbenchViewModel.kt",
                     "apps/android/src/main/java/com/kiyori/feature/browser/BrowserBookmarkFiles.kt",
                     "apps/android/src/main/java/com/kiyori/feature/scanner/CodeScannerCamera.kt",
                     "apps/android/src/main/java/com/kiyori/feature/scanner/KiyoriCodeScannerPage.kt",

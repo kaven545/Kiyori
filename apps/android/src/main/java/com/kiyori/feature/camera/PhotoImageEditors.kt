@@ -1,10 +1,10 @@
 package com.kiyori.feature.camera
 
-import android.app.Activity
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.Rect
 import android.net.Uri
+import androidx.activity.compose.LocalActivity
 import androidx.camera.core.CameraSelector
 import androidx.camera.core.ImageCapture
 import androidx.camera.core.ImageCaptureException
@@ -62,7 +62,7 @@ import androidx.core.view.WindowInsetsControllerCompat
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.canhub.cropper.CropImageOptions
 import com.canhub.cropper.CropImageView
-import com.kiyori.platform.util.AppLogger
+import com.kiyori.platform.logging.KiyoriLogger
 import java.io.File
 
 /** 裁剪输出上限：避免 12MP 原图直接进入内存与模型请求。 */
@@ -94,7 +94,7 @@ internal class PhotoCameraState(context: Context) {
             controller.enableTorch(target)
         } catch (failure: Exception) {
             torch = false
-            AppLogger.w("PhotoCamera", "无法切换补光灯", failure); onError("无法开启补光灯")
+            KiyoriLogger.w("PhotoCamera", "无法切换补光灯", failure); onError("无法开启补光灯")
         }
     }
 
@@ -106,7 +106,7 @@ internal class PhotoCameraState(context: Context) {
             if (torch) { controller.enableTorch(false); torch = false }
             controller.cameraSelector = selector; front = !front
         } catch (failure: Exception) {
-            AppLogger.w("PhotoCamera", "无法切换相机", failure); onError("此摄像头不可用")
+            KiyoriLogger.w("PhotoCamera", "无法切换相机", failure); onError("此摄像头不可用")
         }
     }
 
@@ -116,7 +116,7 @@ internal class PhotoCameraState(context: Context) {
         capturing = true
         val file = try { File.createTempFile("photo_capture_", ".jpg", appContext.cacheDir) }
         catch (failure: Exception) {
-            capturing = false; AppLogger.e("PhotoCamera", "无法创建拍摄文件", failure); onError("无法拍摄，请检查可用空间"); return
+            capturing = false; KiyoriLogger.e("PhotoCamera", "无法创建拍摄文件", failure); onError("无法拍摄，请检查可用空间"); return
         }
         try {
             controller.takePicture(ImageCapture.OutputFileOptions.Builder(file).build(), ContextCompat.getMainExecutor(appContext),
@@ -127,13 +127,13 @@ internal class PhotoCameraState(context: Context) {
                     }
                     override fun onError(exception: ImageCaptureException) {
                         file.delete(); capturing = false
-                        AppLogger.e("PhotoCamera", "拍摄失败", exception)
+                        KiyoriLogger.e("PhotoCamera", "拍摄失败", exception)
                         if (bound) onError("拍摄失败，请检查相机占用后重试")
                     }
                 })
         } catch (failure: Exception) {
             file.delete(); capturing = false
-            AppLogger.e("PhotoCamera", "无法拍摄", failure); onError("无法拍摄，请检查相机权限")
+            KiyoriLogger.e("PhotoCamera", "无法拍摄", failure); onError("无法拍摄，请检查相机权限")
         }
     }
 
@@ -159,12 +159,12 @@ internal fun PhotoCameraPreview(state: PhotoCameraState, modifier: Modifier, onE
             state.controller.initializationFuture.addListener({
                 try { state.controller.initializationFuture.get() }
                 catch (failure: Exception) {
-                    AppLogger.e("PhotoCamera", "相机异步初始化失败", failure)
+                    KiyoriLogger.e("PhotoCamera", "相机异步初始化失败", failure)
                     if (state.bound) latestError("相机不可用，可以从相册导入，或检查相机占用后重试")
                 }
             }, ContextCompat.getMainExecutor(context))
         } catch (failure: Exception) {
-            AppLogger.e("PhotoCamera", "相机初始化失败", failure)
+            KiyoriLogger.e("PhotoCamera", "相机初始化失败", failure)
             latestError("无法打开相机，请检查权限或其他应用是否正在使用相机")
         }
         onDispose { state.onUnbound(); state.controller.unbind() }
@@ -226,7 +226,7 @@ internal fun PhotoCropScreen(
     var output by remember(source) { mutableStateOf<File?>(null) }
     DisposableEffect(view) {
         view.setOnSetImageUriCompleteListener { cropView, _, failure ->
-            if (failure != null) { AppLogger.e("PhotoCrop", "载入图片失败", failure); latestError("无法读取这张图片，请重新取图"); return@setOnSetImageUriCompleteListener }
+            if (failure != null) { KiyoriLogger.e("PhotoCrop", "载入图片失败", failure); latestError("无法读取这张图片，请重新取图"); return@setOnSetImageUriCompleteListener }
             cropView.wholeImageRect?.let { rect -> if (rect.width() > 0 && rect.height() > 0) { imageWidth = rect.width(); imageHeight = rect.height() } }
             repeat(turns) { cropView.rotateImage(90) }
             degrees = cropView.rotatedDegrees
@@ -238,7 +238,7 @@ internal fun PhotoCropScreen(
             if (result.isSuccessful && uri != null) { output = null; latestCropped(uri) }
             else {
                 output?.delete(); output = null
-                result.error?.let { AppLogger.e("PhotoCrop", "图片裁剪失败", it) }
+                result.error?.let { KiyoriLogger.e("PhotoCrop", "图片裁剪失败", it) }
                 latestError("裁剪失败，请调整范围或重新取图")
             }
         }
@@ -261,7 +261,7 @@ internal fun PhotoCropScreen(
                 val rect = photoCropRectForDisplay(whole.width(), whole.height(), view.rotatedDegrees, display)
                 view.cropRect = Rect(rect[0], rect[1], rect[2], rect[3])
             }
-        } catch (failure: Exception) { AppLogger.w("PhotoCrop", "无法设置初始框选区", failure) }
+        } catch (failure: Exception) { KiyoriLogger.w("PhotoCrop", "无法设置初始框选区", failure) }
         initialRectApplied = true
     }
     val ratio = photoDisplayAspectRatio(imageWidth, imageHeight, degrees).coerceIn(.2f, 5f)
@@ -278,7 +278,7 @@ internal fun PhotoCropScreen(
                 CropImageView.RequestSizeOptions.RESIZE_INSIDE, target)
         } catch (failure: Exception) {
             file?.delete(); output = null; saving = false
-            AppLogger.e("PhotoCrop", "无法保存裁剪", failure); latestError("无法保存图片，请检查可用空间")
+            KiyoriLogger.e("PhotoCrop", "无法保存裁剪", failure); latestError("无法保存图片，请检查可用空间")
         }
     }
     if (floating) PhotoImmersiveStatusBar()
@@ -341,7 +341,7 @@ private fun PhotoCropSideButton(glyph: PhotoGlyph, label: String, modifier: Modi
 /** 浮球截图框选时隐藏状态栏，离开时恢复。 */
 @Composable
 private fun PhotoImmersiveStatusBar() {
-    val activity = LocalContext.current as? Activity ?: return
+    val activity = LocalActivity.current ?: return
     DisposableEffect(activity) {
         val controller = WindowCompat.getInsetsController(activity.window, activity.window.decorView)
         controller.systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE

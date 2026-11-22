@@ -80,14 +80,10 @@ APK 缓存归 `.cxx/android/nightmare/inputs/`，不提交。Gradle 生成资源
 两个原版 JNI 由 AGP/宿主 NDK 构建为 16KB，对应缓存归 `.cxx/android/nightmare/jni-inputs/`。
 核心引擎与 Foxlet 使用原版发布二进制，不宣称核心引擎源码重建。模型与 DiT/QAIRT 运行时依照原 UI 按需下载；准备范围及验收见[内置合同](../architecture/nightmare_mobile.md)。
 
-Windows 受管构建入口 `tools/cross_platform/build_android.py [--foundation]` 在完整构建成功后
-核验标准 APK，并在同一目录写入 `app-debug.apk.sha256` 与 `build-info.json`。
-不复制第二份安装包，不建立版本、日期或摘要历史目录；同一变体后续构建覆盖原包。
-默认模式为 native；`--foundation` 仅显式接入迁移中的 Flutter/Rust。两者同安装身份，
-详见[产物模式与命名](cross_platform_validation.md#产物模式与命名)。直接 Gradle 构建只生成
-标准输出，可在激活 Android 环境后用 `tools/cross_platform/export_android.py` 更新核验信息。
-旁车信息以 SHA-256 绑定包体，直接 Gradle 重建后须重新核验，旧旁车不能证明新包已验收。
-完整平台布局与尚未接线的平台见[产物模式与命名](cross_platform_validation.md#产物模式与命名)。
+Windows 受管构建入口 `tools/android/build_android.py` 在完整原生构建后核验标准 APK，
+并在同一目录写 `app-debug.apk.sha256` 与 `build-info.json`。不复制第二份包；同变体原位覆盖。
+直接 Gradle 构建后可用 `tools/android/export_android.py` 更新核验信息，旧旁车不能证明新包。
+唯一产品模式与产物布局见[Android 验证合同](android_validation.md#产物模式与命名)。
 
 办公运行时是所有 Variant 的必需本地输入。按 [原生办公构建入口](../../../tools/office_native_build/README.md)
 准备固定源码与资源产物，使用 `-Pkiyori.office.runtimeDirectory=<目录>` 或在本机 `local.properties`
@@ -115,17 +111,17 @@ Neuron SDK 默认按固定摘要隔离在 `.cxx/android/mnn/sources/anima-neuron
 | 工具 | 版本或约束 |
 | --- | --- |
 | JDK | Temurin 27.0.1.0.2+1；Java/Kotlin 字节码目标为 JVM 17 |
-| Gradle / AGP / Kotlin | Wrapper 9.9.1 / 9.5.1 / 2.4.21 |
+| Gradle / AGP / Kotlin | Wrapper 9.9.2 / 9.5.1 / 2.4.21 |
 | Android SDK | Platform 37.2；target SDK 36 |
 | Android Build Tools | 37.0.0 |
 | Android NDK | 30.0.16248370 |
-| CMake / Ninja | 4.5.0 / 1.13.2；Kitware / Ninja 官方发行包 |
+| CMake / Ninja | 4.5.1 / 1.13.2；Kitware / Ninja 官方发行包 |
 | Rust | 1.100.0；target `aarch64-linux-android` |
 | Node.js / Go | 26.13.1 / 1.27.4 |
 | npm | 12.2.2；依赖由已提交的 `package-lock.json` 冻结 |
 | Python | 3.15.2；仓库脚本使用项目 `.venv` |
 
-版本快照的权威入口为根 `toolchains.json` 与 [跨平台工具链合同](cross_platform_toolchains.md)。实际声明在 `.github/workflows/`、`gradle/libs.versions.toml`、
+版本快照的权威入口为根 `toolchains.json` 与 [Android 工具链合同](android_toolchains.md)。实际声明在 `.github/workflows/`、`gradle/libs.versions.toml`、
 `gradle/wrapper/gradle-wrapper.properties` 和 `gradle.properties`。本文件不应独立漂移。
 
 ## 1. 克隆源码
@@ -247,9 +243,9 @@ sdkmanager \
   "ndk;30.0.16248370"
 ```
 
-CMake 4.5.0 与 Ninja 1.13.2 使用各自官方发行包，不向 sdkmanager 请求不存在的 CMake 包。把准确 CMake 根写入本机 `local.properties` 的 `cmake.dir`，并将其 bin 和 Ninja 加入当前构建进程 PATH。Linux CI 由 `tools/cross_platform/prepare_ci_native.py` 校验哈希并选择准确版本。
+CMake 4.5.1 与 Ninja 1.13.2 使用各自官方发行包，不向 sdkmanager 请求不存在的 CMake 包。把准确 CMake 根写入本机 `local.properties` 的 `cmake.dir`，并将其 bin 和 Ninja 加入当前构建进程 PATH。Linux CI 由 `tools/android/prepare_ci_native.py` 校验哈希并选择准确版本。
 
-本机受管 Windows 环境先执行 `. .\tools\cross_platform\activate.ps1 -Platform Android`，无需改变全局 PATH；首次进入 Flutter/Windows 基础接入见工具链合同。
+本机受管 Windows 环境先执行 `. .\tools\android\activate.ps1`，无需改变全局 PATH；宿主 JNI 测试另加 `-HostTests`。
 
 首次安装后接受 Android SDK 许可证：
 
@@ -522,8 +518,8 @@ Windows 根 `gradlew.bat` 在启动 JVM 前按 `toolchains.json` 校验 `JAVA_HO
 `D:\01_Environment\Toolchains\Java\<jdk.directory>`，无需每次在新终端手动激活。
 受管根目录可通过 `KIYORI_ENVIRONMENT_ROOT` 指定。选择仅作用于本次 Gradle 及其子进程，
 不改调用终端、注册表或全局 `current`。准确 JDK 缺失或版本不符时明确失败，不从 PATH
-启动旧 Java。完整 Flutter/Rust/SDK 环境选择仍使用
-`tools/cross_platform/activate.ps1 -Platform Android`；IDE 直接启动 Gradle 的 JVM 需在 IDE 中配置。
+启动旧 Java。完整 Rust/Android SDK 环境选择使用
+`tools/android/activate.ps1`；IDE 直接启动 Gradle 的 JVM 需在 IDE 中配置。
 
 Linux / macOS：
 
@@ -543,10 +539,10 @@ Linux / macOS：
 ## 9. 独立核验 APK
 
 激活准确 Android 环境后，统一使用
-`tools/cross_platform/audit_android.py <apk> --expected-certificate-sha256 <可信证书摘要>`；
-hybrid 必须加 `--foundation`。工具消费当前源码身份与 `toolchains.json`，核验下述完整边界，
+`tools/android/audit_android.py <apk> --expected-certificate-sha256 <可信证书摘要>`；
+工具消费当前源码身份与 `toolchains.json`，核验下述完整边界，并拒绝已退役 Flutter 运行时，
 签名锚点从可信历史基线或 keystore 公钥独立取得，报告可用 `--report <新路径>` 保存。
-详见[跨平台审计入口](../../../tools/cross_platform/README.md#apk-审计与历史保留)。
+详见[Android 审计入口](../../../tools/android/README.md#apk-审计与历史保留)。
 
 不能只凭 Gradle 退出码判断产物正确。至少检查：
 
@@ -567,7 +563,7 @@ APK 还应只包含 `arm64-v8a`、零重复 `.so` basename、一份共享模板 
 完整原生 Android Release 使用同一受管工具链：
 
 ```powershell
-. .\tools\cross_platform\activate.ps1 -Platform Android
+. .\tools\android\activate.ps1
 .\gradlew.bat :app:assembleRelease --no-daemon --console=plain
 ```
 
@@ -587,7 +583,7 @@ APK 还应只包含 `arm64-v8a`、零重复 `.so` basename、一份共享模板 
 保护并备份 keystore 与密码，密钥不放进可清理的 `build/`、`work/` 或源码树。
 当前 Debug/clone 也使用已配置的 Release 签名；与旧安装证书不同时，普通覆盖安装会被拒绝。
 产品版本仍遵守未发布的 `0.1.0 / 1` 策略，旧高版本包的升级限制见
-[Android 升级合同](cross_platform_android_upgrade.md)。
+[Android 升级合同](android_installation.md)。
 
 独立核验 Release 的 application ID、版本、唯一 launcher、非 debuggable、证书摘要和
 ZIP/ELF 16 KB 对齐；证书锚点从 keystore 公共证书取得。现有 `audit_android.py` 完整入口

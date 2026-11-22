@@ -25,7 +25,7 @@ plugins {
     alias(readerLibs.plugins.aboutlibraries.android) apply false
 }
 
-// 单一版本来源也约束固定 gitlink 的 terminal 和 Flutter 生成模块。
+// 单一版本来源也约束固定 gitlink 的 terminal。
 // finalizeDsl 在模块自己的配置之后执行，避免生成目录或子模块出现未记录修改。
 subprojects {
     // 变换注册在消费者项目；app 打包与 reader 单测必须解析同一份隔离制品。

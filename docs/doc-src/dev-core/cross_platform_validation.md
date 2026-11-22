@@ -1,5 +1,9 @@
 # 跨平台重构验证与交付矩阵
 
+> 历史文档：2026-11-22 被 [ADR 0009](../decisions/0009_android_focus_and_flutter_retirement.md) 取代。
+> 下文保留旧方案与观察证据，不再作为当前开发、环境准备或数据接管要求。
+> 当前入口为 [Android 专注专项](../../TODO/android_focus/index.md)。
+
 <!-- doc-toc:start -->
 <details>
 <summary>本页导航</summary>
@@ -41,7 +45,7 @@ hybrid 加 `--foundation`，可用 `--report <新路径>` 保存审计，已有�
 Gradle 源码声明读取。证书锚点须来自可信基线或 keystore 公钥，不能从待审计包自证。
 静态身份、单 signer/V2、ABI、ZIP/ELF、C++ 闭合与关键 DEX/JNI/模式在同一入口核验；
 库数量和版本是实际观察，签名和设备为不同证据。CI native lane 复用此工具。
-完整命令与历史清理入口见[跨平台工具](../../../tools/cross_platform/README.md#apk-审计与历史保留)。
+完整命令与历史清理入口见[跨平台工具](../../../tools/android/README.md#apk-审计与历史保留)。
 
 - 串行执行 `gradlew.bat :app:assembleDebug --no-daemon --console=plain`，等待原进程完成，
   不能在超时后重开并发 Gradle。
@@ -111,7 +115,7 @@ Gradle `clean` 清理根 `build/`。`buildSrc/build`、native `.cxx`、Cargo `ta
 WebView2 runtime、MSVC redistributable、GPU/编解码与引擎许可证在各能力接入时补充发行合同。
 
 Windows ConPTY 增量使用独立原生测试目标 `kiyori_pty_tests` 与 `--pty-probe-report` /
-`run_windows_probe.py --pty` 引擎入口；命令见[跨平台工具](../../../tools/cross_platform/README.md)。
+`run_windows_probe.py --pty` 引擎入口；命令见[跨平台工具](../../../tools/android/README.md)。
 原生验证 Unicode、尺寸、自然退出、输出背压与并发关闭；引擎验证真实 channel 的版本拒绝、
 并发输入顺序、UTF-8、退出码与 binding settled。输入法、剪贴板、真实键盘及窗口调整
 是额外现场层；这些自动证据不能代替 AI 命令批准/账本或 SSH 接管。

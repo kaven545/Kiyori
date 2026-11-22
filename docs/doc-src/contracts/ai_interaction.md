@@ -48,7 +48,8 @@
 
 ## 拍照工作台与拍题
 
-- 首页拍照与 AI 附件「拍照」直接调用 `launchPhotoWorkbench` 进入非导出的 `PhotoWorkbenchActivity`，
+- 首页经 `integration.camera.launchPhotoWorkbench`，AI 附件经 `launchPhotoAttachmentWorkbench`
+  进入非导出的 `PhotoWorkbenchActivity`；integration 只组装显式 Intent，不持有会话或相机状态。
   不经过一次性组合状态，重组或重建不会重复打开。首页默认拍题，AI 加号默认拍照问 AI，并传递输入页
   实际选中的 chatId；关闭回原页面。工作台始终黑底，系统栏使用浅色图标。
   AI 入口的图片问答继续原会话上下文；空输入页首次发送时才选择新会话。首页与浮球不更改全局选择。
@@ -116,6 +117,9 @@
   空分组提示，不创建占位聊天。图片原件由 `KiyoriPaths.photoConversationImagesDir` 计算私有位置，
   多模态链接与池化仍归原附件/图片池 owner；不建立第二份消息或历史数据库。
   原件用于历史与分支回放，不能按聊天目录直接自动删除，因为分支可能仍引用同一图片。
+- 三个历史分组的稳定值由 `data.model.PhotoConversationGroups` 持有，历史列表不依赖 camera UI。
+  主工作台呈现在 `PhotoWorkbenchScreen.kt`，主窗口、浮窗与录屏许可 Activity 各自独立命名；
+  Manifest 组件名、Intent 参数和历史数据值保持兼容，日志统一进入 `KiyoriLogger`。
 - 本地构建和单元检查不证明相机、系统录屏选择器、跨应用浮球、厂商后台策略或设备排版验收；
   本专项现场清单与证据见 [AI 交互专项](../../TODO/ai_chat_experience_refinement/index.md)。
 

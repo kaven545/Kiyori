@@ -1,5 +1,11 @@
 package com.kiyori.feature.camera
 
+import com.kiyori.data.model.PHOTO_AI_HISTORY_GROUP
+
+import com.kiyori.data.model.PHOTO_QUESTION_HISTORY_GROUP
+
+import com.kiyori.data.model.FLOATING_QUESTION_HISTORY_GROUP
+
 import android.app.Application
 import android.net.Uri
 import androidx.compose.runtime.getValue
@@ -15,7 +21,7 @@ import com.kiyori.data.repository.ChatHistoryManager
 import com.kiyori.data.audit.ConversationAuditRepository
 import com.kiyori.platform.services.ChatServiceCore
 import com.kiyori.platform.services.core.ChatSelectionMode
-import com.kiyori.platform.util.AppLogger
+import com.kiyori.platform.logging.KiyoriLogger
 import com.kiyori.platform.storage.KiyoriPaths
 import java.io.File
 import kotlinx.coroutines.CancellationException
@@ -222,13 +228,13 @@ internal class PhotoWorkbenchViewModel(application: Application, private val sav
         error = "已停止本次回答，已保存的内容可在历史中查看"
     }
     private fun fail(failure: Exception) {
-        AppLogger.e("PhotoWorkbench", "图片会话操作失败：${failure.javaClass.simpleName}", failure)
+        KiyoriLogger.e("PhotoWorkbench", "图片会话操作失败：${failure.javaClass.simpleName}", failure)
         error = failure.message ?: "处理失败，请重试"
     }
     /** 只删除本工作台写入应用缓存的中间图；进程重建需要的文件在页面真正结束前保留。 */
     private fun discardOwned(vararg uris: String?) {
         uris.forEach { value -> value?.let { ownedPhotoCacheFile(Uri.parse(it)) }?.let { file ->
-            if (!file.delete() && file.exists()) AppLogger.w("PhotoWorkbench", "无法删除拍照临时文件：${file.name}")
+            if (!file.delete() && file.exists()) KiyoriLogger.w("PhotoWorkbench", "无法删除拍照临时文件：${file.name}")
         } }
     }
     private fun ownedPhotoCacheFile(uri: Uri): File? = ownedPhotoCacheFile(getApplication(), uri)

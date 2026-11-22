@@ -1,5 +1,9 @@
 # 身份与数据迁移
 
+当前产品专注原生 Android，见 [ADR 0009](../../doc-src/decisions/0009_android_focus_and_flutter_retirement.md)。
+以下 Flutter 独立仓身份与 2026-10 的迁移过程属于历史兼容资料；本轮不操作该仓、远端身份或设备数据。
+当前安装和版本限制见 [Android 安装合同](../../doc-src/dev-core/android_installation.md)。
+
 ## 当前主次身份
 
 2026-10-08 用户决定恢复原生 Android 为唯一 Kiyori 主项目。Flutter 暂停功能开发，

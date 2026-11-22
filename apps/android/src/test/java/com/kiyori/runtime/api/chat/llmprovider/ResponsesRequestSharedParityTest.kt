@@ -18,7 +18,7 @@ class ResponsesRequestSharedParityTest {
     fun nativeAdapterMatchesAllSharedWireFixturesWithoutMutatingHistory() {
         val root = generateSequence(File(requireNotNull(System.getProperty("user.dir")))) { it.parentFile }
             .first { File(it, "toolchains.json").isFile }
-        val fixtures = JSONObject(File(root, "tools/cross_platform/test/responses_request_parity.json").readText(Charsets.UTF_8))
+        val fixtures = JSONObject(File(root, "tools/android/test/responses_request_parity.json").readText(Charsets.UTF_8))
             .getJSONArray("cases")
         var checked = 0
         for (index in 0 until fixtures.length()) {
@@ -44,7 +44,7 @@ class ResponsesRequestSharedParityTest {
     fun originalHttpPolicyMatchesUnknownRejectionAndSameResponseFixtures() {
         val root = generateSequence(File(requireNotNull(System.getProperty("user.dir")))) { it.parentFile }
             .first { File(it, "toolchains.json").isFile }
-        val cases = JSONObject(File(root, "tools/cross_platform/test/responses_request_parity.json").readText(Charsets.UTF_8))
+        val cases = JSONObject(File(root, "tools/android/test/responses_request_parity.json").readText(Charsets.UTF_8))
             .getJSONArray("http_status_cases")
         for (index in 0 until cases.length()) {
             val case = cases.getJSONObject(index)
@@ -62,7 +62,7 @@ class ResponsesRequestSharedParityTest {
     fun originalToolDiscoveryMatchesSharedThresholdAndEagerToolFixtures() {
         val root = generateSequence(File(requireNotNull(System.getProperty("user.dir")))) { it.parentFile }
             .first { File(it, "toolchains.json").isFile }
-        val cases = JSONObject(File(root, "tools/cross_platform/test/responses_request_parity.json").readText(Charsets.UTF_8))
+        val cases = JSONObject(File(root, "tools/android/test/responses_request_parity.json").readText(Charsets.UTF_8))
             .getJSONArray("tool_discovery_cases")
         for (index in 0 until cases.length()) {
             val case = cases.getJSONObject(index)
@@ -82,7 +82,7 @@ class ResponsesRequestSharedParityTest {
     fun originalIntentCompilerMatchesSharedQualityAndDisabledThinkingMatrix() {
         val root = generateSequence(File(requireNotNull(System.getProperty("user.dir")))) { it.parentFile }
             .first { File(it, "toolchains.json").isFile }
-        val cases = JSONObject(File(root, "tools/cross_platform/test/responses_request_parity.json").readText(Charsets.UTF_8))
+        val cases = JSONObject(File(root, "tools/android/test/responses_request_parity.json").readText(Charsets.UTF_8))
             .getJSONArray("model_intent_cases")
         for (index in 0 until cases.length()) {
             val case = cases.getJSONObject(index)

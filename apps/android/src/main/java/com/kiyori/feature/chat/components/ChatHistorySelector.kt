@@ -163,7 +163,7 @@ import com.kiyori.ui.common.rememberLocal
 import com.kiyori.ui.components.KiyoriDrawerScaffold
 import com.kiyori.ui.components.KiyoriFolderIcon
 import com.kiyori.ui.components.KiyoriModalBottomDrawer
-import com.kiyori.feature.camera.FLOATING_QUESTION_HISTORY_GROUP
+import com.kiyori.data.model.FLOATING_QUESTION_HISTORY_GROUP
 import java.time.LocalDateTime
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter

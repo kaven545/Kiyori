@@ -13,6 +13,8 @@ sys.path.insert(0, str(REPO_ROOT / "ci" / "script"))
 from check_formal_readiness import (  # noqa: E402
     LEGAL_ATTRIBUTION_LINES,
     check_ci_android_toolchain,
+    check_retired_platforms,
+    RETIRED_PLATFORM_PATHS,
     check_generated_native_inputs,
     check_git_identity,
     check_native_source_pins,
@@ -25,14 +27,37 @@ from check_formal_readiness import (  # noqa: E402
 
 
 class FormalReadinessTest(unittest.TestCase):
+    def test_retired_product_sources_and_generated_state_cannot_return(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            errors: list[str] = []
+            check_retired_platforms(root, errors)
+            self.assertEqual([], errors)
+            for relative in RETIRED_PLATFORM_PATHS:
+                path = root / relative
+                path.parent.mkdir(parents=True, exist_ok=True)
+                path.touch()
+                errors = []
+                check_retired_platforms(root, errors)
+                self.assertEqual([f"retired product platform path must be absent: {relative}"], errors)
+                path.unlink()
+
+    def test_flutter_user_template_is_not_a_retired_product_runner(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            template = root / "apps/android/src/main/assets/templates/flutter/pubspec.yaml"
+            template.parent.mkdir(parents=True)
+            template.write_text("name: user_workspace", encoding="utf-8")
+            errors: list[str] = []
+            check_retired_platforms(root, errors)
+            self.assertEqual([], errors)
+
     def test_fixed_development_version_rejects_independent_increment(self) -> None:
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
             fixtures = {
                 "settings.gradle.kts": 'rootProject.name = "Kiyori"',
                 "apps/android/build.gradle.kts": 'applicationId = "com.kiyori"\nversionName = "0.1.0"\nversionCode = 1',
-                "apps/kiyori/pubspec.yaml": "version: 0.1.0+1\n",
-                "apps/flutter_module/pubspec.yaml": "version: 0.1.0+1\n",
                 "apps/android/src/main/assets/accessibility_version.txt": "0.1.0\n",
                 "apps/android/src/main/assets/desktop_version.txt": "0.1.0\n",
                 "tools/shower/app/build.gradle.kts": 'versionName = "0.1.0"\nversionCode = 1',

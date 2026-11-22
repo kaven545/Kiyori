@@ -1,5 +1,9 @@
 # ADR 0008：Kiyori 跨平台架构与渐进迁移
 
+> 历史文档：2026-11-22 被 [ADR 0009](0009_android_focus_and_flutter_retirement.md) 取代。
+> 下文保留旧方案与观察证据，不再作为当前开发、环境准备或数据接管要求。
+> 当前入口为 [Android 专注专项](../../TODO/android_focus/index.md)。
+
 ## 状态与适用范围
 
 2026-10-09 接受目标路线，实施进度以[跨平台重构专项](../../TODO/kiyori_cross_platform_refactor/index.md)为准。

@@ -1,6 +1,0 @@
-# Native Assets requires a crate-local declaration; preflight checks it against the root contract.
-[toolchain]
-channel = "1.100.0"
-profile = "minimal"
-components = ["rustfmt", "clippy"]
-targets = ["x86_64-pc-windows-msvc", "aarch64-linux-android"]

@@ -13,7 +13,7 @@
 | `browser/` | `viewport_override.fixture.mjs` | 浏览器视口测试夹具，不是产品浏览器引擎 |
 | `cmake/` | `kiyori-git-source.cmake` | 固定源码物化与缓存规则，编译树由当前配置/ABI持有 |
 | `compose_dsl/` | [Compose DSL 生成与调试](compose_dsl/README.md) | 生成绑定或从授权设备读取 UI |
-| `cross_platform/` | [稳定版本选择与环境预检](cross_platform/README.md) | 只选择当前进程；检查实际工具与声明，显式 report 写入忽略目录 |
+| `android/` | [Android 构建、环境与实包审计](android/README.md) | 只选择当前进程；保留宿主 JNI 测试，显式报告写入忽略目录 |
 | `design/` | `icon_inventory.py`、`color_inventory.py`、`page_inventory.py` | 读取父仓与终端子模块；页面工具盘点 Compose 候选、原生路由、Activity 和扩展 UI，声明清单不代表可达性或视觉验收；显式 `--write` 才重建清单或共享色板 |
 | `environment/` | `repository_inventory.py`、`sync_submodule_symlinks.py` | 前者只读统计全目录/大小/链接；后者默认检查，`--apply` 才修复已核对的子模块链接 |
 | `example_packages/` | `sync_example_packages.py`、离线测试与 `*.live.mjs` | 同步脚本可能构建并改写 assets；live 入口连接外部服务 |

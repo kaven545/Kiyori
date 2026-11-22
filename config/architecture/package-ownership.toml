@@ -1,5 +1,117 @@
 schema_version = 1
 
+# 拍照工作台：逐文件登记现有依赖；入口只传 Intent，历史分组由数据合同持有。
+
+[[ownership]]
+id = "kiyori-photo-camera-chrome"
+path = "apps/android/src/main/java/com/kiyori/feature/camera/PhotoCameraChrome.kt"
+owner = "kiyori-photo-workbench"
+sync_zone = "C"
+phase = "android-photo"
+allowed_import_roots = ["com.kiyori.feature.camera"]
+forbidden_import_roots = []
+forbid_inherited_runtime = false
+
+[[ownership]]
+id = "kiyori-photo-floating-workbench-activity"
+path = "apps/android/src/main/java/com/kiyori/feature/camera/PhotoFloatingWorkbenchActivity.kt"
+owner = "kiyori-photo-workbench"
+sync_zone = "C"
+phase = "android-photo"
+allowed_import_roots = ["com.kiyori.feature.camera"]
+forbidden_import_roots = []
+forbid_inherited_runtime = false
+
+[[ownership]]
+id = "kiyori-photo-image-editors"
+path = "apps/android/src/main/java/com/kiyori/feature/camera/PhotoImageEditors.kt"
+owner = "kiyori-photo-workbench"
+sync_zone = "C"
+phase = "android-photo"
+allowed_import_roots = ["com.kiyori.feature.camera", "com.kiyori.platform.logging.KiyoriLogger"]
+forbidden_import_roots = []
+forbid_inherited_runtime = false
+
+[[ownership]]
+id = "kiyori-photo-question-floating-service"
+path = "apps/android/src/main/java/com/kiyori/feature/camera/PhotoQuestionFloatingService.kt"
+owner = "kiyori-photo-workbench"
+sync_zone = "C"
+phase = "android-photo"
+allowed_import_roots = ["com.ai.assistance.operit.R", "com.kiyori.feature.browser.WebSessionFloatingTheme", "com.kiyori.feature.browser.WebSessionMinimizedCloseAction", "com.kiyori.feature.browser.WebSessionMinimizedIndicator", "com.kiyori.feature.camera", "com.kiyori.platform.logging.KiyoriLogger", "com.kiyori.runtime.browser.browser.BROWSER_MINIMIZED_INDICATOR_CLOSE_ACTION_OVERLAP_DP", "com.kiyori.runtime.browser.browser.BROWSER_MINIMIZED_INDICATOR_CLOSE_ACTION_SIZE_DP", "com.kiyori.runtime.browser.browser.BrowserMinimizedIndicatorCloseEvent", "com.kiyori.runtime.browser.browser.BrowserMinimizedIndicatorCloseOverlayPolicy", "com.kiyori.runtime.browser.browser.BrowserMinimizedIndicatorCloseOverlayUpdate", "com.kiyori.runtime.browser.browser.BrowserMinimizedIndicatorClosePolicy", "com.kiyori.runtime.browser.browser.BrowserMinimizedIndicatorCloseState", "com.kiyori.runtime.tools.system.MediaProjectionCaptureManager"]
+forbidden_import_roots = []
+forbid_inherited_runtime = false
+
+[[ownership]]
+id = "kiyori-photo-question-presentation"
+path = "apps/android/src/main/java/com/kiyori/feature/camera/PhotoQuestionPresentation.kt"
+owner = "kiyori-photo-workbench"
+sync_zone = "C"
+phase = "android-photo"
+allowed_import_roots = ["com.kiyori.feature.camera"]
+forbidden_import_roots = []
+forbid_inherited_runtime = false
+
+[[ownership]]
+id = "kiyori-photo-screen-permission-activity"
+path = "apps/android/src/main/java/com/kiyori/feature/camera/PhotoScreenPermissionActivity.kt"
+owner = "kiyori-photo-workbench"
+sync_zone = "C"
+phase = "android-photo"
+allowed_import_roots = ["com.kiyori.feature.camera"]
+forbidden_import_roots = []
+forbid_inherited_runtime = false
+
+[[ownership]]
+id = "kiyori-photo-workbench-activity"
+path = "apps/android/src/main/java/com/kiyori/feature/camera/PhotoWorkbenchActivity.kt"
+owner = "kiyori-photo-workbench"
+sync_zone = "C"
+phase = "android-photo"
+allowed_import_roots = ["com.kiyori.app.theme.KiyoriTheme", "com.kiyori.feature.camera"]
+forbidden_import_roots = []
+forbid_inherited_runtime = false
+
+[[ownership]]
+id = "kiyori-photo-workbench-screen"
+path = "apps/android/src/main/java/com/kiyori/feature/camera/PhotoWorkbenchScreen.kt"
+owner = "kiyori-photo-workbench"
+sync_zone = "C"
+phase = "android-photo"
+allowed_import_roots = ["com.ai.assistance.operit.data.model.ChatMessage", "com.ai.assistance.operit.data.model.ConversationAuditEventEntity", "com.ai.assistance.operit.data.model.InputProcessingState", "com.kiyori.data.model.FLOATING_QUESTION_HISTORY_GROUP", "com.kiyori.data.model.PHOTO_AI_HISTORY_GROUP", "com.kiyori.data.model.PHOTO_QUESTION_HISTORY_GROUP", "com.kiyori.design.theme.KiyoriAccentTheme", "com.kiyori.design.theme.KiyoriSemanticTone", "com.kiyori.design.theme.resolveColors", "com.kiyori.feature.browser.WebSessionBrowserMenuTone", "com.kiyori.feature.browser.WebSessionDrawerHeader", "com.kiyori.feature.camera", "com.kiyori.feature.chat.components.part.CustomXmlRenderer", "com.kiyori.feature.chat.components.rememberRevisableTextStream", "com.kiyori.platform.logging.KiyoriLogger", "com.kiyori.platform.util.ChatMarkupRegex", "com.kiyori.platform.util.ChatUtils", "com.kiyori.platform.util.markdown.toCharStream", "com.kiyori.ui.common.displays.MarkdownTextComposable", "com.kiyori.ui.common.icons.KiyoriActionIcons", "com.kiyori.ui.common.markdown.StreamMarkdownRenderer", "com.kiyori.ui.common.markdown.StreamMarkdownRendererState", "com.kiyori.ui.components.KiyoriModalBottomDrawer"]
+forbidden_import_roots = []
+forbid_inherited_runtime = false
+
+[[ownership]]
+id = "kiyori-photo-workbench-view-model"
+path = "apps/android/src/main/java/com/kiyori/feature/camera/PhotoWorkbenchViewModel.kt"
+owner = "kiyori-photo-workbench"
+sync_zone = "C"
+phase = "android-photo"
+allowed_import_roots = ["com.ai.assistance.operit.data.model.AttachmentInfo", "com.ai.assistance.operit.data.model.ChatTurnOptions", "com.kiyori.data.audit.ConversationAuditRepository", "com.kiyori.data.model.FLOATING_QUESTION_HISTORY_GROUP", "com.kiyori.data.model.PHOTO_AI_HISTORY_GROUP", "com.kiyori.data.model.PHOTO_QUESTION_HISTORY_GROUP", "com.kiyori.data.preferences.CharacterCardManager", "com.kiyori.data.repository.ChatHistoryManager", "com.kiyori.feature.camera", "com.kiyori.platform.logging.KiyoriLogger", "com.kiyori.platform.services.ChatServiceCore", "com.kiyori.platform.services.core.ChatSelectionMode", "com.kiyori.platform.storage.KiyoriPaths"]
+forbidden_import_roots = []
+forbid_inherited_runtime = false
+
+[[ownership]]
+id = "kiyori-photo-launch-integration"
+path = "apps/android/src/main/java/com/kiyori/integration/camera/PhotoWorkbenchLauncher.kt"
+owner = "kiyori-photo-integration"
+sync_zone = "C"
+phase = "android-photo"
+allowed_import_roots = ["com.kiyori.feature.camera.PhotoTool", "com.kiyori.feature.camera.PhotoWorkbenchActivity"]
+forbidden_import_roots = ["com.kiyori.app", "com.kiyori.data", "com.kiyori.runtime"]
+forbid_inherited_runtime = true
+
+[[ownership]]
+id = "kiyori-photo-conversation-groups"
+path = "apps/android/src/main/java/com/kiyori/data/model/PhotoConversationGroups.kt"
+owner = "kiyori-conversation-data-contract"
+sync_zone = "C"
+phase = "android-photo"
+allowed_import_roots = ["com.kiyori.data.model"]
+forbidden_import_roots = ["com.kiyori.app", "com.kiyori.feature", "com.kiyori.runtime", "com.kiyori.integration"]
+forbid_inherited_runtime = true
+
 # 阅读接线只传递显式Intent，不持有书架、文档或阅读任务状态。
 [[ownership]]
 id = "kiyori-reader-chrome-integration"

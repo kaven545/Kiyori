@@ -1,7 +1,7 @@
 <div align="center">
   <img src="apps/android/src/main/assets/logo.svg" width="128" height="128" alt="Kiyori logo">
   <h1>Kiyori</h1>
-  <p><strong>A shared workspace for people and AI · Growing beyond Android</strong></p>
+  <p><strong>A shared Android workspace for people and AI</strong></p>
   <p>People and AI working in the same environment to understand information, use tools, and complete tasks.</p>
   <p>AI Chat · Terminal · Browser · Player · Files · Extensible Workflows</p>
   <p>
@@ -40,16 +40,16 @@ Android screenshots provided by the author on 2026-10-17, with only the top syst
 Home · AI chat · Browser / Toolbox · Dual-pane files · AI extensions. The browser displays the third-party GoTab page; the AI answer is model output rather than a capability guarantee. [All nine screenshots and entry guide (中文)](docs/user-guide/interface_gallery.md).
 
 
-> This repository is the sole **Kiyori main project**, migrating in place to its own Flutter/Dart/Rust architecture, with Android and Windows first. The complete Android host retains Kotlin and application ID `com.kiyori`; Windows currently has a foundation verification entry. [Kiyori Flutter](https://github.com/Kiyori-CN/Kiyori-flutter) has stopped independent development and remains a read-only source and history reference. An existing `com.kiyori` installation may be historical native Kiyori or Flutter; identify its origin, signature and data before installing. See the [identity and data contract](docs/TODO/formal_development_readiness/04_identity_and_data_migration.md).
+> This repository is the sole **Kiyori main project**, focused on Android with Kotlin / Jetpack Compose and the existing Rust/JNI core. Flutter and other product-platform integrations have been retired; see the [architecture decision](docs/doc-src/decisions/0009_android_focus_and_flutter_retirement.md). Identify the origin, signature and data of an existing `com.kiyori` installation before installing; see the [installation contract](docs/doc-src/dev-core/android_installation.md).
 
-**Kiyori connects AI chat, browsing, a terminal, files, documents, and media in a workspace where people can observe and control real tasks.** Android is the current complete application. An incremental Flutter/Dart and Rust migration targets Android, Windows, Linux, macOS, and iOS.
+**Kiyori connects AI chat, browsing, a terminal, files, documents, and media in a workspace where people can observe and control real tasks.** The product focuses on Android, including native experiences on phones, tablets, foldables, and different window sizes.
 
 We want you to be able to set a goal on your phone, investigate and plan with AI, work with real web pages, commands, and files, and inspect both the process and the result. Think of the intended interaction as "Codex on a phone": collaboration organized around tasks, connecting discussion, action, and artifacts, with the experience designed for Android touch input, permissions, storage, and application lifecycles.
 
-**AGI is a long-term research direction.** Kiyori builds on Operit and other open-source foundations. Android has the working AI, browser, terminal, file, and media environment; Windows has foundation integration, while other platforms and full domain migration remain staged work. The [project tour (中文)](docs/user-guide/project_overview.md) explains representative tasks, upstream boundaries, and verification limits.
+**AGI is a long-term research direction.** Kiyori builds on Operit and other open-source foundations. Android has the working AI, browser, terminal, file, and media environment; future development focuses on Android capabilities, stability, and usability. The [project tour (中文)](docs/user-guide/project_overview.md) explains representative tasks, upstream boundaries, and verification limits.
 
 > [!IMPORTANT]
-> **There is no stable release yet.** The [internal pre-release](https://github.com/Kiyori-CN/Kiyori/releases/tag/v0.1.0-internal) provides Android ARM64 Debug native and hybrid APKs for `com.kiyori / 0.1.0+1`. Follow the release instructions and choose native for a first evaluation; hybrid verifies transitional Flutter/Rust integration. Check the matching checksum and corresponding-source notes. Building from source is also supported. Kiyori applications and companion APKs keep development version `0.1.0 / 1`; use SHA-256 to distinguish builds. Verify the package, signature and digest before installation. The main app cannot normally downgrade from `versionCode 45` to `1`, and the previous accessibility support and Desktop APKs require reinstallation; see the [installation restrictions](docs/doc-src/dev-core/cross_platform_android_upgrade.md). Uninstalling deletes the corresponding app's private data, so first make a recoverable backup. Implementation, automated checks, physical-device behavior, and release readiness are evaluated separately. See the [development plans](docs/TODO/README.md) for each workstream.
+> **There is no stable release yet.** The [internal pre-release](https://github.com/Kiyori-CN/Kiyori/releases/tag/v0.1.0-internal) has historical records of Android ARM64 Debug native and hybrid APKs for `com.kiyori / 0.1.0 / 1`; this change does not update remote assets. Current source builds native only. Follow the release instructions and verify the native package for a first evaluation; historical hybrid packages correspond to earlier transitional source. Check the matching checksum and corresponding-source notes. Building from source is also supported. Kiyori applications and companion APKs keep development version `0.1.0 / 1`; use SHA-256 to distinguish builds. Verify the package, signature and digest before installation. The main app cannot normally downgrade from `versionCode 45` to `1`, and the previous accessibility support and Desktop APKs require reinstallation; see the [installation restrictions](docs/doc-src/dev-core/android_installation.md). Uninstalling deletes the corresponding app's private data, so first make a recoverable backup. Implementation, automated checks, physical-device behavior, and release readiness are evaluated separately. See the [development plans](docs/TODO/README.md) for each workstream.
 
 ## Contents
 
@@ -81,9 +81,9 @@ Development follows five directions:
 5. **Design for real Android use.** Account for touch interaction, system permissions, application lifecycles, network conditions, file access, and resource consumption.
 
 The complete Android application currently uses the native product shell, shared browser, and existing AI runtime.
-The migration introduces Kiyori's own architecture: Flutter/Dart presentation, Rust domain and application services,
-and native platform adapters. Each domain retains a single owner while preserving its interface and behavior.
-See the [cross-platform decision](docs/doc-src/decisions/0008_kiyori_flutter_rust_migration.md).
+Kotlin / Jetpack Compose remains the long-term native interface and Android application layer.
+The existing Rust protocol and algorithm core remains behind JNI, with each state owner retained.
+See the [Android architecture decision](docs/doc-src/decisions/0009_android_focus_and_flutter_retirement.md).
 
 ## How people and AI collaborate
 
@@ -262,7 +262,7 @@ Use this overview to choose how to try the project. The [development plans](docs
 | **Implemented foundations** | AI chat and tools, shared browser, terminal, file manager, video and music, document workbench, Bilibili, downloads, memory, extensions, workflows |
 | **User preparation required** | Model services and keys, on-device models, terminal toolchains, extension variables, remote services, permissions |
 | **Continuing development** | Task collaboration across modules, file operations and recovery across environments, and format/service compatibility and device experience in integrated domains |
-| **Cross-platform migration** | Flutter/Dart/Rust foundations are established in this repository; Android retains the complete native host, Windows has a buildable foundation runner, and business migration follows the [workstream](docs/TODO/kiyori_cross_platform_refactor/index.md) |
+| **Android focus** | Native Kotlin/Compose and existing Rust/JNI remain maintained; Flutter and other product platforms are retired. See the [workstream](docs/TODO/android_focus/index.md) for implementation and verification |
 | **Separate acceptance** | Physical touch interaction, OEM behavior, long-running use, network services, model compatibility, performance |
 | **Not provided yet** | A public production release channel or a completion guarantee across all devices and services |
 
@@ -279,7 +279,7 @@ The toolbox brings together the document workbench, built-in utilities, and tool
 | Application ID | `com.kiyori` |
 | Version | See the download notes, [build configuration](apps/android/build.gradle.kts), and actual APK. |
 | Storage | Reserve space for the APK, terminal environment, models, workspaces, and downloads; requirements vary with usage |
-| Acquisition | Choose the native Debug APK for a first evaluation; hybrid is for transitional integration verification. Download from the [internal pre-release](https://github.com/Kiyori-CN/Kiyori/releases/tag/v0.1.0-internal), or build from source below; verify the version, signature and backup before installation |
+| Acquisition | Choose the native Debug APK for a first evaluation; current source builds native only, while historical hybrid packages correspond to the retired route. Download from the [internal pre-release](https://github.com/Kiyori-CN/Kiyori/releases/tag/v0.1.0-internal), or build from source below; verify the version, signature and backup before installation |
 
 The current APK does not target devices or emulators that support only 32-bit ARM or x86/x86_64. Kiyori and Operit have different application IDs and can be installed as independent apps. Data migration requires explicit import.
 
@@ -384,11 +384,10 @@ and [repository quality validation](docs/doc-src/dev-core/QUALITY_VALIDATION.md)
 
 ## Architecture and repository guide
 
-Kiyori's target architecture combines shared Flutter/Dart presentation, a Rust core, and platform adapters.
-The complete Android application currently retains Kotlin, Jetpack Compose, and native engines;
-the hybrid entry embeds shared Flutter and Rust in the same host. Legacy implementations leave after their domains are migrated.
-The Windows runner uses the same shared code but currently provides foundation verification rather than all Android product capabilities.
-WebChat uses React, TypeScript, and Vite. See the [cross-platform architecture](docs/doc-src/architecture/kiyori_cross_platform_architecture.md).
+Kiyori focuses on native Android with Kotlin, Jetpack Compose, and existing native engines.
+Rust serves existing search, AI protocol, and algorithm capabilities through JNI; network, database,
+and permission state stays with its existing owners. WebChat uses React, TypeScript, and Vite.
+See the [Android architecture decision](docs/doc-src/decisions/0009_android_focus_and_flutter_retirement.md).
 
 ### Key design choices
 
@@ -403,8 +402,7 @@ WebChat uses React, TypeScript, and Vite. See the [cross-platform architecture](
 | Directory | Responsibility |
 | --- | --- |
 | `apps/android/` | Product shell, AI, browser, files, and media integration |
-| `apps/kiyori/`, `apps/flutter_module/` | Shared Flutter runners and the transitional Android Add-to-app entry |
-| `packages/`, `crates/` | Shared Dart presentation, typed platform boundaries, Rust core, and FFI |
+| `crates/` | Android Rust core, search, and JNI adapters |
 | `libraries/terminal/` | KiyoriTerminalCore pinned by a Git submodule commit |
 | `libraries/llama/`, `libraries/mnn/`, `libraries/quickjs/` | On-device inference and scripting |
 | `libraries/dragonbones/`, `libraries/mmd/`, `libraries/fbx/`, `libraries/shower/` | Animation, model, and virtual-display modules |
@@ -412,7 +410,7 @@ WebChat uses React, TypeScript, and Vite. See the [cross-platform architecture](
 | `buildSrc/`, `tools/`, `ci/`, `config/` | Build tasks, host tools, validation, and architecture controls |
 | `docs/` | User guides, technical contracts, plans, and historical evidence |
 
-Root settings declares nine Android modules; `buildSrc` is not part of the APK.
+Root settings declares the Android modules; `buildSrc` is not part of the APK.
 See [project context](CONTEXT.md), [repository architecture](docs/doc-src/architecture/repository_architecture.md),
 and [layout conventions](docs/doc-src/dev-core/REPOSITORY_LAYOUT.md) for ownership and compatibility boundaries.
 
@@ -456,7 +454,7 @@ See [privacy, data, and migration](docs/user-guide/privacy_and_data.md). The ful
 | Question | Answer |
 | --- | --- |
 | Has Kiyori achieved AGI or fully autonomous phone operation? | AGI is a research direction. Execution depends on implemented tools, models, permissions, and device conditions. |
-| Is there an official APK? | The [internal asset](https://github.com/Kiyori-CN/Kiyori/releases/tag/v0.1.0-internal) provides native and hybrid Debug APKs for `com.kiyori / 0.1.0+1`, not a stable release; building from source is also supported. Verify the package, signature and SHA-256 before installation; check the backup and downgrade restrictions for an existing `45` installation. |
+| Is there an official APK? | The [internal asset](https://github.com/Kiyori-CN/Kiyori/releases/tag/v0.1.0-internal) retains release notes for historical native/hybrid Debug builds; current source builds native only, not a stable release; building from source is also supported. Verify the package, signature and SHA-256 before installation; check the backup and downgrade restrictions for an existing `45` installation. |
 | Are an API key, Root, or Shizuku required? | Ordinary browsing needs none of them. Configure model authentication, local models, and privileges only for the features you use. |
 | Can I work offline or connect to a desktop model? | Configure local inference and remote services separately. `localhost` on the phone refers to the phone; online tools still need a network. |
 | Are Chrome extensions and all Playwright APIs supported? | Kiyori provides its own extension format, userscripts, and an implemented subset of browser APIs. |

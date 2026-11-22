@@ -2022,7 +2022,6 @@
     }
   ]
 }*/
-Object.defineProperty(exports, "__esModule", { value: true });
 const kiyoriEditorPackage = (function () {
     async function kiyori_editor(params) {
         try {

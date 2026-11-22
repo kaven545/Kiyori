@@ -7,3 +7,4 @@ com.kiyori.app.ai.weather.KiyoriWeatherVisual
 com.kiyori.design.theme.KiyoriSemanticTone
 com.kiyori.design.theme.kiyoriWeatherSunColor
 com.kiyori.design.theme.resolveColors
+com.kiyori.integration.camera.launchPhotoWorkbench

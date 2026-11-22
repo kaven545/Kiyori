@@ -3344,7 +3344,12 @@ class ArchitectureBoundaryTest(unittest.TestCase):
         write(reader_settings, "package com.kiyori.feature.reading\n"
               "import com.kiyori.app.theme.KiyoriTheme\n"
               "fun ReaderHostSettingsContent() { KiyoriTheme { } }\n")
+        photo_activity = "apps/android/src/main/java/com/kiyori/feature/camera/PhotoWorkbenchActivity.kt"
+        write(photo_activity, "package com.kiyori.feature.camera\n"
+              "import com.kiyori.app.theme.KiyoriTheme\n"
+              "fun PhotoContent() { KiyoriTheme { } }\n")
         consumer_entries = [
+            (photo_activity, "com.kiyori.app.theme.KiyoriTheme"),
             ("apps/android/src/main/java/com/kiyori/feature/reading/ReaderHostFilesActivity.kt", "com.kiyori.app.theme.KiyoriTheme"),
             (reader_settings, "com.kiyori.app.theme.KiyoriTheme"),
             (
@@ -3688,6 +3693,10 @@ class ArchitectureBoundaryTest(unittest.TestCase):
 
         consumer_paths = (
             M03_APPLICATION_PATH,
+            'apps/android/src/main/java/com/kiyori/feature/camera/PhotoWorkbenchScreen.kt',
+            'apps/android/src/main/java/com/kiyori/feature/camera/PhotoImageEditors.kt',
+            'apps/android/src/main/java/com/kiyori/feature/camera/PhotoQuestionFloatingService.kt',
+            'apps/android/src/main/java/com/kiyori/feature/camera/PhotoWorkbenchViewModel.kt',
             M04_ROOT_PATH,
             M04D_MAIN_DISPLAY_COORDINATOR_PATH,
             'apps/android/src/main/java/com/kiyori/feature/browser/BrowserBookmarkFiles.kt',

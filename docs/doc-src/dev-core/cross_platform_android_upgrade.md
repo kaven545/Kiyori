@@ -1,5 +1,9 @@
 # Android 连续构建、覆盖升级与数据迁移
 
+> 历史文档：2026-11-22 被 [ADR 0009](../decisions/0009_android_focus_and_flutter_retirement.md) 取代。
+> 下文保留旧方案与观察证据，不再作为当前开发、环境准备或数据接管要求。
+> 当前入口为 [Android 专注专项](../../TODO/android_focus/index.md)。
+
 <!-- doc-toc:start -->
 <details>
 <summary>本页导航</summary>

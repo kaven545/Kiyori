@@ -141,3 +141,5 @@ apps/android/src/test/java/com/kiyori/app/ai/shell/KiyoriSettingsPagesTest.kt	co
 apps/android/src/test/java/com/kiyori/app/ai/shell/KiyoriShellStateTest.kt	com.kiyori.design.theme.KiyoriSemanticTone
 apps/android/src/test/java/com/kiyori/feature/browser/chrome/WebSessionBrowserVisualPolicyTest.kt	com.kiyori.design.theme.KiyoriSemanticTone
 apps/android/src/test/java/com/kiyori/feature/extensions/screens/PackageManagerVisualPolicyTest.kt	com.kiyori.design.theme.KiyoriSemanticTone
+apps/android/src/main/java/com/kiyori/feature/camera/PhotoWorkbenchScreen.kt	com.kiyori.design.theme.KiyoriSemanticTone
+apps/android/src/main/java/com/kiyori/feature/camera/PhotoWorkbenchScreen.kt	com.kiyori.design.theme.resolveColors

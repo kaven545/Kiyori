@@ -12,7 +12,7 @@ class SharedUsageProjectionTest {
     private fun fixtures(): JSONObject {
         val root = generateSequence(File(requireNotNull(System.getProperty("user.dir")))) { it.parentFile }
             .first { File(it, "toolchains.json").isFile }
-        return JSONObject(File(root, "tools/cross_platform/test/usage_parity.json").readText(Charsets.UTF_8))
+        return JSONObject(File(root, "tools/android/test/usage_parity.json").readText(Charsets.UTF_8))
     }
 
     private fun assertProjection(label: String, expected: Any, actual: OpenAIResponsesPayloadAdapter.UsageCounts?) {

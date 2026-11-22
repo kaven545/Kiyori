@@ -163,7 +163,7 @@ mod tests {
     #[test]
     fn shared_kotlin_intent_matrix_preserves_quality_and_disabled_thinking_contract() {
         let fixtures: serde_json::Value = serde_json::from_str(include_str!(
-            "../../../../tools/cross_platform/test/responses_request_parity.json"
+            "../../../../tools/android/test/responses_request_parity.json"
         ))
         .unwrap();
         let parse = |value: &str| match value {

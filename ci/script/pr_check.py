@@ -41,7 +41,7 @@ TOOLPKG_PATTERNS = (
 )
 ANDROID_FULL_PATTERNS = (
     "toolchains.json",
-    "tools/cross_platform/**",
+    "tools/android/**",
     "tools/anima/**",
     "tools/local_image_generation/**",
     "tools/nightmare_mobile/**",
@@ -68,7 +68,6 @@ ANDROID_FULL_PATTERNS = (
     "Cargo.lock",
     "rust-toolchain.toml",
     "crates/**",
-    "packages/**",
     "tools/office_native_build/**",
     "tools/mihomo_runtime/**",
     # The bridge build produces Android runtime assets, so validate source, bundle and APK together.

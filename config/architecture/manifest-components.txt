@@ -143,3 +143,7 @@ activity	com.kiyori.feature.reading.ReaderHostSettingsActivity
 activity	com.kiyori.feature.reading.ReaderHostFilesActivity
 provider	com.kiyori.feature.documents.ReaderDocumentProvider
 authority	${applicationId}.reader.documents
+activity	com.kiyori.feature.camera.PhotoWorkbenchActivity
+activity	com.kiyori.feature.camera.PhotoFloatingWorkbenchActivity
+activity	com.kiyori.feature.camera.PhotoScreenPermissionActivity
+service	com.kiyori.feature.camera.PhotoQuestionFloatingService

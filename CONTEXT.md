@@ -9,35 +9,32 @@
 | Kiyori | 面向 Android 的人机协作应用；当前由产品壳、共享浏览器、文件/媒体及 Operit AI 运行时组成，AGI 是长期研发方向 |
 | Operit AI | 内置 AI 子系统，负责对话、模型、工具、工作流、记忆与扩展运行时 |
 | Android application ID | `com.kiyori` |
-| 产品版本 | 未发布开发期固定 `0.1.0 / 1`，自有辅助 APK 同样固定，Flutter 为 `0.1.0+1`；构建以 Git/SHA-256 区分，与市场兼容版本独立 |
+| 产品版本 | 未发布开发期固定 `0.1.0 / 1`，自有辅助 APK 同样固定；构建以 Git/SHA-256 区分，与市场兼容版本独立 |
 | 仓库 | `Kiyori-CN/Kiyori`；持续开发分支为 `main` |
 | 终端 | `libraries/terminal/` 是 KiyoriTerminalCore 子模块，父仓库锁定 gitlink |
-| 当前发行状态 | 尚无稳定发行；当前身份可从源码构建，也有 Debug hybrid 内测附件，安装身份与降级限制见[安装合同](docs/doc-src/dev-core/cross_platform_android_upgrade.md)；不接收 Operit 更新、补丁或远程公告 |
+| 当前发行状态 | 尚无稳定发行；当前身份可从源码构建，历史内测曾提供 native/hybrid Debug 附件，安装身份与降级限制见[安装合同](docs/doc-src/dev-core/android_installation.md)；不接收 Operit 更新、补丁或远程公告 |
 
 协作愿景不表示已经实现通用智能，也不改变下列唯一运行时与兼容边界。
 定位演进见 [设计决策](docs/doc-src/decisions/0001_kiyori_product_positioning.md)。
 
-2026-10-09 接受 Flutter/Dart/Rust 的五平台目标路线，Android 与 Windows 优先；
-`Kiyori` 为唯一主仓，`Kiyori-flutter` 只读参考。采用最新稳定工具链、原生 Android
-宿主逐领域接管与单一事实所有者，详见 [ADR 0008](docs/doc-src/decisions/0008_kiyori_flutter_rust_migration.md)
-及[跨平台专项](docs/TODO/kiyori_cross_platform_refactor/index.md)。此路线不表示现有领域已迁入 Rust；
-下表继续描述当前有效实现，目标核心由 Kiyori 自有助手与应用服务组成。
+2026-11-22 决定专注 Android，Flutter/Dart 与其他平台产品路线退出。长期采用原生
+Kotlin/Jetpack Compose，保留 Android 已用的 Rust/JNI；不要求继续迁移业务 owner。
+决策见 [ADR 0009](docs/doc-src/decisions/0009_android_focus_and_flutter_retirement.md)，
+实施与验收见 [Android 专注专项](docs/TODO/android_focus/index.md)。
 
-### 共享核心与平台接入
+### Android 与 Rust
 
-| 已接入能力 | 当前边界 |
+| 能力 | 当前边界 |
 | --- | --- |
-| Dart `kiyori_platform` | 类型化宿主观察；绑定代际和采样序号不代表业务修订或授权 |
-| Rust `kiyori_search` | Android JNI / Dart 异步 FFI 共用无状态算法；文件授权、工作区和 Linux 映射仍归原 owner，路径 DTO 不授予权限 |
-| `FileAccessPort` | Android 临时 content URI 与 Windows 临时原生只读句柄；资源读取由 resolver 验权，关闭桥不撤销其他 owner 的持久 SAF 权限 |
-| `TerminalPort` | Android 经原权限系统和 runner 附着同一 TerminalManager；Windows ConPTY 与 Flutter VT 屏幕投影尚未接入 AI 命令账本或 SSH |
-| `BrowserPort` | Android 引用既有 WebSession/WebView，导航批准后核对文档/代际；受理不等于网页就绪，关闭桥不销毁用户会话；Windows 浏览器未接入 |
-| Rust Responses / typed FFI 与 JNI | Android 实际 Responses 能力解析与整条请求编译、工具发现、缓存键和 HTTP 失败分类委托共享核心；Chat/Responses 用量解析及累计合并统一归 Rust，宿主只持有单请求快照；background 流的持久消息快照与可见投影由同一 Rust 提交会话生成，原 Room writer 确认后才释放正文与工具候选，网络、配置、审计、数据库和工具授权仍由原 owner 持有；EOF 不等于成功，候选不授予执行权 |
-| Rust 工具调用协调 | 共享核心校验稳定调用身份、参数、operation/resource/授权代际与 attempt，原 Room 事务持有唯一 CAS；拒绝、取消中、unknown 和已提交结果分别保留，原权限系统与 handler 仍负责真实执行 |
+| 搜索 | `kiyori_search` 经 `kiyori_search_jni` 供文件工具使用；权限、路径映射和工作区仍归原 owner |
+| AI 协议 | `kiyori_core` 经 `kiyori_runtime_jni` 编译 Responses 请求、模型能力、工具发现、缓存摘要与失败分类 |
+| 用量 | Chat/Responses 用量解析与累计归 Rust，Kotlin 持有单请求快照 |
+| 流提交 | 同一 Rust 会话生成持久快照与可见投影，原 Room writer 确认后才发布正文及工具候选；EOF 不等于成功 |
+| 工具协调 | Rust 校验稳定身份、参数、授权代际与 attempt；原 Room CAS、权限系统与 handler 持有真实执行 |
+| 记忆 | Rust 提供冻结输入的算法，ObjectBox/向量、配置和 UI 仍归原 owner |
 
-各端口的生命周期、UTF-8 读取、资源限制、请求缓存摘要和提交确认规则由
-[跨语言边界](docs/doc-src/contracts/cross_platform_runtime_boundary.md)维护，验收见跨平台专项。
-这些共享实现不表示现有业务状态、AI 授权执行或工作区已被迁移。
+网络、数据库、凭据、审计、文件/浏览器/终端和工具授权保持原唯一所有者。
+现行边界见 [Android Rust 合同](docs/doc-src/contracts/android_rust_runtime_boundary.md)。
 
 ## 唯一所有权
 
@@ -126,11 +123,11 @@ OpenAI 搜索提供独立查询与来源页面；模型服务商保存网站选�
 - `src/compatibility/java` 与 `src/compatibility/aidl` 保留系统组件、JNI/AIDL、插件 Java 桥及持久化类型的稳定身份；库中的 native 绑定也保持原协议名称。Gradle namespace 仍为 `com.ai.assistance.operit`。
 - `com.kiyori.capability` 定义跨领域能力，`com.kiyori.integration.ai` 适配 AI 运行时；目录和包名不决定状态所有权，既有实现边界与后续计划见 [架构专项](docs/TODO/kiyori_architecture_refactor/index.md)。
 - 根 settings 声明原有九个 Android 模块及 `reader`、`reader:book`、`reader:rhino`；`buildSrc` 只持有 Gradle 任务实现，不进入 APK。app 注册任务并提供 Variant 输入；宿主工具统一由 `tools/` 按职责管理，详细边界见 [仓库与源码架构](docs/doc-src/architecture/repository_architecture.md)。
-- 平台产物统一进入根 `build/<平台>/`；Android 模块以 Gradle ID 隔离，主 Debug APK 为 `build/android/app/outputs/apk/debug/app-debug.apk`。核验脚本只写旁车信息，同变体包原位覆盖，不复制历史安装包；五平台接线边界见[产物布局](docs/doc-src/dev-core/cross_platform_validation.md#产物模式与命名)。
+- 平台产物统一进入根 `build/<平台>/`；Android 模块以 Gradle ID 隔离，主 Debug APK 为 `build/android/app/outputs/apk/debug/app-debug.apk`。核验脚本只写旁车信息，同变体包原位覆盖，不复制历史安装包；唯一原生模式见[产物布局](docs/doc-src/dev-core/android_validation.md#产物模式与命名)。
 - Android native staging 与源码下载缓存归根 `.cxx/android/<模块ID>`，编译树按配置/ABI 隔离；受保护的办公输入归 `apps/android/libs/office-runtime-arm64`，`work` 只承载临时实验与报告。
 - Gradle namespace、AIDL/JNI、稳定组件、数据库、偏好、备份、工作区、ToolPkg/MCP 和 `.operit/config.json` 保持兼容；当前自有 action 使用 `com.kiyori.*`，OAuth scheme 使用 `kiyori://`，不同时注册旧 Android 对照版路由。
 - 新内置脚本采用 Kiyori 展示名与约定的 `com.kiyori.*`、`remote_kiyori`、`kiyori-pc-agent` 标识；历史 Operit 输入只按显式兼容契约导入。
-- 新建 Java/Go/Node/TypeScript/Flutter 模板采用 Kiyori 工程名与对应包目录，已有工作区不自动改名；旧夜间发布工具已退出，构建与实包审计统一使用自有跨平台入口。
+- 新建 Java/Go/Node/TypeScript/Flutter 模板采用 Kiyori 工程名与对应包目录，已有工作区不自动改名；旧夜间发布工具已退出，构建与实包审计统一使用 `tools/android` 入口。
 - Windows 工具包保持 `windows_control` / `WINDOWS_AGENT_*` 兼容；手机配置与执行共用现有环境变量所有者，电脑管理与远程执行分端口、共用服务状态。连接与文件限制见扩展契约。
 - `BuildConfig.OPERIT_MARKET_COMPAT_VERSION` 服务市场 `minAppVer/maxAppVer` 判断，不能用 Kiyori 的 `versionName` 替代。
 - Kiyori 是独立 application ID，不能覆盖旧 Operit 安装；迁移通过用户明确选择的备份或文件入口。

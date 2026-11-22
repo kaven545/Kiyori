@@ -3,6 +3,7 @@ package com.kiyori.platform.storage
 import android.content.Context
 import android.os.Environment
 import java.io.File
+import java.io.IOException
 
 /**
  * Kiyori 目录布局的唯一计算 owner。
@@ -11,9 +12,17 @@ import java.io.File
  * 如果在 facade 或消费者中重新拼接路径，同一数据可能被写入两个不同目录。
  */
 object KiyoriPaths {
-    fun photoConversationImagesDir(context: Context, chatId: String): File {
-        require(chatId.isNotBlank() && chatId != "." && chatId != ".." && '/' !in chatId && '\\' !in chatId)
-        return ensureDir(File(File(File(context.filesDir, PRIVATE_DIR_NAME), "photo-conversations"), chatId))
+    fun photoConversationImagesDir(context: Context, chatId: String): File =
+        photoConversationImagesDir(context.filesDir, chatId)
+
+    internal fun photoConversationImagesDir(filesDir: File, chatId: String): File {
+        // 聊天身份可能来自导入；复用统一单段规则，拒绝控制字符和隐式裁剪产生的别名。
+        requireSafePathSegment(chatId, "chatId")
+        val directory = File(File(File(filesDir, PRIVATE_DIR_NAME), "photo-conversations"), chatId)
+        if (!directory.isDirectory && !directory.mkdirs() && !directory.isDirectory) {
+            throw IOException("无法创建图片会话目录")
+        }
+        return directory
     }
     fun imageProcessingModelsDir(context: Context): File = File(context.filesDir, "Kiyori/models/image-processing").apply { mkdirs() }
     fun imageProcessingRuntimeDir(context: Context): File = File(context.filesDir, "Kiyori/image-processing-runtime").apply { mkdirs() }

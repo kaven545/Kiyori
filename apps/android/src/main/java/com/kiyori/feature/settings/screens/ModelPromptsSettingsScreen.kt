@@ -3419,7 +3419,7 @@ fun TagDialog(
     val descriptionEditor = rememberPromptEditorState(tag.id, "description", tag.description)
     val promptEditor = rememberPromptEditorState(tag.id, "promptContent", tag.promptContent)
 
-        AlertDialog(
+    AlertDialog(
         onDismissRequest = { if (!busy) onDismiss() },
             title = {
                 Text(

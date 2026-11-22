@@ -384,7 +384,7 @@ jobs:
 
       - name: Prepare pinned CMake and Ninja
         if: steps.plan.outputs.android_full == 'true'
-        run: python3 -B tools/cross_platform/prepare_ci_native.py
+        run: python3 -B tools/android/prepare_ci_native.py
 
       - name: Compile changed Android resources
         if: steps.plan.outputs.android_resources == 'true'
@@ -484,16 +484,16 @@ jobs:
           cargo +1.100.0 test --locked -p kiyori_search -p kiyori_core --features kiyori_core/anima-tokenizer
           cargo +1.100.0 build --locked -p kiyori_search_jni -p kiyori_runtime_jni
           java --enable-native-access=ALL-UNNAMED -Xcheck:jni \
-            tools/cross_platform/test/jni_search/com/kiyori/platform/search/KiyoriNativeSearch.java \
+            tools/android/test/jni_search/com/kiyori/platform/search/KiyoriNativeSearch.java \
             target/debug/libkiyori_search_jni.so
           java --enable-native-access=ALL-UNNAMED -Xcheck:jni \
-            tools/cross_platform/test/jni_runtime/com/kiyori/platform/ai/KiyoriResponsesCore.java \
+            tools/android/test/jni_runtime/com/kiyori/platform/ai/KiyoriResponsesCore.java \
             target/debug/libkiyori_runtime_jni.so
           java --enable-native-access=ALL-UNNAMED -Xcheck:jni \
-            tools/cross_platform/test/jni_runtime/com/kiyori/platform/memory/KiyoriMemoryCore.java \
+            tools/android/test/jni_runtime/com/kiyori/platform/memory/KiyoriMemoryCore.java \
             target/debug/libkiyori_runtime_jni.so
           java --enable-native-access=ALL-UNNAMED -Xcheck:jni \
-            tools/cross_platform/test/jni_runtime/com/kiyori/platform/anima/AnimaTokenizerBridge.java \
+            tools/android/test/jni_runtime/com/kiyori/platform/anima/AnimaTokenizerBridge.java \
             target/debug/libkiyori_runtime_jni.so
 
       - name: Run Android JVM checks
@@ -541,7 +541,7 @@ jobs:
           "$JAVA_HOME/bin/keytool" -exportcert -keystore "$HOME/.android/debug.keystore" \
             -storepass android -alias androiddebugkey -file "$RUNNER_TEMP/kiyori-debug-certificate.der"
           signer_sha=$(sha256sum "$RUNNER_TEMP/kiyori-debug-certificate.der" | cut -d ' ' -f 1)
-          python3 -B tools/cross_platform/audit_android.py build/android/app/outputs/apk/debug/app-debug.apk \
+          python3 -B tools/android/audit_android.py build/android/app/outputs/apk/debug/app-debug.apk \
             --expected-certificate-sha256 "$signer_sha" --report build/reports/android/apk-audit.json
           python3 -B tools/realsr_runtime/audit_apk.py build/android/app/outputs/apk/debug/app-debug.apk \
             --report build/reports/android/image-processing-audit.json

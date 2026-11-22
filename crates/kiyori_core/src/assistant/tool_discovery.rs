@@ -78,7 +78,7 @@ mod tests {
     #[test]
     fn shared_kotlin_discovery_fixtures_preserve_threshold_eager_tools_and_source() {
         let fixtures: Value = serde_json::from_str(include_str!(
-            "../../../../tools/cross_platform/test/responses_request_parity.json"
+            "../../../../tools/android/test/responses_request_parity.json"
         ))
         .unwrap();
         for case in fixtures["tool_discovery_cases"].as_array().unwrap() {

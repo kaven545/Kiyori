@@ -1,6 +1,5 @@
 package com.kiyori.feature.camera
 
-import android.app.Activity
 import android.content.Context
 import android.content.Intent
 import android.graphics.Color
@@ -11,13 +10,6 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.viewModels
 import com.kiyori.app.theme.KiyoriTheme
-
-/** 首页搜索框相机与 AI 附件「拍照」的统一入口；不经过一次性组合状态，避免重组时重复启动。 */
-internal fun launchPhotoWorkbench(context: Context, tool: PhotoTool = PhotoTool.QUESTION, useCurrentChat: Boolean = false, chatId: String? = null) {
-    val intent = PhotoWorkbenchActivity.intent(context, tool, useCurrentChat, chatId)
-    if (context !is Activity) intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-    context.startActivity(intent)
-}
 
 open class PhotoWorkbenchActivity : ComponentActivity() {
     private val model: PhotoWorkbenchViewModel by viewModels()
@@ -56,9 +48,4 @@ open class PhotoWorkbenchActivity : ComponentActivity() {
          */
         internal fun screenshotIntent(context: Context, uri: android.net.Uri) = Intent(context, PhotoFloatingWorkbenchActivity::class.java).setData(uri).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
     }
-}
-
-/** 搜题球专用宿主：独立任务、不进最近任务；结束时移除整个任务，返回点击搜题球前的应用。 */
-class PhotoFloatingWorkbenchActivity : PhotoWorkbenchActivity() {
-    override fun closeWorkbench() = finishAndRemoveTask()
 }

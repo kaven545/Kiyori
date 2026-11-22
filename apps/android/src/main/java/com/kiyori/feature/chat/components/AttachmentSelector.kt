@@ -78,8 +78,7 @@ import com.kiyori.runtime.extensions.toolpkg.PackageManager as ToolPackageManage
 import com.kiyori.runtime.tools.AIToolHandler
 import com.kiyori.ui.components.KiyoriSearchField
 import com.kiyori.ui.components.kiyoriIconColor
-import com.kiyori.feature.camera.launchPhotoWorkbench
-import com.kiyori.feature.camera.PhotoTool
+import com.kiyori.integration.camera.launchPhotoAttachmentWorkbench
 import kotlinx.coroutines.launch
 import androidx.compose.ui.platform.LocalResources
 
@@ -565,7 +564,7 @@ private fun rememberPhotoWorkbenchLauncher(
     val latestOnDismiss by rememberUpdatedState(onDismiss)
     // 直接启动工作台 Activity；不经过一次性组合状态，避免重组或重建时重复打开相机。
     return {
-        launchPhotoWorkbench(context, PhotoTool.ASK_AI, useCurrentChat = true, chatId = latestChatId)
+        launchPhotoAttachmentWorkbench(context, latestChatId)
         latestOnDismiss()
     }
 }

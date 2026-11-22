@@ -30,3 +30,7 @@ apps/android/src/main/java/com/kiyori/platform/services/floating/ToolPkgFloating
 apps/android/src/main/java/com/kiyori/platform/services/floating/ToolPkgFloatingWindowRuntime.kt
 apps/android/src/main/java/com/kiyori/platform/services/floating/ToolPkgFloatingWindowSession.kt
 apps/android/src/main/java/com/kiyori/runtime/extensions/toolpkg/floating/ToolPkgFloatingWindowController.kt
+apps/android/src/main/java/com/kiyori/feature/camera/PhotoWorkbenchScreen.kt
+apps/android/src/main/java/com/kiyori/feature/camera/PhotoImageEditors.kt
+apps/android/src/main/java/com/kiyori/feature/camera/PhotoQuestionFloatingService.kt
+apps/android/src/main/java/com/kiyori/feature/camera/PhotoWorkbenchViewModel.kt

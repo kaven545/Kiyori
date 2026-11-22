@@ -23,6 +23,9 @@ app 和内置阅读的 compile SDK 为 37.2，因此 Android Build 与 PR Check 
 根 `Cargo.lock` 与共享 crates 进入构建缓存/路径范围；Dart/Windows 引擎仍由本机专用入口验证。
 此接线不代表未启用的远端 Actions 已运行。
 
+上述 Dart/Windows 引擎是当日路线的历史描述。2026-11-22 后产品仅为原生 Android，
+现行 Rust/JNI 与工具入口见 [Android 专项](../android_focus/index.md)；不再执行退役引擎验证。
+
 2026-07-23 核对 `Kiyori-CN/Kiyori` 时，三个 workflow 文件均为 active，但仓库级 GitHub Actions 权限为 `enabled=false`。`main` 的推送事件已经到达 GitHub，Actions run 与 commit check 仍为 0；这属于远端仓库设置问题，不是 workflow 的 branch 或 path 条件未命中。
 
 2026-10-08 通过 GitHub API 重新核对数字 ID `1307864617`：仓库为 private、默认 `main`，

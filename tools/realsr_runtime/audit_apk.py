@@ -9,7 +9,7 @@ import gzip
 import io
 
 ROOT = Path(__file__).resolve().parents[2]
-sys.path.insert(0, str(ROOT / "tools/cross_platform"))
+sys.path.insert(0, str(ROOT / "tools/android"))
 from audit_android import inspect_elf, verify_cpp_closure
 
 PROGRAMS = {f"lib/arm64-v8a/libkiyori_{name}.so" for name in ("realsr", "realcugan", "mnnsr")}

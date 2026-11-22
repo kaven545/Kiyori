@@ -21,7 +21,7 @@ class ResponsesCompilerSharedParityTest {
     private fun fixtures(): JSONObject {
         val root = generateSequence(File(requireNotNull(System.getProperty("user.dir")))) { it.parentFile }
             .first { File(it, "toolchains.json").isFile }
-        return JSONObject(File(root, "tools/cross_platform/test/responses_compiler_parity.json").readText(Charsets.UTF_8))
+        return JSONObject(File(root, "tools/android/test/responses_compiler_parity.json").readText(Charsets.UTF_8))
     }
 
     private fun providerType(case: JSONObject): ApiProviderType =

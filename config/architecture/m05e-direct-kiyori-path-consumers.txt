@@ -22,3 +22,4 @@ apps/android/src/main/java/com/kiyori/platform/storage/ToolPkgStorageService.kt
 apps/android/src/main/java/com/kiyori/data/anima/AnimaModelRepository.kt
 apps/android/src/main/java/com/kiyori/data/imagegeneration/LocalImageLibrary.kt
 apps/android/src/main/java/com/kiyori/data/imagegeneration/LocalPromptLibrary.kt
+apps/android/src/main/java/com/kiyori/feature/camera/PhotoWorkbenchViewModel.kt

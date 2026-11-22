@@ -8,7 +8,7 @@ import subprocess
 import tempfile
 import unittest
 
-SCRIPT = Path(__file__).resolve().parents[2] / "tools/cross_platform/prune_android_history.ps1"
+SCRIPT = Path(__file__).resolve().parents[2] / "tools/android/prune_android_history.ps1"
 
 
 @unittest.skipUnless(os.name == "nt" and shutil.which("pwsh"), "Windows PowerShell cleanup entry")

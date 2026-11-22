@@ -39,7 +39,7 @@ set DEFAULT_JVM_OPTS="-Xmx64m" "-Xms64m" "--enable-native-access=ALL-UNNAMED"
 @rem A new terminal may inherit the shared current JDK rather than this project's
 @rem pinned version. Resolve it before Java starts, without changing the caller.
 set "KIYORI_GRADLE_JAVA_HOME="
-for /f "delims=" %%i in ('""%SystemRoot%\System32\WindowsPowerShell\v1.0\powershell.exe" -NoProfile -NonInteractive -ExecutionPolicy Bypass -File "%APP_HOME%\tools\cross_platform\select_gradle_jdk.ps1""') do set "KIYORI_GRADLE_JAVA_HOME=%%i"
+for /f "delims=" %%i in ('""%SystemRoot%\System32\WindowsPowerShell\v1.0\powershell.exe" -NoProfile -NonInteractive -ExecutionPolicy Bypass -File "%APP_HOME%\tools\android\select_gradle_jdk.ps1""') do set "KIYORI_GRADLE_JAVA_HOME=%%i"
 if not defined KIYORI_GRADLE_JAVA_HOME goto fail
 set "JAVA_HOME=%KIYORI_GRADLE_JAVA_HOME%"
 set "PATH=%JAVA_HOME%\bin;%PATH%"

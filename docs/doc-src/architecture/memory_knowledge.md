@@ -86,12 +86,13 @@ Application scope 中首帧后启动的自动保存任务。记忆库默认投�
 
 ## 存储、兼容与索引
 
-Rust `kiyori_core::memory` 是文档分块与图扩展的唯一算法；Android 通过既有 runtime JNI 库，
-Flutter 通过 `kiyori_bridge` 的 `MemoryPort` 异步 FFI 调用，使用类型化分块/图投影 DTO 和严格回执解析。
+Rust `kiyori_core::memory` 提供文档分块与图扩展算法接口；Android 通过既有 runtime JNI 库调用，
+实际业务接线以 `MemoryRepository` 和 `KiyoriMemoryCore` 的消费者为准。Flutter 的 MemoryPort 已退役，
+存储和检索仍由原 owner 持有，见 [Android Rust 边界](../contracts/android_rust_runtime_boundary.md)。
 分块返回 UTF-16 `[start,end)`，保持 200 万单元输入上限、1800 单元
 区块与 160 单元重叠，优先句/段边界且不拆代理对；正文由平台按偏移读取，不在 Rust 建第二个库。
 JSON 图快照使用独立 `version=1`，输入为已限定范围的 ID/分数/关系，不含内容或路径。
-64 位 ID 保持整数（Flutter 端手工编码 i64，避免转换为双精度），边权与分数必须有限；错误返回稳定代码，
+64 位 ID 保持整数，避免转换为双精度；边权与分数必须有限，错误返回稳定代码，
 JNI 捕获 panic，不回退旧实现。
 
 图扩展固定原始检索前十种子的分数；同分按 ID 排序，关系排序后累加，阻止环与遍历顺序

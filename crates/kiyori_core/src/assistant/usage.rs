@@ -317,7 +317,7 @@ mod tests {
     #[test]
     fn shared_usage_fixtures_match_standalone_and_cumulative_projections() {
         let fixture: Value = serde_json::from_str(include_str!(
-            "../../../../tools/cross_platform/test/usage_parity.json"
+            "../../../../tools/android/test/usage_parity.json"
         ))
         .unwrap();
         for case in fixture["cases"].as_array().unwrap() {

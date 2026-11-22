@@ -2,14 +2,7 @@
   "schemaVersion": 1,
   "observedOn": "2026-11-14",
   "policy": "Latest stable releases, pinned explicitly; no silent downgrade. Android Compose ABI compatibility exceptions are recorded in docs/TODO/music_player_migration/index.md (2026-11-07).",
-  "preparationStatus": "android_windows_foundation_ready",
-  "flutter": {
-    "version": "3.50.0",
-    "dartVersion": "3.14.0",
-    "channel": "stable",
-    "windowsArchiveSha256": "35fb843409c80a1c69b64bbae1756bba437222f909622d83540e266e1759aab8",
-    "source": "https://storage.googleapis.com/flutter_infra_release/releases/releases_windows.json"
-  },
+  "preparationStatus": "android_product_with_host_jni_tests",
   "rust": {
     "version": "1.100.0",
     "edition": "2024",
@@ -19,15 +12,12 @@
     ],
     "source": "https://doc.rust-lang.org/releases.html"
   },
-  "flutterRustBridge": {
-    "version": "2.13.0",
-    "source": "https://pub.dev/packages/flutter_rust_bridge"
-  },
   "android": {
     "agp": "9.5.1",
     "kotlin": "2.4.21",
-    "gradle": "9.9.1",
-    "gradleDistributionSha256": "d8a18a7a841dd5df825d35a685fad6f2d7f12ac0c280e57b67c27b4a520ba228",
+    "gradle": "9.9.2",
+    "gradleReviewedOn": "2026-11-22",
+    "gradleDistributionSha256": "971fcd7150ca4ba04852c0b2ca0d2d0ab9468e14b03473eab19528809914c76b",
     "ndk": "30.0.16248370",
     "compileSdk": 37,
     "compileSdkMinor": 2,
@@ -48,8 +38,10 @@
     "source": "https://adoptium.net/temurin/releases"
   },
   "cmake": {
-    "version": "4.5.0",
-    "linuxArchiveSha256": "81f0d5b0960fb6adc8197030ffc827fba937640d51e73e39e0e9e40d88c66f6f",
+    "version": "4.5.1",
+    "reviewedOn": "2026-11-22",
+    "linuxArchiveSha256": "83b71181fb62b4fe8f26067a9321448572e7a43bd04ff6c7f54a24c33698f16d",
+    "windowsArchiveSha256": "bfe6eadb245dc8213e0d3feea316b520cb2aae92f5667ffd76059ba6b05c430c",
     "source": "https://cmake.org/download/"
   },
   "ninja": {
@@ -71,7 +63,7 @@
     "version": "1.27.4",
     "source": "https://go.dev/dl/?mode=json"
   },
-  "windows": {
+  "windowsHost": {
     "visualStudioVersion": "18.11.3",
     "visualStudioChannel": "VisualStudio.18.Release",
     "msvcVersion": "14.51.36231",
@@ -80,18 +72,10 @@
     "sdkRoot": "D:/Windows Kits/10",
     "target": "x64",
     "source": "https://learn.microsoft.com/en-us/visualstudio/releases/2026/release-history",
-    "status": "foundation_verified_device_acceptance_separate"
+    "status": "host_compilation_and_jni_tests_only",
+    "purpose": "Rust host compilation and JVM/JNI tests; no Windows product runner."
   },
-  "ios": {
-    "status": "verification_pending_no_apple_host",
-    "versionPolicy": "Latest stable Xcode, Swift and SDK on entry to this stage."
-  },
-  "macos": {
-    "status": "verification_pending_no_apple_host",
-    "versionPolicy": "Latest stable Xcode and SDK on entry to this stage."
-  },
-  "linux": {
-    "status": "verification_pending_no_linux_desktop_host",
-    "initialTarget": "x86_64-unknown-linux-gnu"
-  }
+  "productPlatforms": [
+    "android"
+  ]
 }

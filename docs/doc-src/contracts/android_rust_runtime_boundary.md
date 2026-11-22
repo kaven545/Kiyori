@@ -1,0 +1,64 @@
+# Android 与 Rust 运行时边界
+
+本契约维护原生 Android 经 JNI 使用 Rust 的现行边界，方向依据
+[ADR 0009](../decisions/0009_android_focus_and_flutter_retirement.md)。它不要求逐领域迁移业务，
+不包含已退役的 Dart/Flutter 端口。源码行为与本轮验收分别记录在领域合同和
+[Android 专注专项](../../TODO/android_focus/index.md)。
+
+## 适用范围
+
+| Rust 模块 | Android 消费者与职责 |
+| --- | --- |
+| `kiyori_search` / `kiyori_search_jni` | `StandardFileSystemTools` → `KiyoriNativeSearch`；唯一无状态内容搜索算法 |
+| `kiyori_core` / `kiyori_runtime_jni` | `KiyoriResponsesCore`；请求编译、模型能力、工具发现、缓存摘要、用量和 HTTP 失败分类 |
+| 提交会话 | `KiyoriCommittedResponsesStream`；流候选、持久消息快照与可见投影的同一 Rust 状态 |
+| 工具协调 | `KiyoriToolInvocationCoordinator`；稳定身份、参数、授权代际、attempt 与状态转换校验 |
+| 记忆算法 | `KiyoriMemoryCore`；不可变输入的文档规划与图扩展接口，实际入口以消费者为准 |
+| tokenizer feature | 现有 `AnimaTokenizerBridge` 与原生模型算法兼容边界；保留不表示当前 Nightmare UI 使用此路径 |
+
+`kiyori_ffi` 与 FRB 已退出。JNI 名称、JSON 协议版本和限制保持现有实现，不因语言职责调整更名。
+Flutter 项目模板是用户可创建的开发材料，不是应用运行时。
+
+## 一个领域一个事实所有者
+
+Android UI、导航和生命周期由 Kotlin/Compose 持有；HTTP 客户端、模型配置、Room、ObjectBox、
+审计、凭据、文件授权、工作区、终端及真实工具 handler 继续由原 owner 持有。
+Rust 不能从路径 DTO、流候选、工具名称或 JNI 调用推导权限，也不打开产品数据库或另建网络栈。
+现有文件/终端/浏览器能力继续经原工具和权限系统使用，不再经过 Flutter MethodChannel。
+
+## Responses 请求编译与失败决策
+
+请求能力解析、完整请求装配、thinking/reasoning replay、tool discovery、prompt cache key 和
+用量投影由原 Rust 实现完成。Kotlin 冻结真实配置和历史后调用 JNI，并由原客户端发起 HTTP。
+请求编译失败明确终止，不调用旧实现改变语义；Chat/Responses 用量保留供应商原始口径及
+累计合并规则，不能把缺失字段伪装成零或把快照重复累计。
+
+background Responses 由同一提交会话产生持久消息候选与可见投影。原 Room writer 确认准确
+事件提交后，才发布正文和工具候选；错误、拒绝和终态也遵守持久化顺序。EOF 不等于成功。
+序号、response 身份、工具身份、pending/unknown 与恢复游标按原协议校验，不重新编号。
+网络失败后的续接只访问已知的同一 response；不因取消或未知提交而重新 POST 制造副作用。
+具体请求与执行语义继续见 [AI 请求与执行](ai_execution.md)。
+
+## 工具调用协调与唯一账本
+
+Rust 只校验/投影调用身份、operation/resource、参数、授权 generation、attempt 和状态转换。
+原 Room 事务持有唯一 CAS，原权限系统及 handler 决定实际执行；流中出现工具候选不是执行授权。
+拒绝、取消中、结果已提交、未知提交必须分别保留；重复回执不能重复发布或倒退游标。
+取消请求、底层取消确认和已提交副作用分别记录，不能把未知状态当成未执行。
+
+## 搜索、资源与错误
+
+搜索输入路径已经由原文件 owner 验权并完成 Android/Linux 映射，Rust 返回结果不授予路径权限。
+沿用流式扫描、匹配计数、Unicode/CRLF 和预览摘要合同；无效模式、I/O、取消和超限明确失败，
+不能静默截断输入或将失败伪装成零命中。JNI 的局部引用、UTF-8/UTF-16 范围、原生会话句柄
+及释放规则由相应适配维护；已关闭句柄不能复用，旧异步回调不能覆盖新代际。
+
+记忆算法消费冻结的范围、分数和边，不接管 ObjectBox 实体或向量存储。模型 tokenizer 输入
+继续遵守原模型 lease、来源摘要、长度及 token 范围，不在本次替换模型或推理后端。
+
+## 敏感数据与验证
+
+JNI 层不自行读取 API Key、账号、Cookie、路径权限或数据库；敏感诊断依照原日志/审计脱敏。
+协议夹具在 `tools/android/test/`，Rust、真实 Java/JNI 和 Kotlin 消费相同输入。
+宿主回归与 Android APK/JNI/16 KB 审计分别提供证据；真实设备、真实模型、覆盖升级和
+进程故障恢复仍须按对应专项记录，构建通过不解除 `verification_pending`。

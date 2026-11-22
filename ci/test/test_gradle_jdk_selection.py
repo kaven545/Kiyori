@@ -49,9 +49,9 @@ public class GradleWrapperMain {
         self.temporary = tempfile.TemporaryDirectory(prefix="kiyori jdk launcher ")
         self.addCleanup(self.temporary.cleanup)
         self.root = Path(self.temporary.name)
-        self.selector = self.root / "tools/cross_platform/select_gradle_jdk.ps1"
+        self.selector = self.root / "tools/android/select_gradle_jdk.ps1"
         self.selector.parent.mkdir(parents=True)
-        shutil.copyfile(REPOSITORY / "tools/cross_platform/select_gradle_jdk.ps1", self.selector)
+        shutil.copyfile(REPOSITORY / "tools/android/select_gradle_jdk.ps1", self.selector)
         shutil.copyfile(REPOSITORY / "gradlew.bat", self.root / "gradlew.bat")
         (self.root / "toolchains.json").write_text(json.dumps(self.contract), encoding="utf-8")
         wrapper = self.root / "gradle/wrapper/gradle-wrapper.jar"

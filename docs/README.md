@@ -23,7 +23,7 @@
 | 参与开发 | [贡献指南](doc-src/dev-core/CONTRIBUTING.md) |
 | 理解仓库目录和本地输入边界 | [仓库布局](doc-src/dev-core/REPOSITORY_LAYOUT.md) |
 | 理解源码分层与构建职责 | [仓库与源码架构](doc-src/architecture/repository_architecture.md) |
-| 开始 Flutter/Dart/Rust 重构 | [跨平台实施计划](TODO/kiyori_cross_platform_refactor/index.md) · [最新稳定工具链](doc-src/dev-core/cross_platform_toolchains.md) |
+| 原生 Android 开发与 Rust/JNI | [Android 专注专项](TODO/android_focus/index.md) · [Android 工具链](doc-src/dev-core/android_toolchains.md) |
 | 查找宿主开发工具 | [工具索引](../tools/README.md) |
 | 理解 AI 对话详情、审计链与导入导出 | [AI 对话详情与完整审计](doc-src/dev-core/AI_CONVERSATION_AUDIT.md) |
 | 运行本地与 CI 门禁 | [`ci/README.md`](../ci/README.md) |
@@ -59,7 +59,7 @@
 
 ## 当前架构入口
 
-- [跨平台目标架构与逐领域迁移决策](doc-src/decisions/0008_kiyori_flutter_rust_migration.md)
+- [Android 专注与 Flutter 退役决策](doc-src/decisions/0009_android_focus_and_flutter_retirement.md)
 - [Kiyori 产品定位与 Operit AI 边界](doc-src/decisions/0001_kiyori_product_positioning.md)
 - [模态 AI 左抽屉导航](doc-src/decisions/0004_modal_ai_drawer_navigation.md)
 - [UI 设计来源层级](doc-src/decisions/0003_ui_design_source_hierarchy.md)

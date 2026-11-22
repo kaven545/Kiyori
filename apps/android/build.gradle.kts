@@ -581,13 +581,6 @@ android {
         resValues = true
     }
     sourceSets {
-        if (providers.gradleProperty("kiyori.flutter.foundation").orNull == "true") {
-            // 探针必须在宿主模块委派已有 owner；独立 library 无法消费宿主的内部边界。
-            getByName("debug") {
-                java.directories += "foundation/src/main/java"
-                kotlin.directories += "foundation/src/main/java"
-            }
-        }
         getByName("main") {
             // Keep persisted, native and external class identities in one explicit boundary.
             // Both roots compile into the same module, so this introduces no second runtime.
@@ -1147,7 +1140,7 @@ val buildNativeRuntime =
         cargoWorkspaceFile.set(rootProject.layout.projectDirectory.file("Cargo.toml"))
         cargoToolchainFile.set(rootProject.layout.projectDirectory.file("rust-toolchain.toml"))
         rustSourceDirectory.set(rootProject.layout.projectDirectory.dir("crates/kiyori_runtime_jni/src"))
-        dependencyInputs.from(rootProject.file("crates/kiyori_core/Cargo.toml"), rootProject.file("crates/kiyori_core/src"), rootProject.file("tools/cross_platform/test"))
+        dependencyInputs.from(rootProject.file("crates/kiyori_core/Cargo.toml"), rootProject.file("crates/kiyori_core/src"), rootProject.file("tools/android/test"))
         libraryName.set("kiyori_runtime_jni")
         rustTarget.set("aarch64-linux-android")
         rustToolchain.set("1.100.0")
@@ -1167,7 +1160,7 @@ val buildHostRuntime = tasks.register<Exec>("buildHostRuntime") {
     inputs.files(rootProject.file("Cargo.toml"), rootProject.file("Cargo.lock"), rootProject.file("rust-toolchain.toml"))
     inputs.dir(rootProject.file("crates/kiyori_runtime_jni"))
     inputs.dir(rootProject.file("crates/kiyori_core"))
-    inputs.dir(rootProject.file("tools/cross_platform/test"))
+    inputs.dir(rootProject.file("tools/android/test"))
     outputs.file(hostRuntimeDirectory.map { it.file("debug/${System.mapLibraryName("kiyori_runtime_jni")}") })
 }
 tasks.withType<org.gradle.api.tasks.testing.Test>().configureEach {
@@ -1358,10 +1351,6 @@ configurations.matching {
 }
 
 dependencies {
-    // R1 只接入内部基础探针，未接管任何旧业务 owner，也不改变默认 APK 的入口。
-    if (providers.gradleProperty("kiyori.flutter.foundation").orNull == "true") {
-        debugImplementation(project(":flutterFoundation"))
-    }
     add(poiOoxmlSanitizerInput.name, libs.poi.ooxml)
     add(bcpkixSanitizerInput.name, libs.bouncycastle.bcpkix)
 

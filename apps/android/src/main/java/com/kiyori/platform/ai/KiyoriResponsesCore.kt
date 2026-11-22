@@ -1,7 +1,7 @@
 package com.kiyori.platform.ai
 
 /**
- * Android 与 Dart 共用同一 Rust 请求编译器。JNI 只接收已装配的请求，不取得 API key、
+ * Android 通过 JNI 调用唯一 Rust 请求编译器。JNI 只接收已装配的请求，不取得 API key、
  * HTTP client 或 Room；编译失败明确终止，禁止通过旧实现静默改变请求语义。
  */
 internal object KiyoriResponsesCore {

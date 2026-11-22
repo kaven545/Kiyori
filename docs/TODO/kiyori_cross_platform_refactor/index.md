@@ -1,5 +1,18 @@
 # Kiyori 跨平台重构实施与验收
 
+> 2026-11-22：用户取消多平台方向，本专项停止后续接管。以下为历史计划与观察证据，
+> 不再授权或要求 Flutter 主入口与其他平台开发。现行决策见
+> [ADR 0009](../../doc-src/decisions/0009_android_focus_and_flutter_retirement.md)，实施见
+> [Android 专注专项](../android_focus/index.md)。保留的 Android Rust 能力继续由现行合同约束。
+
+## 2026-11-22 方向调整与 README 修改依据
+
+- 目标读者：Android 用户与源码贡献者。
+- 变更理由：撤回五平台和 Flutter 迁移方向，明确唯一 Android 产品及新的构建入口。
+- 权威来源：ADR 0009、本轮 Gradle/Cargo/环境工具实际变更与 Android 专注专项。
+- 排版验证：本轮已以起点 SHA 执行文档检查及中英文宽窄屏预览，实际结果在 Android 专注专项记录。
+- 双语核对：本轮已核对两版 Android 范围、Rust 保留、历史 hybrid 和安装限制，实际结果在 Android 专注专项记录。
+
 本专项是跨平台阶段状态与恢复的唯一入口。整体重构为**部分完成**：同仓基础链、搜索和
 类型化平台端口已有实现。2026-10-18 Android background Responses 已接通共享 Rust 请求编译、
 原 HTTP 客户端、Room 提交回执、Rust 流投影及原工具权限/CAS 账本，本地真实 HTTP/Room/工具
@@ -45,6 +58,7 @@ Debug 密钥重新签名，需重装旧辅助应用；回滚采用修复提交�
 <details>
 <summary>本页导航</summary>
 
+- [2026-11-22 方向调整与 README 修改依据](#2026-11-22-方向调整与-readme-修改依据)
 - [本轮 README 变更说明](#本轮-readme-变更说明)
 - [当前事实与授权](#当前事实与授权)
 - [本轮目标、计划与验收](#本轮目标计划与验收)

@@ -12,6 +12,10 @@ last_reviewed: 2026-08-14
 
 ## 当前实现与草稿边界
 
+2026-11-22 已按 [Android 专注决策](../../doc-src/decisions/0009_android_focus_and_flutter_retirement.md)
+退役 Flutter 与其他产品平台接入。下文日期记录中的 hybrid/Windows 产物和其他平台路径只作历史证据，
+不构成继续适配要求；当前工具与构建入口以 [Android 专注专项](../android_focus/index.md)为准。
+
 2026-09-06 的当前实现使用 npm lockfile、项目 `.venv`、九个 Android 模块，以及
 `buildSrc` 自定义任务；宿主工具保留在 `tools/<职责>`。下文 pixi、`ci/tools`、
 `tools_built-in`、新 feature 模块和 QA/Release 变体均是草稿目标，不是已存在入口。

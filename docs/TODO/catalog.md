@@ -12,6 +12,7 @@
 | [AI 中断后会话损坏：根因、回合收口与恢复方案](ai_interrupted_turn_recovery/index.md) | `ai_interrupted_turn_recovery` |
 | [AI 助手模型名称标签管理](ai_model_tag_management/index.md) | `ai_model_tag_management` |
 | [Android 独立身份与双应用并存](android_coexistence/index.md) | `android_coexistence` |
+| [Android 专注与 Flutter 多平台退役](android_focus/index.md) | `android_focus` |
 | [Android 工具链与 16 KB native 对齐](android_toolchain_16kb_native/index.md) | `android_toolchain_16kb_native` |
 | [本地图片生成专项](anima_local_generation/index.md) | `anima_local_generation` |
 | [API Key 首次引导修复](api_key_onboarding/index.md) | `api_key_onboarding` |

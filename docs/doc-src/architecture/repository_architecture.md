@@ -4,11 +4,16 @@
 产品状态与生命周期以 [CONTEXT](../../../CONTEXT.md) 和 [领域契约](../contracts/README.md)
 为准；目录规则见 [仓库布局](../dev-core/REPOSITORY_LAYOUT.md)，未实施重构见专项 TODO。
 
+2026-11-22 起专注原生 Android，Kotlin/Compose 持有 UI 和宿主业务，Rust 经 JNI 保留
+已有协议与算法职责；Flutter 与其他平台产品入口退役。决策见
+[ADR 0009](../decisions/0009_android_focus_and_flutter_retirement.md)，具体跨语言边界见
+[Android Rust 合同](../contracts/android_rust_runtime_boundary.md)。
+
 ## 工程边界
 
 | 边界 | 当前实现 | 所有权 |
 | --- | --- | --- |
-| Android 组装 | 根 settings 中九个模块，`:app` 直接消费八个 Android library | app 配置产品、资源、依赖、Variant 和最终 APK |
+| Android 组装 | 根 settings 中现行 Android 模块，`:app` 按既有模块接线 | app 配置产品、资源、依赖、Variant 和最终 APK |
 | 构建逻辑 | `buildSrc` 独立编译任务类型；app 注册并供应输入 | 构建代码不进入运行时，不依赖应用源码 |
 | AI 与产品 | 内部实现进入 `com.kiyori`，稳定入口集中到 compatibility source set | 分界由组件、JNI/AIDL、插件及持久化契约决定 |
 | Native 与 IPC | 各 Android library 的 JNI/CMake，以及稳定 AIDL、组件和动态加载名称 | 各模块持有绑定和实现，APK 只接收经过验证的固定输入 |
@@ -18,7 +23,7 @@
 | 文档 | 根入口、正式领域文档、TODO、派生目录 | 定义、流程、当前计划和历史证据各有主要载体 |
 
 `libraries/terminal` 是独立 Git 子模块；其他 Android library 是父仓库源码。`tools/shower` 是自有
-Wrapper 的辅助工程，不能与 `:showerclient` 混同。`buildSrc` 不是第十个 Android 模块。
+Wrapper 的辅助工程，不能与 `:showerclient` 混同。`buildSrc` 不是 APK 运行时模块。
 
 ## app 包结构
 

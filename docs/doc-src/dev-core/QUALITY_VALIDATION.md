@@ -24,6 +24,8 @@
 
 新增或移动文档后添加 `--write-catalogs` 更新目录。检查器不证明内容与源码一致、外部链接
 可用或渲染正确；迁移还需核对锚点、机器消费路径及状态边界。
+正式准备检查还拒绝退役产品源码与已知生成目录重新出现；有效的应用内开发模板不属于退役
+runner。目录清理仍先核对精确路径、链接、用途与进程，不能以检查失败为理由批量删除。
 
 ## Node、示例与办公引擎
 
@@ -38,9 +40,8 @@ npm --prefix tools/mcp_bridge ci --ignore-scripts --no-audit --no-fund
 npm --prefix tools/mcp_bridge test
 npm --prefix apps/web-chat run typecheck
 npm run build:webchat
-. .\tools\cross_platform\activate.ps1 -Platform Shared
-flutter analyze --no-pub apps/kiyori apps/flutter_module packages
-flutter test --no-pub packages/kiyori_platform/test
+. .\tools\android\activate.ps1 -HostTests
+cargo test --locked --workspace --features kiyori_core/anima-tokenizer
 .\.venv\Scripts\python.exe -B -m pytest extensions/office_suite/resources/runtime/kiyori_office/tests -q
 ```
 

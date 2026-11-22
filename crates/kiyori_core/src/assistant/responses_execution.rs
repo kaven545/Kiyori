@@ -131,7 +131,7 @@ mod tests {
     #[test]
     fn shared_kotlin_http_fixtures_preserve_unknown_rejection_and_expiration() {
         let fixtures: serde_json::Value = serde_json::from_str(include_str!(
-            "../../../../tools/cross_platform/test/responses_request_parity.json"
+            "../../../../tools/android/test/responses_request_parity.json"
         ))
         .unwrap();
         for case in fixtures["http_status_cases"].as_array().unwrap() {

@@ -14,7 +14,7 @@ import zipfile
 
 from integration import ROOT, audit, digest
 
-sys.path.insert(0, str(ROOT / "tools/cross_platform"))
+sys.path.insert(0, str(ROOT / "tools/android"))
 from audit_android import inspect_elf, verify_cpp_closure, verify_retired_image_runtime
 
 

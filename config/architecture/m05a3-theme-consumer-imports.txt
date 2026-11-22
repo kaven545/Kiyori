@@ -7,3 +7,4 @@ apps/android/src/main/java/com/kiyori/feature/reading/ReaderHostSettingsActivity
 apps/android/src/main/java/com/kiyori/feature/reading/ReaderHostFilesActivity.kt	com.kiyori.app.theme.KiyoriTheme
 apps/android/src/compatibility/java/com/ai/assistance/operit/ui/main/MainActivity.kt	com.kiyori.app.theme.KiyoriTheme
 apps/android/src/compatibility/java/com/ai/assistance/operit/widget/ToolPkgDesktopWidgetConfigActivity.kt	com.kiyori.app.theme.KiyoriTheme
+apps/android/src/main/java/com/kiyori/feature/camera/PhotoWorkbenchActivity.kt	com.kiyori.app.theme.KiyoriTheme

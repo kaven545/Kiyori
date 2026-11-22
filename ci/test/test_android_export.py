@@ -10,7 +10,7 @@ import unittest
 from unittest.mock import patch
 import zipfile
 
-TOOLS = Path(__file__).resolve().parents[2] / "tools/cross_platform"
+TOOLS = Path(__file__).resolve().parents[2] / "tools/android"
 sys.path.insert(0, str(TOOLS))
 SPEC = importlib.util.spec_from_file_location("export_android", TOOLS / "export_android.py")
 assert SPEC and SPEC.loader
@@ -56,8 +56,8 @@ class AndroidExportTest(unittest.TestCase):
                     }},
                 }))
 
-    def export(self, hybrid=False):
-        return MODULE.export_apk(self.root, foundation=hybrid, aapt=Path("aapt"))
+    def export(self):
+        return MODULE.export_apk(self.root, aapt=Path("aapt"))
 
     def test_bundled_manifest_rejects_old_version_despite_current_marker(self):
         with patch.object(MODULE.subprocess, "check_output", return_value=
@@ -108,10 +108,6 @@ class AndroidExportTest(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "Native APK contains"):
             self.export()
         self.assertEqual(json.loads(Path(native["buildInfo"]).read_text())["sha256"], native["sha256"])
-        hybrid = self.export(True)
-        self.assertEqual(hybrid["mode"], "hybrid")
-        self.assertEqual(native["apk"], hybrid["apk"])
-        self.assertEqual(json.loads(Path(hybrid["buildInfo"]).read_text())["mode"], "hybrid")
 
     def test_actual_identity_mismatch_and_unsafe_version_rejected(self):
         self.identity["versionCode"] = 2
@@ -136,8 +132,8 @@ class AndroidExportTest(unittest.TestCase):
     def test_concurrent_rebuild_cannot_publish_mixed_identity_and_digest(self):
         report = self.export()
         verify = MODULE.verify_android_mode
-        def rebuild(apk, *, foundation):
-            result = verify(apk, foundation=foundation)
+        def rebuild(apk):
+            result = verify(apk)
             self.write(content="concurrent-build")
             return result
         with patch.object(MODULE, "verify_android_mode", side_effect=rebuild):

@@ -285,7 +285,7 @@ mod tests {
 
     fn fixtures() -> Value {
         serde_json::from_str(include_str!(
-            "../../../../tools/cross_platform/test/responses_compiler_parity.json"
+            "../../../../tools/android/test/responses_compiler_parity.json"
         ))
         .unwrap()
     }

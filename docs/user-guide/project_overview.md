@@ -12,8 +12,8 @@ Kiyori 把对话、网页、终端和文件放在同一工作环境中，让人�
 ## 从哪里开始
 
 1. 阅读[项目概览](../../README.md)和[上游与许可](../../README.md#上游致谢与许可证)。
-2. 从[内测页](https://github.com/Kiyori-CN/Kiyori/releases/tag/v0.1.0-internal)选择 Android ARM64 native Debug 包，按同批校验与源码说明核对。hybrid 用于过渡接入验证，两者不能作为不同产品并装。
-3. 安装前检查[身份、备份与覆盖限制](../doc-src/dev-core/cross_platform_android_upgrade.md)。已有数据先备份；旧高版本不能假定普通覆盖降级。
+2. 从[内测页](https://github.com/Kiyori-CN/Kiyori/releases/tag/v0.1.0-internal)选择 Android ARM64 native Debug 包，按同批校验与源码说明核对。当前源码只构建原生包；历史 hybrid 对应已退役的过渡源码，两者不能作为不同产品并装。
+3. 安装前检查[身份、备份与覆盖限制](../doc-src/dev-core/android_installation.md)。已有数据先备份；旧高版本不能假定普通覆盖降级。
 4. 先体验浏览器、文件、文档等人工入口，再按[上手指南](getting_started.md)配置模型与实际需要的权限。
 
 源码、包、模型服务与设备条件共同决定可体验范围。安装包不附送模型额度或私人账号。
@@ -26,10 +26,10 @@ Kiyori 把对话、网页、终端和文件放在同一工作环境中，让人�
 | 文件与终端 | 工作目录、文件操作、可见 PTY 命令、输出和退出状态 | 存储授权、Linux 环境与所需工具须先准备 |
 | 媒体与文档 | 统一播放器、下载，以及文档工作台中的打开、阅读与支持格式编辑 | 格式支持和编辑保存以对应入口实际能力为准 |
 | AI 与扩展 | 模型协议、工具、工作流、记忆及过程审计 | 推理质量依赖模型；工具副作用受用户授权约束 |
-| 跨平台 | Flutter/Dart、Rust 共享代码与类型化平台端口，Android/Windows 基础链 | Windows 尚非完整产品；Linux/macOS/iOS 与业务接管仍按阶段实施 |
+| Android 专注 | Kotlin/Compose 原生产品与已接入的 Rust/JNI 核心 | 手机、平板和折叠屏体验继续完善；其他平台产品路线已退出 |
 
-架构与当前状态分别见[跨平台目标](../doc-src/architecture/kiyori_cross_platform_architecture.md)
-和[迁移专项](../TODO/kiyori_cross_platform_refactor/index.md)。框架可以构建，不代表全部平台功能相同。
+架构与当前状态分别见[Android 决策](../doc-src/decisions/0009_android_focus_and_flutter_retirement.md)
+和[实施专项](../TODO/android_focus/index.md)。实现、本机构建与真实设备体验分别验收。
 
 ## 任务一 共享网页与可检查的研究结果
 

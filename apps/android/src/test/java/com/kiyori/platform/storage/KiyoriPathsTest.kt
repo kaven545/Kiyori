@@ -4,9 +4,34 @@ import java.io.File
 import java.nio.file.Files
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
+import org.junit.Assert.assertThrows
 import org.junit.Test
 
 class KiyoriPathsTest {
+
+    @Test
+    fun `photo conversation paths reject invalid imported identities before writing`() {
+        val root = Files.createTempDirectory("kiyori-photo-paths").toFile()
+        try {
+            listOf("", " ", ".", "..", "../other", "a/b", "a\\b", " id", "id ", "id\n", "id\u0000").forEach { id ->
+                assertThrows(IllegalArgumentException::class.java) { KiyoriPaths.photoConversationImagesDir(root, id) }
+            }
+            assertTrue(root.listFiles().orEmpty().isEmpty())
+            val directory = KiyoriPaths.photoConversationImagesDir(root, "chat-1")
+            assertEquals(File(root, "Kiyori/photo-conversations/chat-1"), directory)
+            assertTrue(directory.isDirectory)
+        } finally { root.deleteRecursively() }
+    }
+
+    @Test
+    fun `photo conversation directory collisions fail without replacing existing files`() {
+        val root = Files.createTempDirectory("kiyori-photo-collision").toFile()
+        try {
+            val collision = File(root, "Kiyori").apply { writeText("preserve existing input") }
+            assertThrows(java.io.IOException::class.java) { KiyoriPaths.photoConversationImagesDir(root, "chat-1") }
+            assertEquals("preserve existing input", collision.readText())
+        } finally { root.deleteRecursively() }
+    }
 
     @Test
     fun `automatic output path projections create no directories`() {

@@ -3,7 +3,7 @@ use super::*;
 #[test]
 fn shared_kotlin_request_fixtures_preserve_history_and_wire_parameters() {
     let fixtures: Value = serde_json::from_str(include_str!(
-        "../../../../../tools/cross_platform/test/responses_request_parity.json"
+        "../../../../../tools/android/test/responses_request_parity.json"
     ))
     .unwrap();
     for case in fixtures["cases"].as_array().unwrap() {

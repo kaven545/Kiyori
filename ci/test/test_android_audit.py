@@ -12,7 +12,7 @@ import unittest
 from unittest.mock import patch
 import zipfile
 
-TOOLS = Path(__file__).resolve().parents[2] / "tools/cross_platform"
+TOOLS = Path(__file__).resolve().parents[2] / "tools/android"
 sys.path.insert(0, str(TOOLS))
 import audit_android as audit
 sys.path.remove(str(TOOLS))
@@ -97,7 +97,7 @@ class AndroidAuditTest(unittest.TestCase):
             return ([16384], {"_ZStanimaOnly"}, set()) if data == b"anima" else ([16384], defined, {"_ZStanimaOnly"})
         with patch.object(audit, "inspect_elf", side_effect=symbols):
             with self.assertRaisesRegex(ValueError, "Unresolved C\\+\\+"):
-                audit.verify_native_contents(self.apk, foundation=False)
+                audit.verify_native_contents(self.apk)
 
     def test_anima_native_profile_binds_actual_elf_source_and_license_files(self):
         binary = elf() + b"kiyori.anima.native_global.v1"
@@ -157,15 +157,15 @@ class AndroidAuditTest(unittest.TestCase):
                 return [16384], {"_ZStprivateOnly"}, {"_ZStprivateDependency"}
             return [16384], exports, {"_ZStprivateOnly"} if broken_host else set()
         with patch.object(audit, "inspect_elf", side_effect=symbols), patch.object(audit, "verify_image_process_runtime", return_value={"verified": True}) as verifier:
-            result = audit.verify_native_contents(self.apk, foundation=False)
+            result = audit.verify_native_contents(self.apk)
             self.assertEqual(result["imageProcessingRuntime"], {"verified": True})
             verifier.assert_called_once_with(self.apk)
             broken_host = True
             with self.assertRaisesRegex(ValueError, "Unresolved C\\+\\+"):
-                audit.verify_native_contents(self.apk, foundation=False)
+                audit.verify_native_contents(self.apk)
         with patch.object(audit, "inspect_elf", side_effect=symbols), patch.object(audit, "verify_image_process_runtime", side_effect=ValueError("private failure")):
             with self.assertRaisesRegex(ValueError, "private failure"):
-                audit.verify_native_contents(self.apk, foundation=False)
+                audit.verify_native_contents(self.apk)
 
     def test_tiled_native_components_must_be_unique_actual_exports(self):
         symbols = {f"_ZN6kiyori5anima{len(name)}{name}Efixture" for name in audit.ANIMA_TILED_FUNCTIONS}
@@ -275,7 +275,7 @@ class AndroidAuditTest(unittest.TestCase):
 
     def test_missing_apk_fails_before_tools_or_reports(self):
         with self.assertRaises(FileNotFoundError):
-            audit.audit_apk(Path(self.directory.name), self.apk, foundation=False,
+            audit.audit_apk(Path(self.directory.name), self.apk,
                             expected_certificate="a" * 64, tools={})
 
     def test_actual_zip_and_dex_reject_wrong_mode_retired_or_missing_jni(self):
@@ -292,24 +292,24 @@ class AndroidAuditTest(unittest.TestCase):
                     package.writestr("assets/libneuron_runtime.so.8", b"unapproved vendor SDK")
                 classes = [f"L{name};" for name in audit.COMMON_CLASSES]
                 if hybrid_dex:
-                    classes += [f"L{name};" for name in audit.HYBRID_CLASSES]
+                    classes += [f"L{name};" for name in audit.RETIRED_FLUTTER_CLASSES]
                 if forbidden:
                     classes.append("Lcom/ai/assistance/operit/util/ripgrep/NativeRipgrep;")
                 package.writestr("classes.dex", "".join(classes).encode())
         tiled = {f"_ZN6kiyori5anima{len(name)}{name}Efixture" for name in audit.ANIMA_TILED_FUNCTIONS}
         with patch.object(audit, "inspect_elf", return_value=([16384], {audit.SEARCH_SYMBOL} | audit.RUNTIME_SYMBOLS | audit.ANIMA_GENERATION_SYMBOLS | tiled, set())):
             write()
-            self.assertEqual(audit.verify_native_contents(self.apk, foundation=False)["nativeLibraries"], 4)
+            self.assertEqual(audit.verify_native_contents(self.apk)["nativeLibraries"], 4)
             for changes in ({"forbidden": True}, {"missing": True}, {"missing_runtime": True}, {"missing_anima": True}, {"hybrid_dex": True}, {"vendor_runtime": True}):
                 write(**changes)
                 with self.subTest(changes=changes), self.assertRaises(ValueError):
-                    audit.verify_native_contents(self.apk, foundation=False)
+                    audit.verify_native_contents(self.apk)
 
         # 库文件存在但导出缺失也必须失败，不能由同名库或 DEX 类冒充接线成功。
         with patch.object(audit, "inspect_elf", return_value=([16384], {audit.SEARCH_SYMBOL}, set())):
             write()
             with self.assertRaisesRegex(ValueError, "Responses runtime JNI export"):
-                audit.verify_native_contents(self.apk, foundation=False)
+                audit.verify_native_contents(self.apk)
 
         for method in ("compileModelRequest", "applyRequestFeatures", "resolveModelProfile", "projectUsage", "observeUsage", "coordinateToolInvocation", "classifyCancellationReceipt"):
             symbol = f"Java_com_kiyori_platform_ai_KiyoriResponsesCore_{method}"
@@ -317,14 +317,14 @@ class AndroidAuditTest(unittest.TestCase):
                     [16384], {audit.SEARCH_SYMBOL} | (audit.RUNTIME_SYMBOLS - {symbol}), set())):
                 write()
                 with self.assertRaisesRegex(ValueError, "Responses runtime JNI export"):
-                    audit.verify_native_contents(self.apk, foundation=False)
+                    audit.verify_native_contents(self.apk)
 
         for symbol in audit.MEMORY_SYMBOLS | audit.ANIMA_SYMBOLS:
             with self.subTest(symbol=symbol), patch.object(audit, "inspect_elf", return_value=(
                     [16384], {audit.SEARCH_SYMBOL} | (audit.RUNTIME_SYMBOLS - {symbol}), set())):
                 write()
                 with self.assertRaisesRegex(ValueError, "Responses runtime JNI export"):
-                    audit.verify_native_contents(self.apk, foundation=False)
+                    audit.verify_native_contents(self.apk)
 
 
         for symbol in audit.ANIMA_GENERATION_SYMBOLS:
@@ -332,7 +332,7 @@ class AndroidAuditTest(unittest.TestCase):
                     [16384], {audit.SEARCH_SYMBOL} | audit.RUNTIME_SYMBOLS | (audit.ANIMA_GENERATION_SYMBOLS - {symbol}), set())):
                 write()
                 with self.assertRaisesRegex(ValueError, "Anima generation JNI export"):
-                    audit.verify_native_contents(self.apk, foundation=False)
+                    audit.verify_native_contents(self.apk)
 
 
 if __name__ == "__main__":

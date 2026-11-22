@@ -313,7 +313,7 @@ mod tests {
     fn responses_json_boundary_preserves_golden_profiles_and_rejects_defaults() {
         use serde_json::{Value, json};
         let fixtures: Value = serde_json::from_str(include_str!(
-            "../../../../tools/cross_platform/test/responses_compiler_parity.json"
+            "../../../../tools/android/test/responses_compiler_parity.json"
         ))
         .unwrap();
         for case in fixtures["profile_cases"].as_array().unwrap() {

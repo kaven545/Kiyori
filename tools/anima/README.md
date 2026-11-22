@@ -728,7 +728,7 @@ Precompiled 规范化；`verify_tokenizer_corpus.py` 在当前激活的 Rust 工
 
 ```powershell
 & 'E:/ComfyUI/python/python.exe' -B tools/anima/export_tokenizer_fixtures.py --comfy-root E:/ComfyUI/ComfyUI --output work/anima/tokenizer-fixtures-new
-. ./tools/cross_platform/activate.ps1 -Platform Windows
+. ./tools/android/activate.ps1 -HostTests
 .venv/Scripts/python.exe -B tools/anima/verify_tokenizer_corpus.py --fixtures work/anima/tokenizer-fixtures-new --output work/anima/tokenizer-verified-new
 & 'E:/ComfyUI/python/python.exe' -B tools/anima/export_qwen_onnx.py --text-encoder E:/ComfyUI/ComfyUI/models/text_encoders/qwen_3_06b_base.safetensors --conditions work/anima/text-conditions-turbo11-heldout-01 --export-onnx --output work/anima/qwen-onnx-new
 & 'E:/ComfyUI/python/python.exe' -B tools/anima/verify_mnn_qwen.py --host-build work/anima/mnn-host-new --qwen work/anima/qwen-onnx-new --wsl-distribution Ubuntu-26.04 --output work/anima/mnn-qwen-new

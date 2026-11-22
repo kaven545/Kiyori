@@ -2,10 +2,9 @@
 
 本文说明 Kiyori 根目录、Gradle 模块、子模块、生成目录和本机构建输入的职责。目录是否可以删除应由 Git 跟踪状态、忽略规则、构建来源和进程占用共同判断，不能只依据名称。
 
-跨平台基础接入增加 `apps/kiyori`、`apps/flutter_module`、`packages/`、`crates/`、
-Cargo/pub workspace 和根 `toolchains.json`；目标归属及过渡目录退出条件见
-[跨平台目录规范](cross_platform_repository_layout.md)。当前原生模块仍负责主产品业务；
-显式混合 Debug 构建另含 `:flutter` 与 `:flutterFoundation`，普通构建包含下列十三个模块。
+原生 Android 是唯一产品入口，`apps/android` 持有组装，`crates` 持有 Android Rust/JNI，
+`tools/android` 持有开发与审计工具。Flutter runner、Dart workspace 与专用 FFI 已退役，
+保留的 WebChat 和开发模板依实际消费者维护。方向见 [ADR 0009](../decisions/0009_android_focus_and_flutter_retirement.md)。
 
 ## 根目录总览
 
@@ -14,13 +13,11 @@ Kiyori/
 ├── .github/              GitHub Actions、Issue 与 PR 模板
 ├── apps/
 │   ├── android/          Android 主应用
-│   ├── flutter_module/   显式 Add-to-app 过渡入口
-│   ├── kiyori/           Flutter 五平台 runner，当前优先 Windows
 │   └── web-chat/         React、Vite 与 TypeScript WebChat
 ├── buildSrc/             Gradle 自定义任务实现与行为测试，不进入 APK
 ├── ci/                   可复现检查、脚本与测试
 ├── config/               机器可读架构与工程合同
-├── crates/               Rust workspace，领域核心、FFI 与共享搜索
+├── crates/               Rust workspace，Android 协议核心、搜索与 JNI
 ├── docs/                 正式文档、任务计划、资源与许可证
 ├── extensions/           内置扩展、脚本与 ToolPkg 示例
 ├── gradle/               Gradle Wrapper 与版本目录
@@ -35,7 +32,6 @@ Kiyori/
 │   ├── reader/           固定 Legado MD3 源码、book 与 rhino 内嵌模块
 │   ├── shower/           Shower 虚拟显示客户端模块
 │   └── terminal/         KiyoriTerminalCore Git 子模块
-├── packages/             Dart workspace 的共享展示、FFI 与平台协议
 └── tools/
     ├── cmake/            跨模块 CMake 支持
     └── …                 开发、构建与诊断工具
@@ -154,7 +150,7 @@ React、Vite 和 TypeScript 前端。源码位于 `apps/web-chat/`，生成的 `
 
 根 `.gitmodules` 只声明 `libraries/terminal/`：常规 Android 构建所需的 KiyoriTerminalCore。
 旧 Operit 夜间补丁工具及其未初始化的 release gitlink 已退役；当前 APK 构建与审计
-使用 `tools/cross_platform/`，不维护上游自动发布链。
+使用 `tools/android/`，不维护上游自动发布链。
 
 不得直接删除 gitlink 路径或把未初始化子模块误判为无用空目录。
 
@@ -164,8 +160,8 @@ React、Vite 和 TypeScript 前端。源码位于 `apps/web-chat/`，生成的 `
 
 - `.gradle/`、`.gradle-user-home-*/`、`.kotlin/`
 - 根 `build/android/<Gradle模块ID>/` 与 `build/windows/` 是当前平台编译/产物入口；
-  安装包位置与其他平台的接线边界见[平台输出合同](cross_platform_validation.md#产物模式与命名)
-- 构建逻辑 `buildSrc/build/`、Flutter 工具内部 `apps/kiyori/build/` 和独立工具工程的 `build/`
+  唯一原生安装包位置见[平台输出合同](android_validation.md#产物模式与命名)
+- 构建逻辑 `buildSrc/build/` 和独立工具工程的 `build/`
 - 根 `.cxx/android/<Gradle模块ID>/staging/`：CMake/Ninja 配置，必须在 Gradle 临时 build 之外
 - 根 `.cxx/android/<Gradle模块ID>/sources/`：固定下载源码与归档；编译目录另按配置/ABI 隔离
 - `node_modules/`、`apps/web-chat/node_modules/`、`apps/web-chat/dist/`
