@@ -25,6 +25,25 @@ function uiHost(runSubAgent) {
 const parallel = { intent_1: 'task A', target_app_1: 'App A', agent_id_1: 'one', intent_2: 'task B', target_app_2: 'App B', agent_id_2: 'two' };
 
 for (const prefix of ['', 'asset:']) {
+    test(`${prefix || 'source:'} explicit swipe duration reaches the selected executor`, async () => {
+        const calls = [];
+        const host = await load(`${prefix}automatic_ui_base`, { Tools: { UI: { swipe: async (...args) => { calls.push(args); return {}; } } } });
+        assert.equal((await host.invoke('swipe', { start_x: 10, start_y: 20, end_x: 30, end_y: 40, duration: 850 })).success, true);
+        assert.deepEqual(calls, [[10, 20, 30, 40, 850]]);
+    });
+    test(`${prefix || 'source:'} unified phone tasks delegate once and preserve actual completion and target`, async () => {
+        const calls = [];
+        const host = await load(`${prefix}automatic_ui_base`, { Tools: { UI: { runSubAgent: async (...args) => {
+            calls.push(args); return { executionSuccess: false, executionError: 'Target window not observed' };
+        } } } });
+        const result = await host.invoke('run_task', { intent: ' play the requested video ', target_app: 'tv.danmaku.bili', max_steps: '25' });
+        assert.equal(result.success, false);
+        assert.match(result.message, /Target window/);
+        assert.deepEqual(calls, [['play the requested video', 25, undefined, 'tv.danmaku.bili']]);
+        for (const max_steps of [0, null, '3.2', '30suffix', true])
+            assert.equal((await host.invoke('run_task', { intent: 'inspect', max_steps })).success, false);
+        assert.equal(calls.length, 1);
+    });
     test(`${prefix || 'source:'} UI screenshots use the selected native UI executor without shell or storage tools`, async () => {
         const paths = [];
         const host = await load(`${prefix}automatic_ui_base`, {

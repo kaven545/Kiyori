@@ -3,16 +3,26 @@
     "name": "automatic_ui_base",
 
     "display_name": {
-        "zh": "界面自动化",
-        "en": "UI Automation"
+        "zh": "手机自动化",
+        "en": "Phone Automation"
     },
-    "description": { "zh": "读取 Android 界面并执行点击、输入和滑动等操作。先读取页面信息定位目标，操作后重新检查界面状态。", "en": "Inspect Android screens and perform taps, text input, and swipes. Locate targets from current page information and verify the screen after each action." },
+    "description": { "zh": "统一手机自动化入口。run_task 完成多步骤任务；页面、截图和单步操作用于精确控制与诊断。使用用户选择的执行器和手机操作模型。", "en": "Unified phone automation: run_task executes multi-step tasks; page, screenshot and step tools provide precise control and diagnosis through the selected executor and UI model." },
     "category": "Automatic",
     "enabledByDefault": true,
     "tools": [
         {
+            "name": "run_task",
+            "description": { "zh": "通过统一手机Agent完成自包含的完整任务。使用设置中的手机操作模型，观察后逐步执行并独立核验完成；失败不代表目标已达成。", "en": "Run a self-contained phone task using the configured UI model, fresh observations, one action at a time and independent completion verification." },
+            "parameters": [
+                { "name": "intent", "type": "string", "required": true, "description": { "zh": "完整任务与完成条件", "en": "Complete task and success condition" } },
+                { "name": "target_app", "type": "string", "required": false, "description": { "zh": "目标应用包名或名称；分析当前屏幕时省略", "en": "Target package or name; omit to inspect the current screen" } },
+                { "name": "max_steps", "type": "number", "required": false, "description": { "zh": "最大步数，默认20", "en": "Maximum steps, default 20" } },
+                { "name": "agent_id", "type": "string", "required": false, "description": { "zh": "省略或default为主屏；其他ID要求虚拟屏权限", "en": "Omit or default for main display; other IDs require virtual-display access" } }
+            ]
+        },
+        {
             "name": "usage_advice",
-            "description": { "zh": "UI自动化建议：\\n- 元素定位选项：\\n  • 列表：使用index参数（例如，“点击索引为2的列表项”）\\n  • 文本：使用bounds或partialMatch进行模糊匹配（例如，“点击包含‘登录’文字的按钮”）\\n- 操作链：组合多个操作以完成复杂任务（例如，“获取页面信息，然后点击元素”）\\n- 错误处理：如果操作失败，分析页面信息找出原因，并尝试其他方法。\\n- **组合调用（推荐）**：强烈建议在一次响应中组合调用2~3个真实存在的工具，例如依次调用tap → get_page_info，或 click_element → sleep → get_page_info，一次性输出完整的操作序列。软件会自动按顺序依次执行这些工具调用。", "en": "UI automation advice:\\n- Element targeting options:\\n  • Lists: use the index parameter (e.g., tap list item at index 2).\\n  • Text: use bounds or partialMatch for fuzzy matching (e.g., tap a button containing the text 'Login').\\n- Action chains: combine multiple actions to complete complex tasks (e.g., get page info, then click an element).\\n- Error handling: if an action fails, inspect the page info to find the cause and try alternative methods.\\n- **Combined calls (recommended)**: strongly recommend combining 2~3 real tools in a single response, e.g. tap → get_page_info, or click_element → sleep → get_page_info. The system will execute these tool calls sequentially." },
+            "description": { "zh": "完整任务优先调用 run_task，并明确 target_app。一次只允许一条主屏操作链。单步操作先观察，执行一次后重新观察，不预排依赖旧画面的点击。坐标为当前完整屏幕的物理像素，不能直接使用缩放图片坐标。用户停止后不得擅自重新操作。", "en": "Use run_task for complete tasks with target_app. Only one main-screen run at a time. Observe before each step, then observe again; never queue clicks based on a stale screen. Step coordinates are physical full-screen pixels, not resized-image pixels. Do not resume actions after user cancellation without a new request." },
             "parameters": [],
             "advice": true
         },
@@ -107,6 +117,16 @@ const UIAutomationTools = (function () {
         data?: any;
     }
 
+    async function run_task(params: { intent: string, target_app?: string, max_steps?: number | string, agent_id?: string }): Promise<ToolResponse> {
+        if (typeof params.intent !== 'string' || !params.intent.trim()) throw new Error('intent 必须为非空任务描述');
+        const raw = params.max_steps;
+        const limit = typeof raw === 'string' && /^\d+$/.test(raw.trim()) ? Number(raw.trim()) : raw;
+        if (limit !== undefined && (typeof limit !== 'number' || !Number.isSafeInteger(limit) || limit < 1 || limit > 2147483647))
+            throw new Error('max_steps 必须为有效正整数');
+        const result = await Tools.UI.runSubAgent(params.intent.trim(), limit, params.agent_id, params.target_app);
+        return { success: result.executionSuccess === true, message: result.executionMessage || result.executionError || '手机自动化未确认完成', data: result };
+    }
+
     async function get_page_info(params: { format?: 'xml' | 'json', detail?: 'minimal' | 'summary' | 'full' }): Promise<ToolResponse> {
         const result = (await UINode.getCurrentPage()).toFormattedString!();
         return { success: true, message: '成功获取页面信息', data: result };
@@ -175,7 +195,7 @@ const UIAutomationTools = (function () {
     }
 
     async function swipe(params: { start_x: number, start_y: number, end_x: number, end_y: number, duration?: number }): Promise<ToolResponse> {
-        const result = await Tools.UI.swipe(params.start_x, params.start_y, params.end_x, params.end_y);
+        const result = await Tools.UI.swipe(params.start_x, params.start_y, params.end_x, params.end_y, params.duration);
         return { success: true, message: '滑动操作成功', data: result };
     }
 
@@ -322,6 +342,7 @@ const UIAutomationTools = (function () {
     }
 
     return {
+        run_task: (params: { intent: string, target_app?: string, max_steps?: number | string, agent_id?: string }) => wrapToolExecution(run_task, params),
         get_page_info: (params: { format?: 'xml' | 'json', detail?: 'minimal' | 'summary' | 'full' }) => wrapToolExecution(get_page_info, params),
         app_launch: (params: { package_name: string }) => wrapToolExecution(app_launch, params),
         get_page_screenshot_image: () => wrapToolExecution(get_page_screenshot_image, {}),
@@ -337,6 +358,7 @@ const UIAutomationTools = (function () {
     };
 })();
 
+exports.run_task = UIAutomationTools.run_task;
 exports.get_page_info = UIAutomationTools.get_page_info;
 exports.app_launch = UIAutomationTools.app_launch;
 exports.get_page_screenshot_image = UIAutomationTools.get_page_screenshot_image;

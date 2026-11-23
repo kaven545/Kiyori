@@ -69,6 +69,8 @@ import androidx.lifecycle.setViewTreeViewModelStoreOwner
 import androidx.savedstate.setViewTreeSavedStateRegistryOwner
 import com.ai.assistance.operit.R
 import com.kiyori.platform.services.ServiceLifecycleOwner
+import com.kiyori.platform.services.floating.nonBlockingIndicatorAlpha
+import com.kiyori.platform.services.floating.applyIndicatorTouchPolicy
 import com.kiyori.platform.util.AppLogger
 import com.kiyori.ui.components.kiyoriIconColor
 import kotlinx.coroutines.Dispatchers
@@ -226,6 +228,7 @@ class UIAutomationProgressOverlay private constructor(private val context: Conte
         }
 
         borderLayoutParams = params
+        applyIndicatorTouchPolicy(context, params)
         borderView = ComposeView(context).apply {
             setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnDetachedFromWindow)
             setViewTreeLifecycleOwner(lifecycleOwner)
@@ -342,11 +345,24 @@ class UIAutomationProgressOverlay private constructor(private val context: Conte
     suspend fun setOverlayVisible(visible: Boolean) {
         try {
             withContext(Dispatchers.Main) {
+                val shouldHide = !visible || progressInfo == null
+                // 独立处理边框；卡片被释放/尚未创建时也必须隐藏实际窗口，不能提前返回。
+                borderView?.let { border ->
+                    border.visibility = if (shouldHide || !borderEnabled) View.GONE else View.VISIBLE
+                    border.alpha = if (shouldHide) 0f else 1f
+                    borderLayoutParams?.let { params ->
+                        params.alpha = if (shouldHide) 0f else nonBlockingIndicatorAlpha(context)
+                        try {
+                            windowManager?.updateViewLayout(border, params)
+                        } catch (failure: Exception) {
+                            // 边框可能已被系统移除；仍须继续隐藏卡片，不能让装饰窗口中断输入准备。
+                            AppLogger.e(TAG, "Error updating border visibility", failure)
+                        }
+                    }
+                }
                 val view = overlayView ?: return@withContext
                 val wm = windowManager ?: return@withContext
                 val params = (view.layoutParams as? WindowManager.LayoutParams) ?: layoutParams ?: return@withContext
-
-                val shouldHide = !visible || progressInfo == null
 
                 if (shouldHide) {
                     params.flags = params.flags or WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE
@@ -356,6 +372,7 @@ class UIAutomationProgressOverlay private constructor(private val context: Conte
 
                 view.alpha = if (shouldHide) 0f else 1f
                 view.visibility = if (shouldHide) View.GONE else View.VISIBLE
+                params.alpha = if (shouldHide) 0f else 1f
 
                 try {
                     wm.updateViewLayout(view, params)
@@ -364,10 +381,6 @@ class UIAutomationProgressOverlay private constructor(private val context: Conte
                 }
 
                 layoutParams = params
-                borderView?.let { border ->
-                    border.alpha = if (shouldHide) 0f else 1f
-                    border.visibility = if (shouldHide) View.GONE else View.VISIBLE
-                }
             }
         } catch (e: Exception) {
             AppLogger.e(TAG, "Error setting overlay visibility", e)

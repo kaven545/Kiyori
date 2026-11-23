@@ -446,6 +446,7 @@ class FloatingWindowManager(
                 y = (context.resources.displayMetrics.density * 16).toInt()
             }
         }
+        applyIndicatorTouchPolicy(context, params)
         windowManager.addView(statusIndicatorView, params)
         isIndicatorAdded = true
         AppLogger.d(TAG, "Status indicator shown.")

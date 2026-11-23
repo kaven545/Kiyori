@@ -4236,7 +4236,7 @@ private constructor(private val context: Context, private val aiToolHandler: AIT
      */
     fun getEnabledPackagesPromptCategories(): List<PackageToolPromptCategory> {
         ensureInitialized()
-        val enabledPackageNames = getEnabledPackageNames()
+        val enabledPackageNames = com.kiyori.runtime.config.phoneAutomationDiscoveryPackages(getEnabledPackageNames())
         return enabledPackageNames.mapNotNull { packageName ->
             getPackageTools(packageName)
                 ?.takeIf { it.tools.isNotEmpty() }

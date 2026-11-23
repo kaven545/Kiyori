@@ -9,6 +9,40 @@ import org.mockito.kotlin.mock
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class AutoGlmViewModelTest {
+    @Test fun `host refusal remains failure and task fields reach the same executor`() = runTest {
+        Dispatchers.setMain(StandardTestDispatcher(testScheduler))
+        val store = ViewModelStore()
+        try {
+            var submitted: com.ai.assistance.operit.data.model.AITool? = null
+            val model = AutoGlmViewModel(mock(), hostRunner = { tool, _ ->
+                submitted = tool
+                com.ai.assistance.operit.data.model.ToolResult(toolName = tool.name, success = false,
+                    result = com.ai.assistance.operit.core.tools.StringResultData(""), error = "Target window not observed")
+            })
+            store.put("automation", model)
+            model.executeTask("play video", targetApp = "tv.danmaku.bili", maxSteps = "25")
+            advanceUntilIdle()
+            assertEquals("tv.danmaku.bili", submitted!!.parameters.first { it.name == "target_app" }.value)
+            assertEquals("25", submitted!!.parameters.first { it.name == "max_steps" }.value)
+            assertFalse(model.uiState.value.isLoading)
+            assertEquals(false, model.uiState.value.success)
+            assertEquals("未确认完成", model.uiState.value.status)
+            assertTrue(model.uiState.value.log.contains("Target window not observed"))
+            assertFalse(model.uiState.value.log.contains("任务完成"))
+        } finally { store.clear(); Dispatchers.resetMain() }
+    }
+
+    @Test fun `invalid task step limit never invokes host`() = runTest {
+        Dispatchers.setMain(StandardTestDispatcher(testScheduler))
+        try {
+            var calls = 0
+            val model = AutoGlmViewModel(mock(), hostRunner = { _, _ -> calls++; error("must not run") })
+            model.executeTask("task", maxSteps = "2.5")
+            runCurrent()
+            assertEquals(0, calls)
+            assertEquals("参数无效", model.uiState.value.status)
+        } finally { Dispatchers.resetMain() }
+    }
     @Test fun `cancelled and completed task callbacks cannot replace a later task`() = runTest {
         Dispatchers.setMain(StandardTestDispatcher(testScheduler))
         val store = ViewModelStore()

@@ -405,7 +405,7 @@ open class StandardUITools(protected val context: Context) : ToolImplementations
      * This subagent uses the UI_AUTOMATION_AGENT_PROMPT and returns an AutomationExecutionResult
      * that contains a log of all <think>/<answer> pairs and parsed actions.
      */
-    open suspend fun runUiSubAgent(tool: AITool): ToolResult {
+    open suspend fun runUiSubAgent(tool: AITool, onStep: ((com.kiyori.runtime.tools.agent.StepResult) -> Unit)? = null): ToolResult {
         val intent = tool.parameters.find { it.name == "intent" }?.value
         val maxSteps = try {
             parsePhoneAgentMaxSteps(tool.parameters.find { it.name == "max_steps" }?.value)
@@ -467,7 +467,8 @@ open class StandardUITools(protected val context: Context) : ToolImplementations
                 task = intent,
                 systemPrompt = systemPrompt,
                 isPausedFlow = pausedState,
-                targetApp = targetApp
+                targetApp = targetApp,
+                onStep = onStep,
             )
 
             val displayId = try {

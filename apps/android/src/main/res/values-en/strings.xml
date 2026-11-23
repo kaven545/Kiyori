@@ -3843,7 +3843,7 @@
     <string name="import_or_install_skill">Import Skill</string>
     <string name="no_matching_skills_found">No matching Skills found</string>
     <string name="skill_market_search_placeholder">Search Skill or author</string>
-    <string name="screen_title_autoglm_one_click">AutoGLM One-Click Config</string>
+    <string name="screen_title_autoglm_one_click">Phone automation settings</string>
     <string name="screen_title_autoglm_tool">Phone automation</string>
     <string name="screen_title_skill_market">Skill Market</string>
     <string name="screen_title_skill_publish">Publish Skill</string>
@@ -3854,8 +3854,8 @@
     <string name="skill_publish_info_description">Your Skill information will be published as a GitHub Issue to the market repository. Please ensure the information provided is accurate and complete. Form content will be automatically saved as a draft until successfully published.</string>
     <string name="skill_publish_success_message">Your Skill has been successfully published to the market and will be available for other users to discover and use after approval.</string>
     <string name="skill_zip_package">Skill ZIP Package</string>
-    <string name="tool_autoglm_one_click">AutoGLM One-Click Config</string>
-    <string name="tool_autoglm_one_click_desc">One-click configure autoglm-phone model for UI controller and switch to AutoGLM toolkit</string>
+    <string name="tool_autoglm_one_click">Phone automation settings</string>
+    <string name="tool_autoglm_one_click_desc">Choose the phone UI model and check the screen executor</string>
     <string name="tool_autoglm_tool">Phone automation</string>
     <string name="tool_autoglm_tool_desc">Tasks, configuration and execution logs</string>
     <string name="ui_accessibility_mode">Accessibility Mode</string>

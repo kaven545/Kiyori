@@ -39,6 +39,8 @@ fun AutoGlmToolScreen(onBack: () -> Unit, onModelSettings: () -> Unit) {
 internal fun AutoGlmTaskPage(onBack: () -> Unit, viewModel: AutoGlmViewModel) {
     val state by viewModel.uiState.collectAsState()
     var task by rememberSaveable { mutableStateOf("") }
+    var targetApp by rememberSaveable { mutableStateOf("") }
+    var maxSteps by rememberSaveable { mutableStateOf("20") }
     var virtualScreen by rememberSaveable { mutableStateOf(false) }
     var confirmExit by remember { mutableStateOf(false) }
     var leaveAfterCancel by remember { mutableStateOf(false) }
@@ -61,13 +63,18 @@ internal fun AutoGlmTaskPage(onBack: () -> Unit, viewModel: AutoGlmViewModel) {
         // 横屏或键盘压缩视口时，表单独立滚动，执行日志仍保留可见空间。
         Column(Modifier.heightIn(max = formMaxHeight).verticalScroll(rememberScrollState())) {
         ToolboxSection {
+            Text(state.status + if (state.step > 0) " · 第${state.step}步" else "", style = MaterialTheme.typography.titleSmall,
+                color = if (state.success == false) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary)
             KiyoriCompactTextField(task, { task = it }, Modifier.fillMaxWidth(), label = { Text("自动化任务") },
                 placeholder = { Text("描述要在手机上完成的操作") }, minLines = 2, maxLines = 4, enabled = !state.isLoading)
+            KiyoriCompactTextField(targetApp, { targetApp = it }, Modifier.fillMaxWidth(), label = { Text("目标应用（可选）") },
+                placeholder = { Text("应用名称或包名；观察当前屏幕时留空") }, enabled = !state.isLoading)
+            KiyoriCompactTextField(maxSteps, { maxSteps = it }, Modifier.fillMaxWidth(), label = { Text("最大步数") }, enabled = !state.isLoading)
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 Text(stringResource(R.string.autoglm_virtual_screen), Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
                 Switch(virtualScreen, { virtualScreen = it }, enabled = !state.isLoading)
             }
-            Button(onClick = { focus.clearFocus(); if (state.isLoading) viewModel.cancelTask() else viewModel.executeTask(task.trim(), virtualScreen) },
+            Button(onClick = { focus.clearFocus(); if (state.isLoading) viewModel.cancelTask() else viewModel.executeTask(task.trim(), virtualScreen, targetApp, maxSteps) },
                 enabled = !state.isCancelling && (state.isLoading || task.isNotBlank()), shape = KiyoriUiShapes.control) {
                 if (!state.isLoading) { Icon(Icons.Outlined.PlayArrow, null, Modifier.size(18.dp)); Spacer(Modifier.width(6.dp)) }
                 Text(if (state.isCancelling) "正在取消…" else if (state.isLoading) "取消任务" else "执行任务")

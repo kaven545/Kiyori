@@ -16,7 +16,7 @@ internal object PackageDiscoveryCatalog {
         allowedMcpServerNames: Set<String>?,
     ): String {
         val entries = mutableListOf<Pair<String, String>>()
-        for (name in packageManager.getEnabledPackageNames().sorted()) {
+        for (name in phoneAutomationDiscoveryPackages(packageManager.getEnabledPackageNames(), allowedPackageNames).sorted()) {
             if (allowedPackageNames != null && name !in allowedPackageNames) continue
             if (packageManager.isToolPkgContainer(name)) continue
             val tools = packageManager.getPackageTools(name) ?: continue
