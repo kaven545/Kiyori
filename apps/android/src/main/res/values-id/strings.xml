@@ -1129,13 +1129,6 @@
     <string name="tool_autoglm_one_click_desc">Konfigurasi model autoglm-phone untuk pengontrol UI dan alihkan toolkit AutoGLM dengan satu klik</string>
     <string name="tool_autoglm_tool">Eksekusi AutoGLM</string>
     <string name="tool_autoglm_tool_desc">Gunakan agen autoglm-phone untuk menjalankan tugas otomatisasi ponsel langkah demi langkah</string>
-    <string name="autoglm_config_name">Konfigurasi AutoGLM</string>
-    <string name="autoglm_one_click_title">Konfigurasi Satu Klik AutoGLM</string>
-    <string name="autoglm_one_click_subtitle">Buat konfigurasi model autoglm-phone Zhipu untuk pengontrol UI secara otomatis, dan alihkan toolkit AutoGLM.</string>
-    <string name="autoglm_open_apikey_center">Buka Halaman API Key Zhipu</string>
-    <string name="autoglm_open_apikey_tip">Setelah login, buat dan salin API Key di platform Zhipu</string>
-    <string name="autoglm_api_key_placeholder">Tempel API Key Zhipu Anda di sini</string>
-    <string name="autoglm_one_click_button">Konfigurasi AutoGLM Satu Klik</string>
     <string name="process_limit_subtitle">Kelola batas jumlah proses phantom di Android 12+</string>
     <string name="process_limit_info_title">Tentang Batas Proses Phantom</string>
     <string name="process_limit_what_is_desc">Android 12+ memperkenalkan mekanisme proses phantom (Phantom Processes) untuk membatasi jumlah proses latar belakang, mencegah aplikasi mengonsumsi sumber daya sistem dengan membuat banyak proses anak.</string>
@@ -1164,15 +1157,6 @@
     <string name="process_limit_status_default">Batas default (nilai kustom belum diatur)</string>
     <string name="process_limit_status_unknown">Status tidak diketahui</string>
     <string name="process_limit_current_status">Status saat ini</string>
-    <string name="autoglm_status_running">Sedang menjalankan konfigurasi satu klik, harap tunggu…</string>
-    <string name="autoglm_status_success">Konfigurasi satu klik AutoGLM telah selesai:
-- Konfigurasi model pengontrol UI AutoGLM telah dibuat atau diperbarui (autoglm-phone, Zhipu)
-- Fitur "Pengontrol UI" telah dialihkan ke konfigurasi ini
-- automatic_ui_base telah dimatikan, automatic_ui_subagent telah diaktifkan
-
-Sekarang Anda dapat menggunakan mode AutoGLM di antarmuka percakapan.</string>
-    <string name="autoglm_status_error">Konfigurasi satu klik gagal: %1$s</string>
-    <string name="autoglm_error_empty_api_key">Harap isi Kunci API Zhipu terlebih dahulu.</string>
     <string name="import_or_connect_mcp_service">Impor atau hubungkan layanan MCP</string>
     <string name="select_mcp_plugin_zip">Pilih paket terkompresi plugin MCP</string>
     <string name="select_zip_file">Pilih file .zip</string>
@@ -3404,18 +3388,6 @@ Sekarang Anda dapat menggunakan mode AutoGLM di antarmuka percakapan.</string>
     <string name="common_expand">Bentangkan</string>
     <string name="document_no_content_found">Tidak ada konten yang ditemukan.</string>
     <string name="document_block_label">Blok %1$d</string>
-    <string name="autoglm_go_to_model_config">Pergi ke konfigurasi model</string>
-    <string name="autoglm_custom_endpoint">Endpoint Kustom (kompatibel OpenAI)</string>
-    <string name="autoglm_model_name">Nama model</string>
-    <string name="autoglm_restore_original">Pulihkan logika otomatisasi asli</string>
-    <string name="autoglm_step1_title">step1 Konfigurasi model percakapan dasar</string>
-    <string name="autoglm_step1_warning">Jangan gunakan model autoglm sebagai model percakapan utama</string>
-    <string name="autoglm_step1_note">Catatan: Jika sudah dikonfigurasi, tidak perlu diubah, jangan ubah ke model kecil seperti autoglm di sini.</string>
-    <string name="autoglm_step2_title">step2 Kunjungi situs web resmi Zhipu, dapatkan API Key</string>
-    <string name="autoglm_step3_title">step3 Masukkan API Key, klik konfigurasi satu klik</string>
-    <string name="autoglm_hide_advanced">Sembunyikan pengaturan lanjutan</string>
-    <string name="autoglm_show_advanced">Tampilkan pengaturan lanjutan (Endpoint Kustom / Nama model)</string>
-    <string name="autoglm_step4_title">step4 Pulihkan otomatisasi non-AutoGLM (opsional)</string>
 
     <string name="memory_search_simulation_scope_count">Memori dalam cakupan: %1$d</string>
     <string name="memory_search_simulation_match_count">Jumlah kecocokan Kata kunci:%1$d Tag:%2$d Inklusi terbalik:%3$d Semantik:%4$d</string>
@@ -3488,8 +3460,6 @@ Sekarang Anda dapat menggunakan mode AutoGLM di antarmuka percakapan.</string>
     <string name="headers_preset_cmcc_gateway">Simulasi Gateway China Mobile</string>
     <string name="headers_preset_us_la">Simulasi Los Angeles, AS (perlu dikombinasikan)</string>
 
-    <string name="autoglm_step4_description">Jika Anda merasa operasi otomatis menjadi sulit setelah menggunakan konfigurasi satu klik AutoGLM, Anda dapat menekan tombol di bawah untuk mengembalikan ke logika otomatisasi asli perangkat lunak (mengaktifkan paket base, menonaktifkan paket subagent, pengaturan lainnya tetap tidak berubah). Jika Anda ingin mengaktifkan AutoGLM lagi, cukup masukkan kunci sesuai step3 dan tekan konfigurasi satu klik lagi.</string>
-    <string name="autoglm_restore_success">Telah dikembalikan ke logika otomatisasi asli perangkat lunak</string>
     <string name="uidebugger_create_new_package">Buat paket konfigurasi baru</string>
     <string name="uidebugger_app_name">Nama aplikasi</string>
     <string name="uidebugger_description_optional">Deskripsi (opsional)</string>

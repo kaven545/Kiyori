@@ -59,6 +59,7 @@ data class AccessibilityObservation(
 class KiyoriAccessibilityService : AccessibilityService() {
     private val guard = AccessibilitySnapshotGuard(SystemClock::uptimeMillis)
     private val nodes = mutableMapOf<String, AccessibilityNodeInfo>()
+    private val nodeFingerprints = mutableMapOf<String, String?>()
     private val inputLock = Mutex()
     private var gestureInFlight = false
     private var currentObservation: AccessibilityObservation? = null
@@ -130,7 +131,9 @@ class KiyoriAccessibilityService : AccessibilityService() {
         if (event.eventType == AccessibilityEvent.TYPE_WINDOWS_CHANGED && observedWindows == windowSignature()) return
         // 不保留系统借出的 AccessibilityEvent/节点，也不把屏幕正文写入事件、日志或审计。
         if (event.eventType in PAGE_EVENTS) {
-            guard.invalidate()
+            if (event.eventType in setOf(AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED, AccessibilityEvent.TYPE_VIEW_TEXT_CHANGED)) {
+                guard.contentChanged()
+            } else guard.invalidate()
             lastUiChange = SystemClock.uptimeMillis()
             if (event.eventType == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED) {
                 // ComposeView/对话框等类名不能冒充 Activity；只保留可由包管理器核实的组件。
@@ -178,6 +181,7 @@ class KiyoriAccessibilityService : AccessibilityService() {
     private fun clearNodes() {
         nodes.values.forEach { it.recycle() }
         nodes.clear()
+        nodeFingerprints.clear()
     }
 
     private fun isUsable(): Boolean = connected.value === this && !legacyServiceEnabled(this)
@@ -200,11 +204,11 @@ class KiyoriAccessibilityService : AccessibilityService() {
         val packageName = root.packageName?.toString().orEmpty()
         var count = 0
         val summary = StringBuilder()
-        fun writeNode(node: AccessibilityNodeInfo, depth: Int) {
+        fun writeNode(node: AccessibilityNodeInfo, depth: Int): String? {
             if (count >= MAX_NODES || depth > MAX_DEPTH) {
                 @Suppress("DEPRECATION")
                 node.recycle()
-                return
+                return null
             }
             val id = "$token/${count++}"
             nodes[id] = node
@@ -248,11 +252,13 @@ class KiyoriAccessibilityService : AccessibilityService() {
                     .append(" description=").append(if (node.isPassword) "" else safeText(node.contentDescription?.toString(), 160))
                     .append('\n')
             }
+            val childFingerprints = mutableListOf<String?>()
             for (index in 0 until node.childCount) {
                 if (count >= MAX_NODES) break
-                node.getChild(index)?.let { writeNode(it, depth + 1) }
+                childFingerprints += node.getChild(index)?.let { writeNode(it, depth + 1) }
             }
             xml.endTag(null, "node")
+            return targetFingerprint(node, childFingerprints).also { nodeFingerprints[id] = it }
         }
         try {
             writeNode(root, 0)
@@ -276,6 +282,13 @@ class KiyoriAccessibilityService : AccessibilityService() {
         }
     }
 
+    suspend fun isObservationWindowCurrent(token: String): Boolean = withContext(Dispatchers.Main.immediate) {
+        if (!isUsable()) return@withContext false
+        val root = applicationRoot() ?: return@withContext false
+        try { guard.isWindowCurrent(token, root.windowId) && observedWindows == windowSignature() }
+        finally { @Suppress("DEPRECATION") root.recycle() }
+    }
+
     suspend fun currentActivityName(): String? = withContext(Dispatchers.Main.immediate) {
         val root = applicationRoot() ?: return@withContext null
         try { activityName.takeIf { root.windowId == activityWindowId && root.packageName?.toString() == activityPackage } }
@@ -293,13 +306,16 @@ class KiyoriAccessibilityService : AccessibilityService() {
     suspend fun nodeAction(nodeId: String, action: Int, text: String? = null): Boolean = input {
         val observation = currentObservation ?: return@input false
         val root = applicationRoot() ?: return@input false
-        val current = try { guard.isCurrent(observation.token, root.windowId) && observedWindows == windowSignature() } finally {
+        val current = try { guard.isWindowCurrent(observation.token, root.windowId) && observedWindows == windowSignature() } finally {
             @Suppress("DEPRECATION")
             root.recycle()
         }
         if (!current || !nodeId.startsWith("${observation.token}/")) return@input false
         val node = nodes[nodeId] ?: return@input false
         if (!node.refresh() || !node.isEnabled || !node.isVisibleToUser || node.isPassword) return@input false
+        // 同一窗口中的其他区域刷新不必废弃稳定目标；身份、文字、位置或子树变化则拒绝。
+        val expected = nodeFingerprints[nodeId] ?: return@input false
+        if (liveTargetFingerprint(node) != expected) return@input false
         if (action == AccessibilityNodeInfo.ACTION_SET_TEXT && !node.isEditable) return@input false
         val args = if (action == AccessibilityNodeInfo.ACTION_SET_TEXT) Bundle().apply {
             putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE, text.orEmpty())

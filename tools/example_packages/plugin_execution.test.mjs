@@ -19,10 +19,6 @@ async function load(entry, globals) {
         return JSON.parse(JSON.stringify(results.at(-1)));
     } };
 }
-function uiHost(runSubAgent) {
-    return { getState: () => 'virtual_display', Tools: { UI: { runSubAgent }, System: { listApps: async () => ({ packages: ['App A (a.test)', 'App B (b.test)'] }) } } };
-}
-const parallel = { intent_1: 'task A', target_app_1: 'App A', agent_id_1: 'one', intent_2: 'task B', target_app_2: 'App B', agent_id_2: 'two' };
 
 for (const prefix of ['', 'asset:']) {
     test(`${prefix || 'source:'} explicit swipe duration reaches the selected executor`, async () => {
@@ -37,6 +33,7 @@ for (const prefix of ['', 'asset:']) {
             calls.push(args); return { executionSuccess: false, executionError: 'Target window not observed' };
         } } } });
         const result = await host.invoke('run_task', { intent: ' play the requested video ', target_app: 'tv.danmaku.bili', max_steps: '25' });
+        assert.equal(host.exports.main, undefined);
         assert.equal(result.success, false);
         assert.match(result.message, /Target window/);
         assert.deepEqual(calls, [['play the requested video', 25, undefined, 'tv.danmaku.bili']]);
@@ -68,62 +65,30 @@ for (const prefix of ['', 'asset:']) {
         }
     });
 
-    test(`${prefix || 'source:'} transported decimal step limits reach the host as numbers and malformed values never execute`, async () => {
+    test(`${prefix || 'source:'} normalized task parameters preserve virtual identity and host failure`, async () => {
         const calls = [];
-        const host = await load(`${prefix}automatic_ui_subagent`, {
-            ...uiHost(async (intent, steps) => { calls.push(steps); return { executionSuccess: true }; }),
-            getState: () => 'main_screen',
-        });
-        for (const limit of [25, '25', ' 25 ']) assert.equal((await host.invoke('run_subagent_main', { intent: 'inspect', max_steps: limit })).success, true);
-        assert.deepEqual(calls, [25, 25, 25]);
-        for (const limit of ['', null, true, '25abc', '2e1', '1.5', 0, -1, 2147483648])
-            assert.equal((await host.invoke('run_subagent_main', { intent: 'inspect', max_steps: limit })).success, false);
-        assert.equal(calls.length, 3);
+        const host = await load(`${prefix}automatic_ui_base`, { Tools: { UI: { runSubAgent: async (...args) => {
+            calls.push(args); return { executionSuccess: false, executionError: 'maximum steps reached', agentId: args[2] };
+        } } } });
+        for (const limit of [25, '25', ' 25 ']) {
+            const result = await host.invoke('run_task', { intent: 'inspect', max_steps: limit, agent_id: 'virtual-one' });
+            assert.equal(result.success, false);
+            assert.equal(result.data.agentId, 'virtual-one');
+        }
+        assert.deepEqual(calls.map(c => c[1]), [25,25,25]);
+        for (const limit of ['', '25x', null, 0, 1.5, true, Infinity, NaN])
+            assert.equal((await host.invoke('run_task', { intent: 'inspect', max_steps: limit })).success, false);
+        assert.equal(calls.length,3);
     });
 }
 
-test('UI completion callback failures never submit a second terminal result', async () => {
+test('phone task completion callback failures never submit a second terminal result', async () => {
     let completions = 0;
-    const host = await load('automatic_ui_subagent', { ...uiHost(async () => ({ executionSuccess: true, agentId: 'one' })), complete() { completions++; throw new Error('callback failed'); } });
-    await assert.rejects(host.exports.run_subagent_virtual({ intent: 'task', agent_id: 'one' }), /callback failed/);
-    assert.equal(completions, 1);
+    const host = await load('automatic_ui_base', { Tools: { UI: { runSubAgent: async () => ({ executionSuccess: true }) } }, complete() { completions++; throw new Error('callback failed'); } });
+    await assert.rejects(host.exports.run_task({ intent: 'task' }), /callback failed/);
+    assert.equal(completions,1);
 });
 
-test('UI subagent preserves host business failure and target session identity', async () => {
-    const host = await load('automatic_ui_subagent', uiHost(async () => ({ executionSuccess: false, executionError: 'maximum steps reached', executionMessage: '', agentId: 'one', executionSteps: 20 })));
-    const result = await host.invoke('run_subagent_virtual', { intent: 'task', agent_id: 'one' });
-    assert.equal(result.success, false);
-    assert.equal(result.data.agentId, 'one');
-    assert.match(result.message, /maximum steps/);
-});
-test('UI parallel execution preserves partial results and never claims all-success on a failed branch', async () => {
-    for (const failure of ['returned', 'thrown']) {
-        const calls = [];
-        const host = await load('automatic_ui_subagent', uiHost(async (intent, steps, agentId, target) => {
-            calls.push(target);
-            if (target === 'b.test' && failure === 'thrown') throw new Error('target unavailable');
-            return { executionSuccess: target === 'a.test', executionMessage: 'finished', agentId, executionSteps: 1 };
-        }));
-        const result = await host.invoke('run_subagent_parallel_virtual', parallel);
-        assert.equal(result.success, false);
-        assert.equal(result.data.completed_count, 1);
-        assert.equal(result.data.failed_count, 1);
-        assert.equal(result.data.results.length, 2);
-        assert.equal(calls.length, 2);
-    }
-});
-test('UI parallel input validation prevents empty runs and shared-screen collisions before host execution', async () => {
-    const calls = [];
-    const globals = uiHost(async () => { calls.push('run'); });
-    globals.Tools.System.listApps = async () => { calls.push('list'); return { packages: [] }; };
-    const host = await load('automatic_ui_subagent', globals);
-    for (const params of [{}, { ...parallel, agent_id_2: 'one' }, { ...parallel, max_steps_2: 1.5 }, { ...parallel, max_steps_1: NaN }]) {
-        assert.equal((await host.invoke('run_subagent_parallel_virtual', params)).success, false);
-    }
-    assert.equal(calls.length, 0);
-    assert.equal((await host.invoke('run_subagent_virtual', { intent: 'task', agent_id: 'one', max_steps: Infinity })).success, false);
-    assert.equal(calls.length, 0);
-});
 test('context limiter rejects malformed counts and awaits the real persistence outcome', async () => {
     const writes = [];
     let release;

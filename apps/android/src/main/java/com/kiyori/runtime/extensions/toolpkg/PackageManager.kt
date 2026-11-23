@@ -88,6 +88,7 @@ private constructor(private val context: Context, private val aiToolHandler: AIT
         private const val ENABLED_PACKAGES_KEY = "imported_packages"
         private const val DISABLED_PACKAGES_KEY = "disabled_packages"
         private const val ACTIVE_PACKAGES_KEY = "active_packages"
+        private const val RETIRED_UI_PACKAGE = "automatic_ui_subagent"
         private const val TOOLPKG_SUBPACKAGE_STATES_KEY = "toolpkg_subpackage_states"
         private const val TOOLPKG_EXTENSION = ".toolpkg"
         private const val TOOLPKG_CACHE_DIR = "toolpkg_cache"
@@ -699,6 +700,7 @@ private constructor(private val context: Context, private val aiToolHandler: AIT
                 try {
                     runtimeCachesReady = false
                     cleanupLegacyToolPkgAssetParseCache()
+                    retireUiPackagePreferences()
 
                     // Create packages directory if it doesn't exist
                     externalPackagesDir
@@ -963,7 +965,7 @@ private constructor(private val context: Context, private val aiToolHandler: AIT
             packageLoadErrors.putAll(snapshot.packageLoadErrors)
 
             availablePackages.clear()
-            availablePackages.putAll(snapshot.availablePackages)
+            availablePackages.putAll(snapshot.availablePackages.filterKeys { it != RETIRED_UI_PACKAGE })
 
             toolPkgContainers.clear()
             toolPkgContainers.putAll(snapshot.toolPkgContainers)
@@ -1748,6 +1750,21 @@ private constructor(private val context: Context, private val aiToolHandler: AIT
      * manual user intervention. It also respects a user's choice to disable a
      * default package.
      */
+    private fun retireUiPackagePreferences() {
+        val prefs = context.getSharedPreferences(PACKAGE_PREFS, Context.MODE_PRIVATE)
+        val editor = prefs.edit()
+        for (key in listOf(ENABLED_PACKAGES_KEY, DISABLED_PACKAGES_KEY, ACTIVE_PACKAGES_KEY)) {
+            val raw = prefs.getString(key, null) ?: continue
+            val names = try { Json.decodeFromString<List<String>>(raw) }
+                catch (failure: Exception) {
+                    AppLogger.e(TAG, "Cannot retire UI package state for key $key", failure)
+                    continue
+                }
+            if (RETIRED_UI_PACKAGE in names) editor.putString(key, Json.encodeToString(names.filterNot { it == RETIRED_UI_PACKAGE }))
+        }
+        editor.apply()
+    }
+
     private fun initializeDefaultPackages() {
         val enabledPackageNames = getEnabledPackageNamesInternal().toMutableSet()
         val disabledPackages = getDisabledPackagesInternal().toSet()
@@ -2564,6 +2581,7 @@ private constructor(private val context: Context, private val aiToolHandler: AIT
                 ?.copy(isBuiltIn = false)
                 ?: throw IllegalArgumentException(errors.joinToString("; ").ifBlank { "Unable to parse package metadata" })
             require(metadata.name.isNotBlank()) { "Package name is missing" }
+            require(metadata.name != RETIRED_UI_PACKAGE) { "This phone automation interface was retired; use automatic_ui_base:run_task" }
             if (expectedPackageId != null) {
                 require(sameArtifactRuntimePackageId(metadata.name, expectedPackageId)) { "Package identity does not match the requested artifact" }
             }
@@ -4236,7 +4254,7 @@ private constructor(private val context: Context, private val aiToolHandler: AIT
      */
     fun getEnabledPackagesPromptCategories(): List<PackageToolPromptCategory> {
         ensureInitialized()
-        val enabledPackageNames = com.kiyori.runtime.config.phoneAutomationDiscoveryPackages(getEnabledPackageNames())
+        val enabledPackageNames = getEnabledPackageNames()
         return enabledPackageNames.mapNotNull { packageName ->
             getPackageTools(packageName)
                 ?.takeIf { it.tools.isNotEmpty() }

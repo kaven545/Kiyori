@@ -17,6 +17,12 @@ import org.junit.Test
  * bypass naming, bilingual copy, author, or first-install activation rules.
  */
 class BuiltInPackageMetadataContractTest {
+    @Test fun `retired UI interface is absent from both production assets and source catalog`() {
+        assertFalse(readWhitelist().contains("automatic_ui_subagent.js"))
+        assertFalse(repositoryDirectory("apps/android/src/main/assets/packages").resolve("automatic_ui_subagent.js").exists())
+        assertFalse(repositoryDirectory("extensions").resolve("automatic_ui_subagent.ts").exists())
+        assertFalse(repositoryDirectory("extensions").resolve("automatic_ui_subagent.js").exists())
+    }
     @Test
     fun `example package versions use the fixed development version`() {
         repositoryDirectory("extensions")

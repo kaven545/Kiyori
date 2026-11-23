@@ -1005,13 +1005,6 @@
     <string name="tool_autoglm_one_click_desc">Configure o modelo autoglm-phone para controlador de UI e alterne o kit de ferramentas AutoGLM com um clique</string>
     <string name="tool_autoglm_tool">Execução AutoGLM</string>
     <string name="tool_autoglm_tool_desc">Tarefas passo a passo de automação telefônica usando o agente autoglm-phone</string>
-    <string name="autoglm_config_name">Configuração AutoGLM</string>
-    <string name="autoglm_one_click_title">Configuração do AutoGLM com um clique</string>
-    <string name="autoglm_one_click_subtitle">Crie automaticamente configurações de modelo autoglm-phone para controladores de UI e alterne o kit de ferramentas AutoGLM.</string>
-    <string name="autoglm_open_apikey_center">Vá para a página da chave de API Zhipu</string>
-    <string name="autoglm_open_apikey_tip">Após fazer login, crie e copie a chave API na plataforma Zhipu</string>
-    <string name="autoglm_api_key_placeholder">Cole sua chave de API Wisdom Score aqui</string>
-    <string name="autoglm_one_click_button">Configuração com um clique AutoGLM</string>
     <string name="process_limit_subtitle">Gerenciando limite de processo fantasma no Android 12+</string>
     <string name="process_limit_info_title">Sobre limites de processos fantasmas</string>
     <string name="process_limit_what_is_desc">O Android 12+ introduz o mecanismo Phantom Processes para limitar o número de subprocessos em segundo plano e evitar que os aplicativos consumam recursos do sistema criando um grande número de subprocessos.</string>
@@ -1025,15 +1018,6 @@
     <string name="process_limit_status_default">Limite padrão (nenhum valor personalizado definido)</string>
     <string name="process_limit_status_unknown">estado desconhecido</string>
     <string name="process_limit_current_status">Estado atual</string>
-    <string name="autoglm_status_running">Executando configuração com um clique, aguarde…</string>
-    <string name="autoglm_status_success">A configuração do AutoGLM com um clique foi concluída:
-- A configuração do modelo do controlador AutoGLM UI foi criada ou atualizada (autoglm-phone, zhipu)
-- A função "UI Controller" foi alterada para esta configuração
-- automatic_ui_base desativado, automatic_ui_subagent ativado
-
-Agora é possível usar o modo AutoGLM na interface de diálogo.</string>
-    <string name="autoglm_status_error">Falha na configuração com um clique: %1$s</string>
-    <string name="autoglm_error_empty_api_key">Preencha primeiro a chave da API Zhipu.</string>
     <string name="import_or_connect_mcp_service">Importe ou conecte-se a serviços MCP</string>
     <string name="select_mcp_plugin_zip">Selecione o pacote compactado do plug-in MCP</string>
     <string name="select_zip_file">Selecione o arquivo .zip</string>
@@ -3252,20 +3236,6 @@ Agora é possível usar o modo AutoGLM na interface de diálogo.</string>
     <string name="common_expand">Expandir</string>
     <string name="document_no_content_found">Nenhum conteúdo relevante encontrado.</string>
     <string name="document_block_label">Bloquear %1$d</string>
-    <string name="autoglm_go_to_model_config">Vá para a configuração do modelo</string>
-    <string name="autoglm_custom_endpoint">Endpoint personalizado (compatível com OpenAI)</string>
-    <string name="autoglm_model_name">Nome do modelo</string>
-    <string name="autoglm_restore_original">Restaure a lógica de automação original</string>
-    <string name="autoglm_step1_title">step1 Configure o modelo básico de diálogo</string>
-    <string name="autoglm_step1_warning">Não use o modelo autoglm como modelo de conversa principal</string>
-    <string name="autoglm_step1_note">Nota: Se já estiver configurado, você não precisa se preocupar com isso. Não mude para modelos pequenos como o autoglm aqui.</string>
-    <string name="autoglm_step2_title">step2 Visite o site oficial da Zhipu e obtenha a chave API</string>
-    <string name="autoglm_step3_title">step3 Preencha a chave API e clique em configuração com um clique</string>
-    <string name="autoglm_hide_advanced">Ocultar configurações avançadas</string>
-    <string name="autoglm_show_advanced">Mostrar configurações avançadas (endpoint personalizado/nome do modelo)</string>
-    <string name="autoglm_step4_title">etapa 4 Retomar a automação não AutoGLM (opcional)</string>
-    <string name="autoglm_step4_description">Se você achar difícil automatizar as operações após usar a configuração de um clique do AutoGLM, você pode clicar no botão abaixo para restaurar a lógica de automação original do software (habilitar o pacote base, desligar o pacote subagente e manter as outras configurações inalteradas). Se você deseja ativar o AutoGLM novamente, basta seguir a etapa 3 para inserir a chave e clicar em Configurar com um clique novamente.</string>
-    <string name="autoglm_restore_success">Restaurado para a lógica de automação original do software</string>
     <string name="uidebugger_create_new_package">Criar novo pacote de configuração</string>
     <string name="uidebugger_app_name">Nome do aplicativo</string>
     <string name="uidebugger_description_optional">Descrição (opcional)</string>

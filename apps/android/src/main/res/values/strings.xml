@@ -1314,13 +1314,6 @@
     <string name="tool_autoglm_tool_desc">任务执行、模型配置与过程日志</string>
 
     <!-- AutoGLM One-Click Configuration -->
-    <string name="autoglm_config_name">AutoGLM 配置</string>
-    <string name="autoglm_one_click_title">AutoGLM 一键配置</string>
-    <string name="autoglm_one_click_subtitle">为 UI 控制器自动创建智谱 autoglm-phone 模型配置，并切换 AutoGLM 工具包。</string>
-    <string name="autoglm_open_apikey_center">前往智谱 API Key 页面</string>
-    <string name="autoglm_open_apikey_tip">登录后，在智谱平台创建并复制 API Key</string>
-    <string name="autoglm_api_key_placeholder">在此粘贴您的智谱 API Key</string>
-    <string name="autoglm_one_click_button">一键配置 AutoGLM</string>
 
     <!-- Process Limit Remover Screen -->
     <string name="process_limit_subtitle">管理Android 12+的幻象进程数量限制</string>
@@ -1336,15 +1329,6 @@
     <string name="process_limit_status_default">默认限制（未设置自定义值）</string>
     <string name="process_limit_status_unknown">未知状态</string>
     <string name="process_limit_current_status">当前状态</string>
-    <string name="autoglm_status_running">正在执行一键配置，请稍候…</string>
-    <string name="autoglm_status_success">已完成 AutoGLM 一键配置：
-- 已创建或更新 AutoGLM UI 控制器模型配置（autoglm-phone, 智谱）
-- 已将“UI 控制器”功能切换为该配置
-- 已关闭 automatic_ui_base，打开 automatic_ui_subagent
-
-现在可以在对话界面使用 AutoGLM 模式了。</string>
-    <string name="autoglm_status_error">一键配置失败：%1$s</string>
-    <string name="autoglm_error_empty_api_key">请先填写智谱 API Key。</string>
 
     <!-- MCP Config Screen -->
     <string name="import_or_connect_mcp_service">导入或连接MCP服务</string>
@@ -4451,20 +4435,6 @@
     <string name="document_block_label">区块 %1$d</string>
 
     <!-- Auto GLM One Click Tool Screen -->
-    <string name="autoglm_go_to_model_config">前往模型配置</string>
-    <string name="autoglm_custom_endpoint">自定义 Endpoint（OpenAI 兼容）</string>
-    <string name="autoglm_model_name">模型名称</string>
-    <string name="autoglm_restore_original">恢复原本的自动化逻辑</string>
-    <string name="autoglm_step1_title">step1 配置基本对话模型</string>
-    <string name="autoglm_step1_warning">不要把autoglm模型作为对话主模型</string>
-    <string name="autoglm_step1_note">注意：如果已经配置过就不需要管了，这里切勿改成 autoglm 等小模型。</string>
-    <string name="autoglm_step2_title">step2 访问智谱官网，获取 API Key</string>
-    <string name="autoglm_step3_title">step3 填入 API Key，点击一键配置</string>
-    <string name="autoglm_hide_advanced">隐藏高级设置</string>
-    <string name="autoglm_show_advanced">显示高级设置（自定义 Endpoint / 模型名称）</string>
-    <string name="autoglm_step4_title">step4 恢复非 AutoGLM 自动化（可选）</string>
-    <string name="autoglm_step4_description">如果你觉得在使用 AutoGLM 一键配置后自动化操作变得困难，可以点击下方按钮恢复为软件原本的自动化逻辑（启用 base 包，关闭 subagent 包，其余设置保持不变）。如果你想再次启用 AutoGLM，只需要按照 step3 输入密钥并再次点击一键配置。</string>
-    <string name="autoglm_restore_success">已恢复为软件原本的自动化逻辑</string>
 
     <!-- UI Debugger Components -->
     <string name="uidebugger_create_new_package">创建新配置包</string>

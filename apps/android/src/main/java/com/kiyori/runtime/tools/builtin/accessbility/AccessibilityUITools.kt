@@ -32,6 +32,7 @@ open class AccessibilityUITools(context: Context) : StandardUITools(context) {
     override fun hasUiObservationCapability(): Boolean = UIHierarchyManager.isServiceEnabled(context)
     override suspend fun observeUi(): AccessibilityObservation? = UIHierarchyManager.observe(context)
     override suspend fun isUiObservationCurrent(token: String): Boolean = UIHierarchyManager.isObservationCurrent(token)
+    override suspend fun isUiObservationWindowCurrent(token: String): Boolean = UIHierarchyManager.isObservationWindowCurrent(token)
     override suspend fun awaitUiStable(): Boolean = UIHierarchyManager.awaitQuiet()
     override suspend fun nodeAction(nodeId: String, action: Int, text: String?): Boolean =
         UIHierarchyManager.performNodeAction(context, nodeId, action, text)

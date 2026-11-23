@@ -41,13 +41,14 @@ internal fun AutoGlmConfiguration(onNavigateToModelConfig: () -> Unit, onBusyCha
     var models by remember { mutableStateOf<List<ModelConfigSummary>>(emptyList()) }
     var selected by remember { mutableStateOf("") }
     var selectedIndex by remember { mutableIntStateOf(0) }
-    var busy by remember { mutableStateOf(false) }
+    var busy by remember { mutableStateOf(true) }
     var message by remember { mutableStateOf("") }
     var expanded by remember { mutableStateOf(false) }
     var refresh by remember { mutableIntStateOf(0) }
     var readiness by remember { mutableStateOf("") }
     DisposableEffect(Unit) { onDispose { onBusyChange(false) } }
     LaunchedEffect(refresh) {
+        busy = true; onBusyChange(true)
         try {
             configs.initializeIfNeeded(); bindings.initializeIfNeeded()
             models = configs.getAllConfigSummaries()
@@ -58,6 +59,7 @@ internal fun AutoGlmConfiguration(onNavigateToModelConfig: () -> Unit, onBusyCha
             readiness = "执行模式：$mode\n内置无障碍：" + if (UIHierarchyManager.isAccessibilityServiceEnabled(context)) "已连接" else "未就绪"
         } catch (cancelled: CancellationException) { throw cancelled }
         catch (failure: Exception) { AppLogger.e("PhoneAutomation", "Cannot read configuration", failure); message = "读取设置失败：${failure.message}" }
+        finally { busy = false; onBusyChange(false) }
     }
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
         ToolboxSection {
@@ -98,13 +100,13 @@ internal fun AutoGlmConfiguration(onNavigateToModelConfig: () -> Unit, onBusyCha
         }
         ToolboxSection {
             Text("统一自动化工具", style = MaterialTheme.typography.titleMedium)
-            Text("手机自动化提供完整任务与单步操作。旧子代理接口仅保留工作流兼容，无需切换所谓 AutoGLM 模式。")
+            Text("聊天与工具箱共用一个手机自动化执行器。完整任务使用 run_task，虚拟屏通过屏幕选择指定。")
             OutlinedButton(enabled = !busy, onClick = {
                 busy = true; onBusyChange(true)
                 scope.launch {
                     try {
                         PackageManager.getInstance(context, AIToolHandler.getInstance(context)).enablePackage("automatic_ui_base")
-                        message = "已启用统一手机自动化入口；原兼容包状态保留。"
+                        message = "已启用手机自动化，可在任务页或聊天中使用。"
                     } catch (cancelled: CancellationException) { throw cancelled }
                     catch (failure: Exception) { AppLogger.e("PhoneAutomation", "Cannot enable automation package", failure); message = "启用失败：${failure.message}" }
                     finally { busy = false; onBusyChange(false) }

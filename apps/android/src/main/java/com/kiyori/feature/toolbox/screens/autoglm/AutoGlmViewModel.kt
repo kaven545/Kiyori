@@ -36,7 +36,8 @@ class AutoGlmViewModel(
             return
         }
         val generation = executionGeneration.incrementAndGet()
-        _uiState.value = AutoGlmUiState(isLoading = true, log = "正在检查模型与执行器…", status = "准备中")
+        val started = (System.nanoTime() / 1_000_000)
+        _uiState.value = AutoGlmUiState(isLoading = true, log = "正在检查模型与执行器…", status = "准备中", startedAt = started, maxSteps = limit)
         executionJob = viewModelScope.launch {
             fun publish(next: AutoGlmUiState) {
                 _uiState.update { current -> if (generation != executionGeneration.get() || current.isCancelling) current else next }
@@ -56,8 +57,10 @@ class AutoGlmViewModel(
                 val onStep: (com.kiyori.runtime.tools.agent.StepResult) -> Unit = { step ->
                     val next = _uiState.value.step + 1
                     val action = step.action?.actionName ?: if (step.finished) "核验" else "观察"
-                    val status = if (step.success) "$action：已返回结果" else "$action：未成功"
-                    publish(AutoGlmUiState(isLoading = true, step = next, status = status,
+                    val status = when { step.refreshRequired -> "画面更新，重新观察"; step.success -> "$action：已返回结果"; else -> "$action：未成功" }
+                    val elapsed = (System.nanoTime() / 1_000_000) - started
+                    val history = (_uiState.value.steps + PhoneAutomationStep(next, action, status, step.message.orEmpty(), elapsed, step.refreshRequired)).takeLast(50)
+                    publish(_uiState.value.copy(isLoading = true, step = next, status = status, steps = history, elapsedMs = elapsed,
                         log = log("第${next}步 $status\n${step.message.orEmpty()}")))
                 }
                 val tool = AITool("run_ui_subagent", params)
@@ -65,19 +68,20 @@ class AutoGlmViewModel(
                 ensureActive()
                 val details = result.result as? AutomationExecutionResult
                 val verified = result.success && details?.executionSuccess == true
-                publish(AutoGlmUiState(step = details?.executionSteps ?: _uiState.value.step,
+                publish(_uiState.value.copy(isLoading = false, elapsedMs = (System.nanoTime() / 1_000_000) - started, step = details?.executionSteps ?: _uiState.value.step,
                     status = if (verified) "已核验完成" else "未确认完成", success = verified,
                     log = log((if (verified) "已核验完成：" else "未确认完成：") +
                         (result.error?.takeIf { it.isNotBlank() } ?: details?.executionMessage ?: result.result.toString()))))
             } catch (cancelled: CancellationException) { throw cancelled }
             catch (failure: Exception) {
                 AppLogger.e("PhoneAutomation", "Task execution failed", failure)
-                publish(AutoGlmUiState(status = "执行失败", success = false, log = log("执行失败：${failure.message}")))
+                publish(_uiState.value.copy(isLoading = false, elapsedMs = (System.nanoTime() / 1_000_000) - started, status = "执行失败", success = false, log = log("执行失败：${failure.message}")))
             }
         }.also { job ->
             job.invokeOnCompletion { cause ->
                 if (executionGeneration.compareAndSet(generation, generation + 1)) {
                     _uiState.update { current -> current.copy(isLoading = false, isCancelling = false,
+                        elapsedMs = (System.nanoTime() / 1_000_000) - started,
                         status = if (cause is CancellationException) "已取消" else current.status,
                         success = if (cause is CancellationException) false else current.success,
                         log = if (cause is CancellationException) current.log + "\n任务已取消，已执行的操作不会撤销。" else current.log) }
@@ -85,6 +89,8 @@ class AutoGlmViewModel(
             }
         }
     }
+
+    fun clearResult() { if (!_uiState.value.isLoading) _uiState.value = AutoGlmUiState() }
 
     fun cancelTask() {
         if (!_uiState.value.isLoading || _uiState.value.isCancelling) return
@@ -100,4 +106,11 @@ data class AutoGlmUiState(
     val status: String = "待执行",
     val step: Int = 0,
     val success: Boolean? = null,
+    val startedAt: Long = 0,
+    val elapsedMs: Long = 0,
+    val maxSteps: Int = 20,
+    val steps: List<PhoneAutomationStep> = emptyList(),
 )
+
+data class PhoneAutomationStep(val number: Int, val action: String, val status: String, val message: String,
+    val elapsedMs: Long, val refreshRequired: Boolean)

@@ -17,9 +17,14 @@ internal suspend fun recordPhoneAgentEvidence(context: Context, event: String, s
 /** 连续失败不继续消耗模型轮次或重放输入；新观察和不同方案仍受同一个有界失败预算约束。 */
 internal class PhoneAgentFailureGuard(private val limit: Int = 3) {
     private var failures = 0
-    fun record(success: Boolean): Boolean {
-        failures = if (success) 0 else failures + 1
-        return failures >= limit
+    private var refreshes = 0
+    val stopReason: String get() = if (refreshes >= 8) "Screen kept changing across 8 observations"
+        else "Stopped after $limit consecutive rejected actions"
+    fun record(success: Boolean, refreshRequired: Boolean = false): Boolean {
+        if (success) reset()
+        else if (refreshRequired) { failures = 0; refreshes++ }
+        else { failures++; refreshes = 0 }
+        return failures >= limit || refreshes >= 8
     }
-    fun reset() { failures = 0 }
+    fun reset() { failures = 0; refreshes = 0 }
 }

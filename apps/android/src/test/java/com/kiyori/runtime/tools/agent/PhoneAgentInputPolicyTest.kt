@@ -43,4 +43,14 @@ class PhoneAgentInputPolicyTest {
             assertNull(it,phoneAgentWaitMillis(it))
         }
     }
+
+    @Test fun `fresh observation requests do not consume action failure budget but remain bounded`() {
+        val guard = PhoneAgentFailureGuard()
+        repeat(7) { assertFalse(guard.record(false, refreshRequired = true)) }
+        assertTrue(guard.record(false, refreshRequired = true))
+        assertTrue(guard.stopReason.contains("8 observations"))
+        assertFalse(guard.record(true))
+        assertFalse(guard.record(false)); assertFalse(guard.record(false)); assertTrue(guard.record(false))
+        assertTrue(guard.stopReason.contains("3 consecutive"))
+    }
 }

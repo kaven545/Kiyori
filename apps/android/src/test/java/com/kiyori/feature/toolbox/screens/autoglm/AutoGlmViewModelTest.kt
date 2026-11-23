@@ -9,6 +9,28 @@ import org.mockito.kotlin.mock
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class AutoGlmViewModelTest {
+    @Test fun `refresh outcomes and structured steps survive the final result and can be cleared`() = runTest {
+        Dispatchers.setMain(StandardTestDispatcher(testScheduler))
+        val store = ViewModelStore()
+        try {
+            val model = AutoGlmViewModel(mock(), hostRunner = { tool, step ->
+                step(com.kiyori.runtime.tools.agent.StepResult(false,false,null,null,"Page changed",refreshRequired = true))
+                step(com.kiyori.runtime.tools.agent.StepResult(true,false,null,null,"Action accepted"))
+                com.ai.assistance.operit.data.model.ToolResult(toolName=tool.name,success=false,
+                    result=com.ai.assistance.operit.core.tools.StringResultData(""),error="Unverified")
+            })
+            store.put("automation",model)
+            model.executeTask("task")
+            advanceUntilIdle()
+            assertEquals(2,model.uiState.value.steps.size)
+            assertTrue(model.uiState.value.steps.first().refreshRequired)
+            assertEquals("画面更新，重新观察",model.uiState.value.steps.first().status)
+            assertEquals("未确认完成",model.uiState.value.status)
+            model.clearResult()
+            assertTrue(model.uiState.value.steps.isEmpty())
+            assertEquals("待执行",model.uiState.value.status)
+        } finally { store.clear(); Dispatchers.resetMain() }
+    }
     @Test fun `host refusal remains failure and task fields reach the same executor`() = runTest {
         Dispatchers.setMain(StandardTestDispatcher(testScheduler))
         val store = ViewModelStore()

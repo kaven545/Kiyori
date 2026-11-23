@@ -55,7 +55,8 @@ data class StepResult(
     val finished: Boolean,
     val action: ParsedAgentAction?,
     val thinking: String?,
-    val message: String? = null
+    val message: String? = null,
+    val refreshRequired: Boolean = false,
 )
 
 /** Parsed action from the model's response. */
@@ -681,7 +682,7 @@ class PhoneAgent(
                 enableThinking = false, stream = true, preserveThinkInHistory = false,
             ).collectRevisionAppliedText()
             val verdict = PhoneAgentCompletionVerdict.parse(verification)
-            completionVerified = verdict.verified && actionHandler.isObservationStillCurrent()
+            completionVerified = verdict.verified && actionHandler.isObservationWindowCurrent()
             recordPhoneAgentEvidence(context, "COMPLETION_CHECK", "agent=$agentId step=$_stepCount verified=$completionVerified")
             val message = if (completionVerified) "Screen evidence verified: ${verdict.evidence}"
                 else "Completion unverified: ${verdict.evidence}"
@@ -691,16 +692,16 @@ class PhoneAgent(
         if (parsedAction.metadata == "do") {
             awaitIfPaused()
             val execResult = actionHandler.executeAgentAction(parsedAction)
-            recordPhoneAgentEvidence(context, "ACTION_RESULT", "$evidence accepted=${execResult.success} terminal=${execResult.shouldFinish}")
+            recordPhoneAgentEvidence(context, "ACTION_RESULT", "$evidence accepted=${execResult.success} refreshRequired=${execResult.refreshRequired} terminal=${execResult.shouldFinish}")
             lastActionMessage = "accepted=${execResult.success}; ${execResult.message.orEmpty()}"
-            if (failureGuard.record(execResult.success)) {
+            if (failureGuard.record(execResult.success, execResult.refreshRequired)) {
                 return StepResult(false, true, parsedAction, thinking,
-                    "Stopped after 3 consecutive rejected actions; no further input executed. Last result: ${execResult.message}")
+                    "${failureGuard.stopReason}; no further input executed. Last result: ${execResult.message}")
             }
             if (execResult.shouldFinish) {
                  return StepResult(success = execResult.success, finished = true, action = parsedAction, thinking = thinking, message = execResult.message)
             }
-            return StepResult(success = execResult.success, finished = false, action = parsedAction, thinking = thinking, message = execResult.message)
+            return StepResult(success = execResult.success, finished = false, action = parsedAction, thinking = thinking, message = execResult.message, refreshRequired = execResult.refreshRequired)
         }
 
         val errorMessage = "Unknown action format: ${parsedAction.metadata}"
@@ -804,6 +805,10 @@ class ActionHandler(
         toolImplementations.isUiObservationCurrent(it.token)
     } ?: !observationRequired
 
+    suspend fun isObservationWindowCurrent(): Boolean = observation?.let {
+        toolImplementations.isUiObservationWindowCurrent(it.token)
+    } ?: !observationRequired
+
     private val aiToolManager: AIToolHandler by lazy { AIToolHandler.getInstance(context) }
 
     fun setAgentId(id: String) {
@@ -817,7 +822,8 @@ class ActionHandler(
     data class ActionExecResult(
         val success: Boolean,
         val shouldFinish: Boolean,
-        val message: String?
+        val message: String?,
+        val refreshRequired: Boolean = false,
     )
 
     companion object {
@@ -1020,10 +1026,11 @@ class ActionHandler(
         if (blocksHostChatInput(actionName, launchedTargetPackage, observation?.packageName, context.packageName)) {
             return fail(shouldFinish = true, message = "Target app left the foreground; host chat input was blocked. Observe or explicitly launch the target before continuing.")
         }
-        val showerCtx = resolveShowerUsageContext()
-        if (actionName !in setOf("Wait", "Take_over") && !isObservationStillCurrent()) {
-            return fail(message = "Stale screen observation; observe again before executing an action")
+        val isNodeAction = actionName in setOf("ClickNode", "LongClickNode", "SetNodeText", "ScrollNode")
+        if (actionName !in setOf("Wait", "Take_over", "Launch") && !isNodeAction && !isObservationStillCurrent()) {
+            return ActionExecResult(false, false, "Screen changed; observe and plan again before input", refreshRequired = true)
         }
+        val showerCtx = resolveShowerUsageContext()
         return when (actionName) {
             "ClickNode", "LongClickNode", "SetNodeText", "ScrollNode" -> {
                 val current = observation ?: return fail(message = "Node actions require a current accessibility observation")
@@ -1041,9 +1048,10 @@ class ActionHandler(
                         else AccessibilityNodeInfo.ACTION_SCROLL_FORWARD
                 }
                 val accepted = withAgentUiHiddenForAction(showerCtx) {
+                    val wasCurrent = isObservationStillCurrent()
                     val ok = toolImplementations.nodeAction(nodeId, action, fields["text"])
                     if (ok) ok(message = "Node action accepted; verify the resulting page")
-                    else fail(message = "Node action rejected; no coordinate substitution executed")
+                    else ActionExecResult(false, false, "Node action rejected; observe again and choose a supported target. No coordinate substitution executed", refreshRequired = !wasCurrent)
                 }
                 if (accepted.success) toolImplementations.awaitUiStable()
                 accepted
@@ -1393,6 +1401,7 @@ interface ToolImplementations {
     suspend fun observeUi(): AccessibilityObservation? = null
     suspend fun isUiObservationCurrent(token: String): Boolean = false
     suspend fun awaitUiStable(): Boolean = false
+    suspend fun isUiObservationWindowCurrent(token: String): Boolean = isUiObservationCurrent(token)
     suspend fun nodeAction(nodeId: String, action: Int, text: String?): Boolean = false
     suspend fun tap(tool: AITool): ToolResult
     suspend fun longPress(tool: AITool): ToolResult

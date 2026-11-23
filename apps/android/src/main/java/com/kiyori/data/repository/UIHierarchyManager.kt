@@ -30,6 +30,7 @@ object UIHierarchyManager {
         if (isAccessibilityServiceEnabled(context)) service()?.observe() else null
 
     suspend fun isObservationCurrent(token: String): Boolean = service()?.isObservationCurrent(token) == true
+    suspend fun isObservationWindowCurrent(token: String): Boolean = service()?.isObservationWindowCurrent(token) == true
     suspend fun awaitQuiet(): Boolean = service()?.awaitQuiet() == true
     suspend fun awaitPackage(context: Context, target: String, timeoutMs: Long = 4_000): String? {
         var observed: String? = null

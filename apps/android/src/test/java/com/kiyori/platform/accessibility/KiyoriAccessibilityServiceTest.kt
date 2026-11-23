@@ -59,12 +59,44 @@ class KiyoriAccessibilityServiceTest {
 
     @Test fun `page change rejects a cached node without dispatching its action`() = runTest {
         val snapshot = service.observe()!!
+        whenever(root.text).thenReturn("Different target")
         service.onAccessibilityEvent(AccessibilityEvent.obtain().apply {
             eventType = AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED
             packageName = "test.target"
         })
         assertFalse(service.nodeAction("${snapshot.token}/0", AccessibilityNodeInfo.ACTION_CLICK))
         verify(root, never()).performAction(any(), anyOrNull())
+    }
+
+    @Test fun `content refresh preserves only an unchanged live target and window`() = runTest {
+        val snapshot = service.observe()!!
+        service.onAccessibilityEvent(AccessibilityEvent.obtain().apply {
+            eventType = AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED
+            packageName = "test.target"
+        })
+        assertFalse(service.isObservationCurrent(snapshot.token))
+        assertTrue(service.isObservationWindowCurrent(snapshot.token))
+        assertTrue(service.nodeAction("${snapshot.token}/0",AccessibilityNodeInfo.ACTION_CLICK))
+        verify(root).performAction(eq(AccessibilityNodeInfo.ACTION_CLICK),isNull())
+    }
+
+    @Test fun `a reused parent whose child content changed cannot receive a cached click`() = runTest {
+        val child = mock<AccessibilityNodeInfo> { on { text } doReturn "Video A" }
+        whenever(root.childCount).thenReturn(1)
+        whenever(root.getChild(0)).thenReturn(child)
+        val snapshot = service.observe()!!
+        whenever(child.text).thenReturn("Advertisement B")
+        service.onAccessibilityEvent(AccessibilityEvent.obtain().apply { eventType = AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED })
+        assertFalse(service.nodeAction("${snapshot.token}/0",AccessibilityNodeInfo.ACTION_CLICK))
+        verify(root,never()).performAction(any(),anyOrNull())
+    }
+
+    @Test fun `scrolling hard invalidates a stable target without replaying input`() = runTest {
+        val snapshot = service.observe()!!
+        service.onAccessibilityEvent(AccessibilityEvent.obtain().apply { eventType = AccessibilityEvent.TYPE_VIEW_SCROLLED })
+        assertFalse(service.isObservationWindowCurrent(snapshot.token))
+        assertFalse(service.nodeAction("${snapshot.token}/0",AccessibilityNodeInfo.ACTION_CLICK))
+        verify(root,never()).performAction(any(),anyOrNull())
     }
 
     @Test fun `a focused chat overlay is excluded and the application window remains actionable`() = runTest {
