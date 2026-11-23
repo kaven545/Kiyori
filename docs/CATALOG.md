@@ -270,6 +270,12 @@
 | --- | --- |
 | [index.md](TODO/browser_plugin_platform/index.md) | 浏览器插件平台实施计划 |
 
+## docs/TODO/builtin_accessibility
+
+| 文档 | 用途或标题 |
+| --- | --- |
+| [index.md](TODO/builtin_accessibility/index.md) | 内置无障碍与可靠手机操作 |
+
 ## docs/TODO/builtin_script_plugin_standardization
 
 | 文档 | 用途或标题 |
@@ -944,6 +950,7 @@
 | 文档 | 用途或标题 |
 | --- | --- |
 | [README.md](doc-src/contracts/README.md) | 运行时契约索引 |
+| [accessibility_automation.md](doc-src/contracts/accessibility_automation.md) | 内置无障碍与手机操作合同 |
 | [ai_execution.md](doc-src/contracts/ai_execution.md) | AI 请求与执行契约 |
 | [ai_interaction.md](doc-src/contracts/ai_interaction.md) | AI 对话交互契约 |
 | [android_rust_runtime_boundary.md](doc-src/contracts/android_rust_runtime_boundary.md) | Android 与 Rust 运行时边界 |

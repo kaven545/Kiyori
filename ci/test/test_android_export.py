@@ -42,7 +42,7 @@ class AndroidExportTest(unittest.TestCase):
     def write(self, *, hybrid=False, content="first"):
         with zipfile.ZipFile(self.source, "w") as package:
             package.writestr("classes.dex", content)
-            for name in ("accessibility", "desktop"):
+            for name in ("desktop",):
                 package.writestr(f"assets/{name}.apk", name)
                 package.writestr(f"assets/{name}_version.txt", "0.1.0\n")
             if hybrid:
@@ -61,17 +61,29 @@ class AndroidExportTest(unittest.TestCase):
 
     def test_bundled_manifest_rejects_old_version_despite_current_marker(self):
         with patch.object(MODULE.subprocess, "check_output", return_value=
-                          "package: name='com.ai.assistance.operit.provider' versionCode='6' versionName='1.7'\n"):
-            with self.assertRaisesRegex(ValueError, "Bundled accessibility APK"):
+                          "package: name='com.ai.assistance.operit.desktop' versionCode='6' versionName='1.7'\n"):
+            with self.assertRaisesRegex(ValueError, "Bundled desktop APK"):
                 self.export()
         self.assertFalse((self.root / "build/artifacts").exists())
 
     def test_marker_cannot_claim_another_version_than_apk(self):
         with zipfile.ZipFile(self.source, "w") as package:
-            package.writestr("assets/accessibility.apk", "fixture")
-            package.writestr("assets/accessibility_version.txt", "1.7")
+            package.writestr("assets/desktop.apk", "fixture")
+            package.writestr("assets/desktop_version.txt", "1.7")
         with self.assertRaisesRegex(ValueError, "marker differs"):
             MODULE.inspect_companions(self.source, Path("aapt"))
+
+    def test_retired_accessibility_apk_cannot_be_exported(self):
+        with zipfile.ZipFile(self.source, "a") as package:
+            package.writestr("assets/accessibility.apk", "old companion")
+        with self.assertRaisesRegex(ValueError, "Retired accessibility companion"):
+            self.export()
+
+    def test_retired_accessibility_version_marker_cannot_be_exported(self):
+        with zipfile.ZipFile(self.source, "a") as package:
+            package.writestr("assets/accessibility_version.txt", "0.1.0")
+        with self.assertRaisesRegex(ValueError, "Retired accessibility companion"):
+            self.export()
 
     def test_development_version_cannot_increment_even_with_matching_metadata(self):
         self.identity["versionCode"] = 2

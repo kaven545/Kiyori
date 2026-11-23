@@ -1,5 +1,8 @@
 package com.kiyori.runtime.tools.builtin.accessbility
 
+import android.view.accessibility.AccessibilityNodeInfo
+import kotlinx.coroutines.CancellationException
+import com.kiyori.platform.accessibility.AccessibilityObservation
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
@@ -25,6 +28,14 @@ import org.xmlpull.v1.XmlPullParserFactory
 
 /** 无障碍级别的UI工具，使用Android无障碍服务API实现UI操作 */
 open class AccessibilityUITools(context: Context) : StandardUITools(context) {
+
+
+    override fun hasUiObservationCapability(): Boolean = UIHierarchyManager.isServiceEnabled(context)
+    override suspend fun observeUi(): AccessibilityObservation? = UIHierarchyManager.observe(context)
+    override suspend fun isUiObservationCurrent(token: String): Boolean = UIHierarchyManager.isObservationCurrent(token)
+    override suspend fun awaitUiStable(): Boolean = UIHierarchyManager.awaitQuiet()
+    override suspend fun nodeAction(nodeId: String, action: Int, text: String?): Boolean =
+        UIHierarchyManager.performNodeAction(context, nodeId, action, text)
 
     companion object {
         private const val TAG = "AccessibilityUITools"
@@ -101,8 +112,10 @@ open class AccessibilityUITools(context: Context) : StandardUITools(context) {
                 )
             }
 
-            // 解析当前窗口信息
-            val focusInfo = extractFocusInfoFromAccessibility()
+            val focusInfo = FocusInfo().apply {
+                packageName = UIHierarchyManager.extractWindowInfo(uiXml).first
+                activityName = UIHierarchyManager.getCurrentActivityName(context)
+            }
 
             // 简化布局信息
             val simplifiedLayout = simplifyLayout(uiXml)
@@ -118,6 +131,7 @@ open class AccessibilityUITools(context: Context) : StandardUITools(context) {
             ToolResult(toolName = tool.name, success = true, result = resultData, error = "")
             }
         } catch (e: Exception) {
+            if (e is CancellationException) throw e
             AppLogger.e(TAG, "Error getting page info", e)
             ToolResult(
                     toolName = tool.name,
@@ -126,40 +140,6 @@ open class AccessibilityUITools(context: Context) : StandardUITools(context) {
                     error = "Error getting page info: ${e.message}"
             )
         }
-    }
-
-    /** 从无障碍服务获取焦点信息 */
-    private suspend fun extractFocusInfoFromAccessibility(): FocusInfo {
-        val focusInfo = FocusInfo()
-        try {
-            // 1. 获取UI层次结构的XML快照（带重试）
-            val hierarchyXml = getUIHierarchyWithRetry()
-            if (hierarchyXml.isEmpty()) {
-                AppLogger.w(TAG, "无法获取UI层次结构XML，使用默认值。")
-                focusInfo.packageName = "android"
-                // 即使XML获取失败，仍然尝试获取Activity名称
-                focusInfo.activityName = UIHierarchyManager.getCurrentActivityName(context) ?: "ForegroundActivity"
-                return focusInfo
-            }
-
-            // 2. 从XML中解析包名
-            val (packageName, _) = UIHierarchyManager.extractWindowInfo(hierarchyXml)
-            // 3. 从服务中直接获取当前Activity名称
-            val activityName = UIHierarchyManager.getCurrentActivityName(context)
-
-            focusInfo.packageName = packageName
-            focusInfo.activityName = activityName // 使用从服务获取的Activity名称
-
-            // 如果没有获取到，使用默认值
-            if (focusInfo.packageName == null) focusInfo.packageName = "android"
-            if (focusInfo.activityName == null) focusInfo.activityName = "ForegroundActivity"
-        } catch (e: Exception) {
-            AppLogger.e(TAG, "从XML解析焦点信息时出错", e)
-            // 设置默认值
-            focusInfo.packageName = "android"
-            focusInfo.activityName = "ForegroundActivity"
-        }
-        return focusInfo
     }
 
     /** 简化XML布局为节点树 */
@@ -294,16 +274,16 @@ open class AccessibilityUITools(context: Context) : StandardUITools(context) {
                     )
                 }
 
-                // 获取目标节点的bounds
-                val targetNodeBounds = matchedNodes[index].bounds
-                if (targetNodeBounds == null) {
-                    return@withAccessibilityCheck ToolResult(toolName = tool.name, success = false, result = StringResultData(""), error = "Target element has no bounds.")
-                }
-
-                // 解析bounds并点击
-                handleClickByBounds(tool, targetNodeBounds)
+                // 在原快照上执行节点动作；不把语义点击静默转为坐标点击。
+                val nodeId = matchedNodes[index].nodeId
+                    ?: return@withAccessibilityCheck ToolResult(tool.name, false, StringResultData(""), "Missing node reference")
+                val accepted = UIHierarchyManager.performNodeAction(context, nodeId, AccessibilityNodeInfo.ACTION_CLICK)
+                ToolResult(tool.name, accepted, UIActionResultData(
+                    actionType = "click", actionDescription = "Node click accepted; verify the resulting page separately",
+                ), if (accepted) "" else "Node click rejected: stale, unavailable, busy or unsupported; observe again")
             }
         } catch (e: Exception) {
+            if (e is CancellationException) throw e
             AppLogger.e(TAG, "Error clicking element", e)
             operationOverlay.hide()
             ToolResult(
@@ -326,7 +306,7 @@ open class AccessibilityUITools(context: Context) : StandardUITools(context) {
             val centerY = rect.centerY()
 
             withContext(Dispatchers.Main) { operationOverlay.hideImmediately() }
-            val clickSuccess = performAccessibilityClick(centerX, centerY)
+            val clickSuccess = UIHierarchyManager.performClick(context, centerX, centerY, tool.parameters.find { it.name == "snapshot" }?.value)
 
             return if (clickSuccess) {
                 withContext(Dispatchers.Main) {
@@ -347,6 +327,7 @@ open class AccessibilityUITools(context: Context) : StandardUITools(context) {
                 ToolResult(toolName = tool.name, success = false, result = StringResultData(""), error = "Failed to click at bounds $bounds via accessibility service.")
             }
         } catch (e: Exception) {
+            if (e is CancellationException) throw e
             AppLogger.e(TAG, "Error clicking by bounds", e)
             operationOverlay.hide()
             return ToolResult(toolName = tool.name, success = false, result = StringResultData(""), error = "Error clicking at bounds: ${e.message}")
@@ -363,6 +344,7 @@ open class AccessibilityUITools(context: Context) : StandardUITools(context) {
                 if (predicate(parser)) {
                     matchedNodes.add(
                         NodeInfo(
+                            nodeId = parser.getAttributeValue(null, "node-id"),
                             bounds = parser.getAttributeValue(null, "bounds"),
                             text = parser.getAttributeValue(null, "text")
                         )
@@ -374,7 +356,7 @@ open class AccessibilityUITools(context: Context) : StandardUITools(context) {
         return matchedNodes
     }
 
-    private data class NodeInfo(val bounds: String?, val text: String?)
+    private data class NodeInfo(val nodeId: String?, val bounds: String?, val text: String?)
 
     /** 设置输入文本 */
     override suspend fun setInputText(tool: AITool): ToolResult {
@@ -382,8 +364,8 @@ open class AccessibilityUITools(context: Context) : StandardUITools(context) {
             withAccessibilityCheck(tool) {
         val text = tool.parameters.find { it.name == "text" }?.value ?: ""
 
-            // 通过UIHierarchyManager请求远程服务找到焦点节点的ID
-            val focusedNodeId = UIHierarchyManager.findFocusedNodeId(context)
+            // 在调用者的快照上查找当前焦点，不重新采集后把旧输入发往另一个页面。
+            val focusedNodeId = UIHierarchyManager.findFocusedNodeId(context, tool.parameters.find { it.name == "snapshot" }?.value)
             if (focusedNodeId.isNullOrEmpty()) {
                     return@withAccessibilityCheck ToolResult(
                         toolName = tool.name,
@@ -427,6 +409,7 @@ open class AccessibilityUITools(context: Context) : StandardUITools(context) {
                 }
             }
         } catch (e: Exception) {
+            if (e is CancellationException) throw e
             AppLogger.e(TAG, "Error setting input text", e)
             operationOverlay.hide()
             ToolResult(
@@ -457,7 +440,7 @@ open class AccessibilityUITools(context: Context) : StandardUITools(context) {
             withContext(Dispatchers.Main) { operationOverlay.hideImmediately() }
 
             // 使用无障碍服务执行点击
-            val result = performAccessibilityClick(x, y)
+            val result = UIHierarchyManager.performClick(context, x, y, tool.parameters.find { it.name == "snapshot" }?.value)
 
                 if (result) {
                 withContext(Dispatchers.Main) {
@@ -487,6 +470,7 @@ open class AccessibilityUITools(context: Context) : StandardUITools(context) {
             }
             }
         } catch (e: Exception) {
+            if (e is CancellationException) throw e
             AppLogger.e(TAG, "Error tapping at coordinates", e)
             operationOverlay.hide()
             ToolResult(
@@ -517,7 +501,7 @@ open class AccessibilityUITools(context: Context) : StandardUITools(context) {
             withContext(Dispatchers.Main) { operationOverlay.hideImmediately() }
 
             // 使用无障碍服务执行长按
-            val result = performAccessibilityLongPress(x, y)
+            val result = UIHierarchyManager.performLongPress(context, x, y, tool.parameters.find { it.name == "snapshot" }?.value)
 
                 if (result) {
                 withContext(Dispatchers.Main) {
@@ -547,6 +531,7 @@ open class AccessibilityUITools(context: Context) : StandardUITools(context) {
                 }
             }
         } catch (e: Exception) {
+            if (e is CancellationException) throw e
             AppLogger.e(TAG, "Error long pressing at coordinates", e)
             operationOverlay.hide()
             ToolResult(
@@ -580,7 +565,7 @@ open class AccessibilityUITools(context: Context) : StandardUITools(context) {
             withContext(Dispatchers.Main) { operationOverlay.hideImmediately() }
 
             // 使用无障碍服务执行滑动
-            val result = performAccessibilitySwipe(startX, startY, endX, endY, duration)
+            val result = UIHierarchyManager.performSwipe(context, startX, startY, endX, endY, duration.toLong(), tool.parameters.find { it.name == "snapshot" }?.value)
 
                 if (result) {
                 withContext(Dispatchers.Main) {
@@ -609,6 +594,7 @@ open class AccessibilityUITools(context: Context) : StandardUITools(context) {
                 }
             }
         } catch (e: Exception) {
+            if (e is CancellationException) throw e
             AppLogger.e(TAG, "Error performing swipe", e)
             operationOverlay.hide()
             ToolResult(
@@ -617,42 +603,6 @@ open class AccessibilityUITools(context: Context) : StandardUITools(context) {
                     result = StringResultData(""),
                     error = "Error performing swipe: ${e.message}"
             )
-        }
-    }
-
-    // 使用无障碍服务执行点击的辅助方法
-    private suspend fun performAccessibilityClick(x: Int, y: Int): Boolean {
-        return try {
-            UIHierarchyManager.performClick(context, x, y)
-        } catch (e: Exception) {
-            AppLogger.e(TAG, "Error performing accessibility click", e)
-            return false
-        }
-    }
-
-    // 使用无障碍服务执行长按的辅助方法
-    private suspend fun performAccessibilityLongPress(x: Int, y: Int): Boolean {
-        return try {
-            UIHierarchyManager.performLongPress(context, x, y)
-        } catch (e: Exception) {
-            AppLogger.e(TAG, "Error performing accessibility long press", e)
-            return false
-        }
-    }
-
-    // 使用无障碍服务执行滑动的辅助方法
-    private suspend fun performAccessibilitySwipe(
-            startX: Int,
-            startY: Int,
-            endX: Int,
-            endY: Int,
-            duration: Int
-    ): Boolean {
-        return try {
-            UIHierarchyManager.performSwipe(context, startX, startY, endX, endY, duration.toLong())
-        } catch (e: Exception) {
-            AppLogger.e(TAG, "Error performing accessibility swipe", e)
-            return false
         }
     }
 
@@ -683,7 +633,7 @@ open class AccessibilityUITools(context: Context) : StandardUITools(context) {
 
             if (keyAction != null) {
                 // 通过UIHierarchyManager请求远程服务执行操作
-                val success = UIHierarchyManager.performGlobalAction(context, keyAction)
+                val success = UIHierarchyManager.performGlobalAction(context, keyAction, tool.parameters.find { it.name == "snapshot" }?.value)
                 return if (success) {
                     ToolResult(
                             toolName = tool.name,
@@ -716,6 +666,7 @@ open class AccessibilityUITools(context: Context) : StandardUITools(context) {
                 )
             }
         } catch (e: Exception) {
+            if (e is CancellationException) throw e
             AppLogger.e(TAG, "Error pressing key", e)
             return ToolResult(
                     toolName = tool.name,
@@ -730,12 +681,11 @@ open class AccessibilityUITools(context: Context) : StandardUITools(context) {
         return try {
             val screenshotDir = OperitPaths.cleanOnExitDir()
 
-            val shortName = System.currentTimeMillis().toString().takeLast(4)
-            val file = File(screenshotDir, "$shortName.png")
+            val file = File(screenshotDir, "accessibility-${java.util.UUID.randomUUID()}.png")
 
             val success = UIHierarchyManager.takeScreenshot(context, file.absolutePath, "png")
             if (!success) {
-                AppLogger.w(TAG, "captureScreenshotForAgent: AIDL takeScreenshot failed")
+                AppLogger.w(TAG, "captureScreenshotForAgent: built-in accessibility screenshot unavailable")
                 return Pair(null, null)
             }
 
@@ -749,6 +699,7 @@ open class AccessibilityUITools(context: Context) : StandardUITools(context) {
 
             Pair(file.absolutePath, dimensions)
         } catch (e: Exception) {
+            if (e is CancellationException) throw e
             AppLogger.e(TAG, "captureScreenshot via accessibility failed", e)
             Pair(null, null)
         }
@@ -781,6 +732,7 @@ open class AccessibilityUITools(context: Context) : StandardUITools(context) {
                 rect.bottom = parts[3].toInt()
             }
         } catch (e: Exception) {
+            if (e is CancellationException) throw e
             AppLogger.e(TAG, "Error parsing bounds: $boundsString", e)
         }
         return rect

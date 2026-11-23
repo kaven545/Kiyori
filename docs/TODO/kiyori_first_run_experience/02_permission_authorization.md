@@ -32,16 +32,10 @@
 - “全选可授权项”只选择当前设备上可处理且尚未授权的项目
 - 无障碍、Shizuku 和 Root 是普通独立条目，不是分组或全局执行模式
 
-无障碍条目首次执行时安装 `apps/android/src/main/assets/accessibility.apk`。该独立应用的用户可见名称是
-`Kiyori 无障碍支持`，系统无障碍服务名称是 `Kiyori UI 自动化服务`，并使用 Kiyori 品牌图标。
-`com.ai.assistance.operit.provider`、服务类、authority 和
-`com.ai.assistance.operit.provider.IAccessibilityProvider` 是当前 AIDL/绑定兼容标识，不参与
-用户可见品牌替换。
-
-首启读取到低于内置 `1.7` 的支持应用时，将该条目标记为“需要配置”并重新进入安装流程。继承的
-`1.5` APK 使用了仓库中不存在私钥的旧签名，因此已经安装旧版的开发设备无法由 Android 原位覆盖；
-这类设备需要先手动卸载一次 `com.ai.assistance.operit.provider`。全新设备直接安装 Kiyori 版本，
-不受此开发迁移限制。正式发布前必须使用稳定的 Kiyori 发布签名重新封装该伴随应用。
+2026-11-23 起，无障碍条目直接打开系统设置，服务随 Kiyori 安装，不再安装辅助 APK。
+旧支持应用的服务仍开启时显示需要配置；用户先停用旧服务，再开启本应用的
+`Kiyori UI 自动化服务`。旧授权不迁移，不自动卸载或清除数据。
+实现与设备验收由[内置无障碍专项](../builtin_accessibility/index.md)持有。
 
 选择集合必须使用可保存状态。启动外部系统设置前保存当前选择和处理位置；返回前台后重新读取真实
 状态，并继续由用户选择的下一项。进程被系统回收时恢复第六页和选择，不自动弹出系统页面。

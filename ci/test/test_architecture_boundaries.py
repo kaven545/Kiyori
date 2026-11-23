@@ -142,9 +142,6 @@ from check_architecture_boundaries import (  # noqa: E402
     M05D_PLATFORM_CAPABILITY_IMPORT,
     M05D_PLATFORM_PERMISSION_PATH,
     M05D_PREFERENCES_PATH,
-    KIYORI_ACCESSIBILITY_SUPPORT_APK_PATH,
-    KIYORI_ACCESSIBILITY_SUPPORT_HASH_PATH,
-    KIYORI_ACCESSIBILITY_SUPPORT_VERSION_PATH,
     KIYORI_LAUNCHER_FOREGROUND_PATH,
     KIYORI_FIRST_RUN_AGREEMENT_PATH,
     KIYORI_FIRST_RUN_AGREEMENT_TEST_PATH,
@@ -3702,6 +3699,7 @@ class ArchitectureBoundaryTest(unittest.TestCase):
             'apps/android/src/main/java/com/kiyori/feature/camera/PhotoImageEditors.kt',
             'apps/android/src/main/java/com/kiyori/feature/camera/PhotoQuestionFloatingService.kt',
             'apps/android/src/main/java/com/kiyori/feature/camera/PhotoWorkbenchViewModel.kt',
+            'apps/android/src/main/java/com/kiyori/platform/accessibility/KiyoriAccessibilityService.kt',
             M04_ROOT_PATH,
             M04D_MAIN_DISPLAY_COORDINATOR_PATH,
             'apps/android/src/main/java/com/kiyori/feature/browser/BrowserBookmarkFiles.kt',
@@ -6434,8 +6432,8 @@ class KiyoriPathsTest {
                 "Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS\n"
                 "Settings.ACTION_VOICE_INPUT_SETTINGS\n"
                 "Settings.ACTION_ACCESSIBILITY_SETTINGS\n"
-                "UIHierarchyManager.launchProviderInstall\n"
-                "UIHierarchyManager.isUpdateNeeded\n"
+                "UIHierarchyManager.isServiceEnabled\n"
+                "UIHierarchyManager.hasLegacyServiceEnabled\n"
                 "ShizukuInstaller.installBundledShizuku\n"
                 "ShizukuAuthorizer.requestShizukuPermission\n"
                 "isKiyoriRuntimePermission\n"
@@ -6594,33 +6592,6 @@ class KiyoriPathsTest {
         launcher_foreground.parent.mkdir(parents=True, exist_ok=True)
         launcher_foreground.write_bytes(b"kiyori-icon")
 
-        support_apk = root / KIYORI_ACCESSIBILITY_SUPPORT_APK_PATH
-        support_apk.parent.mkdir(parents=True, exist_ok=True)
-        with zipfile.ZipFile(support_apk, "w") as archive:
-            archive.writestr(
-                "resources.arsc",
-                (
-                    "Kiyori 无障碍支持\n"
-                    "Kiyori UI 自动化服务\n"
-                    "Theme.KiyoriAccessibilitySupport\n"
-                ).encode("utf-8"),
-            )
-            archive.writestr(
-                "res/drawable-nodpi/ic_kiyori_brand_foreground.png",
-                b"kiyori-icon",
-            )
-            archive.writestr(
-                "res/drawable-nodpi/ic_launcher_foreground.png",
-                b"kiyori-icon",
-            )
-        support_version = root / KIYORI_ACCESSIBILITY_SUPPORT_VERSION_PATH
-        support_version.write_text("0.1.0\n", encoding="utf-8")
-        support_hash = root / KIYORI_ACCESSIBILITY_SUPPORT_HASH_PATH
-        support_hash.parent.mkdir(parents=True, exist_ok=True)
-        support_hash.write_text(
-            hashlib.sha256(support_apk.read_bytes()).hexdigest().upper() + "\n",
-            encoding="utf-8",
-        )
 
     def test_kiyori_first_run_flow_accepts_centralized_owner(self) -> None:
         with tempfile.TemporaryDirectory() as directory:
@@ -6856,34 +6827,6 @@ class KiyoriPathsTest {
             errors: list[str] = []
             check_kiyori_first_run_flow(root, errors)
             self.assertTrue(any("progress must use the current step" in error for error in errors))
-
-    def test_kiyori_first_run_flow_rejects_legacy_accessibility_brand(self) -> None:
-        with tempfile.TemporaryDirectory() as directory:
-            root = Path(directory)
-            self.write_kiyori_first_run_layout(root)
-            support_apk = root / KIYORI_ACCESSIBILITY_SUPPORT_APK_PATH
-            with zipfile.ZipFile(support_apk, "a") as archive:
-                archive.writestr(
-                    "assets/legacy-brand.txt",
-                    "Accessibility Operit Support",
-                )
-            (
-                root / KIYORI_ACCESSIBILITY_SUPPORT_HASH_PATH
-            ).write_text(
-                hashlib.sha256(support_apk.read_bytes()).hexdigest().upper()
-                + "\n",
-                encoding="utf-8",
-            )
-
-            errors: list[str] = []
-            check_kiyori_first_run_flow(root, errors)
-
-            self.assertTrue(
-                any(
-                    "legacy accessibility support brand remains" in error
-                    for error in errors
-                )
-            )
 
     def test_m04d_notification_permission_gate_accepts_early_registered_owner(self) -> None:
         with tempfile.TemporaryDirectory() as directory:

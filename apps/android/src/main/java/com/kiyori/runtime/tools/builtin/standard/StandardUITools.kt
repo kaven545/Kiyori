@@ -471,7 +471,7 @@ open class StandardUITools(protected val context: Context) : ToolImplementations
                 null
             }
 
-            val success = !finalMessage.contains("Max steps reached") && !finalMessage.contains("Error")
+            val success = agent.completionVerified
             val executionMessage = buildString {
                 appendLine("UI automation subagent run summary:")
                 appendLine("Intent: $intent")
@@ -506,15 +506,10 @@ open class StandardUITools(protected val context: Context) : ToolImplementations
                 executionSteps = agent.stepCount
             )
 
-            ToolResult(toolName = tool.name, success = true, result = resultData, error = "")
+            ToolResult(toolName = tool.name, success = success, result = resultData, error = if (success) "" else finalMessage)
         } catch (e: CancellationException) {
             AppLogger.e(TAG, "UI subagent cancelled", e)
-            ToolResult(
-                toolName = tool.name,
-                success = false,
-                result = StringResultData(""),
-                error = "Error running UI subagent: ${e.message}"
-            )
+            throw e
         } catch (e: Exception) {
             AppLogger.e(TAG, "Error running UI subagent", e)
             ToolResult(

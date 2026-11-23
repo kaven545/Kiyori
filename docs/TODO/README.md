@@ -4,6 +4,9 @@
 
 ## 最近整理
 
+2026-11-23 [内置无障碍与可靠手机操作](builtin_accessibility/index.md)：
+主 APK 源码内置服务，取消单独支持应用安装；节点、视觉、事件与完成证据共同验收。
+
 2026-11-22 [Android 专注与 Flutter 多平台退役](android_focus/index.md)：
 原生 Kotlin/Compose 与已有 Android Rust/JNI 持续维护；旧跨平台专项停止后续接管。
 工具链、CI、文档与最终 APK 的本轮证据在新专项记录；后续深度维护包含退役缓存精确清理、

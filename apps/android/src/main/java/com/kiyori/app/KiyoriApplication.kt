@@ -420,18 +420,6 @@ class KiyoriApplication :
             }
         }
 
-        // 在应用启动时尝试绑定无障碍服务提供者（解决后台绑定限制问题）
-        applicationScope.launch {
-            KiyoriLogger.d(TAG, "【启动计时】开始预绑定无障碍服务提供者...")
-            val bindStartTime = System.currentTimeMillis()
-            try {
-                val bound = com.kiyori.data.repository.UIHierarchyManager.bindToService(this@KiyoriApplication)
-                KiyoriLogger.d(TAG, "【启动计时】无障碍服务预绑定完成（异步） - 结果: $bound, 耗时: ${System.currentTimeMillis() - bindStartTime}ms")
-            } catch (e: Exception) {
-                KiyoriLogger.e(TAG, "无障碍服务预绑定失败", e)
-            }
-        }
-        
         val totalTime = System.currentTimeMillis() - startTime
         KiyoriLogger.d(TAG, "【启动计时】首帧后完整初始化已提交 - 总耗时: ${totalTime}ms")
     }

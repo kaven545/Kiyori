@@ -704,7 +704,6 @@
     <string name="license_format">Lisensi: %1$s</string>
     <string name="visit_project">Kunjungi Proyek</string>
     <string name="accessibility_wizard_title">Panduan Pengaturan Layanan Aksesibilitas</string>
-    <string name="accessibility_wizard_step1">Langkah 1: Instal aplikasi penyedia layanan</string>
 
     <string name="title_activity_crash_report">Kesalahan Aplikasi</string>
     <string name="crash_report_header">Aplikasi mengalami kesalahan yang tidak dapat dipulihkan dan perlu dimulai ulang.</string>
@@ -723,16 +722,8 @@
 
     <string name="shizuku_demo_install_notify">Pemasangan Shizuku telah dimulai, silakan ikuti petunjuk sistem untuk menyelesaikan pemasangan</string>
     <string name="shizuku_demo_update_notify">Pembaruan Shizuku telah dimulai, silakan ikuti petunjuk sistem untuk menyelesaikan pemasangan</string>
-
-    <string name="accessibility_wizard_step2">Langkah 2: Aktifkan Layanan Aksesibilitas</string>
     <string name="accessibility_wizard_completed">Layanan aksesibilitas telah berhasil dikonfigurasi</string>
-    <string name="accessibility_wizard_install_message">Penyedia layanan aksesibilitas adalah aplikasi independen yang menyediakan fungsi layanan aksesibilitas, membantu AI menganalisis dan mengoperasikan konten layar.</string>
-    <string name="accessibility_wizard_install_provider">Instal Penyedia Layanan</string>
-    <string name="accessibility_wizard_enable_message">Penyedia layanan telah diinstal, sekarang perlu mengaktifkan layanan aksesibilitas di pengaturan sistem.</string>
-    <string name="accessibility_wizard_enable_note">Catatan:</string>
-    <string name="accessibility_wizard_enable_note_details">1. Temukan "Penyedia Layanan Aksesibilitas" di pengaturan sistem\n2. Ketuk untuk mengaktifkan layanan\n3. Pilih "Izinkan" pada dialog konfirmasi yang muncul</string>
     <string name="accessibility_wizard_open_settings">Buka Pengaturan Aksesibilitas</string>
-    <string name="accessibility_wizard_success_message">Selamat! Layanan aksesibilitas telah berhasil dikonfigurasi, sekarang AI dapat menganalisis dan mengoperasikan konten layar.</string>
     <string name="copy_message">Salin Pesan</string>
     <string name="markdown_source">Sumber Markdown</string>
     <string name="copy_plain_text">Salin teks biasa</string>
@@ -991,13 +982,6 @@
     <string name="image_preview">Pratinjau Gambar</string>
     <string name="load_more_history">Klik untuk memuat riwayat lebih awal</string>
     <string name="load_newer_history">Klik untuk memuat pesan yang lebih baru</string>
-    <string name="accessibility_risk_warning_title">Peringatan Risiko Layanan Aksesibilitas</string>
-    <string name="accessibility_risk_warning_message">Mengaktifkan layanan aksesibilitas dapat mempercepat operasi UI, tetapi beberapa aplikasi mungkin mendeteksi layanan ini dan mengambil tindakan pembatasan, termasuk pemblokiran akun. Harap aktifkan hanya setelah memahami dan menerima risiko terkait.</string>
-    <string name="accessibility_risk_warning_additional">Perhatian: Mode debug secara default sudah memiliki kemampuan operasi UI. Mengaktifkan layanan aksesibilitas hanya untuk mempercepat operasi UI, tetapi akan meningkatkan risiko pemblokiran akun. Jika tidak membutuhkan kecepatan ekstrem, disarankan untuk tidak mengaktifkannya. Jika sudah diaktifkan, disarankan untuk segera mematikannya setelah selesai digunakan.</string>
-    <string name="accessibility_risk_warning_input">Harap ketik \"Saya telah memahami dengan jelas dan mengetahui risiko pemblokiran akun atau pembatasan fungsi akun di aplikasi lain yang disebabkan oleh izin aksesibilitas, dan konsekuensinya saya tanggung sendiri\" untuk konfirmasi</string>
-    <string name="accessibility_risk_warning_input_error">Harap ketik \"Saya telah memahami dengan jelas dan mengetahui risiko pemblokiran akun atau pembatasan fungsi akun di aplikasi lain yang disebabkan oleh izin aksesibilitas, dan konsekuensinya saya tanggung sendiri\" untuk mengonfirmasi Anda telah memahami risiko</string>
-    <string name="accessibility_risk_warning_confirm">Konfirmasi Lanjutkan</string>
-    <string name="accessibility_risk_warning_cancel">Batal</string>
 
     <string name="tool_ffmpeg_toolbox">Kotak Peralatan FFmpeg</string>
     <string name="tool_ffmpeg_toolbox_desc">Alat pemrosesan audio dan video yang kuat, mendukung konversi, pemotongan, penggabungan, dan fungsi lainnya</string>
@@ -3402,7 +3386,6 @@ Sekarang Anda dapat menggunakan mode AutoGLM di antarmuka percakapan.</string>
     <string name="display_png_default">PNG (tanpa kehilangan, default)</string>
     <string name="display_jpg_smaller">JPG (dengan kehilangan, ukuran lebih kecil)</string>
     <string name="script_execute">Jalankan</string>
-    <string name="a11y_update_now">Perbarui sekarang</string>
     <string name="mcp_var_name">Nama variabel</string>
     <string name="mcp_var_value">Nilai variabel</string>
     <string name="mcp_add_var">Tambahkan variabel</string>
@@ -3885,7 +3868,6 @@ Sekarang Anda dapat menggunakan mode AutoGLM di antarmuka percakapan.</string>
     <string name="modellist_error_missing_data">Format respons salah: bidang (data) tidak ada</string>
     <string name="modellist_error_missing_data_or_models">Format respons salah: bidang (data) atau (models) tidak ada</string>
     <string name="modellist_error_missing_models">Format respons salah: bidang (models) tidak ditemukan</string>
-    <string name="accessibility_provider_unknown">Tidak Diketahui</string>
     <string name="gemini_error_request_cancelled">Permintaan telah dibatalkan oleh pengguna</string>
     <string name="gemini_error_no_error_details">Tidak ada detail kesalahan</string>
     <string name="gemini_error_api_request_failed">Permintaan API gagal: %1$d, %2$s</string>
@@ -4348,10 +4330,6 @@ Sekarang Anda dapat menggunakan mode AutoGLM di antarmuka percakapan.</string>
     <string name="attachment_location_full_screen">【Lokasi】full_screen; image_px=%1$dx%2$d</string>
     <string name="attachment_location_full_screen_simple">【Lokasi】full_screen</string>
     <string name="attachment_current_time">【Waktu saat ini】\n%1$s</string>
-    <string name="a11y_wizard_risk_acknowledgment">Saya telah memahami dan menyadari risiko pemblokiran aplikasi lain dan pembatasan fungsi akun yang disebabkan oleh izin aksesibilitas, dan akan menanggung konsekuensinya sendiri</string>
-    <string name="a11y_wizard_new_version_detected">Sinkronkan build bawaan</string>
-    <string name="a11y_wizard_installed_version">Terpasang: %1$s; bawaan: %2$s</string>
-    <string name="a11y_wizard_reset_installation_notice">Versi pengembangan tetap 0.1.0; isi build dapat berbeda. Hapus aplikasi dukungan 1.7, pasang build bawaan, lalu aktifkan kembali layanan aksesibilitasnya.</string>
     <string name="url_config_api_key">Kunci API</string>
     <string name="url_config_usage">Penggunaan</string>
     <string name="url_config_top_up">Isi ulang</string>

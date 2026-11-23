@@ -47,8 +47,9 @@ def inspect_companions(apk: Path, aapt: Path) -> dict[str, dict[str, object]]:
     """Read actual bundled APK manifests; text markers alone cannot prove a reset."""
     result = {}
     with zipfile.ZipFile(apk) as package, tempfile.TemporaryDirectory(prefix="kiyori-companions-") as directory:
-        for name, application_id in (("accessibility", "com.ai.assistance.operit.provider"),
-                                     ("desktop", "com.ai.assistance.operit.desktop")):
+        if {"assets/accessibility.apk", "assets/accessibility_version.txt"} & set(package.namelist()):
+            raise ValueError("Retired accessibility companion APK must not be packaged")
+        for name, application_id in (("desktop", "com.ai.assistance.operit.desktop"),):
             payload = package.read(f"assets/{name}.apk")
             companion = Path(directory) / f"{name}.apk"
             companion.write_bytes(payload)

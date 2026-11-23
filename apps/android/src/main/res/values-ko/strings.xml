@@ -780,16 +780,8 @@
     <string name="license_format">라이선스: %1$s</string>
     <string name="visit_project">프로젝트 방문</string>
     <string name="accessibility_wizard_title">접근성 서비스 설정</string>
-    <string name="accessibility_wizard_step1">1. 공급자 앱 설치</string>
-    <string name="accessibility_wizard_step2">2. 서비스 활성화</string>
     <string name="accessibility_wizard_completed">설정 완료</string>
-    <string name="accessibility_wizard_install_message">먼저 접근성 서비스 제공업체 앱을 설치해야 합니다. 이 별도의 앱은 모든 접근성 서비스 기능을 처리합니다.</string>
-    <string name="accessibility_wizard_install_provider">공급자 앱 설치</string>
-    <string name="accessibility_wizard_enable_message">이제 기기 설정에서 접근성 서비스를 활성화하세요. 이를 통해 제공자 앱이 화면 콘텐츠를 분석할 수 있습니다.</string>
-    <string name="accessibility_wizard_enable_note">중요 사항:</string>
-    <string name="accessibility_wizard_enable_note_details">서비스 목록에서 \"Kiyori Accessibility Provider\"를 선택하고 활성화해야 합니다.</string>
     <string name="accessibility_wizard_open_settings">접근성 설정 열기</string>
-    <string name="accessibility_wizard_success_message">접근성 서비스가 올바르게 구성되었으며 사용할 준비가 되었습니다!</string>
     <string name="copy_message">메시지 복사</string>
     <string name="markdown_source">Markdown 원문</string>
     <string name="copy_plain_text">일반 텍스트 복사</string>
@@ -841,13 +833,6 @@
     <string name="image_preview">이미지 미리보기</string>
     <string name="load_more_history">이전 채팅 기록을 로드하려면 탭하세요.</string>
     <string name="load_newer_history">새 메시지를 로드하려면 탭하세요.</string>
-    <string name="accessibility_risk_warning_title">접근성 서비스 위험 경고</string>
-    <string name="accessibility_risk_warning_message">접근성 서비스를 활성화하면 UI 작업 속도가 빨라질 수 있지만 일부 앱이 이 서비스를 감지해 계정 정지를 포함한 제한 조치를 적용할 수 있습니다. 관련 위험을 이해하고 수용한 후에만 활성화하세요.</string>
-    <string name="accessibility_risk_warning_additional">참고: 디버그 모드에는 이미 UI 작업 기능이 있습니다. 접근성 서비스를 활성화하면 UI 작업이 가속화되지만 계정 금지 위험이 높아집니다. 최대 속도가 필요한 경우가 아니면 권장되지 않습니다. 활성화된 경우 사용 후 즉시 비활성화하십시오.</string>
-    <string name="accessibility_risk_warning_input">"접근성 권한으로 인해 다른 앱이 계정을 정지하거나 계정 기능을 제한할 위험이 있음을 이해하고 인정하며 그 결과는 본인이 부담합니다"를 입력하여 확인하세요</string>
-    <string name="accessibility_risk_warning_input_error">"접근성 권한으로 인해 다른 앱이 계정을 정지하거나 계정 기능을 제한할 위험이 있음을 이해하고 인정하며 그 결과는 본인이 부담합니다"를 입력해 위험을 이해했음을 확인하세요</string>
-    <string name="accessibility_risk_warning_confirm">확인</string>
-    <string name="accessibility_risk_warning_cancel">취소</string>
     <string name="theme_chat_header_icons_color_title">채팅 헤더 아이콘 색상</string>
     <string name="theme_chat_header_history_icon_color">채팅 헤더 기록 아이콘 색상</string>
     <string name="theme_chat_header_pip_icon_color">채팅 헤더 PIP 아이콘 색상</string>
@@ -3506,7 +3491,6 @@
     <string name="display_png_default">PNG(무손실, 기본값)</string>
     <string name="display_jpg_smaller">JPG(손실, 작은 크기)</string>
     <string name="script_execute">실행</string>
-    <string name="a11y_update_now">지금 업데이트</string>
     <string name="mcp_var_name">변수 이름</string>
     <string name="mcp_var_value">변수 값</string>
     <string name="mcp_add_var">변수 추가</string>
@@ -3914,7 +3898,6 @@
     <string name="modellist_error_missing_data">응답 형식 오류: (데이터) 필드 누락</string>
     <string name="modellist_error_missing_data_or_models">응답 형식 오류: (데이터) 또는 (모델) 필드 누락</string>
     <string name="modellist_error_missing_models">응답 형식 오류: (모델) 필드를 찾을 수 없습니다.</string>
-    <string name="accessibility_provider_unknown">알 수 없음</string>
     <string name="gemini_error_request_cancelled">사용자가 요청을 취소했습니다.</string>
     <string name="gemini_error_no_error_details">오류 세부정보 없음</string>
     <string name="gemini_error_api_request_failed">API 요청 실패: %1$d, %2$s</string>
@@ -4385,10 +4368,6 @@
     <string name="attachment_location_full_screen">[위치] full_screen; image_px=%1$dx%2$d</string>
     <string name="attachment_location_full_screen_simple">[Location] full_screen</string>
     <string name="attachment_current_time">[현재 시간]\n%1$s</string>
-    <string name="a11y_wizard_risk_acknowledgment">접근성 권한으로 인해 다른 앱이 계정을 정지하거나 계정 기능을 제한할 위험이 있음을 이해하고 인정하며 그 결과는 본인이 부담합니다</string>
-    <string name="a11y_wizard_new_version_detected">내장 빌드 동기화 필요</string>
-    <string name="a11y_wizard_installed_version">설치됨: %1$s; 내장: %2$s</string>
-    <string name="a11y_wizard_reset_installation_notice">개발 버전은 0.1.0으로 유지되며 같은 버전의 내용도 다를 수 있습니다. 기존 1.7 지원 앱을 제거하고 내장 빌드를 설치한 뒤 접근성 서비스를 다시 활성화하세요.</string>
     <string name="url_config_api_key">API 키</string>
     <string name="url_config_usage">사용법</string>
     <string name="url_config_top_up">충전</string>

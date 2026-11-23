@@ -1029,27 +1029,10 @@
 
     <!-- Accessibility Wizard -->
     <string name="accessibility_wizard_title">Accessibility Service Setup</string>
-    <string name="accessibility_wizard_step1">1. Install Provider App</string>
-    <string name="accessibility_wizard_step2">2. Enable Service</string>
     <string name="accessibility_wizard_completed">Setup Complete</string>
-    <string name="accessibility_wizard_install_message">First, you need to install the Accessibility Service Provider app. This separate app handles all accessibility service functions.</string>
-    <string name="accessibility_wizard_install_provider">Install Provider App</string>
-    <string name="accessibility_wizard_enable_message">Now, enable the accessibility service in your device settings. This allows the provider app to analyze screen content.</string>
-    <string name="accessibility_wizard_enable_note">Important Note:</string>
-    <string name="accessibility_wizard_enable_note_details">You must select and enable \"Kiyori Accessibility Provider\" from the list of services.</string>
     <string name="accessibility_wizard_open_settings">Open Accessibility Settings</string>
-    <string name="accessibility_wizard_success_message">Accessibility service is properly configured and ready to use!</string>
 
     <!-- Debugger Mode -->
-
-    <string name="accessibility_risk_warning_title">Accessibility Service Risk Warning</string>
-    <string name="accessibility_risk_warning_message">While enabling the accessibility service can speed up UI operations, some apps may detect this service and impose restrictions, including account bans. Please enable only after understanding and accepting the associated risks.</string>
-
-    <string name="accessibility_risk_warning_additional">Please note: Debug mode already has UI operation capabilities. Enabling the accessibility service only accelerates UI operations but increases the risk of account bans. Unless you need maximum speed, it\'s not recommended. If enabled, please disable it immediately after use.</string>
-    <string name="accessibility_risk_warning_input">Type \"I understand and acknowledge the risks of account bans and restricted account functions caused by accessibility permissions, and I bear the consequences myself\" to confirm</string>
-    <string name="accessibility_risk_warning_input_error">Please type \"I understand and acknowledge the risks of account bans and restricted account functions caused by accessibility permissions, and I bear the consequences myself\" to confirm you understand the risks</string>
-    <string name="accessibility_risk_warning_confirm">Confirm</string>
-    <string name="accessibility_risk_warning_cancel">Cancel</string>
 
     <!-- Toast Messages -->
     <string name="background_image_migrated">Background image migrated to internal storage</string>
@@ -4179,7 +4162,6 @@
     <string name="script_execute">Execute</string>
 
     <!-- Accessibility Wizard Card -->
-    <string name="a11y_update_now">Update Now</string>
 
     <!-- MCP Environment Variables Dialog -->
     <string name="mcp_var_name">Variable Name</string>
@@ -4559,7 +4541,6 @@
     <string name="modellist_error_missing_models">Response format error: (models) field not found</string>
 
     <!-- Accessibility Provider Installer -->
-    <string name="accessibility_provider_unknown">Unknown</string>
 
     <!-- Gemini Provider -->
     <string name="gemini_error_request_cancelled">Request cancelled by user</string>
@@ -5138,10 +5119,6 @@
     <string name="attachment_current_time">[Current Time]\n%1$s</string>
 
     <!-- AccessibilityWizardCard -->
-    <string name="a11y_wizard_risk_acknowledgment">I understand and acknowledge the risks of other apps banning or restricting account functions due to accessibility permissions, and I accept the consequences</string>
-    <string name="a11y_wizard_new_version_detected">Sync the bundled build</string>
-    <string name="a11y_wizard_installed_version">Installed: %1$s; bundled: %2$s</string>
-    <string name="a11y_wizard_reset_installation_notice">The development version stays at 0.1.0; builds with the same version may differ. Uninstall the old 1.7 support app, install the bundled build, then enable its accessibility service again.</string>
 
     <!-- UrlConfig -->
     <string name="url_config_api_key">API Key</string>
@@ -6136,7 +6113,7 @@
     <string name="kiyori_onboarding_permission_installed_apps_title">Installed apps</string>
     <string name="kiyori_onboarding_permission_installed_apps_desc">Read the apps installed on this device for app selection, automation, and cross-app tools; Android controls access through app visibility rules.</string>
     <string name="kiyori_onboarding_permission_restricted_settings_title">Allow restricted settings</string>
-    <string name="kiyori_onboarding_permission_restricted_settings_desc">Open Kiyori\'s app info page. When Android requires it, allow restricted settings and confirm your device password or biometric verification; some advanced features depend on this.</string>
+    <string name="kiyori_onboarding_permission_restricted_settings_desc">If blocked by Android, check Allow restricted settings in the Kiyori app info screen.</string>
     <string name="kiyori_onboarding_permission_all_files_title">All files access</string>
     <string name="kiyori_onboarding_permission_all_files_desc">Full file management, Terminal, and tools that operate across directories.</string>
     <string name="kiyori_onboarding_permission_overlay_title">Display over other apps</string>
@@ -6146,7 +6123,7 @@
     <string name="kiyori_onboarding_permission_usage_title">Usage access</string>
     <string name="kiyori_onboarding_permission_usage_desc">Identify the foreground app and usage state to provide automation context.</string>
     <string name="kiyori_onboarding_permission_install_title">Install unknown apps</string>
-    <string name="kiyori_onboarding_permission_install_desc">Install APKs you choose, including bundled Shizuku or the accessibility provider.</string>
+    <string name="kiyori_onboarding_permission_install_desc">Install selected APKs or Shizuku. The accessibility service is built in.</string>
     <string name="kiyori_onboarding_permission_battery_title">Ignore battery optimization</string>
     <string name="kiyori_onboarding_permission_battery_desc">Improve continuity for long tasks, downloads, speech, and background services.</string>
     <string name="kiyori_onboarding_permission_notification_listener_title">Notification access</string>
@@ -6154,7 +6131,7 @@
     <string name="kiyori_onboarding_permission_assistant_title">Default system assistant</string>
     <string name="kiyori_onboarding_permission_assistant_desc">Open Kiyori quickly through the system assistant gesture or entry.</string>
     <string name="kiyori_onboarding_permission_accessibility_title">Accessibility UI automation</string>
-    <string name="kiyori_onboarding_permission_accessibility_desc">Install and enable the separate provider for UI understanding, clicks, input, and gestures.</string>
+    <string name="kiyori_onboarding_permission_accessibility_desc">The service is built in. Reads the interface and performs tasks you start; interface data may be sent to your configured model. Disable the old companion service before enabling the Kiyori service.</string>
     <string name="kiyori_onboarding_permission_shizuku_title">Shizuku / ADB</string>
     <string name="kiyori_onboarding_permission_shizuku_desc">Use a Shizuku service you start and authorize for ADB-level system operations.</string>
     <string name="kiyori_onboarding_permission_root_title">Root</string>
@@ -6630,4 +6607,7 @@
     <string name="toolbox_switch_layout">Switch to %1$s layout</string>
     <string name="market_toolpkg_api_incompatible_title">Cannot Install: ToolPkg API Not Supported</string>
     <string name="market_toolpkg_api_incompatible_message">This plugin declares ToolPkg API %1$s. This device supports %2$s, so this plugin cannot be installed.</string>
+    <string name="kiyori_accessibility_label">Kiyori UI Automation Service</string>
+    <string name="kiyori_accessibility_description">Reads the interface and performs taps, swipes and text input for phone tasks you start. Included with Kiyori; no companion app is required. Interface data may be sent to your configured AI model. You can pause tasks or disable the service at any time. Disable the old Kiyori accessibility companion service before using this service.</string>
+    <string name="kiyori_accessibility_setup">The service is built in. Enable Kiyori UI Automation Service in system accessibility settings, and disable the old companion service first. On Android 13 or later, you may need to allow restricted settings in the Kiyori app info screen.</string>
 </resources>

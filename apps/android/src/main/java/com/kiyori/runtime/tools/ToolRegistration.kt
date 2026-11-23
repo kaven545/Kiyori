@@ -1781,7 +1781,8 @@ fun registerAllTools(handler: AIToolHandler, context: Context) {
     )
 
     // UI自动化工具
-    val uiTools = ToolGetter.getUITools(context)
+    // 用户切换执行方式后，下次调用重新解析；不能把注册时的标准控制器缓存到整个进程生命周期。
+    fun uiTools() = ToolGetter.getUITools(context)
 
     // 点击元素
     handler.registerTool(
@@ -1809,7 +1810,7 @@ fun registerAllTools(handler: AIToolHandler, context: Context) {
             },
             executor = { tool ->
                 runBlocking(Dispatchers.IO) {
-                    executeUiToolWithVisibility(tool) { uiTools.clickElement(it) }
+                    executeUiToolWithVisibility(tool) { uiTools().clickElement(it) }
                 }
             }
     )
@@ -1824,7 +1825,7 @@ fun registerAllTools(handler: AIToolHandler, context: Context) {
             },
             executor = { tool ->
                 runBlocking(Dispatchers.IO) {
-                    executeUiToolWithVisibility(tool) { uiTools.tap(it) }
+                    executeUiToolWithVisibility(tool) { uiTools().tap(it) }
                 }
             }
     )
@@ -1838,7 +1839,7 @@ fun registerAllTools(handler: AIToolHandler, context: Context) {
             },
             executor = { tool ->
                 runBlocking(Dispatchers.IO) {
-                    executeUiToolWithVisibility(tool) { uiTools.longPress(it) }
+                    executeUiToolWithVisibility(tool) { uiTools().longPress(it) }
                 }
             }
     )
@@ -2508,7 +2509,7 @@ fun registerAllTools(handler: AIToolHandler, context: Context) {
             descriptionGenerator = { _ -> s(R.string.toolreg_get_page_info_desc) },
             executor = { tool ->
                 runBlocking(Dispatchers.IO) {
-                    executeUiToolWithVisibility(tool) { uiTools.getPageInfo(it) }
+                    executeUiToolWithVisibility(tool) { uiTools().getPageInfo(it) }
                 }
             }
     )
@@ -2523,7 +2524,7 @@ fun registerAllTools(handler: AIToolHandler, context: Context) {
                         showStatusIndicator = false,
                         delayMs = 200
                     ) { t ->
-                        val (path, _) = uiTools.captureScreenshot(t)
+                        val (path, _) = uiTools().captureScreenshot(t)
                         if (path.isNullOrBlank()) {
                             ToolResult(toolName = t.name, success = false, result = StringResultData(""), error = "Screenshot failed")
                         } else {
@@ -2548,7 +2549,7 @@ fun registerAllTools(handler: AIToolHandler, context: Context) {
                     append(s(R.string.toolreg_run_ui_subagent_hint))
                 }
             },
-            executor = { tool -> runBlocking(Dispatchers.IO) { uiTools.runUiSubAgent(tool) } }
+            executor = { tool -> runBlocking(Dispatchers.IO) { uiTools().runUiSubAgent(tool) } }
     )
 
     // 在输入框中设置文本
@@ -2560,7 +2561,7 @@ fun registerAllTools(handler: AIToolHandler, context: Context) {
             },
             executor = { tool ->
                 runBlocking(Dispatchers.IO) {
-                    executeUiToolWithVisibility(tool) { uiTools.setInputText(it) }
+                    executeUiToolWithVisibility(tool) { uiTools().setInputText(it) }
                 }
             }
     )
@@ -2574,7 +2575,7 @@ fun registerAllTools(handler: AIToolHandler, context: Context) {
             },
             executor = { tool ->
                 runBlocking(Dispatchers.IO) {
-                    executeUiToolWithVisibility(tool) { uiTools.pressKey(it) }
+                    executeUiToolWithVisibility(tool) { uiTools().pressKey(it) }
                 }
             }
     )
@@ -2591,7 +2592,7 @@ fun registerAllTools(handler: AIToolHandler, context: Context) {
             },
             executor = { tool ->
                 runBlocking(Dispatchers.IO) {
-                    executeUiToolWithVisibility(tool) { uiTools.swipe(it) }
+                    executeUiToolWithVisibility(tool) { uiTools().swipe(it) }
                 }
             }
     )

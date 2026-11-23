@@ -5,13 +5,20 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -29,6 +36,9 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.kiyori.ui.components.settings.KiyoriCollapsingSettingsPage
 import com.kiyori.platform.logging.KiyoriLogger
 import com.kiyori.runtime.tools.system.RootAuthorizer
+import com.kiyori.runtime.tools.system.AndroidPermissionLevel
+import com.kiyori.data.preferences.androidPermissionPreferences
+import com.kiyori.design.theme.KiyoriUiShapes
 import com.kiyori.ui.components.KiyoriTopBarIconButton
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -36,6 +46,14 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 internal const val KIYORI_PERMISSION_SETTINGS_PAGE_TITLE = "权限管理"
+
+internal fun kiyoriExecutionModeLabel(level: AndroidPermissionLevel?): String = when (level) {
+    null, AndroidPermissionLevel.STANDARD -> "标准"
+    AndroidPermissionLevel.ACCESSIBILITY -> "内置无障碍"
+    AndroidPermissionLevel.DEBUGGER -> "Shizuku / ADB"
+    AndroidPermissionLevel.ADMIN -> "管理员"
+    AndroidPermissionLevel.ROOT -> "Root"
+}
 
 internal fun kiyoriPermissionActionLabel(action: KiyoriPermissionActionKind, status: KiyoriPermissionStatus): String? =
     when (action) {
@@ -57,6 +75,7 @@ internal fun KiyoriPermissionsSettingsPage(onBack: () -> Unit, modifier: Modifie
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
     val scope = rememberCoroutineScope()
+    val executionLevel by androidPermissionPreferences.preferredPermissionLevelFlow.collectAsState(initial = null)
     var snapshot by remember(context) { mutableStateOf(readKiyoriPermissionSnapshot(context)) }
     var refreshRequestId by remember { mutableLongStateOf(0L) }
     var refreshing by remember { mutableStateOf(false) }
@@ -75,6 +94,22 @@ internal fun KiyoriPermissionsSettingsPage(onBack: () -> Unit, modifier: Modifie
         activePermissionId = null
         waitingForActivityReturn = false
         requestRefresh()
+    }
+
+    fun selectExecutionMode(level: AndroidPermissionLevel) {
+        if (activePermissionId != null || refreshing) return
+        operationGeneration++
+        val generation = operationGeneration
+        activePermissionId = KiyoriPermissionId.ACCESSIBILITY
+        waitingForActivityReturn = false
+        scope.launch {
+            try { selectKiyoriUiExecution(context, level) }
+            catch (cancelled: CancellationException) { throw cancelled }
+            catch (error: Exception) {
+                KiyoriLogger.e("KiyoriPermissionsSettings", "Execution mode selection failed", error)
+                showKiyoriPermissionActionFailure(context, KiyoriPermissionId.ACCESSIBILITY)
+            } finally { finishOperation(generation) }
+        }
     }
 
     val runtimePermissionLauncher = rememberLauncherForActivityResult(
@@ -176,6 +211,23 @@ internal fun KiyoriPermissionsSettingsPage(onBack: () -> Unit, modifier: Modifie
                     activePermission != null -> "正在处理「${kiyoriPermissionMetadata(activePermission).title(context)}」。返回后更新状态。"
                     else -> "展开下方分组，查看用途与当前状态，再逐项开启。"
                 }, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+        }
+        item(key = "kiyori_accessibility_execution") {
+            Surface(Modifier.fillMaxWidth().padding(horizontal = 15.dp), shape = KiyoriUiShapes.card,
+                color = MaterialTheme.colorScheme.surfaceContainerLow) {
+              Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text("当前执行方式：${kiyoriExecutionModeLabel(executionLevel)}", style = MaterialTheme.typography.titleSmall)
+                Text("系统授权后还需选择工具执行方式。无障碍模式用于读取界面和操作手机，不提供 Shell 执行。",
+                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                FilledTonalButton(
+                    enabled = !operationActive && !refreshing && executionLevel != AndroidPermissionLevel.ACCESSIBILITY &&
+                        snapshot.status(KiyoriPermissionId.ACCESSIBILITY) == KiyoriPermissionStatus.GRANTED,
+                    onClick = { selectExecutionMode(AndroidPermissionLevel.ACCESSIBILITY) },
+                ) { Text(if (executionLevel == AndroidPermissionLevel.ACCESSIBILITY) "已选择无障碍模式" else "使用内置无障碍") }
+                TextButton(enabled = !operationActive && !refreshing && executionLevel != null && executionLevel != AndroidPermissionLevel.STANDARD,
+                    onClick = { selectExecutionMode(AndroidPermissionLevel.STANDARD) }) { Text("使用标准模式") }
+              }
             }
         }
         kiyoriPermissionGroups.forEach { group ->

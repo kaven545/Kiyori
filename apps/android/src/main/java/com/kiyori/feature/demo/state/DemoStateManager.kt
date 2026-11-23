@@ -18,7 +18,6 @@ import com.ai.assistance.operit.terminal.TerminalEnvironmentContract
 import com.kiyori.data.mcp.plugins.MCPSharedSession
 import com.kiyori.data.repository.UIHierarchyManager
 import com.kiyori.platform.util.AppLogger
-import com.kiyori.runtime.tools.system.AccessibilityProviderInstaller
 import com.kiyori.runtime.tools.system.RootAuthorizer
 import com.kiyori.runtime.tools.system.ShizukuAuthorizer
 import com.kiyori.runtime.tools.system.Terminal
@@ -242,9 +241,6 @@ class DemoStateManager(private val context: Context, private val coroutineScope:
                     updateBatteryOptimizationExemption = {
                         _uiState.value.hasBatteryOptimizationExemption.value = it
                     },
-                    updateAccessibilityProviderInstalled = {
-                        _uiState.value.isAccessibilityProviderInstalled.value = it
-                    },
                     updateAccessibilityServiceEnabled = {
                         _uiState.value.hasAccessibilityServiceEnabled.value = it
                     }
@@ -348,7 +344,6 @@ suspend fun refreshPermissionsAndStatus(
     updateLocationPermission: (Boolean) -> Unit,
     updateOverlayPermission: (Boolean) -> Unit,
     updateBatteryOptimizationExemption: (Boolean) -> Unit,
-    updateAccessibilityProviderInstalled: (Boolean) -> Unit,
     updateAccessibilityServiceEnabled: (Boolean) -> Unit
 ) {
     AppLogger.d(TAG, "刷新应用权限状态...")
@@ -443,15 +438,6 @@ suspend fun refreshPermissionsAndStatus(
     updateBatteryOptimizationExemption(hasBatteryOptimizationExemption)
 
     // 检查无障碍服务提供者和服务的状态
-    val isProviderInstalled = UIHierarchyManager.isProviderAppInstalled(context)
-    updateAccessibilityProviderInstalled(isProviderInstalled)
-
-    // 只有在提供者安装后才尝试绑定并检查服务状态
-    if (isProviderInstalled) {
-        // 确保服务已绑定
-        UIHierarchyManager.bindToService(context)
-    }
-
     val hasAccessibilityServiceEnabled =
         UIHierarchyManager.isAccessibilityServiceEnabled(context)
     updateAccessibilityServiceEnabled(hasAccessibilityServiceEnabled)
@@ -468,7 +454,6 @@ data class DemoScreenState(
         val hasOverlayPermission: MutableState<Boolean> = mutableStateOf(false),
         val hasBatteryOptimizationExemption: MutableState<Boolean> = mutableStateOf(false),
         val hasAccessibilityServiceEnabled: MutableState<Boolean> = mutableStateOf(false),
-        val isAccessibilityProviderInstalled: MutableState<Boolean> = mutableStateOf(false),
         val hasLocationPermission: MutableState<Boolean> = mutableStateOf(false),
         val isDeviceRooted: MutableState<Boolean> = mutableStateOf(false),
         val hasRootAccess: MutableState<Boolean> = mutableStateOf(false),

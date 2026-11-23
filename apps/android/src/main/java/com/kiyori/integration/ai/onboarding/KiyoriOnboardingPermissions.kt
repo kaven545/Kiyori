@@ -288,13 +288,9 @@ internal fun readKiyoriPermissionSnapshot(
             put(
                 KiyoriPermissionId.ACCESSIBILITY,
                 when {
-                    !UIHierarchyManager.isProviderAppInstalled(context) ->
+                    UIHierarchyManager.hasLegacyServiceEnabled(context) ->
                         KiyoriPermissionStatus.REQUIRES_SETUP
-
-                    UIHierarchyManager.isUpdateNeeded(context) ->
-                        KiyoriPermissionStatus.REQUIRES_SETUP
-
-                    isKiyoriAccessibilityProviderEnabled(context) ->
+                    UIHierarchyManager.isServiceEnabled(context) ->
                         KiyoriPermissionStatus.GRANTED
 
                     else -> KiyoriPermissionStatus.NOT_GRANTED
@@ -450,17 +446,19 @@ private fun allFilesAccessSettingsIntentApi30(packageUri: Uri): Intent =
 internal fun performKiyoriAccessibilityAction(
     context: Context,
 ) {
-    if (
-        UIHierarchyManager.isProviderAppInstalled(context) &&
-        !UIHierarchyManager.isUpdateNeeded(context)
-    ) {
-        launchKiyoriPermissionSettings(
-            context = context,
-            permissionId = KiyoriPermissionId.ACCESSIBILITY,
-        )
-    } else {
-        UIHierarchyManager.launchProviderInstall(context)
+    launchKiyoriPermissionSettings(context, KiyoriPermissionId.ACCESSIBILITY)
+}
+
+/** 用户明确选择执行方式；系统授权与执行偏好是不同事实，不在授权回调中静默切换。 */
+internal suspend fun selectKiyoriUiExecution(context: Context, level: AndroidPermissionLevel) {
+    require(level == AndroidPermissionLevel.STANDARD || level == AndroidPermissionLevel.ACCESSIBILITY)
+    if (level == AndroidPermissionLevel.ACCESSIBILITY) {
+        check(UIHierarchyManager.isAccessibilityServiceEnabled(context)) {
+            "Built-in accessibility service is not ready; enable it and disable the legacy service first"
+        }
     }
+    androidPermissionPreferences.savePreferredPermissionLevel(level)
+    AndroidShellExecutor.clearPreferredPermissionLevelCache()
 }
 
 /** 返回是否打开 Activity；以实际操作区分生命周期返回与授权结果回调。 */
@@ -592,24 +590,7 @@ private fun isKiyoriDefaultAssistant(context: Context): Boolean =
     )?.let(ComponentName::unflattenFromString)
         ?.packageName == context.packageName
 
-private fun isKiyoriAccessibilityProviderEnabled(context: Context): Boolean {
-    val enabledServices =
-        Settings.Secure.getString(
-            context.contentResolver,
-            Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES,
-        ).orEmpty()
-    return enabledServices
-        .split(":")
-        .asSequence()
-        .mapNotNull(ComponentName::unflattenFromString)
-        .any { componentName ->
-            componentName.packageName == ACCESSIBILITY_PROVIDER_PACKAGE_NAME
-        }
-}
-
 private const val SHIZUKU_PACKAGE_NAME = "moe.shizuku.privileged.api"
-private const val ACCESSIBILITY_PROVIDER_PACKAGE_NAME =
-    "com.ai.assistance.operit.provider"
 
 // 该策略函数接收显式 sdkInt 以覆盖多版本单测；稳定权限值避免把宿主 SDK 状态误当成传入版本。
 private const val POST_NOTIFICATIONS_PERMISSION = "android.permission.POST_NOTIFICATIONS"

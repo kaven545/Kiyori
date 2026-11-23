@@ -222,13 +222,6 @@
     <!-- Free Usage -->
     
     <!-- Accessibility Risk Warning -->
-    <string name="accessibility_risk_warning_title">Advertencia de riesgo del servicio de accesibilidad</string>
-    <string name="accessibility_risk_warning_message">Aunque habilitar el servicio de accesibilidad puede acelerar las operaciones de UI, algunas aplicaciones pueden detectar este servicio e imponer restricciones, incluyendo prohibiciones de cuenta. Habilítelo solo después de entender y aceptar los riesgos relacionados.</string>
-    <string name="accessibility_risk_warning_additional">Tenga en cuenta: El modo de depuración ya tiene capacidades de operación de UI por defecto. Habilitar el servicio de accesibilidad solo se usa para acelerar operaciones de UI, pero aumenta el riesgo de prohibición de cuenta. Si no necesita velocidad extrema, se recomienda no habilitarlo. Si ya está habilitado, se recomienda deshabilitarlo inmediatamente después del uso.</string>
-    <string name="accessibility_risk_warning_input">Escriba \"Entiendo y reconozco los riesgos de prohibición de cuentas y funciones de cuenta restringidas causados por los permisos de accesibilidad, y asumo las consecuencias yo mismo\" para confirmar</string>
-    <string name="accessibility_risk_warning_input_error">Escriba \"Entiendo y reconozco los riesgos de prohibición de cuentas y funciones de cuenta restringidas causados por los permisos de accesibilidad, y asumo las consecuencias yo mismo\" para confirmar que entiende los riesgos</string>
-    <string name="accessibility_risk_warning_confirm">Confirmar continuar</string>
-    <string name="accessibility_risk_warning_cancel">Cancelar</string>
     
     <!-- Usage Instructions -->
     
@@ -1187,16 +1180,8 @@
     <string name="license_format">Licencia: %1$s</string>
     <string name="visit_project">Visitar proyecto</string>
     <string name="accessibility_wizard_title">Asistente de configuración del servicio de accesibilidad</string>
-    <string name="accessibility_wizard_step1">Paso 1: Instalar la aplicación proveedora del servicio</string>
-    <string name="accessibility_wizard_step2">Paso 2: Habilitar el servicio de accesibilidad</string>
     <string name="accessibility_wizard_completed">Servicio de accesibilidad configurado correctamente</string>
-    <string name="accessibility_wizard_install_message">El proveedor del servicio de accesibilidad es una aplicación independiente que proporciona funciones de accesibilidad, ayudando a la IA a analizar y manipular el contenido de la pantalla.</string>
-    <string name="accessibility_wizard_install_provider">Instalar proveedor del servicio</string>
-    <string name="accessibility_wizard_enable_message">El proveedor del servicio ya está instalado. Ahora debe habilitar el servicio de accesibilidad en la configuración del sistema.</string>
-    <string name="accessibility_wizard_enable_note">Notas importantes:</string>
-    <string name="accessibility_wizard_enable_note_details">1. En la configuración del sistema, busque "Proveedor del servicio de accesibilidad"\n2. Toque para activar el servicio\n3. En el cuadro de diálogo de confirmación, seleccione "Permitir"</string>
     <string name="accessibility_wizard_open_settings">Abrir configuración de accesibilidad</string>
-    <string name="accessibility_wizard_success_message">¡Felicidades! El servicio de accesibilidad se ha configurado correctamente. Ahora la IA puede analizar y manipular el contenido de la pantalla.</string>
     <string name="chat_hidden_user_message_placeholder">Mensaje de usuario activado automáticamente (contenido oculto)</string>
     <string name="info">Información</string>
     <string name="auto_read_message">Lectura automática</string>
@@ -3607,7 +3592,6 @@ Ahora puede usar el modo AutoGLM en la interfaz de conversación.</string>
     <string name="display_png_default">PNG (sin pérdida, predeterminado)</string>
     <string name="display_jpg_smaller">JPG (con pérdida, tamaño más pequeño)</string>
     <string name="script_execute">Ejecutar</string>
-    <string name="a11y_update_now">Actualizar ahora</string>
     <string name="mcp_var_name">Nombre de variable</string>
     <string name="mcp_var_value">Valor de variable</string>
     <string name="mcp_add_var">Agregar variable</string>
@@ -4273,7 +4257,6 @@ Ahora puede usar el modo AutoGLM en la interfaz de conversación.</string>
     <string name="modellist_error_missing_data">Formato de respuesta incorrecto: falta el campo (data).</string>
     <string name="modellist_error_missing_data_or_models">Formato de respuesta incorrecto: falta el campo (data) o (models).</string>
     <string name="modellist_error_missing_models">Formato de respuesta incorrecto: no se encontró el campo (models).</string>
-    <string name="accessibility_provider_unknown">Desconocido</string>
     <string name="gemini_error_request_cancelled">La solicitud fue cancelada por el usuario.</string>
     <string name="gemini_error_no_error_details">Sin detalles del error.</string>
     <string name="gemini_error_api_request_failed">Error en la solicitud a la API: %1$d, %2$s</string>
@@ -4562,10 +4545,6 @@ Ahora puede usar el modo AutoGLM en la interfaz de conversación.</string>
     <string name="attachment_location_full_screen">【Ubicación】full_screen; image_px=%1$dx%2$d</string>
     <string name="attachment_location_full_screen_simple">【Ubicación】full_screen</string>
     <string name="attachment_current_time">【Hora actual】\n%1$s</string>
-    <string name="a11y_wizard_risk_acknowledgment">He comprendido y acepto los riesgos de suspensión de cuenta o restricción de funciones en otras aplicaciones debido al permiso de accesibilidad, y asumo las consecuencias</string>
-    <string name="a11y_wizard_new_version_detected">Sincronizar la compilación incluida</string>
-    <string name="a11y_wizard_installed_version">Instalado: %1$s; incluido: %2$s</string>
-    <string name="a11y_wizard_reset_installation_notice">La versión de desarrollo permanece en 0.1.0; las compilaciones pueden diferir. Desinstala la aplicación de soporte 1.7, instala la incluida y vuelve a activar su servicio de accesibilidad.</string>
     <string name="url_config_api_key">Clave API</string>
     <string name="url_config_usage">Uso</string>
     <string name="url_config_top_up">Recargar</string>

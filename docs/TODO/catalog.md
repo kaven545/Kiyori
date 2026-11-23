@@ -20,6 +20,7 @@
 | [Kiyori 应用级网络代理与内嵌 Mihomo](application_network_proxy/index.md) | `application_network_proxy` |
 | [哔哩哔哩工具包内置 ToolPkg](bilibili_toolkit/index.md) | `bilibili_toolkit` |
 | [浏览器插件平台实施计划](browser_plugin_platform/index.md) | `browser_plugin_platform` |
+| [内置无障碍与可靠手机操作](builtin_accessibility/index.md) | `builtin_accessibility` |
 | [内置脚本与插件规范化](builtin_script_plugin_standardization/index.md) | `builtin_script_plugin_standardization` |
 | [角色卡和提示词页面与环境识别修复](character_card_prompt_ui/index.md) | `character_card_prompt_ui` |
 | [code_runner 与终端工具链收口](code_runner_terminal_toolchain/index.md) | `code_runner_terminal_toolchain` |

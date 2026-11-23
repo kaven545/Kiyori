@@ -147,3 +147,6 @@ activity	com.kiyori.feature.camera.PhotoWorkbenchActivity
 activity	com.kiyori.feature.camera.PhotoFloatingWorkbenchActivity
 activity	com.kiyori.feature.camera.PhotoScreenPermissionActivity
 service	com.kiyori.feature.camera.PhotoQuestionFloatingService
+service	com.kiyori.platform.accessibility.KiyoriAccessibilityService
+permission	android.permission.BIND_ACCESSIBILITY_SERVICE
+action	android.accessibilityservice.AccessibilityService

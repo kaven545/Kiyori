@@ -1,0 +1,419 @@
+package com.kiyori.platform.accessibility
+
+import android.accessibilityservice.AccessibilityService
+import android.accessibilityservice.GestureDescription
+import android.content.ComponentName
+import android.content.Context
+import android.content.Intent
+import android.graphics.Bitmap
+import android.graphics.Path
+import android.graphics.Point
+import android.graphics.Rect
+import android.os.Build
+import android.os.Bundle
+import android.os.SystemClock
+import android.provider.Settings
+import android.util.Xml
+import android.view.Display
+import android.view.WindowManager
+import android.view.accessibility.AccessibilityEvent
+import android.view.accessibility.AccessibilityManager
+import android.view.accessibility.AccessibilityNodeInfo
+import android.view.accessibility.AccessibilityWindowInfo
+import com.kiyori.platform.logging.KiyoriLogger
+import java.io.StringWriter
+import java.util.concurrent.Executor
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.asSharedFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.suspendCancellableCoroutine
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeout
+import kotlin.coroutines.resume
+
+data class AccessibilityUiEvent(
+    val timestamp: Long,
+    val type: Int,
+    val packageName: String?,
+    val className: String?,
+)
+
+data class AccessibilityObservation(
+    val token: String,
+    val windowId: Int,
+    val packageName: String,
+    val capturedAt: Long,
+    val xml: String,
+    val agentSummary: String,
+)
+
+/**
+ * 系统是服务生命周期的唯一所有者；主应用只使用已连接实例，不自行启动或伪造授权。
+ * 不覆盖 onBind，不暴露执行命令的跨应用 Binder。
+ */
+class KiyoriAccessibilityService : AccessibilityService() {
+    private val guard = AccessibilitySnapshotGuard(SystemClock::uptimeMillis)
+    private val nodes = mutableMapOf<String, AccessibilityNodeInfo>()
+    private val inputLock = Mutex()
+    private var gestureInFlight = false
+    private var currentObservation: AccessibilityObservation? = null
+    private var lastUiChange = 0L
+    private var activityName: String? = null
+    private var observedWindows = ""
+
+    @Suppress("DEPRECATION")
+    private fun displayBounds(): Rect {
+        val manager = getSystemService(WindowManager::class.java)
+        return if (Build.VERSION.SDK_INT >= 30) manager.maximumWindowMetrics.bounds else {
+            val size = Point().also { manager.defaultDisplay.getRealSize(it) }
+            Rect(0, 0, size.x, size.y)
+        }
+    }
+
+    private fun windowSignature(): String = buildString {
+        append(displayBounds())
+        windows.filter { it.type == AccessibilityWindowInfo.TYPE_APPLICATION || it.type == AccessibilityWindowInfo.TYPE_INPUT_METHOD }
+            .sortedBy { it.id }.forEach { window ->
+                val bounds = Rect().also(window::getBoundsInScreen)
+                append('|').append(window.id).append(':').append(window.type).append(':').append(bounds)
+            }
+    }
+
+    override fun onServiceConnected() {
+        super.onServiceConnected()
+        guard.invalidate()
+        connected.value = this
+    }
+
+    override fun onAccessibilityEvent(event: AccessibilityEvent) {
+        // 本应用非焦点悬浮控件的显示/隐藏不属于被操作页面；避免操作提示自身使快照失效。
+        if (event.packageName?.toString() == packageName) {
+            val root = rootInActiveWindow
+            val overlayEvent = root != null && root.packageName?.toString() != packageName
+            @Suppress("DEPRECATION")
+            root?.recycle()
+            if (overlayEvent) return
+        }
+        if (event.eventType == AccessibilityEvent.TYPE_WINDOWS_CHANGED && observedWindows == windowSignature()) return
+        // 不保留系统借出的 AccessibilityEvent/节点，也不把屏幕正文写入事件、日志或审计。
+        if (event.eventType in PAGE_EVENTS) {
+            guard.invalidate()
+            lastUiChange = SystemClock.uptimeMillis()
+            if (event.eventType == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED) {
+                activityName = event.className?.toString()
+            }
+        }
+        events.tryEmit(AccessibilityUiEvent(
+            // ActionListener 合同与其他后端一致，使用接收时的 Unix 毫秒；系统 eventTime 是 uptime。
+            System.currentTimeMillis(), event.eventType, event.packageName?.toString(), event.className?.toString(),
+        ))
+    }
+
+    override fun onInterrupt() { invalidateObservation() }
+
+    override fun onUnbind(intent: Intent?): Boolean {
+        disconnect()
+        return super.onUnbind(intent)
+    }
+
+    override fun onDestroy() {
+        disconnect()
+        super.onDestroy()
+    }
+
+    private fun disconnect() {
+        if (connected.value === this) connected.value = null
+        invalidateObservation()
+        clearNodes()
+    }
+
+    private fun invalidateObservation() {
+        guard.invalidate()
+        currentObservation = null
+        lastUiChange = SystemClock.uptimeMillis()
+    }
+
+    @Suppress("DEPRECATION")
+    private fun clearNodes() {
+        nodes.values.forEach { it.recycle() }
+        nodes.clear()
+    }
+
+    private fun isUsable(): Boolean = connected.value === this && !legacyServiceEnabled(this)
+
+    suspend fun observe(): AccessibilityObservation? = withContext(Dispatchers.Main.immediate) {
+        if (!isUsable() || gestureInFlight) return@withContext null
+        clearNodes()
+        currentObservation = null
+        val root = rootInActiveWindow ?: return@withContext null
+        val window = root.windowId
+        val token = guard.capture(window)
+        observedWindows = windowSignature()
+        val output = StringWriter()
+        val xml = Xml.newSerializer()
+        xml.setOutput(output)
+        xml.startDocument("UTF-8", true)
+        xml.startTag(null, "hierarchy")
+        xml.attribute(null, "snapshot", token)
+        xml.attribute(null, "window-id", window.toString())
+        val packageName = root.packageName?.toString().orEmpty()
+        var count = 0
+        val summary = StringBuilder()
+        fun writeNode(node: AccessibilityNodeInfo, depth: Int) {
+            if (count >= MAX_NODES || depth > MAX_DEPTH) {
+                @Suppress("DEPRECATION")
+                node.recycle()
+                return
+            }
+            val id = "$token/${count++}"
+            nodes[id] = node
+            val bounds = Rect().also(node::getBoundsInScreen)
+            xml.startTag(null, "node")
+            fun attr(name: String, value: Any?) {
+                xml.attribute(null, name, safeText(value?.toString(), MAX_TEXT))
+            }
+            attr("node-id", id)
+            attr("package", node.packageName)
+            attr("class", node.className)
+            attr("resource-id", node.viewIdResourceName)
+            attr("text", if (node.isPassword) "" else node.text)
+            attr("content-desc", if (node.isPassword) "" else node.contentDescription)
+            attr("bounds", "[${bounds.left},${bounds.top}][${bounds.right},${bounds.bottom}]")
+            attr("clickable", node.isClickable)
+            attr("long-clickable", node.isLongClickable)
+            attr("scrollable", node.isScrollable)
+            attr("editable", node.isEditable)
+            attr("enabled", node.isEnabled)
+            attr("focused", node.isFocused)
+            attr("selected", node.isSelected)
+            attr("checked", node.isChecked)
+            attr("password", node.isPassword)
+            attr("visible-to-user", node.isVisibleToUser)
+            if (node.isVisibleToUser && summary.length < 24_000 &&
+                (node.isClickable || node.isLongClickable || node.isEditable || node.isScrollable || !node.text.isNullOrBlank() || !node.contentDescription.isNullOrBlank())) {
+                summary.append(id).append(" role=").append(safeText(node.className?.toString(), 160))
+                    .append(" id=").append(safeText(node.viewIdResourceName, 160))
+                    .append(" bounds=").append(bounds.toShortString())
+                    .append(" enabled=").append(node.isEnabled)
+                    .append(" click=").append(node.isClickable)
+                    .append(" longClick=").append(node.isLongClickable)
+                    .append(" edit=").append(node.isEditable)
+                    .append(" scroll=").append(node.isScrollable)
+                    .append(" checkable=").append(node.isCheckable)
+                    .append(" checked=").append(node.isChecked)
+                    .append(" selected=").append(node.isSelected)
+                    .append(" focused=").append(node.isFocused)
+                    .append(" text=").append(if (node.isPassword) "[password]" else safeText(node.text?.toString(), 160))
+                    .append(" description=").append(if (node.isPassword) "" else safeText(node.contentDescription?.toString(), 160))
+                    .append('\n')
+            }
+            for (index in 0 until node.childCount) {
+                if (count >= MAX_NODES) break
+                node.getChild(index)?.let { writeNode(it, depth + 1) }
+            }
+            xml.endTag(null, "node")
+        }
+        try {
+            writeNode(root, 0)
+            xml.endTag(null, "hierarchy")
+            xml.endDocument()
+            AccessibilityObservation(token, window, packageName, SystemClock.uptimeMillis(), output.toString(), summary.toString())
+                .also { currentObservation = it }
+        } catch (error: Exception) {
+            clearNodes()
+            KiyoriLogger.e(TAG, "Unable to capture accessibility hierarchy", error)
+            null
+        }
+    }
+
+    suspend fun isObservationCurrent(token: String): Boolean = withContext(Dispatchers.Main.immediate) {
+        if (!isUsable()) return@withContext false
+        val root = rootInActiveWindow ?: return@withContext false
+        try { guard.isCurrent(token, root.windowId) && observedWindows == windowSignature() } finally {
+            @Suppress("DEPRECATION")
+            root.recycle()
+        }
+    }
+
+    suspend fun currentActivityName(): String? = withContext(Dispatchers.Main.immediate) { activityName }
+
+    suspend fun focusedNodeId(token: String? = null): String? {
+        if (token == null) observe() ?: return null
+        else if (!isObservationCurrent(token)) return null
+        return withContext(Dispatchers.Main.immediate) {
+            nodes.entries.firstOrNull { it.value.isFocused && it.value.isEditable && !it.value.isPassword }?.key
+        }
+    }
+
+    suspend fun nodeAction(nodeId: String, action: Int, text: String? = null): Boolean = input {
+        val observation = currentObservation ?: return@input false
+        val root = rootInActiveWindow ?: return@input false
+        val current = try { guard.isCurrent(observation.token, root.windowId) && observedWindows == windowSignature() } finally {
+            @Suppress("DEPRECATION")
+            root.recycle()
+        }
+        if (!current || !nodeId.startsWith("${observation.token}/")) return@input false
+        val node = nodes[nodeId] ?: return@input false
+        if (!node.refresh() || !node.isEnabled || !node.isVisibleToUser || node.isPassword) return@input false
+        if (action == AccessibilityNodeInfo.ACTION_SET_TEXT && !node.isEditable) return@input false
+        val args = if (action == AccessibilityNodeInfo.ACTION_SET_TEXT) Bundle().apply {
+            putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE, text.orEmpty())
+        } else null
+        if (action !in NODE_ACTIONS) return@input false
+        val accepted = node.performAction(action, args)
+        invalidateObservation()
+        accepted
+    }
+
+    suspend fun globalAction(action: Int, token: String? = null): Boolean = input {
+        if (token != null && !isObservationCurrent(token)) return@input false
+        val accepted = performGlobalAction(action)
+        invalidateObservation()
+        accepted
+    }
+
+    suspend fun gesture(x1: Int, y1: Int, x2: Int, y2: Int, duration: Long, token: String? = null): Boolean = input {
+        if (token != null && !isObservationCurrent(token)) return@input false
+        // 与默认显示截图/节点共用屏幕坐标；Activity 可用区域会排除系统栏或随多窗口缩小。
+        val bounds = displayBounds()
+        if (duration !in 1..10_000L || !bounds.contains(x1, y1) || !bounds.contains(x2, y2)) return@input false
+        val path = Path().apply {
+            moveTo(x1.toFloat(), y1.toFloat())
+            if (x1 != x2 || y1 != y2) lineTo(x2.toFloat(), y2.toFloat())
+        }
+        val gesture = GestureDescription.Builder().addStroke(
+            GestureDescription.StrokeDescription(path, 0, duration),
+        ).build()
+        invalidateObservation()
+        withTimeout(duration + 2_000L) {
+            suspendCancellableCoroutine { continuation ->
+                // 取消等待不能撤销已经提交的系统手势。在回调前拒绝新输入，防止重叠和重放。
+                gestureInFlight = true
+                val callback = object : GestureResultCallback() {
+                    override fun onCompleted(gestureDescription: GestureDescription) {
+                        gestureInFlight = false
+                        invalidateObservation()
+                        if (continuation.isActive) continuation.resume(true)
+                    }
+                    override fun onCancelled(gestureDescription: GestureDescription) {
+                        gestureInFlight = false
+                        invalidateObservation()
+                        if (continuation.isActive) continuation.resume(false)
+                    }
+                }
+                try {
+                    if (!dispatchGesture(gesture, callback, null)) {
+                        gestureInFlight = false
+                        if (continuation.isActive) continuation.resume(false)
+                    }
+                } catch (error: Exception) {
+                    gestureInFlight = false
+                    throw error
+                }
+            }
+        }
+    }
+
+    private suspend fun input(action: suspend () -> Boolean): Boolean = withContext(Dispatchers.Main.immediate) {
+        // 不排队执行在模型思考/用户接管期间已经过期的输入，也不自动重试副作用。
+        if (!isUsable() || gestureInFlight || !inputLock.tryLock()) return@withContext false
+        try { action() } finally { inputLock.unlock() }
+    }
+
+    suspend fun awaitQuiet(timeoutMs: Long = 1_500L): Boolean = withContext(Dispatchers.Main.immediate) {
+        val deadline = SystemClock.uptimeMillis() + timeoutMs.coerceIn(100, 5_000)
+        while (isUsable() && SystemClock.uptimeMillis() < deadline) {
+            if (!gestureInFlight && SystemClock.uptimeMillis() - lastUiChange >= 150) return@withContext true
+            delay(50)
+        }
+        false
+    }
+
+    suspend fun screenshot(): Bitmap? = withContext(Dispatchers.Main.immediate) {
+        if (!isUsable() || Build.VERSION.SDK_INT < 30) return@withContext null
+        withTimeout(3_000) {
+            suspendCancellableCoroutine { continuation ->
+                takeScreenshot(Display.DEFAULT_DISPLAY, Executor { it.run() }, object : TakeScreenshotCallback {
+                    override fun onSuccess(result: ScreenshotResult) {
+                        val buffer = result.hardwareBuffer
+                        val hardwareBitmap = try { Bitmap.wrapHardwareBuffer(buffer, result.colorSpace) }
+                            finally { buffer.close() }
+                        val bitmap = try { hardwareBitmap?.copy(Bitmap.Config.ARGB_8888, false) }
+                            finally { hardwareBitmap?.recycle() }
+                        if (continuation.isActive) {
+                            continuation.resume(bitmap) { _, value, _ -> value?.recycle() }
+                        } else bitmap?.recycle()
+                    }
+                    override fun onFailure(errorCode: Int) {
+                        KiyoriLogger.w(TAG, "Accessibility screenshot unavailable: code=$errorCode")
+                        if (continuation.isActive) continuation.resume(null)
+                    }
+                })
+            }
+        }
+    }
+
+    companion object {
+        private const val TAG = "KiyoriAccessibility"
+        private const val MAX_NODES = 600
+        private const val MAX_DEPTH = 40
+        private const val MAX_TEXT = 512
+        const val LEGACY_PACKAGE = "com.ai.assistance.operit.provider"
+        private val connected = MutableStateFlow<KiyoriAccessibilityService?>(null)
+        val connection = connected.asStateFlow()
+        private val events = MutableSharedFlow<AccessibilityUiEvent>(extraBufferCapacity = 64)
+        val uiEvents = events.asSharedFlow()
+        private val PAGE_EVENTS = setOf(
+            AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED, AccessibilityEvent.TYPE_WINDOWS_CHANGED,
+            AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED, AccessibilityEvent.TYPE_VIEW_SCROLLED,
+            AccessibilityEvent.TYPE_VIEW_TEXT_CHANGED,
+            AccessibilityEvent.TYPE_VIEW_CLICKED, AccessibilityEvent.TYPE_VIEW_LONG_CLICKED,
+            AccessibilityEvent.TYPE_VIEW_FOCUSED, AccessibilityEvent.TYPE_TOUCH_INTERACTION_START,
+        )
+        private val NODE_ACTIONS = setOf(
+            AccessibilityNodeInfo.ACTION_CLICK, AccessibilityNodeInfo.ACTION_LONG_CLICK,
+            AccessibilityNodeInfo.ACTION_SET_TEXT, AccessibilityNodeInfo.ACTION_SCROLL_FORWARD,
+            AccessibilityNodeInfo.ACTION_SCROLL_BACKWARD, AccessibilityNodeInfo.ACTION_FOCUS,
+        )
+
+        /** XML 1.0 不接受孤立代理项和部分控制字符；截断必须保留完整 Unicode 码点。 */
+        internal fun safeText(value: String?, maxLength: Int): String = buildString {
+            val source = value.orEmpty()
+            var offset = 0
+            while (offset < source.length && length < maxLength) {
+                val codePoint = source.codePointAt(offset)
+                val size = Character.charCount(codePoint)
+                if (length + size > maxLength) break
+                if (codePoint == 9 || codePoint == 10 || codePoint == 13 ||
+                    codePoint in 0x20..0xD7FF || codePoint in 0xE000..0xFFFD || codePoint in 0x10000..0x10FFFF) {
+                    appendCodePoint(codePoint)
+                }
+                offset += size
+            }
+        }
+
+        fun component(context: Context) = ComponentName(context, KiyoriAccessibilityService::class.java)
+
+        fun enabled(context: Context): Boolean {
+            val manager = context.getSystemService(Context.ACCESSIBILITY_SERVICE) as AccessibilityManager
+            return manager.getEnabledAccessibilityServiceList(-1).any {
+                ComponentName(it.resolveInfo.serviceInfo.packageName, it.resolveInfo.serviceInfo.name) == component(context)
+            }
+        }
+
+        fun legacyServiceEnabled(context: Context): Boolean = Settings.Secure.getString(
+            context.contentResolver, Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES,
+        ).orEmpty().split(':').mapNotNull(ComponentName::unflattenFromString)
+            .any { it.packageName == LEGACY_PACKAGE }
+
+        fun openSettings(context: Context) {
+            context.startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS).apply {
+                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            })
+        }
+    }
+}

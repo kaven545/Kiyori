@@ -49,7 +49,7 @@
 **AGI 是长期研发方向。** Kiyori 基于 Operit 等开源基础演进，已有 Android 上的 AI、浏览器、终端、文件与媒体能力；后续开发围绕 Android 的完整能力、稳定性和体验推进。首次查看可从[项目导览与代表任务](docs/user-guide/project_overview.md)了解实现、上游与验证边界。
 
 > [!IMPORTANT]
-> **项目尚未正式发行。** [内测预发布](https://github.com/Kiyori-CN/Kiyori/releases/tag/v0.1.0-internal) 历史记录包含 `com.kiyori / 0.1.0 / 1` 的 Android ARM64 Debug native 与 hybrid 附件；本次方向调整不更新远端附件。当前源码只构建 native，首次体验按发布页核对并选择原生包；历史 hybrid 对应旧过渡源码。核对同批校验文件与对应源码说明，也可从源码构建。开发期自有应用与辅助 APK 的版本固定为 `0.1.0 / 1`，不同构建以 SHA-256 区分。安装前核对包名、签名与摘要；旧 `versionCode 45` 主应用不能普通覆盖降级，旧无障碍支持和 Desktop 也需重装，详见[安装限制](docs/doc-src/dev-core/android_installation.md)。卸载会删除对应应用的私有数据，请先完成可恢复备份。功能实现、自动检查、真机体验和正式发行分别验收；各专项的实际状态见 [开发任务索引](docs/TODO/README.md)。
+> **项目尚未正式发行。** [内测预发布](https://github.com/Kiyori-CN/Kiyori/releases/tag/v0.1.0-internal) 历史记录包含 `com.kiyori / 0.1.0 / 1` 的 Android ARM64 Debug native 与 hybrid 附件；本次方向调整不更新远端附件。当前源码只构建 native，首次体验按发布页核对并选择原生包；历史 hybrid 对应旧过渡源码。核对同批校验文件与对应源码说明，也可从源码构建。开发期自有应用与辅助 APK 的版本固定为 `0.1.0 / 1`，不同构建以 SHA-256 区分。安装前核对包名、签名与摘要；旧 `versionCode 45` 主应用不能普通覆盖降级，当前源码已内置无障碍服务，无需另装支持应用；旧服务需先停用，再在系统设置开启 Kiyori 服务，并在权限管理选择内置无障碍模式。历史 Desktop 更新可能需重装，详见[安装限制](docs/doc-src/dev-core/android_installation.md)。卸载会删除对应应用的私有数据，请先完成可恢复备份。功能实现、自动检查、真机体验和正式发行分别验收；各专项的实际状态见 [开发任务索引](docs/TODO/README.md)。
 
 ## 目录
 

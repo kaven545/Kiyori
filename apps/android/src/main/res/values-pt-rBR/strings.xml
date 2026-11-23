@@ -753,16 +753,8 @@
     <string name="license_format">Licença: %1$s</string>
     <string name="visit_project">Visite o projeto</string>
     <string name="accessibility_wizard_title">Assistente de configuração de serviços de acessibilidade</string>
-    <string name="accessibility_wizard_step1">Etapa 1: instale o aplicativo do provedor de serviços</string>
-    <string name="accessibility_wizard_step2">Etapa 2: ativar serviços de acessibilidade</string>
     <string name="accessibility_wizard_completed">Os serviços de acessibilidade foram configurados</string>
-    <string name="accessibility_wizard_install_message">Um provedor de serviços de acessibilidade é um aplicativo independente que fornece serviços de acessibilidade que podem ajudar a IA a analisar e manipular o conteúdo da tela.</string>
-    <string name="accessibility_wizard_install_provider">Instalar provedor de serviços</string>
-    <string name="accessibility_wizard_enable_message">O provedor de serviços foi instalado e os serviços de acessibilidade agora precisam ser habilitados nas configurações do sistema.</string>
-    <string name="accessibility_wizard_enable_note">Coisas a serem observadas:</string>
-    <string name="accessibility_wizard_enable_note_details">1. Encontre "Provedor de serviços de acessibilidade" nas configurações do sistema\n2. Clique para ativar o serviço\n3. Selecione "Permitir" na caixa de diálogo pop-up de confirmação</string>
     <string name="accessibility_wizard_open_settings">Ative as configurações de acessibilidade</string>
-    <string name="accessibility_wizard_success_message">Parabéns! Os serviços de acessibilidade foram configurados com sucesso e agora a IA pode analisar e manipular o conteúdo da tela.</string>
     <string name="copy_message">Copiar mensagem</string>
     <string name="markdown_source">Código-fonte Markdown</string>
     <string name="copy_plain_text">Copiar texto simples</string>
@@ -803,13 +795,6 @@
     <string name="share_failed">Falha no compartilhamento</string>
     <string name="image_preview">Visualização da imagem</string>
     <string name="load_more_history">Clique para carregar o histórico</string>
-    <string name="accessibility_risk_warning_title">Aviso de risco do serviço de acessibilidade</string>
-    <string name="accessibility_risk_warning_message">Embora a ativação de serviços de acessibilidade possa acelerar as operações da IU, alguns aplicativos podem detectar esse serviço e tomar medidas restritivas, incluindo banimentos de contas. Por favor, abra-o somente após compreender e aceitar os riscos associados.</string>
-    <string name="accessibility_risk_warning_additional">Observação: o modo de depuração já possui recursos de operação de UI por padrão. A ativação de serviços de acessibilidade é usada apenas para acelerar as operações da IU, mas aumentará o risco de ser banido. Caso não haja necessidade de velocidade extrema, é recomendado não habilitá-la. Se estiver ligado, recomenda-se desligá-lo imediatamente após o uso.</string>
-    <string name="accessibility_risk_warning_input">Por favor, digite \"Deixei claro e ciente dos riscos de banir outros aplicativos e limitar as funções da conta causadas por permissões de acessibilidade, e eu mesmo arcarei com as consequências\" para confirmar</string>
-    <string name="accessibility_risk_warning_input_error">Digite \"Deixei claro e ciente dos riscos de banir outros aplicativos e limitar funções da conta causados ​​por permissões de acessibilidade, e assumirei as consequências por minha conta e risco\" para confirmar que você compreende os riscos.</string>
-    <string name="accessibility_risk_warning_confirm">Confirme para continuar</string>
-    <string name="accessibility_risk_warning_cancel">Cancelar</string>
     <string name="theme_chat_header_icons_color_title">Cor do ícone da barra superior do bate-papo</string>
     <string name="theme_chat_header_history_icon_color">Cor do ícone do histórico</string>
     <string name="theme_chat_header_pip_icon_color">Cor do ícone da janela flutuante</string>
@@ -3249,7 +3234,6 @@ Agora é possível usar o modo AutoGLM na interface de diálogo.</string>
     <string name="display_png_default">PNG (sem perdas, padrão)</string>
     <string name="display_jpg_smaller">JPG (com perdas, tamanho menor)</string>
     <string name="script_execute">implementar</string>
-    <string name="a11y_update_now">Atualizar agora</string>
     <string name="mcp_var_name">nome da variável</string>
     <string name="mcp_var_value">valor variável</string>
     <string name="mcp_add_var">Adicionar variáveis</string>
@@ -3648,7 +3632,6 @@ Agora é possível usar o modo AutoGLM na interface de diálogo.</string>
     <string name="modellist_error_missing_data">Erro no formato da resposta: campo (dados) ausente</string>
     <string name="modellist_error_missing_data_or_models">Erro no formato de resposta: campos (dados) ou (modelos) ausentes</string>
     <string name="modellist_error_missing_models">Erro no formato da resposta: campo (modelos) não encontrado</string>
-    <string name="accessibility_provider_unknown">desconhecido</string>
     <string name="gemini_error_request_cancelled">A solicitação foi cancelada pelo usuário</string>
     <string name="gemini_error_no_error_details">Nenhum detalhe do erro</string>
     <string name="gemini_error_api_request_failed">Falha na solicitação de API: %1$d, %2$s</string>
@@ -4077,10 +4060,6 @@ Agora é possível usar o modo AutoGLM na interface de diálogo.</string>
     <string name="attachment_location_full_screen">【Posição】tela cheia; imagem_px=%1$dx%2$d</string>
     <string name="attachment_location_full_screen_simple">【Posição】tela cheia</string>
     <string name="attachment_current_time">【Hora atual】\n%1$s</string>
-    <string name="a11y_wizard_risk_acknowledgment">Deixei claro e ciente dos riscos de banir outros aplicativos e limitar as funções da conta causados ​​pelas permissões de acessibilidade, e eu mesmo suportarei as consequências.</string>
-    <string name="a11y_wizard_new_version_detected">Sincronizar a compilação incluída</string>
-    <string name="a11y_wizard_installed_version">Instalado: %1$s; incluído: %2$s</string>
-    <string name="a11y_wizard_reset_installation_notice">A versão de desenvolvimento permanece em 0.1.0; o conteúdo pode variar. Desinstale o aplicativo de suporte 1.7, instale a compilação incluída e reative seu serviço de acessibilidade.</string>
     <string name="url_config_api_key">Chave de API</string>
     <string name="url_config_usage">Dosagem</string>
     <string name="url_config_top_up">recarregar</string>

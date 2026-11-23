@@ -735,16 +735,8 @@
     <string name="license_format">Lesen: %1$s</string>
     <string name="visit_project">Lawati Projek</string>
     <string name="accessibility_wizard_title">Panduan Tetapan Perkhidmatan Aksesibiliti</string>
-    <string name="accessibility_wizard_step1">Langkah 1: Pasang Apl Pembekal Perkhidmatan</string>
-    <string name="accessibility_wizard_step2">Langkah 2: Dayakan Perkhidmatan Aksesibiliti</string>
     <string name="accessibility_wizard_completed">Perkhidmatan Aksesibiliti Selesai Dikonfigurasi</string>
-    <string name="accessibility_wizard_install_message">Pembekal perkhidmatan aksesibiliti adalah aplikasi bebas yang menyediakan fungsi perkhidmatan aksesibiliti, membantu AI menganalisis dan mengendalikan kandungan skrin.</string>
-    <string name="accessibility_wizard_install_provider">Pasang Pembekal Perkhidmatan</string>
-    <string name="accessibility_wizard_enable_message">Pembekal perkhidmatan telah dipasang, kini perlu mendayakan perkhidmatan aksesibiliti dalam tetapan sistem.</string>
-    <string name="accessibility_wizard_enable_note">Perhatian:</string>
-    <string name="accessibility_wizard_enable_note_details">1. Cari "Pembekal Perkhidmatan Aksesibiliti" dalam tetapan sistem\n2. Klik untuk menghidupkan perkhidmatan\n3. Pilih "Benarkan" dalam dialog pengesahan yang muncul</string>
     <string name="accessibility_wizard_open_settings">Buka Tetapan Aksesibiliti</string>
-    <string name="accessibility_wizard_success_message">Tahniah! Perkhidmatan aksesibiliti berjaya dikonfigurasi, kini AI boleh menganalisis dan mengendalikan kandungan skrin.</string>
     <string name="copy_message">Salin Mesej</string>
     <string name="markdown_source">Sumber Markdown</string>
     <string name="copy_plain_text">Salin teks biasa</string>
@@ -815,14 +807,6 @@
     <string name="crash_report_copy_success">Telah disalin ke papan keratan</string>
     <string name="crash_report_export_success">Laporan ralat telah dieksport ke\n%1$s</string>
     <string name="crash_report_export_failed">Eksport gagal: %1$s</string>
-
-    <string name="accessibility_risk_warning_title">Amaran Risiko Perkhidmatan Aksesibiliti</string>
-    <string name="accessibility_risk_warning_message">Walaupun mengaktifkan perkhidmatan aksesibiliti boleh mempercepatkan operasi UI, sesetengah aplikasi mungkin mengesan perkhidmatan ini dan mengambil langkah sekatan, termasuk menyekat akaun. Sila aktifkan hanya selepas memahami dan menerima risiko yang berkaitan.</string>
-    <string name="accessibility_risk_warning_additional">Perhatian: Mod penyahpepijat secara lalai sudah mempunyai keupayaan operasi UI. Mengaktifkan perkhidmatan aksesibiliti hanya untuk mempercepatkan operasi UI, tetapi akan meningkatkan risiko sekatan akaun. Jika tiada keperluan kelajuan maksimum, adalah disyorkan untuk tidak membukanya. Jika sudah diaktifkan, disyorkan untuk mematikan segera selepas digunakan.</string>
-    <string name="accessibility_risk_warning_input">Sila masukkan \"Saya telah memahami dan mengetahui risiko sekatan akaun atau sekatan fungsi akaun oleh aplikasi lain yang disebabkan oleh kebenaran aksesibiliti, dan saya akan menanggung akibatnya sendiri\" untuk mengesahkan</string>
-    <string name="accessibility_risk_warning_input_error">Sila masukkan \"Saya telah memahami dan mengetahui risiko sekatan akaun atau sekatan fungsi akaun oleh aplikasi lain yang disebabkan oleh kebenaran aksesibiliti, dan saya akan menanggung akibatnya sendiri\" untuk mengesahkan anda telah memahami risiko</string>
-    <string name="accessibility_risk_warning_confirm">Sahkan untuk teruskan</string>
-    <string name="accessibility_risk_warning_cancel">Batal</string>
     <string name="theme_chat_header_icons_color_title">Warna Ikon Bar Atas Sembang</string>
     <string name="theme_chat_header_history_icon_color">Warna Ikon Sejarah</string>
     <string name="theme_chat_header_pip_icon_color">Warna Ikon Tetingkap Terapung</string>
@@ -3293,7 +3277,6 @@ Kini anda boleh menggunakan mod AutoGLM di antara muka perbualan.</string>
     <string name="display_png_default">PNG (Tanpa Kehilangan, Lalai)</string>
     <string name="display_jpg_smaller">JPG (Dengan Kehilangan, Saiz Lebih Kecil)</string>
     <string name="script_execute">Laksanakan</string>
-    <string name="a11y_update_now">Kemas Kini Sekarang</string>
     <string name="mcp_var_name">Nama Pembolehubah</string>
     <string name="mcp_var_value">Nilai Pembolehubah</string>
     <string name="mcp_add_var">Tambah Pembolehubah</string>
@@ -3900,7 +3883,6 @@ Kini anda boleh menggunakan mod AutoGLM di antara muka perbualan.</string>
     <string name="modellist_error_missing_data">Format respons salah: medan (data) tiada</string>
     <string name="modellist_error_missing_data_or_models">Format respons salah: medan (data) atau (models) tiada</string>
     <string name="modellist_error_missing_models">Format respons salah: medan (models) tidak ditemui</string>
-    <string name="accessibility_provider_unknown">Tidak diketahui</string>
     <string name="gemini_error_request_cancelled">Permintaan telah dibatalkan oleh pengguna</string>
     <string name="gemini_error_no_error_details">Tiada butiran ralat</string>
     <string name="gemini_error_api_request_failed">Permintaan API gagal: %1$d, %2$s</string>
@@ -4332,11 +4314,6 @@ Kini anda boleh menggunakan mod AutoGLM di antara muka perbualan.</string>
     <string name="web_session_user_agent_default">Lalai</string>
     <string name="web_session_user_agent_full_domain">Domain penuh</string>
     <string name="web_session_user_agent_site_unavailable">Halaman semasa tiada domain untuk peraturan UA</string>
-
-    <string name="a11y_wizard_risk_acknowledgment">Saya telah memahami dan mengetahui risiko sekatan akaun atau had fungsi akaun aplikasi lain yang disebabkan oleh kebenaran aksesibilitas, dan saya akan menanggung akibatnya sendiri</string>
-    <string name="a11y_wizard_new_version_detected">Segerakkan binaan terbina dalam</string>
-    <string name="a11y_wizard_installed_version">Dipasang: %1$s; terbina dalam: %2$s</string>
-    <string name="a11y_wizard_reset_installation_notice">Versi pembangunan kekal 0.1.0; kandungan binaan boleh berbeza. Nyahpasang aplikasi sokongan 1.7, pasang binaan terbina dalam dan aktifkan semula perkhidmatan kebolehaksesannya.</string>
     <string name="url_config_api_key">Kunci API</string>
     <string name="url_config_usage">Penggunaan</string>
     <string name="url_config_top_up">Isi semula</string>

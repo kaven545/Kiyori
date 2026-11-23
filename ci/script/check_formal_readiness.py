@@ -85,7 +85,7 @@ def check_git_identity(root: Path, errors: list[str], require_main: bool) -> Non
     version_name = re.search(r'versionName\s*=\s*"([^"]+)"', app_build)
     if version_name is None or version_name.group(1) != "0.1.0":
         errors.append("unpublished Kiyori must retain versionName = 0.1.0")
-    for name in ("accessibility", "desktop"):
+    for name in ("desktop",):
         if (root / f"apps/android/src/main/assets/{name}_version.txt").read_text(encoding="utf-8").strip() != "0.1.0":
             errors.append(f"bundled {name} must retain development version 0.1.0")
     shower = (root / "tools/shower/app/build.gradle.kts").read_text(encoding="utf-8")

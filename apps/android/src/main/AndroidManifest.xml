@@ -83,8 +83,6 @@
             <action android:name="android.intent.action.VIEW" />
             <data android:mimeType="video/*" />
         </intent>
-        <!-- 允许查询和绑定到无障碍服务提供者应用 -->
-        <package android:name="com.ai.assistance.operit.provider" />
         <!-- Android 11+ package visibility for Shizuku installation diagnostics. -->
         <package android:name="moe.shizuku.privileged.api" />
     </queries>
@@ -107,6 +105,19 @@
         android:largeHeap="true"
         tools:targetApi="31"
         tools:replace="android:theme,android:icon,android:roundIcon">
+
+        <service
+            android:name="com.kiyori.platform.accessibility.KiyoriAccessibilityService"
+            android:exported="true"
+            android:permission="android.permission.BIND_ACCESSIBILITY_SERVICE"
+            android:label="@string/kiyori_accessibility_label">
+            <intent-filter>
+                <action android:name="android.accessibilityservice.AccessibilityService" />
+            </intent-filter>
+            <meta-data android:name="android.accessibilityservice"
+                android:resource="@xml/kiyori_accessibility_service" />
+        </service>
+
 
         <!-- The cropper library is a NoActionBar app by default; keep its cancel/confirm menu visible. -->
         <activity android:name="com.kiyori.feature.camera.PhotoWorkbenchActivity"

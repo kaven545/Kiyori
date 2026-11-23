@@ -279,7 +279,7 @@ class AndroidAuditTest(unittest.TestCase):
                             expected_certificate="a" * 64, tools={})
 
     def test_actual_zip_and_dex_reject_wrong_mode_retired_or_missing_jni(self):
-        def write(*, forbidden=False, missing=False, missing_runtime=False, missing_anima=False, hybrid_dex=False, vendor_runtime=False):
+        def write(*, forbidden=False, missing=False, missing_runtime=False, missing_anima=False, hybrid_dex=False, vendor_runtime=False, legacy_accessibility=False):
             with zipfile.ZipFile(self.apk, "w") as package:
                 package.writestr("lib/arm64-v8a/libc++_shared.so", b"runtime")
                 if not missing:
@@ -293,6 +293,8 @@ class AndroidAuditTest(unittest.TestCase):
                 classes = [f"L{name};" for name in audit.COMMON_CLASSES]
                 if hybrid_dex:
                     classes += [f"L{name};" for name in audit.RETIRED_FLUTTER_CLASSES]
+                if legacy_accessibility:
+                    classes += [f"L{name};" for name in audit.RETIRED_ACCESSIBILITY_CLASSES]
                 if forbidden:
                     classes.append("Lcom/ai/assistance/operit/util/ripgrep/NativeRipgrep;")
                 package.writestr("classes.dex", "".join(classes).encode())
@@ -300,7 +302,7 @@ class AndroidAuditTest(unittest.TestCase):
         with patch.object(audit, "inspect_elf", return_value=([16384], {audit.SEARCH_SYMBOL} | audit.RUNTIME_SYMBOLS | audit.ANIMA_GENERATION_SYMBOLS | tiled, set())):
             write()
             self.assertEqual(audit.verify_native_contents(self.apk)["nativeLibraries"], 4)
-            for changes in ({"forbidden": True}, {"missing": True}, {"missing_runtime": True}, {"missing_anima": True}, {"hybrid_dex": True}, {"vendor_runtime": True}):
+            for changes in ({"forbidden": True}, {"missing": True}, {"missing_runtime": True}, {"missing_anima": True}, {"hybrid_dex": True}, {"vendor_runtime": True}, {"legacy_accessibility": True}):
                 write(**changes)
                 with self.subTest(changes=changes), self.assertRaises(ValueError):
                     audit.verify_native_contents(self.apk)

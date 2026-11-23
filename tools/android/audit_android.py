@@ -17,6 +17,7 @@ import zipfile
 
 from check_android_mode import verify_android_mode
 from export_android import inspect_companions, inspect_identity, sha256
+from audit_accessibility import verify_builtin_accessibility
 
 
 PAGE_SIZE = 16384
@@ -49,6 +50,7 @@ LAUNCHER = "com.ai.assistance.operit.ui.main.MainActivity"
 # 已审阅预置输入的公共证书锚点；其他开发机的主应用 Debug 密钥可能不同。
 COMPANION_CERTIFICATE_SHA256 = "e72ad950d07adbedfb9c909c48d922fddb3560677012da79b686a127867ae902"
 COMMON_CLASSES = (
+    "com/kiyori/platform/accessibility/KiyoriAccessibilityService",
     "com/kiyori/platform/ai/KiyoriResponsesCore",
     "com/kiyori/platform/memory/KiyoriMemoryCore",
     "com/kiyori/platform/anima/AnimaTokenizerBridge",
@@ -64,6 +66,12 @@ RETIRED_FLUTTER_CLASSES = tuple(f"com/kiyori/embedding/{name}" for name in (
     "KiyoriFoundationActivity", "KiyoriTerminalChannel", "KiyoriFileAccessChannel",
     "KiyoriBrowserChannel",
 )) + ("io/flutter/embedding/engine/FlutterEngine",)
+RETIRED_ACCESSIBILITY_CLASSES = (
+    "com/ai/assistance/operit/provider/IAccessibilityProvider",
+    "com/ai/assistance/operit/provider/IAccessibilityEventCallback",
+    "com/kiyori/data/repository/UIHierarchyBindingSession",
+    "com/kiyori/runtime/tools/system/AccessibilityProviderInstaller",
+)
 
 
 def execute(arguments: list[str | Path]) -> str:
@@ -440,6 +448,9 @@ def verify_native_contents(apk: Path) -> dict[str, object]:
         for class_name in RETIRED_FLUTTER_CLASSES:
             if contains(class_name):
                 raise ValueError(f"APK contains retired Flutter class {class_name}")
+        for class_name in RETIRED_ACCESSIBILITY_CLASSES:
+            if contains(class_name):
+                raise ValueError(f"APK contains retired accessibility class {class_name}")
     return {"mode": "native", "nativeLibraries": len(libraries),
             "elfLoadAlignments": alignments, "allElf16KB": True, "cppRuntimeUnique": True,
             "cppUndefinedClosure": True, "searchJniVerified": True, "runtimeJniVerified": True, "dexModeVerified": True,
@@ -455,6 +466,11 @@ def audit_apk(repository: Path, apk: Path, *,
     identity = verify_identity(apk, tools["aapt"], source_identity(repository))
     manifest_tree = execute([tools["aapt"], "dump", "xmltree", apk, "AndroidManifest.xml"])
     anima_manifest = {**verify_anima_manifest(manifest_tree), **verify_anima_services(manifest_tree)}
+    accessibility = verify_builtin_accessibility(
+        manifest_tree,
+        execute([tools["aapt"], "dump", "xmltree", apk, "res/xml/kiyori_accessibility_service.xml"]),
+        execute([tools["aapt"], "dump", "resources", apk]),
+    )
     certificate = verify_signing(execute([
         tools["java"], "-jar", tools["apksigner"], "verify", "--verbose", "--print-certs", apk,
     ]), expected_certificate)
@@ -494,7 +510,7 @@ def audit_apk(repository: Path, apk: Path, *,
         raise ValueError("APK changed during audit")
     return {"schemaVersion": 1, "observedAtUtc": datetime.now(timezone.utc).isoformat(),
             "apk": str(apk), "bytes": apk.stat().st_size, "sha256": before, **identity, **contents, **anima_manifest,
-            "certificateSha256": certificate, "signatureV2": True, "zip16KB": True, "companions": companions,
+            "certificateSha256": certificate, "signatureV2": True, "zip16KB": True, "companions": companions, **accessibility,
             "haremGenerationJniVerified": True, "haremPackagedAssetsVerified": True, "haremPackagedAssets": len(expected_assets),
             "haremExtraStepsManifestVerified": True,
             "tools": {name: str(path) for name, path in tools.items()}, "deviceVerified": False}

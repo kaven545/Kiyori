@@ -73,13 +73,10 @@ fun PermissionLevelCard(
         isOperitTerminalInstalled: Boolean,
         isDeviceRooted: Boolean,
         hasRootAccess: Boolean,
-        isAccessibilityProviderInstalled: Boolean, // 新增：提供者App是否已安装
-        isAccessibilityUpdateNeeded: Boolean,
         onStoragePermissionClick: () -> Unit,
         onOverlayPermissionClick: () -> Unit,
         onBatteryOptimizationClick: () -> Unit,
         onAccessibilityClick: () -> Unit,
-        onInstallAccessibilityProviderClick: () -> Unit, // 新增：安装提供者App的回调
         onLocationPermissionClick: () -> Unit,
         onShizukuClick: () -> Unit,
         onOperitTerminalClick: () -> Unit,
@@ -346,17 +343,14 @@ fun PermissionLevelCard(
                                             hasBatteryOptimizationExemption =
                                                     hasBatteryOptimizationExemption,
                                             hasLocationPermission = hasLocationPermission,
-                                            isAccessibilityProviderInstalled = isAccessibilityProviderInstalled,
                                             hasAccessibilityServiceEnabled =
                                                     hasAccessibilityServiceEnabled,
-                                            isAccessibilityUpdateNeeded = isAccessibilityUpdateNeeded,
                                             isOperitTerminalInstalled = isOperitTerminalInstalled,
                                             onStoragePermissionClick = onStoragePermissionClick,
                                             onOverlayPermissionClick = onOverlayPermissionClick,
                                             onBatteryOptimizationClick = onBatteryOptimizationClick,
                                             onLocationPermissionClick = onLocationPermissionClick,
                                             onAccessibilityClick = onAccessibilityClick,
-                                            onInstallAccessibilityProviderClick = onInstallAccessibilityProviderClick,
                                             onOperitTerminalClick = onOperitTerminalClick
                                     )
                                 }
@@ -679,16 +673,13 @@ private fun AccessibilityPermissionSection(
         hasOverlayPermission: Boolean,
         hasBatteryOptimizationExemption: Boolean,
         hasLocationPermission: Boolean,
-        isAccessibilityProviderInstalled: Boolean, // 新增
         hasAccessibilityServiceEnabled: Boolean,
-        isAccessibilityUpdateNeeded: Boolean,
         isOperitTerminalInstalled: Boolean,
         onStoragePermissionClick: () -> Unit,
         onOverlayPermissionClick: () -> Unit,
         onBatteryOptimizationClick: () -> Unit,
         onLocationPermissionClick: () -> Unit,
         onAccessibilityClick: () -> Unit,
-        onInstallAccessibilityProviderClick: () -> Unit, // 新增
         onOperitTerminalClick: () -> Unit
 ) {
     Column {
@@ -773,17 +764,8 @@ private fun AccessibilityPermissionSection(
             Column(
                     modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
             ) {
-                val isFullyEnabled =
-                        isAccessibilityProviderInstalled && hasAccessibilityServiceEnabled
-                val onClickAction =
-                        when {
-                            // 需要更新时，触发向导展开/收起
-                            isAccessibilityUpdateNeeded -> onAccessibilityClick
-                            // 未安装时，点击无效
-                            !isAccessibilityProviderInstalled -> onInstallAccessibilityProviderClick
-                            // 其他情况（已安装且无需更新），跳转到系统设置
-                            else -> onAccessibilityClick
-                        }
+                val isFullyEnabled = hasAccessibilityServiceEnabled
+                val onClickAction = onAccessibilityClick
 
                 Row(
                         modifier =
@@ -812,29 +794,14 @@ private fun AccessibilityPermissionSection(
                         )
                     }
 
-                    val statusText =
-                            when {
-                                !isAccessibilityProviderInstalled ->
-                                        stringResource(R.string.status_not_installed)
-                                !hasAccessibilityServiceEnabled ->
-                                        stringResource(R.string.status_not_granted)
-                                isAccessibilityUpdateNeeded ->
-                                        stringResource(R.string.status_update_needed)
-                                else -> stringResource(R.string.status_granted)
-                            }
+                    val statusText = if (hasAccessibilityServiceEnabled)
+                        stringResource(R.string.status_granted) else stringResource(R.string.status_not_granted)
 
                     Text(
                             text = statusText,
                             style = MaterialTheme.typography.bodySmall,
-                            color =
-                                    when {
-                                        !isAccessibilityProviderInstalled ||
-                                                !hasAccessibilityServiceEnabled ->
-                                                MaterialTheme.colorScheme.error
-                                        isAccessibilityUpdateNeeded ->
-                                                KiyoriSemanticTone.ORANGE.resolveColors().icon
-                                        else -> KiyoriSemanticTone.GREEN.resolveColors().icon
-                                    }
+                            color = if (hasAccessibilityServiceEnabled)
+                                KiyoriSemanticTone.GREEN.resolveColors().icon else MaterialTheme.colorScheme.error
                     )
                 }
             }

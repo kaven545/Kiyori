@@ -58,7 +58,6 @@ class FormalReadinessTest(unittest.TestCase):
             fixtures = {
                 "settings.gradle.kts": 'rootProject.name = "Kiyori"',
                 "apps/android/build.gradle.kts": 'applicationId = "com.kiyori"\nversionName = "0.1.0"\nversionCode = 1',
-                "apps/android/src/main/assets/accessibility_version.txt": "0.1.0\n",
                 "apps/android/src/main/assets/desktop_version.txt": "0.1.0\n",
                 "tools/shower/app/build.gradle.kts": 'versionName = "0.1.0"\nversionCode = 1',
             }

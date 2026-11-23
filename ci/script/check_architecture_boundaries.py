@@ -705,7 +705,7 @@ M05B_NEW_FORMATTER_IMPORT = (
 M05B_OLD_FORMATTER_IMPORT = (
     "com.kiyori.platform.util.ThrowableTextFormatter"
 )
-M05B_KIYORI_CONSUMER_COUNT = 37
+M05B_KIYORI_CONSUMER_COUNT = 38
 M05B_HASHED_PATHS = (
     M05B_LOGGER_PATH,
     M05B_LOG_MIGRATION_PATH,
@@ -833,15 +833,6 @@ KIYORI_FIRST_RUN_CONTRACT_TEST_PATH = (
 )
 KIYORI_FIRST_RUN_AGREEMENT_TEST_PATH = (
     'apps/android/src/test/java/com/kiyori/feature/agreement/screens/KiyoriAgreementReadinessTest.kt'
-)
-KIYORI_ACCESSIBILITY_SUPPORT_APK_PATH = (
-    'apps/android/src/main/assets/accessibility.apk'
-)
-KIYORI_ACCESSIBILITY_SUPPORT_VERSION_PATH = (
-    'apps/android/src/main/assets/accessibility_version.txt'
-)
-KIYORI_ACCESSIBILITY_SUPPORT_HASH_PATH = (
-    "config/architecture/kiyori-accessibility-support-sha256.txt"
 )
 KIYORI_LAUNCHER_FOREGROUND_PATH = (
     'apps/android/src/main/res/drawable-nodpi/ic_kiyori_launcher_foreground.png'
@@ -5712,9 +5703,6 @@ def check_kiyori_first_run_flow(
         M04D_MAIN_STARTUP_GATE_COORDINATOR_PATH,
         M04D_MAIN_STARTUP_GATE_COORDINATOR_TEST_PATH,
         M04_MAIN_ACTIVITY_PATH,
-        KIYORI_ACCESSIBILITY_SUPPORT_APK_PATH,
-        KIYORI_ACCESSIBILITY_SUPPORT_VERSION_PATH,
-        KIYORI_ACCESSIBILITY_SUPPORT_HASH_PATH,
         KIYORI_LAUNCHER_FOREGROUND_PATH,
         'apps/android/src/main/AndroidManifest.xml',
         'apps/android/src/main/res/values/strings.xml',
@@ -5738,77 +5726,6 @@ def check_kiyori_first_run_flow(
                 "ARCH036 legacy startup or onboarding owner remains: "
                 f"{legacy_path}"
             )
-
-    support_version = (
-        root / KIYORI_ACCESSIBILITY_SUPPORT_VERSION_PATH
-    ).read_text(encoding="utf-8").strip()
-    if support_version != "0.1.0":
-        errors.append(
-            "ARCH045 bundled Kiyori accessibility support version differs: "
-            f"expected 0.1.0, found {support_version or '<empty>'}"
-        )
-
-    support_apk_path = root / KIYORI_ACCESSIBILITY_SUPPORT_APK_PATH
-    support_apk_bytes = support_apk_path.read_bytes()
-    expected_support_hash = (
-        root / KIYORI_ACCESSIBILITY_SUPPORT_HASH_PATH
-    ).read_text(encoding="utf-8").strip().upper()
-    actual_support_hash = hashlib.sha256(support_apk_bytes).hexdigest().upper()
-    if actual_support_hash != expected_support_hash:
-        errors.append(
-            "ARCH045 bundled Kiyori accessibility support hash differs: "
-            f"expected {expected_support_hash}, found {actual_support_hash}"
-        )
-
-    for required_brand_text in (
-        "Kiyori 无障碍支持",
-        "Kiyori UI 自动化服务",
-        "Theme.KiyoriAccessibilitySupport",
-    ):
-        if required_brand_text.encode("utf-8") not in support_apk_bytes:
-            errors.append(
-                "ARCH045 bundled Kiyori accessibility support brand missing: "
-                f"{required_brand_text}"
-            )
-    for forbidden_brand_text in (
-        "Accessibility Operit Support",
-        "Theme.OperitAccessibilitySupport",
-        "AI助手接口服务",
-        "此服务为AI助手提供UI自动化能力",
-    ):
-        if forbidden_brand_text.encode("utf-8") in support_apk_bytes:
-            errors.append(
-                "ARCH045 legacy accessibility support brand remains: "
-                f"{forbidden_brand_text}"
-            )
-    try:
-        with zipfile.ZipFile(support_apk_path) as support_archive:
-            support_entries = set(support_archive.namelist())
-            expected_icon = (
-                root / KIYORI_LAUNCHER_FOREGROUND_PATH
-            ).read_bytes()
-            for icon_entry in (
-                "res/drawable-nodpi/ic_kiyori_brand_foreground.png",
-                "res/drawable-nodpi/ic_launcher_foreground.png",
-            ):
-                if icon_entry not in support_entries:
-                    errors.append(
-                        "ARCH045 bundled Kiyori accessibility support icon missing: "
-                        f"{icon_entry}"
-                    )
-                elif support_archive.read(icon_entry) != expected_icon:
-                    errors.append(
-                        "ARCH045 bundled Kiyori accessibility support icon differs "
-                        f"from {KIYORI_LAUNCHER_FOREGROUND_PATH}: {icon_entry}"
-                    )
-            if "res/drawable/ic_launcher_foreground.xml" in support_entries:
-                errors.append(
-                    "ARCH045 legacy accessibility support launcher foreground XML remains"
-                )
-    except zipfile.BadZipFile:
-        errors.append(
-            "ARCH045 bundled Kiyori accessibility support is not a valid APK"
-        )
 
     permissions_code = source_code_mask(
         (root / KIYORI_FIRST_RUN_PERMISSIONS_PATH).read_text(encoding="utf-8")
@@ -5851,8 +5768,8 @@ def check_kiyori_first_run_flow(
         "Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS",
         "Settings.ACTION_VOICE_INPUT_SETTINGS",
         "Settings.ACTION_ACCESSIBILITY_SETTINGS",
-        "UIHierarchyManager.launchProviderInstall",
-        "UIHierarchyManager.isUpdateNeeded",
+        "UIHierarchyManager.isServiceEnabled",
+        "UIHierarchyManager.hasLegacyServiceEnabled",
         "ShizukuInstaller.installBundledShizuku",
         "ShizukuAuthorizer.requestShizukuPermission",
     )
@@ -11370,7 +11287,10 @@ def main() -> int:
     if not ownership_path.is_absolute():
         ownership_path = root / ownership_path
     architecture_root = root / "config/architecture"
+    from check_builtin_accessibility import check_builtin_accessibility
+
     checks = (
+        lambda: check_builtin_accessibility(root, errors),
         lambda: check_ownership(root, ownership_path, errors),
         lambda: check_manifest(
             root,
