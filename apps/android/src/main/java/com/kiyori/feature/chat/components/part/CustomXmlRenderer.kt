@@ -44,6 +44,8 @@ import com.kiyori.platform.util.stream.stream
 import com.kiyori.runtime.api.chat.llmprovider.OpenAIHostedWebSearchContract
 import com.kiyori.runtime.api.chat.llmprovider.OpenAIHostedWebSearchEvidenceParseResult
 import com.kiyori.runtime.api.chat.llmprovider.OpenAIHostedWebSearchEvidenceParser
+import com.kiyori.runtime.api.chat.llmprovider.MediaLinkParser
+import com.kiyori.ui.common.markdown.PooledImageRenderer
 import com.kiyori.ui.common.animations.SimpleAnimatedVisibility
 import com.kiyori.ui.common.copyPlainTextToClipboard
 import com.kiyori.ui.common.gestures.rememberAiContentHorizontalGestureOwner
@@ -66,7 +68,7 @@ class CustomXmlRenderer(
 ) : XmlContentRenderer {
     // 定义渲染器能够处理的内置标签集合
     private val builtInTags =
-            setOf("think", "thinking", "search", "tool", "status", "tool_result", "html", "mood", "font", "details", "detail", "meta")
+            setOf("think", "thinking", "search", "tool", "status", "tool_result", "html", "mood", "font", "details", "detail", "meta", "link")
 
     private data class ToolRequestRenderState(
         val rawToolName: String,
@@ -104,6 +106,7 @@ class CustomXmlRenderer(
             "search" -> stringResource(R.string.search_content_block)
             "status" -> stringResource(R.string.status_info_block)
             "html" -> stringResource(R.string.html_content_block)
+            "link" -> stringResource(R.string.image_block)
             "mood" -> stringResource(R.string.mood_tag_block)
             "font" -> stringResource(R.string.xml_block)
             "details", "detail" -> stringResource(R.string.xml_block)
@@ -198,6 +201,14 @@ class CustomXmlRenderer(
                 )
             "status" -> renderStatus(trimmedContent, Modifier, textColor)
             "html" -> renderHtmlContent(trimmedContent, Modifier, textColor)
+            "link" -> {
+                val imageId = MediaLinkParser.extractImageLinkIds(trimmedContent).singleOrNull()
+                if (imageId != null) {
+                    PooledImageRenderer(imageId = imageId, enableDialogs = enableDialogs)
+                } else {
+                    fallback.RenderXmlContent(trimmedContent, Modifier, textColor, xmlStream, renderInstanceKey)
+                }
+            }
             "mood" -> renderMoodTag(trimmedContent, Modifier, textColor)
             "font" -> FontTagRenderer.Render(trimmedContent, Modifier, textColor)
             "details", "detail" -> DetailsTagRenderer.Render(trimmedContent, Modifier, textColor, enableDialogs = enableDialogs)

@@ -29,6 +29,8 @@ import com.kiyori.design.theme.KiyoriUiShapes
 import com.kiyori.feature.chat.components.compactDialogHeightWhenShort
 import com.kiyori.feature.chat.components.rememberCompactDialogMetrics
 import com.kiyori.ui.common.copyPlainTextToClipboard
+import com.kiyori.runtime.api.chat.llmprovider.MediaLinkParser
+import com.kiyori.ui.common.markdown.PooledImageRenderer
 
 /** 工具执行结果显示组件 简洁风格，显示工具执行结果，无边框，与CompactToolDisplay风格一致 通过缩进和特殊图标区分工具调用和执行结果 支持点击查看详细内容 */
 @Composable
@@ -94,28 +96,36 @@ fun ToolResultDisplay(
         }
     }
 
-    CanvasToolResultRow(
-        summary = summaryText,
-        isSuccess = isSuccess,
-        semanticDescription = semanticDescription,
-        modifier = modifier,
-        emphasizeSummary = !hasContent,
-        onClick =
-            if (hasContent && enableDialog) {
-                { showDetailDialog = true }
-            } else {
-                null
-            },
-        onCopyClick =
-            if (hasContent) {
-                {
-                    context.copyPlainTextToClipboard("Kiyori tool result", result)
-                    onCopyResult()
-                }
-            } else {
-                null
-            },
-    )
+    val imageIds = remember(result) { MediaLinkParser.extractImageLinkIds(result) }
+    Column(modifier = modifier.fillMaxWidth()) {
+        CanvasToolResultRow(
+            summary = summaryText,
+            isSuccess = isSuccess,
+            semanticDescription = semanticDescription,
+            emphasizeSummary = !hasContent,
+            onClick =
+                if (hasContent && enableDialog) {
+                    { showDetailDialog = true }
+                } else {
+                    null
+                },
+            onCopyClick =
+                if (hasContent) {
+                    {
+                        context.copyPlainTextToClipboard("Kiyori tool result", result)
+                        onCopyResult()
+                    }
+                } else {
+                    null
+                },
+        )
+        // 图片作为原工具结果的可视投影；详情和复制继续保留完整原文与错误。
+        imageIds.forEach { imageId ->
+            key(imageId) {
+                PooledImageRenderer(imageId = imageId, enableDialogs = enableDialog)
+            }
+        }
+    }
 }
 
 /** 工具结果详情弹窗 美观的弹窗显示完整的工具执行结果 */

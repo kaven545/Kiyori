@@ -7,6 +7,17 @@ observed_at: 2026-09-03 Asia/Shanghai
 
 # AI 对话渲染可靠性与工具内容边界
 
+## 2026-11-23 XML 图片引用预览
+
+- 目标：对话正文及工具结果中的 `<link type="image" id="…">` 显示缩略图，点击进入已有全屏缩放预览；原始工具结果仍可查看和复制。
+- 范围：复用 `MediaLinkParser`、`ImagePoolManager` 和 Markdown 图片组件，覆盖静态、流式、工具结果、失效与解码失败；图片使用 AI 输入的同一标准图。
+- 非目标：不渲染控件 XML 为截图，不更改模型协议、工具执行、数据库或依赖，不操作设备。
+- 基线与回滚：干净 `main@31b0d2006a03db3e0acfdeb677b992a7a502cfb2`；无格式迁移，回滚本轮提交即可恢复展示与启动缓存策略。
+- 计划：图片预览组件复用与 XML 接线 → 图片池跨启动有界保存和路径边界 → 定向测试与文档检查 → 串行 Debug 构建和 APK 核验 → 精确审计、提交推送并核对远端。
+- 风险与验收：流式未闭合标签不得提前加载；未知标签仍按原规则显示；图片池属于有界缓存，淘汰、显式删除和清理后须显示失效；图片加载不阻塞主线程，预览保持对话禁用弹窗配置。
+- 验证（2026-11-24 Asia/Shanghai）：`:app:testDebugUnitTest` 定向 `XmlImagePreviewTest`、`ImagePoolPersistenceTest`、`MediaLinkParser*` 共 51 项通过，含真实字节 Coil 解码与点击打开/Back 关闭预览；`ci/test/test_image_link_xml.py` 原生标签边界通过；串行 `:app:assembleDebug` 见提交说明。
+- 当前状态：实现与单元/构建验证完成；真机点击、缩放、保存、Back、深浅色、大字体和 TalkBack 保持 `verification_pending`。
+
 ## 2026-09-09 对话数据统计面板完善
 
 - **目标与范围**：增加当前 / 最近模型请求的生成速度与上下文占用百分比，完善统计 UI、可读性、数据来源与未知态、复制摘要和无障碍入口。

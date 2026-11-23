@@ -130,7 +130,7 @@ bool StreamXmlPlugin::isProtocolTagName(const std::u16string& tagName) {
            lower == u"font" || lower == u"details" || lower == u"detail" ||
            lower == u"meta" || lower == u"plan" || lower == u"emotion" ||
            lower == u"memory" || lower == u"reply_to" || lower == u"attachment" ||
-           lower == u"workspace_attachment" || lower == u"proxy_sender";
+           lower == u"workspace_attachment" || lower == u"proxy_sender" || lower == u"link";
 }
 
 bool StreamXmlPlugin::handleDefaultCharacter(char16_t c) {

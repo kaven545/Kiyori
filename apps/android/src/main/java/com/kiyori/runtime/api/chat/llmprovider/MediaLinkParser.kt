@@ -69,8 +69,9 @@ object MediaLinkParser {
         }
     }
     // One encounter-ordered matcher prevents type-by-type scans from reordering mixed attachments.
+    // 起始标签采用最短匹配，让自闭合标签在自身的 /> 结束，不能吞掉后续配对标签及正文。
     private val linkPattern = Regex(
-        """<link\b(?=[^>]*\btype\s*=\s*\\*["']?(image|audio|video|file)\\*["']?)(?=[^>]*\bid\s*=\s*\\*["']?([^"'\\\s>]+)\\*["']?)[^>]*(?:/>|>.*?</link>)""",
+        """<link\b(?=[^>]*\btype\s*=\s*\\*["']?(image|audio|video|file)\\*["']?)(?=[^>]*\bid\s*=\s*\\*["']?([^"'\\\s>/]+)\\*["']?)[^>]*?(?:/>|>.*?</link>)""",
         setOf(RegexOption.DOT_MATCHES_ALL, RegexOption.IGNORE_CASE)
     )
 

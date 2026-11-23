@@ -58,7 +58,7 @@ object ImagePoolManager {
         }
 
     private var cacheDir: File? = null
-    private var hasResetCacheOnInitialize = false
+    private val cacheIdPattern = Regex("[A-Za-z0-9_-]{1,128}")
 
     data class ImageData(
         val base64: String,
@@ -94,6 +94,7 @@ object ImagePoolManager {
 
     fun defaultRegistrationOptions(): ImageRegistrationOptions = DEFAULT_REGISTRATION_OPTIONS.copy()
 
+    @Synchronized
     fun initialize(cacheDirPath: File, preloadNow: Boolean = true) {
         val targetDir = OperitPaths.imagePoolDir(cacheDirPath)
         if (!targetDir.exists()) {
@@ -101,18 +102,13 @@ object ImagePoolManager {
             AppLogger.d(TAG, "创建图片缓存目录: ${targetDir.absolutePath}")
         }
 
-        val shouldResetCache =
-            !hasResetCacheOnInitialize ||
-                cacheDir?.absolutePath != targetDir.absolutePath
-
-        cacheDir = targetDir
-
-        if (shouldResetCache) {
+        if (cacheDir?.absolutePath != targetDir.absolutePath) {
             imagePool.clear()
-            clearDiskCache()
-            hasResetCacheOnInitialize = true
-            AppLogger.d(TAG, "启动时已清空旧图片池缓存")
         }
+        cacheDir = targetDir
+        // XML 只保存池 ID。启动时清盘会让仍在历史消息中的图片永久失效；
+        // 沿用同一缓存与容量，只淘汰超额项，不创建第二份图片存储。
+        trimDiskCache()
 
         if (preloadNow) {
             loadAllFromDisk()
@@ -194,6 +190,8 @@ object ImagePoolManager {
 
     @Synchronized
     fun getImage(id: String): ImageData? {
+        // 模型输出中的 ID 不是文件路径，禁止越过池目录读取任意 .dat/.meta。
+        if (!cacheIdPattern.matches(id)) return null
         imagePool[id]?.let {
             val normalized = normalizeImageDataMimeTypeIfNeeded(id, it)
             if (normalized !== it) {
@@ -201,6 +199,7 @@ object ImagePoolManager {
                 saveToDisk(id, normalized)
             }
             AppLogger.d(TAG, "从内存缓存获取图片: $id")
+            touchDiskEntry(id)
             return normalized
         }
 
@@ -212,6 +211,7 @@ object ImagePoolManager {
             if (normalized !== imageData) {
                 saveToDisk(id, normalized)
             }
+            touchDiskEntry(id)
             return normalized
         }
 
@@ -224,6 +224,7 @@ object ImagePoolManager {
 
     @Synchronized
     fun removeImage(id: String) {
+        if (!cacheIdPattern.matches(id)) return
         if (imagePool.remove(id) != null) {
             AppLogger.d(TAG, "从内存缓存移除图片: $id")
         }
@@ -615,6 +616,7 @@ object ImagePoolManager {
                     .put("width", imageData.width)
                     .put("height", imageData.height)
             FileOutputStream(metaFile).use { it.write(meta.toString().toByteArray()) }
+            trimDiskCache(keepId = id)
             AppLogger.d(TAG, "图片已保存到磁盘: $id")
         } catch (e: Exception) {
             AppLogger.e(TAG, "保存图片到磁盘失败: $id", e)
@@ -652,7 +654,8 @@ object ImagePoolManager {
         if (!dir.exists()) return
 
         try {
-            val files = dir.listFiles { file -> file.extension == "meta" } ?: return
+            val files = dir.listFiles { file -> file.extension == "meta" && cacheIdPattern.matches(file.nameWithoutExtension) }
+                ?.sortedBy { it.lastModified() } ?: return
             var loadedCount = 0
             for (file in files) {
                 val id = file.nameWithoutExtension
@@ -675,6 +678,24 @@ object ImagePoolManager {
             AppLogger.d(TAG, "从磁盘删除图片: $id")
         } catch (e: Exception) {
             AppLogger.e(TAG, "从磁盘删除图片失败: $id", e)
+        }
+    }
+
+    private fun touchDiskEntry(id: String) {
+        cacheDir?.let { File(it, "$id.meta").setLastModified(System.currentTimeMillis()) }
+    }
+
+    /** 懒加载启动也必须限制磁盘容量，不能靠内存 LRU 触发才清理旧会话图片。 */
+    private fun trimDiskCache(keepId: String? = null) {
+        val entries = cacheDir?.listFiles { file ->
+            file.isFile && file.extension == "meta" && cacheIdPattern.matches(file.nameWithoutExtension)
+        } ?: return
+        // 同毫秒写入或系统时钟校正时，当前成功注册的图也必须保留。
+        entries.sortedWith(compareByDescending<File> { it.nameWithoutExtension == keepId }
+            .thenByDescending { it.lastModified() }).drop(maxPoolSize).forEach { file ->
+            val id = file.nameWithoutExtension
+            imagePool.remove(id)
+            deleteFromDisk(id)
         }
     }
 

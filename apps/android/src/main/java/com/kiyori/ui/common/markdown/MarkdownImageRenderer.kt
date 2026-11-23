@@ -48,6 +48,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -146,8 +147,27 @@ fun MarkdownImageRenderer(
         return
     }
 
-    // 全屏预览状态
-    var showFullScreen by remember { mutableStateOf(false) }
+    ImagePreview(
+        imageModel = imageUrl,
+        imageAlt = imageAlt,
+        modifier = modifier,
+        maxImageHeight = maxImageHeight,
+        enableDialogs = enableDialogs,
+        saveImage = { context -> saveImageFromUrl(context, imageUrl) },
+    )
+}
+
+/** URL 与图片池共用同一套缩略图、缩放和保存交互，不改变模型输入或另存展示副本。 */
+@Composable
+internal fun ImagePreview(
+    imageModel: Any,
+    imageAlt: String,
+    modifier: Modifier = Modifier,
+    maxImageHeight: Int = 160,
+    enableDialogs: Boolean = true,
+    saveImage: suspend (Context) -> Boolean,
+) {
+    var showFullScreen by remember(imageModel) { mutableStateOf(false) }
 
     // 无障碍朗读描述：只朗读块类型
     val accessibilityDesc = if (imageAlt.isNotEmpty()) {
@@ -168,12 +188,13 @@ fun MarkdownImageRenderer(
                         Modifier.wrapContentHeight()
                             .fillMaxWidth()
                                 .clip(KiyoriUiShapes.control) // 增加圆角大小为12dp
-                                .clickable(enabled = enableDialogs) { showFullScreen = true }
+                                .heightIn(min = 48.dp)
+                                .clickable(enabled = enableDialogs, role = Role.Button) { showFullScreen = true }
         ) {
             SubcomposeAsyncImage(
                     model =
                             ImageRequest.Builder(LocalContext.current)
-                                    .data(imageUrl)
+                                    .data(imageModel)
                                     .crossfade(true)
                                     .build(),
                     contentDescription = null,
@@ -203,7 +224,7 @@ fun MarkdownImageRenderer(
                     error = {
                         Text(
                                 text = stringResource(R.string.image_load_failed),
-                                color = Color.Red.copy(alpha = 0.7f), // 更淡的文字颜色
+                                color = MaterialTheme.colorScheme.error,
                                 style = MaterialTheme.typography.bodySmall,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis
@@ -231,16 +252,22 @@ fun MarkdownImageRenderer(
     // 全屏预览对话框
     if (enableDialogs && showFullScreen) {
         FullScreenImageDialog(
-                imageUrl = imageUrl,
+                imageModel = imageModel,
                 imageAlt = imageAlt,
-                onDismiss = { showFullScreen = false }
+                onDismiss = { showFullScreen = false },
+                saveImage = saveImage,
         )
     }
 }
 
 /** 全屏图片预览对话框 */
 @Composable
-private fun FullScreenImageDialog(imageUrl: String, imageAlt: String, onDismiss: () -> Unit) {
+private fun FullScreenImageDialog(
+    imageModel: Any,
+    imageAlt: String,
+    onDismiss: () -> Unit,
+    saveImage: suspend (Context) -> Boolean,
+) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var isSaving by remember { mutableStateOf(false) }
@@ -265,7 +292,7 @@ private fun FullScreenImageDialog(imageUrl: String, imageAlt: String, onDismiss:
                 SubcomposeAsyncImage(
                         model =
                                 ImageRequest.Builder(context)
-                                        .data(imageUrl)
+                                    .data(imageModel)
                                         .crossfade(true)
                                         .build(),
                         contentDescription = imageAlt,
@@ -373,7 +400,7 @@ private fun FullScreenImageDialog(imageUrl: String, imageAlt: String, onDismiss:
                                     isSaving = true
                                     scope.launch {
                                         try {
-                                            savedSuccess = saveImageFromUrl(context, imageUrl)
+                                            savedSuccess = saveImage(context)
                                         } finally {
                                             isSaving = false
                                         }
