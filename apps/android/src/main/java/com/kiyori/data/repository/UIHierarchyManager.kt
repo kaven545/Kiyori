@@ -9,6 +9,8 @@ import java.io.File
 import java.io.StringReader
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.withTimeoutOrNull
 import org.xmlpull.v1.XmlPullParser
 import org.xmlpull.v1.XmlPullParserFactory
 
@@ -29,6 +31,17 @@ object UIHierarchyManager {
 
     suspend fun isObservationCurrent(token: String): Boolean = service()?.isObservationCurrent(token) == true
     suspend fun awaitQuiet(): Boolean = service()?.awaitQuiet() == true
+    suspend fun awaitPackage(context: Context, target: String, timeoutMs: Long = 4_000): String? {
+        var observed: String? = null
+        withTimeoutOrNull(timeoutMs) {
+            while (true) {
+                observed = observe(context)?.packageName
+                if (observed == target) break
+                delay(100)
+            }
+        }
+        return observed
+    }
     suspend fun getUIHierarchy(context: Context): String = observe(context)?.xml.orEmpty()
 
     fun extractWindowInfo(xmlHierarchy: String): Pair<String?, String?> {
@@ -66,13 +79,20 @@ object UIHierarchyManager {
         performNodeAction(context, nodeId, AccessibilityNodeInfo.ACTION_SET_TEXT, text)
 
     suspend fun takeScreenshot(context: Context, path: String, format: String): Boolean {
-        if (format != "png" || !isAccessibilityServiceEnabled(context)) return false
-        val bitmap = service()?.screenshot() ?: return false
+        if (format != "png") return false
+        val bitmap = captureScreenshot(context)
         return try {
             withContext(Dispatchers.IO) {
                 File(path).outputStream().use { bitmap.compress(Bitmap.CompressFormat.PNG, 100, it) }
             }
         } finally { bitmap.recycle() }
+    }
+
+    suspend fun captureScreenshot(context: Context): Bitmap {
+        check(isServiceEnabled(context)) { "Enable the Kiyori accessibility service in Android settings" }
+        check(!hasLegacyServiceEnabled(context)) { "Disable the old accessibility support service before using Kiyori" }
+        val connectedService = checkNotNull(service()) { "Kiyori accessibility is enabled but not connected; reconnect the service in system settings" }
+        return checkNotNull(connectedService.screenshot()) { "Android returned no accessibility screenshot" }
     }
 
     suspend fun getCurrentActivityName(context: Context): String? =

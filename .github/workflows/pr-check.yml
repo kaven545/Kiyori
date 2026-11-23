@@ -320,6 +320,7 @@ jobs:
           npm run build:examples:github
           git diff --exit-code -- extensions/github.js
           node node_modules/typescript/bin/tsc -p extensions/tsconfig.json --pretty false
+          node --test tools/example_packages/plugin_execution.test.mjs
           node node_modules/typescript/bin/tsc -p extensions/remote_kiyori/tsconfig.json --pretty false
           git diff --exit-code -- extensions/kiyori_editor.js extensions/remote_kiyori/dist
           node --test tools/example_packages/kiyori_editor.test.mjs tools/example_packages/remote_kiyori.test.mjs

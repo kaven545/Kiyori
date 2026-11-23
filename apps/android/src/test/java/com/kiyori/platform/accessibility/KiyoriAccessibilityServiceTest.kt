@@ -6,6 +6,7 @@ import android.app.Application
 import android.provider.Settings
 import android.view.accessibility.AccessibilityEvent
 import android.view.accessibility.AccessibilityNodeInfo
+import android.view.accessibility.AccessibilityWindowInfo
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.launch
@@ -64,6 +65,100 @@ class KiyoriAccessibilityServiceTest {
         })
         assertFalse(service.nodeAction("${snapshot.token}/0", AccessibilityNodeInfo.ACTION_CLICK))
         verify(root, never()).performAction(any(), anyOrNull())
+    }
+
+    @Test fun `a focused chat overlay is excluded and the application window remains actionable`() = runTest {
+        val hostPackage = service.packageName
+        val overlay = mock<AccessibilityNodeInfo> {
+            on { windowId } doReturn 9
+            on { packageName } doReturn hostPackage
+        }
+        val overlayWindow = mock<AccessibilityWindowInfo> {
+            on { id } doReturn 9
+            on { type } doReturn AccessibilityWindowInfo.TYPE_SYSTEM
+            on { isActive } doReturn true
+        }
+        val appWindow = mock<AccessibilityWindowInfo> {
+            on { id } doReturn 7
+            on { type } doReturn AccessibilityWindowInfo.TYPE_APPLICATION
+            on { isFocused } doReturn true
+            on { root } doReturn root
+        }
+        doReturn(overlay).whenever(service).rootInActiveWindow
+        doReturn(listOf(overlayWindow, appWindow)).whenever(service).windows
+        val snapshot = service.observe()!!
+        assertEquals("test.target", snapshot.packageName)
+        assertTrue(service.nodeAction("${snapshot.token}/0", AccessibilityNodeInfo.ACTION_CLICK))
+        verify(root).performAction(eq(AccessibilityNodeInfo.ACTION_CLICK), isNull())
+    }
+
+    @Test fun `a stale active root cannot override the current focused application window`() = runTest {
+        val previous = mock<AccessibilityNodeInfo> { on { windowId } doReturn 9 }
+        val previousWindow = mock<AccessibilityWindowInfo> {
+            on { id } doReturn 9
+            on { type } doReturn AccessibilityWindowInfo.TYPE_APPLICATION
+        }
+        val targetWindow = mock<AccessibilityWindowInfo> {
+            on { id } doReturn 7
+            on { type } doReturn AccessibilityWindowInfo.TYPE_APPLICATION
+            on { isActive } doReturn true
+            on { root } doReturn root
+        }
+        doReturn(previous).whenever(service).rootInActiveWindow
+        doReturn(listOf(previousWindow, targetWindow)).whenever(service).windows
+        assertEquals("test.target", service.observe()!!.packageName)
+    }
+
+    @Test fun `a foreground system dialog is observed instead of bypassed to an underlying application`() = runTest {
+        val systemRoot = mock<AccessibilityNodeInfo> {
+            on { windowId } doReturn 9
+            on { packageName } doReturn "com.android.systemui"
+        }
+        val systemWindow = mock<AccessibilityWindowInfo> {
+            on { id } doReturn 9
+            on { type } doReturn AccessibilityWindowInfo.TYPE_SYSTEM
+            on { isActive } doReturn true
+        }
+        val appWindow = mock<AccessibilityWindowInfo> {
+            on { id } doReturn 7
+            on { type } doReturn AccessibilityWindowInfo.TYPE_APPLICATION
+            on { root } doReturn root
+        }
+        doReturn(systemRoot).whenever(service).rootInActiveWindow
+        doReturn(listOf(systemWindow, appWindow)).whenever(service).windows
+        assertEquals("com.android.systemui", service.observe()!!.packageName)
+    }
+
+    @Test fun `a virtual display active root is never paired with a main screen image`() = runTest {
+        val otherWindow = mock<AccessibilityWindowInfo> { on { displayId } doReturn 3 }
+        whenever(root.window).thenReturn(otherWindow)
+        doReturn(emptyList<AccessibilityWindowInfo>()).whenever(service).windows
+        assertNull(service.observe())
+    }
+
+    @Test fun `an unanswered screenshot times out as a diagnostic rather than user cancellation`() = runTest {
+        doAnswer { null }.whenever(service).takeScreenshot(any(), any(), any())
+        try { service.screenshot(); fail("Expected a bounded capture failure") }
+        catch (error: IllegalStateException) { assertTrue(error.message.orEmpty().contains("3000ms")) }
+    }
+
+    @Test fun `Compose and dialog classes are not reported as activity identities`() = runTest {
+        service.onAccessibilityEvent(mock<AccessibilityEvent> {
+            on { eventType } doReturn AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED
+            on { packageName } doReturn "test.target"
+            on { className } doReturn "androidx.compose.ui.platform.ComposeView"
+            on { windowId } doReturn 7
+        })
+        assertNull(service.currentActivityName())
+    }
+
+    @Test fun `screenshot API rejection exposes its actual Android failure code`() = runTest {
+        doAnswer {
+            it.getArgument<AccessibilityService.TakeScreenshotCallback>(2).onFailure(3)
+            null
+        }.whenever(service).takeScreenshot(any(), any(), any())
+        try { service.screenshot(); fail("Screenshot rejection was hidden") }
+        catch (error: IllegalStateException) { assertTrue(error.message.orEmpty().contains("code=3")) }
     }
 
     @Test fun `event delivery copies metadata and uses epoch time consistently with other listeners`() = runTest {

@@ -24,6 +24,7 @@ import com.kiyori.runtime.config.FunctionalPrompts
 import com.kiyori.runtime.tools.agent.ActionHandler
 import com.kiyori.runtime.tools.agent.AgentConfig
 import com.kiyori.runtime.tools.agent.PhoneAgent
+import com.kiyori.runtime.tools.agent.parsePhoneAgentMaxSteps
 import com.kiyori.runtime.tools.agent.ShowerController
 import com.kiyori.runtime.tools.agent.ToolImplementations
 import com.kiyori.runtime.tools.builtin.ToolGetter
@@ -406,7 +407,11 @@ open class StandardUITools(protected val context: Context) : ToolImplementations
      */
     open suspend fun runUiSubAgent(tool: AITool): ToolResult {
         val intent = tool.parameters.find { it.name == "intent" }?.value
-        val maxSteps = tool.parameters.find { it.name == "max_steps" }?.value?.toIntOrNull() ?: 20
+        val maxSteps = try {
+            parsePhoneAgentMaxSteps(tool.parameters.find { it.name == "max_steps" }?.value)
+        } catch (invalid: IllegalArgumentException) {
+            return ToolResult(toolName = tool.name, success = false, result = StringResultData(""), error = invalid.message)
+        }
         val requestedAgentId = tool.parameters.find { it.name == "agent_id" }?.value
         val targetApp = tool.parameters.find { it.name == "target_app" }?.value
 

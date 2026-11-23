@@ -932,7 +932,6 @@ M05E_LEGACY_OPERIT_CONSUMER_PATHS = (
     'apps/android/src/main/java/com/kiyori/runtime/api/chat/llmprovider/ModelListFetcher.kt',
     'apps/android/src/compatibility/java/com/ai/assistance/operit/api/chat/llmprovider/OpenAIProvider.kt',
     'apps/android/src/main/java/com/kiyori/runtime/api/speech/SherpaSpeechProvider.kt',
-    'apps/android/src/main/java/com/kiyori/runtime/tools/builtin/accessbility/AccessibilityUITools.kt',
     'apps/android/src/main/java/com/kiyori/runtime/tools/builtin/debugger/DebuggerUITools.kt',
     'apps/android/src/main/java/com/kiyori/runtime/tools/builtin/standard/StandardSystemOperationTools.kt',
     'apps/android/src/main/java/com/kiyori/runtime/tools/builtin/standard/StandardUITools.kt',

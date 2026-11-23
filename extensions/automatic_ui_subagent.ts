@@ -583,7 +583,7 @@ const UIAutomationSubAgentTools = (function () {
 
     async function run_subagent_internal(params: { intent: string, max_steps?: number, agent_id?: string, target_app?: string }): Promise<ToolResponse> {
         const { intent, max_steps, agent_id, target_app } = params;
-        validateRunInput(intent, max_steps);
+        const maxSteps = validateRunInput(intent, max_steps);
         const state = getPackageState();
         const isMainScreen = String(state).toLowerCase() === 'main_screen';
 
@@ -620,7 +620,7 @@ const UIAutomationSubAgentTools = (function () {
             targetAppForRun = matched.run;
         }
 
-        const result = await Tools.UI.runSubAgent(intent, max_steps, agentIdToUse, targetAppForRun);
+        const result = await Tools.UI.runSubAgent(intent, maxSteps, agentIdToUse, targetAppForRun);
         const agentId = result.agentId;
         if (agentId && String(agentId).trim().length > 0 && String(agentId).trim().toLowerCase() !== 'default') {
             setCachedAgentId(agentId);
@@ -655,9 +655,14 @@ const UIAutomationSubAgentTools = (function () {
     }
 
     type Slot = 1 | 2 | 3 | 4;
-    function validateRunInput(intent: string, maxSteps?: number): void {
+    function validateRunInput(intent: string, maxSteps?: number | string): number | undefined {
         if (typeof intent !== 'string' || !intent.trim()) throw new Error('intent 必须为非空任务描述。');
-        if (maxSteps !== undefined && (!Number.isSafeInteger(maxSteps) || maxSteps < 1 || maxSteps > 2147483647)) throw new Error('max_steps 必须为有效正整数。');
+        if (maxSteps === undefined) return undefined;
+        // 工具参数可经宿主字符串传输；只接受完整十进制整数，不截断小数或吞掉无效值。
+        const normalized = typeof maxSteps === 'string' && /^\d+$/.test(maxSteps.trim()) ? Number(maxSteps.trim()) : maxSteps;
+        if (typeof normalized !== 'number' || !Number.isSafeInteger(normalized) || normalized < 1 || normalized > 2147483647)
+            throw new Error('max_steps 必须为有效正整数。');
+        return normalized;
     }
     type ParallelParams = {
         intent_1: string, target_app_1: string, max_steps_1?: number, agent_id_1?: string,

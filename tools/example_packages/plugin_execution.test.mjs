@@ -2,9 +2,12 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import vm from 'node:vm';
 import { build } from 'esbuild';
+import { readFile } from 'node:fs/promises';
 
 async function load(entry, globals) {
-    const code = await build({ entryPoints: [new URL(`../../extensions/${entry}.ts`, import.meta.url).pathname.replace(/^\/(?=[A-Za-z]:)/, '')], bundle: true, write: false, platform: 'neutral', format: 'cjs', target: 'es2020', logLevel: 'silent' });
+    const code = entry.startsWith('asset:')
+        ? { outputFiles: [{ text: await readFile(new URL(`../../apps/android/src/main/assets/packages/${entry.slice(6)}.js`, import.meta.url), 'utf8') }] }
+        : await build({ entryPoints: [new URL(`../../extensions/${entry}.ts`, import.meta.url).pathname.replace(/^\/(?=[A-Za-z]:)/, '')], bundle: true, write: false, platform: 'neutral', format: 'cjs', target: 'es2020', logLevel: 'silent' });
     const results = [], logs = [];
     const exported = {};
     const context = vm.createContext({ exports: exported, module: { exports: exported }, complete: value => results.push(value), console: { log() {}, warn() {}, error: (...args) => logs.push(args) }, ...globals });
@@ -20,6 +23,45 @@ function uiHost(runSubAgent) {
     return { getState: () => 'virtual_display', Tools: { UI: { runSubAgent }, System: { listApps: async () => ({ packages: ['App A (a.test)', 'App B (b.test)'] }) } } };
 }
 const parallel = { intent_1: 'task A', target_app_1: 'App A', agent_id_1: 'one', intent_2: 'task B', target_app_2: 'App B', agent_id_2: 'two' };
+
+for (const prefix of ['', 'asset:']) {
+    test(`${prefix || 'source:'} UI screenshots use the selected native UI executor without shell or storage tools`, async () => {
+        const paths = [];
+        const host = await load(`${prefix}automatic_ui_base`, {
+            Tools: { UI: { captureScreenshot: async () => '/data/user/0/com.kiyori/cache/ui-screenshots/frame.png' } },
+            NativeInterface: { registerImageFromPath: path => { paths.push(path); return '<link type="image" id="frame"></link>'; } },
+        });
+        const result = await host.invoke('get_page_screenshot_image', {});
+        assert.equal(result.success, true);
+        assert.equal(result.data.file_path, paths[0]);
+        assert.match(result.data.image_link, /id="frame"/);
+    });
+
+    test(`${prefix || 'source:'} screenshot rejection and failed image registration never become success`, async () => {
+        for (const denied of [true, false]) {
+            const host = await load(`${prefix}automatic_ui_base`, {
+                Tools: { UI: { captureScreenshot: async () => { if (denied) throw new Error('Android screenshot code=3'); return '/cache/frame.png'; } } },
+                NativeInterface: { registerImageFromPath: () => '[image registration failed]' },
+            });
+            const result = await host.invoke('get_page_screenshot_image', {});
+            assert.equal(result.success, false);
+            assert.match(result.message, denied ? /code=3/ : /注册失败/);
+        }
+    });
+
+    test(`${prefix || 'source:'} transported decimal step limits reach the host as numbers and malformed values never execute`, async () => {
+        const calls = [];
+        const host = await load(`${prefix}automatic_ui_subagent`, {
+            ...uiHost(async (intent, steps) => { calls.push(steps); return { executionSuccess: true }; }),
+            getState: () => 'main_screen',
+        });
+        for (const limit of [25, '25', ' 25 ']) assert.equal((await host.invoke('run_subagent_main', { intent: 'inspect', max_steps: limit })).success, true);
+        assert.deepEqual(calls, [25, 25, 25]);
+        for (const limit of ['', null, true, '25abc', '2e1', '1.5', 0, -1, 2147483648])
+            assert.equal((await host.invoke('run_subagent_main', { intent: 'inspect', max_steps: limit })).success, false);
+        assert.equal(calls.length, 3);
+    });
+}
 
 test('UI completion callback failures never submit a second terminal result', async () => {
     let completions = 0;

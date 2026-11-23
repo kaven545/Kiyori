@@ -106,21 +106,20 @@ const UIAutomationTools = (function () {
     }
     async function get_page_screenshot_image(params) {
         try {
-            const screenshotDir = KIYORI_CLEAN_ON_EXIT_DIR;
-            // Ensure the directory exists
-            await Tools.Files.mkdir(screenshotDir, true);
-            const timestamp = new Date().toISOString().replace(/[:.]/g, '-');
-            const filePath = `${screenshotDir}/ui_screenshot_${timestamp}.png`;
-            console.log(`截取当前UI屏幕并保存到: ${filePath}`);
-            const result = await Tools.System.shell(`screencap -p ${filePath}`);
+            // 截图路由与 UI 操作共用用户选择的执行器；无障碍不具有 shell 身份。
+            const filePath = await Tools.UI.captureScreenshot();
+            if (!filePath || !filePath.trim())
+                throw new Error('截图工具未返回有效图片路径');
             const imageLink = NativeInterface.registerImageFromPath(filePath);
+            if (!/^<link type="image" id="[^"]+"><\/link>$/.test(imageLink))
+                throw new Error('截图图片注册失败');
             return {
                 success: true,
                 message: `截图已保存到 ${filePath}`,
                 data: {
                     file_path: filePath,
                     image_link: imageLink,
-                    raw_result: result,
+                    raw_result: filePath,
                 },
             };
         }

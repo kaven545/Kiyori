@@ -32,6 +32,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.coroutines.withTimeout
 import kotlin.coroutines.resume
 
@@ -63,6 +64,8 @@ class KiyoriAccessibilityService : AccessibilityService() {
     private var currentObservation: AccessibilityObservation? = null
     private var lastUiChange = 0L
     private var activityName: String? = null
+    private var activityWindowId = -1
+    private var activityPackage: String? = null
     private var observedWindows = ""
 
     @Suppress("DEPRECATION")
@@ -83,6 +86,32 @@ class KiyoriAccessibilityService : AccessibilityService() {
             }
     }
 
+    @Suppress("DEPRECATION")
+    private fun applicationRoot(): AccessibilityNodeInfo? {
+        var active = rootInActiveWindow
+        // active root 可来自任意逻辑显示，不能与默认显示截图混用。
+        if (Build.VERSION.SDK_INT >= 30) {
+            val metadata = active?.window
+            val otherDisplay = metadata != null && metadata.displayId != Display.DEFAULT_DISPLAY
+            metadata?.recycle()
+            if (otherDisplay) { active?.recycle(); active = null }
+        }
+        val interactive = windows
+        val activeWindow = interactive.firstOrNull { it.id == active?.windowId }
+        // 输入法及自有聊天浮层不替代应用窗口。其他系统界面仍必须如实观察，不能越过它操作底层应用。
+        if (active != null && activeWindow != null && activeWindow.type != AccessibilityWindowInfo.TYPE_INPUT_METHOD &&
+            activeWindow.type != AccessibilityWindowInfo.TYPE_APPLICATION && active.packageName?.toString() != packageName) return active
+        if (active != null && (interactive.isEmpty() ||
+                (activeWindow?.type == AccessibilityWindowInfo.TYPE_APPLICATION && (activeWindow.isActive || activeWindow.isFocused)))) return active
+        active?.recycle()
+        return interactive.asSequence()
+            .filter { it.type == AccessibilityWindowInfo.TYPE_APPLICATION }
+            .filter { Build.VERSION.SDK_INT < 30 || it.displayId == Display.DEFAULT_DISPLAY }
+            .sortedWith(compareByDescending<AccessibilityWindowInfo> { it.isActive }
+                .thenByDescending { it.isFocused }.thenByDescending { it.layer })
+            .mapNotNull { it.root }.firstOrNull()
+    }
+
     override fun onServiceConnected() {
         super.onServiceConnected()
         guard.invalidate()
@@ -92,7 +121,7 @@ class KiyoriAccessibilityService : AccessibilityService() {
     override fun onAccessibilityEvent(event: AccessibilityEvent) {
         // 本应用非焦点悬浮控件的显示/隐藏不属于被操作页面；避免操作提示自身使快照失效。
         if (event.packageName?.toString() == packageName) {
-            val root = rootInActiveWindow
+            val root = applicationRoot()
             val overlayEvent = root != null && root.packageName?.toString() != packageName
             @Suppress("DEPRECATION")
             root?.recycle()
@@ -104,7 +133,15 @@ class KiyoriAccessibilityService : AccessibilityService() {
             guard.invalidate()
             lastUiChange = SystemClock.uptimeMillis()
             if (event.eventType == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED) {
-                activityName = event.className?.toString()
+                // ComposeView/对话框等类名不能冒充 Activity；只保留可由包管理器核实的组件。
+                activityName = event.packageName?.toString()?.let { owner ->
+                    event.className?.toString()?.let { name ->
+                        try { packageManager.getActivityInfo(ComponentName(owner, name), 0).name }
+                        catch (_: android.content.pm.PackageManager.NameNotFoundException) { null }
+                    }
+                }
+                activityWindowId = event.windowId
+                activityPackage = event.packageName?.toString()
             }
         }
         events.tryEmit(AccessibilityUiEvent(
@@ -149,7 +186,7 @@ class KiyoriAccessibilityService : AccessibilityService() {
         if (!isUsable() || gestureInFlight) return@withContext null
         clearNodes()
         currentObservation = null
-        val root = rootInActiveWindow ?: return@withContext null
+        val root = applicationRoot() ?: return@withContext null
         val window = root.windowId
         val token = guard.capture(window)
         observedWindows = windowSignature()
@@ -232,14 +269,18 @@ class KiyoriAccessibilityService : AccessibilityService() {
 
     suspend fun isObservationCurrent(token: String): Boolean = withContext(Dispatchers.Main.immediate) {
         if (!isUsable()) return@withContext false
-        val root = rootInActiveWindow ?: return@withContext false
+        val root = applicationRoot() ?: return@withContext false
         try { guard.isCurrent(token, root.windowId) && observedWindows == windowSignature() } finally {
             @Suppress("DEPRECATION")
             root.recycle()
         }
     }
 
-    suspend fun currentActivityName(): String? = withContext(Dispatchers.Main.immediate) { activityName }
+    suspend fun currentActivityName(): String? = withContext(Dispatchers.Main.immediate) {
+        val root = applicationRoot() ?: return@withContext null
+        try { activityName.takeIf { root.windowId == activityWindowId && root.packageName?.toString() == activityPackage } }
+        finally { @Suppress("DEPRECATION") root.recycle() }
+    }
 
     suspend fun focusedNodeId(token: String? = null): String? {
         if (token == null) observe() ?: return null
@@ -251,7 +292,7 @@ class KiyoriAccessibilityService : AccessibilityService() {
 
     suspend fun nodeAction(nodeId: String, action: Int, text: String? = null): Boolean = input {
         val observation = currentObservation ?: return@input false
-        val root = rootInActiveWindow ?: return@input false
+        val root = applicationRoot() ?: return@input false
         val current = try { guard.isCurrent(observation.token, root.windowId) && observedWindows == windowSignature() } finally {
             @Suppress("DEPRECATION")
             root.recycle()
@@ -334,27 +375,36 @@ class KiyoriAccessibilityService : AccessibilityService() {
     }
 
     suspend fun screenshot(): Bitmap? = withContext(Dispatchers.Main.immediate) {
-        if (!isUsable() || Build.VERSION.SDK_INT < 30) return@withContext null
-        withTimeout(3_000) {
+        check(isUsable()) { "Built-in accessibility service is disconnected or the legacy service is still enabled" }
+        check(Build.VERSION.SDK_INT >= 30) { "Accessibility screenshots require Android 11 or later" }
+        checkNotNull(withTimeoutOrNull(3_000) {
             suspendCancellableCoroutine { continuation ->
                 takeScreenshot(Display.DEFAULT_DISPLAY, Executor { it.run() }, object : TakeScreenshotCallback {
                     override fun onSuccess(result: ScreenshotResult) {
-                        val buffer = result.hardwareBuffer
-                        val hardwareBitmap = try { Bitmap.wrapHardwareBuffer(buffer, result.colorSpace) }
-                            finally { buffer.close() }
-                        val bitmap = try { hardwareBitmap?.copy(Bitmap.Config.ARGB_8888, false) }
-                            finally { hardwareBitmap?.recycle() }
+                        val bitmap = try {
+                            val buffer = result.hardwareBuffer
+                            val hardwareBitmap = try { Bitmap.wrapHardwareBuffer(buffer, result.colorSpace) }
+                                finally { buffer.close() }
+                            try { checkNotNull(hardwareBitmap?.copy(Bitmap.Config.ARGB_8888, false)) {
+                                "Android returned an empty hardware screenshot"
+                            } } finally { hardwareBitmap?.recycle() }
+                        } catch (error: Exception) {
+                            if (continuation.isActive) continuation.resumeWith(Result.failure(
+                                IllegalStateException("Cannot decode Android accessibility screenshot", error)))
+                            return
+                        }
                         if (continuation.isActive) {
-                            continuation.resume(bitmap) { _, value, _ -> value?.recycle() }
-                        } else bitmap?.recycle()
+                            continuation.resume(bitmap) { _, value, _ -> value.recycle() }
+                        } else bitmap.recycle()
                     }
                     override fun onFailure(errorCode: Int) {
                         KiyoriLogger.w(TAG, "Accessibility screenshot unavailable: code=$errorCode")
-                        if (continuation.isActive) continuation.resume(null)
+                        if (continuation.isActive) continuation.resumeWith(Result.failure(
+                            IllegalStateException("Accessibility screenshot rejected by Android (code=$errorCode); check secure windows, screenshot rate limits and service capability")))
                     }
                 })
             }
-        }
+        }) { "Accessibility screenshot produced no frame within 3000ms" }
     }
 
     companion object {

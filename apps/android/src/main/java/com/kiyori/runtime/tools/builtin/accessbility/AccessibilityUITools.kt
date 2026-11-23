@@ -15,7 +15,6 @@ import com.ai.assistance.operit.data.model.ToolResult
 import com.kiyori.data.repository.UIHierarchyManager
 import com.kiyori.platform.util.AppLogger
 import com.kiyori.platform.util.ImagePoolManager
-import com.kiyori.platform.util.OperitPaths
 import com.kiyori.runtime.tools.builtin.standard.StandardUITools
 import java.io.File
 import java.io.StringReader
@@ -679,14 +678,16 @@ open class AccessibilityUITools(context: Context) : StandardUITools(context) {
 
     override suspend fun captureScreenshotToFile(tool: AITool): Pair<String?, Pair<Int, Int>?> {
         return try {
-            val screenshotDir = OperitPaths.cleanOnExitDir()
+            // 屏幕观察不应依赖共享存储授权；临时图片归应用缓存，导出由现有文件工具显式处理。
+            val screenshotDir = File(context.cacheDir, "ui-screenshots")
+            check(screenshotDir.isDirectory || screenshotDir.mkdirs()) { "Cannot create screenshot cache directory" }
 
             val file = File(screenshotDir, "accessibility-${java.util.UUID.randomUUID()}.png")
 
             val success = UIHierarchyManager.takeScreenshot(context, file.absolutePath, "png")
             if (!success) {
                 AppLogger.w(TAG, "captureScreenshotForAgent: built-in accessibility screenshot unavailable")
-                return Pair(null, null)
+                throw IllegalStateException("Android did not save the accessibility screenshot")
             }
 
             val options = BitmapFactory.Options().apply { inJustDecodeBounds = true }
@@ -701,7 +702,7 @@ open class AccessibilityUITools(context: Context) : StandardUITools(context) {
         } catch (e: Exception) {
             if (e is CancellationException) throw e
             AppLogger.e(TAG, "captureScreenshot via accessibility failed", e)
-            Pair(null, null)
+            throw IllegalStateException("Built-in accessibility screenshot failed: ${e.message}", e)
         }
     }
 
@@ -710,14 +711,8 @@ open class AccessibilityUITools(context: Context) : StandardUITools(context) {
     }
 
     override suspend fun captureScreenshotBitmap(tool: AITool): Pair<Bitmap?, Pair<Int, Int>?> {
-        val (filePath, dimensions) = captureScreenshot(tool)
-        if (filePath == null) {
-            return Pair(null, dimensions)
-        }
-
-        val bitmap = BitmapFactory.decodeFile(filePath) ?: return Pair(null, dimensions)
-        val resolvedDimensions = dimensions ?: Pair(bitmap.width, bitmap.height)
-        return Pair(bitmap, resolvedDimensions)
+        val bitmap = UIHierarchyManager.captureScreenshot(context)
+        return bitmap to (bitmap.width to bitmap.height)
     }
 
     private fun parseBounds(boundsString: String): android.graphics.Rect {
