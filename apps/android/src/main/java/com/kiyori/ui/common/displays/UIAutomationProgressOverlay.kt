@@ -8,58 +8,81 @@ import android.os.Looper
 import android.view.Gravity
 import android.view.View
 import android.view.WindowManager
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.CheckCircle
-import androidx.compose.material.icons.filled.Info
-import androidx.compose.material.icons.filled.Pause
-import androidx.compose.material.icons.filled.PlayArrow
-import androidx.compose.material.icons.filled.Smartphone
-import androidx.compose.material.icons.outlined.Close
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
+import androidx.compose.material.icons.automirrored.rounded.Send
+import androidx.compose.material.icons.outlined.ChatBubbleOutline
+import androidx.compose.material.icons.outlined.TouchApp
+import androidx.compose.material.icons.rounded.AutoAwesome
+import androidx.compose.material.icons.rounded.Pause
+import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Rect
-import androidx.compose.ui.geometry.RoundRect
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.Path
-import androidx.compose.ui.graphics.PathOperation
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.ComposeView
 import androidx.compose.ui.platform.ViewCompositionStrategy
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -69,16 +92,17 @@ import androidx.lifecycle.setViewTreeViewModelStoreOwner
 import androidx.savedstate.setViewTreeSavedStateRegistryOwner
 import com.ai.assistance.operit.R
 import com.kiyori.platform.services.ServiceLifecycleOwner
-import com.kiyori.platform.services.floating.nonBlockingIndicatorAlpha
 import com.kiyori.platform.services.floating.applyIndicatorTouchPolicy
+import com.kiyori.platform.services.floating.nonBlockingIndicatorAlpha
 import com.kiyori.platform.util.AppLogger
-import com.kiyori.ui.components.kiyoriIconColor
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import kotlin.math.cos
+import kotlin.math.sin
 
 /**
- * PhoneAgent UI 自动化进度悬浮卡片。
- * 在屏幕底部显示当前步骤进度、状态文案，以及一个可点击的取消按钮。
+ * PhoneAgent UI 自动化底部悬浮进度卡片。
+ * 呈现每一步自然语言操作标题、柔光虹彩外晕，以及「补充」「接管」「暂停/继续」「停止」控制栏。
  */
 class UIAutomationProgressOverlay private constructor(private val context: Context) {
     private val TAG = "UIAutomationProgressOverlay"
@@ -94,6 +118,12 @@ class UIAutomationProgressOverlay private constructor(private val context: Conte
         }
     }
 
+    enum class PauseState {
+        RUNNING,
+        PAUSED,
+        TAKING_OVER,
+    }
+
     private var windowManager: WindowManager? = null
     private var overlayView: ComposeView? = null
     private var borderView: ComposeView? = null
@@ -105,13 +135,19 @@ class UIAutomationProgressOverlay private constructor(private val context: Conte
     data class ProgressInfo(
         val currentStep: Int,
         val totalSteps: Int,
-        val statusText: String
+        val statusText: String,
     )
 
     private var progressInfo by mutableStateOf<ProgressInfo?>(null)
-    private var isPaused by mutableStateOf(false)
+    private var pauseState by mutableStateOf(PauseState.RUNNING)
+    private var isSupplementOpen by mutableStateOf(false)
+    private var supplementDraft by mutableStateOf("")
+    private var pausedBeforeSupplement: PauseState = PauseState.RUNNING
+
     private var cancelCallback: (() -> Unit)? = null
     private var takeOverToggleCallback: ((Boolean) -> Unit)? = null
+    private var pauseToggleCallback: ((Boolean) -> Unit)? = null
+    private var supplementCallback: ((String) -> Unit)? = null
     private var borderEnabled = false
 
     private fun runOnMainThread(action: () -> Unit) {
@@ -137,13 +173,14 @@ class UIAutomationProgressOverlay private constructor(private val context: Conte
                     width = WindowManager.LayoutParams.MATCH_PARENT
                     height = WindowManager.LayoutParams.WRAP_CONTENT
                     type = WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY
-                    // 不获取输入焦点，但允许点击卡片区域
+                    // 默认不获取输入焦点，仅在用户展开「补充」输入框时临时放开以拉起输入法
                     flags = WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
-                            WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or
-                            WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS
+                        WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or
+                        WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS
+                    softInputMode = WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE
                     format = PixelFormat.TRANSLUCENT
                     gravity = Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL
-                    y = (16 * context.resources.displayMetrics.density).toInt()
+                    y = (18 * context.resources.displayMetrics.density).toInt()
                 }
 
                 layoutParams = params
@@ -156,19 +193,35 @@ class UIAutomationProgressOverlay private constructor(private val context: Conte
 
                     setContent {
                         val info = progressInfo
-                        val paused = isPaused
-                        Box(modifier = Modifier.fillMaxWidth()) {
-                            if (info != null) {
-                                ProgressCard(
-                                    info = info,
-                                    isPaused = paused,
-                                    onCancel = { cancelCallback?.invoke() },
-                                    onToggleTakeOver = { newPaused ->
-                                        isPaused = newPaused
-                                        takeOverToggleCallback?.invoke(newPaused)
-                                    },
-                                    onDragBy = { dy -> moveOverlayBy(dy) }
-                                )
+                        val currentPauseState = pauseState
+                        val supplementOpen = isSupplementOpen
+                        val draft = supplementDraft
+                        val darkTheme = isSystemInDarkTheme()
+                        MaterialTheme(
+                            colorScheme = if (darkTheme) {
+                                androidx.compose.material3.darkColorScheme()
+                            } else {
+                                androidx.compose.material3.lightColorScheme()
+                            },
+                        ) {
+                            Box(modifier = Modifier.fillMaxWidth()) {
+                                if (info != null) {
+                                    AutomationBottomPillCard(
+                                        info = info,
+                                        pauseState = currentPauseState,
+                                        isSupplementOpen = supplementOpen,
+                                        supplementDraft = draft,
+                                        darkTheme = darkTheme,
+                                        onSupplementDraftChange = { supplementDraft = it },
+                                        onOpenSupplement = { openSupplementEditor() },
+                                        onCancelSupplement = { closeSupplementEditor(resumeIfNeeded = true) },
+                                        onSubmitSupplement = { submitSupplement() },
+                                        onToggleTakeOver = { handleTakeOverClick() },
+                                        onTogglePause = { handlePauseClick() },
+                                        onCancel = { cancelCallback?.invoke() },
+                                        onDragBy = { dy -> moveOverlayBy(dy) },
+                                    )
+                                }
                             }
                         }
                     }
@@ -186,6 +239,124 @@ class UIAutomationProgressOverlay private constructor(private val context: Conte
             borderView = null
             lifecycleOwner = null
             windowManager = null
+        }
+    }
+
+    private fun openSupplementEditor() {
+        runOnMainThread {
+            if (isSupplementOpen) {
+                closeSupplementEditor(resumeIfNeeded = true)
+                return@runOnMainThread
+            }
+            pausedBeforeSupplement = pauseState
+            isSupplementOpen = true
+            if (pauseState == PauseState.RUNNING) {
+                pauseState = PauseState.PAUSED
+                notifyPauseCallback(paused = true, isTakeOver = false)
+            }
+            setOverlayFocusable(true)
+        }
+    }
+
+    private fun closeSupplementEditor(resumeIfNeeded: Boolean) {
+        runOnMainThread {
+            isSupplementOpen = false
+            supplementDraft = ""
+            setOverlayFocusable(false)
+            if (resumeIfNeeded && pausedBeforeSupplement == PauseState.RUNNING && pauseState == PauseState.PAUSED) {
+                pauseState = PauseState.RUNNING
+                notifyPauseCallback(paused = false, isTakeOver = false)
+            }
+        }
+    }
+
+    private fun submitSupplement() {
+        runOnMainThread {
+            val content = supplementDraft.trim()
+            if (content.isEmpty()) {
+                closeSupplementEditor(resumeIfNeeded = true)
+                return@runOnMainThread
+            }
+            isSupplementOpen = false
+            supplementDraft = ""
+            setOverlayFocusable(false)
+            pauseState = PauseState.RUNNING
+            updateBorderVisibilityForState()
+            progressInfo = progressInfo?.copy(statusText = "已收到补充，正在调整计划…")
+            supplementCallback?.invoke(content)
+            notifyPauseCallback(paused = false, isTakeOver = false)
+        }
+    }
+
+    private fun handleTakeOverClick() {
+        runOnMainThread {
+            if (isSupplementOpen) {
+                isSupplementOpen = false
+                supplementDraft = ""
+                setOverlayFocusable(false)
+            }
+            val next = if (pauseState == PauseState.TAKING_OVER) PauseState.RUNNING else PauseState.TAKING_OVER
+            pauseState = next
+            updateBorderVisibilityForState()
+            notifyPauseCallback(paused = next != PauseState.RUNNING, isTakeOver = next == PauseState.TAKING_OVER)
+        }
+    }
+
+    private fun handlePauseClick() {
+        runOnMainThread {
+            if (isSupplementOpen) {
+                isSupplementOpen = false
+                supplementDraft = ""
+                setOverlayFocusable(false)
+            }
+            val next = if (pauseState == PauseState.RUNNING) PauseState.PAUSED else PauseState.RUNNING
+            pauseState = next
+            updateBorderVisibilityForState()
+            notifyPauseCallback(paused = next != PauseState.RUNNING, isTakeOver = false)
+        }
+    }
+
+    private fun notifyPauseCallback(paused: Boolean, isTakeOver: Boolean) {
+        if (isTakeOver) {
+            takeOverToggleCallback?.invoke(true)
+        } else if (paused) {
+            val pauseHandler = pauseToggleCallback
+            if (pauseHandler != null) pauseHandler.invoke(true) else takeOverToggleCallback?.invoke(true)
+        } else {
+            pauseToggleCallback?.invoke(false)
+            takeOverToggleCallback?.invoke(false)
+        }
+    }
+
+    private fun updateBorderVisibilityForState() {
+        val border = borderView ?: return
+        val shouldShow = borderEnabled && progressInfo != null && pauseState != PauseState.TAKING_OVER
+        border.visibility = if (shouldShow) View.VISIBLE else View.GONE
+        border.alpha = if (shouldShow) 1f else 0f
+        borderLayoutParams?.let { params ->
+            params.alpha = if (shouldShow) nonBlockingIndicatorAlpha(context) else 0f
+            try {
+                windowManager?.updateViewLayout(border, params)
+            } catch (e: Exception) {
+                AppLogger.e(TAG, "Error updating border visibility for pause state", e)
+            }
+        }
+    }
+
+    private fun setOverlayFocusable(focusable: Boolean) {
+        val view = overlayView ?: return
+        val wm = windowManager ?: return
+        val params = (view.layoutParams as? WindowManager.LayoutParams) ?: layoutParams ?: return
+        params.flags = if (focusable) {
+            params.flags and WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE.inv()
+        } else {
+            params.flags or WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE
+        }
+        try {
+            wm.updateViewLayout(view, params)
+            layoutParams = params
+        } catch (e: Exception) {
+            AppLogger.e(TAG, "Error toggling overlay focusability", e)
         }
     }
 
@@ -208,6 +379,7 @@ class UIAutomationProgressOverlay private constructor(private val context: Conte
         val wm = windowManager ?: return
         ensureOverlayInfrastructure()
 
+        @Suppress("DEPRECATION")
         val params = WindowManager.LayoutParams(
             WindowManager.LayoutParams.MATCH_PARENT,
             WindowManager.LayoutParams.MATCH_PARENT,
@@ -216,14 +388,16 @@ class UIAutomationProgressOverlay private constructor(private val context: Conte
                 WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE or
                 WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or
                 WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS or
-                @Suppress("DEPRECATION")
                 WindowManager.LayoutParams.FLAG_FULLSCREEN,
-            PixelFormat.TRANSLUCENT
+            PixelFormat.TRANSLUCENT,
         ).apply {
             gravity = Gravity.TOP or Gravity.START
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
                 layoutInDisplayCutoutMode =
                     WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES
+            }
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                fitInsetsTypes = 0
             }
         }
 
@@ -237,8 +411,9 @@ class UIAutomationProgressOverlay private constructor(private val context: Conte
             setContent {
                 FullscreenRainbowBorder()
             }
-            visibility = if (progressInfo != null) View.VISIBLE else View.GONE
-            alpha = if (progressInfo != null) 1f else 0f
+            val visible = progressInfo != null && pauseState != PauseState.TAKING_OVER
+            visibility = if (visible) View.VISIBLE else View.GONE
+            alpha = if (visible) 1f else 0f
         }
 
         wm.addView(borderView, params)
@@ -250,8 +425,7 @@ class UIAutomationProgressOverlay private constructor(private val context: Conte
             if (enabled) {
                 try {
                     ensureOverlay()
-                    borderView?.visibility = if (progressInfo != null) View.VISIBLE else View.GONE
-                    borderView?.alpha = if (progressInfo != null) 1f else 0f
+                    updateBorderVisibilityForState()
                 } catch (e: Exception) {
                     AppLogger.e(TAG, "Error enabling rainbow border overlay", e)
                 }
@@ -273,18 +447,24 @@ class UIAutomationProgressOverlay private constructor(private val context: Conte
         totalSteps: Int,
         initialStatus: String,
         onCancel: () -> Unit,
-        onToggleTakeOver: (Boolean) -> Unit
+        onToggleTakeOver: (Boolean) -> Unit,
+        onTogglePause: ((Boolean) -> Unit)? = null,
+        onSupplement: ((String) -> Unit)? = null,
     ) {
         runOnMainThread {
             ensureOverlay()
             cancelCallback = onCancel
             takeOverToggleCallback = onToggleTakeOver
-            isPaused = false
+            pauseToggleCallback = onTogglePause
+            supplementCallback = onSupplement
+            pauseState = PauseState.RUNNING
+            isSupplementOpen = false
+            supplementDraft = ""
+            setOverlayFocusable(false)
             progressInfo = ProgressInfo(currentStep = 1, totalSteps = totalSteps, statusText = initialStatus)
             if (borderEnabled) {
                 ensureBorderOverlay()
-                borderView?.visibility = View.VISIBLE
-                borderView?.alpha = 1f
+                updateBorderVisibilityForState()
             }
             overlayView?.visibility = View.VISIBLE
             overlayView?.alpha = 1f
@@ -305,7 +485,11 @@ class UIAutomationProgressOverlay private constructor(private val context: Conte
                 progressInfo = null
                 cancelCallback = null
                 takeOverToggleCallback = null
-                isPaused = false
+                pauseToggleCallback = null
+                supplementCallback = null
+                pauseState = PauseState.RUNNING
+                isSupplementOpen = false
+                supplementDraft = ""
 
                 overlayView?.let { view ->
                     lifecycleOwner?.handleLifecycleEvent(Lifecycle.Event.ON_PAUSE)
@@ -340,18 +524,19 @@ class UIAutomationProgressOverlay private constructor(private val context: Conte
     }
 
     /**
-     * 在截图或实际 UI 操作期间临时隐藏卡片（通过调整可见性实现）。
+     * 在截图或实际 UI 操作期间临时隐藏卡片与边框。
      */
     suspend fun setOverlayVisible(visible: Boolean) {
         try {
             withContext(Dispatchers.Main) {
                 val shouldHide = !visible || progressInfo == null
+                val shouldHideBorder = shouldHide || !borderEnabled || pauseState == PauseState.TAKING_OVER
                 // 独立处理边框；卡片被释放/尚未创建时也必须隐藏实际窗口，不能提前返回。
                 borderView?.let { border ->
-                    border.visibility = if (shouldHide || !borderEnabled) View.GONE else View.VISIBLE
-                    border.alpha = if (shouldHide) 0f else 1f
+                    border.visibility = if (shouldHideBorder) View.GONE else View.VISIBLE
+                    border.alpha = if (shouldHideBorder) 0f else 1f
                     borderLayoutParams?.let { params ->
-                        params.alpha = if (shouldHide) 0f else nonBlockingIndicatorAlpha(context)
+                        params.alpha = if (shouldHideBorder) 0f else nonBlockingIndicatorAlpha(context)
                         try {
                             windowManager?.updateViewLayout(border, params)
                         } catch (failure: Exception) {
@@ -431,100 +616,279 @@ private fun FullscreenRainbowBorder() {
 }
 
 @Composable
-private fun ProgressCard(
+private fun AutomationBottomPillCard(
     info: UIAutomationProgressOverlay.ProgressInfo,
-    isPaused: Boolean,
+    pauseState: UIAutomationProgressOverlay.PauseState,
+    isSupplementOpen: Boolean,
+    supplementDraft: String,
+    darkTheme: Boolean,
+    onSupplementDraftChange: (String) -> Unit,
+    onOpenSupplement: () -> Unit,
+    onCancelSupplement: () -> Unit,
+    onSubmitSupplement: () -> Unit,
+    onToggleTakeOver: () -> Unit,
+    onTogglePause: () -> Unit,
     onCancel: () -> Unit,
-    onToggleTakeOver: (Boolean) -> Unit,
-    onDragBy: (Float) -> Unit
+    onDragBy: (Float) -> Unit,
 ) {
+    val infiniteTransition = rememberInfiniteTransition(label = "automation_card_aura")
+    val auraAngle by infiniteTransition.animateFloat(
+        initialValue = 0f,
+        targetValue = 6.2831855f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(durationMillis = 5200, easing = LinearEasing),
+            repeatMode = RepeatMode.Restart,
+        ),
+        label = "aura_phase",
+    )
+
+    val cardBg = if (darkTheme) Color(0xF51D202A) else Color(0xFCFFFFFF)
+    val titleColor = if (darkTheme) Color(0xFFF3F5FA) else Color(0xFF1A1D26)
+    val mutedTextColor = if (darkTheme) Color(0xFF9EA5B8) else Color(0xFF6B7280)
+    val pillBg = if (darkTheme) Color(0xFF2C3040) else Color(0xFFF2F3F6)
+    val pillText = if (darkTheme) Color(0xFFE6E9F2) else Color(0xFF1F232E)
+    val activePillBg = if (darkTheme) Color(0xFF3A4D8F) else Color(0xFFEBF2FF)
+    val activePillText = if (darkTheme) Color(0xFFBFD4FF) else Color(0xFF2563EB)
+    val stopBorderColor = if (darkTheme) Color(0xFF474D61) else Color(0xFF374151)
+    val stopFillColor = if (darkTheme) Color(0xFFE6E9F2) else Color(0xFF1F232E)
+
+    val auraColors = when (pauseState) {
+        UIAutomationProgressOverlay.PauseState.RUNNING -> listOf(
+            Color(0xFFFF7EB3),
+            Color(0xFFC084FC),
+            Color(0xFF60A5FA),
+            Color(0xFF67E8F9),
+            Color(0xFFF472B6),
+            Color(0xFFFF7EB3),
+        )
+        UIAutomationProgressOverlay.PauseState.PAUSED -> listOf(
+            Color(0xFFFBBF24),
+            Color(0xFFF59E0B),
+            Color(0xFFFB923C),
+            Color(0xFFFBBF24),
+        )
+        UIAutomationProgressOverlay.PauseState.TAKING_OVER -> listOf(
+            Color(0xFF60A5FA),
+            Color(0xFF38BDF8),
+            Color(0xFF818CF8),
+            Color(0xFF60A5FA),
+        )
+    }
+
+    val displayTitle = when {
+        isSupplementOpen -> "补充指令或纠正方向"
+        pauseState == UIAutomationProgressOverlay.PauseState.TAKING_OVER -> "正在人工接管，完成后点击继续"
+        pauseState == UIAutomationProgressOverlay.PauseState.PAUSED -> "已暂停 · ${info.statusText}"
+        else -> info.statusText
+    }
+
+    val leadingIcon: ImageVector = when (pauseState) {
+        UIAutomationProgressOverlay.PauseState.RUNNING -> Icons.Rounded.AutoAwesome
+        UIAutomationProgressOverlay.PauseState.PAUSED -> Icons.Rounded.Pause
+        UIAutomationProgressOverlay.PauseState.TAKING_OVER -> Icons.Outlined.TouchApp
+    }
+
+    val leadingTint = when (pauseState) {
+        UIAutomationProgressOverlay.PauseState.RUNNING -> Color(0xFF8B7CFF)
+        UIAutomationProgressOverlay.PauseState.PAUSED -> Color(0xFFF59E0B)
+        UIAutomationProgressOverlay.PauseState.TAKING_OVER -> Color(0xFF3B82F6)
+    }
+
+    // 预留外发光扩散空间，同时支持按住卡片上下轻拖避免遮挡目标按钮
     Box(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(horizontal = 16.dp, vertical = 8.dp)
+            .padding(horizontal = 10.dp, vertical = 4.dp)
             .pointerInput(Unit) {
                 detectDragGestures(
                     onDrag = { change, dragAmount ->
                         change.consume()
                         onDragBy(dragAmount.y)
-                    }
+                    },
+                )
+            },
+    ) {
+        // 多层柔光霓虹扩散外晕（像素级还原参考图粉紫-蓝青柔和光晕效果）
+        Canvas(modifier = Modifier.matchParentSize()) {
+            val inset = 10.dp.toPx()
+            val radius = 24.dp.toPx()
+            val dx = cos(auraAngle) * size.width * 0.25f
+            val dy = sin(auraAngle) * size.height * 0.25f
+            val glowBrush = Brush.linearGradient(
+                colors = auraColors,
+                start = Offset(size.width * 0.15f + dx, dy),
+                end = Offset(size.width * 0.85f - dx, size.height - dy),
+            )
+            val layers = 8
+            for (i in 0 until layers) {
+                val t = i / (layers - 1f)
+                val expand = inset * (1f - t)
+                val alpha = (0.045f + 0.19f * t * t).coerceIn(0f, 0.28f)
+                drawRoundRect(
+                    brush = glowBrush,
+                    topLeft = Offset(inset - expand, inset - expand),
+                    size = Size(
+                        width = (size.width - (inset - expand) * 2f).coerceAtLeast(1f),
+                        height = (size.height - (inset - expand) * 2f).coerceAtLeast(1f),
+                    ),
+                    cornerRadius = CornerRadius(radius + expand * 0.55f),
+                    alpha = alpha,
                 )
             }
-    ) {
-        Card(
-            modifier = Modifier.fillMaxWidth(),
-            elevation = CardDefaults.cardElevation(defaultElevation = 8.dp),
-            colors = CardDefaults.cardColors(
-                containerColor = Color.White,
-                contentColor = MaterialTheme.colorScheme.onSurface
+            // 贴合卡片边缘的柔光细描边
+            drawRoundRect(
+                brush = glowBrush,
+                topLeft = Offset(inset, inset),
+                size = Size(
+                    width = (size.width - inset * 2f).coerceAtLeast(1f),
+                    height = (size.height - inset * 2f).coerceAtLeast(1f),
+                ),
+                cornerRadius = CornerRadius(radius),
+                style = Stroke(width = 1.2.dp.toPx()),
+                alpha = 0.72f,
             )
+        }
+
+        Surface(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(10.dp),
+            shape = RoundedCornerShape(24.dp),
+            color = cardBg,
+            shadowElevation = 2.dp,
         ) {
-            Row(
+            Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 16.dp, vertical = 10.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween
+                    .padding(horizontal = 18.dp, vertical = 15.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
+                // 第一行：左侧动态操作图标 + 当前步骤自然语言标题 + 右侧轻量步数角标
                 Row(
-                    modifier = Modifier.weight(1f),
+                    modifier = Modifier.fillMaxWidth(),
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(12.dp)
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
-                    Icon(
-                        imageVector = Icons.Filled.Smartphone,
-                        contentDescription = stringResource(R.string.common_phone_agent),
-                        tint = kiyoriIconColor(Icons.Filled.Smartphone),
-                        modifier = Modifier.size(20.dp)
-                    )
-                    Column(
-                        modifier = Modifier.weight(1f),
-                        verticalArrangement = Arrangement.spacedBy(4.dp)
+                    Box(
+                        modifier = Modifier
+                            .size(26.dp)
+                            .clip(CircleShape)
+                            .background(
+                                Brush.linearGradient(
+                                    colors = listOf(
+                                        leadingTint.copy(alpha = 0.18f),
+                                        Color(0xFFFF7EB3).copy(alpha = 0.14f),
+                                    ),
+                                ),
+                            ),
+                        contentAlignment = Alignment.Center,
                     ) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(6.dp)
-                        ) {
-                            Icon(
-                                imageVector = statusIconFor(info.statusText),
-                                contentDescription = null,
-                                tint = MaterialTheme.colorScheme.primary,
-                                modifier = Modifier.size(18.dp)
-                            )
-                            Text(
-                                text = "${stringResource(R.string.common_phone_agent)} ${info.currentStep}/${info.totalSteps}",
-                                style = MaterialTheme.typography.bodyMedium,
-                                fontWeight = FontWeight.SemiBold
-                            )
-                        }
-                        Text(
-                            text = info.statusText,
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.8f),
-                            maxLines = 2,
-                            overflow = TextOverflow.Ellipsis,
+                        Icon(
+                            imageVector = leadingIcon,
+                            contentDescription = null,
+                            tint = leadingTint,
+                            modifier = Modifier.size(16.dp),
                         )
                     }
+
+                    Text(
+                        text = displayTitle,
+                        modifier = Modifier.weight(1f),
+                        style = MaterialTheme.typography.titleSmall.copy(
+                            fontSize = 15.5.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            letterSpacing = 0.1.sp,
+                        ),
+                        color = titleColor,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+
+                    Text(
+                        text = "${info.currentStep}/${info.totalSteps}",
+                        style = MaterialTheme.typography.labelSmall.copy(
+                            fontSize = 11.5.sp,
+                            fontWeight = FontWeight.Medium,
+                        ),
+                        color = mutedTextColor,
+                    )
                 }
 
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                // 可展开的「补充」指令内联输入栏
+                AnimatedVisibility(
+                    visible = isSupplementOpen,
+                    enter = expandVertically() + fadeIn(),
+                    exit = shrinkVertically() + fadeOut(),
                 ) {
-                    IconButton(onClick = { onToggleTakeOver(!isPaused) }) {
-                        Icon(
-                            imageVector = if (isPaused) Icons.Filled.PlayArrow else Icons.Filled.Pause,
-                            contentDescription = if (isPaused) stringResource(R.string.common_resume_agent) else stringResource(R.string.common_take_over),
-                            modifier = Modifier.size(20.dp)
+                    SupplementInputBar(
+                        draft = supplementDraft,
+                        darkTheme = darkTheme,
+                        onDraftChange = onSupplementDraftChange,
+                        onCancel = onCancelSupplement,
+                        onSubmit = onSubmitSupplement,
+                    )
+                }
+
+                // 第二行：左侧胶囊动作按钮组（补充 / 接管 / 暂停）+ 右侧圆形停止键
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        ControlCapsuleButton(
+                            icon = Icons.Outlined.ChatBubbleOutline,
+                            label = "补充",
+                            containerColor = if (isSupplementOpen) activePillBg else pillBg,
+                            contentColor = if (isSupplementOpen) activePillText else pillText,
+                            onClick = onOpenSupplement,
+                        )
+
+                        val isTakingOver = pauseState == UIAutomationProgressOverlay.PauseState.TAKING_OVER
+                        ControlCapsuleButton(
+                            icon = if (isTakingOver) Icons.Rounded.PlayArrow else Icons.Outlined.TouchApp,
+                            label = if (isTakingOver) "继续" else "接管",
+                            containerColor = if (isTakingOver) activePillBg else pillBg,
+                            contentColor = if (isTakingOver) activePillText else pillText,
+                            onClick = onToggleTakeOver,
+                        )
+
+                        val isPausedOnly = pauseState == UIAutomationProgressOverlay.PauseState.PAUSED
+                        ControlCapsuleButton(
+                            icon = if (isPausedOnly) Icons.Rounded.PlayArrow else Icons.Rounded.Pause,
+                            label = if (isPausedOnly) "继续" else "暂停",
+                            containerColor = if (isPausedOnly) activePillBg else pillBg,
+                            contentColor = if (isPausedOnly) activePillText else pillText,
+                            onClick = onTogglePause,
                         )
                     }
 
-                    IconButton(onClick = onCancel) {
-                        Icon(
-                            imageVector = Icons.Outlined.Close,
-                            contentDescription = stringResource(R.string.common_cancel),
-                            modifier = Modifier.size(20.dp)
-                        )
+                    // 右下角圆形停止按钮（与参考图 [◉] 一致）
+                    val stopDesc = stringResource(R.string.common_cancel)
+                    Surface(
+                        modifier = Modifier
+                            .size(36.dp)
+                            .semantics {
+                                contentDescription = stopDesc
+                                role = Role.Button
+                            }
+                            .clip(CircleShape)
+                            .clickable(onClick = onCancel),
+                        shape = CircleShape,
+                        color = Color.Transparent,
+                        border = BorderStroke(1.4.dp, stopBorderColor),
+                    ) {
+                        Box(contentAlignment = Alignment.Center) {
+                            Box(
+                                modifier = Modifier
+                                    .size(11.dp)
+                                    .clip(RoundedCornerShape(2.8.dp))
+                                    .background(stopFillColor),
+                            )
+                        }
                     }
                 }
             }
@@ -532,11 +896,133 @@ private fun ProgressCard(
     }
 }
 
-private fun statusIconFor(statusText: String): ImageVector {
-    val text = statusText.lowercase()
-    return when {
-        text.contains("execut") -> Icons.Filled.PlayArrow
-        text.contains("done") || text.contains("success") -> Icons.Filled.CheckCircle
-        else -> Icons.Filled.Info
+@Composable
+private fun ControlCapsuleButton(
+    icon: ImageVector,
+    label: String,
+    containerColor: Color,
+    contentColor: Color,
+    onClick: () -> Unit,
+) {
+    Surface(
+        modifier = Modifier
+            .clip(RoundedCornerShape(50))
+            .clickable(role = Role.Button, onClick = onClick),
+        shape = RoundedCornerShape(50),
+        color = containerColor,
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.5.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(5.dp),
+        ) {
+            Icon(
+                imageVector = icon,
+                contentDescription = null,
+                tint = contentColor,
+                modifier = Modifier.size(15.dp),
+            )
+            Text(
+                text = label,
+                style = MaterialTheme.typography.labelLarge.copy(
+                    fontSize = 13.sp,
+                    fontWeight = FontWeight.Medium,
+                ),
+                color = contentColor,
+                maxLines = 1,
+            )
+        }
+    }
+}
+
+@Composable
+private fun SupplementInputBar(
+    draft: String,
+    darkTheme: Boolean,
+    onDraftChange: (String) -> Unit,
+    onCancel: () -> Unit,
+    onSubmit: () -> Unit,
+) {
+    val focusRequester = remember { FocusRequester() }
+    LaunchedEffect(Unit) {
+        try {
+            focusRequester.requestFocus()
+        } catch (_: Exception) {
+        }
+    }
+
+    val fieldBg = if (darkTheme) Color(0xFF282C3A) else Color(0xFFF3F4F7)
+    val textColor = if (darkTheme) Color(0xFFF3F5FA) else Color(0xFF1A1D26)
+    val hintColor = if (darkTheme) Color(0xFF8C94A8) else Color(0xFF8C93A1)
+    val sendBg = if (draft.isNotBlank()) Color(0xFF3B82F6) else fieldBg
+    val sendFg = if (draft.isNotBlank()) Color.White else hintColor
+
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        Box(
+            modifier = Modifier
+                .weight(1f)
+                .clip(RoundedCornerShape(14.dp))
+                .background(fieldBg)
+                .padding(horizontal = 12.dp, vertical = 10.dp),
+            contentAlignment = Alignment.CenterStart,
+        ) {
+            if (draft.isEmpty()) {
+                Text(
+                    text = "输入补充要求，例如“这个就是最新视频，直接完成”",
+                    style = MaterialTheme.typography.bodySmall.copy(fontSize = 13.sp),
+                    color = hintColor,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+            BasicTextField(
+                value = draft,
+                onValueChange = onDraftChange,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .focusRequester(focusRequester),
+                singleLine = true,
+                textStyle = TextStyle(
+                    color = textColor,
+                    fontSize = 13.5.sp,
+                    fontWeight = FontWeight.Normal,
+                ),
+                cursorBrush = SolidColor(Color(0xFF3B82F6)),
+                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send),
+                keyboardActions = KeyboardActions(onSend = { onSubmit() }),
+            )
+        }
+
+        Surface(
+            modifier = Modifier
+                .size(36.dp)
+                .clip(CircleShape)
+                .clickable(enabled = draft.isNotBlank(), role = Role.Button, onClick = onSubmit),
+            shape = CircleShape,
+            color = sendBg,
+        ) {
+            Box(contentAlignment = Alignment.Center) {
+                Icon(
+                    imageVector = Icons.AutoMirrored.Rounded.Send,
+                    contentDescription = "发送补充",
+                    tint = sendFg,
+                    modifier = Modifier.size(16.dp),
+                )
+            }
+        }
+
+        Text(
+            text = "取消",
+            style = MaterialTheme.typography.labelMedium.copy(fontSize = 12.5.sp),
+            color = hintColor,
+            modifier = Modifier
+                .clip(RoundedCornerShape(8.dp))
+                .clickable(onClick = onCancel)
+                .padding(horizontal = 6.dp, vertical = 8.dp),
+        )
     }
 }

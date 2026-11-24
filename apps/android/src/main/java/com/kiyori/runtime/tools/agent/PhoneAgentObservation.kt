@@ -29,8 +29,14 @@ internal suspend fun collectPhoneAgentObservation(
     var nodes = if (requiresNodes) attempt("Hierarchy", tools::observeUi) else null
     val candidate = nodes
     if (candidate != null && attempt("Hierarchy freshness") { tools.isUiObservationCurrent(candidate.token) } != true) {
-        nodes = null
-        issues += "Hierarchy changed during capture; stale node and coordinate input remain blocked"
+        // 视频播放、弹幕、计时器等持续触发内容更新时，只要窗口与滚动状态仍连续，节点级动作与完成核验可继续安全使用；
+        // 若发生窗口切换、滚动或硬失效，则仍丢弃过期节点并阻止输入。
+        if (attempt("Hierarchy window freshness") { tools.isUiObservationWindowCurrent(candidate.token) } == true) {
+            issues += "Dynamic content is updating in the same window; prefer semantic node actions or finish verification"
+        } else {
+            nodes = null
+            issues += "Hierarchy changed during capture; stale node and coordinate input remain blocked"
+        }
     }
     if (requiresNodes && nodes == null) issues += "No current application hierarchy; refresh before input"
     return PhoneAgentObservation(frame?.first, frame?.second, nodes, issues.joinToString("; "))

@@ -6,104 +6,155 @@
         "zh": "手机自动化",
         "en": "Phone Automation"
     },
-    "description": { "zh": "统一手机自动化入口。run_task 完成多步骤任务；页面、截图和单步操作用于精确控制与诊断。使用用户选择的执行器和手机操作模型。", "en": "Unified phone automation: run_task executes multi-step tasks; page, screenshot and step tools provide precise control and diagnosis through the selected executor and UI model." },
+    "description": {
+        "zh": "统一手机自动化工具包。run_task 驱动手机 Agent 完成多步骤任务并独立核验；其余工具提供精准页面观察、截图、点击、输入、滑动与等待，所有任务自动记录到手机自动化任务日志。",
+        "en": "Unified phone automation package. run_task executes self-contained multi-step tasks with independent completion verification, while step tools provide precise screen inspection, tapping, typing, swiping, and bounded waits. All runs are recorded in the phone automation task log."
+    },
     "category": "Automatic",
     "enabledByDefault": true,
     "tools": [
         {
             "name": "run_task",
-            "description": { "zh": "通过统一手机Agent完成自包含的完整任务。使用设置中的手机操作模型，观察后逐步执行并独立核验完成；失败不代表目标已达成。", "en": "Run a self-contained phone task using the configured UI model, fresh observations, one action at a time and independent completion verification." },
+            "description": {
+                "zh": "通过统一手机 Agent 完成自包含的多步骤任务（使用设置中的手机操作模型，实时展示步骤标题与补充/接管/暂停浮层，并独立核验结果）。返回时后台循环已彻底停止，无论成功与否均返回已执行步数与实际原因；失败或未确认完成时请先检查返回的摘要与当前页面，切勿盲目重启或重复返回点击。",
+                "en": "Run a self-contained multi-step phone task using the configured UI model with live step controls and independent completion verification. The agent loop is fully stopped when this tool returns and always reports executed steps and actual reason; inspect the summary before retrying instead of blindly restarting."
+            },
             "parameters": [
-                { "name": "intent", "type": "string", "required": true, "description": { "zh": "完整任务与完成条件", "en": "Complete task and success condition" } },
-                { "name": "target_app", "type": "string", "required": false, "description": { "zh": "目标应用包名或名称；分析当前屏幕时省略", "en": "Target package or name; omit to inspect the current screen" } },
-                { "name": "max_steps", "type": "number", "required": false, "description": { "zh": "最大步数，默认20", "en": "Maximum steps, default 20" } },
-                { "name": "agent_id", "type": "string", "required": false, "description": { "zh": "省略或default为主屏；其他ID要求虚拟屏权限", "en": "Omit or default for main display; other IDs require virtual-display access" } }
+                { "name": "intent", "type": "string", "required": true, "description": { "zh": "完整任务目标与明确的完成判定条件", "en": "Complete task goal and explicit success condition" } },
+                { "name": "target_app", "type": "string", "required": false, "description": { "zh": "目标应用包名或名称（如 tv.danmaku.bili）；分析当前屏幕时省略", "en": "Target package or app name (e.g. tv.danmaku.bili); omit to inspect the current screen" } },
+                { "name": "max_steps", "type": "number", "required": false, "description": { "zh": "最大步数，正整数，默认 20", "en": "Maximum steps as a positive integer, default 20" } },
+                { "name": "agent_id", "type": "string", "required": false, "description": { "zh": "省略或 default 为主屏；其他 ID 使用独立虚拟屏（需虚拟屏权限）", "en": "Omit or default for main display; other IDs target an isolated virtual display" } }
             ]
         },
         {
             "name": "usage_advice",
-            "description": { "zh": "完整任务优先调用 run_task，并明确 target_app。一次只允许一条主屏操作链。单步操作先观察，执行一次后重新观察，不预排依赖旧画面的点击。坐标为当前完整屏幕的物理像素，不能直接使用缩放图片坐标。用户停止后不得擅自重新操作。", "en": "Use run_task for complete tasks with target_app. Only one main-screen run at a time. Observe before each step, then observe again; never queue clicks based on a stale screen. Step coordinates are physical full-screen pixels, not resized-image pixels. Do not resume actions after user cancellation without a new request." },
+            "description": {
+                "zh": "完整多步骤任务优先调用 run_task 并明确 target_app，一次只允许一条主屏操作链。run_task 返回时后台 Agent 已完全停止，若未确认完成请先阅读执行摘要或用 get_page_info 检查当前屏幕，避免重复返回与重复点击。单步操作优先用 click_element（按 text/contentDesc/resourceId）而非盲猜坐标；若使用坐标点击，坐标为当前完整屏幕物理像素，不可使用缩放截图坐标。用户取消后不得擅自重新操作。",
+                "en": "Prefer run_task with target_app for complete multi-step tasks; only one main-screen chain may run at a time. When run_task returns, the background agent has already stopped—read its summary or inspect the screen before taking follow-up actions instead of looping back and re-clicking. For manual steps, prefer click_element by text/contentDesc/resourceId over raw coordinates; tap/swipe coordinates are full-screen physical pixels, never resized-image pixels. Never resume after user cancellation without a new request."
+            },
             "parameters": [],
             "advice": true
         },
         {
             "name": "app_launch",
-            "description": { "zh": "根据应用包名直接启动应用。如果未找到该包名对应的应用，则返回当前设备的软件安装列表，供你选择其他应用。", "en": "Launch an app by package name. If not found, returns the installed app list for you to choose from." },
+            "description": {
+                "zh": "根据应用包名直接启动应用。若未找到对应应用，则返回已安装应用列表供选择。",
+                "en": "Launch an app directly by package name. Returns the installed app list if the package cannot be launched."
+            },
             "parameters": [
-                { "name": "package_name", "description": { "zh": "应用包名，例如'com.tencent.mm'", "en": "App package name, e.g. 'com.tencent.mm'." }, "type": "string", "required": true }
+                { "name": "package_name", "description": { "zh": "应用包名，例如 'tv.danmaku.bili' 或 'com.tencent.mm'", "en": "App package name, e.g. 'tv.danmaku.bili' or 'com.tencent.mm'." }, "type": "string", "required": true }
             ]
         },
         {
             "name": "get_page_info",
-            "description": { "zh": "获取当前UI屏幕的信息，包括完整的UI层次结构。", "en": "Get information about the current UI screen, including the full UI hierarchy." },
+            "description": {
+                "zh": "获取当前前台应用、Activity 及可见 UI 元素树（含文本、描述、资源 ID 与物理像素 bounds）。",
+                "en": "Get the foreground app, current activity, and visible UI hierarchy with text, descriptions, resource IDs, and physical pixel bounds."
+            },
             "parameters": [
-                { "name": "format", "description": { "zh": "格式，可选：'xml'或'json'，默认'xml'", "en": "Format: 'xml' or 'json' (default: 'xml')." }, "type": "string", "required": false },
-                { "name": "detail", "description": { "zh": "详细程度，可选：'minimal'、'summary'或'full'，默认'summary'", "en": "Detail level: 'minimal', 'summary', or 'full' (default: 'summary')." }, "type": "string", "required": false }
+                { "name": "format", "description": { "zh": "返回格式，可选 'xml' 或 'json'，默认 'xml'", "en": "Output format: 'xml' or 'json' (default 'xml')." }, "type": "string", "required": false },
+                { "name": "detail", "description": { "zh": "详细程度，可选 'minimal'、'summary' 或 'full'，默认 'summary'", "en": "Detail level: 'minimal', 'summary', or 'full' (default 'summary')." }, "type": "string", "required": false }
             ]
         },
         {
             "name": "get_page_screenshot_image",
-            "description": { "zh": "获取当前屏幕内容的图片版本（截图），返回保存路径。", "en": "Capture the current screen as an image (screenshot) and return the saved file path." },
+            "description": {
+                "zh": "截取当前屏幕图像并注册为多模态图片返回，供视觉确认页面内容或播放器画面。",
+                "en": "Capture the current screen as a multimodal image for visual inspection."
+            },
             "parameters": []
         },
         {
-            "name": "tap",
-            "description": { "zh": "在特定坐标模拟点击。", "en": "Simulate a tap at the specified coordinates." },
+            "name": "click_element",
+            "description": {
+                "zh": "按可见文本、无障碍描述、资源 ID、类名或物理边界精准点击页面元素，比盲算坐标更稳定。至少提供一个标识参数。",
+                "en": "Click a UI element matched by text, contentDesc, resourceId, className, or physical bounds. Provide at least one selector."
+            },
             "parameters": [
-                { "name": "x", "description": { "zh": "X坐标", "en": "X coordinate." }, "type": "number", "required": true },
-                { "name": "y", "description": { "zh": "Y坐标", "en": "Y coordinate." }, "type": "number", "required": true }
+                { "name": "text", "description": { "zh": "元素可见文本（推荐）", "en": "Visible text of the element (recommended)." }, "type": "string", "required": false },
+                { "name": "contentDesc", "description": { "zh": "元素无障碍描述 content-desc", "en": "Accessibility content description (content-desc)." }, "type": "string", "required": false },
+                { "name": "resourceId", "description": { "zh": "元素资源 ID", "en": "Element resource ID." }, "type": "string", "required": false },
+                { "name": "className", "description": { "zh": "元素类名", "en": "Element class name." }, "type": "string", "required": false },
+                { "name": "index", "description": { "zh": "匹配项序号，从 0 开始，默认 0", "en": "0-based index among matched elements (default 0)." }, "type": "number", "required": false },
+                { "name": "partialMatch", "description": { "zh": "是否启用包含/模糊匹配，默认 false", "en": "Enable partial substring matching (default false)." }, "type": "boolean", "required": false },
+                { "name": "bounds", "description": { "zh": "元素物理边界，格式 '[left,top][right,bottom]'", "en": "Element physical bounds in '[left,top][right,bottom]' format." }, "type": "string", "required": false }
+            ]
+        },
+        {
+            "name": "tap",
+            "description": {
+                "zh": "在指定物理像素坐标模拟轻触点击（坐标基于完整屏幕物理像素）。",
+                "en": "Simulate a tap at full-screen physical pixel coordinates."
+            },
+            "parameters": [
+                { "name": "x", "description": { "zh": "物理像素 X 坐标", "en": "Physical pixel X coordinate." }, "type": "number", "required": true },
+                { "name": "y", "description": { "zh": "物理像素 Y 坐标", "en": "Physical pixel Y coordinate." }, "type": "number", "required": true }
             ]
         },
         {
             "name": "double_tap",
-            "description": { "zh": "在特定坐标模拟双击（快速连续点击两次）。", "en": "Simulate a double tap at the specified coordinates (two quick taps)." },
+            "description": {
+                "zh": "在指定物理像素坐标模拟快速双击。",
+                "en": "Simulate a double tap at full-screen physical pixel coordinates."
+            },
             "parameters": [
-                { "name": "x", "description": { "zh": "X坐标", "en": "X coordinate." }, "type": "number", "required": true },
-                { "name": "y", "description": { "zh": "Y坐标", "en": "Y coordinate." }, "type": "number", "required": true }
+                { "name": "x", "description": { "zh": "物理像素 X 坐标", "en": "Physical pixel X coordinate." }, "type": "number", "required": true },
+                { "name": "y", "description": { "zh": "物理像素 Y 坐标", "en": "Physical pixel Y coordinate." }, "type": "number", "required": true }
             ]
         },
         {
             "name": "long_press",
-            "description": { "zh": "在特定坐标模拟长按操作。适用于呼出上下文菜单、拖拽前的按住等场景。", "en": "Simulate a long press at the specified coordinates. Useful for context menus or starting a drag." },
+            "description": {
+                "zh": "在指定物理像素坐标模拟长按，适用于呼出菜单或长按交互。",
+                "en": "Simulate a long press at full-screen physical pixel coordinates."
+            },
             "parameters": [
-                { "name": "x", "description": { "zh": "X坐标", "en": "X coordinate." }, "type": "number", "required": true },
-                { "name": "y", "description": { "zh": "Y坐标", "en": "Y coordinate." }, "type": "number", "required": true }
-            ]
-        },
-        {
-            "name": "click_element",
-            "description": { "zh": "点击由资源ID或类名标识的元素。必须至少提供一个标识参数。", "en": "Click an element identified by resourceId or className. You must provide at least one identifier." },
-            "parameters": [
-                { "name": "resourceId", "description": { "zh": "元素资源ID", "en": "Element resourceId." }, "type": "string", "required": false },
-                { "name": "className", "description": { "zh": "元素类名", "en": "Element class name." }, "type": "string", "required": false },
-                { "name": "index", "description": { "zh": "要点击的匹配元素，从0开始计数，默认0", "en": "Index of the matched element to click (0-based, default: 0)." }, "type": "number", "required": false },
-                { "name": "partialMatch", "description": { "zh": "是否启用部分匹配，默认false", "en": "Enable partial match (default: false)." }, "type": "boolean", "required": false },
-                { "name": "bounds", "description": { "zh": "元素边界，格式为'[left,top][right,bottom]'", "en": "Element bounds in format '[left,top][right,bottom]'." }, "type": "string", "required": false }
+                { "name": "x", "description": { "zh": "物理像素 X 坐标", "en": "Physical pixel X coordinate." }, "type": "number", "required": true },
+                { "name": "y", "description": { "zh": "物理像素 Y 坐标", "en": "Physical pixel Y coordinate." }, "type": "number", "required": true }
             ]
         },
         {
             "name": "set_input_text",
-            "description": { "zh": "在输入字段中设置文本。", "en": "Set text in the current input field." },
+            "description": {
+                "zh": "向当前已聚焦的输入框写入文本（请先点击输入框使其获得焦点）。",
+                "en": "Set text into the currently focused editable field."
+            },
             "parameters": [
-                { "name": "text", "description": { "zh": "要输入的文本", "en": "Text to input." }, "type": "string", "required": true }
+                { "name": "text", "description": { "zh": "要输入的文本内容", "en": "Text to input." }, "type": "string", "required": true }
             ]
         },
         {
             "name": "press_key",
-            "description": { "zh": "模拟按键。", "en": "Simulate a key press." },
+            "description": {
+                "zh": "模拟系统按键，例如 'KEYCODE_BACK'、'KEYCODE_HOME'、'KEYCODE_ENTER'。",
+                "en": "Simulate a key press such as 'KEYCODE_BACK', 'KEYCODE_HOME', or 'KEYCODE_ENTER'."
+            },
             "parameters": [
-                { "name": "key_code", "description": { "zh": "键码，例如'KEYCODE_BACK'、'KEYCODE_HOME'等", "en": "Key code, e.g. 'KEYCODE_BACK', 'KEYCODE_HOME'." }, "type": "string", "required": true }
+                { "name": "key_code", "description": { "zh": "Android 键码名称", "en": "Android key code name." }, "type": "string", "required": true }
             ]
         },
         {
             "name": "swipe",
-            "description": { "zh": "模拟滑动手势。", "en": "Simulate a swipe gesture." },
+            "description": {
+                "zh": "在物理像素坐标间模拟滑动手势，用于翻页、滚动或下拉刷新。",
+                "en": "Simulate a swipe gesture between full-screen physical pixel coordinates."
+            },
             "parameters": [
-                { "name": "start_x", "description": { "zh": "起始X坐标", "en": "Start X coordinate." }, "type": "number", "required": true },
-                { "name": "start_y", "description": { "zh": "起始Y坐标", "en": "Start Y coordinate." }, "type": "number", "required": true },
-                { "name": "end_x", "description": { "zh": "结束X坐标", "en": "End X coordinate." }, "type": "number", "required": true },
-                { "name": "end_y", "description": { "zh": "结束Y坐标", "en": "End Y coordinate." }, "type": "number", "required": true },
-                { "name": "duration", "description": { "zh": "持续时间，毫秒，默认300", "en": "Duration in milliseconds (default: 300)." }, "type": "number", "required": false }
+                { "name": "start_x", "description": { "zh": "起始 X 坐标", "en": "Start X coordinate." }, "type": "number", "required": true },
+                { "name": "start_y", "description": { "zh": "起始 Y 坐标", "en": "Start Y coordinate." }, "type": "number", "required": true },
+                { "name": "end_x", "description": { "zh": "结束 X 坐标", "en": "End X coordinate." }, "type": "number", "required": true },
+                { "name": "end_y", "description": { "zh": "结束 Y 坐标", "en": "End Y coordinate." }, "type": "number", "required": true },
+                { "name": "duration", "description": { "zh": "滑动时长（毫秒），默认 300", "en": "Duration in milliseconds (default 300)." }, "type": "number", "required": false }
+            ]
+        },
+        {
+            "name": "wait",
+            "description": {
+                "zh": "短暂等待页面跳转或视频缓冲（0 到 10 秒），等待后请重新观察屏幕状态。",
+                "en": "Wait briefly (0 to 10 seconds) for page transitions or media buffering, then observe the screen again."
+            },
+            "parameters": [
+                { "name": "seconds", "description": { "zh": "等待秒数（0..10），默认 1.5", "en": "Wait duration in seconds (0..10), default 1.5." }, "type": "number", "required": false }
             ]
         }
     ]
@@ -195,8 +246,21 @@ const UIAutomationTools = (function () {
     }
 
     async function get_page_info(params: { format?: 'xml' | 'json', detail?: 'minimal' | 'summary' | 'full' }): Promise<ToolResponse> {
-        const result = (await UINode.getCurrentPage()).toFormattedString!();
-        return { success: true, message: '成功获取页面信息', data: result };
+        const format = params?.format || 'xml';
+        const detail = params?.detail || 'summary';
+        if (format === 'json') {
+            const rawInfo = await Tools.UI.getPageInfo('json', detail);
+            return { success: true, message: '成功获取页面信息', data: rawInfo };
+        }
+        if (typeof UINode !== 'undefined' && UINode && typeof UINode.getCurrentPage === 'function' && detail === 'summary') {
+            const result = (await UINode.getCurrentPage()).toFormattedString!();
+            return { success: true, message: '成功获取页面信息', data: result };
+        }
+        const pageInfo = await Tools.UI.getPageInfo(format, detail);
+        if (typeof UINode !== 'undefined' && UINode && typeof UINode.fromPageInfo === 'function') {
+            return { success: true, message: '成功获取页面信息', data: UINode.fromPageInfo(pageInfo).toFormattedString!() };
+        }
+        return { success: true, message: '成功获取页面信息', data: pageInfo };
     }
 
     async function get_page_screenshot_image(params: {}): Promise<ToolResponse> {
@@ -247,7 +311,7 @@ const UIAutomationTools = (function () {
         return { success: true, message: '长按操作成功', data: result };
     }
 
-    async function click_element(params: { resourceId?: string, className?: string, index?: number, partialMatch?: boolean, bounds?: string }): Promise<ToolResponse> {
+    async function click_element(params: { text?: string, contentDesc?: string, resourceId?: string, className?: string, index?: number, partialMatch?: boolean, bounds?: string }): Promise<ToolResponse> {
         const result = await Tools.UI.clickElement(params);
         return { success: true, message: '点击元素操作成功', data: result };
     }
@@ -265,6 +329,23 @@ const UIAutomationTools = (function () {
     async function swipe(params: { start_x: number, start_y: number, end_x: number, end_y: number, duration?: number }): Promise<ToolResponse> {
         const result = await Tools.UI.swipe(params.start_x, params.start_y, params.end_x, params.end_y, params.duration);
         return { success: true, message: '滑动操作成功', data: result };
+    }
+
+    async function wait(params: { seconds?: number | string }): Promise<ToolResponse> {
+        const raw = params?.seconds;
+        const seconds = raw === undefined ? 1.5 : (typeof raw === 'string' && raw.trim() !== '' ? Number(raw.trim()) : raw);
+        if (typeof seconds !== 'number' || !Number.isFinite(seconds) || seconds < 0 || seconds > 10) {
+            throw new Error('seconds 必须为 0 到 10 之间的有限数值');
+        }
+        const durationMs = Math.round(seconds * 1000);
+        if (durationMs > 0) {
+            await Tools.System.sleep(durationMs);
+        }
+        return {
+            success: true,
+            message: `已等待 ${seconds} 秒，请重新观察当前屏幕`,
+            data: { seconds, duration_ms: durationMs },
+        };
     }
 
     async function app_launch(params: { package_name: string }): Promise<ToolResponse> {
@@ -343,11 +424,11 @@ const UIAutomationTools = (function () {
         tap: (params: { x: number, y: number }) => wrapToolExecution(tap, params),
         double_tap: (params: { x: number, y: number }) => wrapToolExecution(double_tap, params),
         long_press: (params: { x: number, y: number }) => wrapToolExecution(long_press, params),
-        click_element: (params: { resourceId?: string, className?: string, index?: number, partialMatch?: boolean, bounds?: string }) => wrapToolExecution(click_element, params),
+        click_element: (params: { text?: string, contentDesc?: string, resourceId?: string, className?: string, index?: number, partialMatch?: boolean, bounds?: string }) => wrapToolExecution(click_element, params),
         set_input_text: (params: { text: string }) => wrapToolExecution(set_input_text, params),
         press_key: (params: { key_code: string }) => wrapToolExecution(press_key, params),
         swipe: (params: { start_x: number, start_y: number, end_x: number, end_y: number, duration?: number }) => wrapToolExecution(swipe, params),
-
+        wait: (params: { seconds?: number | string }) => wrapToolExecution(wait, params),
     };
 })();
 
@@ -362,3 +443,4 @@ exports.click_element = UIAutomationTools.click_element;
 exports.set_input_text = UIAutomationTools.set_input_text;
 exports.press_key = UIAutomationTools.press_key;
 exports.swipe = UIAutomationTools.swipe;
+exports.wait = UIAutomationTools.wait;

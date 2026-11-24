@@ -93,7 +93,6 @@ open class DebuggerUITools(context: Context) : AccessibilityUITools(context) {
                 AppLogger.d(TAG, "Tap successful at coordinates: ($x, $y)")
                 withContext(Dispatchers.Main) {
                     operationOverlay.showTap(x, y)
-                    operationOverlay.hide()
                 }
                 return ToolResult(
                         toolName = tool.name,
@@ -165,8 +164,7 @@ open class DebuggerUITools(context: Context) : AccessibilityUITools(context) {
             if (result.success) {
                 AppLogger.d(TAG, "Long press successful at coordinates: ($x, $y)")
                 withContext(Dispatchers.Main) {
-                    operationOverlay.showTap(x, y)
-                    operationOverlay.hide()
+                    operationOverlay.showLongPress(x, y)
                 }
                 return ToolResult(
                         toolName = tool.name,

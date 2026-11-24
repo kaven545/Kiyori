@@ -34,6 +34,18 @@ class PhoneAgentObservationTest {
         assertTrue(result.diagnostic.contains("stale node and coordinate input remain blocked"))
     }
 
+    @Test fun `dynamic content updates within the same window retain nodes for node actions and finish verification`() = runTest {
+        val tools = mock<ToolImplementations>()
+        whenever(tools.awaitUiStable()).thenReturn(false)
+        whenever(tools.observeUi()).thenReturn(snapshot)
+        whenever(tools.isUiObservationCurrent("s1")).thenReturn(false)
+        whenever(tools.isUiObservationWindowCurrent("s1")).thenReturn(true)
+        val result = collectPhoneAgentObservation(tools, true) { "video-frame" to (1440 to 3104) }
+        assertEquals("video-frame", result.image)
+        assertEquals(snapshot, result.nodes)
+        assertTrue(result.diagnostic.contains("Dynamic content is updating"))
+    }
+
     @Test fun `screenshot rejection keeps useful nodes and exposes the actual failure`() = runTest {
         val tools = mock<ToolImplementations>()
         whenever(tools.awaitUiStable()).thenReturn(true)

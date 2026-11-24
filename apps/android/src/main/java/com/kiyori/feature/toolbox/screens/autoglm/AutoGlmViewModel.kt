@@ -57,11 +57,12 @@ class AutoGlmViewModel(
                 val onStep: (com.kiyori.runtime.tools.agent.StepResult) -> Unit = { step ->
                     val next = _uiState.value.step + 1
                     val action = step.action?.actionName ?: if (step.finished) "核验" else "观察"
+                    val title = step.title?.takeIf { it.isNotBlank() } ?: action
                     val status = when { step.refreshRequired -> "画面更新，重新观察"; step.success -> "$action：已返回结果"; else -> "$action：未成功" }
                     val elapsed = (System.nanoTime() / 1_000_000) - started
-                    val history = (_uiState.value.steps + PhoneAutomationStep(next, action, status, step.message.orEmpty(), elapsed, step.refreshRequired)).takeLast(50)
-                    publish(_uiState.value.copy(isLoading = true, step = next, status = status, steps = history, elapsedMs = elapsed,
-                        log = log("第${next}步 $status\n${step.message.orEmpty()}")))
+                    val history = (_uiState.value.steps + PhoneAutomationStep(next, action, status, step.message.orEmpty(), elapsed, step.refreshRequired, title)).takeLast(50)
+                    publish(_uiState.value.copy(isLoading = true, step = next, status = title, steps = history, elapsedMs = elapsed,
+                        log = log("第${next}步 $title（$status）\n${step.message.orEmpty()}")))
                 }
                 val tool = AITool("run_ui_subagent", params)
                 val result = hostRunner?.invoke(tool, onStep) ?: ToolGetter.getUITools(context).runUiSubAgent(tool, onStep)
@@ -112,5 +113,12 @@ data class AutoGlmUiState(
     val steps: List<PhoneAutomationStep> = emptyList(),
 )
 
-data class PhoneAutomationStep(val number: Int, val action: String, val status: String, val message: String,
-    val elapsedMs: Long, val refreshRequired: Boolean)
+data class PhoneAutomationStep(
+    val number: Int,
+    val action: String,
+    val status: String,
+    val message: String,
+    val elapsedMs: Long,
+    val refreshRequired: Boolean,
+    val title: String = "",
+)

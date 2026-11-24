@@ -76,4 +76,18 @@ class PhoneAutomationOverlayTest {
             verify(manager).updateViewLayout(card,cardParams)
         } finally { Dispatchers.resetMain() }
     }
+
+    @Test fun `screen point maps to overlay local coordinates without hardcoded status bar offset`() {
+        val fullScreen = mapScreenPointToOverlayLocal(screenX = 720, screenY = 1550, overlayOriginX = 0, overlayOriginY = 0)
+        assertEquals(720f, fullScreen.x, 0.01f)
+        assertEquals(1550f, fullScreen.y, 0.01f)
+
+        val insetWindow = mapScreenPointToOverlayLocal(screenX = 720, screenY = 1550, overlayOriginX = 0, overlayOriginY = 148)
+        assertEquals(720f, insetWindow.x, 0.01f)
+        assertEquals(1402f, insetWindow.y, 0.01f)
+
+        val landscapeCutout = mapScreenPointToOverlayLocal(screenX = 800, screenY = 400, overlayOriginX = 120, overlayOriginY = 0)
+        assertEquals(680f, landscapeCutout.x, 0.01f)
+        assertEquals(400f, landscapeCutout.y, 0.01f)
+    }
 }

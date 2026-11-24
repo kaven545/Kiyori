@@ -23,7 +23,10 @@ import com.kiyori.platform.util.OperitPaths
 import com.kiyori.runtime.config.FunctionalPrompts
 import com.kiyori.runtime.tools.agent.ActionHandler
 import com.kiyori.runtime.tools.agent.AgentConfig
+import com.kiyori.runtime.api.chat.enhance.ToolExecutionManager
 import com.kiyori.runtime.tools.agent.PhoneAgent
+import com.kiyori.runtime.tools.agent.PhoneAutomationTaskLogStore
+import com.kiyori.runtime.tools.agent.PhoneAutomationTaskStatus
 import com.kiyori.runtime.tools.agent.parsePhoneAgentMaxSteps
 import com.kiyori.runtime.tools.agent.ShowerController
 import com.kiyori.runtime.tools.agent.ToolImplementations
@@ -434,14 +437,32 @@ open class StandardUITools(protected val context: Context) : ToolImplementations
             )
         }
 
+        val agentId = if (!requestedAgentId.isNullOrBlank()) requestedAgentId else "default"
+        val source = if (ToolExecutionManager.currentToolRuntimeContext()?.callerChatId != null) "chat" else "toolbox"
+        val taskLogStore = PhoneAutomationTaskLogStore.getInstance(context)
+        val taskLogId = taskLogStore.startTask(
+            source = source,
+            intent = intent,
+            targetApp = targetApp,
+            agentId = agentId,
+            maxSteps = maxSteps,
+        )
+        val startedMonoMs = android.os.SystemClock.elapsedRealtime()
+        var loggedSteps = 0
+
         return try {
             // 获取专用于 UI_CONTROLLER 的 AIService 实例
             val uiService = EnhancedAIService.getAIServiceForFunction(context, FunctionType.UI_CONTROLLER)
             val systemPrompt = buildUiAutomationSystemPrompt()
 
-            val metrics = context.resources.displayMetrics
-            val screenWidth = metrics.widthPixels
-            val screenHeight = metrics.heightPixels
+            val wm = context.getSystemService(Context.WINDOW_SERVICE) as? android.view.WindowManager
+            val (screenWidth, screenHeight) = if (wm != null && android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.R) {
+                val bounds = wm.maximumWindowMetrics.bounds
+                bounds.width() to bounds.height()
+            } else {
+                val metrics = context.resources.displayMetrics
+                metrics.widthPixels to metrics.heightPixels
+            }
 
             val agentConfig = AgentConfig(maxSteps = maxSteps)
             val actionHandler = ActionHandler(
@@ -451,14 +472,15 @@ open class StandardUITools(protected val context: Context) : ToolImplementations
                 toolImplementations = this
             )
 
-            val agentId = if (!requestedAgentId.isNullOrBlank()) requestedAgentId else "default"
             val agent = PhoneAgent(
                 context = context,
                 config = agentConfig,
                 uiService = uiService, // 传递专用的 AIService
                 actionHandler = actionHandler,
                 agentId = agentId,
-                cleanupOnFinish = false
+                cleanupOnFinish = false,
+                taskLogStore = taskLogStore,
+                taskLogId = taskLogId,
             )
 
             val pausedState = MutableStateFlow(false)
@@ -468,7 +490,22 @@ open class StandardUITools(protected val context: Context) : ToolImplementations
                 systemPrompt = systemPrompt,
                 isPausedFlow = pausedState,
                 targetApp = targetApp,
-                onStep = onStep,
+                onStep = { step ->
+                    loggedSteps = agent.stepCount.coerceAtLeast(loggedSteps + 1)
+                    val actionLabel = step.action?.actionName ?: if (step.finished) "核验" else "观察"
+                    val title = step.title?.takeIf { it.isNotBlank() } ?: actionLabel
+                    taskLogStore.appendStep(
+                        taskId = taskLogId,
+                        stepNumber = loggedSteps,
+                        title = title,
+                        action = actionLabel,
+                        success = step.success,
+                        refreshRequired = step.refreshRequired,
+                        message = step.message.orEmpty(),
+                        elapsedMs = android.os.SystemClock.elapsedRealtime() - startedMonoMs,
+                    )
+                    onStep?.invoke(step)
+                },
             )
 
             val displayId = try {
@@ -478,11 +515,18 @@ open class StandardUITools(protected val context: Context) : ToolImplementations
             }
 
             val success = agent.completionVerified
+            taskLogStore.finishTask(
+                taskId = taskLogId,
+                status = if (success) PhoneAutomationTaskStatus.VERIFIED else PhoneAutomationTaskStatus.UNVERIFIED,
+                executedSteps = agent.stepCount,
+                finalMessage = finalMessage,
+            )
+
             val executionMessage = buildString {
                 appendLine("UI automation subagent run summary:")
                 appendLine("Intent: $intent")
                 appendLine("Steps executed: ${agent.stepCount} / ${agentConfig.maxSteps}")
-                appendLine("Finished: $success")
+                appendLine("Finished: $success (agent loop stopped; no background actions remain)")
                 appendLine("Final message: $finalMessage")
                 appendLine()
                 appendLine("Full conversation history:")
@@ -514,9 +558,21 @@ open class StandardUITools(protected val context: Context) : ToolImplementations
 
             ToolResult(toolName = tool.name, success = success, result = resultData, error = if (success) "" else finalMessage)
         } catch (e: CancellationException) {
+            taskLogStore.finishTask(
+                taskId = taskLogId,
+                status = PhoneAutomationTaskStatus.CANCELLED,
+                executedSteps = loggedSteps,
+                finalMessage = e.message?.takeIf { it.isNotBlank() } ?: "任务已取消，已执行的设备操作不会撤销。",
+            )
             AppLogger.e(TAG, "UI subagent cancelled", e)
             throw e
         } catch (e: Exception) {
+            taskLogStore.finishTask(
+                taskId = taskLogId,
+                status = PhoneAutomationTaskStatus.FAILED,
+                executedSteps = loggedSteps,
+                finalMessage = "执行失败: ${e.message ?: e.javaClass.simpleName}",
+            )
             AppLogger.e(TAG, "Error running UI subagent", e)
             ToolResult(
                 toolName = tool.name,

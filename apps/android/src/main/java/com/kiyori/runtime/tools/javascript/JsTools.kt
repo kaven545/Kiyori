@@ -1145,7 +1145,12 @@ fun getJsToolsDefinition(): String {
             },
             // UI操作
             UI: {
-                getPageInfo: () => toolCall("get_page_info"),
+                getPageInfo: (format, detail) => {
+                    const params = {};
+                    if (format) params.format = String(format);
+                    if (detail) params.detail = String(detail);
+                    return toolCall("get_page_info", params);
+                },
                 captureScreenshot: () => toolCall("capture_screenshot"),
                 tap: (x, y) => toolCall("tap", { x, y }),
                 longPress: (x, y) => toolCall("long_press", { x, y }),

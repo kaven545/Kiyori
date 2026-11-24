@@ -13,7 +13,7 @@ export namespace UI {
     /**
      * Get current page information
      */
-    function getPageInfo(): Promise<UIPageResultData>;
+    function getPageInfo(format?: string, detail?: string): Promise<UIPageResultData>;
 
     /**
      * Capture the current screen and return the saved file path.

@@ -112,6 +112,36 @@ for (const prefix of ['', 'asset:']) {
         assert.match(stepResult.message, /Accessibility service disconnected/);
         assert.doesNotMatch(stepResult.message, /未知错误/);
     });
+
+    test(`${prefix || 'source:'} wait bounds duration, get_page_info forwards format/detail, and click_element forwards text selector`, async () => {
+        const slept = [];
+        const pageCalls = [];
+        const clickCalls = [];
+        const host = await load(`${prefix}automatic_ui_base`, {
+            Tools: {
+                System: { sleep: async ms => { slept.push(ms); } },
+                UI: {
+                    getPageInfo: async (format, detail) => { pageCalls.push([format, detail]); return { packageName: 'tv.danmaku.bili' }; },
+                    clickElement: async params => { clickCalls.push(params); return { success: true }; },
+                },
+            },
+        });
+
+        const okWait = await host.invoke('wait', { seconds: 2.5 });
+        assert.equal(okWait.success, true);
+        assert.deepEqual(slept, [2500]);
+        for (const badSeconds of [-1, 10.5, 'abc', NaN]) {
+            assert.equal((await host.invoke('wait', { seconds: badSeconds })).success, false);
+        }
+
+        const pageRes = await host.invoke('get_page_info', { format: 'json', detail: 'minimal' });
+        assert.equal(pageRes.success, true);
+        assert.deepEqual(pageCalls, [['json', 'minimal']]);
+
+        const clickRes = await host.invoke('click_element', { text: '影视飓风', partialMatch: true });
+        assert.equal(clickRes.success, true);
+        assert.deepEqual(clickCalls, [{ text: '影视飓风', partialMatch: true }]);
+    });
 }
 
 test('phone task completion callback failures never submit a second terminal result', async () => {

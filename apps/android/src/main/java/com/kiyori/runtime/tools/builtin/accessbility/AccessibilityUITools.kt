@@ -211,15 +211,17 @@ open class AccessibilityUITools(context: Context) : StandardUITools(context) {
                 val resourceId = tool.parameters.find { it.name == "resourceId" }?.value
                 val className = tool.parameters.find { it.name == "className" }?.value
                 val contentDesc = tool.parameters.find { it.name == "contentDesc" }?.value
+                val textFilter = tool.parameters.find { it.name == "text" }?.value
+                val partialMatch = tool.parameters.find { it.name == "partialMatch" }?.value?.toBoolean() ?: false
                 val index = tool.parameters.find { it.name == "index" }?.value?.toIntOrNull() ?: 0
                 val bounds = tool.parameters.find { it.name == "bounds" }?.value
 
-                if (resourceId == null && className == null && bounds == null && contentDesc == null) {
+                if (resourceId == null && className == null && bounds == null && contentDesc == null && textFilter == null) {
                     return@withAccessibilityCheck ToolResult(
                         toolName = tool.name,
                         success = false,
                         result = StringResultData(""),
-                        error = "Missing element identifier. Provide at least one of 'resourceId', 'className', 'contentDesc', or 'bounds'."
+                        error = "Missing element identifier. Provide at least one of 'resourceId', 'className', 'text', 'contentDesc', or 'bounds'."
                     )
                 }
 
@@ -236,7 +238,7 @@ open class AccessibilityUITools(context: Context) : StandardUITools(context) {
 
                 // 在XML中查找匹配的节点
                 val matchedNodes = findNodesInXml(uiXml) { parser ->
-                    val hasSelectors = resourceId != null || className != null || contentDesc != null
+                    val hasSelectors = resourceId != null || className != null || contentDesc != null || textFilter != null
                     if (!hasSelectors) {
                         return@findNodesInXml false
                     }
@@ -244,19 +246,44 @@ open class AccessibilityUITools(context: Context) : StandardUITools(context) {
                     val actualId = parser.getAttributeValue(null, "resource-id")
                     val actualClass = parser.getAttributeValue(null, "class")
                     val actualDesc = parser.getAttributeValue(null, "content-desc")
+                    val actualText = parser.getAttributeValue(null, "text")?.replace("&#10;", "\n")
 
-                    if(resourceId != null && (actualId == null || !actualId.endsWith(resourceId))){
-                        return@findNodesInXml false
+                    if (resourceId != null) {
+                        val idMatched = if (partialMatch) {
+                            actualId?.contains(resourceId, ignoreCase = true) == true
+                        } else {
+                            actualId != null && (actualId == resourceId || actualId.endsWith(resourceId))
+                        }
+                        if (!idMatched) return@findNodesInXml false
                     }
 
-                    if(className != null && (actualClass == null || actualClass != className)){
-                        return@findNodesInXml false
+                    if (className != null) {
+                        val classMatched = if (partialMatch) {
+                            actualClass?.contains(className, ignoreCase = true) == true
+                        } else {
+                            actualClass == className || actualClass?.substringAfterLast('.') == className
+                        }
+                        if (!classMatched) return@findNodesInXml false
                     }
 
-                    if(contentDesc != null && (actualDesc == null || !actualDesc.equals(contentDesc, ignoreCase = true))){
-                        return@findNodesInXml false
+                    if (contentDesc != null) {
+                        val descMatched = if (partialMatch) {
+                            actualDesc?.contains(contentDesc, ignoreCase = true) == true
+                        } else {
+                            actualDesc?.equals(contentDesc, ignoreCase = true) == true
+                        }
+                        if (!descMatched) return@findNodesInXml false
                     }
-                    
+
+                    if (textFilter != null) {
+                        val textMatched = if (partialMatch) {
+                            actualText?.contains(textFilter, ignoreCase = true) == true
+                        } else {
+                            actualText?.equals(textFilter, ignoreCase = true) == true
+                        }
+                        if (!textMatched) return@findNodesInXml false
+                    }
+
                     true
                 }
 
@@ -275,9 +302,18 @@ open class AccessibilityUITools(context: Context) : StandardUITools(context) {
                 }
 
                 // 在原快照上执行节点动作；不把语义点击静默转为坐标点击。
-                val nodeId = matchedNodes[index].nodeId
+                val matched = matchedNodes[index]
+                val nodeId = matched.nodeId
                     ?: return@withAccessibilityCheck ToolResult(tool.name, false, StringResultData(""), "Missing node reference")
                 val accepted = UIHierarchyManager.performNodeAction(context, nodeId, AccessibilityNodeInfo.ACTION_CLICK)
+                if (accepted) {
+                    val rect = matched.bounds?.let(::parseBounds)
+                    if (rect != null && !rect.isEmpty) {
+                        withContext(Dispatchers.Main) {
+                            operationOverlay.showTap(rect.centerX(), rect.centerY())
+                        }
+                    }
+                }
                 ToolResult(tool.name, accepted, UIActionResultData(
                     actionType = "click", actionDescription = "Node click accepted; verify the resulting page separately",
                 ), if (accepted) "" else "Node click rejected: stale, unavailable, busy or unsupported; observe again")
@@ -445,7 +481,6 @@ open class AccessibilityUITools(context: Context) : StandardUITools(context) {
                 if (result) {
                 withContext(Dispatchers.Main) {
                     operationOverlay.showTap(x, y)
-                    operationOverlay.hide()
                 }
                 ToolResult(
                         toolName = tool.name,
@@ -505,8 +540,7 @@ open class AccessibilityUITools(context: Context) : StandardUITools(context) {
 
                 if (result) {
                 withContext(Dispatchers.Main) {
-                    operationOverlay.showTap(x, y)
-                    operationOverlay.hide()
+                    operationOverlay.showLongPress(x, y)
                 }
                 ToolResult(
                         toolName = tool.name,
