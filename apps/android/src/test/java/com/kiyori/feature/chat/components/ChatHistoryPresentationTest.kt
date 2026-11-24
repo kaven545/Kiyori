@@ -3,6 +3,8 @@ package com.kiyori.feature.chat.components
 import com.ai.assistance.operit.data.model.ChatHistory
 import com.kiyori.data.model.DEFAULT_AI_HISTORY_GROUP
 import com.kiyori.data.model.FLOATING_QUESTION_HISTORY_GROUP
+import com.kiyori.data.model.PHOTO_AI_HISTORY_GROUP
+import com.kiyori.data.model.PHOTO_QUESTION_HISTORY_GROUP
 import com.kiyori.data.repository.ChatGroupScope
 import com.kiyori.data.repository.ChatOrderChangedException
 import com.kiyori.data.repository.applyChatOrderMove
@@ -35,15 +37,51 @@ class ChatHistoryPresentationTest {
         assertEquals(FLOATING_QUESTION_HISTORY_GROUP, historyGroupAfterMove(null, FLOATING_QUESTION_HISTORY_GROUP))
     }
 
-    @Test fun reservedEmptyFoldersShareTheDragSequenceAndSearchOmitsUnmatchedFolders() {
+    @Test fun onlyDefaultFolderRemainsEmptyAndSearchOmitsUnmatchedFolders() {
         val items = historyFolderItems(listOf(other), null, ChatGroupScope.All, emptySet(), "")
-        assertEquals(4, items.size)
+        assertEquals(3, items.size)
         assertTrue((items[0] as HistoryListItem.Header).empty)
-        assertTrue((items[1] as HistoryListItem.Header).empty)
-        assertEquals("other", (items[3] as HistoryListItem.Item).history.id)
+        assertEquals("other", (items[1] as HistoryListItem.Header).name)
+        assertEquals("other", (items[2] as HistoryListItem.Item).history.id)
         val searched = historyFolderItems(listOf(other), null, ChatGroupScope.All, emptySet(), "needle")
         assertEquals(listOf("other"), searched.filterIsInstance<HistoryListItem.Header>().map { it.name })
         assertTrue(historyFolderItems(emptyList(), null, ChatGroupScope.All, emptySet(), "needle").isEmpty())
+    }
+
+    @Test fun sourceFoldersDisappearAfterLastRecordAndReturnWithTheirCollapsePreference() {
+        listOf(FLOATING_QUESTION_HISTORY_GROUP, PHOTO_QUESTION_HISTORY_GROUP, PHOTO_AI_HISTORY_GROUP).forEach { group ->
+            val record = chat("source", group)
+            val key = historyGroupKey(null, group)
+            val collapsed = setOf(key)
+            fun folders(records: List<ChatHistory>, query: String = "") =
+                historyFolderItems(records, null, ChatGroupScope.All, collapsed, query)
+
+            val populated = folders(listOf(record, other))
+            assertFalse(populated.filterIsInstance<HistoryListItem.Header>().single { it.name == group }.empty)
+            assertFalse(populated.filterIsInstance<HistoryListItem.Item>().any { it.history.id == record.id })
+            assertEquals(listOf(DEFAULT_AI_HISTORY_GROUP, "other"),
+                folders(listOf(other)).filterIsInstance<HistoryListItem.Header>().map { it.name })
+            assertEquals(listOf(DEFAULT_AI_HISTORY_GROUP),
+                folders(emptyList()).filterIsInstance<HistoryListItem.Header>().map { it.name })
+            assertEquals(listOf("other"),
+                folders(listOf(other), "other").filterIsInstance<HistoryListItem.Header>().map { it.name })
+            assertEquals(populated, folders(listOf(record, other)))
+            assertEquals(listOf(record), folders(listOf(record), "source")
+                .filterIsInstance<HistoryListItem.Item>().map { it.history })
+        }
+    }
+
+    @Test fun sourceFoldersOnlyAppearInTheCharacterScopeThatContainsRecords() {
+        val scope = ChatGroupScope.Card("writer")
+        val items = historyFolderItems(listOf(chat("normal", null, "writer")), "writer", scope, emptySet(), "")
+        assertEquals(listOf(DEFAULT_AI_HISTORY_GROUP), items.filterIsInstance<HistoryListItem.Header>().map { it.name })
+        assertTrue(historyFolderItems(emptyList(), "writer", scope, emptySet(), "").isEmpty())
+        val floating = chat("question", FLOATING_QUESTION_HISTORY_GROUP, "writer")
+        val header = historyFolderItems(listOf(floating), "writer", scope, emptySet(), "")
+            .filterIsInstance<HistoryListItem.Header>().single()
+        assertEquals(FLOATING_QUESTION_HISTORY_GROUP, header.name)
+        assertEquals(scope, header.scope)
+        assertFalse(header.empty)
     }
 
     @Test fun defaultFolderCollapseKeepsRecordsAndCharacterScope() {

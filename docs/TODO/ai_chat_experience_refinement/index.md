@@ -4,6 +4,48 @@ status: verification_pending
 
 # AI 对话全界面与交互优化
 
+## 2026-11-24 负一屏、历史空分组与首页点击反馈
+
+状态：`verification_pending`（实现、本机回归、最终构建与实包核验完成，设备现场待验）。
+起点为干净 `main / e4ed172d18bec2338b3c9fffeeb4939f7db49ed0`。
+用户授权本轮实现、验证、全部提交并推送 `origin/main`。
+
+- 目标与范围：负一屏两个分区标题左缘一致；历史抽屉无悬浮搜题记录时不显示该文件夹；
+  首页上方提示区在搜索和 AI 模式均取消灰色点击反馈。
+- 非目标：不改变数据格式、聊天来源、导航目的地、依赖和版本；不操作设备或发布附件。
+- 方案与依赖：复用现有页面内距、`historyFolderItems` 唯一可见分组投影和 Compose 点击语义；
+  空专用来源组统一按实际成员出现，保留默认 AI 对话空组。提示区只移除 indication。
+- 主动审查：核对分组搜索、角色范围、删除与折叠恢复、拖拽扁平序列，以及提示区与模式/工具按钮的命中边界。
+  增加最后一条记录移除、三类来源一致性、搜索临时展开与角色范围的回归覆盖。
+- 风险与回滚：空来源组不能再作为空拖拽目标，符合按历史显示的需求；默认组仍保留。
+  基于本轮精确提交回滚，不更改用户数据。
+- 计划与验收：定位 → 三处最小修复 → 历史分组定向回归与文档检查 → 串行 Debug 与实包审计 →
+  精确暂存清单审查、提交推送与远端 ref 核对。设备目视和触控保持 `verification_pending`。
+
+### 本轮验证
+
+以下为 2026-11-24 本机证据：
+
+- 定向 `:app:testDebugUnitTest`：`ChatHistoryPresentationTest` 18 项、`ChatHistoryGroupPolicyTest` 2 项、
+  `KiyoriSoftwareHomeSearchTest` 10 项，共 30 项，0 失败、错误与跳过；BUILD SUCCESSFUL，1m53s。
+  覆盖实际分组投影、默认空组、旧 null 记录、排序/拖拽约束，以及首页布局和导航目标。
+- 主动审查未发现需要扩大范围的其他确定缺陷。搜索/删除后的空分组、折叠恢复与角色范围已补充回归，
+  其余输入框模式切换、工具按钮和持久化路径保持既有实现。
+- `check_documentation.py --base e4ed172d18bec2338b3c9fffeeb4939f7db49ed0`：615 文件、0 问题；
+  `check_formal_readiness.py --repository . --require-main`：PASS；`git diff --check` 通过。
+- 最终串行 `gradlew.bat :app:assembleDebug --no-daemon --console=plain`：BUILD SUCCESSFUL，1m22s，
+  332 tasks（26 执行、306 up-to-date）；唯一 launcher 与脚本/播放器打包验证通过。
+- `tools/android/audit_android.py`：PASS，身份、V2 签名、ZIP/ELF 16KB、JNI/DEX 与运行时内容核验通过。
+  初次使用通用 Debug 证书锚点被审计拒绝；核对 Gradle 既有配置确认 Debug 沿用本机配置签名，
+  从其 keystore 公共证书独立取得实际锚点后通过，未更改签名配置或放宽校验。
+  报告为忽略的 `work/home-history-apk-audit.json`，`deviceVerified=false`。
+- `tools/android/export_android.py`：身份、native 模式与稳定字节检查通过，旁车如实记录上述起点的 dirty 构建来源。
+  APK 为 `build/android/app/outputs/apk/debug/app-debug.apk`，709860702 bytes，`com.kiyori / 0.1.0 / 1`；
+  SHA-256：`ffd757e50cc9c3760257e2bd1e28f6cd4d4c9a5ca1727f6cd9c9bcad39966eee`。
+- 本轮交付仅包含三处生产实现、一份历史回归测试及本专项/两个正式契约；
+  `work/` 恢复记录、日志和审计报告不进入 Git，提交与远端同步以该增量提交及 `origin/main` 为准。
+- 原生设备上的标题对齐、按压视觉和真实抽屉交互未运行，不以构建或宿主单测代替现场验收。
+
 ## 2026-11-24 对话弹窗、文本选择与阅读排版
 
 状态：`verification_pending`（实现与本机验证完成，设备现场待验）。基线：干净

@@ -420,7 +420,12 @@ private fun KiyoriHomeSearchFrame(
                     Modifier
                         .fillMaxWidth()
                         .weight(1f)
-                        .clickable(role = Role.Button, onClick = onPrimaryClick)
+                        .clickable(
+                            interactionSource = remember { MutableInteractionSource() },
+                            indication = null,
+                            role = Role.Button,
+                            onClick = onPrimaryClick,
+                        )
                         .padding(horizontal = 2.dp),
                 contentAlignment = Alignment.CenterStart,
             ) {

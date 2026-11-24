@@ -231,7 +231,8 @@ private fun KiyoriMinusOneDataSection(
         style = MaterialTheme.typography.bodyLarge,
         fontWeight = FontWeight.SemiBold,
         color = MaterialTheme.colorScheme.onSurface,
-        modifier = Modifier.padding(start = 4.dp),
+        // 与快捷工具标题的卡片内距 12dp + 标题内距 6dp 对齐。
+        modifier = Modifier.padding(start = 18.dp),
     )
     Card(
         shape = RoundedCornerShape(18.dp),

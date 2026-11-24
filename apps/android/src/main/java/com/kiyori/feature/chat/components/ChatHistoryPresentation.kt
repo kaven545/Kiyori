@@ -36,9 +36,10 @@ internal fun historyFolderItems(
 ): List<HistoryListItem> {
     val groups = histories.groupBy { chatHistoryDisplayGroup(it.group) }
     val names = buildList {
-        val showEmptyFolders = binding == null && query.isBlank()
-        if (showEmptyFolders || DEFAULT_AI_HISTORY_GROUP in groups) add(DEFAULT_AI_HISTORY_GROUP)
-        if (showEmptyFolders || FLOATING_QUESTION_HISTORY_GROUP in groups) add(FLOATING_QUESTION_HISTORY_GROUP)
+        val showEmptyDefaultFolder = binding == null && query.isBlank()
+        if (showEmptyDefaultFolder || DEFAULT_AI_HISTORY_GROUP in groups) add(DEFAULT_AI_HISTORY_GROUP)
+        // 专用来源分类按当前可见历史出现，删除最后一条或筛选无结果后不保留空文件夹。
+        if (FLOATING_QUESTION_HISTORY_GROUP in groups) add(FLOATING_QUESTION_HISTORY_GROUP)
         addAll(groups.keys.filter { it != DEFAULT_AI_HISTORY_GROUP && it != FLOATING_QUESTION_HISTORY_GROUP })
     }
     return names.flatMap { name ->
