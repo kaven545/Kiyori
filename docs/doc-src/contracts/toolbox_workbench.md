@@ -60,17 +60,22 @@ status: active
 
 ### 音视频处理
 
-`FFmpegWorkbenchViewModel` 只持有表单与本次结果，实际运行仍由 `AIToolHandler` 和
-既有 FFmpeg runtime 执行。调度前同步占位、冻结命令，执行与运行时查询互斥；
-取消独立传播，异常转为可见失败。离开组合后不以 Compose scope 持有任务。
+工具箱 `toolbox.ffmpeg_toolbox`（`Screen.FFmpegToolbox`）升级为原生 Material 3 多轨音视频剪辑工作台，
+并保留原有高级 FFmpeg 终端与快捷命令能力。
 
-模板必须匹配实际 native 制品合同：H.264 使用 `libopenh264`、
-`constrained_baseline`、`yuv420p`，音频为 AAC；不得提供制品未包含的 x264/CRF/preset。
-模板只填入编辑框，不自动执行。常用表单支持 MP4 转换、压缩、精确截取、AAC 提取和 GIF，
-检查绝对路径、不同输入输出、扩展名及有限秒数，生成命令后由用户审阅执行。
-所有预置模板与表单生成命令共用 `-nostdin -n`，已有文件明确失败；压缩保持宽高比且不放大小画面。
-输出路径默认按输入目录、文件名和操作后缀推荐；用户编辑后不随输入变化覆盖，清空后重新进入自动推荐。
-运行时信息与一般 `ToolResult` 同样可见。
+- 唯一状态所有者：`MediaStudioWorkspace`（进程单例）持有本地草稿列表、当前工程（主视频/图片轨 V1、
+  画中画轨 V2、文字/字幕轨 T1、多轨音频 A1/A2、时间轴标记）、播放头、50 步撤销/重做栈、渲染导出进度与
+  人机协同操作日志；草稿持久化在 `KiyoriPaths.mediaStudioProjectsDir`。
+- 预览与渲染：实时预览复用 Media3 `ExoPlayer` 与 Compose 实时滤镜/调色/可拖拽图层；文字与字幕导出通过
+  Android 原生文本排版渲染为透明 RGBA PNG 后由 FFmpeg `overlay` 合成，保证中文与 Emoji 所见即所得。
+- 编码与导出合同：所有渲染输出仍由 `:ffmpeg` 独立进程的 `FFmpegRuntimeClient` 执行，H.264 使用
+  `libopenh264`、`constrained_baseline`、`yuv420p`，音频使用 `aac` / `libmp3lame` / `pcm_s16le`，
+  通过临时 `-progress` 文件轮询实时进度并支持协程取消；默认写入 `Download/Kiyori/MediaStudio/` 且自动避让同名覆盖。
+- 人机 AI 协同：内置 `media_studio` 工具与 `assets/packages/media_studio.js` 直接读写同一 `MediaStudioWorkspace`，
+  工作台内的“AI 协同”面板同时提供自然语言编辑、智能去气口（`silencedetect`）、自动分镜（`scenedetect`）、
+  音频节拍卡点与语音识别自动字幕（复用共享 STT 配置）；AI 修改与人工操作共享撤销栈。
+- 高级终端兼容：`FFmpegWorkbenchViewModel` 与 `FFmpegCommandBuilder` 完整保留在工作台「FFmpeg」面板中，
+  沿用 `-nostdin -n`、模板只填入不自动执行及运行时查询互斥合同。
 
 ### 手机自动化
 

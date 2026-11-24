@@ -1,0 +1,348 @@
+package com.kiyori.feature.toolbox.screens.ffmpegtoolbox.studio.ui
+
+import android.content.ClipData
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.CheckCircle
+import androidx.compose.material.icons.outlined.ContentCopy
+import androidx.compose.material.icons.outlined.ErrorOutline
+import androidx.compose.material.icons.outlined.MovieCreation
+import androidx.compose.material.icons.outlined.SaveAlt
+import androidx.compose.material.icons.outlined.Share
+import androidx.compose.material3.Button
+import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.Icon
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Slider
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.ClipEntry
+import androidx.compose.ui.platform.LocalClipboard
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.DialogProperties
+import com.kiyori.design.theme.KiyoriUiShapes
+import com.kiyori.feature.toolbox.screens.ffmpegtoolbox.studio.ExportFormat
+import com.kiyori.feature.toolbox.screens.ffmpegtoolbox.studio.ExportPhase
+import com.kiyori.feature.toolbox.screens.ffmpegtoolbox.studio.ExportProgressState
+import com.kiyori.feature.toolbox.screens.ffmpegtoolbox.studio.ExportResolution
+import com.kiyori.feature.toolbox.screens.ffmpegtoolbox.studio.ExportSettings
+import com.kiyori.feature.toolbox.screens.ffmpegtoolbox.studio.MediaProject
+import com.kiyori.feature.toolbox.screens.ffmpegtoolbox.studio.formatTimecodeMs
+import com.kiyori.ui.components.KiyoriAlertDialog
+import com.kiyori.ui.components.KiyoriCompactTextField
+import com.kiyori.ui.components.KiyoriDialogConfirmButton
+import com.kiyori.ui.components.KiyoriDialogDismissButton
+import com.kiyori.ui.components.ToolboxTextOutput
+import kotlin.math.roundToInt
+import kotlinx.coroutines.launch
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+internal fun StudioExportDialog(
+    project: MediaProject,
+    settings: ExportSettings,
+    exportState: ExportProgressState,
+    onUpdateSettings: ((ExportSettings) -> ExportSettings) -> Unit,
+    onStartExport: () -> Unit,
+    onCancelExport: () -> Unit,
+    onResetExport: () -> Unit,
+    onSaveAsSaf: (outputPath: String, format: ExportFormat) -> Unit,
+    onShareFile: (outputPath: String, mimeType: String) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    val clipboard = LocalClipboard.current
+    val scope = rememberCoroutineScope()
+    var showLog by remember { mutableStateOf(false) }
+
+    val (outW, outH) = remember(project, settings.resolution) {
+        project.resolveCanvasDimensions(settings.resolution)
+    }
+    val estSizeMb = remember(project.totalDurationMs, settings) {
+        val sec = (project.totalDurationMs / 1000.0).coerceAtLeast(1.0)
+        when {
+            settings.format == ExportFormat.SRT -> 0.01
+            settings.format.audioOnly -> (sec * settings.audioBitrateKbps / 8.0 / 1024.0)
+            settings.format == ExportFormat.GIF -> (sec * 0.45)
+            else -> (sec * (settings.videoBitrateMbps * 1000.0 + settings.audioBitrateKbps) / 8.0 / 1024.0)
+        }
+    }
+
+    KiyoriAlertDialog(
+        onDismissRequest = { if (!exportState.active) onDismiss() },
+        properties = DialogProperties(dismissOnClickOutside = !exportState.active, dismissOnBackPress = !exportState.active),
+        icon = {
+            Icon(
+                imageVector = when (exportState.phase) {
+                    ExportPhase.COMPLETED -> Icons.Outlined.CheckCircle
+                    ExportPhase.FAILED -> Icons.Outlined.ErrorOutline
+                    else -> Icons.Outlined.MovieCreation
+                },
+                contentDescription = null,
+            )
+        },
+        title = {
+            Text(
+                when (exportState.phase) {
+                    ExportPhase.PREPARING, ExportPhase.RENDERING, ExportPhase.FINALIZING -> "正在渲染导出"
+                    ExportPhase.COMPLETED -> "导出完成"
+                    ExportPhase.FAILED -> "导出失败"
+                    ExportPhase.CANCELLED -> "导出已取消"
+                    ExportPhase.IDLE -> "导出作品"
+                },
+            )
+        },
+        text = {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(max = 460.dp)
+                    .verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                when (exportState.phase) {
+                    ExportPhase.IDLE, ExportPhase.CANCELLED -> {
+                        Text(
+                            text = "工程时长 ${formatTimecodeMs(project.totalDurationMs)} · 输出尺寸 ${if (settings.format.audioOnly) "仅音频" else "${outW}×${outH}"} · 预估约 ${"%.1f".format(estSizeMb)} MB",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+
+                        Text("导出格式", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold)
+                        FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                            ExportFormat.entries.forEach { fmt ->
+                                FilterChip(
+                                    selected = settings.format == fmt,
+                                    onClick = { onUpdateSettings { it.copy(format = fmt) } },
+                                    label = { Text(fmt.label) },
+                                )
+                            }
+                        }
+
+                        if (!settings.format.audioOnly && settings.format != ExportFormat.GIF) {
+                            Text("清晰度", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold)
+                            FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                ExportResolution.entries.forEach { res ->
+                                    FilterChip(
+                                        selected = settings.resolution == res,
+                                        onClick = {
+                                            onUpdateSettings {
+                                                it.copy(resolution = res, videoBitrateMbps = res.defaultBitrateMbps)
+                                            }
+                                        },
+                                        label = { Text(res.label) },
+                                    )
+                                }
+                            }
+
+                            Text("帧率 (FPS)", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold)
+                            FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                listOf(24, 30, 50, 60).forEach { fps ->
+                                    FilterChip(
+                                        selected = settings.fps == fps,
+                                        onClick = { onUpdateSettings { it.copy(fps = fps) } },
+                                        label = { Text("${fps}fps") },
+                                    )
+                                }
+                            }
+
+                            Column {
+                                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                                    Text("视频码率", style = MaterialTheme.typography.labelLarge)
+                                    Text("${settings.videoBitrateMbps} Mbps", style = MaterialTheme.typography.labelMedium, fontFamily = FontFamily.Monospace)
+                                }
+                                Slider(
+                                    value = settings.videoBitrateMbps.toFloat(),
+                                    onValueChange = { v -> onUpdateSettings { it.copy(videoBitrateMbps = v.roundToInt()) } },
+                                    valueRange = 2f..24f,
+                                )
+                            }
+                        }
+
+                        if (settings.format != ExportFormat.GIF && settings.format != ExportFormat.SRT) {
+                            Text("音频码率", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold)
+                            FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                listOf(128, 192, 256, 320).forEach { kbps ->
+                                    FilterChip(
+                                        selected = settings.audioBitrateKbps == kbps,
+                                        onClick = { onUpdateSettings { it.copy(audioBitrateKbps = kbps) } },
+                                        label = { Text("${kbps}k") },
+                                    )
+                                }
+                            }
+                        }
+
+                        KiyoriCompactTextField(
+                            value = settings.outputFileName,
+                            onValueChange = { v -> onUpdateSettings { it.copy(outputFileName = v) } },
+                            label = { Text("自定义文件名（可选）") },
+                            placeholder = { Text(project.name) },
+                            singleLine = true,
+                        )
+
+                        Text(
+                            text = "默认保存至 Download/Kiyori/MediaStudio/，自动防覆盖；完成后可另存或直接分享。",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+
+                    ExportPhase.PREPARING, ExportPhase.RENDERING, ExportPhase.FINALIZING -> {
+                        Text(exportState.statusText, style = MaterialTheme.typography.bodyMedium)
+                        LinearProgressIndicator(
+                            progress = { exportState.progress.coerceIn(0f, 1f) },
+                            modifier = Modifier.fillMaxWidth().height(8.dp),
+                        )
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                        ) {
+                            Text(
+                                text = "${(exportState.progress * 100).roundToInt()}%",
+                                style = MaterialTheme.typography.titleMedium,
+                                fontFamily = FontFamily.Monospace,
+                                fontWeight = FontWeight.Bold,
+                            )
+                            Text(
+                                text = buildString {
+                                    if (exportState.fps > 0.1f) append("${"%.1f".format(exportState.fps)} fps · ")
+                                    if (exportState.speed > 0.05f) append("${"%.2f".format(exportState.speed)}x · ")
+                                    append("耗时 ${formatTimecodeMs(exportState.elapsedMs, includeTenths = false)}")
+                                },
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                fontFamily = FontFamily.Monospace,
+                            )
+                        }
+                    }
+
+                    ExportPhase.COMPLETED -> {
+                        Surface(
+                            shape = KiyoriUiShapes.control,
+                            color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                            modifier = Modifier.fillMaxWidth(),
+                        ) {
+                            Column(
+                                modifier = Modifier.padding(12.dp),
+                                verticalArrangement = Arrangement.spacedBy(4.dp),
+                            ) {
+                                Text(
+                                    text = "大小：${"%.2f".format(exportState.outputSizeBytes / (1024.0 * 1024.0))} MB · 用时 ${"%.1f".format(exportState.elapsedMs / 1000.0)} 秒",
+                                    style = MaterialTheme.typography.labelMedium,
+                                    fontWeight = FontWeight.SemiBold,
+                                )
+                                Text(
+                                    text = exportState.outputPath.orEmpty(),
+                                    style = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace),
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
+                        }
+
+                        exportState.outputPath?.let { outPath ->
+                            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                FilledTonalButton(
+                                    onClick = { onSaveAsSaf(outPath, settings.format) },
+                                    shape = KiyoriUiShapes.control,
+                                ) {
+                                    Icon(Icons.Outlined.SaveAlt, null, modifier = Modifier.size(16.dp))
+                                    Spacer(Modifier.width(4.dp))
+                                    Text("另存为")
+                                }
+                                FilledTonalButton(
+                                    onClick = { onShareFile(outPath, settings.format.mimeType) },
+                                    shape = KiyoriUiShapes.control,
+                                ) {
+                                    Icon(Icons.Outlined.Share, null, modifier = Modifier.size(16.dp))
+                                    Spacer(Modifier.width(4.dp))
+                                    Text("分享")
+                                }
+                                OutlinedButton(
+                                    onClick = {
+                                        scope.launch {
+                                            clipboard.setClipEntry(ClipEntry(ClipData.newPlainText("MediaStudioExport", outPath)))
+                                        }
+                                    },
+                                    shape = KiyoriUiShapes.control,
+                                ) {
+                                    Icon(Icons.Outlined.ContentCopy, null, modifier = Modifier.size(16.dp))
+                                    Spacer(Modifier.width(4.dp))
+                                    Text("复制路径")
+                                }
+                            }
+                        }
+
+                        if (exportState.logTail.isNotBlank()) {
+                            TextButton(onClick = { showLog = !showLog }) {
+                                Text(if (showLog) "隐藏渲染日志" else "查看渲染日志")
+                            }
+                            if (showLog) {
+                                ToolboxTextOutput(exportState.logTail)
+                            }
+                        }
+                    }
+
+                    ExportPhase.FAILED -> {
+                        Text(
+                            text = exportState.errorMessage ?: "未知错误",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.error,
+                        )
+                    }
+                }
+            }
+        },
+        dismissButton = {
+            when (exportState.phase) {
+                ExportPhase.PREPARING, ExportPhase.RENDERING, ExportPhase.FINALIZING -> {
+                    KiyoriDialogDismissButton(text = "取消渲染", onClick = onCancelExport)
+                }
+                ExportPhase.COMPLETED, ExportPhase.FAILED -> {
+                    KiyoriDialogDismissButton(text = "重新配置", onClick = onResetExport)
+                }
+                else -> {
+                    KiyoriDialogDismissButton(text = "关闭", onClick = onDismiss)
+                }
+            }
+        },
+        confirmButton = {
+            when (exportState.phase) {
+                ExportPhase.IDLE, ExportPhase.CANCELLED -> {
+                    KiyoriDialogConfirmButton(text = "开始导出", onClick = onStartExport)
+                }
+                ExportPhase.PREPARING, ExportPhase.RENDERING, ExportPhase.FINALIZING -> {
+                    KiyoriDialogConfirmButton(text = "渲染中...", onClick = {}, enabled = false, busy = true)
+                }
+                ExportPhase.COMPLETED, ExportPhase.FAILED -> {
+                    KiyoriDialogConfirmButton(text = "完成", onClick = { onResetExport(); onDismiss() })
+                }
+            }
+        },
+    )
+}

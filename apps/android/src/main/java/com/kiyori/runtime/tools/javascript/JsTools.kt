@@ -891,6 +891,15 @@ fun getJsToolsDefinition(): String {
                         return toolCall("input_in_terminal_session", params);
                     }
                 },
+                mediaStudio: {
+                    request: async (action, options = {}) => {
+                        if (!options || typeof options !== "object" || Array.isArray(options)) {
+                            throw new Error("mediaStudio.request requires an options object");
+                        }
+                        const result = await toolCall("media_studio", { request: JSON.stringify({ ...options, action }) });
+                        return JSON.parse(result);
+                    }
+                },
                 music: {
                     request: async (action, options = {}) => {
                         if (!options || typeof options !== "object" || Array.isArray(options)) {

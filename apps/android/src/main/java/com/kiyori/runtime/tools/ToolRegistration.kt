@@ -422,6 +422,13 @@ fun registerAllTools(handler: AIToolHandler, context: Context) {
         descriptionGenerator = { _ -> "Use Kiyori music library and player" },
         executor = { tool -> runBlocking(Dispatchers.IO) { musicLibraryTools.execute(tool) } }
     )
+    // 音视频剪辑工作台（人机协同多轨时间轴）
+    val mediaStudioTools = com.kiyori.runtime.tools.builtin.standard.StandardMediaStudioTools(context)
+    handler.registerTool(
+        name = "media_studio",
+        descriptionGenerator = { _ -> "Collaborate on Kiyori Media Studio timeline project" },
+        executor = { tool -> runBlocking(Dispatchers.IO) { mediaStudioTools.execute(tool) } }
+    )
     val musicPlaybackTools = ToolGetter.getMusicPlaybackTools(context)
 
     handler.registerTool(

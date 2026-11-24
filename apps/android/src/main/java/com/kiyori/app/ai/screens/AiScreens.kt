@@ -1670,9 +1670,13 @@ sealed class Screen(
         }
     }
 
-    // FFmpeg Toolbox screen
+    // FFmpeg Toolbox / Media Studio screen
     data object FFmpegToolbox :
-            Screen(navItem = NavItem.Toolbox, titleRes = R.string.screen_title_ffmpeg_toolbox) {
+            Screen(
+                navItem = NavItem.Toolbox,
+                titleRes = R.string.screen_title_ffmpeg_toolbox,
+                usesEmbeddedSettingsTopBar = true,
+            ) {
         @Composable
         override fun Content(
                 navController: NavController,
@@ -1683,7 +1687,7 @@ sealed class Screen(
                 onError: (String) -> Unit,
                 onGestureConsumed: (Boolean) -> Unit
         ) {
-            FFmpegToolboxScreen(navController = navController)
+            FFmpegToolboxScreen(navController = navController, onBack = onGoBack)
         }
     }
 

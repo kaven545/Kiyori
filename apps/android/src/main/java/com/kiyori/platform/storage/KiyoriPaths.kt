@@ -28,6 +28,10 @@ object KiyoriPaths {
     fun imageProcessingRuntimeDir(context: Context): File = File(context.filesDir, "Kiyori/image-processing-runtime").apply { mkdirs() }
     fun imageProcessingSessionDir(context: Context): File = File(context.cacheDir, "image-processing/${java.util.UUID.randomUUID()}").apply { mkdirs() }
     fun imageProcessingShareDir(context: Context): File = File(context.cacheDir, "image-processing-share").apply { mkdirs() }
+    fun mediaStudioProjectsDir(context: Context): File = ensureDir(File(context.filesDir, "Kiyori/media-studio/projects"))
+    fun mediaStudioMediaDir(context: Context): File = ensureDir(File(context.filesDir, "Kiyori/media-studio/media"))
+    fun mediaStudioCacheDir(context: Context): File = ensureDir(File(context.cacheDir, "media-studio"))
+    fun mediaStudioExportsDir(): File = ensureDir(File(kiyoriRootDir(), "MediaStudio"))
 
     internal const val KIYORI_DIR_NAME = "Kiyori"
     // 私有目录已由 Android UID 隔离；保留内部布局以兼容显式导入的历史快照。

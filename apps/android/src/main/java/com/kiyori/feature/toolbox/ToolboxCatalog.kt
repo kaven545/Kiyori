@@ -65,7 +65,12 @@ private val presentations = mapOf(
     "toolbox.bilibili" to ToolPresentation("哔哩哔哩", ToolboxCategory.CONTENT, "哔哩番剧 哔哩视频 B站 bilibili bilibilias bangumi 推荐 热门 动漫 国创 番剧 影视 电影 电视剧 纪录片 综艺 我的 搜索 点赞 投币 收藏 历史 追番 追剧 稍后再看 投稿 视频 音频 字幕 下载"),
     "toolbox.text_to_speech" to ToolPresentation("文本转语音", ToolboxCategory.TEXT, "朗读 TTS"),
     "toolbox.speech_to_text" to ToolPresentation("语音转文字", ToolboxCategory.TEXT, "转录 听写 STT"),
-    "toolbox.ffmpeg_toolbox" to ToolPresentation("音视频处理", ToolboxCategory.CONTENT, "FFmpeg 视频转换 音频转换 剪辑"),
+    "toolbox.ffmpeg_toolbox" to ToolPresentation(
+        "音视频处理",
+        ToolboxCategory.CONTENT,
+        "FFmpeg 剪映 视频剪辑 音频剪辑 多轨 时间轴 转场 调色 滤镜 字幕 配乐 混音 画中画 GIF 转换 压缩 AI协同",
+        "内置多轨音视频剪辑工作台：支持时间轴精剪、调色滤镜、转场、字幕、混音、AI 协同剪辑与 FFmpeg 终端",
+    ),
     "toolbox.html_packager" to ToolPresentation("网页打包", ToolboxCategory.DEVELOPMENT, "HTML 网页 Android Windows 应用 导出"),
     "toolbox.default_assistant_guide" to ToolPresentation("默认助手", ToolboxCategory.DEVICE, "默认助手设置 系统 语音 手势"),
     "toolbox.token_config" to ToolPresentation("模型服务商", ToolboxCategory.AI, "API 密钥 获取密钥 模型配置 用量 充值 官网"),
