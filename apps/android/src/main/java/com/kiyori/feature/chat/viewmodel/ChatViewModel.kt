@@ -946,8 +946,23 @@ class ChatViewModel(
 
     /** 创建对话分支 */
     fun createBranch(upToMessageTimestamp: Long? = null) {
-        chatHistoryDelegate.createBranch(upToMessageTimestamp)
-        uiStateDelegate.showToast(context.getString(R.string.chat_branch_created))
+        viewModelScope.launch {
+            try {
+                val created = chatHistoryDelegate.createBranchAwait(upToMessageTimestamp)
+                if (created) {
+                    uiStateDelegate.showToast(context.getString(R.string.chat_branch_created))
+                } else {
+                    uiStateDelegate.showToast(context.getString(R.string.chat_no_active_conversation))
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                AppLogger.e(TAG, "创建对话分支失败", e)
+                uiStateDelegate.showToast(
+                    context.getString(R.string.chat_branch_create_failed, e.message ?: "")
+                )
+            }
+        }
     }
 
     /** 插入总结 */
@@ -1491,6 +1506,23 @@ class ChatViewModel(
         val newText = before + insertion + after
         val newCursor = (before.length + insertion.length).coerceAtMost(newText.length)
         updateUserMessage(TextFieldValue(newText, selection = TextRange(newCursor)))
+    }
+
+    /** 将用户在对话中选中的片段引用到当前输入框末尾，便于直接继续追问 AI。 */
+    fun quoteSelectedTextToInput(selectedText: String) {
+        val current = userMessage.value
+        val updatedText =
+            com.kiyori.feature.chat.components.appendQuotedSelectionToInput(
+                existingInput = current.text,
+                selectedText = selectedText,
+            )
+        if (updatedText == current.text) return
+        updateUserMessage(
+            TextFieldValue(
+                text = updatedText,
+                selection = TextRange(updatedText.length),
+            )
+        )
     }
 
     fun replaceCurrentMentionToken(token: String) {
@@ -3477,6 +3509,7 @@ class ChatViewModel(
                     AppLogger.d(TAG, "朗读内容为空，跳过请求")
                     _isSpeechSessionActive.value = false
                     logSpeechState("speakMessage.abort", "reason=blankAfterClean")
+                    uiStateDelegate.showToast(context.getString(R.string.chat_speak_empty_content))
                     return@launch
                 }
 

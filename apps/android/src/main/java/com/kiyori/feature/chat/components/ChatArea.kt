@@ -1,17 +1,16 @@
 package com.kiyori.feature.chat.components
 
-import androidx.compose.ui.unit.IntOffset
-import com.ai.assistance.operit.data.model.messageTokenStatistics
-import com.kiyori.design.theme.KiyoriUiShapes
-import com.kiyori.ui.components.KiyoriAlertDialog
-
+import android.content.Intent
+import android.net.Uri
 import android.widget.Toast
+import androidx.activity.compose.BackHandler
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.StartOffset
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.keyframes
 import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.background
@@ -23,39 +22,44 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.ArrowForward
 import androidx.compose.material.icons.automirrored.filled.Reply
+import androidx.compose.material.icons.automirrored.outlined.Undo
 import androidx.compose.material.icons.automirrored.rounded.VolumeUp
 import androidx.compose.material.icons.filled.AccountTree
-import androidx.compose.material.icons.filled.AutoFixHigh
-import androidx.compose.material.icons.filled.CheckCircle
-import androidx.compose.material.icons.filled.Info
-import androidx.compose.material.icons.filled.Summarize
+import androidx.compose.material.icons.outlined.CheckCircle
 import androidx.compose.material.icons.outlined.ContentCopy
 import androidx.compose.material.icons.outlined.Delete
-import androidx.compose.material.icons.outlined.DeleteSweep
 import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material.icons.outlined.Extension
+import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material.icons.outlined.Refresh
+import androidx.compose.material.icons.outlined.Summarize
+import androidx.compose.material.icons.outlined.TextFields
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -74,22 +78,33 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInParent
+import androidx.compose.ui.layout.positionInRoot
+import androidx.compose.ui.platform.InterceptPlatformTextInput
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.PopupProperties
@@ -98,7 +113,12 @@ import com.ai.assistance.operit.data.model.AiReference
 import com.ai.assistance.operit.data.model.ChatMessage
 import com.ai.assistance.operit.data.model.ChatMessageDisplayMode
 import com.ai.assistance.operit.data.model.ChatMessageLocatorPreview
+import com.ai.assistance.operit.data.model.messageTokenStatistics
+import com.kiyori.app.ai.components.LocalKiyoriAiHostSystemBackEnabled
+import com.kiyori.app.ai.navigation.LocalSearchWebText
 import com.kiyori.data.preferences.UserPreferencesManager
+import com.kiyori.design.theme.KiyoriUiShapes
+import com.kiyori.feature.browser.BrowserSelectedTextTranslationDialog
 import com.kiyori.feature.chat.components.style.bubble.BubbleImageStyleConfig
 import com.kiyori.feature.chat.components.style.bubble.BubbleStyleChatMessage
 import com.kiyori.feature.chat.components.style.cursor.CursorStyleChatMessage
@@ -117,12 +137,14 @@ import com.kiyori.ui.common.composedsl.ToolPkgComposeDslDialogHost
 import com.kiyori.ui.common.copyPlainTextToClipboard
 import com.kiyori.ui.common.icons.MaterialIconNameResolver
 import com.kiyori.ui.common.markdown.markdownToPlainTextForCopy
+import com.kiyori.ui.components.KiyoriAlertDialog
 import com.kiyori.ui.components.KiyoriModalBottomDrawer
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 import kotlin.math.roundToInt
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
@@ -133,8 +155,13 @@ internal fun cleanMessageContentForCopy(content: String): String {
     return content
         // Provider元数据必须保留在消息中供后续轮次使用，但不能暴露在复制内容中
         .let(ChatMarkupRegex::removeGeminiThoughtSignatureMeta)
+        .let(ChatMarkupRegex::removeGeminiContentPartsMeta)
         .let(ChatMarkupRegex::removeOpenAiResponsesReasoningMeta)
         .let(ChatMarkupRegex::removeAnthropicContentBlocksMeta)
+        // 移除内部记忆、回复与代理发送者标签（避免用户消息复制/选文时泄露原始协议标记）
+        .replace(ChatMarkupRegex.memoryTag, "")
+        .replace(ChatMarkupRegex.replyToTag, "")
+        .replace(ChatMarkupRegex.proxySenderTag, "")
         // 移除状态标签
         .replace(ChatMarkupRegex.statusTag, "")
         .replace(ChatMarkupRegex.statusSelfClosingTag, "")
@@ -160,6 +187,24 @@ internal fun cleanMessageContentForCopy(content: String): String {
         .let(MediaLinkParser::removeImageLinks)
         .let(MediaLinkParser::removeMediaLinks)
         .trim()
+}
+
+/**
+ * 为「回复预览」与 `<reply_to>` 标签生成干净的单行摘要，避免 `<think>`/`<tool>`/`<meta>` 正文泄露或 `<` 破坏标签匹配。
+ */
+internal fun cleanMessageContentForReplyPreview(content: String, maxLength: Int = 100): String {
+    val cleaned =
+        cleanMessageContentForCopy(content)
+            .replace(ChatMarkupRegex.anyXmlTag, "")
+            .replace('<', ' ')
+            .replace('>', ' ')
+            .replace(Regex("\\s+"), " ")
+            .trim()
+    return if (cleaned.length > maxLength) {
+        cleaned.take(maxLength) + "..."
+    } else {
+        cleaned
+    }
 }
 
 private fun isHiddenUserPlaceholder(message: ChatMessage): Boolean {
@@ -205,6 +250,7 @@ fun ChatArea(
     onCreateBranch: ((Long) -> Unit)? = null, // 添加创建分支回调参数
     onInsertSummary: ((ChatMessage) -> Unit)? = null, // 添加插入总结回调参数
     onMentionRoleFromAvatar: ((String) -> Unit)? = null, // 长按角色头像提及
+    onAskAiAboutSelectedText: ((String) -> Unit)? = null, // 原地选文「问AI」回调
     autoScrollToBottom: Boolean = true,
     onAutoScrollToBottomChange: ((Boolean) -> Unit)? = null,
     hasOlderDisplayHistory: Boolean = false,
@@ -245,7 +291,10 @@ fun ChatArea(
     showChatFloatingDotsAnimation: Boolean = true,
 ) {
     val context = LocalContext.current
+    val localizedResources = LocalResources.current
     val density = LocalDensity.current
+    val aiHostSystemBackEnabled = LocalKiyoriAiHostSystemBackEnabled.current
+    val searchWebText = LocalSearchWebText.current
     val visibleLoadFailure = loadFailure?.takeIf { it.chatId == currentChatId }
     var failureHeightPx by remember(currentChatId, visibleLoadFailure, selectionReadFailure) { mutableIntStateOf(0) }
     val failureHeight = with(density) { failureHeightPx.toDp() }
@@ -258,6 +307,29 @@ fun ChatArea(
     val showMessageTimestamp by
         preferencesManager.showMessageTimestamp.collectAsState(initial = false)
     var viewportHeightPx by remember { mutableIntStateOf(0) }
+    var chatAreaRootOffset by remember { mutableStateOf(Offset.Zero) }
+    var activeTextSelectionTimestamp by remember(currentChatId) { mutableStateOf<Long?>(null) }
+    var activeTextSelectionSnapshot by remember(currentChatId) { mutableStateOf<ChatInlineTextSelectionSnapshot?>(null) }
+    var selectAllTrigger by remember(currentChatId) { mutableIntStateOf(0) }
+    var translateSelectedText by remember(currentChatId) { mutableStateOf<String?>(null) }
+    val exitTextSelection = {
+        activeTextSelectionTimestamp = null
+        activeTextSelectionSnapshot = null
+    }
+    LaunchedEffect(isMultiSelectMode) {
+        if (isMultiSelectMode && activeTextSelectionTimestamp != null) {
+            exitTextSelection()
+        }
+    }
+    LaunchedEffect(chatHistory, activeTextSelectionTimestamp) {
+        val activeTs = activeTextSelectionTimestamp ?: return@LaunchedEffect
+        if (chatHistory.none { it.timestamp == activeTs }) {
+            exitTextSelection()
+        }
+    }
+    BackHandler(enabled = aiHostSystemBackEnabled && activeTextSelectionTimestamp != null) {
+        exitTextSelection()
+    }
     val messageAnchors = remember(currentChatId) { mutableStateMapOf<Long, ChatScrollMessageAnchor>() }
     var pendingJumpToMessageTimestamp by remember(currentChatId) { mutableStateOf<Long?>(null) }
     // true = pending jump was scheduled by streaming auto-follow (not by an explicit user jump)
@@ -425,6 +497,7 @@ fun ChatArea(
                 .background(Color.Transparent)
                 .onGloballyPositioned { coordinates ->
                     viewportHeightPx = coordinates.size.height
+                    chatAreaRootOffset = coordinates.positionInRoot()
                 },
     ) {
         Column(
@@ -488,6 +561,7 @@ fun ChatArea(
                             index = actualIndex,
                             currentChatId = currentChatId,
                             message = message,
+                            isLoading = isLoading,
                             enableDialogs = enableDialogs,
                             userMessageColor = userMessageColor,
                             aiMessageColor = aiMessageColor,
@@ -526,6 +600,21 @@ fun ChatArea(
                             isSelected = selectedMessageIndices.contains(actualIndex),
                             onToggleSelection = { onToggleMessageSelection?.invoke(actualIndex) },
                             onToggleMultiSelectMode = onToggleMultiSelectMode,
+                            isTextSelecting = activeTextSelectionTimestamp == message.timestamp,
+                            hasAnyTextSelectionActive = activeTextSelectionTimestamp != null,
+                            selectAllTrigger = selectAllTrigger,
+                            scrollValue = scrollState.value,
+                            onEnterTextSelection = {
+                                selectAllTrigger = 0
+                                activeTextSelectionSnapshot = null
+                                activeTextSelectionTimestamp = message.timestamp
+                            },
+                            onExitTextSelection = exitTextSelection,
+                            onTextSelectionSnapshotChange = { snapshot ->
+                                if (activeTextSelectionTimestamp == snapshot.messageTimestamp) {
+                                    activeTextSelectionSnapshot = snapshot
+                                }
+                            },
                             messageIndex = actualIndex,
                             bubbleUserImageStyle = bubbleUserImageStyle,
                             bubbleAiImageStyle = bubbleAiImageStyle,
@@ -692,6 +781,103 @@ fun ChatArea(
                     .offset(y = (-56).dp)
                     .padding(end = 10.dp),
         )
+
+        val currentSelectionSnapshot = activeTextSelectionSnapshot
+        if (activeTextSelectionTimestamp != null && currentSelectionSnapshot != null) {
+            val topInsetPx = with(density) { (topPadding + failureHeight).roundToPx() }
+            val bottomInsetPx = with(density) { bottomPadding.roundToPx() }
+            ChatTextSelectionToolbar(
+                snapshot = currentSelectionSnapshot,
+                areaRootOffset = chatAreaRootOffset,
+                topInsetPx = topInsetPx,
+                bottomInsetPx = bottomInsetPx,
+                modifier = Modifier.align(Alignment.TopStart),
+                onAskAi = {
+                    val selected = currentSelectionSnapshot.selectedText.trim()
+                    if (selected.isNotEmpty()) {
+                        onAskAiAboutSelectedText?.invoke(selected)
+                        exitTextSelection()
+                    }
+                },
+                onCopy = {
+                    val selected = currentSelectionSnapshot.selectedText
+                    if (selected.isNotEmpty()) {
+                        context.copyPlainTextToClipboard("Kiyori message selection", selected)
+                        Toast.makeText(
+                            context,
+                            localizedResources.getString(R.string.message_copied_to_clipboard),
+                            Toast.LENGTH_SHORT,
+                        ).show()
+                        exitTextSelection()
+                    }
+                },
+                onSelectAll = {
+                    selectAllTrigger += 1
+                },
+                onSearch = {
+                    val selected = currentSelectionSnapshot.selectedText.trim()
+                    if (selected.isNotEmpty()) {
+                        exitTextSelection()
+                        if (searchWebText != null) {
+                            searchWebText.invoke(selected)
+                        } else {
+                            runCatching {
+                                val intent =
+                                    Intent(Intent.ACTION_VIEW, Uri.parse("https://www.bing.com/search?q=${Uri.encode(selected)}"))
+                                        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                                context.startActivity(intent)
+                            }.onFailure {
+                                AppLogger.w("ChatArea", "Open web search fallback failed", it)
+                                Toast.makeText(
+                                    context,
+                                    localizedResources.getString(R.string.operation_failed),
+                                    Toast.LENGTH_SHORT,
+                                ).show()
+                            }
+                        }
+                    }
+                },
+                onTranslate = {
+                    val selected = currentSelectionSnapshot.selectedText.trim()
+                    if (selected.isNotEmpty()) {
+                        exitTextSelection()
+                        translateSelectedText = selected
+                    }
+                },
+                onShare = {
+                    val selected = currentSelectionSnapshot.selectedText
+                    if (selected.isNotEmpty()) {
+                        exitTextSelection()
+                        runCatching {
+                            val shareIntent =
+                                Intent(Intent.ACTION_SEND)
+                                    .setType("text/plain")
+                                    .putExtra(Intent.EXTRA_TEXT, selected)
+                            context.startActivity(
+                                Intent.createChooser(
+                                    shareIntent,
+                                    localizedResources.getString(R.string.chat_text_selection_share_title),
+                                )
+                            )
+                        }.onFailure {
+                            AppLogger.w("ChatArea", "Share selected text failed", it)
+                            Toast.makeText(
+                                context,
+                                localizedResources.getString(R.string.share_failed),
+                                Toast.LENGTH_SHORT,
+                            ).show()
+                        }
+                    }
+                },
+            )
+        }
+
+        translateSelectedText?.let { pendingTranslate ->
+            BrowserSelectedTextTranslationDialog(
+                text = pendingTranslate,
+                onDismiss = { translateSelectedText = null },
+            )
+        }
     }
 }
 
@@ -702,6 +888,7 @@ private fun MessageItem(
     index: Int,
     currentChatId: String,
     message: ChatMessage,
+    isLoading: Boolean,
     enableDialogs: Boolean,
     userMessageColor: Color,
     aiMessageColor: Color,
@@ -740,6 +927,13 @@ private fun MessageItem(
     isSelected: Boolean = false, // 是否被选中
     onToggleSelection: (() -> Unit)? = null, // 切换选中状态的回调
     onToggleMultiSelectMode: ((Int?) -> Unit)? = null, // 切换多选模式的回调，可传入要初始选中的消息索引
+    isTextSelecting: Boolean = false,
+    hasAnyTextSelectionActive: Boolean = false,
+    selectAllTrigger: Int = 0,
+    scrollValue: Int = 0,
+    onEnterTextSelection: (() -> Unit)? = null,
+    onExitTextSelection: (() -> Unit)? = null,
+    onTextSelectionSnapshotChange: ((ChatInlineTextSelectionSnapshot) -> Unit)? = null,
     messageIndex: Int, // 消息索引，用于进入多选时自动选中
     bubbleUserImageStyle: BubbleImageStyleConfig? = null,
     bubbleAiImageStyle: BubbleImageStyleConfig? = null,
@@ -750,11 +944,11 @@ private fun MessageItem(
     bubbleAiContentPaddingLeft: Float = 12f,
     bubbleAiContentPaddingRight: Float = 12f,
 ) {
-    var showContextMenu by remember { mutableStateOf(false) }
-    var showMessageInfoDialog by remember { mutableStateOf(false) }
-    var showHiddenUserMessageDialog by remember { mutableStateOf(false) }
-    var showDeleteMessageConfirmDialog by remember { mutableStateOf(false) }
-    var copyPreviewText by remember { mutableStateOf<String?>(null) }
+    var showContextMenu by remember(currentChatId, message.timestamp) { mutableStateOf(false) }
+    var showMessageInfoDialog by remember(currentChatId, message.timestamp) { mutableStateOf(false) }
+    var showHiddenUserMessageDialog by remember(currentChatId, message.timestamp) { mutableStateOf(false) }
+    var showDeleteMessageConfirmDialog by remember(currentChatId, message.timestamp) { mutableStateOf(false) }
+    var copyPreviewText by remember(currentChatId, message.timestamp) { mutableStateOf<String?>(null) }
     var pluginMenuBusy by remember(currentChatId, message.timestamp) { mutableStateOf(false) }
     var toolPkgDialogRequest by remember(currentChatId, message.timestamp) {
         mutableStateOf<ChatMessageMenuDialogRequest?>(null)
@@ -767,6 +961,8 @@ private fun MessageItem(
     // 只有用户和AI的消息才能被操作
     val isActionable = message.sender == "user" || message.sender == "ai"
     val isHiddenUserMessage = isHiddenUserPlaceholder(message)
+    val isStreamingMessage = message.contentStream != null
+    val cleanTextForActions = remember(message.content) { cleanMessageContentForCopy(message.content) }
     var pluginMenuItems by remember(currentChatId, message.timestamp) {
         mutableStateOf<List<ChatMessageMenuItemDefinition>>(emptyList())
     }
@@ -779,30 +975,26 @@ private fun MessageItem(
             message = message
         )
 
-    Box(
-        modifier =
-        Modifier
-            .alpha(if (isHidden) 0f else 1f)
-            .then(
-                if (isSelected) {
-                    Modifier.background(
-                        color = MaterialTheme.colorScheme.primary.copy(alpha = 0.1f),
-                        shape = KiyoriUiShapes.small
-                    )
-                } else Modifier
-            )
-            .combinedClickable(
+    val boxInteractionModifier =
+        if (isTextSelecting) {
+            Modifier
+        } else {
+            Modifier.combinedClickable(
                 interactionSource = messageInteractionSource,
                 indication = null,
                 onClick = {
-                    if (isMultiSelectMode && isActionable) {
+                    if (hasAnyTextSelectionActive) {
+                        onExitTextSelection?.invoke()
+                    } else if (isMultiSelectMode && isActionable) {
                         onToggleSelection?.invoke()
                     } else if (!isMultiSelectMode && enableDialogs && isHiddenUserMessage) {
                         showHiddenUserMessageDialog = true
                     }
                 },
-                onLongClick = { 
-                    if (!isMultiSelectMode && isActionable) {
+                onLongClick = {
+                    if (hasAnyTextSelectionActive) {
+                        onExitTextSelection?.invoke()
+                    } else if (!isMultiSelectMode && isActionable) {
                         pluginMenuItems =
                             if (!isHiddenUserMessage) {
                                 ChatMessageMenuItemRegistry.createMenuItems(
@@ -814,64 +1006,93 @@ private fun MessageItem(
                         showContextMenu = true
                     }
                 },
-            ),
+            )
+        }
+
+    Box(
+        modifier =
+            Modifier
+                .alpha(if (isHidden) 0f else 1f)
+                .then(
+                    if (isSelected) {
+                        Modifier.background(
+                            color = MaterialTheme.colorScheme.primary.copy(alpha = 0.1f),
+                            shape = KiyoriUiShapes.small
+                        )
+                    } else {
+                        Modifier
+                    }
+                )
+                .then(boxInteractionModifier),
     ) {
         Column {
-            when (chatStyle) {
-                ChatStyle.CURSOR -> {
-                    CursorStyleChatMessage(
-                        message = message,
-                        userMessageColor = userMessageColor,
-                        userMessageLiquidGlassEnabled = cursorUserBubbleLiquidGlass,
-                        userMessageWaterGlassEnabled = cursorUserBubbleWaterGlass,
-                        aiMessageColor = aiMessageColor,
-                        userTextColor = userTextColor,
-                        aiTextColor = aiTextColor,
-                        systemMessageColor = systemMessageColor,
-                        systemTextColor = systemTextColor,
-                        thinkingBackgroundColor = thinkingBackgroundColor,
-                        thinkingTextColor = thinkingTextColor,
-                        supportToolMarkup = true,
-                        initialThinkingExpanded = false,
-                        onDeleteMessage = onDeleteMessage,
-                        index = index,
-                        enableDialogs = enableDialogs,
-                        onEditSummary = { summaryMessage ->
-                            onSelectMessageToEdit?.invoke(index, summaryMessage, "summary")
-                        }
-                    )
-                }
+            if (isTextSelecting) {
+                ChatInlineSelectableMessageContent(
+                    message = message,
+                    textColor = if (message.sender == "user") userTextColor else aiTextColor,
+                    containerColor = if (message.sender == "user") userMessageColor else aiMessageColor,
+                    selectAllTrigger = selectAllTrigger,
+                    scrollValue = scrollValue,
+                    onSnapshotChange = { snapshot -> onTextSelectionSnapshotChange?.invoke(snapshot) },
+                    onExitSelection = { onExitTextSelection?.invoke() },
+                )
+            } else {
+                when (chatStyle) {
+                    ChatStyle.CURSOR -> {
+                        CursorStyleChatMessage(
+                            message = message,
+                            userMessageColor = userMessageColor,
+                            userMessageLiquidGlassEnabled = cursorUserBubbleLiquidGlass,
+                            userMessageWaterGlassEnabled = cursorUserBubbleWaterGlass,
+                            aiMessageColor = aiMessageColor,
+                            userTextColor = userTextColor,
+                            aiTextColor = aiTextColor,
+                            systemMessageColor = systemMessageColor,
+                            systemTextColor = systemTextColor,
+                            thinkingBackgroundColor = thinkingBackgroundColor,
+                            thinkingTextColor = thinkingTextColor,
+                            supportToolMarkup = true,
+                            initialThinkingExpanded = false,
+                            onDeleteMessage = onDeleteMessage,
+                            index = index,
+                            enableDialogs = enableDialogs,
+                            onEditSummary = { summaryMessage ->
+                                onSelectMessageToEdit?.invoke(index, summaryMessage, "summary")
+                            }
+                        )
+                    }
 
-                ChatStyle.BUBBLE -> {
-                    BubbleStyleChatMessage(
-                        message = message,
-                        userMessageColor = userMessageColor,
-                        aiMessageColor = aiMessageColor,
-                        userTextColor = userTextColor,
-                        aiTextColor = aiTextColor,
-                        systemMessageColor = systemMessageColor,
-                        systemTextColor = systemTextColor,
-                        userMessageLiquidGlassEnabled = bubbleUserBubbleLiquidGlass,
-                        userMessageWaterGlassEnabled = bubbleUserBubbleWaterGlass,
-                        aiMessageLiquidGlassEnabled = bubbleAiBubbleLiquidGlass,
-                        aiMessageWaterGlassEnabled = bubbleAiBubbleWaterGlass,
-                        userBubbleImageStyle = bubbleUserImageStyle,
-                        aiBubbleImageStyle = bubbleAiImageStyle,
-                        bubbleUserRoundedCornersEnabled = bubbleUserRoundedCornersEnabled,
-                        bubbleAiRoundedCornersEnabled = bubbleAiRoundedCornersEnabled,
-                        bubbleUserContentPaddingLeft = bubbleUserContentPaddingLeft,
-                        bubbleUserContentPaddingRight = bubbleUserContentPaddingRight,
-                        bubbleAiContentPaddingLeft = bubbleAiContentPaddingLeft,
-                        bubbleAiContentPaddingRight = bubbleAiContentPaddingRight,
-                        isHidden = isHidden,
-                        onDeleteMessage = onDeleteMessage,
-                        index = index,
-                        enableDialogs = enableDialogs,
-                        onRoleAvatarLongPress = onMentionRoleFromAvatar,
-                        onEditSummary = { summaryMessage ->
-                            onSelectMessageToEdit?.invoke(index, summaryMessage, "summary")
-                        }
-                    )
+                    ChatStyle.BUBBLE -> {
+                        BubbleStyleChatMessage(
+                            message = message,
+                            userMessageColor = userMessageColor,
+                            aiMessageColor = aiMessageColor,
+                            userTextColor = userTextColor,
+                            aiTextColor = aiTextColor,
+                            systemMessageColor = systemMessageColor,
+                            systemTextColor = systemTextColor,
+                            userMessageLiquidGlassEnabled = bubbleUserBubbleLiquidGlass,
+                            userMessageWaterGlassEnabled = bubbleUserBubbleWaterGlass,
+                            aiMessageLiquidGlassEnabled = bubbleAiBubbleLiquidGlass,
+                            aiMessageWaterGlassEnabled = bubbleAiBubbleWaterGlass,
+                            userBubbleImageStyle = bubbleUserImageStyle,
+                            aiBubbleImageStyle = bubbleAiImageStyle,
+                            bubbleUserRoundedCornersEnabled = bubbleUserRoundedCornersEnabled,
+                            bubbleAiRoundedCornersEnabled = bubbleAiRoundedCornersEnabled,
+                            bubbleUserContentPaddingLeft = bubbleUserContentPaddingLeft,
+                            bubbleUserContentPaddingRight = bubbleUserContentPaddingRight,
+                            bubbleAiContentPaddingLeft = bubbleAiContentPaddingLeft,
+                            bubbleAiContentPaddingRight = bubbleAiContentPaddingRight,
+                            isHidden = isHidden,
+                            onDeleteMessage = onDeleteMessage,
+                            index = index,
+                            enableDialogs = enableDialogs,
+                            onRoleAvatarLongPress = onMentionRoleFromAvatar,
+                            onEditSummary = { summaryMessage ->
+                                onSelectMessageToEdit?.invoke(index, summaryMessage, "summary")
+                            }
+                        )
+                    }
                 }
             }
 
@@ -895,78 +1116,137 @@ private fun MessageItem(
             }
         }
 
+        val menuActions =
+            remember(
+                message.sender,
+                isHiddenUserMessage,
+                isLoading,
+                isStreamingMessage,
+                cleanTextForActions.isNotBlank(),
+                onSelectMessageToEdit != null,
+                onDeleteMessage != null,
+                onRegenerateMessage != null,
+                onRollbackToMessage != null,
+                onSpeakMessage != null,
+                onReplyToMessage != null,
+                onInsertSummary != null,
+                onCreateBranch != null,
+                onToggleMultiSelectMode != null,
+            ) {
+                resolveChatMessageMenuActions(
+                    sender = message.sender,
+                    isHiddenUserMessage = isHiddenUserMessage,
+                    isLoading = isLoading,
+                    isStreamingMessage = isStreamingMessage,
+                    hasReadableText = cleanTextForActions.isNotBlank(),
+                    canEdit = onSelectMessageToEdit != null,
+                    canDelete = onDeleteMessage != null,
+                    canRegenerate = onRegenerateMessage != null,
+                    canRollback = onRollbackToMessage != null,
+                    canSpeak = onSpeakMessage != null,
+                    canReply = onReplyToMessage != null,
+                    canInsertSummary = onInsertSummary != null,
+                    canCreateBranch = onCreateBranch != null,
+                    canMultiSelect = onToggleMultiSelectMode != null,
+                )
+            }
+
         DropdownMenu(
             expanded = showContextMenu,
             onDismissRequest = { showContextMenu = false },
-            modifier = Modifier
-                .width(180.dp)
-                .background(MaterialTheme.colorScheme.surface, shape = KiyoriUiShapes.small),
+            modifier = Modifier.widthIn(min = 148.dp, max = 200.dp),
+            shape = RoundedCornerShape(14.dp),
+            containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+            tonalElevation = 2.dp,
+            shadowElevation = 6.dp,
             properties = PopupProperties(
                 focusable = true,
                 dismissOnBackPress = true,
                 dismissOnClickOutside = true
             )
         ) {
-            if (!isHiddenUserMessage) {
-                DropdownMenuItem(
-                    text = {
-                        Text(
-                            stringResource(id = R.string.copy_message),
-                            style = MaterialTheme.typography.bodyMedium,
-                        )
-                    },
+            menuActions.forEach { actionSpec ->
+                val (labelRes, icon) =
+                    when (actionSpec.id) {
+                        ChatMessageActionId.COPY -> R.string.chat_menu_copy to Icons.Outlined.ContentCopy
+                        ChatMessageActionId.SELECT_TEXT -> R.string.chat_menu_select_text to Icons.Outlined.TextFields
+                        ChatMessageActionId.REGENERATE -> R.string.chat_menu_regenerate to Icons.Outlined.Refresh
+                        ChatMessageActionId.ROLLBACK -> R.string.chat_menu_rollback to Icons.AutoMirrored.Outlined.Undo
+                        ChatMessageActionId.READ_ALOUD -> R.string.chat_menu_read_aloud to Icons.AutoMirrored.Rounded.VolumeUp
+                        ChatMessageActionId.EDIT -> R.string.chat_menu_edit to Icons.Outlined.Edit
+                        ChatMessageActionId.DELETE -> R.string.chat_menu_delete to Icons.Outlined.Delete
+                        ChatMessageActionId.REPLY -> R.string.chat_menu_reply to Icons.AutoMirrored.Filled.Reply
+                        ChatMessageActionId.INSERT_SUMMARY -> R.string.chat_menu_insert_summary to Icons.Outlined.Summarize
+                        ChatMessageActionId.CREATE_BRANCH -> R.string.chat_menu_create_branch to Icons.Default.AccountTree
+                        ChatMessageActionId.INFO -> R.string.chat_menu_info to Icons.Outlined.Info
+                        ChatMessageActionId.MULTI_SELECT -> R.string.chat_menu_multi_select to Icons.Outlined.CheckCircle
+                    }
+                CompactMessageActionMenuItem(
+                    label = stringResource(id = labelRes),
+                    icon = icon,
+                    enabled = actionSpec.enabled,
+                    isDestructive = actionSpec.isDestructive,
                     onClick = {
-                        val cleanContent = cleanMessageContentForCopy(message.content)
-                        copyPreviewText = cleanContent
-                        onCopyMessage?.invoke(message)
                         showContextMenu = false
+                        when (actionSpec.id) {
+                            ChatMessageActionId.COPY -> {
+                                copyPreviewText = cleanTextForActions
+                                onCopyMessage?.invoke(message)
+                            }
+                            ChatMessageActionId.SELECT_TEXT -> {
+                                onEnterTextSelection?.invoke()
+                            }
+                            ChatMessageActionId.REGENERATE -> {
+                                onRegenerateMessage?.invoke(index)
+                            }
+                            ChatMessageActionId.ROLLBACK -> {
+                                onRollbackToMessage?.invoke(index)
+                            }
+                            ChatMessageActionId.READ_ALOUD -> {
+                                onSpeakMessage?.invoke(message.content)
+                            }
+                            ChatMessageActionId.EDIT -> {
+                                onSelectMessageToEdit?.invoke(index, message, message.sender)
+                            }
+                            ChatMessageActionId.DELETE -> {
+                                showDeleteMessageConfirmDialog = true
+                            }
+                            ChatMessageActionId.REPLY -> {
+                                onReplyToMessage?.invoke(message)
+                            }
+                            ChatMessageActionId.INSERT_SUMMARY -> {
+                                onInsertSummary?.invoke(message)
+                            }
+                            ChatMessageActionId.CREATE_BRANCH -> {
+                                onCreateBranch?.invoke(message.timestamp)
+                            }
+                            ChatMessageActionId.INFO -> {
+                                showMessageInfoDialog = true
+                            }
+                            ChatMessageActionId.MULTI_SELECT -> {
+                                onToggleMultiSelectMode?.invoke(messageIndex)
+                            }
+                        }
                     },
-                    leadingIcon = {
-                        Icon(
-                            imageVector = Icons.Outlined.ContentCopy,
-                            contentDescription = stringResource(id = R.string.copy_message),
-                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.size(16.dp)
-                        )
-                    },
-                    modifier = Modifier.heightIn(min = 40.dp)
-                )
-
-                // 朗读消息选项
-                DropdownMenuItem(
-                    text = {
-                        Text(
-                            stringResource(R.string.read_message),
-                            style = MaterialTheme.typography.bodyMedium,
-                        )
-                    },
-                    onClick = {
-                        onSpeakMessage?.invoke(message.content)
-                        showContextMenu = false
-                    },
-                    leadingIcon = {
-                        Icon(
-                            imageVector = Icons.AutoMirrored.Rounded.VolumeUp,
-                            contentDescription = stringResource(R.string.read_message),
-                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.size(16.dp)
-                        )
-                    },
-                    modifier = Modifier.heightIn(min = 40.dp)
                 )
             }
 
             if (isActionable && !isHiddenUserMessage && pluginMenuItems.isNotEmpty()) {
+                HorizontalDivider(
+                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+                    color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f),
+                )
                 pluginMenuItems.forEach { pluginMenuItem ->
-                    DropdownMenuItem(
-                        text = {
-                            Text(
-                                pluginMenuItem.title,
-                                style = MaterialTheme.typography.bodyMedium,
-                            )
-                        },
+                    CompactMessageActionMenuItem(
+                        label = pluginMenuItem.title,
+                        icon =
+                            MaterialIconNameResolver.resolveOrDefault(
+                                pluginMenuItem.icon,
+                                Icons.Outlined.Extension
+                            ),
+                        enabled = !pluginMenuBusy,
                         onClick = {
-                            if (pluginMenuBusy) return@DropdownMenuItem
+                            if (pluginMenuBusy) return@CompactMessageActionMenuItem
                             pluginMenuBusy = true
                             val clickParams = buildPluginMenuItemParams()
                             showContextMenu = false
@@ -995,280 +1275,9 @@ private fun MessageItem(
                                 }
                             }
                         },
-                        leadingIcon = {
-                            Icon(
-                                imageVector =
-                                    MaterialIconNameResolver.resolveOrDefault(
-                                        pluginMenuItem.icon,
-                                        Icons.Outlined.Extension
-                                    ),
-                                contentDescription = pluginMenuItem.title,
-                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                modifier = Modifier.size(16.dp)
-                            )
-                        },
-                        modifier = Modifier.height(36.dp)
                     )
                 }
             }
-
-            // 根据消息发送者显示不同的操作
-            if (message.sender == "user") {
-                if (!isHiddenUserMessage) {
-                    // 编辑并重发选项
-                    DropdownMenuItem(
-                        text = {
-                            Text(
-                                stringResource(id = R.string.edit_and_resend),
-                                style = MaterialTheme.typography.bodyMedium,
-                            )
-                        },
-                        onClick = {
-                            onSelectMessageToEdit?.invoke(index, message, "user")
-                            showContextMenu = false
-                        },
-                        leadingIcon = {
-                            Icon(
-                                imageVector = Icons.Outlined.Edit,
-                                contentDescription = stringResource(id = R.string.edit_and_resend),
-                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                modifier = Modifier.size(16.dp)
-                            )
-                        },
-                        modifier = Modifier.heightIn(min = 40.dp)
-                    )
-                }
-                // 回滚到此处
-                DropdownMenuItem(
-                    text = {
-                        Text(
-                            stringResource(id = R.string.rollback_to_here),
-                            style = MaterialTheme.typography.bodyMedium,
-                        )
-                    },
-                    onClick = {
-                        onRollbackToMessage?.invoke(index)
-                        showContextMenu = false
-                    },
-                    leadingIcon = {
-                        Icon(
-                            imageVector = Icons.Outlined.DeleteSweep,
-                            contentDescription = stringResource(id = R.string.rollback_to_here),
-                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.size(16.dp)
-                        )
-                    },
-                    modifier = Modifier.heightIn(min = 40.dp)
-                )
-            } else if (message.sender == "ai") {
-                DropdownMenuItem(
-                    text = {
-                        Text(
-                            stringResource(id = R.string.chat_regenerate_single),
-                            style = MaterialTheme.typography.bodyMedium,
-                        )
-                    },
-                    onClick = {
-                        onRegenerateMessage?.invoke(index)
-                        showContextMenu = false
-                    },
-                    leadingIcon = {
-                        Icon(
-                            imageVector = Icons.Outlined.Refresh,
-                            contentDescription = stringResource(id = R.string.chat_regenerate_single),
-                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.size(16.dp)
-                        )
-                    },
-                    modifier = Modifier.heightIn(min = 40.dp)
-                )
-                // 编辑当前消息投影；原始内容由对话审计修订链保留。
-                DropdownMenuItem(
-                    text = {
-                        Text(
-                            stringResource(id = R.string.edit_message),
-                            style = MaterialTheme.typography.bodyMedium,
-                        )
-                    },
-                    onClick = {
-                        onSelectMessageToEdit?.invoke(index, message, "ai")
-                        showContextMenu = false
-                    },
-                    leadingIcon = {
-                        Icon(
-                            imageVector = Icons.Default.AutoFixHigh,
-                            contentDescription = stringResource(id = R.string.edit_message),
-                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.size(16.dp)
-                        )
-                    },
-                    modifier = Modifier.heightIn(min = 40.dp)
-                )
-            }
-
-            if (message.sender == "ai" && message.variantCount > 1) {
-                DropdownMenuItem(
-                    text = {
-                        Text(
-                            stringResource(id = R.string.chat_delete_single_variant),
-                            style = MaterialTheme.typography.bodyMedium,
-                        )
-                    },
-                    onClick = {
-                        onDeleteCurrentMessageVariant?.invoke(index)
-                        showContextMenu = false
-                    },
-                    leadingIcon = {
-                        Icon(
-                            imageVector = Icons.Outlined.Delete,
-                            contentDescription = stringResource(id = R.string.chat_delete_single_variant),
-                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.size(16.dp),
-                        )
-                    },
-                    modifier = Modifier.heightIn(min = 40.dp),
-                )
-            }
-
-            // 删除
-            DropdownMenuItem(
-                text = {
-                    Text(
-                        stringResource(id = R.string.delete),
-                        style = MaterialTheme.typography.bodyMedium,
-                    )
-                },
-                onClick = {
-                    showContextMenu = false
-                    showDeleteMessageConfirmDialog = true
-                },
-                leadingIcon = {
-                    Icon(
-                        imageVector = Icons.Outlined.Delete,
-                        contentDescription = stringResource(id = R.string.delete),
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.size(16.dp)
-                    )
-                },
-                modifier = Modifier.heightIn(min = 40.dp)
-            )
-
-            // 回复选项
-            if (message.sender == "ai") {
-                DropdownMenuItem(
-                text = {
-                        Text(
-                            stringResource(R.string.reply_message),
-                            style = MaterialTheme.typography.bodyMedium,
-                       )
-                },
-                onClick = {
-                        onReplyToMessage?.invoke(message)
-                        showContextMenu = false
-                    },
-                    leadingIcon = {
-                        Icon(
-                            imageVector = Icons.AutoMirrored.Filled.Reply,
-                            contentDescription = stringResource(R.string.reply_message),
-                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.size(16.dp)
-                        )
-                    },
-                    modifier = Modifier.heightIn(min = 40.dp)
-                )
-            }
-
-            if (message.sender == "user" || message.sender == "ai") {
-                DropdownMenuItem(
-                    text = {
-                        Text(
-                            stringResource(id = R.string.insert_summary),
-                            style = MaterialTheme.typography.bodyMedium,
-                        )
-                    },
-                    onClick = {
-                        onInsertSummary?.invoke(message)
-                        showContextMenu = false
-                    },
-                    leadingIcon = {
-                        Icon(
-                            imageVector = Icons.Default.Summarize,
-                            contentDescription = stringResource(id = R.string.insert_summary),
-                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.size(16.dp)
-                        )
-                    },
-                    modifier = Modifier.heightIn(min = 40.dp)
-                )
-            }
-
-            // 创建分支
-            DropdownMenuItem(
-                text = {
-                    Text(
-                        stringResource(id = R.string.create_branch),
-                        style = MaterialTheme.typography.bodyMedium,
-                    )
-                },
-                onClick = {
-                    onCreateBranch?.invoke(message.timestamp)
-                    showContextMenu = false
-                },
-                leadingIcon = {
-                    Icon(
-                        imageVector = Icons.Default.AccountTree,
-                        contentDescription = stringResource(id = R.string.create_branch),
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.size(16.dp)
-                    )
-                },
-                modifier = Modifier.heightIn(min = 40.dp)
-            )
-
-            // 信息
-            DropdownMenuItem(
-                text = {
-                    Text(
-                        stringResource(id = R.string.info),
-                        style = MaterialTheme.typography.bodyMedium,
-                    )
-                },
-                onClick = {
-                    showContextMenu = false
-                    showMessageInfoDialog = true
-                },
-                leadingIcon = {
-                    Icon(
-                        imageVector = Icons.Default.Info,
-                        contentDescription = stringResource(id = R.string.info),
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.size(16.dp)
-                    )
-                },
-                modifier = Modifier.heightIn(min = 40.dp)
-            )
-
-            DropdownMenuItem(
-                text = {
-                    Text(
-                        stringResource(id = R.string.multi_select),
-                        style = MaterialTheme.typography.bodyMedium,
-                    )
-                },
-                onClick = {
-                    onToggleMultiSelectMode?.invoke(messageIndex) // 传入消息索引
-                    showContextMenu = false
-                },
-                leadingIcon = {
-                    Icon(
-                        imageVector = Icons.Default.CheckCircle,
-                        contentDescription = stringResource(id = R.string.multi_select),
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.size(16.dp)
-                    )
-                },
-                modifier = Modifier.heightIn(min = 40.dp)
-            )
         }
 
         if (enableDialogs && isHiddenUserMessage && showHiddenUserMessageDialog) {
@@ -1300,17 +1309,60 @@ private fun MessageItem(
         }
 
         if (showDeleteMessageConfirmDialog) {
+            val hasMultipleVariants =
+                message.sender == "ai" &&
+                    message.variantCount > 1 &&
+                    onDeleteCurrentMessageVariant != null
             KiyoriAlertDialog(
                 onDismissRequest = { showDeleteMessageConfirmDialog = false },
                 title = { Text(text = stringResource(R.string.confirm_delete)) },
-                text = { Text(text = stringResource(R.string.chat_delete_message_confirm_message)) },
+                text = {
+                    Text(
+                        text =
+                            if (hasMultipleVariants) {
+                                stringResource(
+                                    R.string.chat_delete_variant_confirm_message,
+                                    message.variantCount,
+                                    message.selectedVariantIndex + 1,
+                                )
+                            } else {
+                                stringResource(R.string.chat_delete_message_confirm_message)
+                            }
+                    )
+                },
                 confirmButton = {
-                    TextButton(
-                        onClick = {
-                            onDeleteMessage?.invoke(index)
-                            showDeleteMessageConfirmDialog = false
-                        }, colors = androidx.compose.material3.ButtonDefaults.textButtonColors(contentColor = androidx.compose.material3.MaterialTheme.colorScheme.error)) {
-                        Text(text = stringResource(R.string.confirm_delete_action))
+                    if (hasMultipleVariants) {
+                        FlowRow(
+                            horizontalArrangement = Arrangement.spacedBy(4.dp, Alignment.End),
+                        ) {
+                            TextButton(
+                                onClick = {
+                                    onDeleteCurrentMessageVariant?.invoke(index)
+                                    showDeleteMessageConfirmDialog = false
+                                }
+                            ) {
+                                Text(text = stringResource(R.string.chat_delete_current_variant_action))
+                            }
+                            TextButton(
+                                onClick = {
+                                    onDeleteMessage?.invoke(index)
+                                    showDeleteMessageConfirmDialog = false
+                                },
+                                colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error),
+                            ) {
+                                Text(text = stringResource(R.string.chat_delete_all_variants_action))
+                            }
+                        }
+                    } else {
+                        TextButton(
+                            onClick = {
+                                onDeleteMessage?.invoke(index)
+                                showDeleteMessageConfirmDialog = false
+                            },
+                            colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error),
+                        ) {
+                            Text(text = stringResource(R.string.confirm_delete_action))
+                        }
                     }
                 },
                 dismissButton = {
@@ -1337,6 +1389,57 @@ private fun MessageItem(
     }
 }
 
+/**
+ * 紧凑型消息操作菜单行（34dp 高度），绕过 Material3 DropdownMenuItem 内置的 48dp 最小高度，
+ * 让 11 项完整操作在常规屏高下一次尽收眼底且触控清晰。
+ */
+@Composable
+private fun CompactMessageActionMenuItem(
+    label: String,
+    icon: ImageVector,
+    enabled: Boolean = true,
+    isDestructive: Boolean = false,
+    onClick: () -> Unit,
+) {
+    val contentColor =
+        when {
+            !enabled -> MaterialTheme.colorScheme.onSurface.copy(alpha = 0.38f)
+            isDestructive -> MaterialTheme.colorScheme.error
+            else -> MaterialTheme.colorScheme.onSurface
+        }
+    val iconTint =
+        when {
+            !enabled -> MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.38f)
+            isDestructive -> MaterialTheme.colorScheme.error
+            else -> MaterialTheme.colorScheme.onSurfaceVariant
+        }
+    Row(
+        modifier =
+            Modifier
+                .fillMaxWidth()
+                .height(34.dp)
+                .clickable(enabled = enabled, role = Role.Button, onClick = onClick)
+                .padding(horizontal = 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(
+            imageVector = icon,
+            contentDescription = null,
+            tint = iconTint,
+            modifier = Modifier.size(16.dp),
+        )
+        Spacer(modifier = Modifier.width(10.dp))
+        Text(
+            text = label,
+            style = MaterialTheme.typography.bodyMedium,
+            color = contentColor,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
+    }
+}
+
+@OptIn(ExperimentalComposeUiApi::class)
 @Composable
 private fun MessageCopyPreviewBottomSheet(
     text: String,
@@ -1354,82 +1457,178 @@ private fun MessageCopyPreviewBottomSheet(
                 }
             }
     }
+    val isReady = !showPlainText || plainText != null
     val displayedText = if (showPlainText) plainText.orEmpty() else text
-    val copyButtonText =
-        if (showPlainText) {
-            stringResource(R.string.copy_plain_text)
+    var previewFieldValue by remember(displayedText) { mutableStateOf(TextFieldValue(displayedText)) }
+    val selectedSlice =
+        remember(previewFieldValue) {
+            val sel = previewFieldValue.selection
+            val minIdx = sel.min.coerceIn(0, previewFieldValue.text.length)
+            val maxIdx = sel.max.coerceIn(minIdx, previewFieldValue.text.length)
+            if (maxIdx > minIdx) previewFieldValue.text.substring(minIdx, maxIdx) else ""
+        }
+    val hasPartialSelection =
+        selectedSlice.isNotEmpty() && selectedSlice.length < displayedText.length
+    val copyActionLabel =
+        if (hasPartialSelection) {
+            stringResource(R.string.chat_copy_sheet_copy_selection)
         } else {
-            stringResource(R.string.copy_markdown_source)
+            stringResource(R.string.chat_menu_copy)
         }
 
-    KiyoriModalBottomDrawer(onDismissRequest = onDismiss) { _ ->
+    KiyoriModalBottomDrawer(onDismissRequest = onDismiss) { dismissDrawer ->
         Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(start = 20.dp, end = 20.dp, bottom = 24.dp)
+            modifier =
+                Modifier
+                    .fillMaxSize()
+                    .padding(start = 16.dp, end = 16.dp, top = 2.dp, bottom = 12.dp),
         ) {
-            Text(
-                text = stringResource(id = R.string.copy_message),
-                style = MaterialTheme.typography.titleMedium,
-                color = MaterialTheme.colorScheme.onSurface,
-                modifier = Modifier.padding(bottom = 12.dp)
-            )
+            // 顶部栏：标题居中左对齐，复制按钮固定在顶部右上角，半展开或长文场景下也一触即达。
             Row(
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                modifier = Modifier.padding(bottom = 12.dp)
+                modifier = Modifier.fillMaxWidth().padding(bottom = 8.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
             ) {
-                FilterChip(
-                    selected = showPlainText,
-                    onClick = { showPlainText = true },
-                    label = { Text(stringResource(R.string.plain_text)) }
+                Text(
+                    text = stringResource(id = R.string.copy_message),
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.SemiBold,
+                    color = MaterialTheme.colorScheme.onSurface,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f),
                 )
-                FilterChip(
-                    selected = !showPlainText,
-                    onClick = { showPlainText = false },
-                    label = { Text(stringResource(R.string.markdown_source)) }
-                )
-            }
-            if (showPlainText && plainText == null) {
-                Box(
-                    contentAlignment = Alignment.Center,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(120.dp)
-                        .padding(bottom = 12.dp)
-                ) {
-                    CircularProgressIndicator()
-                }
-            } else {
-                // 单一文本控件持有选择与滚动，拖动选区到边缘时可继续滚动，不和外层争抢手势。
-                BasicTextField(
-                    value = displayedText,
-                    onValueChange = {},
-                    readOnly = true,
-                    textStyle = MaterialTheme.typography.bodyMedium.copy(
-                        color = MaterialTheme.colorScheme.onSurface,
-                    ),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .heightIn(max = 520.dp)
-                        .padding(bottom = 12.dp),
-                )
-            }
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.End,
-            ) {
-                TextButton(
-                    enabled = !showPlainText || plainText != null,
+                Spacer(modifier = Modifier.width(12.dp))
+                FilledTonalButton(
+                    enabled = isReady && displayedText.isNotBlank(),
+                    contentPadding = PaddingValues(horizontal = 14.dp, vertical = 6.dp),
                     onClick = {
-                        context.copyPlainTextToClipboard("Kiyori message", displayedText)
+                        val textToCopy = if (hasPartialSelection) selectedSlice else displayedText
+                        context.copyPlainTextToClipboard("Kiyori message", textToCopy)
                         Toast.makeText(
                             context,
                             localizedResources.getString(R.string.message_copied_to_clipboard),
-                            Toast.LENGTH_SHORT
+                            Toast.LENGTH_SHORT,
                         ).show()
-                    }
+                        dismissDrawer()
+                    },
                 ) {
-                    Text(text = copyButtonText)
+                    Icon(
+                        imageVector = Icons.Outlined.ContentCopy,
+                        contentDescription = null,
+                        modifier = Modifier.size(16.dp),
+                    )
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text(
+                        text = copyActionLabel,
+                        style = MaterialTheme.typography.labelLarge,
+                        maxLines = 1,
+                    )
+                }
+            }
+
+            // 模式切换 + 实时字数统计
+            Row(
+                modifier = Modifier.fillMaxWidth().padding(bottom = 10.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    FilterChip(
+                        selected = showPlainText,
+                        onClick = { showPlainText = true },
+                        label = { Text(stringResource(R.string.plain_text)) },
+                    )
+                    FilterChip(
+                        selected = !showPlainText,
+                        onClick = { showPlainText = false },
+                        label = { Text(stringResource(R.string.markdown_source)) },
+                    )
+                }
+                if (isReady && displayedText.isNotEmpty()) {
+                    Text(
+                        text =
+                            stringResource(
+                                R.string.chat_copy_sheet_char_count,
+                                if (hasPartialSelection) selectedSlice.length else displayedText.length,
+                            ),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            }
+
+            // 正文预览卡片：随抽屉视口自适应高度，保证半展开与全展开时都不会截断顶部栏或内容。
+            Surface(
+                modifier = Modifier.fillMaxWidth().weight(1f),
+                shape = KiyoriUiShapes.card,
+                color = MaterialTheme.colorScheme.surfaceContainerLow,
+                border =
+                    BorderStroke(
+                        width = 0.75.dp,
+                        color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f),
+                    ),
+            ) {
+                if (!isReady) {
+                    Box(
+                        contentAlignment = Alignment.Center,
+                        modifier = Modifier.fillMaxSize(),
+                    ) {
+                        CircularProgressIndicator(
+                            modifier = Modifier.size(28.dp),
+                            strokeWidth = 2.5.dp,
+                        )
+                    }
+                } else if (displayedText.isBlank()) {
+                    Box(
+                        contentAlignment = Alignment.Center,
+                        modifier = Modifier.fillMaxSize().padding(24.dp),
+                    ) {
+                        Text(
+                            text = stringResource(R.string.chat_copy_sheet_empty),
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            textAlign = TextAlign.Center,
+                        )
+                    }
+                } else {
+                    val baseStyle = MaterialTheme.typography.bodyMedium
+                    val previewTextStyle =
+                        if (showPlainText) {
+                            baseStyle.copy(
+                                color = MaterialTheme.colorScheme.onSurface,
+                                lineHeight = 22.sp,
+                            )
+                        } else {
+                            baseStyle.copy(
+                                color = MaterialTheme.colorScheme.onSurface,
+                                fontFamily = FontFamily.Monospace,
+                                lineHeight = 20.sp,
+                            )
+                        }
+                    // 单一文本控件持有选择与滚动，屏蔽系统软键盘弹出，拖动选区到边缘时可平滑滚动。
+                    InterceptPlatformTextInput(
+                        interceptor = { _, _ -> awaitCancellation() },
+                    ) {
+                        BasicTextField(
+                            value = previewFieldValue,
+                            onValueChange = { updated ->
+                                if (updated.text == previewFieldValue.text) {
+                                    previewFieldValue = updated
+                                }
+                            },
+                            readOnly = true,
+                            cursorBrush = SolidColor(Color.Transparent),
+                            textStyle = previewTextStyle,
+                            modifier =
+                                Modifier
+                                    .fillMaxSize()
+                                    .padding(horizontal = 14.dp, vertical = 12.dp),
+                        )
+                    }
                 }
             }
         }

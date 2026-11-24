@@ -15,6 +15,9 @@ val LocalTopBarActions =
 /** Requests that the Kiyori host reveal the existing browser runtime. */
 val LocalOpenBrowser = compositionLocalOf<() -> Unit> { {} }
 
+/** Requests that the Kiyori host search selected text in the shared browser runtime. */
+val LocalSearchWebText = compositionLocalOf<((String) -> Unit)?> { null }
+
 /** 工具页请求 Shell 展示负一屏同一个下载抽屉，不创建第二个下载 UI owner。 */
 internal val LocalOpenDownloadDrawer = compositionLocalOf<() -> Unit> { {} }
 

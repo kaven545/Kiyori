@@ -1124,34 +1124,40 @@ class ChatHistoryDelegate(
     /** 创建对话分支 */
     fun createBranch(upToMessageTimestamp: Long? = null) {
         coroutineScope.launch {
-            val (inputTokens, outputTokens, windowSize) = getChatStatistics()
-            saveCurrentChat(
-                inputTokens = inputTokens,
-                outputTokens = outputTokens,
-                actualContextWindowSize = windowSize,
-                providerUsage = getProviderUsageAggregate(),
-            ) // 保存当前聊天
-
-            val currentChatId = _currentChatId.value
-            if (currentChatId != null) {
-                // 创建分支
-                val branchChat = chatHistoryManager.createBranch(currentChatId, upToMessageTimestamp)
-                currentChatWindow.selectChat(branchChat.id)
-                loadChatMessages(branchChat.id)
-                
-                // 加载分支的 token 统计（继承自父对话）
-                onTokenStatisticsLoaded(
-                    branchChat.id,
-                    branchChat.inputTokens,
-                    branchChat.outputTokens,
-                    branchChat.currentWindowSize,
-                    branchChat.toProviderUsageAggregate(),
-                )
-                
-                delay(200)
-                onScrollToBottom()
-            }
+            createBranchAwait(upToMessageTimestamp)
         }
+    }
+
+    /**
+     * 挂起执行创建分支，便于调用方按真实终态决定成功/失败提示，不再在协程尚未落地前提前报成功。
+     */
+    suspend fun createBranchAwait(upToMessageTimestamp: Long? = null): Boolean {
+        val (inputTokens, outputTokens, windowSize) = getChatStatistics()
+        saveCurrentChat(
+            inputTokens = inputTokens,
+            outputTokens = outputTokens,
+            actualContextWindowSize = windowSize,
+            providerUsage = getProviderUsageAggregate(),
+        ) // 保存当前聊天
+
+        val currentChatId = _currentChatId.value ?: return false
+        // 创建分支
+        val branchChat = chatHistoryManager.createBranch(currentChatId, upToMessageTimestamp)
+        currentChatWindow.selectChat(branchChat.id)
+        loadChatMessages(branchChat.id)
+
+        // 加载分支的 token 统计（继承自父对话）
+        onTokenStatisticsLoaded(
+            branchChat.id,
+            branchChat.inputTokens,
+            branchChat.outputTokens,
+            branchChat.currentWindowSize,
+            branchChat.toProviderUsageAggregate(),
+        )
+
+        delay(200)
+        onScrollToBottom()
+        return true
     }
 
     private data class ChatDeletionReplacementTarget(

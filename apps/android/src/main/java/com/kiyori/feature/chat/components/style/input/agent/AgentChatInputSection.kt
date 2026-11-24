@@ -699,10 +699,10 @@ fun AgentChatInputSection(
                         Spacer(modifier = Modifier.width(8.dp))
 
                         val previewText =
-                            message.content
-                                .replace(Regex("<[^>]*>"), "")
-                                .trim()
-                                .let { if (it.length > 50) it.take(50) + "..." else it }
+                            com.kiyori.feature.chat.components.cleanMessageContentForReplyPreview(
+                                content = message.content,
+                                maxLength = 50,
+                            )
                         Text(
                             text = "${stringResource(R.string.reply_message)}: $previewText",
                             style = MaterialTheme.typography.bodySmall,

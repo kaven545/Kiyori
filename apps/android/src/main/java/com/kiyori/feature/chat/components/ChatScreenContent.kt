@@ -4,6 +4,7 @@ import android.annotation.SuppressLint
 import android.content.ActivityNotFoundException
 import android.content.Intent
 import android.net.Uri
+import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
@@ -62,6 +63,9 @@ import com.ai.assistance.operit.data.model.ActivePrompt
 import com.ai.assistance.operit.data.model.ChatHistory
 import com.ai.assistance.operit.data.model.ChatMessage
 import com.ai.assistance.operit.ui.features.chat.webview.workspace.WorkspaceBackupManager
+import com.kiyori.app.ai.AiHomeQuickAction
+import com.kiyori.app.ai.PendingAiHomeActionHandler
+import com.kiyori.app.ai.components.LocalKiyoriAiHostSystemBackEnabled
 import com.kiyori.data.preferences.UserPreferencesManager
 import com.kiyori.design.theme.KiyoriUiShapes
 import com.kiyori.design.theme.calculateKiyoriDrawerWidthDp
@@ -198,6 +202,34 @@ fun ChatScreenContent(
     val chatWindowLoadFailure by actualViewModel.chatWindowLoadFailure.collectAsState()
     val workspaceRewindState by actualViewModel.workspaceRewindState.collectAsState()
     val workspaceRewindRunning = workspaceRewindState is com.kiyori.feature.chat.viewmodel.WorkspaceRewindState.Running
+    val aiHostSystemBackEnabled = LocalKiyoriAiHostSystemBackEnabled.current
+
+    BackHandler(enabled = aiHostSystemBackEnabled && isMultiSelectMode) {
+        isMultiSelectMode = false
+        selectedMessageTimestamps = emptySet()
+    }
+
+    // 回滚或编辑重发完成后自动关闭确认弹窗；失败时仍保留弹窗方便用户查看或取消重试。
+    LaunchedEffect(workspaceRewindState, currentChatId) {
+        when (val state = workspaceRewindState) {
+            is com.kiyori.feature.chat.viewmodel.WorkspaceRewindState.Succeeded -> {
+                if (!state.resend && state.chatId == currentChatId && pendingRollbackTimestamp == state.timestamp) {
+                    pendingRollbackTimestamp = null
+                }
+                if (state.resend && state.chatId == currentChatId && pendingRewindTimestamp == state.timestamp) {
+                    pendingRewindTimestamp = null
+                    pendingRewindContent = null
+                }
+            }
+            is com.kiyori.feature.chat.viewmodel.WorkspaceRewindState.Unknown -> {
+                if (state.chatId == currentChatId && pendingRewindTimestamp == state.timestamp) {
+                    pendingRewindTimestamp = null
+                    pendingRewindContent = null
+                }
+            }
+            else -> Unit
+        }
+    }
     
     // 监听朗读状态
     val isSpeechSessionActive by actualViewModel.isSpeechSessionActive.collectAsState()
@@ -237,6 +269,13 @@ fun ChatScreenContent(
         }
     }
 
+    val clearEditingState = {
+        editingMessageIndex.value = null
+        editingTarget = null
+        editingMessageContent.value = ""
+        editingMessageType = null
+    }
+
     val onSelectMessageToEditCallback = remember(currentChatId, editingMessageIndex, editingMessageContent) {
         { index: Int, message: ChatMessage, senderType: String ->
             editingTarget = message
@@ -246,234 +285,148 @@ fun ChatScreenContent(
         }
     }
 
+    val renderChatArea: @Composable (Dp) -> Unit = { chatTopPadding ->
+        ChatArea(
+            chatHistory = chatHistory,
+            currentChatId = currentChatId,
+            scrollState = scrollState,
+            isLoading = isLoading,
+            enableDialogs = enableMessageDialogs,
+            userMessageColor = userMessageColor,
+            aiMessageColor = aiMessageColor,
+            userTextColor = userTextColor,
+            aiTextColor = aiTextColor,
+            systemMessageColor = systemMessageColor,
+            systemTextColor = systemTextColor,
+            thinkingBackgroundColor = thinkingBackgroundColor,
+            thinkingTextColor = thinkingTextColor,
+            hasBackgroundImage = hasBackgroundImage,
+            modifier = Modifier.fillMaxSize(),
+            onSelectMessageToEdit = onSelectMessageToEditCallback,
+            onDeleteMessage = { index -> actualViewModel.deleteMessage(index) },
+            onDeleteCurrentMessageVariant = { index ->
+                actualViewModel.deleteCurrentMessageVariant(index)
+            },
+            onDeleteMessagesFrom = { index -> actualViewModel.deleteMessagesFrom(index) },
+            onRollbackToMessage = { index -> pendingRollbackTimestamp = chatHistory.getOrNull(index)?.timestamp },
+            onRegenerateMessage = { index -> actualViewModel.regenerateSingleAiMessage(index) },
+            onSwitchMessageVariant = { index, targetVariantIndex ->
+                actualViewModel.switchMessageVariant(index, targetVariantIndex)
+            },
+            onSpeakMessage = { content -> actualViewModel.speakMessage(content) },
+            onAutoReadMessage = { content -> actualViewModel.enableAutoReadAndSpeak(content) },
+            onReplyToMessage = { message ->
+                actualViewModel.setReplyToMessage(message)
+                PendingAiHomeActionHandler.request(AiHomeQuickAction.FOCUS_INPUT)
+                PendingAiHomeActionHandler.markAiHomeReady()
+            },
+            onToggleFavoriteMessage = { timestamp, isFavorite ->
+                actualViewModel.setMessageFavorite(timestamp, isFavorite)
+            },
+            onCreateBranch = { timestamp -> actualViewModel.createBranch(timestamp) },
+            onInsertSummary = { message -> actualViewModel.insertSummary(message) },
+            onMentionRoleFromAvatar = { roleName -> actualViewModel.insertRoleMention(roleName) },
+            onAskAiAboutSelectedText = { selectedText ->
+                actualViewModel.quoteSelectedTextToInput(selectedText)
+                PendingAiHomeActionHandler.request(AiHomeQuickAction.FOCUS_INPUT)
+                PendingAiHomeActionHandler.markAiHomeReady()
+            },
+            autoScrollToBottom = autoScrollToBottom,
+            onAutoScrollToBottomChange = onAutoScrollToBottomChange,
+            hasOlderDisplayHistory = hasOlderDisplayHistory,
+            hasNewerDisplayHistory = hasNewerDisplayHistory,
+            isLoadingDisplayWindow = isLoadingDisplayWindow,
+            selectionReadFailure = selectionReadState as? com.kiyori.data.repository.ChatSelectionReadState.Failed,
+            onRetrySelectionRead = actualViewModel::retryCurrentChatSelection,
+            loadFailure = chatWindowLoadFailure,
+            onRetryDisplayWindow = actualViewModel::retryChatWindowLoad,
+            onDismissDisplayWindowFailure = actualViewModel::dismissChatWindowLoadFailure,
+            onLoadOlderDisplayWindow = {
+                actualViewModel.loadOlderMessagesForCurrentChat()
+            },
+            onLoadNewerDisplayWindow = {
+                actualViewModel.loadNewerMessagesForCurrentChat()
+            },
+            onShowLatestDisplayWindow = {
+                actualViewModel.showLatestMessagesForCurrentChat()
+            },
+            loadMessageLocatorEntries = { chatId, query ->
+                actualViewModel.loadChatMessageLocatorPreviews(chatId, query)
+            },
+            onRevealMessageForLocator = { targetTimestamp ->
+                actualViewModel.revealMessageForCurrentChat(targetTimestamp)
+            },
+            topPadding = chatTopPadding,
+            bottomPadding = bottomInset,
+            chatStyle = chatStyle,
+            cursorUserBubbleLiquidGlass = cursorUserBubbleLiquidGlass,
+            cursorUserBubbleWaterGlass = cursorUserBubbleWaterGlass,
+            bubbleUserBubbleLiquidGlass = bubbleUserBubbleLiquidGlass,
+            bubbleUserBubbleWaterGlass = bubbleUserBubbleWaterGlass,
+            bubbleAiBubbleLiquidGlass = bubbleAiBubbleLiquidGlass,
+            bubbleAiBubbleWaterGlass = bubbleAiBubbleWaterGlass,
+            isMultiSelectMode = isMultiSelectMode,
+            selectedMessageIndices = selectedMessageIndices,
+            onToggleMultiSelectMode = { initialIndex ->
+                isMultiSelectMode = !isMultiSelectMode
+                if (!isMultiSelectMode) {
+                    selectedMessageTimestamps = emptySet()
+                } else if (initialIndex != null) {
+                    // 进入多选模式时，自动选中触发的消息
+                    selectMessageIndices(setOf(initialIndex))
+                }
+            },
+            onToggleMessageSelection = { index ->
+                chatHistory.getOrNull(index)?.timestamp?.let { timestamp ->
+                    selectedMessageTimestamps = if (timestamp in selectedMessageTimestamps) {
+                        selectedMessageTimestamps - timestamp
+                    } else {
+                        selectedMessageTimestamps + timestamp
+                    }
+                }
+            },
+            horizontalPadding = chatAreaHorizontalPadding.dp,
+            bubbleUserImageStyle = bubbleUserImageStyle,
+            bubbleAiImageStyle = bubbleAiImageStyle,
+            bubbleUserRoundedCornersEnabled = bubbleUserRoundedCornersEnabled,
+            bubbleAiRoundedCornersEnabled = bubbleAiRoundedCornersEnabled,
+            bubbleUserContentPaddingLeft = bubbleUserContentPaddingLeft,
+            bubbleUserContentPaddingRight = bubbleUserContentPaddingRight,
+            bubbleAiContentPaddingLeft = bubbleAiContentPaddingLeft,
+            bubbleAiContentPaddingRight = bubbleAiContentPaddingRight,
+            showChatFloatingDotsAnimation = showChatFloatingDotsAnimation,
+        )
+    }
+
     Box(modifier = modifier.fillMaxSize().padding(paddingValues)) {
         if (chatHeaderOverlayMode && chatHeaderTransparent) {
             // 覆盖模式：Header浮动在ChatArea之上
             Box(modifier = Modifier.fillMaxSize()) {
-                ChatArea(
-                        chatHistory = chatHistory,
-                        currentChatId = currentChatId,
-                        scrollState = scrollState,
-                        isLoading = isLoading,
-                        enableDialogs = enableMessageDialogs,
-                        userMessageColor = userMessageColor,
-                        aiMessageColor = aiMessageColor,
-                        userTextColor = userTextColor,
-                        aiTextColor = aiTextColor,
-                        systemMessageColor = systemMessageColor,
-                        systemTextColor = systemTextColor,
-                        thinkingBackgroundColor = thinkingBackgroundColor,
-                        thinkingTextColor = thinkingTextColor,
-                        hasBackgroundImage = hasBackgroundImage,
-                        modifier = Modifier.fillMaxSize(),
-                        onSelectMessageToEdit = onSelectMessageToEditCallback,
-                        onDeleteMessage = { index -> actualViewModel.deleteMessage(index) },
-                        onDeleteCurrentMessageVariant = { index ->
-                            actualViewModel.deleteCurrentMessageVariant(index)
-                        },
-                        onDeleteMessagesFrom = { index -> actualViewModel.deleteMessagesFrom(index) },
-                        onRollbackToMessage = { index -> pendingRollbackTimestamp = chatHistory.getOrNull(index)?.timestamp },
-                        onRegenerateMessage = { index -> actualViewModel.regenerateSingleAiMessage(index) },
-                        onSwitchMessageVariant = { index, targetVariantIndex ->
-                            actualViewModel.switchMessageVariant(index, targetVariantIndex)
-                        },
-                        onSpeakMessage = { content -> actualViewModel.speakMessage(content) },
-                        onAutoReadMessage = { content -> actualViewModel.enableAutoReadAndSpeak(content) },
-                        onReplyToMessage = { message -> actualViewModel.setReplyToMessage(message) },
-                        onToggleFavoriteMessage = { timestamp, isFavorite ->
-                            actualViewModel.setMessageFavorite(timestamp, isFavorite)
-                        },
-                        onCreateBranch = { timestamp -> actualViewModel.createBranch(timestamp) },
-                        onInsertSummary = { message -> actualViewModel.insertSummary(message) },
-                        onMentionRoleFromAvatar = { roleName -> actualViewModel.insertRoleMention(roleName) },
-                        autoScrollToBottom = autoScrollToBottom,
-                        onAutoScrollToBottomChange = onAutoScrollToBottomChange,
-                        hasOlderDisplayHistory = hasOlderDisplayHistory,
-                        hasNewerDisplayHistory = hasNewerDisplayHistory,
-                        isLoadingDisplayWindow = isLoadingDisplayWindow,
-                        selectionReadFailure = selectionReadState as? com.kiyori.data.repository.ChatSelectionReadState.Failed,
-                        onRetrySelectionRead = actualViewModel::retryCurrentChatSelection,
-                        loadFailure = chatWindowLoadFailure,
-                        onRetryDisplayWindow = actualViewModel::retryChatWindowLoad,
-                        onDismissDisplayWindowFailure = actualViewModel::dismissChatWindowLoadFailure,
-                        onLoadOlderDisplayWindow = {
-                            actualViewModel.loadOlderMessagesForCurrentChat()
-                        },
-                        onLoadNewerDisplayWindow = {
-                            actualViewModel.loadNewerMessagesForCurrentChat()
-                        },
-                        onShowLatestDisplayWindow = {
-                            actualViewModel.showLatestMessagesForCurrentChat()
-                        },
-                        loadMessageLocatorEntries = { chatId, query ->
-                            actualViewModel.loadChatMessageLocatorPreviews(chatId, query)
-                        },
-                        onRevealMessageForLocator = { targetTimestamp ->
-                            actualViewModel.revealMessageForCurrentChat(targetTimestamp)
-                        },
-                        topPadding = headerHeight,
-                        bottomPadding = bottomInset,
-                        chatStyle = chatStyle,
-                        cursorUserBubbleLiquidGlass = cursorUserBubbleLiquidGlass,
-                        cursorUserBubbleWaterGlass = cursorUserBubbleWaterGlass,
-                        bubbleUserBubbleLiquidGlass = bubbleUserBubbleLiquidGlass,
-                        bubbleUserBubbleWaterGlass = bubbleUserBubbleWaterGlass,
-                        bubbleAiBubbleLiquidGlass = bubbleAiBubbleLiquidGlass,
-                        bubbleAiBubbleWaterGlass = bubbleAiBubbleWaterGlass,
-                        isMultiSelectMode = isMultiSelectMode,
-                        selectedMessageIndices = selectedMessageIndices,
-                        onToggleMultiSelectMode = { initialIndex ->
-                            isMultiSelectMode = !isMultiSelectMode
-                            if (!isMultiSelectMode) {
-                                selectedMessageTimestamps = emptySet()
-                            } else if (initialIndex != null) {
-                                // 进入多选模式时，自动选中触发的消息
-                                selectMessageIndices(setOf(initialIndex))
-                            }
-                        },
-                        onToggleMessageSelection = { index ->
-                            chatHistory.getOrNull(index)?.timestamp?.let { timestamp ->
-                                selectedMessageTimestamps = if (timestamp in selectedMessageTimestamps) {
-                                    selectedMessageTimestamps - timestamp
-                                } else {
-                                    selectedMessageTimestamps + timestamp
-                                }
-                            }
-                        },
-                        horizontalPadding = chatAreaHorizontalPadding.dp,
-                        bubbleUserImageStyle = bubbleUserImageStyle,
-                        bubbleAiImageStyle = bubbleAiImageStyle,
-                        bubbleUserRoundedCornersEnabled = bubbleUserRoundedCornersEnabled,
-                        bubbleAiRoundedCornersEnabled = bubbleAiRoundedCornersEnabled,
-                        bubbleUserContentPaddingLeft = bubbleUserContentPaddingLeft,
-                        bubbleUserContentPaddingRight = bubbleUserContentPaddingRight,
-                        bubbleAiContentPaddingLeft = bubbleAiContentPaddingLeft,
-                        bubbleAiContentPaddingRight = bubbleAiContentPaddingRight,
-                        showChatFloatingDotsAnimation = showChatFloatingDotsAnimation,
-                )
+                renderChatArea(headerHeight)
                 ChatScreenHeader(
-                        modifier =
-                                Modifier.onGloballyPositioned { coordinates ->
-                                    headerHeight = with(density) { coordinates.size.height.toDp() }
-                                },
-                        actualViewModel = actualViewModel,
-                        showChatHistorySelector = showChatHistorySelector,
-                        chatHeaderTransparent = chatHeaderTransparent,
-                        chatHeaderHistoryIconColor = chatHeaderHistoryIconColor,
-                        chatHeaderPipIconColor = chatHeaderPipIconColor,
-                        onCharacterSwitcherClick = { onShowCharacterSelectorChange(true) }
+                    modifier =
+                        Modifier.onGloballyPositioned { coordinates ->
+                            headerHeight = with(density) { coordinates.size.height.toDp() }
+                        },
+                    actualViewModel = actualViewModel,
+                    showChatHistorySelector = showChatHistorySelector,
+                    chatHeaderTransparent = chatHeaderTransparent,
+                    chatHeaderHistoryIconColor = chatHeaderHistoryIconColor,
+                    chatHeaderPipIconColor = chatHeaderPipIconColor,
+                    onCharacterSwitcherClick = { onShowCharacterSelectorChange(true) }
                 )
             }
         } else {
             Column(modifier = Modifier.fillMaxSize()) {
                 ChatScreenHeader(
-                        actualViewModel = actualViewModel,
-                        showChatHistorySelector = showChatHistorySelector,
-                        chatHeaderTransparent = chatHeaderTransparent,
-                        chatHeaderHistoryIconColor = chatHeaderHistoryIconColor,
-                        chatHeaderPipIconColor = chatHeaderPipIconColor,
-                        onCharacterSwitcherClick = { onShowCharacterSelectorChange(true) }
+                    actualViewModel = actualViewModel,
+                    showChatHistorySelector = showChatHistorySelector,
+                    chatHeaderTransparent = chatHeaderTransparent,
+                    chatHeaderHistoryIconColor = chatHeaderHistoryIconColor,
+                    chatHeaderPipIconColor = chatHeaderPipIconColor,
+                    onCharacterSwitcherClick = { onShowCharacterSelectorChange(true) }
                 )
-                ChatArea(
-                        chatHistory = chatHistory,
-                        currentChatId = currentChatId,
-                        scrollState = scrollState,
-                        isLoading = isLoading,
-                        enableDialogs = enableMessageDialogs,
-                        userMessageColor = userMessageColor,
-                        aiMessageColor = aiMessageColor,
-                        userTextColor = userTextColor,
-                        aiTextColor = aiTextColor,
-                        systemMessageColor = systemMessageColor,
-                        systemTextColor = systemTextColor,
-                        thinkingBackgroundColor = thinkingBackgroundColor,
-                        thinkingTextColor = thinkingTextColor,
-                        hasBackgroundImage = hasBackgroundImage,
-                        modifier = Modifier.fillMaxSize(),
-                        onSelectMessageToEdit = onSelectMessageToEditCallback,
-                        onDeleteMessage = { index -> actualViewModel.deleteMessage(index) },
-                        onDeleteCurrentMessageVariant = { index ->
-                            actualViewModel.deleteCurrentMessageVariant(index)
-                        },
-                        onDeleteMessagesFrom = { index -> actualViewModel.deleteMessagesFrom(index) },
-                        onRollbackToMessage = { index -> pendingRollbackTimestamp = chatHistory.getOrNull(index)?.timestamp },
-                        onRegenerateMessage = { index -> actualViewModel.regenerateSingleAiMessage(index) },
-                        onSwitchMessageVariant = { index, targetVariantIndex ->
-                            actualViewModel.switchMessageVariant(index, targetVariantIndex)
-                        },
-                        onSpeakMessage = { content -> actualViewModel.speakMessage(content) },
-                        onReplyToMessage = { message -> actualViewModel.setReplyToMessage(message) },
-                        onToggleFavoriteMessage = { timestamp, isFavorite ->
-                            actualViewModel.setMessageFavorite(timestamp, isFavorite)
-                        },
-                        onCreateBranch = { timestamp -> actualViewModel.createBranch(timestamp) },
-                        onInsertSummary = { message -> actualViewModel.insertSummary(message) },
-                        onAutoReadMessage = { content -> actualViewModel.enableAutoReadAndSpeak(content) },
-                        onMentionRoleFromAvatar = { roleName -> actualViewModel.insertRoleMention(roleName) },
-                        autoScrollToBottom = autoScrollToBottom,
-                        onAutoScrollToBottomChange = onAutoScrollToBottomChange,
-                        hasOlderDisplayHistory = hasOlderDisplayHistory,
-                        hasNewerDisplayHistory = hasNewerDisplayHistory,
-                        isLoadingDisplayWindow = isLoadingDisplayWindow,
-                        selectionReadFailure = selectionReadState as? com.kiyori.data.repository.ChatSelectionReadState.Failed,
-                        onRetrySelectionRead = actualViewModel::retryCurrentChatSelection,
-                        loadFailure = chatWindowLoadFailure,
-                        onRetryDisplayWindow = actualViewModel::retryChatWindowLoad,
-                        onDismissDisplayWindowFailure = actualViewModel::dismissChatWindowLoadFailure,
-                        onLoadOlderDisplayWindow = {
-                            actualViewModel.loadOlderMessagesForCurrentChat()
-                        },
-                        onLoadNewerDisplayWindow = {
-                            actualViewModel.loadNewerMessagesForCurrentChat()
-                        },
-                        onShowLatestDisplayWindow = {
-                            actualViewModel.showLatestMessagesForCurrentChat()
-                        },
-                        loadMessageLocatorEntries = { chatId, query ->
-                            actualViewModel.loadChatMessageLocatorPreviews(chatId, query)
-                        },
-                        onRevealMessageForLocator = { targetTimestamp ->
-                            actualViewModel.revealMessageForCurrentChat(targetTimestamp)
-                        },
-                        bottomPadding = bottomInset,
-                        chatStyle = chatStyle,
-                        cursorUserBubbleLiquidGlass = cursorUserBubbleLiquidGlass,
-                        cursorUserBubbleWaterGlass = cursorUserBubbleWaterGlass,
-                        bubbleUserBubbleLiquidGlass = bubbleUserBubbleLiquidGlass,
-                        bubbleUserBubbleWaterGlass = bubbleUserBubbleWaterGlass,
-                        bubbleAiBubbleLiquidGlass = bubbleAiBubbleLiquidGlass,
-                        bubbleAiBubbleWaterGlass = bubbleAiBubbleWaterGlass,
-                        isMultiSelectMode = isMultiSelectMode,
-                        selectedMessageIndices = selectedMessageIndices,
-                        horizontalPadding = chatAreaHorizontalPadding.dp,
-                        onToggleMultiSelectMode = { initialIndex ->
-                            isMultiSelectMode = !isMultiSelectMode
-                            if (!isMultiSelectMode) {
-                                selectedMessageTimestamps = emptySet()
-                            } else if (initialIndex != null) {
-                                // 进入多选模式时，自动选中触发的消息
-                                selectMessageIndices(setOf(initialIndex))
-                            }
-                        },
-                        onToggleMessageSelection = { index ->
-                            chatHistory.getOrNull(index)?.timestamp?.let { timestamp ->
-                                selectedMessageTimestamps = if (timestamp in selectedMessageTimestamps) {
-                                    selectedMessageTimestamps - timestamp
-                                } else {
-                                    selectedMessageTimestamps + timestamp
-                                }
-                            }
-                        },
-                        showChatFloatingDotsAnimation = showChatFloatingDotsAnimation,
-                        bubbleUserImageStyle = bubbleUserImageStyle,
-                        bubbleAiImageStyle = bubbleAiImageStyle,
-                        bubbleUserRoundedCornersEnabled = bubbleUserRoundedCornersEnabled,
-                        bubbleAiRoundedCornersEnabled = bubbleAiRoundedCornersEnabled,
-                        bubbleUserContentPaddingLeft = bubbleUserContentPaddingLeft,
-                        bubbleUserContentPaddingRight = bubbleUserContentPaddingRight,
-                        bubbleAiContentPaddingLeft = bubbleAiContentPaddingLeft,
-                        bubbleAiContentPaddingRight = bubbleAiContentPaddingRight,
-                )
+                renderChatArea(0.dp)
             }
         }
 
@@ -1026,8 +979,9 @@ fun ChatScreenContent(
                 MessageEditor(
                     editingMessageContent = editingMessageContent,
                     onCancel = {
-                        // 重发是异步的；在服务报告前置失败或结果未知前保留编辑草稿。
-                        // 成功后的输入清理由消息处理状态观察负责，不能在启动协程后立即丢稿。
+                        // 关闭编辑器并重置编辑目标；重发流程的草稿保留由重发状态机独立管理，
+                        // 不能把 onCancel 置空导致取消、右上角关闭和保存完成后都无法退出弹窗。
+                        clearEditingState()
                     },
                     onSave = saveEdit@{ submittedContent ->
                         val target = editingTarget
@@ -1044,20 +998,18 @@ fun ChatScreenContent(
                             actualViewModel.showToast(observableResources.getString(R.string.chat_invalid_message_index))
                             return@resendEdit
                         }
-                        if (index >= 0) {
-                            val currentChat = chatHistories.find { it.id == currentChatId }
-                            val hasWorkspace = !currentChat?.workspace.isNullOrBlank()
+                        val editedContent = editingMessageContent.value
+                        val currentChat = chatHistories.find { it.id == currentChatId }
+                        val hasWorkspace = !currentChat?.workspace.isNullOrBlank()
 
-                            if (hasWorkspace) {
-                                pendingRewindTimestamp = chatHistory.getOrNull(index)?.timestamp
-                                pendingRewindContent = editingMessageContent.value
-                            } else {
-                                // 没有绑定工作区时，直接执行编辑并重发，无需确认弹窗
-                                actualViewModel.rewindAndResendMessage(index, editingMessageContent.value)
-                            }
+                        if (hasWorkspace) {
+                            pendingRewindTimestamp = chatHistory.getOrNull(index)?.timestamp
+                            pendingRewindContent = editedContent
+                        } else {
+                            // 没有绑定工作区时，直接执行编辑并重发，无需确认弹窗
+                            actualViewModel.rewindAndResendMessage(index, editedContent)
                         }
-                        editingMessageIndex.value = null
-                        editingMessageContent.value = ""
+                        clearEditingState()
                     },
                     showResendButton = editingMessageType == "user"
                 )

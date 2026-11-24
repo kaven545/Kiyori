@@ -161,12 +161,20 @@ object AIMessageManager {
         // 1. 构建回复标签（如果有回复消息）
         val replyTagStartTime = messageTimingNow()
         val replyTag = replyToMessage?.let { message ->
-            val cleanContent = message.content
-                .replace(Regex("<[^>]*>"), "") // 移除XML标签
-                .trim()
-                .let { if (it.length > 100) it.take(100) + "..." else it }
+            val cleanContent =
+                com.kiyori.feature.chat.components.cleanMessageContentForReplyPreview(
+                    content = message.content,
+                    maxLength = 100,
+                )
 
-            val roleName = message.roleName
+            val roleName =
+                message.roleName.trim().ifBlank {
+                    if (message.sender == "user") {
+                        context.getString(R.string.message_role_user)
+                    } else {
+                        "AI"
+                    }
+                }.replace("\"", "'")
             val instruction = context.getString(R.string.ai_message_replying_to_previous)
             "<reply_to sender=\"${roleName}\" timestamp=\"${message.timestamp}\">${instruction}\"${cleanContent}\"</reply_to>"
         } ?: ""

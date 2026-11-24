@@ -364,10 +364,11 @@ fun ClassicChatInputSection(
                         
                         Spacer(modifier = Modifier.width(8.dp))
                         
-                        val previewText = message.content
-                            .replace(Regex("<[^>]*>"), "") // 移除XML标签
-                            .trim()
-                            .let { if (it.length > 50) it.take(50) + "..." else it }
+                        val previewText =
+                            com.kiyori.feature.chat.components.cleanMessageContentForReplyPreview(
+                                content = message.content,
+                                maxLength = 50,
+                            )
                         Text(
                             text = "${stringResource(R.string.reply_message)}: $previewText",
                             style = MaterialTheme.typography.bodySmall,

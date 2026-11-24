@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -67,42 +68,60 @@ fun MessageInfoDialog(
         onDismissRequest = onDismiss,
         title = { Text(text = stringResource(R.string.message_info_title)) },
         text = {
-            Column(
-                modifier = Modifier.verticalScroll(rememberScrollState()),
-                verticalArrangement = Arrangement.spacedBy(12.dp)
-            ) {
-                MessageInfoCard {
-                    MessageInfoTwoColumnRow(
-                        leftLabel = stringResource(R.string.message_info_sender),
-                        leftValue = displaySender,
-                        rightLabel = stringResource(R.string.message_info_role_name),
-                        rightValue = message.roleName.ifBlank { unavailable }
-                    )
-                    MessageInfoTwoColumnRow(
-                        leftLabel = stringResource(R.string.message_info_provider),
-                        leftValue = message.provider.ifBlank { unavailable },
-                        rightLabel = stringResource(R.string.message_info_model_name),
-                        rightValue = message.modelName.ifBlank { unavailable }
-                    )
-                }
+            SelectionContainer {
+                val cleanCharCount = remember(message.content) { cleanMessageContentForCopy(message.content).length }
+                Column(
+                    modifier = Modifier.verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    MessageInfoCard {
+                        MessageInfoTwoColumnRow(
+                            leftLabel = stringResource(R.string.message_info_sender),
+                            leftValue = displaySender,
+                            rightLabel = stringResource(R.string.message_info_role_name),
+                            rightValue = message.roleName.ifBlank { unavailable }
+                        )
+                        MessageInfoTwoColumnRow(
+                            leftLabel = stringResource(R.string.message_info_provider),
+                            leftValue = message.provider.ifBlank { unavailable },
+                            rightLabel = stringResource(R.string.message_info_model_name),
+                            rightValue = message.modelName.ifBlank { unavailable }
+                        )
+                        MessageInfoTwoColumnRow(
+                            leftLabel = stringResource(R.string.message_info_char_count),
+                            leftValue = stringResource(R.string.chat_copy_sheet_char_count, cleanCharCount),
+                            rightLabel = stringResource(R.string.message_info_variant),
+                            rightValue =
+                                if (message.variantCount > 1) {
+                                    stringResource(
+                                        R.string.chat_message_variant_counter,
+                                        message.selectedVariantIndex + 1,
+                                        message.variantCount,
+                                    )
+                                } else {
+                                    "1/1"
+                                }
+                        )
+                    }
 
-                MessageInfoCard {
-                    MessageInfoTwoColumnRow(
-                        leftLabel = stringResource(R.string.message_info_message_time),
-                        leftValue = formatTimestamp(message.timestamp),
-                        rightLabel = stringResource(R.string.message_info_sent_at),
-                        rightValue = formatTimestamp(message.sentAt)
-                    )
-                    MessageInfoTwoColumnRow(
-                        leftLabel = stringResource(R.string.message_info_wait_duration),
-                        leftValue = formatDuration(message.waitDurationMs),
-                        rightLabel = stringResource(R.string.message_info_output_duration),
-                        rightValue = formatDuration(message.outputDurationMs)
-                    )
-                }
+                    MessageInfoCard {
+                        MessageInfoTwoColumnRow(
+                            leftLabel = stringResource(R.string.message_info_message_time),
+                            leftValue = formatTimestamp(message.timestamp),
+                            rightLabel = stringResource(R.string.message_info_sent_at),
+                            rightValue = formatTimestamp(message.sentAt)
+                        )
+                        MessageInfoTwoColumnRow(
+                            leftLabel = stringResource(R.string.message_info_wait_duration),
+                            leftValue = formatDuration(message.waitDurationMs),
+                            rightLabel = stringResource(R.string.message_info_output_duration),
+                            rightValue = formatDuration(message.outputDurationMs)
+                        )
+                    }
 
-                MessageInfoCard {
-                    MessageInfoTokenRow(message.messageTokenStatistics())
+                    MessageInfoCard {
+                        MessageInfoTokenRow(message.messageTokenStatistics())
+                    }
                 }
             }
         },

@@ -959,6 +959,21 @@ fun KiyoriApp(
                     ),
                 )
             },
+            com.kiyori.app.ai.navigation.LocalSearchWebText provides { rawQuery ->
+                scope.launch {
+                    val request =
+                        resolveKiyoriWebSearchRequest(
+                            rawQuery = rawQuery,
+                            searchEngine = browserHistoryStore.value.searchEngineFlow.first(),
+                            profile =
+                                browserCoordinator.value
+                                    .newSessionProfileState()
+                                    .defaultProfile,
+                            source = KiyoriBrowserSearchSource.BROWSER_HOME,
+                        )
+                    request?.let(::submitWebSearch)
+                }
+            },
         ) {
             KiyoriAppShell(
                 state = shellState,
