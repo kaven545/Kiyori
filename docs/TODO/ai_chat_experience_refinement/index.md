@@ -4,6 +4,58 @@ status: verification_pending
 
 # AI 对话全界面与交互优化
 
+## 2026-11-24 对话弹窗、文本选择与阅读排版
+
+状态：`verification_pending`（实现与本机验证完成，设备现场待验）。基线：干净
+`main / 27632f77b22e407842977f8d523056d2e943c75f`。
+用户授权完成本轮实现、验证、提交与推送 `origin/main`。
+
+- 目标与范围：用户/AI 消息长按菜单采用页面背景，至少 48dp 的可增长行及选项分隔线；
+  Agent/经典输入区及嵌套弹窗共享页面背景；选择文本只出现应用工具条，避让消息状态栏；
+  默认 Cursor 正文字号、行距和段距适度增大。
+- 非目标：不改变消息内容、模型请求、数据协议、字体偏好或依赖，不操作设备及发布附件。
+- 方案：复用对话子树的 popup token 覆盖（含外层挂载的记忆/角色弹窗），保留全局其他表面；拦截新旧 Compose 选择菜单入口；
+  用实际测量的状态栏范围排除工具条落点；静态与流式回复共用阅读基线。
+  `@` / `/` 建议菜单清理失效的输入框透明/玻璃样式投影，统一为不透明 popup 表面，输入框本身不变。
+- 风险与回滚：大字/短窗口菜单需滚动；状态栏坐标随滚动更新；仅按本轮精确差异回滚，不改用户数据。
+- 阶段：定位、实现、针对性回归、文档检查、串行 Debug 与实包核验已完成；
+  本轮交付使用精确候选提交及远端 ref 核对，设备验收单独保留。
+- 验收：菜单顺序/禁用逻辑不变，工具条几何、大字布局和菜单抑制有定向回归；Debug APK 成功生成；
+  真机的 OEM 选条、手柄拖动、键盘与视觉体验保持 `verification_pending`，不以宿主测试代替。
+
+### 本机验证与产物
+
+以下为 2026-11-24 本机证据，Python 使用项目 `.venv`，Gradle 和 APK 审计使用合同 JDK。
+
+| 检查 | 结果与范围 |
+| --- | --- |
+| 定向回归 | `:app:testDebugUnitTest` 筛选四类：`ChatMessageTextSelectionTest` 12 项、`ChatOverlayLayoutTest` 2 项、`ChatTextSelectionInteractionTest` 2 项、`KiyoriSurfaceTokensTest` 3 项；最终 19 项通过，0 失败、错误、跳过 |
+| 实际 Compose 交互 | API 35 宿主：非空长按选区、只读、系统菜单 provider 零调用、六个选项滚动点击、窄屏及两倍字体避让；实际截图已审阅 |
+| 宿主测试边界 | Robolectric 的 Magnifier 没有真实 Surface，只替代放大镜窗口绘制，手势、选区及菜单仍走生产代码；不证明设备放大镜视觉效果 |
+| 文档与正式准备 | `check_documentation.py --base 27632f77b22e407842977f8d523056d2e943c75f`：615 文件、0 问题；`check_formal_readiness.py --repository . --require-main`：PASS |
+| 最终串行 Debug | `gradlew.bat :app:assembleDebug --no-daemon --console=plain`：BUILD SUCCESSFUL，1m49s，332 tasks |
+| 实包独立审计 | `tools/android/audit_android.py`：PASS；用本机 keystore 公共证书独立取得签名锚点，验证身份、唯一 launcher、V2、ZIP/ELF 16KB、80 个 native 库、必要 JNI/DEX 与运行时内容 |
+| 旁车 | `tools/android/export_android.py`：身份、native 模式和稳定字节通过；构建来自上述起点的 dirty 工作树，如实保留来源，不事后改标构建提交 |
+
+产物为 `build/android/app/outputs/apk/debug/app-debug.apk`，709860702 bytes；
+身份保持 `com.kiyori / 0.1.0 / 1 / arm64-v8a / native`。
+SHA-256：`2f562a681129fbdee8a48c0879ed90fe106b88f8705eff2500df5ea46a206ce2`。
+审计报告为忽略的 `work/chat-overlay-apk-audit.json`，最终测试及构建日志为
+`work/chat-overlay-tests-final-tree.log`、`work/chat-overlay-assemble-debug.log`。
+没有安装设备或更新 Release 附件。
+
+### 扩展架构审查
+
+全仓 `check_architecture_boundaries.py --require-main --base 27632f77b22e407842977f8d523056d2e943c75f`
+仍失败，18 项：13 项依赖问题、稳定标识计数、根组合快照、语义主题消费者和两项日志合同问题。
+本轮将排版辅助归入 `design/theme`，只删除已退役 `MentionSuggestionPanelStyle` 的精确继承依赖记录，
+没有新增宽泛豁免。使用起点 Git 源码快照运行同一 ownership 检查，起点/当前各 13 项，
+归一化行号后新增与移除均为 0。其余差异的来源分别核对为未修改的根组合源码、未修改的
+onboarding/日志消费者及本轮无增删的稳定标识；原有旧 logger 文件未改。
+这些属于当前基线欠账，不把本轮交付写成全仓架构通过，也不扩展修复无关子系统。
+原报告和起点比对证据在忽略的 `work/chat-overlay-architecture*.json` 与
+`work/chat-overlay-other-baseline-evidence.json`。
+
 ## 2026-11-21 拍照工作台第二轮：浮球回原应用、像素对齐与答案排版
 
 状态：`verification_pending`。起点 `34320b7d6`。代码、定向单元与构建验证见下方记录；

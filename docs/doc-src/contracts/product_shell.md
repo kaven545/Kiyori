@@ -206,6 +206,14 @@ MainActivity 保持稳定 Manifest 启动入口、公开 action/extra、Android 
 
 内容主画布使用根 `background`，浅色为白色，供首页、AI对话与全屏搜索继承；普通顶栏、
 共享设置头部与主底栏使用 `surface`，浅色同为白色，选中图标镂空与底栏同色。
+AI 消息长按菜单与文本选择工具条使用同一画布色、零色调叠加；菜单行至少 48dp，
+随字体增高，选项间使用细分隔线。对话宿主通过 `LocalKiyoriPopupContainerColor` 将模型、
+设置、附件及其嵌套确认弹窗的 popup 表面统一为 `background`，不改变其他页面的 popup token。
+`@` / `/` 建议菜单同样使用不透明 popup 表面，不再继承输入框的透明或玻璃效果；输入框本身的偏好保留。
+原地选文同时拦截新旧 Compose 菜单入口，保留应用选择条与手柄；工具条按实时状态栏边界
+避让“选择文本 / 退出选择”，无可用空间时不覆盖退出入口。默认 Cursor 正文使用 bodyLarge，
+用户消息行高为字号的 1.6 倍；AI Canvas 行距在用户倍率上增加 12%，段距增加 4dp，
+静态和流式共用同一基线，字体、字号缩放和既有排版偏好继续生效。
 设置、工具箱和文件首页按用途消费 `KiyoriSurfaceColors.groupedPage`：浅色投影
 `surfaceContainer` 的浅灰，深色投影 `background`；分组使用 `surfaceContainerLow` 的平面容器。
 设置分组标题和当前值使用 `primary` 强调，细分隔线与辅助说明降低视觉权重。

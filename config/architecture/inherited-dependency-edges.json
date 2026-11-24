@@ -2994,12 +2994,6 @@
     {
       "owner": "operit-ui--com-kiyori-feature-chat",
       "path": "apps/android/src/main/java/com/kiyori/feature/chat/screens/AIChatScreen.kt",
-      "import": "com.kiyori.feature.chat.webview.MentionSuggestionPanelStyle",
-      "count": 1
-    },
-    {
-      "owner": "operit-ui--com-kiyori-feature-chat",
-      "path": "apps/android/src/main/java/com/kiyori/feature/chat/screens/AIChatScreen.kt",
       "import": "com.kiyori.feature.chat.webview.computer.ComputerScreen",
       "count": 1
     },

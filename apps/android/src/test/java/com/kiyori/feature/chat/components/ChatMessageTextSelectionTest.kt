@@ -5,6 +5,7 @@ import androidx.compose.ui.unit.IntSize
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
+import org.junit.Assert.assertNull
 import org.junit.Test
 
 class ChatMessageTextSelectionTest {
@@ -167,6 +168,52 @@ class ChatMessageTextSelectionTest {
             )
 
         assertEquals(IntOffset(x = 290, y = 140), offset)
+    }
+
+    @Test
+    fun fullSelectionToolbar_avoidsVisibleMessageBanner() {
+        assertEquals(IntOffset(40, 198), chatTextSelectionToolbarOffset(
+            area = IntSize(360, 640), menu = IntSize(280, 48),
+            anchorCenterXPx = 180, anchorTopYPx = 188, anchorBottomYPx = 1200,
+            topInsetPx = 60, bottomInsetPx = 100, marginPx = 10,
+            bannerTopYPx = 64, bannerBottomYPx = 188,
+        ))
+    }
+
+    @Test
+    fun toolbar_usesSpaceAboveLowBannerAndIgnoresOffscreenBanner() {
+        // 选区已低于可用区域，先贴底；贴底与状态栏冲突后使用状态栏上方的最近空位。
+        assertEquals(IntOffset(40, 142), chatTextSelectionToolbarOffset(
+            IntSize(360, 400), IntSize(280, 48), 180, 260, 900, 60, 100, 10, 200, 260,
+        ))
+        assertEquals(IntOffset(40, 70), chatTextSelectionToolbarOffset(
+            IntSize(360, 400), IntSize(280, 48), 180, -300, 900, 60, 100, 10, -380, -320,
+        ))
+    }
+
+    @Test
+    fun toolbar_doesNotCoverExitOrInputWhenWindowHasNoSpace() {
+        assertNull(chatTextSelectionToolbarOffset(
+            IntSize(360, 180), IntSize(280, 48), 180, 100, 900, 60, 100, 10,
+        ))
+        assertNull(chatTextSelectionToolbarOffset(
+            IntSize(360, 250), IntSize(280, 48), 180, 170, 900, 60, 60, 10, 60, 170,
+        ))
+    }
+
+    @Test
+    fun toolbar_neverIntersectsBannerAcrossScrollingAndFontSizes() {
+        for (height in listOf(48, 72, 96)) {
+            for (bannerTop in -200..600 step 20) {
+                val bannerBottom = bannerTop + 60
+                val offset = chatTextSelectionToolbarOffset(
+                    IntSize(280, 500), IntSize(260, height), 140,
+                    bannerBottom, bannerBottom + 900, 56, 100, 10, bannerTop, bannerBottom,
+                ) ?: continue
+                assertTrue(offset.y >= 66 && offset.y + height <= 390)
+                assertTrue(offset.y + height + 10 <= bannerTop || offset.y >= bannerBottom + 10)
+            }
+        }
     }
 
     @Test

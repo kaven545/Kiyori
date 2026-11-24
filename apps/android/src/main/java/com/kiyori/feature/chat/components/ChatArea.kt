@@ -28,6 +28,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -1156,8 +1157,8 @@ private fun MessageItem(
             onDismissRequest = { showContextMenu = false },
             modifier = Modifier.widthIn(min = 148.dp, max = 200.dp),
             shape = RoundedCornerShape(14.dp),
-            containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
-            tonalElevation = 2.dp,
+            containerColor = MaterialTheme.colorScheme.background,
+            tonalElevation = 0.dp,
             shadowElevation = 6.dp,
             properties = PopupProperties(
                 focusable = true,
@@ -1165,7 +1166,8 @@ private fun MessageItem(
                 dismissOnClickOutside = true
             )
         ) {
-            menuActions.forEach { actionSpec ->
+            menuActions.forEachIndexed { actionIndex, actionSpec ->
+                if (actionIndex > 0) MessageActionMenuDivider()
                 val (labelRes, icon) =
                     when (actionSpec.id) {
                         ChatMessageActionId.COPY -> R.string.chat_menu_copy to Icons.Outlined.ContentCopy
@@ -1232,11 +1234,8 @@ private fun MessageItem(
             }
 
             if (isActionable && !isHiddenUserMessage && pluginMenuItems.isNotEmpty()) {
-                HorizontalDivider(
-                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
-                    color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f),
-                )
                 pluginMenuItems.forEach { pluginMenuItem ->
+                    MessageActionMenuDivider()
                     CompactMessageActionMenuItem(
                         label = pluginMenuItem.title,
                         icon =
@@ -1390,11 +1389,10 @@ private fun MessageItem(
 }
 
 /**
- * 紧凑型消息操作菜单行（34dp 高度），绕过 Material3 DropdownMenuItem 内置的 48dp 最小高度，
- * 让 11 项完整操作在常规屏高下一次尽收眼底且触控清晰。
+ * 消息菜单保留至少 48dp 触控区，大字体按内容增高；长菜单由 DropdownMenu 自身滚动。
  */
 @Composable
-private fun CompactMessageActionMenuItem(
+internal fun CompactMessageActionMenuItem(
     label: String,
     icon: ImageVector,
     enabled: Boolean = true,
@@ -1417,16 +1415,16 @@ private fun CompactMessageActionMenuItem(
         modifier =
             Modifier
                 .fillMaxWidth()
-                .height(34.dp)
+                .heightIn(min = 48.dp)
                 .clickable(enabled = enabled, role = Role.Button, onClick = onClick)
-                .padding(horizontal = 12.dp),
+                .padding(horizontal = 14.dp, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Icon(
             imageVector = icon,
             contentDescription = null,
             tint = iconTint,
-            modifier = Modifier.size(16.dp),
+            modifier = Modifier.size(18.dp),
         )
         Spacer(modifier = Modifier.width(10.dp))
         Text(
@@ -1437,6 +1435,14 @@ private fun CompactMessageActionMenuItem(
             overflow = TextOverflow.Ellipsis,
         )
     }
+}
+
+@Composable
+private fun MessageActionMenuDivider() {
+    HorizontalDivider(
+        modifier = Modifier.padding(horizontal = 12.dp),
+        color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f),
+    )
 }
 
 @OptIn(ExperimentalComposeUiApi::class)

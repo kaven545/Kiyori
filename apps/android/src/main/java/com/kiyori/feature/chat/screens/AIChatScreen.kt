@@ -127,7 +127,6 @@ import com.kiyori.feature.chat.viewmodel.ChatHistoryDisplayMode
 import com.kiyori.feature.chat.viewmodel.ChatViewModel
 import com.kiyori.feature.chat.viewmodel.PendingMessageQueueState
 import com.kiyori.feature.chat.webview.MentionSuggestionPanel
-import com.kiyori.feature.chat.webview.MentionSuggestionPanelStyle
 import com.kiyori.feature.chat.webview.computer.ComputerScreen
 import com.kiyori.feature.chat.webview.workspace.WorkspaceScreen
 import com.kiyori.platform.util.AppLogger
@@ -172,6 +171,44 @@ fun AIChatScreen(
         onNavigateToModelPrompts: () -> Unit = {},
         onNavigateToPackageManager: () -> Unit = {},
         onGestureConsumed: (Boolean) -> Unit = {}
+) {
+    // 同一聊天宿主覆盖输入面板及其在外层挂载的角色、记忆等弹窗，避免分支重新回到灰色。
+    CompositionLocalProvider(
+        com.kiyori.design.theme.LocalKiyoriPopupContainerColor provides MaterialTheme.colorScheme.background,
+    ) {
+        AIChatScreenContent(
+            padding = padding,
+            viewModel = viewModel,
+            isFloatingMode = isFloatingMode,
+            onLoading = onLoading,
+            onError = onError,
+            hasBackgroundImage = hasBackgroundImage,
+            onNavigateToSettings = onNavigateToSettings,
+            onNavigateToUserPreferences = onNavigateToUserPreferences,
+            onNavigateToModelConfig = onNavigateToModelConfig,
+            onNavigateToModelPrompts = onNavigateToModelPrompts,
+            onNavigateToPackageManager = onNavigateToPackageManager,
+            onGestureConsumed = onGestureConsumed,
+        )
+    }
+}
+
+@RequiresApi(Build.VERSION_CODES.O)
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun AIChatScreenContent(
+    padding: PaddingValues,
+    viewModel: ChatViewModel?,
+    isFloatingMode: Boolean,
+    onLoading: (Boolean) -> Unit,
+    onError: (String) -> Unit,
+    hasBackgroundImage: Boolean,
+    onNavigateToSettings: () -> Unit,
+    onNavigateToUserPreferences: () -> Unit,
+    onNavigateToModelConfig: () -> Unit,
+    onNavigateToModelPrompts: () -> Unit,
+    onNavigateToPackageManager: () -> Unit,
+    onGestureConsumed: (Boolean) -> Unit,
 ) {
     val context = LocalContext.current
     val localizedResources = LocalResources.current
@@ -1297,14 +1334,6 @@ val actualViewModel: ChatViewModel =
             actualViewModel = actualViewModel,
             bottomBarHeightPx = bottomBarHeightPx,
             inputBarTranslationYPx = inputBarTranslationYPx,
-            panelStyle =
-                MentionSuggestionPanelStyle(
-                    hasBackgroundImage = effectiveHasBackgroundImage,
-                    chatInputTransparent = chatInputTransparent,
-                    chatInputFloating = chatInputFloating,
-                    chatInputLiquidGlass = chatInputLiquidGlass,
-                    chatInputWaterGlass = chatInputWaterGlass,
-                ),
         )
 
         val workspaceOverlayModifier =
@@ -2293,7 +2322,6 @@ private fun MentionSuggestionOverlay(
     actualViewModel: ChatViewModel,
     bottomBarHeightPx: Int,
     inputBarTranslationYPx: Float,
-    panelStyle: MentionSuggestionPanelStyle,
 ) {
     val density = LocalDensity.current
     val showMentionSuggestionPanel by actualViewModel.showMentionSuggestionPanel.collectAsState()
@@ -2332,7 +2360,6 @@ private fun MentionSuggestionOverlay(
                             ) { it / 4 },
                         ),
                 viewModel = actualViewModel,
-                panelStyle = panelStyle,
                 onFileSelected = { relativePath ->
                     actualViewModel.selectMentionWorkspaceEntry(relativePath)
                 },

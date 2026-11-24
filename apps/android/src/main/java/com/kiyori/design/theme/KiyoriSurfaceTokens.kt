@@ -4,6 +4,7 @@ import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.unit.dp
@@ -41,4 +42,10 @@ internal fun resolveKiyoriSurfaceColors(scheme: ColorScheme): KiyoriSurfaceColor
     )
 
 @Composable
-fun kiyoriSurfaceColors(): KiyoriSurfaceColors = resolveKiyoriSurfaceColors(MaterialTheme.colorScheme)
+fun kiyoriSurfaceColors(): KiyoriSurfaceColors {
+    val colors = resolveKiyoriSurfaceColors(MaterialTheme.colorScheme)
+    return LocalKiyoriPopupContainerColor.current?.let { colors.copy(popup = it) } ?: colors
+}
+
+/** 对话宿主的所有嵌套弹窗共享画布色，不改写其他页面或用户的输入框配色。 */
+val LocalKiyoriPopupContainerColor = compositionLocalOf<Color?> { null }

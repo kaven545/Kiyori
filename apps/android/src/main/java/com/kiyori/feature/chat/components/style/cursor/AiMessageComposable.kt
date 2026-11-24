@@ -22,7 +22,8 @@ import com.ai.assistance.operit.data.model.ChatMessage
 import com.kiyori.data.preferences.DisplayPreferencesManager
 import com.kiyori.data.preferences.ToolCollapseMode
 import com.kiyori.data.preferences.UserPreferencesManager
-import com.kiyori.design.theme.ProvideAiMarkdownTextLayoutSettings
+import com.kiyori.design.theme.ProvideChatMessageTextLayout
+import com.kiyori.design.theme.chatMessageTextStyle
 import com.kiyori.feature.chat.components.ChatMessageHeightMemory
 import com.kiyori.feature.chat.components.LinkPreviewDialog
 import com.kiyori.feature.chat.components.part.CustomXmlRenderer
@@ -115,7 +116,7 @@ fun AiMessageComposable(
         }
     }
 
-    ProvideAiMarkdownTextLayoutSettings {
+    ProvideChatMessageTextLayout {
         Column(
             modifier =
                 Modifier
@@ -184,6 +185,7 @@ fun AiMessageComposable(
 
                 StreamMarkdownRenderer(
                     markdownStream = charStream,
+                    fontSize = chatMessageTextStyle().fontSize,
                     textColor = textColor,
                     backgroundColor = backgroundColor,
                     onLinkClick = rememberedOnLinkClick,
@@ -198,6 +200,7 @@ fun AiMessageComposable(
                 // 共享相同的state，避免重新计算nodes等状态
                 StreamMarkdownRenderer(
                     content = message.content,
+                    fontSize = chatMessageTextStyle().fontSize,
                     textColor = textColor,
                     backgroundColor = backgroundColor,
                     onLinkClick = rememberedOnLinkClick,

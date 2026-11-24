@@ -20,6 +20,10 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.contextmenu.provider.LocalTextContextMenuDropdownProvider
+import androidx.compose.foundation.text.contextmenu.provider.LocalTextContextMenuToolbarProvider
+import androidx.compose.foundation.text.contextmenu.provider.TextContextMenuDataProvider
+import androidx.compose.foundation.text.contextmenu.provider.TextContextMenuProvider
 import androidx.compose.foundation.text.selection.LocalTextSelectionColors
 import androidx.compose.foundation.text.selection.TextSelectionColors
 import androidx.compose.material3.CircularProgressIndicator
@@ -65,7 +69,8 @@ import androidx.compose.ui.unit.dp
 import com.ai.assistance.operit.R
 import com.ai.assistance.operit.data.model.ChatMessage
 import com.kiyori.design.theme.KiyoriUiShapes
-import com.kiyori.design.theme.ProvideAiMarkdownTextLayoutSettings
+import com.kiyori.design.theme.ProvideChatMessageTextLayout
+import com.kiyori.design.theme.chatMessageTextStyle
 import com.kiyori.platform.util.LatexMathMlConverter
 import com.kiyori.ui.common.markdown.markdownToPlainTextForCopy
 import kotlin.math.roundToInt
@@ -90,6 +95,13 @@ internal object SuppressSystemTextToolbar : TextToolbar {
     override fun hide() = Unit
 }
 
+// 新版 Foundation 不再只经过 LocalTextToolbar；同时拦截触控浮条和鼠标上下文菜单。
+internal object SuppressSystemTextContextMenu : TextContextMenuProvider {
+    override suspend fun showTextContextMenu(dataProvider: TextContextMenuDataProvider) {
+        awaitCancellation()
+    }
+}
+
 internal data class ChatInlineTextSelectionSnapshot(
     val messageTimestamp: Long,
     val selectedText: String,
@@ -97,6 +109,8 @@ internal data class ChatInlineTextSelectionSnapshot(
     val anchorRootCenterX: Float,
     val anchorRootTopY: Float,
     val anchorRootBottomY: Float,
+    val bannerRootTopY: Float? = null,
+    val bannerRootBottomY: Float? = null,
 )
 
 internal enum class ChatMessageActionId {
@@ -221,24 +235,34 @@ internal fun chatTextSelectionToolbarOffset(
     topInsetPx: Int,
     bottomInsetPx: Int,
     marginPx: Int,
-): IntOffset {
+    bannerTopYPx: Int? = null,
+    bannerBottomYPx: Int? = null,
+): IntOffset? {
     val safeLeft = marginPx.coerceAtMost((area.width - menu.width).coerceAtLeast(0))
     val maxX = (area.width - menu.width - marginPx).coerceAtLeast(safeLeft)
     val x = (anchorCenterXPx - menu.width / 2).coerceIn(safeLeft, maxX)
 
-    val safeTop = (topInsetPx + marginPx).coerceAtMost((area.height - menu.height).coerceAtLeast(0))
-    val safeBottom = (area.height - bottomInsetPx - marginPx).coerceAtLeast(safeTop + menu.height)
-    val maxY = (safeBottom - menu.height).coerceAtLeast(safeTop)
+    val safeTop = (topInsetPx + marginPx).coerceAtLeast(0)
+    val maxY = area.height - bottomInsetPx - marginPx - menu.height
+    if (maxY < safeTop) return null
 
     val aboveY = anchorTopYPx - menu.height - marginPx
     val belowY = anchorBottomYPx + marginPx
-    val y =
-        when {
-            aboveY in safeTop..maxY -> aboveY
-            belowY in safeTop..maxY -> belowY
-            anchorTopYPx > maxY -> maxY
-            else -> safeTop
-        }
+    // 全选时选区常横跨整屏；避让实际测量的消息状态栏，不能仅按页面顶栏留白。
+    val candidates = buildList {
+        add(aboveY)
+        add(belowY)
+        add(if (anchorTopYPx > maxY) maxY else safeTop)
+        bannerBottomYPx?.let { add(it + marginPx) }
+        bannerTopYPx?.let { add(it - menu.height - marginPx) }
+        add(maxY)
+    }
+    val y = candidates.firstOrNull { candidate ->
+        candidate in safeTop..maxY &&
+            (bannerTopYPx == null || bannerBottomYPx == null ||
+                candidate + menu.height + marginPx <= bannerTopYPx ||
+                candidate >= bannerBottomYPx + marginPx)
+    } ?: return null
     return IntOffset(x = x, y = y)
 }
 
@@ -301,8 +325,8 @@ internal fun ChatTextSelectionToolbar(
             Surface(
                 shape = RoundedCornerShape(24.dp),
                 shadowElevation = 8.dp,
-                tonalElevation = 3.dp,
-                color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                tonalElevation = 0.dp,
+                color = MaterialTheme.colorScheme.background,
                 contentColor = MaterialTheme.colorScheme.onSurface,
                 border =
                     BorderStroke(
@@ -321,7 +345,7 @@ internal fun ChatTextSelectionToolbar(
                         Box(
                             modifier =
                                 Modifier
-                                    .defaultMinSize(minHeight = 40.dp)
+                                    .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                                     .clickable(
                                         enabled = enabled,
                                         role = Role.Button,
@@ -367,9 +391,12 @@ internal fun ChatTextSelectionToolbar(
                 topInsetPx = topInsetPx,
                 bottomInsetPx = bottomInsetPx,
                 marginPx = marginPx,
+                bannerTopYPx = snapshot.bannerRootTopY?.let { (it - areaRootOffset.y).roundToInt() },
+                bannerBottomYPx = snapshot.bannerRootBottomY?.let { (it - areaRootOffset.y).roundToInt() },
             )
         layout(constraints.maxWidth, constraints.maxHeight) {
-            placeable.place(offset.x, offset.y)
+            // 极短窗口无可用空间时保留退出入口，不把工具条强行盖在状态栏/输入框上。
+            offset?.let { placeable.place(it.x, it.y) }
         }
     }
 }
@@ -426,6 +453,8 @@ internal fun ChatInlineSelectableMessageContent(
     var textFieldCoords by remember(message.timestamp) { mutableStateOf<LayoutCoordinates?>(null) }
     var textFieldRootOffset by remember(message.timestamp) { mutableStateOf(Offset.Zero) }
     var textFieldSize by remember(message.timestamp) { mutableStateOf(IntSize.Zero) }
+    var bannerCoords by remember(message.timestamp) { mutableStateOf<LayoutCoordinates?>(null) }
+    var bannerBounds by remember(message.timestamp) { mutableStateOf<Rect?>(null) }
     val focusRequester = remember(message.timestamp) { FocusRequester() }
 
     LaunchedEffect(selectAllTrigger, resolvedText) {
@@ -451,6 +480,7 @@ internal fun ChatInlineSelectableMessageContent(
         textFieldRootOffset,
         textFieldSize,
         scrollValue,
+        bannerBounds,
     ) {
         val currentRootOffset =
             textFieldCoords?.takeIf { it.isAttached }?.positionInRoot() ?: textFieldRootOffset
@@ -483,6 +513,10 @@ internal fun ChatInlineSelectableMessageContent(
                 )
             }
 
+        val currentBannerBounds = bannerCoords?.takeIf { it.isAttached }?.let {
+            val offset = it.positionInRoot()
+            Rect(offset.x, offset.y, offset.x + it.size.width, offset.y + it.size.height)
+        }
         onSnapshotChange(
             ChatInlineTextSelectionSnapshot(
                 messageTimestamp = message.timestamp,
@@ -491,6 +525,8 @@ internal fun ChatInlineSelectableMessageContent(
                 anchorRootCenterX = currentRootOffset.x + localCenterX,
                 anchorRootTopY = currentRootOffset.y + localTopY,
                 anchorRootBottomY = currentRootOffset.y + localBottomY,
+                bannerRootTopY = currentBannerBounds?.top,
+                bannerRootBottomY = currentBannerBounds?.bottom,
             )
         )
     }
@@ -506,7 +542,7 @@ internal fun ChatInlineSelectableMessageContent(
     val selectedCharCount = (textFieldValue.selection.max - textFieldValue.selection.min).coerceAtLeast(0)
     val effectiveContainerColor =
         if (containerColor == Color.Transparent) {
-            MaterialTheme.colorScheme.surfaceContainerLow
+            MaterialTheme.colorScheme.background
         } else {
             containerColor
         }
@@ -516,7 +552,7 @@ internal fun ChatInlineSelectableMessageContent(
         shape = KiyoriUiShapes.card,
         color = effectiveContainerColor,
         border = BorderStroke(1.2.dp, primaryColor.copy(alpha = 0.55f)),
-        tonalElevation = 1.dp,
+        tonalElevation = 0.dp,
     ) {
         Column(modifier = Modifier.fillMaxWidth()) {
             // 顶部轻量状态条：清晰提示当前处于原地选择文本状态，并可一键退出（系统返回键同样退出）。
@@ -524,6 +560,12 @@ internal fun ChatInlineSelectableMessageContent(
                 modifier =
                     Modifier
                         .fillMaxWidth()
+                        .onGloballyPositioned { coordinates ->
+                            bannerCoords = coordinates
+                            val offset = coordinates.positionInRoot()
+                            bannerBounds = Rect(offset.x, offset.y,
+                                offset.x + coordinates.size.width, offset.y + coordinates.size.height)
+                        }
                         .background(primaryColor.copy(alpha = 0.08f))
                         .padding(horizontal = 12.dp, vertical = 6.dp),
                 verticalAlignment = Alignment.CenterVertically,
@@ -556,16 +598,21 @@ internal fun ChatInlineSelectableMessageContent(
                     )
                 }
                 Spacer(modifier = Modifier.width(8.dp))
-                Text(
-                    text = stringResource(R.string.chat_text_selection_exit),
-                    style = MaterialTheme.typography.labelMedium,
-                    fontWeight = FontWeight.SemiBold,
-                    color = primaryColor,
+                Box(
                     modifier =
                         Modifier
+                            .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                             .clickable(role = Role.Button, onClick = onExitSelection)
                             .padding(horizontal = 6.dp, vertical = 2.dp),
-                )
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text(
+                        text = stringResource(R.string.chat_text_selection_exit),
+                        style = MaterialTheme.typography.labelMedium,
+                        fontWeight = FontWeight.SemiBold,
+                        color = primaryColor,
+                    )
+                }
             }
 
             if (resolvedText == null) {
@@ -586,6 +633,8 @@ internal fun ChatInlineSelectableMessageContent(
                 val contentBlock: @Composable () -> Unit = {
                     CompositionLocalProvider(
                         LocalTextToolbar provides SuppressSystemTextToolbar,
+                        LocalTextContextMenuToolbarProvider provides SuppressSystemTextContextMenu,
+                        LocalTextContextMenuDropdownProvider provides SuppressSystemTextContextMenu,
                         LocalTextSelectionColors provides selectionColors,
                     ) {
                         InterceptPlatformTextInput(
@@ -610,7 +659,7 @@ internal fun ChatInlineSelectableMessageContent(
                                 },
                                 readOnly = true,
                                 cursorBrush = SolidColor(Color.Transparent),
-                                textStyle = MaterialTheme.typography.bodyMedium.copy(color = textColor),
+                                textStyle = chatMessageTextStyle().copy(color = textColor),
                                 onTextLayout = { layout -> textLayoutResult = layout },
                                 modifier =
                                     Modifier
@@ -627,7 +676,7 @@ internal fun ChatInlineSelectableMessageContent(
                     }
                 }
                 if (message.sender == "ai") {
-                    ProvideAiMarkdownTextLayoutSettings {
+                    ProvideChatMessageTextLayout {
                         contentBlock()
                     }
                 } else {

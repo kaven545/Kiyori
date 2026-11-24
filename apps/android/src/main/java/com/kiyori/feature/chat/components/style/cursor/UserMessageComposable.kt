@@ -68,6 +68,7 @@ import com.kiyori.design.theme.isWaterGlassSupported
 import com.kiyori.design.theme.liquidGlass
 import com.kiyori.design.theme.waterGlass
 import com.kiyori.feature.chat.components.attachments.AttachmentViewerDialog
+import com.kiyori.design.theme.chatMessageTextStyle
 import com.kiyori.feature.chat.components.attachments.ChatAttachment
 import com.kiyori.feature.chat.components.style.common.HiddenUserMessagePlaceholderContent
 import com.kiyori.platform.util.ChatMarkupRegex
@@ -306,7 +307,7 @@ fun UserMessageComposable(
                     Text(
                         text = textContent,
                         color = effectiveTextColor,
-                        style = MaterialTheme.typography.bodyMedium
+                        style = chatMessageTextStyle()
                     )
                 }
             }
