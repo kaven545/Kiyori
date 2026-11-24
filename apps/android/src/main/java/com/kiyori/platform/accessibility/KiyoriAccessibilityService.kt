@@ -234,7 +234,7 @@ class KiyoriAccessibilityService : AccessibilityService() {
             attr("checked", node.isChecked)
             attr("password", node.isPassword)
             attr("visible-to-user", node.isVisibleToUser)
-            if (node.isVisibleToUser && summary.length < 24_000 &&
+            if (node.isVisibleToUser && bounds.width() > 0 && bounds.height() > 0 && summary.length < 24_000 &&
                 (node.isClickable || node.isLongClickable || node.isEditable || node.isScrollable || !node.text.isNullOrBlank() || !node.contentDescription.isNullOrBlank())) {
                 summary.append(id).append(" role=").append(safeText(node.className?.toString(), 160))
                     .append(" id=").append(safeText(node.viewIdResourceName, 160))
@@ -321,9 +321,69 @@ class KiyoriAccessibilityService : AccessibilityService() {
             putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE, text.orEmpty())
         } else null
         if (action !in NODE_ACTIONS) return@input false
-        val accepted = node.performAction(action, args)
+        val accepted = when (action) {
+            AccessibilityNodeInfo.ACTION_SET_TEXT -> {
+                // 部分 Compose / WebView 输入框需先获取焦点才能可靠接收 ACTION_SET_TEXT。
+                if (!node.isFocused) {
+                    node.performAction(AccessibilityNodeInfo.ACTION_FOCUS)
+                }
+                node.performAction(action, args)
+            }
+            AccessibilityNodeInfo.ACTION_CLICK,
+            AccessibilityNodeInfo.ACTION_LONG_CLICK,
+            -> performClickOrAncestorAction(node, action, observation.windowId)
+            else -> node.performAction(action, args)
+        }
         invalidateObservation()
         accepted
+    }
+
+    /**
+     * 优先在目标节点本身执行点击/长按；若节点仅为不可点击的文本/图标子视图（Android 列表项与
+     * Compose 常见结构），沿父链向上查找最近的同窗口可见可点击容器（最多 4 层）执行语义点击。
+     */
+    @Suppress("DEPRECATION")
+    private fun performClickOrAncestorAction(
+        node: AccessibilityNodeInfo,
+        action: Int,
+        expectedWindowId: Int,
+    ): Boolean {
+        if (node.performAction(action, null)) {
+            return true
+        }
+        val supportsDirectly = when (action) {
+            AccessibilityNodeInfo.ACTION_CLICK -> node.isClickable
+            AccessibilityNodeInfo.ACTION_LONG_CLICK -> node.isLongClickable
+            else -> true
+        }
+        if (supportsDirectly) {
+            return false
+        }
+        var current: AccessibilityNodeInfo? = node.parent
+        var depth = 0
+        while (current != null && depth < MAX_CLICK_ANCESTOR_DEPTH) {
+            val candidate = current
+            current = null
+            try {
+                if (candidate.windowId != expectedWindowId || candidate.isPassword) {
+                    return false
+                }
+                val canHandle = candidate.isEnabled && candidate.isVisibleToUser && when (action) {
+                    AccessibilityNodeInfo.ACTION_CLICK -> candidate.isClickable
+                    AccessibilityNodeInfo.ACTION_LONG_CLICK -> candidate.isLongClickable
+                    else -> false
+                }
+                if (canHandle && candidate.performAction(action, null)) {
+                    return true
+                }
+                current = candidate.parent
+                depth++
+            } finally {
+                candidate.recycle()
+            }
+        }
+        current?.recycle()
+        return false
     }
 
     suspend fun globalAction(action: Int, token: String? = null): Boolean = input {
@@ -428,6 +488,7 @@ class KiyoriAccessibilityService : AccessibilityService() {
         private const val MAX_NODES = 600
         private const val MAX_DEPTH = 40
         private const val MAX_TEXT = 512
+        private const val MAX_CLICK_ANCESTOR_DEPTH = 4
         const val LEGACY_PACKAGE = "com.ai.assistance.operit.provider"
         private val connected = MutableStateFlow<KiyoriAccessibilityService?>(null)
         val connection = connected.asStateFlow()

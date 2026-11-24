@@ -6,6 +6,7 @@ import android.content.ClipboardManager
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
+import android.os.Build
 import com.ai.assistance.operit.core.tools.SimplifiedUINode
 import com.ai.assistance.operit.core.tools.StringResultData
 import com.ai.assistance.operit.core.tools.UIActionResultData
@@ -33,6 +34,14 @@ open class DebuggerUITools(context: Context) : AccessibilityUITools(context) {
 
     companion object {
         private const val TAG = "DebuggerUITools"
+        private val ACCESSIBILITY_GLOBAL_KEYCODES = setOf(
+            "KEYCODE_BACK",
+            "KEYCODE_HOME",
+            "KEYCODE_RECENTS",
+            "KEYCODE_NOTIFICATIONS",
+            "KEYCODE_QUICK_SETTINGS",
+            "KEYCODE_POWER_DIALOG",
+        )
     }
 
     protected open val uiShellIdentity: ShellIdentity? = null
@@ -455,10 +464,8 @@ open class DebuggerUITools(context: Context) : AccessibilityUITools(context) {
         }
     }
 
-    /** 使用Shell命令实现按键操作 */
+    /** 使用无障碍全局按键（主屏标准导航键）或 Shell 命令（其他按键与虚拟屏）实现按键操作 */
     override suspend fun pressKey(tool: AITool): ToolResult {
-        //直接用shell
-
         val keyCode = tool.parameters.find { it.name == "key_code" }?.value
 
         if (keyCode == null) {
@@ -468,6 +475,17 @@ open class DebuggerUITools(context: Context) : AccessibilityUITools(context) {
                     result = StringResultData(""),
                     error = "Missing 'key_code' parameter."
             )
+        }
+
+        if (!hasDisplayParam(tool) &&
+            keyCode in ACCESSIBILITY_GLOBAL_KEYCODES &&
+            UIHierarchyManager.isAccessibilityServiceEnabled(context)
+        ) {
+            val accessibilityResult = super.pressKey(tool)
+            if (accessibilityResult.success) {
+                return accessibilityResult
+            }
+            AppLogger.w(TAG, "Accessibility pressKey($keyCode) failed, falling back to shell")
         }
 
         val command = "input ${getDisplayArg(tool)}keyevent $keyCode"
@@ -507,13 +525,29 @@ open class DebuggerUITools(context: Context) : AccessibilityUITools(context) {
     }
 
     override suspend fun captureScreenshotToFile(tool: AITool): Pair<String?, Pair<Int, Int>?> {
+        // 主屏且无障碍就绪（Android 11+）时优先走内置无障碍截图：写入应用缓存，不依赖外部存储权限且更快。
+        if (!hasDisplayParam(tool) &&
+            Build.VERSION.SDK_INT >= Build.VERSION_CODES.R &&
+            UIHierarchyManager.isAccessibilityServiceEnabled(context)
+        ) {
+            try {
+                val result = super.captureScreenshotToFile(tool)
+                if (result.first != null) {
+                    return result
+                }
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                AppLogger.w(TAG, "captureScreenshotToFile: Accessibility screenshot failed, falling back to shell screencap: ${e.message}")
+            }
+        }
+
         return try {
             val screenshotDir = OperitPaths.cleanOnExitDir()
 
             val shortName = System.currentTimeMillis().toString().takeLast(4)
             val file = File(screenshotDir, "$shortName.png")
 
-            // 1) Debugger 模式下优先尝试 Shell 模式 (ADB) 截图
             AppLogger.d(TAG, "captureScreenshotToFile: Attempting shell screencap")
             val command = "screencap -p ${file.absolutePath}"
             val result = executeUiShellCommand(command)
@@ -530,9 +564,13 @@ open class DebuggerUITools(context: Context) : AccessibilityUITools(context) {
                 return Pair(file.absolutePath, dimensions)
             }
 
-            // 2) 如果 Shell 失败，作为回退尝试无障碍截图 (调用父类)
-            AppLogger.w(TAG, "captureScreenshotToFile: Shell screencap failed, falling back to accessibility")
-            super.captureScreenshotToFile(tool)
+            if (UIHierarchyManager.isAccessibilityServiceEnabled(context)) {
+                AppLogger.w(TAG, "captureScreenshotToFile: Shell screencap failed, falling back to accessibility")
+                return super.captureScreenshotToFile(tool)
+            }
+            Pair(null, null)
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
         } catch (e: Exception) {
             AppLogger.e(TAG, "captureScreenshotToFile failed in Debugger", e)
             Pair(null, null)
@@ -544,6 +582,23 @@ open class DebuggerUITools(context: Context) : AccessibilityUITools(context) {
     }
 
     override suspend fun captureScreenshotBitmap(tool: AITool): Pair<Bitmap?, Pair<Int, Int>?> {
+        // 主屏且无障碍就绪（Android 11+）时直接获取内存 Bitmap，零落盘、省去一次 PNG 编解码。
+        if (!hasDisplayParam(tool) &&
+            Build.VERSION.SDK_INT >= Build.VERSION_CODES.R &&
+            UIHierarchyManager.isAccessibilityServiceEnabled(context)
+        ) {
+            try {
+                val result = super.captureScreenshotBitmap(tool)
+                if (result.first != null) {
+                    return result
+                }
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                AppLogger.w(TAG, "captureScreenshotBitmap: Accessibility bitmap failed, falling back to file capture: ${e.message}")
+            }
+        }
+
         val (filePath, dimensions) = captureScreenshot(tool)
         if (filePath == null) {
             return Pair(null, dimensions)

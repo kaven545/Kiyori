@@ -97,68 +97,101 @@ class AndroidShellExecutor {
         }
 
         /**
-         * Resolves the only routes that are allowed to satisfy a privileged Android shell call.
-         * A configured non-privileged level is an explicit choice and must not silently change
-         * the caller's identity. When no level has been configured, a live authorized Shizuku
-         * service is the single implicit route permitted for this explicit privileged entry.
+         * Resolves the privileged Android shell route.
+         *
+         * Accessibility and Shizuku/Root are orthogonal capabilities and coexist: configuring
+         * STANDARD or ACCESSIBILITY (or leaving the legacy preference unset) must never disable
+         * a live, authorized Shizuku or Root channel.
          */
         internal fun selectPrivilegedShellRoute(
             configuredLevel: AndroidPermissionLevel?,
             shizukuServiceRunning: Boolean,
             shizukuPermissionGranted: Boolean,
             shizukuBinderAlive: Boolean = true,
+            rootAccessGranted: Boolean = false,
         ): PrivilegedShellRouteSelection {
+            if (configuredLevel == AndroidPermissionLevel.ROOT) {
+                return PrivilegedShellRouteSelection(PrivilegedShellRoute.ROOT, "configured ROOT")
+            }
+            if (shizukuServiceRunning && shizukuBinderAlive && shizukuPermissionGranted) {
+                val reason = if (configuredLevel == AndroidPermissionLevel.DEBUGGER) {
+                    "configured DEBUGGER"
+                } else {
+                    "live authorized Shizuku"
+                }
+                return PrivilegedShellRouteSelection(PrivilegedShellRoute.DEBUGGER, reason)
+            }
+            if (configuredLevel == AndroidPermissionLevel.DEBUGGER) {
+                return PrivilegedShellRouteSelection(
+                    PrivilegedShellRoute.DEBUGGER,
+                    "configured DEBUGGER",
+                )
+            }
+            if (rootAccessGranted) {
+                return PrivilegedShellRouteSelection(
+                    PrivilegedShellRoute.ROOT,
+                    "live authorized Root",
+                )
+            }
+            val reason = when {
+                !shizukuServiceRunning -> "Shizuku service is not running"
+                !shizukuBinderAlive -> "Shizuku binder is not alive"
+                else -> "Shizuku permission is not granted"
+            }
+            return PrivilegedShellRouteSelection(null, reason)
+        }
+
+        /**
+         * Resolves the effective shell execution level for general shell callers (file manager,
+         * Shower, UI shell fallbacks). Accessibility is a UI capability rather than a shell
+         * identity, so an authorized Shizuku/Root channel remains active alongside it.
+         */
+        internal fun resolveEffectiveShellLevel(
+            configuredLevel: AndroidPermissionLevel?,
+            shizukuServiceRunning: Boolean,
+            shizukuPermissionGranted: Boolean,
+            shizukuBinderAlive: Boolean = true,
+            rootAccessGranted: Boolean = false,
+        ): AndroidPermissionLevel {
             return when (configuredLevel) {
-                AndroidPermissionLevel.ROOT ->
-                    PrivilegedShellRouteSelection(PrivilegedShellRoute.ROOT, "configured ROOT")
-                AndroidPermissionLevel.DEBUGGER ->
-                    PrivilegedShellRouteSelection(
-                        PrivilegedShellRoute.DEBUGGER,
-                        "configured DEBUGGER",
-                    )
-                null ->
-                    if (
-                        shizukuServiceRunning &&
-                            shizukuBinderAlive &&
-                            shizukuPermissionGranted
-                    ) {
-                        PrivilegedShellRouteSelection(
-                            PrivilegedShellRoute.DEBUGGER,
-                            "live authorized Shizuku",
-                        )
-                    } else {
-                        val reason = when {
-                            !shizukuServiceRunning -> "Shizuku service is not running"
-                            !shizukuBinderAlive -> "Shizuku binder is not alive"
-                            else -> "Shizuku permission is not granted"
-                        }
-                        PrivilegedShellRouteSelection(null, reason)
-                    }
+                AndroidPermissionLevel.ROOT -> AndroidPermissionLevel.ROOT
+                AndroidPermissionLevel.ADMIN -> AndroidPermissionLevel.ADMIN
+                AndroidPermissionLevel.DEBUGGER -> AndroidPermissionLevel.DEBUGGER
                 AndroidPermissionLevel.STANDARD,
                 AndroidPermissionLevel.ACCESSIBILITY,
-                AndroidPermissionLevel.ADMIN,
-                ->
-                    PrivilegedShellRouteSelection(
-                        null,
-                        "configured ${getPermissionLevelLabel(configuredLevel)} is not a privileged route",
-                    )
+                null,
+                -> when {
+                    shizukuServiceRunning && shizukuBinderAlive && shizukuPermissionGranted ->
+                        AndroidPermissionLevel.DEBUGGER
+                    rootAccessGranted -> AndroidPermissionLevel.ROOT
+                    else -> AndroidPermissionLevel.STANDARD
+                }
             }
         }
 
-        /** True when intent/broadcast tools must use the explicit privileged route. */
+        internal fun currentEffectiveShellLevel(): AndroidPermissionLevel {
+            val configuredLevel = getPreferredPermissionLevelCached()
+            val status = ShizukuAuthorizer.getStatusSnapshot()
+            return resolveEffectiveShellLevel(
+                configuredLevel = configuredLevel,
+                shizukuServiceRunning = status.serviceRunning,
+                shizukuPermissionGranted = status.permissionGranted,
+                shizukuBinderAlive = status.binderAlive,
+                rootAccessGranted = RootAuthorizer.hasRootAccess.value,
+            )
+        }
+
+        /** True when intent/broadcast/file tools should use the privileged Shizuku/Root route. */
         fun isPrivilegedExecutionConfiguredOrAvailable(): Boolean {
             val configuredLevel = getPreferredPermissionLevelCached()
-            if (
-                configuredLevel == AndroidPermissionLevel.ROOT ||
-                    configuredLevel == AndroidPermissionLevel.DEBUGGER
-            ) {
-                return true
-            }
-            if (configuredLevel != null) {
-                return false
-            }
             val status = ShizukuAuthorizer.getStatusSnapshot()
-            return status.serviceRunning && status.binderAlive && status.permissionGranted
+            return selectPrivilegedShellRoute(
+                configuredLevel = configuredLevel,
+                shizukuServiceRunning = status.serviceRunning,
+                shizukuPermissionGranted = status.permissionGranted,
+                shizukuBinderAlive = status.binderAlive,
+                rootAccessGranted = RootAuthorizer.hasRootAccess.value,
+            ).route != null
         }
 
         private fun buildPrivilegedDiagnostic(
@@ -222,6 +255,7 @@ class AndroidShellExecutor {
                     shizukuServiceRunning = status.serviceRunning,
                     shizukuPermissionGranted = status.permissionGranted,
                     shizukuBinderAlive = status.binderAlive,
+                    rootAccessGranted = RootAuthorizer.hasRootAccess.value,
                 )
             val permissionLevel =
                 when (selection.route) {
@@ -300,6 +334,7 @@ class AndroidShellExecutor {
                     shizukuServiceRunning = status.serviceRunning,
                     shizukuPermissionGranted = status.permissionGranted,
                     shizukuBinderAlive = status.binderAlive,
+                    rootAccessGranted = RootAuthorizer.hasRootAccess.value,
                 )
             val permissionLevel =
                 when (selection.route) {
@@ -357,8 +392,7 @@ class AndroidShellExecutor {
             // 如果调用方显式指定了身份，就直接向下传递；否则使用默认身份
             val identity = identityOverride ?: ShellIdentity.DEFAULT
 
-            val preferredLevel = getPreferredPermissionLevelCached()
-            val actualLevel = preferredLevel ?: AndroidPermissionLevel.STANDARD
+            val actualLevel = currentEffectiveShellLevel()
 
             val preferredExecutor = ShellExecutorFactory.getExecutor(ctx, actualLevel)
             val permStatus = preferredExecutor.hasPermission()
@@ -378,8 +412,7 @@ class AndroidShellExecutor {
         suspend fun startShellProcess(command: String): ShellProcess {
             val ctx = context ?: throw IllegalStateException("Context not initialized")
 
-            val preferredLevel = getPreferredPermissionLevelCached()
-            val actualLevel = preferredLevel ?: AndroidPermissionLevel.STANDARD
+            val actualLevel = currentEffectiveShellLevel()
             val preferredExecutor = ShellExecutorFactory.getExecutor(ctx, actualLevel)
             val permStatus = preferredExecutor.hasPermission()
             val executorAvailable = preferredExecutor.isAvailable()

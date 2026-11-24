@@ -55,8 +55,20 @@ internal fun AutoGlmConfiguration(onNavigateToModelConfig: () -> Unit, onBusyCha
             val binding = bindings.getConfigMappingForFunction(FunctionType.UI_CONTROLLER)
             selected = binding.configId
             selectedIndex = binding.modelIndex
-            val mode = androidPermissionPreferences.getPreferredPermissionLevel()
-            readiness = "执行模式：$mode\n内置无障碍：" + if (UIHierarchyManager.isAccessibilityServiceEnabled(context)) "已连接" else "未就绪"
+            val a11yReady = UIHierarchyManager.isAccessibilityServiceEnabled(context)
+            val shizukuStatus = com.kiyori.runtime.tools.system.ShizukuAuthorizer.getStatusSnapshot()
+            val shizukuReady = shizukuStatus.serviceRunning && shizukuStatus.binderAlive && shizukuStatus.permissionGranted
+            val rootReady = com.kiyori.runtime.tools.system.RootAuthorizer.hasRootAccess.value
+            val shizukuText = when {
+                shizukuReady -> "已授权 (UID ${shizukuStatus.uid ?: 2000})"
+                shizukuStatus.serviceRunning -> "服务运行中（待授权）"
+                else -> "未启动"
+            }
+            readiness = buildString {
+                append("内置无障碍：").append(if (a11yReady) "已连接（主屏观察与点击）" else "未就绪")
+                append("\nShizuku：").append(shizukuText)
+                if (rootReady) append("\nRoot：已授权")
+            }
         } catch (cancelled: CancellationException) { throw cancelled }
         catch (failure: Exception) { AppLogger.e("PhoneAutomation", "Cannot read configuration", failure); message = "读取设置失败：${failure.message}" }
         finally { busy = false; onBusyChange(false) }

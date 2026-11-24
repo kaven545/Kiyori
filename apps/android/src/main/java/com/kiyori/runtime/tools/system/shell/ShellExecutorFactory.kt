@@ -1,9 +1,9 @@
 package com.kiyori.runtime.tools.system.shell
 
 import android.content.Context
-import com.kiyori.data.preferences.androidPermissionPreferences
 import com.kiyori.platform.util.AppLogger
 import com.kiyori.runtime.tools.system.AndroidPermissionLevel
+import com.kiyori.runtime.tools.system.AndroidShellExecutor
 import java.util.concurrent.ConcurrentHashMap
 
 /** Shell执行器工厂类 根据权限级别提供相应的执行器实例 */
@@ -89,14 +89,12 @@ class ShellExecutorFactory {
          * @return 用户首选的Shell执行器
          */
         fun getUserPreferredExecutor(context: Context): ShellExecutor {
-            try {
-                val preferredLevel = androidPermissionPreferences.getPreferredPermissionLevel()
-                // 如果preferredLevel为null，使用标准权限级别
-                val actualLevel = preferredLevel ?: AndroidPermissionLevel.STANDARD
-                return getExecutor(context, actualLevel)
+            return try {
+                val actualLevel = AndroidShellExecutor.currentEffectiveShellLevel()
+                getExecutor(context, actualLevel)
             } catch (e: Exception) {
-                AppLogger.e(TAG, "Error getting preferred permission level, falling back to STANDARD", e)
-                return getExecutor(context, AndroidPermissionLevel.STANDARD)
+                AppLogger.e(TAG, "Error resolving effective shell level, falling back to STANDARD", e)
+                getExecutor(context, AndroidPermissionLevel.STANDARD)
             }
         }
 

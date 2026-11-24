@@ -2,8 +2,11 @@ package com.kiyori.runtime.tools.system.action
 
 import android.content.Context
 import com.kiyori.data.preferences.androidPermissionPreferences
+import com.kiyori.data.repository.UIHierarchyManager
 import com.kiyori.platform.util.AppLogger
 import com.kiyori.runtime.tools.system.AndroidPermissionLevel
+import com.kiyori.runtime.tools.system.RootAuthorizer
+import com.kiyori.runtime.tools.system.ShizukuAuthorizer
 
 /** UI操作监听器工厂类 根据权限级别提供相应的监听器实例 */
 class ActionListenerFactory {
@@ -84,14 +87,24 @@ class ActionListenerFactory {
          * @return 用户首选的UI操作监听器
          */
         fun getUserPreferredListener(context: Context): ActionListener {
-            try {
-                val preferredLevel = androidPermissionPreferences.getPreferredPermissionLevel()
-                // 如果preferredLevel为null，使用标准权限级别
-                val actualLevel = preferredLevel ?: AndroidPermissionLevel.STANDARD
-                return getListener(context, actualLevel)
+            return try {
+                val configured = androidPermissionPreferences.getPreferredPermissionLevel()
+                val shizukuStatus = ShizukuAuthorizer.getStatusSnapshot()
+                val shizukuReady =
+                    shizukuStatus.serviceRunning && shizukuStatus.binderAlive && shizukuStatus.permissionGranted
+                val actualLevel = when {
+                    configured == AndroidPermissionLevel.ROOT -> AndroidPermissionLevel.ROOT
+                    configured == AndroidPermissionLevel.ADMIN -> AndroidPermissionLevel.ADMIN
+                    shizukuReady || configured == AndroidPermissionLevel.DEBUGGER -> AndroidPermissionLevel.DEBUGGER
+                    RootAuthorizer.hasRootAccess.value -> AndroidPermissionLevel.ROOT
+                    UIHierarchyManager.isServiceEnabled(context) && !UIHierarchyManager.hasLegacyServiceEnabled(context) ->
+                        AndroidPermissionLevel.ACCESSIBILITY
+                    else -> configured ?: AndroidPermissionLevel.STANDARD
+                }
+                getListener(context, actualLevel)
             } catch (e: Exception) {
-                AppLogger.e(TAG, "Error getting preferred permission level, falling back to STANDARD", e)
-                return getListener(context, AndroidPermissionLevel.STANDARD)
+                AppLogger.e(TAG, "Error resolving effective action listener, falling back to STANDARD", e)
+                getListener(context, AndroidPermissionLevel.STANDARD)
             }
         }
 

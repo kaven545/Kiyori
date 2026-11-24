@@ -3,6 +3,7 @@ package com.kiyori.runtime.tools.builtin
 import android.content.Context
 import com.ai.assistance.operit.core.tools.defaultTool.standard.*
 import com.kiyori.data.preferences.androidPermissionPreferences
+import com.kiyori.data.repository.UIHierarchyManager
 import com.kiyori.runtime.tools.builtin.accessbility.*
 import com.kiyori.runtime.tools.builtin.accessbility.AccessibilityDeviceInfoToolExecutor
 import com.kiyori.runtime.tools.builtin.accessbility.AccessibilityFileSystemTools
@@ -48,18 +49,49 @@ import com.kiyori.runtime.tools.builtin.standard.StandardWebVisitTool
 import com.kiyori.runtime.tools.builtin.standard.StandardWorkflowTools
 import com.kiyori.runtime.tools.system.AndroidPermissionLevel
 import com.kiyori.runtime.tools.system.AndroidShellExecutor
+import com.kiyori.runtime.tools.system.RootAuthorizer
+import com.kiyori.runtime.tools.system.ShizukuAuthorizer
 
-/** 工具获取器 - 根据首选权限级别和实时能力获取对应的工具实现。 */
+/** 工具获取器 - 按系统实际授权能力路由（无障碍、Shizuku、Root 并存生效，无需互斥切换）。 */
 object ToolGetter {
+
+    private fun isLiveShizukuAuthorized(): Boolean {
+        val status = ShizukuAuthorizer.getStatusSnapshot()
+        return status.serviceRunning && status.binderAlive && status.permissionGranted
+    }
+
+    private fun isLiveRootAuthorized(): Boolean = RootAuthorizer.hasRootAccess.value
+
+    private fun isLiveAccessibilityReady(context: Context): Boolean =
+        UIHierarchyManager.isServiceEnabled(context) && !UIHierarchyManager.hasLegacyServiceEnabled(context)
+
+    internal fun resolvePrivilegedCapabilityLevel(
+        configured: AndroidPermissionLevel?,
+        authorizedShizuku: Boolean,
+        authorizedRoot: Boolean = false,
+    ): AndroidPermissionLevel? = when {
+        configured == AndroidPermissionLevel.ROOT -> AndroidPermissionLevel.ROOT
+        configured == AndroidPermissionLevel.ADMIN -> AndroidPermissionLevel.ADMIN
+        authorizedShizuku -> AndroidPermissionLevel.DEBUGGER
+        configured == AndroidPermissionLevel.DEBUGGER -> AndroidPermissionLevel.DEBUGGER
+        authorizedRoot -> AndroidPermissionLevel.ROOT
+        else -> null
+    }
 
     /**
      * 获取文件系统工具
      * @param context 应用上下文
-     * @return 根据首选权限级别的文件系统工具实现
+     * @return 根据实际授权能力的文件系统工具实现（Shizuku / Root 授权后自动生效）
      */
     fun getFileSystemTools(context: Context): StandardFileSystemTools {
         val configured = androidPermissionPreferences.getPreferredPermissionLevel()
-        return when (fileSystemPermissionLevel(configured, configured == null && AndroidShellExecutor.isPrivilegedExecutionConfiguredOrAvailable())) {
+        return when (
+            fileSystemPermissionLevel(
+                configured = configured,
+                authorizedShizuku = isLiveShizukuAuthorized(),
+                authorizedRoot = isLiveRootAuthorized(),
+            )
+        ) {
             AndroidPermissionLevel.ROOT -> RootFileSystemTools(context)
             AndroidPermissionLevel.ADMIN -> AdminFileSystemTools(context)
             AndroidPermissionLevel.DEBUGGER -> DebuggerFileSystemTools(context)
@@ -68,8 +100,13 @@ object ToolGetter {
         }
     }
 
-    internal fun fileSystemPermissionLevel(configured: AndroidPermissionLevel?, authorizedShizuku: Boolean): AndroidPermissionLevel =
-        configured ?: if (authorizedShizuku) AndroidPermissionLevel.DEBUGGER else AndroidPermissionLevel.STANDARD
+    internal fun fileSystemPermissionLevel(
+        configured: AndroidPermissionLevel?,
+        authorizedShizuku: Boolean,
+        authorizedRoot: Boolean = false,
+    ): AndroidPermissionLevel =
+        resolvePrivilegedCapabilityLevel(configured, authorizedShizuku, authorizedRoot)
+            ?: AndroidPermissionLevel.STANDARD
 
     /**
      * 获取Shell工具执行器
@@ -80,59 +117,99 @@ object ToolGetter {
         return StandardShellToolExecutor(context)
     }
 
+    internal fun uiPermissionLevel(
+        configured: AndroidPermissionLevel?,
+        accessibilityEnabled: Boolean,
+        authorizedShizuku: Boolean,
+        authorizedRoot: Boolean = false,
+    ): AndroidPermissionLevel =
+        resolvePrivilegedCapabilityLevel(configured, authorizedShizuku, authorizedRoot)
+            ?: if (accessibilityEnabled || configured == AndroidPermissionLevel.ACCESSIBILITY) {
+                AndroidPermissionLevel.ACCESSIBILITY
+            } else {
+                AndroidPermissionLevel.STANDARD
+            }
+
     /**
      * 获取UI工具
      * @param context 应用上下文
-     * @return 根据首选权限级别的UI工具实现
+     * @return 根据实时能力的UI工具实现（DebuggerUITools / RootUITools 继承 AccessibilityUITools，
+     *         主屏优先走无障碍节点/手势/截图，同时保留 Shizuku/Root 按键与虚拟屏能力）
      */
     fun getUITools(context: Context): StandardUITools {
-        return when (androidPermissionPreferences.getPreferredPermissionLevel()) {
+        val configured = androidPermissionPreferences.getPreferredPermissionLevel()
+        return when (
+            uiPermissionLevel(
+                configured = configured,
+                accessibilityEnabled = isLiveAccessibilityReady(context),
+                authorizedShizuku = isLiveShizukuAuthorized(),
+                authorizedRoot = isLiveRootAuthorized(),
+            )
+        ) {
             AndroidPermissionLevel.ROOT -> RootUITools(context)
             AndroidPermissionLevel.ADMIN -> AdminUITools(context)
             AndroidPermissionLevel.DEBUGGER -> DebuggerUITools(context)
             AndroidPermissionLevel.ACCESSIBILITY -> AccessibilityUITools(context)
             AndroidPermissionLevel.STANDARD -> StandardUITools(context)
-            null -> StandardUITools(context) // 默认使用标准权限级别
         }
     }
+
+    internal fun systemOperationPermissionLevel(
+        configured: AndroidPermissionLevel?,
+        accessibilityEnabled: Boolean,
+        authorizedShizuku: Boolean,
+        authorizedRoot: Boolean = false,
+    ): AndroidPermissionLevel =
+        resolvePrivilegedCapabilityLevel(configured, authorizedShizuku, authorizedRoot)
+            ?: if (accessibilityEnabled || configured == AndroidPermissionLevel.ACCESSIBILITY) {
+                AndroidPermissionLevel.ACCESSIBILITY
+            } else {
+                AndroidPermissionLevel.STANDARD
+            }
 
     /**
      * 获取系统操作工具
      * @param context 应用上下文
-     * @return 根据首选权限级别的系统操作工具实现
+     * @return 根据实时能力的系统操作工具实现
      */
     fun getSystemOperationTools(context: Context): StandardSystemOperationTools {
-        return when (androidPermissionPreferences.getPreferredPermissionLevel()) {
+        val configured = androidPermissionPreferences.getPreferredPermissionLevel()
+        return when (
+            systemOperationPermissionLevel(
+                configured = configured,
+                accessibilityEnabled = isLiveAccessibilityReady(context),
+                authorizedShizuku = isLiveShizukuAuthorized(),
+                authorizedRoot = isLiveRootAuthorized(),
+            )
+        ) {
             AndroidPermissionLevel.ROOT -> RootSystemOperationTools(context)
             AndroidPermissionLevel.ADMIN -> AdminSystemOperationTools(context)
             AndroidPermissionLevel.DEBUGGER -> DebuggerSystemOperationTools(context)
             AndroidPermissionLevel.ACCESSIBILITY -> AccessibilitySystemOperationTools(context)
             AndroidPermissionLevel.STANDARD -> StandardSystemOperationTools(context)
-            null ->
-                if (AndroidShellExecutor.isPrivilegedExecutionConfiguredOrAvailable()) {
-                    // A Shizuku grant can arrive after tool registration. The caller resolves this
-                    // owner for every invocation, so a newly available privileged route is visible
-                    // without retaining a stale StandardSystemOperationTools instance.
-                    DebuggerSystemOperationTools(context)
-                } else {
-                    StandardSystemOperationTools(context)
-                }
         }
     }
 
     /**
      * 获取设备信息工具执行器
      * @param context 应用上下文
-     * @return 根据首选权限级别的设备信息工具执行器实现
+     * @return 根据实时能力的设备信息工具执行器实现
      */
     fun getDeviceInfoToolExecutor(context: Context): StandardDeviceInfoToolExecutor {
-        return when (androidPermissionPreferences.getPreferredPermissionLevel()) {
+        val configured = androidPermissionPreferences.getPreferredPermissionLevel()
+        return when (
+            systemOperationPermissionLevel(
+                configured = configured,
+                accessibilityEnabled = isLiveAccessibilityReady(context),
+                authorizedShizuku = isLiveShizukuAuthorized(),
+                authorizedRoot = isLiveRootAuthorized(),
+            )
+        ) {
             AndroidPermissionLevel.ROOT -> RootDeviceInfoToolExecutor(context)
             AndroidPermissionLevel.ADMIN -> AdminDeviceInfoToolExecutor(context)
             AndroidPermissionLevel.DEBUGGER -> DebuggerDeviceInfoToolExecutor(context)
             AndroidPermissionLevel.ACCESSIBILITY -> AccessibilityDeviceInfoToolExecutor(context)
             AndroidPermissionLevel.STANDARD -> StandardDeviceInfoToolExecutor(context)
-            null -> StandardDeviceInfoToolExecutor(context) // 默认使用标准权限级别
         }
     }
 

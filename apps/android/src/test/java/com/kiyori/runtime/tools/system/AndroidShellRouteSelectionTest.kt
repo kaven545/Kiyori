@@ -86,7 +86,7 @@ class AndroidShellRouteSelectionTest {
     }
 
     @Test
-    fun nonPrivilegedConfiguredLevelsNeverChangeIdentity() {
+    fun liveAuthorizedShizukuCoexistsWithAccessibilityAndStandardPreferences() {
         listOf(
             AndroidPermissionLevel.STANDARD,
             AndroidPermissionLevel.ACCESSIBILITY,
@@ -99,8 +99,51 @@ class AndroidShellRouteSelectionTest {
                     shizukuPermissionGranted = true,
                 )
 
-            assertEquals(null, selection.route)
-            assertTrue(selection.reason.contains(level.name))
+            assertEquals(PrivilegedShellRoute.DEBUGGER, selection.route)
+            assertEquals("live authorized Shizuku", selection.reason)
         }
+    }
+
+    @Test
+    fun liveAuthorizedRootSelectsRootWhenShizukuUnavailable() {
+        val selection =
+            AndroidShellExecutor.selectPrivilegedShellRoute(
+                configuredLevel = AndroidPermissionLevel.ACCESSIBILITY,
+                shizukuServiceRunning = false,
+                shizukuPermissionGranted = false,
+                rootAccessGranted = true,
+            )
+
+        assertEquals(PrivilegedShellRoute.ROOT, selection.route)
+        assertEquals("live authorized Root", selection.reason)
+    }
+
+    @Test
+    fun effectiveShellLevelNeverRoutesToAccessibilityAndHonorsLiveShizuku() {
+        assertEquals(
+            AndroidPermissionLevel.DEBUGGER,
+            AndroidShellExecutor.resolveEffectiveShellLevel(
+                configuredLevel = AndroidPermissionLevel.ACCESSIBILITY,
+                shizukuServiceRunning = true,
+                shizukuPermissionGranted = true,
+            ),
+        )
+        assertEquals(
+            AndroidPermissionLevel.STANDARD,
+            AndroidShellExecutor.resolveEffectiveShellLevel(
+                configuredLevel = AndroidPermissionLevel.ACCESSIBILITY,
+                shizukuServiceRunning = false,
+                shizukuPermissionGranted = false,
+            ),
+        )
+        assertEquals(
+            AndroidPermissionLevel.ROOT,
+            AndroidShellExecutor.resolveEffectiveShellLevel(
+                configuredLevel = null,
+                shizukuServiceRunning = false,
+                shizukuPermissionGranted = false,
+                rootAccessGranted = true,
+            ),
+        )
     }
 }

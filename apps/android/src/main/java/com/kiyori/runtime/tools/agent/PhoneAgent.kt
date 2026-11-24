@@ -22,6 +22,7 @@ import com.ai.assistance.operit.services.FloatingChatService
 import com.kiyori.data.preferences.AndroidPermissionPreferences
 import com.kiyori.data.preferences.DisplayPreferencesManager
 import com.kiyori.data.preferences.androidPermissionPreferences
+import com.kiyori.data.repository.UIHierarchyManager
 import com.kiyori.platform.util.AppLogger
 import com.kiyori.platform.util.ImageOutputFormat
 import com.kiyori.platform.util.ImagePoolManager
@@ -31,6 +32,8 @@ import com.kiyori.runtime.api.chat.llmprovider.AIService
 import com.kiyori.runtime.tools.AIToolHandler
 import com.kiyori.runtime.tools.builtin.standard.StandardUITools
 import com.kiyori.runtime.tools.system.AndroidPermissionLevel
+import com.kiyori.runtime.tools.system.AndroidShellExecutor
+import com.kiyori.runtime.tools.system.RootAuthorizer
 import com.kiyori.runtime.tools.system.ShizukuAuthorizer
 import com.kiyori.ui.common.displays.UIAutomationProgressOverlay
 import com.kiyori.ui.common.displays.VirtualDisplayOverlay
@@ -77,10 +80,17 @@ private fun resolvePrivilegedExecutionState(
     checkDebuggerShizuku: Boolean = true,
     onExperimentalFlagReadError: ((Exception) -> Unit)? = null
 ): PrivilegedExecutionState {
-    val preferredLevel = androidPermissionPreferences.getPreferredPermissionLevel()
-        ?: AndroidPermissionLevel.STANDARD
+    val configuredLevel = androidPermissionPreferences.getPreferredPermissionLevel()
+    val shizukuStatus = ShizukuAuthorizer.getStatusSnapshot()
+    val effectiveLevel = AndroidShellExecutor.resolveEffectiveShellLevel(
+        configuredLevel = configuredLevel,
+        shizukuServiceRunning = shizukuStatus.serviceRunning,
+        shizukuPermissionGranted = shizukuStatus.permissionGranted,
+        shizukuBinderAlive = shizukuStatus.binderAlive,
+        rootAccessGranted = RootAuthorizer.hasRootAccess.value,
+    )
 
-    var isAdbOrHigher = when (preferredLevel) {
+    var isAdbOrHigher = when (effectiveLevel) {
         AndroidPermissionLevel.DEBUGGER,
         AndroidPermissionLevel.ADMIN,
         AndroidPermissionLevel.ROOT -> true
@@ -101,11 +111,9 @@ private fun resolvePrivilegedExecutionState(
 
     val hasDebuggerShizukuAccess = if (checkDebuggerShizuku &&
         isAdbOrHigher &&
-        preferredLevel == AndroidPermissionLevel.DEBUGGER
+        effectiveLevel == AndroidPermissionLevel.DEBUGGER
     ) {
-        val isShizukuRunning = ShizukuAuthorizer.isShizukuServiceRunning()
-        val hasShizukuPermission = if (isShizukuRunning) ShizukuAuthorizer.hasShizukuPermission() else false
-        isShizukuRunning && hasShizukuPermission
+        shizukuStatus.serviceRunning && shizukuStatus.binderAlive && shizukuStatus.permissionGranted
     } else {
         true
     }
@@ -297,6 +305,10 @@ class PhoneAgent(
 
     private suspend fun prewarmMainScreenShowerIfPossible(): Boolean {
         if (!isMainScreenAgent) return false
+        // When built-in Accessibility is connected on the main screen, keep Accessibility as the
+        // primary UI observation/input channel so semantic node actions (ClickNode/SetNodeText/
+        // ScrollNode) and zero-disk screenshots remain active alongside Shizuku.
+        if (UIHierarchyManager.isAccessibilityServiceEnabled(context)) return false
 
         val permissionState = resolvePrivilegedExecutionState(
             context = context,
@@ -878,7 +890,7 @@ class ActionHandler(
             floatingService?.setFloatingWindowVisible(false)
             floatingService?.setStatusIndicatorVisible(false)
             progressOverlay.setOverlayVisible(false)
-            delay(200)
+            delay(100)
             observation = null
             visualObservationAvailable = false
             observationRequired = isMainScreenAgent() && !showerCtx.canUseShowerForInput &&
@@ -1264,7 +1276,7 @@ class ActionHandler(
                 floatingService?.setStatusIndicatorVisible(false)
             }
             progressOverlay.setOverlayVisible(false)
-            delay(200)
+            delay(100)
             return block()
         } finally {
             if (isMainScreenAgent()) {

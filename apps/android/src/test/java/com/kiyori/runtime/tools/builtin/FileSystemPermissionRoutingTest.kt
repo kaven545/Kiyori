@@ -16,13 +16,42 @@ class FileSystemPermissionRoutingTest {
             assertFalse(debugger.isOperitInternalPath("/data/user/0/$packageName.sibling/files"))
         }
     }
-    @Test fun `new Shizuku grant is honored without overriding explicit permission choice`() {
+
+    @Test fun `authorized Shizuku activates debugger file tools even when accessibility or standard was previously saved`() {
         assertEquals(AndroidPermissionLevel.STANDARD, ToolGetter.fileSystemPermissionLevel(null, false))
         assertEquals(AndroidPermissionLevel.DEBUGGER, ToolGetter.fileSystemPermissionLevel(null, true))
-        AndroidPermissionLevel.entries.forEach { configured ->
-            assertEquals(configured, ToolGetter.fileSystemPermissionLevel(configured, true))
-            assertEquals(configured, ToolGetter.fileSystemPermissionLevel(configured, false))
-        }
+        assertEquals(AndroidPermissionLevel.DEBUGGER, ToolGetter.fileSystemPermissionLevel(AndroidPermissionLevel.ACCESSIBILITY, true))
+        assertEquals(AndroidPermissionLevel.DEBUGGER, ToolGetter.fileSystemPermissionLevel(AndroidPermissionLevel.STANDARD, true))
+        assertEquals(AndroidPermissionLevel.ROOT, ToolGetter.fileSystemPermissionLevel(AndroidPermissionLevel.ROOT, true))
+        assertEquals(AndroidPermissionLevel.ROOT, ToolGetter.fileSystemPermissionLevel(AndroidPermissionLevel.ACCESSIBILITY, false, authorizedRoot = true))
+        assertEquals(AndroidPermissionLevel.STANDARD, ToolGetter.fileSystemPermissionLevel(AndroidPermissionLevel.ACCESSIBILITY, false))
+    }
+
+    @Test fun `ui and system tools coexist seamlessly across accessibility and shizuku`() {
+        assertEquals(
+            AndroidPermissionLevel.ACCESSIBILITY,
+            ToolGetter.uiPermissionLevel(null, accessibilityEnabled = true, authorizedShizuku = false),
+        )
+        assertEquals(
+            AndroidPermissionLevel.DEBUGGER,
+            ToolGetter.uiPermissionLevel(
+                configured = AndroidPermissionLevel.ACCESSIBILITY,
+                accessibilityEnabled = true,
+                authorizedShizuku = true,
+            ),
+        )
+        assertEquals(
+            AndroidPermissionLevel.DEBUGGER,
+            ToolGetter.systemOperationPermissionLevel(
+                configured = AndroidPermissionLevel.STANDARD,
+                accessibilityEnabled = true,
+                authorizedShizuku = true,
+            ),
+        )
+        assertEquals(
+            AndroidPermissionLevel.STANDARD,
+            ToolGetter.uiPermissionLevel(null, accessibilityEnabled = false, authorizedShizuku = false),
+        )
     }
 
     @Test fun `registered file executors resolve permission at execution not first registration`() {

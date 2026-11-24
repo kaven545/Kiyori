@@ -3656,13 +3656,14 @@ private constructor(private val context: Context, private val aiToolHandler: AIT
 
     private fun buildConditionCapabilitiesSnapshot(): Map<String, Any?> {
         val level = try {
-            androidPermissionPreferences.getPreferredPermissionLevel() ?: AndroidPermissionLevel.STANDARD
+            com.kiyori.runtime.tools.system.AndroidShellExecutor.currentEffectiveShellLevel()
         } catch (_: Exception) {
             AndroidPermissionLevel.STANDARD
         }
 
         val shizukuAvailable = try {
-            ShizukuAuthorizer.isShizukuServiceRunning() && ShizukuAuthorizer.hasShizukuPermission()
+            val status = ShizukuAuthorizer.getStatusSnapshot()
+            status.serviceRunning && status.binderAlive && status.permissionGranted
         } catch (_: Exception) {
             false
         }
@@ -3673,7 +3674,7 @@ private constructor(private val context: Context, private val aiToolHandler: AIT
             true
         }
 
-        val adbOrHigher = when (level) {
+        val adbOrHigher = shizukuAvailable || when (level) {
             AndroidPermissionLevel.DEBUGGER,
             AndroidPermissionLevel.ADMIN,
             AndroidPermissionLevel.ROOT -> true
