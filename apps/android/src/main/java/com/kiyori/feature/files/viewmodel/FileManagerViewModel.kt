@@ -121,6 +121,7 @@ class FileManagerViewModel(
     private val archiveSessions = mutableMapOf<FileManagerPane, FileManagerArchiveSession>()
     internal val archiveSession: FileManagerArchiveSession get() = archiveSessionFor(activePane)
     internal var archiveVaultVisible by mutableStateOf(false)
+    internal var archiveVaultOnUsePassword by mutableStateOf<((String) -> Unit)?>(null)
     val isBrowsingArchive: Boolean get() = activePaneState.archive != null
     private fun archiveSessionFor(pane: FileManagerPane): FileManagerArchiveSession = archiveSessions.getOrPut(pane) {
         lateinit var session: FileManagerArchiveSession

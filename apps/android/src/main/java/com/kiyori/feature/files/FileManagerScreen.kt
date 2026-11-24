@@ -344,7 +344,11 @@ private fun FileManagerContent(onBack: () -> Unit, onOpenSettings: () -> Unit, m
                         val pane = viewModel.activePane
                         scope.launch { storageDrawerOpen = false; viewModel.activatePane(pane); viewModel.openRecycleBin() }
                     },
-                    onArchivePasswords = { storageDrawerOpen = false; viewModel.archiveVaultVisible = true },
+                    onArchivePasswords = {
+                        storageDrawerOpen = false
+                        viewModel.archiveVaultOnUsePassword = null
+                        viewModel.archiveVaultVisible = true
+                    },
                     onSelect = { entry ->
                         scope.launch { storageDrawerOpen = false }
                         if (entry.category == "工作区" && entry.fileBookmark == null) scope.launch {

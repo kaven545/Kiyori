@@ -308,7 +308,7 @@ fun FileManagerStorageDrawer(
                 }
                 if (category == "书签" && items.isEmpty()) Text("长按项目 → 加书签", Modifier.padding(start = 28.dp, bottom = 12.dp), style = MaterialTheme.typography.bodySmall)
                 if (category == "工具") CompactStorageRow(
-                    headlineContent = { Text("回收站", style = MaterialTheme.typography.bodySmall) }, leadingContent = { Icon(Icons.Rounded.RestoreFromTrash, null, tint = KiyoriSemanticTone.GREEN.resolveColors().icon) },
+                    headlineContent = { Text("回收站", style = MaterialTheme.typography.bodySmall) }, leadingContent = { Icon(Icons.Rounded.RestoreFromTrash, null, tint = KiyoriSemanticTone.RED.resolveColors().icon) },
                     supportingContent = { Text("恢复或彻底删除", style = MaterialTheme.typography.labelSmall) },
                     modifier = Modifier.padding(start = 12.dp).clickable(onClick = onRecycleBin),
                 )

@@ -109,9 +109,19 @@ class AndroidShellExecutor {
             shizukuPermissionGranted: Boolean,
             shizukuBinderAlive: Boolean = true,
             rootAccessGranted: Boolean = false,
+            shizukuUid: Int? = null,
         ): PrivilegedShellRouteSelection {
             if (configuredLevel == AndroidPermissionLevel.ROOT) {
                 return PrivilegedShellRouteSelection(PrivilegedShellRoute.ROOT, "configured ROOT")
+            }
+            if (rootAccessGranted &&
+                configuredLevel != AndroidPermissionLevel.DEBUGGER &&
+                shizukuUid != 0
+            ) {
+                return PrivilegedShellRouteSelection(
+                    PrivilegedShellRoute.ROOT,
+                    "live authorized Root",
+                )
             }
             if (shizukuServiceRunning && shizukuBinderAlive && shizukuPermissionGranted) {
                 val reason = if (configuredLevel == AndroidPermissionLevel.DEBUGGER) {
@@ -152,6 +162,7 @@ class AndroidShellExecutor {
             shizukuPermissionGranted: Boolean,
             shizukuBinderAlive: Boolean = true,
             rootAccessGranted: Boolean = false,
+            shizukuUid: Int? = null,
         ): AndroidPermissionLevel {
             return when (configuredLevel) {
                 AndroidPermissionLevel.ROOT -> AndroidPermissionLevel.ROOT
@@ -161,6 +172,7 @@ class AndroidShellExecutor {
                 AndroidPermissionLevel.ACCESSIBILITY,
                 null,
                 -> when {
+                    rootAccessGranted && shizukuUid != 0 -> AndroidPermissionLevel.ROOT
                     shizukuServiceRunning && shizukuBinderAlive && shizukuPermissionGranted ->
                         AndroidPermissionLevel.DEBUGGER
                     rootAccessGranted -> AndroidPermissionLevel.ROOT
@@ -178,6 +190,7 @@ class AndroidShellExecutor {
                 shizukuPermissionGranted = status.permissionGranted,
                 shizukuBinderAlive = status.binderAlive,
                 rootAccessGranted = RootAuthorizer.hasRootAccess.value,
+                shizukuUid = status.uid,
             )
         }
 
@@ -191,6 +204,7 @@ class AndroidShellExecutor {
                 shizukuPermissionGranted = status.permissionGranted,
                 shizukuBinderAlive = status.binderAlive,
                 rootAccessGranted = RootAuthorizer.hasRootAccess.value,
+                shizukuUid = status.uid,
             ).route != null
         }
 
@@ -256,6 +270,7 @@ class AndroidShellExecutor {
                     shizukuPermissionGranted = status.permissionGranted,
                     shizukuBinderAlive = status.binderAlive,
                     rootAccessGranted = RootAuthorizer.hasRootAccess.value,
+                    shizukuUid = status.uid,
                 )
             val permissionLevel =
                 when (selection.route) {
@@ -335,6 +350,7 @@ class AndroidShellExecutor {
                     shizukuPermissionGranted = status.permissionGranted,
                     shizukuBinderAlive = status.binderAlive,
                     rootAccessGranted = RootAuthorizer.hasRootAccess.value,
+                    shizukuUid = status.uid,
                 )
             val permissionLevel =
                 when (selection.route) {

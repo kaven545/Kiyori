@@ -203,7 +203,7 @@ class DebuggerShellExecutor(private val context: Context) : ShellExecutor {
             return ""
         }
         return ParcelFileDescriptor.AutoCloseInputStream(descriptor).use { stream ->
-            BufferedReader(InputStreamReader(stream)).use { reader ->
+            BufferedReader(InputStreamReader(stream, Charsets.UTF_8)).use { reader ->
                 reader.readText()
             }
         }

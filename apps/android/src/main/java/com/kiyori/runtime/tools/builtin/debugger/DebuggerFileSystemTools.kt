@@ -28,7 +28,9 @@ import com.kiyori.runtime.tools.builtin.PathValidator
 import com.kiyori.runtime.tools.builtin.accessbility.AccessibilityFileSystemTools
 import com.kiyori.runtime.tools.builtin.standard.FileMediaReadPolicy
 import com.kiyori.runtime.tools.builtin.standard.FileMediaReader
+import com.kiyori.runtime.tools.system.AndroidPermissionLevel
 import com.kiyori.runtime.tools.system.AndroidShellExecutor
+import com.kiyori.runtime.tools.system.ShizukuAuthorizer
 import com.kiyori.runtime.tools.system.shell.ShellCommandDiagnostics
 import java.io.BufferedInputStream
 import java.io.BufferedOutputStream
@@ -36,6 +38,7 @@ import java.io.File
 import java.io.FileInputStream
 import java.io.FileOutputStream
 import java.text.SimpleDateFormat
+import java.util.Calendar
 import java.util.Date
 import java.util.Locale
 import java.util.concurrent.atomic.AtomicInteger
@@ -44,23 +47,201 @@ import java.util.zip.ZipFile
 import java.util.zip.ZipInputStream
 import java.util.zip.ZipOutputStream
 import kotlin.math.exp
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 /** 调试者级别的文件系统工具，继承无障碍版本 */
 open class DebuggerFileSystemTools(context: Context) : AccessibilityFileSystemTools(context) {
     companion object {
         private const val TAG = "DebuggerFileSystemTools"
+        private const val SYMLINK_CHECK_CHUNK_SIZE = 64
+        private val MULTIPLE_SLASHES = Regex("/+")
+        // Android 11+ Scoped Storage 对 Android/data 与 Android/obb 会静默过滤 Java File.listFiles() 结果，
+        // 即使持有 MANAGE_EXTERNAL_STORAGE 也必须交由 Shizuku / Root 读取。
+        private val SCOPED_STORAGE_RESTRICTED_REGEX = Regex(
+            "^(/sdcard|/storage/emulated/[^/]+|/storage/[^/]+|/mnt/(?:user/\\d+/emulated/\\d+|pass_through/\\d+/emulated/\\d+|runtime/(?:default|read|write|full)/emulated/\\d+))/android/(?:data|obb)(?:/.*)?$",
+            RegexOption.IGNORE_CASE,
+        )
+        private val EXTERNAL_SHARED_STORAGE_REGEX = Regex(
+            "^(/sdcard(?:/.*)?|/storage/emulated/[^/]+(?:/.*)?|/storage/(?!emulated(?:/|$)|self(?:/|$))[^/]+(?:/.*)?)$",
+        )
+        // Toybox / Android ls -lan 格式：支持 SELinux/ACL 标记（./+）、设备号（major, minor）与可选秒/时区，
+        // 时间与文件名之间严格使用单个空格分隔，完整保留文件名首尾及连续空格。
+        private val ISO_LISTING_REGEX = Regex(
+            """^([\-dlcbps][\w\-]{9}[.+]?)\s+\d+\s+\S+\s+\S+\s+(?:(\d+)|\d+,\s*\d+)\s+(\d{4}-\d{2}-\d{2})\s+(\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?(?:\s+[+\-]\d{4})?) (.+)$""",
+        )
+        // BusyBox / GNU ls -lan 格式：MMM dd HH:mm 或 MMM dd YYYY。
+        private val POSIX_LISTING_REGEX = Regex(
+            """^([\-dlcbps][\w\-]{9}[.+]?)\s+\d+\s+\S+\s+\S+\s+(?:(\d+)|\d+,\s*\d+)\s+([A-Z][a-z]{2}\s+\d{1,2}\s+(?:\d{2}:\d{2}|\d{4})) (.+)$""",
+        )
+
         internal fun isOperitInternalPath(path: String): Boolean {
             val normalizedPath = path.trim()
             val appPackage = BuildConfig.APPLICATION_ID
             return listOf("/data/data/$appPackage", AndroidUserPathUtils.currentUserPackageDataPath(appPackage)).any { own ->
                 normalizedPath == own || normalizedPath.startsWith("$own/")
             }
+        }
+
+        private fun normalizeRoutingPath(path: String): String {
+            val collapsed = MULTIPLE_SLASHES.replace(path.trim(), "/")
+            return if (collapsed.length > 1) collapsed.trimEnd('/') else collapsed
+        }
+
+        internal fun isScopedStorageRestrictedPath(path: String): Boolean {
+            val normalized = normalizeRoutingPath(path)
+            return SCOPED_STORAGE_RESTRICTED_REGEX.matches(normalized)
+        }
+
+        /**
+         * 普通共享存储（非 Android/data 与 Android/obb）优先用应用自身 File API 直接列目录：
+         * 避免 Shizuku 与应用 FUSE 挂载命名空间不一致、保留毫秒时间与原始 UTF-8/空格文件名并消除 Shell 开销；
+         * 若应用自身无权读取再继续走 Shizuku / Root。
+         */
+        internal fun shouldPreferDirectLocalListing(path: String): Boolean {
+            val normalized = normalizeRoutingPath(path)
+            if (isScopedStorageRestrictedPath(normalized)) return false
+            return EXTERNAL_SHARED_STORAGE_REGEX.matches(normalized)
+        }
+
+        /**
+         * Toybox ls -lan 在目录本身 opendir 成功但个别子项因 SELinux 拒绝 lstat 时会返回退出码 1，
+         * 同时仍在 stdout 输出其余可读条目（及 total / . / ..）。此时必须保留已列出的目录内容，
+         * 不能因为单个受限子项把整个目录（如 /、/proc、/sys、/vendor）判成不可读。
+         */
+        internal fun hasDirectoryListingOutput(
+            stdout: String,
+            parsedEntries: List<DirectoryListingData.FileEntry>,
+        ): Boolean {
+            if (parsedEntries.isNotEmpty()) return true
+            return stdout.lineSequence().any { raw ->
+                val line = raw.removeSuffix("\r")
+                line.startsWith("total ") ||
+                    line.endsWith(" .") ||
+                    line.endsWith(" ..")
+            }
+        }
+
+        internal fun parseListingLines(
+            output: String,
+            nowMillis: Long = System.currentTimeMillis(),
+        ): List<DirectoryListingData.FileEntry> {
+            val lines = output.split('\n').map { it.removeSuffix("\r") }
+            val entries = mutableListOf<DirectoryListingData.FileEntry>()
+
+            val isoMinuteFormat = SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.US)
+            val isoSecondFormat = SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.US)
+            val posixYearFormat = SimpleDateFormat("MMM d yyyy", Locale.US)
+            val posixTimeFormat = SimpleDateFormat("MMM d HH:mm yyyy", Locale.US)
+            val currentYear = Calendar.getInstance().apply { timeInMillis = nowMillis }.get(Calendar.YEAR)
+
+            for (line in lines) {
+                if (line.isBlank()) continue
+                if (line.startsWith("total ") || line == "total") continue
+                // Toybox 对 lstat 被 SELinux 拒绝的条目会输出 "?--------- ? ? ? ? ? name"，跳过不可 stat 占位行。
+                if (line.startsWith("?")) continue
+
+                val isoMatch = ISO_LISTING_REGEX.find(line)
+                if (isoMatch != null) {
+                    val permissions = isoMatch.groupValues[1]
+                    val size = isoMatch.groupValues[2].toLongOrNull() ?: 0L
+                    val date = isoMatch.groupValues[3]
+                    val timeRaw = isoMatch.groupValues[4]
+                    var name = isoMatch.groupValues[5]
+                    val isDirectory = permissions.startsWith("d")
+                    val isSymlink = permissions.startsWith("l")
+
+                    if (isSymlink && name.contains(" -> ")) {
+                        name = name.substringBefore(" -> ")
+                    }
+                    if (name == "." || name == "..") continue
+
+                    val cleanTime = timeRaw.substringBefore(' ').substringBefore('.')
+                    val epochMillis = try {
+                        val parsed = if (cleanTime.count { it == ':' } >= 2) {
+                            isoSecondFormat.parse("$date $cleanTime")
+                        } else {
+                            isoMinuteFormat.parse("$date $cleanTime")
+                        }
+                        parsed?.time ?: 0L
+                    } catch (_: Exception) {
+                        0L
+                    }
+
+                    entries.add(
+                        DirectoryListingData.FileEntry(
+                            name = name,
+                            isDirectory = isDirectory,
+                            size = size,
+                            permissions = permissions,
+                            lastModified = epochMillis.toString(),
+                            lastModifiedEpochMillis = epochMillis.takeIf { it > 0L },
+                        ),
+                    )
+                    continue
+                }
+
+                val posixMatch = POSIX_LISTING_REGEX.find(line)
+                if (posixMatch != null) {
+                    val permissions = posixMatch.groupValues[1]
+                    val size = posixMatch.groupValues[2].toLongOrNull() ?: 0L
+                    val dateToken = posixMatch.groupValues[3].replace(Regex("\\s+"), " ").trim()
+                    var name = posixMatch.groupValues[4]
+                    val isDirectory = permissions.startsWith("d")
+                    val isSymlink = permissions.startsWith("l")
+
+                    if (isSymlink && name.contains(" -> ")) {
+                        name = name.substringBefore(" -> ")
+                    }
+                    if (name == "." || name == "..") continue
+
+                    val epochMillis = try {
+                        if (dateToken.contains(':')) {
+                            var parsed = posixTimeFormat.parse("$dateToken $currentYear")?.time ?: 0L
+                            if (parsed > nowMillis + 86_400_000L) {
+                                parsed = posixTimeFormat.parse("$dateToken ${currentYear - 1}")?.time ?: parsed
+                            }
+                            parsed
+                        } else {
+                            posixYearFormat.parse(dateToken)?.time ?: 0L
+                        }
+                    } catch (_: Exception) {
+                        0L
+                    }
+
+                    entries.add(
+                        DirectoryListingData.FileEntry(
+                            name = name,
+                            isDirectory = isDirectory,
+                            size = size,
+                            permissions = permissions,
+                            lastModified = epochMillis.toString(),
+                            lastModifiedEpochMillis = epochMillis.takeIf { it > 0L },
+                        ),
+                    )
+                    continue
+                }
+            }
+
+            return entries
+        }
+
+        internal fun formatListingIdentityLabel(
+            privileged: Boolean,
+            effectiveLevel: AndroidPermissionLevel,
+            shizukuUid: Int?,
+        ): String = when {
+            effectiveLevel == AndroidPermissionLevel.ROOT -> "Root (UID 0)"
+            privileged && shizukuUid == 0 -> "Shizuku Root (UID 0)"
+            privileged && shizukuUid == 2000 -> "Shizuku ADB (UID 2000)"
+            privileged -> "Shizuku / Root"
+            else -> "当前配置身份"
         }
     }
     
@@ -116,49 +297,78 @@ open class DebuggerFileSystemTools(context: Context) : AccessibilityFileSystemTo
             )
         }
 
+        // 普通共享存储目录优先尝试应用自身 File API，避免 Shizuku FUSE 命名空间差异、保留完整毫秒时间与精确文件名；
+        // 若应用无权读取（返回 null）再走 Shizuku / Root。
+        if (shouldPreferDirectLocalListing(path)) {
+            val directCanRead = withContext(Dispatchers.IO) {
+                runCatching {
+                    val dir = File(path)
+                    dir.exists() && dir.isDirectory && dir.listFiles() != null
+                }.getOrDefault(false)
+            }
+            if (directCanRead) {
+                val directResult = super.listFiles(tool)
+                if (directResult.success) {
+                    return directResult
+                }
+            }
+        }
+
         return try {
             // 确保目录路径末尾有斜杠
             val normalizedPath = if (path.endsWith("/")) path else "$path/"
 
-            // 使用ls -la命令获取详细的文件列表
             AppLogger.d(
                 TAG,
-                "Using ls -la command for path (${ShellCommandDiagnostics.describe(normalizedPath)})",
+                "Using ls -lan command for path (${ShellCommandDiagnostics.describe(normalizedPath)})",
             )
-            // 使用当前授权的真实特权身份；目录名中的引号不得逃逸成 Shell 命令。
-            val command = "LC_ALL=C ls -lan -- ${shQuote(normalizedPath)}"
+            // 使用 C.UTF-8 保持 POSIX 日期格式并完整保留中文/Unicode 文件名；引号防止路径逃逸。
+            val command = "LC_ALL=C.UTF-8 ls -lan -- ${shQuote(normalizedPath)}"
             val privileged = AndroidShellExecutor.isPrivilegedExecutionConfiguredOrAvailable()
             val listResult = if (privileged) AndroidShellExecutor.executePrivilegedShellCommand(command)
                 else AndroidShellExecutor.executeShellCommand(command) // 保留显式 ADMIN 的既有执行身份。
 
-            if (listResult.success) {
-                AppLogger.d(
-                    TAG,
-                    "ls -la command completed (${ShellCommandDiagnostics.describe(listResult.stdout)})",
-                )
+            val parsedEntries = if (listResult.stdout.isNotBlank()) {
+                parseDetailedDirectoryListing(listResult.stdout, normalizedPath)
+            } else {
+                emptyList()
+            }
 
-                // 解析ls -la命令输出
-                val entries = parseDetailedDirectoryListing(listResult.stdout, normalizedPath)
+            if (listResult.success || hasDirectoryListingOutput(listResult.stdout, parsedEntries)) {
+                if (!listResult.success) {
+                    AppLogger.d(
+                        TAG,
+                        "ls -lan exited with ${listResult.exitCode} due to partial restricted entries, " +
+                            "retaining ${parsedEntries.size} readable entries",
+                    )
+                }
 
-                AppLogger.d(TAG, "Parsed ${entries.size} entries from ls -la output")
+                val resolvedEntries = resolveSymlinkDirectories(parsedEntries, normalizedPath, privileged)
+                AppLogger.d(TAG, "Parsed ${resolvedEntries.size} entries from ls -lan output")
 
                 return ToolResult(
                         toolName = tool.name,
                         success = true,
-                        result = DirectoryListingData(path, entries),
+                        result = DirectoryListingData(path, resolvedEntries),
                         error = ""
                 )
             } else {
                 AppLogger.w(
                     TAG,
-                    "ls -la command failed (${ShellCommandDiagnostics.describe(listResult.stderr)})",
+                    "ls -lan command failed (${ShellCommandDiagnostics.describe(listResult.stderr)})",
+                )
+
+                val identityLabel = formatListingIdentityLabel(
+                    privileged = privileged,
+                    effectiveLevel = AndroidShellExecutor.currentEffectiveShellLevel(),
+                    shizukuUid = ShizukuAuthorizer.getStatusSnapshot().uid,
                 )
 
                 return ToolResult(
                         toolName = tool.name,
                         success = false,
                         result = StringResultData(""),
-                        error = "无法读取目录（${if (privileged) "Shizuku / Root" else "当前配置身份"}，退出码 ${listResult.exitCode}）：${listResult.stderr.ifBlank { "系统拒绝访问" }}"
+                        error = "无法读取目录（$identityLabel，退出码 ${listResult.exitCode}）：${listResult.stderr.ifBlank { "系统拒绝访问" }}"
                 )
             }
         } catch (e: Exception) {
@@ -173,252 +383,53 @@ open class DebuggerFileSystemTools(context: Context) : AccessibilityFileSystemTo
         }
     }
 
-    /** Parse the output of the ls -la command into structured data */
+    /** 批量解析指向目录的符号链接（如 /sdcard、/etc、/bin），仅在目录实际包含符号链接时执行。 */
+    private suspend fun resolveSymlinkDirectories(
+        entries: List<DirectoryListingData.FileEntry>,
+        normalizedPath: String,
+        privileged: Boolean,
+    ): List<DirectoryListingData.FileEntry> {
+        val symlinkNames = entries.filter { !it.isDirectory && it.permissions.startsWith("l") }.map { it.name }
+        if (symlinkNames.isEmpty()) return entries
+
+        val directoryTargets = HashSet<String>()
+        for (chunk in symlinkNames.chunked(SYMLINK_CHECK_CHUNK_SIZE)) {
+            val script = buildString {
+                append("for p in")
+                chunk.forEach { name -> append(' ').append(shQuote(normalizedPath + name)) }
+                append("; do [ -d \"\$p\" ] && printf '%s\\n' \"\$p\"; done; true")
+            }
+            val checkResult = if (privileged) {
+                AndroidShellExecutor.executePrivilegedShellCommand(script)
+            } else {
+                AndroidShellExecutor.executeShellCommand(script)
+            }
+            if (checkResult.stdout.isNotBlank()) {
+                checkResult.stdout.split('\n').forEach { raw ->
+                    val resolved = raw.removeSuffix("\r")
+                    if (resolved.startsWith(normalizedPath)) {
+                        directoryTargets.add(resolved.removePrefix(normalizedPath))
+                    }
+                }
+            }
+        }
+        if (directoryTargets.isEmpty()) return entries
+
+        return entries.map { entry ->
+            if (!entry.isDirectory && entry.permissions.startsWith("l") && entry.name in directoryTargets) {
+                entry.copy(isDirectory = true)
+            } else {
+                entry
+            }
+        }
+    }
+
+    /** Parse the output of the ls -lan command into structured data */
     protected fun parseDetailedDirectoryListing(
             output: String,
             path: String
     ): List<DirectoryListingData.FileEntry> {
-        val lines = output.trim().split("\n")
-        val entries = mutableListOf<DirectoryListingData.FileEntry>()
-
-        AppLogger.d(TAG, "Parsing ${lines.size} lines from ls -la output")
-
-        // 跳过第一行总计行
-        val startIndex = if (lines.isNotEmpty() && lines[0].startsWith("total")) 1 else 0
-
-        // 日期格式化器，用于解析日期时间字符串
-        val dateFormat = java.text.SimpleDateFormat("yyyy-MM-dd HH:mm", java.util.Locale.US)
-
-        for (i in startIndex until lines.size) {
-            try {
-                val line = lines[i]
-                if (line.isBlank()) continue
-
-                // 打印每一行以便调试
-                AppLogger.d(TAG, "Parsing directory entry (${ShellCommandDiagnostics.describe(line)})")
-
-                // Android上ls -la输出格式: crwxrw--- 2 u0_a425 media_rw 4056 2025-03-14
-                // 06:04 Android
-                // 符号链接格式: lrwxrwxrwx 1 root root 12 2025-03-14 06:04 filename ->
-                // /path/to/target
-
-                // 使用正则表达式解析Android上的ls -la输出
-                val androidRegex =
-                        """^(\S+)\s+(\d+)\s+(\S+\s*\S*)\s+(\S+)\s+(\d+)\s+(\d{4}-\d{2}-\d{2})\s+(\d{2}:\d{2})\s+(.+)$""".toRegex()
-                val androidMatch = androidRegex.find(line)
-
-                if (androidMatch != null) {
-                    // 特定于Android的格式解析
-                    val permissions = androidMatch.groupValues[1]
-                    val size = androidMatch.groupValues[5].toLongOrNull() ?: 0
-                    val date = androidMatch.groupValues[6]
-                    val time = androidMatch.groupValues[7]
-                    var name = androidMatch.groupValues[8]
-                    val isDirectory = permissions.startsWith("d") || permissions.startsWith("c")
-                    val isSymlink = permissions.startsWith("l")
-
-                    // 处理符号链接格式 "name -> target"
-                    if (isSymlink && name.contains(" -> ")) {
-                        name = name.substringBefore(" -> ")
-                        AppLogger.d(
-                            TAG,
-                            "Found symlink (${ShellCommandDiagnostics.describe(name)})",
-                        )
-                    }
-
-                    // 跳过 . 和 .. 条目
-                    if (name == "." || name == "..") continue
-
-                    // 将日期和时间转换为时间戳
-                    val dateTimeStr = "$date $time"
-                    val timestamp =
-                            try {
-                                val parsedDate = dateFormat.parse(dateTimeStr)
-                                parsedDate?.time?.toString() ?: "0"
-                            } catch (e: Exception) {
-                                AppLogger.e(
-                                    TAG,
-                                    "Error parsing date (${ShellCommandDiagnostics.describe(dateTimeStr)})",
-                                    e,
-                                )
-                                "0" // 解析失败时使用默认时间戳
-                            }
-
-                    AppLogger.d(
-                            TAG,
-                            "Successfully parsed directory entry " +
-                                "(${ShellCommandDiagnostics.describe(name)}), " +
-                                "date=${ShellCommandDiagnostics.describe(dateTimeStr)}, " +
-                                "timestamp=$timestamp"
-                    )
-
-                    entries.add(
-                            DirectoryListingData.FileEntry(
-                                    name = name,
-                                    isDirectory = isDirectory,
-                                    size = size,
-                                    permissions = permissions,
-                                    lastModified = timestamp // 使用时间戳字符串
-                            )
-                    )
-                    continue
-                }
-
-                // 如果Android特定格式不匹配，尝试通用格式
-                val genericRegex =
-                        """^([\-ld][\w-]{9})\s+(\d+)\s+(\w+)\s+(\w+)\s+(\d+)\s+([\w\d\s\-:\.]+)\s+(.+)$""".toRegex()
-                val match = genericRegex.find(line)
-
-                if (match != null) {
-                    val permissions = match.groupValues[1]
-                    val size = match.groupValues[5].toLongOrNull() ?: 0
-                    val dateTimeStr = match.groupValues[6].trim()
-                    var name = match.groupValues[7]
-                    val isDirectory = permissions.startsWith("d")
-                    val isSymlink = permissions.startsWith("l")
-
-                    // 处理符号链接格式 "name -> target"
-                    if (isSymlink && name.contains(" -> ")) {
-                        name = name.substringBefore(" -> ")
-                        AppLogger.d(
-                            TAG,
-                            "Found symlink (generic) (${ShellCommandDiagnostics.describe(name)})",
-                        )
-                    }
-
-                    // 跳过 . 和 .. 条目
-                    if (name == "." || name == "..") continue
-
-                    // 尝试解析通用格式的日期时间
-                    val timestamp =
-                            try {
-                                if (dateTimeStr.matches(
-                                                """^\d{4}-\d{2}-\d{2}\s+\d{2}:\d{2}$""".toRegex()
-                                        )
-                                ) {
-                                    val parsedDate = dateFormat.parse(dateTimeStr)
-                                    parsedDate?.time?.toString() ?: "0"
-                                } else {
-                                    // 如果不是YYYY-MM-DD HH:MM格式，返回当前时间
-                                    System.currentTimeMillis().toString()
-                                }
-                            } catch (e: Exception) {
-                                AppLogger.e(
-                                    TAG,
-                                    "Error parsing generic date (${ShellCommandDiagnostics.describe(dateTimeStr)})",
-                                    e,
-                                )
-                                "0"
-                            }
-
-                    entries.add(
-                            DirectoryListingData.FileEntry(
-                                    name = name,
-                                    isDirectory = isDirectory,
-                                    size = size,
-                                    permissions = permissions,
-                                    lastModified = timestamp
-                            )
-                    )
-                } else {
-                    // 如果标准正则表达式也不匹配，使用更宽松的解析方法
-                    // 权限字段始终是10个字符
-                    if (line.length < 10) continue
-
-                    val permissions = line.substring(0, 10).trim()
-                    val isDirectory = permissions.startsWith("d") || permissions.startsWith("c")
-
-                    // 解析剩余部分
-                    val parts = line.substring(10).trim().split("\\s+".toRegex())
-
-                    if (parts.size < 6) {
-                        AppLogger.w(
-                            TAG,
-                            "Invalid ls -la format (${ShellCommandDiagnostics.describe(line)})",
-                        )
-                        continue
-                    }
-
-                    // 查找日期部分 - Android上通常是YYYY-MM-DD格式
-                    val dateIndex =
-                            parts.indexOfFirst { it.matches("""^\d{4}-\d{2}-\d{2}$""".toRegex()) }
-
-                    if (dateIndex < 0 || dateIndex + 1 >= parts.size) {
-                        AppLogger.w(
-                            TAG,
-                            "Cannot find date in directory entry (${ShellCommandDiagnostics.describe(line)})",
-                        )
-                        continue
-                    }
-
-                    // 日期后面的字段通常是时间 (HH:MM)
-                    val timeIndex = dateIndex + 1
-
-                    // 时间后面的所有内容都是文件名
-                    val nameStartIndex = timeIndex + 1
-                    if (nameStartIndex >= parts.size) {
-                        AppLogger.w(
-                            TAG,
-                            "Cannot find filename position (${ShellCommandDiagnostics.describe(line)})",
-                        )
-                        continue
-                    }
-
-                    var name = parts.subList(nameStartIndex, parts.size).joinToString(" ")
-                    val isSymlink = permissions.startsWith("l")
-
-                    // 处理符号链接格式 "name -> target"
-                    if (isSymlink && name.contains(" -> ")) {
-                        name = name.substringBefore(" -> ")
-                        AppLogger.d(
-                            TAG,
-                            "Found symlink (fallback) (${ShellCommandDiagnostics.describe(name)})",
-                        )
-                    }
-
-                    // 跳过 . 和 .. 条目
-                    if (name == "." || name == "..") continue
-
-                    // 文件大小通常在用户和组之后，日期之前
-                    val sizeIndex = dateIndex - 1
-                    val size = if (sizeIndex >= 0) parts[sizeIndex].toLongOrNull() ?: 0 else 0
-
-                    // 组合日期和时间，并转换为时间戳
-                    val dateTimeStr = "${parts[dateIndex]} ${parts[timeIndex]}"
-                    val timestamp =
-                            try {
-                                val parsedDate = dateFormat.parse(dateTimeStr)
-                                parsedDate?.time?.toString() ?: "0"
-                            } catch (e: Exception) {
-                                AppLogger.e(
-                                    TAG,
-                                    "Error parsing fallback date (${ShellCommandDiagnostics.describe(dateTimeStr)})",
-                                    e,
-                                )
-                                "0"
-                            }
-
-                    entries.add(
-                            DirectoryListingData.FileEntry(
-                                    name = name,
-                                    isDirectory = isDirectory,
-                                    size = size,
-                                    permissions = permissions,
-                                    lastModified = timestamp
-                            )
-                    )
-                }
-            } catch (e: Exception) {
-                AppLogger.e(
-                    TAG,
-                    "Error parsing directory entry (${ShellCommandDiagnostics.describe(lines[i])})",
-                    e,
-                )
-                // 跳过这一行但继续处理其他行
-            }
-        }
-
-        return entries
+        return parseListingLines(output)
     }
 
     /** 将八进制权限格式转换为字符串表示 (如 "rwxr-xr-x") */
@@ -1927,12 +1938,16 @@ open class DebuggerFileSystemTools(context: Context) : AccessibilityFileSystemTo
 
                 if (exitCode != 0) {
                     val err = stderrBuilder.toString().trim()
-                    return ToolResult(
-                        toolName = tool.name,
-                        success = false,
-                        result = FindFilesResultData(path = path, pattern = pattern, files = emptyList()),
-                        error = if (err.isNotBlank()) err else "find command failed with exitCode=$exitCode"
-                    )
+                    // 递归搜索遇到个别无权进入的子目录时，find 会返回退出码 1 但已输出有效命中项。
+                    if (files.isEmpty() || err.contains("No such file or directory", ignoreCase = true)) {
+                        return ToolResult(
+                            toolName = tool.name,
+                            success = false,
+                            result = FindFilesResultData(path = path, pattern = pattern, files = emptyList()),
+                            error = if (err.isNotBlank()) err else "find command failed with exitCode=$exitCode"
+                        )
+                    }
+                    AppLogger.d(TAG, "find completed with exitCode=$exitCode and ${files.size} partial matches")
                 }
             } finally {
                 process.destroy()
@@ -2005,13 +2020,28 @@ open class DebuggerFileSystemTools(context: Context) : AccessibilityFileSystemTo
             )
         }
 
+        if (shouldPreferDirectLocalListing(path)) {
+            val directExists = withContext(Dispatchers.IO) {
+                runCatching { File(path).exists() }.getOrDefault(false)
+            }
+            if (directExists) {
+                val directResult = super.fileInfo(tool)
+                if (directResult.success) return directResult
+            }
+        }
+
         return try {
-            // Check if file exists
-            val existsResult =
-                    AndroidShellExecutor.executeShellCommand(
-                            "test -e ${shQuote(path)} && echo 'exists' || echo 'not exists'"
-                    )
-            if (existsResult.stdout.trim() != "exists") {
+            val q = shQuote(path)
+            // 单次 Shell 调用完成存在性检查与完整 stat，避免原先 8 次独立进程派生开销。
+            val probeCommand =
+                "if [ ! -e $q ] && [ ! -L $q ]; then echo '__MISSING__'; exit 0; fi; " +
+                    "if [ -d $q ]; then t='directory'; elif [ -f $q ]; then t='file'; else t='other'; fi; " +
+                    "s=\$(stat -c '%s|%A|%U|%G|%Y' $q 2>/dev/null || echo '0||||'); " +
+                    "printf '__META__|%s|%s\\n' \"\$t\" \"\$s\"; " +
+                    "stat $q 2>/dev/null || true"
+            val probeResult = AndroidShellExecutor.executeShellCommand(probeCommand)
+            val lines = probeResult.stdout.lines()
+            if (lines.firstOrNull()?.trim() == "__MISSING__") {
                 return ToolResult(
                         toolName = tool.name,
                         success = false,
@@ -2031,50 +2061,15 @@ open class DebuggerFileSystemTools(context: Context) : AccessibilityFileSystemTo
                 )
             }
 
-            // Get file details using stat
-            val statResult = AndroidShellExecutor.executeShellCommand("stat ${shQuote(path)}")
-
-            if (statResult.success) {
-                // Get file type
-                val fileTypeResult =
-                        AndroidShellExecutor.executeShellCommand(
-                                "test -d ${shQuote(path)} && echo 'directory' || (test -f ${shQuote(path)} && echo 'file' || echo 'other')"
-                        )
-                val fileType = fileTypeResult.stdout.trim()
-
-                // Get file size
-                val sizeResult =
-                        AndroidShellExecutor.executeShellCommand(
-                                "stat -c %s ${shQuote(path)} 2>/dev/null || echo '0'"
-                        )
-                val size = sizeResult.stdout.trim().toLongOrNull() ?: 0
-
-                // Get file permissions
-                val permissionsResult =
-                        AndroidShellExecutor.executeShellCommand(
-                                "stat -c %A ${shQuote(path)} 2>/dev/null || echo ''"
-                        )
-                val permissions = permissionsResult.stdout.trim()
-
-                // Get owner and group
-                val ownerResult =
-                        AndroidShellExecutor.executeShellCommand(
-                                "stat -c %U ${shQuote(path)} 2>/dev/null || echo ''"
-                        )
-                val owner = ownerResult.stdout.trim()
-
-                val groupResult =
-                        AndroidShellExecutor.executeShellCommand(
-                                "stat -c %G ${shQuote(path)} 2>/dev/null || echo ''"
-                        )
-                val group = groupResult.stdout.trim()
-
-                // Get last modified time
-                val modifiedResult =
-                        AndroidShellExecutor.executeShellCommand(
-                                "stat -c %Y ${shQuote(path)} 2>/dev/null || echo ''"
-                        )
-                val lastModifiedEpochSec = modifiedResult.stdout.trim().toLongOrNull()
+            val metaLine = lines.firstOrNull { it.startsWith("__META__|") }
+            if (probeResult.success && metaLine != null) {
+                val fields = metaLine.split('|')
+                val fileType = fields.getOrNull(1).orEmpty()
+                val size = fields.getOrNull(2)?.toLongOrNull() ?: 0L
+                val permissions = fields.getOrNull(3).orEmpty()
+                val owner = fields.getOrNull(4).orEmpty()
+                val group = fields.getOrNull(5).orEmpty()
+                val lastModifiedEpochSec = fields.getOrNull(6)?.toLongOrNull()
                 val lastModified =
                         if (lastModifiedEpochSec != null && lastModifiedEpochSec > 0) {
                             SimpleDateFormat("yyyy-MM-dd HH:mm:ss.SSS", Locale.US)
@@ -2082,6 +2077,7 @@ open class DebuggerFileSystemTools(context: Context) : AccessibilityFileSystemTo
                         } else {
                             ""
                         }
+                val rawStatOutput = lines.drop(lines.indexOf(metaLine) + 1).joinToString("\n").trim()
 
                 return ToolResult(
                         toolName = tool.name,
@@ -2096,7 +2092,7 @@ open class DebuggerFileSystemTools(context: Context) : AccessibilityFileSystemTo
                                         owner = owner,
                                         group = group,
                                         lastModified = lastModified,
-                                        rawStatOutput = statResult.stdout
+                                        rawStatOutput = rawStatOutput
                                 ),
                         error = ""
                 )
@@ -2116,7 +2112,7 @@ open class DebuggerFileSystemTools(context: Context) : AccessibilityFileSystemTo
                                         lastModified = "",
                                         rawStatOutput = ""
                                 ),
-                        error = "Failed to get file information: ${statResult.stderr}"
+                        error = "Failed to get file information: ${probeResult.stderr}"
                 )
             }
         } catch (e: Exception) {

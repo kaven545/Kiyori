@@ -119,6 +119,39 @@ class AndroidShellRouteSelectionTest {
     }
 
     @Test
+    fun liveAuthorizedRootTakesPriorityOverAdbShizukuUnlessDebuggerExplicitlyConfigured() {
+        val autoRoot =
+            AndroidShellExecutor.selectPrivilegedShellRoute(
+                configuredLevel = AndroidPermissionLevel.STANDARD,
+                shizukuServiceRunning = true,
+                shizukuPermissionGranted = true,
+                rootAccessGranted = true,
+                shizukuUid = 2000,
+            )
+        assertEquals(PrivilegedShellRoute.ROOT, autoRoot.route)
+
+        val explicitDebugger =
+            AndroidShellExecutor.selectPrivilegedShellRoute(
+                configuredLevel = AndroidPermissionLevel.DEBUGGER,
+                shizukuServiceRunning = true,
+                shizukuPermissionGranted = true,
+                rootAccessGranted = true,
+                shizukuUid = 2000,
+            )
+        assertEquals(PrivilegedShellRoute.DEBUGGER, explicitDebugger.route)
+
+        val shizukuRoot =
+            AndroidShellExecutor.selectPrivilegedShellRoute(
+                configuredLevel = AndroidPermissionLevel.STANDARD,
+                shizukuServiceRunning = true,
+                shizukuPermissionGranted = true,
+                rootAccessGranted = true,
+                shizukuUid = 0,
+            )
+        assertEquals(PrivilegedShellRoute.DEBUGGER, shizukuRoot.route)
+    }
+
+    @Test
     fun effectiveShellLevelNeverRoutesToAccessibilityAndHonorsLiveShizuku() {
         assertEquals(
             AndroidPermissionLevel.DEBUGGER,

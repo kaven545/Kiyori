@@ -60,6 +60,11 @@ object ToolGetter {
         return status.serviceRunning && status.binderAlive && status.permissionGranted
     }
 
+    private fun currentLiveShizukuUid(): Int? {
+        val status = ShizukuAuthorizer.getStatusSnapshot()
+        return if (status.serviceRunning && status.binderAlive && status.permissionGranted) status.uid else null
+    }
+
     private fun isLiveRootAuthorized(): Boolean = RootAuthorizer.hasRootAccess.value
 
     private fun isLiveAccessibilityReady(context: Context): Boolean =
@@ -69,9 +74,11 @@ object ToolGetter {
         configured: AndroidPermissionLevel?,
         authorizedShizuku: Boolean,
         authorizedRoot: Boolean = false,
+        shizukuUid: Int? = null,
     ): AndroidPermissionLevel? = when {
         configured == AndroidPermissionLevel.ROOT -> AndroidPermissionLevel.ROOT
         configured == AndroidPermissionLevel.ADMIN -> AndroidPermissionLevel.ADMIN
+        authorizedRoot && configured != AndroidPermissionLevel.DEBUGGER && shizukuUid != 0 -> AndroidPermissionLevel.ROOT
         authorizedShizuku -> AndroidPermissionLevel.DEBUGGER
         configured == AndroidPermissionLevel.DEBUGGER -> AndroidPermissionLevel.DEBUGGER
         authorizedRoot -> AndroidPermissionLevel.ROOT
@@ -90,6 +97,7 @@ object ToolGetter {
                 configured = configured,
                 authorizedShizuku = isLiveShizukuAuthorized(),
                 authorizedRoot = isLiveRootAuthorized(),
+                shizukuUid = currentLiveShizukuUid(),
             )
         ) {
             AndroidPermissionLevel.ROOT -> RootFileSystemTools(context)
@@ -104,8 +112,9 @@ object ToolGetter {
         configured: AndroidPermissionLevel?,
         authorizedShizuku: Boolean,
         authorizedRoot: Boolean = false,
+        shizukuUid: Int? = null,
     ): AndroidPermissionLevel =
-        resolvePrivilegedCapabilityLevel(configured, authorizedShizuku, authorizedRoot)
+        resolvePrivilegedCapabilityLevel(configured, authorizedShizuku, authorizedRoot, shizukuUid)
             ?: AndroidPermissionLevel.STANDARD
 
     /**

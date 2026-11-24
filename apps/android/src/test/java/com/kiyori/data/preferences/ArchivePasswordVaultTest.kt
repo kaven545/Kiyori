@@ -62,4 +62,45 @@ class ArchivePasswordVaultTest {
         assertTrue(file.renameTo(java.io.File(file.path + ".bak")))
         assertEquals(listOf(record), vault.read())
     }
+
+    @Test fun `multi-keyword matching, pinning, batch import, batch delete, and password generator work cleanly`() {
+        val file = temporary.root.resolve("vault_enhanced")
+        val vault = ArchivePasswordVault(file) { key }
+
+        val parsed = parseBatchArchivePasswordLines(
+            """
+            # 注释行应被跳过
+            123456
+            工作备份 | Work#2026 | 备份, 归档 | 年度资料
+            工作备份重复 | Work#2026 | 备份, 归档
+            """.trimIndent(),
+            nowMillis = 1000L,
+        )
+        assertEquals(3, parsed.size)
+
+        val imported = vault.saveBatch(parsed, skipDuplicates = true)
+        assertEquals(2, imported.addedCount)
+        assertEquals(1, imported.skippedDuplicateCount)
+        assertEquals(2, imported.records.size)
+
+        val globalRecord = imported.records.first { it.match.isBlank() }
+        val scopedRecord = imported.records.first { it.match.isNotBlank() }
+        assertEquals("年度资料", scopedRecord.note)
+
+        val pinnedAfterToggle = vault.togglePin(globalRecord.id, nowMillis = 2000L)
+        assertTrue(pinnedAfterToggle.first { it.id == globalRecord.id }.pinned)
+
+        // 指定文件名命中优先于全局通用，即使全局项已置顶。
+        val matched = matchArchivePasswordRecords(pinnedAfterToggle, "项目归档_v2.7z")
+        assertEquals(listOf(scopedRecord.id, globalRecord.id), matched.map { it.id })
+        assertEquals(listOf("Work#2026", "123456"), archivePasswordCandidates(pinnedAfterToggle, "项目归档_v2.7z"))
+
+        val remaining = vault.deleteMany(setOf(scopedRecord.id))
+        assertEquals(listOf(globalRecord.id), remaining.map { it.id })
+
+        val generated = generateStrongArchivePassword(16, includeSymbols = true)
+        assertEquals(16, generated.length)
+        assertEquals(ArchivePasswordStrength.STRONG, evaluateArchivePasswordStrength(generated))
+        assertEquals(ArchivePasswordStrength.WEAK, evaluateArchivePasswordStrength("123"))
+    }
 }
