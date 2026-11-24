@@ -23,13 +23,13 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material.icons.automirrored.outlined.Redo
 import androidx.compose.material.icons.automirrored.outlined.Undo
-import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.AutoAwesome
-import androidx.compose.material.icons.outlined.FolderOpen
+import androidx.compose.material.icons.outlined.BookmarkAdd
+import androidx.compose.material.icons.outlined.ChevronLeft
+import androidx.compose.material.icons.outlined.ChevronRight
+import androidx.compose.material.icons.outlined.ContentCut
 import androidx.compose.material.icons.outlined.Pause
 import androidx.compose.material.icons.outlined.PlayArrow
-import androidx.compose.material.icons.outlined.SkipNext
-import androidx.compose.material.icons.outlined.SkipPrevious
 import androidx.compose.material3.Button
 import androidx.compose.material3.FilledIconButton
 import androidx.compose.material3.Icon
@@ -51,11 +51,14 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.core.content.FileProvider
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
@@ -70,6 +73,7 @@ import com.kiyori.feature.toolbox.screens.ffmpegtoolbox.studio.SelectionKind
 import com.kiyori.feature.toolbox.screens.ffmpegtoolbox.studio.TextAnimation
 import com.kiyori.feature.toolbox.screens.ffmpegtoolbox.studio.TextOverlayItem
 import com.kiyori.feature.toolbox.screens.ffmpegtoolbox.studio.TextStylePreset
+import com.kiyori.feature.toolbox.screens.ffmpegtoolbox.studio.formatFrameTimecodeMs
 import com.kiyori.feature.toolbox.screens.ffmpegtoolbox.studio.formatTimecodeMs
 import com.kiyori.runtime.tools.AIToolHandler
 import com.kiyori.ui.components.KiyoriConfirmDialog
@@ -89,6 +93,7 @@ internal fun MediaStudioScreen(
 ) {
     val context = LocalContext.current
     val appContext = context.applicationContext
+    val haptic = LocalHapticFeedback.current
     val workspace = remember(appContext) { MediaStudioWorkspace.getInstance(appContext) }
     val state by workspace.state.collectAsState()
     val ffmpegVm: FFmpegWorkbenchViewModel = viewModel(key = "ffmpeg-pro-console") {
@@ -106,9 +111,11 @@ internal fun MediaStudioScreen(
     var showExportDialog by rememberSaveable { mutableStateOf(false) }
     var showRenameDialog by remember { mutableStateOf(false) }
     var addTextMode by remember { mutableStateOf<Boolean?>(null) } // true=subtitle, false=title
+    var editingTextId by remember { mutableStateOf<String?>(null) }
     var showImportSrtDialog by remember { mutableStateOf(false) }
     var showCancelExportGuard by remember { mutableStateOf(false) }
     var pendingSafSourcePath by rememberSaveable { mutableStateOf<String?>(null) }
+    var pendingAudioTrackIndex by rememberSaveable { mutableStateOf(0) }
 
     // Pause playback safely when backgrounded or hidden
     LaunchedEffect(visible) {
@@ -143,7 +150,7 @@ internal fun MediaStudioScreen(
         }
     }
     val pickAudio = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
-        if (uri != null) workspace.importUriToAudioTrack(uri, trackIndex = 0)
+        if (uri != null) workspace.importUriToAudioTrack(uri, trackIndex = pendingAudioTrackIndex)
     }
     val pickPipMedia = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) workspace.importUriToOverlayTrack(uri)
@@ -247,7 +254,7 @@ internal fun MediaStudioScreen(
                 },
             )
         } else {
-            // Full CapCut-Style Multi-Track Editor Layout
+            // Full CapCut-Grade Multi-Track Editor Layout
             Column(
                 modifier = Modifier
                     .fillMaxSize()
@@ -287,17 +294,38 @@ internal fun MediaStudioScreen(
                                 overflow = TextOverflow.Ellipsis,
                             )
                             Text(
-                                text = "${state.activeProject.resolution.label} · ${state.activeProject.fps}fps · ${state.activeProject.canvasAspect.label}",
+                                text = "${state.activeProject.canvasAspect.label} · ${state.activeProject.videoClips.size} 片段",
                                 style = MaterialTheme.typography.labelSmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 maxLines = 1,
                             )
                         }
-                        IconButton(onClick = { activeDockTab = StudioDockTab.AI_COPILOT }) {
+                        // Quick clickable Resolution / FPS Spec Pill (CapCut signature!)
+                        Surface(
+                            onClick = { activeDockTab = StudioDockTab.CANVAS },
+                            shape = KiyoriUiShapes.pill,
+                            color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                        ) {
+                            Text(
+                                text = "${state.activeProject.resolution.label}·${state.activeProject.fps}",
+                                style = MaterialTheme.typography.labelSmall.copy(
+                                    fontFamily = FontFamily.Monospace,
+                                    fontSize = 11.sp,
+                                    fontWeight = FontWeight.Medium,
+                                ),
+                                color = MaterialTheme.colorScheme.onSurface,
+                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 5.dp),
+                            )
+                        }
+                        IconButton(
+                            onClick = { activeDockTab = StudioDockTab.AI_COPILOT },
+                            modifier = Modifier.size(38.dp),
+                        ) {
                             Icon(
                                 imageVector = Icons.Outlined.AutoAwesome,
                                 contentDescription = "AI 协同剪辑",
                                 tint = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.size(20.dp),
                             )
                         }
                         Button(
@@ -318,25 +346,44 @@ internal fun MediaStudioScreen(
                     LinearProgressIndicator(modifier = Modifier.fillMaxWidth().height(2.dp))
                 }
 
-                // 2. Real-Time Preview Stage
+                // 2. Real-Time GPU-Accelerated Preview Stage
                 StudioPreviewStage(
                     project = state.activeProject,
                     playheadMs = state.playheadMs,
+                    seekGeneration = state.seekGeneration,
                     isPlaying = state.isPlaying,
                     selection = state.selection,
                     isFullscreen = isFullscreenPreview,
+                    showSafeGrid = state.showSafeGrid,
+                    compareOriginal = state.compareOriginal,
                     modifier = Modifier
                         .fillMaxWidth()
-                        .weight(if (isFullscreenPreview) 1f else if (activeDockTab != null) 0.34f else 0.48f),
-                    onPlayheadTick = workspace::seekTo,
+                        .weight(if (isFullscreenPreview) 1f else if (activeDockTab != null) 0.34f else 0.46f),
+                    onPlayheadTick = workspace::syncPlayheadFromPlayback,
+                    onUserSeek = { ms ->
+                        if (state.isPlaying) workspace.setPlaying(false)
+                        workspace.seekTo(ms)
+                    },
+                    onTogglePlay = { workspace.setPlaying(!state.isPlaying) },
+                    onStepSeconds = { delta -> workspace.stepPlayhead(delta) },
                     onPlaybackEnded = { workspace.setPlaying(false) },
+                    onBeginGesture = workspace::beginGestureEdit,
+                    onCommitGesture = workspace::commitGestureEdit,
                     onSelectText = { id ->
                         workspace.select(SelectionKind.TEXT_OVERLAY, id)
                         activeDockTab = StudioDockTab.TEXT
                     },
+                    onDoubleTapText = { id ->
+                        workspace.select(SelectionKind.TEXT_OVERLAY, id)
+                        editingTextId = id
+                    },
                     onMoveText = { id, nx, ny ->
                         workspace.updateTextOverlay(id, recordUndo = false) { it.copy(normalizedX = nx, normalizedY = ny) }
                     },
+                    onScaleText = { id, scale ->
+                        workspace.updateTextOverlay(id, recordUndo = false) { it.copy(scale = scale) }
+                    },
+                    onDeleteText = workspace::deleteTextOverlay,
                     onSelectOverlay = { id ->
                         workspace.select(SelectionKind.OVERLAY_CLIP, id)
                         activeDockTab = StudioDockTab.PIP
@@ -344,102 +391,173 @@ internal fun MediaStudioScreen(
                     onMoveOverlay = { id, nx, ny ->
                         workspace.updateOverlayClip(id, recordUndo = false) { it.copy(normalizedX = nx, normalizedY = ny) }
                     },
+                    onResizeOverlay = { id, frac ->
+                        workspace.updateOverlayClip(id, recordUndo = false) { it.copy(widthFraction = frac) }
+                    },
+                    onDeleteOverlay = workspace::deleteOverlayClip,
                     onTapEmptyCanvas = workspace::clearSelection,
                     onImportMedia = { pickMainMedia.launch(arrayOf("video/*", "image/*")) },
                     onCaptureCover = workspace::captureCurrentFrameCover,
+                    onToggleGrid = workspace::toggleSafeGrid,
+                    onToggleCompare = { workspace.setCompareOriginal(!state.compareOriginal) },
                     onToggleFullscreen = { isFullscreenPreview = !isFullscreenPreview },
                 )
 
-                // 3. Transport & Undo/Redo Action Strip
-                Surface(
-                    color = MaterialTheme.colorScheme.surface,
-                    modifier = Modifier.fillMaxWidth(),
-                ) {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(46.dp)
-                            .padding(horizontal = 8.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                    ) {
-                        // Left: Timecode
-                        Text(
-                            text = "${formatTimecodeMs(state.playheadMs)} / ${formatTimecodeMs(state.activeProject.totalDurationMs)}",
-                            style = MaterialTheme.typography.labelMedium.copy(fontFamily = FontFamily.Monospace),
-                            color = MaterialTheme.colorScheme.onSurface,
-                        )
-
-                        // Center: Step & Play/Pause
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(2.dp),
+                if (!isFullscreenPreview) {
+                    // 2.5 Precision Overview Progress Scrubber with Clip Cut Ticks & Markers
+                    if (state.activeProject.totalDurationMs > 0L) {
+                        Surface(
+                            color = MaterialTheme.colorScheme.surface,
+                            modifier = Modifier.fillMaxWidth(),
                         ) {
-                            IconButton(
-                                onClick = { workspace.stepPlayhead(-1_000L) },
-                                modifier = Modifier.size(36.dp),
-                            ) {
-                                Icon(Icons.Outlined.SkipPrevious, contentDescription = "后退 1 秒", modifier = Modifier.size(20.dp))
+                            PreviewProgressScrubber(
+                                project = state.activeProject,
+                                playheadMs = state.playheadMs,
+                                modifier = Modifier.padding(horizontal = 6.dp),
+                                onSeek = { ms ->
+                                    if (state.isPlaying) workspace.setPlaying(false)
+                                    workspace.seekTo(ms)
+                                },
+                            )
+                        }
+                    }
+
+                    // 3. Precision Frame Transport + Quick Split + Undo/Redo Strip
+                    Surface(
+                        color = MaterialTheme.colorScheme.surface,
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(44.dp)
+                                .padding(horizontal = 8.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                        ) {
+                            // Left: Tappable Timecode (MM:SS.d <-> MM:SS:FF)
+                            val curStr = if (state.frameTimecodeMode) {
+                                formatFrameTimecodeMs(state.playheadMs, state.activeProject.fps)
+                            } else {
+                                formatTimecodeMs(state.playheadMs)
                             }
-                            FilledIconButton(
-                                onClick = { workspace.setPlaying(!state.isPlaying) },
-                                enabled = state.activeProject.totalDurationMs > 0L,
-                                modifier = Modifier.size(36.dp),
+                            val durStr = if (state.frameTimecodeMode) {
+                                formatFrameTimecodeMs(state.activeProject.totalDurationMs, state.activeProject.fps)
+                            } else {
+                                formatTimecodeMs(state.activeProject.totalDurationMs)
+                            }
+                            Surface(
+                                onClick = workspace::toggleFrameTimecodeMode,
+                                shape = KiyoriUiShapes.extraSmall,
+                                color = MaterialTheme.colorScheme.surfaceContainerLow,
                             ) {
-                                Icon(
-                                    imageVector = if (state.isPlaying) Icons.Outlined.Pause else Icons.Outlined.PlayArrow,
-                                    contentDescription = if (state.isPlaying) "暂停" else "播放",
-                                    modifier = Modifier.size(20.dp),
+                                Text(
+                                    text = "$curStr / $durStr",
+                                    style = MaterialTheme.typography.labelSmall.copy(
+                                        fontFamily = FontFamily.Monospace,
+                                        fontSize = 11.sp,
+                                    ),
+                                    color = MaterialTheme.colorScheme.onSurface,
+                                    modifier = Modifier.padding(horizontal = 6.dp, vertical = 4.dp),
                                 )
                             }
-                            IconButton(
-                                onClick = { workspace.stepPlayhead(1_000L) },
-                                modifier = Modifier.size(36.dp),
-                            ) {
-                                Icon(Icons.Outlined.SkipNext, contentDescription = "前进 1 秒", modifier = Modifier.size(20.dp))
-                            }
-                        }
 
-                        // Right: Undo / Redo / Add Media
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            IconButton(
-                                onClick = { workspace.undo() },
-                                enabled = state.canUndo,
-                                modifier = Modifier.size(36.dp),
+                            // Center: -1 Frame · Play/Pause · +1 Frame
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(2.dp),
                             ) {
-                                Icon(Icons.AutoMirrored.Outlined.Undo, contentDescription = "撤销", modifier = Modifier.size(18.dp))
+                                IconButton(
+                                    onClick = { workspace.stepFrames(-1) },
+                                    enabled = state.activeProject.totalDurationMs > 0L,
+                                    modifier = Modifier.size(34.dp),
+                                ) {
+                                    Icon(Icons.Outlined.ChevronLeft, contentDescription = "上一帧", modifier = Modifier.size(20.dp))
+                                }
+                                FilledIconButton(
+                                    onClick = { workspace.setPlaying(!state.isPlaying) },
+                                    enabled = state.activeProject.totalDurationMs > 0L,
+                                    modifier = Modifier.size(36.dp),
+                                ) {
+                                    Icon(
+                                        imageVector = if (state.isPlaying) Icons.Outlined.Pause else Icons.Outlined.PlayArrow,
+                                        contentDescription = if (state.isPlaying) "暂停" else "播放",
+                                        modifier = Modifier.size(20.dp),
+                                    )
+                                }
+                                IconButton(
+                                    onClick = { workspace.stepFrames(1) },
+                                    enabled = state.activeProject.totalDurationMs > 0L,
+                                    modifier = Modifier.size(34.dp),
+                                ) {
+                                    Icon(Icons.Outlined.ChevronRight, contentDescription = "下一帧", modifier = Modifier.size(20.dp))
+                                }
                             }
-                            IconButton(
-                                onClick = { workspace.redo() },
-                                enabled = state.canRedo,
-                                modifier = Modifier.size(36.dp),
-                            ) {
-                                Icon(Icons.AutoMirrored.Outlined.Redo, contentDescription = "重做", modifier = Modifier.size(18.dp))
-                            }
-                            IconButton(
-                                onClick = { pickMainMedia.launch(arrayOf("video/*", "image/*")) },
-                                modifier = Modifier.size(36.dp),
-                            ) {
-                                Icon(Icons.Outlined.Add, contentDescription = "导入素材", modifier = Modifier.size(20.dp))
+
+                            // Right: Quick Split · Quick Marker · Undo · Redo
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                IconButton(
+                                    onClick = {
+                                        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                        if (state.selection.kind == SelectionKind.AUDIO_CLIP && state.selection.itemId != null) {
+                                            workspace.splitAudioClipAtPlayhead(state.selection.itemId)
+                                        } else {
+                                            workspace.splitClipAtPlayhead()
+                                        }
+                                    },
+                                    enabled = state.activeProject.totalDurationMs > 0L,
+                                    modifier = Modifier.size(34.dp),
+                                ) {
+                                    Icon(Icons.Outlined.ContentCut, contentDescription = "在播放头分割", modifier = Modifier.size(18.dp))
+                                }
+                                IconButton(
+                                    onClick = {
+                                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                        workspace.addMarker(
+                                            positionMs = state.playheadMs,
+                                            label = "标记 ${state.activeProject.markers.size + 1}",
+                                        )
+                                    },
+                                    enabled = state.activeProject.totalDurationMs > 0L,
+                                    modifier = Modifier.size(34.dp),
+                                ) {
+                                    Icon(Icons.Outlined.BookmarkAdd, contentDescription = "在此处打点标记", modifier = Modifier.size(18.dp))
+                                }
+                                IconButton(
+                                    onClick = { workspace.undo() },
+                                    enabled = state.canUndo,
+                                    modifier = Modifier.size(34.dp),
+                                ) {
+                                    Icon(Icons.AutoMirrored.Outlined.Undo, contentDescription = "撤销", modifier = Modifier.size(18.dp))
+                                }
+                                IconButton(
+                                    onClick = { workspace.redo() },
+                                    enabled = state.canRedo,
+                                    modifier = Modifier.size(34.dp),
+                                ) {
+                                    Icon(Icons.AutoMirrored.Outlined.Redo, contentDescription = "重做", modifier = Modifier.size(18.dp))
+                                }
                             }
                         }
                     }
-                }
 
-                if (!isFullscreenPreview) {
-                    // 4. Interactive Multi-Track Timeline
+                    // 4. Interactive Multi-Track Timeline (CapCut DP-scaled + Pinch Zoom + Snap + Multi-Lane)
                     StudioTimelineView(
                         project = state.activeProject,
                         playheadMs = state.playheadMs,
                         isPlaying = state.isPlaying,
                         selection = state.selection,
-                        zoomPxPerSec = state.timelineZoomPxPerSec,
-                        modifier = Modifier.weight(if (activeDockTab != null) 0.30f else 0.52f),
+                        zoomDpPerSec = state.timelineZoomDpPerSec,
+                        snapEnabled = state.snapEnabled,
+                        modifier = Modifier.weight(if (activeDockTab != null) 0.30f else 0.54f),
                         onSeek = { ms ->
                             if (state.isPlaying) workspace.setPlaying(false)
                             workspace.seekTo(ms)
                         },
-                        onZoomChange = workspace::setZoom,
+                        onZoomChange = workspace::setZoomDpPerSec,
+                        onFitZoom = workspace::fitTimelineZoom,
+                        onToggleSnap = workspace::toggleSnap,
+                        onToggleMuteMainTrack = workspace::toggleMuteAllMainTrack,
                         onSelect = { kind, id ->
                             workspace.select(kind, id)
                             activeDockTab = when (kind) {
@@ -450,10 +568,20 @@ internal fun MediaStudioScreen(
                                 SelectionKind.NONE -> activeDockTab
                             }
                         },
-                        onTrimClip = { id, s, e, recordUndo -> workspace.trimVideoClip(id, s, e, recordUndo = recordUndo) },
+                        onBeginGesture = workspace::beginGestureEdit,
+                        onCommitGesture = workspace::commitGestureEdit,
+                        onTrimVideoClip = { id, s, e, recordUndo -> workspace.trimVideoClip(id, s, e, recordUndo = recordUndo) },
+                        onTrimOverlayClip = { id, s, d, recordUndo -> workspace.trimOverlayClip(id, s, d, recordUndo = recordUndo) },
+                        onTrimTextOverlay = { id, s, e, recordUndo -> workspace.trimTextOverlay(id, s, e, recordUndo = recordUndo) },
+                        onTrimAudioClip = { id, tlStart, ts, te, recordUndo ->
+                            workspace.trimAudioClip(id, tlStart, ts, te, recordUndo = recordUndo)
+                        },
                         onTapTransition = { activeDockTab = StudioDockTab.TRANSITION },
                         onAddMainMedia = { pickMainMedia.launch(arrayOf("video/*", "image/*")) },
-                        onAddAudio = { pickAudio.launch(arrayOf("audio/*")) },
+                        onAddAudio = {
+                            pendingAudioTrackIndex = 0
+                            pickAudio.launch(arrayOf("audio/*"))
+                        },
                         onAddText = { addTextMode = false },
                     )
 
@@ -465,10 +593,17 @@ internal fun MediaStudioScreen(
                             workspace = workspace,
                             ffmpegVm = ffmpegVm,
                             onAddMainMedia = { pickMainMedia.launch(arrayOf("video/*", "image/*")) },
-                            onAddAudio = { pickAudio.launch(arrayOf("audio/*")) },
+                            onAddAudio = { trackIndex ->
+                                pendingAudioTrackIndex = trackIndex
+                                pickAudio.launch(arrayOf("audio/*"))
+                            },
                             onAddPip = { pickPipMedia.launch(arrayOf("image/*", "video/*")) },
                             onOpenAddTextDialog = { isSub -> addTextMode = isSub },
                             onOpenImportSrtDialog = { showImportSrtDialog = true },
+                            onExportSrtQuick = {
+                                workspace.updateExportSettings { it.copy(format = ExportFormat.SRT) }
+                                showExportDialog = true
+                            },
                             onClosePanel = { activeDockTab = null },
                         )
                     }
@@ -503,6 +638,29 @@ internal fun MediaStudioScreen(
                 showRenameDialog = false
             },
         )
+    }
+
+    editingTextId?.let { targetId ->
+        val existing = state.activeProject.textOverlays.firstOrNull { it.id == targetId }
+        if (existing != null) {
+            KiyoriTextInputDialog(
+                title = if (existing.isSubtitle) "编辑字幕内容" else "编辑标题文本",
+                initialValue = existing.text,
+                label = "文本内容",
+                singleLine = false,
+                confirmText = "保存",
+                onDismiss = { editingTextId = null },
+                onConfirm = { newText ->
+                    val clean = newText.trim()
+                    if (clean.isNotBlank()) {
+                        workspace.updateTextOverlay(existing.id, summary = "编辑文本内容") { it.copy(text = clean) }
+                    }
+                    editingTextId = null
+                },
+            )
+        } else {
+            editingTextId = null
+        }
     }
 
     addTextMode?.let { isSub ->

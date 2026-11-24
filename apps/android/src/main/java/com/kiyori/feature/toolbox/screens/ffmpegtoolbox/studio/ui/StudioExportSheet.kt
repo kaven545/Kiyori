@@ -1,6 +1,7 @@
 package com.kiyori.feature.toolbox.screens.ffmpegtoolbox.studio.ui
 
 import android.content.ClipData
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
@@ -146,6 +147,25 @@ internal fun StudioExportDialog(
                         }
 
                         if (!settings.format.audioOnly && settings.format != ExportFormat.GIF) {
+                            Text("快捷画质档位", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold)
+                            FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                FilterChip(
+                                    selected = settings.resolution == ExportResolution.P720 && settings.fps == 30 && settings.videoBitrateMbps <= 4,
+                                    onClick = { onUpdateSettings { it.copy(resolution = ExportResolution.P720, fps = 30, videoBitrateMbps = 4) } },
+                                    label = { Text("轻快分享 (720P)") },
+                                )
+                                FilterChip(
+                                    selected = settings.resolution == ExportResolution.P1080 && settings.fps == 30 && settings.videoBitrateMbps in 6..10,
+                                    onClick = { onUpdateSettings { it.copy(resolution = ExportResolution.P1080, fps = 30, videoBitrateMbps = 8) } },
+                                    label = { Text("高清推荐 (1080P)") },
+                                )
+                                FilterChip(
+                                    selected = settings.resolution == ExportResolution.P1080 && settings.fps == 60 && settings.videoBitrateMbps >= 12,
+                                    onClick = { onUpdateSettings { it.copy(resolution = ExportResolution.P1080, fps = 60, videoBitrateMbps = 14) } },
+                                    label = { Text("丝滑高帧 (60fps)") },
+                                )
+                            }
+
                             Text("清晰度", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold)
                             FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                                 ExportResolution.entries.forEach { res ->
@@ -214,17 +234,29 @@ internal fun StudioExportDialog(
                     }
 
                     ExportPhase.PREPARING, ExportPhase.RENDERING, ExportPhase.FINALIZING -> {
+                        val animatedProgress by animateFloatAsState(
+                            targetValue = exportState.progress.coerceIn(0f, 1f),
+                            label = "export_progress",
+                        )
+                        val etaText = remember(exportState.progress, exportState.elapsedMs) {
+                            val p = exportState.progress
+                            if (p in 0.08f..0.97f && exportState.elapsedMs >= 800L) {
+                                val remainingMs = ((exportState.elapsedMs.toDouble() * (1.0 - p)) / p).toLong().coerceAtLeast(1_000L)
+                                "预计剩余 ${formatTimecodeMs(remainingMs, includeTenths = false)}"
+                            } else null
+                        }
                         Text(exportState.statusText, style = MaterialTheme.typography.bodyMedium)
                         LinearProgressIndicator(
-                            progress = { exportState.progress.coerceIn(0f, 1f) },
+                            progress = { animatedProgress },
                             modifier = Modifier.fillMaxWidth().height(8.dp),
                         )
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically,
                         ) {
                             Text(
-                                text = "${(exportState.progress * 100).roundToInt()}%",
+                                text = "${(animatedProgress * 100).roundToInt()}%",
                                 style = MaterialTheme.typography.titleMedium,
                                 fontFamily = FontFamily.Monospace,
                                 fontWeight = FontWeight.Bold,
@@ -233,7 +265,8 @@ internal fun StudioExportDialog(
                                 text = buildString {
                                     if (exportState.fps > 0.1f) append("${"%.1f".format(exportState.fps)} fps · ")
                                     if (exportState.speed > 0.05f) append("${"%.2f".format(exportState.speed)}x · ")
-                                    append("耗时 ${formatTimecodeMs(exportState.elapsedMs, includeTenths = false)}")
+                                    append("已用 ${formatTimecodeMs(exportState.elapsedMs, includeTenths = false)}")
+                                    if (etaText != null) append(" · $etaText")
                                 },
                                 style = MaterialTheme.typography.labelSmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,

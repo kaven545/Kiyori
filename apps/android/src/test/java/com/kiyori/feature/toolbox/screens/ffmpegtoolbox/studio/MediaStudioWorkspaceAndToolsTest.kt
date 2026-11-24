@@ -151,4 +151,53 @@ class MediaStudioWorkspaceAndToolsTest {
         assertEquals(1.25f, ws.state.value.activeProject.videoClips.single().speed, 0.01f)
         assertEquals("周末海边", ws.state.value.activeProject.textOverlays.single().text)
     }
+
+    @Test
+    fun `gesture undo batching, seek generation, frame stepping, mute toggle, audio split, and crop preset work`() = runTest {
+        val ws = newWorkspace()
+        ws.createProject("精剪交互测试", aspectRatio = CanvasAspectRatio.RATIO_16_9, fps = 30)
+        val clip = ws.importLocalFileToMainTrack("/tmp/clip1.mp4")
+
+        // Gesture batching collapses multiple live drag updates into a single undo entry
+        val initialUndoCount = ws.state.value.undoCount
+        ws.beginGestureEdit()
+        ws.updateVideoClip(clip.id, recordUndo = false) { it.copy(volume = 0.6f) }
+        ws.updateVideoClip(clip.id, recordUndo = false) { it.copy(volume = 0.4f) }
+        ws.updateVideoClip(clip.id, recordUndo = false) { it.copy(volume = 0.3f) }
+        assertEquals(initialUndoCount, ws.state.value.undoCount)
+        ws.commitGestureEdit("调整音量")
+        assertEquals(initialUndoCount + 1, ws.state.value.undoCount)
+        assertEquals(0.3f, ws.state.value.activeProject.videoClips.single().volume, 0.01f)
+        assertTrue(ws.undo())
+        assertEquals(1.0f, ws.state.value.activeProject.videoClips.single().volume, 0.01f)
+
+        // User seek bumps seekGeneration; playback sync does not
+        val genBefore = ws.state.value.seekGeneration
+        ws.syncPlayheadFromPlayback(1_000L)
+        assertEquals(genBefore, ws.state.value.seekGeneration)
+        ws.seekTo(2_000L)
+        assertEquals(genBefore + 1L, ws.state.value.seekGeneration)
+        ws.stepFrames(1)
+        assertEquals(2_033L, ws.state.value.playheadMs)
+        assertEquals("00:02:00", formatFrameTimecodeMs(2_033L, 30))
+
+        // Mute main track toggle & crop preset
+        ws.toggleMuteAllMainTrack()
+        assertTrue(ws.state.value.activeProject.videoClips.single().muted)
+        ws.toggleMuteAllMainTrack()
+        assertFalse(ws.state.value.activeProject.videoClips.single().muted)
+
+        ws.applyCropPreset(clip.id, 1f, 1f)
+        assertNotNull(ws.state.value.activeProject.videoClips.single().transform.crop)
+        ws.resetClipTransform(clip.id)
+        assertEquals(null, ws.state.value.activeProject.videoClips.single().transform.crop)
+
+        // Audio split at playhead
+        val audio = ws.importLocalFileToAudioTrack("/tmp/bgm.mp3", timelineStartMs = 0L)
+        ws.seekTo(3_000L)
+        val audioSplit = ws.splitAudioClipAtPlayhead(audio.id)
+        assertNotNull(audioSplit)
+        assertEquals(2, ws.state.value.activeProject.audioClips.size)
+        assertEquals(3_000L, ws.state.value.activeProject.audioClips[1].timelineStartMs)
+    }
 }

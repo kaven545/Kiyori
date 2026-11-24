@@ -191,4 +191,59 @@ class MediaProjectCompilerTest {
         assertEquals(16, bars.size)
         assertTrue(bars.all { it in 0.06f..1f })
     }
+
+    @Test
+    fun `video fade filters, new filter presets, export progress parser, and multi-lane text packing work`() {
+        val clip = VideoClip(
+            sourcePath = "/sdcard/v.mp4",
+            displayName = "v.mp4",
+            sourceDurationMs = 5_000L,
+            trimEndMs = 5_000L,
+            videoFadeInMs = 800L,
+            videoFadeOutMs = 1_000L,
+            filterPreset = FilterPreset.BLACK_GOLD,
+            filterIntensity = 0.9f,
+        )
+        val project = MediaProject(videoClips = listOf(clip))
+        val plan = MediaProjectCompiler.compile(
+            project = project,
+            settings = ExportSettings(format = ExportFormat.MP4),
+            outputPath = "/cache/fade.mp4",
+        )
+        val graph = plan.arguments[plan.arguments.indexOf("-filter_complex") + 1]
+        assertTrue(graph.contains("fade=t=in:st=0:d=0.800"))
+        assertTrue(graph.contains("fade=t=out:st=4.000:d=1.000"))
+        assertTrue(graph.contains("colorchannelmixer="))
+
+        // Progress file parser handles out_time clock strings & progress=end
+        val tmpProgress = java.nio.file.Files.createTempFile("ffmpeg-prog", ".txt").toFile()
+        tmpProgress.deleteOnExit()
+        tmpProgress.writeText(
+            """
+            frame=90
+            fps=42.5
+            out_time_us=N/A
+            out_time=00:00:03.500000
+            speed=1.42x
+            progress=continue
+            """.trimIndent(),
+        )
+        val parsed = MediaExportEngine.parseProgressFile(tmpProgress)
+        assertEquals(3_500_000L, parsed?.outTimeUs)
+        assertEquals(42.5f, parsed?.fps ?: 0f, 0.01f)
+        assertEquals(1.42f, parsed?.speed ?: 0f, 0.01f)
+        assertFalse(parsed?.ended ?: true)
+
+        tmpProgress.appendText("\nprogress=end\n")
+        assertTrue(MediaExportEngine.parseProgressFile(tmpProgress)?.ended == true)
+
+        // Multi-lane text packing avoids hiding overlapping titles/subtitles
+        val t1 = TextOverlayItem(text = "标题", timelineStartMs = 0L, timelineEndMs = 4_000L)
+        val t2 = TextOverlayItem(text = "字幕1", timelineStartMs = 500L, timelineEndMs = 2_000L, isSubtitle = true)
+        val t3 = TextOverlayItem(text = "字幕2", timelineStartMs = 2_100L, timelineEndMs = 3_800L, isSubtitle = true)
+        val lanes = com.kiyori.feature.toolbox.screens.ffmpegtoolbox.studio.ui.packTextLanes(listOf(t1, t2, t3))
+        assertEquals(2, lanes.size)
+        assertEquals(1, lanes[0].size)
+        assertEquals(2, lanes[1].size)
+    }
 }

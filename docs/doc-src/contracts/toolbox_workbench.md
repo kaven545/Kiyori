@@ -58,19 +58,24 @@ status: active
 放大支持直接像素与 AI 超分两种方式。模型只在主动下载后安装，输出先预览再显式导出，
 资源限制、取消、模型校验与导出事务见[图片处理合同](image_processing.md)。
 
-### 音视频处理
+### 剪辑
 
-工具箱 `toolbox.ffmpeg_toolbox`（`Screen.FFmpegToolbox`）升级为原生 Material 3 多轨音视频剪辑工作台，
-并保留原有高级 FFmpeg 终端与快捷命令能力。
+工具箱 `toolbox.ffmpeg_toolbox`（`Screen.FFmpegToolbox`，目录与草稿箱顶栏展示名统一为「剪辑」）为原生 Material 3
+多轨音视频剪辑工作台，并保留原有高级 FFmpeg 终端与快捷命令能力。
 
 - 唯一状态所有者：`MediaStudioWorkspace`（进程单例）持有本地草稿列表、当前工程（主视频/图片轨 V1、
-  画中画轨 V2、文字/字幕轨 T1、多轨音频 A1/A2、时间轴标记）、播放头、50 步撤销/重做栈、渲染导出进度与
-  人机协同操作日志；草稿持久化在 `KiyoriPaths.mediaStudioProjectsDir`。
-- 预览与渲染：实时预览复用 Media3 `ExoPlayer` 与 Compose 实时滤镜/调色/可拖拽图层；文字与字幕导出通过
-  Android 原生文本排版渲染为透明 RGBA PNG 后由 FFmpeg `overlay` 合成，保证中文与 Emoji 所见即所得。
+  画中画轨 V2、多行自动排布文字/字幕轨 T1、双轨音频 A1/A2、时间轴标记）、播放头与 `seekGeneration`、
+  50 步撤销/重做栈（支持滑块/拖拽手势原子批提交与异步防抖落盘）、渲染导出进度与人机协同操作日志；
+  草稿持久化在 `KiyoriPaths.mediaStudioProjectsDir`。
+- 预览与时间轴：实时预览使用 Media3 `ExoPlayer` + 硬件 `TextureView`（API 31+ 通过 `RenderEffect` 实时渲染
+  12 套滤镜、八通道调色与高斯模糊），配合 60fps 帧时钟、概览进度条、磁吸居中辅助线与可缩放/拖拽图层；
+  时间轴采用密度无关 DP 缩放（支持双指捏合缩放、吸附开关、原声一键静音、V1/V2/T1/A1/A2 实时拖拽裁剪与
+  时间标尺点击跳转）；文字与字幕导出通过 Android 原生文本排版渲染为透明 RGBA PNG 后由 FFmpeg `overlay`
+  合成，保证中文与 Emoji 所见即所得。
 - 编码与导出合同：所有渲染输出仍由 `:ffmpeg` 独立进程的 `FFmpegRuntimeClient` 执行，H.264 使用
   `libopenh264`、`constrained_baseline`、`yuv420p`，音频使用 `aac` / `libmp3lame` / `pcm_s16le`，
-  通过临时 `-progress` 文件轮询实时进度并支持协程取消；默认写入 `Download/Kiyori/MediaStudio/` 且自动避让同名覆盖。
+  支持画面/音频淡入淡出与转场；通过临时 `-progress` 文件（兼容 `out_time_us` / `out_time` / `progress=end`）
+  轮询实时进度、FPS、速率与预计剩余时间并支持协程取消；默认写入 `Download/Kiyori/MediaStudio/` 且自动避让同名覆盖。
 - 人机 AI 协同：内置 `media_studio` 工具与 `assets/packages/media_studio.js` 直接读写同一 `MediaStudioWorkspace`，
   工作台内的“AI 协同”面板同时提供自然语言编辑、智能去气口（`silencedetect`）、自动分镜（`scenedetect`）、
   音频节拍卡点与语音识别自动字幕（复用共享 STT 配置）；AI 修改与人工操作共享撤销栈。

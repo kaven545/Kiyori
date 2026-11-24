@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
@@ -24,6 +25,8 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material.icons.automirrored.outlined.ArrowForward
 import androidx.compose.material.icons.automirrored.outlined.Send
+import androidx.compose.material.icons.automirrored.outlined.VolumeOff
+import androidx.compose.material.icons.automirrored.outlined.VolumeUp
 import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.AspectRatio
 import androidx.compose.material.icons.outlined.Audiotrack
@@ -32,26 +35,26 @@ import androidx.compose.material.icons.outlined.AutoFixHigh
 import androidx.compose.material.icons.outlined.CameraAlt
 import androidx.compose.material.icons.outlined.CheckCircle
 import androidx.compose.material.icons.outlined.Close
+import androidx.compose.material.icons.outlined.Compare
 import androidx.compose.material.icons.outlined.ContentCopy
 import androidx.compose.material.icons.outlined.ContentCut
 import androidx.compose.material.icons.outlined.DeleteOutline
 import androidx.compose.material.icons.outlined.ErrorOutline
 import androidx.compose.material.icons.outlined.Flip
+import androidx.compose.material.icons.outlined.FormatBold
 import androidx.compose.material.icons.outlined.GraphicEq
-import androidx.compose.material.icons.outlined.History
 import androidx.compose.material.icons.outlined.Layers
+import androidx.compose.material.icons.outlined.Mic
 import androidx.compose.material.icons.outlined.MusicNote
 import androidx.compose.material.icons.outlined.PlayArrow
 import androidx.compose.material.icons.outlined.Refresh
+import androidx.compose.material.icons.outlined.RestartAlt
 import androidx.compose.material.icons.outlined.Rotate90DegreesCw
-import androidx.compose.material.icons.outlined.Speed
 import androidx.compose.material.icons.outlined.Subtitles
 import androidx.compose.material.icons.outlined.SwapHoriz
 import androidx.compose.material.icons.outlined.Terminal
 import androidx.compose.material.icons.outlined.TextFields
 import androidx.compose.material.icons.outlined.Tune
-import androidx.compose.material.icons.outlined.VolumeOff
-import androidx.compose.material.icons.outlined.VolumeUp
 import androidx.compose.material3.Button
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FilterChip
@@ -76,6 +79,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.ClipEntry
@@ -107,11 +111,11 @@ import com.kiyori.feature.toolbox.screens.ffmpegtoolbox.studio.MediaStudioState
 import com.kiyori.feature.toolbox.screens.ffmpegtoolbox.studio.MediaStudioWorkspace
 import com.kiyori.feature.toolbox.screens.ffmpegtoolbox.studio.SelectionKind
 import com.kiyori.feature.toolbox.screens.ffmpegtoolbox.studio.TextAnimation
-import com.kiyori.feature.toolbox.screens.ffmpegtoolbox.studio.TextOverlayItem
 import com.kiyori.feature.toolbox.screens.ffmpegtoolbox.studio.TextStylePreset
 import com.kiyori.feature.toolbox.screens.ffmpegtoolbox.studio.formatTimecodeMs
 import com.kiyori.ui.components.KiyoriCompactTextField
 import com.kiyori.ui.components.ToolboxTextOutput
+import kotlin.math.abs
 import kotlin.math.roundToInt
 import kotlinx.coroutines.launch
 
@@ -186,10 +190,11 @@ internal fun StudioInspectorPanel(
     workspace: MediaStudioWorkspace,
     ffmpegVm: FFmpegWorkbenchViewModel,
     onAddMainMedia: () -> Unit,
-    onAddAudio: () -> Unit,
+    onAddAudio: (trackIndex: Int) -> Unit,
     onAddPip: () -> Unit,
     onOpenAddTextDialog: (isSubtitle: Boolean) -> Unit,
     onOpenImportSrtDialog: () -> Unit,
+    onExportSrtQuick: () -> Unit,
     onClosePanel: () -> Unit,
 ) {
     Surface(
@@ -234,13 +239,13 @@ internal fun StudioInspectorPanel(
                 when (tab) {
                     StudioDockTab.EDIT -> EditInspector(state, workspace, onAddMainMedia)
                     StudioDockTab.AUDIO -> AudioInspector(state, workspace, onAddAudio)
-                    StudioDockTab.TEXT -> TextInspector(state, workspace, onOpenAddTextDialog, onOpenImportSrtDialog)
+                    StudioDockTab.TEXT -> TextInspector(state, workspace, onOpenAddTextDialog, onOpenImportSrtDialog, onExportSrtQuick)
                     StudioDockTab.COLOR -> ColorAndFilterInspector(state, workspace)
                     StudioDockTab.TRANSITION -> TransitionInspector(state, workspace)
                     StudioDockTab.PIP -> PipInspector(state, workspace, onAddPip)
                     StudioDockTab.CANVAS -> CanvasInspector(state, workspace)
                     StudioDockTab.AI_COPILOT -> AiCopilotInspector(state, workspace)
-                    StudioDockTab.FFMPEG_PRO -> FfmpegProInspector(ffmpegVm)
+                    StudioDockTab.FFMPEG_PRO -> FfmpegProInspector(state, ffmpegVm)
                 }
                 Spacer(Modifier.height(6.dp))
             }
@@ -294,6 +299,21 @@ private fun EditInspector(
                 it.copy(transform = it.transform.copy(flipHorizontal = !it.transform.flipHorizontal))
             }
         }
+        SmallActionChip("垂直翻转", Icons.Outlined.Flip, selected = clip.transform.flipVertical) {
+            workspace.updateVideoClip(clip.id, summary = "切换垂直翻转") {
+                it.copy(transform = it.transform.copy(flipVertical = !it.transform.flipVertical))
+            }
+        }
+        SmallActionChip(
+            if (clip.muted) "取消静音" else "静音",
+            if (clip.muted) Icons.AutoMirrored.Outlined.VolumeOff else Icons.AutoMirrored.Outlined.VolumeUp,
+            selected = clip.muted,
+            enabled = clip.hasAudio && !clip.audioSeparated,
+        ) {
+            workspace.updateVideoClip(clip.id, summary = if (clip.muted) "取消片段静音" else "静音片段") {
+                it.copy(muted = !it.muted, volume = if (it.muted && it.volume < 0.05f) 1f else it.volume)
+            }
+        }
         SmallActionChip("分离音频", Icons.Outlined.MusicNote, enabled = clip.hasAudio && !clip.audioSeparated) {
             workspace.separateAudioFromClip(clip.id)
         }
@@ -303,46 +323,146 @@ private fun EditInspector(
         SmallActionChip("删除", Icons.Outlined.DeleteOutline, danger = true) { workspace.deleteVideoClip(clip.id) }
     }
 
-    // Speed Presets & Slider
+    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))
+
+    // Speed Presets & Undoable Slider
     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
             Text("变速", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold)
             Text("${"%.2f".format(clip.safeSpeed)}x", style = MaterialTheme.typography.labelMedium, fontFamily = FontFamily.Monospace)
         }
         FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             listOf(0.5f, 0.75f, 1.0f, 1.5f, 2.0f, 3.0f).forEach { spd ->
                 FilterChip(
-                    selected = kotlin.math.abs(clip.safeSpeed - spd) < 0.04f,
+                    selected = abs(clip.safeSpeed - spd) < 0.04f,
                     onClick = { workspace.updateVideoClip(clip.id, summary = "调整倍速 ${spd}x") { it.copy(speed = spd) } },
                     label = { Text("${spd}x") },
                 )
             }
         }
-        Slider(
+        UndoableLabeledSlider(
+            label = "自定义倍速",
+            valueText = "${"%.2f".format(clip.safeSpeed)}x",
             value = clip.safeSpeed,
+            range = 0.25f..4.0f,
+            defaultValue = 1.0f,
+            workspace = workspace,
+            commitSummary = "调整片段倍速",
             onValueChange = { v -> workspace.updateVideoClip(clip.id, recordUndo = false) { it.copy(speed = (v * 20f).roundToInt() / 20f) } },
-            valueRange = 0.25f..4.0f,
+            onReset = { workspace.updateVideoClip(clip.id, summary = "还原正常倍速") { it.copy(speed = 1f) } },
         )
     }
 
-    // Volume & Scale
-    LabeledSlider(
-        label = if (clip.muted) "原声音量（已静音）" else "原声音量",
-        valueText = "${(clip.volume * 100).roundToInt()}%",
-        value = clip.volume,
-        range = 0f..2f,
-        onValueChange = { v -> workspace.updateVideoClip(clip.id, recordUndo = false) { it.copy(volume = v, muted = v < 0.01f) } },
-    )
-    LabeledSlider(
+    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))
+
+    // Crop & Framing Presets + Transform Sliders
+    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
+        Text("画面裁剪与构图", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold)
+        TextButton(onClick = { workspace.resetClipTransform(clip.id) }) {
+            Icon(Icons.Outlined.RestartAlt, null, modifier = Modifier.size(15.dp))
+            Spacer(Modifier.width(2.dp))
+            Text("重置变换")
+        }
+    }
+    FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        val presets = listOf(
+            "原始" to (null to null),
+            "16:9" to (16f to 9f),
+            "9:16" to (9f to 16f),
+            "1:1" to (1f to 1f),
+            "4:3" to (4f to 3f),
+            "3:4" to (3f to 4f),
+        )
+        presets.forEach { (title, pair) ->
+            FilterChip(
+                selected = pair.first == null && clip.transform.crop == null,
+                onClick = { workspace.applyCropPreset(clip.id, pair.first, pair.second) },
+                label = { Text(title) },
+            )
+        }
+    }
+
+    UndoableLabeledSlider(
         label = "画面缩放",
         valueText = "${(clip.transform.scale * 100).roundToInt()}%",
         value = clip.transform.scale,
         range = 0.5f..2.5f,
+        defaultValue = 1.0f,
+        workspace = workspace,
+        commitSummary = "调整画面缩放",
         onValueChange = { v ->
-            workspace.updateVideoClip(clip.id, recordUndo = false) {
-                it.copy(transform = it.transform.copy(scale = v).normalized())
-            }
+            workspace.updateVideoClip(clip.id, recordUndo = false) { it.copy(transform = it.transform.copy(scale = v).normalized()) }
         },
+        onReset = {
+            workspace.updateVideoClip(clip.id, summary = "还原画面缩放") { it.copy(transform = it.transform.copy(scale = 1f).normalized()) }
+        },
+    )
+    UndoableLabeledSlider(
+        label = "水平位移 (X)",
+        valueText = "${(clip.transform.offsetX * 100).roundToInt()}%",
+        value = clip.transform.offsetX,
+        range = -0.5f..0.5f,
+        defaultValue = 0f,
+        workspace = workspace,
+        commitSummary = "调整画面水平位置",
+        onValueChange = { v ->
+            workspace.updateVideoClip(clip.id, recordUndo = false) { it.copy(transform = it.transform.copy(offsetX = v).normalized()) }
+        },
+        onReset = {
+            workspace.updateVideoClip(clip.id, summary = "居中画面水平位置") { it.copy(transform = it.transform.copy(offsetX = 0f).normalized()) }
+        },
+    )
+    UndoableLabeledSlider(
+        label = "垂直位移 (Y)",
+        valueText = "${(clip.transform.offsetY * 100).roundToInt()}%",
+        value = clip.transform.offsetY,
+        range = -0.5f..0.5f,
+        defaultValue = 0f,
+        workspace = workspace,
+        commitSummary = "调整画面垂直位置",
+        onValueChange = { v ->
+            workspace.updateVideoClip(clip.id, recordUndo = false) { it.copy(transform = it.transform.copy(offsetY = v).normalized()) }
+        },
+        onReset = {
+            workspace.updateVideoClip(clip.id, summary = "居中画面垂直位置") { it.copy(transform = it.transform.copy(offsetY = 0f).normalized()) }
+        },
+    )
+
+    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))
+
+    // Audio Volume & Video/Audio Fade In/Out
+    UndoableLabeledSlider(
+        label = if (clip.muted) "原声音量（已静音）" else "原声音量",
+        valueText = "${(clip.volume * 100).roundToInt()}%",
+        value = clip.volume,
+        range = 0f..2f,
+        defaultValue = 1.0f,
+        workspace = workspace,
+        commitSummary = "调整片段原声音量",
+        onValueChange = { v -> workspace.updateVideoClip(clip.id, recordUndo = false) { it.copy(volume = v, muted = v < 0.01f) } },
+        onReset = { workspace.updateVideoClip(clip.id, summary = "还原片段音量") { it.copy(volume = 1f, muted = false) } },
+    )
+    UndoableLabeledSlider(
+        label = "画面淡入（黑场渐显）",
+        valueText = "${"%.1f".format(clip.videoFadeInMs / 1000f)}s",
+        value = clip.videoFadeInMs.toFloat(),
+        range = 0f..3000f,
+        defaultValue = 0f,
+        workspace = workspace,
+        commitSummary = "调整画面淡入时长",
+        onValueChange = { v -> workspace.updateVideoClip(clip.id, recordUndo = false) { it.copy(videoFadeInMs = v.toLong()) } },
+        onReset = { workspace.updateVideoClip(clip.id, summary = "关闭画面淡入") { it.copy(videoFadeInMs = 0L) } },
+    )
+    UndoableLabeledSlider(
+        label = "画面淡出（渐暗黑场）",
+        valueText = "${"%.1f".format(clip.videoFadeOutMs / 1000f)}s",
+        value = clip.videoFadeOutMs.toFloat(),
+        range = 0f..3000f,
+        defaultValue = 0f,
+        workspace = workspace,
+        commitSummary = "调整画面淡出时长",
+        onValueChange = { v -> workspace.updateVideoClip(clip.id, recordUndo = false) { it.copy(videoFadeOutMs = v.toLong()) } },
+        onReset = { workspace.updateVideoClip(clip.id, summary = "关闭画面淡出") { it.copy(videoFadeOutMs = 0L) } },
     )
 }
 
@@ -351,7 +471,7 @@ private fun EditInspector(
 private fun AudioInspector(
     state: MediaStudioState,
     workspace: MediaStudioWorkspace,
-    onAddAudio: () -> Unit,
+    onAddAudio: (trackIndex: Int) -> Unit,
 ) {
     val project = state.activeProject
     val audio = (if (state.selection.kind == SelectionKind.AUDIO_CLIP) {
@@ -359,10 +479,15 @@ private fun AudioInspector(
     } else null) ?: project.audioClips.firstOrNull()
 
     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        FilledTonalButton(onClick = onAddAudio, shape = KiyoriUiShapes.control) {
-            Icon(Icons.Outlined.Add, null, modifier = Modifier.size(16.dp))
+        FilledTonalButton(onClick = { onAddAudio(0) }, shape = KiyoriUiShapes.control) {
+            Icon(Icons.Outlined.Audiotrack, null, modifier = Modifier.size(16.dp))
             Spacer(Modifier.width(4.dp))
-            Text("添加音乐 / 配音")
+            Text("添加音乐 (A1)")
+        }
+        FilledTonalButton(onClick = { onAddAudio(1) }, shape = KiyoriUiShapes.control) {
+            Icon(Icons.Outlined.Mic, null, modifier = Modifier.size(16.dp))
+            Spacer(Modifier.width(4.dp))
+            Text("添加配音/音效 (A2)")
         }
         OutlinedButton(onClick = { workspace.runSmartRemoveSilences() }, enabled = !state.smartTask.busy, shape = KiyoriUiShapes.control) {
             Icon(Icons.Outlined.AutoFixHigh, null, modifier = Modifier.size(16.dp))
@@ -372,13 +497,13 @@ private fun AudioInspector(
         OutlinedButton(onClick = { workspace.runSmartBeatDetect() }, enabled = !state.smartTask.busy, shape = KiyoriUiShapes.control) {
             Icon(Icons.Outlined.GraphicEq, null, modifier = Modifier.size(16.dp))
             Spacer(Modifier.width(4.dp))
-            Text("音频卡点标记")
+            Text("音频卡点")
         }
     }
 
     if (audio == null) {
         Text(
-            text = "可导入 MP3 / M4A / WAV 背景音乐或配音，或从主轨视频中「分离音频」进行独立混音。",
+            text = "可导入 MP3 / M4A / WAV 背景音乐或配音，或从主轨视频中「分离音频」进行双轨混音。选中音轨后可直接在时间轴左右拖拽定位与裁剪。",
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
@@ -387,7 +512,7 @@ private fun AudioInspector(
 
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
         Text(
-            text = "音轨：${audio.displayName}",
+            text = "${if (audio.trackIndex == 0) "A1 音乐" else "A2 配音"}：${audio.displayName}",
             style = MaterialTheme.typography.labelLarge,
             fontWeight = FontWeight.SemiBold,
             maxLines = 1,
@@ -399,32 +524,77 @@ private fun AudioInspector(
         }
     }
 
-    LabeledSlider(
+    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        SmallActionChip("分割", Icons.Outlined.ContentCut) { workspace.splitAudioClipAtPlayhead(audio.id) }
+        SmallActionChip("复制", Icons.Outlined.ContentCopy) { workspace.duplicateAudioClip(audio.id) }
+        SmallActionChip(
+            if (audio.muted) "取消静音" else "静音",
+            if (audio.muted) Icons.AutoMirrored.Outlined.VolumeOff else Icons.AutoMirrored.Outlined.VolumeUp,
+            selected = audio.muted,
+        ) {
+            workspace.updateAudioClip(audio.id, summary = if (audio.muted) "取消音轨静音" else "静音音轨") {
+                it.copy(muted = !it.muted, volume = if (it.muted && it.volume < 0.05f) 0.85f else it.volume)
+            }
+        }
+        SmallActionChip("压低配乐 25%", Icons.Outlined.GraphicEq) {
+            workspace.updateAudioClip(audio.id, summary = "背景音乐闪避至 25%") { it.copy(volume = 0.25f, muted = false) }
+        }
+        SmallActionChip(if (audio.trackIndex == 0) "移至 A2 配音轨" else "移至 A1 音乐轨", Icons.Outlined.SwapHoriz) {
+            workspace.updateAudioClip(audio.id, summary = "切换音频轨道") { it.copy(trackIndex = if (it.trackIndex == 0) 1 else 0) }
+        }
+    }
+
+    UndoableLabeledSlider(
         label = "音轨音量",
         valueText = "${(audio.volume * 100).roundToInt()}%",
         value = audio.volume,
         range = 0f..2f,
+        defaultValue = 0.85f,
+        workspace = workspace,
+        commitSummary = "调整音轨音量",
         onValueChange = { v -> workspace.updateAudioClip(audio.id, recordUndo = false) { it.copy(volume = v, muted = v < 0.01f) } },
+        onReset = { workspace.updateAudioClip(audio.id, summary = "还原音轨音量") { it.copy(volume = 0.85f, muted = false) } },
     )
-    LabeledSlider(
+    UndoableLabeledSlider(
+        label = "音频变速",
+        valueText = "${"%.2f".format(audio.safeSpeed)}x",
+        value = audio.safeSpeed,
+        range = 0.5f..2.0f,
+        defaultValue = 1.0f,
+        workspace = workspace,
+        commitSummary = "调整音频倍速",
+        onValueChange = { v -> workspace.updateAudioClip(audio.id, recordUndo = false) { it.copy(speed = (v * 20f).roundToInt() / 20f) } },
+        onReset = { workspace.updateAudioClip(audio.id, summary = "还原音频倍速") { it.copy(speed = 1f) } },
+    )
+    UndoableLabeledSlider(
         label = "音频淡入",
         valueText = "${"%.1f".format(audio.fadeInMs / 1000f)}s",
         value = audio.fadeInMs.toFloat(),
         range = 0f..4000f,
+        defaultValue = 0f,
+        workspace = workspace,
+        commitSummary = "调整音频淡入",
         onValueChange = { v -> workspace.updateAudioClip(audio.id, recordUndo = false) { it.copy(fadeInMs = v.toLong()) } },
+        onReset = { workspace.updateAudioClip(audio.id, summary = "关闭音频淡入") { it.copy(fadeInMs = 0L) } },
     )
-    LabeledSlider(
+    UndoableLabeledSlider(
         label = "音频淡出",
         valueText = "${"%.1f".format(audio.fadeOutMs / 1000f)}s",
         value = audio.fadeOutMs.toFloat(),
         range = 0f..4000f,
+        defaultValue = 0f,
+        workspace = workspace,
+        commitSummary = "调整音频淡出",
         onValueChange = { v -> workspace.updateAudioClip(audio.id, recordUndo = false) { it.copy(fadeOutMs = v.toLong()) } },
+        onReset = { workspace.updateAudioClip(audio.id, summary = "关闭音频淡出") { it.copy(fadeOutMs = 0L) } },
     )
-    LabeledSlider(
+    UndoableLabeledSlider(
         label = "时间轴起始偏移",
         valueText = formatTimecodeMs(audio.timelineStartMs),
         value = audio.timelineStartMs.toFloat(),
         range = 0f..maxOf(project.totalDurationMs.toFloat(), 10_000f),
+        workspace = workspace,
+        commitSummary = "调整音频起点偏移",
         onValueChange = { v -> workspace.updateAudioClip(audio.id, recordUndo = false) { it.copy(timelineStartMs = v.toLong()) } },
     )
 
@@ -453,6 +623,7 @@ private fun TextInspector(
     workspace: MediaStudioWorkspace,
     onOpenAddTextDialog: (isSubtitle: Boolean) -> Unit,
     onOpenImportSrtDialog: () -> Unit,
+    onExportSrtQuick: () -> Unit,
 ) {
     val project = state.activeProject
     val textItem = (if (state.selection.kind == SelectionKind.TEXT_OVERLAY) {
@@ -473,23 +644,28 @@ private fun TextInspector(
         OutlinedButton(onClick = { workspace.runAutoSubtitles() }, enabled = !state.smartTask.busy, shape = KiyoriUiShapes.control) {
             Icon(Icons.Outlined.AutoAwesome, null, modifier = Modifier.size(16.dp))
             Spacer(Modifier.width(4.dp))
-            Text("语音自动识别字幕")
+            Text("智能识别字幕")
         }
         OutlinedButton(onClick = onOpenImportSrtDialog, shape = KiyoriUiShapes.control) {
             Text("导入 SRT")
+        }
+        if (project.textOverlays.isNotEmpty()) {
+            OutlinedButton(onClick = onExportSrtQuick, shape = KiyoriUiShapes.control) {
+                Text("导出 SRT")
+            }
         }
     }
 
     if (textItem == null) {
         Text(
-            text = "支持中文与 Emoji 花字、标题及 SRT 字幕。添加后可直接在上方预览画面上拖动位置。",
+            text = "支持中文与 Emoji 花字、标题及 SRT 字幕。添加后可在预览画面直接拖拽定位、缩放或双击编辑，也支持时间轴拖拽。",
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
         return
     }
 
-    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
         KiyoriCompactTextField(
             value = textItem.text,
             onValueChange = { v -> workspace.updateTextOverlay(textItem.id, recordUndo = false) { it.copy(text = v) } },
@@ -497,9 +673,34 @@ private fun TextInspector(
             modifier = Modifier.weight(1f),
             maxLines = 2,
         )
+        IconButton(onClick = { workspace.duplicateTextOverlay(textItem.id) }) {
+            Icon(Icons.Outlined.ContentCopy, contentDescription = "复制文字")
+        }
         IconButton(onClick = { workspace.deleteTextOverlay(textItem.id) }) {
             Icon(Icons.Outlined.DeleteOutline, contentDescription = "删除文字", tint = MaterialTheme.colorScheme.error)
         }
+    }
+
+    // Quick Position & Bold
+    FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        SmallActionChip("加粗", Icons.Outlined.FormatBold, selected = textItem.bold) {
+            workspace.updateTextOverlay(textItem.id, summary = "切换文字加粗") { it.copy(bold = !it.bold) }
+        }
+        FilterChip(
+            selected = abs(textItem.normalizedY - 0.18f) < 0.05f,
+            onClick = { workspace.updateTextOverlay(textItem.id, summary = "文字置于顶部") { it.copy(normalizedX = 0.5f, normalizedY = 0.18f) } },
+            label = { Text("顶部居中") },
+        )
+        FilterChip(
+            selected = abs(textItem.normalizedY - 0.50f) < 0.05f,
+            onClick = { workspace.updateTextOverlay(textItem.id, summary = "文字居中") { it.copy(normalizedX = 0.5f, normalizedY = 0.50f) } },
+            label = { Text("画面正中") },
+        )
+        FilterChip(
+            selected = abs(textItem.normalizedY - 0.85f) < 0.05f,
+            onClick = { workspace.updateTextOverlay(textItem.id, summary = "文字置于字幕安全位") { it.copy(normalizedX = 0.5f, normalizedY = 0.85f) } },
+            label = { Text("字幕安全位") },
+        )
     }
 
     Text("风格预设", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold)
@@ -524,6 +725,28 @@ private fun TextInspector(
         }
     }
 
+    // Custom Text Color Swatches
+    Text("字体颜色", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold)
+    Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.horizontalScroll(rememberScrollState())) {
+        listOf(0xFFFFFFFFL, 0xFFFFE066L, 0xFF7DF9FFL, 0xFFFF6B6BL, 0xFF86EFACL, 0xFFF472B6L, 0xFF18181BL).forEach { argb ->
+            val selected = textItem.textColorArgb == argb
+            Box(
+                modifier = Modifier
+                    .size(28.dp)
+                    .clip(KiyoriUiShapes.pill)
+                    .background(Color(argb))
+                    .border(
+                        width = if (selected) 2.5.dp else 1.dp,
+                        color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant,
+                        shape = KiyoriUiShapes.pill,
+                    )
+                    .clickable {
+                        workspace.updateTextOverlay(textItem.id, summary = "更改文字颜色") { it.copy(textColorArgb = argb) }
+                    },
+            )
+        }
+    }
+
     Text("入场动效", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold)
     FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
         TextAnimation.entries.forEach { anim ->
@@ -535,28 +758,87 @@ private fun TextInspector(
         }
     }
 
-    LabeledSlider(
+    UndoableLabeledSlider(
         label = "字号",
         valueText = "${textItem.fontSizeSp.roundToInt()} sp",
         value = textItem.fontSizeSp,
         range = 18f..88f,
+        defaultValue = 36f,
+        workspace = workspace,
+        commitSummary = "调整文字字号",
         onValueChange = { v -> workspace.updateTextOverlay(textItem.id, recordUndo = false) { it.copy(fontSizeSp = v) } },
+        onReset = { workspace.updateTextOverlay(textItem.id, summary = "还原默认字号") { it.copy(fontSizeSp = 36f) } },
+    )
+    UndoableLabeledSlider(
+        label = "旋转角度",
+        valueText = "${textItem.rotationDegrees.roundToInt()}°",
+        value = textItem.rotationDegrees,
+        range = -45f..45f,
+        defaultValue = 0f,
+        workspace = workspace,
+        commitSummary = "调整文字旋转角度",
+        onValueChange = { v -> workspace.updateTextOverlay(textItem.id, recordUndo = false) { it.copy(rotationDegrees = v) } },
+        onReset = { workspace.updateTextOverlay(textItem.id, summary = "归零文字旋转") { it.copy(rotationDegrees = 0f) } },
     )
     val maxTimeline = maxOf(project.totalDurationMs, textItem.timelineEndMs + 2_000L, 5_000L).toFloat()
-    LabeledSlider(
+    UndoableLabeledSlider(
         label = "开始时间",
         valueText = formatTimecodeMs(textItem.timelineStartMs),
         value = textItem.timelineStartMs.toFloat(),
         range = 0f..(textItem.timelineEndMs - 250L).coerceAtLeast(100L).toFloat(),
+        workspace = workspace,
+        commitSummary = "调整文字开始时间",
         onValueChange = { v -> workspace.updateTextOverlay(textItem.id, recordUndo = false) { it.copy(timelineStartMs = v.toLong()) } },
     )
-    LabeledSlider(
+    UndoableLabeledSlider(
         label = "结束时间",
         valueText = formatTimecodeMs(textItem.timelineEndMs),
         value = textItem.timelineEndMs.toFloat(),
         range = (textItem.timelineStartMs + 250L).toFloat()..maxTimeline,
+        workspace = workspace,
+        commitSummary = "调整文字结束时间",
         onValueChange = { v -> workspace.updateTextOverlay(textItem.id, recordUndo = false) { it.copy(timelineEndMs = v.toLong()) } },
     )
+
+    // Quick Subtitle / Text Batch Jump List (CapCut "字幕列表" feel!)
+    if (project.textOverlays.size > 1) {
+        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))
+        Text("全部文字与字幕 (${project.textOverlays.size})", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold)
+        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            project.textOverlays.forEach { entry ->
+                val isCurrent = entry.id == textItem.id
+                Surface(
+                    onClick = {
+                        workspace.select(SelectionKind.TEXT_OVERLAY, entry.id)
+                        workspace.seekTo(entry.timelineStartMs)
+                    },
+                    shape = KiyoriUiShapes.small,
+                    color = if (isCurrent) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainerHigh,
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 6.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        Text(
+                            text = formatTimecodeMs(entry.timelineStartMs),
+                            style = MaterialTheme.typography.labelSmall.copy(fontFamily = FontFamily.Monospace),
+                            color = if (isCurrent) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                        Text(
+                            text = entry.text,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = if (isCurrent) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurface,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f),
+                        )
+                    }
+                }
+            }
+        }
+    }
 }
 
 @OptIn(ExperimentalLayoutApi::class)
@@ -577,7 +859,10 @@ private fun ColorAndFilterInspector(
 
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
         Text("电影级滤镜预设", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold)
-        Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+        Row(horizontalArrangement = Arrangement.spacedBy(2.dp), verticalAlignment = Alignment.CenterVertically) {
+            SmallActionChip("原图对比", Icons.Outlined.Compare, selected = state.compareOriginal) {
+                workspace.setCompareOriginal(!state.compareOriginal)
+            }
             TextButton(onClick = { workspace.applyFilterToAllClips(clip.filterPreset, clip.filterIntensity) }) {
                 Text("应用全部")
             }
@@ -595,17 +880,19 @@ private fun ColorAndFilterInspector(
     ) {
         FilterPreset.entries.forEach { preset ->
             val selected = clip.filterPreset == preset
-            val swatchColor = when (preset) {
-                FilterPreset.NONE -> MaterialTheme.colorScheme.surfaceContainerHighest
-                FilterPreset.CINEMATIC -> Color(0xFF28586B)
-                FilterPreset.WARM_SUNSET -> Color(0xFFD97736)
-                FilterPreset.COOL_CYBER -> Color(0xFF2563EB)
-                FilterPreset.VINTAGE_FILM -> Color(0xFF8C6D46)
-                FilterPreset.BW_NOIR -> Color(0xFF2E2E34)
-                FilterPreset.FRESH_VLOG -> Color(0xFF34A88B)
-                FilterPreset.VIVID_HDR -> Color(0xFFE07A22)
-                FilterPreset.JAPANESE_SOFT -> Color(0xFF7FA6C4)
-                FilterPreset.MOODY_DARK -> Color(0xFF1F2A38)
+            val swatchBrush = when (preset) {
+                FilterPreset.NONE -> Brush.linearGradient(listOf(MaterialTheme.colorScheme.surfaceContainerHighest, MaterialTheme.colorScheme.surfaceContainerHigh))
+                FilterPreset.CINEMATIC -> Brush.linearGradient(listOf(Color(0xFF1C4E5E), Color(0xFFD98448)))
+                FilterPreset.WARM_SUNSET -> Brush.linearGradient(listOf(Color(0xFFEA580C), Color(0xFFFBBF24)))
+                FilterPreset.COOL_CYBER -> Brush.linearGradient(listOf(Color(0xFF1D4ED8), Color(0xFF06B6D4)))
+                FilterPreset.VINTAGE_FILM -> Brush.linearGradient(listOf(Color(0xFF7C5E3B), Color(0xFFC2A378)))
+                FilterPreset.BW_NOIR -> Brush.linearGradient(listOf(Color(0xFF18181B), Color(0xFF71717A)))
+                FilterPreset.FRESH_VLOG -> Brush.linearGradient(listOf(Color(0xFF10B981), Color(0xFF67E8F9)))
+                FilterPreset.VIVID_HDR -> Brush.linearGradient(listOf(Color(0xFFEF4444), Color(0xFFF59E0B)))
+                FilterPreset.JAPANESE_SOFT -> Brush.linearGradient(listOf(Color(0xFF93C5FD), Color(0xFFE0F2FE)))
+                FilterPreset.MOODY_DARK -> Brush.linearGradient(listOf(Color(0xFF0F172A), Color(0xFF334155)))
+                FilterPreset.BLACK_GOLD -> Brush.linearGradient(listOf(Color(0xFF1C1917), Color(0xFFD4AF37)))
+                FilterPreset.TEAL_FILM -> Brush.linearGradient(listOf(Color(0xFF0F766E), Color(0xFF5EEAD4)))
             }
             Surface(
                 onClick = { workspace.updateVideoClip(clip.id, summary = "应用滤镜「${preset.label}」") { it.copy(filterPreset = preset) } },
@@ -618,7 +905,7 @@ private fun ColorAndFilterInspector(
                 ),
             ) {
                 Column(
-                    modifier = Modifier.padding(8.dp).width(68.dp),
+                    modifier = Modifier.padding(7.dp).width(64.dp),
                     horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.spacedBy(4.dp),
                 ) {
@@ -627,7 +914,7 @@ private fun ColorAndFilterInspector(
                             .fillMaxWidth()
                             .height(26.dp)
                             .clip(KiyoriUiShapes.extraSmall)
-                            .background(swatchColor),
+                            .background(swatchBrush),
                     )
                     Text(
                         text = preset.label,
@@ -641,12 +928,16 @@ private fun ColorAndFilterInspector(
     }
 
     if (clip.filterPreset != FilterPreset.NONE) {
-        LabeledSlider(
+        UndoableLabeledSlider(
             label = "滤镜强度",
             valueText = "${(clip.filterIntensity * 100).roundToInt()}%",
             value = clip.filterIntensity,
             range = 0f..1f,
+            defaultValue = 0.85f,
+            workspace = workspace,
+            commitSummary = "调整滤镜强度",
             onValueChange = { v -> workspace.updateVideoClip(clip.id, recordUndo = false) { it.copy(filterIntensity = v) } },
+            onReset = { workspace.updateVideoClip(clip.id, summary = "还原滤镜强度") { it.copy(filterIntensity = 0.85f) } },
         )
     }
 
@@ -657,30 +948,38 @@ private fun ColorAndFilterInspector(
     }
 
     val g = clip.colorGrade
-    LabeledSlider("亮度", "${(g.brightness * 100).roundToInt()}", g.brightness, -0.45f..0.45f) { v ->
-        workspace.updateVideoClip(clip.id, recordUndo = false) { it.copy(colorGrade = it.colorGrade.copy(brightness = v).clamped()) }
-    }
-    LabeledSlider("对比度", "${(g.contrast * 100).roundToInt()}%", g.contrast, 0.3f..2.0f) { v ->
-        workspace.updateVideoClip(clip.id, recordUndo = false) { it.copy(colorGrade = it.colorGrade.copy(contrast = v).clamped()) }
-    }
-    LabeledSlider("饱和度", "${(g.saturation * 100).roundToInt()}%", g.saturation, 0f..2.4f) { v ->
-        workspace.updateVideoClip(clip.id, recordUndo = false) { it.copy(colorGrade = it.colorGrade.copy(saturation = v).clamped()) }
-    }
-    LabeledSlider("曝光", "${(g.exposure * 100).roundToInt()}", g.exposure, -0.45f..0.45f) { v ->
-        workspace.updateVideoClip(clip.id, recordUndo = false) { it.copy(colorGrade = it.colorGrade.copy(exposure = v).clamped()) }
-    }
-    LabeledSlider("色温（冷↔暖）", "${(g.temperature * 100).roundToInt()}", g.temperature, -1f..1f) { v ->
-        workspace.updateVideoClip(clip.id, recordUndo = false) { it.copy(colorGrade = it.colorGrade.copy(temperature = v).clamped()) }
-    }
-    LabeledSlider("暗角", "${(g.vignette * 100).roundToInt()}%", g.vignette, 0f..1f) { v ->
-        workspace.updateVideoClip(clip.id, recordUndo = false) { it.copy(colorGrade = it.colorGrade.copy(vignette = v).clamped()) }
-    }
-    LabeledSlider("锐化", "${(g.sharpen * 100).roundToInt()}%", g.sharpen, 0f..1f) { v ->
-        workspace.updateVideoClip(clip.id, recordUndo = false) { it.copy(colorGrade = it.colorGrade.copy(sharpen = v).clamped()) }
-    }
-    LabeledSlider("高斯模糊", "${(g.blur * 100).roundToInt()}%", g.blur, 0f..1f) { v ->
-        workspace.updateVideoClip(clip.id, recordUndo = false) { it.copy(colorGrade = it.colorGrade.copy(blur = v).clamped()) }
-    }
+    UndoableLabeledSlider("亮度", "${(g.brightness * 100).roundToInt()}", g.brightness, -0.45f..0.45f, 0f, workspace, "调整画面亮度",
+        onValueChange = { v -> workspace.updateVideoClip(clip.id, recordUndo = false) { it.copy(colorGrade = it.colorGrade.copy(brightness = v).clamped()) } },
+        onReset = { workspace.updateVideoClip(clip.id, summary = "重置亮度") { it.copy(colorGrade = it.colorGrade.copy(brightness = 0f)) } },
+    )
+    UndoableLabeledSlider("对比度", "${(g.contrast * 100).roundToInt()}%", g.contrast, 0.3f..2.0f, 1f, workspace, "调整画面对比度",
+        onValueChange = { v -> workspace.updateVideoClip(clip.id, recordUndo = false) { it.copy(colorGrade = it.colorGrade.copy(contrast = v).clamped()) } },
+        onReset = { workspace.updateVideoClip(clip.id, summary = "重置对比度") { it.copy(colorGrade = it.colorGrade.copy(contrast = 1f)) } },
+    )
+    UndoableLabeledSlider("饱和度", "${(g.saturation * 100).roundToInt()}%", g.saturation, 0f..2.4f, 1f, workspace, "调整画面饱和度",
+        onValueChange = { v -> workspace.updateVideoClip(clip.id, recordUndo = false) { it.copy(colorGrade = it.colorGrade.copy(saturation = v).clamped()) } },
+        onReset = { workspace.updateVideoClip(clip.id, summary = "重置饱和度") { it.copy(colorGrade = it.colorGrade.copy(saturation = 1f)) } },
+    )
+    UndoableLabeledSlider("曝光", "${(g.exposure * 100).roundToInt()}", g.exposure, -0.45f..0.45f, 0f, workspace, "调整画面曝光",
+        onValueChange = { v -> workspace.updateVideoClip(clip.id, recordUndo = false) { it.copy(colorGrade = it.colorGrade.copy(exposure = v).clamped()) } },
+        onReset = { workspace.updateVideoClip(clip.id, summary = "重置曝光") { it.copy(colorGrade = it.colorGrade.copy(exposure = 0f)) } },
+    )
+    UndoableLabeledSlider("色温（冷↔暖）", "${(g.temperature * 100).roundToInt()}", g.temperature, -1f..1f, 0f, workspace, "调整画面色温",
+        onValueChange = { v -> workspace.updateVideoClip(clip.id, recordUndo = false) { it.copy(colorGrade = it.colorGrade.copy(temperature = v).clamped()) } },
+        onReset = { workspace.updateVideoClip(clip.id, summary = "重置色温") { it.copy(colorGrade = it.colorGrade.copy(temperature = 0f)) } },
+    )
+    UndoableLabeledSlider("暗角", "${(g.vignette * 100).roundToInt()}%", g.vignette, 0f..1f, 0f, workspace, "调整画面暗角",
+        onValueChange = { v -> workspace.updateVideoClip(clip.id, recordUndo = false) { it.copy(colorGrade = it.colorGrade.copy(vignette = v).clamped()) } },
+        onReset = { workspace.updateVideoClip(clip.id, summary = "重置暗角") { it.copy(colorGrade = it.colorGrade.copy(vignette = 0f)) } },
+    )
+    UndoableLabeledSlider("锐化", "${(g.sharpen * 100).roundToInt()}%", g.sharpen, 0f..1f, 0f, workspace, "调整画面锐化",
+        onValueChange = { v -> workspace.updateVideoClip(clip.id, recordUndo = false) { it.copy(colorGrade = it.colorGrade.copy(sharpen = v).clamped()) } },
+        onReset = { workspace.updateVideoClip(clip.id, summary = "重置锐化") { it.copy(colorGrade = it.colorGrade.copy(sharpen = 0f)) } },
+    )
+    UndoableLabeledSlider("高斯模糊", "${(g.blur * 100).roundToInt()}%", g.blur, 0f..1f, 0f, workspace, "调整画面模糊",
+        onValueChange = { v -> workspace.updateVideoClip(clip.id, recordUndo = false) { it.copy(colorGrade = it.colorGrade.copy(blur = v).clamped()) } },
+        onReset = { workspace.updateVideoClip(clip.id, summary = "重置模糊") { it.copy(colorGrade = it.colorGrade.copy(blur = 0f)) } },
+    )
 }
 
 @OptIn(ExperimentalLayoutApi::class)
@@ -700,10 +999,31 @@ private fun TransitionInspector(
     val isLast = project.videoClips.last().id == clip.id
     val targetClip = if (isLast) project.videoClips[project.videoClips.lastIndex - 1] else clip
 
+    // Seam Selector Chips when there are multiple cuts
+    if (project.videoClips.size > 2) {
+        val spans = remember(project.videoClips) { project.mainTrackSpans() }
+        Row(
+            modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            for (i in 0 until project.videoClips.lastIndex) {
+                val c = project.videoClips[i]
+                FilterChip(
+                    selected = c.id == targetClip.id,
+                    onClick = {
+                        workspace.select(SelectionKind.VIDEO_CLIP, c.id)
+                        spans.getOrNull(i)?.let { workspace.seekTo((it.endMs - 200L).coerceAtLeast(0L)) }
+                    },
+                    label = { Text("切点 #${i + 1}${if (c.transitionOut != ClipTransition.NONE) " ✦" else ""}") },
+                )
+            }
+        }
+    }
+
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
         Text("切点转场：${targetClip.displayName} → 下一段", style = MaterialTheme.typography.labelMedium, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
         TextButton(onClick = { workspace.applyTransitionToAllClips(targetClip.transitionOut, targetClip.transitionDurationMs) }) {
-            Text("应用所有切点")
+            Text("应用全部切点")
         }
     }
 
@@ -722,18 +1042,25 @@ private fun TransitionInspector(
     }
 
     if (targetClip.transitionOut != ClipTransition.NONE) {
-        LabeledSlider(
+        UndoableLabeledSlider(
             label = "转场时长",
             valueText = "${"%.2f".format(targetClip.transitionDurationMs / 1000f)} 秒",
             value = targetClip.transitionDurationMs.toFloat(),
             range = 200f..1800f,
+            defaultValue = 500f,
+            workspace = workspace,
+            commitSummary = "调整转场时长",
             onValueChange = { v ->
                 workspace.updateVideoClip(targetClip.id, recordUndo = false) { it.copy(transitionDurationMs = v.toLong()) }
+            },
+            onReset = {
+                workspace.updateVideoClip(targetClip.id, summary = "还原默认转场时长") { it.copy(transitionDurationMs = 500L) }
             },
         )
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun PipInspector(
     state: MediaStudioState,
@@ -752,26 +1079,60 @@ private fun PipInspector(
     }
 
     if (overlay == null) {
-        Text("导入后可直接在预览画面上拖拽位置，并在此精调大小与透明度。", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Text("导入后可直接在预览画面拖拽定位、缩放大小，并可在时间轴上拖拽出现时间。", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         return
     }
 
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
         Text("画中画：${overlay.displayName}", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
-        IconButton(onClick = { workspace.deleteOverlayClip(overlay.id) }) {
-            Icon(Icons.Outlined.DeleteOutline, contentDescription = "删除画中画", tint = MaterialTheme.colorScheme.error)
+        Row {
+            IconButton(onClick = { workspace.duplicateOverlayClip(overlay.id) }) {
+                Icon(Icons.Outlined.ContentCopy, contentDescription = "复制画中画")
+            }
+            IconButton(onClick = { workspace.deleteOverlayClip(overlay.id) }) {
+                Icon(Icons.Outlined.DeleteOutline, contentDescription = "删除画中画", tint = MaterialTheme.colorScheme.error)
+            }
         }
     }
 
-    LabeledSlider("画面宽度比例", "${(overlay.widthFraction * 100).roundToInt()}%", overlay.widthFraction, 0.12f..0.95f) { v ->
-        workspace.updateOverlayClip(overlay.id, recordUndo = false) { it.copy(widthFraction = v) }
+    // Quick Position Presets
+    Text("快捷定位", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold)
+    FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        val spots = listOf(
+            "左上角" to (0.22f to 0.22f),
+            "右上角" to (0.78f to 0.22f),
+            "正中心" to (0.50f to 0.50f),
+            "左下角" to (0.22f to 0.78f),
+            "右下角" to (0.78f to 0.78f),
+        )
+        spots.forEach { (label, xy) ->
+            FilterChip(
+                selected = abs(overlay.normalizedX - xy.first) < 0.05f && abs(overlay.normalizedY - xy.second) < 0.05f,
+                onClick = {
+                    workspace.updateOverlayClip(overlay.id, summary = "画中画定位至$label") {
+                        it.copy(normalizedX = xy.first, normalizedY = xy.second)
+                    }
+                },
+                label = { Text(label) },
+            )
+        }
     }
-    LabeledSlider("不透明度", "${(overlay.opacity * 100).roundToInt()}%", overlay.opacity, 0.1f..1f) { v ->
-        workspace.updateOverlayClip(overlay.id, recordUndo = false) { it.copy(opacity = v) }
-    }
-    LabeledSlider("出现时间", formatTimecodeMs(overlay.timelineStartMs), overlay.timelineStartMs.toFloat(), 0f..maxOf(project.totalDurationMs.toFloat(), 5_000f)) { v ->
-        workspace.updateOverlayClip(overlay.id, recordUndo = false) { it.copy(timelineStartMs = v.toLong()) }
-    }
+
+    UndoableLabeledSlider("画面宽度比例", "${(overlay.widthFraction * 100).roundToInt()}%", overlay.widthFraction, 0.12f..0.95f, 0.34f, workspace, "调整画中画尺寸",
+        onValueChange = { v -> workspace.updateOverlayClip(overlay.id, recordUndo = false) { it.copy(widthFraction = v) } },
+        onReset = { workspace.updateOverlayClip(overlay.id, summary = "还原画中画尺寸") { it.copy(widthFraction = 0.34f) } },
+    )
+    UndoableLabeledSlider("圆角弧度", "${(overlay.cornerRadiusFraction * 200).roundToInt()}%", overlay.cornerRadiusFraction, 0f..0.5f, 0.06f, workspace, "调整画中画圆角",
+        onValueChange = { v -> workspace.updateOverlayClip(overlay.id, recordUndo = false) { it.copy(cornerRadiusFraction = v) } },
+        onReset = { workspace.updateOverlayClip(overlay.id, summary = "还原画中画圆角") { it.copy(cornerRadiusFraction = 0.06f) } },
+    )
+    UndoableLabeledSlider("不透明度", "${(overlay.opacity * 100).roundToInt()}%", overlay.opacity, 0.1f..1f, 1f, workspace, "调整画中画不透明度",
+        onValueChange = { v -> workspace.updateOverlayClip(overlay.id, recordUndo = false) { it.copy(opacity = v) } },
+        onReset = { workspace.updateOverlayClip(overlay.id, summary = "还原画中画不透明度") { it.copy(opacity = 1f) } },
+    )
+    UndoableLabeledSlider("出现时间", formatTimecodeMs(overlay.timelineStartMs), overlay.timelineStartMs.toFloat(), 0f..maxOf(project.totalDurationMs.toFloat(), 5_000f), null, workspace, "调整画中画出现时间",
+        onValueChange = { v -> workspace.updateOverlayClip(overlay.id, recordUndo = false) { it.copy(timelineStartMs = v.toLong()) } },
+    )
 }
 
 @OptIn(ExperimentalLayoutApi::class)
@@ -782,13 +1143,51 @@ private fun CanvasInspector(
 ) {
     val project = state.activeProject
     Text("画幅比例", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold)
-    FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+    Row(
+        modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
         CanvasAspectRatio.entries.forEach { aspect ->
-            FilterChip(
-                selected = project.canvasAspect == aspect,
+            val selected = project.canvasAspect == aspect
+            val frameRatio = if (aspect == CanvasAspectRatio.ORIGINAL) 16f / 9f else (aspect.ratioWidth.toFloat() / aspect.ratioHeight.toFloat())
+            Surface(
                 onClick = { workspace.updateCanvas(aspect = aspect) },
-                label = { Text(aspect.label) },
-            )
+                shape = KiyoriUiShapes.control,
+                color = if (selected) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainerHigh,
+                modifier = Modifier.border(
+                    width = if (selected) 1.5.dp else 1.dp,
+                    color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f),
+                    shape = KiyoriUiShapes.control,
+                ),
+            ) {
+                Column(
+                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 7.dp).width(44.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(4.dp),
+                ) {
+                    Box(
+                        modifier = Modifier.height(22.dp),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .height(if (frameRatio >= 1f) 15.dp else 21.dp)
+                                .aspectRatio(frameRatio.coerceIn(0.45f, 2.35f))
+                                .border(
+                                    width = 1.5.dp,
+                                    color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                                    shape = KiyoriUiShapes.extraSmall,
+                                ),
+                        )
+                    }
+                    Text(
+                        text = aspect.label,
+                        style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp),
+                        color = if (selected) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurface,
+                        maxLines = 1,
+                    )
+                }
+            }
         }
     }
 
@@ -804,8 +1203,8 @@ private fun CanvasInspector(
     }
 
     Text("背景画布底色", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold)
-    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-        listOf(0xFF0B0C10L, 0xFF1E293BL, 0xFFFFFFFFL, 0xFFF5EFE6L, 0xFF1B3B2BL, 0xFF3B1B29L).forEach { argb ->
+    Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.horizontalScroll(rememberScrollState())) {
+        listOf(0xFF0B0C10L, 0xFF1E293BL, 0xFFFFFFFFL, 0xFFF5EFE6L, 0xFF1B3B2BL, 0xFF3B1B29L, 0xFF172554L, 0xFF27272AL).forEach { argb ->
             val selected = project.canvasBackgroundColor == argb && !project.canvasBlurBackground
             Box(
                 modifier = Modifier
@@ -901,7 +1300,7 @@ private fun AiCopilotInspector(
         KiyoriCompactTextField(
             value = prompt,
             onValueChange = { prompt = it },
-            placeholder = { Text("告诉 AI 你想怎么剪，如：电影青橙滤镜+片头标题+淡入转场") },
+            placeholder = { Text("告诉 AI 你想怎么剪，如：黑金夜景调色+片头标题+淡入转场") },
             enabled = !state.smartTask.busy,
             modifier = Modifier.weight(1f),
             maxLines = 2,
@@ -920,6 +1319,23 @@ private fun AiCopilotInspector(
             modifier = Modifier.height(48.dp),
         ) {
             Icon(Icons.AutoMirrored.Outlined.Send, contentDescription = "执行 AI 指令", modifier = Modifier.size(18.dp))
+        }
+    }
+
+    // Quick AI Prompt Templates
+    FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        listOf(
+            "电影青橙调色 + 叠化转场",
+            "转为 9:16 竖屏并开启背景模糊",
+            "添加居中电影大片片头标题",
+            "1.5倍速紧凑快剪",
+        ).forEach { suggestion ->
+            FilterChip(
+                selected = false,
+                enabled = !state.smartTask.busy,
+                onClick = { prompt = suggestion },
+                label = { Text(suggestion, maxLines = 1) },
+            )
         }
     }
 
@@ -949,7 +1365,7 @@ private fun AiCopilotInspector(
 
     // Human + AI Collaboration Audit Feed
     Text(
-        text = "人机协同时间线记录（AI 对话中也可调用 media_studio 工具同步操作本工程）",
+        text = "人机协同记录（聊天中可直接让 AI 调用 media_studio 工具同步操作本工程）",
         style = MaterialTheme.typography.labelSmall,
         color = MaterialTheme.colorScheme.onSurfaceVariant,
     )
@@ -992,6 +1408,7 @@ private fun AiCopilotInspector(
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun FfmpegProInspector(
+    studioState: MediaStudioState,
     state: FFmpegWorkbenchViewModel,
 ) {
     val localizedResources = LocalResources.current
@@ -1011,6 +1428,14 @@ private fun FfmpegProInspector(
         if (outputAuto) outputPath = suggestMediaOutputPath(input, operation).orEmpty()
     }
 
+    val activeClipPath = remember(studioState.activeProject, studioState.selection, studioState.playheadMs) {
+        val proj = studioState.activeProject
+        (if (studioState.selection.kind == SelectionKind.VIDEO_CLIP) {
+            proj.videoClips.firstOrNull { it.id == studioState.selection.itemId }?.sourcePath
+        } else null) ?: proj.resolveVideoAt(studioState.playheadMs)?.span?.clip?.sourcePath
+            ?: proj.videoClips.firstOrNull()?.sourcePath
+    }
+
     val templates = listOf(
         CommandTemplate(stringResource(R.string.ffmpeg_video_conversion), stringResource(R.string.ffmpeg_video_conversion_desc), nonOverwritingMediaCommand("-i input.mp4 -c:v libopenh264 -profile:v constrained_baseline -pix_fmt yuv420p -c:a aac output.mp4")),
         CommandTemplate(stringResource(R.string.ffmpeg_video_compression), stringResource(R.string.ffmpeg_video_compression_desc), nonOverwritingMediaCommand("-i input.mp4 -vf scale=1280:-2 -c:v libopenh264 -profile:v constrained_baseline -pix_fmt yuv420p -b:v 2M -c:a aac -b:a 128k output.mp4")),
@@ -1019,7 +1444,19 @@ private fun FfmpegProInspector(
         CommandTemplate(stringResource(R.string.ffmpeg_create_gif), stringResource(R.string.ffmpeg_create_gif_desc), nonOverwritingMediaCommand("-i input.mp4 -vf \"fps=10,scale=320:-1:flags=lanczos\" output.gif")),
     )
 
-    Text("快速单文件命令生成", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold)
+    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
+        Text("快速单文件命令生成", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold)
+        if (!activeClipPath.isNullOrBlank()) {
+            TextButton(
+                enabled = !state.busy,
+                onClick = {
+                    input = activeClipPath
+                    outputAuto = true
+                    refreshSuggestedOutput()
+                },
+            ) { Text("填入当前片段路径") }
+        }
+    }
     FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
         MediaOperation.entries.forEach { item ->
             FilterChip(
@@ -1165,21 +1602,57 @@ private fun SmallActionChip(
 }
 
 @Composable
-private fun LabeledSlider(
+private fun UndoableLabeledSlider(
     label: String,
     valueText: String,
     value: Float,
     range: ClosedFloatingPointRange<Float>,
+    defaultValue: Float? = null,
+    workspace: MediaStudioWorkspace,
+    commitSummary: String,
     onValueChange: (Float) -> Unit,
+    onReset: (() -> Unit)? = null,
 ) {
+    val showReset = defaultValue != null && onReset != null && abs(value - defaultValue) > ((range.endInclusive - range.start) * 0.015f)
     Column {
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
             Text(label, style = MaterialTheme.typography.labelMedium)
-            Text(valueText, style = MaterialTheme.typography.labelMedium, fontFamily = FontFamily.Monospace, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                if (showReset) {
+                    Text(
+                        text = "重置",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier
+                            .clip(KiyoriUiShapes.extraSmall)
+                            .clickable { onReset() }
+                            .padding(horizontal = 4.dp, vertical = 1.dp),
+                    )
+                }
+                Text(
+                    text = valueText,
+                    style = MaterialTheme.typography.labelMedium,
+                    fontFamily = FontFamily.Monospace,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
         }
         Slider(
             value = value.coerceIn(range.start, range.endInclusive),
-            onValueChange = onValueChange,
+            onValueChange = { next ->
+                workspace.beginGestureEdit()
+                onValueChange(next)
+            },
+            onValueChangeFinished = {
+                workspace.commitGestureEdit(commitSummary)
+            },
             valueRange = range,
             modifier = Modifier.height(34.dp),
         )

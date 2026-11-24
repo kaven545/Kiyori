@@ -350,6 +350,22 @@ internal object MediaProjectCompiler {
         postParts += "format=yuv420p"
         postParts += "setpts=PTS-STARTPTS"
 
+        // Video fade-in / fade-out (applied in timeline time after speed/reverse normalization)
+        val clipDurSec = clip.timelineDurationMs / 1000.0
+        if (clip.videoFadeInMs > 0L) {
+            val fadeInSec = minOf(clip.videoFadeInMs / 1000.0, clipDurSec * 0.5)
+            if (fadeInSec >= 0.05) {
+                postParts += "fade=t=in:st=0:d=${fmtDouble(fadeInSec)}"
+            }
+        }
+        if (clip.videoFadeOutMs > 0L) {
+            val fadeOutSec = minOf(clip.videoFadeOutMs / 1000.0, clipDurSec * 0.5)
+            if (fadeOutSec >= 0.05) {
+                val startOut = (clipDurSec - fadeOutSec).coerceAtLeast(0.0)
+                postParts += "fade=t=out:st=${fmtDouble(startOut)}:d=${fmtDouble(fadeOutSec)}"
+            }
+        }
+
         val prefix = if (preParts.isNotEmpty()) preParts.joinToString(",") + "," else ""
         val suffix = postParts.joinToString(",")
 
@@ -603,6 +619,19 @@ internal object MediaProjectCompiler {
                 contrast += 0.20f * t
                 saturation -= 0.20f * t
                 vignette = maxOf(vignette, 0.50f * t)
+            }
+            FilterPreset.BLACK_GOLD -> {
+                brightness -= 0.05f * t
+                contrast += 0.28f * t
+                saturation -= 0.30f * t
+                vignette = maxOf(vignette, 0.45f * t)
+                mixer = blendIdentityMixer(1.14f, 0.04f, 0f, 0.03f, 1.04f, 0f, 0f, 0.02f, 0.82f, t)
+            }
+            FilterPreset.TEAL_FILM -> {
+                contrast += 0.12f * t
+                saturation += 0.08f * t
+                vignette = maxOf(vignette, 0.22f * t)
+                mixer = blendIdentityMixer(0.95f, 0.02f, 0f, 0f, 1.07f, 0.03f, 0f, 0.05f, 1.10f, t)
             }
         }
 

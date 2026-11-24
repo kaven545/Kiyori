@@ -3,8 +3,8 @@
 {
     "name": "media_studio",
     "display_name": {
-        "zh": "音视频剪辑工作台",
-        "en": "Kiyori Media Studio"
+        "zh": "剪辑工作台",
+        "en": "Kiyori Video Editor"
     },
     "description": {
         "zh": "与用户共用 Kiyori 内置剪映级多轨音视频剪辑工作台：查看和编辑实时时间轴、导入视频/图片/配乐、裁剪分割变速、调色滤镜、转场、文字与 SRT 字幕、智能去气口/场景/节拍识别及渲染导出。",
@@ -182,7 +182,7 @@ exports.help = async () => ({
     workflow: [
         "1. 先调用 get_state 查看用户当前剪辑工程中的片段 ID、时长、音轨和文字字幕。",
         "2. 与用户协同编辑：可调用 add_clip / edit_clip / split_clip / add_audio / add_text / import_srt / set_canvas / analyze。",
-        "3. 所有修改立即同步到「工具箱 → 音视频处理」界面，并记录到协作历史与撤销栈（可随时 undo）。",
+        "3. 所有修改立即同步到「工具箱 → 剪辑」界面，并记录到协作历史与撤销栈（可随时 undo）。",
         "4. 用户确认后可调用 export 渲染成品（支持 MP4/MOV/GIF/M4A/MP3/WAV/SRT），默认输出到 Download/Kiyori/MediaStudio/。"
     ]
 });

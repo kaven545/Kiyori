@@ -11,6 +11,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -32,6 +33,7 @@ internal class MediaStudioWorkspace internal constructor(
     private val historyLock = Any()
     private val undoStack = ArrayDeque<MediaProject>()
     private val redoStack = ArrayDeque<MediaProject>()
+    private var pendingGestureBaseline: MediaProject? = null
     private val maxHistory = 50
 
     private val mutableState = MutableStateFlow(initialState())
@@ -39,6 +41,7 @@ internal class MediaStudioWorkspace internal constructor(
 
     private var exportJob: Job? = null
     private var smartJob: Job? = null
+    private var debouncedSaveJob: Job? = null
 
     private fun initialState(): MediaStudioState {
         val projects = persistence.listProjects()
@@ -88,6 +91,8 @@ internal class MediaStudioWorkspace internal constructor(
                 isPlaying = false,
                 canUndo = false,
                 canRedo = false,
+                undoCount = 0,
+                redoCount = 0,
                 exportSettings = current.exportSettings.copy(resolution = project.resolution, fps = project.fps),
                 collabEvents = appendEvent(current.collabEvents, actor, "新建工程「${project.name}」"),
             )
@@ -110,6 +115,8 @@ internal class MediaStudioWorkspace internal constructor(
                 isPlaying = false,
                 canUndo = false,
                 canRedo = false,
+                undoCount = 0,
+                redoCount = 0,
                 exportSettings = current.exportSettings.copy(resolution = loaded.resolution, fps = loaded.fps),
             )
         }
@@ -209,6 +216,8 @@ internal class MediaStudioWorkspace internal constructor(
             trimStartMs = 0L,
             trimEndMs = minOf(info.durationMs, 8_000L).coerceAtLeast(1_000L),
             timelineStartMs = timelineStartMs.coerceAtLeast(0L),
+            width = info.width,
+            height = info.height,
         )
         addOverlayClip(overlay, actor = actor)
         return overlay
@@ -631,6 +640,76 @@ internal class MediaStudioWorkspace internal constructor(
         }
     }
 
+    fun duplicateOverlayClip(overlayId: String, actor: CollabActor = CollabActor.HUMAN): OverlayClip? {
+        val src = state.value.activeProject.overlayClips.firstOrNull { it.id == overlayId } ?: return null
+        val copy = src.copy(
+            id = newStudioId("pip"),
+            timelineStartMs = src.timelineEndMs.coerceAtMost(maxOf(state.value.activeProject.totalDurationMs, src.timelineEndMs)),
+        )
+        addOverlayClip(copy, actor = actor)
+        return copy
+    }
+
+    fun trimOverlayClip(
+        overlayId: String,
+        newTimelineStartMs: Long,
+        newDurationMs: Long,
+        recordUndo: Boolean = true,
+        actor: CollabActor = CollabActor.HUMAN,
+    ) {
+        updateOverlayClip(overlayId, actor, "调整画中画时间区间", recordUndo = recordUndo) { ov ->
+            val safeStart = newTimelineStartMs.coerceAtLeast(0L)
+            val maxDur = if (ov.mediaType == MediaAssetType.IMAGE) 60_000L else (ov.sourceDurationMs - ov.trimStartMs).coerceAtLeast(300L)
+            val safeDur = newDurationMs.coerceIn(300L, maxDur)
+            ov.copy(timelineStartMs = safeStart, trimEndMs = ov.trimStartMs + safeDur)
+        }
+    }
+
+    fun toggleMuteAllMainTrack(actor: CollabActor = CollabActor.HUMAN) {
+        val clips = state.value.activeProject.videoClips
+        if (clips.isEmpty()) return
+        val anyUnmuted = clips.any { it.mediaType == MediaAssetType.VIDEO && it.hasAudio && !it.muted && !it.audioSeparated }
+        mutateProject(actor, if (anyUnmuted) "关闭主轨原声" else "开启主轨原声") { project ->
+            project.copy(
+                videoClips = project.videoClips.map { c ->
+                    if (c.mediaType == MediaAssetType.VIDEO && c.hasAudio && !c.audioSeparated) {
+                        c.copy(muted = anyUnmuted, volume = if (!anyUnmuted && c.volume < 0.05f) 1f else c.volume)
+                    } else c
+                },
+            )
+        }
+    }
+
+    fun applyCropPreset(clipId: String, aspectW: Float?, aspectH: Float?, actor: CollabActor = CollabActor.HUMAN) {
+        val clip = state.value.activeProject.videoClips.firstOrNull { it.id == clipId } ?: return
+        if (aspectW == null || aspectH == null) {
+            updateVideoClip(clipId, actor, "还原画面裁剪") {
+                it.copy(transform = it.transform.copy(crop = null).normalized())
+            }
+            return
+        }
+        val srcRatio = (clip.width.coerceAtLeast(1).toFloat() / clip.height.coerceAtLeast(1).toFloat())
+        val targetRatio = aspectW / aspectH
+        val crop = if (srcRatio > targetRatio) {
+            val wFrac = (targetRatio / srcRatio).coerceIn(0.15f, 1f)
+            val margin = (1f - wFrac) / 2f
+            CropRect(left = margin, top = 0f, right = 1f - margin, bottom = 1f)
+        } else {
+            val hFrac = (srcRatio / targetRatio).coerceIn(0.15f, 1f)
+            val margin = (1f - hFrac) / 2f
+            CropRect(left = 0f, top = margin, right = 1f, bottom = 1f - margin)
+        }
+        updateVideoClip(clipId, actor, "裁剪比例 ${aspectW.toInt()}:${aspectH.toInt()}") {
+            it.copy(transform = it.transform.copy(crop = crop).normalized())
+        }
+    }
+
+    fun resetClipTransform(clipId: String, actor: CollabActor = CollabActor.HUMAN) {
+        updateVideoClip(clipId, actor, "重置画面变换") {
+            it.copy(transform = ClipTransform())
+        }
+    }
+
     // ---- Audio Track Mutations ----
 
     fun addAudioClip(audio: AudioClip, actor: CollabActor = CollabActor.HUMAN) {
@@ -655,6 +734,69 @@ internal class MediaStudioWorkspace internal constructor(
         }
     }
 
+    fun splitAudioClipAtPlayhead(audioId: String? = null, actor: CollabActor = CollabActor.HUMAN): Pair<AudioClip, AudioClip>? {
+        val current = state.value
+        val playhead = current.playheadMs
+        val target = (audioId?.let { id -> current.activeProject.audioClips.firstOrNull { it.id == id } }
+            ?: current.activeProject.audioClips.firstOrNull { playhead in (it.timelineStartMs + 150L)..(it.timelineEndMs - 150L) })
+            ?: return null
+        if (playhead <= target.timelineStartMs + 150L || playhead >= target.timelineEndMs - 150L) {
+            setBanner("分割点需距离音频片段首尾至少 0.15 秒")
+            return null
+        }
+        val offsetTimeline = playhead - target.timelineStartMs
+        val splitSourceMs = (target.trimStartMs + (offsetTimeline * target.safeSpeed).toLong())
+            .coerceIn(target.trimStartMs + 150L, target.trimEndMs - 150L)
+        val first = target.copy(trimEndMs = splitSourceMs, fadeOutMs = 0L)
+        val second = target.copy(
+            id = newStudioId("aud"),
+            trimStartMs = splitSourceMs,
+            timelineStartMs = playhead,
+            fadeInMs = 0L,
+        )
+        mutateProject(
+            actor = actor,
+            summary = "分割音频「${target.displayName}」",
+            selection = TimelineSelection(SelectionKind.AUDIO_CLIP, second.id),
+        ) { project ->
+            val idx = project.audioClips.indexOfFirst { it.id == target.id }
+            if (idx < 0) project else {
+                val list = project.audioClips.toMutableList()
+                list[idx] = first
+                list.add(idx + 1, second)
+                project.copy(audioClips = list)
+            }
+        }
+        return first to second
+    }
+
+    fun duplicateAudioClip(audioId: String, actor: CollabActor = CollabActor.HUMAN): AudioClip? {
+        val src = state.value.activeProject.audioClips.firstOrNull { it.id == audioId } ?: return null
+        val copy = src.copy(id = newStudioId("aud"), timelineStartMs = src.timelineEndMs)
+        addAudioClip(copy, actor = actor)
+        return copy
+    }
+
+    fun trimAudioClip(
+        audioId: String,
+        newTimelineStartMs: Long,
+        newTrimStartMs: Long,
+        newTrimEndMs: Long,
+        recordUndo: Boolean = true,
+        actor: CollabActor = CollabActor.HUMAN,
+    ) {
+        updateAudioClip(audioId, actor, "调整音频区间", recordUndo = recordUndo) { a ->
+            val maxDur = a.sourceDurationMs.coerceAtLeast(300L)
+            val safeTrimStart = newTrimStartMs.coerceIn(0L, maxDur - 200L)
+            val safeTrimEnd = newTrimEndMs.coerceIn(safeTrimStart + 200L, maxDur)
+            a.copy(
+                timelineStartMs = newTimelineStartMs.coerceAtLeast(0L),
+                trimStartMs = safeTrimStart,
+                trimEndMs = safeTrimEnd,
+            )
+        }
+    }
+
     fun deleteAudioClip(audioId: String, actor: CollabActor = CollabActor.HUMAN) {
         mutateProject(actor, "删除音频片段", selection = TimelineSelection()) { project ->
             project.copy(audioClips = project.audioClips.filterNot { it.id == audioId })
@@ -670,6 +812,32 @@ internal class MediaStudioWorkspace internal constructor(
             selection = TimelineSelection(SelectionKind.TEXT_OVERLAY, item.id),
         ) { project ->
             project.copy(textOverlays = (project.textOverlays + item).sortedBy { it.timelineStartMs })
+        }
+    }
+
+    fun duplicateTextOverlay(textId: String, actor: CollabActor = CollabActor.HUMAN): TextOverlayItem? {
+        val src = state.value.activeProject.textOverlays.firstOrNull { it.id == textId } ?: return null
+        val dur = src.durationMs
+        val copy = src.copy(
+            id = newStudioId("txt"),
+            timelineStartMs = src.timelineEndMs,
+            timelineEndMs = src.timelineEndMs + dur,
+        )
+        addTextOverlay(copy, actor = actor)
+        return copy
+    }
+
+    fun trimTextOverlay(
+        textId: String,
+        newStartMs: Long,
+        newEndMs: Long,
+        recordUndo: Boolean = true,
+        actor: CollabActor = CollabActor.HUMAN,
+    ) {
+        updateTextOverlay(textId, actor, "调整文字时间区间", recordUndo = recordUndo) { t ->
+            val s = newStartMs.coerceAtLeast(0L)
+            val e = newEndMs.coerceAtLeast(s + 250L)
+            t.copy(timelineStartMs = s, timelineEndMs = e)
         }
     }
 
@@ -760,23 +928,125 @@ internal class MediaStudioWorkspace internal constructor(
 
     fun seekTo(ms: Long) {
         val maxMs = state.value.activeProject.totalDurationMs.coerceAtLeast(0L)
-        mutableState.update { it.copy(playheadMs = ms.coerceIn(0L, maxMs)) }
+        val clamped = ms.coerceIn(0L, maxMs)
+        mutableState.update {
+            it.copy(
+                playheadMs = clamped,
+                seekGeneration = it.seekGeneration + 1L,
+            )
+        }
+    }
+
+    /** Called by the 60fps playback clock without bumping [MediaStudioState.seekGeneration]. */
+    fun syncPlayheadFromPlayback(ms: Long) {
+        val maxMs = state.value.activeProject.totalDurationMs.coerceAtLeast(0L)
+        val clamped = ms.coerceIn(0L, maxMs)
+        mutableState.update { it.copy(playheadMs = clamped) }
     }
 
     fun stepPlayhead(deltaMs: Long) {
         seekTo(state.value.playheadMs + deltaMs)
     }
 
+    fun stepFrames(deltaFrames: Int) {
+        val fps = state.value.activeProject.fps.coerceIn(15, 60)
+        val frameMs = (1000.0 / fps).toLong().coerceAtLeast(16L)
+        if (state.value.isPlaying) setPlaying(false)
+        seekTo(state.value.playheadMs + deltaFrames * frameMs)
+    }
+
+    fun jumpToAdjacentCut(forward: Boolean) {
+        val project = state.value.activeProject
+        val cur = state.value.playheadMs
+        val points = buildSet {
+            add(0L)
+            add(project.totalDurationMs)
+            project.mainTrackSpans().forEach { add(it.startMs); add(it.endMs) }
+            project.markers.forEach { add(it.positionMs) }
+        }.sorted()
+        val target = if (forward) {
+            points.firstOrNull { it > cur + 40L } ?: project.totalDurationMs
+        } else {
+            points.lastOrNull { it < cur - 40L } ?: 0L
+        }
+        seekTo(target)
+    }
+
     fun setPlaying(playing: Boolean) {
         mutableState.update { current ->
             val canPlay = playing && current.activeProject.totalDurationMs > 0L
-            val nextPos = if (canPlay && current.playheadMs >= current.activeProject.totalDurationMs - 40L) 0L else current.playheadMs
-            current.copy(isPlaying = canPlay, playheadMs = nextPos)
+            val restarted = canPlay && current.playheadMs >= current.activeProject.totalDurationMs - 40L
+            val nextPos = if (restarted) 0L else current.playheadMs
+            current.copy(
+                isPlaying = canPlay,
+                playheadMs = nextPos,
+                seekGeneration = if (restarted) current.seekGeneration + 1L else current.seekGeneration,
+            )
         }
     }
 
-    fun setZoom(pxPerSec: Float) {
-        mutableState.update { it.copy(timelineZoomPxPerSec = pxPerSec.coerceIn(24f, 180f)) }
+    fun setZoomDpPerSec(dpPerSec: Float) {
+        mutableState.update { it.copy(timelineZoomDpPerSec = dpPerSec.coerceIn(16f, 220f)) }
+    }
+
+    fun fitTimelineZoom(viewportWidthDp: Float) {
+        val durSec = (state.value.activeProject.totalDurationMs / 1000f).coerceAtLeast(4f)
+        val target = ((viewportWidthDp * 0.72f) / durSec).coerceIn(16f, 160f)
+        setZoomDpPerSec(target)
+    }
+
+    fun toggleSnap() {
+        mutableState.update { it.copy(snapEnabled = !it.snapEnabled) }
+    }
+
+    fun toggleSafeGrid() {
+        mutableState.update { it.copy(showSafeGrid = !it.showSafeGrid) }
+    }
+
+    fun setCompareOriginal(compare: Boolean) {
+        mutableState.update { it.copy(compareOriginal = compare) }
+    }
+
+    fun toggleFrameTimecodeMode() {
+        mutableState.update { it.copy(frameTimecodeMode = !it.frameTimecodeMode) }
+    }
+
+    /** Captures a pre-drag baseline so an entire slider/trim/drag gesture records exactly one Undo step. */
+    fun beginGestureEdit() {
+        synchronized(historyLock) {
+            if (pendingGestureBaseline == null) {
+                pendingGestureBaseline = state.value.activeProject
+            }
+        }
+    }
+
+    /** Commits a completed interactive gesture into the Undo stack and flushes persistence asynchronously. */
+    fun commitGestureEdit(summary: String, actor: CollabActor = CollabActor.HUMAN) {
+        val currentProject = state.value.activeProject
+        val baseline = synchronized(historyLock) {
+            val base = pendingGestureBaseline
+            pendingGestureBaseline = null
+            if (base != null && base != currentProject) {
+                undoStack.addLast(base)
+                if (undoStack.size > maxHistory) undoStack.removeFirst()
+                redoStack.clear()
+                base
+            } else null
+        }
+        if (baseline != null) {
+            schedulePersist(currentProject, immediate = true)
+            mutableState.update { current ->
+                val (uSize, rSize) = synchronized(historyLock) { undoStack.size to redoStack.size }
+                current.copy(
+                    projects = upsertProjectSummary(current.projects, currentProject.toSummary()),
+                    canUndo = uSize > 0,
+                    canRedo = rSize > 0,
+                    undoCount = uSize,
+                    redoCount = rSize,
+                    collabEvents = appendEvent(current.collabEvents, actor, summary),
+                )
+            }
+        }
     }
 
     fun clearBanner() {
@@ -789,6 +1059,7 @@ internal class MediaStudioWorkspace internal constructor(
 
     fun undo(actor: CollabActor = CollabActor.HUMAN): Boolean {
         val previous = synchronized(historyLock) {
+            pendingGestureBaseline = null
             if (undoStack.isEmpty()) return false
             val current = state.value.activeProject
             redoStack.addLast(current)
@@ -797,13 +1068,16 @@ internal class MediaStudioWorkspace internal constructor(
         }
         persistence.saveProject(previous)
         mutableState.update { current ->
-            val (canUndo, canRedo) = synchronized(historyLock) { undoStack.isNotEmpty() to redoStack.isNotEmpty() }
+            val (uSize, rSize) = synchronized(historyLock) { undoStack.size to redoStack.size }
             current.copy(
                 activeProject = previous,
-                projects = persistence.listProjects(),
+                projects = upsertProjectSummary(current.projects, previous.toSummary()),
                 playheadMs = current.playheadMs.coerceAtMost(previous.totalDurationMs),
-                canUndo = canUndo,
-                canRedo = canRedo,
+                seekGeneration = current.seekGeneration + 1L,
+                canUndo = uSize > 0,
+                canRedo = rSize > 0,
+                undoCount = uSize,
+                redoCount = rSize,
                 collabEvents = appendEvent(current.collabEvents, actor, "撤销上一步操作"),
             )
         }
@@ -812,6 +1086,7 @@ internal class MediaStudioWorkspace internal constructor(
 
     fun redo(actor: CollabActor = CollabActor.HUMAN): Boolean {
         val next = synchronized(historyLock) {
+            pendingGestureBaseline = null
             if (redoStack.isEmpty()) return false
             val current = state.value.activeProject
             undoStack.addLast(current)
@@ -820,13 +1095,16 @@ internal class MediaStudioWorkspace internal constructor(
         }
         persistence.saveProject(next)
         mutableState.update { current ->
-            val (canUndo, canRedo) = synchronized(historyLock) { undoStack.isNotEmpty() to redoStack.isNotEmpty() }
+            val (uSize, rSize) = synchronized(historyLock) { undoStack.size to redoStack.size }
             current.copy(
                 activeProject = next,
-                projects = persistence.listProjects(),
+                projects = upsertProjectSummary(current.projects, next.toSummary()),
                 playheadMs = current.playheadMs.coerceAtMost(next.totalDurationMs),
-                canUndo = canUndo,
-                canRedo = canRedo,
+                seekGeneration = current.seekGeneration + 1L,
+                canUndo = uSize > 0,
+                canRedo = rSize > 0,
+                undoCount = uSize,
+                redoCount = rSize,
                 collabEvents = appendEvent(current.collabEvents, actor, "重做操作"),
             )
         }
@@ -1201,26 +1479,48 @@ internal class MediaStudioWorkspace internal constructor(
         if (nextProject == currentProject) return
         if (recordUndo) {
             synchronized(historyLock) {
+                pendingGestureBaseline = null
                 undoStack.addLast(currentProject)
                 if (undoStack.size > maxHistory) undoStack.removeFirst()
                 redoStack.clear()
             }
+            // Persist discrete committed edits synchronously so unit tests & crash recovery see fresh state
+            debouncedSaveJob?.cancel()
+            persistence.saveProject(nextProject)
+        } else {
+            // Transient drag/slider frames: zero main-thread disk I/O! Debounce background IO save.
+            schedulePersist(nextProject, immediate = false)
         }
-        persistence.saveProject(nextProject)
-        val projects = persistence.listProjects()
         mutableState.update { current ->
-            val (canUndo, canRedo) = synchronized(historyLock) { undoStack.isNotEmpty() to redoStack.isNotEmpty() }
+            val (uSize, rSize) = synchronized(historyLock) { undoStack.size to redoStack.size }
             current.copy(
-                projects = projects,
+                projects = upsertProjectSummary(current.projects, nextProject.toSummary()),
                 activeProject = nextProject,
                 selection = selection ?: current.selection,
                 playheadMs = current.playheadMs.coerceAtMost(nextProject.totalDurationMs),
-                canUndo = canUndo,
-                canRedo = canRedo,
+                canUndo = uSize > 0,
+                canRedo = rSize > 0,
+                undoCount = uSize,
+                redoCount = rSize,
                 collabEvents = if (recordUndo) appendEvent(current.collabEvents, actor, summary) else current.collabEvents,
             )
         }
     }
+
+    private fun schedulePersist(project: MediaProject, immediate: Boolean) {
+        debouncedSaveJob?.cancel()
+        if (immediate) {
+            debouncedSaveJob = scope.launch { persistence.saveProject(project) }
+        } else {
+            debouncedSaveJob = scope.launch {
+                delay(320L)
+                persistence.saveProject(project)
+            }
+        }
+    }
+
+    private fun upsertProjectSummary(existing: List<ProjectSummary>, updated: ProjectSummary): List<ProjectSummary> =
+        (listOf(updated) + existing.filterNot { it.id == updated.id }).sortedByDescending { it.updatedAtMs }
 
     private fun appendEvent(existing: List<AiCollabEvent>, actor: CollabActor, summary: String): List<AiCollabEvent> =
         (listOf(AiCollabEvent(actor = actor, summary = summary)) + existing).take(40)

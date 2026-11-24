@@ -94,6 +94,27 @@ internal object MediaPreviewEngine {
             bmp
         }
 
+    suspend fun loadVideoFrameAt(path: String, positionMs: Long, targetHeightPx: Int = 240): Bitmap? =
+        withContext(Dispatchers.IO) {
+            if (!File(path).isFile) return@withContext null
+            val bucketMs = (positionMs.coerceAtLeast(0L) / 250L) * 250L
+            val key = "frame:$path:$bucketMs:$targetHeightPx"
+            cache.get(key)?.let { return@withContext it }
+            val retriever = MediaMetadataRetriever()
+            val bmp = try {
+                retriever.setDataSource(path)
+                retriever.getFrameAtTime(positionMs.coerceAtLeast(0L) * 1_000L, MediaMetadataRetriever.OPTION_CLOSEST_SYNC)?.let { raw ->
+                    scaleBitmapToHeight(raw, targetHeightPx).also { if (it !== raw) raw.recycle() }
+                }
+            } catch (_: Exception) {
+                null
+            } finally {
+                runCatching { retriever.release() }
+            }
+            if (bmp != null) cache.put(key, bmp)
+            bmp
+        }
+
     private fun thumbKey(path: String, tsMs: Long, height: Int): String =
         "vid:$path:${tsMs / 250L}:$height"
 
@@ -183,6 +204,21 @@ internal object MediaPreviewEngine {
                 contrast += 0.20f * t
                 saturation -= 0.20f * t
             }
+            FilterPreset.BLACK_GOLD -> {
+                brightness -= 0.05f * t
+                contrast += 0.28f * t
+                saturation -= 0.30f * t
+                rScale += 0.14f * t
+                gScale += 0.06f * t
+                bScale -= 0.18f * t
+            }
+            FilterPreset.TEAL_FILM -> {
+                contrast += 0.12f * t
+                saturation += 0.08f * t
+                rScale -= 0.05f * t
+                gScale += 0.07f * t
+                bScale += 0.11f * t
+            }
         }
 
         val clampedTemp = temp.coerceIn(-1f, 1f)
@@ -203,4 +239,8 @@ internal object MediaPreviewEngine {
         toneMatrix.timesAssign(satMatrix)
         return toneMatrix
     }
+
+    /** Converts a Compose [ColorMatrix] to Android framework [android.graphics.ColorMatrix] for API 31+ RenderEffect. */
+    fun toAndroidColorMatrix(matrix: ColorMatrix): android.graphics.ColorMatrix =
+        android.graphics.ColorMatrix(matrix.values)
 }

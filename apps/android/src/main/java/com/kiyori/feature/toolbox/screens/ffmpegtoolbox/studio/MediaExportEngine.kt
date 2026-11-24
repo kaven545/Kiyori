@@ -102,21 +102,43 @@ internal object MediaExportEngine {
             val response = coroutineScope {
                 val monitorJob = launch(Dispatchers.IO) {
                     val expectedUs = (plan.expectedDurationMs.coerceAtLeast(100L)) * 1_000L
+                    var lastRatio = 0.06f
+                    var lastFps = 0f
+                    var lastSpeed = 0f
                     while (isActive) {
-                        delay(250L)
+                        delay(200L)
+                        val elapsed = System.currentTimeMillis() - startedAt
                         val stats = parseProgressFile(progressFile)
                         if (stats != null) {
-                            val ratio = (stats.outTimeUs.toDouble() / expectedUs.toDouble())
-                                .toFloat()
-                                .coerceIn(0.06f, 0.96f)
-                            val elapsed = System.currentTimeMillis() - startedAt
+                            val computed = if (stats.ended) {
+                                0.97f
+                            } else {
+                                (stats.outTimeUs.toDouble() / expectedUs.toDouble())
+                                    .toFloat()
+                                    .coerceIn(0.06f, 0.96f)
+                            }
+                            lastRatio = maxOf(lastRatio, computed)
+                            if (stats.fps > 0.05f) lastFps = stats.fps
+                            if (stats.speed > 0.02f) lastSpeed = stats.speed
                             onProgress(
                                 ExportProgressState(
                                     phase = ExportPhase.RENDERING,
-                                    progress = ratio,
-                                    statusText = "渲染中 ${(ratio * 100).toInt()}% · ${plan.description}",
-                                    fps = stats.fps,
-                                    speed = stats.speed,
+                                    progress = lastRatio,
+                                    statusText = "渲染中 ${(lastRatio * 100).toInt()}% · ${plan.description}",
+                                    fps = lastFps,
+                                    speed = lastSpeed,
+                                    elapsedMs = elapsed,
+                                ),
+                            )
+                        } else {
+                            // Keep elapsed clock & gentle pre-encoding heartbeat alive during filter graph init / reverse / palettegen
+                            onProgress(
+                                ExportProgressState(
+                                    phase = ExportPhase.RENDERING,
+                                    progress = lastRatio,
+                                    statusText = "正在编码 ${plan.description}...",
+                                    fps = lastFps,
+                                    speed = lastSpeed,
                                     elapsedMs = elapsed,
                                 ),
                             )
@@ -223,6 +245,7 @@ internal object MediaExportEngine {
         val outTimeUs: Long,
         val fps: Float,
         val speed: Float,
+        val ended: Boolean = false,
     )
 
     internal fun parseProgressFile(file: File): FfmpegProgressSnapshot? {
@@ -232,6 +255,7 @@ internal object MediaExportEngine {
         var fps = 0f
         var speed = 0f
         var found = false
+        var ended = false
         for (line in text.lineSequence()) {
             val idx = line.indexOf('=')
             if (idx <= 0) continue
@@ -245,10 +269,31 @@ internal object MediaExportEngine {
                         found = true
                     }
                 }
+                "out_time" -> {
+                    val parsedUs = parseClockTimeToUs(value)
+                    if (parsedUs != null && parsedUs >= 0L) {
+                        outTimeUs = maxOf(outTimeUs, parsedUs)
+                        found = true
+                    }
+                }
                 "fps" -> fps = value.toFloatOrNull() ?: fps
                 "speed" -> speed = value.removeSuffix("x").toFloatOrNull() ?: speed
+                "progress" -> if (value.equals("end", ignoreCase = true)) {
+                    ended = true
+                    found = true
+                }
             }
         }
-        return if (found) FfmpegProgressSnapshot(outTimeUs, fps, speed) else null
+        return if (found) FfmpegProgressSnapshot(outTimeUs, fps, speed, ended) else null
+    }
+
+    internal fun parseClockTimeToUs(raw: String): Long? {
+        val parts = raw.trim().split(':')
+        if (parts.size != 3) return null
+        val h = parts[0].toLongOrNull() ?: return null
+        val m = parts[1].toLongOrNull() ?: return null
+        val secDouble = parts[2].toDoubleOrNull() ?: return null
+        if (h < 0 || m < 0 || secDouble < 0.0) return null
+        return ((h * 3600.0 + m * 60.0 + secDouble) * 1_000_000.0).toLong()
     }
 }

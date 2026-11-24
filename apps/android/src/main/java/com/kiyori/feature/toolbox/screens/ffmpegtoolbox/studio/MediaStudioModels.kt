@@ -115,7 +115,9 @@ enum class FilterPreset(val label: String, val badge: String) {
     FRESH_VLOG("清新 Vlog", "清新"),
     VIVID_HDR("鲜艳 HDR", "鲜艳"),
     JAPANESE_SOFT("日系柔和", "日系"),
-    MOODY_DARK("暗调情绪", "暗调");
+    MOODY_DARK("暗调情绪", "暗调"),
+    BLACK_GOLD("黑金夜景", "黑金"),
+    TEAL_FILM("青绿胶片", "青绿");
 
     companion object {
         fun fromWire(value: String?): FilterPreset? {
@@ -164,7 +166,9 @@ enum class TextStylePreset(
     TITLE_CINEMA("电影大片", 0xFFFDF7E3, 0x80000000, 3f, 0x00000000, true),
     VLOG_YELLOW("活力黄字", 0xFFFFE066, 0xEE18181B, 6f, 0x00000000, true),
     BADGE_ACCENT("醒目标签", 0xFFFFFFFF, 0x00000000, 0f, 0xE62563EB, true),
-    MINIMAL_LIGHT("极简白卡", 0xFF18181B, 0x00000000, 0f, 0xE6FFFFFF, true);
+    MINIMAL_LIGHT("极简白卡", 0xFF18181B, 0x00000000, 0f, 0xE6FFFFFF, true),
+    NEON_CYAN("霓虹青蓝", 0xFF7DF9FF, 0xDD0B1C2C, 5f, 0x00000000, true),
+    KINETIC_RED("热力红标", 0xFFFFFFFF, 0x00000000, 0f, 0xEBDC2626, true);
 
     companion object {
         fun fromWire(value: String?): TextStylePreset? {
@@ -278,6 +282,8 @@ data class VideoClip(
     val muted: Boolean = false,
     val fadeInMs: Long = 0L,
     val fadeOutMs: Long = 0L,
+    val videoFadeInMs: Long = 0L,
+    val videoFadeOutMs: Long = 0L,
     val audioSeparated: Boolean = false,
     val colorGrade: ColorGrade = ColorGrade(),
     val filterPreset: FilterPreset = FilterPreset.NONE,
@@ -318,9 +324,15 @@ data class OverlayClip(
     val normalizedX: Float = 0.72f, // center X in 0..1
     val normalizedY: Float = 0.24f, // center Y in 0..1
     val widthFraction: Float = 0.34f, // 0.1..1.0 of output canvas width
+    val width: Int = 16,
+    val height: Int = 9,
+    val cornerRadiusFraction: Float = 0.06f,
     val opacity: Float = 1f,
     val muted: Boolean = true,
 ) {
+    val aspectRatio: Float
+        get() = if (width > 0 && height > 0) (width.toFloat() / height.toFloat()).coerceIn(0.35f, 3.0f) else 16f / 9f
+
     val timelineDurationMs: Long
         get() = (trimEndMs - trimStartMs).coerceAtLeast(200L)
 
@@ -481,6 +493,31 @@ data class MediaProject(
         )
     }
 
+    /** Resolves an active inter-clip transition at [playheadMs] for live preview animation. */
+    fun resolveActiveTransitionAt(playheadMs: Long): ActiveTransitionState? {
+        val spans = mainTrackSpans()
+        if (spans.size < 2) return null
+        for (i in 0 until spans.lastIndex) {
+            val outSpan = spans[i]
+            val inSpan = spans[i + 1]
+            val trans = outSpan.clip.transitionOut
+            if (trans == ClipTransition.NONE) continue
+            val overlapStart = inSpan.startMs
+            val overlapEnd = outSpan.endMs
+            if (overlapEnd > overlapStart && playheadMs in overlapStart..overlapEnd) {
+                val progress = ((playheadMs - overlapStart).toFloat() / (overlapEnd - overlapStart).toFloat())
+                    .coerceIn(0f, 1f)
+                return ActiveTransitionState(
+                    transition = trans,
+                    progress = progress,
+                    outgoingClip = outSpan.clip,
+                    incomingClip = inSpan.clip,
+                )
+            }
+        }
+        return null
+    }
+
     fun resolveCanvasDimensions(overrideResolution: ExportResolution = resolution): Pair<Int, Int> {
         val first = videoClips.firstOrNull()
         return canvasAspect.resolveDimensions(
@@ -504,6 +541,13 @@ data class ActiveClipFrame(
     val span: ClipTimelineSpan,
     val offsetInClipMs: Long,
     val sourcePositionMs: Long,
+)
+
+data class ActiveTransitionState(
+    val transition: ClipTransition,
+    val progress: Float,
+    val outgoingClip: VideoClip,
+    val incomingClip: VideoClip,
 )
 
 @Serializable
@@ -570,10 +614,17 @@ data class MediaStudioState(
     val inEditor: Boolean = false,
     val selection: TimelineSelection = TimelineSelection(),
     val playheadMs: Long = 0L,
+    val seekGeneration: Long = 0L,
     val isPlaying: Boolean = false,
-    val timelineZoomPxPerSec: Float = 64f,
+    val timelineZoomDpPerSec: Float = 56f,
+    val snapEnabled: Boolean = true,
+    val showSafeGrid: Boolean = false,
+    val compareOriginal: Boolean = false,
+    val frameTimecodeMode: Boolean = false,
     val canUndo: Boolean = false,
     val canRedo: Boolean = false,
+    val undoCount: Int = 0,
+    val redoCount: Int = 0,
     val exportSettings: ExportSettings = ExportSettings(),
     val exportState: ExportProgressState = ExportProgressState(),
     val smartTask: SmartTaskState = SmartTaskState(),
@@ -593,6 +644,16 @@ internal fun formatTimecodeMs(ms: Long, includeTenths: Boolean = true): String {
     } else {
         String.format(Locale.ROOT, "%02d:%02d", minutes, seconds)
     }
+}
+
+internal fun formatFrameTimecodeMs(ms: Long, fps: Int): String {
+    val safe = ms.coerceAtLeast(0L)
+    val safeFps = fps.coerceIn(15, 60)
+    val totalSeconds = safe / 1000L
+    val minutes = totalSeconds / 60L
+    val seconds = totalSeconds % 60L
+    val frame = (((safe % 1000L) * safeFps) / 1000L).coerceIn(0L, (safeFps - 1).toLong())
+    return String.format(Locale.ROOT, "%02d:%02d:%02d", minutes, seconds, frame)
 }
 
 internal fun formatSrtTimeMs(ms: Long): String {
