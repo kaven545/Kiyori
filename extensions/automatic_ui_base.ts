@@ -117,14 +117,81 @@ const UIAutomationTools = (function () {
         data?: any;
     }
 
+    interface AutomationRunResult {
+        executionSuccess?: boolean;
+        executionMessage?: string;
+        executionError?: string;
+        executionSteps?: number;
+        agentId?: string;
+    }
+
+    function extractErrorMessage(error: unknown): string {
+        if (error instanceof Error) {
+            return error.message.trim() || error.name || '未知错误';
+        }
+        if (typeof error === 'string') {
+            return error.trim() || '未知错误';
+        }
+        if (error && typeof error === 'object') {
+            const record = error as { message?: unknown; error?: unknown };
+            if (typeof record.message === 'string' && record.message.trim()) {
+                return record.message.trim();
+            }
+            if (typeof record.error === 'string' && record.error.trim()) {
+                return record.error.trim();
+            }
+        }
+        return '未知错误';
+    }
+
+    function extractErrorData(error: unknown): unknown {
+        if (error && typeof error === 'object' && 'data' in error) {
+            return (error as { data?: unknown }).data;
+        }
+        return undefined;
+    }
+
+    function isAutomationRunResult(value: unknown): value is AutomationRunResult {
+        if (!value || typeof value !== 'object') return false;
+        const record = value as Record<string, unknown>;
+        return (
+            typeof record.executionSuccess === 'boolean' ||
+            typeof record.executionMessage === 'string' ||
+            typeof record.executionError === 'string' ||
+            typeof record.executionSteps === 'number'
+        );
+    }
+
     async function run_task(params: { intent: string, target_app?: string, max_steps?: number | string, agent_id?: string }): Promise<ToolResponse> {
         if (typeof params.intent !== 'string' || !params.intent.trim()) throw new Error('intent 必须为非空任务描述');
         const raw = params.max_steps;
         const limit = typeof raw === 'string' && /^\d+$/.test(raw.trim()) ? Number(raw.trim()) : raw;
         if (limit !== undefined && (typeof limit !== 'number' || !Number.isSafeInteger(limit) || limit < 1 || limit > 2147483647))
             throw new Error('max_steps 必须为有效正整数');
-        const result = await Tools.UI.runSubAgent(params.intent.trim(), limit, params.agent_id, params.target_app);
-        return { success: result.executionSuccess === true, message: result.executionMessage || result.executionError || '手机自动化未确认完成', data: result };
+        try {
+            const result = await Tools.UI.runSubAgent(params.intent.trim(), limit, params.agent_id, params.target_app);
+            return {
+                success: result.executionSuccess === true,
+                message: result.executionMessage || result.executionError || '手机自动化未确认完成',
+                data: result,
+            };
+        } catch (error: unknown) {
+            // 宿主 run_ui_subagent 在未确认完成时以 ToolResult(success=false, result=AutomationExecutionResult)
+            // reject Promise；保留其结构化执行摘要和真实错误，避免退化成“未知错误”误导主模型。
+            const detailData = extractErrorData(error);
+            if (isAutomationRunResult(detailData)) {
+                return {
+                    success: false,
+                    message: detailData.executionMessage || detailData.executionError || extractErrorMessage(error) || '手机自动化未确认完成',
+                    data: detailData,
+                };
+            }
+            return {
+                success: false,
+                message: `手机自动化任务未完成: ${extractErrorMessage(error)}`,
+                ...(detailData !== undefined ? { data: detailData } : {}),
+            };
+        }
     }
 
     async function get_page_info(params: { format?: 'xml' | 'json', detail?: 'minimal' | 'summary' | 'full' }): Promise<ToolResponse> {
@@ -149,11 +216,12 @@ const UIAutomationTools = (function () {
                     raw_result: filePath,
                 },
             };
-        } catch (error: any) {
-            console.error(`获取屏幕截图失败: ${error.message}`);
+        } catch (error: unknown) {
+            const msg = extractErrorMessage(error);
+            console.error(`获取屏幕截图失败: ${msg}`);
             return {
                 success: false,
-                message: `获取屏幕截图失败: ${error.message}`,
+                message: `获取屏幕截图失败: ${msg}`,
             };
         }
     }
@@ -226,22 +294,24 @@ const UIAutomationTools = (function () {
                     installed_apps: appList,
                 },
             };
-        } catch (error: any) {
-            console.error(`app_launch 执行失败: ${error.message}`);
+        } catch (error: unknown) {
+            const msg = extractErrorMessage(error);
+            console.error(`app_launch 执行失败: ${msg}`);
             try {
                 const appList = await Tools.System.listApps(false);
                 return {
                     success: false,
-                    message: `启动应用时发生错误: ${error.message}。已返回当前安装的应用列表。`,
+                    message: `启动应用时发生错误: ${msg}。已返回当前安装的应用列表。`,
                     data: {
                         installed_apps: appList,
                     },
                 };
-            } catch (listError: any) {
-                console.error(`获取应用列表失败: ${listError.message}`);
+            } catch (listError: unknown) {
+                const listMsg = extractErrorMessage(listError);
+                console.error(`获取应用列表失败: ${listMsg}`);
                 return {
                     success: false,
-                    message: `启动应用失败且无法获取应用列表: ${listError.message}`,
+                    message: `启动应用失败且无法获取应用列表: ${listMsg}`,
                 };
             }
         }
@@ -252,10 +322,13 @@ const UIAutomationTools = (function () {
         try {
             result = await func(params);
         } catch (error) {
-            console.error(`Tool ${func.name} failed (${error instanceof Error ? error.name : 'unknown error'})`);
+            const errorName = error instanceof Error ? error.name : (error && typeof error === 'object' && 'name' in error && typeof (error as { name?: unknown }).name === 'string' ? (error as { name: string }).name : 'unknown error');
+            const detailData = extractErrorData(error);
+            console.error(`Tool ${func.name} failed (${errorName})`);
             result = {
                 success: false,
-                message: `工具执行时发生意外错误: ${error instanceof Error ? error.message : '未知错误'}`,
+                message: `工具执行时发生意外错误: ${extractErrorMessage(error)}`,
+                ...(detailData !== undefined ? { data: detailData } : {}),
             };
         }
         // 回调失败不是设备动作失败；不能再次提交终态或重放操作。

@@ -2835,6 +2835,7 @@ class JsEngine(
                 toolName: String,
                 paramsJson: String
         ) {
+            val session = executionCallId?.let(::resolveExecutionSession)
             JsNativeInterfaceDelegates.callToolAsync(
                 toolHandler = toolHandler,
                 callbackId = callbackId,
@@ -2848,7 +2849,8 @@ class JsEngine(
                     sendToolResult(callback, result, isError)
                 },
                 trustedParameters = trustedScriptProxyParameters(executionCallId),
-                runtimeContext = scriptToolRuntimeContext(executionCallId),
+                runtimeContext = session?.toolRuntimeContext,
+                parentJob = session?.suspendBridgeJob,
             )
         }
 
@@ -2897,6 +2899,7 @@ class JsEngine(
                 toolName: String,
                 paramsJson: String
         ) {
+            val session = executionCallId?.let(::resolveExecutionSession)
             JsNativeInterfaceDelegates.callToolAsyncStreaming(
                 toolHandler = toolHandler,
                 callbackId = callbackId,
@@ -2914,13 +2917,9 @@ class JsEngine(
                     sendToolResult(callback, result, isError)
                 },
                 trustedParameters = trustedScriptProxyParameters(executionCallId),
-                runtimeContext = scriptToolRuntimeContext(executionCallId),
+                runtimeContext = session?.toolRuntimeContext,
+                parentJob = session?.suspendBridgeJob,
             )
-        }
-
-        private fun scriptToolRuntimeContext(executionCallId: String?): ToolExecutionManager.ToolRuntimeContext? {
-            val session = executionCallId?.let(::resolveExecutionSession) ?: return null
-            return session.toolRuntimeContext
         }
 
         private fun trustedScriptProxyParameters(executionCallId: String?): Map<String, String> {

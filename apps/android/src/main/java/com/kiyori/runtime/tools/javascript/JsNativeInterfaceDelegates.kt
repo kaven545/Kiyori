@@ -40,8 +40,14 @@ import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
 import javax.crypto.Cipher
 import javax.crypto.spec.SecretKeySpec
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.collect
-import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.isActive
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.runInterruptible
 import kotlinx.serialization.builtins.ListSerializer
 import kotlinx.serialization.builtins.serializer
 import kotlinx.serialization.encodeToString
@@ -871,6 +877,7 @@ internal object JsNativeInterfaceDelegates {
         sendToolResult: (callbackId: String, result: String, isError: Boolean) -> Unit,
         trustedParameters: Map<String, String> = emptyMap(),
         runtimeContext: ToolExecutionManager.ToolRuntimeContext? = null,
+        parentJob: Job? = null,
     ) {
         val parsed =
             try {
@@ -885,13 +892,22 @@ internal object JsNativeInterfaceDelegates {
                 return
             }
 
-        Thread {
+        if (parentJob != null && !parentJob.isActive) {
+            return
+        }
+
+        // 绑定到当前脚本执行会话的 parentJob，确保用户停止或脚本超时时级联中断底层工具（如 PhoneAgent），
+        // 不留下脱离管控的后台线程继续操作设备。
+        val executionContext = if (parentJob != null) parentJob + Dispatchers.IO else Dispatchers.IO
+        CoroutineScope(executionContext).launch {
             try {
-                val result = runBlocking {
+                val result =
                     ToolExecutionManager.withToolRuntimeContext(runtimeContext) {
-                        toolHandler.executeTool(parsed.aiTool)
+                        runInterruptible {
+                            toolHandler.executeTool(parsed.aiTool)
+                        }
                     }
-                }
+                if (!isActive) return@launch
                 // Expected tool failures are data, not bridge exceptions. The serialized error is
                 // the single user-facing record; this layer logs only preparation/execution faults.
                 val resultJson =
@@ -902,7 +918,11 @@ internal object JsNativeInterfaceDelegates {
                         binaryDataThreshold = binaryDataThreshold
                     )
                 sendToolResult(callbackId, resultJson, !result.success)
+            } catch (e: CancellationException) {
+                AppLogger.d(TAG, "[Async] Tool call cancelled: ${parsed.fullToolName}")
+                throw e
             } catch (e: Exception) {
+                if (!isActive) return@launch
                 AppLogger.e(TAG, "[Async] Error in async tool execution: ${e.message}", e)
                 sendToolResult(
                     callbackId,
@@ -910,7 +930,7 @@ internal object JsNativeInterfaceDelegates {
                     true
                 )
             }
-        }.start()
+        }
     }
 
     fun callToolAsyncStreaming(
@@ -927,6 +947,7 @@ internal object JsNativeInterfaceDelegates {
         sendIntermediateResult: (callbackId: String, result: String, isError: Boolean) -> Unit,
         trustedParameters: Map<String, String> = emptyMap(),
         runtimeContext: ToolExecutionManager.ToolRuntimeContext? = null,
+        parentJob: Job? = null,
     ) {
         val parsed =
             try {
@@ -941,27 +962,31 @@ internal object JsNativeInterfaceDelegates {
                 return
             }
 
-        Thread {
+        if (parentJob != null && !parentJob.isActive) {
+            return
+        }
+
+        val executionContext = if (parentJob != null) parentJob + Dispatchers.IO else Dispatchers.IO
+        CoroutineScope(executionContext).launch {
             try {
                 var pendingFinalResult: ToolResult? = null
-                runBlocking {
-                    ToolExecutionManager.withToolRuntimeContext(runtimeContext) {
-                        toolHandler.executeToolAndStream(parsed.aiTool).collect { result ->
-                            val previous = pendingFinalResult
-                            pendingFinalResult = result
-                            if (previous != null) {
-                                val intermediateJson =
-                                    serializeToolExecutionResult(
-                                        result = previous,
-                                        binaryDataRegistry = binaryDataRegistry,
-                                        binaryHandlePrefix = binaryHandlePrefix,
-                                        binaryDataThreshold = binaryDataThreshold
-                                    )
-                                sendIntermediateResult(intermediateCallbackId, intermediateJson, !previous.success)
-                            }
+                ToolExecutionManager.withToolRuntimeContext(runtimeContext) {
+                    toolHandler.executeToolAndStream(parsed.aiTool).collect { result ->
+                        val previous = pendingFinalResult
+                        pendingFinalResult = result
+                        if (previous != null) {
+                            val intermediateJson =
+                                serializeToolExecutionResult(
+                                    result = previous,
+                                    binaryDataRegistry = binaryDataRegistry,
+                                    binaryHandlePrefix = binaryHandlePrefix,
+                                    binaryDataThreshold = binaryDataThreshold
+                                )
+                            sendIntermediateResult(intermediateCallbackId, intermediateJson, !previous.success)
                         }
                     }
                 }
+                if (!isActive) return@launch
 
                 val finalResult =
                     pendingFinalResult
@@ -980,7 +1005,11 @@ internal object JsNativeInterfaceDelegates {
                         binaryDataThreshold = binaryDataThreshold
                     )
                 sendToolResult(callbackId, finalJson, !finalResult.success)
+            } catch (e: CancellationException) {
+                AppLogger.d(TAG, "[AsyncStream] Tool call cancelled: ${parsed.fullToolName}")
+                throw e
             } catch (e: Exception) {
+                if (!isActive) return@launch
                 AppLogger.e(TAG, "[AsyncStream] Error in async streaming tool execution: ${e.message}", e)
                 sendToolResult(
                     callbackId,
@@ -988,7 +1017,7 @@ internal object JsNativeInterfaceDelegates {
                     true
                 )
             }
-        }.start()
+        }
     }
 
     fun buildToolResultCallbackScript(callbackId: String, result: String, isError: Boolean): String {

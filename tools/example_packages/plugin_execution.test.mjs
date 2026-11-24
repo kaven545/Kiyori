@@ -80,6 +80,38 @@ for (const prefix of ['', 'asset:']) {
             assert.equal((await host.invoke('run_task', { intent: 'inspect', max_steps: limit })).success, false);
         assert.equal(calls.length,3);
     });
+
+    test(`${prefix || 'source:'} rejected run_task preserves structured automation summary and non-Error details`, async () => {
+        const structuredFailure = {
+            executionSuccess: false,
+            executionMessage: 'UI automation subagent run summary:\nSteps executed: 4 / 30\nFinished: false\nFinal message: Completion unverified: video paused',
+            executionError: 'Completion unverified: video paused',
+            executionSteps: 4,
+            agentId: 'default',
+        };
+        for (const rejection of [
+            Object.assign(new Error('Completion unverified: video paused'), { data: structuredFailure }),
+            { name: 'Error', message: 'Completion unverified: video paused', data: structuredFailure },
+        ]) {
+            const host = await load(`${prefix}automatic_ui_base`, {
+                Tools: { UI: { runSubAgent: async () => { throw rejection; } } },
+            });
+            const result = await host.invoke('run_task', { intent: 'play latest video', target_app: 'tv.danmaku.bili' });
+            assert.equal(result.success, false);
+            assert.match(result.message, /Steps executed: 4 \/ 30/);
+            assert.doesNotMatch(result.message, /未知错误/);
+            assert.equal(result.data.executionSteps, 4);
+            assert.equal(result.data.agentId, 'default');
+        }
+
+        const stepHost = await load(`${prefix}automatic_ui_base`, {
+            Tools: { UI: { tap: async () => { throw { name: 'Error', message: 'Accessibility service disconnected' }; } } },
+        });
+        const stepResult = await stepHost.invoke('tap', { x: 100, y: 200 });
+        assert.equal(stepResult.success, false);
+        assert.match(stepResult.message, /Accessibility service disconnected/);
+        assert.doesNotMatch(stepResult.message, /未知错误/);
+    });
 }
 
 test('phone task completion callback failures never submit a second terminal result', async () => {

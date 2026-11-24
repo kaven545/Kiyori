@@ -2549,7 +2549,16 @@ fun registerAllTools(handler: AIToolHandler, context: Context) {
                     append(s(R.string.toolreg_run_ui_subagent_hint))
                 }
             },
-            executor = { tool -> runBlocking(Dispatchers.IO) { uiTools().runUiSubAgent(tool) } }
+            executor = { tool ->
+                // 同步 executor 内部切入 Dispatchers.IO 时必须显式透传 ToolRuntimeContext，
+                // 否则 PhoneAgentEvidence 读不到 callerChatId，导致所有 UI_AGENT_* 审计事件丢失。
+                val runtimeContext = ToolExecutionManager.currentToolRuntimeContext()
+                runBlocking(Dispatchers.IO) {
+                    ToolExecutionManager.withToolRuntimeContext(runtimeContext) {
+                        uiTools().runUiSubAgent(tool)
+                    }
+                }
+            }
     )
 
     // 在输入框中设置文本

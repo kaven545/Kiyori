@@ -19,4 +19,12 @@ class PhoneAgentCompletionVerdictTest {
         assertTrue(result.verified)
         assertEquals("Saved note title is visible in the list", result.evidence)
     }
+    @Test fun `pure markdown json code fence is accepted while prose around fence is rejected`() {
+        val fenced = PhoneAgentCompletionVerdict.parse("```json\n{\"verified\":true,\"evidence\":\"Video player shows 00:05 playback\"}\n```")
+        assertTrue(fenced.verified)
+        assertEquals("Video player shows 00:05 playback", fenced.evidence)
+
+        val proseWrapped = PhoneAgentCompletionVerdict.parse("Here is the result:\n```json\n{\"verified\":true,\"evidence\":\"Video playing\"}\n```")
+        assertFalse(proseWrapped.verified)
+    }
 }

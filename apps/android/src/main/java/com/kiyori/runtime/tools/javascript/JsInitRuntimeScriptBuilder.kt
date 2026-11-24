@@ -408,14 +408,16 @@ private fun buildRuntimeToolCallScript(): String {
             }
 
             function createUserFacingError(message, detailData) {
-                return {
-                    name: 'Error',
-                    message: asString(message).trim(),
-                    data: detailData,
-                    toString: function() {
-                        return this.message;
-                    }
+                var text = asString(message).trim();
+                var err = new Error(text);
+                err.name = 'Error';
+                if (detailData !== undefined) {
+                    err.data = detailData;
+                }
+                err.toString = function() {
+                    return this.message || this.name;
                 };
+                return err;
             }
 
             function buildToolError(result) {
