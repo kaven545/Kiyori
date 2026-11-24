@@ -8,15 +8,17 @@ import com.ai.assistance.operit.core.ffmpeg.runtime.FFmpegRuntimeClient
 import com.ai.assistance.operit.data.preferences.SpeechServiceProfilesPreferences
 import com.kiyori.platform.storage.KiyoriPaths
 import com.kiyori.runtime.api.speech.SpeechServiceFactory
+import java.io.BufferedInputStream
 import java.io.File
+import java.io.FileInputStream
 import java.io.FileOutputStream
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
 import java.util.UUID
-import kotlin.math.abs
 import kotlin.math.roundToInt
 import kotlin.math.sqrt
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
 
 internal data class ProbedMediaInfo(
@@ -63,7 +65,6 @@ internal object MediaSmartAnalyzer {
                 )
             }
 
-            // Try MediaMetadataRetriever first for instant metadata; refine with FFprobe if missing.
             var durationMs = 0L
             var width = 0
             var height = 0
@@ -114,36 +115,88 @@ internal object MediaSmartAnalyzer {
                 path = path,
                 displayName = name,
                 mediaType = MediaAssetType.VIDEO,
-                durationMs = durationMs.coerceAtLeast(500L),
+                durationMs = durationMs.coerceAtLeast(200L),
                 width = width.takeIf { it > 0 } ?: 1920,
                 height = height.takeIf { it > 0 } ?: 1080,
                 hasAudio = hasAudio,
             )
         }
 
-    /** Decodes mono 4kHz PCM via FFmpeg to generate real normalized RMS waveform bars for the timeline. */
-    suspend fun extractWaveform(context: Context, path: String, barCount: Int = 64): List<Float> =
-        withContext(Dispatchers.IO) {
-            val safeBars = barCount.coerceIn(16, 160)
-            val pcmFile = File(KiyoriPaths.mediaStudioCacheDir(context), "wf-${UUID.randomUUID()}.pcm")
-            try {
-                val response = FFmpegRuntimeClient.getInstance(context).executeArguments(
-                    listOf(
-                        "-nostdin", "-y",
-                        "-i", path,
-                        "-vn", "-ac", "1", "-ar", "4000",
-                        "-f", "s16le", pcmFile.absolutePath,
-                    ),
-                )
-                if (!response.succeeded || !pcmFile.isFile || pcmFile.length() < 4L) {
-                    return@withContext emptyList()
+    /**
+     * Streams mono 4kHz PCM via FFmpeg in bounded 32KB chunks (zero whole-file readBytes OOM risk, F23/F27)
+     * and supports up to 1024 bars for high-resolution beat detection and trimmed waveform slicing.
+     */
+    suspend fun extractWaveform(
+        context: Context,
+        path: String,
+        barCount: Int = 96,
+        trimStartMs: Long = 0L,
+        trimEndMs: Long? = null,
+    ): List<Float> = withContext(Dispatchers.IO) {
+        val safeBars = barCount.coerceIn(16, 1024)
+        val pcmFile = File(KiyoriPaths.mediaStudioCacheDir(context), "wf-${UUID.randomUUID()}.pcm")
+        try {
+            val args = mutableListOf("-nostdin", "-y")
+            if (trimStartMs > 0L) {
+                args += listOf("-ss", MediaProjectCompiler.fmtSec(trimStartMs))
+            }
+            if (trimEndMs != null && trimEndMs > trimStartMs + 50L) {
+                args += listOf("-t", MediaProjectCompiler.fmtSec(trimEndMs - trimStartMs))
+            }
+            args += listOf(
+                "-i", path,
+                "-vn", "-ac", "1", "-ar", "4000",
+                "-f", "s16le", pcmFile.absolutePath,
+            )
+            val response = FFmpegRuntimeClient.getInstance(context).executeArguments(args)
+            if (!response.succeeded || !pcmFile.isFile || pcmFile.length() < 4L) {
+                return@withContext emptyList()
+            }
+            computeWaveformBarsStreaming(pcmFile, safeBars)
+        } finally {
+            runCatching { pcmFile.delete() }
+        }
+    }
+
+    internal fun computeWaveformBarsStreaming(pcmFile: File, barCount: Int): List<Float> {
+        val totalSamples = pcmFile.length() / 2L
+        if (totalSamples <= 0L || barCount <= 0) return emptyList()
+        val sumSq = DoubleArray(barCount)
+        val counts = LongArray(barCount)
+        val buffer = ByteArray(32 * 1024)
+        var sampleIndex = 0L
+
+        BufferedInputStream(FileInputStream(pcmFile), 32 * 1024).use { input ->
+            while (true) {
+                val read = input.read(buffer)
+                if (read <= 0) break
+                val usable = read - (read % 2)
+                var offset = 0
+                while (offset < usable) {
+                    val lo = buffer[offset].toInt() and 0xFF
+                    val hi = buffer[offset + 1].toInt()
+                    val sample = ((hi shl 8) or lo).toShort().toDouble() / 32768.0
+                    val bar = ((sampleIndex * barCount) / totalSamples).toInt().coerceIn(0, barCount - 1)
+                    sumSq[bar] += sample * sample
+                    counts[bar]++
+                    sampleIndex++
+                    offset += 2
                 }
-                val bytes = pcmFile.readBytes()
-                computeWaveformBarsFromPcm16(bytes, safeBars)
-            } finally {
-                pcmFile.delete()
             }
         }
+
+        val raw = FloatArray(barCount)
+        var peak = 0.0005f
+        for (b in 0 until barCount) {
+            val rms = if (counts[b] > 0L) sqrt(sumSq[b] / counts[b]).toFloat() else 0f
+            raw[b] = rms
+            if (rms > peak) peak = rms
+        }
+        // Keep true silence near 0 (0.01f) instead of inflating silent regions to high bars
+        return raw.map { rms ->
+            if (rms < 0.001f) 0.01f else (rms / peak).coerceIn(0.02f, 1f)
+        }
+    }
 
     internal fun computeWaveformBarsFromPcm16(pcmBytes: ByteArray, barCount: Int): List<Float> {
         val sampleCount = pcmBytes.size / 2
@@ -151,7 +204,7 @@ internal object MediaSmartAnalyzer {
         val buf = ByteBuffer.wrap(pcmBytes).order(ByteOrder.LITTLE_ENDIAN)
         val raw = FloatArray(barCount)
         val samplesPerBar = maxOf(1, sampleCount / barCount)
-        var peak = 0.001f
+        var peak = 0.0005f
         for (bar in 0 until barCount) {
             val start = bar * samplesPerBar
             val end = if (bar == barCount - 1) sampleCount else minOf(sampleCount, start + samplesPerBar)
@@ -167,10 +220,10 @@ internal object MediaSmartAnalyzer {
             raw[bar] = rms
             if (rms > peak) peak = rms
         }
-        return raw.map { (it / peak).coerceIn(0.06f, 1f) }
+        return raw.map { rms -> if (rms < 0.001f) 0.01f else (rms / peak).coerceIn(0.02f, 1f) }
     }
 
-    /** Detects silence segments in a clip using FFmpeg `silencedetect`. */
+    /** Detects silence segments in a clip using FFmpeg `silencedetect`; fails visibly on FFmpeg error (F23). */
     suspend fun detectSilences(
         context: Context,
         path: String,
@@ -185,10 +238,13 @@ internal object MediaSmartAnalyzer {
                 "-f", "null", "-",
             ),
         )
+        require(response.succeeded) {
+            "FFmpeg 静音检测执行失败 (code=${response.result.returnCode})：${response.output.takeLast(240)}"
+        }
         parseSilenceDetectOutput(response.output)
     }
 
-    internal fun parseSilenceDetectOutput(output: String): List<SilenceInterval> {
+    internal fun parseSilenceDetectOutput(output: String, fallbackEndMs: Long? = null): List<SilenceInterval> {
         val intervals = mutableListOf<SilenceInterval>()
         var pendingStart: Long? = null
         for (line in output.lineSequence()) {
@@ -205,10 +261,14 @@ internal object MediaSmartAnalyzer {
                 pendingStart = null
             }
         }
+        // Handle trailing silence that runs until EOF without an explicit silence_end line
+        if (pendingStart != null && fallbackEndMs != null && fallbackEndMs > pendingStart) {
+            intervals += SilenceInterval(pendingStart, fallbackEndMs)
+        }
         return intervals
     }
 
-    /** Detects visual scene cut timestamps using FFmpeg `select='gt(scene,threshold)',showinfo`. */
+    /** Detects visual scene cut timestamps using FFmpeg; fails visibly on FFmpeg error (F23). */
     suspend fun detectSceneCuts(
         context: Context,
         path: String,
@@ -224,6 +284,9 @@ internal object MediaSmartAnalyzer {
                 "-f", "null", "-",
             ),
         )
+        require(response.succeeded) {
+            "FFmpeg 场景切换检测失败 (code=${response.result.returnCode})：${response.output.takeLast(240)}"
+        }
         parseSceneCutOutput(response.output)
     }
 
@@ -239,33 +302,60 @@ internal object MediaSmartAnalyzer {
             .sorted()
             .toList()
 
-    /** Analyzes audio energy peaks to locate rhythmic beat timestamps for beat-synced editing. */
+    /**
+     * High-resolution onset-flux beat detector supporting trimmed intervals & speed mapping (F23).
+     * Uses positive energy flux with local adaptive windowing (no 160-bar truncation).
+     */
     suspend fun detectBeats(
         context: Context,
         path: String,
         durationMs: Long,
+        trimStartMs: Long = 0L,
+        trimEndMs: Long? = null,
+        speed: Float = 1f,
     ): List<Long> = withContext(Dispatchers.IO) {
-        val windowCount = (durationMs / 120L).toInt().coerceIn(24, 300)
-        val bars = extractWaveform(context, path, windowCount)
-        if (bars.size < 6) return@withContext emptyList()
-        val avg = bars.average().toFloat()
-        val threshold = (avg * 1.38f).coerceIn(0.32f, 0.85f)
-        val stepMs = durationMs.toDouble() / bars.size.toDouble()
+        val sourceDurMs = ((trimEndMs ?: (trimStartMs + durationMs)) - trimStartMs).coerceAtLeast(300L)
+        val windowCount = (sourceDurMs / 60L).toInt().coerceIn(32, 1024)
+        val bars = extractWaveform(context, path, windowCount, trimStartMs, trimStartMs + sourceDurMs)
+        detectBeatsFromEnvelope(bars, sourceDurMs, speed.coerceIn(0.25f, 4f))
+    }
+
+    internal fun detectBeatsFromEnvelope(
+        bars: List<Float>,
+        sourceDurationMs: Long,
+        speed: Float = 1f,
+    ): List<Long> {
+        if (bars.size < 8 || sourceDurationMs <= 0L) return emptyList()
+        // Positive energy flux (onset strength)
+        val flux = FloatArray(bars.size)
+        for (i in 1 until bars.size) {
+            flux[i] = maxOf(0f, bars[i] - bars[i - 1])
+        }
+        val windowHalf = 6
+        val stepSrcMs = sourceDurationMs.toDouble() / bars.size.toDouble()
         val beats = mutableListOf<Long>()
-        var lastBeatMs = -500L
+        var lastBeatTlMs = -400L
+
         for (i in 1 until bars.lastIndex) {
-            if (bars[i] >= threshold && bars[i] >= bars[i - 1] && bars[i] > bars[i + 1]) {
-                val ts = (i * stepMs).toLong()
-                if (ts - lastBeatMs >= 380L) {
-                    beats += ts
-                    lastBeatMs = ts
+            val lo = (i - windowHalf).coerceAtLeast(0)
+            val hi = (i + windowHalf).coerceAtMost(bars.lastIndex)
+            var localSum = 0f
+            for (k in lo..hi) localSum += flux[k]
+            val localAvg = localSum / (hi - lo + 1)
+            val threshold = maxOf(0.08f, localAvg * 1.85f)
+            if (flux[i] >= threshold && flux[i] >= flux[i - 1] && flux[i] > flux[i + 1] && bars[i] >= 0.18f) {
+                val srcMs = (i * stepSrcMs).toLong()
+                val tlMs = (srcMs / speed).toLong()
+                if (tlMs - lastBeatTlMs >= 320L) {
+                    beats += tlMs
+                    lastBeatTlMs = tlMs
                 }
             }
         }
-        beats
+        return beats
     }
 
-    /** Captures a crisp PNG frame from a video at [positionMs] (for Freeze Frame or Cover Image). */
+    /** Captures a raw source PNG frame from a video at [positionMs] (for Freeze Frame). */
     suspend fun extractFrameToPng(
         context: Context,
         videoPath: String,
@@ -278,6 +368,8 @@ internal object MediaSmartAnalyzer {
             retriever.setDataSource(videoPath)
             retriever.getFrameAtTime(positionMs.coerceAtLeast(0L) * 1_000L, MediaMetadataRetriever.OPTION_CLOSEST)
                 ?: retriever.getFrameAtTime(positionMs.coerceAtLeast(0L) * 1_000L, MediaMetadataRetriever.OPTION_CLOSEST_SYNC)
+        } catch (_: Exception) {
+            null
         } finally {
             runCatching { retriever.release() }
         }
@@ -288,7 +380,6 @@ internal object MediaSmartAnalyzer {
             bitmap.recycle()
             return@withContext targetFile
         }
-        // Fallback to FFmpeg frame extraction
         val response = FFmpegRuntimeClient.getInstance(context).executeArguments(
             listOf(
                 "-nostdin", "-y",
@@ -304,48 +395,161 @@ internal object MediaSmartAnalyzer {
         targetFile
     }
 
-    /**
-     * Generates timed subtitles from a media file using Kiyori's shared STT profile
-     * (local Sherpa NCNN or user-configured online STT service).
-     */
-    suspend fun transcribeToSubtitles(
+    /** Captures the TRUE COMPOSITE frame at [atMs] including color grading, transforms, PiP & text overlays (F20). */
+    suspend fun renderCompositeFrameToPng(
         context: Context,
-        sourcePath: String,
-        durationMs: Long,
-        language: String = "zh",
-        onProgress: (Float) -> Unit = {},
-    ): List<TextOverlayItem> = withContext(Dispatchers.IO) {
-        val pcmFile = File(KiyoriPaths.mediaStudioCacheDir(context), "stt-${UUID.randomUUID()}.pcm")
+        project: MediaProject,
+        atMs: Long,
+        targetFile: File,
+    ): File = withContext(Dispatchers.IO) {
+        targetFile.parentFile?.mkdirs()
+        val sessionDir = File(KiyoriPaths.mediaStudioCacheDir(context), "cover-${UUID.randomUUID()}")
+        sessionDir.mkdirs()
         try {
-            onProgress(0.1f)
-            val extract = FFmpegRuntimeClient.getInstance(context).executeArguments(
-                listOf(
-                    "-nostdin", "-y",
-                    "-i", sourcePath,
-                    "-vn", "-ac", "1", "-ar", "16000",
-                    "-f", "s16le", pcmFile.absolutePath,
-                ),
+            val (outW, outH) = project.resolveCanvasDimensions(project.resolution)
+            val resolved = MediaRenderPlan.resolve(project)
+            val renderedTexts = if (resolved.visibleTexts.isNotEmpty()) {
+                MediaOverlayRenderer.renderAll(resolved.visibleTexts, outW, outH, File(sessionDir, "txt"))
+            } else emptyList()
+            val renderedMasks = if (resolved.visibleOverlays.isNotEmpty()) {
+                MediaOverlayRenderer.renderOverlayMasks(resolved.visibleOverlays, outW, outH, File(sessionDir, "msk"))
+            } else emptyMap()
+            val plan = MediaProjectCompiler.compileSingleFrame(
+                project = project,
+                atMs = atMs,
+                outputPath = targetFile.absolutePath,
+                renderedTextLayers = renderedTexts,
+                renderedOverlayMasks = renderedMasks,
             )
-            require(extract.succeeded && pcmFile.isFile && pcmFile.length() > 3200L) {
-                "无法从素材提取有效音频进行字幕识别"
+            val response = FFmpegRuntimeClient.getInstance(context).executeArguments(plan.arguments)
+            require(response.succeeded && targetFile.isFile && targetFile.length() > 0L) {
+                "合成封面帧失败：${response.output.takeLast(240)}"
             }
-            onProgress(0.25f)
-            val prefs = SpeechServiceProfilesPreferences(context.applicationContext)
-            val profile = prefs.getCurrentSttProfile()
-            val speechService = SpeechServiceFactory.createSpeechService(context.applicationContext, profile)
-            val transcript = speechService.transcribePcm(pcmFile, language) { sttProg ->
-                onProgress(0.25f + sttProg.coerceIn(0f, 1f) * 0.7f)
-            }
-            require(transcript.isNotBlank()) { "未识别到可生成字幕的语音内容" }
-            onProgress(1f)
-            segmentTranscriptToSubtitles(transcript, durationMs)
+            targetFile
         } finally {
-            pcmFile.delete()
+            runCatching { sessionDir.deleteRecursively() }
         }
     }
 
-    /** Splits recognized text cleanly along punctuation boundaries proportional to character length. */
-    internal fun segmentTranscriptToSubtitles(transcript: String, totalDurationMs: Long): List<TextOverlayItem> {
+    /**
+     * Generates speech-segment-aligned subtitles from the ACTUAL mixed project timeline audio
+     * (respecting all clips, trims, speeds, reverses, transitions, and active audio tracks, F22).
+     * Splits timeline audio by real acoustic speech intervals via `silencedetect`, then transcribes
+     * each speech segment through Kiyori's shared STT profile so timestamps match real speech boundaries.
+     */
+    suspend fun transcribeProjectTimelineToSubtitles(
+        context: Context,
+        project: MediaProject,
+        rangeStartMs: Long = 0L,
+        rangeEndMs: Long = project.totalDurationMs,
+        language: String = "zh",
+        onProgress: (Float) -> Unit = {},
+    ): List<TextOverlayItem> = withContext(Dispatchers.IO) {
+        val safeStart = rangeStartMs.coerceIn(0L, project.totalDurationMs)
+        val safeEnd = rangeEndMs.coerceIn(safeStart + 200L, maxOf(project.totalDurationMs, safeStart + 200L))
+        val spanMs = safeEnd - safeStart
+        val sessionDir = File(KiyoriPaths.mediaStudioCacheDir(context), "stt-${UUID.randomUUID()}")
+        sessionDir.mkdirs()
+        val fullPcm = File(sessionDir, "timeline_mix_16k.pcm")
+
+        try {
+            onProgress(0.08f)
+            val pcmPlan = MediaProjectCompiler.compileTimelinePcmForStt(
+                project = project,
+                outputPcmPath = fullPcm.absolutePath,
+                rangeStartMs = safeStart,
+                rangeEndMs = safeEnd,
+            )
+            val extract = FFmpegRuntimeClient.getInstance(context).executeArguments(pcmPlan.arguments)
+            require(extract.succeeded && fullPcm.isFile && fullPcm.length() > 3200L) {
+                "无法从当前工程时间轴提取有效混音用于字幕识别"
+            }
+
+            onProgress(0.18f)
+            // Detect speech intervals on the mixed 16kHz PCM so subtitles align to REAL acoustic boundaries
+            val silenceResp = FFmpegRuntimeClient.getInstance(context).executeArguments(
+                listOf(
+                    "-nostdin",
+                    "-f", "s16le", "-ar", "16000", "-ac", "1", "-i", fullPcm.absolutePath,
+                    "-af", "silencedetect=noise=-34dB:d=0.45",
+                    "-f", "null", "-",
+                ),
+            )
+            val silences = if (silenceResp.succeeded) {
+                parseSilenceDetectOutput(silenceResp.output, fallbackEndMs = spanMs)
+            } else {
+                emptyList()
+            }
+            val speechIntervals = computeNonSilentSpans(
+                trimStartMs = 0L,
+                trimEndMs = spanMs,
+                silences = silences,
+                paddingMs = 60L,
+                minClipMs = 280L,
+            ).ifEmpty { listOf(0L to spanMs) }
+
+            val prefs = SpeechServiceProfilesPreferences(context.applicationContext)
+            val profile = prefs.getCurrentSttProfile()
+            val speechService = SpeechServiceFactory.createSpeechService(context.applicationContext, profile)
+
+            val results = mutableListOf<TextOverlayItem>()
+            val bytesPerMs = 32L // 16000 Hz * 2 bytes / 1000 ms
+
+            speechIntervals.forEachIndexed { segIdx, (segStartMs, segEndMs) ->
+                ensureActive()
+                val segFile = File(sessionDir, "seg_$segIdx.pcm")
+                val byteStart = (segStartMs * bytesPerMs).coerceIn(0L, fullPcm.length())
+                val byteEnd = (segEndMs * bytesPerMs).coerceIn(byteStart, fullPcm.length())
+                val byteLen = (byteEnd - byteStart).toInt()
+                if (byteLen < 3200) return@forEachIndexed
+
+                FileInputStream(fullPcm).use { fis ->
+                    fis.skip(byteStart)
+                    val segBytes = ByteArray(byteLen)
+                    var offset = 0
+                    while (offset < byteLen) {
+                        val r = fis.read(segBytes, offset, byteLen - offset)
+                        if (r <= 0) break
+                        offset += r
+                    }
+                    FileOutputStream(segFile).use { fos -> fos.write(segBytes, 0, offset) }
+                }
+
+                val baseProg = 0.22f + (segIdx.toFloat() / speechIntervals.size.toFloat()) * 0.72f
+                val stepSpan = 0.72f / speechIntervals.size.toFloat()
+                val segTranscript = runCatching {
+                    speechService.transcribePcm(segFile, language) { subProg ->
+                        onProgress((baseProg + subProg.coerceIn(0f, 1f) * stepSpan).coerceIn(0.22f, 0.96f))
+                    }
+                }.getOrDefault("").trim()
+                runCatching { segFile.delete() }
+
+                if (segTranscript.isNotBlank()) {
+                    val segItems = segmentTranscriptToSubtitles(
+                        transcript = segTranscript,
+                        totalDurationMs = (segEndMs - segStartMs).coerceAtLeast(250L),
+                        baseOffsetMs = safeStart + segStartMs,
+                        timingSource = SubtitleTimingSource.SPEECH_SEGMENT_ALIGNED,
+                    )
+                    results += segItems
+                }
+            }
+
+            require(results.isNotEmpty()) { "未在所选时间范围内识别到可生成字幕的人声内容" }
+            onProgress(1f)
+            results.sortedBy { it.timelineStartMs }
+        } finally {
+            runCatching { sessionDir.deleteRecursively() }
+        }
+    }
+
+    /** Splits recognized text cleanly along punctuation boundaries bounded strictly within [baseOffsetMs, baseOffsetMs + totalDurationMs]. */
+    internal fun segmentTranscriptToSubtitles(
+        transcript: String,
+        totalDurationMs: Long,
+        baseOffsetMs: Long = 0L,
+        timingSource: SubtitleTimingSource = SubtitleTimingSource.ESTIMATED,
+    ): List<TextOverlayItem> {
         val normalized = transcript.trim().replace(Regex("\\s+"), " ")
         if (normalized.isBlank()) return emptyList()
         val rawSegments = normalized
@@ -353,7 +557,6 @@ internal object MediaSmartAnalyzer {
             .map { it.trim() }
             .filter { it.isNotBlank() }
 
-        // Merge ultra-short fragments and wrap overly long lines
         val merged = mutableListOf<String>()
         for (seg in rawSegments) {
             val prev = merged.lastOrNull()
@@ -367,15 +570,22 @@ internal object MediaSmartAnalyzer {
         }
 
         val totalChars = merged.sumOf { it.length }.coerceAtLeast(1)
-        val safeTotalMs = totalDurationMs.coerceAtLeast(merged.size * 800L)
-        var cursorMs = 0L
+        val safeTotalMs = totalDurationMs.coerceAtLeast(200L)
+        val absEndLimit = baseOffsetMs + safeTotalMs
+        var cursorMs = baseOffsetMs
         return merged.mapIndexed { idx, line ->
             val share = ((line.length.toDouble() / totalChars.toDouble()) * safeTotalMs).roundToInt().toLong()
-            val endMs = if (idx == merged.lastIndex) safeTotalMs else (cursorMs + share.coerceAtLeast(600L)).coerceAtMost(safeTotalMs)
+            val endMs = if (idx == merged.lastIndex) {
+                absEndLimit
+            } else {
+                val minRemaining = (merged.lastIndex - idx) * 120L
+                val maxEnd = (absEndLimit - minRemaining).coerceAtLeast(cursorMs + 120L)
+                (cursorMs + share.coerceAtLeast(180L)).coerceAtMost(maxEnd)
+            }
             val item = TextOverlayItem(
                 text = line,
-                timelineStartMs = cursorMs,
-                timelineEndMs = endMs.coerceAtLeast(cursorMs + 300L),
+                timelineStartMs = cursorMs.coerceAtMost(absEndLimit - 100L),
+                timelineEndMs = endMs.coerceIn(cursorMs + 100L, absEndLimit.coerceAtLeast(cursorMs + 100L)),
                 normalizedX = 0.5f,
                 normalizedY = 0.86f,
                 fontSizeSp = 32f,
@@ -386,13 +596,17 @@ internal object MediaSmartAnalyzer {
                 backgroundColorArgb = TextStylePreset.SUBTITLE_CLASSIC.backgroundColorArgb,
                 animation = TextAnimation.FADE,
                 isSubtitle = true,
+                timingSource = timingSource,
             )
-            cursorMs = endMs
+            cursorMs = item.timelineEndMs
             item
         }
     }
 
-    /** Computes kept clip intervals after removing silence spans (for 1-tap "去气口" jump-cutting). */
+    /**
+     * Computes kept clip intervals after removing silence spans.
+     * Properly handles leading/trailing silence (single trimmed span) AND all-silent clips (empty list, F23).
+     */
     internal fun computeNonSilentSpans(
         trimStartMs: Long,
         trimEndMs: Long,
@@ -403,7 +617,7 @@ internal object MediaSmartAnalyzer {
         if (silences.isEmpty()) return listOf(trimStartMs to trimEndMs)
         val sorted = silences
             .map { (it.startMs + paddingMs).coerceAtLeast(trimStartMs) to (it.endMs - paddingMs).coerceAtMost(trimEndMs) }
-            .filter { it.second > it.first + 100L }
+            .filter { it.second > it.first + 80L }
             .sortedBy { it.first }
         if (sorted.isEmpty()) return listOf(trimStartMs to trimEndMs)
 
@@ -418,6 +632,6 @@ internal object MediaSmartAnalyzer {
         if (trimEndMs - cursor >= minClipMs) {
             kept += cursor to trimEndMs
         }
-        return kept.ifEmpty { listOf(trimStartMs to trimEndMs) }
+        return kept
     }
 }

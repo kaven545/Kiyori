@@ -4,14 +4,12 @@ import android.graphics.Bitmap
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -21,26 +19,27 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.grid.GridCells
-import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
-import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.Audiotrack
 import androidx.compose.material.icons.outlined.AutoAwesome
+import androidx.compose.material.icons.outlined.Checklist
 import androidx.compose.material.icons.outlined.ContentCopy
 import androidx.compose.material.icons.outlined.DeleteOutline
 import androidx.compose.material.icons.outlined.DriveFileRenameOutline
 import androidx.compose.material.icons.outlined.GifBox
-import androidx.compose.material.icons.outlined.MovieCreation
 import androidx.compose.material.icons.outlined.MoreVert
+import androidx.compose.material.icons.outlined.MovieCreation
+import androidx.compose.material.icons.outlined.Restore
 import androidx.compose.material.icons.outlined.Subtitles
 import androidx.compose.material.icons.outlined.Terminal
 import androidx.compose.material.icons.outlined.VideoLibrary
 import androidx.compose.material.icons.outlined.VideoSettings
+import androidx.compose.material.icons.outlined.WarningAmber
 import androidx.compose.material3.Button
+import androidx.compose.material3.Checkbox
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.FilledTonalButton
@@ -70,6 +69,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.kiyori.design.theme.KiyoriUiShapes
 import com.kiyori.design.theme.kiyoriSurfaceColors
+import com.kiyori.feature.toolbox.screens.ffmpegtoolbox.studio.CorruptedProjectInfo
 import com.kiyori.feature.toolbox.screens.ffmpegtoolbox.studio.MediaAssetType
 import com.kiyori.feature.toolbox.screens.ffmpegtoolbox.studio.MediaPreviewEngine
 import com.kiyori.feature.toolbox.screens.ffmpegtoolbox.studio.MediaStudioState
@@ -89,8 +89,8 @@ internal enum class StudioQuickAction(
 ) {
     NEW_TIMELINE("多轨精剪", "视频/音频/画中画", Icons.Outlined.MovieCreation),
     AI_COPILOT("AI 协同剪辑", "自然语言自动剪辑", Icons.Outlined.AutoAwesome),
-    AUTO_SUBTITLE("智能字幕", "语音识别 + SRT", Icons.Outlined.Subtitles),
-    AUDIO_STUDIO("音频提取混音", "分离人声与配乐", Icons.Outlined.Audiotrack),
+    AUTO_SUBTITLE("智能字幕", "分段语音 + SRT", Icons.Outlined.Subtitles),
+    AUDIO_STUDIO("音频提取混音", "双轨与动态闪避", Icons.Outlined.Audiotrack),
     GIF_MAKER("动图制作", "高清调色板 GIF", Icons.Outlined.GifBox),
     FFMPEG_PRO("FFmpeg 终端", "批处理与原生命令", Icons.Outlined.Terminal),
 }
@@ -106,10 +106,15 @@ internal fun StudioHubView(
     onRenameProject: (String, String) -> Unit,
     onDuplicateProject: (String) -> Unit,
     onDeleteProject: (String) -> Unit,
+    onDeleteProjectsBatch: (Set<String>) -> Unit,
+    onRecoverCorrupted: (String) -> Unit,
     onQuickAction: (StudioQuickAction) -> Unit,
 ) {
     var renameTarget by remember { mutableStateOf<ProjectSummary?>(null) }
     var deleteTarget by remember { mutableStateOf<ProjectSummary?>(null) }
+    var batchMode by remember { mutableStateOf(false) }
+    var selectedIds by remember { mutableStateOf(emptySet<String>()) }
+    var showBatchDeleteConfirm by remember { mutableStateOf(false) }
     val surfaceColors = kiyoriSurfaceColors()
 
     Column(
@@ -120,7 +125,6 @@ internal fun StudioHubView(
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         KiyoriStatusBarSurface()
-        // Material 3 Top Studio Bar
         Surface(
             color = MaterialTheme.colorScheme.surface,
             modifier = Modifier.fillMaxWidth(),
@@ -176,10 +180,7 @@ internal fun StudioHubView(
                             .fillMaxWidth()
                             .background(
                                 Brush.linearGradient(
-                                    colors = listOf(
-                                        primary.copy(alpha = 0.16f),
-                                        tertiary.copy(alpha = 0.12f),
-                                    ),
+                                    colors = listOf(primary.copy(alpha = 0.16f), tertiary.copy(alpha = 0.12f)),
                                 ),
                             )
                             .padding(20.dp),
@@ -189,10 +190,7 @@ internal fun StudioHubView(
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.spacedBy(12.dp),
                             ) {
-                                Surface(
-                                    shape = KiyoriUiShapes.control,
-                                    color = MaterialTheme.colorScheme.primary,
-                                ) {
+                                Surface(shape = KiyoriUiShapes.control, color = MaterialTheme.colorScheme.primary) {
                                     Icon(
                                         imageVector = Icons.Outlined.MovieCreation,
                                         contentDescription = null,
@@ -226,7 +224,7 @@ internal fun StudioHubView(
                                 ) {
                                     Icon(Icons.Outlined.Add, contentDescription = null, modifier = Modifier.size(18.dp))
                                     Spacer(Modifier.width(6.dp))
-                                    Text("导入素材新建剪辑")
+                                    Text("导入素材新建剪辑", maxLines = 1, overflow = TextOverflow.Ellipsis)
                                 }
                                 FilledTonalButton(
                                     onClick = if (state.activeProject.videoClips.isNotEmpty() || state.activeProject.audioClips.isNotEmpty()) {
@@ -274,16 +272,25 @@ internal fun StudioHubView(
                                         onClick = { onQuickAction(action) },
                                     )
                                 }
-                                repeat(3 - rowItems.size) {
-                                    Spacer(Modifier.weight(1f))
-                                }
+                                repeat(3 - rowItems.size) { Spacer(Modifier.weight(1f)) }
                             }
                         }
                     }
                 }
             }
 
-            // Drafts Section Header
+            // Corrupted Draft Recovery Warning Section (fixes F15!)
+            if (state.corruptedProjects.isNotEmpty()) {
+                item {
+                    CorruptedDraftsBanner(
+                        items = state.corruptedProjects,
+                        onRecover = onRecoverCorrupted,
+                        onDelete = onDeleteProject,
+                    )
+                }
+            }
+
+            // Drafts Section Header with Batch Management
             item {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -295,10 +302,30 @@ internal fun StudioHubView(
                         style = MaterialTheme.typography.titleSmall,
                         fontWeight = FontWeight.SemiBold,
                     )
-                    TextButton(onClick = onCreateEmptyProject) {
-                        Icon(Icons.Outlined.Add, contentDescription = null, modifier = Modifier.size(16.dp))
-                        Spacer(Modifier.width(4.dp))
-                        Text("新建草稿")
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                        if (state.projects.size > 1) {
+                            TextButton(
+                                onClick = {
+                                    batchMode = !batchMode
+                                    if (!batchMode) selectedIds = emptySet()
+                                },
+                            ) {
+                                Icon(Icons.Outlined.Checklist, contentDescription = null, modifier = Modifier.size(16.dp))
+                                Spacer(Modifier.width(4.dp))
+                                Text(if (batchMode) "完成" else "批量管理")
+                            }
+                        }
+                        if (batchMode && selectedIds.isNotEmpty()) {
+                            TextButton(onClick = { showBatchDeleteConfirm = true }) {
+                                Text("删除 (${selectedIds.size})", color = MaterialTheme.colorScheme.error)
+                            }
+                        } else {
+                            TextButton(onClick = onCreateEmptyProject) {
+                                Icon(Icons.Outlined.Add, contentDescription = null, modifier = Modifier.size(16.dp))
+                                Spacer(Modifier.width(4.dp))
+                                Text("新建草稿")
+                            }
+                        }
                     }
                 }
             }
@@ -321,13 +348,9 @@ internal fun StudioHubView(
                                 tint = MaterialTheme.colorScheme.onSurfaceVariant,
                                 modifier = Modifier.size(36.dp),
                             )
+                            Text("暂无剪辑草稿", style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.onSurface)
                             Text(
-                                text = "暂无剪辑草稿",
-                                style = MaterialTheme.typography.titleSmall,
-                                color = MaterialTheme.colorScheme.onSurface,
-                            )
-                            Text(
-                                text = "所有剪辑进度会自动实时保存，切回 AI 对话让助手帮忙剪辑也能无缝接续。",
+                                text = "所有剪辑进度会自动原子保存并保留上一合法备份，与 AI 助手协同编辑也能无缝接续。",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
@@ -339,6 +362,11 @@ internal fun StudioHubView(
                     DraftProjectCard(
                         summary = summary,
                         isActive = summary.id == state.activeProject.id,
+                        batchMode = batchMode,
+                        batchSelected = summary.id in selectedIds,
+                        onToggleBatchSelect = {
+                            selectedIds = if (summary.id in selectedIds) selectedIds - summary.id else selectedIds + summary.id
+                        },
                         onOpen = { onOpenProject(summary.id) },
                         onRename = { renameTarget = summary },
                         onDuplicate = { onDuplicateProject(summary.id) },
@@ -376,6 +404,71 @@ internal fun StudioHubView(
             },
         )
     }
+
+    if (showBatchDeleteConfirm) {
+        KiyoriConfirmDialog(
+            title = "批量删除 ${selectedIds.size} 个草稿",
+            message = "确认删除选中的 ${selectedIds.size} 个剪辑草稿吗？原始媒体文件不会被删除。",
+            confirmText = "确认删除",
+            destructive = true,
+            onDismiss = { showBatchDeleteConfirm = false },
+            onConfirm = {
+                onDeleteProjectsBatch(selectedIds)
+                selectedIds = emptySet()
+                batchMode = false
+                showBatchDeleteConfirm = false
+            },
+        )
+    }
+}
+
+@Composable
+private fun CorruptedDraftsBanner(
+    items: List<CorruptedProjectInfo>,
+    onRecover: (String) -> Unit,
+    onDelete: (String) -> Unit,
+) {
+    Surface(
+        shape = KiyoriUiShapes.card,
+        color = MaterialTheme.colorScheme.errorContainer,
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Icon(Icons.Outlined.WarningAmber, null, tint = MaterialTheme.colorScheme.onErrorContainer, modifier = Modifier.size(18.dp))
+                Text(
+                    text = "发现 ${items.size} 个损坏草稿文件（未静默丢弃）",
+                    style = MaterialTheme.typography.labelLarge,
+                    fontWeight = FontWeight.SemiBold,
+                    color = MaterialTheme.colorScheme.onErrorContainer,
+                )
+            }
+            items.forEach { info ->
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                ) {
+                    Column(Modifier.weight(1f)) {
+                        Text(info.fileName, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onErrorContainer, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Text(info.reason, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onErrorContainer.copy(alpha = 0.85f), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    }
+                    Row {
+                        if (info.hasBackup) {
+                            TextButton(onClick = { onRecover(info.id) }) {
+                                Icon(Icons.Outlined.Restore, null, modifier = Modifier.size(15.dp))
+                                Spacer(Modifier.width(3.dp))
+                                Text("恢复备份")
+                            }
+                        }
+                        TextButton(onClick = { onDelete(info.id) }) {
+                            Text("删除", color = MaterialTheme.colorScheme.error)
+                        }
+                    }
+                }
+            }
+        }
+    }
 }
 
 @Composable
@@ -398,10 +491,7 @@ private fun QuickToolTile(
             modifier = Modifier.padding(12.dp),
             verticalArrangement = Arrangement.spacedBy(6.dp),
         ) {
-            Surface(
-                shape = KiyoriUiShapes.small,
-                color = MaterialTheme.colorScheme.secondaryContainer,
-            ) {
+            Surface(shape = KiyoriUiShapes.small, color = MaterialTheme.colorScheme.secondaryContainer) {
                 Icon(
                     imageVector = action.icon,
                     contentDescription = null,
@@ -431,6 +521,9 @@ private fun QuickToolTile(
 private fun DraftProjectCard(
     summary: ProjectSummary,
     isActive: Boolean,
+    batchMode: Boolean,
+    batchSelected: Boolean,
+    onToggleBatchSelect: () -> Unit,
     onOpen: () -> Unit,
     onRename: () -> Unit,
     onDuplicate: () -> Unit,
@@ -456,14 +549,14 @@ private fun DraftProjectCard(
     }
 
     Surface(
-        onClick = onOpen,
+        onClick = { if (batchMode) onToggleBatchSelect() else onOpen() },
         shape = KiyoriUiShapes.card,
         color = MaterialTheme.colorScheme.surfaceContainerLow,
         modifier = Modifier
             .fillMaxWidth()
             .border(
-                width = if (isActive) 1.5.dp else 1.dp,
-                color = if (isActive) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f),
+                width = if (isActive || batchSelected) 1.5.dp else 1.dp,
+                color = if (isActive || batchSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f),
                 shape = KiyoriUiShapes.card,
             ),
     ) {
@@ -472,6 +565,9 @@ private fun DraftProjectCard(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(12.dp),
         ) {
+            if (batchMode) {
+                Checkbox(checked = batchSelected, onCheckedChange = { onToggleBatchSelect() })
+            }
             Box(
                 modifier = Modifier
                     .size(width = 88.dp, height = 58.dp)
@@ -488,11 +584,7 @@ private fun DraftProjectCard(
                         modifier = Modifier.fillMaxSize(),
                     )
                 } else {
-                    Icon(
-                        imageVector = Icons.Outlined.VideoSettings,
-                        contentDescription = null,
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
+                    Icon(Icons.Outlined.VideoSettings, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
                 Surface(
                     shape = KiyoriUiShapes.extraSmall,
@@ -525,14 +617,21 @@ private fun DraftProjectCard(
                         modifier = Modifier.weight(1f, fill = false),
                     )
                     if (isActive) {
-                        Surface(
-                            shape = KiyoriUiShapes.pill,
-                            color = MaterialTheme.colorScheme.primaryContainer,
-                        ) {
+                        Surface(shape = KiyoriUiShapes.pill, color = MaterialTheme.colorScheme.primaryContainer) {
                             Text(
                                 text = "当前",
                                 style = MaterialTheme.typography.labelSmall,
                                 color = MaterialTheme.colorScheme.onPrimaryContainer,
+                                modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
+                            )
+                        }
+                    }
+                    if (summary.missingAssetCount > 0) {
+                        Surface(shape = KiyoriUiShapes.pill, color = MaterialTheme.colorScheme.errorContainer) {
+                            Text(
+                                text = "缺 ${summary.missingAssetCount} 素材",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onErrorContainer,
                                 modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
                             )
                         }
@@ -547,29 +646,28 @@ private fun DraftProjectCard(
                 )
             }
 
-            Box {
-                IconButton(onClick = { menuExpanded = true }) {
-                    Icon(Icons.Outlined.MoreVert, contentDescription = "草稿操作")
-                }
-                DropdownMenu(
-                    expanded = menuExpanded,
-                    onDismissRequest = { menuExpanded = false },
-                ) {
-                    DropdownMenuItem(
-                        text = { Text("重命名") },
-                        leadingIcon = { Icon(Icons.Outlined.DriveFileRenameOutline, null) },
-                        onClick = { menuExpanded = false; onRename() },
-                    )
-                    DropdownMenuItem(
-                        text = { Text("复制草稿") },
-                        leadingIcon = { Icon(Icons.Outlined.ContentCopy, null) },
-                        onClick = { menuExpanded = false; onDuplicate() },
-                    )
-                    DropdownMenuItem(
-                        text = { Text("删除草稿", color = MaterialTheme.colorScheme.error) },
-                        leadingIcon = { Icon(Icons.Outlined.DeleteOutline, null, tint = MaterialTheme.colorScheme.error) },
-                        onClick = { menuExpanded = false; onDelete() },
-                    )
+            if (!batchMode) {
+                Box {
+                    IconButton(onClick = { menuExpanded = true }) {
+                        Icon(Icons.Outlined.MoreVert, contentDescription = "草稿操作")
+                    }
+                    DropdownMenu(expanded = menuExpanded, onDismissRequest = { menuExpanded = false }) {
+                        DropdownMenuItem(
+                            text = { Text("重命名") },
+                            leadingIcon = { Icon(Icons.Outlined.DriveFileRenameOutline, null) },
+                            onClick = { menuExpanded = false; onRename() },
+                        )
+                        DropdownMenuItem(
+                            text = { Text("复制草稿") },
+                            leadingIcon = { Icon(Icons.Outlined.ContentCopy, null) },
+                            onClick = { menuExpanded = false; onDuplicate() },
+                        )
+                        DropdownMenuItem(
+                            text = { Text("删除草稿", color = MaterialTheme.colorScheme.error) },
+                            leadingIcon = { Icon(Icons.Outlined.DeleteOutline, null, tint = MaterialTheme.colorScheme.error) },
+                            onClick = { menuExpanded = false; onDelete() },
+                        )
+                    }
                 }
             }
         }

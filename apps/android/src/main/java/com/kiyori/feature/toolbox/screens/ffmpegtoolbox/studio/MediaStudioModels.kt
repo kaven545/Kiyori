@@ -2,10 +2,49 @@ package com.kiyori.feature.toolbox.screens.ffmpegtoolbox.studio
 
 import java.util.Locale
 import java.util.UUID
+import kotlin.math.abs
+import kotlin.math.roundToInt
 import kotlinx.serialization.Serializable
+
+internal const val CURRENT_PROJECT_SCHEMA_VERSION: Int = 2
+internal const val MAX_IMAGE_DURATION_MS: Long = 600_000L
+internal const val MAX_ENCODER_DIMENSION: Int = 4096
 
 internal fun newStudioId(prefix: String): String =
     "${prefix}_${UUID.randomUUID().toString().replace("-", "").take(10)}"
+
+/**
+ * Rational frame-accurate timebase shared across timecode formatting, frame stepping,
+ * timeline snapping, preview clock, and export compilation.
+ */
+internal object StudioTimebase {
+    fun frameDurationMs(fps: Int): Long {
+        val safeFps = fps.coerceIn(15, 60)
+        return (1000L + safeFps / 2) / safeFps
+    }
+
+    fun minClipDurationMs(fps: Int = 30): Long = frameDurationMs(fps).coerceAtLeast(33L)
+
+    fun frameIndexFromMs(ms: Long, fps: Int): Long {
+        val safeFps = fps.coerceIn(15, 60)
+        val safeMs = ms.coerceAtLeast(0L)
+        return (safeMs * safeFps + 500L) / 1000L
+    }
+
+    fun msFromFrameIndex(frameIndex: Long, fps: Int): Long {
+        val safeFps = fps.coerceIn(15, 60)
+        val safeFrame = frameIndex.coerceAtLeast(0L)
+        return (safeFrame * 1000L + (safeFps / 2L)) / safeFps
+    }
+
+    fun stepFramesFromMs(currentMs: Long, deltaFrames: Int, fps: Int): Long {
+        val nextFrame = (frameIndexFromMs(currentMs, fps) + deltaFrames.toLong()).coerceAtLeast(0L)
+        return msFromFrameIndex(nextFrame, fps)
+    }
+
+    fun quantizeToFrameMs(ms: Long, fps: Int): Long =
+        msFromFrameIndex(frameIndexFromMs(ms, fps), fps)
+}
 
 @Serializable
 enum class MediaAssetType {
@@ -33,26 +72,33 @@ enum class CanvasAspectRatio(
         sourceHeight: Int = 1080,
     ): Pair<Int, Int> {
         val safeShort = baseShortSide.coerceIn(360, 2160)
-        if (this == ORIGINAL) {
-            val w = sourceWidth.coerceAtLeast(16)
-            val h = sourceHeight.coerceAtLeast(16)
-            val scale = if (minOf(w, h) > safeShort) safeShort.toDouble() / minOf(w, h) else 1.0
-            return evenDim((w * scale).toInt()) to evenDim((h * scale).toInt())
-        }
-        val (w, h) = if (ratioWidth >= ratioHeight) {
-            val height = safeShort
-            val width = (safeShort.toDouble() * ratioWidth / ratioHeight).toInt()
+        val (rawW, rawH) = if (this == ORIGINAL) {
+            val w = sourceWidth.coerceAtLeast(16).toDouble()
+            val h = sourceHeight.coerceAtLeast(16).toDouble()
+            val minSide = minOf(w, h)
+            val scale = if (minSide > safeShort) safeShort.toDouble() / minSide else 1.0
+            (w * scale) to (h * scale)
+        } else if (ratioWidth >= ratioHeight) {
+            val height = safeShort.toDouble()
+            val width = height * ratioWidth.toDouble() / ratioHeight.toDouble()
             width to height
         } else {
-            val width = safeShort
-            val height = (safeShort.toDouble() * ratioHeight / ratioWidth).toInt()
+            val width = safeShort.toDouble()
+            val height = width * ratioHeight.toDouble() / ratioWidth.toDouble()
             width to height
         }
-        return evenDim(w) to evenDim(h)
+
+        // Uniformly downscale both dimensions together if the long edge exceeds encoder max (4096),
+        // preserving the exact target aspect ratio instead of clamping one axis independently.
+        val maxSide = maxOf(rawW, rawH)
+        val capScale = if (maxSide > MAX_ENCODER_DIMENSION) MAX_ENCODER_DIMENSION.toDouble() / maxSide else 1.0
+        val finalW = evenDim((rawW * capScale).roundToInt())
+        val finalH = evenDim((rawH * capScale).roundToInt())
+        return finalW to finalH
     }
 
     companion object {
-        fun evenDim(value: Int): Int = ((value.coerceIn(16, 4096) + 1) / 2) * 2
+        fun evenDim(value: Int): Int = ((value.coerceIn(16, MAX_ENCODER_DIMENSION) + 1) / 2) * 2
 
         fun fromWire(value: String?): CanvasAspectRatio? {
             val clean = value?.trim()?.uppercase(Locale.ROOT) ?: return null
@@ -113,7 +159,7 @@ enum class FilterPreset(val label: String, val badge: String) {
     VINTAGE_FILM("复古胶片", "胶片"),
     BW_NOIR("黑白质感", "黑白"),
     FRESH_VLOG("清新 Vlog", "清新"),
-    VIVID_HDR("鲜艳 HDR", "鲜艳"),
+    VIVID_HDR("鲜艳增强", "鲜艳"),
     JAPANESE_SOFT("日系柔和", "日系"),
     MOODY_DARK("暗调情绪", "暗调"),
     BLACK_GOLD("黑金夜景", "黑金"),
@@ -122,7 +168,10 @@ enum class FilterPreset(val label: String, val badge: String) {
     companion object {
         fun fromWire(value: String?): FilterPreset? {
             val clean = value?.trim()?.uppercase(Locale.ROOT) ?: return null
-            return entries.firstOrNull { it.name == clean || it.label.equals(value.trim(), ignoreCase = true) }
+            return when (clean) {
+                "VIVID", "VIVID_SDR", "鲜艳 HDR" -> VIVID_HDR
+                else -> entries.firstOrNull { it.name == clean || it.label.equals(value.trim(), ignoreCase = true) }
+            }
         }
     }
 }
@@ -194,6 +243,186 @@ enum class TextAnimation(val label: String) {
 }
 
 @Serializable
+enum class SubtitleTimingSource(val label: String) {
+    MANUAL("手动编辑"),
+    SRT_IMPORT("SRT 导入"),
+    SPEECH_SEGMENT_ALIGNED("语音分段对齐"),
+    ESTIMATED("字数估算"),
+}
+
+@Serializable
+enum class KeyframeEasing(val label: String) {
+    LINEAR("线性"),
+    HOLD("阶跃"),
+    EASE_IN("缓入"),
+    EASE_OUT("缓出"),
+    EASE_IN_OUT("缓入缓出");
+
+    companion object {
+        fun fromWire(value: String?): KeyframeEasing? {
+            val clean = value?.trim()?.uppercase(Locale.ROOT) ?: return null
+            return entries.firstOrNull { it.name == clean || it.label == value.trim() }
+        }
+    }
+}
+
+@Serializable
+enum class KeyframeProperty(val label: String) {
+    SCALE("缩放"),
+    OFFSET_X("水平位移"),
+    OFFSET_Y("垂直位移"),
+    ROTATION("旋转"),
+    OPACITY("不透明度"),
+    VOLUME("音量"),
+    WIDTH_FRACTION("宽度比例");
+
+    companion object {
+        fun fromWire(value: String?): KeyframeProperty? {
+            val clean = value?.trim()?.uppercase(Locale.ROOT) ?: return null
+            return entries.firstOrNull { it.name == clean || it.label == value.trim() }
+        }
+    }
+}
+
+@Serializable
+data class ClipKeyframe(
+    val id: String = newStudioId("kf"),
+    val timeOffsetMs: Long,
+    val property: KeyframeProperty,
+    val value: Float,
+    val easing: KeyframeEasing = KeyframeEasing.EASE_IN_OUT,
+)
+
+@Serializable
+data class SpeedCurvePoint(
+    val sourceFraction: Float, // 0.0 .. 1.0 along trimmed source span
+    val speed: Float,          // 0.25 .. 4.0
+)
+
+@Serializable
+enum class SpeedCurvePreset(val label: String) {
+    NONE("常规变速"),
+    MONTAGE("蒙太奇"),
+    HERO_TIME("英雄时刻"),
+    BULLET("子弹时间"),
+    JUMP_CUT("跳切加速"),
+    FLASH_IN("闪进"),
+    FLASH_OUT("闪出"),
+    CUSTOM("自定义曲线");
+
+    fun defaultPoints(): List<SpeedCurvePoint> = when (this) {
+        NONE -> emptyList()
+        MONTAGE -> listOf(
+            SpeedCurvePoint(0.0f, 0.7f),
+            SpeedCurvePoint(0.35f, 2.2f),
+            SpeedCurvePoint(0.65f, 0.5f),
+            SpeedCurvePoint(1.0f, 1.4f),
+        )
+        HERO_TIME -> listOf(
+            SpeedCurvePoint(0.0f, 1.5f),
+            SpeedCurvePoint(0.30f, 2.5f),
+            SpeedCurvePoint(0.50f, 0.4f),
+            SpeedCurvePoint(0.75f, 0.45f),
+            SpeedCurvePoint(1.0f, 2.0f),
+        )
+        BULLET -> listOf(
+            SpeedCurvePoint(0.0f, 2.8f),
+            SpeedCurvePoint(0.28f, 0.35f),
+            SpeedCurvePoint(0.72f, 0.35f),
+            SpeedCurvePoint(1.0f, 2.8f),
+        )
+        JUMP_CUT -> listOf(
+            SpeedCurvePoint(0.0f, 1.0f),
+            SpeedCurvePoint(0.45f, 3.0f),
+            SpeedCurvePoint(0.55f, 1.0f),
+            SpeedCurvePoint(1.0f, 2.4f),
+        )
+        FLASH_IN -> listOf(
+            SpeedCurvePoint(0.0f, 3.2f),
+            SpeedCurvePoint(0.30f, 1.0f),
+            SpeedCurvePoint(1.0f, 1.0f),
+        )
+        FLASH_OUT -> listOf(
+            SpeedCurvePoint(0.0f, 1.0f),
+            SpeedCurvePoint(0.70f, 1.0f),
+            SpeedCurvePoint(1.0f, 3.2f),
+        )
+        CUSTOM -> listOf(
+            SpeedCurvePoint(0.0f, 1.0f),
+            SpeedCurvePoint(0.5f, 1.6f),
+            SpeedCurvePoint(1.0f, 1.0f),
+        )
+    }
+
+    companion object {
+        fun fromWire(value: String?): SpeedCurvePreset? {
+            val clean = value?.trim()?.uppercase(Locale.ROOT) ?: return null
+            return entries.firstOrNull { it.name == clean || it.label.equals(value.trim(), ignoreCase = true) }
+        }
+    }
+}
+
+@Serializable
+enum class LayerMaskShape(val label: String) {
+    NONE("无蒙版"),
+    ROUNDED_RECT("圆角矩形"),
+    CIRCLE("圆形"),
+    RECT("矩形裁剪"),
+    LINEAR("线性渐变");
+
+    companion object {
+        fun fromWire(value: String?): LayerMaskShape? {
+            val clean = value?.trim()?.uppercase(Locale.ROOT) ?: return null
+            return entries.firstOrNull { it.name == clean || it.label == value.trim() }
+        }
+    }
+}
+
+@Serializable
+enum class LayerBlendMode(val label: String, val ffmpegMode: String) {
+    NORMAL("正常", "normal"),
+    SCREEN("滤色", "screen"),
+    MULTIPLY("正片叠底", "multiply"),
+    OVERLAY("叠加", "overlay"),
+    LIGHTEN("变亮", "lighten"),
+    DARKEN("变暗", "darken"),
+    ADD("线性减淡", "addition");
+
+    companion object {
+        fun fromWire(value: String?): LayerBlendMode? {
+            val clean = value?.trim()?.uppercase(Locale.ROOT) ?: return null
+            return entries.firstOrNull {
+                it.name == clean || it.ffmpegMode.equals(value.trim(), ignoreCase = true) || it.label == value.trim()
+            }
+        }
+    }
+}
+
+@Serializable
+enum class TrackId(val label: String) {
+    V1("主视频"),
+    V2("画中画"),
+    T1("文字字幕"),
+    A1("音乐 A1"),
+    A2("配音 A2");
+
+    companion object {
+        fun fromWire(value: String?): TrackId? {
+            val clean = value?.trim()?.uppercase(Locale.ROOT) ?: return null
+            return entries.firstOrNull { it.name == clean || it.label == value.trim() }
+        }
+    }
+}
+
+@Serializable
+data class TrackState(
+    val locked: Boolean = false,
+    val hidden: Boolean = false,
+    val muted: Boolean = false,
+    val solo: Boolean = false,
+)
+
+@Serializable
 data class ColorGrade(
     val brightness: Float = 0f,   // -0.5 .. 0.5
     val contrast: Float = 1f,     // 0.2 .. 2.0
@@ -257,9 +486,9 @@ data class ClipTransform(
 ) {
     fun normalized(): ClipTransform = copy(
         rotationDegrees = ((rotationDegrees % 360) + 360) % 360,
-        scale = scale.coerceIn(0.5f, 3f),
-        offsetX = offsetX.coerceIn(-0.5f, 0.5f),
-        offsetY = offsetY.coerceIn(-0.5f, 0.5f),
+        scale = scale.coerceIn(0.25f, 4f),
+        offsetX = offsetX.coerceIn(-1f, 1f),
+        offsetY = offsetY.coerceIn(-1f, 1f),
         crop = crop?.normalized()?.takeUnless { it.isFull },
     )
 }
@@ -292,19 +521,50 @@ data class VideoClip(
     val transitionOut: ClipTransition = ClipTransition.NONE,
     val transitionDurationMs: Long = 500L,
     val isFreezeFrame: Boolean = false,
+    val opacity: Float = 1f,
+    val linkGroupId: String? = null,
+    val keyframes: List<ClipKeyframe> = emptyList(),
+    val speedCurvePreset: SpeedCurvePreset = SpeedCurvePreset.NONE,
+    val speedCurvePoints: List<SpeedCurvePoint> = emptyList(),
 ) {
     val safeSpeed: Float get() = speed.coerceIn(0.25f, 4f)
 
-    val sourceSpanMs: Long
-        get() = (trimEndMs.coerceAtMost(sourceDurationMs.coerceAtLeast(100L)) - trimStartMs.coerceAtLeast(0L))
-            .coerceAtLeast(100L)
+    val effectiveSpeedCurve: List<SpeedCurvePoint>
+        get() = when {
+            speedCurvePreset == SpeedCurvePreset.NONE -> emptyList()
+            speedCurvePoints.size >= 2 -> speedCurvePoints
+            else -> speedCurvePreset.defaultPoints()
+        }
 
-    /** Effective playback duration on the timeline after trimming and speed scaling. */
+    val hasSpeedCurve: Boolean
+        get() = mediaType == MediaAssetType.VIDEO && effectiveSpeedCurve.size >= 2
+
+    val maxEditableSourceDurationMs: Long
+        get() = if (mediaType == MediaAssetType.IMAGE) {
+            MAX_IMAGE_DURATION_MS
+        } else {
+            sourceDurationMs.coerceAtLeast(StudioTimebase.minClipDurationMs())
+        }
+
+    val sourceSpanMs: Long
+        get() {
+            val safeStart = trimStartMs.coerceAtLeast(0L)
+            val safeEnd = if (mediaType == MediaAssetType.IMAGE) {
+                trimEndMs.coerceIn(safeStart + 40L, MAX_IMAGE_DURATION_MS)
+            } else {
+                trimEndMs.coerceAtMost(sourceDurationMs.coerceAtLeast(40L))
+            }
+            return (safeEnd - safeStart).coerceAtLeast(40L)
+        }
+
+    /** Effective playback duration on the timeline after trimming and constant or curved speed mapping. */
     val timelineDurationMs: Long
         get() = if (mediaType == MediaAssetType.IMAGE) {
             sourceSpanMs
+        } else if (hasSpeedCurve) {
+            SpeedCurveMapper.computeTimelineDurationMs(sourceSpanMs, effectiveSpeedCurve)
         } else {
-            (sourceSpanMs / safeSpeed).toLong().coerceAtLeast(100L)
+            (sourceSpanMs / safeSpeed).toLong().coerceAtLeast(40L)
         }
 
     val effectiveAudioActive: Boolean
@@ -329,15 +589,26 @@ data class OverlayClip(
     val cornerRadiusFraction: Float = 0.06f,
     val opacity: Float = 1f,
     val muted: Boolean = true,
+    val hasAudio: Boolean = false,
+    val volume: Float = 1f,
+    val rotationDegrees: Float = 0f,
+    val maskShape: LayerMaskShape = LayerMaskShape.ROUNDED_RECT,
+    val maskFeather: Float = 0f,
+    val maskInvert: Boolean = false,
+    val blendMode: LayerBlendMode = LayerBlendMode.NORMAL,
+    val keyframes: List<ClipKeyframe> = emptyList(),
 ) {
     val aspectRatio: Float
-        get() = if (width > 0 && height > 0) (width.toFloat() / height.toFloat()).coerceIn(0.35f, 3.0f) else 16f / 9f
+        get() = if (width > 0 && height > 0) (width.toFloat() / height.toFloat()).coerceIn(0.25f, 4.0f) else 16f / 9f
 
     val timelineDurationMs: Long
-        get() = (trimEndMs - trimStartMs).coerceAtLeast(200L)
+        get() = (trimEndMs - trimStartMs).coerceAtLeast(100L)
 
     val timelineEndMs: Long
         get() = timelineStartMs + timelineDurationMs
+
+    val effectiveAudioActive: Boolean
+        get() = mediaType == MediaAssetType.VIDEO && hasAudio && !muted && volume > 0.001f
 }
 
 @Serializable
@@ -358,14 +629,26 @@ data class AudioClip(
     val voiceEnhance: Boolean = false,
     val loudnessNormalize: Boolean = false,
     val waveform: List<Float> = emptyList(),
+    val reverse: Boolean = false,
+    val pan: Float = 0f, // -1.0 (left) .. 1.0 (right)
+    val duckingEnabled: Boolean = false,
+    val linkGroupId: String? = null,
+    val keyframes: List<ClipKeyframe> = emptyList(),
 ) {
-    val safeSpeed: Float get() = speed.coerceIn(0.5f, 2f)
+    val safeSpeed: Float get() = speed.coerceIn(0.25f, 4f)
+
+    val sourceSpanMs: Long
+        get() = (trimEndMs.coerceAtMost(sourceDurationMs.coerceAtLeast(100L)) - trimStartMs.coerceAtLeast(0L))
+            .coerceAtLeast(100L)
 
     val timelineDurationMs: Long
-        get() = ((trimEndMs - trimStartMs).coerceAtLeast(100L) / safeSpeed).toLong().coerceAtLeast(100L)
+        get() = (sourceSpanMs / safeSpeed).toLong().coerceAtLeast(100L)
 
     val timelineEndMs: Long
         get() = timelineStartMs + timelineDurationMs
+
+    val effectiveAudioActive: Boolean
+        get() = !muted && volume > 0.001f
 }
 
 @Serializable
@@ -387,8 +670,9 @@ data class TextOverlayItem(
     val stylePreset: TextStylePreset = TextStylePreset.SUBTITLE_CLASSIC,
     val animation: TextAnimation = TextAnimation.FADE,
     val isSubtitle: Boolean = false,
+    val timingSource: SubtitleTimingSource = SubtitleTimingSource.MANUAL,
 ) {
-    val durationMs: Long get() = (timelineEndMs - timelineStartMs).coerceAtLeast(200L)
+    val durationMs: Long get() = (timelineEndMs - timelineStartMs).coerceAtLeast(100L)
 }
 
 @Serializable
@@ -441,50 +725,59 @@ data class MediaProject(
     val audioClips: List<AudioClip> = emptyList(),
     val textOverlays: List<TextOverlayItem> = emptyList(),
     val markers: List<TimelineMarker> = emptyList(),
+    val schemaVersion: Int = CURRENT_PROJECT_SCHEMA_VERSION,
+    val revision: Long = 0L,
+    val trackStates: Map<String, TrackState> = emptyMap(),
 ) {
-    /** Computed start/end ranges on the timeline for each main-track video clip, accounting for transition overlap. */
-    fun mainTrackSpans(): List<ClipTimelineSpan> {
-        if (videoClips.isEmpty()) return emptyList()
-        val spans = ArrayList<ClipTimelineSpan>(videoClips.size)
-        var cursor = 0L
-        videoClips.forEachIndexed { index, clip ->
-            val duration = clip.timelineDurationMs
-            val start = cursor
-            val end = start + duration
-            spans += ClipTimelineSpan(index = index, clip = clip, startMs = start, endMs = end)
-            val next = videoClips.getOrNull(index + 1)
-            val overlap = if (next != null && clip.transitionOut != ClipTransition.NONE) {
-                val maxAllowed = (minOf(duration, next.timelineDurationMs) * 0.45).toLong().coerceAtLeast(0L)
-                clip.transitionDurationMs.coerceIn(0L, maxAllowed)
-            } else {
-                0L
-            }
-            cursor = (end - overlap).coerceAtLeast(start + 100L)
-        }
-        return spans
+    fun trackState(track: TrackId): TrackState = trackStates[track.name] ?: TrackState()
+
+    fun isTrackLocked(track: TrackId): Boolean = trackState(track).locked
+
+    fun isTrackHidden(track: TrackId): Boolean = trackState(track).hidden
+
+    fun isTrackAudible(track: TrackId): Boolean {
+        val audioTracks = listOf(TrackId.V1, TrackId.V2, TrackId.A1, TrackId.A2)
+        val anySolo = audioTracks.any { trackState(it).solo }
+        val st = trackState(track)
+        if (st.muted) return false
+        return !anySolo || st.solo
     }
 
+    /** Single resolved timeline representation consumed identically by UI, Preview, and Compiler. */
+    internal fun resolveTimeline(): ResolvedTimeline = MediaRenderPlan.resolve(this)
+
+    /** Computed start/end ranges on the timeline for each main-track video clip, accounting for transition overlap. */
+    fun mainTrackSpans(): List<ClipTimelineSpan> = resolveTimeline().spans
+
+    val mainTrackDurationMs: Long
+        get() = resolveTimeline().mainTrackEndMs
+
     val totalDurationMs: Long
-        get() {
-            val videoEnd = mainTrackSpans().lastOrNull()?.endMs ?: 0L
-            val audioEnd = audioClips.maxOfOrNull { it.timelineEndMs } ?: 0L
-            val textEnd = textOverlays.maxOfOrNull { it.timelineEndMs } ?: 0L
-            val pipEnd = overlayClips.maxOfOrNull { it.timelineEndMs } ?: 0L
-            return maxOf(videoEnd, audioEnd, textEnd, pipEnd)
-        }
+        get() = resolveTimeline().totalDurationMs
 
     fun resolveVideoAt(playheadMs: Long): ActiveClipFrame? {
-        val spans = mainTrackSpans()
+        val timeline = resolveTimeline()
+        val spans = timeline.spans
         if (spans.isEmpty()) return null
-        val clamped = playheadMs.coerceIn(0L, (spans.last().endMs - 1L).coerceAtLeast(0L))
-        // Prefer the later clip during transition overlap so preview shows incoming cut smoothly.
-        val span = spans.lastOrNull { clamped in it.startMs until it.endMs } ?: spans.last()
-        val offsetTimelineMs = (clamped - span.startMs).coerceIn(0L, span.clip.timelineDurationMs)
-        val rawSourceOffset = (offsetTimelineMs * span.clip.safeSpeed).toLong()
-        val sourcePosMs = if (span.clip.reverse) {
-            (span.clip.trimEndMs - rawSourceOffset).coerceIn(span.clip.trimStartMs, span.clip.trimEndMs)
+        if (playheadMs >= timeline.mainTrackEndMs) return null
+        val clamped = playheadMs.coerceIn(0L, (timeline.mainTrackEndMs - 1L).coerceAtLeast(0L))
+        // Half-open [startMs, endMs): prefer incoming clip during transition overlap.
+        val span = spans.lastOrNull { clamped >= it.startMs && clamped < it.endMs } ?: spans.last()
+        return resolveFrameForSpan(span, clamped)
+    }
+
+    fun resolveFrameForSpan(span: ClipTimelineSpan, playheadMs: Long): ActiveClipFrame {
+        val clip = span.clip
+        val offsetTimelineMs = (playheadMs - span.startMs).coerceIn(0L, clip.timelineDurationMs)
+        val rawSourceOffset = if (clip.hasSpeedCurve) {
+            SpeedCurveMapper.mapTimelineToSourceMs(offsetTimelineMs, clip.sourceSpanMs, clip.effectiveSpeedCurve)
         } else {
-            (span.clip.trimStartMs + rawSourceOffset).coerceIn(span.clip.trimStartMs, span.clip.trimEndMs)
+            (offsetTimelineMs * clip.safeSpeed).toLong()
+        }
+        val sourcePosMs = if (clip.reverse) {
+            (clip.trimEndMs - rawSourceOffset).coerceIn(clip.trimStartMs, clip.trimEndMs)
+        } else {
+            (clip.trimStartMs + rawSourceOffset).coerceIn(clip.trimStartMs, clip.trimEndMs)
         }
         return ActiveClipFrame(
             span = span,
@@ -493,25 +786,21 @@ data class MediaProject(
         )
     }
 
-    /** Resolves an active inter-clip transition at [playheadMs] for live preview animation. */
+    /** Resolves an active inter-clip transition at [playheadMs] for live dual-stream preview compositing. */
     fun resolveActiveTransitionAt(playheadMs: Long): ActiveTransitionState? {
-        val spans = mainTrackSpans()
-        if (spans.size < 2) return null
-        for (i in 0 until spans.lastIndex) {
-            val outSpan = spans[i]
-            val inSpan = spans[i + 1]
-            val trans = outSpan.clip.transitionOut
-            if (trans == ClipTransition.NONE) continue
-            val overlapStart = inSpan.startMs
-            val overlapEnd = outSpan.endMs
-            if (overlapEnd > overlapStart && playheadMs in overlapStart..overlapEnd) {
-                val progress = ((playheadMs - overlapStart).toFloat() / (overlapEnd - overlapStart).toFloat())
+        val timeline = resolveTimeline()
+        for (trans in timeline.transitions) {
+            if (trans.overlapMs > 0L && playheadMs >= trans.overlapStartMs && playheadMs < trans.overlapEndMs) {
+                val progress = ((playheadMs - trans.overlapStartMs).toFloat() / trans.overlapMs.toFloat())
                     .coerceIn(0f, 1f)
                 return ActiveTransitionState(
-                    transition = trans,
+                    transition = trans.transition,
                     progress = progress,
-                    outgoingClip = outSpan.clip,
-                    incomingClip = inSpan.clip,
+                    outgoingClip = trans.outgoingSpan.clip,
+                    incomingClip = trans.incomingSpan.clip,
+                    outgoingSpan = trans.outgoingSpan,
+                    incomingSpan = trans.incomingSpan,
+                    overlapMs = trans.overlapMs,
                 )
             }
         }
@@ -526,6 +815,22 @@ data class MediaProject(
             sourceHeight = first?.height ?: 1080,
         )
     }
+
+    /** Content equality ignoring transient metadata timestamps/revision for no-op mutation detection. */
+    fun contentEquals(other: MediaProject): Boolean =
+        id == other.id &&
+            name == other.name &&
+            canvasAspect == other.canvasAspect &&
+            canvasBackgroundColor == other.canvasBackgroundColor &&
+            canvasBlurBackground == other.canvasBlurBackground &&
+            fps == other.fps &&
+            resolution == other.resolution &&
+            videoClips == other.videoClips &&
+            overlayClips == other.overlayClips &&
+            audioClips == other.audioClips &&
+            textOverlays == other.textOverlays &&
+            markers == other.markers &&
+            trackStates == other.trackStates
 }
 
 data class ClipTimelineSpan(
@@ -548,6 +853,9 @@ data class ActiveTransitionState(
     val progress: Float,
     val outgoingClip: VideoClip,
     val incomingClip: VideoClip,
+    val outgoingSpan: ClipTimelineSpan? = null,
+    val incomingSpan: ClipTimelineSpan? = null,
+    val overlapMs: Long = 0L,
 )
 
 @Serializable
@@ -559,7 +867,24 @@ data class ProjectSummary(
     val durationMs: Long,
     val canvasAspect: CanvasAspectRatio,
     val coverPath: String?,
+    val revision: Long = 0L,
+    val missingAssetCount: Int = 0,
 )
+
+data class CorruptedProjectInfo(
+    val id: String,
+    val fileName: String,
+    val filePath: String,
+    val reason: String,
+    val hasBackup: Boolean,
+)
+
+enum class SaveStatus {
+    SAVED,
+    DIRTY,
+    SAVING,
+    FAILED,
+}
 
 enum class SelectionKind {
     NONE,
@@ -572,12 +897,14 @@ enum class SelectionKind {
 data class TimelineSelection(
     val kind: SelectionKind = SelectionKind.NONE,
     val itemId: String? = null,
+    val multiClipIds: Set<String> = emptySet(),
 )
 
 enum class ExportPhase {
     IDLE,
     PREPARING,
     RENDERING,
+    CANCELLING,
     FINALIZING,
     COMPLETED,
     CANCELLED,
@@ -595,13 +922,22 @@ data class ExportProgressState(
     val elapsedMs: Long = 0L,
     val errorMessage: String? = null,
     val logTail: String = "",
+    val jobId: String? = null,
+    val projectId: String? = null,
+    val projectRevision: Long = 0L,
+    val probeSummary: String? = null,
 ) {
     val active: Boolean
-        get() = phase == ExportPhase.PREPARING || phase == ExportPhase.RENDERING || phase == ExportPhase.FINALIZING
+        get() = phase == ExportPhase.PREPARING ||
+            phase == ExportPhase.RENDERING ||
+            phase == ExportPhase.CANCELLING ||
+            phase == ExportPhase.FINALIZING
 }
 
 data class SmartTaskState(
     val busy: Boolean = false,
+    val cancelling: Boolean = false,
+    val jobId: String? = null,
     val label: String = "",
     val progress: Float? = null,
     val lastMessage: String? = null,
@@ -610,6 +946,7 @@ data class SmartTaskState(
 
 data class MediaStudioState(
     val projects: List<ProjectSummary> = emptyList(),
+    val corruptedProjects: List<CorruptedProjectInfo> = emptyList(),
     val activeProject: MediaProject = MediaProject(),
     val inEditor: Boolean = false,
     val selection: TimelineSelection = TimelineSelection(),
@@ -625,11 +962,14 @@ data class MediaStudioState(
     val canRedo: Boolean = false,
     val undoCount: Int = 0,
     val redoCount: Int = 0,
+    val saveStatus: SaveStatus = SaveStatus.SAVED,
+    val lastSaveError: String? = null,
     val exportSettings: ExportSettings = ExportSettings(),
     val exportState: ExportProgressState = ExportProgressState(),
     val smartTask: SmartTaskState = SmartTaskState(),
     val collabEvents: List<AiCollabEvent> = emptyList(),
     val importingMedia: Boolean = false,
+    val importProgressText: String? = null,
     val bannerMessage: String? = null,
 )
 
@@ -647,13 +987,41 @@ internal fun formatTimecodeMs(ms: Long, includeTenths: Boolean = true): String {
 }
 
 internal fun formatFrameTimecodeMs(ms: Long, fps: Int): String {
-    val safe = ms.coerceAtLeast(0L)
     val safeFps = fps.coerceIn(15, 60)
-    val totalSeconds = safe / 1000L
-    val minutes = totalSeconds / 60L
+    val totalFrames = StudioTimebase.frameIndexFromMs(ms, safeFps)
+    val frame = totalFrames % safeFps
+    val totalSeconds = totalFrames / safeFps
     val seconds = totalSeconds % 60L
-    val frame = (((safe % 1000L) * safeFps) / 1000L).coerceIn(0L, (safeFps - 1).toLong())
+    val minutes = totalSeconds / 60L
     return String.format(Locale.ROOT, "%02d:%02d:%02d", minutes, seconds, frame)
+}
+
+internal fun parseTimecodeToMs(raw: String, fps: Int = 30): Long? {
+    val clean = raw.trim()
+    if (clean.isEmpty()) return null
+    // Pure numeric seconds (e.g. "12.5" or "5")
+    clean.toDoubleOrNull()?.let { sec ->
+        if (sec.isFinite() && sec >= 0.0) return (sec * 1000.0).toLong()
+    }
+    val parts = clean.split(':')
+    return when (parts.size) {
+        2 -> {
+            val min = parts[0].toLongOrNull() ?: return null
+            val secDouble = parts[1].toDoubleOrNull() ?: return null
+            if (min < 0L || !secDouble.isFinite() || secDouble < 0.0) return null
+            ((min * 60.0 + secDouble) * 1000.0).toLong()
+        }
+        3 -> {
+            val a = parts[0].toLongOrNull() ?: return null
+            val b = parts[1].toLongOrNull() ?: return null
+            val c = parts[2].toLongOrNull() ?: return null
+            if (a < 0L || b < 0L || c < 0L) return null
+            // MM:SS:FF
+            val totalFrames = (a * 60L + b) * fps.coerceIn(15, 60) + c.coerceAtMost((fps.coerceIn(15, 60) - 1).toLong())
+            StudioTimebase.msFromFrameIndex(totalFrames, fps)
+        }
+        else -> null
+    }
 }
 
 internal fun formatSrtTimeMs(ms: Long): String {
@@ -706,6 +1074,7 @@ internal fun parseSrtContent(srt: String): List<TextOverlayItem> {
             backgroundColorArgb = TextStylePreset.SUBTITLE_CLASSIC.backgroundColorArgb,
             animation = TextAnimation.NONE,
             isSubtitle = true,
+            timingSource = SubtitleTimingSource.SRT_IMPORT,
         )
     }
     return results
@@ -717,3 +1086,9 @@ internal fun buildSrtContent(items: List<TextOverlayItem>): String =
             "${index + 1}\n${formatSrtTimeMs(item.timelineStartMs)} --> ${formatSrtTimeMs(item.timelineEndMs)}\n${item.text.trim()}"
         }
         .joinToString("\n\n")
+
+internal fun volumeToDb(volume: Float): String {
+    if (volume <= 0.001f) return "-∞ dB"
+    val db = 20.0 * kotlin.math.log10(volume.toDouble())
+    return String.format(Locale.ROOT, "%+.1f dB", db)
+}

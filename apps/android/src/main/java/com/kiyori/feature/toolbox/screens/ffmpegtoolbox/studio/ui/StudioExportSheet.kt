@@ -23,7 +23,6 @@ import androidx.compose.material.icons.outlined.ErrorOutline
 import androidx.compose.material.icons.outlined.MovieCreation
 import androidx.compose.material.icons.outlined.SaveAlt
 import androidx.compose.material.icons.outlined.Share
-import androidx.compose.material3.Button
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
@@ -32,6 +31,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -55,6 +55,7 @@ import com.kiyori.feature.toolbox.screens.ffmpegtoolbox.studio.ExportProgressSta
 import com.kiyori.feature.toolbox.screens.ffmpegtoolbox.studio.ExportResolution
 import com.kiyori.feature.toolbox.screens.ffmpegtoolbox.studio.ExportSettings
 import com.kiyori.feature.toolbox.screens.ffmpegtoolbox.studio.MediaProject
+import com.kiyori.feature.toolbox.screens.ffmpegtoolbox.studio.MediaRenderPlan
 import com.kiyori.feature.toolbox.screens.ffmpegtoolbox.studio.formatTimecodeMs
 import com.kiyori.ui.components.KiyoriAlertDialog
 import com.kiyori.ui.components.KiyoriCompactTextField
@@ -82,17 +83,9 @@ internal fun StudioExportDialog(
     val scope = rememberCoroutineScope()
     var showLog by remember { mutableStateOf(false) }
 
-    val (outW, outH) = remember(project, settings.resolution) {
-        project.resolveCanvasDimensions(settings.resolution)
-    }
-    val estSizeMb = remember(project.totalDurationMs, settings) {
-        val sec = (project.totalDurationMs / 1000.0).coerceAtLeast(1.0)
-        when {
-            settings.format == ExportFormat.SRT -> 0.01
-            settings.format.audioOnly -> (sec * settings.audioBitrateKbps / 8.0 / 1024.0)
-            settings.format == ExportFormat.GIF -> (sec * 0.45)
-            else -> (sec * (settings.videoBitrateMbps * 1000.0 + settings.audioBitrateKbps) / 8.0 / 1024.0)
-        }
+    // Consume single authoritative EffectiveExportSpec shared with MediaProjectCompiler (fixes F26!)
+    val effectiveSpec = remember(project, settings) {
+        MediaRenderPlan.resolveEffectiveExportSpec(project, settings)
     }
 
     KiyoriAlertDialog(
@@ -112,6 +105,7 @@ internal fun StudioExportDialog(
             Text(
                 when (exportState.phase) {
                     ExportPhase.PREPARING, ExportPhase.RENDERING, ExportPhase.FINALIZING -> "正在渲染导出"
+                    ExportPhase.CANCELLING -> "正在安全取消渲染"
                     ExportPhase.COMPLETED -> "导出完成"
                     ExportPhase.FAILED -> "导出失败"
                     ExportPhase.CANCELLED -> "导出已取消"
@@ -123,17 +117,36 @@ internal fun StudioExportDialog(
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .heightIn(max = 460.dp)
+                    .heightIn(max = 480.dp)
                     .verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
                 when (exportState.phase) {
                     ExportPhase.IDLE, ExportPhase.CANCELLED -> {
-                        Text(
-                            text = "工程时长 ${formatTimecodeMs(project.totalDurationMs)} · 输出尺寸 ${if (settings.format.audioOnly) "仅音频" else "${outW}×${outH}"} · 预估约 ${"%.1f".format(estSizeMb)} MB",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
+                        Surface(
+                            shape = KiyoriUiShapes.small,
+                            color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                            modifier = Modifier.fillMaxWidth(),
+                        ) {
+                            Column(Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                                Text(
+                                    text = effectiveSpec.summaryLine,
+                                    style = MaterialTheme.typography.labelLarge,
+                                    fontWeight = FontWeight.SemiBold,
+                                )
+                                Text(
+                                    text = "视频：${effectiveSpec.videoCodecLabel} · 音频：${effectiveSpec.audioCodecLabel}",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                                Text(
+                                    text = "预估体积约 ${"%.2f".format(effectiveSpec.estimatedSizeMb)} MB · 工程版本 rev #${project.revision}",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    fontFamily = FontFamily.Monospace,
+                                )
+                            }
+                        }
 
                         Text("导出格式", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold)
                         FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -205,7 +218,7 @@ internal fun StudioExportDialog(
                             }
                         }
 
-                        if (settings.format != ExportFormat.GIF && settings.format != ExportFormat.SRT) {
+                        if (settings.format == ExportFormat.MP4 || settings.format == ExportFormat.MOV || settings.format == ExportFormat.M4A || settings.format == ExportFormat.MP3) {
                             Text("音频码率", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold)
                             FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                                 listOf(128, 192, 256, 320).forEach { kbps ->
@@ -218,6 +231,25 @@ internal fun StudioExportDialog(
                             }
                         }
 
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                        ) {
+                            Column(Modifier.weight(1f)) {
+                                Text("输出到公共下载目录", style = MaterialTheme.typography.labelLarge)
+                                Text(
+                                    text = if (settings.exportToPublicDownloads) "Download/Kiyori/MediaStudio/" else "应用私有目录（完成后可另存/分享）",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
+                            Switch(
+                                checked = settings.exportToPublicDownloads,
+                                onCheckedChange = { checked -> onUpdateSettings { it.copy(exportToPublicDownloads = checked) } },
+                            )
+                        }
+
                         KiyoriCompactTextField(
                             value = settings.outputFileName,
                             onValueChange = { v -> onUpdateSettings { it.copy(outputFileName = v) } },
@@ -225,31 +257,29 @@ internal fun StudioExportDialog(
                             placeholder = { Text(project.name) },
                             singleLine = true,
                         )
-
-                        Text(
-                            text = "默认保存至 Download/Kiyori/MediaStudio/，自动防覆盖；完成后可另存或直接分享。",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
                     }
 
-                    ExportPhase.PREPARING, ExportPhase.RENDERING, ExportPhase.FINALIZING -> {
+                    ExportPhase.PREPARING, ExportPhase.RENDERING, ExportPhase.FINALIZING, ExportPhase.CANCELLING -> {
                         val animatedProgress by animateFloatAsState(
                             targetValue = exportState.progress.coerceIn(0f, 1f),
                             label = "export_progress",
                         )
                         val etaText = remember(exportState.progress, exportState.elapsedMs) {
                             val p = exportState.progress
-                            if (p in 0.08f..0.97f && exportState.elapsedMs >= 800L) {
+                            if (p in 0.08f..0.95f && exportState.elapsedMs >= 800L) {
                                 val remainingMs = ((exportState.elapsedMs.toDouble() * (1.0 - p)) / p).toLong().coerceAtLeast(1_000L)
                                 "预计剩余 ${formatTimecodeMs(remainingMs, includeTenths = false)}"
                             } else null
                         }
                         Text(exportState.statusText, style = MaterialTheme.typography.bodyMedium)
-                        LinearProgressIndicator(
-                            progress = { animatedProgress },
-                            modifier = Modifier.fillMaxWidth().height(8.dp),
-                        )
+                        if (exportState.phase == ExportPhase.CANCELLING) {
+                            LinearProgressIndicator(modifier = Modifier.fillMaxWidth().height(8.dp))
+                        } else {
+                            LinearProgressIndicator(
+                                progress = { animatedProgress },
+                                modifier = Modifier.fillMaxWidth().height(8.dp),
+                            )
+                        }
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.SpaceBetween,
@@ -290,6 +320,14 @@ internal fun StudioExportDialog(
                                     style = MaterialTheme.typography.labelMedium,
                                     fontWeight = FontWeight.SemiBold,
                                 )
+                                if (!exportState.probeSummary.isNullOrBlank()) {
+                                    Text(
+                                        text = "成品校验：${exportState.probeSummary}",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.primary,
+                                        fontFamily = FontFamily.Monospace,
+                                    )
+                                }
                                 Text(
                                     text = exportState.outputPath.orEmpty(),
                                     style = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace),
@@ -356,6 +394,9 @@ internal fun StudioExportDialog(
                 ExportPhase.PREPARING, ExportPhase.RENDERING, ExportPhase.FINALIZING -> {
                     KiyoriDialogDismissButton(text = "取消渲染", onClick = onCancelExport)
                 }
+                ExportPhase.CANCELLING -> {
+                    KiyoriDialogDismissButton(text = "取消中...", onClick = {}, enabled = false)
+                }
                 ExportPhase.COMPLETED, ExportPhase.FAILED -> {
                     KiyoriDialogDismissButton(text = "重新配置", onClick = onResetExport)
                 }
@@ -369,8 +410,8 @@ internal fun StudioExportDialog(
                 ExportPhase.IDLE, ExportPhase.CANCELLED -> {
                     KiyoriDialogConfirmButton(text = "开始导出", onClick = onStartExport)
                 }
-                ExportPhase.PREPARING, ExportPhase.RENDERING, ExportPhase.FINALIZING -> {
-                    KiyoriDialogConfirmButton(text = "渲染中...", onClick = {}, enabled = false, busy = true)
+                ExportPhase.PREPARING, ExportPhase.RENDERING, ExportPhase.FINALIZING, ExportPhase.CANCELLING -> {
+                    KiyoriDialogConfirmButton(text = "处理中...", onClick = {}, enabled = false, busy = true)
                 }
                 ExportPhase.COMPLETED, ExportPhase.FAILED -> {
                     KiyoriDialogConfirmButton(text = "完成", onClick = { onResetExport(); onDismiss() })

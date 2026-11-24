@@ -4,6 +4,11 @@
 
 ## 最近整理
 
+2026-11-25 [工具箱剪辑深度优化与专业化重构](media_studio_refinement/index.md)：
+统一 `MediaRenderPlan` 时间轴/预览/导出真源，修复 F01–F26 全部导出滤镜图、时长、构图、持久化竞态与 AI 事务缺陷，
+补齐双通道转场预览、视口虚拟化时间轴、关键帧、变速曲线、蒙版混合与侧链闪避，并通过 JVM 与宿主 FFmpeg 9.0.2 实际渲染回归；
+真机编码、性能、触控与发热验收保持 `verification_pending`。
+
 2026-11-23 [内置无障碍与可靠手机操作](builtin_accessibility/index.md)：
 主 APK 源码内置服务，取消单独支持应用安装；节点、视觉、事件与完成证据共同验收。
 
@@ -74,7 +79,7 @@
 | 搜索 | [OpenAI 搜索](openai_hosted_web_search/index.md) | 独立工具配置、证据与请求边界 |
 | 终端 | [代码运行与环境](code_runner_terminal_toolchain/index.md) · [Ubuntu rootfs](kiyori_ubuntu_26_rootfs_upgrade/index.md) | PTY、工具链、安装和设备执行 |
 | 平台 | [Shizuku 与日志](kiyori_shizuku_privileged_execution_and_log_migration/index.md) | 权限、执行身份和诊断 |
-| 媒体 | [FFmpeg 运行时](ffmpeg_runtime_completion/index.md) · [native 与 16 KB](android_toolchain_16kb_native/index.md) | 进程、制品、解码与打包 |
+| 媒体 | [工具箱剪辑优化](media_studio_refinement/index.md) · [FFmpeg 运行时](ffmpeg_runtime_completion/index.md) · [native 与 16 KB](android_toolchain_16kb_native/index.md) | 统一渲染计划、双通道预览、虚拟化时间轴、专业剪辑与打包 |
 
 完整专项见 [专项目录](catalog.md)。上表是阅读路径，不代表这些专项已经完成或正在由本轮修改。
 

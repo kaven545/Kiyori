@@ -673,6 +673,12 @@
 | [01_version_range_button_state.md](TODO/market_version_download_state/01_version_range_button_state.md) | 版本范围按钮状态 |
 | [index.md](TODO/market_version_download_state/index.md) | 市场版本范围下载状态 |
 
+## docs/TODO/media_studio_refinement
+
+| 文档 | 用途或标题 |
+| --- | --- |
+| [index.md](TODO/media_studio_refinement/index.md) | 工具箱剪辑深度优化与专业化重构 |
+
 ## docs/TODO/memory_knowledge_refinement
 
 | 文档 | 用途或标题 |

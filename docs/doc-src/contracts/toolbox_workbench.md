@@ -63,22 +63,25 @@ status: active
 工具箱 `toolbox.ffmpeg_toolbox`（`Screen.FFmpegToolbox`，目录与草稿箱顶栏展示名统一为「剪辑」）为原生 Material 3
 多轨音视频剪辑工作台，并保留原有高级 FFmpeg 终端与快捷命令能力。
 
-- 唯一状态所有者：`MediaStudioWorkspace`（进程单例）持有本地草稿列表、当前工程（主视频/图片轨 V1、
-  画中画轨 V2、多行自动排布文字/字幕轨 T1、双轨音频 A1/A2、时间轴标记）、播放头与 `seekGeneration`、
-  50 步撤销/重做栈（支持滑块/拖拽手势原子批提交与异步防抖落盘）、渲染导出进度与人机协同操作日志；
-  草稿持久化在 `KiyoriPaths.mediaStudioProjectsDir`。
-- 预览与时间轴：实时预览使用 Media3 `ExoPlayer` + 硬件 `TextureView`（API 31+ 通过 `RenderEffect` 实时渲染
-  12 套滤镜、八通道调色与高斯模糊），配合 60fps 帧时钟、概览进度条、磁吸居中辅助线与可缩放/拖拽图层；
-  时间轴采用密度无关 DP 缩放（支持双指捏合缩放、吸附开关、原声一键静音、V1/V2/T1/A1/A2 实时拖拽裁剪与
-  时间标尺点击跳转）；文字与字幕导出通过 Android 原生文本排版渲染为透明 RGBA PNG 后由 FFmpeg `overlay`
-  合成，保证中文与 Emoji 所见即所得。
-- 编码与导出合同：所有渲染输出仍由 `:ffmpeg` 独立进程的 `FFmpegRuntimeClient` 执行，H.264 使用
+- 唯一状态所有者与渲染契约：`MediaStudioWorkspace`（进程单例）通过单一串行锁与有序单线程落盘队列持有本地草稿列表、
+  当前工程（schema v2，向后兼容 v1 JSON 迁移；包含主视频/图片轨 V1、画中画轨 V2、多行文字/字幕轨 T1、
+  双轨音频 A1/A2、轨道静音/隐藏/锁定状态、关键帧、变速曲线、蒙版与混合模式及时间轴标记）、播放头与 `seekGeneration`、
+  50 步撤销/重做栈、单调修订号与落盘状态；草稿原子写入 `KiyoriPaths.mediaStudioProjectsDir` 并维护 `.json.bak` 备份与损坏恢复提示。
+  时间轴、预览与导出共享统一 `MediaRenderPlan`（帧精度 `StudioTimebase`、转场重叠防溢出、尾部延长、调色矩阵、文字归一化排版、
+  变速曲线映射、关键帧求值与有效导出规格），不各自计算第二套时长或构图规则。
+- 预览、时间轴与交互：实时预览基于双视频通道 Media3 `ExoPlayer`（支持同时叠加出/入段转场合成）、专用视频 PiP 播放器、
+  倒放逐帧步进与并发多轨混音（主轨/PiP/A1/A2，含超 100% 增益 `LoudnessEnhancer`）；时间轴采用视口虚拟化绘制、
+  固定左侧轨道头（静音/隐藏/锁定）、真实去零拷贝采样波形、原始位移累加吸附、长按多选与精确数值/时间码输入，支持窄屏、
+  横屏分栏与大字体无裁切布局；实际设备触控、编码性能与真机所见即所得仍按真机验收矩阵单独核验。
+- 编码与导出合同：所有渲染与探测委托 `:ffmpeg` 独立进程的 `FFmpegRuntimeClient` 执行，H.264 使用
   `libopenh264`、`constrained_baseline`、`yuv420p`，音频使用 `aac` / `libmp3lame` / `pcm_s16le`，
-  支持画面/音频淡入淡出与转场；通过临时 `-progress` 文件（兼容 `out_time_us` / `out_time` / `progress=end`）
-  轮询实时进度、FPS、速率与预计剩余时间并支持协程取消；默认写入 `Download/Kiyori/MediaStudio/` 且自动避让同名覆盖。
-- 人机 AI 协同：内置 `media_studio` 工具与 `assets/packages/media_studio.js` 直接读写同一 `MediaStudioWorkspace`，
-  工作台内的“AI 协同”面板同时提供自然语言编辑、智能去气口（`silencedetect`）、自动分镜（`scenedetect`）、
-  音频节拍卡点与语音识别自动字幕（复用共享 STT 配置）；AI 修改与人工操作共享撤销栈。
+  GIF 导出严格无音频流，主轨拼接与转场统一归一化时间基与像素格式，纯音频导出复用主轨 `acrossfade`，尾部音频/叠层自动补黑与静音；
+  导出引擎统一持有并发/取消状态（`CANCELLING` 等待子进程退出后清理临时目录），增量读取 `-progress`，通过目标预留、
+  同目录 `.part` `fsync` 原子提交并调用 `probeMedia` 复核产物；默认写入 `Download/Kiyori/MediaStudio/`（可切应用私有导出目录）。
+- 人机 AI 协同与智能分析：`media_studio` 内置工具（`schema_version = 2`）与 `assets/packages/media_studio.js` 直接读写同一
+  `MediaStudioWorkspace` 并返回修订号与 `changed_ids`；工作台内「AI 协同」采用全计划前置校验与单步撤销事务执行，
+  任意动作失败或无法执行时整体回滚，不返回虚假成功；智能去气口、自动分镜、流式 PCM 波形/节拍卡点与按实际混音时间轴分段识别的自动字幕
+  均校验 `FFmpegRuntimeClient` 执行结果并绑定工程 ID 与修订号。
 - 高级终端兼容：`FFmpegWorkbenchViewModel` 与 `FFmpegCommandBuilder` 完整保留在工作台「FFmpeg」面板中，
   沿用 `-nostdin -n`、模板只填入不自动执行及运行时查询互斥合同。
 

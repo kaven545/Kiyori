@@ -107,13 +107,22 @@ import com.kiyori.feature.toolbox.screens.ffmpegtoolbox.studio.CollabActor
 import com.kiyori.feature.toolbox.screens.ffmpegtoolbox.studio.ColorGrade
 import com.kiyori.feature.toolbox.screens.ffmpegtoolbox.studio.ExportResolution
 import com.kiyori.feature.toolbox.screens.ffmpegtoolbox.studio.FilterPreset
+import com.kiyori.feature.toolbox.screens.ffmpegtoolbox.studio.KeyframeEasing
+import com.kiyori.feature.toolbox.screens.ffmpegtoolbox.studio.KeyframeProperty
+import com.kiyori.feature.toolbox.screens.ffmpegtoolbox.studio.LayerBlendMode
+import com.kiyori.feature.toolbox.screens.ffmpegtoolbox.studio.LayerMaskShape
+import com.kiyori.feature.toolbox.screens.ffmpegtoolbox.studio.MAX_IMAGE_DURATION_MS
+import com.kiyori.feature.toolbox.screens.ffmpegtoolbox.studio.MediaAssetType
 import com.kiyori.feature.toolbox.screens.ffmpegtoolbox.studio.MediaStudioState
 import com.kiyori.feature.toolbox.screens.ffmpegtoolbox.studio.MediaStudioWorkspace
 import com.kiyori.feature.toolbox.screens.ffmpegtoolbox.studio.SelectionKind
+import com.kiyori.feature.toolbox.screens.ffmpegtoolbox.studio.SpeedCurvePreset
 import com.kiyori.feature.toolbox.screens.ffmpegtoolbox.studio.TextAnimation
 import com.kiyori.feature.toolbox.screens.ffmpegtoolbox.studio.TextStylePreset
 import com.kiyori.feature.toolbox.screens.ffmpegtoolbox.studio.formatTimecodeMs
+import com.kiyori.feature.toolbox.screens.ffmpegtoolbox.studio.volumeToDb
 import com.kiyori.ui.components.KiyoriCompactTextField
+import com.kiyori.ui.components.KiyoriTextInputDialog
 import com.kiyori.ui.components.ToolboxTextOutput
 import kotlin.math.abs
 import kotlin.math.roundToInt
@@ -317,40 +326,133 @@ private fun EditInspector(
         SmallActionChip("分离音频", Icons.Outlined.MusicNote, enabled = clip.hasAudio && !clip.audioSeparated) {
             workspace.separateAudioFromClip(clip.id)
         }
+        if (clip.audioSeparated) {
+            SmallActionChip("恢复原声", Icons.AutoMirrored.Outlined.VolumeUp) {
+                workspace.restoreOriginalAudioForClip(clip.id)
+            }
+        }
+        if (clip.linkGroupId != null) {
+            SmallActionChip("解除音画链接", Icons.Outlined.SwapHoriz) {
+                workspace.unlinkAudioGroup(clip.linkGroupId)
+            }
+        }
         SmallActionChip("复制", Icons.Outlined.ContentCopy) { workspace.duplicateVideoClip(clip.id) }
         SmallActionChip("左移", Icons.AutoMirrored.Outlined.ArrowBack) { workspace.moveVideoClip(clip.id, -1) }
         SmallActionChip("右移", Icons.AutoMirrored.Outlined.ArrowForward) { workspace.moveVideoClip(clip.id, 1) }
         SmallActionChip("删除", Icons.Outlined.DeleteOutline, danger = true) { workspace.deleteVideoClip(clip.id) }
     }
 
+    if (clip.mediaType == MediaAssetType.IMAGE) {
+        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))
+        UndoableLabeledSlider(
+            label = "图片持续时长",
+            valueText = "${"%.1f".format(clip.timelineDurationMs / 1000f)}s",
+            value = clip.timelineDurationMs / 1000f,
+            range = 0.5f..120f,
+            defaultValue = 4.0f,
+            unit = "秒",
+            workspace = workspace,
+            commitSummary = "调整图片持续时长",
+            onValueChange = { sec ->
+                val ms = (sec * 1000L).toLong().coerceIn(200L, MAX_IMAGE_DURATION_MS)
+                workspace.trimVideoClip(clip.id, 0L, ms, recordUndo = false)
+            },
+            onReset = { workspace.setImageClipDuration(clip.id, 4_000L) },
+        )
+    }
+
     HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))
 
-    // Speed Presets & Undoable Slider
+    // Speed Presets, Curve Speed & Undoable Slider
     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-            Text("变速", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold)
-            Text("${"%.2f".format(clip.safeSpeed)}x", style = MaterialTheme.typography.labelMedium, fontFamily = FontFamily.Monospace)
+            Text("变速与曲线变速", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold)
+            Text(
+                if (clip.hasSpeedCurve) clip.speedCurvePreset.label else "${"%.2f".format(clip.safeSpeed)}x",
+                style = MaterialTheme.typography.labelMedium,
+                fontFamily = FontFamily.Monospace,
+            )
         }
-        FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             listOf(0.5f, 0.75f, 1.0f, 1.5f, 2.0f, 3.0f).forEach { spd ->
                 FilterChip(
-                    selected = abs(clip.safeSpeed - spd) < 0.04f,
-                    onClick = { workspace.updateVideoClip(clip.id, summary = "调整倍速 ${spd}x") { it.copy(speed = spd) } },
+                    selected = !clip.hasSpeedCurve && abs(clip.safeSpeed - spd) < 0.04f,
+                    onClick = {
+                        workspace.updateVideoClip(clip.id, summary = "调整倍速 ${spd}x") {
+                            it.copy(speed = spd, speedCurvePreset = SpeedCurvePreset.NONE, speedCurvePoints = emptyList())
+                        }
+                    },
                     label = { Text("${spd}x") },
                 )
             }
         }
-        UndoableLabeledSlider(
-            label = "自定义倍速",
-            valueText = "${"%.2f".format(clip.safeSpeed)}x",
-            value = clip.safeSpeed,
-            range = 0.25f..4.0f,
-            defaultValue = 1.0f,
-            workspace = workspace,
-            commitSummary = "调整片段倍速",
-            onValueChange = { v -> workspace.updateVideoClip(clip.id, recordUndo = false) { it.copy(speed = (v * 20f).roundToInt() / 20f) } },
-            onReset = { workspace.updateVideoClip(clip.id, summary = "还原正常倍速") { it.copy(speed = 1f) } },
-        )
+        if (clip.mediaType == MediaAssetType.VIDEO) {
+            Text("曲线变速预设", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                SpeedCurvePreset.entries.filter { it != SpeedCurvePreset.CUSTOM }.forEach { preset ->
+                    FilterChip(
+                        selected = clip.speedCurvePreset == preset,
+                        onClick = { workspace.setClipSpeedCurve(clip.id, preset) },
+                        label = { Text(preset.label) },
+                    )
+                }
+            }
+        }
+        if (!clip.hasSpeedCurve) {
+            UndoableLabeledSlider(
+                label = "自定义倍速",
+                valueText = "${"%.2f".format(clip.safeSpeed)}x",
+                value = clip.safeSpeed,
+                range = 0.25f..4.0f,
+                defaultValue = 1.0f,
+                unit = "x",
+                workspace = workspace,
+                commitSummary = "调整片段倍速",
+                onValueChange = { v -> workspace.updateVideoClip(clip.id, recordUndo = false) { it.copy(speed = (v * 20f).roundToInt() / 20f) } },
+                onReset = { workspace.updateVideoClip(clip.id, summary = "还原正常倍速") { it.copy(speed = 1f) } },
+            )
+        }
+    }
+
+    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))
+
+    // Keyframe Controls at Playhead (Stage D closed-loop!)
+    val activeSpan = project.mainTrackSpans().firstOrNull { it.clip.id == clip.id }
+    val localOffsetMs = if (activeSpan != null) (state.playheadMs - activeSpan.startMs).coerceIn(0L, clip.timelineDurationMs) else 0L
+    var selectedEasing by remember { mutableStateOf(KeyframeEasing.EASE_IN_OUT) }
+    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
+            Text("关键帧 (${clip.keyframes.size}) · @${formatTimecodeMs(localOffsetMs)}", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold)
+            if (clip.keyframes.isNotEmpty()) {
+                TextButton(onClick = {
+                    workspace.updateVideoClip(clip.id, summary = "清空片段关键帧") { it.copy(keyframes = emptyList()) }
+                }) { Text("清空") }
+            }
+        }
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            SmallActionChip("✦ 缩放关键帧", Icons.Outlined.AutoAwesome) {
+                workspace.upsertClipKeyframe(SelectionKind.VIDEO_CLIP, clip.id, localOffsetMs, KeyframeProperty.SCALE, clip.transform.scale, selectedEasing)
+            }
+            SmallActionChip("✦ 位置关键帧", Icons.Outlined.AutoAwesome) {
+                workspace.upsertClipKeyframe(SelectionKind.VIDEO_CLIP, clip.id, localOffsetMs, KeyframeProperty.OFFSET_X, clip.transform.offsetX, selectedEasing)
+                workspace.upsertClipKeyframe(SelectionKind.VIDEO_CLIP, clip.id, localOffsetMs, KeyframeProperty.OFFSET_Y, clip.transform.offsetY, selectedEasing)
+            }
+            SmallActionChip("✦ 不透明度关键帧", Icons.Outlined.AutoAwesome) {
+                workspace.upsertClipKeyframe(SelectionKind.VIDEO_CLIP, clip.id, localOffsetMs, KeyframeProperty.OPACITY, clip.opacity, selectedEasing)
+            }
+            SmallActionChip("✦ 音量关键帧", Icons.Outlined.AutoAwesome) {
+                workspace.upsertClipKeyframe(SelectionKind.VIDEO_CLIP, clip.id, localOffsetMs, KeyframeProperty.VOLUME, clip.volume, selectedEasing)
+            }
+        }
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            listOf(KeyframeEasing.LINEAR, KeyframeEasing.EASE_IN_OUT, KeyframeEasing.HOLD).forEach { ease ->
+                FilterChip(
+                    selected = selectedEasing == ease,
+                    onClick = { selectedEasing = ease },
+                    label = { Text(ease.label) },
+                )
+            }
+        }
     }
 
     HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))
@@ -536,16 +638,23 @@ private fun AudioInspector(
                 it.copy(muted = !it.muted, volume = if (it.muted && it.volume < 0.05f) 0.85f else it.volume)
             }
         }
-        SmallActionChip("压低配乐 25%", Icons.Outlined.GraphicEq) {
-            workspace.updateAudioClip(audio.id, summary = "背景音乐闪避至 25%") { it.copy(volume = 0.25f, muted = false) }
+        SmallActionChip("静态压低至 25%", Icons.Outlined.GraphicEq) {
+            workspace.updateAudioClip(audio.id, summary = "静态压低音轨至 25%") { it.copy(volume = 0.25f, muted = false) }
+        }
+        SmallActionChip(if (audio.reverse) "取消倒放" else "音频倒放", Icons.Outlined.Refresh, selected = audio.reverse) {
+            workspace.updateAudioClip(audio.id, summary = if (audio.reverse) "取消音频倒放" else "开启音频倒放") { it.copy(reverse = !it.reverse) }
         }
         SmallActionChip(if (audio.trackIndex == 0) "移至 A2 配音轨" else "移至 A1 音乐轨", Icons.Outlined.SwapHoriz) {
             workspace.updateAudioClip(audio.id, summary = "切换音频轨道") { it.copy(trackIndex = if (it.trackIndex == 0) 1 else 0) }
         }
+        SmallActionChip("✦ 音量关键帧", Icons.Outlined.AutoAwesome) {
+            val offsetMs = (state.playheadMs - audio.timelineStartMs).coerceIn(0L, audio.timelineDurationMs)
+            workspace.upsertClipKeyframe(SelectionKind.AUDIO_CLIP, audio.id, offsetMs, KeyframeProperty.VOLUME, audio.volume)
+        }
     }
 
     UndoableLabeledSlider(
-        label = "音轨音量",
+        label = "音轨音量 (${volumeToDb(audio.volume)})",
         valueText = "${(audio.volume * 100).roundToInt()}%",
         value = audio.volume,
         range = 0f..2f,
@@ -556,10 +665,25 @@ private fun AudioInspector(
         onReset = { workspace.updateAudioClip(audio.id, summary = "还原音轨音量") { it.copy(volume = 0.85f, muted = false) } },
     )
     UndoableLabeledSlider(
+        label = "左右声道平衡 (Pan)",
+        valueText = when {
+            audio.pan < -0.05f -> "L ${(-audio.pan * 100).roundToInt()}%"
+            audio.pan > 0.05f -> "R ${(audio.pan * 100).roundToInt()}%"
+            else -> "居中"
+        },
+        value = audio.pan,
+        range = -1f..1f,
+        defaultValue = 0f,
+        workspace = workspace,
+        commitSummary = "调整音频声道平衡",
+        onValueChange = { v -> workspace.updateAudioClip(audio.id, recordUndo = false) { it.copy(pan = v.coerceIn(-1f, 1f)) } },
+        onReset = { workspace.updateAudioClip(audio.id, summary = "居中声道平衡") { it.copy(pan = 0f) } },
+    )
+    UndoableLabeledSlider(
         label = "音频变速",
         valueText = "${"%.2f".format(audio.safeSpeed)}x",
         value = audio.safeSpeed,
-        range = 0.5f..2.0f,
+        range = 0.25f..4.0f,
         defaultValue = 1.0f,
         workspace = workspace,
         commitSummary = "调整音频倍速",
@@ -611,6 +735,18 @@ private fun AudioInspector(
             Switch(
                 checked = audio.loudnessNormalize,
                 onCheckedChange = { checked -> workspace.updateAudioClip(audio.id, summary = "切换响度标准化") { it.copy(loudnessNormalize = checked) } },
+            )
+        }
+    }
+    if (audio.trackIndex == 0) {
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
+            Column(Modifier.weight(1f)) {
+                Text("动态侧链闪避 (Sidechain Ducking)", style = MaterialTheme.typography.labelMedium)
+                Text("A2 人声发声时自动压低当前 A1 配乐音量", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+            Switch(
+                checked = audio.duckingEnabled,
+                onCheckedChange = { checked -> workspace.updateAudioClip(audio.id, summary = "切换动态侧链闪避") { it.copy(duckingEnabled = checked) } },
             )
         }
     }
@@ -727,23 +863,29 @@ private fun TextInspector(
 
     // Custom Text Color Swatches
     Text("字体颜色", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold)
-    Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.horizontalScroll(rememberScrollState())) {
+    Row(horizontalArrangement = Arrangement.spacedBy(4.dp), modifier = Modifier.horizontalScroll(rememberScrollState())) {
         listOf(0xFFFFFFFFL, 0xFFFFE066L, 0xFF7DF9FFL, 0xFFFF6B6BL, 0xFF86EFACL, 0xFFF472B6L, 0xFF18181BL).forEach { argb ->
             val selected = textItem.textColorArgb == argb
             Box(
                 modifier = Modifier
-                    .size(28.dp)
-                    .clip(KiyoriUiShapes.pill)
-                    .background(Color(argb))
-                    .border(
-                        width = if (selected) 2.5.dp else 1.dp,
-                        color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant,
-                        shape = KiyoriUiShapes.pill,
-                    )
+                    .size(44.dp)
                     .clickable {
                         workspace.updateTextOverlay(textItem.id, summary = "更改文字颜色") { it.copy(textColorArgb = argb) }
                     },
-            )
+                contentAlignment = Alignment.Center,
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(28.dp)
+                        .clip(KiyoriUiShapes.pill)
+                        .background(Color(argb))
+                        .border(
+                            width = if (selected) 2.5.dp else 1.dp,
+                            color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant,
+                            shape = KiyoriUiShapes.pill,
+                        ),
+                )
+            }
         }
     }
 
@@ -800,10 +942,16 @@ private fun TextInspector(
         onValueChange = { v -> workspace.updateTextOverlay(textItem.id, recordUndo = false) { it.copy(timelineEndMs = v.toLong()) } },
     )
 
-    // Quick Subtitle / Text Batch Jump List (CapCut "字幕列表" feel!)
+    // Quick Subtitle / Text Batch Tools & Jump List
     if (project.textOverlays.size > 1) {
         HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))
-        Text("全部文字与字幕 (${project.textOverlays.size})", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold)
+        Text("字幕批量操作 (${project.textOverlays.size} · ${textItem.timingSource.label})", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold)
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            SmallActionChip("合并下一条", Icons.Outlined.Subtitles) { workspace.mergeSubtitleWithNext(textItem.id) }
+            SmallActionChip("样式同步全部字幕", Icons.Outlined.AutoAwesome) { workspace.applyStyleToAllSubtitles(textItem.id) }
+            SmallActionChip("全部前移 0.2s", Icons.AutoMirrored.Outlined.ArrowBack) { workspace.shiftAllSubtitles(-200L) }
+            SmallActionChip("全部后移 0.2s", Icons.AutoMirrored.Outlined.ArrowForward) { workspace.shiftAllSubtitles(200L) }
+        }
         Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
             project.textOverlays.forEach { entry ->
                 val isCurrent = entry.id == textItem.id
@@ -1118,18 +1266,88 @@ private fun PipInspector(
         }
     }
 
-    UndoableLabeledSlider("画面宽度比例", "${(overlay.widthFraction * 100).roundToInt()}%", overlay.widthFraction, 0.12f..0.95f, 0.34f, workspace, "调整画中画尺寸",
+    UndoableLabeledSlider("画面宽度比例", "${(overlay.widthFraction * 100).roundToInt()}%", overlay.widthFraction, 0.1f..1f, 0.34f, workspace, "调整画中画尺寸",
         onValueChange = { v -> workspace.updateOverlayClip(overlay.id, recordUndo = false) { it.copy(widthFraction = v) } },
         onReset = { workspace.updateOverlayClip(overlay.id, summary = "还原画中画尺寸") { it.copy(widthFraction = 0.34f) } },
     )
-    UndoableLabeledSlider("圆角弧度", "${(overlay.cornerRadiusFraction * 200).roundToInt()}%", overlay.cornerRadiusFraction, 0f..0.5f, 0.06f, workspace, "调整画中画圆角",
-        onValueChange = { v -> workspace.updateOverlayClip(overlay.id, recordUndo = false) { it.copy(cornerRadiusFraction = v) } },
-        onReset = { workspace.updateOverlayClip(overlay.id, summary = "还原画中画圆角") { it.copy(cornerRadiusFraction = 0.06f) } },
+    UndoableLabeledSlider("旋转角度", "${overlay.rotationDegrees.roundToInt()}°", overlay.rotationDegrees, -180f..180f, 0f, workspace, "调整画中画旋转",
+        onValueChange = { v -> workspace.updateOverlayClip(overlay.id, recordUndo = false) { it.copy(rotationDegrees = v) } },
+        onReset = { workspace.updateOverlayClip(overlay.id, summary = "归零画中画旋转") { it.copy(rotationDegrees = 0f) } },
     )
-    UndoableLabeledSlider("不透明度", "${(overlay.opacity * 100).roundToInt()}%", overlay.opacity, 0.1f..1f, 1f, workspace, "调整画中画不透明度",
+    UndoableLabeledSlider("不透明度", "${(overlay.opacity * 100).roundToInt()}%", overlay.opacity, 0.05f..1f, 1f, workspace, "调整画中画不透明度",
         onValueChange = { v -> workspace.updateOverlayClip(overlay.id, recordUndo = false) { it.copy(opacity = v) } },
         onReset = { workspace.updateOverlayClip(overlay.id, summary = "还原画中画不透明度") { it.copy(opacity = 1f) } },
     )
+
+    // Geometric Mask & Blend Mode Controls (Stage D closed-loop, F10!)
+    Text("图层蒙版", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold)
+    FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        LayerMaskShape.entries.forEach { shape ->
+            FilterChip(
+                selected = overlay.maskShape == shape,
+                onClick = { workspace.updateOverlayClip(overlay.id, summary = "设置画中画蒙版「${shape.label}」") { it.copy(maskShape = shape) } },
+                label = { Text(shape.label) },
+            )
+        }
+    }
+    if (overlay.maskShape == LayerMaskShape.ROUNDED_RECT) {
+        UndoableLabeledSlider("圆角弧度", "${(overlay.cornerRadiusFraction * 200).roundToInt()}%", overlay.cornerRadiusFraction, 0f..0.5f, 0.06f, workspace, "调整画中画圆角",
+            onValueChange = { v -> workspace.updateOverlayClip(overlay.id, recordUndo = false) { it.copy(cornerRadiusFraction = v) } },
+            onReset = { workspace.updateOverlayClip(overlay.id, summary = "还原画中画圆角") { it.copy(cornerRadiusFraction = 0.06f) } },
+        )
+    }
+    if (overlay.maskShape != LayerMaskShape.NONE) {
+        UndoableLabeledSlider("蒙版羽化", "${(overlay.maskFeather * 100).roundToInt()}%", overlay.maskFeather, 0f..1f, 0f, workspace, "调整蒙版羽化",
+            onValueChange = { v -> workspace.updateOverlayClip(overlay.id, recordUndo = false) { it.copy(maskFeather = v) } },
+            onReset = { workspace.updateOverlayClip(overlay.id, summary = "关闭蒙版羽化") { it.copy(maskFeather = 0f) } },
+        )
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
+            Text("反转蒙版区域", style = MaterialTheme.typography.labelMedium)
+            Switch(
+                checked = overlay.maskInvert,
+                onCheckedChange = { inv -> workspace.updateOverlayClip(overlay.id, summary = "切换蒙版反选") { it.copy(maskInvert = inv) } },
+            )
+        }
+    }
+
+    Text("混合模式", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold)
+    FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        LayerBlendMode.entries.forEach { mode ->
+            FilterChip(
+                selected = overlay.blendMode == mode,
+                onClick = { workspace.updateOverlayClip(overlay.id, summary = "设置混合模式「${mode.label}」") { it.copy(blendMode = mode) } },
+                label = { Text(mode.label) },
+            )
+        }
+    }
+
+    if (overlay.mediaType == MediaAssetType.VIDEO && overlay.hasAudio) {
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
+            Text("开启画中画原声混音", style = MaterialTheme.typography.labelMedium)
+            Switch(
+                checked = !overlay.muted,
+                onCheckedChange = { on -> workspace.updateOverlayClip(overlay.id, summary = "切换画中画原声") { it.copy(muted = !on) } },
+            )
+        }
+        if (!overlay.muted) {
+            UndoableLabeledSlider("画中画音量 (${volumeToDb(overlay.volume)})", "${(overlay.volume * 100).roundToInt()}%", overlay.volume, 0f..2f, 1f, workspace, "调整画中画音量",
+                onValueChange = { v -> workspace.updateOverlayClip(overlay.id, recordUndo = false) { it.copy(volume = v) } },
+                onReset = { workspace.updateOverlayClip(overlay.id, summary = "还原画中画音量") { it.copy(volume = 1f) } },
+            )
+        }
+    }
+
+    FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        val localMs = (state.playheadMs - overlay.timelineStartMs).coerceIn(0L, overlay.timelineDurationMs)
+        SmallActionChip("✦ 位置关键帧 (${overlay.keyframes.size})", Icons.Outlined.AutoAwesome) {
+            workspace.upsertClipKeyframe(SelectionKind.OVERLAY_CLIP, overlay.id, localMs, KeyframeProperty.OFFSET_X, overlay.normalizedX)
+            workspace.upsertClipKeyframe(SelectionKind.OVERLAY_CLIP, overlay.id, localMs, KeyframeProperty.OFFSET_Y, overlay.normalizedY)
+        }
+        SmallActionChip("✦ 透明度关键帧", Icons.Outlined.AutoAwesome) {
+            workspace.upsertClipKeyframe(SelectionKind.OVERLAY_CLIP, overlay.id, localMs, KeyframeProperty.OPACITY, overlay.opacity)
+        }
+    }
+
     UndoableLabeledSlider("出现时间", formatTimecodeMs(overlay.timelineStartMs), overlay.timelineStartMs.toFloat(), 0f..maxOf(project.totalDurationMs.toFloat(), 5_000f), null, workspace, "调整画中画出现时间",
         onValueChange = { v -> workspace.updateOverlayClip(overlay.id, recordUndo = false) { it.copy(timelineStartMs = v.toLong()) } },
     )
@@ -1203,21 +1421,27 @@ private fun CanvasInspector(
     }
 
     Text("背景画布底色", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold)
-    Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.horizontalScroll(rememberScrollState())) {
+    Row(horizontalArrangement = Arrangement.spacedBy(4.dp), modifier = Modifier.horizontalScroll(rememberScrollState())) {
         listOf(0xFF0B0C10L, 0xFF1E293BL, 0xFFFFFFFFL, 0xFFF5EFE6L, 0xFF1B3B2BL, 0xFF3B1B29L, 0xFF172554L, 0xFF27272AL).forEach { argb ->
             val selected = project.canvasBackgroundColor == argb && !project.canvasBlurBackground
             Box(
                 modifier = Modifier
-                    .size(30.dp)
-                    .clip(KiyoriUiShapes.pill)
-                    .background(Color(argb))
-                    .border(
-                        width = if (selected) 2.5.dp else 1.dp,
-                        color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant,
-                        shape = KiyoriUiShapes.pill,
-                    )
+                    .size(44.dp)
                     .clickable { workspace.updateCanvas(backgroundColor = argb, blurBackground = false) },
-            )
+                contentAlignment = Alignment.Center,
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(30.dp)
+                        .clip(KiyoriUiShapes.pill)
+                        .background(Color(argb))
+                        .border(
+                            width = if (selected) 2.5.dp else 1.dp,
+                            color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant,
+                            shape = KiyoriUiShapes.pill,
+                        ),
+                )
+            }
         }
     }
 
@@ -1253,8 +1477,10 @@ private fun AiCopilotInspector(
         Surface(shape = KiyoriUiShapes.control, color = MaterialTheme.colorScheme.primaryContainer, modifier = Modifier.fillMaxWidth()) {
             Column(Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
-                    Text(state.smartTask.label, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onPrimaryContainer)
-                    TextButton(onClick = workspace::cancelSmartTask) { Text("停止") }
+                    Text(state.smartTask.label, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onPrimaryContainer, modifier = Modifier.weight(1f))
+                    TextButton(onClick = workspace::cancelSmartTask, enabled = !state.smartTask.cancelling) {
+                        Text(if (state.smartTask.cancelling) "停止中…" else "停止")
+                    }
                 }
                 val prog = state.smartTask.progress
                 if (prog != null) {
@@ -1610,51 +1836,111 @@ private fun UndoableLabeledSlider(
     defaultValue: Float? = null,
     workspace: MediaStudioWorkspace,
     commitSummary: String,
+    unit: String = "",
     onValueChange: (Float) -> Unit,
     onReset: (() -> Unit)? = null,
 ) {
     val showReset = defaultValue != null && onReset != null && abs(value - defaultValue) > ((range.endInclusive - range.start) * 0.015f)
+    var showNumericDialog by remember { mutableStateOf(false) }
+    val fineStep = ((range.endInclusive - range.start) / 40f).coerceAtLeast(0.01f)
+
     Column {
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Text(label, style = MaterialTheme.typography.labelMedium)
+            Text(label, style = MaterialTheme.typography.labelMedium, modifier = Modifier.weight(1f, fill = false), maxLines = 1, overflow = TextOverflow.Ellipsis)
             Row(
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                horizontalArrangement = Arrangement.spacedBy(4.dp),
             ) {
                 if (showReset) {
+                    Surface(
+                        onClick = onReset,
+                        shape = KiyoriUiShapes.extraSmall,
+                        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                    ) {
+                        Text(
+                            text = "重置",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+                        )
+                    }
+                }
+                // Tappable exact numeric input badge (fixes F28: numeric entry alternative to slider gestures!)
+                Surface(
+                    onClick = { showNumericDialog = true },
+                    shape = KiyoriUiShapes.extraSmall,
+                    color = MaterialTheme.colorScheme.surfaceContainerHighest,
+                ) {
                     Text(
-                        text = "重置",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.primary,
-                        modifier = Modifier
-                            .clip(KiyoriUiShapes.extraSmall)
-                            .clickable { onReset() }
-                            .padding(horizontal = 4.dp, vertical = 1.dp),
+                        text = valueText,
+                        style = MaterialTheme.typography.labelMedium,
+                        fontFamily = FontFamily.Monospace,
+                        color = MaterialTheme.colorScheme.onSurface,
+                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
                     )
                 }
-                Text(
-                    text = valueText,
-                    style = MaterialTheme.typography.labelMedium,
-                    fontFamily = FontFamily.Monospace,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
             }
         }
-        Slider(
-            value = value.coerceIn(range.start, range.endInclusive),
-            onValueChange = { next ->
-                workspace.beginGestureEdit()
-                onValueChange(next)
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(4.dp),
+        ) {
+            IconButton(
+                onClick = {
+                    workspace.beginGestureEdit()
+                    onValueChange((value - fineStep).coerceIn(range.start, range.endInclusive))
+                    workspace.commitGestureEdit(commitSummary)
+                },
+                modifier = Modifier.size(36.dp),
+            ) {
+                Text("-", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+            }
+            Slider(
+                value = value.coerceIn(range.start, range.endInclusive),
+                onValueChange = { next ->
+                    workspace.beginGestureEdit()
+                    onValueChange(next)
+                },
+                onValueChangeFinished = {
+                    workspace.commitGestureEdit(commitSummary)
+                },
+                valueRange = range,
+                modifier = Modifier.weight(1f).height(34.dp),
+            )
+            IconButton(
+                onClick = {
+                    workspace.beginGestureEdit()
+                    onValueChange((value + fineStep).coerceIn(range.start, range.endInclusive))
+                    workspace.commitGestureEdit(commitSummary)
+                },
+                modifier = Modifier.size(36.dp),
+            ) {
+                Text("+", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+            }
+        }
+    }
+
+    if (showNumericDialog) {
+        KiyoriTextInputDialog(
+            title = "精确输入：$label",
+            initialValue = String.format(java.util.Locale.ROOT, "%.2f", value),
+            label = "数值范围 ${"%.2f".format(range.start)} .. ${"%.2f".format(range.endInclusive)}${if (unit.isNotBlank()) " ($unit)" else ""}",
+            confirmText = "应用",
+            onDismiss = { showNumericDialog = false },
+            onConfirm = { raw ->
+                val parsed = raw.trim().toFloatOrNull()
+                if (parsed != null && parsed.isFinite()) {
+                    workspace.beginGestureEdit()
+                    onValueChange(parsed.coerceIn(range.start, range.endInclusive))
+                    workspace.commitGestureEdit(commitSummary)
+                }
+                showNumericDialog = false
             },
-            onValueChangeFinished = {
-                workspace.commitGestureEdit(commitSummary)
-            },
-            valueRange = range,
-            modifier = Modifier.height(34.dp),
         )
     }
 }

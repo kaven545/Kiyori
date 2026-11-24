@@ -66,6 +66,7 @@
 | [Markdown/LaTeX 公式兼容性与化学渲染](markdown_latex_rendering_compatibility/index.md) | `markdown_latex_rendering_compatibility` |
 | [市场发布作者验证](market_release_author_verification/index.md) | `market_release_author_verification` |
 | [市场版本范围下载状态](market_version_download_state/index.md) | `market_version_download_state` |
+| [工具箱剪辑深度优化与专业化重构](media_studio_refinement/index.md) | `media_studio_refinement` |
 | [记忆与知识库重构](memory_knowledge_refinement/index.md) | `memory_knowledge_refinement` |
 | [Kiyori 内置文件管理器开发](mt_file_manager_replica/index.md) | `mt_file_manager_replica` |
 | [内置音乐播放器移植](music_player_migration/index.md) | `music_player_migration` |

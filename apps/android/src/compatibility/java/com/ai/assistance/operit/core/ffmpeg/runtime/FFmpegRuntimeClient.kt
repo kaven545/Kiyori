@@ -16,12 +16,14 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
+import kotlinx.coroutines.withTimeoutOrNull
 
 internal class FFmpegRuntimeClient private constructor(context: Context) {
     companion object {
@@ -217,7 +219,17 @@ internal class FFmpegRuntimeClient private constructor(context: Context) {
                     try {
                         pending.terminal.await()
                     } catch (cancelled: CancellationException) {
+                        // Send remote cancel and briefly await native termination so callers (e.g. export
+                        // session temp cleanup) do not delete files while native FFmpeg is still winding down.
                         cancel(runtime, request.requestId)
+                        withContext(NonCancellable) {
+                            val settled = withTimeoutOrNull(2_500L) { pending.terminal.await() }
+                            when (settled) {
+                                is FFmpegRuntimeTerminal.Completed -> discardTerminalLog(settled.result.outputLogPath)
+                                is FFmpegRuntimeTerminal.Failed -> discardTerminalLog(settled.failure.outputLogPath)
+                                else -> Unit
+                            }
+                        }
                         throw cancelled
                     }
                 when (terminal) {
