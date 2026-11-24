@@ -482,4 +482,37 @@ class ShowerController {
             false
         }
     }
+
+    suspend fun requestSyncFrame(): Boolean = withContext(Dispatchers.IO) {
+        val service = getBinder() ?: return@withContext false
+        val id = virtualDisplayId ?: return@withContext false
+        if (id <= 0) return@withContext false
+        try {
+            service.requestSyncFrame(id)
+            true
+        } catch (e: Exception) {
+            ShowerLog.w(TAG, "requestSyncFrame failed on $id: ${e.message}")
+            false
+        }
+    }
+
+    suspend fun moveTaskToFront(taskId: Int): Boolean = withContext(Dispatchers.IO) {
+        val service = getBinder() ?: return@withContext false
+        try {
+            service.moveTaskToFront(taskId)
+        } catch (e: Exception) {
+            ShowerLog.w(TAG, "moveTaskToFront($taskId) failed: ${e.message}")
+            false
+        }
+    }
+
+    suspend fun moveTaskToDisplay(taskId: Int, displayId: Int): Boolean = withContext(Dispatchers.IO) {
+        val service = getBinder() ?: return@withContext false
+        try {
+            service.moveTaskToDisplay(taskId, displayId)
+        } catch (e: Exception) {
+            ShowerLog.w(TAG, "moveTaskToDisplay($taskId -> $displayId) failed: ${e.message}")
+            false
+        }
+    }
 }

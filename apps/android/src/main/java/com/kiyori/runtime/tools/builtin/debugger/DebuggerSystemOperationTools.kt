@@ -8,6 +8,8 @@ import com.ai.assistance.operit.core.tools.SystemSettingData
 import com.ai.assistance.operit.data.model.AITool
 import com.ai.assistance.operit.data.model.ToolResult
 import com.kiyori.platform.util.AppLogger
+import com.kiyori.runtime.tools.agent.BackgroundAppTaskManager
+import com.kiyori.runtime.tools.agent.PhoneAgentLaunchMode
 import com.kiyori.runtime.tools.builtin.accessbility.AccessibilitySystemOperationTools
 import com.kiyori.runtime.tools.system.AndroidIntentShellCommand
 import com.kiyori.runtime.tools.system.AndroidShellExecutor
@@ -16,6 +18,7 @@ import com.kiyori.runtime.tools.system.AndroidShellExecutor
 open class DebuggerSystemOperationTools(context: Context) :
     AccessibilitySystemOperationTools(context) {
 
+    private val appContext: Context = context.applicationContext
     private val TAG = "DebuggerSystemTools"
 
     private fun shellQuote(value: String): String = AndroidIntentShellCommand.shellQuote(value)
@@ -302,8 +305,21 @@ open class DebuggerSystemOperationTools(context: Context) :
     }
 
     override suspend fun startApp(tool: AITool): ToolResult {
-        val packageName = tool.parameters.find { it.name == "package_name" }?.value ?: ""
-        val activity = tool.parameters.find { it.name == "activity" }?.value ?: ""
+        val packageName = tool.parameters.find { it.name == "package_name" }?.value?.trim() ?: ""
+        val activity = tool.parameters.find { it.name == "activity" }?.value?.trim() ?: ""
+        val displayId = tool.parameters
+            .find { it.name.equals("display", ignoreCase = true) || it.name == "display_id" }
+            ?.value?.trim()?.toIntOrNull()
+        val launchMode = try {
+            PhoneAgentLaunchMode.parse(tool.parameters.find { it.name == "launch_mode" }?.value, hasTargetApp = true)
+        } catch (e: IllegalArgumentException) {
+            return ToolResult(
+                toolName = tool.name,
+                success = false,
+                result = StringResultData(""),
+                error = e.message ?: "Invalid launch_mode",
+            )
+        }
 
         if (packageName.isBlank()) {
             return ToolResult(
@@ -315,30 +331,55 @@ open class DebuggerSystemOperationTools(context: Context) :
         }
 
         return try {
+            // resume 模式下优先查找并原样切回后台已有任务，避免启动 Intent 触发 singleTask/Splash 重置页面。
+            if (activity.isBlank() && launchMode == PhoneAgentLaunchMode.RESUME) {
+                val runningTask = BackgroundAppTaskManager.findRunningTask(appContext, packageName)
+                val existingTaskId = runningTask?.taskId
+                if (existingTaskId != null && existingTaskId > 0) {
+                    val resumed = if (displayId != null && displayId > 0) {
+                        BackgroundAppTaskManager.moveExistingTaskToDisplay(existingTaskId, displayId)
+                    } else {
+                        BackgroundAppTaskManager.bringExistingTaskToFrontOnMain(existingTaskId, runningTask.displayId)
+                    }
+                    if (resumed) {
+                        val details = buildString {
+                            append("Resumed existing task #").append(existingTaskId)
+                            runningTask.topActivity?.let { append(" (").append(it).append(')') }
+                            if (displayId != null) append(" on display ").append(displayId)
+                        }
+                        AppLogger.d(TAG, "Zero-reset resumed $packageName: $details")
+                        return ToolResult(
+                            toolName = tool.name,
+                            success = true,
+                            result = AppOperationData(
+                                operationType = "resume",
+                                packageName = packageName,
+                                success = true,
+                                details = details,
+                            ),
+                            error = "",
+                        )
+                    }
+                }
+            }
+
+            val displayArg = if (displayId != null && displayId >= 0) "--display $displayId " else ""
             val command: String
             if (activity.isBlank()) {
-                // 使用 am start 命令而不是 monkey，避免修改系统设置（如屏幕旋转）
-                // 先获取应用的主 Activity，然后使用 -n 参数启动
+                // 使用 am start 搭配 ACTION_MAIN + CATEGORY_LAUNCHER + FLAG_ACTIVITY_NEW_TASK（0x10000000），
+                // 避免裸 `am start -n` 破坏后台任务栈把应用重置回首页；仅在 fresh 模式下添加 CLEAR_TASK。
                 val resolveCmd = "cmd package resolve-activity --brief ${shellQuote(packageName)} 2>/dev/null | tail -n 1"
                 val resolveResult = AndroidShellExecutor.executePrivilegedShellCommand(resolveCmd)
-                
+
                 if (resolveResult.success && resolveResult.stdout.isNotBlank()) {
                     val output = resolveResult.stdout.trim()
-                    // resolve-activity 返回格式可能是：package/activity 或只有 activity
-                    // 也可能返回多行，最后一行是组件名
                     val lines = output.lines().filter { it.isNotBlank() && !it.startsWith("name=") }
                     val mainActivity = lines.lastOrNull()?.trim() ?: output.trim()
-                    
-                    // 如果返回的是完整组件名（package/activity），直接使用
-                    command = if (mainActivity.contains('/')) {
-                        "am start -n ${shellQuote(mainActivity)}"
-                    } else {
-                        // 如果只返回了 Activity 名，拼接包名
-                        "am start -n ${shellQuote("$packageName/$mainActivity")}"
-                    }
-                    AppLogger.d(TAG, "Resolved main Activity for package ${packageName.trim()}")
+                    val component = if (mainActivity.contains('/')) mainActivity else "$packageName/$mainActivity"
+                    val intentFlags = if (launchMode == PhoneAgentLaunchMode.FRESH) "0x10208000" else "0x10000000"
+                    command = "am start ${displayArg}-a android.intent.action.MAIN -c android.intent.category.LAUNCHER -f $intentFlags -n ${shellQuote(component)}"
+                    AppLogger.d(TAG, "Resolved main Activity for package $packageName (mode=${launchMode.wireValue})")
                 } else {
-                    // 如果无法解析 Activity，返回错误
                     return ToolResult(
                         toolName = tool.name,
                         success = false,
@@ -347,16 +388,20 @@ open class DebuggerSystemOperationTools(context: Context) :
                     )
                 }
             } else {
-                command = "am start -n ${shellQuote("$packageName/$activity")}"
+                command = "am start ${displayArg}-n ${shellQuote("$packageName/$activity")}"
             }
 
             val result = AndroidShellExecutor.executePrivilegedShellCommand(command)
 
             if (result.success) {
-                val details = if (activity.isNotBlank()) "Activity: $activity" else ""
+                val details = buildString {
+                    if (activity.isNotBlank()) append("Activity: $activity")
+                    else append("mode=${launchMode.wireValue}")
+                    if (displayId != null) append(", display=$displayId")
+                }
                 val resultData =
                     AppOperationData(
-                        operationType = "start",
+                        operationType = if (launchMode == PhoneAgentLaunchMode.FRESH) "start" else "resume",
                         packageName = packageName,
                         success = true,
                         details = details

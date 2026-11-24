@@ -24,4 +24,43 @@ class PhoneAgentActionParserTest {
             assertEquals(it, "unknown", PhoneAgentActionParser.parse(it).metadata)
         }
     }
+
+    @Test fun `formatAssistantHistoryEntry omits null think tag and preserves real reasoning`() {
+        assertEquals(
+            "<answer>do(action=\"Tap\", element=[500, 500])</answer>",
+            PhoneAgentActionParser.formatAssistantHistoryEntry(null, "do(action=\"Tap\", element=[500, 500])"),
+        )
+        assertEquals(
+            "<answer>finish(message=\"Done\")</answer>",
+            PhoneAgentActionParser.formatAssistantHistoryEntry("   ", "finish(message=\"Done\")"),
+        )
+        assertEquals(
+            "<think>checking like button</think><answer>finish(message=\"Liked\")</answer>",
+            PhoneAgentActionParser.formatAssistantHistoryEntry("checking like button", "finish(message=\"Liked\")"),
+        )
+    }
+
+    @Test fun `parseThinkingAndAction handles standard tags, same-line closing think, code fences, and rejects unclosed prose`() {
+        val standard = PhoneAgentActionParser.parseThinkingAndAction(
+            "<think>Locate like button</think><answer>do(action=\"Tap\", element=[120, 480])</answer>",
+        )
+        assertEquals("Locate like button", standard.first)
+        assertEquals("do", PhoneAgentActionParser.parse(standard.second).metadata)
+
+        val sameLine = PhoneAgentActionParser.parseThinkingAndAction(
+            "<think>Already liked</think>finish(message=\"Video is already liked\")",
+        )
+        assertEquals("Already liked", sameLine.first)
+        assertEquals("finish", PhoneAgentActionParser.parse(sameLine.second).metadata)
+
+        val fenced = PhoneAgentActionParser.parseThinkingAndAction(
+            "<think>Scroll down</think>\n```text\ndo(action=\"Swipe\", start=[500, 800], end=[500, 200])\n```",
+        )
+        assertEquals("Swipe", PhoneAgentActionParser.parse(fenced.second).actionName)
+
+        val unclosedProse = PhoneAgentActionParser.parseThinkingAndAction(
+            "<think>当前视频已经点赞了，不需要再次点击",
+        )
+        assertEquals("unknown", PhoneAgentActionParser.parse(unclosedProse.second).metadata)
+    }
 }

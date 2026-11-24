@@ -17,6 +17,7 @@ import com.ai.assistance.operit.data.model.FunctionType
 import com.ai.assistance.operit.data.model.ToolParameter
 import com.ai.assistance.operit.data.model.ToolResult
 import com.ai.assistance.operit.services.FloatingChatService
+import com.kiyori.data.repository.UIHierarchyManager
 import com.kiyori.platform.util.AppLogger
 import com.kiyori.platform.util.LocaleUtils
 import com.kiyori.platform.util.OperitPaths
@@ -25,6 +26,7 @@ import com.kiyori.runtime.tools.agent.ActionHandler
 import com.kiyori.runtime.tools.agent.AgentConfig
 import com.kiyori.runtime.api.chat.enhance.ToolExecutionManager
 import com.kiyori.runtime.tools.agent.PhoneAgent
+import com.kiyori.runtime.tools.agent.PhoneAgentLaunchMode
 import com.kiyori.runtime.tools.agent.PhoneAutomationTaskLogStore
 import com.kiyori.runtime.tools.agent.PhoneAutomationTaskStatus
 import com.kiyori.runtime.tools.agent.parsePhoneAgentMaxSteps
@@ -417,6 +419,13 @@ open class StandardUITools(protected val context: Context) : ToolImplementations
         }
         val requestedAgentId = tool.parameters.find { it.name == "agent_id" }?.value
         val targetApp = tool.parameters.find { it.name == "target_app" }?.value
+        val rawLaunchMode = tool.parameters.find { it.name == "launch_mode" }?.value
+        val rawVirtualScreen = tool.parameters.find { it.name == "virtual_screen" }?.value
+        val launchMode = try {
+            PhoneAgentLaunchMode.parse(rawLaunchMode, hasTargetApp = !targetApp.isNullOrBlank())
+        } catch (invalid: IllegalArgumentException) {
+            return ToolResult(toolName = tool.name, success = false, result = StringResultData(""), error = invalid.message)
+        }
 
         if (intent.isNullOrBlank()) {
             return ToolResult(
@@ -437,7 +446,12 @@ open class StandardUITools(protected val context: Context) : ToolImplementations
             )
         }
 
-        val agentId = if (!requestedAgentId.isNullOrBlank()) requestedAgentId else "default"
+        val wantsVirtualScreen = rawVirtualScreen?.trim()?.lowercase(Locale.US) in setOf("true", "1", "yes")
+        val agentId = when {
+            !requestedAgentId.isNullOrBlank() -> requestedAgentId.trim()
+            wantsVirtualScreen -> "virtual_default"
+            else -> "default"
+        }
         val source = if (ToolExecutionManager.currentToolRuntimeContext()?.callerChatId != null) "chat" else "toolbox"
         val taskLogStore = PhoneAutomationTaskLogStore.getInstance(context)
         val taskLogId = taskLogStore.startTask(
@@ -453,7 +467,9 @@ open class StandardUITools(protected val context: Context) : ToolImplementations
         return try {
             // 获取专用于 UI_CONTROLLER 的 AIService 实例
             val uiService = EnhancedAIService.getAIServiceForFunction(context, FunctionType.UI_CONTROLLER)
-            val systemPrompt = buildUiAutomationSystemPrompt()
+            // 仅在主屏且内置无障碍已启用时开放语义节点动作，避免虚拟屏或纯 Shizuku 通道浪费步骤调用 ClickNode。
+            val supportsNodeActions = agentId == "default" && UIHierarchyManager.isAccessibilityServiceEnabled(context)
+            val systemPrompt = buildUiAutomationSystemPrompt(supportsNodeActions)
 
             val wm = context.getSystemService(Context.WINDOW_SERVICE) as? android.view.WindowManager
             val (screenWidth, screenHeight) = if (wm != null && android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.R) {
@@ -490,6 +506,7 @@ open class StandardUITools(protected val context: Context) : ToolImplementations
                 systemPrompt = systemPrompt,
                 isPausedFlow = pausedState,
                 targetApp = targetApp,
+                launchMode = launchMode,
                 onStep = { step ->
                     loggedSteps = agent.stepCount.coerceAtLeast(loggedSteps + 1)
                     val actionLabel = step.action?.actionName ?: if (step.finished) "核验" else "观察"
@@ -525,13 +542,17 @@ open class StandardUITools(protected val context: Context) : ToolImplementations
             val executionMessage = buildString {
                 appendLine("UI automation subagent run summary:")
                 appendLine("Intent: $intent")
+                appendLine("Screen: ${if (agentId == "default") "main" else "virtual ($agentId, display=$displayId)"}; launch_mode=${launchMode.wireValue}")
                 appendLine("Steps executed: ${agent.stepCount} / ${agentConfig.maxSteps}")
                 appendLine("Finished: $success (agent loop stopped; no background actions remain)")
                 appendLine("Final message: $finalMessage")
-                appendLine()
-                appendLine("Full conversation history:")
-                agent.contextHistory.forEach { (role, content) ->
-                    appendLine("[$role]: ${content.take(200)}")
+                val turns = agent.contextHistory.filter { it.first != "system" }
+                if (turns.isNotEmpty()) {
+                    appendLine()
+                    appendLine("Recent steps:")
+                    turns.takeLast(12).forEach { (role, content) ->
+                        appendLine("[$role]: ${content.replace('\n', ' ').take(180)}")
+                    }
                 }
             }
 
@@ -540,11 +561,15 @@ open class StandardUITools(protected val context: Context) : ToolImplementations
                 providedParameters = buildMap {
                     put("intent", intent)
                     put("max_steps", maxSteps.toString())
+                    put("launch_mode", launchMode.wireValue)
                     if (!targetApp.isNullOrBlank()) {
                         put("target_app", targetApp)
                     }
-                    if (!requestedAgentId.isNullOrBlank()) {
-                        put("agent_id", requestedAgentId)
+                    if (agentId != "default") {
+                        put("agent_id", agentId)
+                    }
+                    if (wantsVirtualScreen) {
+                        put("virtual_screen", "true")
                     }
                 },
                 agentId = agentId,
@@ -591,7 +616,7 @@ open class StandardUITools(protected val context: Context) : ToolImplementations
      *
      * Subclasses can override this method if they have a more specialized screenshot pipeline.
      */
-    private fun buildUiAutomationSystemPrompt(): String {
+    private fun buildUiAutomationSystemPrompt(supportsNodeActions: Boolean): String {
         val useEnglish = LocaleUtils.getCurrentLanguage(context).lowercase().startsWith("en")
         val formattedDate =
             if (useEnglish) {
@@ -613,7 +638,11 @@ open class StandardUITools(protected val context: Context) : ToolImplementations
                 val weekday = weekdayNames[calendar.get(Calendar.DAY_OF_WEEK) - 1]
                 "$datePart $weekday"
             }
-        return FunctionalPrompts.buildUiAutomationAgentPrompt(formattedDate, useEnglish)
+        return FunctionalPrompts.buildUiAutomationAgentPrompt(
+            currentDate = formattedDate,
+            useEnglish = useEnglish,
+            supportsNodeActions = supportsNodeActions,
+        )
     }
 
     private suspend fun ensureMediaProjectionCaptureManager(): MediaProjectionCaptureManager? {

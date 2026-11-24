@@ -88,11 +88,24 @@ export namespace System {
     function listApps(includeSystem?: boolean): Promise<AppListData>;
 
     /**
-     * Start an app by package name
+     * Start or resume an app by package name
      * @param packageName - Package name
      * @param activity - Optional specific activity to launch
+     * @param launchMode - Optional launch strategy: "resume" (default, preserve background page) or "fresh"
+     * @param displayId - Optional target display ID (e.g. virtual display)
      */
-    function startApp(packageName: string, activity?: string): Promise<AppOperationData>;
+    function startApp(
+        packageName: string,
+        activity?: string,
+        launchMode?: string,
+        displayId?: number | string,
+    ): Promise<AppOperationData>;
+
+    /**
+     * List recently active background/foreground apps (newest first).
+     * @param limit - Maximum number of entries to return (default 8)
+     */
+    function listRecentApps(limit?: number): Promise<string>;
 
     /**
      * Get device notifications

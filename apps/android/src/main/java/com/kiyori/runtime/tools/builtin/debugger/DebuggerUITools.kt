@@ -16,6 +16,7 @@ import com.ai.assistance.operit.data.model.ToolResult
 import com.kiyori.data.repository.UIHierarchyManager
 import com.kiyori.platform.util.AppLogger
 import com.kiyori.platform.util.OperitPaths
+import com.kiyori.runtime.tools.builtin.UiHierarchyXmlSelector
 import com.kiyori.runtime.tools.builtin.accessbility.AccessibilityUITools
 import com.kiyori.runtime.tools.builtin.standard.StandardUITools
 import com.kiyori.runtime.tools.system.AndroidShellExecutor
@@ -289,64 +290,40 @@ open class DebuggerUITools(context: Context) : AccessibilityUITools(context) {
         val resourceId = tool.parameters.find { it.name == "resourceId" }?.value
         val className = tool.parameters.find { it.name == "className" }?.value
         val contentDesc = tool.parameters.find { it.name == "contentDesc" }?.value
-        // index kept for future use
-        tool.parameters.find { it.name == "index" }?.value?.toIntOrNull() ?: 0
+        val textFilter = tool.parameters.find { it.name == "text" }?.value
         val bounds = tool.parameters.find { it.name == "bounds" }?.value
 
-        if (resourceId == null && className == null && bounds == null && contentDesc == null) {
+        if (resourceId == null && className == null && bounds == null && contentDesc == null && textFilter == null) {
             return ToolResult(
                     toolName = tool.name,
                     success = false,
                     result = StringResultData(""),
                     error =
-                            "Missing element identifier. Provide at least one of: 'resourceId', 'className', 'contentDesc', or 'bounds'."
+                            "Missing element identifier. Provide at least one of: 'text', 'resourceId', 'className', 'contentDesc', or 'bounds'."
             )
         }
 
-        // 如果提供了边界坐标，直接点击
+        // 如果提供了边界坐标，直接解析并点击中心点（保留 display 参数透传）
         if (bounds != null) {
             try {
-                // 解析边界坐标格式 [left,top][right,bottom]
-                val boundsPattern = "\\[(\\d+),(\\d+)\\]\\[(\\d+),(\\d+)\\]".toRegex()
-                val matchResult = boundsPattern.find(bounds)
-
-                if (matchResult == null || matchResult.groupValues.size < 5) {
+                val rect = UiHierarchyXmlSelector.parseBounds(bounds)
+                if (rect == null || !rect.isPositiveArea) {
                     return ToolResult(
                             toolName = tool.name,
                             success = false,
                             result = StringResultData(""),
-                            error = "Invalid bounds format. Should be: [left,top][right,bottom]"
+                            error = "Invalid bounds format. Should be: [left,top][right,bottom] with positive area"
                     )
                 }
 
-                // 提取坐标
-                val x1 = matchResult.groupValues[1].toInt()
-                val y1 = matchResult.groupValues[2].toInt()
-                val x2 = matchResult.groupValues[3].toInt()
-                val y2 = matchResult.groupValues[4].toInt()
-
-                // 计算中心点
-                val centerX = (x1 + x2) / 2
-                val centerY = (y1 + y2) / 2
-
-                // 利用tap方法点击中心点
-                val tapTool =
-                        AITool(
-                                name = "tap",
-                                parameters =
-                                        listOf(
-                                                com.ai.assistance.operit.data.model.ToolParameter(
-                                                        "x",
-                                                        centerX.toString()
-                                                ),
-                                                com.ai.assistance.operit.data.model.ToolParameter(
-                                                        "y",
-                                                        centerY.toString()
-                                                )
-                                        )
-                        )
-
-                return tap(tapTool)
+                val tapParams = mutableListOf(
+                    com.ai.assistance.operit.data.model.ToolParameter("x", rect.centerX.toString()),
+                    com.ai.assistance.operit.data.model.ToolParameter("y", rect.centerY.toString()),
+                )
+                tool.parameters.find { it.name.equals("display", ignoreCase = true) }?.let {
+                    tapParams += it
+                }
+                return tap(AITool(name = "tap", parameters = tapParams))
             } catch (e: Exception) {
                 AppLogger.e(TAG, "Error processing bounds", e)
                 return ToolResult(
@@ -615,8 +592,7 @@ open class DebuggerUITools(context: Context) : AccessibilityUITools(context) {
         }
 
         val format = tool.parameters.find { it.name == "format" }?.value ?: "xml"
-        // detail kept for future use
-        tool.parameters.find { it.name == "detail" }?.value ?: "summary"
+        val detail = tool.parameters.find { it.name == "detail" }?.value ?: "summary"
 
         if (format !in listOf("xml", "json")) {
             return ToolResult(
@@ -642,8 +618,8 @@ open class DebuggerUITools(context: Context) : AccessibilityUITools(context) {
             // 解析当前窗口信息
             val focusInfo = extractFocusInfoFromShell(uiData.windowInfo)
 
-            // 简化布局信息
-            val simplifiedLayout = simplifyLayoutFromXml(uiData.uiXml)
+            // 按 detail 级别简化并裁剪布局信息
+            val simplifiedLayout = UiHierarchyXmlSelector.simplifyLayout(uiData.uiXml, detail)
 
             // 创建结构化数据
             val resultData =
@@ -1182,22 +1158,48 @@ open class DebuggerUITools(context: Context) : AccessibilityUITools(context) {
 
 
 
-    /** 使用uiautomator点击元素 */
+    /** 使用uiautomator点击元素（支持 text / contentDesc / resourceId / className / partialMatch / index / display） */
     private suspend fun clickElementWithUiautomator(tool: AITool): ToolResult {
         AppLogger.d(TAG, "Using uiautomator to click element")
 
         val resourceId = tool.parameters.find { it.name == "resourceId" }?.value
         val className = tool.parameters.find { it.name == "className" }?.value
         val contentDesc = tool.parameters.find { it.name == "contentDesc" }?.value
+        val textFilter = tool.parameters.find { it.name == "text" }?.value
         val index = tool.parameters.find { it.name == "index" }?.value?.toIntOrNull() ?: 0
         val partialMatch =
                 tool.parameters.find { it.name == "partialMatch" }?.value?.toBoolean() ?: false
+        val displayId = tool.parameters
+            .find { it.name.equals("display", ignoreCase = true) }
+            ?.value
+            ?.trim()
+            ?.takeIf { it.isNotEmpty() }
         val dumpPath = createUiDumpPath()
 
         try {
-            // 先尝试获取UI dump
+            val query = UiHierarchyXmlSelector.ElementQuery(
+                text = textFilter,
+                contentDesc = contentDesc,
+                resourceId = resourceId,
+                className = className,
+                partialMatch = partialMatch,
+            )
+            if (!query.hasAnySelector) {
+                return ToolResult(
+                        toolName = tool.name,
+                        success = false,
+                        result = StringResultData(""),
+                        error = "No element selector provided."
+                )
+            }
+
+            // 先尝试获取UI dump（显式传入 display 时限定到对应虚拟屏）
             AppLogger.d(TAG, "Dumping UI hierarchy to find element")
-            val dumpCommand = "uiautomator dump $dumpPath"
+            val dumpCommand = if (displayId != null) {
+                "uiautomator dump --display-id $displayId $dumpPath"
+            } else {
+                "uiautomator dump $dumpPath"
+            }
             val result = executeUiShellCommand(dumpCommand)
 
             if (!result.success) {
@@ -1223,73 +1225,8 @@ open class DebuggerUITools(context: Context) : AccessibilityUITools(context) {
             }
 
             val xml = readResult.stdout
-
-            // 使用XML Parser查找匹配的元素（取代有问题的正则方式）
-            val hasSelectors = resourceId != null || className != null || contentDesc != null
-            if (!hasSelectors) {
-                return ToolResult(
-                        toolName = tool.name,
-                        success = false,
-                        result = StringResultData(""),
-                        error = "No element selector provided."
-                )
-            }
-
-            // 用XmlPullParser逐节点匹配，避免正则跨节点匹配的问题
-            data class MatchedNode(val bounds: String?)
-            val matchingNodes = mutableListOf<MatchedNode>()
-
-            try {
-                val factory = XmlPullParserFactory.newInstance().apply { isNamespaceAware = false }
-                val parser = factory.newPullParser().apply { setInput(StringReader(xml)) }
-
-                while (parser.eventType != XmlPullParser.END_DOCUMENT) {
-                    if (parser.eventType == XmlPullParser.START_TAG && parser.name == "node") {
-                        val actualId = parser.getAttributeValue(null, "resource-id")
-                        val actualClass = parser.getAttributeValue(null, "class")
-                        val actualDesc = parser.getAttributeValue(null, "content-desc")
-                        val actualBounds = parser.getAttributeValue(null, "bounds")
-
-                        var matches = true
-
-                        if (resourceId != null) {
-                            if (actualId == null) {
-                                matches = false
-                            } else if (partialMatch) {
-                                matches = actualId.contains(resourceId)
-                            } else {
-                                // 支持短ID (expand_search) 和完整ID (tv.danmaku.bili:id/expand_search)
-                                matches = actualId == resourceId || actualId.endsWith(":id/$resourceId")
-                            }
-                        }
-
-                        if (matches && className != null) {
-                            if (actualClass == null) {
-                                matches = false
-                            } else if (partialMatch) {
-                                matches = actualClass.contains(className)
-                            } else {
-                                // 支持短类名 (ImageView) 和完整类名 (android.widget.ImageView)
-                                matches = actualClass == className || actualClass.endsWith(".$className")
-                            }
-                        }
-
-                        if (matches && contentDesc != null) {
-                            if (actualDesc == null) {
-                                matches = false
-                            } else if (partialMatch) {
-                                matches = actualDesc.contains(contentDesc, ignoreCase = true)
-                            } else {
-                                matches = actualDesc.equals(contentDesc, ignoreCase = true)
-                            }
-                        }
-
-                        if (matches) {
-                            matchingNodes.add(MatchedNode(bounds = actualBounds))
-                        }
-                    }
-                    parser.next()
-                }
+            val matchingNodes = try {
+                UiHierarchyXmlSelector.findMatchingNodes(xml, query)
             } catch (e: Exception) {
                 AppLogger.e(TAG, "Error parsing UI XML", e)
                 return ToolResult(
@@ -1319,48 +1256,32 @@ open class DebuggerUITools(context: Context) : AccessibilityUITools(context) {
                 )
             }
 
-            // 获取指定索引的节点bounds
-            val nodeBounds = matchingNodes[index].bounds
-            if (nodeBounds == null) {
+            val targetNode = matchingNodes[index]
+            val rect = targetNode.parsedBounds
+            if (rect == null || !rect.isPositiveArea) {
                 return ToolResult(
                         toolName = tool.name,
                         success = false,
                         result = StringResultData(""),
-                        error = "Target element has no bounds."
+                        error = "Target element has empty or invalid bounds: ${targetNode.bounds ?: "none"}"
                 )
             }
 
-            // 提取边界坐标
-            val boundsPattern = "\\[(\\d+),(\\d+)\\]\\[(\\d+),(\\d+)\\]".toRegex()
-            val boundsMatch = boundsPattern.find(nodeBounds)
-            if (boundsMatch == null || boundsMatch.groupValues.size < 5) {
-                return ToolResult(
-                        toolName = tool.name,
-                        success = false,
-                        result = StringResultData(""),
-                        error = "Failed to extract bounds from the element: $nodeBounds"
-                )
+            val centerX = rect.centerX
+            val centerY = rect.centerY
+
+            if (!hasDisplayParam(tool)) {
+                withContext(Dispatchers.Main) { operationOverlay.hideImmediately() }
             }
 
-            // 提取坐标
-            val x1 = boundsMatch.groupValues[1].toInt()
-            val y1 = boundsMatch.groupValues[2].toInt()
-            val x2 = boundsMatch.groupValues[3].toInt()
-            val y2 = boundsMatch.groupValues[4].toInt()
-
-            // 计算中心点
-            val centerX = (x1 + x2) / 2
-            val centerY = (y1 + y2) / 2
-
-            withContext(Dispatchers.Main) { operationOverlay.hideImmediately() }
-
-            val tapCommand = "input tap $centerX $centerY"
+            val tapCommand = "input ${getDisplayArg(tool)}tap $centerX $centerY"
             val tapResult = executeUiShellCommand(tapCommand)
 
             if (tapResult.success) {
                 val identifierDescription =
                         when {
                             resourceId != null -> " with resource ID: $resourceId"
+                            textFilter != null -> " with text: $textFilter"
                             contentDesc != null -> " with content description: $contentDesc"
                             else -> " with class name: $className"
                         }
@@ -1370,9 +1291,11 @@ open class DebuggerUITools(context: Context) : AccessibilityUITools(context) {
                             " (index $index of ${matchingNodes.size} matches)"
                         } else ""
 
-                withContext(Dispatchers.Main) {
-                    operationOverlay.showTap(centerX, centerY)
-                    operationOverlay.hide()
+                if (!hasDisplayParam(tool)) {
+                    withContext(Dispatchers.Main) {
+                        operationOverlay.showTap(centerX, centerY)
+                        operationOverlay.hide()
+                    }
                 }
                 return ToolResult(
                         toolName = tool.name,
@@ -1383,13 +1306,13 @@ open class DebuggerUITools(context: Context) : AccessibilityUITools(context) {
                                         actionDescription =
                                                 "Successfully clicked element$identifierDescription$matchCount at coordinates ($centerX, $centerY) via shell command",
                                         coordinates = Pair(centerX, centerY),
-                                        elementId = resourceId ?: className ?: contentDesc
+                                        elementId = resourceId ?: textFilter ?: contentDesc ?: className
                                 ),
                         error = ""
                 )
             } else {
-                withContext(Dispatchers.Main) {
-                    operationOverlay.hide()
+                if (!hasDisplayParam(tool)) {
+                    withContext(Dispatchers.Main) { operationOverlay.hide() }
                 }
                 return ToolResult(
                         toolName = tool.name,
@@ -1400,8 +1323,8 @@ open class DebuggerUITools(context: Context) : AccessibilityUITools(context) {
             }
         } catch (e: Exception) {
             AppLogger.e(TAG, "Error clicking element with uiautomator", e)
-            withContext(Dispatchers.Main) {
-                operationOverlay.hide()
+            if (!hasDisplayParam(tool)) {
+                withContext(Dispatchers.Main) { operationOverlay.hide() }
             }
             return ToolResult(
                     toolName = tool.name,

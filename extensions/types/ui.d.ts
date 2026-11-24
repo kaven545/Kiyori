@@ -86,18 +86,18 @@ export namespace UI {
 
     /**
      * Click on an element by type and value
-     * @param type - Type of identifier ("resourceId", "className", or "bounds")
+     * @param type - Type of identifier ("resourceId", "className", "text", "contentDesc", or "bounds")
      * @param value - Value for the specified type
      */
-    function clickElement(type: "resourceId" | "className" | "bounds", value: string): Promise<UIActionResultData>;
+    function clickElement(type: "resourceId" | "className" | "text" | "contentDesc" | "bounds", value: string): Promise<UIActionResultData>;
 
     /**
      * Click on an element by type, value and index
-     * @param type - Type of identifier ("resourceId" or "className")
+     * @param type - Type of identifier ("resourceId", "className", "text", or "contentDesc")
      * @param value - Value for the specified type
      * @param index - Index of the element when multiple match (0-based)
      */
-    function clickElement(type: "resourceId" | "className", value: string, index: number): Promise<UIActionResultData>;
+    function clickElement(type: "resourceId" | "className" | "text" | "contentDesc", value: string, index: number): Promise<UIActionResultData>;
 
 
 
@@ -127,9 +127,16 @@ export namespace UI {
      * @param intent - High-level task description for the subagent (e.g. "打开微信并发送一条消息").
      * @param maxSteps - Optional maximum number of steps (default 20).
      * @param agentId - Optional agent id to reuse the same virtual screen session.
-     * @param targetApp - Optional target app name/package name used for virtual display prewarm.
+     * @param targetApp - Optional target app name/package name (or "previous" for last background app).
+     * @param launchMode - Optional launch strategy: "resume" (default), "current", or "fresh".
      */
-    function runSubAgent(intent: string, maxSteps?: number, agentId?: string, targetApp?: string): Promise<AutomationExecutionResultData>;
+    function runSubAgent(
+        intent: string,
+        maxSteps?: number,
+        agentId?: string,
+        targetApp?: string,
+        launchMode?: string,
+    ): Promise<AutomationExecutionResultData>;
 }
 
 /**

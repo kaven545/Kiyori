@@ -143,6 +143,9 @@ public class Main {
         IShowerVideoSink videoSink;
         IBinder videoSinkBinder;
         IBinder.DeathRecipient videoSinkDeathRecipient;
+        // 缓存编码器 SPS/PPS 配置帧，确保后挂载的客户端 Sink 立刻拿到解码配置而非永久黑屏。
+        byte[] cachedCsd0;
+        byte[] cachedCsd1;
         final Object lock = new Object();
 
         DisplaySession(int displayId, VirtualDisplay virtualDisplay, MediaCodec videoEncoder, Surface encoderSurface, InputController inputController) {
@@ -203,7 +206,22 @@ public class Main {
             }
         }
 
+        void requestSyncFrame() {
+            MediaCodec codec = videoEncoder;
+            if (codec == null) return;
+            try {
+                android.os.Bundle params = new android.os.Bundle();
+                params.putInt(MediaCodec.PARAMETER_KEY_REQUEST_SYNC_FRAME, 0);
+                codec.setParameters(params);
+            } catch (Throwable t) {
+                logToFile("requestSyncFrame failed for display " + displayId + ": " + t.getMessage(), t);
+            }
+        }
+
         void setVideoSink(IBinder sink) {
+            byte[] replayCsd0 = null;
+            byte[] replayCsd1 = null;
+            IShowerVideoSink attachedSink = null;
             synchronized (lock) {
                 if (videoSinkBinder != null && videoSinkBinder != sink && videoSinkDeathRecipient != null) {
                     try {
@@ -235,6 +253,18 @@ public class Main {
                     logToFile("linkToDeath for video sink failed: " + t.getMessage(), t);
                 }
                 videoSink = IShowerVideoSink.Stub.asInterface(sink);
+                attachedSink = videoSink;
+                replayCsd0 = cachedCsd0;
+                replayCsd1 = cachedCsd1;
+            }
+            if (attachedSink != null) {
+                if (replayCsd0 != null) {
+                    sendVideoFrame(replayCsd0);
+                }
+                if (replayCsd1 != null) {
+                    sendVideoFrame(replayCsd1);
+                }
+                requestSyncFrame();
             }
         }
 
@@ -268,6 +298,15 @@ public class Main {
                             outputBuffer.limit(bufferInfo.offset + bufferInfo.size);
                             byte[] data = new byte[bufferInfo.size];
                             outputBuffer.get(data);
+                            if ((bufferInfo.flags & MediaCodec.BUFFER_FLAG_CODEC_CONFIG) != 0) {
+                                synchronized (lock) {
+                                    if (cachedCsd0 == null) {
+                                        cachedCsd0 = data;
+                                    } else if (cachedCsd1 == null) {
+                                        cachedCsd1 = data;
+                                    }
+                                }
+                            }
                             sendVideoFrame(data);
                         }
                     }
@@ -280,11 +319,26 @@ public class Main {
             }
         }
 
+        private byte[] copyBuffer(ByteBuffer buffer) {
+            if (buffer == null || !buffer.hasRemaining()) {
+                return null;
+            }
+            ByteBuffer dup = buffer.duplicate();
+            dup.position(0);
+            byte[] data = new byte[dup.remaining()];
+            dup.get(data);
+            return data;
+        }
+
         private void trySendConfig(MediaFormat format) {
-            ByteBuffer csd0 = format.getByteBuffer("csd-0");
-            ByteBuffer csd1 = format.getByteBuffer("csd-1");
-            sendVideoFrame(csd0);
-            sendVideoFrame(csd1);
+            byte[] c0 = copyBuffer(format.getByteBuffer("csd-0"));
+            byte[] c1 = copyBuffer(format.getByteBuffer("csd-1"));
+            synchronized (lock) {
+                if (c0 != null) cachedCsd0 = c0;
+                if (c1 != null) cachedCsd1 = c1;
+            }
+            if (c0 != null) sendVideoFrame(c0);
+            if (c1 != null) sendVideoFrame(c1);
         }
 
         private void sendVideoFrame(ByteBuffer buffer) {
@@ -545,6 +599,37 @@ public class Main {
                         session.setVideoSink(sink);
                     } else {
                         logToFile("setVideoSink for unknown displayId: " + displayId, null);
+                    }
+                }
+
+                @Override
+                public boolean moveTaskToFront(int taskId) {
+                    markClientActive();
+                    boolean ok = ServiceManager.getActivityManager().moveTaskToFront(taskId);
+                    logToFile("moveTaskToFront taskId=" + taskId + " ok=" + ok, null);
+                    return ok;
+                }
+
+                @Override
+                public boolean moveTaskToDisplay(int taskId, int displayId) {
+                    markClientActive();
+                    boolean ok = ServiceManager.getActivityManager().moveTaskToDisplay(taskId, displayId);
+                    logToFile("moveTaskToDisplay taskId=" + taskId + " displayId=" + displayId + " ok=" + ok, null);
+                    if (ok && displayId > 0) {
+                        DisplaySession session = displays.get(displayId);
+                        if (session != null) {
+                            session.requestSyncFrame();
+                        }
+                    }
+                    return ok;
+                }
+
+                @Override
+                public void requestSyncFrame(int displayId) {
+                    markClientActive();
+                    DisplaySession session = displays.get(displayId);
+                    if (session != null) {
+                        session.requestSyncFrame();
                     }
                 }
             };
@@ -907,7 +992,7 @@ public class Main {
                 return;
             }
 
-            intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+            intent.setFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
 
             android.os.Bundle options = null;
             if (Build.VERSION.SDK_INT >= 26) {
@@ -917,9 +1002,29 @@ public class Main {
             }
 
             com.ai.assistance.shower.wrappers.ActivityManager am = ServiceManager.getActivityManager();
-            am.startActivity(intent, options);
-
-            logToFile("launchPackageOnVirtualDisplay: started " + packageName + " on display " + displayId, null);
+            int rc = am.startActivity(intent, options);
+            if (rc < 0 && intent.getComponent() != null) {
+                // 部分 Android 15/16 设备 IActivityManager.startActivityAsUser 反射签名变更时，
+                // 通过同 UID 的 `am start --display` 投递完整 LAUNCHER Intent 启动到目标虚拟屏。
+                String component = intent.getComponent().flattenToShortString();
+                logToFile("launchPackageOnVirtualDisplay: IActivityManager rc=" + rc + ", using am start for " + component, null);
+                Process p = Runtime.getRuntime().exec(new String[] {
+                        "am", "start",
+                        "--display", String.valueOf(displayId),
+                        "-a", Intent.ACTION_MAIN,
+                        "-c", Intent.CATEGORY_LAUNCHER,
+                        "-f", "0x10000000",
+                        "-n", component
+                });
+                int exit = p.waitFor();
+                logToFile("launchPackageOnVirtualDisplay: am start exit=" + exit, null);
+            } else {
+                logToFile("launchPackageOnVirtualDisplay: started " + packageName + " on display " + displayId + " rc=" + rc, null);
+            }
+            DisplaySession session = displays.get(displayId);
+            if (session != null) {
+                session.requestSyncFrame();
+            }
         } catch (Exception e) {
             logToFile("launchPackageOnVirtualDisplay failed: " + e.getMessage(), e);
         }

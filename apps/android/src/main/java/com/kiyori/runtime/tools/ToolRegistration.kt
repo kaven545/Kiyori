@@ -2234,6 +2234,15 @@ fun registerAllTools(handler: AIToolHandler, context: Context) {
             }
     )
 
+    // 获取近期后台应用列表
+    handler.registerTool(
+            name = "list_recent_apps",
+            descriptionGenerator = { _ -> "获取近期后台应用列表" },
+            executor = { tool ->
+                runBlocking(Dispatchers.IO) { currentSystemOperationTools().listRecentApps(tool) }
+            }
+    )
+
     // 启动应用
     handler.registerTool(
             name = "start_app",

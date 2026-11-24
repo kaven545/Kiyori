@@ -158,6 +158,7 @@ class PhoneAgent(
     private var pauseFlow: StateFlow<Boolean>? = null
     private val pendingSupplements = ConcurrentLinkedQueue<String>()
     private var pendingLoopGuidance: String? = null
+    private var startContextNote: String? = null
     private var finishVerifyRetries = 0
     private val executedStepSummaries = mutableListOf<String>()
     private var activeOverlayTitleUpdater: ((Int, String) -> Unit)? = null
@@ -248,10 +249,19 @@ class PhoneAgent(
             return context.getString(R.string.phone_agent_virtual_screen_service_start_failed)
         }
 
-        val metrics = context.resources.displayMetrics
-        val width = metrics.widthPixels
-        val height = metrics.heightPixels
-        val dpi = metrics.densityDpi
+        val wm = context.getSystemService(Context.WINDOW_SERVICE) as? android.view.WindowManager
+        val (physicalW, physicalH) = if (wm != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            val bounds = wm.maximumWindowMetrics.bounds
+            bounds.width() to bounds.height()
+        } else {
+            val metrics = context.resources.displayMetrics
+            metrics.widthPixels to metrics.heightPixels
+        }
+        val spec = computeVirtualDisplaySpec(
+            physicalWidth = physicalW,
+            physicalHeight = physicalH,
+            physicalDpi = context.resources.displayMetrics.densityDpi,
+        )
         val bitrateKbps = try {
             DisplayPreferencesManager.getInstance(context).getVirtualDisplayBitrateKbps()
         } catch (_: Exception) {
@@ -259,7 +269,7 @@ class PhoneAgent(
         }
 
         val okDisplay = try {
-            ShowerController.ensureDisplay(agentId, context, width, height, dpi, bitrateKbps = bitrateKbps)
+            ShowerController.ensureDisplay(agentId, context, spec.width, spec.height, spec.dpi, bitrateKbps = bitrateKbps)
         } catch (e: Exception) {
             AppLogger.e("PhoneAgent", "[$agentId] ensureRequiredVirtualScreen: ensureDisplay failed", e)
             false
@@ -284,39 +294,56 @@ class PhoneAgent(
         return null
     }
 
-    private suspend fun executePrewarmLaunch(targetApp: String): ActionHandler.ActionExecResult {
-        val evidence = "agent=$agentId step=0 action=Launch phase=prewarm"
+    private suspend fun executePrewarmLaunch(
+        targetApp: String,
+        launchMode: PhoneAgentLaunchMode,
+    ): ActionHandler.ActionExecResult {
+        val evidence = "agent=$agentId step=0 action=Launch mode=${launchMode.wireValue} phase=prewarm"
         recordPhoneAgentEvidence(context, "ACTION_PROPOSED", evidence)
-        val result = actionHandler.executeAgentAction(ParsedAgentAction(
-            metadata = "do", actionName = "Launch", fields = mapOf("action" to "Launch", "app" to targetApp)
-        ))
+        val result = actionHandler.executeAgentAction(
+            ParsedAgentAction(
+                metadata = "do",
+                actionName = "Launch",
+                fields = mapOf(
+                    "action" to "Launch",
+                    "app" to targetApp,
+                    "launch_mode" to launchMode.wireValue,
+                ),
+            ),
+        )
         recordPhoneAgentEvidence(context, "ACTION_RESULT", "$evidence accepted=${result.success}")
         return result
     }
 
     private suspend fun prewarmShowerIfNeeded(
-        hasShowerDisplayAtStart: Boolean,
-        targetApp: String?
+        targetApp: String?,
+        launchMode: PhoneAgentLaunchMode,
     ): Pair<Boolean, String?> {
         if (isMainScreenAgent) return Pair(false, null)
-        if (hasShowerDisplayAtStart) return Pair(true, null)
-        val targetAppForPrewarm = targetApp?.takeIf { it.isNotBlank() } ?: return Pair(false, null)
+        val hasDisplayNow = hasShowerDisplay("Error checking Shower state before virtual prewarm")
+        if (launchMode == PhoneAgentLaunchMode.CURRENT) {
+            if (hasDisplayNow) {
+                ShowerController.requestSyncFrame(agentId)
+            }
+            return Pair(hasDisplayNow, null)
+        }
+        val targetAppForPrewarm = targetApp?.takeIf { it.isNotBlank() } ?: return Pair(hasDisplayNow, null)
 
         val permissionState = resolvePrivilegedExecutionState(
             context = context,
             androidPermissionPreferences = androidPermissionPreferences
         )
-        if (!permissionState.isAdbOrHigher) return Pair(false, null)
+        if (!permissionState.isAdbOrHigher) return Pair(hasDisplayNow, null)
         if (!permissionState.hasDebuggerShizukuAccess) {
             return Pair(false, context.getString(R.string.phone_agent_shizuku_unavailable))
         }
 
         AppLogger.d(
             "PhoneAgent",
-            "[$agentId] run: prewarming Shower virtual display via Launch(app='$targetAppForPrewarm')"
+            "[$agentId] run: preparing virtual display target via Launch(app='$targetAppForPrewarm', mode=${launchMode.wireValue})"
         )
         val prewarmResult = try {
-            executePrewarmLaunch(targetAppForPrewarm)
+            executePrewarmLaunch(targetAppForPrewarm, launchMode)
         } catch (e: Exception) {
             if (e is CancellationException) throw e
             return Pair(false, context.getString(R.string.phone_agent_virtual_screen_prewarm_failed, e.message ?: ""))
@@ -325,6 +352,9 @@ class PhoneAgent(
         val hasShowerAfterPrewarm = hasShowerDisplay("Error checking Shower state after prewarm")
         if (!hasShowerAfterPrewarm) {
             return Pair(false, prewarmResult.message ?: context.getString(R.string.phone_agent_virtual_screen_not_started))
+        }
+        if (!prewarmResult.success) {
+            return Pair(true, prewarmResult.message ?: "Failed to prepare target app on virtual screen")
         }
 
         return Pair(true, null)
@@ -364,16 +394,20 @@ class PhoneAgent(
         return okMainDisplay
     }
 
-    private suspend fun prewarmMainScreenLaunchIfNeeded(targetApp: String?): String? {
+    private suspend fun prewarmMainScreenLaunchIfNeeded(
+        targetApp: String?,
+        launchMode: PhoneAgentLaunchMode,
+    ): String? {
         if (!isMainScreenAgent) return null
+        if (launchMode == PhoneAgentLaunchMode.CURRENT) return null
         val targetAppForPrewarm = targetApp?.takeIf { it.isNotBlank() } ?: return null
 
         AppLogger.d(
             "PhoneAgent",
-            "[$agentId] run: prewarming main-screen launch via Launch(app='$targetAppForPrewarm')"
+            "[$agentId] run: preparing main-screen app via Launch(app='$targetAppForPrewarm', mode=${launchMode.wireValue})"
         )
         val prewarmResult = try {
-            executePrewarmLaunch(targetAppForPrewarm)
+            executePrewarmLaunch(targetAppForPrewarm, launchMode)
         } catch (e: Exception) {
             if (e is CancellationException) throw e
             return "Exception while prewarming main-screen app launch: ${e.message}"
@@ -392,6 +426,7 @@ class PhoneAgent(
      * @param task Natural language description of the task.
      * @param systemPrompt System prompt for the UI automation agent.
      * @param onStep Optional callback invoked after each step with the StepResult.
+     * @param launchMode Resume existing background page (default), inspect current screen, or fresh-launch home.
      * @return Final message from the agent.
      */
     suspend fun run(
@@ -400,13 +435,14 @@ class PhoneAgent(
         onStep: (suspend (StepResult) -> Unit)? = null,
         isPausedFlow: StateFlow<Boolean>? = null,
         targetApp: String? = null,
+        launchMode: PhoneAgentLaunchMode = PhoneAgentLaunchMode.parse(null, !targetApp.isNullOrBlank()),
     ): String {
         val screen = if (isMainScreenAgent) "main" else "virtual:$agentId"
         val owner = Any()
         completionVerified = false
         if (!PhoneAgentScreenLease.acquire(screen, owner)) return "Screen is already controlled by another task"
         return try {
-            runWithScreenLease(task, systemPrompt, onStep, isPausedFlow, targetApp)
+            runWithScreenLease(task, systemPrompt, onStep, isPausedFlow, targetApp, launchMode)
         } finally {
             PhoneAgentScreenLease.release(screen, owner)
             currentCoroutineContext()[Job]?.let { PhoneAgentJobRegistry.unregister(agentId, it) }
@@ -418,7 +454,8 @@ class PhoneAgent(
         systemPrompt: String,
         onStep: (suspend (StepResult) -> Unit)? = null,
         isPausedFlow: StateFlow<Boolean>? = null,
-        targetApp: String? = null
+        targetApp: String? = null,
+        launchMode: PhoneAgentLaunchMode = PhoneAgentLaunchMode.parse(null, !targetApp.isNullOrBlank()),
     ): String {
         taskGoal = task
         completionVerified = false
@@ -432,6 +469,23 @@ class PhoneAgent(
             AppLogger.w("PhoneAgent", "[$agentId] run: no Job in coroutineContext, registry disabled")
         }
 
+        val resolvedTargetApp = if (BackgroundAppTaskManager.isPreviousAppAlias(targetApp)) {
+            val recent = BackgroundAppTaskManager.listRecentBackgroundApps(context, limit = 1).firstOrNull()
+                ?: return "未检测到近期在后台停留的应用，请明确指定目标应用名称或包名，或先打开该应用再试。"
+            AppLogger.d("PhoneAgent", "[$agentId] Resolved previous app alias '$targetApp' -> ${recent.packageName}")
+            recent.packageName
+        } else {
+            targetApp
+        }
+
+        startContextNote = when {
+            launchMode == PhoneAgentLaunchMode.CURRENT ->
+                "Start directly from the currently visible screen; do NOT relaunch the app or press Back to home unless the task requires navigating elsewhere."
+            launchMode == PhoneAgentLaunchMode.RESUME && !resolvedTargetApp.isNullOrBlank() ->
+                "Target app '$resolvedTargetApp' was resumed from its existing background/current page (if already running). Inspect the visible page first and continue directly from here—do NOT restart the app or press Back to home unless the task explicitly needs a different page."
+            else -> null
+        }
+
         val requiredVirtualScreenError = ensureRequiredVirtualScreenOrError()
         if (requiredVirtualScreenError != null) {
             return requiredVirtualScreenError
@@ -440,18 +494,17 @@ class PhoneAgent(
         val mainScreenShowerReady = prewarmMainScreenShowerIfPossible()
         actionHandler.setMainScreenShowerPrepared(mainScreenShowerReady)
         if (isMainScreenAgent) {
-            val mainScreenPrewarmError = prewarmMainScreenLaunchIfNeeded(targetApp)
+            val mainScreenPrewarmError = prewarmMainScreenLaunchIfNeeded(resolvedTargetApp, launchMode)
             if (mainScreenPrewarmError != null) {
                 return mainScreenPrewarmError
             }
         }
 
-        var hasShowerDisplayAtStart = hasShowerDisplay("Error checking Shower virtual display state")
-        val (prewarmedShowerDisplay, prewarmError) = prewarmShowerIfNeeded(hasShowerDisplayAtStart, targetApp)
+        val (prewarmedShowerDisplay, prewarmError) = prewarmShowerIfNeeded(resolvedTargetApp, launchMode)
         if (prewarmError != null) {
             return prewarmError
         }
-        hasShowerDisplayAtStart = prewarmedShowerDisplay
+        val hasShowerDisplayAtStart = prewarmedShowerDisplay
 
         var useShowerUi = shouldUseShowerUi(hasShowerDisplayAtStart)
         val progressOverlay = UIAutomationProgressOverlay.getInstance(context)
@@ -465,26 +518,60 @@ class PhoneAgent(
         val pausedMutable = isPausedFlow as? MutableStateFlow<Boolean>
 
         try {
-            // Setup UI for agent run: hide window, then choose indicator based on whether Shower virtual display is active
-            floatingService?.setFloatingWindowVisible(false)
+            // 主屏任务才隐藏主屏聊天悬浮窗；虚拟屏任务绝不干扰用户主屏界面。
+            if (isMainScreenAgent) {
+                floatingService?.setFloatingWindowVisible(false)
+            }
             if (useShowerUi) {
                 useShowerIndicatorForAgent(context, agentId)
             } else {
                 useFullscreenStatusIndicatorForAgent(context, agentId)
             }
-            val initialTitle = targetApp?.takeIf { it.isNotBlank() }?.let {
-                "正在分析${PhoneAgentStepTitleFormatter.formatTitle(null, ParsedAgentAction("do", "Launch", mapOf("app" to it))).removePrefix("打开")}页面…"
+            val initialTitle = resolvedTargetApp?.takeIf { it.isNotBlank() }?.let {
+                val appTitle = PhoneAgentStepTitleFormatter.formatTitle(null, ParsedAgentAction("do", "Launch", mapOf("app" to it))).removePrefix("打开")
+                if (launchMode == PhoneAgentLaunchMode.RESUME) "继续操作${appTitle}当前页面…" else "正在分析${appTitle}页面…"
             } ?: "正在观察当前屏幕…"
-            if (useShowerUi) {
-                showerOverlay?.showAutomationControls(
+            fun bindShowerControls(overlay: VirtualDisplayOverlay, initialStatus: String) {
+                overlay.showAutomationControls(
                     totalSteps = config.maxSteps,
-                    initialStatus = initialTitle,
-                    onTogglePauseResume = { isPaused -> pausedMutable?.value = isPaused },
+                    initialStatus = initialStatus,
+                    onTogglePauseResume = { isPaused ->
+                        pausedMutable?.value = isPaused
+                        taskLogId?.let { id ->
+                            taskLogStore?.appendControlEvent(
+                                taskId = id,
+                                action = if (isPaused) "Pause" else "Resume",
+                                title = if (isPaused) "用户暂停虚拟屏任务" else "用户恢复虚拟屏执行",
+                            )
+                        }
+                    },
+                    onToggleTakeOver = { takingOver ->
+                        pausedMutable?.value = takingOver
+                        if (!takingOver) {
+                            loopGuard.reset()
+                            pendingLoopGuidance = null
+                        }
+                        taskLogId?.let { id ->
+                            taskLogStore?.appendControlEvent(
+                                taskId = id,
+                                action = if (takingOver) "TakeOver" else "Resume",
+                                title = if (takingOver) "用户在虚拟屏接管操作" else "用户交回虚拟屏控制权",
+                            )
+                        }
+                    },
+                    onSupplement = { supplement -> enqueueUserSupplement(supplement) },
                     onExit = {
+                        taskLogId?.let { id ->
+                            taskLogStore?.appendControlEvent(id, "Cancel", "用户停止了虚拟屏自动化任务")
+                        }
                         PhoneAgentJobRegistry.cancelAgent(agentId, "User cancelled UI automation")
                         job?.cancel(CancellationException("User cancelled UI automation"))
-                    }
+                    },
                 )
+            }
+
+            if (useShowerUi) {
+                showerOverlay?.let { bindShowerControls(it, initialTitle) }
             } else {
                 progressOverlay.show(
                     totalSteps = config.maxSteps,
@@ -566,15 +653,7 @@ class PhoneAgent(
 
                     if (showerOverlay != null) {
                         useShowerIndicatorForAgent(context, agentId)
-                        showerOverlay.showAutomationControls(
-                            totalSteps = config.maxSteps,
-                            initialStatus = firstStatusText,
-                            onTogglePauseResume = { isPaused -> pausedMutable?.value = isPaused },
-                            onExit = {
-                                PhoneAgentJobRegistry.cancelAgent(agentId, "User cancelled UI automation")
-                                job?.cancel(CancellationException("User cancelled UI automation"))
-                            }
-                        )
+                        bindShowerControls(showerOverlay, firstStatusText)
                         showerOverlay.updateAutomationProgress(stepCount, config.maxSteps, firstStatusText)
                     } else {
                         progressOverlay.show(
@@ -621,15 +700,7 @@ class PhoneAgent(
                         progressOverlay.hide()
                         showerOverlay = VirtualDisplayOverlay.getInstance(context, agentId)
                         useShowerIndicatorForAgent(context, agentId)
-                        showerOverlay.showAutomationControls(
-                            totalSteps = config.maxSteps,
-                            initialStatus = statusText,
-                            onTogglePauseResume = { isPaused -> pausedMutable?.value = isPaused },
-                            onExit = {
-                                PhoneAgentJobRegistry.cancelAgent(agentId, "User cancelled UI automation")
-                                job?.cancel(CancellationException("User cancelled UI automation"))
-                            }
-                        )
+                        bindShowerControls(showerOverlay, statusText)
                         showerOverlay.updateAutomationProgress(stepCount, config.maxSteps, statusText)
                     } else {
                         progressOverlay.updateProgress(stepCount, config.maxSteps, statusText)
@@ -650,8 +721,8 @@ class PhoneAgent(
             AppLogger.d("PhoneAgent", "[$agentId] run: finishing, restoring UI")
             activeOverlayTitleUpdater = null
             pauseFlow = null
-            floatingService?.setFloatingWindowVisible(true)
             if (isMainScreenAgent) {
+                floatingService?.setFloatingWindowVisible(true)
                 floatingService?.setStatusIndicatorVisible(false)
             } else {
                 clearAgentIndicators(context, agentId)
@@ -707,8 +778,25 @@ class PhoneAgent(
         activeOverlayTitleUpdater?.invoke(_stepCount, if (isFirst) "正在观察当前屏幕…" else "正在分析页面状态…")
 
         val screenshotLink = actionHandler.captureScreenshotForAgent()
-        val screenInfo = actionHandler.describeObservation(screenshotLink)
-        if (screenshotLink == null && actionHandler.observation == null) {
+        val isEmptyNewVirtualDisplay = screenshotLink == null &&
+            actionHandler.observation == null &&
+            isFirst &&
+            !isMainScreenAgent &&
+            runCatching { ShowerController.getDisplayId(agentId) != null }.getOrDefault(false) &&
+            runCatching { !VirtualDisplayOverlay.getInstance(context, agentId).hasRenderedFrame() }.getOrDefault(false)
+        val screenInfo = if (isEmptyNewVirtualDisplay) {
+            buildString {
+                appendLine(actionHandler.describeObservation(null))
+                appendLine(
+                    "Virtual display is active and currently empty because no app has drawn on it yet. " +
+                        "Your FIRST action MUST be do(action=\"Launch\", app=\"...\") to open or move the target app into this virtual display. " +
+                        "Tap/Swipe/Long Press are blocked until an app frame is rendered.",
+                )
+            }
+        } else {
+            actionHandler.describeObservation(screenshotLink)
+        }
+        if (screenshotLink == null && actionHandler.observation == null && !isEmptyNewVirtualDisplay) {
             return StepResult(
                 success = false,
                 finished = true,
@@ -724,6 +812,9 @@ class PhoneAgent(
         val userMessage = buildString {
             if (isFirst) {
                 append(userPrompt)
+                startContextNote?.takeIf { it.isNotBlank() }?.let { note ->
+                    append("\n\n[START CONTEXT]: ").append(note)
+                }
             } else {
                 append("Previous action result: ").append(lastActionMessage)
             }
@@ -752,8 +843,8 @@ class PhoneAgent(
         AppLogger.d("PhoneAgent", "[$agentId] _executeStep: AI response collected, length=${fullResponse.length}")
 
         val modelTitle = extractTagContent(fullResponse, "title")
-        val (thinking, answer) = parseThinkingAndAction(fullResponse)
-        val historyEntry = "<think>$thinking</think><answer>$answer</answer>"
+        val (thinking, answer) = PhoneAgentActionParser.parseThinkingAndAction(fullResponse)
+        val historyEntry = PhoneAgentActionParser.formatAssistantHistoryEntry(thinking, answer)
         _contextHistory.add("assistant" to historyEntry)
 
         val parsedAction = parseAgentAction(answer)
@@ -863,25 +954,32 @@ class PhoneAgent(
             return StepResult(success = execResult.success, finished = false, action = parsedAction, thinking = thinking, message = execResult.message, refreshRequired = execResult.refreshRequired, title = stepTitle)
         }
 
-        val errorMessage = "Unknown action format: ${parsedAction.metadata}"
+        // 未能解析出完整单动作表达式时绝不盲目执行任何副作用，但给予受控的格式纠偏机会（共享 3 次连续失败预算），
+        // 避免模型偶发输出自然语言说明或漏闭合标签时直接令多步任务前功尽弃。
+        val formatExceeded = failureGuard.record(success = false, refreshRequired = false)
+        recordPhoneAgentEvidence(context, "ACTION_RESULT", "$evidence accepted=false formatError=true terminal=$formatExceeded")
+        if (!formatExceeded && _stepCount < config.maxSteps) {
+            lastActionMessage = "accepted=false; Format error: your previous response was NOT executed because <answer> must contain " +
+                "exactly one complete do(...) or finish(message=\"...\") expression (no prose, markdown fences, or unclosed tags). " +
+                "If the task is already satisfied on screen, return <answer>finish(message=\"...\")</answer>. " +
+                "If blocked or needing user help, return <answer>do(action=\"Take_over\", message=\"...\")</answer>. " +
+                "Otherwise return one valid do(...) command."
+            return StepResult(
+                success = false,
+                finished = false,
+                action = parsedAction,
+                thinking = thinking,
+                message = "模型输出格式不规范，已提示纠正并重新规划",
+                title = "动作格式纠正中",
+            )
+        }
+        val errorMessage = "Unknown action format: ${parsedAction.metadata} (${failureGuard.stopReason})"
         return StepResult(success = false, finished = true, action = parsedAction, thinking = thinking, message = errorMessage, title = "动作格式无法识别")
     }
 
     private fun extractTagContent(text: String, tag: String): String? {
         val pattern = Regex("""<$tag>(.*?)</$tag>""", RegexOption.DOT_MATCHES_ALL)
         return pattern.find(text)?.groupValues?.getOrNull(1)?.trim()
-    }
-
-    private fun parseThinkingAndAction(content: String): Pair<String?, String> {
-        val full = content.trim()
-        val thinkTag = extractTagContent(full, "think")
-        val answerTag = extractTagContent(full, "answer")
-        if (answerTag != null) return thinkTag to answerTag
-        val actionStart = Regex("(?m)^\\s*(?:do|finish)\\s*\\(").find(full)?.range?.first
-        if (actionStart != null) {
-            return full.substring(0, actionStart).trim().ifEmpty { null } to full.substring(actionStart).trim()
-        }
-        return null to full
     }
 
     private fun parseAgentAction(raw: String): ParsedAgentAction = PhoneAgentActionParser.parse(raw)
@@ -898,27 +996,22 @@ private suspend fun useFullscreenStatusIndicatorForAgent(context: Context, agent
 }
 
 private suspend fun useShowerIndicatorForAgent(context: Context, agentId: String) {
-    UIAutomationProgressOverlay.getInstance(context).setBorderEnabled(false)
+    // 虚拟屏指示边框完全局限在对应 VirtualDisplayOverlay 小窗内，绝不干扰主屏悬浮窗与进度条。
     try {
         val overlay = VirtualDisplayOverlay.getInstance(context, agentId)
         overlay.setShowerBorderVisible(true)
     } catch (e: Exception) {
         AppLogger.e("PhoneAgent", "[$agentId] Error enabling Shower border indicator", e)
     }
-    val floatingService = FloatingChatService.getInstance()
-    floatingService?.setStatusIndicatorVisible(false)
 }
 
 private suspend fun clearAgentIndicators(context: Context, agentId: String) {
-    UIAutomationProgressOverlay.getInstance(context).setBorderEnabled(false)
     try {
         val overlay = VirtualDisplayOverlay.getInstance(context, agentId)
         overlay.setShowerBorderVisible(false)
     } catch (e: Exception) {
         AppLogger.e("PhoneAgent", "[$agentId] Error disabling Shower border indicator", e)
     }
-    val floatingService = FloatingChatService.getInstance()
-    floatingService?.setStatusIndicatorVisible(false)
 }
 
 /** Handles the execution of parsed actions. */
@@ -1026,27 +1119,35 @@ class ActionHandler(
 
     suspend fun captureScreenshotForAgent(): String? {
         val showerCtx = resolveShowerUsageContext()
-        val floatingService = FloatingChatService.getInstance()
-        val progressOverlay = UIAutomationProgressOverlay.getInstance(context)
+        val mainScreen = isMainScreenAgent()
+        val floatingService = if (mainScreen) FloatingChatService.getInstance() else null
+        val progressOverlay = if (mainScreen) UIAutomationProgressOverlay.getInstance(context) else null
 
         var screenshotLink: String? = null
         var dimensions: Pair<Int, Int>? = null
 
         try {
-            // Keep screenshot captures clean: hide overlays and touch ripples first, then restore after capture.
-            floatingService?.setFloatingWindowVisible(false)
-            floatingService?.setStatusIndicatorVisible(false)
-            progressOverlay.setOverlayVisible(false)
-            UIOperationOverlay.getInstance(context).hideImmediately()
-            delay(100)
+            // 仅主屏任务截图前临时隐藏主屏浮层与点击波纹；虚拟屏截图与主屏完全隔离，绝不闪烁或遮挡主屏。
+            if (mainScreen) {
+                floatingService?.setFloatingWindowVisible(false)
+                floatingService?.setStatusIndicatorVisible(false)
+                progressOverlay?.setOverlayVisible(false)
+                UIOperationOverlay.getInstance(context).hideImmediately()
+                delay(100)
+            }
             observation = null
             visualObservationAvailable = false
-            observationRequired = isMainScreenAgent() && !showerCtx.canUseShowerForInput &&
+            observationRequired = mainScreen && !showerCtx.canUseShowerForInput &&
                 toolImplementations.hasUiObservationCapability()
             val evidence = collectPhoneAgentObservation(toolImplementations, observationRequired) {
-                if (showerCtx.canUseShowerForInput) captureScreenshotViaShower() else {
-                    // 虚拟屏截图失败不能拿主屏图片冒充；每次采集固定所选显示通道。
-                    captureAndRegisterAgentScreenshot(
+                when {
+                    showerCtx.canUseShowerForInput -> captureScreenshotViaShower()
+                    !mainScreen -> {
+                        // 虚拟屏截图通道未就绪时绝不回退抓取主屏画面，避免误识别与跨屏误操作。
+                        AppLogger.w("ActionHandler", "[$agentId] Virtual display unavailable; refusing main-screen fallback capture")
+                        Pair(null, null)
+                    }
+                    else -> captureAndRegisterAgentScreenshot(
                         capture = { toolImplementations.captureScreenshotBitmap(buildScreenshotTool()) },
                         register = ::saveCompressedScreenshotFromBitmap,
                     )
@@ -1058,16 +1159,10 @@ class ActionHandler(
             observationDiagnostic = evidence.diagnostic
             visualObservationAvailable = evidence.image != null && evidence.dimensions?.let { it.first > 0 && it.second > 0 } == true
         } finally {
-            val hasShowerDisplayNow = try {
-                ShowerController.getDisplayId(agentId) != null
-            } catch (e: Exception) {
-                AppLogger.e("ActionHandler", "[$agentId] Error checking Shower display state in finally", e)
-                false
-            }
-            if (isMainScreenAgent() || !hasShowerDisplayNow) {
+            if (mainScreen) {
                 floatingService?.setStatusIndicatorVisible(true)
+                progressOverlay?.setOverlayVisible(true)
             }
-            progressOverlay.setOverlayVisible(true)
         }
 
         if (dimensions != null) {
@@ -1086,17 +1181,33 @@ class ActionHandler(
 
     private suspend fun captureScreenshotViaShower(): Pair<String?, Pair<Int, Int>?> {
         return try {
-            val pngBytes = withContext(Dispatchers.Main.immediate) {
-                if (isMainScreenAgent()) {
+            val pngBytes = if (isMainScreenAgent()) {
+                withContext(Dispatchers.Main.immediate) {
+                    ShowerController.requestScreenshot(agentId)
+                }
+            } else {
+                val overlay = VirtualDisplayOverlay.getInstance(context, agentId)
+                var frame = withContext(Dispatchers.Main.immediate) {
+                    overlay.captureCurrentFramePng()
+                }
+                if (frame == null || frame.isEmpty()) {
+                    ShowerController.requestSyncFrame(agentId)
+                    delay(300)
+                    frame = withContext(Dispatchers.Main.immediate) {
+                        overlay.captureCurrentFramePng()
+                    }
+                }
+                if (frame == null || frame.isEmpty()) {
+                    // 仅向同一虚拟屏会话请求服务端关键帧截图（绝不访问主屏）
                     ShowerController.requestScreenshot(agentId)
                 } else {
-                    VirtualDisplayOverlay.getInstance(context, agentId).captureCurrentFramePng()
+                    frame
                 }
             }
             // 解码、压缩与图片池写盘不能继承 Surface/浮层操作的主线程约束。
             withContext(Dispatchers.IO) {
                 if (pngBytes == null || pngBytes.isEmpty()) {
-                    AppLogger.w("ActionHandler", "[$agentId] Shower WS screenshot returned no data")
+                    AppLogger.w("ActionHandler", "[$agentId] Shower screenshot returned no data")
                     Pair(null, null)
                 } else {
                     val bitmap = BitmapFactory.decodeByteArray(pngBytes, 0, pngBytes.size)
@@ -1116,6 +1227,23 @@ class ActionHandler(
             if (e is CancellationException) throw e
             AppLogger.e("ActionHandler", "[$agentId] Shower screenshot failed", e)
             Pair(null, null)
+        }
+    }
+
+    private suspend fun awaitVirtualDisplayFirstFrame() {
+        delay(600)
+        val overlay = try {
+            VirtualDisplayOverlay.getInstance(context, agentId)
+        } catch (_: Exception) {
+            return
+        }
+        var waited = 600L
+        while (!overlay.hasRenderedFrame() && waited < 2600L) {
+            if (waited == 600L || waited == 1400L || waited == 2000L) {
+                runCatching { ShowerController.requestSyncFrame(agentId) }
+            }
+            delay(200)
+            waited += 200L
         }
     }
 
@@ -1231,6 +1359,11 @@ class ActionHandler(
             }
             "Launch" -> {
                 val app = fields["app"]?.takeIf { it.isNotBlank() } ?: return fail(message = "No app name specified for Launch")
+                val launchMode = try {
+                    PhoneAgentLaunchMode.parse(fields["launch_mode"], hasTargetApp = true)
+                } catch (_: IllegalArgumentException) {
+                    PhoneAgentLaunchMode.RESUME
+                }
                 val packageName = resolveAppPackageName(app)
                 try {
                     val permissionState = resolvePrivilegedExecutionState(
@@ -1242,51 +1375,97 @@ class ActionHandler(
                     }
 
                     if (showerCtx.isAdbOrHigher && !isMainScreenAgent()) {
-                        val pm = context.packageManager
-                        val hasLaunchableTarget = pm.getLaunchIntentForPackage(packageName) != null
-                        ensureVirtualDisplayIfAdbOrHigher()
+                        val serverOk = ShowerServerManager.ensureServerStarted(context)
+                        if (!serverOk) {
+                            return fail(message = context.getString(R.string.phone_agent_virtual_screen_service_start_failed))
+                        }
 
-                        val metrics = context.resources.displayMetrics
-                        val width = metrics.widthPixels
-                        val height = metrics.heightPixels
-                        val dpi = metrics.densityDpi
+                        val wm = context.getSystemService(Context.WINDOW_SERVICE) as? android.view.WindowManager
+                        val (physicalW, physicalH) = if (wm != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                            val bounds = wm.maximumWindowMetrics.bounds
+                            bounds.width() to bounds.height()
+                        } else {
+                            val metrics = context.resources.displayMetrics
+                            metrics.widthPixels to metrics.heightPixels
+                        }
+                        val spec = computeVirtualDisplaySpec(
+                            physicalWidth = physicalW,
+                            physicalHeight = physicalH,
+                            physicalDpi = context.resources.displayMetrics.densityDpi,
+                        )
                         val bitrateKbps = try {
                             DisplayPreferencesManager.getInstance(context).getVirtualDisplayBitrateKbps()
-                        } catch (e: Exception) { 3000 }
+                        } catch (_: Exception) { 3000 }
 
-                        val created = ShowerController.ensureDisplay(agentId, context, width, height, dpi, bitrateKbps = bitrateKbps)
-                        val launched = if (created && hasLaunchableTarget) ShowerController.launchApp(agentId, packageName) else false
+                        val created = ShowerController.ensureDisplay(agentId, context, spec.width, spec.height, spec.dpi, bitrateKbps = bitrateKbps)
+                        val displayId = ShowerController.getDisplayId(agentId)
+                        if (!created || displayId == null) {
+                            return fail(message = context.getString(R.string.phone_agent_virtual_screen_create_failed))
+                        }
 
-                        if (created && launched) {
+                        try {
+                            VirtualDisplayOverlay.getInstance(context, agentId).show(displayId)
+                        } catch (e: Exception) {
+                            AppLogger.w("ActionHandler", "[$agentId] Failed to show VirtualDisplayOverlay($displayId)", e)
+                        }
+
+                        var resumedExisting = false
+                        if (launchMode == PhoneAgentLaunchMode.RESUME) {
+                            val existingTask = BackgroundAppTaskManager.findRunningTask(context, packageName)
+                            val taskId = existingTask?.taskId
+                            if (taskId != null && taskId > 0) {
+                                resumedExisting = if (existingTask.displayId == displayId) {
+                                    ShowerController.requestSyncFrame(agentId)
+                                    true
+                                } else {
+                                    BackgroundAppTaskManager.moveExistingTaskToDisplay(taskId, displayId)
+                                }
+                            }
+                        }
+
+                        val ready = if (resumedExisting) {
+                            true
+                        } else {
+                            val hasLaunchableTarget = context.packageManager.getLaunchIntentForPackage(packageName) != null
+                            if (!hasLaunchableTarget) {
+                                return fail(message = "App '$packageName' is not installed or has no launchable activity")
+                            }
+                            ShowerController.launchApp(agentId, packageName)
+                        }
+
+                        if (ready) {
+                            launchedTargetPackage = packageName
                             try {
                                 VirtualDisplayOverlay.getInstance(context, agentId).updateCurrentAppPackageName(packageName)
                             } catch (_: Exception) {}
                             useShowerIndicatorForAgent(context, agentId)
-                            delay(POST_LAUNCH_DELAY_MS)
-                            ok()
+                            awaitVirtualDisplayFirstFrame()
+                            ok(
+                                message = if (resumedExisting) {
+                                    "Resumed existing background page of $packageName on virtual display #$displayId"
+                                } else {
+                                    "Launched $packageName on virtual display #$displayId"
+                                },
+                            )
                         } else {
-                            val desktopPackage = "com.ai.assistance.operit.desktop"
-                            val desktopLaunched = ShowerController.launchApp(agentId, desktopPackage)
-                            if (desktopLaunched) {
-                                try {
-                                    VirtualDisplayOverlay.getInstance(context, agentId).updateCurrentAppPackageName(desktopPackage)
-                                } catch (_: Exception) {}
-                                useShowerIndicatorForAgent(context, agentId)
-                                delay(POST_LAUNCH_DELAY_MS)
-                                ok()
-                            } else {
-                                fail(message = "Failed to launch on Shower virtual display")
-                            }
+                            fail(message = "Failed to launch '$packageName' on Shower virtual display #$displayId")
                         }
                     } else {
                         if (!isObservationStillCurrent()) return fail(message = "Screen changed while resolving launch target; observe again")
                         val result = aiToolManager.executeTool(
-                            AITool("start_app", listOf(ToolParameter("package_name", packageName)))
+                            AITool(
+                                "start_app",
+                                listOf(
+                                    ToolParameter("package_name", packageName),
+                                    ToolParameter("launch_mode", launchMode.wireValue),
+                                ),
+                            )
                         )
                         if (result.success) {
                             launchedTargetPackage = packageName
                             if (!toolImplementations.hasUiObservationCapability()) delay(POST_LAUNCH_DELAY_MS)
-                            ok()
+                            val detailMsg = result.result.toString().takeIf { it.isNotBlank() }
+                            ok(message = detailMsg)
                         } else {
                             fail(message = result.error ?: "Failed to launch app: $packageName")
                         }
@@ -1310,6 +1489,15 @@ class ActionHandler(
                     }
                 }
                 if (exec.success && !exec.shouldFinish) {
+                    if (!isMainScreenAgent() && showerCtx.canUseShowerForInput) {
+                        runCatching {
+                            VirtualDisplayOverlay.getInstance(context, agentId).showTapFeedback(
+                                x = x,
+                                y = y,
+                                isLongPress = actionName == "Long Press",
+                            )
+                        }
+                    }
                     if (observationRequired) toolImplementations.awaitUiStable()
                     else delay(POST_NON_WAIT_ACTION_DELAY_MS)
                 }
@@ -1330,11 +1518,19 @@ class ActionHandler(
                                 cleared = ShowerController.key(agentId, KeyEvent.KEYCODE_CLEAR)
                             }
                             if (!cleared) return@withAgentUiHiddenForAction fail(message = "Could not clear the focused input; no repeated deletion or paste executed")
-                            delay(300)
+                            delay(250)
                             if (text.isEmpty()) return@withAgentUiHiddenForAction ok()
-                            val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
-                                ?: return@withAgentUiHiddenForAction fail(message = "Clipboard unavailable")
-                            clipboard.setPrimaryClip(ClipData.newPlainText("operit_input", text))
+                            // ClipboardManager 在部分系统要求主线程 Looper；统一切主线程写入剪贴板。
+                            val clipReady = withContext(Dispatchers.Main) {
+                                val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
+                                if (clipboard == null) {
+                                    false
+                                } else {
+                                    clipboard.setPrimaryClip(ClipData.newPlainText("kiyori_input", text))
+                                    true
+                                }
+                            }
+                            if (!clipReady) return@withAgentUiHiddenForAction fail(message = "Clipboard unavailable")
                             delay(100)
                             val pasted = ShowerController.key(agentId, KeyEvent.KEYCODE_PASTE)
                             if (pasted) ok() else fail(message = "Shower PASTE failed")
@@ -1373,6 +1569,11 @@ class ActionHandler(
                     }
                 }
                 if (exec.success && !exec.shouldFinish) {
+                    if (!isMainScreenAgent() && showerCtx.canUseShowerForInput) {
+                        runCatching {
+                            VirtualDisplayOverlay.getInstance(context, agentId).showSwipeFeedback(sx, sy, ex, ey)
+                        }
+                    }
                     if (observationRequired) toolImplementations.awaitUiStable()
                     else delay(POST_NON_WAIT_ACTION_DELAY_MS)
                 }
@@ -1452,30 +1653,6 @@ class ActionHandler(
                 }
             }
             progressOverlay.setOverlayVisible(true)
-        }
-    }
-
-    private suspend fun ensureVirtualDisplayIfAdbOrHigher() {
-        if (isMainScreenAgent()) return
-        try {
-            val permissionState = resolvePrivilegedExecutionState(
-                context = context,
-                androidPermissionPreferences = androidPermissionPreferences,
-                checkDebuggerShizuku = false
-            )
-            if (!permissionState.isAdbOrHigher) return
-
-            val ok = ShowerServerManager.ensureServerStarted(context)
-            if (ok) {
-                try {
-                    VirtualDisplayOverlay.getInstance(context, agentId).show(0)
-                } catch (e: Exception) {
-                    AppLogger.e("ActionHandler", "[$agentId] Error showing Shower overlay", e)
-                }
-            }
-        } catch (e: Exception) {
-            if (e is CancellationException) throw e
-            AppLogger.e("ActionHandler", "[$agentId] Error ensuring Shower", e)
         }
     }
 

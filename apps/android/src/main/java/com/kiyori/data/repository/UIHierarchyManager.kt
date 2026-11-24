@@ -98,4 +98,7 @@ object UIHierarchyManager {
 
     suspend fun getCurrentActivityName(context: Context): String? =
         if (isAccessibilityServiceEnabled(context)) service()?.currentActivityName() else null
+
+    fun getRecentExternalPackages(): List<String> =
+        KiyoriAccessibilityService.getRecentExternalPackages()
 }

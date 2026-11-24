@@ -136,15 +136,19 @@ class KiyoriAccessibilityService : AccessibilityService() {
             } else guard.invalidate()
             lastUiChange = SystemClock.uptimeMillis()
             if (event.eventType == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED) {
+                val eventPkg = event.packageName?.toString()
+                if (!eventPkg.isNullOrBlank()) {
+                    recordExternalPackageIfApplicable(eventPkg)
+                }
                 // ComposeView/对话框等类名不能冒充 Activity；只保留可由包管理器核实的组件。
-                activityName = event.packageName?.toString()?.let { owner ->
+                activityName = eventPkg?.let { owner ->
                     event.className?.toString()?.let { name ->
                         try { packageManager.getActivityInfo(ComponentName(owner, name), 0).name }
                         catch (_: android.content.pm.PackageManager.NameNotFoundException) { null }
                     }
                 }
                 activityWindowId = event.windowId
-                activityPackage = event.packageName?.toString()
+                activityPackage = eventPkg
             }
         }
         events.tryEmit(AccessibilityUiEvent(
@@ -264,6 +268,9 @@ class KiyoriAccessibilityService : AccessibilityService() {
             writeNode(root, 0)
             xml.endTag(null, "hierarchy")
             xml.endDocument()
+            if (packageName.isNotBlank()) {
+                recordExternalPackageIfApplicable(packageName)
+            }
             AccessibilityObservation(token, window, packageName, SystemClock.uptimeMillis(), output.toString(), summary.toString())
                 .also { currentObservation = it }
         } catch (error: Exception) {
@@ -494,6 +501,39 @@ class KiyoriAccessibilityService : AccessibilityService() {
         val connection = connected.asStateFlow()
         private val events = MutableSharedFlow<AccessibilityUiEvent>(extraBufferCapacity = 64)
         val uiEvents = events.asSharedFlow()
+        private val recentExternalLock = Any()
+        private val recentExternalPackages = ArrayDeque<String>()
+        private const val MAX_RECENT_EXTERNAL_PACKAGES = 8
+        private val IGNORED_RECENT_PACKAGES = setOf(
+            "android",
+            "com.android.systemui",
+            "com.android.shell",
+            "com.android.permissioncontroller",
+            "com.google.android.permissioncontroller",
+        )
+
+        fun getRecentExternalPackages(): List<String> = synchronized(recentExternalLock) {
+            recentExternalPackages.toList()
+        }
+
+        private fun Context.recordExternalPackageIfApplicable(observedPkg: String) {
+            val trimmed = observedPkg.trim()
+            if (trimmed.isEmpty() || trimmed == packageName || trimmed in IGNORED_RECENT_PACKAGES) return
+            // 仅记录具备可启动桌面入口的用户应用，自动排除输入法与系统遮罩。
+            val isLaunchable = try {
+                packageManager.getLaunchIntentForPackage(trimmed) != null
+            } catch (_: Exception) {
+                false
+            }
+            if (!isLaunchable) return
+            synchronized(recentExternalLock) {
+                recentExternalPackages.remove(trimmed)
+                recentExternalPackages.addFirst(trimmed)
+                while (recentExternalPackages.size > MAX_RECENT_EXTERNAL_PACKAGES) {
+                    recentExternalPackages.removeLast()
+                }
+            }
+        }
         private val PAGE_EVENTS = setOf(
             AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED, AccessibilityEvent.TYPE_WINDOWS_CHANGED,
             AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED, AccessibilityEvent.TYPE_VIEW_SCROLLED,

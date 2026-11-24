@@ -1780,14 +1780,28 @@ object SystemToolPromptsInternal {
                                     ToolParameterSchema(
                                         name = "agent_id",
                                         type = "string",
-                                        description = "optional, reuse agent session id. If omitted or 'default', uses the main screen. If provided and not 'default', the requested virtual screen session must be active/available; otherwise the run fails.",
+                                        description = "optional, reuse agent session id. If omitted or 'default', uses the main screen. If provided and not 'default', uses an isolated virtual screen session.",
                                         required = false
                                     ),
                                     ToolParameterSchema(
                                         name = "target_app",
                                         type = "string",
-                                        description = "optional, target app package name",
+                                        description = "optional, target app package/name, or 'previous' for the last background app",
                                         required = false
+                                    ),
+                                    ToolParameterSchema(
+                                        name = "launch_mode",
+                                        type = "string",
+                                        description = "optional: 'resume' (default, preserve existing background page), 'current' (stay on current screen), or 'fresh' (restart home)",
+                                        required = false,
+                                        default = "resume"
+                                    ),
+                                    ToolParameterSchema(
+                                        name = "virtual_screen",
+                                        type = "boolean",
+                                        description = "optional, set true to run in an isolated floating virtual display window without interfering with the main screen",
+                                        required = false,
+                                        default = "false"
                                     )
                                 )
                         )
@@ -2663,8 +2677,22 @@ object SystemToolPromptsInternal {
                                 )
                         ),
                         ToolPrompt(
+                            name = "list_recent_apps",
+                            description = "List recently active background apps (most recent first, with package name, top activity, and display id).",
+                            parametersStructured =
+                                listOf(
+                                    ToolParameterSchema(
+                                        name = "limit",
+                                        type = "integer",
+                                        description = "optional, max results (1..20)",
+                                        required = false,
+                                        default = "8"
+                                    )
+                                )
+                        ),
+                        ToolPrompt(
                             name = "start_app",
-                            description = "Start an app.",
+                            description = "Resume an existing background app page or launch an app.",
                             parametersStructured =
                                 listOf(
                                     ToolParameterSchema(
@@ -2677,6 +2705,19 @@ object SystemToolPromptsInternal {
                                         name = "activity",
                                         type = "string",
                                         description = "optional, activity class name",
+                                        required = false
+                                    ),
+                                    ToolParameterSchema(
+                                        name = "launch_mode",
+                                        type = "string",
+                                        description = "optional: 'resume' (default, preserve background page) or 'fresh' (restart home)",
+                                        required = false,
+                                        default = "resume"
+                                    ),
+                                    ToolParameterSchema(
+                                        name = "display",
+                                        type = "integer",
+                                        description = "optional, target display id",
                                         required = false
                                     )
                                 )
@@ -4818,14 +4859,28 @@ object SystemToolPromptsInternal {
                                     ToolParameterSchema(
                                         name = "agent_id",
                                         type = "string",
-                                        description = "可选，可复用的 agent 会话 ID。不传或传 'default' 时使用主屏幕；传入且不为 'default' 时表示请求使用对应的虚拟屏幕会话，虚拟屏幕必须处于可用状态，否则本次运行将失败。",
+                                        description = "可选，可复用的 agent 会话 ID。不传或传 'default' 时使用主屏幕；传入且不为 'default' 时使用对应的独立虚拟屏幕小窗会话。",
                                         required = false
                                     ),
                                     ToolParameterSchema(
                                         name = "target_app",
                                         type = "string",
-                                        description = "可选，目标应用包名",
+                                        description = "可选，目标应用包名或名称；传 'previous' 自动接续上一个后台应用",
                                         required = false
+                                    ),
+                                    ToolParameterSchema(
+                                        name = "launch_mode",
+                                        type = "string",
+                                        description = "可选：'resume'（默认，保留后台停留页面继续）、'current'（操作当前画面）或 'fresh'（重新冷启首页）",
+                                        required = false,
+                                        default = "resume"
+                                    ),
+                                    ToolParameterSchema(
+                                        name = "virtual_screen",
+                                        type = "boolean",
+                                        description = "可选，设为 true 在独立虚拟屏小窗内运行，与主屏互不干涉",
+                                        required = false,
+                                        default = "false"
                                     )
                                 )
                         )
@@ -5701,8 +5756,22 @@ object SystemToolPromptsInternal {
                                 )
                         ),
                         ToolPrompt(
+                            name = "list_recent_apps",
+                            description = "查询最近在后台停留的应用列表（按最近使用倒序，包含包名、顶层 Activity 与所在显示屏）。",
+                            parametersStructured =
+                                listOf(
+                                    ToolParameterSchema(
+                                        name = "limit",
+                                        type = "integer",
+                                        description = "可选，返回数量上限（1..20）",
+                                        required = false,
+                                        default = "8"
+                                    )
+                                )
+                        ),
+                        ToolPrompt(
                             name = "start_app",
-                            description = "启动应用。",
+                            description = "切回已有后台应用页面或启动应用。",
                             parametersStructured =
                                 listOf(
                                     ToolParameterSchema(
@@ -5715,6 +5784,19 @@ object SystemToolPromptsInternal {
                                         name = "activity",
                                         type = "string",
                                         description = "可选，Activity 类名",
+                                        required = false
+                                    ),
+                                    ToolParameterSchema(
+                                        name = "launch_mode",
+                                        type = "string",
+                                        description = "可选：'resume'（默认，保留后台页面）或 'fresh'（重开首页）",
+                                        required = false,
+                                        default = "resume"
+                                    ),
+                                    ToolParameterSchema(
+                                        name = "display",
+                                        type = "integer",
+                                        description = "可选，目标显示屏 ID",
                                         required = false
                                     )
                                 )

@@ -142,6 +142,80 @@ for (const prefix of ['', 'asset:']) {
         assert.equal(clickRes.success, true);
         assert.deepEqual(clickCalls, [{ text: '影视飓风', partialMatch: true }]);
     });
+
+    test(`${prefix || 'source:'} run_task supports launch_mode, virtual_screen shortcut, and deduplicates executionMessage in data`, async () => {
+        const calls = [];
+        const host = await load(`${prefix}automatic_ui_base`, {
+            Tools: {
+                UI: {
+                    runSubAgent: async (...args) => {
+                        calls.push(args);
+                        return {
+                            executionSuccess: true,
+                            executionMessage: 'UI automation subagent run summary:\nScreen: virtual',
+                            executionError: null,
+                            executionSteps: 3,
+                            agentId: args[2] ?? 'default',
+                            displayId: 2,
+                        };
+                    },
+                },
+            },
+        });
+
+        const res = await host.invoke('run_task', {
+            intent: '给当前视频点赞',
+            target_app: 'previous',
+            launch_mode: 'resume',
+            virtual_screen: true,
+        });
+        assert.equal(res.success, true);
+        assert.match(res.message, /UI automation subagent run summary/);
+        assert.equal(res.data.executionMessage, undefined);
+        assert.equal(res.data.executionSteps, 3);
+        assert.equal(res.data.agentId, 'virtual_default');
+        assert.equal(res.data.displayId, 2);
+        assert.deepEqual(calls, [['给当前视频点赞', undefined, 'virtual_default', 'previous', 'resume']]);
+
+        const badMode = await host.invoke('run_task', { intent: 'inspect', launch_mode: 'bogus' });
+        assert.equal(badMode.success, false);
+        assert.equal(calls.length, 1);
+    });
+
+    test(`${prefix || 'source:'} list_recent_apps parses JSON snapshot and app_launch forwards launch_mode/display_id`, async () => {
+        const recentLimits = [];
+        const launchCalls = [];
+        const host = await load(`${prefix}automatic_ui_base`, {
+            Tools: {
+                System: {
+                    listRecentApps: async limit => {
+                        recentLimits.push(limit);
+                        return JSON.stringify({
+                            count: 1,
+                            apps: [{ package_name: 'tv.danmaku.bili', app_label: '哔哩哔哩', task_id: 42, display_id: 0 }],
+                        });
+                    },
+                    startApp: async (...args) => {
+                        launchCalls.push(args);
+                        return { success: true, packageName: args[0] };
+                    },
+                },
+            },
+        });
+
+        const recentRes = await host.invoke('list_recent_apps', { limit: '5' });
+        assert.equal(recentRes.success, true);
+        assert.deepEqual(recentLimits, [5]);
+        assert.equal(recentRes.data.count, 1);
+        assert.equal(recentRes.data.apps[0].package_name, 'tv.danmaku.bili');
+
+        assert.equal((await host.invoke('list_recent_apps', { limit: 0 })).success, false);
+        assert.equal((await host.invoke('list_recent_apps', { limit: 25 })).success, false);
+
+        const launchRes = await host.invoke('app_launch', { package_name: 'tv.danmaku.bili', launch_mode: 'resume', display_id: 2 });
+        assert.equal(launchRes.success, true);
+        assert.deepEqual(launchCalls, [['tv.danmaku.bili', undefined, 'resume', '2']]);
+    });
 }
 
 test('phone task completion callback failures never submit a second terminal result', async () => {

@@ -7,16 +7,19 @@ import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.ContentCopy
 import androidx.compose.material.icons.outlined.DeleteOutline
 import androidx.compose.material.icons.outlined.ExpandLess
 import androidx.compose.material.icons.outlined.ExpandMore
 import androidx.compose.material.icons.outlined.PlayArrow
+import androidx.compose.material.icons.outlined.Refresh
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -30,6 +33,7 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.kiyori.design.theme.KiyoriUiShapes
+import com.kiyori.runtime.tools.agent.PhoneAgentLaunchMode
 import com.kiyori.runtime.tools.agent.PhoneAutomationTaskLogStore
 import com.kiyori.runtime.tools.agent.PhoneAutomationTaskRecord
 import com.kiyori.runtime.tools.agent.PhoneAutomationTaskStatus
@@ -52,6 +56,8 @@ fun AutoGlmToolScreen(onBack: () -> Unit, onModelSettings: () -> Unit) {
 @Composable
 internal fun AutoGlmTaskPage(onBack: () -> Unit, viewModel: AutoGlmViewModel) {
     val state by viewModel.uiState.collectAsState()
+    val recentApps by viewModel.recentApps.collectAsState()
+    val virtualWindowOpen by viewModel.virtualWindowOpen.collectAsState()
     val context = LocalContext.current
     var details by rememberSaveable { mutableStateOf(false) }
     var elapsed by remember { mutableLongStateOf(0) }
@@ -63,12 +69,22 @@ internal fun AutoGlmTaskPage(onBack: () -> Unit, viewModel: AutoGlmViewModel) {
     var targetApp by rememberSaveable { mutableStateOf("") }
     var maxSteps by rememberSaveable { mutableStateOf("20") }
     var virtualScreen by rememberSaveable { mutableStateOf(false) }
+    var launchModeWire by rememberSaveable { mutableStateOf(PhoneAgentLaunchMode.RESUME.wireValue) }
+    val launchMode = remember(launchModeWire) {
+        runCatching { PhoneAgentLaunchMode.parse(launchModeWire, hasTargetApp = true) }
+            .getOrDefault(PhoneAgentLaunchMode.RESUME)
+    }
     var confirmExit by remember { mutableStateOf(false) }
     var leaveAfterCancel by remember { mutableStateOf(false) }
     val active = LocalIsCurrentScreen.current
     val focus = LocalFocusManager.current
     val logState = rememberLazyListState()
     val chunks = remember(state.log) { toolboxOutputChunks(state.log) }
+    LaunchedEffect(active) {
+        if (active && !state.isLoading) {
+            viewModel.refreshRecentApps()
+        }
+    }
     // 系统与顶栏返回都先请求取消，旧任务退出前禁止启动另一条自动化链。
     RegisterRouteBackGuard {
         if (state.isLoading) { confirmExit = true; false } else true
@@ -99,7 +115,85 @@ internal fun AutoGlmTaskPage(onBack: () -> Unit, viewModel: AutoGlmViewModel) {
                     KiyoriCompactTextField(
                         targetApp, { targetApp = it }, Modifier.fillMaxWidth(),
                         label = { Text("目标应用（可选）") },
-                        placeholder = { Text("应用名或包名（如 tv.danmaku.bili）；观察当前屏幕时留空") },
+                        placeholder = { Text("应用名/包名，或填 previous 接续上一个后台应用；留空则操作当前屏幕") },
+                    )
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                    ) {
+                        Text(
+                            text = "快速接续后台应用",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                        IconButton(
+                            onClick = { viewModel.refreshRecentApps() },
+                            modifier = Modifier.size(28.dp),
+                        ) {
+                            Icon(Icons.Outlined.Refresh, contentDescription = "刷新后台应用", modifier = Modifier.size(16.dp))
+                        }
+                    }
+                    if (recentApps.isNotEmpty()) {
+                        LazyRow(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            items(recentApps, key = { it.packageName }) { app ->
+                                val selected = targetApp.trim() == app.packageName
+                                FilterChip(
+                                    selected = selected,
+                                    onClick = {
+                                        targetApp = app.packageName
+                                        launchModeWire = PhoneAgentLaunchMode.RESUME.wireValue
+                                    },
+                                    label = {
+                                        Text(
+                                            text = app.appLabel.ifBlank { app.packageName },
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                        )
+                                    },
+                                )
+                            }
+                        }
+                    } else {
+                        Text(
+                            text = "暂无可识别的后台应用（可点击右侧刷新，或直接输入包名 / previous）",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                    Text(
+                        text = "启动方式",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        val modes = listOf(
+                            PhoneAgentLaunchMode.RESUME to "继续后台页面",
+                            PhoneAgentLaunchMode.CURRENT to "当前屏幕",
+                            PhoneAgentLaunchMode.FRESH to "冷启首页",
+                        )
+                        modes.forEach { (mode, label) ->
+                            FilterChip(
+                                selected = launchMode == mode,
+                                onClick = { launchModeWire = mode.wireValue },
+                                label = { Text(label, maxLines = 1) },
+                            )
+                        }
+                    }
+                    Text(
+                        text = when (launchMode) {
+                            PhoneAgentLaunchMode.RESUME -> "优先原样恢复后台已停留页面（虚拟屏模式下自动迁移进小窗），不会重置回首页。"
+                            PhoneAgentLaunchMode.CURRENT -> "不切换也不重新打开应用，直接从当前画面开始执行。"
+                            PhoneAgentLaunchMode.FRESH -> "从应用桌面入口重新打开并回到首页开始执行。"
+                        },
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                     KiyoriCompactTextField(
                         maxSteps, { maxSteps = it }, Modifier.fillMaxWidth(),
@@ -107,15 +201,26 @@ internal fun AutoGlmTaskPage(onBack: () -> Unit, viewModel: AutoGlmViewModel) {
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                     )
                     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                        Text("在独立虚拟屏运行", Modifier.weight(1f))
+                        Text("在独立虚拟屏小窗运行", Modifier.weight(1f))
                         Switch(virtualScreen, { virtualScreen = it })
                     }
                     Text(
-                        if (virtualScreen) "需要已授权的 Shizuku/Root 虚拟屏通道；不会改用主屏执行。"
+                        if (virtualScreen) "应用完全在独立悬浮小窗内运行，主屏可正常使用手机互不干涉；小窗支持拖动、缩放、直接触摸、贴边收起与一键移回主屏（需 Shizuku/Root）。"
                         else "使用手机主屏，运行时可在底部悬浮卡片随时补充指令、接管、暂停或停止。",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
+                    if (virtualWindowOpen) {
+                        OutlinedButton(
+                            onClick = { viewModel.closeVirtualScreen() },
+                            modifier = Modifier.fillMaxWidth(),
+                            shape = KiyoriUiShapes.control,
+                        ) {
+                            Icon(Icons.Outlined.Close, null, Modifier.size(16.dp))
+                            Spacer(Modifier.width(6.dp))
+                            Text("关闭当前虚拟屏小窗")
+                        }
+                    }
                 }
             }
             item {
@@ -167,7 +272,14 @@ internal fun AutoGlmTaskPage(onBack: () -> Unit, viewModel: AutoGlmViewModel) {
         }
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Button(
-                onClick = { focus.clearFocus(); if (state.isLoading) viewModel.cancelTask() else viewModel.executeTask(task.trim(), virtualScreen, targetApp, maxSteps) },
+                onClick = {
+                    focus.clearFocus()
+                    if (state.isLoading) {
+                        viewModel.cancelTask()
+                    } else {
+                        viewModel.executeTask(task.trim(), virtualScreen, targetApp, maxSteps, launchMode)
+                    }
+                },
                 modifier = Modifier.weight(1f),
                 enabled = !state.isCancelling && (state.isLoading || task.isNotBlank()),
                 shape = KiyoriUiShapes.control,

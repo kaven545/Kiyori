@@ -25,6 +25,61 @@ class ShowerVideoRenderer {
 
     companion object {
         private const val TAG = "ShowerVideoRenderer"
+        private const val MAX_PENDING_FRAMES = 60
+
+        /**
+         * 将可能包含多个 Annex-B NAL 单元（例如硬件编码器打包在同一 csd-0 缓冲区中的 SPS + PPS）
+         * 拆分为独立的带起始码 NAL 切片，避免高通/麒麟/联发科机型 csd-1 为空导致解码器永久无法初始化。
+         */
+        fun splitAnnexBNalUnits(packet: ByteArray): List<ByteArray> {
+            val starts = ArrayList<Int>(4)
+            var i = 0
+            while (i + 3 <= packet.size) {
+                if (packet[i] == 0.toByte() && packet[i + 1] == 0.toByte()) {
+                    if (i + 3 < packet.size && packet[i + 2] == 0.toByte() && packet[i + 3] == 1.toByte()) {
+                        starts.add(i)
+                        i += 4
+                        continue
+                    } else if (packet[i + 2] == 1.toByte()) {
+                        starts.add(i)
+                        i += 3
+                        continue
+                    }
+                }
+                i++
+            }
+            if (starts.size <= 1) {
+                return listOf(packet)
+            }
+            val result = ArrayList<ByteArray>(starts.size)
+            for (idx in starts.indices) {
+                val from = starts[idx]
+                val to = if (idx + 1 < starts.size) starts[idx + 1] else packet.size
+                if (to > from) {
+                    result.add(packet.copyOfRange(from, to))
+                }
+            }
+            return result
+        }
+
+        internal fun findNalUnitType(packet: ByteArray): Int {
+            var offset = -1
+            for (i in 0 until packet.size - 3) {
+                if (packet[i] == 0.toByte() && packet[i + 1] == 0.toByte()) {
+                    if (packet[i + 2] == 1.toByte()) {
+                        offset = i + 3
+                        break
+                    } else if (i + 3 < packet.size && packet[i + 2] == 0.toByte() && packet[i + 3] == 1.toByte()) {
+                        offset = i + 4
+                        break
+                    }
+                }
+            }
+            if (offset != -1 && offset < packet.size) {
+                return (packet[offset].toInt() and 0x1F)
+            }
+            return -1
+        }
     }
 
     private val lock = Any()
@@ -41,7 +96,7 @@ class ShowerVideoRenderer {
     @Volatile
     private var csd1: ByteArray? = null
 
-    private val pendingFrames = mutableListOf<ByteArray>()
+    private val pendingFrames = ArrayDeque<ByteArray>()
 
     @Volatile
     private var width: Int = 0
@@ -52,14 +107,22 @@ class ShowerVideoRenderer {
     @Volatile
     private var warnedNoSurface: Boolean = false
 
+    @Volatile
+    var hasRenderedFrame: Boolean = false
+        private set
+
     fun attach(surface: Surface, videoWidth: Int, videoHeight: Int) {
         synchronized(lock) {
             this.surface = surface
             this.width = videoWidth
             this.height = videoHeight
             warnedNoSurface = false
+            hasRenderedFrame = false
             releaseDecoderLocked()
             pendingFrames.clear()
+            if (csd0 != null && csd1 != null) {
+                initDecoderLocked()
+            }
         }
     }
 
@@ -69,6 +132,7 @@ class ShowerVideoRenderer {
             surface = null
             pendingFrames.clear()
             warnedNoSurface = false
+            hasRenderedFrame = false
         }
     }
 
@@ -101,17 +165,18 @@ class ShowerVideoRenderer {
             val packet = maybeAvccToAnnexb(data)
 
             if (decoder == null) {
-                val nalType = findNalUnitType(packet)
-                if (nalType == 7) { // SPS
-                    if (csd0 == null) {
-                        csd0 = packet
+                for (unit in splitAnnexBNalUnits(packet)) {
+                    val nalType = findNalUnitType(unit)
+                    if (nalType == 7) { // SPS
+                        csd0 = unit
+                    } else if (nalType == 8) { // PPS
+                        csd1 = unit
+                    } else {
+                        while (pendingFrames.size >= MAX_PENDING_FRAMES) {
+                            pendingFrames.removeFirst()
+                        }
+                        pendingFrames.addLast(unit)
                     }
-                } else if (nalType == 8) { // PPS
-                    if (csd1 == null) {
-                        csd1 = packet
-                    }
-                } else {
-                    pendingFrames.add(packet)
                 }
 
                 if (csd0 != null && csd1 != null) {
@@ -125,25 +190,6 @@ class ShowerVideoRenderer {
 
             queueFrameToDecoder(packet)
         }
-    }
-
-    private fun findNalUnitType(packet: ByteArray): Int {
-        var offset = -1
-        for (i in 0 until packet.size - 3) {
-            if (packet[i] == 0.toByte() && packet[i + 1] == 0.toByte()) {
-                if (packet[i + 2] == 1.toByte()) {
-                    offset = i + 3
-                    break
-                } else if (i + 3 < packet.size && packet[i + 2] == 0.toByte() && packet[i + 3] == 1.toByte()) {
-                    offset = i + 4
-                    break
-                }
-            }
-        }
-        if (offset != -1 && offset < packet.size) {
-            return (packet[offset].toInt() and 0x1F)
-        }
-        return -1
     }
 
     private fun queueFrameToDecoder(packet: ByteArray) {
@@ -164,6 +210,7 @@ class ShowerVideoRenderer {
                 var outIndex = dec.dequeueOutputBuffer(bufferInfo, 0)
                 while (outIndex >= 0) {
                     dec.releaseOutputBuffer(outIndex, true)
+                    hasRenderedFrame = true
                     outIndex = dec.dequeueOutputBuffer(bufferInfo, 0)
                 }
             } catch (e: Exception) {

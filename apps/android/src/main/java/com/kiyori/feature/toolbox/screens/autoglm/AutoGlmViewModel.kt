@@ -6,16 +6,23 @@ import androidx.lifecycle.viewModelScope
 import com.ai.assistance.operit.data.model.AITool
 import com.ai.assistance.operit.data.model.ToolParameter
 import com.ai.assistance.operit.core.tools.AutomationExecutionResult
-import com.kiyori.runtime.tools.builtin.ToolGetter
+import com.kiyori.runtime.tools.agent.BackgroundAppTask
+import com.kiyori.runtime.tools.agent.BackgroundAppTaskManager
+import com.kiyori.runtime.tools.agent.PhoneAgentLaunchMode
+import com.kiyori.runtime.tools.agent.ShowerController
 import com.kiyori.runtime.tools.agent.parsePhoneAgentMaxSteps
+import com.kiyori.runtime.tools.builtin.ToolGetter
 import com.kiyori.platform.util.AppLogger
+import com.kiyori.ui.common.displays.VirtualDisplayOverlay
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 /** 工具箱只呈现任务状态；脚本与工具箱共用宿主的模型校验、租约和执行循环。 */
 class AutoGlmViewModel(
@@ -28,8 +35,43 @@ class AutoGlmViewModel(
     private val sessionAgentId = java.util.UUID.randomUUID().toString().take(8)
     private val _uiState = MutableStateFlow(AutoGlmUiState())
     val uiState = _uiState.asStateFlow()
+    private val _recentApps = MutableStateFlow<List<BackgroundAppTask>>(emptyList())
+    val recentApps = _recentApps.asStateFlow()
+    private val _virtualWindowOpen = MutableStateFlow(false)
+    val virtualWindowOpen = _virtualWindowOpen.asStateFlow()
 
-    fun executeTask(task: String, useVirtualScreen: Boolean = false, targetApp: String = "", maxSteps: String = "20") {
+    fun refreshRecentApps() {
+        viewModelScope.launch {
+            val apps = try {
+                withContext(Dispatchers.IO) {
+                    BackgroundAppTaskManager.listRecentBackgroundApps(context, limit = 6)
+                }
+            } catch (e: Exception) {
+                AppLogger.w("PhoneAutomation", "Failed to load recent background apps: ${e.message}")
+                emptyList()
+            }
+            _recentApps.value = apps
+            _virtualWindowOpen.value = runCatching {
+                VirtualDisplayOverlay.hasActiveInstance(sessionAgentId) || ShowerController.getDisplayId(sessionAgentId) != null
+            }.getOrDefault(false)
+        }
+    }
+
+    fun closeVirtualScreen() {
+        viewModelScope.launch {
+            runCatching { VirtualDisplayOverlay.hide(sessionAgentId, cancelAutomation = true) }
+            runCatching { ShowerController.shutdown(sessionAgentId) }
+            _virtualWindowOpen.value = false
+        }
+    }
+
+    fun executeTask(
+        task: String,
+        useVirtualScreen: Boolean = false,
+        targetApp: String = "",
+        maxSteps: String = "20",
+        launchMode: PhoneAgentLaunchMode = PhoneAgentLaunchMode.RESUME,
+    ) {
         if (task.isBlank() || _uiState.value.isLoading || executionJob?.isCompleted == false) return
         val limit = try { parsePhoneAgentMaxSteps(maxSteps) } catch (invalid: IllegalArgumentException) {
             _uiState.value = AutoGlmUiState(log = "最大步数必须是有效正整数。", status = "参数无效", success = false)
@@ -50,9 +92,16 @@ class AutoGlmViewModel(
             }
             try {
                 taskRunner?.let { it(task, useVirtualScreen, ::publish); return@launch }
+                val effectiveLaunchMode = if (targetApp.isBlank() && launchMode == PhoneAgentLaunchMode.RESUME) {
+                    PhoneAgentLaunchMode.CURRENT
+                } else {
+                    launchMode
+                }
                 val params = listOf(
-                    ToolParameter("intent", task.trim()), ToolParameter("max_steps", limit.toString()),
+                    ToolParameter("intent", task.trim()),
+                    ToolParameter("max_steps", limit.toString()),
                     ToolParameter("agent_id", if (useVirtualScreen) sessionAgentId else "default"),
+                    ToolParameter("launch_mode", effectiveLaunchMode.wireValue),
                 ) + if (targetApp.isBlank()) emptyList() else listOf(ToolParameter("target_app", targetApp.trim()))
                 val onStep: (com.kiyori.runtime.tools.agent.StepResult) -> Unit = { step ->
                     val next = _uiState.value.step + 1
@@ -69,6 +118,11 @@ class AutoGlmViewModel(
                 ensureActive()
                 val details = result.result as? AutomationExecutionResult
                 val verified = result.success && details?.executionSuccess == true
+                if (useVirtualScreen) {
+                    _virtualWindowOpen.value = runCatching {
+                        VirtualDisplayOverlay.hasActiveInstance(sessionAgentId) || ShowerController.getDisplayId(sessionAgentId) != null
+                    }.getOrDefault(false)
+                }
                 publish(_uiState.value.copy(isLoading = false, elapsedMs = (System.nanoTime() / 1_000_000) - started, step = details?.executionSteps ?: _uiState.value.step,
                     status = if (verified) "已核验完成" else "未确认完成", success = verified,
                     log = log((if (verified) "已核验完成：" else "未确认完成：") +

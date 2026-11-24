@@ -710,6 +710,13 @@ class UINode {
      * @private
      * @return {boolean} True if node should be kept
      */
+    _hasPositiveBounds() {
+        if (!this.bounds) return true;
+        const m = this.bounds.match(/\[(-?\d+),(-?\d+)\]\[(-?\d+),(-?\d+)\]/);
+        if (!m) return true;
+        return parseInt(m[3], 10) > parseInt(m[1], 10) && parseInt(m[4], 10) > parseInt(m[2], 10);
+    }
+
     _shouldKeepNode() {
         // Key element types to always include
         const keyElements = [
@@ -717,12 +724,17 @@ class UINode {
             'ScrollView', 'Switch', 'ImageView'
         ];
 
+        // Check if any children should be kept
+        const hasKeepableChildren = this.children.some(child => child._shouldKeepNode());
+
+        // Drop zero-area/offscreen ghost leaves (e.g. [0,0][0,0] ViewPager caches)
+        if (!this._hasPositiveBounds() && !hasKeepableChildren) {
+            return false;
+        }
+
         // Keep conditions: key element types or has content or clickable
         const isKeyElement = this.className && keyElements.includes(this.className);
         const hasContent = Boolean(this.text) || Boolean(this.contentDesc);
-
-        // Check if any children should be kept
-        const hasKeepableChildren = this.children.some(child => child._shouldKeepNode());
 
         return isKeyElement || hasContent || this.isClickable || hasKeepableChildren;
     }

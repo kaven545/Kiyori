@@ -17,33 +17,47 @@
         {
             "name": "run_task",
             "description": {
-                "zh": "通过统一手机 Agent 完成自包含的多步骤任务（使用设置中的手机操作模型，实时展示步骤标题与补充/接管/暂停浮层，并独立核验结果）。返回时后台循环已彻底停止，无论成功与否均返回已执行步数与实际原因；失败或未确认完成时请先检查返回的摘要与当前页面，切勿盲目重启或重复返回点击。",
-                "en": "Run a self-contained multi-step phone task using the configured UI model with live step controls and independent completion verification. The agent loop is fully stopped when this tool returns and always reports executed steps and actual reason; inspect the summary before retrying instead of blindly restarting."
+                "zh": "通过统一手机 Agent 完成自包含的多步骤任务（使用设置中的手机操作模型，实时展示步骤标题与补充/接管/暂停浮层，并独立核验结果）。默认 launch_mode=\"resume\" 会优先把后台已有应用原样切回前台（或迁移至虚拟屏小窗），直接从用户停留的当前页面继续，不重置回首页；设置 virtual_screen=true 或自定义 agent_id 可在独立悬浮小窗内执行自动化，与用户主屏操作互不干涉。返回时后台循环已彻底停止，失败或未确认完成时请先检查摘要与当前页面，切勿盲目重启。",
+                "en": "Run a self-contained multi-step phone task using the configured UI model with live step controls and independent completion verification. Default launch_mode=\"resume\" brings an existing background app straight back to its parked page (or moves it to the virtual screen) without resetting to home; set virtual_screen=true or a custom agent_id to run inside an isolated floating PiP window without interfering with the user's main screen."
             },
             "parameters": [
                 { "name": "intent", "type": "string", "required": true, "description": { "zh": "完整任务目标与明确的完成判定条件", "en": "Complete task goal and explicit success condition" } },
-                { "name": "target_app", "type": "string", "required": false, "description": { "zh": "目标应用包名或名称（如 tv.danmaku.bili）；分析当前屏幕时省略", "en": "Target package or app name (e.g. tv.danmaku.bili); omit to inspect the current screen" } },
+                { "name": "target_app", "type": "string", "required": false, "description": { "zh": "目标应用包名或名称（如 tv.danmaku.bili）；填 \"previous\" 自动接续用户上一个后台应用；分析当前屏幕时省略", "en": "Target package/app name (e.g. tv.danmaku.bili), or \"previous\" to resume the last background app; omit to inspect the current screen" } },
+                { "name": "launch_mode", "type": "string", "required": false, "description": { "zh": "启动方式：'resume'（默认，保留后台已停留页面直接继续）、'current'（不切应用，直接操作当前画面）或 'fresh'（重新回到应用首页冷启）", "en": "Launch strategy: 'resume' (default, preserve existing background page), 'current' (stay on current screen), or 'fresh' (restart to app home)" } },
+                { "name": "virtual_screen", "type": "boolean", "required": false, "description": { "zh": "设为 true 时在独立虚拟屏小窗内执行自动化，与用户主屏操作互不干涉（需 Shizuku/ADB 权限）", "en": "Set true to run inside an isolated floating virtual display window without interfering with the user's main screen (requires Shizuku/ADB)" } },
                 { "name": "max_steps", "type": "number", "required": false, "description": { "zh": "最大步数，正整数，默认 20", "en": "Maximum steps as a positive integer, default 20" } },
-                { "name": "agent_id", "type": "string", "required": false, "description": { "zh": "省略或 default 为主屏；其他 ID 使用独立虚拟屏（需虚拟屏权限）", "en": "Omit or default for main display; other IDs target an isolated virtual display" } }
+                { "name": "agent_id", "type": "string", "required": false, "description": { "zh": "省略或 default 为主屏；其他 ID 复用或创建对应的独立虚拟屏小窗会话", "en": "Omit or default for main display; other IDs reuse or create an isolated virtual display session" } }
             ]
         },
         {
             "name": "usage_advice",
             "description": {
-                "zh": "完整多步骤任务优先调用 run_task 并明确 target_app，一次只允许一条主屏操作链。run_task 返回时后台 Agent 已完全停止，若未确认完成请先阅读执行摘要或用 get_page_info 检查当前屏幕，避免重复返回与重复点击。单步操作优先用 click_element（按 text/contentDesc/resourceId）而非盲猜坐标；若使用坐标点击，坐标为当前完整屏幕物理像素，不可使用缩放截图坐标。用户取消后不得擅自重新操作。",
-                "en": "Prefer run_task with target_app for complete multi-step tasks; only one main-screen chain may run at a time. When run_task returns, the background agent has already stopped—read its summary or inspect the screen before taking follow-up actions instead of looping back and re-clicking. For manual steps, prefer click_element by text/contentDesc/resourceId over raw coordinates; tap/swipe coordinates are full-screen physical pixels, never resized-image pixels. Never resume after user cancellation without a new request."
+                "zh": "完整多步骤任务优先调用 run_task 并明确 target_app，一次只允许一条主屏操作链。若用户说“接着刚才的应用/在后台已经打开好的页面继续”，请保持默认 launch_mode=\"resume\"，并可传 target_app=\"previous\" 或先调用 list_recent_apps 确认包名；严禁在用户已停好页面时传 launch_mode=\"fresh\"。若用户希望后台小窗运行、不影响当前使用手机，请传 virtual_screen=true（或指定 agent_id）。run_task 返回时后台 Agent 已完全停止，若未确认完成请先阅读执行摘要或用 get_page_info 检查当前屏幕，避免重复返回与重复点击。单步操作优先用 click_element（按 text/contentDesc/resourceId）而非盲猜坐标；用户取消后不得擅自重新操作。",
+                "en": "Prefer run_task with target_app for complete multi-step tasks; only one main-screen chain may run at a time. When the user already parked an app on a specific page in the background, keep default launch_mode=\"resume\" with target_app=\"previous\" or confirm the package via list_recent_apps—never pass launch_mode=\"fresh\". For non-interfering automation while the user keeps using their phone, set virtual_screen=true (or a custom agent_id). When run_task returns, the background agent has already stopped—read its summary before retrying. For manual steps, prefer click_element by text/contentDesc/resourceId over raw coordinates. Never resume after user cancellation without a new request."
             },
             "parameters": [],
             "advice": true
         },
         {
-            "name": "app_launch",
+            "name": "list_recent_apps",
             "description": {
-                "zh": "根据应用包名直接启动应用。若未找到对应应用，则返回已安装应用列表供选择。",
-                "en": "Launch an app directly by package name. Returns the installed app list if the package cannot be launched."
+                "zh": "查询最近在后台停留的应用列表（按最近使用倒序，含包名、应用名、当前 Activity 与所在显示屏），便于直接接续用户已打开的页面。",
+                "en": "List recently active background apps (most recent first, with package name, app label, top activity, and display id) so tasks can resume directly from the user's parked page."
             },
             "parameters": [
-                { "name": "package_name", "description": { "zh": "应用包名，例如 'tv.danmaku.bili' 或 'com.tencent.mm'", "en": "App package name, e.g. 'tv.danmaku.bili' or 'com.tencent.mm'." }, "type": "string", "required": true }
+                { "name": "limit", "description": { "zh": "最多返回数量（1..20），默认 8", "en": "Maximum number of apps to return (1..20, default 8)." }, "type": "number", "required": false }
+            ]
+        },
+        {
+            "name": "app_launch",
+            "description": {
+                "zh": "按包名唤起应用。默认 launch_mode=\"resume\" 优先把后台已有页面原样切回前台，不重置回首页；传 launch_mode=\"fresh\" 可强制重开首页。若未找到对应应用，则返回已安装应用列表供选择。",
+                "en": "Bring up or launch an app by package name. Default launch_mode=\"resume\" restores an existing background page without resetting to home; pass launch_mode=\"fresh\" to restart cleanly."
+            },
+            "parameters": [
+                { "name": "package_name", "description": { "zh": "应用包名，例如 'tv.danmaku.bili' 或 'com.tencent.mm'", "en": "App package name, e.g. 'tv.danmaku.bili' or 'com.tencent.mm'." }, "type": "string", "required": true },
+                { "name": "launch_mode", "description": { "zh": "启动方式：'resume'（默认，保留后台页面）或 'fresh'（重开首页）", "en": "Launch mode: 'resume' (default, preserve background page) or 'fresh' (cold home launch)." }, "type": "string", "required": false },
+                { "name": "display_id", "description": { "zh": "可选目标显示屏 ID（如虚拟屏编号）", "en": "Optional target display ID (e.g. virtual display)." }, "type": "number", "required": false }
             ]
         },
         {
@@ -161,6 +175,45 @@
     ]
 }*/
 const UIAutomationTools = (function () {
+    function compactAutomationData(result) {
+        // 完整执行摘要已置于顶层 message，data 中省略冗余的 executionMessage，避免主对话上下文重复占用 2-3 倍 token。
+        const summary = {};
+        if (typeof result.executionSuccess === 'boolean')
+            summary.executionSuccess = result.executionSuccess;
+        if (typeof result.executionSteps === 'number')
+            summary.executionSteps = result.executionSteps;
+        if (typeof result.agentId === 'string')
+            summary.agentId = result.agentId;
+        if (result.displayId !== undefined)
+            summary.displayId = result.displayId;
+        if (typeof result.executionError === 'string' && result.executionError.length > 0) {
+            summary.executionError = result.executionError;
+        }
+        if (result.finalState !== undefined && result.finalState !== null) {
+            summary.finalState = result.finalState;
+        }
+        return summary;
+    }
+    function parseBooleanFlag(raw) {
+        if (typeof raw === 'boolean')
+            return raw;
+        if (typeof raw === 'string') {
+            const normalized = raw.trim().toLowerCase();
+            return normalized === 'true' || normalized === '1' || normalized === 'yes';
+        }
+        return false;
+    }
+    function normalizeLaunchMode(raw) {
+        if (raw === undefined)
+            return undefined;
+        const normalized = raw.trim().toLowerCase();
+        if (!normalized)
+            return undefined;
+        if (normalized === 'resume' || normalized === 'current' || normalized === 'fresh') {
+            return normalized;
+        }
+        throw new Error(`launch_mode 仅支持 'resume'、'current' 或 'fresh'，收到: ${raw}`);
+    }
     function extractErrorMessage(error) {
         if (error instanceof Error) {
             return error.message.trim() || error.name || '未知错误';
@@ -201,12 +254,19 @@ const UIAutomationTools = (function () {
         const limit = typeof raw === 'string' && /^\d+$/.test(raw.trim()) ? Number(raw.trim()) : raw;
         if (limit !== undefined && (typeof limit !== 'number' || !Number.isSafeInteger(limit) || limit < 1 || limit > 2147483647))
             throw new Error('max_steps 必须为有效正整数');
+        const launchMode = normalizeLaunchMode(params.launch_mode);
+        const wantsVirtual = parseBooleanFlag(params.virtual_screen);
+        const resolvedAgentId = params.agent_id && params.agent_id.trim()
+            ? params.agent_id.trim()
+            : (wantsVirtual ? 'virtual_default' : params.agent_id);
         try {
-            const result = await Tools.UI.runSubAgent(params.intent.trim(), limit, params.agent_id, params.target_app);
+            const result = launchMode !== undefined
+                ? await Tools.UI.runSubAgent(params.intent.trim(), limit, resolvedAgentId, params.target_app, launchMode)
+                : await Tools.UI.runSubAgent(params.intent.trim(), limit, resolvedAgentId, params.target_app);
             return {
                 success: result.executionSuccess === true,
                 message: result.executionMessage || result.executionError || '手机自动化未确认完成',
-                data: result,
+                data: compactAutomationData(result),
             };
         }
         catch (error) {
@@ -217,13 +277,52 @@ const UIAutomationTools = (function () {
                 return {
                     success: false,
                     message: detailData.executionMessage || detailData.executionError || extractErrorMessage(error) || '手机自动化未确认完成',
-                    data: detailData,
+                    data: compactAutomationData(detailData),
                 };
             }
             return {
                 success: false,
                 message: `手机自动化任务未完成: ${extractErrorMessage(error)}`,
                 ...(detailData !== undefined ? { data: detailData } : {}),
+            };
+        }
+    }
+    async function list_recent_apps(params) {
+        const raw = params?.limit;
+        const limit = raw === undefined
+            ? 8
+            : (typeof raw === 'string' && /^\d+$/.test(raw.trim()) ? Number(raw.trim()) : raw);
+        if (typeof limit !== 'number' || !Number.isSafeInteger(limit) || limit < 1 || limit > 20) {
+            throw new Error('limit 必须为 1 到 20 之间的整数');
+        }
+        try {
+            const rawJson = await Tools.System.listRecentApps(limit);
+            let parsed = rawJson;
+            if (typeof rawJson === 'string') {
+                try {
+                    parsed = JSON.parse(rawJson);
+                }
+                catch {
+                    parsed = { raw: rawJson };
+                }
+            }
+            const count = parsed && typeof parsed === 'object' && 'count' in parsed && typeof parsed.count === 'number'
+                ? parsed.count
+                : 0;
+            return {
+                success: true,
+                message: count > 0
+                    ? `找到 ${count} 个近期后台应用（按最近使用排序）`
+                    : '未检测到近期后台应用，请确认应用已在后台或开启 Shizuku/无障碍权限',
+                data: parsed,
+            };
+        }
+        catch (error) {
+            const msg = extractErrorMessage(error);
+            console.error(`list_recent_apps 执行失败: ${msg}`);
+            return {
+                success: false,
+                message: `获取后台应用列表失败: ${msg}`,
             };
         }
     }
@@ -326,12 +425,19 @@ const UIAutomationTools = (function () {
         if (!params.package_name) {
             return { success: false, message: '必须提供package_name参数' };
         }
+        const launchMode = normalizeLaunchMode(params.launch_mode);
+        const rawDisplay = params.display_id;
+        const displayId = typeof rawDisplay === 'number'
+            ? (Number.isFinite(rawDisplay) ? `${Math.trunc(rawDisplay)}` : undefined)
+            : (rawDisplay !== undefined && rawDisplay.trim() !== '' ? rawDisplay.trim() : undefined);
         try {
-            const startResult = await Tools.System.startApp(params.package_name);
+            const startResult = (launchMode !== undefined || displayId !== undefined)
+                ? await Tools.System.startApp(params.package_name, undefined, launchMode ?? 'resume', displayId)
+                : await Tools.System.startApp(params.package_name);
             if (startResult && startResult.success) {
                 return {
                     success: true,
-                    message: '应用启动成功',
+                    message: launchMode === 'fresh' ? '应用已重新启动' : '应用已唤起（优先保留原页面）',
                     data: {
                         operation: startResult,
                     },
@@ -390,6 +496,7 @@ const UIAutomationTools = (function () {
     }
     return {
         run_task: (params) => wrapToolExecution(run_task, params),
+        list_recent_apps: (params) => wrapToolExecution(list_recent_apps, params ?? {}),
         get_page_info: (params) => wrapToolExecution(get_page_info, params),
         app_launch: (params) => wrapToolExecution(app_launch, params),
         get_page_screenshot_image: () => wrapToolExecution(get_page_screenshot_image, {}),
@@ -404,6 +511,7 @@ const UIAutomationTools = (function () {
     };
 })();
 exports.run_task = UIAutomationTools.run_task;
+exports.list_recent_apps = UIAutomationTools.list_recent_apps;
 exports.get_page_info = UIAutomationTools.get_page_info;
 exports.app_launch = UIAutomationTools.app_launch;
 exports.get_page_screenshot_image = UIAutomationTools.get_page_screenshot_image;

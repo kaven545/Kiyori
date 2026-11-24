@@ -1,5 +1,8 @@
 package com.kiyori.runtime.tools.agent
 
+import kotlin.math.min
+import kotlin.math.roundToInt
+
 /** 与提示词一致：归一化端点1000代表最后一个像素，不依赖设备密度或图片缩放比例。 */
 internal fun normalizedPhonePoint(raw: String, width: Int, height: Int): Pair<Int, Int>? {
     if (width <= 0 || height <= 0) return null
@@ -21,4 +24,41 @@ internal fun phoneAgentWaitMillis(raw: String?): Long? {
     val seconds = raw.trim().removeSuffix("seconds").removeSuffix("second").trim().toDoubleOrNull() ?: return null
     if (!seconds.isFinite() || seconds !in 0.0..10.0) return null
     return (seconds * 1_000).toLong()
+}
+
+internal data class VirtualDisplaySpec(
+    val width: Int,
+    val height: Int,
+    val dpi: Int,
+)
+
+/**
+ * 为虚拟屏小窗计算硬件编码器安全且保持原始逻辑 dp 比例的分辨率与 DPI：
+ * 2K/QHD 机型（如 1440x3104）直接按原分辨率开 H.264 编码器常触发高通/麒麟 2048px 限制或显存暴涨；
+ * 按短边 <= 720、长边 <= 1920 等比缩放并 16 像素对齐，同时同比例缩放 DPI，保证应用排版与真机完全一致。
+ */
+internal fun computeVirtualDisplaySpec(
+    physicalWidth: Int,
+    physicalHeight: Int,
+    physicalDpi: Int,
+    maxShortEdge: Int = 720,
+    maxLongEdge: Int = 1920,
+): VirtualDisplaySpec {
+    val safeW = physicalWidth.coerceAtLeast(320)
+    val safeH = physicalHeight.coerceAtLeast(320)
+    val safeDpi = physicalDpi.coerceIn(120, 960)
+    val shortEdge = minOf(safeW, safeH)
+    val longEdge = maxOf(safeW, safeH)
+    val scale = min(
+        1.0,
+        min(
+            maxShortEdge.toDouble() / shortEdge.toDouble(),
+            maxLongEdge.toDouble() / longEdge.toDouble(),
+        ),
+    )
+    fun align16(value: Int): Int = (((value.coerceAtLeast(160) + 8) / 16) * 16).coerceAtLeast(160)
+    val targetW = align16((safeW * scale).roundToInt())
+    val targetH = align16((safeH * scale).roundToInt())
+    val targetDpi = (safeDpi * scale).roundToInt().coerceIn(160, 640)
+    return VirtualDisplaySpec(width = targetW, height = targetH, dpi = targetDpi)
 }

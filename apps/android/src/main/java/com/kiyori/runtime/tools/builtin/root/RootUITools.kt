@@ -11,6 +11,7 @@ import com.ai.assistance.operit.data.model.AITool
 import com.ai.assistance.operit.data.model.ToolParameter
 import com.ai.assistance.operit.data.model.ToolResult
 import com.kiyori.platform.util.AppLogger
+import com.kiyori.runtime.tools.builtin.UiHierarchyXmlSelector
 import com.kiyori.runtime.tools.builtin.admin.AdminUITools
 import com.kiyori.runtime.tools.system.ShellIdentity
 import com.kiyori.runtime.tools.system.shell.ShellCommandDiagnostics
@@ -236,29 +237,35 @@ open class RootUITools(context: Context) : AdminUITools(context) {
         val resourceId = tool.parameters.find { it.name == "resourceId" }?.value
         val className = tool.parameters.find { it.name == "className" }?.value
         val contentDesc = tool.parameters.find { it.name == "contentDesc" }?.value
+        val textFilter = tool.parameters.find { it.name == "text" }?.value
         val bounds = tool.parameters.find { it.name == "bounds" }?.value
 
-        if (resourceId == null && className == null && bounds == null && contentDesc == null) {
+        if (resourceId == null && className == null && bounds == null && contentDesc == null && textFilter == null) {
             return ToolResult(
                     toolName = tool.name,
                     success = false,
                     result = StringResultData(""),
                 error =
-                    "Missing element identifier. Provide at least one of: 'resourceId', 'className', 'contentDesc', or 'bounds'."
+                    "Missing element identifier. Provide at least one of: 'text', 'resourceId', 'className', 'contentDesc', or 'bounds'."
             )
         }
 
         if (bounds != null) {
-            extractCenterCoordinates(bounds)?.let { (x, y) ->
-                val tapTool = AITool("tap", listOf(ToolParameter("x", x.toString()), ToolParameter("y", y.toString())))
-                return tap(tapTool)
-            }
-                ?: return ToolResult(
+            val rect = UiHierarchyXmlSelector.parseBounds(bounds)
+            if (rect == null || !rect.isPositiveArea) {
+                return ToolResult(
                     toolName = tool.name,
                     success = false,
                     result = StringResultData(""),
-                    error = "Invalid bounds format. Should be: [left,top][right,bottom]"
+                    error = "Invalid bounds format. Should be: [left,top][right,bottom] with positive area"
                 )
+            }
+            val tapParams = mutableListOf(
+                ToolParameter("x", rect.centerX.toString()),
+                ToolParameter("y", rect.centerY.toString()),
+            )
+            tool.parameters.find { it.name.equals("display", ignoreCase = true) }?.let { tapParams += it }
+            return tap(AITool("tap", tapParams))
         }
 
         return clickElementWithUiautomator(tool)
@@ -373,6 +380,7 @@ open class RootUITools(context: Context) : AdminUITools(context) {
 
     /** Gets page info using uiautomator dump and dumpsys. */
     override suspend fun getPageInfo(tool: AITool): ToolResult {
+        val detail = tool.parameters.find { it.name == "detail" }?.value ?: "summary"
         return try {
             val uiData = getUIDataFromShell(tool)
                 ?: return ToolResult(
@@ -383,7 +391,7 @@ open class RootUITools(context: Context) : AdminUITools(context) {
                 )
 
             val focusInfo = extractFocusInfoFromShell(uiData.windowInfo)
-            val simplifiedLayout = simplifyLayoutFromXml(uiData.uiXml)
+            val simplifiedLayout = UiHierarchyXmlSelector.simplifyLayout(uiData.uiXml, detail)
 
             val resultData =
                 UIPageResultData(
@@ -584,11 +592,34 @@ open class RootUITools(context: Context) : AdminUITools(context) {
         val resourceId = tool.parameters.find { it.name == "resourceId" }?.value
         val className = tool.parameters.find { it.name == "className" }?.value
         val contentDesc = tool.parameters.find { it.name == "contentDesc" }?.value
+        val textFilter = tool.parameters.find { it.name == "text" }?.value
         val index = tool.parameters.find { it.name == "index" }?.value?.toIntOrNull() ?: 0
+        val partialMatch = tool.parameters.find { it.name == "partialMatch" }?.value?.toBoolean() ?: false
+        val displayId = tool.parameters
+            .find { it.name.equals("display", ignoreCase = true) }
+            ?.value
+            ?.trim()
+            ?.takeIf { it.isNotEmpty() }
         val dumpPath = createUiDumpPath()
 
         try {
-            val dumpResult = executeUiShellCommand("uiautomator dump $dumpPath")
+            val query = UiHierarchyXmlSelector.ElementQuery(
+                text = textFilter,
+                contentDesc = contentDesc,
+                resourceId = resourceId,
+                className = className,
+                partialMatch = partialMatch,
+            )
+            if (!query.hasAnySelector) {
+                return ToolResult(tool.name, false, StringResultData(""), "No element identifiers provided for click.")
+            }
+
+            val dumpCommand = if (displayId != null) {
+                "uiautomator dump --display-id $displayId $dumpPath"
+            } else {
+                "uiautomator dump $dumpPath"
+            }
+            val dumpResult = executeUiShellCommand(dumpCommand)
             if (!dumpResult.success) {
                 return ToolResult(tool.name, false, StringResultData(""), "Failed to dump UI hierarchy: ${dumpResult.stderr}")
             }
@@ -597,43 +628,29 @@ open class RootUITools(context: Context) : AdminUITools(context) {
                 return ToolResult(tool.name, false, StringResultData(""), "Failed to read UI dump: ${readResult.stderr}")
             }
             val xml = readResult.stdout
-            
-            val partialMatch = tool.parameters.find { it.name == "partialMatch" }?.value?.toBoolean() ?: false
-
-            fun buildPattern(name: String, value: String?) = value?.let {
-                if (partialMatch) "$name=\".*?${Regex.escape(it)}.*?\""
-                else "$name=\"(?:.*?:id/)?${Regex.escape(it)}\""
-            }
-            
-            val attributes = listOfNotNull(
-                buildPattern("resource-id", resourceId),
-                buildPattern("class", className),
-                buildPattern("content-desc", contentDesc)
-            ).joinToString(".*?")
-            
-            if (attributes.isEmpty()) {
-                 return ToolResult(tool.name, false, StringResultData(""), "No element identifiers provided for click.")
-            }
-
-            val nodeRegex = "<node[^>]*?$attributes[^>]*?>".toRegex()
-            val matchingNodes = nodeRegex.findAll(xml).toList()
+            val matchingNodes = UiHierarchyXmlSelector.findMatchingNodes(xml, query)
 
             if (matchingNodes.isEmpty()) {
                 return ToolResult(tool.name, false, StringResultData(""), "No matching element found.")
             }
-            if (index >= matchingNodes.size) {
+            if (index < 0 || index >= matchingNodes.size) {
                 return ToolResult(tool.name, false, StringResultData(""), "Index out of range. Found ${matchingNodes.size}, requested $index.")
             }
 
-            val nodeText = matchingNodes[index].value
-            val bounds = "bounds=\"\\[(\\d+),(\\d+)\\]\\[(\\d+),(\\d+)\\]\"".toRegex().find(nodeText)
-                ?: return ToolResult(tool.name, false, StringResultData(""), "Failed to extract bounds from element.")
+            val targetNode = matchingNodes[index]
+            val rect = targetNode.parsedBounds
+            if (rect == null || !rect.isPositiveArea) {
+                return ToolResult(tool.name, false, StringResultData(""), "Target element has empty or invalid bounds: ${targetNode.bounds ?: "none"}")
+            }
 
-            val (x1, y1, x2, y2) = bounds.destructured
-            val centerX = (x1.toInt() + x2.toInt()) / 2
-            val centerY = (y1.toInt() + y2.toInt()) / 2
-
-            return tap(AITool("tap", listOf(ToolParameter("x", centerX.toString()), ToolParameter("y", centerY.toString()))))
+            val tapParams = mutableListOf(
+                ToolParameter("x", rect.centerX.toString()),
+                ToolParameter("y", rect.centerY.toString()),
+            )
+            if (displayId != null) {
+                tapParams += ToolParameter("display", displayId)
+            }
+            return tap(AITool("tap", tapParams))
 
         } catch (e: Exception) {
             AppLogger.e(TAG, "Error clicking with uiautomator", e)

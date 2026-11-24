@@ -198,4 +198,13 @@ object ShowerController {
     suspend fun key(keyCode: Int): Boolean = key("default", keyCode)
 
     suspend fun keyWithMeta(keyCode: Int, metaState: Int): Boolean = keyWithMeta("default", keyCode, metaState)
+
+    suspend fun requestSyncFrame(agentId: String): Boolean =
+        getInstance(agentId).requestSyncFrame()
+
+    suspend fun moveTaskToFront(taskId: Int): Boolean =
+        getInstance("default").moveTaskToFront(taskId)
+
+    suspend fun moveTaskToDisplay(taskId: Int, displayId: Int): Boolean =
+        getInstance("default").moveTaskToDisplay(taskId, displayId)
 }

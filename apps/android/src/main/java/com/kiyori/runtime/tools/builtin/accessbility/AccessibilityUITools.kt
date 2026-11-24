@@ -15,6 +15,7 @@ import com.ai.assistance.operit.data.model.ToolResult
 import com.kiyori.data.repository.UIHierarchyManager
 import com.kiyori.platform.util.AppLogger
 import com.kiyori.platform.util.ImagePoolManager
+import com.kiyori.runtime.tools.builtin.UiHierarchyXmlSelector
 import com.kiyori.runtime.tools.builtin.standard.StandardUITools
 import java.io.File
 import java.io.StringReader
@@ -117,8 +118,8 @@ open class AccessibilityUITools(context: Context) : StandardUITools(context) {
                 activityName = UIHierarchyManager.getCurrentActivityName(context)
             }
 
-            // 简化布局信息
-            val simplifiedLayout = simplifyLayout(uiXml)
+            // 按 detail 级别简化并裁剪布局信息
+            val simplifiedLayout = UiHierarchyXmlSelector.simplifyLayout(uiXml, detail)
 
             // 创建结构化数据
             val resultData =
@@ -143,66 +144,8 @@ open class AccessibilityUITools(context: Context) : StandardUITools(context) {
     }
 
     /** 简化XML布局为节点树 */
-    fun simplifyLayout(xml: String): SimplifiedUINode {
-        val factory = XmlPullParserFactory.newInstance().apply { isNamespaceAware = false }
-        val parser = factory.newPullParser().apply { setInput(StringReader(xml)) }
-
-        val nodeStack = mutableListOf<UINode>()
-        var rootNode: UINode? = null
-
-        while (parser.eventType != XmlPullParser.END_DOCUMENT) {
-            when (parser.eventType) {
-                XmlPullParser.START_TAG -> {
-                    if (parser.name == "node") {
-                        val newNode = createNode(parser)
-                        if (rootNode == null) {
-                            rootNode = newNode
-                            nodeStack.add(newNode)
-                        } else {
-                            nodeStack.lastOrNull()?.children?.add(newNode)
-                            nodeStack.add(newNode)
-                        }
-                    }
-                }
-                XmlPullParser.END_TAG -> {
-                    if (parser.name == "node") {
-                        nodeStack.removeLastOrNull()
-                    }
-                }
-            }
-            parser.next()
-        }
-
-        return rootNode?.toUINode()
-                ?: SimplifiedUINode(
-                        className = null,
-                        text = null,
-                        contentDesc = null,
-                        resourceId = null,
-                        bounds = null,
-                        isClickable = false,
-                        children = emptyList()
-                )
-    }
-
-    private fun createNode(parser: XmlPullParser): UINode {
-        // 解析关键属性
-        val className = parser.getAttributeValue(null, "class")?.substringAfterLast('.')
-        val text = parser.getAttributeValue(null, "text")?.replace("&#10;", "\n")
-        val contentDesc = parser.getAttributeValue(null, "content-desc")
-        val resourceId = parser.getAttributeValue(null, "resource-id")
-        val bounds = parser.getAttributeValue(null, "bounds")
-        val isClickable = parser.getAttributeValue(null, "clickable") == "true"
-
-        return UINode(
-                className = className,
-                text = text,
-                contentDesc = contentDesc,
-                resourceId = resourceId,
-                bounds = bounds,
-                isClickable = isClickable
-        )
-    }
+    fun simplifyLayout(xml: String, detail: String = "summary"): SimplifiedUINode =
+        UiHierarchyXmlSelector.simplifyLayout(xml, detail)
 
     /** 点击元素 */
     override suspend fun clickElement(tool: AITool): ToolResult {
@@ -236,56 +179,17 @@ open class AccessibilityUITools(context: Context) : StandardUITools(context) {
                     return@withAccessibilityCheck ToolResult(toolName = tool.name, success = false, result = StringResultData(""), error = "Unable to get UI hierarchy.")
                 }
 
-                // 在XML中查找匹配的节点
-                val matchedNodes = findNodesInXml(uiXml) { parser ->
-                    val hasSelectors = resourceId != null || className != null || contentDesc != null || textFilter != null
-                    if (!hasSelectors) {
-                        return@findNodesInXml false
-                    }
-
-                    val actualId = parser.getAttributeValue(null, "resource-id")
-                    val actualClass = parser.getAttributeValue(null, "class")
-                    val actualDesc = parser.getAttributeValue(null, "content-desc")
-                    val actualText = parser.getAttributeValue(null, "text")?.replace("&#10;", "\n")
-
-                    if (resourceId != null) {
-                        val idMatched = if (partialMatch) {
-                            actualId?.contains(resourceId, ignoreCase = true) == true
-                        } else {
-                            actualId != null && (actualId == resourceId || actualId.endsWith(resourceId))
-                        }
-                        if (!idMatched) return@findNodesInXml false
-                    }
-
-                    if (className != null) {
-                        val classMatched = if (partialMatch) {
-                            actualClass?.contains(className, ignoreCase = true) == true
-                        } else {
-                            actualClass == className || actualClass?.substringAfterLast('.') == className
-                        }
-                        if (!classMatched) return@findNodesInXml false
-                    }
-
-                    if (contentDesc != null) {
-                        val descMatched = if (partialMatch) {
-                            actualDesc?.contains(contentDesc, ignoreCase = true) == true
-                        } else {
-                            actualDesc?.equals(contentDesc, ignoreCase = true) == true
-                        }
-                        if (!descMatched) return@findNodesInXml false
-                    }
-
-                    if (textFilter != null) {
-                        val textMatched = if (partialMatch) {
-                            actualText?.contains(textFilter, ignoreCase = true) == true
-                        } else {
-                            actualText?.equals(textFilter, ignoreCase = true) == true
-                        }
-                        if (!textMatched) return@findNodesInXml false
-                    }
-
-                    true
-                }
+                // 在XML中查找匹配的节点（统一裁剪首尾空白并优先可见有面积节点）
+                val matchedNodes = UiHierarchyXmlSelector.findMatchingNodes(
+                    xml = uiXml,
+                    query = UiHierarchyXmlSelector.ElementQuery(
+                        text = textFilter,
+                        contentDesc = contentDesc,
+                        resourceId = resourceId,
+                        className = className,
+                        partialMatch = partialMatch,
+                    ),
+                )
 
                 if (matchedNodes.isEmpty()) {
                     return@withAccessibilityCheck ToolResult(toolName = tool.name, success = false, result = StringResultData(""), error = "No matching element found.")
@@ -307,10 +211,10 @@ open class AccessibilityUITools(context: Context) : StandardUITools(context) {
                     ?: return@withAccessibilityCheck ToolResult(tool.name, false, StringResultData(""), "Missing node reference")
                 val accepted = UIHierarchyManager.performNodeAction(context, nodeId, AccessibilityNodeInfo.ACTION_CLICK)
                 if (accepted) {
-                    val rect = matched.bounds?.let(::parseBounds)
-                    if (rect != null && !rect.isEmpty) {
+                    val rect = matched.parsedBounds
+                    if (rect != null && rect.isPositiveArea) {
                         withContext(Dispatchers.Main) {
-                            operationOverlay.showTap(rect.centerX(), rect.centerY())
+                            operationOverlay.showTap(rect.centerX, rect.centerY)
                         }
                     }
                 }
@@ -411,13 +315,7 @@ open class AccessibilityUITools(context: Context) : StandardUITools(context) {
                 )
             }
 
-            // 显示反馈
-            val rect = parseBounds(focusedNodeId)
-            if (!rect.isEmpty) {
-            operationOverlay.showTextInput(rect.centerX(), rect.centerY(), text)
-            }
-
-            // 通过UIHierarchyManager请求远程服务设置文本
+            // 通过UIHierarchyManager请求远程服务设置文本（focusedNodeId 为 snapshot/index 句柄而非 bounds 字符串）
             val result = UIHierarchyManager.setTextOnNode(context, focusedNodeId, text)
 
                 if (result) {

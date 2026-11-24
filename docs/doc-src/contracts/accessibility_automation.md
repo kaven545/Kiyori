@@ -39,6 +39,16 @@ XML 最大 600 个节点、深度 40、单属性有界；agent 消费有界的�
 
 无障碍 `start_app` 发出 Intent 后有界等待目标包窗口出现；未观察到目标时返回失败并报告
 实际观察包名，不能以系统接受 Intent 宣称前台启动成功。不通过 shell 或切换用户偏好重试。
+`start_app` 与 `run_task` 默认采用 `launch_mode="resume"`：当目标应用已在后台运行时优先无重置地
+将已有任务切回前台（或迁移至目标虚拟屏），保留用户原本停留的页面；仅在显式指定 `launch_mode="fresh"`
+时以冷启标志重新打开首页，指定 `launch_mode="current"` 时不切换应用而直接从当前画面继续。
+`list_recent_apps` 与 `target_app="previous"` 按当前权限从 `dumpsys activity recents/tasks`、
+内置无障碍 MRU 外部应用队列与 `UsageStats` 发现近期后台应用。
+
+`click_element` 在无障碍、Shizuku（uiautomator）与 Root 三条执行通道统一由 `UiHierarchyXmlSelector`
+解析选择条件，均支持 `text`、`contentDesc`、`resourceId`（完整与短 ID）、`className`、`partialMatch`
+与 `bounds`，自动去除首尾空白并降权 `[0,0][0,0]` 离屏幽灵节点；`get_page_info` 与 `UINode.js`
+统一按 `minimal` / `summary` / `full` 裁剪节点树并过滤零面积占位叶节点。
 
 同一服务的输入串行执行，竞争立即拒绝，不排队重放旧动作。节点点击/长按/输入/滚动直接
 使用节点动作；显式坐标点击/滑动使用 `dispatchGesture`。节点动作失败返回失败结果，需重新观察，不隐式改发坐标。
@@ -62,7 +72,14 @@ Android 8–10 的无障碍截图返回不支持，不隐式改用 MediaProjecti
 `automatic_ui_subagent` 已删除源码、编译产物和APK资产，不再保留兼容包装器或并行工具。
 旧ID不能重新导入/注册；初始化移除其启用、禁用与活动偏好，不删除用户文件或改写工作流、角色白名单。
 旧工作流需显式改用 `automatic_ui_base:run_task`，不自动重定向或扩展授权。
-主屏省略 `agent_id` 或使用 `default`；其他ID选择独立虚拟屏，同一屏幕仍只允许一个执行循环。
+主屏省略 `agent_id` 或使用 `default`；设置 `virtual_screen=true` 或传入非 `default` 的 `agent_id`
+进入独立虚拟屏小窗会话，同一屏幕仍只允许一个执行循环。虚拟屏通过 Shower 服务创建按比例缩放、
+16 像素对齐的独立逻辑显示屏，并以 `VirtualDisplayOverlay`（基于 `ShowerTextureView` 的圆角 PiP 悬浮小窗）
+默认可见呈现，支持拖动、右下角缩放、小窗与全屏直接触摸转发、AI 点击/滑动轨迹实时反馈、贴边收起、
+补充/接管/暂停/虚拟返回/停止以及一键移回主屏。虚拟屏截图与操作期间绝不隐藏、遮挡或干扰主屏
+`FloatingChatService` 与用户当前主屏操作；Shower 服务端缓存并重放 H.264 `csd-0`/`csd-1` 参数集、
+客户端拆分合包的 Annex-B SPS/PPS NAL 单元，输入注入优先使用 Android 14+ `InputManagerGlobal`
+并按真实时长节拍分发滑动与长按事件。
 工具箱“手机自动化”是同一运行时的任务/设置页面；旧路由身份和已有模型配置保留。
 模型由 `UI_CONTROLLER` 绑定决定，不要求 AutoGLM；候选视觉模型必须能遵守当前单动作协议，
 不能据支持图片输入推断已经通过手机任务验收。模型供应商、密钥、参数和执行权限不自动替换。
@@ -105,7 +122,9 @@ Android 8–10 的无障碍截图返回不支持，不隐式改用 MediaProjecti
 带非空 `message` 确认标记的输入动作在执行前终止并请求人工接管，不展示提示后继续点击。
 
 动作表达式只接受一个完整的 `do(...)` 或 `finish(...)`；引号内的动作名、逗号、括号和转义
-都按输入数据处理。截断、重复键或拼接命令拒绝执行，不从任意文本中猜测最后一个动作。
+都按输入数据处理。截断、重复键或拼接命令拒绝执行，不从任意文本中猜测最后一个动作；单次格式错误
+不立即中止多步任务，在共享的连续三次失败预算内通过提示纠偏重新规划。仅在主屏且内置无障碍已启用时
+向模型暴露语义节点动作，历史对话不再写入 `<think>null</think>`。
 无障碍服务不提供 shell 身份；shell 路由保留原权限标识但明确返回不可用，不再以假进程等待。
 `max_steps` 省略时默认20；脚本与宿主接受正整数及传输中的完整十进制整数字符串，拒绝
 空值、小数、前后缀、布尔值、溢出等显式无效参数，不能默默改用默认值。

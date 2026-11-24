@@ -48,6 +48,12 @@ public interface IShowerService extends IInterface {
 
     void setVideoSink(int displayId, IBinder sink) throws RemoteException;
 
+    boolean moveTaskToFront(int taskId) throws RemoteException;
+
+    boolean moveTaskToDisplay(int taskId, int displayId) throws RemoteException;
+
+    void requestSyncFrame(int displayId) throws RemoteException;
+
     abstract class Stub extends Binder implements IShowerService {
 
         private static final String DESCRIPTOR = "com.ai.assistance.shower.IShowerService";
@@ -64,6 +70,9 @@ public interface IShowerService extends IInterface {
         static final int TRANSACTION_injectKeyWithMeta = IBinder.FIRST_CALL_TRANSACTION + 10;
         static final int TRANSACTION_setVideoSink = IBinder.FIRST_CALL_TRANSACTION + 11;
         static final int TRANSACTION_injectTouchEvent = IBinder.FIRST_CALL_TRANSACTION + 12;
+        static final int TRANSACTION_moveTaskToFront = IBinder.FIRST_CALL_TRANSACTION + 13;
+        static final int TRANSACTION_moveTaskToDisplay = IBinder.FIRST_CALL_TRANSACTION + 14;
+        static final int TRANSACTION_requestSyncFrame = IBinder.FIRST_CALL_TRANSACTION + 15;
 
         public Stub() {
             attachInterface(this, DESCRIPTOR);
@@ -229,6 +238,30 @@ public interface IShowerService extends IInterface {
                             deviceId,
                             edgeFlags
                     );
+                    reply.writeNoException();
+                    return true;
+                }
+                case TRANSACTION_moveTaskToFront: {
+                    data.enforceInterface(DESCRIPTOR);
+                    int taskId = data.readInt();
+                    boolean _result = moveTaskToFront(taskId);
+                    reply.writeNoException();
+                    reply.writeInt(_result ? 1 : 0);
+                    return true;
+                }
+                case TRANSACTION_moveTaskToDisplay: {
+                    data.enforceInterface(DESCRIPTOR);
+                    int taskId = data.readInt();
+                    int displayId = data.readInt();
+                    boolean _result = moveTaskToDisplay(taskId, displayId);
+                    reply.writeNoException();
+                    reply.writeInt(_result ? 1 : 0);
+                    return true;
+                }
+                case TRANSACTION_requestSyncFrame: {
+                    data.enforceInterface(DESCRIPTOR);
+                    int displayId = data.readInt();
+                    requestSyncFrame(displayId);
                     reply.writeNoException();
                     return true;
                 }
@@ -486,6 +519,54 @@ public interface IShowerService extends IInterface {
                     data.writeInt(displayId);
                     data.writeStrongBinder(sink);
                     remote.transact(TRANSACTION_setVideoSink, data, reply, 0);
+                    reply.readException();
+                } finally {
+                    reply.recycle();
+                    data.recycle();
+                }
+            }
+
+            @Override
+            public boolean moveTaskToFront(int taskId) throws RemoteException {
+                Parcel data = Parcel.obtain();
+                Parcel reply = Parcel.obtain();
+                try {
+                    data.writeInterfaceToken(DESCRIPTOR);
+                    data.writeInt(taskId);
+                    remote.transact(TRANSACTION_moveTaskToFront, data, reply, 0);
+                    reply.readException();
+                    return reply.readInt() != 0;
+                } finally {
+                    reply.recycle();
+                    data.recycle();
+                }
+            }
+
+            @Override
+            public boolean moveTaskToDisplay(int taskId, int displayId) throws RemoteException {
+                Parcel data = Parcel.obtain();
+                Parcel reply = Parcel.obtain();
+                try {
+                    data.writeInterfaceToken(DESCRIPTOR);
+                    data.writeInt(taskId);
+                    data.writeInt(displayId);
+                    remote.transact(TRANSACTION_moveTaskToDisplay, data, reply, 0);
+                    reply.readException();
+                    return reply.readInt() != 0;
+                } finally {
+                    reply.recycle();
+                    data.recycle();
+                }
+            }
+
+            @Override
+            public void requestSyncFrame(int displayId) throws RemoteException {
+                Parcel data = Parcel.obtain();
+                Parcel reply = Parcel.obtain();
+                try {
+                    data.writeInterfaceToken(DESCRIPTOR);
+                    data.writeInt(displayId);
+                    remote.transact(TRANSACTION_requestSyncFrame, data, reply, 0);
                     reply.readException();
                 } finally {
                     reply.recycle();

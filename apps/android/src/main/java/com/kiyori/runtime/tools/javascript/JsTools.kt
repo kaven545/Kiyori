@@ -628,13 +628,20 @@ fun getJsToolsDefinition(): String {
                 installApp: (path) => toolCall("install_app", { path }),
                 // 卸载应用
                 uninstallApp: (packageName) => toolCall("uninstall_app", { package_name: packageName }),
-                startApp: (packageName, activity) => {
+                startApp: (packageName, activity, launchMode, displayId) => {
                     const params = { package_name: packageName };
                     if (activity) params.activity = activity;
+                    if (launchMode !== undefined && launchMode !== null && String(launchMode).length > 0) params.launch_mode = String(launchMode);
+                    if (displayId !== undefined && displayId !== null && String(displayId).length > 0) params.display = String(displayId);
                     return toolCall("start_app", params);
                 },
                 stopApp: (packageName) => toolCall("stop_app", { package_name: packageName }),
                 listApps: (includeSystem) => toolCall("list_installed_apps", { include_system: !!includeSystem }),
+                listRecentApps: (limit) => {
+                    const params = {};
+                    if (limit !== undefined && limit !== null) params.limit = parseInt(limit);
+                    return toolCall("list_recent_apps", params);
+                },
                 // 获取设备通知
                 getNotifications: (limit = 10, includeOngoing = false) => 
                     toolCall("get_notifications", { limit: parseInt(limit), include_ongoing: !!includeOngoing }),
@@ -1168,11 +1175,15 @@ fun getJsToolsDefinition(): String {
                         }
                         return toolCall("click_element", { resourceId: param1 });
                     } else if (arguments.length === 2) {
-                        // 两个参数，假定为(resourceId, index)或(className, index)
+                        // 两个参数，假定为(type, value)或(resourceId, index)
                         if (param1 === 'resourceId') {
                             return toolCall("click_element", { resourceId: param2 });
                         } else if (param1 === 'className') {
                             return toolCall("click_element", { className: param2 });
+                        } else if (param1 === 'text') {
+                            return toolCall("click_element", { text: param2 });
+                        } else if (param1 === 'contentDesc') {
+                            return toolCall("click_element", { contentDesc: param2 });
                         } else if (param1 === 'bounds') {
                             return toolCall("click_element", { bounds: param2 });
                         } else {
@@ -1184,6 +1195,10 @@ fun getJsToolsDefinition(): String {
                             return toolCall("click_element", { resourceId: param2, index: param3 });
                         } else if (param1 === 'className') {
                             return toolCall("click_element", { className: param2, index: param3 });
+                        } else if (param1 === 'text') {
+                            return toolCall("click_element", { text: param2, index: param3 });
+                        } else if (param1 === 'contentDesc') {
+                            return toolCall("click_element", { contentDesc: param2, index: param3 });
                         } else {
                             return toolCall("click_element", { resourceId: param1, className: param2, index: param3 });
                         }
@@ -1215,11 +1230,12 @@ fun getJsToolsDefinition(): String {
                  * @param agentId Optional agent id to reuse the same virtual screen session.
                  * @param targetApp Optional target app package name.
                  */
-                runSubAgent: (intent, maxSteps, agentId, targetApp) => {
+                runSubAgent: (intent, maxSteps, agentId, targetApp, launchMode) => {
                     const params = { intent: String(intent || "") };
                     if (maxSteps !== undefined) params.max_steps = String(maxSteps);
                     if (agentId !== undefined && agentId !== null && String(agentId).length > 0) params.agent_id = String(agentId);
                     if (targetApp !== undefined && targetApp !== null && String(targetApp).length > 0) params.target_app = String(targetApp);
+                    if (launchMode !== undefined && launchMode !== null && String(launchMode).length > 0) params.launch_mode = String(launchMode);
                     return toolCall("run_ui_subagent", params);
                 },
             },

@@ -45,13 +45,35 @@ class InputController {
 
     InputController() {
         try {
-            Class<?> clazz = Class.forName("android.hardware.input.InputManager");
-            Method getInstance = clazz.getDeclaredMethod("getInstance");
-            getInstance.setAccessible(true);
-            inputManager = getInstance.invoke(null);
-
-            injectInputEventMethod = clazz.getDeclaredMethod("injectInputEvent", InputEvent.class, int.class);
-            injectInputEventMethod.setAccessible(true);
+            Object resolvedManager = null;
+            Method resolvedInjectMethod = null;
+            // Android 14+ (API 34+) 将单实例入口移至 InputManagerGlobal，优先适配并在旧系统回退 InputManager。
+            for (String className : new String[] {
+                    "android.hardware.input.InputManagerGlobal",
+                    "android.hardware.input.InputManager"
+            }) {
+                try {
+                    Class<?> clazz = Class.forName(className);
+                    Method getInstance = clazz.getDeclaredMethod("getInstance");
+                    getInstance.setAccessible(true);
+                    Object instance = getInstance.invoke(null);
+                    if (instance != null) {
+                        Method injectMethod = clazz.getDeclaredMethod("injectInputEvent", InputEvent.class, int.class);
+                        injectMethod.setAccessible(true);
+                        resolvedManager = instance;
+                        resolvedInjectMethod = injectMethod;
+                        Main.logToFile("InputController bound to " + className, null);
+                        break;
+                    }
+                } catch (Throwable ignored) {
+                    // Try next candidate
+                }
+            }
+            if (resolvedManager == null || resolvedInjectMethod == null) {
+                throw new IllegalStateException("Neither InputManagerGlobal nor InputManager is available");
+            }
+            inputManager = resolvedManager;
+            injectInputEventMethod = resolvedInjectMethod;
 
             Method m;
             try {
@@ -168,8 +190,16 @@ class InputController {
         inject(up);
     }
 
+    private static void sleepQuietly(long millis) {
+        if (millis <= 0L) return;
+        try {
+            Thread.sleep(millis);
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+        }
+    }
+
     void injectTap(float x, float y) {
-        long now = SystemClock.uptimeMillis();
         float px = fuzzingEnabled ? jitter(x, tapPositionJitterPx) : x;
         float py = fuzzingEnabled ? jitter(y, tapPositionJitterPx) : y;
         float pressure = randomPressure();
@@ -177,8 +207,8 @@ class InputController {
 
         long delayMin = Math.max(0L, tapUpDelayMinMs);
         long delayMax = Math.max(delayMin, tapUpDelayMaxMs);
-        long pressDuration = fuzzingEnabled ? nextLong(delayMin, delayMax) : 0L;
-        long downTime = Math.max(0L, now - pressDuration);
+        long pressDuration = fuzzingEnabled ? nextLong(delayMin, delayMax) : 30L;
+        long downTime = SystemClock.uptimeMillis();
         MotionEvent down = MotionEvent.obtain(
                 downTime,
                 downTime,
@@ -193,13 +223,19 @@ class InputController {
                 0,
                 0
         );
-        down.setSource(InputDevice.SOURCE_TOUCHSCREEN);
-        inject(down);
+        try {
+            down.setSource(InputDevice.SOURCE_TOUCHSCREEN);
+            inject(down);
+        } finally {
+            down.recycle();
+        }
 
-        long upTime = now;
+        sleepQuietly(Math.min(pressDuration, 120L));
+
+        long upTime = SystemClock.uptimeMillis();
         MotionEvent up = MotionEvent.obtain(
                 downTime,
-                upTime,
+                Math.max(downTime, upTime),
                 MotionEvent.ACTION_UP,
                 px,
                 py,
@@ -211,29 +247,34 @@ class InputController {
                 0,
                 0
         );
-        up.setSource(InputDevice.SOURCE_TOUCHSCREEN);
-        inject(up);
+        try {
+            up.setSource(InputDevice.SOURCE_TOUCHSCREEN);
+            inject(up);
+        } finally {
+            up.recycle();
+        }
     }
 
     void injectSwipe(float x1, float y1, float x2, float y2, long durationMs) {
-        long end = SystemClock.uptimeMillis();
-
-        long baseDuration = Math.max(1L, durationMs);
+        long baseDuration = Math.max(1L, Math.min(durationMs, 10_000L));
         long jitterMs = Math.max(0L, swipeDurationJitterMs);
-        long actualDuration = fuzzingEnabled ? Math.max(1L, baseDuration + nextLong(-jitterMs, jitterMs)) : baseDuration;
-        long start = Math.max(0L, end - actualDuration);
+        boolean isStationaryHold = Math.abs(x2 - x1) < 2f && Math.abs(y2 - y1) < 2f;
+        long actualDuration = (fuzzingEnabled && !isStationaryHold)
+                ? Math.max(1L, baseDuration + nextLong(-jitterMs, jitterMs))
+                : baseDuration;
 
         int minSteps = Math.max(1, swipeStepsMin);
         int maxSteps = Math.max(minSteps, swipeStepsMax);
-        int steps = fuzzingEnabled ? (int) nextLong(minSteps, maxSteps) : 10;
+        int steps = isStationaryHold ? 2 : (fuzzingEnabled ? (int) nextLong(minSteps, maxSteps) : 10);
         if (steps < 1) steps = 1;
 
         float sx = fuzzingEnabled ? jitter(x1, tapPositionJitterPx) : x1;
         float sy = fuzzingEnabled ? jitter(y1, tapPositionJitterPx) : y1;
-        float ex = fuzzingEnabled ? jitter(x2, tapPositionJitterPx) : x2;
-        float ey = fuzzingEnabled ? jitter(y2, tapPositionJitterPx) : y2;
+        float ex = isStationaryHold ? sx : (fuzzingEnabled ? jitter(x2, tapPositionJitterPx) : x2);
+        float ey = isStationaryHold ? sy : (fuzzingEnabled ? jitter(y2, tapPositionJitterPx) : y2);
 
-        // down
+        // 按真实时钟节奏发送 DOWN -> MOVE -> UP，保证列表滚动速度与 800ms 长按均能被系统正确识别。
+        long start = SystemClock.uptimeMillis();
         MotionEvent down = MotionEvent.obtain(
                 start,
                 start,
@@ -248,27 +289,36 @@ class InputController {
                 0,
                 0
         );
-        down.setSource(InputDevice.SOURCE_TOUCHSCREEN);
-        inject(down);
+        try {
+            down.setSource(InputDevice.SOURCE_TOUCHSCREEN);
+            inject(down);
+        } finally {
+            down.recycle();
+        }
 
         for (int i = 1; i <= steps; i++) {
             float t = i / (float) steps;
+            long targetTime = start + (long) (actualDuration * t);
+            long remaining = targetTime - SystemClock.uptimeMillis();
+            if (remaining > 0L) {
+                sleepQuietly(remaining);
+            }
+
             float te = smoothstep(t);
             float x = sx + (ex - sx) * te;
             float y = sy + (ey - sy) * te;
 
-            if (fuzzingEnabled) {
+            if (fuzzingEnabled && !isStationaryHold) {
                 float atten = 1f - Math.abs(2f * t - 1f);
                 float jitterRange = movePositionJitterPx * atten;
                 x = jitter(x, jitterRange);
                 y = jitter(y, jitterRange);
             }
 
-            long now = start + (long) ((end - start) * t);
-
+            long eventTime = Math.max(start, SystemClock.uptimeMillis());
             MotionEvent move = MotionEvent.obtain(
                     start,
-                    now,
+                    eventTime,
                     MotionEvent.ACTION_MOVE,
                     x,
                     y,
@@ -280,11 +330,15 @@ class InputController {
                     0,
                     0
             );
-            move.setSource(InputDevice.SOURCE_TOUCHSCREEN);
-            inject(move);
+            try {
+                move.setSource(InputDevice.SOURCE_TOUCHSCREEN);
+                inject(move);
+            } finally {
+                move.recycle();
+            }
         }
 
-        long upTime = end;
+        long upTime = Math.max(start, SystemClock.uptimeMillis());
         MotionEvent up = MotionEvent.obtain(
                 start,
                 upTime,
@@ -299,8 +353,12 @@ class InputController {
                 0,
                 0
         );
-        up.setSource(InputDevice.SOURCE_TOUCHSCREEN);
-        inject(up);
+        try {
+            up.setSource(InputDevice.SOURCE_TOUCHSCREEN);
+            inject(up);
+        } finally {
+            up.recycle();
+        }
     }
 
     void injectTouchEventFull(

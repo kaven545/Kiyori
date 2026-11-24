@@ -13,6 +13,7 @@ import java.lang.reflect.Method;
 public final class ActivityManager {
 
     private final IInterface manager;
+    private IInterface taskManager;
     private Method startActivityAsUserMethod;
     private Method forceStopPackageMethod;
 
@@ -33,6 +34,19 @@ public final class ActivityManager {
 
     private ActivityManager(IInterface manager) {
         this.manager = manager;
+        this.taskManager = resolveActivityTaskManager();
+    }
+
+    private static IInterface resolveActivityTaskManager() {
+        if (Build.VERSION.SDK_INT < 29) {
+            return null;
+        }
+        try {
+            // 复用同一 ServiceManager 入口获取 activity_task Binder，避免直接反射 API 36 受限的 ActivityTaskManager.getService()。
+            return ServiceManager.getService("activity_task", "android.app.IActivityTaskManager");
+        } catch (Throwable ignored) {
+            return null;
+        }
     }
 
     /** 广播与启动/停止应用共享同一框架接口；仅供本辅助工程的反射协议适配使用。 */
@@ -54,7 +68,7 @@ public final class ActivityManager {
     public int startActivity(Intent intent, Bundle options) {
         try {
             Method method = getStartActivityAsUserMethod();
-            return (int) method.invoke(
+            Object res = method.invoke(
                     manager,
                     null,
                     FakeContext.PACKAGE_NAME,
@@ -68,9 +82,88 @@ public final class ActivityManager {
                     options,
                     -2
             );
+            return (res instanceof Integer) ? (Integer) res : 0;
         } catch (Throwable e) {
-            return 0;
+            return -1;
         }
+    }
+
+    /**
+     * 原样将既有后台任务切回前台（不派发新 LAUNCHER Intent，不重置应用当前页面）。
+     */
+    public boolean moveTaskToFront(int taskId) {
+        if (taskId <= 0) {
+            return false;
+        }
+        IInterface[] targets = taskManager != null ? new IInterface[] {taskManager, manager} : new IInterface[] {manager};
+        for (IInterface target : targets) {
+            if (target == null) continue;
+            for (Method method : target.getClass().getMethods()) {
+                if (!"moveTaskToFront".equals(method.getName())) continue;
+                Class<?>[] paramTypes = method.getParameterTypes();
+                try {
+                    Object[] args = buildMoveTaskToFrontArgs(paramTypes, taskId);
+                    if (args == null) continue;
+                    method.setAccessible(true);
+                    method.invoke(target, args);
+                    return true;
+                } catch (Throwable ignored) {
+                    // Try next overload / service
+                }
+            }
+        }
+        return false;
+    }
+
+    private static Object[] buildMoveTaskToFrontArgs(Class<?>[] paramTypes, int taskId) {
+        Object[] args = new Object[paramTypes.length];
+        int intIndex = 0;
+        boolean taskSet = false;
+        for (int i = 0; i < paramTypes.length; i++) {
+            Class<?> type = paramTypes[i];
+            if (type == int.class) {
+                if (intIndex == 0) {
+                    args[i] = taskId;
+                    taskSet = true;
+                } else {
+                    args[i] = 0; // flags = 0 (preserve task stack as-is)
+                }
+                intIndex++;
+            } else if (type == String.class) {
+                args[i] = FakeContext.PACKAGE_NAME;
+            } else if (type == Bundle.class) {
+                args[i] = null;
+            } else {
+                // IApplicationThread or nullable caller token
+                args[i] = null;
+            }
+        }
+        return taskSet ? args : null;
+    }
+
+    /**
+     * 将既有后台任务迁移至目标逻辑显示屏（例如虚拟屏 displayId 或主屏 0），保留当前 Activity 栈。
+     */
+    public boolean moveTaskToDisplay(int taskId, int displayId) {
+        if (taskId <= 0 || displayId < 0) {
+            return false;
+        }
+        IInterface[] targets = taskManager != null ? new IInterface[] {taskManager, manager} : new IInterface[] {manager};
+        String[] methodNames = new String[] {"moveRootTaskToDisplay", "moveStackToDisplay"};
+        for (IInterface target : targets) {
+            if (target == null) continue;
+            for (String name : methodNames) {
+                try {
+                    Method method = target.getClass().getMethod(name, int.class, int.class);
+                    method.setAccessible(true);
+                    method.invoke(target, taskId, displayId);
+                    return true;
+                } catch (Throwable ignored) {
+                    // Try next signature
+                }
+            }
+        }
+        return false;
     }
 
     private Method getForceStopPackageMethod() throws NoSuchMethodException {

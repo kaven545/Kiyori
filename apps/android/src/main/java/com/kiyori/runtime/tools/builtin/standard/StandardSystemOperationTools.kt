@@ -45,7 +45,11 @@ import com.ai.assistance.operit.services.notification.OperitNotificationStore
 import com.kiyori.platform.util.AndroidUserPathUtils
 import com.kiyori.platform.util.AppLogger
 import com.kiyori.platform.util.OperitPaths
+import com.kiyori.runtime.tools.agent.BackgroundAppTaskManager
+import com.kiyori.runtime.tools.agent.PhoneAgentLaunchMode
 import com.kiyori.runtime.tools.system.AndroidShellExecutor
+import org.json.JSONArray
+import org.json.JSONObject
 import java.io.File
 import java.util.Locale
 import kotlinx.coroutines.Dispatchers
@@ -512,10 +516,55 @@ open class StandardSystemOperationTools(private val context: Context) {
         }
     }
 
-    /** 启动应用程序 如果提供了activity参数，将启动指定的活动 否则使用默认启动器启动应用 */
+    /** 获取近期后台应用列表（供 AI 识别用户已打开并停留在后台的目标应用）。 */
+    open suspend fun listRecentApps(tool: AITool): ToolResult {
+        val limit = tool.parameters.find { it.name == "limit" }?.value?.toIntOrNull()?.coerceIn(1, 20) ?: 8
+        return try {
+            val tasks = BackgroundAppTaskManager.listRecentBackgroundApps(context, limit)
+            val arr = JSONArray()
+            for (task in tasks) {
+                arr.put(
+                    JSONObject().apply {
+                        put("package_name", task.packageName)
+                        put("app_name", task.appLabel)
+                        if (!task.topActivity.isNullOrBlank()) put("top_activity", task.topActivity)
+                        if (task.taskId != null) put("task_id", task.taskId)
+                        if (task.displayId != null) put("display_id", task.displayId)
+                        put("source", task.source)
+                    },
+                )
+            }
+            val payload = JSONObject().apply {
+                put("count", tasks.size)
+                put("recent_apps", arr)
+            }.toString()
+            ToolResult(toolName = tool.name, success = true, result = StringResultData(payload), error = "")
+        } catch (e: Exception) {
+            AppLogger.e(TAG, "获取近期后台应用失败", e)
+            ToolResult(
+                toolName = tool.name,
+                success = false,
+                result = StringResultData(""),
+                error = "Failed to list recent apps: ${e.message}",
+            )
+        }
+    }
+
+    /** 启动应用程序 如果提供了activity参数，将启动指定的活动 否则默认优先恢复后台已有页面（launch_mode=resume），传入 fresh 时冷启动首页 */
     open suspend fun startApp(tool: AITool): ToolResult {
         val packageName = tool.parameters.find { it.name == "package_name" }?.value ?: ""
         val activityName = tool.parameters.find { it.name == "activity" }?.value ?: ""
+        val launchModeRaw = tool.parameters.find { it.name == "launch_mode" }?.value
+        val launchMode = try {
+            PhoneAgentLaunchMode.parse(launchModeRaw, hasTargetApp = true)
+        } catch (e: IllegalArgumentException) {
+            return ToolResult(
+                toolName = tool.name,
+                success = false,
+                result = StringResultData(""),
+                error = e.message ?: "Invalid launch_mode",
+            )
+        }
 
         if (packageName.isBlank()) {
             return ToolResult(
@@ -537,11 +586,27 @@ open class StandardSystemOperationTools(private val context: Context) {
             }
 
             if (intent != null) {
-                intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                if (launchMode == PhoneAgentLaunchMode.FRESH) {
+                    intent.flags = Intent.FLAG_ACTIVITY_NEW_TASK or
+                        Intent.FLAG_ACTIVITY_CLEAR_TASK or
+                        Intent.FLAG_ACTIVITY_RESET_TASK_IF_NEEDED
+                } else {
+                    // 仅保留 FLAG_ACTIVITY_NEW_TASK，移除 CLEAR_TASK / CLEAR_TOP / RESET_TASK_IF_NEEDED，
+                    // 让 Android 按既有任务直接恢复后台停留页面而不是重启首页。
+                    intent.flags = Intent.FLAG_ACTIVITY_NEW_TASK
+                }
                 context.startActivity(intent)
-                val details = if (activityName.isNotBlank()) "Activity: $activityName" else ""
+                val details = buildString {
+                    if (activityName.isNotBlank()) append("Activity: $activityName")
+                    if (launchMode == PhoneAgentLaunchMode.FRESH) {
+                        if (isNotEmpty()) append("; ")
+                        append("mode=fresh")
+                    } else if (activityName.isBlank()) {
+                        append("mode=resume")
+                    }
+                }
                 val resultData = AppOperationData(
-                    operationType = "start",
+                    operationType = if (launchMode == PhoneAgentLaunchMode.FRESH) "start" else "resume",
                     packageName = packageName,
                     success = true,
                     details = details

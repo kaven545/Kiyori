@@ -76,6 +76,7 @@ open class ShowerSurfaceView @JvmOverloads constructor(
                 ctrl.setBinaryHandler { data ->
                     renderer.onFrame(data)
                 }
+                ctrl.requestSyncFrame()
             } else {
                 ShowerLog.e(TAG, "Failed to get video size after multiple retries.")
             }
