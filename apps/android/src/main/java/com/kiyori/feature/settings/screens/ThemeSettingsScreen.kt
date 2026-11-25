@@ -7,19 +7,22 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import com.ai.assistance.operit.R
-import com.kiyori.ui.components.settings.KiyoriSettingsWorkspacePage
 import com.kiyori.feature.settings.screens.theme.ThemeSettingsContent
+import com.kiyori.ui.components.rememberKiyoriSnackbarFeedback
+import com.kiyori.ui.components.settings.KiyoriSettingsWorkspacePage
 
 @Composable
 fun ThemeSettingsScreen(onBackPressed: () -> Unit) {
+    val feedback = rememberKiyoriSnackbarFeedback()
     KiyoriSettingsWorkspacePage(
         title = stringResource(R.string.screen_title_theme_settings),
         onBack = onBackPressed,
+        snackbarHostState = feedback.hostState,
     ) { paddingValues ->
         Box(
             modifier = Modifier.fillMaxSize().padding(paddingValues),
         ) {
-            ThemeSettingsContent()
+            ThemeSettingsContent(onFeedback = feedback::show)
         }
     }
 }

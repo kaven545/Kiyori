@@ -40,6 +40,8 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -62,10 +64,13 @@ import androidx.compose.ui.window.Dialog
 import com.ai.assistance.operit.R
 import com.ai.assistance.operit.data.model.ChatMessage
 import com.ai.assistance.operit.data.model.ChatMessageDisplayMode
+import com.kiyori.data.preferences.UserPreferencesManager
 import com.kiyori.design.theme.KiyoriUiShapes
+import com.kiyori.design.theme.applyFontFamilyAndScaleToTypography
 import com.kiyori.design.theme.isLiquidGlassSupported
 import com.kiyori.design.theme.isWaterGlassSupported
 import com.kiyori.design.theme.liquidGlass
+import com.kiyori.design.theme.resolveConfiguredFontFamily
 import com.kiyori.design.theme.waterGlass
 import com.kiyori.feature.chat.components.attachments.AttachmentViewerDialog
 import com.kiyori.design.theme.chatMessageTextStyle
@@ -99,6 +104,49 @@ fun UserMessageComposable(
     val localizedResources = LocalResources.current
     val haptic = LocalHapticFeedback.current
     val scope = rememberCoroutineScope()
+    val preferencesManager = remember(context) { UserPreferencesManager.getInstance(context) }
+    val bubbleUserUseCustomFont by
+        preferencesManager.bubbleUserUseCustomFont.collectAsState(initial = false)
+    val bubbleUserFontType by
+        preferencesManager.bubbleUserFontType.collectAsState(
+            initial = UserPreferencesManager.FONT_TYPE_SYSTEM,
+        )
+    val bubbleUserSystemFontName by
+        preferencesManager.bubbleUserSystemFontName.collectAsState(
+            initial = UserPreferencesManager.SYSTEM_FONT_DEFAULT,
+        )
+    val bubbleUserCustomFontPath by
+        preferencesManager.bubbleUserCustomFontPath.collectAsState(initial = null)
+    val bubbleUserFontScale by
+        preferencesManager.bubbleUserFontScale.collectAsState(
+            initial = UserPreferencesManager.CHAT_MESSAGE_FONT_SCALE_DEFAULT,
+        )
+    val bubbleUserShowBubble by
+        preferencesManager.bubbleUserShowBubble.collectAsState(initial = true)
+    val baseTypography = MaterialTheme.typography
+    val userTypography =
+        remember(
+            context,
+            bubbleUserUseCustomFont,
+            bubbleUserFontType,
+            bubbleUserSystemFontName,
+            bubbleUserCustomFontPath,
+            bubbleUserFontScale,
+            baseTypography,
+        ) {
+            applyFontFamilyAndScaleToTypography(
+                baseTypography = baseTypography,
+                fontFamily =
+                    resolveConfiguredFontFamily(
+                        context = context,
+                        useCustomFont = bubbleUserUseCustomFont,
+                        fontType = bubbleUserFontType,
+                        systemFontName = bubbleUserSystemFontName,
+                        customFontPath = bubbleUserCustomFontPath,
+                    ),
+                fontScale = bubbleUserFontScale,
+            )
+        }
     val isHiddenPlaceholder =
         message.sender == "user" &&
             message.displayMode == ChatMessageDisplayMode.HIDDEN_PLACEHOLDER
@@ -235,9 +283,10 @@ fun UserMessageComposable(
             }
         }
 
-        val waterGlassEnabled = !isHiddenPlaceholder && enableWaterGlass && isWaterGlassSupported()
+        val showBubbleFrame = !isHiddenPlaceholder && bubbleUserShowBubble
+        val waterGlassEnabled = showBubbleFrame && enableWaterGlass && isWaterGlassSupported()
         val liquidGlassEnabled =
-            !isHiddenPlaceholder && !waterGlassEnabled && enableLiquidGlass && isLiquidGlassSupported()
+            showBubbleFrame && !waterGlassEnabled && enableLiquidGlass && isLiquidGlassSupported()
 
         // Message bubble
         Card(
@@ -270,21 +319,30 @@ fun UserMessageComposable(
                 ),
             colors = CardDefaults.cardColors(
                 containerColor =
-                    if (liquidGlassEnabled || waterGlassEnabled) {
+                    if (!showBubbleFrame || liquidGlassEnabled || waterGlassEnabled) {
                         Color.Transparent
                     } else {
                         effectiveBackgroundColor
                     },
             ),
+            elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
             shape = KiyoriUiShapes.small
         ) {
             Column(modifier = Modifier
                 .fillMaxWidth()
                 .padding(
-                    start = 16.dp,
-                    top = if (isHiddenPlaceholder) 0.dp else 16.dp,
-                    end = 16.dp,
-                    bottom = if (isHiddenPlaceholder) 0.dp else 16.dp,
+                    start = if (showBubbleFrame) 16.dp else 0.dp,
+                    top = when {
+                        isHiddenPlaceholder -> 0.dp
+                        showBubbleFrame -> 16.dp
+                        else -> 4.dp
+                    },
+                    end = if (showBubbleFrame) 16.dp else 0.dp,
+                    bottom = when {
+                        isHiddenPlaceholder -> 0.dp
+                        showBubbleFrame -> 16.dp
+                        else -> 4.dp
+                    },
                 )) {
                 if (isHiddenPlaceholder) {
                     HiddenUserMessagePlaceholderContent(
@@ -304,11 +362,13 @@ fun UserMessageComposable(
                         modifier = Modifier.padding(bottom = 8.dp)
                     )
 
-                    Text(
-                        text = textContent,
-                        color = effectiveTextColor,
-                        style = chatMessageTextStyle()
-                    )
+                    MaterialTheme(typography = userTypography) {
+                        Text(
+                            text = textContent,
+                            color = effectiveTextColor,
+                            style = chatMessageTextStyle()
+                        )
+                    }
                 }
             }
         }

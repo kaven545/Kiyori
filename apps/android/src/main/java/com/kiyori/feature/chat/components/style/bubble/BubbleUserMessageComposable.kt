@@ -51,7 +51,7 @@ import com.kiyori.data.preferences.CharacterCardManager
 import com.kiyori.data.preferences.DisplayPreferencesManager
 import com.kiyori.data.preferences.UserPreferencesManager
 import com.kiyori.design.theme.KiyoriUiShapes
-import com.kiyori.design.theme.applyFontFamilyToTypography
+import com.kiyori.design.theme.applyFontFamilyAndScaleToTypography
 import com.kiyori.design.theme.isLiquidGlassSupported
 import com.kiyori.design.theme.isWaterGlassSupported
 import com.kiyori.design.theme.liquidGlass
@@ -122,6 +122,12 @@ fun BubbleUserMessageComposable(
         )
     val bubbleUserCustomFontPath by
         preferencesManager.bubbleUserCustomFontPath.collectAsState(initial = null)
+    val bubbleUserFontScale by
+        preferencesManager.bubbleUserFontScale.collectAsState(
+            initial = UserPreferencesManager.CHAT_MESSAGE_FONT_SCALE_DEFAULT,
+        )
+    val bubbleUserShowBubble by
+        preferencesManager.bubbleUserShowBubble.collectAsState(initial = true)
     val scope = rememberCoroutineScope()
 
     // Parse message content to separate text and attachments
@@ -183,9 +189,10 @@ fun BubbleUserMessageComposable(
             bubbleUserFontType,
             bubbleUserSystemFontName,
             bubbleUserCustomFontPath,
+            bubbleUserFontScale,
             baseTypography,
         ) {
-            applyFontFamilyToTypography(
+            applyFontFamilyAndScaleToTypography(
                 baseTypography = baseTypography,
                 fontFamily =
                     resolveConfiguredFontFamily(
@@ -195,19 +202,29 @@ fun BubbleUserMessageComposable(
                         systemFontName = bubbleUserSystemFontName,
                         customFontPath = bubbleUserCustomFontPath,
                     ),
+                fontScale = bubbleUserFontScale,
             )
         }
-    val waterGlassEnabled = !isHiddenPlaceholder && enableWaterGlass && isWaterGlassSupported()
+    val showBubbleFrame = !isHiddenPlaceholder && bubbleUserShowBubble
+    val waterGlassEnabled = showBubbleFrame && enableWaterGlass && isWaterGlassSupported()
     val liquidGlassEnabled =
-        !isHiddenPlaceholder && !waterGlassEnabled && enableLiquidGlass && isLiquidGlassSupported()
+        showBubbleFrame && !waterGlassEnabled && enableLiquidGlass && isLiquidGlassSupported()
     val effectiveBubbleImageStyle =
-        if (isHiddenPlaceholder || liquidGlassEnabled || waterGlassEnabled) {
+        if (!showBubbleFrame || liquidGlassEnabled || waterGlassEnabled) {
             null
         } else {
             bubbleImageStyle
         }
+    val resolvedBubbleBackgroundColor =
+        if (showBubbleFrame) {
+            effectiveBackgroundColor
+        } else {
+            Color.Transparent
+        }
+    val resolvedBubbleHorizontalPaddingStart = if (showBubbleFrame) bubbleContentPaddingLeft.dp else 4.dp
+    val resolvedBubbleHorizontalPaddingEnd = if (showBubbleFrame) bubbleContentPaddingRight.dp else 4.dp
+    val resolvedBubbleVerticalPadding = if (!showBubbleFrame) 4.dp else 12.dp
 
-    MaterialTheme(typography = bubbleTypography) {
     Column(
         modifier = Modifier
             .fillMaxWidth()
@@ -401,7 +418,7 @@ fun BubbleUserMessageComposable(
                 val bubbleModifier =
                     Modifier
                         .widthIn(max = if (isHiddenPlaceholder) minOf(maxBubbleWidth, 320.dp) else maxBubbleWidth)
-                        .defaultMinSize(minHeight = 44.dp)
+                        .then(if (showBubbleFrame) Modifier.defaultMinSize(minHeight = 44.dp) else Modifier)
 
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -429,7 +446,7 @@ fun BubbleUserMessageComposable(
                                 Text(
                                     text = textContent,
                                     color = effectiveTextColor,
-                                    style = MaterialTheme.typography.bodyMedium,
+                                    style = bubbleTypography.bodyMedium,
                                 )
                             }
                         }
@@ -440,7 +457,7 @@ fun BubbleUserMessageComposable(
                                     .waterGlass(
                                         enabled = waterGlassEnabled,
                                         shape = bubbleShape,
-                                        containerColor = effectiveBackgroundColor,
+                                        containerColor = resolvedBubbleBackgroundColor,
                                         shadowElevation = 10.dp,
                                         borderWidth = 0.7.dp,
                                         overlayAlphaBoost = 0.08f,
@@ -448,7 +465,7 @@ fun BubbleUserMessageComposable(
                                     .liquidGlass(
                                         enabled = liquidGlassEnabled,
                                         shape = bubbleShape,
-                                        containerColor = effectiveBackgroundColor,
+                                        containerColor = resolvedBubbleBackgroundColor,
                                         shadowElevation = 10.dp,
                                         borderWidth = 0.28.dp,
                                         blurRadius = 28.dp,
@@ -457,13 +474,13 @@ fun BubbleUserMessageComposable(
                                     ),
                             shape = bubbleShape,
                             color =
-                                if (liquidGlassEnabled || waterGlassEnabled) {
+                                if (!showBubbleFrame || liquidGlassEnabled || waterGlassEnabled) {
                                     Color.Transparent
                                 } else {
-                                    effectiveBackgroundColor
+                                    resolvedBubbleBackgroundColor
                                 },
                             tonalElevation =
-                                if (liquidGlassEnabled || waterGlassEnabled || isHiddenPlaceholder) {
+                                if (!showBubbleFrame || liquidGlassEnabled || waterGlassEnabled || isHiddenPlaceholder) {
                                     0.dp
                                 } else {
                                     2.dp
@@ -489,13 +506,13 @@ fun BubbleUserMessageComposable(
                                     text = textContent,
                                     modifier =
                                         Modifier.padding(
-                                            start = bubbleContentPaddingLeft.dp,
-                                            top = 12.dp,
-                                            end = bubbleContentPaddingRight.dp,
-                                            bottom = 12.dp,
+                                            start = resolvedBubbleHorizontalPaddingStart,
+                                            top = resolvedBubbleVerticalPadding,
+                                            end = resolvedBubbleHorizontalPaddingEnd,
+                                            bottom = resolvedBubbleVerticalPadding,
                                         ),
                                     color = effectiveTextColor,
-                                    style = MaterialTheme.typography.bodyMedium,
+                                    style = bubbleTypography.bodyMedium,
                                 )
                             }
                         }
@@ -546,7 +563,7 @@ fun BubbleUserMessageComposable(
                     val bubbleModifier =
                         Modifier
                             .widthIn(max = if (isHiddenPlaceholder) minOf(maxBubbleWidth, 320.dp) else maxBubbleWidth)
-                            .defaultMinSize(minHeight = 44.dp)
+                            .then(if (showBubbleFrame) Modifier.defaultMinSize(minHeight = 44.dp) else Modifier)
 
                     if (effectiveBubbleImageStyle != null) {
                         BubbleImageBackgroundSurface(
@@ -570,7 +587,7 @@ fun BubbleUserMessageComposable(
                                 Text(
                                     text = textContent,
                                     color = effectiveTextColor,
-                                    style = MaterialTheme.typography.bodyMedium,
+                                    style = bubbleTypography.bodyMedium,
                                 )
                             }
                         }
@@ -581,7 +598,7 @@ fun BubbleUserMessageComposable(
                                     .waterGlass(
                                         enabled = waterGlassEnabled,
                                         shape = bubbleShape,
-                                        containerColor = effectiveBackgroundColor,
+                                        containerColor = resolvedBubbleBackgroundColor,
                                         shadowElevation = 10.dp,
                                         borderWidth = 0.7.dp,
                                         overlayAlphaBoost = 0.08f,
@@ -589,7 +606,7 @@ fun BubbleUserMessageComposable(
                                     .liquidGlass(
                                         enabled = liquidGlassEnabled,
                                         shape = bubbleShape,
-                                        containerColor = effectiveBackgroundColor,
+                                        containerColor = resolvedBubbleBackgroundColor,
                                         shadowElevation = 10.dp,
                                         borderWidth = 0.28.dp,
                                         blurRadius = 28.dp,
@@ -598,13 +615,13 @@ fun BubbleUserMessageComposable(
                                     ),
                             shape = bubbleShape,
                             color =
-                                if (liquidGlassEnabled || waterGlassEnabled) {
+                                if (!showBubbleFrame || liquidGlassEnabled || waterGlassEnabled) {
                                     Color.Transparent
                                 } else {
-                                    effectiveBackgroundColor
+                                    resolvedBubbleBackgroundColor
                                 },
                             tonalElevation =
-                                if (liquidGlassEnabled || waterGlassEnabled || isHiddenPlaceholder) {
+                                if (!showBubbleFrame || liquidGlassEnabled || waterGlassEnabled || isHiddenPlaceholder) {
                                     0.dp
                                 } else {
                                     2.dp
@@ -630,13 +647,13 @@ fun BubbleUserMessageComposable(
                                     text = textContent,
                                     modifier =
                                         Modifier.padding(
-                                            start = bubbleContentPaddingLeft.dp,
-                                            top = 12.dp,
-                                            end = bubbleContentPaddingRight.dp,
-                                            bottom = 12.dp,
+                                            start = resolvedBubbleHorizontalPaddingStart,
+                                            top = resolvedBubbleVerticalPadding,
+                                            end = resolvedBubbleHorizontalPaddingEnd,
+                                            bottom = resolvedBubbleVerticalPadding,
                                         ),
                                     color = effectiveTextColor,
-                                    style = MaterialTheme.typography.bodyMedium
+                                    style = bubbleTypography.bodyMedium
                                 )
                             }
                         }
@@ -668,7 +685,6 @@ fun BubbleUserMessageComposable(
             }
         }
         }
-    }
     }
 
     // 内容预览对话框

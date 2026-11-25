@@ -23,7 +23,9 @@ import com.kiyori.data.preferences.DisplayPreferencesManager
 import com.kiyori.data.preferences.ToolCollapseMode
 import com.kiyori.data.preferences.UserPreferencesManager
 import com.kiyori.design.theme.ProvideChatMessageTextLayout
+import com.kiyori.design.theme.applyFontFamilyAndScaleToTypography
 import com.kiyori.design.theme.chatMessageTextStyle
+import com.kiyori.design.theme.resolveConfiguredFontFamily
 import com.kiyori.feature.chat.components.ChatMessageHeightMemory
 import com.kiyori.feature.chat.components.LinkPreviewDialog
 import com.kiyori.feature.chat.components.part.CustomXmlRenderer
@@ -64,7 +66,47 @@ fun AiMessageComposable(
     val showModelProvider by preferencesManager.showModelProvider.collectAsState(initial = false)
     val showModelName by preferencesManager.showModelName.collectAsState(initial = false)
     val showRoleName by preferencesManager.showRoleName.collectAsState(initial = true)
+    val bubbleAiUseCustomFont by
+        preferencesManager.bubbleAiUseCustomFont.collectAsState(initial = false)
+    val bubbleAiFontType by
+        preferencesManager.bubbleAiFontType.collectAsState(
+            initial = UserPreferencesManager.FONT_TYPE_SYSTEM,
+        )
+    val bubbleAiSystemFontName by
+        preferencesManager.bubbleAiSystemFontName.collectAsState(
+            initial = UserPreferencesManager.SYSTEM_FONT_DEFAULT,
+        )
+    val bubbleAiCustomFontPath by
+        preferencesManager.bubbleAiCustomFontPath.collectAsState(initial = null)
+    val bubbleAiFontScale by
+        preferencesManager.bubbleAiFontScale.collectAsState(
+            initial = UserPreferencesManager.CHAT_MESSAGE_FONT_SCALE_DEFAULT,
+        )
     val toolCollapseMode by displayPreferencesManager.toolCollapseMode.collectAsState(initial = ToolCollapseMode.ALL)
+    val baseTypography = MaterialTheme.typography
+    val aiTypography =
+        remember(
+            context,
+            bubbleAiUseCustomFont,
+            bubbleAiFontType,
+            bubbleAiSystemFontName,
+            bubbleAiCustomFontPath,
+            bubbleAiFontScale,
+            baseTypography,
+        ) {
+            applyFontFamilyAndScaleToTypography(
+                baseTypography = baseTypography,
+                fontFamily =
+                    resolveConfiguredFontFamily(
+                        context = context,
+                        useCustomFont = bubbleAiUseCustomFont,
+                        fontType = bubbleAiFontType,
+                        systemFontName = bubbleAiSystemFontName,
+                        customFontPath = bubbleAiCustomFontPath,
+                    ),
+                fontScale = bubbleAiFontScale,
+            )
+        }
 
     // 链接预览弹窗状态
     var showLinkDialog by remember { mutableStateOf(false) }
@@ -176,40 +218,42 @@ fun AiMessageComposable(
         // 使用 message.timestamp 作为 key，确保在重组期间，
         // 只要是同一条消息，StreamMarkdownRenderer就不会被销毁和重建。
         // 这可以防止流被不必要地取消，保证了渲染的连续性。
-        key(message.timestamp) {
-            val streamToRender = rememberRevisableTextStream(overrideStream ?: message.contentStream)
-            if (streamToRender != null) {
-                // 对于正在流式传输的消息，使用流式渲染器
-                // 将contentStream保存到本地变量以避免智能转换问题
-                val charStream = remember(streamToRender) { streamToRender.toCharStream() }
+        MaterialTheme(typography = aiTypography) {
+            key(message.timestamp) {
+                val streamToRender = rememberRevisableTextStream(overrideStream ?: message.contentStream)
+                if (streamToRender != null) {
+                    // 对于正在流式传输的消息，使用流式渲染器
+                    // 将contentStream保存到本地变量以避免智能转换问题
+                    val charStream = remember(streamToRender) { streamToRender.toCharStream() }
 
-                StreamMarkdownRenderer(
-                    markdownStream = charStream,
-                    fontSize = chatMessageTextStyle().fontSize,
-                    textColor = textColor,
-                    backgroundColor = backgroundColor,
-                    onLinkClick = rememberedOnLinkClick,
-                    xmlRenderer = xmlRenderer,
-                    nodeGrouper = nodeGrouper,
-                    enableDialogs = enableDialogs,
-                    modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
-                    state = rendererState,
-                )
-            } else {
-                // 对于已完成的静态消息，使用新的字符串渲染器以提高性能
-                // 共享相同的state，避免重新计算nodes等状态
-                StreamMarkdownRenderer(
-                    content = message.content,
-                    fontSize = chatMessageTextStyle().fontSize,
-                    textColor = textColor,
-                    backgroundColor = backgroundColor,
-                    onLinkClick = rememberedOnLinkClick,
-                    xmlRenderer = xmlRenderer,
-                    nodeGrouper = nodeGrouper,
-                    enableDialogs = enableDialogs,
-                    modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
-                    state = rendererState,
-                )
+                    StreamMarkdownRenderer(
+                        markdownStream = charStream,
+                        fontSize = chatMessageTextStyle().fontSize,
+                        textColor = textColor,
+                        backgroundColor = backgroundColor,
+                        onLinkClick = rememberedOnLinkClick,
+                        xmlRenderer = xmlRenderer,
+                        nodeGrouper = nodeGrouper,
+                        enableDialogs = enableDialogs,
+                        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
+                        state = rendererState,
+                    )
+                } else {
+                    // 对于已完成的静态消息，使用新的字符串渲染器以提高性能
+                    // 共享相同的state，避免重新计算nodes等状态
+                    StreamMarkdownRenderer(
+                        content = message.content,
+                        fontSize = chatMessageTextStyle().fontSize,
+                        textColor = textColor,
+                        backgroundColor = backgroundColor,
+                        onLinkClick = rememberedOnLinkClick,
+                        xmlRenderer = xmlRenderer,
+                        nodeGrouper = nodeGrouper,
+                        enableDialogs = enableDialogs,
+                        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
+                        state = rendererState,
+                    )
+                }
             }
         }
     }

@@ -4,9 +4,16 @@ import android.content.Context
 import android.net.Uri
 import androidx.activity.compose.ManagedActivityResultLauncher
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.Remove
@@ -14,37 +21,44 @@ import androidx.compose.material.icons.filled.TextFields
 import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.Clear
 import androidx.compose.material.icons.outlined.Save
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardColors
+import androidx.compose.material3.Button
 import androidx.compose.material3.FilterChip
-import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.RadioButton
-import androidx.compose.material3.Slider
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.ai.assistance.operit.R
 import com.kiyori.data.preferences.DisplayPreferencesManager
 import com.kiyori.data.preferences.UserPreferencesManager
+import com.kiyori.design.theme.KiyoriSemanticTone
+import com.kiyori.design.theme.KiyoriUiShapes
+import com.kiyori.design.theme.LocalKiyoriSettingsColors
+import com.kiyori.design.theme.resolveConfiguredFontFamily
 import com.kiyori.feature.settings.components.AvatarPicker
-import com.kiyori.feature.settings.components.ChatStyleOption
+import com.kiyori.feature.settings.components.KiyoriSettingsChoiceChipsRow
+import com.kiyori.feature.settings.components.KiyoriSettingsRadioRow
+import com.kiyori.feature.settings.components.KiyoriSettingsSectionCard
+import com.kiyori.feature.settings.components.KiyoriSettingsSectionDivider
+import com.kiyori.feature.settings.components.KiyoriSettingsSliderRow
+import com.kiyori.feature.settings.components.KiyoriSettingsSwitchRow
+import com.kiyori.feature.settings.screens.theme.GlobalFontLivePreviewCard
 import com.kiyori.ui.components.KiyoriOutlinedTextField
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
 
 @Composable
 internal fun ThemeSettingsFontSection(
-    cardColors: CardColors,
     context: Context,
     preferencesManager: UserPreferencesManager,
     saveThemeSettingsWithCharacterCard: SaveThemeSettingsAction,
@@ -61,52 +75,73 @@ internal fun ThemeSettingsFontSection(
     onPickFont: () -> Unit,
 ) {
     val currentLocale = LocalConfiguration.current.locales[0]
+    val colors = LocalKiyoriSettingsColors.current
+    val previewFontFamily =
+        remember(context, useCustomFontInput, fontTypeInput, systemFontNameInput, customFontPathInput) {
+            resolveConfiguredFontFamily(
+                context = context,
+                useCustomFont = useCustomFontInput,
+                fontType = fontTypeInput,
+                systemFontName = systemFontNameInput,
+                customFontPath = customFontPathInput,
+            )
+        }
 
-    ThemeSettingsSectionTitle(
+    KiyoriSettingsSectionCard(
         title = stringResource(R.string.theme_font_settings),
+        subtitle = stringResource(R.string.use_system_or_custom_font),
         icon = Icons.Default.TextFields,
-    )
+        iconTone = KiyoriSemanticTone.PURPLE,
+    ) {
+        GlobalFontLivePreviewCard(
+            fontFamily = previewFontFamily,
+            fontScale = fontScaleInput,
+        )
 
-    Card(modifier = Modifier.fillMaxWidth().padding(bottom = 16.dp), colors = cardColors) {
-        Column(modifier = Modifier.padding(16.dp)) {
-            Row(
-                modifier = Modifier.fillMaxWidth().padding(bottom = 16.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween,
-            ) {
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = context.getString(R.string.enable_custom_font),
-                        style = MaterialTheme.typography.bodyMedium,
-                    )
-                    Text(
-                        text = context.getString(R.string.use_system_or_custom_font),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
+        KiyoriSettingsSectionDivider()
+
+        // 全局字号始终可见，不再隐藏在“启用自定义字体”开关之内。
+        KiyoriSettingsSliderRow(
+            title = stringResource(R.string.theme_global_font_scale_title),
+            description = stringResource(R.string.theme_global_font_scale_desc),
+            value = fontScaleInput,
+            valueRange = 0.8f..1.5f,
+            steps = 6,
+            valueLabel = "${String.format(currentLocale, "%.1f", fontScaleInput)}x",
+            onValueChange = onFontScaleInputChange,
+            onValueChangeFinished = { committed ->
+                saveThemeSettingsWithCharacterCard {
+                    preferencesManager.saveThemeSettings(fontScale = committed)
                 }
-                Switch(
-                    checked = useCustomFontInput,
-                    onCheckedChange = {
-                        onUseCustomFontInputChange(it)
-                        saveThemeSettingsWithCharacterCard {
-                            preferencesManager.saveThemeSettings(useCustomFont = it)
-                        }
-                    },
-                )
-            }
+            },
+            defaultValue = 1.0f,
+            onReset = {
+                onFontScaleInputChange(1.0f)
+                saveThemeSettingsWithCharacterCard {
+                    preferencesManager.saveThemeSettings(fontScale = 1.0f)
+                }
+            },
+        )
 
-            if (useCustomFontInput) {
-                HorizontalDivider(modifier = Modifier.padding(vertical = 8.dp))
+        KiyoriSettingsSectionDivider()
 
-                Text(
-                    text = context.getString(R.string.font_type_label),
-                    style = MaterialTheme.typography.titleMedium,
-                    modifier = Modifier.padding(bottom = 8.dp),
-                )
+        KiyoriSettingsSwitchRow(
+            title = stringResource(R.string.enable_custom_font),
+            description = stringResource(R.string.use_system_or_custom_font),
+            checked = useCustomFontInput,
+            onCheckedChange = {
+                onUseCustomFontInputChange(it)
+                saveThemeSettingsWithCharacterCard {
+                    preferencesManager.saveThemeSettings(useCustomFont = it)
+                }
+            },
+        )
 
+        AnimatedVisibility(visible = useCustomFontInput) {
+            Column(modifier = Modifier.fillMaxWidth().padding(bottom = 8.dp)) {
+                KiyoriSettingsSectionDivider()
                 Row(
-                    modifier = Modifier.fillMaxWidth(),
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp),
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
                     FilterChip(
@@ -119,9 +154,14 @@ internal fun ThemeSettingsFontSection(
                                 )
                             }
                         },
-                        label = { Text(context.getString(R.string.system_font)) },
+                        label = { Text(stringResource(R.string.system_font)) },
+                        shape = KiyoriUiShapes.control,
+                        colors =
+                            FilterChipDefaults.filterChipColors(
+                                selectedContainerColor = colors.accent.copy(alpha = 0.14f),
+                                selectedLabelColor = colors.accent,
+                            ),
                     )
-
                     FilterChip(
                         selected = fontTypeInput == UserPreferencesManager.FONT_TYPE_FILE,
                         onClick = {
@@ -132,155 +172,103 @@ internal fun ThemeSettingsFontSection(
                                 )
                             }
                         },
-                        label = { Text(context.getString(R.string.custom_font_file)) },
+                        label = { Text(stringResource(R.string.custom_font_file)) },
+                        shape = KiyoriUiShapes.control,
+                        colors =
+                            FilterChipDefaults.filterChipColors(
+                                selectedContainerColor = colors.accent.copy(alpha = 0.14f),
+                                selectedLabelColor = colors.accent,
+                            ),
                     )
                 }
 
-                Spacer(modifier = Modifier.height(16.dp))
-
                 when (fontTypeInput) {
                     UserPreferencesManager.FONT_TYPE_SYSTEM -> {
-                        Text(
-                            text = context.getString(R.string.select_system_font),
-                            style = MaterialTheme.typography.titleMedium,
-                            modifier = Modifier.padding(bottom = 8.dp),
-                        )
-
-                        Column(
-                            modifier = Modifier.fillMaxWidth(),
-                            verticalArrangement = Arrangement.spacedBy(8.dp),
-                        ) {
-                            listOf(
-                                UserPreferencesManager.SYSTEM_FONT_DEFAULT to
-                                    stringResource(R.string.theme_font_default),
-                                UserPreferencesManager.SYSTEM_FONT_SERIF to
-                                    stringResource(R.string.theme_font_serif),
-                                UserPreferencesManager.SYSTEM_FONT_SANS_SERIF to
-                                    stringResource(R.string.theme_font_sans_serif),
-                                UserPreferencesManager.SYSTEM_FONT_MONOSPACE to
-                                    stringResource(R.string.theme_font_monospace),
-                                UserPreferencesManager.SYSTEM_FONT_CURSIVE to
-                                    stringResource(R.string.theme_font_cursive),
-                            ).forEach { (fontName, displayName) ->
-                                Row(
-                                    modifier =
-                                        Modifier
-                                            .fillMaxWidth()
-                                            .padding(vertical = 4.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                ) {
-                                    RadioButton(
-                                        selected = systemFontNameInput == fontName,
-                                        onClick = {
-                                            onSystemFontNameInputChange(fontName)
-                                            saveThemeSettingsWithCharacterCard {
-                                                preferencesManager.saveThemeSettings(
-                                                    systemFontName = fontName,
-                                                )
-                                            }
-                                        },
-                                    )
-                                    Spacer(modifier = Modifier.width(8.dp))
-                                    Text(
-                                        text = displayName,
-                                        style = MaterialTheme.typography.bodyMedium,
-                                    )
-                                }
-                            }
+                        listOf(
+                            Triple(UserPreferencesManager.SYSTEM_FONT_DEFAULT, stringResource(R.string.theme_font_default), FontFamily.Default),
+                            Triple(UserPreferencesManager.SYSTEM_FONT_SERIF, stringResource(R.string.theme_font_serif), FontFamily.Serif),
+                            Triple(UserPreferencesManager.SYSTEM_FONT_SANS_SERIF, stringResource(R.string.theme_font_sans_serif), FontFamily.SansSerif),
+                            Triple(UserPreferencesManager.SYSTEM_FONT_MONOSPACE, stringResource(R.string.theme_font_monospace), FontFamily.Monospace),
+                            Triple(UserPreferencesManager.SYSTEM_FONT_CURSIVE, stringResource(R.string.theme_font_cursive), FontFamily.Cursive),
+                        ).forEach { (fontName, displayName, previewFamily) ->
+                            KiyoriSettingsRadioRow(
+                                title = displayName,
+                                selected = systemFontNameInput == fontName,
+                                previewFontFamily = previewFamily,
+                                onClick = {
+                                    onSystemFontNameInputChange(fontName)
+                                    saveThemeSettingsWithCharacterCard {
+                                        preferencesManager.saveThemeSettings(systemFontName = fontName)
+                                    }
+                                },
+                            )
                         }
                     }
 
                     UserPreferencesManager.FONT_TYPE_FILE -> {
-                        Text(
-                            text = context.getString(R.string.custom_font_file_title),
-                            style = MaterialTheme.typography.titleMedium,
-                            modifier = Modifier.padding(bottom = 8.dp),
-                        )
-
-                        Text(
-                            text = context.getString(R.string.font_file_support_desc),
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.padding(bottom = 8.dp),
-                        )
-
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        Column(
+                            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp),
                         ) {
-                            androidx.compose.material3.Button(
-                                onClick = onPickFont,
-                                modifier = Modifier.weight(1f),
+                            Text(
+                                text = stringResource(R.string.font_file_support_desc),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = colors.secondaryText,
+                            )
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
                             ) {
-                                Icon(
-                                    Icons.Outlined.Add,
-                                    contentDescription = null,
-                                    modifier = Modifier.size(18.dp),
-                                )
-                                Spacer(modifier = Modifier.width(4.dp))
-                                Text(context.getString(R.string.select_font_file))
-                            }
-
-                            if (!customFontPathInput.isNullOrEmpty()) {
-                                OutlinedButton(
-                                    onClick = {
-                                        onCustomFontPathInputChange(null)
-                                        saveThemeSettingsWithCharacterCard {
-                                            preferencesManager.saveThemeSettings(
-                                                customFontPath = "",
-                                            )
-                                        }
-                                    },
+                                Button(
+                                    onClick = onPickFont,
+                                    shape = KiyoriUiShapes.control,
                                     modifier = Modifier.weight(1f),
                                 ) {
                                     Icon(
-                                        Icons.Outlined.Clear,
+                                        Icons.Outlined.Add,
                                         contentDescription = null,
                                         modifier = Modifier.size(18.dp),
                                     )
                                     Spacer(modifier = Modifier.width(4.dp))
-                                    Text(context.getString(R.string.clear_font))
+                                    Text(stringResource(R.string.select_font_file))
+                                }
+
+                                if (!customFontPathInput.isNullOrEmpty()) {
+                                    OutlinedButton(
+                                        onClick = {
+                                            onCustomFontPathInputChange(null)
+                                            saveThemeSettingsWithCharacterCard {
+                                                preferencesManager.saveThemeSettings(customFontPath = "")
+                                            }
+                                        },
+                                        shape = KiyoriUiShapes.control,
+                                        modifier = Modifier.weight(1f),
+                                    ) {
+                                        Icon(
+                                            Icons.Outlined.Clear,
+                                            contentDescription = null,
+                                            modifier = Modifier.size(18.dp),
+                                        )
+                                        Spacer(modifier = Modifier.width(4.dp))
+                                        Text(stringResource(R.string.clear_font))
+                                    }
                                 }
                             }
-                        }
 
-                        if (!customFontPathInput.isNullOrEmpty()) {
-                            Spacer(modifier = Modifier.height(8.dp))
-                            Text(
-                                text =
-                                    context.getString(
-                                        R.string.current_font_file_path,
-                                        customFontPathInput.substringAfterLast("/"),
-                                    ),
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.primary,
-                                modifier = Modifier.padding(top = 4.dp),
-                            )
+                            if (!customFontPathInput.isNullOrEmpty()) {
+                                Text(
+                                    text =
+                                        stringResource(
+                                            R.string.current_font_file_path,
+                                            customFontPathInput.substringAfterLast("/"),
+                                        ),
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = colors.accent,
+                                )
+                            }
                         }
                     }
                 }
-
-                HorizontalDivider(modifier = Modifier.padding(vertical = 16.dp))
-                Text(
-                    text =
-                        context.getString(
-                            R.string.font_size_scale_label,
-                            String.format(currentLocale, "%.1f", fontScaleInput),
-                        ),
-                    style = MaterialTheme.typography.titleMedium,
-                    modifier = Modifier.padding(bottom = 8.dp),
-                )
-                Slider(
-                    value = fontScaleInput,
-                    onValueChange = { onFontScaleInputChange(it) },
-                    onValueChangeFinished = {
-                        saveThemeSettingsWithCharacterCard {
-                            preferencesManager.saveThemeSettings(fontScale = fontScaleInput)
-                        }
-                    },
-                    valueRange = 0.8f..1.5f,
-                    steps = 6,
-                )
             }
         }
     }
@@ -288,7 +276,6 @@ internal fun ThemeSettingsFontSection(
 
 @Composable
 internal fun ThemeSettingsAvatarSection(
-    cardColors: CardColors,
     scope: CoroutineScope,
     preferencesManager: UserPreferencesManager,
     displayPreferencesManager: DisplayPreferencesManager,
@@ -297,6 +284,7 @@ internal fun ThemeSettingsAvatarSection(
     onUserAvatarUriInputChange: (String?) -> Unit,
     globalUserAvatarUriInput: String?,
     onGlobalUserAvatarUriInputChange: (String?) -> Unit,
+    savedGlobalUserName: String?,
     globalUserNameInput: String?,
     onGlobalUserNameInputChange: (String?) -> Unit,
     avatarShapeInput: String,
@@ -305,213 +293,198 @@ internal fun ThemeSettingsAvatarSection(
     onAvatarCornerRadiusInputChange: (Float) -> Unit,
     avatarImagePicker: ManagedActivityResultLauncher<String, Uri?>,
     onAvatarPickerModeChange: (String) -> Unit,
+    onFeedback: (String) -> Unit,
 ) {
-    ThemeSettingsSectionTitle(
-        title = stringResource(id = R.string.avatar_customization_title),
+    val colors = LocalKiyoriSettingsColors.current
+    val currentDraftName = globalUserNameInput.orEmpty()
+    val persistedName = savedGlobalUserName.orEmpty()
+    val isNameDirty = currentDraftName != persistedName
+    val savedToast = stringResource(R.string.theme_saved)
+
+    KiyoriSettingsSectionCard(
+        title = stringResource(R.string.avatar_customization_title),
+        subtitle = stringResource(R.string.theme_avatar_description),
         icon = Icons.Default.Person,
-    )
-
-    Card(modifier = Modifier.fillMaxWidth().padding(bottom = 16.dp), colors = cardColors) {
-        Column(modifier = Modifier.padding(16.dp)) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceEvenly,
-            ) {
-                AvatarPicker(
-                    label = stringResource(id = R.string.user_avatar_label),
-                    avatarUri = userAvatarUriInput,
-                    onAvatarChange = {
-                        onAvatarPickerModeChange("user")
-                        avatarImagePicker.launch("image/*")
-                    },
-                    onAvatarReset = {
-                        onUserAvatarUriInputChange(null)
-                        saveThemeSettingsWithCharacterCard {
-                            preferencesManager.saveThemeSettings(customUserAvatarUri = "")
-                        }
-                    },
-                )
-
-                AvatarPicker(
-                    label = stringResource(id = R.string.global_user_avatar_label),
-                    avatarUri = globalUserAvatarUriInput,
-                    onAvatarChange = {
-                        onAvatarPickerModeChange("global_user")
-                        avatarImagePicker.launch("image/*")
-                    },
-                    onAvatarReset = {
-                        onGlobalUserAvatarUriInputChange(null)
-                        scope.launch {
-                            displayPreferencesManager.saveDisplaySettings(globalUserAvatarUri = "")
-                        }
-                    },
-                )
-            }
-
-            Text(
-                text = stringResource(R.string.theme_avatar_description),
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.padding(top = 8.dp, bottom = 8.dp),
-            )
-
-            HorizontalDivider(modifier = Modifier.padding(vertical = 8.dp))
-
-            Text(
-                text = stringResource(id = R.string.global_user_name_title),
-                style = MaterialTheme.typography.titleMedium,
-                modifier = Modifier.padding(bottom = 8.dp),
-            )
-
-            KiyoriOutlinedTextField(
-                value = globalUserNameInput ?: "",
-                onValueChange = { onGlobalUserNameInputChange(it) },
-                label = { Text(stringResource(id = R.string.global_user_name_label)) },
-                placeholder = { Text(stringResource(id = R.string.global_user_name_placeholder)) },
-                modifier = Modifier.fillMaxWidth(),
-                singleLine = true,
-                trailingIcon = {
-                    if (globalUserNameInput.isNullOrEmpty()) {
-                        IconButton(
-                            onClick = {
-                                onGlobalUserNameInputChange("")
-                                scope.launch {
-                                    displayPreferencesManager.saveDisplaySettings(globalUserName = "")
-                                }
-                            },
-                        ) {
-                            Icon(
-                                Icons.Outlined.Clear,
-                                contentDescription = stringResource(id = R.string.clear_action),
-                            )
-                        }
-                    } else {
-                        IconButton(
-                            onClick = {
-                                scope.launch {
-                                    displayPreferencesManager.saveDisplaySettings(
-                                        globalUserName = globalUserNameInput,
-                                    )
-                                }
-                            },
-                        ) {
-                            Icon(
-                                Icons.Outlined.Save,
-                                contentDescription = stringResource(id = R.string.save_action),
-                            )
-                        }
+        iconTone = KiyoriSemanticTone.ORANGE,
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 14.dp),
+            horizontalArrangement = Arrangement.SpaceEvenly,
+        ) {
+            AvatarPicker(
+                label = stringResource(R.string.user_avatar_label),
+                avatarUri = userAvatarUriInput,
+                onAvatarChange = {
+                    onAvatarPickerModeChange("user")
+                    avatarImagePicker.launch("image/*")
+                },
+                onAvatarReset = {
+                    onUserAvatarUriInputChange(null)
+                    saveThemeSettingsWithCharacterCard {
+                        preferencesManager.saveThemeSettings(customUserAvatarUri = "")
                     }
                 },
             )
 
-            Text(
-                text = stringResource(id = R.string.global_user_name_desc),
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.padding(top = 4.dp, bottom = 8.dp),
+            AvatarPicker(
+                label = stringResource(R.string.global_user_avatar_label),
+                avatarUri = globalUserAvatarUriInput,
+                onAvatarChange = {
+                    onAvatarPickerModeChange("global_user")
+                    avatarImagePicker.launch("image/*")
+                },
+                onAvatarReset = {
+                    onGlobalUserAvatarUriInputChange(null)
+                    scope.launch {
+                        displayPreferencesManager.saveDisplaySettings(globalUserAvatarUri = "")
+                    }
+                },
             )
+        }
 
-            HorizontalDivider(modifier = Modifier.padding(vertical = 8.dp))
+        KiyoriSettingsSectionDivider()
 
+        Column(
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
             Text(
-                text = stringResource(id = R.string.avatar_shape_title),
-                style = MaterialTheme.typography.titleMedium,
-                modifier = Modifier.padding(bottom = 8.dp),
+                text = stringResource(R.string.global_user_name_title),
+                style = MaterialTheme.typography.bodyLarge,
+                fontWeight = FontWeight.Medium,
+                color = colors.primaryText,
             )
-            Row(
+            KiyoriOutlinedTextField(
+                value = currentDraftName,
+                onValueChange = { onGlobalUserNameInputChange(it) },
+                label = { Text(stringResource(R.string.global_user_name_label)) },
+                placeholder = { Text(stringResource(R.string.global_user_name_placeholder)) },
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                ChatStyleOption(
-                    title = stringResource(id = R.string.avatar_shape_circle),
-                    selected = avatarShapeInput == UserPreferencesManager.AVATAR_SHAPE_CIRCLE,
-                    modifier = Modifier.weight(1f),
-                ) {
-                    onAvatarShapeInputChange(UserPreferencesManager.AVATAR_SHAPE_CIRCLE)
-                    saveThemeSettingsWithCharacterCard {
-                        preferencesManager.saveThemeSettings(
-                            avatarShape = UserPreferencesManager.AVATAR_SHAPE_CIRCLE,
-                        )
+                singleLine = true,
+                trailingIcon = {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        if (currentDraftName.isNotEmpty()) {
+                            IconButton(
+                                onClick = {
+                                    onGlobalUserNameInputChange("")
+                                    scope.launch {
+                                        displayPreferencesManager.saveDisplaySettings(globalUserName = "")
+                                        onFeedback(savedToast)
+                                    }
+                                },
+                            ) {
+                                Icon(
+                                    Icons.Outlined.Clear,
+                                    contentDescription = stringResource(R.string.clear_action),
+                                )
+                            }
+                        }
+                        if (isNameDirty) {
+                            IconButton(
+                                onClick = {
+                                    scope.launch {
+                                        displayPreferencesManager.saveDisplaySettings(
+                                            globalUserName = currentDraftName,
+                                        )
+                                        onFeedback(savedToast)
+                                    }
+                                },
+                            ) {
+                                Icon(
+                                    Icons.Outlined.Save,
+                                    contentDescription = stringResource(R.string.save_action),
+                                    tint = colors.accent,
+                                )
+                            }
+                        }
                     }
-                }
-                ChatStyleOption(
-                    title = stringResource(id = R.string.avatar_shape_square),
-                    selected = avatarShapeInput == UserPreferencesManager.AVATAR_SHAPE_SQUARE,
-                    modifier = Modifier.weight(1f),
-                ) {
-                    onAvatarShapeInputChange(UserPreferencesManager.AVATAR_SHAPE_SQUARE)
-                    saveThemeSettingsWithCharacterCard {
-                        preferencesManager.saveThemeSettings(
-                            avatarShape = UserPreferencesManager.AVATAR_SHAPE_SQUARE,
-                        )
-                    }
-                }
-            }
+                },
+            )
+            Text(
+                text = stringResource(R.string.global_user_name_desc),
+                style = MaterialTheme.typography.bodySmall,
+                color = colors.secondaryText,
+            )
+        }
 
-            AnimatedVisibility(
-                visible = avatarShapeInput == UserPreferencesManager.AVATAR_SHAPE_SQUARE,
-            ) {
-                Column {
-                    HorizontalDivider(modifier = Modifier.padding(vertical = 8.dp))
+        KiyoriSettingsSectionDivider()
+
+        KiyoriSettingsChoiceChipsRow(
+            title = stringResource(R.string.avatar_shape_title),
+            options =
+                listOf(
+                    UserPreferencesManager.AVATAR_SHAPE_CIRCLE to stringResource(R.string.avatar_shape_circle),
+                    UserPreferencesManager.AVATAR_SHAPE_SQUARE to stringResource(R.string.avatar_shape_square),
+                ),
+            selected = avatarShapeInput,
+            onSelect = { shape ->
+                onAvatarShapeInputChange(shape)
+                saveThemeSettingsWithCharacterCard {
+                    preferencesManager.saveThemeSettings(avatarShape = shape)
+                }
+            },
+        )
+
+        AnimatedVisibility(visible = avatarShapeInput == UserPreferencesManager.AVATAR_SHAPE_SQUARE) {
+            Column(modifier = Modifier.fillMaxWidth()) {
+                KiyoriSettingsSectionDivider()
+                Row(
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                ) {
                     Text(
-                        text = stringResource(id = R.string.avatar_corner_radius),
-                        style = MaterialTheme.typography.titleMedium,
-                        modifier = Modifier.padding(bottom = 8.dp),
+                        text = stringResource(R.string.avatar_corner_radius),
+                        style = MaterialTheme.typography.bodyLarge,
+                        fontWeight = FontWeight.Medium,
+                        color = colors.primaryText,
                     )
-
                     Row(
-                        modifier = Modifier.fillMaxWidth(),
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.Center,
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
                     ) {
                         OutlinedButton(
                             onClick = {
-                                val newValue =
-                                    (avatarCornerRadiusInput - 1f).coerceIn(0f, 16f)
+                                val newValue = (avatarCornerRadiusInput - 1f).coerceIn(0f, 16f)
                                 onAvatarCornerRadiusInputChange(newValue)
                                 saveThemeSettingsWithCharacterCard {
-                                    preferencesManager.saveThemeSettings(
-                                        avatarCornerRadius = newValue,
-                                    )
+                                    preferencesManager.saveThemeSettings(avatarCornerRadius = newValue)
                                 }
                             },
+                            enabled = avatarCornerRadiusInput > 0f,
                             shape = CircleShape,
                             contentPadding = PaddingValues(0.dp),
-                            modifier = Modifier.size(40.dp),
+                            modifier = Modifier.size(38.dp),
                         ) {
                             Icon(
                                 Icons.Default.Remove,
-                                contentDescription =
-                                    stringResource(id = R.string.avatar_corner_decrease),
+                                contentDescription = stringResource(R.string.avatar_corner_decrease),
+                                modifier = Modifier.size(18.dp),
                             )
                         }
-
                         Text(
                             text = "${avatarCornerRadiusInput.toInt()} dp",
-                            style = MaterialTheme.typography.bodyLarge,
-                            fontWeight = FontWeight.Bold,
-                            modifier = Modifier.padding(horizontal = 24.dp),
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.SemiBold,
+                            color = colors.accent,
                         )
-
                         OutlinedButton(
                             onClick = {
-                                val newValue =
-                                    (avatarCornerRadiusInput + 1f).coerceIn(0f, 16f)
+                                val newValue = (avatarCornerRadiusInput + 1f).coerceIn(0f, 16f)
                                 onAvatarCornerRadiusInputChange(newValue)
                                 saveThemeSettingsWithCharacterCard {
-                                    preferencesManager.saveThemeSettings(
-                                        avatarCornerRadius = newValue,
-                                    )
+                                    preferencesManager.saveThemeSettings(avatarCornerRadius = newValue)
                                 }
                             },
+                            enabled = avatarCornerRadiusInput < 16f,
                             shape = CircleShape,
                             contentPadding = PaddingValues(0.dp),
-                            modifier = Modifier.size(40.dp),
+                            modifier = Modifier.size(38.dp),
                         ) {
                             Icon(
                                 Icons.Outlined.Add,
-                                contentDescription =
-                                    stringResource(id = R.string.avatar_corner_increase),
+                                contentDescription = stringResource(R.string.avatar_corner_increase),
+                                modifier = Modifier.size(18.dp),
                             )
                         }
                     }

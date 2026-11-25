@@ -4,9 +4,6 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.NonRestartableComposable
 import androidx.compose.runtime.collectAsState
@@ -14,9 +11,11 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
 import com.ai.assistance.operit.R
 import com.ai.assistance.operit.data.model.ActivePrompt
@@ -30,7 +29,7 @@ import com.kiyori.data.preferences.UserPreferencesManager
 import com.kiyori.design.theme.LocalKiyoriSettingsColors
 import com.kiyori.feature.settings.sections.SaveThemeSettingsAction
 import com.kiyori.platform.util.AppLogger
-import com.kiyori.ui.components.KiyoriAlertDialog
+import com.kiyori.ui.components.KiyoriConfirmDialog
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.flowOf
@@ -48,12 +47,15 @@ internal data class ThemeSettingsShared(
     val activeThemeTargetAvatarUri: String?,
     val isGroupThemeTarget: Boolean,
     val saveThemeSettingsWithCharacterCard: SaveThemeSettingsAction,
+    val onFeedback: (String) -> Unit,
 )
 
 @OptIn(ExperimentalMaterial3Api::class)
 @NonRestartableComposable
 @Composable
-internal fun ThemeSettingsContent() {
+internal fun ThemeSettingsContent(
+    onFeedback: (String) -> Unit = {},
+) {
     val context = LocalContext.current
     val preferencesManager = remember { UserPreferencesManager.getInstance(context) }
     val displayPreferencesManager = remember { DisplayPreferencesManager.getInstance(context) }
@@ -85,6 +87,7 @@ internal fun ThemeSettingsContent() {
         activePrompt = activePrompt,
         activeCharacterCard = activeCharacterCard,
         activeCharacterGroup = activeCharacterGroup,
+        onFeedback = onFeedback,
     )
 }
 
@@ -96,8 +99,10 @@ internal fun ThemeSettingsContentEditor(
     activePrompt: ActivePrompt,
     activeCharacterCard: CharacterCard?,
     activeCharacterGroup: CharacterGroupCard?,
+    onFeedback: (String) -> Unit = {},
 ) {
     val context = LocalContext.current
+    val resources = LocalResources.current
     val activeCardAvatarUri by remember(activeCharacterCard?.id) {
         activeCharacterCard?.id?.let { preferencesManager.getAiAvatarForCharacterCardFlow(it) }
             ?: flowOf(null)
@@ -110,8 +115,7 @@ internal fun ThemeSettingsContentEditor(
         CardDefaults.cardColors(
             containerColor = LocalKiyoriSettingsColors.current.cardBackground,
         )
-    var selectedThemeTab by remember { mutableStateOf(ThemeSettingsTab.BASIC) }
-    var showSaveSuccessMessage by remember { mutableStateOf(false) }
+    var selectedThemeTab by rememberSaveable { mutableStateOf(ThemeSettingsTab.BASIC) }
     var showResetConfirmation by remember { mutableStateOf(false) }
     var resetInProgress by remember { mutableStateOf(false) }
     var resetFailed by remember { mutableStateOf(false) }
@@ -137,8 +141,15 @@ internal fun ThemeSettingsContentEditor(
 
     fun saveThemeSettingsWithCharacterCard(saveAction: suspend () -> Unit) {
         scope.launch {
-            saveAction()
-            saveThemeToActiveTarget()
+            try {
+                saveAction()
+                saveThemeToActiveTarget()
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (error: Exception) {
+                AppLogger.e("ThemeSettings", "Failed to save theme settings", error)
+                onFeedback(resources.getString(R.string.kiyori_settings_operation_failed))
+            }
         }
     }
 
@@ -154,6 +165,7 @@ internal fun ThemeSettingsContentEditor(
         activeThemeTargetAvatarUri = activeThemeTargetAvatarUri,
         isGroupThemeTarget = isGroupThemeTarget,
         saveThemeSettingsWithCharacterCard = ::saveThemeSettingsWithCharacterCard,
+        onFeedback = onFeedback,
     )
 
     ThemeSettingsTabbedContent(
@@ -164,8 +176,9 @@ internal fun ThemeSettingsContentEditor(
         basicContent = {
             ThemeSettingsBasicTab(
                 shared = shared,
-                cardColors = cardColors,
-                onShowSaveSuccessMessage = { showSaveSuccessMessage = true },
+                onShowSaveSuccessMessage = {
+                    onFeedback(resources.getString(R.string.theme_saved))
+                },
             )
         },
         backgroundContent = {
@@ -173,71 +186,80 @@ internal fun ThemeSettingsContentEditor(
                 shared = shared,
                 cardColors = cardColors,
                 scrollState = scrollState,
-                onShowSaveSuccessMessage = { showSaveSuccessMessage = true },
+                onShowSaveSuccessMessage = {
+                    onFeedback(resources.getString(R.string.theme_saved))
+                },
             )
         },
-        chatContent = {
+        chatTabContent = { footer ->
             ThemeSettingsChatTab(
                 shared = shared,
                 cardColors = cardColors,
+                scrollState = scrollState,
+                footerContent = footer,
             )
         },
         inputContent = {
             ThemeSettingsInputTab(
                 shared = shared,
-                cardColors = cardColors,
-                onShowSaveSuccessMessage = { showSaveSuccessMessage = true },
+                onShowSaveSuccessMessage = {
+                    onFeedback(resources.getString(R.string.theme_saved))
+                },
             )
         },
         interfaceContent = {
             ThemeSettingsInterfaceTab(
                 shared = shared,
                 cardColors = cardColors,
-                onShowSaveSuccessMessage = { showSaveSuccessMessage = true },
+                onShowSaveSuccessMessage = {
+                    onFeedback(resources.getString(R.string.theme_saved))
+                },
             )
         },
         footerContent = {
             ThemeSettingsFooter(
-                showSaveSuccessMessage = showSaveSuccessMessage,
-                onShowSaveSuccessMessageChange = { showSaveSuccessMessage = it },
-                onReset = { resetFailed = false; showResetConfirmation = true },
+                onReset = {
+                    resetFailed = false
+                    showResetConfirmation = true
+                },
             )
         },
     )
+
     if (showResetConfirmation) {
-        KiyoriAlertDialog(
-            onDismissRequest = { if (!resetInProgress) showResetConfirmation = false },
-            title = { Text(stringResource(R.string.theme_reset)) },
-            text = {
-                Text(stringResource(if (resetFailed) R.string.kiyori_settings_operation_failed else R.string.kiyori_theme_reset_confirm))
-            },
-            confirmButton = {
-                TextButton(enabled = !resetInProgress, onClick = {
-                    resetInProgress = true
-                    scope.launch {
-                        try {
-                            preferencesManager.resetThemeSettings()
-                            if (isGroupThemeTarget) {
-                                activeCharacterGroup?.id?.let { preferencesManager.deleteCharacterGroupTheme(it) }
-                            } else {
-                                activeCharacterCard?.id?.let { preferencesManager.deleteCharacterCardTheme(it) }
-                            }
-                            showSaveSuccessMessage = true
-                            showResetConfirmation = false
-                        } catch (cancelled: CancellationException) {
-                            throw cancelled
-                        } catch (error: Exception) {
-                            AppLogger.e("ThemeSettings", "Theme reset failed", error)
-                            resetFailed = true
-                        } finally {
-                            resetInProgress = false
+        KiyoriConfirmDialog(
+            onDismiss = { if (!resetInProgress) showResetConfirmation = false },
+            title = stringResource(R.string.theme_reset),
+            message =
+                stringResource(
+                    if (resetFailed) R.string.kiyori_settings_operation_failed
+                    else R.string.kiyori_theme_reset_confirm,
+                ),
+            destructive = true,
+            busy = resetInProgress,
+            confirmText = stringResource(R.string.reset),
+            dismissText = stringResource(R.string.cancel),
+            onConfirm = {
+                resetInProgress = true
+                resetFailed = false
+                scope.launch {
+                    try {
+                        preferencesManager.resetThemeSettings()
+                        if (isGroupThemeTarget) {
+                            activeCharacterGroup?.id?.let { preferencesManager.deleteCharacterGroupTheme(it) }
+                        } else {
+                            activeCharacterCard?.id?.let { preferencesManager.deleteCharacterCardTheme(it) }
                         }
+                        showResetConfirmation = false
+                        onFeedback(resources.getString(R.string.theme_saved))
+                    } catch (cancelled: CancellationException) {
+                        throw cancelled
+                    } catch (error: Exception) {
+                        AppLogger.e("ThemeSettings", "Theme reset failed", error)
+                        resetFailed = true
+                    } finally {
+                        resetInProgress = false
                     }
-                }) { Text(stringResource(R.string.reset)) }
-            },
-            dismissButton = {
-                TextButton(enabled = !resetInProgress, onClick = { showResetConfirmation = false }) {
-                    Text(stringResource(R.string.cancel))
                 }
             },
         )

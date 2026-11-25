@@ -164,6 +164,10 @@ class UserPreferencesManager private constructor(private val context: Context) {
             stringPreferencesKey("bubble_ai_system_font_name")
         private val BUBBLE_AI_CUSTOM_FONT_PATH =
             stringPreferencesKey("bubble_ai_custom_font_path")
+        private val BUBBLE_USER_FONT_SCALE = floatPreferencesKey("bubble_user_font_scale")
+        private val BUBBLE_AI_FONT_SCALE = floatPreferencesKey("bubble_ai_font_scale")
+        private val BUBBLE_USER_SHOW_BUBBLE = booleanPreferencesKey("bubble_user_show_bubble")
+        private val BUBBLE_AI_SHOW_BUBBLE = booleanPreferencesKey("bubble_ai_show_bubble")
         private val BUBBLE_USER_USE_IMAGE = booleanPreferencesKey("bubble_user_use_image")
         private val BUBBLE_AI_USE_IMAGE = booleanPreferencesKey("bubble_ai_use_image")
         private val BUBBLE_USER_IMAGE_URI = stringPreferencesKey("bubble_user_image_uri")
@@ -227,6 +231,10 @@ class UserPreferencesManager private constructor(private val context: Context) {
 
         const val CHAT_STYLE_CURSOR = "cursor"
         const val CHAT_STYLE_BUBBLE = "bubble"
+
+        const val CHAT_MESSAGE_FONT_SCALE_MIN = 0.75f
+        const val CHAT_MESSAGE_FONT_SCALE_MAX = 1.6f
+        const val CHAT_MESSAGE_FONT_SCALE_DEFAULT = 1.0f
 
         const val INPUT_STYLE_CLASSIC = "classic"
         const val INPUT_STYLE_AGENT = "agent"
@@ -715,6 +723,28 @@ class UserPreferencesManager private constructor(private val context: Context) {
     val bubbleAiCustomFontPath: Flow<String?> =
         context.userPreferencesDataStore.data.map { preferences ->
             preferences[BUBBLE_AI_CUSTOM_FONT_PATH]
+        }
+
+    val bubbleUserFontScale: Flow<Float> =
+        context.userPreferencesDataStore.data.map { preferences ->
+            (preferences[BUBBLE_USER_FONT_SCALE] ?: CHAT_MESSAGE_FONT_SCALE_DEFAULT)
+                .coerceIn(CHAT_MESSAGE_FONT_SCALE_MIN, CHAT_MESSAGE_FONT_SCALE_MAX)
+        }
+
+    val bubbleAiFontScale: Flow<Float> =
+        context.userPreferencesDataStore.data.map { preferences ->
+            (preferences[BUBBLE_AI_FONT_SCALE] ?: CHAT_MESSAGE_FONT_SCALE_DEFAULT)
+                .coerceIn(CHAT_MESSAGE_FONT_SCALE_MIN, CHAT_MESSAGE_FONT_SCALE_MAX)
+        }
+
+    val bubbleUserShowBubble: Flow<Boolean> =
+        context.userPreferencesDataStore.data.map { preferences ->
+            preferences[BUBBLE_USER_SHOW_BUBBLE] ?: true
+        }
+
+    val bubbleAiShowBubble: Flow<Boolean> =
+        context.userPreferencesDataStore.data.map { preferences ->
+            preferences[BUBBLE_AI_SHOW_BUBBLE] ?: true
         }
 
     val bubbleUserUseImage: Flow<Boolean> =
@@ -1232,6 +1262,10 @@ class UserPreferencesManager private constructor(private val context: Context) {
             bubbleAiFontType: String? = null,
             bubbleAiSystemFontName: String? = null,
             bubbleAiCustomFontPath: String? = null,
+            bubbleUserFontScale: Float? = null,
+            bubbleAiFontScale: Float? = null,
+            bubbleUserShowBubble: Boolean? = null,
+            bubbleAiShowBubble: Boolean? = null,
             bubbleUserUseImage: Boolean? = null,
             bubbleAiUseImage: Boolean? = null,
             bubbleUserImageUri: String? = null,
@@ -1375,6 +1409,16 @@ class UserPreferencesManager private constructor(private val context: Context) {
             bubbleAiFontType?.let { preferences[BUBBLE_AI_FONT_TYPE] = it }
             bubbleAiSystemFontName?.let { preferences[BUBBLE_AI_SYSTEM_FONT_NAME] = it }
             bubbleAiCustomFontPath?.let { preferences[BUBBLE_AI_CUSTOM_FONT_PATH] = it }
+            bubbleUserFontScale?.let {
+                preferences[BUBBLE_USER_FONT_SCALE] =
+                    it.coerceIn(CHAT_MESSAGE_FONT_SCALE_MIN, CHAT_MESSAGE_FONT_SCALE_MAX)
+            }
+            bubbleAiFontScale?.let {
+                preferences[BUBBLE_AI_FONT_SCALE] =
+                    it.coerceIn(CHAT_MESSAGE_FONT_SCALE_MIN, CHAT_MESSAGE_FONT_SCALE_MAX)
+            }
+            bubbleUserShowBubble?.let { preferences[BUBBLE_USER_SHOW_BUBBLE] = it }
+            bubbleAiShowBubble?.let { preferences[BUBBLE_AI_SHOW_BUBBLE] = it }
             bubbleUserUseImage?.let { preferences[BUBBLE_USER_USE_IMAGE] = it }
             bubbleAiUseImage?.let { preferences[BUBBLE_AI_USE_IMAGE] = it }
             bubbleUserImageUri?.let { preferences[BUBBLE_USER_IMAGE_URI] = it }
@@ -1475,6 +1519,10 @@ class UserPreferencesManager private constructor(private val context: Context) {
             preferences.remove(BUBBLE_AI_FONT_TYPE)
             preferences.remove(BUBBLE_AI_SYSTEM_FONT_NAME)
             preferences.remove(BUBBLE_AI_CUSTOM_FONT_PATH)
+            preferences.remove(BUBBLE_USER_FONT_SCALE)
+            preferences.remove(BUBBLE_AI_FONT_SCALE)
+            preferences.remove(BUBBLE_USER_SHOW_BUBBLE)
+            preferences.remove(BUBBLE_AI_SHOW_BUBBLE)
             preferences.remove(BUBBLE_USER_USE_IMAGE)
             preferences.remove(BUBBLE_AI_USE_IMAGE)
             preferences.remove(BUBBLE_USER_IMAGE_URI)
@@ -1559,7 +1607,7 @@ class UserPreferencesManager private constructor(private val context: Context) {
             BUBBLE_SHOW_AVATAR, BUBBLE_WIDE_LAYOUT_ENABLED, CURSOR_USER_BUBBLE_FOLLOW_THEME, CURSOR_USER_BUBBLE_LIQUID_GLASS,
             CURSOR_USER_BUBBLE_WATER_GLASS, BUBBLE_USER_BUBBLE_LIQUID_GLASS, BUBBLE_USER_BUBBLE_WATER_GLASS,
             BUBBLE_AI_BUBBLE_LIQUID_GLASS, BUBBLE_AI_BUBBLE_WATER_GLASS, BUBBLE_USER_USE_IMAGE,
-            BUBBLE_AI_USE_IMAGE, BUBBLE_USER_ROUNDED_CORNERS_ENABLED, BUBBLE_AI_ROUNDED_CORNERS_ENABLED, KEY_SHOW_THINKING_PROCESS, KEY_SHOW_STATUS_TAGS,
+            BUBBLE_AI_USE_IMAGE, BUBBLE_USER_SHOW_BUBBLE, BUBBLE_AI_SHOW_BUBBLE, BUBBLE_USER_ROUNDED_CORNERS_ENABLED, BUBBLE_AI_ROUNDED_CORNERS_ENABLED, KEY_SHOW_THINKING_PROCESS, KEY_SHOW_STATUS_TAGS,
             KEY_SHOW_INPUT_PROCESSING_STATUS, KEY_SHOW_CHAT_FLOATING_DOTS_ANIMATION,
             BUBBLE_USER_USE_CUSTOM_FONT, BUBBLE_AI_USE_CUSTOM_FONT, KEY_SHOW_MODEL_PROVIDER,
             KEY_SHOW_MODEL_NAME, KEY_SHOW_ROLE_NAME, KEY_SHOW_USER_NAME,
@@ -1586,30 +1634,67 @@ class UserPreferencesManager private constructor(private val context: Context) {
             BUBBLE_AI_IMAGE_CROP_BOTTOM, BUBBLE_AI_IMAGE_REPEAT_START, BUBBLE_AI_IMAGE_REPEAT_END,
             BUBBLE_AI_IMAGE_REPEAT_Y_START, BUBBLE_AI_IMAGE_REPEAT_Y_END, BUBBLE_AI_IMAGE_SCALE,
             BUBBLE_USER_CONTENT_PADDING_LEFT, BUBBLE_USER_CONTENT_PADDING_RIGHT,
-            BUBBLE_AI_CONTENT_PADDING_LEFT, BUBBLE_AI_CONTENT_PADDING_RIGHT
+            BUBBLE_AI_CONTENT_PADDING_LEFT, BUBBLE_AI_CONTENT_PADDING_RIGHT,
+            BUBBLE_USER_FONT_SCALE, BUBBLE_AI_FONT_SCALE
         )
+    }
+
+    suspend fun clearThemeColors(
+        clearCursorUserBubbleColor: Boolean = false,
+        clearBubbleUserBubbleColor: Boolean = false,
+        clearBubbleAiBubbleColor: Boolean = false,
+        clearBubbleUserTextColor: Boolean = false,
+        clearBubbleAiTextColor: Boolean = false,
+        clearChatHeaderHistoryIconColor: Boolean = false,
+        clearChatHeaderPipIconColor: Boolean = false,
+    ) {
+        context.userPreferencesDataStore.edit { preferences ->
+            if (clearCursorUserBubbleColor) preferences.remove(CURSOR_USER_BUBBLE_COLOR)
+            if (clearBubbleUserBubbleColor) preferences.remove(BUBBLE_USER_BUBBLE_COLOR)
+            if (clearBubbleAiBubbleColor) preferences.remove(BUBBLE_AI_BUBBLE_COLOR)
+            if (clearBubbleUserTextColor) preferences.remove(BUBBLE_USER_TEXT_COLOR)
+            if (clearBubbleAiTextColor) preferences.remove(BUBBLE_AI_TEXT_COLOR)
+            if (clearChatHeaderHistoryIconColor) preferences.remove(CHAT_HEADER_HISTORY_ICON_COLOR)
+            if (clearChatHeaderPipIconColor) preferences.remove(CHAT_HEADER_PIP_ICON_COLOR)
+        }
     }
 
     private suspend fun copyCurrentThemeToPrefix(prefix: String) {
         context.userPreferencesDataStore.edit { preferences ->
             getAllStringThemeKeys().forEach { key ->
-                preferences[key]?.let { value ->
-                    preferences[stringPreferencesKey("${prefix}${key.name}")] = value
+                val prefixedKey = stringPreferencesKey("${prefix}${key.name}")
+                val value = preferences[key]
+                if (value != null) {
+                    preferences[prefixedKey] = value
+                } else {
+                    preferences.remove(prefixedKey)
                 }
             }
             getAllBooleanThemeKeys().forEach { key ->
-                preferences[key]?.let { value ->
-                    preferences[booleanPreferencesKey("${prefix}${key.name}")] = value
+                val prefixedKey = booleanPreferencesKey("${prefix}${key.name}")
+                val value = preferences[key]
+                if (value != null) {
+                    preferences[prefixedKey] = value
+                } else {
+                    preferences.remove(prefixedKey)
                 }
             }
             getAllIntThemeKeys().forEach { key ->
-                preferences[key]?.let { value ->
-                    preferences[intPreferencesKey("${prefix}${key.name}")] = value
+                val prefixedKey = intPreferencesKey("${prefix}${key.name}")
+                val value = preferences[key]
+                if (value != null) {
+                    preferences[prefixedKey] = value
+                } else {
+                    preferences.remove(prefixedKey)
                 }
             }
             getAllFloatThemeKeys().forEach { key ->
-                preferences[key]?.let { value ->
-                    preferences[floatPreferencesKey("${prefix}${key.name}")] = value
+                val prefixedKey = floatPreferencesKey("${prefix}${key.name}")
+                val value = preferences[key]
+                if (value != null) {
+                    preferences[prefixedKey] = value
+                } else {
+                    preferences.remove(prefixedKey)
                 }
             }
         }
@@ -1859,6 +1944,14 @@ class UserPreferencesManager private constructor(private val context: Context) {
             bubbleAiBubbleColor = intValue(BUBBLE_AI_BUBBLE_COLOR),
             bubbleUserTextColor = intValue(BUBBLE_USER_TEXT_COLOR),
             bubbleAiTextColor = intValue(BUBBLE_AI_TEXT_COLOR),
+            bubbleUserFontScale =
+                floatValue(BUBBLE_USER_FONT_SCALE, CHAT_MESSAGE_FONT_SCALE_DEFAULT)
+                    .coerceIn(CHAT_MESSAGE_FONT_SCALE_MIN, CHAT_MESSAGE_FONT_SCALE_MAX),
+            bubbleAiFontScale =
+                floatValue(BUBBLE_AI_FONT_SCALE, CHAT_MESSAGE_FONT_SCALE_DEFAULT)
+                    .coerceIn(CHAT_MESSAGE_FONT_SCALE_MIN, CHAT_MESSAGE_FONT_SCALE_MAX),
+            bubbleUserShowBubble = booleanValue(BUBBLE_USER_SHOW_BUBBLE, true),
+            bubbleAiShowBubble = booleanValue(BUBBLE_AI_SHOW_BUBBLE, true),
             bubbleUserUseImage = booleanValue(BUBBLE_USER_USE_IMAGE, false),
             bubbleAiUseImage = booleanValue(BUBBLE_AI_USE_IMAGE, false),
             bubbleUserImageUri = stringValue(BUBBLE_USER_IMAGE_URI),

@@ -1,25 +1,47 @@
 package com.kiyori.feature.settings.screens
 
-import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.*
+import android.content.Context
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Message
-import androidx.compose.material.icons.filled.*
+import androidx.compose.material.icons.filled.AutoAwesome
+import androidx.compose.material.icons.filled.RestartAlt
+import androidx.compose.material.icons.outlined.Clear
+import androidx.compose.material.icons.outlined.Extension
+import androidx.compose.material.icons.outlined.Notifications
 import androidx.compose.material.icons.outlined.Save
-import androidx.compose.material.icons.outlined.Settings
-import androidx.compose.material3.*
-import androidx.compose.runtime.*
-import androidx.compose.ui.Alignment
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.ai.assistance.operit.R
 import com.ai.assistance.operit.api.chat.AIForegroundService
@@ -30,27 +52,36 @@ import com.kiyori.data.preferences.RootCommandExecutionMode
 import com.kiyori.data.preferences.ToolCollapseMode
 import com.kiyori.data.preferences.UserPreferencesManager
 import com.kiyori.data.preferences.androidPermissionPreferences
+import com.kiyori.design.theme.KiyoriSemanticTone
 import com.kiyori.design.theme.KiyoriUiShapes
+import com.kiyori.feature.settings.components.KiyoriSettingsChoiceChipsRow
+import com.kiyori.feature.settings.components.KiyoriSettingsSectionCard
+import com.kiyori.feature.settings.components.KiyoriSettingsSectionDivider
+import com.kiyori.feature.settings.components.KiyoriSettingsSliderRow
+import com.kiyori.feature.settings.components.KiyoriSettingsSwitchRow
 import com.kiyori.platform.services.floating.StatusIndicatorStyle
+import com.kiyori.platform.util.AppLogger
 import com.kiyori.runtime.tools.system.AndroidPermissionLevel
 import com.kiyori.ui.components.KiyoriAlertDialog
 import com.kiyori.ui.components.KiyoriOutlinedTextField
-import com.kiyori.ui.components.kiyoriIconColor
+import com.kiyori.ui.components.rememberKiyoriSnackbarFeedback
 import com.kiyori.ui.components.settings.KiyoriSettingsWorkspacePage
 import kotlin.math.roundToInt
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 
-@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 fun GlobalDisplaySettingsScreen(
-    onBackPressed: () -> Unit
+    onBackPressed: () -> Unit,
 ) {
     val context = LocalContext.current
+    val resources = LocalResources.current
     val displayPreferencesManager = remember { DisplayPreferencesManager.getInstance(context) }
     val apiPreferences = remember { ApiPreferences.getInstance(context) }
     val userPreferences = remember { UserPreferencesManager.getInstance(context) }
     val scope = rememberCoroutineScope()
     val scrollState = rememberScrollState()
+    val feedback = rememberKiyoriSnackbarFeedback()
 
     val toolCollapseMode by displayPreferencesManager.toolCollapseMode.collectAsState(initial = ToolCollapseMode.ALL)
     val showFpsCounter by displayPreferencesManager.showFpsCounter.collectAsState(initial = false)
@@ -68,18 +99,14 @@ fun GlobalDisplaySettingsScreen(
     val screenshotQuality by displayPreferencesManager.screenshotQuality.collectAsState(initial = 75)
     val screenshotScalePercent by displayPreferencesManager.screenshotScalePercent.collectAsState(initial = 75)
     val visitWebWaitSeconds by displayPreferencesManager.visitWebWaitSeconds.collectAsState(initial = 0)
-    val toolPkgHookTimeoutSeconds by
-        displayPreferencesManager.toolPkgHookTimeoutSeconds.collectAsState(initial = 10)
+    val toolPkgHookTimeoutSeconds by displayPreferencesManager.toolPkgHookTimeoutSeconds.collectAsState(initial = 10)
     val virtualDisplayBitrateKbps by displayPreferencesManager.virtualDisplayBitrateKbps.collectAsState(initial = 3000)
     val keepScreenOn by apiPreferences.keepScreenOnFlow.collectAsState(initial = true)
-    val convertLongPastedTextToFile by
-        userPreferences.convertLongPastedTextToFile.collectAsState(initial = true)
+    val convertLongPastedTextToFile by userPreferences.convertLongPastedTextToFile.collectAsState(initial = true)
     val longPastedTextFileThreshold by
         userPreferences.longPastedTextFileThreshold.collectAsState(
-            initial = UserPreferencesManager.DEFAULT_LONG_PASTED_TEXT_FILE_THRESHOLD
+            initial = UserPreferencesManager.DEFAULT_LONG_PASTED_TEXT_FILE_THRESHOLD,
         )
-
-    val hasBackgroundImage by userPreferences.useBackgroundImage.collectAsState(initial = false)
     val uiAccessibilityMode by userPreferences.uiAccessibilityMode.collectAsState(initial = false)
     val preferredPermissionLevel by androidPermissionPreferences.preferredPermissionLevelFlow.collectAsState(initial = null)
     val rootExecutionMode by androidPermissionPreferences.rootExecutionModeFlow.collectAsState(initial = RootCommandExecutionMode.AUTO)
@@ -90,35 +117,24 @@ fun GlobalDisplaySettingsScreen(
     var showResetConfirmation by remember { mutableStateOf(false) }
     var resetBusy by remember { mutableStateOf(false) }
     var resetFailed by remember { mutableStateOf(false) }
-    val collapseModeOptions = remember {
-        listOf(ToolCollapseMode.READ_ONLY, ToolCollapseMode.ALL, ToolCollapseMode.FULL)
-    }
-    var collapseModeSliderValue by remember(toolCollapseMode) {
-        mutableFloatStateOf(collapseModeOptions.indexOf(toolCollapseMode).coerceAtLeast(0).toFloat())
-    }
-    var visitWebWaitSliderValue by remember(visitWebWaitSeconds) {
-        mutableFloatStateOf(visitWebWaitSeconds.toFloat())
-    }
-    var toolPkgHookTimeoutSliderValue by remember(toolPkgHookTimeoutSeconds) {
-        mutableFloatStateOf(toolPkgHookTimeoutSeconds.toFloat())
-    }
-    var qualitySliderValue by remember(screenshotQuality) {
-        mutableFloatStateOf(screenshotQuality.toFloat())
-    }
-    var scaleSliderValue by remember(screenshotScalePercent) {
-        mutableFloatStateOf(screenshotScalePercent.toFloat())
-    }
-    val collapseModeLabelRes: (ToolCollapseMode) -> Int = { mode ->
-        when (mode) {
-            ToolCollapseMode.READ_ONLY -> R.string.tool_collapse_mode_read_only
-            ToolCollapseMode.ALL -> R.string.tool_collapse_mode_all
-            ToolCollapseMode.FULL -> R.string.tool_collapse_mode_full
-        }
-    }
 
-    // 自动化状态指示样式（使用与 FloatingChatService 相同的 SharedPreferences）
+    // 滑块本地草稿：拖动流畅不频繁写盘，松手时统一持久化。
+    var thresholdSliderValue by remember { mutableFloatStateOf(longPastedTextFileThreshold.toFloat()) }
+    var visitWebWaitSliderValue by remember { mutableFloatStateOf(visitWebWaitSeconds.toFloat()) }
+    var toolPkgHookTimeoutSliderValue by remember { mutableFloatStateOf(toolPkgHookTimeoutSeconds.toFloat()) }
+    var qualitySliderValue by remember { mutableFloatStateOf(screenshotQuality.toFloat()) }
+    var scaleSliderValue by remember { mutableFloatStateOf(screenshotScalePercent.toFloat()) }
+
+    LaunchedEffect(globalUserName) { userNameInput = globalUserName ?: "" }
+    LaunchedEffect(customSuCommand) { customSuCommandInput = customSuCommand }
+    LaunchedEffect(longPastedTextFileThreshold) { thresholdSliderValue = longPastedTextFileThreshold.toFloat() }
+    LaunchedEffect(visitWebWaitSeconds) { visitWebWaitSliderValue = visitWebWaitSeconds.toFloat() }
+    LaunchedEffect(toolPkgHookTimeoutSeconds) { toolPkgHookTimeoutSliderValue = toolPkgHookTimeoutSeconds.toFloat() }
+    LaunchedEffect(screenshotQuality) { qualitySliderValue = screenshotQuality.toFloat() }
+    LaunchedEffect(screenshotScalePercent) { scaleSliderValue = screenshotScalePercent.toFloat() }
+
     val statusIndicatorPrefs = remember {
-        context.getSharedPreferences("floating_chat_prefs", android.content.Context.MODE_PRIVATE)
+        context.getSharedPreferences("floating_chat_prefs", Context.MODE_PRIVATE)
     }
     var statusIndicatorStyle by remember {
         mutableStateOf(
@@ -130,894 +146,517 @@ fun GlobalDisplaySettingsScreen(
                 } catch (_: IllegalArgumentException) {
                     StatusIndicatorStyle.FULLSCREEN_RAINBOW
                 }
-            }
+            },
         )
     }
 
-    LaunchedEffect(globalUserName) {
-        userNameInput = globalUserName ?: ""
-    }
-
-    LaunchedEffect(customSuCommand) {
-        customSuCommandInput = customSuCommand
-    }
-
-    LaunchedEffect(
-        collapseModeSliderValue,
-        visitWebWaitSliderValue,
-        toolPkgHookTimeoutSliderValue,
-        qualitySliderValue,
-        scaleSliderValue
-    ) {
-        val localCollapseMode =
-            collapseModeOptions[collapseModeSliderValue.roundToInt().coerceIn(0, collapseModeOptions.lastIndex)]
-        val localVisitWebWaitSeconds = visitWebWaitSliderValue.roundToInt().coerceIn(0, 10)
-        val localToolPkgHookTimeoutSeconds =
-            toolPkgHookTimeoutSliderValue.roundToInt().coerceIn(1, 60)
-        val localScreenshotQuality = qualitySliderValue.roundToInt().coerceIn(50, 100)
-        val localScreenshotScalePercent = scaleSliderValue.roundToInt().coerceIn(50, 100)
-
-        val hasPendingSliderChanges =
-            localCollapseMode != toolCollapseMode ||
-                localVisitWebWaitSeconds != visitWebWaitSeconds ||
-                localToolPkgHookTimeoutSeconds != toolPkgHookTimeoutSeconds ||
-                localScreenshotQuality != screenshotQuality ||
-                localScreenshotScalePercent != screenshotScalePercent
-
-        if (!hasPendingSliderChanges) return@LaunchedEffect
-
-        kotlinx.coroutines.delay(300)
-
-        displayPreferencesManager.saveDisplaySettings(
-            toolCollapseMode = if (localCollapseMode != toolCollapseMode) localCollapseMode else null,
-            visitWebWaitSeconds = if (localVisitWebWaitSeconds != visitWebWaitSeconds) localVisitWebWaitSeconds else null,
-            toolPkgHookTimeoutSeconds =
-                if (localToolPkgHookTimeoutSeconds != toolPkgHookTimeoutSeconds) {
-                    localToolPkgHookTimeoutSeconds
-                } else {
-                    null
-                },
-            screenshotQuality = if (localScreenshotQuality != screenshotQuality) localScreenshotQuality else null,
-            screenshotScalePercent = if (localScreenshotScalePercent != screenshotScalePercent) localScreenshotScalePercent else null
-        )
-    }
-
-    val componentBackgroundColor = if (hasBackgroundImage) {
-        MaterialTheme.colorScheme.surface
-    } else {
-        MaterialTheme.colorScheme.surface.copy(alpha = 0.5f)
-    }
-    val selectedCollapseMode =
-        collapseModeOptions[collapseModeSliderValue.roundToInt().coerceIn(0, collapseModeOptions.lastIndex)]
+    val isUserNameDirty = userNameInput != (globalUserName ?: "")
 
     KiyoriSettingsWorkspacePage(
         title = stringResource(R.string.screen_title_global_display_settings),
         onBack = onBackPressed,
+        snackbarHostState = feedback.hostState,
     ) { paddingValues ->
-        Box(
-            modifier = Modifier
-                .padding(paddingValues)
-                .fillMaxSize()
-        ) {
         Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(horizontal = 16.dp, vertical = 8.dp)
-                .verticalScroll(scrollState)
+            modifier =
+                Modifier
+                    .fillMaxSize()
+                    .padding(paddingValues)
+                    .verticalScroll(scrollState)
+                    .padding(horizontal = 16.dp, vertical = 12.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            SectionTitle(
-                text = stringResource(R.string.message_display_settings),
-                icon = Icons.AutoMirrored.Filled.Message
-            )
-
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(bottom = 4.dp)
-                    .clip(KiyoriUiShapes.small)
-                    .background(componentBackgroundColor)
-                    .padding(horizontal = 12.dp, vertical = 8.dp)
+            // 1. 对话与输入行为
+            KiyoriSettingsSectionCard(
+                title = stringResource(R.string.message_display_settings),
+                icon = Icons.AutoMirrored.Filled.Message,
+                iconTone = KiyoriSemanticTone.BLUE,
             ) {
-                Text(
-                    text = stringResource(id = R.string.tool_collapse_mode_title),
-                    style = MaterialTheme.typography.bodyMedium,
-                    fontWeight = FontWeight.Medium
-                )
-                Spacer(modifier = Modifier.height(2.dp))
-                Text(
-                    text = stringResource(id = R.string.tool_collapse_mode_desc),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-                Spacer(modifier = Modifier.height(8.dp))
-                Text(
-                    text = stringResource(id = collapseModeLabelRes(selectedCollapseMode)),
-                    style = MaterialTheme.typography.labelMedium,
-                    color = MaterialTheme.colorScheme.primary
-                )
-                Spacer(modifier = Modifier.height(2.dp))
-                Slider(
-                    value = collapseModeSliderValue,
-                    onValueChange = { collapseModeSliderValue = it },
-                    valueRange = 0f..(collapseModeOptions.size - 1).toFloat(),
-                    steps = collapseModeOptions.size - 2,
-                    modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp)
-                )
-                Row(modifier = Modifier.fillMaxWidth()) {
-                    collapseModeOptions.forEachIndexed { index, mode ->
-                        val selected = selectedCollapseMode == mode
-                        Text(
-                            text = stringResource(id = collapseModeLabelRes(mode)),
-                            style = MaterialTheme.typography.labelSmall,
-                            color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
-                            textAlign = TextAlign.Center,
-                            modifier = Modifier
-                                .weight(1f)
-                                .clickable {
-                                    collapseModeSliderValue = index.toFloat()
-                                }
-                                .padding(top = 2.dp)
-                        )
-                    }
-                }
-            }
-
-            KiyoriOutlinedTextField(
-                value = userNameInput,
-                onValueChange = { userNameInput = it },
-                label = { Text(stringResource(R.string.global_user_name)) },
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(vertical = 8.dp),
-                singleLine = true,
-                trailingIcon = {
-                    if (userNameInput != globalUserName) {
-                        IconButton(
-                            onClick = {
-                                scope.launch {
-                                    displayPreferencesManager.saveDisplaySettings(
-                                        globalUserName = userNameInput,
-                                    )
-                                }
-                            },
-                        ) {
-                            Icon(
-                                Icons.Outlined.Save,
-                                contentDescription = stringResource(R.string.save),
-                            )
-                        }
-                    }
-                },
-            )
-
-            Spacer(modifier = Modifier.height(16.dp))
-
-            // ======= 系统显示设置 =======
-            SectionTitle(
-                text = stringResource(R.string.system_display_settings),
-                icon = Icons.Outlined.Settings
-            )
-
-            DisplayToggleItem(
-                title = stringResource(R.string.show_fps_counter),
-                subtitle = stringResource(R.string.show_fps_counter_description),
-                checked = showFpsCounter,
-                onCheckedChange = {
-                    scope.launch {
-                        displayPreferencesManager.saveDisplaySettings(showFpsCounter = it)
-                    }
-                },
-                backgroundColor = componentBackgroundColor
-            )
-
-            DisplayToggleItem(
-                title = stringResource(R.string.enable_reply_notification),
-                subtitle = stringResource(R.string.enable_reply_notification_description),
-                checked = enableReplyNotification,
-                onCheckedChange = {
-                    scope.launch {
-                        displayPreferencesManager.saveDisplaySettings(enableReplyNotification = it)
-                    }
-                },
-                backgroundColor = componentBackgroundColor
-            )
-
-            DisplayToggleItem(
-                title = stringResource(R.string.enable_reply_notification_sound),
-                subtitle = stringResource(R.string.enable_reply_notification_sound_description),
-                checked = enableReplyNotificationSound,
-                onCheckedChange = {
-                    scope.launch {
-                        displayPreferencesManager.saveDisplaySettings(enableReplyNotificationSound = it)
-                    }
-                },
-                backgroundColor = componentBackgroundColor
-            )
-
-            DisplayToggleItem(
-                title = stringResource(R.string.enable_reply_notification_vibration),
-                subtitle = stringResource(R.string.enable_reply_notification_vibration_description),
-                checked = enableReplyNotificationVibration,
-                onCheckedChange = {
-                    scope.launch {
-                        displayPreferencesManager.saveDisplaySettings(enableReplyNotificationVibration = it)
-                    }
-                },
-                backgroundColor = componentBackgroundColor
-            )
-
-            DisplayToggleItem(
-                title = stringResource(R.string.enable_enter_to_send),
-                subtitle = stringResource(R.string.enable_enter_to_send_description),
-                checked = enableEnterToSend,
-                onCheckedChange = {
-                    scope.launch {
-                        displayPreferencesManager.saveDisplaySettings(enableEnterToSend = it)
-                    }
-                },
-                backgroundColor = componentBackgroundColor
-            )
-
-            DisplayToggleItem(
-                title = stringResource(R.string.long_pasted_text_to_file),
-                subtitle = stringResource(R.string.long_pasted_text_to_file_desc),
-                checked = convertLongPastedTextToFile,
-                onCheckedChange = {
-                    scope.launch {
-                        userPreferences.saveConvertLongPastedTextToFile(it)
-                    }
-                },
-                backgroundColor = componentBackgroundColor
-            )
-
-            if (convertLongPastedTextToFile) {
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(bottom = 4.dp)
-                        .clip(KiyoriUiShapes.small)
-                        .background(componentBackgroundColor)
-                        .padding(horizontal = 12.dp, vertical = 8.dp)
-                ) {
-                    Text(
-                        text = stringResource(R.string.long_pasted_text_threshold),
-                        style = MaterialTheme.typography.bodyMedium,
-                        fontWeight = FontWeight.Medium
-                    )
-                    Text(
-                        text = stringResource(R.string.long_pasted_text_threshold_desc),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Slider(
-                            value = longPastedTextFileThreshold.toFloat(),
-                            onValueChange = { rawValue ->
-                                val normalized =
-                                    ((rawValue / 1_000f).roundToInt() * 1_000)
-                                        .coerceIn(1_000, 100_000)
-                                scope.launch {
-                                    userPreferences.saveLongPastedTextFileThreshold(normalized)
-                                }
-                            },
-                            valueRange = 1_000f..100_000f,
-                            steps = 98,
-                            modifier = Modifier.weight(1f).padding(vertical = 8.dp)
-                        )
-                        Spacer(modifier = Modifier.width(8.dp))
-                        Text(
-                            text = stringResource(
-                                R.string.long_pasted_text_threshold_value,
-                                longPastedTextFileThreshold
-                            ),
-                            style = MaterialTheme.typography.bodySmall
-                        )
-                    }
-                }
-            }
-
-            DisplayToggleItem(
-                title = stringResource(R.string.keep_screen_on),
-                subtitle = stringResource(R.string.keep_screen_on_description),
-                checked = keepScreenOn,
-                onCheckedChange = {
-                    scope.launch {
-                        apiPreferences.saveKeepScreenOn(it)
-                    }
-                },
-                backgroundColor = componentBackgroundColor
-            )
-
-            DisplayToggleItem(
-                title = stringResource(R.string.enable_navigation_animation),
-                subtitle = stringResource(R.string.enable_navigation_animation_description),
-                checked = enableNavigationAnimation,
-                onCheckedChange = {
-                    scope.launch {
-                        displayPreferencesManager.saveDisplaySettings(
-                            enableNavigationAnimation = it
-                        )
-                    }
-                },
-                backgroundColor = componentBackgroundColor
-            )
-
-            DisplayToggleItem(
-                title = stringResource(R.string.start_with_new_chat),
-                subtitle = stringResource(R.string.start_with_new_chat_description),
-                checked = startWithNewChat,
-                onCheckedChange = {
-                    scope.launch {
-                        displayPreferencesManager.saveDisplaySettings(startWithNewChat = it)
-                    }
-                },
-                backgroundColor = componentBackgroundColor
-            )
-
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(bottom = 4.dp)
-                    .clip(KiyoriUiShapes.small)
-                    .background(componentBackgroundColor)
-                    .padding(horizontal = 12.dp, vertical = 8.dp)
-            ) {
-                Text(
-                    text = stringResource(R.string.visit_web_wait_time_title),
-                    style = MaterialTheme.typography.bodyMedium,
-                    fontWeight = FontWeight.Medium
-                )
-                Spacer(modifier = Modifier.height(2.dp))
-                Text(
-                    text = stringResource(R.string.visit_web_wait_time_description),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-                Spacer(modifier = Modifier.height(8.dp))
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Slider(
-                        value = visitWebWaitSliderValue,
-                        onValueChange = { visitWebWaitSliderValue = it.roundToInt().toFloat() },
-                        valueRange = 0f..10f,
-                        steps = 9,
-                        modifier = Modifier.weight(1f).padding(vertical = 8.dp),
-                    )
-                    Spacer(modifier = Modifier.width(8.dp))
-                    Text(
-                        text = stringResource(R.string.visit_web_wait_time_value, visitWebWaitSliderValue.roundToInt()),
-                        style = MaterialTheme.typography.bodySmall
-                    )
-                }
-            }
-
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(bottom = 4.dp)
-                    .clip(KiyoriUiShapes.small)
-                    .background(componentBackgroundColor)
-                    .padding(horizontal = 12.dp, vertical = 8.dp)
-            ) {
-                Text(
-                    text = stringResource(R.string.toolpkg_hook_timeout_title),
-                    style = MaterialTheme.typography.bodyMedium,
-                    fontWeight = FontWeight.Medium
-                )
-                Spacer(modifier = Modifier.height(2.dp))
-                Text(
-                    text = stringResource(R.string.toolpkg_hook_timeout_description),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-                Spacer(modifier = Modifier.height(8.dp))
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Slider(
-                        value = toolPkgHookTimeoutSliderValue,
-                        onValueChange = {
-                            toolPkgHookTimeoutSliderValue = it.roundToInt().toFloat()
-                        },
-                        valueRange = 1f..60f,
-                        steps = 58,
-                        modifier = Modifier.weight(1f).padding(vertical = 8.dp),
-                    )
-                    Spacer(modifier = Modifier.width(8.dp))
-                    Text(
-                        text = stringResource(
-                            R.string.toolpkg_hook_timeout_value,
-                            toolPkgHookTimeoutSliderValue.roundToInt()
+                KiyoriSettingsChoiceChipsRow(
+                    title = stringResource(id = R.string.tool_collapse_mode_title),
+                    description = stringResource(id = R.string.tool_collapse_mode_desc),
+                    options =
+                        listOf(
+                            ToolCollapseMode.READ_ONLY to stringResource(R.string.tool_collapse_mode_read_only),
+                            ToolCollapseMode.ALL to stringResource(R.string.tool_collapse_mode_all),
+                            ToolCollapseMode.FULL to stringResource(R.string.tool_collapse_mode_full),
                         ),
-                        style = MaterialTheme.typography.bodySmall
-                    )
-                }
-            }
-
-            // ======= 自动化状态指示样式 =======
-            SectionTitle(
-                text = stringResource(id = R.string.global_display_automation_behavior),
-                icon = Icons.Default.AutoAwesome
-            )
-
-            DisplayToggleItem(
-                title = stringResource(R.string.ui_accessibility_mode),
-                subtitle = stringResource(R.string.ui_accessibility_mode_description),
-                checked = uiAccessibilityMode,
-                onCheckedChange = {
-                    scope.launch {
-                        userPreferences.saveUiAccessibilityMode(it)
-                    }
-                },
-                backgroundColor = componentBackgroundColor
-            )
-
-            DisplayToggleItem(
-                title = stringResource(R.string.enable_background_keep_alive),
-                subtitle = stringResource(R.string.enable_background_keep_alive_description),
-                checked = enableBackgroundKeepAlive,
-                onCheckedChange = {
-                    scope.launch {
-                        displayPreferencesManager.saveDisplaySettings(
-                            enableBackgroundKeepAlive = it
-                        )
-                        AIForegroundService.refreshBackgroundKeepAlive(context)
-                    }
-                },
-                backgroundColor = componentBackgroundColor
-            )
-
-            DisplayToggleItem(
-                title = stringResource(R.string.experimental_virtual_display),
-                subtitle = stringResource(R.string.experimental_virtual_display_description),
-                checked = enableExperimentalVirtualDisplay,
-                onCheckedChange = {
-                    scope.launch {
-                        displayPreferencesManager.saveDisplaySettings(
-                            enableExperimentalVirtualDisplay = it
-                        )
-                    }
-                },
-                backgroundColor = componentBackgroundColor
-            )
-
-            DisplayToggleItem(
-                title = stringResource(R.string.hide_runtime_task_view),
-                subtitle = stringResource(R.string.hide_runtime_task_view_description),
-                checked = hideRuntimeTaskView,
-                onCheckedChange = {
-                    scope.launch {
-                        displayPreferencesManager.saveDisplaySettings(
-                            hideRuntimeTaskView = it
-                        )
-                    }
-                },
-                backgroundColor = componentBackgroundColor
-            )
-
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(bottom = 4.dp)
-                    .clip(KiyoriUiShapes.small)
-                    .background(componentBackgroundColor)
-                    .padding(horizontal = 12.dp, vertical = 8.dp)
-            ) {
-                Text(
-                    text = stringResource(id = R.string.global_display_virtual_screen_bitrate),
-                    style = MaterialTheme.typography.bodyMedium,
-                    fontWeight = FontWeight.Medium
+                    selected = toolCollapseMode,
+                    onSelect = { selectedMode ->
+                        scope.launch {
+                            displayPreferencesManager.saveDisplaySettings(toolCollapseMode = selectedMode)
+                        }
+                    },
                 )
-                Spacer(modifier = Modifier.height(4.dp))
-                FlowRow(
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    FilterChip(
-                        selected = virtualDisplayBitrateKbps == 1500,
-                        onClick = {
-                            scope.launch {
-                                displayPreferencesManager.saveDisplaySettings(virtualDisplayBitrateKbps = 1500)
-                            }
-                        },
-                        label = { Text("1.5 Mbps") }
-                    )
-                    FilterChip(
-                        selected = virtualDisplayBitrateKbps == 3000,
-                        onClick = {
-                            scope.launch {
-                                displayPreferencesManager.saveDisplaySettings(virtualDisplayBitrateKbps = 3000)
-                            }
-                        },
-                        label = { Text("3 Mbps") }
-                    )
-                    FilterChip(
-                        selected = virtualDisplayBitrateKbps == 5000,
-                        onClick = {
-                            scope.launch {
-                                displayPreferencesManager.saveDisplaySettings(virtualDisplayBitrateKbps = 5000)
-                            }
-                        },
-                        label = { Text("5 Mbps") }
-                    )
-                    FilterChip(
-                        selected = virtualDisplayBitrateKbps == 10000,
-                        onClick = {
-                            scope.launch {
-                                displayPreferencesManager.saveDisplaySettings(virtualDisplayBitrateKbps = 10000)
-                            }
-                        },
-                        label = { Text("10 Mbps") }
-                    )
-                    FilterChip(
-                        selected = virtualDisplayBitrateKbps == 20000,
-                        onClick = {
-                            scope.launch {
-                                displayPreferencesManager.saveDisplaySettings(virtualDisplayBitrateKbps = 20000)
-                            }
-                        },
-                        label = { Text("20 Mbps") }
-                    )
-                }
-            }
-
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(bottom = 4.dp)
-                    .clip(KiyoriUiShapes.small)
-                    .background(componentBackgroundColor)
-                    .padding(horizontal = 12.dp, vertical = 8.dp)
-            ) {
-                Text(
-                    text = stringResource(id = R.string.global_display_status_indicator_style),
-                    style = MaterialTheme.typography.bodyMedium,
-                    fontWeight = FontWeight.Medium
-                )
-                Spacer(modifier = Modifier.height(4.dp))
-                Row(
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    FilterChip(
-                        selected = statusIndicatorStyle == StatusIndicatorStyle.FULLSCREEN_RAINBOW,
-                        onClick = {
-                            statusIndicatorStyle = StatusIndicatorStyle.FULLSCREEN_RAINBOW
-                            statusIndicatorPrefs.edit()
-                                .putString(
-                                    "status_indicator_style",
-                                    StatusIndicatorStyle.FULLSCREEN_RAINBOW.name
-                                )
-                                .apply()
-                        },
-                        label = { Text(stringResource(R.string.display_rainbow_border)) }
-                    )
-                    FilterChip(
-                        selected = statusIndicatorStyle == StatusIndicatorStyle.TOP_BAR,
-                        onClick = {
-                            statusIndicatorStyle = StatusIndicatorStyle.TOP_BAR
-                            statusIndicatorPrefs.edit()
-                                .putString(
-                                    "status_indicator_style",
-                                    StatusIndicatorStyle.TOP_BAR.name
-                                )
-                                .apply()
-                        },
-                        label = { Text(stringResource(R.string.display_top_hint)) }
-                    )
-                }
-            }
-
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(bottom = 4.dp)
-                    .clip(KiyoriUiShapes.small)
-                    .background(componentBackgroundColor)
-                    .padding(horizontal = 12.dp, vertical = 8.dp)
-            ) {
-                Text(
-                    text = stringResource(id = R.string.global_display_screenshot_settings),
-                    style = MaterialTheme.typography.bodyMedium,
-                    fontWeight = FontWeight.Medium
-                )
-
-                Spacer(modifier = Modifier.height(8.dp))
-
-                Text(
-                    text = stringResource(id = R.string.global_display_image_format),
-                    style = MaterialTheme.typography.bodySmall,
-                    fontWeight = FontWeight.Normal
-                )
-                Spacer(modifier = Modifier.height(4.dp))
-                Row(
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    FilterChip(
-                        selected = screenshotFormat.equals("PNG", ignoreCase = true),
-                        onClick = {
-                            scope.launch {
-                                displayPreferencesManager.saveDisplaySettings(screenshotFormat = "PNG")
-                            }
-                        },
-                        label = { Text(stringResource(R.string.display_png_default)) }
-                    )
-                    FilterChip(
-                        selected = screenshotFormat.equals("JPG", ignoreCase = true) ||
-                                screenshotFormat.equals("JPEG", ignoreCase = true),
-                        onClick = {
-                            scope.launch {
-                                displayPreferencesManager.saveDisplaySettings(screenshotFormat = "JPG")
-                            }
-                        },
-                        label = { Text(stringResource(R.string.display_jpg_smaller)) }
-                    )
-                }
-
-                Spacer(modifier = Modifier.height(12.dp))
-
-                Text(
-                    text = stringResource(id = R.string.global_display_image_quality),
-                    style = MaterialTheme.typography.bodySmall,
-                    fontWeight = FontWeight.Normal
-                )
-                Spacer(modifier = Modifier.height(4.dp))
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Slider(
-                        value = qualitySliderValue,
-                        onValueChange = { qualitySliderValue = it },
-                        valueRange = 50f..100f,
-                        modifier = Modifier.weight(1f).padding(vertical = 8.dp)
-                    )
-                    Spacer(modifier = Modifier.width(8.dp))
-                    Text(
-                        text = "${qualitySliderValue.roundToInt()}%",
-                        style = MaterialTheme.typography.bodySmall
-                    )
-                }
-
-                Spacer(modifier = Modifier.height(12.dp))
-
-                Text(
-                    text = stringResource(id = R.string.global_display_resolution_scale),
-                    style = MaterialTheme.typography.bodySmall,
-                    fontWeight = FontWeight.Normal
-                )
-                Spacer(modifier = Modifier.height(4.dp))
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Slider(
-                        value = scaleSliderValue,
-                        onValueChange = { scaleSliderValue = it },
-                        valueRange = 50f..100f,
-                        modifier = Modifier.weight(1f).padding(vertical = 8.dp)
-                    )
-                    Spacer(modifier = Modifier.width(8.dp))
-                    Text(
-                        text = "${scaleSliderValue.roundToInt()}%",
-                        style = MaterialTheme.typography.bodySmall
-                    )
-                }
-            }
-
-            if (preferredPermissionLevel == AndroidPermissionLevel.ROOT) {
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(bottom = 4.dp)
-                        .clip(KiyoriUiShapes.small)
-                        .background(componentBackgroundColor)
-                        .padding(horizontal = 12.dp, vertical = 8.dp)
-                ) {
-                    Text(
-                        text = stringResource(id = R.string.root_execution_mode_title),
-                        style = MaterialTheme.typography.bodyMedium,
-                        fontWeight = FontWeight.Medium
-                    )
-                    Spacer(modifier = Modifier.height(2.dp))
-                    Text(
-                        text = stringResource(id = R.string.root_execution_mode_description),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                    Spacer(modifier = Modifier.height(8.dp))
-                    FlowRow(
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        verticalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        FilterChip(
-                            selected = rootExecutionMode == RootCommandExecutionMode.AUTO,
-                            onClick = {
-                                scope.launch {
-                                    androidPermissionPreferences.saveRootExecutionMode(RootCommandExecutionMode.AUTO)
-                                }
-                            },
-                            label = { Text(stringResource(R.string.root_execution_mode_auto)) }
-                        )
-                        FilterChip(
-                            selected = rootExecutionMode == RootCommandExecutionMode.FORCE_LIBSU,
-                            onClick = {
-                                scope.launch {
-                                    androidPermissionPreferences.saveRootExecutionMode(RootCommandExecutionMode.FORCE_LIBSU)
-                                }
-                            },
-                            label = { Text(stringResource(R.string.root_execution_mode_force_libsu)) }
-                        )
-                        FilterChip(
-                            selected = rootExecutionMode == RootCommandExecutionMode.FORCE_EXEC,
-                            onClick = {
-                                scope.launch {
-                                    androidPermissionPreferences.saveRootExecutionMode(RootCommandExecutionMode.FORCE_EXEC)
-                                }
-                            },
-                            label = { Text(stringResource(R.string.root_execution_mode_force_exec)) }
-                        )
-                    }
-
-                    Spacer(modifier = Modifier.height(8.dp))
+                KiyoriSettingsSectionDivider()
+                Column(modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp)) {
                     KiyoriOutlinedTextField(
-                        value = customSuCommandInput,
-                        onValueChange = { customSuCommandInput = it },
-                        label = { Text(stringResource(id = R.string.root_custom_su_command)) },
-                        supportingText = {
-                            Text(stringResource(id = R.string.root_custom_su_command_description))
-                        },
+                        value = userNameInput,
+                        onValueChange = { userNameInput = it },
+                        label = { Text(stringResource(R.string.global_user_name)) },
                         modifier = Modifier.fillMaxWidth(),
                         singleLine = true,
                         trailingIcon = {
-                            if (customSuCommandInput.trim() != customSuCommand.trim()) {
+                            if (isUserNameDirty) {
                                 IconButton(
                                     onClick = {
                                         scope.launch {
-                                            androidPermissionPreferences.saveCustomSuCommand(customSuCommandInput)
+                                            displayPreferencesManager.saveDisplaySettings(globalUserName = userNameInput)
+                                            feedback.show(resources.getString(R.string.theme_saved))
                                         }
-                                    }
+                                    },
                                 ) {
                                     Icon(
                                         imageVector = Icons.Outlined.Save,
-                                        contentDescription = stringResource(id = R.string.save)
+                                        contentDescription = stringResource(R.string.save),
+                                    )
+                                }
+                            } else if (userNameInput.isNotEmpty()) {
+                                IconButton(
+                                    onClick = {
+                                        userNameInput = ""
+                                        scope.launch {
+                                            displayPreferencesManager.saveDisplaySettings(globalUserName = "")
+                                        }
+                                    },
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Outlined.Clear,
+                                        contentDescription = stringResource(R.string.clear),
                                     )
                                 }
                             }
-                        }
+                        },
                     )
                 }
-
-                Spacer(modifier = Modifier.height(16.dp))
+                KiyoriSettingsSectionDivider()
+                KiyoriSettingsSwitchRow(
+                    title = stringResource(R.string.enable_enter_to_send),
+                    description = stringResource(R.string.enable_enter_to_send_description),
+                    checked = enableEnterToSend,
+                    onCheckedChange = {
+                        scope.launch { displayPreferencesManager.saveDisplaySettings(enableEnterToSend = it) }
+                    },
+                )
+                KiyoriSettingsSectionDivider()
+                KiyoriSettingsSwitchRow(
+                    title = stringResource(R.string.start_with_new_chat),
+                    description = stringResource(R.string.start_with_new_chat_description),
+                    checked = startWithNewChat,
+                    onCheckedChange = {
+                        scope.launch { displayPreferencesManager.saveDisplaySettings(startWithNewChat = it) }
+                    },
+                )
+                KiyoriSettingsSectionDivider()
+                KiyoriSettingsSwitchRow(
+                    title = stringResource(R.string.long_pasted_text_to_file),
+                    description = stringResource(R.string.long_pasted_text_to_file_desc),
+                    checked = convertLongPastedTextToFile,
+                    onCheckedChange = {
+                        scope.launch { userPreferences.saveConvertLongPastedTextToFile(it) }
+                    },
+                )
+                AnimatedVisibility(visible = convertLongPastedTextToFile) {
+                    Column {
+                        KiyoriSettingsSectionDivider()
+                        val normalizedThreshold =
+                            ((thresholdSliderValue / 1_000f).roundToInt() * 1_000).coerceIn(1_000, 100_000)
+                        KiyoriSettingsSliderRow(
+                            title = stringResource(R.string.long_pasted_text_threshold),
+                            description = stringResource(R.string.long_pasted_text_threshold_desc),
+                            value = normalizedThreshold.toFloat(),
+                            valueRange = 1_000f..100_000f,
+                            steps = 98,
+                            valueLabel = stringResource(R.string.long_pasted_text_threshold_value, normalizedThreshold),
+                            defaultValue = UserPreferencesManager.DEFAULT_LONG_PASTED_TEXT_FILE_THRESHOLD.toFloat(),
+                            onValueChange = { raw ->
+                                thresholdSliderValue =
+                                    ((raw / 1_000f).roundToInt() * 1_000).coerceIn(1_000, 100_000).toFloat()
+                            },
+                            onValueChangeFinished = { committed ->
+                                val target = ((committed / 1_000f).roundToInt() * 1_000).coerceIn(1_000, 100_000)
+                                scope.launch { userPreferences.saveLongPastedTextFileThreshold(target) }
+                            },
+                            onReset = {
+                                val def = UserPreferencesManager.DEFAULT_LONG_PASTED_TEXT_FILE_THRESHOLD
+                                thresholdSliderValue = def.toFloat()
+                                scope.launch { userPreferences.saveLongPastedTextFileThreshold(def) }
+                            },
+                        )
+                    }
+                }
             }
 
-            Spacer(modifier = Modifier.height(16.dp))
-
-            // ======= 重置按钮 =======
-            Button(
-                onClick = { resetFailed = false; showResetConfirmation = true },
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(top = 8.dp),
-                colors = ButtonDefaults.buttonColors(
-                    containerColor = MaterialTheme.colorScheme.secondaryContainer,
-                    contentColor = MaterialTheme.colorScheme.onSecondaryContainer
+            // 2. 通知与界面反馈
+            KiyoriSettingsSectionCard(
+                title = stringResource(R.string.global_display_section_feedback_title),
+                icon = Icons.Outlined.Notifications,
+                iconTone = KiyoriSemanticTone.PURPLE,
+            ) {
+                KiyoriSettingsSwitchRow(
+                    title = stringResource(R.string.enable_reply_notification),
+                    description = stringResource(R.string.enable_reply_notification_description),
+                    checked = enableReplyNotification,
+                    onCheckedChange = {
+                        scope.launch { displayPreferencesManager.saveDisplaySettings(enableReplyNotification = it) }
+                    },
                 )
+                KiyoriSettingsSectionDivider()
+                KiyoriSettingsSwitchRow(
+                    title = stringResource(R.string.enable_reply_notification_sound),
+                    description = stringResource(R.string.enable_reply_notification_sound_description),
+                    checked = enableReplyNotificationSound,
+                    onCheckedChange = {
+                        scope.launch { displayPreferencesManager.saveDisplaySettings(enableReplyNotificationSound = it) }
+                    },
+                )
+                KiyoriSettingsSectionDivider()
+                KiyoriSettingsSwitchRow(
+                    title = stringResource(R.string.enable_reply_notification_vibration),
+                    description = stringResource(R.string.enable_reply_notification_vibration_description),
+                    checked = enableReplyNotificationVibration,
+                    onCheckedChange = {
+                        scope.launch { displayPreferencesManager.saveDisplaySettings(enableReplyNotificationVibration = it) }
+                    },
+                )
+                KiyoriSettingsSectionDivider()
+                KiyoriSettingsSwitchRow(
+                    title = stringResource(R.string.keep_screen_on),
+                    description = stringResource(R.string.keep_screen_on_description),
+                    checked = keepScreenOn,
+                    onCheckedChange = {
+                        scope.launch { apiPreferences.saveKeepScreenOn(it) }
+                    },
+                )
+                KiyoriSettingsSectionDivider()
+                KiyoriSettingsSwitchRow(
+                    title = stringResource(R.string.enable_navigation_animation),
+                    description = stringResource(R.string.enable_navigation_animation_description),
+                    checked = enableNavigationAnimation,
+                    onCheckedChange = {
+                        scope.launch { displayPreferencesManager.saveDisplaySettings(enableNavigationAnimation = it) }
+                    },
+                )
+                KiyoriSettingsSectionDivider()
+                KiyoriSettingsSwitchRow(
+                    title = stringResource(R.string.show_fps_counter),
+                    description = stringResource(R.string.show_fps_counter_description),
+                    checked = showFpsCounter,
+                    onCheckedChange = {
+                        scope.launch { displayPreferencesManager.saveDisplaySettings(showFpsCounter = it) }
+                    },
+                )
+            }
+
+            // 3. 网络与扩展超时
+            KiyoriSettingsSectionCard(
+                title = stringResource(R.string.global_display_section_extensions_title),
+                icon = Icons.Outlined.Extension,
+                iconTone = KiyoriSemanticTone.CYAN,
+            ) {
+                KiyoriSettingsSliderRow(
+                    title = stringResource(R.string.visit_web_wait_time_title),
+                    description = stringResource(R.string.visit_web_wait_time_description),
+                    value = visitWebWaitSliderValue,
+                    valueRange = 0f..10f,
+                    steps = 9,
+                    valueLabel = stringResource(R.string.visit_web_wait_time_value, visitWebWaitSliderValue.roundToInt()),
+                    defaultValue = 0f,
+                    onValueChange = { visitWebWaitSliderValue = it.roundToInt().toFloat() },
+                    onValueChangeFinished = { committed ->
+                        scope.launch {
+                            displayPreferencesManager.saveDisplaySettings(
+                                visitWebWaitSeconds = committed.roundToInt().coerceIn(0, 10),
+                            )
+                        }
+                    },
+                    onReset = {
+                        visitWebWaitSliderValue = 0f
+                        scope.launch { displayPreferencesManager.saveDisplaySettings(visitWebWaitSeconds = 0) }
+                    },
+                )
+                KiyoriSettingsSectionDivider()
+                KiyoriSettingsSliderRow(
+                    title = stringResource(R.string.toolpkg_hook_timeout_title),
+                    description = stringResource(R.string.toolpkg_hook_timeout_description),
+                    value = toolPkgHookTimeoutSliderValue,
+                    valueRange = 1f..60f,
+                    steps = 58,
+                    valueLabel = stringResource(R.string.toolpkg_hook_timeout_value, toolPkgHookTimeoutSliderValue.roundToInt()),
+                    defaultValue = 10f,
+                    onValueChange = { toolPkgHookTimeoutSliderValue = it.roundToInt().toFloat() },
+                    onValueChangeFinished = { committed ->
+                        scope.launch {
+                            displayPreferencesManager.saveDisplaySettings(
+                                toolPkgHookTimeoutSeconds = committed.roundToInt().coerceIn(1, 60),
+                            )
+                        }
+                    },
+                    onReset = {
+                        toolPkgHookTimeoutSliderValue = 10f
+                        scope.launch { displayPreferencesManager.saveDisplaySettings(toolPkgHookTimeoutSeconds = 10) }
+                    },
+                )
+            }
+
+            // 4. 自动化与高级选项
+            KiyoriSettingsSectionCard(
+                title = stringResource(id = R.string.global_display_automation_behavior),
+                icon = Icons.Default.AutoAwesome,
+                iconTone = KiyoriSemanticTone.ORANGE,
+            ) {
+                KiyoriSettingsSwitchRow(
+                    title = stringResource(R.string.ui_accessibility_mode),
+                    description = stringResource(R.string.ui_accessibility_mode_description),
+                    checked = uiAccessibilityMode,
+                    onCheckedChange = {
+                        scope.launch { userPreferences.saveUiAccessibilityMode(it) }
+                    },
+                )
+                KiyoriSettingsSectionDivider()
+                KiyoriSettingsSwitchRow(
+                    title = stringResource(R.string.enable_background_keep_alive),
+                    description = stringResource(R.string.enable_background_keep_alive_description),
+                    checked = enableBackgroundKeepAlive,
+                    onCheckedChange = {
+                        scope.launch {
+                            displayPreferencesManager.saveDisplaySettings(enableBackgroundKeepAlive = it)
+                            AIForegroundService.refreshBackgroundKeepAlive(context)
+                        }
+                    },
+                )
+                KiyoriSettingsSectionDivider()
+                KiyoriSettingsSwitchRow(
+                    title = stringResource(R.string.experimental_virtual_display),
+                    description = stringResource(R.string.experimental_virtual_display_description),
+                    checked = enableExperimentalVirtualDisplay,
+                    onCheckedChange = {
+                        scope.launch {
+                            displayPreferencesManager.saveDisplaySettings(enableExperimentalVirtualDisplay = it)
+                        }
+                    },
+                )
+                KiyoriSettingsSectionDivider()
+                KiyoriSettingsSwitchRow(
+                    title = stringResource(R.string.hide_runtime_task_view),
+                    description = stringResource(R.string.hide_runtime_task_view_description),
+                    checked = hideRuntimeTaskView,
+                    onCheckedChange = {
+                        scope.launch { displayPreferencesManager.saveDisplaySettings(hideRuntimeTaskView = it) }
+                    },
+                )
+                KiyoriSettingsSectionDivider()
+                KiyoriSettingsChoiceChipsRow(
+                    title = stringResource(id = R.string.global_display_virtual_screen_bitrate),
+                    options =
+                        listOf(
+                            1500 to "1.5 Mbps",
+                            3000 to "3 Mbps",
+                            5000 to "5 Mbps",
+                            10000 to "10 Mbps",
+                            20000 to "20 Mbps",
+                        ),
+                    selected = virtualDisplayBitrateKbps,
+                    onSelect = { bitrate ->
+                        scope.launch { displayPreferencesManager.saveDisplaySettings(virtualDisplayBitrateKbps = bitrate) }
+                    },
+                )
+                KiyoriSettingsSectionDivider()
+                KiyoriSettingsChoiceChipsRow(
+                    title = stringResource(id = R.string.global_display_status_indicator_style),
+                    options =
+                        listOf(
+                            StatusIndicatorStyle.FULLSCREEN_RAINBOW to stringResource(R.string.display_rainbow_border),
+                            StatusIndicatorStyle.TOP_BAR to stringResource(R.string.display_top_hint),
+                        ),
+                    selected = statusIndicatorStyle,
+                    onSelect = { style ->
+                        statusIndicatorStyle = style
+                        statusIndicatorPrefs.edit().putString("status_indicator_style", style.name).apply()
+                    },
+                )
+                KiyoriSettingsSectionDivider()
+                val normalizedFormat = if (screenshotFormat.equals("PNG", ignoreCase = true)) "PNG" else "JPG"
+                KiyoriSettingsChoiceChipsRow(
+                    title = stringResource(id = R.string.global_display_screenshot_settings),
+                    description = stringResource(id = R.string.global_display_image_format),
+                    options =
+                        listOf(
+                            "PNG" to stringResource(R.string.display_png_default),
+                            "JPG" to stringResource(R.string.display_jpg_smaller),
+                        ),
+                    selected = normalizedFormat,
+                    onSelect = { fmt ->
+                        scope.launch { displayPreferencesManager.saveDisplaySettings(screenshotFormat = fmt) }
+                    },
+                )
+                KiyoriSettingsSectionDivider()
+                KiyoriSettingsSliderRow(
+                    title = stringResource(id = R.string.global_display_image_quality),
+                    value = qualitySliderValue,
+                    valueRange = 50f..100f,
+                    valueLabel = "${qualitySliderValue.roundToInt()}%",
+                    defaultValue = 75f,
+                    onValueChange = { qualitySliderValue = it.roundToInt().toFloat() },
+                    onValueChangeFinished = { committed ->
+                        scope.launch {
+                            displayPreferencesManager.saveDisplaySettings(
+                                screenshotQuality = committed.roundToInt().coerceIn(50, 100),
+                            )
+                        }
+                    },
+                    onReset = {
+                        qualitySliderValue = 75f
+                        scope.launch { displayPreferencesManager.saveDisplaySettings(screenshotQuality = 75) }
+                    },
+                )
+                KiyoriSettingsSectionDivider()
+                KiyoriSettingsSliderRow(
+                    title = stringResource(id = R.string.global_display_resolution_scale),
+                    value = scaleSliderValue,
+                    valueRange = 50f..100f,
+                    valueLabel = "${scaleSliderValue.roundToInt()}%",
+                    defaultValue = 75f,
+                    onValueChange = { scaleSliderValue = it.roundToInt().toFloat() },
+                    onValueChangeFinished = { committed ->
+                        scope.launch {
+                            displayPreferencesManager.saveDisplaySettings(
+                                screenshotScalePercent = committed.roundToInt().coerceIn(50, 100),
+                            )
+                        }
+                    },
+                    onReset = {
+                        scaleSliderValue = 75f
+                        scope.launch { displayPreferencesManager.saveDisplaySettings(screenshotScalePercent = 75) }
+                    },
+                )
+
+                if (preferredPermissionLevel == AndroidPermissionLevel.ROOT) {
+                    KiyoriSettingsSectionDivider()
+                    KiyoriSettingsChoiceChipsRow(
+                        title = stringResource(id = R.string.root_execution_mode_title),
+                        description = stringResource(id = R.string.root_execution_mode_description),
+                        options =
+                            listOf(
+                                RootCommandExecutionMode.AUTO to stringResource(R.string.root_execution_mode_auto),
+                                RootCommandExecutionMode.FORCE_LIBSU to stringResource(R.string.root_execution_mode_force_libsu),
+                                RootCommandExecutionMode.FORCE_EXEC to stringResource(R.string.root_execution_mode_force_exec),
+                            ),
+                        selected = rootExecutionMode,
+                        onSelect = { mode ->
+                            scope.launch { androidPermissionPreferences.saveRootExecutionMode(mode) }
+                        },
+                    )
+                    Column(modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp)) {
+                        KiyoriOutlinedTextField(
+                            value = customSuCommandInput,
+                            onValueChange = { customSuCommandInput = it },
+                            label = { Text(stringResource(id = R.string.root_custom_su_command)) },
+                            supportingText = { Text(stringResource(id = R.string.root_custom_su_command_description)) },
+                            modifier = Modifier.fillMaxWidth(),
+                            singleLine = true,
+                            trailingIcon = {
+                                if (customSuCommandInput.trim() != customSuCommand.trim()) {
+                                    IconButton(
+                                        onClick = {
+                                            scope.launch {
+                                                androidPermissionPreferences.saveCustomSuCommand(customSuCommandInput)
+                                                feedback.show(resources.getString(R.string.theme_saved))
+                                            }
+                                        },
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Outlined.Save,
+                                            contentDescription = stringResource(id = R.string.save),
+                                        )
+                                    }
+                                }
+                            },
+                        )
+                    }
+                }
+            }
+
+            FilledTonalButton(
+                onClick = {
+                    resetFailed = false
+                    showResetConfirmation = true
+                },
+                modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
+                shape = KiyoriUiShapes.control,
+                colors =
+                    ButtonDefaults.filledTonalButtonColors(
+                        containerColor = MaterialTheme.colorScheme.secondaryContainer,
+                        contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
+                    ),
             ) {
                 Icon(
                     imageVector = Icons.Default.RestartAlt,
                     contentDescription = null,
-                    modifier = Modifier.size(20.dp)
+                    modifier = Modifier.size(18.dp),
                 )
                 Spacer(modifier = Modifier.width(8.dp))
-                Text(
-                    text = stringResource(R.string.reset_all_display_settings),
-                    style = MaterialTheme.typography.bodyLarge
-                )
+                Text(stringResource(R.string.reset_all_display_settings))
             }
 
-            // 底部间距
             Spacer(modifier = Modifier.height(16.dp))
         }
-        }
-
     }
+
     if (showResetConfirmation) {
         KiyoriAlertDialog(
             onDismissRequest = { if (!resetBusy) showResetConfirmation = false },
             title = { Text(stringResource(R.string.reset_all_display_settings)) },
-            text = { Text(stringResource(if (resetFailed) R.string.kiyori_settings_operation_failed else R.string.kiyori_display_reset_confirm)) },
+            text = {
+                Text(
+                    stringResource(
+                        if (resetFailed) R.string.kiyori_settings_operation_failed else R.string.kiyori_display_reset_confirm,
+                    ),
+                )
+            },
             confirmButton = {
-                TextButton(enabled = !resetBusy, onClick = {
-                    resetBusy = true
-                    scope.launch {
-                        try {
-                            displayPreferencesManager.resetDisplaySettings()
-                            androidPermissionPreferences.resetRootExecutionSettings()
-                            showResetConfirmation = false
-                        } catch (cancelled: kotlinx.coroutines.CancellationException) {
-                            throw cancelled
-                        } catch (error: Exception) {
-                            com.kiyori.platform.util.AppLogger.e("GlobalDisplaySettings", "Display reset failed", error)
-                            resetFailed = true
-                        } finally {
-                            resetBusy = false
+                TextButton(
+                    enabled = !resetBusy,
+                    onClick = {
+                        resetBusy = true
+                        scope.launch {
+                            try {
+                                displayPreferencesManager.resetDisplaySettings()
+                                androidPermissionPreferences.resetRootExecutionSettings()
+                                // 同步重置本页涉及的跨存储偏好，避免“重置全部显示设置”后遗留旧状态。
+                                apiPreferences.saveKeepScreenOn(true)
+                                userPreferences.saveConvertLongPastedTextToFile(true)
+                                userPreferences.saveLongPastedTextFileThreshold(
+                                    UserPreferencesManager.DEFAULT_LONG_PASTED_TEXT_FILE_THRESHOLD,
+                                )
+                                userPreferences.saveUiAccessibilityMode(false)
+                                statusIndicatorPrefs.edit().remove("status_indicator_style").apply()
+                                statusIndicatorStyle = StatusIndicatorStyle.FULLSCREEN_RAINBOW
+                                AIForegroundService.refreshBackgroundKeepAlive(context)
+                                showResetConfirmation = false
+                                feedback.show(resources.getString(R.string.global_display_reset_done))
+                            } catch (cancelled: CancellationException) {
+                                throw cancelled
+                            } catch (error: Exception) {
+                                AppLogger.e("GlobalDisplaySettings", "Display reset failed", error)
+                                resetFailed = true
+                            } finally {
+                                resetBusy = false
+                            }
                         }
-                    }
-                }) { Text(stringResource(R.string.reset_to_default)) }
+                    },
+                ) {
+                    Text(stringResource(R.string.reset_to_default))
+                }
             },
             dismissButton = {
-                TextButton(enabled = !resetBusy, onClick = { showResetConfirmation = false }) { Text(stringResource(R.string.cancel)) }
+                TextButton(
+                    enabled = !resetBusy,
+                    onClick = { showResetConfirmation = false },
+                ) {
+                    Text(stringResource(R.string.cancel))
+                }
             },
-        )
-    }
-}
-
-@Composable
-private fun SectionTitle(text: String, icon: androidx.compose.ui.graphics.vector.ImageVector) {
-    Row(
-        verticalAlignment = Alignment.CenterVertically,
-        modifier = Modifier.padding(bottom = 8.dp)
-    ) {
-        Icon(
-            imageVector = icon,
-            contentDescription = null,
-            tint = kiyoriIconColor(icon),
-            modifier = Modifier.size(20.dp)
-        )
-        Spacer(modifier = Modifier.width(8.dp))
-        Text(
-            text = text,
-            style = MaterialTheme.typography.titleMedium,
-            fontWeight = FontWeight.Bold,
-            color = MaterialTheme.colorScheme.primary
-        )
-    }
-}
-
-@Composable
-private fun DisplayToggleItem(
-    title: String,
-    subtitle: String,
-    checked: Boolean,
-    onCheckedChange: (Boolean) -> Unit,
-    backgroundColor: androidx.compose.ui.graphics.Color
-) {
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(bottom = 4.dp)
-            .clip(KiyoriUiShapes.small)
-            .background(backgroundColor)
-            .toggleable(value = checked, role = androidx.compose.ui.semantics.Role.Switch, onValueChange = onCheckedChange)
-            .heightIn(min = 48.dp)
-            .padding(horizontal = 12.dp, vertical = 8.dp),
-        horizontalArrangement = Arrangement.SpaceBetween,
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        Column(modifier = Modifier.weight(1f)) {
-            Text(
-                text = title,
-                style = MaterialTheme.typography.bodyMedium,
-                fontWeight = FontWeight.Medium
-            )
-            Text(
-                text = subtitle,
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-        }
-        Switch(
-            checked = checked,
-            // 整行只有一个 Switch 语义和动作，点击文案也能切换，不重复触发保存。
-            onCheckedChange = null
         )
     }
 }

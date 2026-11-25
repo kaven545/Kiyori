@@ -5,7 +5,6 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -13,20 +12,18 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Folder
 import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.Link
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.Psychology
 import androidx.compose.material.icons.filled.Storage
+import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material.icons.outlined.Refresh
 import androidx.compose.material.icons.outlined.Settings
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.ElevatedCard
-import androidx.compose.material3.FilledTonalButton
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -37,9 +34,13 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.ai.assistance.operit.R
+import com.kiyori.design.theme.KiyoriSemanticTone
 import com.kiyori.design.theme.KiyoriUiShapes
+import com.kiyori.design.theme.LocalKiyoriSettingsColors
+import com.kiyori.ui.components.KiyoriSemanticIconBadge
 import com.kiyori.ui.components.kiyoriIconColor
 
 @OptIn(ExperimentalLayoutApi::class)
@@ -49,48 +50,51 @@ fun OverviewCard(
     totalCharacterCardCount: Int,
     totalMemoryCount: Int,
     totalLinkCount: Int,
-    activeProfileName: String
+    activeProfileName: String,
+    totalModelConfigCount: Int? = null,
 ) {
-    ElevatedCard(modifier = Modifier.fillMaxWidth()) {
-        Column(
-            modifier = Modifier.padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(20.dp)
+    KiyoriSettingsSectionCard(
+        title = stringResource(R.string.backup_data_overview),
+        subtitle = stringResource(R.string.backup_current_profile, activeProfileName),
+        icon = Icons.Default.Storage,
+        iconTone = KiyoriSemanticTone.BLUE,
+    ) {
+        FlowRow(
+            modifier = Modifier.fillMaxWidth().padding(14.dp),
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+            maxItemsInEachRow = 2,
         ) {
-            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                Text(
-                    text = stringResource(R.string.backup_data_overview),
-                    style = MaterialTheme.typography.titleLarge
-                )
-                Text(
-                    text = stringResource(R.string.backup_current_profile, activeProfileName),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-            }
-
-            FlowRow(
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp)
-            ) {
+            StatChip(
+                icon = Icons.Default.History,
+                title = "$totalChatCount",
+                subtitle = stringResource(R.string.backup_chat_count),
+                modifier = Modifier.weight(1f),
+            )
+            StatChip(
+                icon = Icons.Default.Person,
+                title = "$totalCharacterCardCount",
+                subtitle = stringResource(R.string.backup_character_card_count),
+                modifier = Modifier.weight(1f),
+            )
+            StatChip(
+                icon = Icons.Default.Psychology,
+                title = "$totalMemoryCount",
+                subtitle = stringResource(R.string.backup_memory_count),
+                modifier = Modifier.weight(1f),
+            )
+            StatChip(
+                icon = Icons.Default.Link,
+                title = "$totalLinkCount",
+                subtitle = stringResource(R.string.backup_memory_link_count),
+                modifier = Modifier.weight(1f),
+            )
+            if (totalModelConfigCount != null) {
                 StatChip(
-                    icon = Icons.Default.History,
-                    title = "$totalChatCount",
-                    subtitle = stringResource(R.string.backup_chat_count)
-                )
-                StatChip(
-                    icon = Icons.Default.Person,
-                    title = "$totalCharacterCardCount",
-                    subtitle = stringResource(R.string.backup_character_card_count)
-                )
-                StatChip(
-                    icon = Icons.Default.Psychology,
-                    title = "$totalMemoryCount",
-                    subtitle = stringResource(R.string.backup_memory_count)
-                )
-                StatChip(
-                    icon = Icons.Default.Link,
-                    title = "$totalLinkCount",
-                    subtitle = stringResource(R.string.backup_memory_link_count)
+                    icon = Icons.Outlined.Settings,
+                    title = "$totalModelConfigCount",
+                    subtitle = stringResource(R.string.backup_model_config),
+                    modifier = Modifier.fillMaxWidth(),
                 )
             }
         }
@@ -106,100 +110,103 @@ fun BackupFilesStatisticsCard(
     modelConfigBackupCount: Int,
     roomDbBackupCount: Int,
     isScanning: Boolean,
-    onRefresh: () -> Unit
+    onRefresh: () -> Unit,
 ) {
-    ElevatedCard(modifier = Modifier.fillMaxWidth()) {
-        Column(
-            modifier = Modifier.padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(16.dp)
-        ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    Text(
-                        text = "📁 " + stringResource(R.string.backup_files_statistics),
-                        style = MaterialTheme.typography.titleLarge
+    val colors = LocalKiyoriSettingsColors.current
+    KiyoriSettingsSectionCard(
+        title = stringResource(R.string.backup_files_statistics),
+        subtitle = stringResource(R.string.backup_files_statistics_subtitle),
+        icon = Icons.Default.Folder,
+        iconTone = KiyoriSemanticTone.CYAN,
+        trailingHeader = {
+            if (isScanning) {
+                CircularProgressIndicator(
+                    modifier = Modifier.padding(end = 8.dp).size(20.dp),
+                    strokeWidth = 2.dp,
+                )
+            } else {
+                IconButton(onClick = onRefresh) {
+                    Icon(
+                        imageVector = Icons.Outlined.Refresh,
+                        contentDescription = stringResource(R.string.backup_refresh),
+                        tint = colors.accent,
+                        modifier = Modifier.size(20.dp),
                     )
-                    Text(
-                        text = stringResource(R.string.backup_files_statistics_subtitle),
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
-
-                if (isScanning) {
-                    CircularProgressIndicator(
-                        modifier = Modifier.size(24.dp),
-                        strokeWidth = 2.dp
-                    )
-                } else {
-                    FilledTonalButton(
-                        onClick = onRefresh,
-                        modifier = Modifier.size(40.dp),
-                        contentPadding = PaddingValues(0.dp)
-                    ) {
-                        Icon(
-                            imageVector = Icons.Outlined.Refresh,
-                            contentDescription = stringResource(R.string.backup_refresh),
-                            modifier = Modifier.size(20.dp)
-                        )
-                    }
                 }
             }
-
-            HorizontalDivider()
-
+        },
+    ) {
+        Column(
+            modifier = Modifier.fillMaxWidth().padding(14.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
             FlowRow(
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp)
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+                maxItemsInEachRow = 2,
             ) {
                 BackupFileStatItem(
                     icon = Icons.Default.History,
                     count = chatBackupCount,
                     label = stringResource(R.string.backup_chat_files),
-                    color = MaterialTheme.colorScheme.primary
+                    color = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.weight(1f),
                 )
                 BackupFileStatItem(
                     icon = Icons.Default.Person,
                     count = characterCardBackupCount,
                     label = stringResource(R.string.backup_character_card_files),
-                    color = MaterialTheme.colorScheme.primary
+                    color = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.weight(1f),
                 )
                 BackupFileStatItem(
                     icon = Icons.Default.Psychology,
                     count = memoryBackupCount,
                     label = stringResource(R.string.backup_memory_files),
-                    color = MaterialTheme.colorScheme.secondary
+                    color = MaterialTheme.colorScheme.secondary,
+                    modifier = Modifier.weight(1f),
                 )
                 BackupFileStatItem(
                     icon = Icons.Outlined.Settings,
                     count = modelConfigBackupCount,
                     label = stringResource(R.string.backup_model_config_files),
-                    color = MaterialTheme.colorScheme.tertiary
+                    color = MaterialTheme.colorScheme.tertiary,
+                    modifier = Modifier.weight(1f),
                 )
                 BackupFileStatItem(
                     icon = Icons.Default.Storage,
                     count = roomDbBackupCount,
                     label = stringResource(R.string.backup_room_db_files),
-                    color = MaterialTheme.colorScheme.primary
+                    color = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.fillMaxWidth(),
                 )
             }
 
             if (!isScanning) {
-                Card(
-                    colors = CardDefaults.cardColors(
-                        containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f)
-                    )
+                Surface(
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = KiyoriUiShapes.control,
+                    color = colors.pageBackground,
+                    border = BorderStroke(0.8.dp, colors.divider),
                 ) {
-                    Text(
-                        text = "💡 " + stringResource(R.string.backup_files_location_hint),
-                        style = MaterialTheme.typography.bodySmall,
-                        modifier = Modifier.padding(12.dp),
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
+                    Row(
+                        modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 10.dp),
+                        verticalAlignment = Alignment.Top,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        Icon(
+                            imageVector = Icons.Outlined.Info,
+                            contentDescription = null,
+                            tint = colors.accent,
+                            modifier = Modifier.padding(top = 1.dp).size(16.dp),
+                        )
+                        Text(
+                            text = stringResource(R.string.backup_files_location_hint),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = colors.secondaryText,
+                        )
+                    }
                 }
             }
         }
@@ -211,36 +218,39 @@ fun BackupFileStatItem(
     icon: ImageVector,
     count: Int,
     label: String,
-    color: Color
+    color: Color,
+    modifier: Modifier = Modifier,
 ) {
-    Card(
-        colors = CardDefaults.cardColors(
-            containerColor = color.copy(alpha = 0.1f)
-        ),
-        border = BorderStroke(1.dp, color.copy(alpha = 0.3f))
+    Surface(
+        modifier = modifier,
+        shape = KiyoriUiShapes.control,
+        color = color.copy(alpha = 0.08f),
+        border = BorderStroke(1.dp, color.copy(alpha = 0.22f)),
     ) {
         Row(
-            modifier = Modifier.padding(12.dp),
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 10.dp),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(12.dp)
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
         ) {
             Icon(
                 imageVector = icon,
                 contentDescription = null,
                 tint = color,
-                modifier = Modifier.size(24.dp)
+                modifier = Modifier.size(20.dp),
             )
-            Column {
+            Column(modifier = Modifier.weight(1f)) {
                 Text(
                     text = "$count",
-                    style = MaterialTheme.typography.titleLarge,
+                    style = MaterialTheme.typography.titleMedium,
                     fontWeight = FontWeight.Bold,
-                    color = color
+                    color = color,
                 )
                 Text(
                     text = label,
                     style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                    color = LocalKiyoriSettingsColors.current.secondaryText,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
                 )
             }
         }
@@ -251,33 +261,40 @@ fun BackupFileStatItem(
 fun StatChip(
     icon: ImageVector,
     title: String,
-    subtitle: String
+    subtitle: String,
+    modifier: Modifier = Modifier,
 ) {
+    val colors = LocalKiyoriSettingsColors.current
     Surface(
+        modifier = modifier,
         shape = KiyoriUiShapes.control,
-        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.6f)
+        color = colors.pageBackground,
+        border = BorderStroke(0.8.dp, colors.divider),
     ) {
         Row(
-            modifier = Modifier
-                .padding(horizontal = 16.dp, vertical = 12.dp),
-            verticalAlignment = Alignment.CenterVertically
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 10.dp),
+            verticalAlignment = Alignment.CenterVertically,
         ) {
             Icon(
                 imageVector = icon,
                 contentDescription = null,
-                tint = kiyoriIconColor(icon)
+                tint = kiyoriIconColor(icon),
+                modifier = Modifier.size(20.dp),
             )
-            Spacer(modifier = Modifier.width(12.dp))
-            Column {
+            Spacer(modifier = Modifier.width(10.dp))
+            Column(modifier = Modifier.weight(1f)) {
                 Text(
                     text = title,
                     style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.SemiBold
+                    fontWeight = FontWeight.SemiBold,
+                    color = colors.primaryText,
                 )
                 Text(
                     text = subtitle,
                     style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                    color = colors.secondaryText,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
                 )
             }
         }
@@ -288,34 +305,38 @@ fun StatChip(
 fun SectionHeader(
     title: String,
     subtitle: String,
-    icon: ImageVector
+    icon: ImageVector,
+    tone: KiyoriSemanticTone = KiyoriSemanticTone.BLUE,
 ) {
+    val colors = LocalKiyoriSettingsColors.current
     Row(
         modifier = Modifier.fillMaxWidth(),
-        verticalAlignment = Alignment.CenterVertically
+        verticalAlignment = Alignment.CenterVertically,
     ) {
-        Surface(
-            shape = KiyoriUiShapes.field,
-            color = com.kiyori.ui.components.kiyoriIconColors(icon).container
-        ) {
-            Icon(
-                imageVector = icon,
-                contentDescription = null,
-                tint = kiyoriIconColor(icon),
-                modifier = Modifier.padding(10.dp)
-            )
-        }
+        KiyoriSemanticIconBadge(
+            imageVector = icon,
+            tone = tone,
+            contentDescription = null,
+            containerSize = 36.dp,
+            iconSize = 20.dp,
+            toneIsAuthoritative = true,
+        )
         Spacer(modifier = Modifier.width(12.dp))
-        Column {
+        Column(modifier = Modifier.weight(1f)) {
             Text(
                 text = title,
-                style = MaterialTheme.typography.titleMedium
+                style = MaterialTheme.typography.titleSmall,
+                fontWeight = FontWeight.SemiBold,
+                color = colors.primaryText,
             )
-            Text(
-                text = subtitle,
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
+            if (subtitle.isNotBlank()) {
+                Text(
+                    text = subtitle,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = colors.secondaryText,
+                    modifier = Modifier.padding(top = 2.dp),
+                )
+            }
         }
     }
 }

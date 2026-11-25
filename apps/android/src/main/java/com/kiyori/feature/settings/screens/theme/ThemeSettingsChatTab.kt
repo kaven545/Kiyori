@@ -3,20 +3,31 @@ package com.kiyori.feature.settings.screens.theme
 import android.graphics.BitmapFactory
 import android.net.Uri
 import android.provider.OpenableColumns
-import android.widget.Toast
 import androidx.activity.compose.ManagedActivityResultLauncher
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.ScrollState
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.CardColors
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.unit.dp
 import com.ai.assistance.operit.R
 import com.canhub.cropper.CropImageContract
 import com.canhub.cropper.CropImageContractOptions
@@ -24,19 +35,25 @@ import com.canhub.cropper.CropImageOptions
 import com.kiyori.data.preferences.DisplayPreferencesManager
 import com.kiyori.data.preferences.UserPreferencesManager
 import com.kiyori.design.theme.getTextColorForBackground
+import com.kiyori.design.theme.resolveConfiguredFontFamily
+import com.kiyori.feature.chat.components.ChatStyle
+import com.kiyori.feature.chat.components.style.bubble.BubbleImageStyleConfig
 import com.kiyori.feature.settings.components.ColorPickerDialog
+import com.kiyori.feature.settings.sections.BubbleSurfaceMaterial
+import com.kiyori.feature.settings.sections.CursorUserSurfaceMaterial
 import com.kiyori.feature.settings.sections.SaveThemeSettingsAction
+import com.kiyori.feature.settings.sections.ThemeSettingsAiMessageCard
 import com.kiyori.feature.settings.sections.ThemeSettingsAvatarSection
-import com.kiyori.feature.settings.sections.ThemeSettingsChatStyleSection
+import com.kiyori.feature.settings.sections.ThemeSettingsCharacterBindingInfoCard
+import com.kiyori.feature.settings.sections.ThemeSettingsChatLayoutCard
 import com.kiyori.feature.settings.sections.ThemeSettingsDisplayOptionsSection
+import com.kiyori.feature.settings.sections.ThemeSettingsUserMessageCard
 import com.kiyori.platform.util.AppLogger
 import com.kiyori.platform.util.FileUtils
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import androidx.compose.runtime.mutableFloatStateOf
-import androidx.compose.runtime.mutableIntStateOf
 
 private data class NinePatchBubbleAutoParams(
     val cropLeftRatio: Float,
@@ -76,10 +93,11 @@ internal data class ThemeSettingsChatRuntimeState(
     val preferencesManager: UserPreferencesManager,
     val displayPreferencesManager: DisplayPreferencesManager,
     val saveThemeSettingsWithCharacterCard: SaveThemeSettingsAction,
-    val bubbleUserBubbleLiquidGlassInput: Boolean,
-    val bubbleUserBubbleWaterGlassInput: Boolean,
-    val bubbleAiBubbleLiquidGlassInput: Boolean,
-    val bubbleAiBubbleWaterGlassInput: Boolean,
+    val onFeedback: (String) -> Unit,
+    val onBubbleUserBubbleLiquidGlassInputChange: (Boolean) -> Unit,
+    val onBubbleUserBubbleWaterGlassInputChange: (Boolean) -> Unit,
+    val onBubbleAiBubbleLiquidGlassInputChange: (Boolean) -> Unit,
+    val onBubbleAiBubbleWaterGlassInputChange: (Boolean) -> Unit,
     val onBubbleUserUseImageInputChange: (Boolean) -> Unit,
     val onBubbleAiUseImageInputChange: (Boolean) -> Unit,
     val onBubbleUserImageUriInputChange: (String?) -> Unit,
@@ -220,54 +238,46 @@ internal fun rememberThemeSettingsChatRuntime(
                         val internalUri =
                             FileUtils.copyFileToInternalStorage(context, croppedUri, uniqueName)
                         if (internalUri != null) {
-                            val enabledForAi =
-                                !state.bubbleAiBubbleLiquidGlassInput &&
-                                    !state.bubbleAiBubbleWaterGlassInput
-                            val enabledForUser =
-                                !state.bubbleUserBubbleLiquidGlassInput &&
-                                    !state.bubbleUserBubbleWaterGlassInput
                             when (bubbleImagePickerTarget) {
                                 ThemeSettingsBubbleTarget.AI -> {
                                     state.onBubbleAiImageUriInputChange(internalUri.toString())
-                                    state.onBubbleAiUseImageInputChange(enabledForAi)
+                                    state.onBubbleAiUseImageInputChange(true)
+                                    state.onBubbleAiBubbleLiquidGlassInputChange(false)
+                                    state.onBubbleAiBubbleWaterGlassInputChange(false)
                                     state.saveThemeSettingsWithCharacterCard {
                                         state.preferencesManager.saveThemeSettings(
                                             bubbleAiImageUri = internalUri.toString(),
-                                            bubbleAiUseImage = enabledForAi,
+                                            bubbleAiUseImage = true,
+                                            bubbleAiBubbleLiquidGlass = false,
+                                            bubbleAiBubbleWaterGlass = false,
                                         )
                                     }
                                 }
                                 ThemeSettingsBubbleTarget.USER -> {
                                     state.onBubbleUserImageUriInputChange(internalUri.toString())
-                                    state.onBubbleUserUseImageInputChange(enabledForUser)
+                                    state.onBubbleUserUseImageInputChange(true)
+                                    state.onBubbleUserBubbleLiquidGlassInputChange(false)
+                                    state.onBubbleUserBubbleWaterGlassInputChange(false)
                                     state.saveThemeSettingsWithCharacterCard {
                                         state.preferencesManager.saveThemeSettings(
                                             bubbleUserImageUri = internalUri.toString(),
-                                            bubbleUserUseImage = enabledForUser,
+                                            bubbleUserUseImage = true,
+                                            bubbleUserBubbleLiquidGlass = false,
+                                            bubbleUserBubbleWaterGlass = false,
                                         )
                                     }
                                 }
                             }
-                            Toast.makeText(
-                                context,
-                                context.getString(R.string.chat_style_bubble_image_saved),
-                                Toast.LENGTH_SHORT,
-                            ).show()
+                            state.onFeedback(context.getString(R.string.chat_style_bubble_image_saved))
                         } else {
-                            Toast.makeText(
-                                context,
-                                context.getString(R.string.theme_copy_failed),
-                                Toast.LENGTH_LONG,
-                            ).show()
+                            state.onFeedback(context.getString(R.string.theme_copy_failed))
                         }
                     }
                 }
             } else if (result.error != null) {
-                Toast.makeText(
-                    context,
+                state.onFeedback(
                     context.getString(R.string.theme_image_crop_failed, result.error!!.message),
-                    Toast.LENGTH_LONG,
-                ).show()
+                )
             }
         }
 
@@ -308,11 +318,7 @@ internal fun rememberThemeSettingsChatRuntime(
                     val internalUri =
                         FileUtils.copyFileToInternalStorage(context, uri, uniqueName)
                     if (internalUri == null) {
-                        Toast.makeText(
-                            context,
-                            context.getString(R.string.theme_copy_failed),
-                            Toast.LENGTH_LONG,
-                        ).show()
+                        state.onFeedback(context.getString(R.string.theme_copy_failed))
                         return@launch
                     }
 
@@ -320,11 +326,7 @@ internal fun rememberThemeSettingsChatRuntime(
                         parseNinePatchBubbleParams(context, uri)
                             ?: parseNinePatchBubbleParams(context, internalUri)
                     if (autoParams == null) {
-                        Toast.makeText(
-                            context,
-                            context.getString(R.string.theme_copy_failed),
-                            Toast.LENGTH_LONG,
-                        ).show()
+                        state.onFeedback(context.getString(R.string.theme_copy_failed))
                         return@launch
                     }
 
@@ -333,11 +335,10 @@ internal fun rememberThemeSettingsChatRuntime(
                     state.onBubbleImageRenderModeInputChange(renderMode)
                     when (bubbleImagePickerTarget) {
                         ThemeSettingsBubbleTarget.AI -> {
-                            val useImage =
-                                !state.bubbleAiBubbleLiquidGlassInput &&
-                                    !state.bubbleAiBubbleWaterGlassInput
                             state.onBubbleAiImageUriInputChange(internalUriString)
-                            state.onBubbleAiUseImageInputChange(useImage)
+                            state.onBubbleAiUseImageInputChange(true)
+                            state.onBubbleAiBubbleLiquidGlassInputChange(false)
+                            state.onBubbleAiBubbleWaterGlassInputChange(false)
                             state.onBubbleAiImageCropLeftInputChange(autoParams.cropLeftRatio)
                             state.onBubbleAiImageCropTopInputChange(autoParams.cropTopRatio)
                             state.onBubbleAiImageCropRightInputChange(autoParams.cropRightRatio)
@@ -350,7 +351,9 @@ internal fun rememberThemeSettingsChatRuntime(
                             state.saveThemeSettingsWithCharacterCard {
                                 state.preferencesManager.saveThemeSettings(
                                     bubbleAiImageUri = internalUriString,
-                                    bubbleAiUseImage = useImage,
+                                    bubbleAiUseImage = true,
+                                    bubbleAiBubbleLiquidGlass = false,
+                                    bubbleAiBubbleWaterGlass = false,
                                     bubbleAiImageCropLeft = autoParams.cropLeftRatio,
                                     bubbleAiImageCropTop = autoParams.cropTopRatio,
                                     bubbleAiImageCropRight = autoParams.cropRightRatio,
@@ -365,11 +368,10 @@ internal fun rememberThemeSettingsChatRuntime(
                             }
                         }
                         ThemeSettingsBubbleTarget.USER -> {
-                            val useImage =
-                                !state.bubbleUserBubbleLiquidGlassInput &&
-                                    !state.bubbleUserBubbleWaterGlassInput
                             state.onBubbleUserImageUriInputChange(internalUriString)
-                            state.onBubbleUserUseImageInputChange(useImage)
+                            state.onBubbleUserUseImageInputChange(true)
+                            state.onBubbleUserBubbleLiquidGlassInputChange(false)
+                            state.onBubbleUserBubbleWaterGlassInputChange(false)
                             state.onBubbleUserImageCropLeftInputChange(autoParams.cropLeftRatio)
                             state.onBubbleUserImageCropTopInputChange(autoParams.cropTopRatio)
                             state.onBubbleUserImageCropRightInputChange(autoParams.cropRightRatio)
@@ -382,7 +384,9 @@ internal fun rememberThemeSettingsChatRuntime(
                             state.saveThemeSettingsWithCharacterCard {
                                 state.preferencesManager.saveThemeSettings(
                                     bubbleUserImageUri = internalUriString,
-                                    bubbleUserUseImage = useImage,
+                                    bubbleUserUseImage = true,
+                                    bubbleUserBubbleLiquidGlass = false,
+                                    bubbleUserBubbleWaterGlass = false,
                                     bubbleUserImageCropLeft = autoParams.cropLeftRatio,
                                     bubbleUserImageCropTop = autoParams.cropTopRatio,
                                     bubbleUserImageCropRight = autoParams.cropRightRatio,
@@ -398,11 +402,7 @@ internal fun rememberThemeSettingsChatRuntime(
                         }
                     }
 
-                    Toast.makeText(
-                        context,
-                        context.getString(R.string.chat_style_bubble_image_saved),
-                        Toast.LENGTH_SHORT,
-                    ).show()
+                    state.onFeedback(context.getString(R.string.chat_style_bubble_image_saved))
                 }
             }
         }
@@ -440,36 +440,21 @@ internal fun rememberThemeSettingsChatRuntime(
                                 }
                             }
                             ThemeSettingsAvatarPickerMode.GLOBAL_USER -> {
-                                AppLogger.d(
-                                    "ThemeSettings",
-                                    "Global user avatar saved to: $internalUri",
-                                )
+                                AppLogger.d("ThemeSettings", "Global user avatar saved to: $internalUri")
                                 state.onGlobalUserAvatarUriInputChange(internalUri.toString())
                                 state.displayPreferencesManager.saveDisplaySettings(
                                     globalUserAvatarUri = internalUri.toString(),
                                 )
                             }
                         }
-                        Toast.makeText(
-                            context,
-                            context.getString(R.string.avatar_updated),
-                            Toast.LENGTH_SHORT,
-                        ).show()
+                        state.onFeedback(context.getString(R.string.avatar_updated))
                     } else {
-                        Toast.makeText(
-                            context,
-                            context.getString(R.string.theme_copy_failed),
-                            Toast.LENGTH_LONG,
-                        ).show()
+                        state.onFeedback(context.getString(R.string.theme_copy_failed))
                     }
                 }
             }
         } else if (result.error != null) {
-            Toast.makeText(
-                context,
-                context.getString(R.string.avatar_crop_failed, result.error!!.message),
-                Toast.LENGTH_LONG,
-            ).show()
+            state.onFeedback(context.getString(R.string.avatar_crop_failed, result.error!!.message))
         }
     }
 
@@ -539,19 +524,19 @@ internal fun rememberThemeSettingsChatRuntime(
 @Composable
 internal fun ThemeSettingsChatTab(
     shared: ThemeSettingsShared,
-    cardColors: androidx.compose.material3.CardColors,
+    cardColors: CardColors,
+    scrollState: ScrollState,
+    footerContent: @Composable () -> Unit,
 ) {
     val preferencesManager = shared.preferencesManager
     val displayPreferencesManager = shared.displayPreferencesManager
     val defaultCursorUserBubbleColor = MaterialTheme.colorScheme.primaryContainer.toArgb()
     val defaultBubbleUserBubbleColor = MaterialTheme.colorScheme.primaryContainer.toArgb()
     val defaultBubbleAiBubbleColor = MaterialTheme.colorScheme.surface.toArgb()
+    val defaultOnSurfaceColor = MaterialTheme.colorScheme.onSurface.toArgb()
 
     val chatStyle by preferencesManager.chatStyle.collectAsState(
         initial = UserPreferencesManager.CHAT_STYLE_CURSOR,
-    )
-    val inputStyle by preferencesManager.inputStyle.collectAsState(
-        initial = UserPreferencesManager.INPUT_STYLE_AGENT,
     )
     val bubbleShowAvatar by preferencesManager.bubbleShowAvatar.collectAsState(initial = true)
     val bubbleWideLayoutEnabled by preferencesManager.bubbleWideLayoutEnabled.collectAsState(initial = false)
@@ -586,6 +571,14 @@ internal fun ThemeSettingsChatTab(
         initial = UserPreferencesManager.SYSTEM_FONT_DEFAULT,
     )
     val bubbleAiCustomFontPath by preferencesManager.bubbleAiCustomFontPath.collectAsState(initial = null)
+    val bubbleUserFontScale by preferencesManager.bubbleUserFontScale.collectAsState(
+        initial = UserPreferencesManager.CHAT_MESSAGE_FONT_SCALE_DEFAULT,
+    )
+    val bubbleAiFontScale by preferencesManager.bubbleAiFontScale.collectAsState(
+        initial = UserPreferencesManager.CHAT_MESSAGE_FONT_SCALE_DEFAULT,
+    )
+    val bubbleUserShowBubble by preferencesManager.bubbleUserShowBubble.collectAsState(initial = true)
+    val bubbleAiShowBubble by preferencesManager.bubbleAiShowBubble.collectAsState(initial = true)
     val bubbleUserUseImage by preferencesManager.bubbleUserUseImage.collectAsState(initial = false)
     val bubbleAiUseImage by preferencesManager.bubbleAiUseImage.collectAsState(initial = false)
     val bubbleUserImageUri by preferencesManager.bubbleUserImageUri.collectAsState(initial = null)
@@ -636,18 +629,21 @@ internal fun ThemeSettingsChatTab(
     val showMessageTimestamp by preferencesManager.showMessageTimestamp.collectAsState(initial = false)
     val showInputProcessingStatus by preferencesManager.showInputProcessingStatus.collectAsState(initial = true)
     val showChatFloatingDotsAnimation by preferencesManager.showChatFloatingDotsAnimation.collectAsState(initial = true)
+    val useBackgroundImage by preferencesManager.useBackgroundImage.collectAsState(initial = false)
+    val backgroundImageUri by preferencesManager.backgroundImageUri.collectAsState(initial = null)
+    val backgroundMediaType by preferencesManager.backgroundMediaType.collectAsState(
+        initial = UserPreferencesManager.MEDIA_TYPE_IMAGE,
+    )
+    val backgroundImageOpacity by preferencesManager.backgroundImageOpacity.collectAsState(initial = 0.3f)
+    val useBackgroundBlur by preferencesManager.useBackgroundBlur.collectAsState(initial = false)
+    val backgroundBlurRadius by preferencesManager.backgroundBlurRadius.collectAsState(initial = 10f)
     val recentColors by preferencesManager.recentColorsFlow.collectAsState(initial = emptyList())
-    val userBubbleColor = bubbleUserBubbleColor ?: defaultBubbleUserBubbleColor
-    val aiBubbleColor = bubbleAiBubbleColor ?: defaultBubbleAiBubbleColor
-    val effectiveBubbleUserTextColor =
-        bubbleUserTextColor ?: getTextColorForBackground(Color(userBubbleColor)).toArgb()
-    val effectiveBubbleAiTextColor =
-        bubbleAiTextColor ?: getTextColorForBackground(Color(aiBubbleColor)).toArgb()
+
+    var previewExpanded by rememberSaveable { mutableStateOf(true) }
     var showColorPicker by remember { mutableStateOf(false) }
     var currentColorPickerMode by remember { mutableStateOf("bubbleUserBubble") }
 
     var chatStyleInput by remember { mutableStateOf(chatStyle) }
-    var inputStyleInput by remember { mutableStateOf(inputStyle) }
     var bubbleShowAvatarInput by remember { mutableStateOf(bubbleShowAvatar) }
     var bubbleWideLayoutEnabledInput by remember { mutableStateOf(bubbleWideLayoutEnabled) }
     var cursorUserBubbleFollowThemeInput by remember { mutableStateOf(cursorUserBubbleFollowTheme) }
@@ -658,10 +654,18 @@ internal fun ThemeSettingsChatTab(
     var bubbleAiBubbleLiquidGlassInput by remember { mutableStateOf(bubbleAiBubbleLiquidGlass) }
     var bubbleAiBubbleWaterGlassInput by remember { mutableStateOf(bubbleAiBubbleWaterGlass) }
     var cursorUserBubbleColorInput by remember { mutableIntStateOf(cursorUserBubbleColor ?: defaultCursorUserBubbleColor) }
-    var bubbleUserBubbleColorInput by remember { mutableIntStateOf(userBubbleColor) }
-    var bubbleAiBubbleColorInput by remember { mutableIntStateOf(aiBubbleColor) }
-    var bubbleUserTextColorInput by remember { mutableIntStateOf(effectiveBubbleUserTextColor) }
-    var bubbleAiTextColorInput by remember { mutableIntStateOf(effectiveBubbleAiTextColor) }
+    var bubbleUserBubbleColorInput by remember { mutableIntStateOf(bubbleUserBubbleColor ?: defaultBubbleUserBubbleColor) }
+    var bubbleAiBubbleColorInput by remember { mutableIntStateOf(bubbleAiBubbleColor ?: defaultBubbleAiBubbleColor) }
+    var bubbleUserTextColorInput by remember {
+        mutableIntStateOf(
+            bubbleUserTextColor ?: getTextColorForBackground(Color(bubbleUserBubbleColor ?: defaultBubbleUserBubbleColor)).toArgb(),
+        )
+    }
+    var bubbleAiTextColorInput by remember {
+        mutableIntStateOf(
+            bubbleAiTextColor ?: getTextColorForBackground(Color(bubbleAiBubbleColor ?: defaultBubbleAiBubbleColor)).toArgb(),
+        )
+    }
     var bubbleUserUseCustomFontInput by remember { mutableStateOf(bubbleUserUseCustomFont) }
     var bubbleUserFontTypeInput by remember { mutableStateOf(bubbleUserFontType) }
     var bubbleUserSystemFontNameInput by remember { mutableStateOf(bubbleUserSystemFontName) }
@@ -670,6 +674,10 @@ internal fun ThemeSettingsChatTab(
     var bubbleAiFontTypeInput by remember { mutableStateOf(bubbleAiFontType) }
     var bubbleAiSystemFontNameInput by remember { mutableStateOf(bubbleAiSystemFontName) }
     var bubbleAiCustomFontPathInput by remember { mutableStateOf(bubbleAiCustomFontPath) }
+    var bubbleUserFontScaleInput by remember { mutableFloatStateOf(bubbleUserFontScale) }
+    var bubbleAiFontScaleInput by remember { mutableFloatStateOf(bubbleAiFontScale) }
+    var bubbleUserShowBubbleInput by remember { mutableStateOf(bubbleUserShowBubble) }
+    var bubbleAiShowBubbleInput by remember { mutableStateOf(bubbleAiShowBubble) }
     var bubbleUserUseImageInput by remember { mutableStateOf(bubbleUserUseImage) }
     var bubbleAiUseImageInput by remember { mutableStateOf(bubbleAiUseImage) }
     var bubbleUserImageUriInput by remember { mutableStateOf(bubbleUserImageUri) }
@@ -719,7 +727,6 @@ internal fun ThemeSettingsChatTab(
 
     LaunchedEffect(
         chatStyle,
-        inputStyle,
         bubbleShowAvatar,
         bubbleWideLayoutEnabled,
         cursorUserBubbleFollowTheme,
@@ -730,10 +737,10 @@ internal fun ThemeSettingsChatTab(
         bubbleAiBubbleLiquidGlass,
         bubbleAiBubbleWaterGlass,
         cursorUserBubbleColor,
-        userBubbleColor,
-        aiBubbleColor,
-        effectiveBubbleUserTextColor,
-        effectiveBubbleAiTextColor,
+        bubbleUserBubbleColor,
+        bubbleAiBubbleColor,
+        bubbleUserTextColor,
+        bubbleAiTextColor,
         bubbleUserUseCustomFont,
         bubbleUserFontType,
         bubbleUserSystemFontName,
@@ -742,6 +749,10 @@ internal fun ThemeSettingsChatTab(
         bubbleAiFontType,
         bubbleAiSystemFontName,
         bubbleAiCustomFontPath,
+        bubbleUserFontScale,
+        bubbleAiFontScale,
+        bubbleUserShowBubble,
+        bubbleAiShowBubble,
         bubbleUserUseImage,
         bubbleAiUseImage,
         bubbleUserImageUri,
@@ -789,8 +800,9 @@ internal fun ThemeSettingsChatTab(
         showInputProcessingStatus,
         showChatFloatingDotsAnimation,
     ) {
+        val resolvedUserBubble = bubbleUserBubbleColor ?: defaultBubbleUserBubbleColor
+        val resolvedAiBubble = bubbleAiBubbleColor ?: defaultBubbleAiBubbleColor
         chatStyleInput = chatStyle
-        inputStyleInput = inputStyle
         bubbleShowAvatarInput = bubbleShowAvatar
         bubbleWideLayoutEnabledInput = bubbleWideLayoutEnabled
         cursorUserBubbleFollowThemeInput = cursorUserBubbleFollowTheme
@@ -801,10 +813,12 @@ internal fun ThemeSettingsChatTab(
         bubbleAiBubbleLiquidGlassInput = bubbleAiBubbleLiquidGlass
         bubbleAiBubbleWaterGlassInput = bubbleAiBubbleWaterGlass
         cursorUserBubbleColorInput = cursorUserBubbleColor ?: defaultCursorUserBubbleColor
-        bubbleUserBubbleColorInput = userBubbleColor
-        bubbleAiBubbleColorInput = aiBubbleColor
-        bubbleUserTextColorInput = effectiveBubbleUserTextColor
-        bubbleAiTextColorInput = effectiveBubbleAiTextColor
+        bubbleUserBubbleColorInput = resolvedUserBubble
+        bubbleAiBubbleColorInput = resolvedAiBubble
+        bubbleUserTextColorInput =
+            bubbleUserTextColor ?: getTextColorForBackground(Color(resolvedUserBubble)).toArgb()
+        bubbleAiTextColorInput =
+            bubbleAiTextColor ?: getTextColorForBackground(Color(resolvedAiBubble)).toArgb()
         bubbleUserUseCustomFontInput = bubbleUserUseCustomFont
         bubbleUserFontTypeInput = bubbleUserFontType
         bubbleUserSystemFontNameInput = bubbleUserSystemFontName
@@ -813,6 +827,10 @@ internal fun ThemeSettingsChatTab(
         bubbleAiFontTypeInput = bubbleAiFontType
         bubbleAiSystemFontNameInput = bubbleAiSystemFontName
         bubbleAiCustomFontPathInput = bubbleAiCustomFontPath
+        bubbleUserFontScaleInput = bubbleUserFontScale
+        bubbleAiFontScaleInput = bubbleAiFontScale
+        bubbleUserShowBubbleInput = bubbleUserShowBubble
+        bubbleAiShowBubbleInput = bubbleAiShowBubble
         bubbleUserUseImageInput = bubbleUserUseImage
         bubbleAiUseImageInput = bubbleAiUseImage
         bubbleUserImageUriInput = bubbleUserImageUri
@@ -861,7 +879,18 @@ internal fun ThemeSettingsChatTab(
         showChatFloatingDotsAnimationInput = showChatFloatingDotsAnimation
     }
 
-    val bubbleFontPicker = rememberBubbleFontPicker(shared = shared)
+    val bubbleFontPicker =
+        rememberBubbleFontPicker(
+            shared = shared,
+            onUserFontSaved = { path ->
+                bubbleUserCustomFontPathInput = path
+                bubbleUserFontTypeInput = UserPreferencesManager.FONT_TYPE_FILE
+            },
+            onAiFontSaved = { path ->
+                bubbleAiCustomFontPathInput = path
+                bubbleAiFontTypeInput = UserPreferencesManager.FONT_TYPE_FILE
+            },
+        )
     val runtime = rememberThemeSettingsChatRuntime(
         state = ThemeSettingsChatRuntimeState(
             context = shared.context,
@@ -869,10 +898,11 @@ internal fun ThemeSettingsChatTab(
             preferencesManager = preferencesManager,
             displayPreferencesManager = displayPreferencesManager,
             saveThemeSettingsWithCharacterCard = shared.saveThemeSettingsWithCharacterCard,
-            bubbleUserBubbleLiquidGlassInput = bubbleUserBubbleLiquidGlassInput,
-            bubbleUserBubbleWaterGlassInput = bubbleUserBubbleWaterGlassInput,
-            bubbleAiBubbleLiquidGlassInput = bubbleAiBubbleLiquidGlassInput,
-            bubbleAiBubbleWaterGlassInput = bubbleAiBubbleWaterGlassInput,
+            onFeedback = shared.onFeedback,
+            onBubbleUserBubbleLiquidGlassInputChange = { bubbleUserBubbleLiquidGlassInput = it },
+            onBubbleUserBubbleWaterGlassInputChange = { bubbleUserBubbleWaterGlassInput = it },
+            onBubbleAiBubbleLiquidGlassInputChange = { bubbleAiBubbleLiquidGlassInput = it },
+            onBubbleAiBubbleWaterGlassInputChange = { bubbleAiBubbleWaterGlassInput = it },
             onBubbleUserUseImageInputChange = { bubbleUserUseImageInput = it },
             onBubbleAiUseImageInputChange = { bubbleAiUseImageInput = it },
             onBubbleUserImageUriInputChange = { bubbleUserImageUriInput = it },
@@ -902,171 +932,718 @@ internal fun ThemeSettingsChatTab(
         ),
     )
 
-    ThemeSettingsChatStyleSection(
-        cardColors = cardColors,
-        chatStyleInput = chatStyleInput,
-        onChatStyleInputChange = { chatStyleInput = it },
-        inputStyleInput = inputStyleInput,
-        onInputStyleInputChange = { inputStyleInput = it },
-        bubbleShowAvatarInput = bubbleShowAvatarInput,
-        onBubbleShowAvatarInputChange = { bubbleShowAvatarInput = it },
-        bubbleWideLayoutEnabledInput = bubbleWideLayoutEnabledInput,
-        onBubbleWideLayoutEnabledInputChange = { bubbleWideLayoutEnabledInput = it },
-        cursorUserBubbleFollowThemeInput = cursorUserBubbleFollowThemeInput,
-        onCursorUserBubbleFollowThemeInputChange = { cursorUserBubbleFollowThemeInput = it },
-        cursorUserBubbleLiquidGlassInput = cursorUserBubbleLiquidGlassInput,
-        onCursorUserBubbleLiquidGlassInputChange = { cursorUserBubbleLiquidGlassInput = it },
-        cursorUserBubbleWaterGlassInput = cursorUserBubbleWaterGlassInput,
-        onCursorUserBubbleWaterGlassInputChange = { cursorUserBubbleWaterGlassInput = it },
-        bubbleUserBubbleLiquidGlassInput = bubbleUserBubbleLiquidGlassInput,
-        onBubbleUserBubbleLiquidGlassInputChange = { bubbleUserBubbleLiquidGlassInput = it },
-        bubbleUserBubbleWaterGlassInput = bubbleUserBubbleWaterGlassInput,
-        onBubbleUserBubbleWaterGlassInputChange = { bubbleUserBubbleWaterGlassInput = it },
-        bubbleAiBubbleLiquidGlassInput = bubbleAiBubbleLiquidGlassInput,
-        onBubbleAiBubbleLiquidGlassInputChange = { bubbleAiBubbleLiquidGlassInput = it },
-        bubbleAiBubbleWaterGlassInput = bubbleAiBubbleWaterGlassInput,
-        onBubbleAiBubbleWaterGlassInputChange = { bubbleAiBubbleWaterGlassInput = it },
-        cursorUserBubbleColorInput = cursorUserBubbleColorInput,
-        bubbleUserBubbleColorInput = bubbleUserBubbleColorInput,
-        bubbleAiBubbleColorInput = bubbleAiBubbleColorInput,
-        bubbleUserTextColorInput = bubbleUserTextColorInput,
-        bubbleAiTextColorInput = bubbleAiTextColorInput,
-        bubbleUserUseCustomFontInput = bubbleUserUseCustomFontInput,
-        onBubbleUserUseCustomFontInputChange = { bubbleUserUseCustomFontInput = it },
-        bubbleUserFontTypeInput = bubbleUserFontTypeInput,
-        onBubbleUserFontTypeInputChange = { bubbleUserFontTypeInput = it },
-        bubbleUserSystemFontNameInput = bubbleUserSystemFontNameInput,
-        onBubbleUserSystemFontNameInputChange = { bubbleUserSystemFontNameInput = it },
-        bubbleUserCustomFontPathInput = bubbleUserCustomFontPathInput,
-        onBubbleUserCustomFontPathInputChange = { bubbleUserCustomFontPathInput = it },
-        onPickBubbleUserFont = bubbleFontPicker.onPickBubbleUserFont,
-        bubbleAiUseCustomFontInput = bubbleAiUseCustomFontInput,
-        onBubbleAiUseCustomFontInputChange = { bubbleAiUseCustomFontInput = it },
-        bubbleAiFontTypeInput = bubbleAiFontTypeInput,
-        onBubbleAiFontTypeInputChange = { bubbleAiFontTypeInput = it },
-        bubbleAiSystemFontNameInput = bubbleAiSystemFontNameInput,
-        onBubbleAiSystemFontNameInputChange = { bubbleAiSystemFontNameInput = it },
-        bubbleAiCustomFontPathInput = bubbleAiCustomFontPathInput,
-        onBubbleAiCustomFontPathInputChange = { bubbleAiCustomFontPathInput = it },
-        onPickBubbleAiFont = bubbleFontPicker.onPickBubbleAiFont,
-        previewUserAvatarUri = userAvatarUriInput ?: globalUserAvatarUriInput,
-        previewAiAvatarUri = aiAvatarUriInput ?: shared.activeThemeTargetAvatarUri,
-        onShowColorPicker = {
-            currentColorPickerMode = it
-            showColorPicker = true
-        },
-        bubbleUserUseImageInput = bubbleUserUseImageInput,
-        onBubbleUserUseImageInputChange = { bubbleUserUseImageInput = it },
-        bubbleAiUseImageInput = bubbleAiUseImageInput,
-        onBubbleAiUseImageInputChange = { bubbleAiUseImageInput = it },
-        bubbleUserImageUriInput = bubbleUserImageUriInput,
-        bubbleAiImageUriInput = bubbleAiImageUriInput,
-        onPickBubbleUserImage = runtime.onPickBubbleUserImage,
-        onPickBubbleAiImage = runtime.onPickBubbleAiImage,
-        onClearBubbleUserImage = runtime.onClearBubbleUserImage,
-        onClearBubbleAiImage = runtime.onClearBubbleAiImage,
-        bubbleUserImageCropLeftInput = bubbleUserImageCropLeftInput,
-        onBubbleUserImageCropLeftInputChange = { bubbleUserImageCropLeftInput = it },
-        bubbleUserImageCropTopInput = bubbleUserImageCropTopInput,
-        onBubbleUserImageCropTopInputChange = { bubbleUserImageCropTopInput = it },
-        bubbleUserImageCropRightInput = bubbleUserImageCropRightInput,
-        onBubbleUserImageCropRightInputChange = { bubbleUserImageCropRightInput = it },
-        bubbleUserImageCropBottomInput = bubbleUserImageCropBottomInput,
-        onBubbleUserImageCropBottomInputChange = { bubbleUserImageCropBottomInput = it },
-        bubbleUserImageRepeatStartInput = bubbleUserImageRepeatStartInput,
-        onBubbleUserImageRepeatStartInputChange = { bubbleUserImageRepeatStartInput = it },
-        bubbleUserImageRepeatEndInput = bubbleUserImageRepeatEndInput,
-        onBubbleUserImageRepeatEndInputChange = { bubbleUserImageRepeatEndInput = it },
-        bubbleUserImageRepeatYStartInput = bubbleUserImageRepeatYStartInput,
-        onBubbleUserImageRepeatYStartInputChange = { bubbleUserImageRepeatYStartInput = it },
-        bubbleUserImageRepeatYEndInput = bubbleUserImageRepeatYEndInput,
-        onBubbleUserImageRepeatYEndInputChange = { bubbleUserImageRepeatYEndInput = it },
-        bubbleUserImageScaleInput = bubbleUserImageScaleInput,
-        onBubbleUserImageScaleInputChange = { bubbleUserImageScaleInput = it },
-        bubbleAiImageCropLeftInput = bubbleAiImageCropLeftInput,
-        onBubbleAiImageCropLeftInputChange = { bubbleAiImageCropLeftInput = it },
-        bubbleAiImageCropTopInput = bubbleAiImageCropTopInput,
-        onBubbleAiImageCropTopInputChange = { bubbleAiImageCropTopInput = it },
-        bubbleAiImageCropRightInput = bubbleAiImageCropRightInput,
-        onBubbleAiImageCropRightInputChange = { bubbleAiImageCropRightInput = it },
-        bubbleAiImageCropBottomInput = bubbleAiImageCropBottomInput,
-        onBubbleAiImageCropBottomInputChange = { bubbleAiImageCropBottomInput = it },
-        bubbleAiImageRepeatStartInput = bubbleAiImageRepeatStartInput,
-        onBubbleAiImageRepeatStartInputChange = { bubbleAiImageRepeatStartInput = it },
-        bubbleAiImageRepeatEndInput = bubbleAiImageRepeatEndInput,
-        onBubbleAiImageRepeatEndInputChange = { bubbleAiImageRepeatEndInput = it },
-        bubbleAiImageRepeatYStartInput = bubbleAiImageRepeatYStartInput,
-        onBubbleAiImageRepeatYStartInputChange = { bubbleAiImageRepeatYStartInput = it },
-        bubbleAiImageRepeatYEndInput = bubbleAiImageRepeatYEndInput,
-        onBubbleAiImageRepeatYEndInputChange = { bubbleAiImageRepeatYEndInput = it },
-        bubbleAiImageScaleInput = bubbleAiImageScaleInput,
-        onBubbleAiImageScaleInputChange = { bubbleAiImageScaleInput = it },
-        bubbleImageRenderModeInput = bubbleImageRenderModeInput,
-        onBubbleImageRenderModeInputChange = { bubbleImageRenderModeInput = it },
-        bubbleUserRoundedCornersEnabledInput = bubbleUserRoundedCornersEnabledInput,
-        onBubbleUserRoundedCornersEnabledInputChange = { bubbleUserRoundedCornersEnabledInput = it },
-        bubbleAiRoundedCornersEnabledInput = bubbleAiRoundedCornersEnabledInput,
-        onBubbleAiRoundedCornersEnabledInputChange = { bubbleAiRoundedCornersEnabledInput = it },
-        bubbleUserContentPaddingLeftInput = bubbleUserContentPaddingLeftInput,
-        onBubbleUserContentPaddingLeftInputChange = { bubbleUserContentPaddingLeftInput = it },
-        bubbleUserContentPaddingRightInput = bubbleUserContentPaddingRightInput,
-        onBubbleUserContentPaddingRightInputChange = { bubbleUserContentPaddingRightInput = it },
-        bubbleAiContentPaddingLeftInput = bubbleAiContentPaddingLeftInput,
-        onBubbleAiContentPaddingLeftInputChange = { bubbleAiContentPaddingLeftInput = it },
-        bubbleAiContentPaddingRightInput = bubbleAiContentPaddingRightInput,
-        onBubbleAiContentPaddingRightInputChange = { bubbleAiContentPaddingRightInput = it },
-        saveThemeSettingsWithCharacterCard = shared.saveThemeSettingsWithCharacterCard,
-        preferencesManager = preferencesManager,
-        showInputStyleControls = false,
-    )
+    val isBubbleMode = chatStyleInput == UserPreferencesManager.CHAT_STYLE_BUBBLE
+    val previewChatStyle = if (isBubbleMode) ChatStyle.BUBBLE else ChatStyle.CURSOR
 
-    ThemeSettingsAvatarSection(
-        cardColors = cardColors,
-        scope = shared.scope,
-        preferencesManager = preferencesManager,
-        displayPreferencesManager = displayPreferencesManager,
-        saveThemeSettingsWithCharacterCard = shared.saveThemeSettingsWithCharacterCard,
-        userAvatarUriInput = userAvatarUriInput,
-        onUserAvatarUriInputChange = { userAvatarUriInput = it },
-        globalUserAvatarUriInput = globalUserAvatarUriInput,
-        onGlobalUserAvatarUriInputChange = { globalUserAvatarUriInput = it },
-        globalUserNameInput = globalUserNameInput,
-        onGlobalUserNameInputChange = { globalUserNameInput = it },
-        avatarShapeInput = avatarShapeInput,
-        onAvatarShapeInputChange = { avatarShapeInput = it },
-        avatarCornerRadiusInput = avatarCornerRadiusInput,
-        onAvatarCornerRadiusInputChange = { avatarCornerRadiusInput = it },
-        avatarImagePicker = runtime.avatarImagePicker,
-        onAvatarPickerModeChange = runtime.onAvatarPickerModeChange,
-    )
+    val previewUserImageStyle =
+        remember(
+            isBubbleMode,
+            bubbleUserShowBubbleInput,
+            bubbleUserBubbleLiquidGlassInput,
+            bubbleUserBubbleWaterGlassInput,
+            bubbleUserUseImageInput,
+            bubbleUserImageUriInput,
+            bubbleUserImageCropLeftInput,
+            bubbleUserImageCropTopInput,
+            bubbleUserImageCropRightInput,
+            bubbleUserImageCropBottomInput,
+            bubbleUserImageRepeatStartInput,
+            bubbleUserImageRepeatEndInput,
+            bubbleUserImageRepeatYStartInput,
+            bubbleUserImageRepeatYEndInput,
+            bubbleUserImageScaleInput,
+            bubbleImageRenderModeInput,
+        ) {
+            val uri = bubbleUserImageUriInput
+            if (
+                isBubbleMode &&
+                    bubbleUserShowBubbleInput &&
+                    !bubbleUserBubbleLiquidGlassInput &&
+                    !bubbleUserBubbleWaterGlassInput &&
+                    bubbleUserUseImageInput &&
+                    !uri.isNullOrBlank()
+            ) {
+                BubbleImageStyleConfig(
+                    imageUri = uri,
+                    cropLeftRatio = bubbleUserImageCropLeftInput,
+                    cropTopRatio = bubbleUserImageCropTopInput,
+                    cropRightRatio = bubbleUserImageCropRightInput,
+                    cropBottomRatio = bubbleUserImageCropBottomInput,
+                    repeatXStartRatio = bubbleUserImageRepeatStartInput,
+                    repeatXEndRatio = bubbleUserImageRepeatEndInput,
+                    repeatYStartRatio = bubbleUserImageRepeatYStartInput,
+                    repeatYEndRatio = bubbleUserImageRepeatYEndInput,
+                    imageScale = bubbleUserImageScaleInput,
+                    renderMode = bubbleImageRenderModeInput,
+                )
+            } else {
+                null
+            }
+        }
+    val previewAiImageStyle =
+        remember(
+            isBubbleMode,
+            bubbleAiShowBubbleInput,
+            bubbleAiBubbleLiquidGlassInput,
+            bubbleAiBubbleWaterGlassInput,
+            bubbleAiUseImageInput,
+            bubbleAiImageUriInput,
+            bubbleAiImageCropLeftInput,
+            bubbleAiImageCropTopInput,
+            bubbleAiImageCropRightInput,
+            bubbleAiImageCropBottomInput,
+            bubbleAiImageRepeatStartInput,
+            bubbleAiImageRepeatEndInput,
+            bubbleAiImageRepeatYStartInput,
+            bubbleAiImageRepeatYEndInput,
+            bubbleAiImageScaleInput,
+            bubbleImageRenderModeInput,
+        ) {
+            val uri = bubbleAiImageUriInput
+            if (
+                isBubbleMode &&
+                    bubbleAiShowBubbleInput &&
+                    !bubbleAiBubbleLiquidGlassInput &&
+                    !bubbleAiBubbleWaterGlassInput &&
+                    bubbleAiUseImageInput &&
+                    !uri.isNullOrBlank()
+            ) {
+                BubbleImageStyleConfig(
+                    imageUri = uri,
+                    cropLeftRatio = bubbleAiImageCropLeftInput,
+                    cropTopRatio = bubbleAiImageCropTopInput,
+                    cropRightRatio = bubbleAiImageCropRightInput,
+                    cropBottomRatio = bubbleAiImageCropBottomInput,
+                    repeatXStartRatio = bubbleAiImageRepeatStartInput,
+                    repeatXEndRatio = bubbleAiImageRepeatEndInput,
+                    repeatYStartRatio = bubbleAiImageRepeatYStartInput,
+                    repeatYEndRatio = bubbleAiImageRepeatYEndInput,
+                    imageScale = bubbleAiImageScaleInput,
+                    renderMode = bubbleImageRenderModeInput,
+                )
+            } else {
+                null
+            }
+        }
+    val previewUserFontFamily =
+        remember(
+            shared.context,
+            bubbleUserUseCustomFontInput,
+            bubbleUserFontTypeInput,
+            bubbleUserSystemFontNameInput,
+            bubbleUserCustomFontPathInput,
+        ) {
+            resolveConfiguredFontFamily(
+                context = shared.context,
+                useCustomFont = bubbleUserUseCustomFontInput,
+                fontType = bubbleUserFontTypeInput,
+                systemFontName = bubbleUserSystemFontNameInput,
+                customFontPath = bubbleUserCustomFontPathInput,
+            )
+        }
+    val previewAiFontFamily =
+        remember(
+            shared.context,
+            bubbleAiUseCustomFontInput,
+            bubbleAiFontTypeInput,
+            bubbleAiSystemFontNameInput,
+            bubbleAiCustomFontPathInput,
+        ) {
+            resolveConfiguredFontFamily(
+                context = shared.context,
+                useCustomFont = bubbleAiUseCustomFontInput,
+                fontType = bubbleAiFontTypeInput,
+                systemFontName = bubbleAiSystemFontNameInput,
+                customFontPath = bubbleAiCustomFontPathInput,
+            )
+        }
 
-    ThemeSettingsDisplayOptionsSection(
-        cardColors = cardColors,
-        showThinkingProcessInput = showThinkingProcessInput,
-        onShowThinkingProcessInputChange = { showThinkingProcessInput = it },
-        showStatusTagsInput = showStatusTagsInput,
-        onShowStatusTagsInputChange = { showStatusTagsInput = it },
-        showModelProviderInput = showModelProviderInput,
-        onShowModelProviderInputChange = { showModelProviderInput = it },
-        showModelNameInput = showModelNameInput,
-        onShowModelNameInputChange = { showModelNameInput = it },
-        showRoleNameInput = showRoleNameInput,
-        onShowRoleNameInputChange = { showRoleNameInput = it },
-        showUserNameInput = showUserNameInput,
-        onShowUserNameInputChange = { showUserNameInput = it },
-        showMessageTokenStatsInput = showMessageTokenStatsInput,
-        onShowMessageTokenStatsInputChange = { showMessageTokenStatsInput = it },
-        showMessageTimingStatsInput = showMessageTimingStatsInput,
-        onShowMessageTimingStatsInputChange = { showMessageTimingStatsInput = it },
-        showMessageTimestampInput = showMessageTimestampInput,
-        onShowMessageTimestampInputChange = { showMessageTimestampInput = it },
-        showInputProcessingStatusInput = showInputProcessingStatusInput,
-        onShowInputProcessingStatusInputChange = { showInputProcessingStatusInput = it },
-        showChatFloatingDotsAnimationInput = showChatFloatingDotsAnimationInput,
-        onShowChatFloatingDotsAnimationInputChange = { showChatFloatingDotsAnimationInput = it },
-        saveThemeSettingsWithCharacterCard = shared.saveThemeSettingsWithCharacterCard,
-        preferencesManager = preferencesManager,
-    )
+    val previewUserBubbleColor =
+        when {
+            !isBubbleMode && cursorUserBubbleFollowThemeInput -> MaterialTheme.colorScheme.primaryContainer
+            !isBubbleMode -> Color(cursorUserBubbleColorInput)
+            else -> Color(bubbleUserBubbleColorInput)
+        }
+    val previewAiBubbleColor =
+        if (isBubbleMode) Color(bubbleAiBubbleColorInput) else MaterialTheme.colorScheme.surface
+    val previewUserTextColor =
+        when {
+            !bubbleUserShowBubbleInput && isBubbleMode && bubbleUserTextColor != null ->
+                Color(bubbleUserTextColorInput)
+            !bubbleUserShowBubbleInput -> Color(defaultOnSurfaceColor)
+            !isBubbleMode && cursorUserBubbleFollowThemeInput -> MaterialTheme.colorScheme.onPrimaryContainer
+            !isBubbleMode -> getTextColorForBackground(previewUserBubbleColor.copy(alpha = 1f))
+            else -> Color(bubbleUserTextColorInput)
+        }
+    val previewAiTextColor =
+        when {
+            !bubbleAiShowBubbleInput && isBubbleMode && bubbleAiTextColor != null ->
+                Color(bubbleAiTextColorInput)
+            !bubbleAiShowBubbleInput -> Color(defaultOnSurfaceColor)
+            isBubbleMode -> Color(bubbleAiTextColorInput)
+            else -> Color(defaultOnSurfaceColor)
+        }
+
+    val userBubbleMaterial =
+        when {
+            bubbleUserBubbleWaterGlassInput -> BubbleSurfaceMaterial.WATER_GLASS
+            bubbleUserBubbleLiquidGlassInput -> BubbleSurfaceMaterial.LIQUID_GLASS
+            bubbleUserUseImageInput -> BubbleSurfaceMaterial.IMAGE
+            else -> BubbleSurfaceMaterial.SOLID
+        }
+    val aiBubbleMaterial =
+        when {
+            bubbleAiBubbleWaterGlassInput -> BubbleSurfaceMaterial.WATER_GLASS
+            bubbleAiBubbleLiquidGlassInput -> BubbleSurfaceMaterial.LIQUID_GLASS
+            bubbleAiUseImageInput -> BubbleSurfaceMaterial.IMAGE
+            else -> BubbleSurfaceMaterial.SOLID
+        }
+    val cursorUserMaterial =
+        when {
+            cursorUserBubbleWaterGlassInput -> CursorUserSurfaceMaterial.WATER_GLASS
+            cursorUserBubbleLiquidGlassInput -> CursorUserSurfaceMaterial.LIQUID_GLASS
+            else -> CursorUserSurfaceMaterial.SOLID
+        }
+
+    Column(modifier = Modifier.fillMaxWidth()) {
+        // 顶部固定实时预览：调整下方气泡、字号、字体、颜色或取消边框时立刻可见。
+        StickyChatStylePreviewCard(
+            expanded = previewExpanded,
+            onToggleExpanded = { previewExpanded = !previewExpanded },
+            chatStyle = previewChatStyle,
+            userShowBubble = bubbleUserShowBubbleInput,
+            aiShowBubble = bubbleAiShowBubbleInput,
+            userColor = previewUserBubbleColor,
+            aiColor = previewAiBubbleColor,
+            userTextColor = previewUserTextColor,
+            aiTextColor = previewAiTextColor,
+            userLiquidGlass = if (isBubbleMode) bubbleUserBubbleLiquidGlassInput else cursorUserBubbleLiquidGlassInput,
+            userWaterGlass = if (isBubbleMode) bubbleUserBubbleWaterGlassInput else cursorUserBubbleWaterGlassInput,
+            aiLiquidGlass = isBubbleMode && bubbleAiBubbleLiquidGlassInput,
+            aiWaterGlass = isBubbleMode && bubbleAiBubbleWaterGlassInput,
+            userFontFamily = previewUserFontFamily,
+            aiFontFamily = previewAiFontFamily,
+            userFontScale = bubbleUserFontScaleInput,
+            aiFontScale = bubbleAiFontScaleInput,
+            userImageStyle = previewUserImageStyle,
+            aiImageStyle = previewAiImageStyle,
+            bubbleShowAvatar = bubbleShowAvatarInput,
+            bubbleWideLayoutEnabled = bubbleWideLayoutEnabledInput,
+            bubbleUserRoundedCornersEnabled = bubbleUserRoundedCornersEnabledInput,
+            bubbleAiRoundedCornersEnabled = bubbleAiRoundedCornersEnabledInput,
+            bubbleUserContentPaddingLeft = bubbleUserContentPaddingLeftInput,
+            bubbleUserContentPaddingRight = bubbleUserContentPaddingRightInput,
+            bubbleAiContentPaddingLeft = bubbleAiContentPaddingLeftInput,
+            bubbleAiContentPaddingRight = bubbleAiContentPaddingRightInput,
+            userAvatarUri = userAvatarUriInput ?: globalUserAvatarUriInput,
+            aiAvatarUri = aiAvatarUriInput ?: shared.activeThemeTargetAvatarUri,
+            avatarShapePref = avatarShapeInput,
+            avatarCornerRadius = avatarCornerRadiusInput,
+            userName = globalUserNameInput,
+            roleName = shared.activeThemeTargetName,
+            showUserName = showUserNameInput,
+            showRoleName = showRoleNameInput,
+            backgroundImageUri =
+                if (backgroundMediaType == UserPreferencesManager.MEDIA_TYPE_IMAGE) backgroundImageUri else null,
+            useBackgroundImage = useBackgroundImage,
+            backgroundImageOpacity = backgroundImageOpacity,
+            useBackgroundBlur = useBackgroundBlur,
+            backgroundBlurRadius = backgroundBlurRadius,
+            modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
+        )
+
+        Column(
+            modifier =
+                Modifier
+                    .weight(1f)
+                    .verticalScroll(scrollState)
+                    .padding(start = 16.dp, top = 8.dp, end = 16.dp, bottom = 20.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            ThemeSettingsCharacterBindingInfoCard(
+                aiAvatarUri = shared.activeThemeTargetAvatarUri,
+                activeCharacterName = shared.activeThemeTargetName,
+                isGroupTarget = shared.isGroupThemeTarget,
+                cardColors = cardColors,
+            )
+
+            ThemeSettingsChatLayoutCard(
+                chatStyleInput = chatStyleInput,
+                onChatStyleChange = { style ->
+                    chatStyleInput = style
+                    shared.saveThemeSettingsWithCharacterCard {
+                        preferencesManager.saveThemeSettings(chatStyle = style)
+                    }
+                },
+                bubbleShowAvatarInput = bubbleShowAvatarInput,
+                onBubbleShowAvatarChange = { show ->
+                    bubbleShowAvatarInput = show
+                    shared.saveThemeSettingsWithCharacterCard {
+                        preferencesManager.saveThemeSettings(bubbleShowAvatar = show)
+                    }
+                },
+                bubbleWideLayoutEnabledInput = bubbleWideLayoutEnabledInput,
+                onBubbleWideLayoutEnabledChange = { wide ->
+                    bubbleWideLayoutEnabledInput = wide
+                    shared.saveThemeSettingsWithCharacterCard {
+                        preferencesManager.saveThemeSettings(bubbleWideLayoutEnabled = wide)
+                    }
+                },
+            )
+
+            ThemeSettingsUserMessageCard(
+                isBubbleMode = isBubbleMode,
+                showBubble = bubbleUserShowBubbleInput,
+                onShowBubbleChange = { show ->
+                    bubbleUserShowBubbleInput = show
+                    shared.saveThemeSettingsWithCharacterCard {
+                        preferencesManager.saveThemeSettings(bubbleUserShowBubble = show)
+                    }
+                },
+                fontScale = bubbleUserFontScaleInput,
+                onFontScaleChange = { bubbleUserFontScaleInput = it },
+                onFontScaleChangeFinished = { committed ->
+                    shared.saveThemeSettingsWithCharacterCard {
+                        preferencesManager.saveThemeSettings(bubbleUserFontScale = committed)
+                    }
+                },
+                cursorFollowTheme = cursorUserBubbleFollowThemeInput,
+                onCursorFollowThemeChange = { follow ->
+                    cursorUserBubbleFollowThemeInput = follow
+                    shared.saveThemeSettingsWithCharacterCard {
+                        preferencesManager.saveThemeSettings(cursorUserBubbleFollowTheme = follow)
+                    }
+                },
+                cursorMaterial = cursorUserMaterial,
+                onCursorMaterialChange = { material ->
+                    val liquid = material == CursorUserSurfaceMaterial.LIQUID_GLASS
+                    val water = material == CursorUserSurfaceMaterial.WATER_GLASS
+                    cursorUserBubbleLiquidGlassInput = liquid
+                    cursorUserBubbleWaterGlassInput = water
+                    shared.saveThemeSettingsWithCharacterCard {
+                        preferencesManager.saveThemeSettings(
+                            cursorUserBubbleLiquidGlass = liquid,
+                            cursorUserBubbleWaterGlass = water,
+                        )
+                    }
+                },
+                bubbleMaterial = userBubbleMaterial,
+                onBubbleMaterialChange = { material ->
+                    val liquid = material == BubbleSurfaceMaterial.LIQUID_GLASS
+                    val water = material == BubbleSurfaceMaterial.WATER_GLASS
+                    val useImg = material == BubbleSurfaceMaterial.IMAGE
+                    bubbleUserBubbleLiquidGlassInput = liquid
+                    bubbleUserBubbleWaterGlassInput = water
+                    bubbleUserUseImageInput = useImg
+                    shared.saveThemeSettingsWithCharacterCard {
+                        preferencesManager.saveThemeSettings(
+                            bubbleUserBubbleLiquidGlass = liquid,
+                            bubbleUserBubbleWaterGlass = water,
+                            bubbleUserUseImage = useImg,
+                        )
+                    }
+                },
+                bubbleRoundedCorners = bubbleUserRoundedCornersEnabledInput,
+                onBubbleRoundedCornersChange = { enabled ->
+                    bubbleUserRoundedCornersEnabledInput = enabled
+                    shared.saveThemeSettingsWithCharacterCard {
+                        preferencesManager.saveThemeSettings(bubbleUserRoundedCornersEnabled = enabled)
+                    }
+                },
+                bubbleColor = previewUserBubbleColor,
+                hasCustomBubbleColor =
+                    if (isBubbleMode) bubbleUserBubbleColor != null else cursorUserBubbleColor != null,
+                onPickBubbleColor = {
+                    currentColorPickerMode = if (isBubbleMode) "bubbleUserBubble" else "cursorUserBubble"
+                    showColorPicker = true
+                },
+                onResetBubbleColor = {
+                    if (isBubbleMode) {
+                        bubbleUserBubbleColorInput = defaultBubbleUserBubbleColor
+                        shared.saveThemeSettingsWithCharacterCard {
+                            preferencesManager.clearThemeColors(clearBubbleUserBubbleColor = true)
+                        }
+                    } else {
+                        cursorUserBubbleColorInput = defaultCursorUserBubbleColor
+                        shared.saveThemeSettingsWithCharacterCard {
+                            preferencesManager.clearThemeColors(clearCursorUserBubbleColor = true)
+                        }
+                    }
+                },
+                textColor = previewUserTextColor,
+                hasCustomTextColor = bubbleUserTextColor != null,
+                onPickTextColor = {
+                    currentColorPickerMode = "bubbleUserText"
+                    showColorPicker = true
+                },
+                onResetTextColor = {
+                    bubbleUserTextColorInput =
+                        if (bubbleUserShowBubbleInput) {
+                            getTextColorForBackground(Color(bubbleUserBubbleColorInput)).toArgb()
+                        } else {
+                            defaultOnSurfaceColor
+                        }
+                    shared.saveThemeSettingsWithCharacterCard {
+                        preferencesManager.clearThemeColors(clearBubbleUserTextColor = true)
+                    }
+                },
+                useCustomFont = bubbleUserUseCustomFontInput,
+                onUseCustomFontChange = { enabled ->
+                    bubbleUserUseCustomFontInput = enabled
+                    shared.saveThemeSettingsWithCharacterCard {
+                        preferencesManager.saveThemeSettings(bubbleUserUseCustomFont = enabled)
+                    }
+                },
+                fontType = bubbleUserFontTypeInput,
+                onFontTypeChange = { type ->
+                    bubbleUserFontTypeInput = type
+                    shared.saveThemeSettingsWithCharacterCard {
+                        preferencesManager.saveThemeSettings(bubbleUserFontType = type)
+                    }
+                },
+                systemFontName = bubbleUserSystemFontNameInput,
+                onSystemFontNameChange = { fontName ->
+                    bubbleUserSystemFontNameInput = fontName
+                    shared.saveThemeSettingsWithCharacterCard {
+                        preferencesManager.saveThemeSettings(bubbleUserSystemFontName = fontName)
+                    }
+                },
+                customFontPath = bubbleUserCustomFontPathInput,
+                onPickFont = bubbleFontPicker.onPickBubbleUserFont,
+                onClearFont = {
+                    bubbleUserCustomFontPathInput = null
+                    shared.saveThemeSettingsWithCharacterCard {
+                        preferencesManager.saveThemeSettings(bubbleUserCustomFontPath = "")
+                    }
+                },
+                imageRenderMode = bubbleImageRenderModeInput,
+                onImageRenderModeChange = { mode ->
+                    bubbleImageRenderModeInput = mode
+                    shared.saveThemeSettingsWithCharacterCard {
+                        preferencesManager.saveThemeSettings(bubbleImageRenderMode = mode)
+                    }
+                },
+                imageUri = bubbleUserImageUriInput,
+                onPickImage = runtime.onPickBubbleUserImage,
+                onClearImage = runtime.onClearBubbleUserImage,
+                previewImageStyle = previewUserImageStyle,
+                cropLeft = bubbleUserImageCropLeftInput,
+                onCropLeftChange = { bubbleUserImageCropLeftInput = it },
+                onCropLeftFinished = { v ->
+                    shared.saveThemeSettingsWithCharacterCard {
+                        preferencesManager.saveThemeSettings(bubbleUserImageCropLeft = v)
+                    }
+                },
+                cropTop = bubbleUserImageCropTopInput,
+                onCropTopChange = { bubbleUserImageCropTopInput = it },
+                onCropTopFinished = { v ->
+                    shared.saveThemeSettingsWithCharacterCard {
+                        preferencesManager.saveThemeSettings(bubbleUserImageCropTop = v)
+                    }
+                },
+                cropRight = bubbleUserImageCropRightInput,
+                onCropRightChange = { bubbleUserImageCropRightInput = it },
+                onCropRightFinished = { v ->
+                    shared.saveThemeSettingsWithCharacterCard {
+                        preferencesManager.saveThemeSettings(bubbleUserImageCropRight = v)
+                    }
+                },
+                cropBottom = bubbleUserImageCropBottomInput,
+                onCropBottomChange = { bubbleUserImageCropBottomInput = it },
+                onCropBottomFinished = { v ->
+                    shared.saveThemeSettingsWithCharacterCard {
+                        preferencesManager.saveThemeSettings(bubbleUserImageCropBottom = v)
+                    }
+                },
+                repeatXStart = bubbleUserImageRepeatStartInput,
+                onRepeatXStartChange = { bubbleUserImageRepeatStartInput = it },
+                onRepeatXStartFinished = { v ->
+                    shared.saveThemeSettingsWithCharacterCard {
+                        preferencesManager.saveThemeSettings(bubbleUserImageRepeatStart = v)
+                    }
+                },
+                repeatXEnd = bubbleUserImageRepeatEndInput,
+                onRepeatXEndChange = { bubbleUserImageRepeatEndInput = it },
+                onRepeatXEndFinished = { v ->
+                    shared.saveThemeSettingsWithCharacterCard {
+                        preferencesManager.saveThemeSettings(bubbleUserImageRepeatEnd = v)
+                    }
+                },
+                repeatYStart = bubbleUserImageRepeatYStartInput,
+                onRepeatYStartChange = { bubbleUserImageRepeatYStartInput = it },
+                onRepeatYStartFinished = { v ->
+                    shared.saveThemeSettingsWithCharacterCard {
+                        preferencesManager.saveThemeSettings(bubbleUserImageRepeatYStart = v)
+                    }
+                },
+                repeatYEnd = bubbleUserImageRepeatYEndInput,
+                onRepeatYEndChange = { bubbleUserImageRepeatYEndInput = it },
+                onRepeatYEndFinished = { v ->
+                    shared.saveThemeSettingsWithCharacterCard {
+                        preferencesManager.saveThemeSettings(bubbleUserImageRepeatYEnd = v)
+                    }
+                },
+                imageScale = bubbleUserImageScaleInput,
+                onImageScaleChange = { bubbleUserImageScaleInput = it },
+                onImageScaleFinished = { v ->
+                    shared.saveThemeSettingsWithCharacterCard {
+                        preferencesManager.saveThemeSettings(bubbleUserImageScale = v)
+                    }
+                },
+                contentPaddingLeft = bubbleUserContentPaddingLeftInput,
+                onContentPaddingLeftChange = { bubbleUserContentPaddingLeftInput = it },
+                onContentPaddingLeftFinished = { v ->
+                    shared.saveThemeSettingsWithCharacterCard {
+                        preferencesManager.saveThemeSettings(bubbleUserContentPaddingLeft = v)
+                    }
+                },
+                contentPaddingRight = bubbleUserContentPaddingRightInput,
+                onContentPaddingRightChange = { bubbleUserContentPaddingRightInput = it },
+                onContentPaddingRightFinished = { v ->
+                    shared.saveThemeSettingsWithCharacterCard {
+                        preferencesManager.saveThemeSettings(bubbleUserContentPaddingRight = v)
+                    }
+                },
+            )
+
+            ThemeSettingsAiMessageCard(
+                isBubbleMode = isBubbleMode,
+                showBubble = bubbleAiShowBubbleInput,
+                onShowBubbleChange = { show ->
+                    bubbleAiShowBubbleInput = show
+                    shared.saveThemeSettingsWithCharacterCard {
+                        preferencesManager.saveThemeSettings(bubbleAiShowBubble = show)
+                    }
+                },
+                fontScale = bubbleAiFontScaleInput,
+                onFontScaleChange = { bubbleAiFontScaleInput = it },
+                onFontScaleChangeFinished = { committed ->
+                    shared.saveThemeSettingsWithCharacterCard {
+                        preferencesManager.saveThemeSettings(bubbleAiFontScale = committed)
+                    }
+                },
+                bubbleMaterial = aiBubbleMaterial,
+                onBubbleMaterialChange = { material ->
+                    val liquid = material == BubbleSurfaceMaterial.LIQUID_GLASS
+                    val water = material == BubbleSurfaceMaterial.WATER_GLASS
+                    val useImg = material == BubbleSurfaceMaterial.IMAGE
+                    bubbleAiBubbleLiquidGlassInput = liquid
+                    bubbleAiBubbleWaterGlassInput = water
+                    bubbleAiUseImageInput = useImg
+                    shared.saveThemeSettingsWithCharacterCard {
+                        preferencesManager.saveThemeSettings(
+                            bubbleAiBubbleLiquidGlass = liquid,
+                            bubbleAiBubbleWaterGlass = water,
+                            bubbleAiUseImage = useImg,
+                        )
+                    }
+                },
+                bubbleRoundedCorners = bubbleAiRoundedCornersEnabledInput,
+                onBubbleRoundedCornersChange = { enabled ->
+                    bubbleAiRoundedCornersEnabledInput = enabled
+                    shared.saveThemeSettingsWithCharacterCard {
+                        preferencesManager.saveThemeSettings(bubbleAiRoundedCornersEnabled = enabled)
+                    }
+                },
+                bubbleColor = previewAiBubbleColor,
+                hasCustomBubbleColor = bubbleAiBubbleColor != null,
+                onPickBubbleColor = {
+                    currentColorPickerMode = "bubbleAiBubble"
+                    showColorPicker = true
+                },
+                onResetBubbleColor = {
+                    bubbleAiBubbleColorInput = defaultBubbleAiBubbleColor
+                    shared.saveThemeSettingsWithCharacterCard {
+                        preferencesManager.clearThemeColors(clearBubbleAiBubbleColor = true)
+                    }
+                },
+                textColor = previewAiTextColor,
+                hasCustomTextColor = bubbleAiTextColor != null,
+                onPickTextColor = {
+                    currentColorPickerMode = "bubbleAiText"
+                    showColorPicker = true
+                },
+                onResetTextColor = {
+                    bubbleAiTextColorInput =
+                        if (bubbleAiShowBubbleInput) {
+                            getTextColorForBackground(Color(bubbleAiBubbleColorInput)).toArgb()
+                        } else {
+                            defaultOnSurfaceColor
+                        }
+                    shared.saveThemeSettingsWithCharacterCard {
+                        preferencesManager.clearThemeColors(clearBubbleAiTextColor = true)
+                    }
+                },
+                useCustomFont = bubbleAiUseCustomFontInput,
+                onUseCustomFontChange = { enabled ->
+                    bubbleAiUseCustomFontInput = enabled
+                    shared.saveThemeSettingsWithCharacterCard {
+                        preferencesManager.saveThemeSettings(bubbleAiUseCustomFont = enabled)
+                    }
+                },
+                fontType = bubbleAiFontTypeInput,
+                onFontTypeChange = { type ->
+                    bubbleAiFontTypeInput = type
+                    shared.saveThemeSettingsWithCharacterCard {
+                        preferencesManager.saveThemeSettings(bubbleAiFontType = type)
+                    }
+                },
+                systemFontName = bubbleAiSystemFontNameInput,
+                onSystemFontNameChange = { fontName ->
+                    bubbleAiSystemFontNameInput = fontName
+                    shared.saveThemeSettingsWithCharacterCard {
+                        preferencesManager.saveThemeSettings(bubbleAiSystemFontName = fontName)
+                    }
+                },
+                customFontPath = bubbleAiCustomFontPathInput,
+                onPickFont = bubbleFontPicker.onPickBubbleAiFont,
+                onClearFont = {
+                    bubbleAiCustomFontPathInput = null
+                    shared.saveThemeSettingsWithCharacterCard {
+                        preferencesManager.saveThemeSettings(bubbleAiCustomFontPath = "")
+                    }
+                },
+                imageRenderMode = bubbleImageRenderModeInput,
+                onImageRenderModeChange = { mode ->
+                    bubbleImageRenderModeInput = mode
+                    shared.saveThemeSettingsWithCharacterCard {
+                        preferencesManager.saveThemeSettings(bubbleImageRenderMode = mode)
+                    }
+                },
+                imageUri = bubbleAiImageUriInput,
+                onPickImage = runtime.onPickBubbleAiImage,
+                onClearImage = runtime.onClearBubbleAiImage,
+                previewImageStyle = previewAiImageStyle,
+                cropLeft = bubbleAiImageCropLeftInput,
+                onCropLeftChange = { bubbleAiImageCropLeftInput = it },
+                onCropLeftFinished = { v ->
+                    shared.saveThemeSettingsWithCharacterCard {
+                        preferencesManager.saveThemeSettings(bubbleAiImageCropLeft = v)
+                    }
+                },
+                cropTop = bubbleAiImageCropTopInput,
+                onCropTopChange = { bubbleAiImageCropTopInput = it },
+                onCropTopFinished = { v ->
+                    shared.saveThemeSettingsWithCharacterCard {
+                        preferencesManager.saveThemeSettings(bubbleAiImageCropTop = v)
+                    }
+                },
+                cropRight = bubbleAiImageCropRightInput,
+                onCropRightChange = { bubbleAiImageCropRightInput = it },
+                onCropRightFinished = { v ->
+                    shared.saveThemeSettingsWithCharacterCard {
+                        preferencesManager.saveThemeSettings(bubbleAiImageCropRight = v)
+                    }
+                },
+                cropBottom = bubbleAiImageCropBottomInput,
+                onCropBottomChange = { bubbleAiImageCropBottomInput = it },
+                onCropBottomFinished = { v ->
+                    shared.saveThemeSettingsWithCharacterCard {
+                        preferencesManager.saveThemeSettings(bubbleAiImageCropBottom = v)
+                    }
+                },
+                repeatXStart = bubbleAiImageRepeatStartInput,
+                onRepeatXStartChange = { bubbleAiImageRepeatStartInput = it },
+                onRepeatXStartFinished = { v ->
+                    shared.saveThemeSettingsWithCharacterCard {
+                        preferencesManager.saveThemeSettings(bubbleAiImageRepeatStart = v)
+                    }
+                },
+                repeatXEnd = bubbleAiImageRepeatEndInput,
+                onRepeatXEndChange = { bubbleAiImageRepeatEndInput = it },
+                onRepeatXEndFinished = { v ->
+                    shared.saveThemeSettingsWithCharacterCard {
+                        preferencesManager.saveThemeSettings(bubbleAiImageRepeatEnd = v)
+                    }
+                },
+                repeatYStart = bubbleAiImageRepeatYStartInput,
+                onRepeatYStartChange = { bubbleAiImageRepeatYStartInput = it },
+                onRepeatYStartFinished = { v ->
+                    shared.saveThemeSettingsWithCharacterCard {
+                        preferencesManager.saveThemeSettings(bubbleAiImageRepeatYStart = v)
+                    }
+                },
+                repeatYEnd = bubbleAiImageRepeatYEndInput,
+                onRepeatYEndChange = { bubbleAiImageRepeatYEndInput = it },
+                onRepeatYEndFinished = { v ->
+                    shared.saveThemeSettingsWithCharacterCard {
+                        preferencesManager.saveThemeSettings(bubbleAiImageRepeatYEnd = v)
+                    }
+                },
+                imageScale = bubbleAiImageScaleInput,
+                onImageScaleChange = { bubbleAiImageScaleInput = it },
+                onImageScaleFinished = { v ->
+                    shared.saveThemeSettingsWithCharacterCard {
+                        preferencesManager.saveThemeSettings(bubbleAiImageScale = v)
+                    }
+                },
+                contentPaddingLeft = bubbleAiContentPaddingLeftInput,
+                onContentPaddingLeftChange = { bubbleAiContentPaddingLeftInput = it },
+                onContentPaddingLeftFinished = { v ->
+                    shared.saveThemeSettingsWithCharacterCard {
+                        preferencesManager.saveThemeSettings(bubbleAiContentPaddingLeft = v)
+                    }
+                },
+                contentPaddingRight = bubbleAiContentPaddingRightInput,
+                onContentPaddingRightChange = { bubbleAiContentPaddingRightInput = it },
+                onContentPaddingRightFinished = { v ->
+                    shared.saveThemeSettingsWithCharacterCard {
+                        preferencesManager.saveThemeSettings(bubbleAiContentPaddingRight = v)
+                    }
+                },
+            )
+
+            ThemeSettingsAvatarSection(
+                scope = shared.scope,
+                preferencesManager = preferencesManager,
+                displayPreferencesManager = displayPreferencesManager,
+                saveThemeSettingsWithCharacterCard = shared.saveThemeSettingsWithCharacterCard,
+                userAvatarUriInput = userAvatarUriInput,
+                onUserAvatarUriInputChange = { userAvatarUriInput = it },
+                globalUserAvatarUriInput = globalUserAvatarUriInput,
+                onGlobalUserAvatarUriInputChange = { globalUserAvatarUriInput = it },
+                savedGlobalUserName = globalUserName,
+                globalUserNameInput = globalUserNameInput,
+                onGlobalUserNameInputChange = { globalUserNameInput = it },
+                avatarShapeInput = avatarShapeInput,
+                onAvatarShapeInputChange = { avatarShapeInput = it },
+                avatarCornerRadiusInput = avatarCornerRadiusInput,
+                onAvatarCornerRadiusInputChange = { avatarCornerRadiusInput = it },
+                avatarImagePicker = runtime.avatarImagePicker,
+                onAvatarPickerModeChange = runtime.onAvatarPickerModeChange,
+                onFeedback = shared.onFeedback,
+            )
+
+            ThemeSettingsDisplayOptionsSection(
+                showThinkingProcessInput = showThinkingProcessInput,
+                onShowThinkingProcessInputChange = { showThinkingProcessInput = it },
+                showStatusTagsInput = showStatusTagsInput,
+                onShowStatusTagsInputChange = { showStatusTagsInput = it },
+                showModelProviderInput = showModelProviderInput,
+                onShowModelProviderInputChange = { showModelProviderInput = it },
+                showModelNameInput = showModelNameInput,
+                onShowModelNameInputChange = { showModelNameInput = it },
+                showRoleNameInput = showRoleNameInput,
+                onShowRoleNameInputChange = { showRoleNameInput = it },
+                showUserNameInput = showUserNameInput,
+                onShowUserNameInputChange = { showUserNameInput = it },
+                showMessageTokenStatsInput = showMessageTokenStatsInput,
+                onShowMessageTokenStatsInputChange = { showMessageTokenStatsInput = it },
+                showMessageTimingStatsInput = showMessageTimingStatsInput,
+                onShowMessageTimingStatsInputChange = { showMessageTimingStatsInput = it },
+                showMessageTimestampInput = showMessageTimestampInput,
+                onShowMessageTimestampInputChange = { showMessageTimestampInput = it },
+                showInputProcessingStatusInput = showInputProcessingStatusInput,
+                onShowInputProcessingStatusInputChange = { showInputProcessingStatusInput = it },
+                showChatFloatingDotsAnimationInput = showChatFloatingDotsAnimationInput,
+                onShowChatFloatingDotsAnimationInputChange = { showChatFloatingDotsAnimationInput = it },
+                saveThemeSettingsWithCharacterCard = shared.saveThemeSettingsWithCharacterCard,
+                preferencesManager = preferencesManager,
+            )
+
+            footerContent()
+        }
+    }
 
     if (showColorPicker) {
         ColorPickerDialog(
@@ -1084,6 +1661,11 @@ internal fun ThemeSettingsChatTab(
             bubbleAiTextColorInput = bubbleAiTextColorInput,
             recentColors = recentColors,
             onColorSelected = { _, _, _, _, _, cursorUser, bubbleUser, bubbleAi, userText, aiText ->
+                cursorUser?.let { cursorUserBubbleColorInput = it }
+                bubbleUser?.let { bubbleUserBubbleColorInput = it }
+                bubbleAi?.let { bubbleAiBubbleColorInput = it }
+                userText?.let { bubbleUserTextColorInput = it }
+                aiText?.let { bubbleAiTextColorInput = it }
                 saveSelectedChatColor(
                     shared = shared,
                     currentColorPickerMode = currentColorPickerMode,
@@ -1105,7 +1687,11 @@ private data class BubbleFontPicker(
 )
 
 @Composable
-private fun rememberBubbleFontPicker(shared: ThemeSettingsShared): BubbleFontPicker {
+private fun rememberBubbleFontPicker(
+    shared: ThemeSettingsShared,
+    onUserFontSaved: (String) -> Unit,
+    onAiFontSaved: (String) -> Unit,
+): BubbleFontPicker {
     val context = shared.context
     var targetName by remember { mutableStateOf("bubble_user_font") }
     val launcher = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri: Uri? ->
@@ -1116,6 +1702,11 @@ private fun rememberBubbleFontPicker(shared: ThemeSettingsShared): BubbleFontPic
                     val internalUri = FileUtils.copyFileToInternalStorage(context, uri, targetName)
                     if (internalUri != null) {
                         val isUser = targetName == "bubble_user_font"
+                        if (isUser) {
+                            onUserFontSaved(internalUri.toString())
+                        } else {
+                            onAiFontSaved(internalUri.toString())
+                        }
                         shared.saveThemeSettingsWithCharacterCard {
                             if (isUser) {
                                 shared.preferencesManager.saveThemeSettings(
@@ -1129,24 +1720,12 @@ private fun rememberBubbleFontPicker(shared: ThemeSettingsShared): BubbleFontPic
                                 )
                             }
                         }
-                        Toast.makeText(
-                            context,
-                            context.getString(R.string.font_file_saved, extension),
-                            Toast.LENGTH_SHORT,
-                        ).show()
+                        shared.onFeedback(context.getString(R.string.font_file_saved, extension))
                     } else {
-                        Toast.makeText(
-                            context,
-                            context.getString(R.string.font_file_save_failed),
-                            Toast.LENGTH_LONG,
-                        ).show()
+                        shared.onFeedback(context.getString(R.string.font_file_save_failed))
                     }
                 } else {
-                    Toast.makeText(
-                        context,
-                        context.getString(R.string.unsupported_font_format),
-                        Toast.LENGTH_LONG,
-                    ).show()
+                    shared.onFeedback(context.getString(R.string.unsupported_font_format))
                 }
             }
         }

@@ -39,7 +39,10 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import com.ai.assistance.operit.R
 import com.kiyori.app.ai.components.LocalKiyoriEmbeddedSettingsNavigation
+import com.kiyori.data.preferences.UserPreferencesManager
+import com.kiyori.data.repository.ChatHistoryManager
 import com.kiyori.design.theme.KiyoriSemanticTone
+import com.kiyori.platform.util.LocaleUtils
 import kotlinx.coroutines.launch
 
 internal enum class KiyoriAiAssistantSettingsAction {
@@ -211,8 +214,8 @@ internal enum class KiyoriAppearanceSettingsAction {
 internal val kiyoriAppearanceSettingsGroups =
     listOf(
         KiyoriNavigationSettingsGroupSpec(
-            title = "界面与语言",
-            description = "语言、外观与布局",
+            title = "外观与语言",
+            description = "语言、浅深主题、气泡样式与字体",
             entries =
                 listOf(
                     KiyoriNavigationSettingsEntrySpec(
@@ -224,21 +227,28 @@ internal val kiyoriAppearanceSettingsGroups =
                     ),
                     KiyoriNavigationSettingsEntrySpec(
                         title = "主题与外观",
-                        description = "浅深主题与 AI 对话外观",
+                        description = "浅深主题、字体字号、气泡样式与背景媒体",
                         icon = Icons.Default.Palette,
                         iconTone = KiyoriSemanticTone.PINK,
                         action = KiyoriAppearanceSettingsAction.OPEN_THEME,
                     ),
+                ),
+        ),
+        KiyoriNavigationSettingsGroupSpec(
+            title = "显示与排版",
+            description = "显示行为、边距与正文排版",
+            entries =
+                listOf(
                     KiyoriNavigationSettingsEntrySpec(
                         title = "全局显示",
-                        description = "显示、通知与运行行为",
+                        description = "工具折叠、通知提示与运行行为",
                         icon = Icons.Default.Visibility,
                         iconTone = KiyoriSemanticTone.GREEN,
                         action = KiyoriAppearanceSettingsAction.OPEN_GLOBAL_DISPLAY,
                     ),
                     KiyoriNavigationSettingsEntrySpec(
                         title = "布局调整",
-                        description = "调整 AI 对话输入区、设置栏和内容布局",
+                        description = "调整对话边距、行高、字距与段落间距",
                         icon = Icons.Default.Dashboard,
                         iconTone = KiyoriSemanticTone.ORANGE,
                         action = KiyoriAppearanceSettingsAction.OPEN_LAYOUT_ADJUSTMENT,
@@ -258,20 +268,27 @@ internal const val KIYORI_DATA_SETTINGS_PAGE_TITLE = "数据备份"
 internal val kiyoriDataSettingsGroups =
     listOf(
         KiyoriNavigationSettingsGroupSpec(
-            title = "数据管理",
-            description = "聊天与记忆数据",
+            title = "备份与恢复",
+            description = "聊天记录、角色卡、记忆库、模型配置与整机快照",
             entries =
                 listOf(
                     KiyoriNavigationSettingsEntrySpec(
                         title = "数据备份与恢复",
-                        description = "导入、导出或删除聊天记录和记忆库数据",
+                        description = "按模块导出导入、数据库自动备份与完整数据快照",
                         icon = Icons.Default.Backup,
                         iconTone = KiyoriSemanticTone.GREEN,
                         action = KiyoriDataSettingsAction.OPEN_BACKUP,
                     ),
+                ),
+        ),
+        KiyoriNavigationSettingsGroupSpec(
+            title = "对话与工作区整理",
+            description = "角色统计、批量分组与残留工作区清理",
+            entries =
+                listOf(
                     KiyoriNavigationSettingsEntrySpec(
                         title = "聊天历史管理",
-                        description = "统计、批量整理与导入导出",
+                        description = "统计、批量归类角色与分组、重建记忆与清理工作区",
                         icon = Icons.Default.History,
                         iconTone = KiyoriSemanticTone.BLUE,
                         action = KiyoriDataSettingsAction.OPEN_CHAT_HISTORY,
@@ -323,10 +340,42 @@ internal fun KiyoriAppearanceSettingsPage(
     onAction: (KiyoriAppearanceSettingsAction) -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val context = LocalContext.current
+    val preferencesManager =
+        remember(context) { UserPreferencesManager.getInstance(context.applicationContext) }
+    val useSystemTheme by preferencesManager.useSystemTheme.collectAsState(initial = false)
+    val themeMode by
+        preferencesManager.themeMode.collectAsState(initial = UserPreferencesManager.THEME_MODE_LIGHT)
+    val chatStyle by
+        preferencesManager.chatStyle.collectAsState(initial = UserPreferencesManager.CHAT_STYLE_CURSOR)
+    val currentLanguageCode = remember(context) { LocaleUtils.getCurrentLanguage(context) }
+    val currentLanguageLabel =
+        remember(currentLanguageCode) {
+            LocaleUtils.getSupportedLanguages()
+                .firstOrNull { it.code == currentLanguageCode }
+                ?.displayName
+        }
+    val themeSummary =
+        when {
+            useSystemTheme -> "跟随系统"
+            themeMode == UserPreferencesManager.THEME_MODE_DARK -> "深色"
+            else -> "浅色"
+        }
+    val styleSummary =
+        if (chatStyle == UserPreferencesManager.CHAT_STYLE_BUBBLE) "气泡" else "经典"
+
     KiyoriNavigationSettingsPage(
         title = "界面定制",
         groups = kiyoriAppearanceSettingsGroups,
         onAction = onAction,
+        valueProvider = { action ->
+            when (action) {
+                KiyoriAppearanceSettingsAction.OPEN_LANGUAGE -> currentLanguageLabel
+                KiyoriAppearanceSettingsAction.OPEN_THEME -> "$themeSummary · $styleSummary"
+                KiyoriAppearanceSettingsAction.OPEN_GLOBAL_DISPLAY -> null
+                KiyoriAppearanceSettingsAction.OPEN_LAYOUT_ADJUSTMENT -> null
+            }
+        },
         modifier = modifier,
     )
 }
@@ -336,10 +385,22 @@ internal fun KiyoriDataSettingsPage(
     onAction: (KiyoriDataSettingsAction) -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val context = LocalContext.current
+    val chatHistoryManager =
+        remember(context) { ChatHistoryManager.getInstance(context.applicationContext) }
+    val chatHistories by chatHistoryManager.chatHistoriesFlow.collectAsState(initial = emptyList())
+    val chatSummary = if (chatHistories.isNotEmpty()) "${chatHistories.size} 条对话" else null
+
     KiyoriNavigationSettingsPage(
         title = KIYORI_DATA_SETTINGS_PAGE_TITLE,
         groups = kiyoriDataSettingsGroups,
         onAction = onAction,
+        valueProvider = { action ->
+            when (action) {
+                KiyoriDataSettingsAction.OPEN_BACKUP -> null
+                KiyoriDataSettingsAction.OPEN_CHAT_HISTORY -> chatSummary
+            }
+        },
         modifier = modifier,
     )
 }
@@ -376,6 +437,7 @@ private fun <T> KiyoriNavigationSettingsPage(
     title: String,
     groups: List<KiyoriNavigationSettingsGroupSpec<T>>,
     onAction: (T) -> Unit,
+    valueProvider: (T) -> String? = { null },
     modifier: Modifier = Modifier,
 ) {
     val navigation = LocalKiyoriEmbeddedSettingsNavigation.current
@@ -397,6 +459,7 @@ private fun <T> KiyoriNavigationSettingsPage(
                         kind = KiyoriSettingsRowKind.NAVIGATION,
                         icon = entry.icon,
                         iconTone = entry.iconTone,
+                        value = valueProvider(entry.action),
                         onClick = { onAction(entry.action) },
                     )
                     if (index != group.entries.lastIndex) {

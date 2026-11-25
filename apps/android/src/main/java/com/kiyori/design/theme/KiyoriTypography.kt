@@ -1,7 +1,9 @@
 package com.kiyori.design.theme
 
 import androidx.compose.material3.Typography
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.unit.isSpecified
 import androidx.compose.ui.unit.sp
 
 private val Material3Typography = Typography()
@@ -29,26 +31,41 @@ val KiyoriTypography =
 fun applyFontFamilyToTypography(
     baseTypography: Typography,
     fontFamily: FontFamily?,
+): Typography = applyFontFamilyAndScaleToTypography(baseTypography, fontFamily, 1.0f)
+
+/** 将指定 FontFamily 与独立字号缩放一致地应用到完整 Material Typography。 */
+fun applyFontFamilyAndScaleToTypography(
+    baseTypography: Typography,
+    fontFamily: FontFamily?,
+    fontScale: Float,
 ): Typography {
-    if (fontFamily == null) {
+    val safeScale = fontScale.coerceIn(0.75f, 1.6f)
+    if (fontFamily == null && kotlin.math.abs(safeScale - 1.0f) < 0.001f) {
         return baseTypography
     }
 
+    fun TextStyle.transform(): TextStyle =
+        copy(
+            fontFamily = fontFamily ?: this.fontFamily,
+            fontSize = if (this.fontSize.isSpecified) this.fontSize * safeScale else this.fontSize,
+            lineHeight = if (this.lineHeight.isSpecified) this.lineHeight * safeScale else this.lineHeight,
+        )
+
     return Typography(
-        displayLarge = baseTypography.displayLarge.copy(fontFamily = fontFamily),
-        displayMedium = baseTypography.displayMedium.copy(fontFamily = fontFamily),
-        displaySmall = baseTypography.displaySmall.copy(fontFamily = fontFamily),
-        headlineLarge = baseTypography.headlineLarge.copy(fontFamily = fontFamily),
-        headlineMedium = baseTypography.headlineMedium.copy(fontFamily = fontFamily),
-        headlineSmall = baseTypography.headlineSmall.copy(fontFamily = fontFamily),
-        titleLarge = baseTypography.titleLarge.copy(fontFamily = fontFamily),
-        titleMedium = baseTypography.titleMedium.copy(fontFamily = fontFamily),
-        titleSmall = baseTypography.titleSmall.copy(fontFamily = fontFamily),
-        bodyLarge = baseTypography.bodyLarge.copy(fontFamily = fontFamily),
-        bodyMedium = baseTypography.bodyMedium.copy(fontFamily = fontFamily),
-        bodySmall = baseTypography.bodySmall.copy(fontFamily = fontFamily),
-        labelLarge = baseTypography.labelLarge.copy(fontFamily = fontFamily),
-        labelMedium = baseTypography.labelMedium.copy(fontFamily = fontFamily),
-        labelSmall = baseTypography.labelSmall.copy(fontFamily = fontFamily),
+        displayLarge = baseTypography.displayLarge.transform(),
+        displayMedium = baseTypography.displayMedium.transform(),
+        displaySmall = baseTypography.displaySmall.transform(),
+        headlineLarge = baseTypography.headlineLarge.transform(),
+        headlineMedium = baseTypography.headlineMedium.transform(),
+        headlineSmall = baseTypography.headlineSmall.transform(),
+        titleLarge = baseTypography.titleLarge.transform(),
+        titleMedium = baseTypography.titleMedium.transform(),
+        titleSmall = baseTypography.titleSmall.transform(),
+        bodyLarge = baseTypography.bodyLarge.transform(),
+        bodyMedium = baseTypography.bodyMedium.transform(),
+        bodySmall = baseTypography.bodySmall.transform(),
+        labelLarge = baseTypography.labelLarge.transform(),
+        labelMedium = baseTypography.labelMedium.transform(),
+        labelSmall = baseTypography.labelSmall.transform(),
     )
 }

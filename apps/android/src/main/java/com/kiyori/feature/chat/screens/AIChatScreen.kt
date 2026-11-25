@@ -361,6 +361,10 @@ val actualViewModel: ChatViewModel =
         preferencesManager.bubbleUserTextColor.collectAsState(initial = null)
     val bubbleAiTextColorValue by
         preferencesManager.bubbleAiTextColor.collectAsState(initial = null)
+    val bubbleUserShowBubble by
+        preferencesManager.bubbleUserShowBubble.collectAsState(initial = true)
+    val bubbleAiShowBubble by
+        preferencesManager.bubbleAiShowBubble.collectAsState(initial = true)
     val bubbleUserUseImage by
         preferencesManager.bubbleUserUseImage.collectAsState(initial = false)
     val bubbleAiUseImage by
@@ -715,6 +719,10 @@ val actualViewModel: ChatViewModel =
         }
     val userTextColor =
         when {
+            !bubbleUserShowBubble && chatStyle == ChatStyle.BUBBLE && bubbleCustomUserTextColor != null ->
+                bubbleCustomUserTextColor
+            !bubbleUserShowBubble ->
+                MaterialTheme.colorScheme.onSurface
             chatStyle == ChatStyle.CURSOR && cursorUserBubbleFollowTheme ->
                 MaterialTheme.colorScheme.onPrimaryContainer
             chatStyle == ChatStyle.BUBBLE && bubbleCustomUserTextColor != null ->
@@ -723,6 +731,10 @@ val actualViewModel: ChatViewModel =
         }
     val aiTextColor =
         when {
+            !bubbleAiShowBubble && chatStyle == ChatStyle.BUBBLE && bubbleCustomAiTextColor != null ->
+                bubbleCustomAiTextColor
+            !bubbleAiShowBubble ->
+                MaterialTheme.colorScheme.onSurface
             chatStyle == ChatStyle.BUBBLE && bubbleCustomAiTextColor != null ->
                 bubbleCustomAiTextColor
             chatStyle == ChatStyle.BUBBLE ->

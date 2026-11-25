@@ -1,16 +1,10 @@
 package com.kiyori.feature.settings.screens.theme
 
-import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.padding
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardColors
-import androidx.compose.material3.HorizontalDivider
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Switch
-import androidx.compose.material3.Text
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Keyboard
+import androidx.compose.material.icons.outlined.Layers
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -18,18 +12,24 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
-import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.unit.dp
 import com.ai.assistance.operit.R
 import com.kiyori.data.preferences.UserPreferencesManager
-import com.kiyori.feature.settings.components.ChatStyleOption
+import com.kiyori.design.theme.KiyoriSemanticTone
+import com.kiyori.feature.settings.components.KiyoriSettingsChoiceChipsRow
+import com.kiyori.feature.settings.components.KiyoriSettingsSectionCard
+import com.kiyori.feature.settings.components.KiyoriSettingsSectionDivider
+import com.kiyori.feature.settings.components.KiyoriSettingsSwitchRow
+
+private enum class InputGlassMaterial {
+    NONE,
+    LIQUID_GLASS,
+    WATER_GLASS,
+}
 
 @Composable
 internal fun ThemeSettingsInputTab(
     shared: ThemeSettingsShared,
-    cardColors: CardColors,
     onShowSaveSuccessMessage: () -> Unit,
 ) {
     val preferencesManager = shared.preferencesManager
@@ -41,6 +41,7 @@ internal fun ThemeSettingsInputTab(
     val chatInputLiquidGlassRaw by preferencesManager.chatInputLiquidGlass.collectAsState(initial = false)
     val chatInputWaterGlass by preferencesManager.chatInputWaterGlass.collectAsState(initial = false)
     val chatInputLiquidGlass = chatInputLiquidGlassRaw && !chatInputWaterGlass
+
     var inputStyleInput by remember { mutableStateOf(inputStyle) }
     var chatInputTransparentInput by remember { mutableStateOf(chatInputTransparent) }
     var chatInputFloatingInput by remember { mutableStateOf(chatInputFloating) }
@@ -61,153 +62,105 @@ internal fun ThemeSettingsInputTab(
         chatInputWaterGlassInput = chatInputWaterGlass
     }
 
-    Card(modifier = Modifier.fillMaxWidth().padding(bottom = 16.dp), colors = cardColors) {
-        Column(modifier = Modifier.padding(16.dp)) {
-            Text(
-                text = stringResource(id = R.string.input_style_title),
-                style = MaterialTheme.typography.titleMedium,
-                modifier = Modifier.padding(bottom = 4.dp),
-            )
-            Text(
-                text = stringResource(id = R.string.input_style_desc),
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.padding(bottom = 8.dp),
-            )
-
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                ChatStyleOption(
-                    title = stringResource(id = R.string.input_style_classic),
-                    selected = inputStyleInput == UserPreferencesManager.INPUT_STYLE_CLASSIC,
-                    modifier = Modifier.weight(1f),
-                ) {
-                    inputStyleInput = UserPreferencesManager.INPUT_STYLE_CLASSIC
-                    shared.saveThemeSettingsWithCharacterCard {
-                        preferencesManager.saveThemeSettings(
-                            inputStyle = UserPreferencesManager.INPUT_STYLE_CLASSIC,
-                        )
-                    }
-                    onShowSaveSuccessMessage()
-                }
-
-                ChatStyleOption(
-                    title = stringResource(id = R.string.input_style_agent),
-                    selected = inputStyleInput == UserPreferencesManager.INPUT_STYLE_AGENT,
-                    modifier = Modifier.weight(1f),
-                ) {
-                    inputStyleInput = UserPreferencesManager.INPUT_STYLE_AGENT
-                    shared.saveThemeSettingsWithCharacterCard {
-                        preferencesManager.saveThemeSettings(
-                            inputStyle = UserPreferencesManager.INPUT_STYLE_AGENT,
-                        )
-                    }
-                    onShowSaveSuccessMessage()
-                }
-            }
+    val selectedGlassMaterial =
+        when {
+            chatInputWaterGlassInput -> InputGlassMaterial.WATER_GLASS
+            chatInputLiquidGlassInput -> InputGlassMaterial.LIQUID_GLASS
+            else -> InputGlassMaterial.NONE
         }
-    }
 
-    Card(modifier = Modifier.fillMaxWidth().padding(bottom = 16.dp), colors = cardColors) {
-        Column(modifier = Modifier.padding(16.dp)) {
-            Text(
-                text = stringResource(id = R.string.theme_chat_input_transparent_title),
-                style = MaterialTheme.typography.titleMedium,
-                modifier = Modifier.padding(bottom = 8.dp),
-            )
-            ThemeSettingsInputSwitch(
-                title = stringResource(id = R.string.theme_chat_input_transparent),
-                description = stringResource(id = R.string.theme_chat_input_transparent_desc),
-                checked = chatInputTransparentInput,
-                onCheckedChange = {
-                    chatInputTransparentInput = it
-                    shared.saveThemeSettingsWithCharacterCard {
-                        preferencesManager.saveThemeSettings(chatInputTransparent = it)
-                    }
-                    onShowSaveSuccessMessage()
-                },
-            )
-            HorizontalDivider(modifier = Modifier.padding(vertical = 8.dp))
-            ThemeSettingsInputSwitch(
-                title = stringResource(id = R.string.theme_chat_input_floating),
-                description = stringResource(id = R.string.theme_chat_input_floating_desc),
-                checked = chatInputFloatingInput,
-                onCheckedChange = {
-                    chatInputFloatingInput = it
-                    shared.saveThemeSettingsWithCharacterCard {
-                        preferencesManager.saveThemeSettings(chatInputFloating = it)
-                    }
-                    onShowSaveSuccessMessage()
-                },
-            )
+    InputBarLivePreviewCard(
+        inputStyle = inputStyleInput,
+        transparent = chatInputTransparentInput,
+        floating = chatInputFloatingInput,
+        liquidGlass = chatInputLiquidGlassInput,
+        waterGlass = chatInputWaterGlassInput,
+    )
 
-            if (chatInputTransparentInput) {
-                HorizontalDivider(modifier = Modifier.padding(vertical = 8.dp))
-                ThemeSettingsInputSwitch(
-                    title = stringResource(id = R.string.theme_chat_input_liquid_glass),
-                    description = stringResource(id = R.string.theme_chat_input_liquid_glass_desc),
-                    checked = chatInputLiquidGlassInput,
-                    onCheckedChange = {
-                        chatInputLiquidGlassInput = it
-                        if (it) {
-                            chatInputWaterGlassInput = false
-                        }
-                        shared.saveThemeSettingsWithCharacterCard {
-                            preferencesManager.saveThemeSettings(
-                                chatInputLiquidGlass = it,
-                                chatInputWaterGlass = if (it) false else null,
-                            )
-                        }
-                        onShowSaveSuccessMessage()
-                    },
-                )
-                HorizontalDivider(modifier = Modifier.padding(vertical = 8.dp))
-                ThemeSettingsInputSwitch(
-                    title = stringResource(id = R.string.theme_chat_input_water_glass),
-                    description = stringResource(id = R.string.theme_chat_input_water_glass_desc),
-                    checked = chatInputWaterGlassInput,
-                    onCheckedChange = {
-                        chatInputWaterGlassInput = it
-                        if (it) {
-                            chatInputLiquidGlassInput = false
-                        }
-                        shared.saveThemeSettingsWithCharacterCard {
-                            preferencesManager.saveThemeSettings(
-                                chatInputWaterGlass = it,
-                                chatInputLiquidGlass = if (it) false else null,
-                            )
-                        }
-                        onShowSaveSuccessMessage()
-                    },
-                )
-            }
-        }
-    }
-}
-
-@Composable
-private fun ThemeSettingsInputSwitch(
-    title: String,
-    description: String,
-    checked: Boolean,
-    onCheckedChange: (Boolean) -> Unit,
-) {
-    Row(
-        modifier = Modifier.fillMaxWidth().padding(bottom = 8.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.SpaceBetween,
+    KiyoriSettingsSectionCard(
+        title = stringResource(R.string.input_style_title),
+        subtitle = stringResource(R.string.input_style_desc),
+        icon = Icons.Default.Keyboard,
+        iconTone = KiyoriSemanticTone.CYAN,
     ) {
-        Column(modifier = Modifier.weight(1f)) {
-            Text(text = title, style = MaterialTheme.typography.bodyMedium)
-            Text(
-                text = description,
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
+        KiyoriSettingsChoiceChipsRow(
+            title = stringResource(R.string.input_style_title),
+            options =
+                listOf(
+                    UserPreferencesManager.INPUT_STYLE_CLASSIC to stringResource(R.string.input_style_classic),
+                    UserPreferencesManager.INPUT_STYLE_AGENT to stringResource(R.string.input_style_agent),
+                ),
+            selected = inputStyleInput,
+            onSelect = { style ->
+                inputStyleInput = style
+                shared.saveThemeSettingsWithCharacterCard {
+                    preferencesManager.saveThemeSettings(inputStyle = style)
+                }
+                onShowSaveSuccessMessage()
+            },
+        )
+    }
+
+    KiyoriSettingsSectionCard(
+        title = stringResource(R.string.theme_chat_input_transparent_title),
+        subtitle = stringResource(R.string.theme_chat_input_floating_desc),
+        icon = Icons.Outlined.Layers,
+        iconTone = KiyoriSemanticTone.BLUE,
+    ) {
+        KiyoriSettingsSwitchRow(
+            title = stringResource(R.string.theme_chat_input_transparent),
+            description = stringResource(R.string.theme_chat_input_transparent_desc),
+            checked = chatInputTransparentInput,
+            onCheckedChange = {
+                chatInputTransparentInput = it
+                shared.saveThemeSettingsWithCharacterCard {
+                    preferencesManager.saveThemeSettings(chatInputTransparent = it)
+                }
+                onShowSaveSuccessMessage()
+            },
+        )
+        KiyoriSettingsSectionDivider()
+        KiyoriSettingsSwitchRow(
+            title = stringResource(R.string.theme_chat_input_floating),
+            description = stringResource(R.string.theme_chat_input_floating_desc),
+            checked = chatInputFloatingInput,
+            onCheckedChange = {
+                chatInputFloatingInput = it
+                shared.saveThemeSettingsWithCharacterCard {
+                    preferencesManager.saveThemeSettings(chatInputFloating = it)
+                }
+                onShowSaveSuccessMessage()
+            },
+        )
+
+        AnimatedVisibility(visible = chatInputTransparentInput) {
+            Column {
+                KiyoriSettingsSectionDivider()
+                KiyoriSettingsChoiceChipsRow(
+                    title = stringResource(R.string.theme_input_glass_material_title),
+                    description = stringResource(R.string.theme_chat_input_liquid_glass_desc),
+                    options =
+                        listOf(
+                            InputGlassMaterial.NONE to stringResource(R.string.theme_bubble_material_none),
+                            InputGlassMaterial.LIQUID_GLASS to stringResource(R.string.theme_bubble_material_liquid_glass),
+                            InputGlassMaterial.WATER_GLASS to stringResource(R.string.theme_bubble_material_water_glass),
+                        ),
+                    selected = selectedGlassMaterial,
+                    onSelect = { material ->
+                        val liquid = material == InputGlassMaterial.LIQUID_GLASS
+                        val water = material == InputGlassMaterial.WATER_GLASS
+                        chatInputLiquidGlassInput = liquid
+                        chatInputWaterGlassInput = water
+                        shared.saveThemeSettingsWithCharacterCard {
+                            preferencesManager.saveThemeSettings(
+                                chatInputLiquidGlass = liquid,
+                                chatInputWaterGlass = water,
+                            )
+                        }
+                        onShowSaveSuccessMessage()
+                    },
+                )
+            }
         }
-        Switch(checked = checked, onCheckedChange = onCheckedChange)
     }
 }
-

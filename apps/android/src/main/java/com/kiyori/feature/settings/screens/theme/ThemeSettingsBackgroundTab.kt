@@ -4,15 +4,16 @@ package com.kiyori.feature.settings.screens.theme
 
 import android.content.Context
 import android.net.Uri
-import android.widget.Toast
 import androidx.activity.compose.ManagedActivityResultLauncher
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.material3.CardColors
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -27,16 +28,16 @@ import com.canhub.cropper.CropImageOptions
 import com.kiyori.data.preferences.UserPreferencesManager
 import com.kiyori.feature.settings.sections.SaveThemeSettingsAction
 import com.kiyori.feature.settings.sections.ThemeSettingsBackgroundSection
+import com.kiyori.feature.settings.sections.ThemeSettingsCharacterBindingInfoCard
 import com.kiyori.platform.util.AppLogger
 import com.kiyori.platform.util.FileUtils
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
-import androidx.compose.runtime.mutableFloatStateOf
 
 @Composable
 internal fun ThemeSettingsBackgroundTab(
     shared: ThemeSettingsShared,
-    cardColors: androidx.compose.material3.CardColors,
+    cardColors: CardColors,
     scrollState: androidx.compose.foundation.ScrollState,
     onShowSaveSuccessMessage: () -> Unit,
 ) {
@@ -51,6 +52,7 @@ internal fun ThemeSettingsBackgroundTab(
     val videoBackgroundLoop by preferencesManager.videoBackgroundLoop.collectAsState(initial = true)
     val useBackgroundBlur by preferencesManager.useBackgroundBlur.collectAsState(initial = false)
     val backgroundBlurRadius by preferencesManager.backgroundBlurRadius.collectAsState(initial = 10f)
+
     var useBackgroundImageInput by remember { mutableStateOf(useBackgroundImage) }
     var backgroundImageUriInput by remember { mutableStateOf(backgroundImageUri) }
     var backgroundImageOpacityInput by remember { mutableFloatStateOf(backgroundImageOpacity) }
@@ -79,6 +81,7 @@ internal fun ThemeSettingsBackgroundTab(
         useBackgroundBlurInput = useBackgroundBlur
         backgroundBlurRadiusInput = backgroundBlurRadius
     }
+
     val runtime = rememberThemeSettingsBackgroundRuntime(
         context = shared.context,
         scope = shared.scope,
@@ -92,11 +95,18 @@ internal fun ThemeSettingsBackgroundTab(
         onBackgroundMediaTypeInputChange = { backgroundMediaTypeInput = it },
         videoBackgroundMutedInput = videoBackgroundMutedInput,
         videoBackgroundLoopInput = videoBackgroundLoopInput,
+        onFeedback = shared.onFeedback,
         onShowSaveSuccessMessage = onShowSaveSuccessMessage,
     )
 
-    ThemeSettingsBackgroundSection(
+    ThemeSettingsCharacterBindingInfoCard(
+        aiAvatarUri = shared.activeThemeTargetAvatarUri,
+        activeCharacterName = shared.activeThemeTargetName,
+        isGroupTarget = shared.isGroupThemeTarget,
         cardColors = cardColors,
+    )
+
+    ThemeSettingsBackgroundSection(
         context = shared.context,
         preferencesManager = preferencesManager,
         saveThemeSettingsWithCharacterCard = shared.saveThemeSettingsWithCharacterCard,
@@ -109,6 +119,13 @@ internal fun ThemeSettingsBackgroundTab(
         backgroundMediaTypeInput = backgroundMediaTypeInput,
         onBackgroundMediaTypeInputChange = { backgroundMediaTypeInput = it },
         backgroundImageUriInput = backgroundImageUriInput,
+        onClearBackgroundMedia = {
+            backgroundImageUriInput = null
+            shared.saveThemeSettingsWithCharacterCard {
+                preferencesManager.saveThemeSettings(backgroundImageUri = "")
+            }
+            shared.onFeedback(shared.context.getString(R.string.theme_bg_cleared))
+        },
         backgroundImageOpacityInput = backgroundImageOpacityInput,
         onBackgroundImageOpacityInputChange = { backgroundImageOpacityInput = it },
         videoBackgroundMutedInput = videoBackgroundMutedInput,
@@ -119,6 +136,7 @@ internal fun ThemeSettingsBackgroundTab(
         onUseBackgroundBlurInputChange = { useBackgroundBlurInput = it },
         backgroundBlurRadiusInput = backgroundBlurRadiusInput,
         onBackgroundBlurRadiusInputChange = { backgroundBlurRadiusInput = it },
+        onFeedback = shared.onFeedback,
     )
 }
 
@@ -142,6 +160,7 @@ internal fun rememberThemeSettingsBackgroundRuntime(
     onBackgroundMediaTypeInputChange: (String) -> Unit,
     videoBackgroundMutedInput: Boolean,
     videoBackgroundLoopInput: Boolean,
+    onFeedback: (String) -> Unit,
     onShowSaveSuccessMessage: () -> Unit,
 ): ThemeSettingsBackgroundRuntime {
     val exoPlayer = remember {
@@ -192,40 +211,25 @@ internal fun rememberThemeSettingsBackgroundRuntime(
             if (uriString.startsWith("content://")) {
                 try {
                     val uri = Uri.parse(uriString)
-                    scope.launch {
-                        val internalUri =
-                            FileUtils.copyFileToInternalStorage(
-                                context,
-                                uri,
-                                "migrated_background",
-                            )
-                        if (internalUri != null) {
-                            AppLogger.d(
-                                "ThemeSettings",
-                                "Migrated background image to: $internalUri",
-                            )
-                            preferencesManager.saveThemeSettings(
-                                backgroundImageUri = internalUri.toString(),
-                            )
-                            onBackgroundImageUriInputChange(internalUri.toString())
-                            Toast.makeText(
-                                context,
-                                context.getString(R.string.background_image_migrated),
-                                Toast.LENGTH_SHORT,
-                            ).show()
-                        }
+                    val internalUri =
+                        FileUtils.copyFileToInternalStorage(
+                            context,
+                            uri,
+                            "migrated_background",
+                        )
+                    if (internalUri != null) {
+                        AppLogger.d("ThemeSettings", "Migrated background image to: $internalUri")
+                        preferencesManager.saveThemeSettings(
+                            backgroundImageUri = internalUri.toString(),
+                        )
+                        onBackgroundImageUriInputChange(internalUri.toString())
+                        onFeedback(context.getString(R.string.background_image_migrated))
                     }
                 } catch (e: Exception) {
                     AppLogger.e("ThemeSettings", "Error migrating background image", e)
-                    scope.launch {
-                        preferencesManager.saveThemeSettings(useBackgroundImage = false)
-                        onUseBackgroundImageInputChange(false)
-                        Toast.makeText(
-                            context,
-                            context.getString(R.string.background_image_access_failed),
-                            Toast.LENGTH_LONG,
-                        ).show()
-                    }
+                    preferencesManager.saveThemeSettings(useBackgroundImage = false)
+                    onUseBackgroundImageInputChange(false)
+                    onFeedback(context.getString(R.string.background_image_access_failed))
                 }
             }
         }
@@ -245,6 +249,11 @@ internal fun rememberThemeSettingsBackgroundRuntime(
                 exoPlayer.play()
             } catch (e: Exception) {
                 AppLogger.e("ThemeSettings", "更新视频来源错误", e)
+            }
+        } else {
+            runCatching {
+                exoPlayer.stop()
+                exoPlayer.clearMediaItems()
             }
         }
     }
@@ -278,34 +287,23 @@ internal fun rememberThemeSettingsBackgroundRuntime(
                                 )
                             }
                             onShowSaveSuccessMessage()
-                            Toast.makeText(
-                                context,
-                                context.getString(R.string.theme_image_saved),
-                                Toast.LENGTH_SHORT,
-                            ).show()
+                            onFeedback(context.getString(R.string.theme_image_saved))
                         } else {
-                            Toast.makeText(
-                                context,
-                                context.getString(R.string.theme_copy_failed),
-                                Toast.LENGTH_LONG,
-                            ).show()
+                            onFeedback(context.getString(R.string.theme_copy_failed))
                         }
                     }
                 }
             } else if (result.error != null) {
-                Toast.makeText(
-                    context,
+                onFeedback(
                     context.getString(R.string.theme_image_crop_failed, result.error!!.message),
-                    Toast.LENGTH_LONG,
-                ).show()
+                )
             }
         }
 
     fun launchImageCrop(uri: Uri) {
-        var primaryColor: Int
-        var onPrimaryColor: Int
-        var surfaceColor: Int
-        var statusBarColor: Int
+        var resolvedPrimaryColor: Int
+        var resolvedOnPrimaryColor: Int
+        var resolvedSurfaceColor: Int
 
         val isNightMode =
             context.resources.configuration.uiMode and
@@ -315,29 +313,21 @@ internal fun rememberThemeSettingsBackgroundRuntime(
         try {
             val typedValue = android.util.TypedValue()
             context.theme.resolveAttribute(android.R.attr.colorPrimary, typedValue, true)
-            primaryColor = typedValue.data
-
-            try {
-                context.theme.resolveAttribute(android.R.attr.colorPrimaryDark, typedValue, true)
-                statusBarColor = typedValue.data
-            } catch (e: Exception) {
-                statusBarColor = primaryColor
-            }
+            resolvedPrimaryColor = typedValue.data
 
             context.theme.resolveAttribute(android.R.attr.colorBackground, typedValue, true)
-            surfaceColor = typedValue.data
+            resolvedSurfaceColor = typedValue.data
 
             context.theme.resolveAttribute(
                 com.google.android.material.R.attr.colorOnPrimary,
                 typedValue,
                 true,
             )
-            onPrimaryColor = typedValue.data
-        } catch (e: Exception) {
-            primaryColor = if (isNightMode) 0xFFF1F3F4.toInt() else 0xFF202124.toInt()
-            statusBarColor = primaryColor
-            surfaceColor = if (isNightMode) 0xFF121212.toInt() else 0xFFFFFFFF.toInt()
-            onPrimaryColor = if (isNightMode) 0xFF202124.toInt() else 0xFFFFFFFF.toInt()
+            resolvedOnPrimaryColor = typedValue.data
+        } catch (_: Exception) {
+            resolvedPrimaryColor = if (isNightMode) 0xFFF1F3F4.toInt() else 0xFF202124.toInt()
+            resolvedSurfaceColor = if (isNightMode) 0xFF121212.toInt() else 0xFFFFFFFF.toInt()
+            resolvedOnPrimaryColor = if (isNightMode) 0xFF202124.toInt() else 0xFFFFFFFF.toInt()
         }
 
         val cropOptions =
@@ -350,13 +340,12 @@ internal fun rememberThemeSettingsBackgroundRuntime(
                     fixAspectRatio = false
                     cropMenuCropButtonTitle = context.getString(R.string.theme_crop_done)
                     activityTitle = context.getString(R.string.theme_crop_image)
-                    toolbarColor = primaryColor
-                    toolbarBackButtonColor = onPrimaryColor
-                    toolbarTitleColor = onPrimaryColor
-                    activityBackgroundColor = surfaceColor
-                    backgroundColor = surfaceColor
-                    statusBarColor = statusBarColor
-                    activityMenuIconColor = onPrimaryColor
+                    toolbarColor = resolvedPrimaryColor
+                    toolbarBackButtonColor = resolvedOnPrimaryColor
+                    toolbarTitleColor = resolvedOnPrimaryColor
+                    activityBackgroundColor = resolvedSurfaceColor
+                    backgroundColor = resolvedSurfaceColor
+                    activityMenuIconColor = resolvedOnPrimaryColor
                     showCropOverlay = true
                     showProgressBar = true
                     multiTouchEnabled = true
@@ -368,8 +357,7 @@ internal fun rememberThemeSettingsBackgroundRuntime(
 
     val mediaPickerLauncher =
         // 文档浏览不受 OEM 相册目录过滤影响；选中后继续复制到现有私有存储。
-        rememberLauncherForActivityResult(contract = ActivityResultContracts.OpenDocument()) {
-                uri: Uri? ->
+        rememberLauncherForActivityResult(contract = ActivityResultContracts.OpenDocument()) { uri: Uri? ->
             if (uri != null) {
                 val isVideo = FileUtils.isVideoFile(context, uri)
 
@@ -377,11 +365,7 @@ internal fun rememberThemeSettingsBackgroundRuntime(
                     val isVideoSizeAcceptable = FileUtils.checkVideoSize(context, uri, 30)
 
                     if (!isVideoSizeAcceptable) {
-                        Toast.makeText(
-                            context,
-                            context.getString(R.string.theme_video_too_large),
-                            Toast.LENGTH_LONG,
-                        ).show()
+                        onFeedback(context.getString(R.string.theme_video_too_large))
                         return@rememberLauncherForActivityResult
                     }
 
@@ -400,17 +384,9 @@ internal fun rememberThemeSettingsBackgroundRuntime(
                                 )
                             }
                             onShowSaveSuccessMessage()
-                            Toast.makeText(
-                                context,
-                                context.getString(R.string.theme_video_saved),
-                                Toast.LENGTH_SHORT,
-                            ).show()
+                            onFeedback(context.getString(R.string.theme_video_saved))
                         } else {
-                            Toast.makeText(
-                                context,
-                                context.getString(R.string.theme_copy_failed),
-                                Toast.LENGTH_LONG,
-                            ).show()
+                            onFeedback(context.getString(R.string.theme_copy_failed))
                         }
                     }
                 } else {

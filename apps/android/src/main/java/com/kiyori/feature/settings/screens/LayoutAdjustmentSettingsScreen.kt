@@ -1,410 +1,374 @@
 package com.kiyori.feature.settings.screens
 
-import androidx.compose.foundation.background
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.text.BasicTextField
-import androidx.compose.foundation.text.KeyboardActions
-import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Visibility
+import androidx.compose.material.icons.filled.ExpandLess
+import androidx.compose.material.icons.filled.ExpandMore
+import androidx.compose.material.icons.filled.RestartAlt
+import androidx.compose.material.icons.outlined.FormatLineSpacing
 import androidx.compose.material.icons.outlined.Tune
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material.icons.outlined.Visibility
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.input.ImeAction
-import androidx.compose.ui.text.input.KeyboardType
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import com.ai.assistance.operit.R
 import com.kiyori.data.preferences.UserPreferencesManager
+import com.kiyori.design.theme.AiMarkdownTextLayoutSettings
+import com.kiyori.design.theme.KiyoriSemanticTone
 import com.kiyori.design.theme.KiyoriUiShapes
-import com.kiyori.design.theme.ProvideAiMarkdownTextLayoutSettings
+import com.kiyori.design.theme.LocalAiMarkdownTextLayoutSettings
+import com.kiyori.design.theme.LocalKiyoriSettingsColors
+import com.kiyori.feature.settings.components.KiyoriSettingsSectionCard
+import com.kiyori.feature.settings.components.KiyoriSettingsSectionDivider
+import com.kiyori.feature.settings.components.KiyoriSettingsSliderRow
 import com.kiyori.ui.common.displays.MarkdownTextComposable
-import com.kiyori.ui.components.kiyoriIconColor
+import com.kiyori.ui.components.KiyoriConfirmDialog
+import com.kiyori.ui.components.KiyoriSemanticIconBadge
+import com.kiyori.ui.components.rememberKiyoriSnackbarFeedback
+import com.kiyori.ui.components.settings.KiyoriSettingsGroupCard
 import com.kiyori.ui.components.settings.KiyoriSettingsWorkspacePage
-import java.text.DecimalFormat
+import java.util.Locale
+import kotlin.math.roundToInt
 import kotlinx.coroutines.launch
 
-@OptIn(ExperimentalMaterial3Api::class)
+private const val DEFAULT_BUTTON_END_PADDING = 2f
+private const val DEFAULT_CHAT_AREA_HORIZONTAL_PADDING = 16f
+private const val DEFAULT_LINE_HEIGHT_MULTIPLIER = 1f
+private const val DEFAULT_LETTER_SPACING = 0f
+private const val DEFAULT_PARAGRAPH_SPACING = 12f
+
 @Composable
 fun LayoutAdjustmentSettingsScreen(
-    onNavigateBack: () -> Unit
+    onNavigateBack: () -> Unit,
 ) {
     val context = LocalContext.current
+    val resources = LocalResources.current
     val userPreferences = remember { UserPreferencesManager.getInstance(context) }
     val scope = rememberCoroutineScope()
+    val feedback = rememberKiyoriSnackbarFeedback()
 
-    val chatSettingsButtonEndPadding by userPreferences.chatSettingsButtonEndPadding.collectAsState(initial = 2f)
-    val chatAreaHorizontalPadding by userPreferences.chatAreaHorizontalPadding.collectAsState(initial = 16f)
-    val aiMarkdownLineHeightMultiplier by userPreferences.aiMarkdownLineHeightMultiplier.collectAsState(initial = 1f)
-    val aiMarkdownLetterSpacing by userPreferences.aiMarkdownLetterSpacing.collectAsState(initial = 0f)
-    val aiMarkdownParagraphSpacing by userPreferences.aiMarkdownParagraphSpacing.collectAsState(initial = 12f)
+    val chatSettingsButtonEndPadding by userPreferences.chatSettingsButtonEndPadding.collectAsState(initial = DEFAULT_BUTTON_END_PADDING)
+    val chatAreaHorizontalPadding by userPreferences.chatAreaHorizontalPadding.collectAsState(initial = DEFAULT_CHAT_AREA_HORIZONTAL_PADDING)
+    val aiMarkdownLineHeightMultiplier by userPreferences.aiMarkdownLineHeightMultiplier.collectAsState(initial = DEFAULT_LINE_HEIGHT_MULTIPLIER)
+    val aiMarkdownLetterSpacing by userPreferences.aiMarkdownLetterSpacing.collectAsState(initial = DEFAULT_LETTER_SPACING)
+    val aiMarkdownParagraphSpacing by userPreferences.aiMarkdownParagraphSpacing.collectAsState(initial = DEFAULT_PARAGRAPH_SPACING)
 
-    val sectionContainerColor = MaterialTheme.colorScheme.surfaceContainerLow
-    val itemBackgroundColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.35f)
+    var draftButtonEndPadding by remember { mutableFloatStateOf(chatSettingsButtonEndPadding) }
+    var draftHorizontalPadding by remember { mutableFloatStateOf(chatAreaHorizontalPadding) }
+    var draftLineHeight by remember { mutableFloatStateOf(aiMarkdownLineHeightMultiplier) }
+    var draftLetterSpacing by remember { mutableFloatStateOf(aiMarkdownLetterSpacing) }
+    var draftParagraphSpacing by remember { mutableFloatStateOf(aiMarkdownParagraphSpacing) }
+    var previewExpanded by rememberSaveable { mutableStateOf(true) }
+    var showResetDialog by remember { mutableStateOf(false) }
+
+    LaunchedEffect(chatSettingsButtonEndPadding) { draftButtonEndPadding = chatSettingsButtonEndPadding }
+    LaunchedEffect(chatAreaHorizontalPadding) { draftHorizontalPadding = chatAreaHorizontalPadding }
+    LaunchedEffect(aiMarkdownLineHeightMultiplier) { draftLineHeight = aiMarkdownLineHeightMultiplier }
+    LaunchedEffect(aiMarkdownLetterSpacing) { draftLetterSpacing = aiMarkdownLetterSpacing }
+    LaunchedEffect(aiMarkdownParagraphSpacing) { draftParagraphSpacing = aiMarkdownParagraphSpacing }
 
     KiyoriSettingsWorkspacePage(
         title = stringResource(R.string.screen_title_layout_adjustment),
         onBack = onNavigateBack,
+        snackbarHostState = feedback.hostState,
     ) { paddingValues ->
         Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(paddingValues)
-                .padding(horizontal = 16.dp, vertical = 12.dp)
-                .verticalScroll(rememberScrollState()),
-            verticalArrangement = Arrangement.spacedBy(12.dp)
+            modifier = Modifier.fillMaxSize().padding(paddingValues),
         ) {
-            Text(
-                text = stringResource(R.string.layout_adjustment_description),
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-
-            SectionTitle(
-                text = stringResource(R.string.layout_adjustment_settings_title),
-                icon = Icons.Outlined.Tune
-            )
-
-            SettingsSectionCard(containerColor = sectionContainerColor) {
-                CompactEditableFloatSettingItem(
-                    title = stringResource(R.string.chat_settings_button_end_padding),
-                    description = stringResource(R.string.chat_settings_button_end_padding_desc),
-                    currentValue = chatSettingsButtonEndPadding,
-                    onSave = { newValue ->
-                        scope.launch {
-                            userPreferences.saveChatSettingsButtonEndPadding(newValue)
-                        }
-                    },
-                    defaultValue = 2f,
-                    unitLabel = "dp",
-                    backgroundColor = itemBackgroundColor
-                )
-
-                CompactEditableFloatSettingItem(
-                    title = stringResource(R.string.chat_area_horizontal_padding),
-                    description = stringResource(R.string.chat_area_horizontal_padding_desc),
-                    currentValue = chatAreaHorizontalPadding,
-                    onSave = { newValue ->
-                        scope.launch {
-                            userPreferences.saveChatAreaHorizontalPadding(newValue)
-                        }
-                    },
-                    defaultValue = 16f,
-                    unitLabel = "dp",
-                    backgroundColor = itemBackgroundColor
-                )
-
-                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-
-                CompactEditableFloatSettingItem(
-                    title = stringResource(R.string.global_text_line_height_multiplier),
-                    description = stringResource(R.string.global_text_line_height_multiplier_desc),
-                    currentValue = aiMarkdownLineHeightMultiplier,
-                    onSave = { newValue ->
-                        scope.launch {
-                            userPreferences.saveAiMarkdownLineHeightMultiplier(newValue)
-                        }
-                    },
-                    defaultValue = 1f,
-                    unitLabel = "x",
-                    valueRange = 0.8f..2.0f,
-                    backgroundColor = itemBackgroundColor
-                )
-
-                CompactEditableFloatSettingItem(
-                    title = stringResource(R.string.global_text_letter_spacing),
-                    description = stringResource(R.string.global_text_letter_spacing_desc),
-                    currentValue = aiMarkdownLetterSpacing,
-                    onSave = { newValue ->
-                        scope.launch {
-                            userPreferences.saveAiMarkdownLetterSpacing(newValue)
-                        }
-                    },
-                    defaultValue = 0f,
-                    unitLabel = "sp",
-                    valueRange = -1f..8f,
-                    backgroundColor = itemBackgroundColor
-                )
-
-                CompactEditableFloatSettingItem(
-                    title = stringResource(R.string.global_text_paragraph_spacing),
-                    description = stringResource(R.string.global_text_paragraph_spacing_desc),
-                    currentValue = aiMarkdownParagraphSpacing,
-                    onSave = { newValue ->
-                        scope.launch {
-                            userPreferences.saveAiMarkdownParagraphSpacing(newValue)
-                        }
-                    },
-                    defaultValue = 12f,
-                    unitLabel = "dp",
-                    valueRange = 0f..48f,
-                    backgroundColor = itemBackgroundColor
-                )
-
-            }
-
-            SectionTitle(
-                text = stringResource(R.string.layout_adjustment_preview_title),
-                icon = Icons.Default.Visibility
-            )
-
-            LayoutAdjustmentPreviewCard(
+            // 置顶实时排版预览区：拖动任一滑块即刻反馈，不再需要上下反复滚动确认。
+            PinnedLayoutLivePreviewCard(
                 markdownText = stringResource(R.string.layout_adjustment_preview_markdown),
-                containerColor = sectionContainerColor
+                horizontalPaddingDp = draftHorizontalPadding,
+                lineHeightMultiplier = draftLineHeight,
+                letterSpacingSp = draftLetterSpacing,
+                paragraphSpacingDp = draftParagraphSpacing,
+                expanded = previewExpanded,
+                onToggleExpanded = { previewExpanded = !previewExpanded },
+                modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
             )
 
-            Spacer(modifier = Modifier.height(8.dp))
+            Column(
+                modifier =
+                    Modifier
+                        .weight(1f)
+                        .fillMaxWidth()
+                        .verticalScroll(rememberScrollState())
+                        .padding(horizontal = 16.dp, vertical = 8.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                KiyoriSettingsSectionCard(
+                    title = stringResource(R.string.layout_section_spacing_title),
+                    subtitle = stringResource(R.string.layout_adjustment_description),
+                    icon = Icons.Outlined.Tune,
+                    iconTone = KiyoriSemanticTone.CYAN,
+                ) {
+                    KiyoriSettingsSliderRow(
+                        title = stringResource(R.string.chat_settings_button_end_padding),
+                        description = stringResource(R.string.chat_settings_button_end_padding_desc),
+                        value = draftButtonEndPadding,
+                        valueRange = 0f..48f,
+                        valueLabel = "${draftButtonEndPadding.roundToInt()} dp",
+                        defaultValue = DEFAULT_BUTTON_END_PADDING,
+                        onValueChange = { draftButtonEndPadding = it.roundToInt().toFloat() },
+                        onValueChangeFinished = { committed ->
+                            val rounded = committed.roundToInt().toFloat()
+                            scope.launch { userPreferences.saveChatSettingsButtonEndPadding(rounded) }
+                        },
+                        onReset = {
+                            draftButtonEndPadding = DEFAULT_BUTTON_END_PADDING
+                            scope.launch { userPreferences.saveChatSettingsButtonEndPadding(DEFAULT_BUTTON_END_PADDING) }
+                        },
+                    )
+                    KiyoriSettingsSectionDivider()
+                    KiyoriSettingsSliderRow(
+                        title = stringResource(R.string.chat_area_horizontal_padding),
+                        description = stringResource(R.string.chat_area_horizontal_padding_desc),
+                        value = draftHorizontalPadding,
+                        valueRange = 0f..48f,
+                        valueLabel = "${draftHorizontalPadding.roundToInt()} dp",
+                        defaultValue = DEFAULT_CHAT_AREA_HORIZONTAL_PADDING,
+                        onValueChange = { draftHorizontalPadding = it.roundToInt().toFloat() },
+                        onValueChangeFinished = { committed ->
+                            val rounded = committed.roundToInt().toFloat()
+                            scope.launch { userPreferences.saveChatAreaHorizontalPadding(rounded) }
+                        },
+                        onReset = {
+                            draftHorizontalPadding = DEFAULT_CHAT_AREA_HORIZONTAL_PADDING
+                            scope.launch { userPreferences.saveChatAreaHorizontalPadding(DEFAULT_CHAT_AREA_HORIZONTAL_PADDING) }
+                        },
+                    )
+                }
+
+                KiyoriSettingsSectionCard(
+                    title = stringResource(R.string.layout_section_typography_title),
+                    subtitle = stringResource(R.string.layout_adjustment_preview_desc),
+                    icon = Icons.Outlined.FormatLineSpacing,
+                    iconTone = KiyoriSemanticTone.BLUE,
+                ) {
+                    KiyoriSettingsSliderRow(
+                        title = stringResource(R.string.global_text_line_height_multiplier),
+                        description = stringResource(R.string.global_text_line_height_multiplier_desc),
+                        value = draftLineHeight,
+                        valueRange = 0.8f..2.0f,
+                        valueLabel = String.format(Locale.ROOT, "%.2fx", draftLineHeight),
+                        defaultValue = DEFAULT_LINE_HEIGHT_MULTIPLIER,
+                        onValueChange = { draftLineHeight = (it * 20f).roundToInt() / 20f },
+                        onValueChangeFinished = { committed ->
+                            val snapped = (committed * 20f).roundToInt() / 20f
+                            scope.launch { userPreferences.saveAiMarkdownLineHeightMultiplier(snapped) }
+                        },
+                        onReset = {
+                            draftLineHeight = DEFAULT_LINE_HEIGHT_MULTIPLIER
+                            scope.launch { userPreferences.saveAiMarkdownLineHeightMultiplier(DEFAULT_LINE_HEIGHT_MULTIPLIER) }
+                        },
+                    )
+                    KiyoriSettingsSectionDivider()
+                    KiyoriSettingsSliderRow(
+                        title = stringResource(R.string.global_text_letter_spacing),
+                        description = stringResource(R.string.global_text_letter_spacing_desc),
+                        value = draftLetterSpacing,
+                        valueRange = -1f..8f,
+                        valueLabel = String.format(Locale.ROOT, "%.1f sp", draftLetterSpacing),
+                        defaultValue = DEFAULT_LETTER_SPACING,
+                        onValueChange = { draftLetterSpacing = (it * 10f).roundToInt() / 10f },
+                        onValueChangeFinished = { committed ->
+                            val snapped = (committed * 10f).roundToInt() / 10f
+                            scope.launch { userPreferences.saveAiMarkdownLetterSpacing(snapped) }
+                        },
+                        onReset = {
+                            draftLetterSpacing = DEFAULT_LETTER_SPACING
+                            scope.launch { userPreferences.saveAiMarkdownLetterSpacing(DEFAULT_LETTER_SPACING) }
+                        },
+                    )
+                    KiyoriSettingsSectionDivider()
+                    KiyoriSettingsSliderRow(
+                        title = stringResource(R.string.global_text_paragraph_spacing),
+                        description = stringResource(R.string.global_text_paragraph_spacing_desc),
+                        value = draftParagraphSpacing,
+                        valueRange = 0f..48f,
+                        valueLabel = "${draftParagraphSpacing.roundToInt()} dp",
+                        defaultValue = DEFAULT_PARAGRAPH_SPACING,
+                        onValueChange = { draftParagraphSpacing = it.roundToInt().toFloat() },
+                        onValueChangeFinished = { committed ->
+                            val rounded = committed.roundToInt().toFloat()
+                            scope.launch { userPreferences.saveAiMarkdownParagraphSpacing(rounded) }
+                        },
+                        onReset = {
+                            draftParagraphSpacing = DEFAULT_PARAGRAPH_SPACING
+                            scope.launch { userPreferences.saveAiMarkdownParagraphSpacing(DEFAULT_PARAGRAPH_SPACING) }
+                        },
+                    )
+                }
+
+                FilledTonalButton(
+                    onClick = { showResetDialog = true },
+                    modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
+                    shape = KiyoriUiShapes.control,
+                    colors =
+                        ButtonDefaults.filledTonalButtonColors(
+                            containerColor = MaterialTheme.colorScheme.secondaryContainer,
+                            contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
+                        ),
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.RestartAlt,
+                        contentDescription = null,
+                        modifier = Modifier.size(18.dp),
+                    )
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Text(stringResource(R.string.layout_reset_all_action))
+                }
+
+                Spacer(modifier = Modifier.height(16.dp))
+            }
         }
     }
-}
 
-@Composable
-private fun SectionTitle(
-    text: String,
-    icon: ImageVector
-) {
-    Row(
-        verticalAlignment = Alignment.CenterVertically,
-        modifier = Modifier.padding(bottom = 2.dp)
-    ) {
-        Icon(
-            imageVector = icon,
-            contentDescription = null,
-            tint = kiyoriIconColor(icon)
-        )
-        Spacer(modifier = Modifier.width(8.dp))
-        Text(
-            text = text,
-            style = MaterialTheme.typography.titleMedium,
-            fontWeight = FontWeight.Bold,
-            color = MaterialTheme.colorScheme.primary
-        )
-    }
-}
-
-@Composable
-private fun SettingsSectionCard(
-    containerColor: Color,
-    content: @Composable ColumnScope.() -> Unit
-) {
-    Card(
-        modifier = Modifier.fillMaxWidth(),
-        colors = CardDefaults.cardColors(containerColor = containerColor)
-    ) {
-        Column(
-            modifier = Modifier.padding(12.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
-            content = content
+    if (showResetDialog) {
+        KiyoriConfirmDialog(
+            title = stringResource(R.string.layout_reset_all_action),
+            message = stringResource(R.string.layout_reset_all_confirm),
+            confirmText = stringResource(R.string.reset_to_default),
+            dismissText = stringResource(R.string.cancel),
+            onDismiss = { showResetDialog = false },
+            onConfirm = {
+                showResetDialog = false
+                draftButtonEndPadding = DEFAULT_BUTTON_END_PADDING
+                draftHorizontalPadding = DEFAULT_CHAT_AREA_HORIZONTAL_PADDING
+                draftLineHeight = DEFAULT_LINE_HEIGHT_MULTIPLIER
+                draftLetterSpacing = DEFAULT_LETTER_SPACING
+                draftParagraphSpacing = DEFAULT_PARAGRAPH_SPACING
+                scope.launch {
+                    userPreferences.saveChatSettingsButtonEndPadding(DEFAULT_BUTTON_END_PADDING)
+                    userPreferences.saveChatAreaHorizontalPadding(DEFAULT_CHAT_AREA_HORIZONTAL_PADDING)
+                    userPreferences.saveAiMarkdownLineHeightMultiplier(DEFAULT_LINE_HEIGHT_MULTIPLIER)
+                    userPreferences.saveAiMarkdownLetterSpacing(DEFAULT_LETTER_SPACING)
+                    userPreferences.saveAiMarkdownParagraphSpacing(DEFAULT_PARAGRAPH_SPACING)
+                    feedback.show(resources.getString(R.string.layout_reset_all_done))
+                }
+            },
         )
     }
 }
 
 @Composable
-private fun LayoutAdjustmentPreviewCard(
+private fun PinnedLayoutLivePreviewCard(
     markdownText: String,
-    containerColor: Color
+    horizontalPaddingDp: Float,
+    lineHeightMultiplier: Float,
+    letterSpacingSp: Float,
+    paragraphSpacingDp: Float,
+    expanded: Boolean,
+    onToggleExpanded: () -> Unit,
+    modifier: Modifier = Modifier,
 ) {
-    val previewText = remember(markdownText) {
-        markdownText.replace("\\n", "\n")
-    }
-
-    Card(
-        modifier = Modifier.fillMaxWidth(),
-        colors = CardDefaults.cardColors(containerColor = containerColor)
-    ) {
-        Column(
-            modifier = Modifier.padding(12.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp)
-        ) {
-            Text(
-                text = stringResource(R.string.layout_adjustment_preview_desc),
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
+    val colors = LocalKiyoriSettingsColors.current
+    val previewText = remember(markdownText) { markdownText.replace("\\n", "\n") }
+    val liveSettings =
+        remember(lineHeightMultiplier, letterSpacingSp, paragraphSpacingDp) {
+            AiMarkdownTextLayoutSettings(
+                lineHeightMultiplier = lineHeightMultiplier,
+                letterSpacingSp = letterSpacingSp,
+                paragraphSpacingDp = paragraphSpacingDp,
             )
-
-            ProvideAiMarkdownTextLayoutSettings {
-                MarkdownTextComposable(
-                    text = previewText,
-                    textColor = MaterialTheme.colorScheme.onSurface,
-                    modifier = Modifier.fillMaxWidth()
-                )
-            }
         }
-    }
-}
 
-@Composable
-private fun CompactEditableFloatSettingItem(
-    title: String,
-    description: String,
-    currentValue: Float,
-    onSave: (Float) -> Unit,
-    defaultValue: Float,
-    unitLabel: String,
-    backgroundColor: Color,
-    valueRange: ClosedFloatingPointRange<Float> = 0f..50f
-) {
-    val focusManager = LocalFocusManager.current
-    // 持久化解析使用 toFloatOrNull，展示和输入必须同用小数点，避免逗号小数地区保存失败。
-    val decimalFormat = remember { DecimalFormat("0.##", java.text.DecimalFormatSymbols(java.util.Locale.ROOT)) }
-
-    var textValue by remember { mutableStateOf(decimalFormat.format(currentValue)) }
-    var isError by remember { mutableStateOf(false) }
-
-    LaunchedEffect(currentValue) {
-        textValue = decimalFormat.format(currentValue)
-        isError = false
-    }
-
-    val validateAndSave = {
-        val floatValue = textValue.toFloatOrNull()
-        if (floatValue != null && floatValue in valueRange) {
-            textValue = decimalFormat.format(floatValue)
-            onSave(floatValue)
-            isError = false
-            focusManager.clearFocus()
-        } else {
-            isError = true
-        }
-    }
-
-    val resetToDefault = {
-        textValue = decimalFormat.format(defaultValue)
-        isError = false
-        onSave(defaultValue)
-        focusManager.clearFocus()
-    }
-
-    Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .background(backgroundColor, KiyoriUiShapes.control)
-            .padding(horizontal = 10.dp, vertical = 8.dp),
-        verticalArrangement = Arrangement.spacedBy(8.dp)
-    ) {
+    KiyoriSettingsGroupCard(modifier = modifier.fillMaxWidth()) {
         Row(
-            modifier = Modifier.fillMaxWidth(),
+            modifier = Modifier.fillMaxWidth().padding(start = 14.dp, end = 8.dp, top = 8.dp, bottom = 8.dp),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween
         ) {
-            Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = title,
-                    style = MaterialTheme.typography.bodyMedium,
-                    fontWeight = FontWeight.Medium
-                )
-                Text(
-                    text = description,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
-
-            Spacer(modifier = Modifier.width(12.dp))
-
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                BasicTextField(
-                    value = textValue,
-                    onValueChange = { newValue ->
-                        textValue = newValue
-                        val floatValue = newValue.toFloatOrNull()
-                        isError = newValue.isNotBlank() && (floatValue == null || floatValue !in valueRange)
-                    },
-                    modifier = Modifier
-                        .width(64.dp)
-                        .background(
-                            color = if (isError) {
-                                MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.65f)
-                            } else {
-                                MaterialTheme.colorScheme.surface
-                            },
-                            shape = KiyoriUiShapes.extraSmall
-                        )
-                        .padding(horizontal = 6.dp, vertical = 5.dp),
-                    textStyle = TextStyle(
-                        color = MaterialTheme.colorScheme.primary,
-                        fontWeight = FontWeight.Bold,
-                        fontSize = 13.sp,
-                        textAlign = TextAlign.Center
-                    ),
-                    keyboardOptions = KeyboardOptions(
-                        keyboardType = KeyboardType.Decimal,
-                        imeAction = ImeAction.Done
-                    ),
-                    keyboardActions = KeyboardActions(
-                        onDone = { validateAndSave() }
-                    ),
-                    singleLine = true
-                )
-
-                Text(
-                    text = unitLabel,
-                    style = MaterialTheme.typography.bodySmall,
-                    fontWeight = FontWeight.Bold,
-                    color = MaterialTheme.colorScheme.primary,
-                    modifier = Modifier.padding(start = 4.dp)
-                )
-            }
-        }
-
-        if (isError) {
-            Text(
-                text = stringResource(
-                    R.string.invalid_value_range,
-                    valueRange.start,
-                    valueRange.endInclusive
-                ),
-                color = MaterialTheme.colorScheme.error,
-                style = MaterialTheme.typography.bodySmall
+            KiyoriSemanticIconBadge(
+                imageVector = Icons.Outlined.Visibility,
+                tone = KiyoriSemanticTone.BLUE,
+                contentDescription = null,
+                containerSize = 28.dp,
+                iconSize = 16.dp,
+                toneIsAuthoritative = true,
             )
-        }
-
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.End,
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            TextButton(onClick = resetToDefault) {
-                Text(stringResource(R.string.reset_to_default))
+            Spacer(modifier = Modifier.width(10.dp))
+            Text(
+                text = stringResource(R.string.layout_adjustment_preview_title),
+                style = MaterialTheme.typography.titleSmall,
+                fontWeight = FontWeight.SemiBold,
+                color = colors.primaryText,
+                modifier = Modifier.weight(1f),
+            )
+            TextButton(onClick = onToggleExpanded) {
+                Icon(
+                    imageVector = if (expanded) Icons.Default.ExpandLess else Icons.Default.ExpandMore,
+                    contentDescription = null,
+                    modifier = Modifier.size(18.dp),
+                )
             }
-
-            TextButton(onClick = validateAndSave) {
-                Text(stringResource(R.string.save))
+        }
+        AnimatedVisibility(visible = expanded) {
+            Column {
+                HorizontalDivider(color = colors.divider, thickness = 0.6.dp)
+                Surface(
+                    modifier = Modifier.fillMaxWidth().padding(12.dp),
+                    shape = KiyoriUiShapes.control,
+                    color = colors.pageBackground,
+                    border = BorderStroke(1.dp, colors.divider),
+                ) {
+                    Box(
+                        modifier =
+                            Modifier
+                                .fillMaxWidth()
+                                .heightIn(max = 180.dp)
+                                .verticalScroll(rememberScrollState())
+                                .padding(
+                                    horizontal = horizontalPaddingDp.coerceIn(0f, 48f).dp,
+                                    vertical = 12.dp,
+                                ),
+                    ) {
+                        CompositionLocalProvider(LocalAiMarkdownTextLayoutSettings provides liveSettings) {
+                            MarkdownTextComposable(
+                                text = previewText,
+                                textColor = colors.primaryText,
+                                modifier = Modifier.fillMaxWidth(),
+                            )
+                        }
+                    }
+                }
             }
         }
     }

@@ -21,11 +21,17 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.PlaylistAddCheck
 import androidx.compose.material.icons.filled.*
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.material.icons.outlined.Dashboard
 import androidx.compose.material.icons.outlined.Delete
+import androidx.compose.material.icons.outlined.FolderOff
 import androidx.compose.material.icons.outlined.Refresh
 import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -35,6 +41,7 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -54,9 +61,13 @@ import com.kiyori.data.preferences.UserPreferencesManager
 import com.kiyori.data.repository.ChatHistoryManager
 import com.kiyori.data.repository.MemoryRepository
 import com.kiyori.data.repository.UnboundWorkspaceDeletionResult
+import com.kiyori.design.theme.KiyoriSemanticTone
+import com.kiyori.design.theme.KiyoriSettingsTheme
 import com.kiyori.design.theme.KiyoriUiShapes
+import com.kiyori.design.theme.LocalKiyoriSettingsColors
 import com.kiyori.feature.settings.components.CharacterCardAssignDialog
 import com.kiyori.feature.settings.components.CharacterGroupAssignDialog
+import com.kiyori.feature.settings.components.KiyoriSettingsSectionCard
 import com.kiyori.platform.util.AppLogger
 import com.kiyori.platform.util.OperitPaths
 import com.kiyori.runtime.api.chat.library.ChatMemoryRebuildManager
@@ -86,6 +97,76 @@ data class UnboundWorkspaceInfo(
     val fullPath: String,
     val location: String // "内部存储" 或 "外部存储"
 )
+
+private enum class ChatHistorySettingsTab(
+    val titleRes: Int,
+    val icon: ImageVector,
+) {
+    OVERVIEW(R.string.chathistory_tab_overview, Icons.Outlined.Dashboard),
+    BATCH(R.string.chathistory_tab_batch, Icons.AutoMirrored.Filled.PlaylistAddCheck),
+    WORKSPACES(R.string.chathistory_tab_workspaces, Icons.Outlined.FolderOff),
+}
+
+@Composable
+private fun ChatHistorySettingsTabBar(
+    selectedTab: ChatHistorySettingsTab,
+    unboundWorkspaceCount: Int,
+    onSelectTab: (ChatHistorySettingsTab) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val colors = LocalKiyoriSettingsColors.current
+    Row(
+        modifier =
+            modifier
+                .fillMaxWidth()
+                .horizontalScroll(rememberScrollState())
+                .padding(horizontal = 16.dp, vertical = 10.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        ChatHistorySettingsTab.entries.forEach { tab ->
+            val selected = tab == selectedTab
+            val baseLabel = stringResource(tab.titleRes)
+            val label =
+                if (tab == ChatHistorySettingsTab.WORKSPACES && unboundWorkspaceCount > 0) {
+                    "$baseLabel ($unboundWorkspaceCount)"
+                } else {
+                    baseLabel
+                }
+            Surface(
+                modifier =
+                    Modifier
+                        .heightIn(min = 40.dp)
+                        .clip(KiyoriUiShapes.control)
+                        .selectable(selected = selected, role = Role.Tab) { onSelectTab(tab) },
+                shape = KiyoriUiShapes.control,
+                color = if (selected) colors.accent.copy(alpha = 0.14f) else colors.cardBackground,
+                border = BorderStroke(1.dp, if (selected) colors.accent else colors.divider),
+            ) {
+                Row(
+                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    Icon(
+                        imageVector = tab.icon,
+                        contentDescription = null,
+                        tint = if (selected) colors.accent else colors.secondaryText,
+                        modifier = Modifier.size(16.dp),
+                    )
+                    Text(
+                        text = label,
+                        style = MaterialTheme.typography.labelLarge,
+                        fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
+                        color = if (selected) colors.accent else colors.primaryText,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+            }
+        }
+    }
+}
 
 @Composable
 fun ChatHistorySettingsScreen(onBackPressed: () -> Unit) {
@@ -282,6 +363,7 @@ fun ChatHistorySettingsScreen(onBackPressed: () -> Unit) {
             characterCardsLoading ||
             isCharacterGroupStatsLoading ||
             characterGroupsLoading
+    var selectedTab by rememberSaveable { mutableStateOf(ChatHistorySettingsTab.OVERVIEW) }
 
     KiyoriSettingsWorkspacePage(
         title = stringResource(R.string.screen_title_chat_history_settings),
@@ -289,135 +371,178 @@ fun ChatHistorySettingsScreen(onBackPressed: () -> Unit) {
         snackbarHostState = feedback.hostState,
     ) { paddingValues ->
         Box(modifier = Modifier.fillMaxSize().padding(paddingValues)) {
-            LazyColumn(
-            modifier = Modifier.fillMaxSize(),
-            contentPadding = PaddingValues(16.dp),
-            verticalArrangement = Arrangement.spacedBy(16.dp)
-        ) {
-            item {
-                ChatManagementOverviewCard(
-                    totalChatCount = totalChatCount,
-                    activeProfileName = activeProfileName
+            Column(modifier = Modifier.fillMaxSize()) {
+                ChatHistorySettingsTabBar(
+                    selectedTab = selectedTab,
+                    unboundWorkspaceCount = unboundWorkspaces.size,
+                    onSelectTab = { selectedTab = it },
                 )
-            }
-            item {
-                CharacterCardStatsCard(
-                    stats = characterCardStats,
-                    characterCards = availableCharacterCards,
-                    isLoading = isCharacterCardStatsLoading || characterCardsLoading,
-                    onAssignMissing = { stat ->
-                        pendingMissingStat = stat
-                        showMissingActionDialog = true
-                    }
-                )
-            }
-            item {
-                CharacterGroupStatsCard(
-                    stats = characterGroupStats,
-                    characterGroups = availableCharacterGroups,
-                    isLoading = isCharacterGroupStatsLoading || characterGroupsLoading,
-                    onAssignMissing = { stat ->
-                        pendingMissingGroupStat = stat
-                        clearGroupError = null
-                        showMissingGroupActionDialog = true
-                    }
-                )
-            }
-            item {
-                ChatHistoryBatchSelectorCard(
-                    chatHistories = chatHistories,
-                    characterCards = availableCharacterCards,
-                    characterGroups = availableCharacterGroups,
-                    memoryRebuildManager = memoryRebuildManager,
-                    memoryRebuildProgress = memoryRebuildProgress,
-                    onFeedback = feedback::show,
-                    onApply = { selectedIds, targetCharacterName, targetCharacterGroupId, targetGroupName, shouldUnbindCharacterCard, shouldUnbindCharacterGroup ->
-                        if (selectedIds.isEmpty()) {
-                            feedback.show(localizedResources.getString(R.string.please_select_chats_first))
-                            return@ChatHistoryBatchSelectorCard false
-                        }
-                        try {
-                            var messageParts = mutableListOf<String>()
-                            
-                            // 更新角色卡绑定（仅在明确指定时更新）
-                            // shouldUnbindCharacterCard 为 true 表示移除绑定
-                            // targetCharacterName 不为 null 表示设置新的角色卡
-                            // 如果两者都为 false/null，且提供了分组，则只更新分组，不更新角色卡
-                            val shouldUpdateCharacterGroup = shouldUnbindCharacterGroup || targetCharacterGroupId != null
-                            val shouldUpdateCharacterCard =
-                                !shouldUpdateCharacterGroup && (shouldUnbindCharacterCard || targetCharacterName != null)
-                            
-                            if (shouldUpdateCharacterCard) {
-                                chatHistoryManager.assignCharacterCardToChats(
-                                    chatIds = selectedIds,
-                                    targetCharacterCardName = targetCharacterName
-                                )
-                                messageParts.add(
-                                    if (targetCharacterName.isNullOrBlank()) {
-                                        localizedResources.getString(R.string.removed_character_card_binding, selectedIds.size)
-                                    } else {
-                                        localizedResources.getString(R.string.assigned_chats_to_character_card, selectedIds.size, targetCharacterName)
-                                    }
-                                )
-                            }
 
-                            if (shouldUpdateCharacterGroup) {
-                                if (shouldUnbindCharacterGroup) {
-                                    chatHistoryManager.clearCharacterGroupBindingForChats(selectedIds)
-                                    messageParts.add(localizedResources.getString(R.string.removed_character_group_binding, selectedIds.size))
-                                } else if (!targetCharacterGroupId.isNullOrBlank()) {
-                                    chatHistoryManager.assignCharacterGroupToChats(
-                                        chatIds = selectedIds,
-                                        targetCharacterGroupId = targetCharacterGroupId
-                                    )
-                                    val targetCharacterGroupName =
-                                        availableCharacterGroups.firstOrNull { it.id == targetCharacterGroupId }?.name
-                                    messageParts.add(
-                                        localizedResources.getString(
-                                            R.string.assigned_chats_to_character_group,
-                                            selectedIds.size,
-                                            targetCharacterGroupName ?: targetCharacterGroupId
-                                        )
-                                    )
-                                }
-                            }
-                            
-                            // 更新分组
-                            if (targetGroupName != null) {
-                                chatHistoryManager.assignGroupToChats(
-                                    chatIds = selectedIds,
-                                    groupName = targetGroupName
+                LazyColumn(
+                    modifier = Modifier.weight(1f).fillMaxWidth(),
+                    contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    when (selectedTab) {
+                        ChatHistorySettingsTab.OVERVIEW -> {
+                            item {
+                                ChatManagementOverviewCard(
+                                    totalChatCount = totalChatCount,
+                                    activeProfileName = activeProfileName,
                                 )
-                                messageParts.add(localizedResources.getString(R.string.assigned_chats_to_group, selectedIds.size, targetGroupName))
                             }
-                            
-                            val message = messageParts.joinToString("；")
-                            feedback.show(message)
-                            true
-                        } catch (cancelled: CancellationException) { throw cancelled }
-                        catch (e: Exception) {
-                            feedback.show(localizedResources.getString(R.string.batch_update_failed, e.localizedMessage ?: e.toString()))
-                            false
+                            item {
+                                CharacterCardStatsCard(
+                                    stats = characterCardStats,
+                                    characterCards = availableCharacterCards,
+                                    isLoading = isCharacterCardStatsLoading || characterCardsLoading,
+                                    onAssignMissing = { stat ->
+                                        pendingMissingStat = stat
+                                        showMissingActionDialog = true
+                                    },
+                                )
+                            }
+                            item {
+                                CharacterGroupStatsCard(
+                                    stats = characterGroupStats,
+                                    characterGroups = availableCharacterGroups,
+                                    isLoading = isCharacterGroupStatsLoading || characterGroupsLoading,
+                                    onAssignMissing = { stat ->
+                                        pendingMissingGroupStat = stat
+                                        clearGroupError = null
+                                        showMissingGroupActionDialog = true
+                                    },
+                                )
+                            }
+                        }
+
+                        ChatHistorySettingsTab.BATCH -> {
+                            item {
+                                ChatHistoryBatchSelectorCard(
+                                    chatHistories = chatHistories,
+                                    characterCards = availableCharacterCards,
+                                    characterGroups = availableCharacterGroups,
+                                    memoryRebuildManager = memoryRebuildManager,
+                                    memoryRebuildProgress = memoryRebuildProgress,
+                                    onFeedback = feedback::show,
+                                    onApply = { selectedIds, targetCharacterName, targetCharacterGroupId, targetGroupName, shouldUnbindCharacterCard, shouldUnbindCharacterGroup ->
+                                        if (selectedIds.isEmpty()) {
+                                            feedback.show(localizedResources.getString(R.string.please_select_chats_first))
+                                            return@ChatHistoryBatchSelectorCard false
+                                        }
+                                        try {
+                                            val messageParts = mutableListOf<String>()
+                                            val shouldUpdateCharacterGroup =
+                                                shouldUnbindCharacterGroup || targetCharacterGroupId != null
+                                            val shouldUpdateCharacterCard =
+                                                !shouldUpdateCharacterGroup &&
+                                                    (shouldUnbindCharacterCard || targetCharacterName != null)
+
+                                            if (shouldUpdateCharacterCard) {
+                                                chatHistoryManager.assignCharacterCardToChats(
+                                                    chatIds = selectedIds,
+                                                    targetCharacterCardName = targetCharacterName,
+                                                )
+                                                messageParts.add(
+                                                    if (targetCharacterName.isNullOrBlank()) {
+                                                        localizedResources.getString(
+                                                            R.string.removed_character_card_binding,
+                                                            selectedIds.size,
+                                                        )
+                                                    } else {
+                                                        localizedResources.getString(
+                                                            R.string.assigned_chats_to_character_card,
+                                                            selectedIds.size,
+                                                            targetCharacterName,
+                                                        )
+                                                    },
+                                                )
+                                            }
+
+                                            if (shouldUpdateCharacterGroup) {
+                                                if (shouldUnbindCharacterGroup) {
+                                                    chatHistoryManager.clearCharacterGroupBindingForChats(selectedIds)
+                                                    messageParts.add(
+                                                        localizedResources.getString(
+                                                            R.string.removed_character_group_binding,
+                                                            selectedIds.size,
+                                                        ),
+                                                    )
+                                                } else if (!targetCharacterGroupId.isNullOrBlank()) {
+                                                    chatHistoryManager.assignCharacterGroupToChats(
+                                                        chatIds = selectedIds,
+                                                        targetCharacterGroupId = targetCharacterGroupId,
+                                                    )
+                                                    val targetCharacterGroupName =
+                                                        availableCharacterGroups.firstOrNull { it.id == targetCharacterGroupId }?.name
+                                                    messageParts.add(
+                                                        localizedResources.getString(
+                                                            R.string.assigned_chats_to_character_group,
+                                                            selectedIds.size,
+                                                            targetCharacterGroupName ?: targetCharacterGroupId,
+                                                        ),
+                                                    )
+                                                }
+                                            }
+
+                                            if (targetGroupName != null) {
+                                                chatHistoryManager.assignGroupToChats(
+                                                    chatIds = selectedIds,
+                                                    groupName = targetGroupName,
+                                                )
+                                                messageParts.add(
+                                                    localizedResources.getString(
+                                                        R.string.assigned_chats_to_group,
+                                                        selectedIds.size,
+                                                        targetGroupName,
+                                                    ),
+                                                )
+                                            }
+
+                                            val message = messageParts.joinToString("；")
+                                            feedback.show(message)
+                                            true
+                                        } catch (cancelled: CancellationException) {
+                                            throw cancelled
+                                        } catch (e: Exception) {
+                                            feedback.show(
+                                                localizedResources.getString(
+                                                    R.string.batch_update_failed,
+                                                    e.localizedMessage ?: e.toString(),
+                                                ),
+                                            )
+                                            false
+                                        }
+                                    },
+                                )
+                            }
+                        }
+
+                        ChatHistorySettingsTab.WORKSPACES -> {
+                            item {
+                                UnboundWorkspaceCard(
+                                    unboundWorkspaces = unboundWorkspaces,
+                                    onDelete = { selectedWorkspacePaths ->
+                                        val result = chatHistoryManager.deleteUnboundWorkspaces(selectedWorkspacePaths)
+                                        unboundWorkspaces =
+                                            unboundWorkspaces.filter { it.fullPath !in result.deletedPaths }
+                                        if (result.deletedPaths.isNotEmpty()) {
+                                            feedback.show(
+                                                localizedResources.getString(
+                                                    R.string.deleted_unbound_workspaces,
+                                                    result.deletedPaths.size,
+                                                ),
+                                            )
+                                        }
+                                        result
+                                    },
+                                )
+                            }
                         }
                     }
-                )
+                    item { Spacer(modifier = Modifier.height(12.dp)) }
+                }
             }
-            
-            // 无绑定工作区管理卡片
-            item {
-                UnboundWorkspaceCard(
-                    unboundWorkspaces = unboundWorkspaces,
-                    onDelete = { selectedWorkspacePaths ->
-                        val result = chatHistoryManager.deleteUnboundWorkspaces(selectedWorkspacePaths)
-                        unboundWorkspaces = unboundWorkspaces.filter { it.fullPath !in result.deletedPaths }
-                        if (result.deletedPaths.isNotEmpty()) {
-                            feedback.show(localizedResources.getString(R.string.deleted_unbound_workspaces, result.deletedPaths.size))
-                        }
-                        result
-                    }
-                )
-            }
-        }
 
         AnimatedVisibility(
             visible = isScreenLoading,
@@ -783,30 +908,20 @@ internal fun ChatHistoryGroupAssignDialog(
 @Composable
 private fun ChatManagementOverviewCard(
     totalChatCount: Int,
-    activeProfileName: String
+    activeProfileName: String,
 ) {
-    val context = LocalContext.current
     val localizedResources = LocalResources.current
-    ElevatedCard(modifier = Modifier.fillMaxWidth()) {
-        Column(
-            modifier = Modifier.padding(20.dp),
-            verticalArrangement = Arrangement.spacedBy(16.dp)
-        ) {
-            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            Text(
-                    text = localizedResources.getString(R.string.chat_history_overview),
-                    style = MaterialTheme.typography.titleLarge
-                )
-                Text(
-                    text = localizedResources.getString(R.string.current_config_label, activeProfileName),
-                style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-            }
+    KiyoriSettingsSectionCard(
+        title = localizedResources.getString(R.string.chat_history_overview),
+        subtitle = localizedResources.getString(R.string.current_config_label, activeProfileName),
+        icon = Icons.Default.History,
+        iconTone = KiyoriSemanticTone.BLUE,
+    ) {
+        Column(modifier = Modifier.fillMaxWidth().padding(14.dp)) {
             StatChip(
                 icon = Icons.Default.History,
                 title = "$totalChatCount",
-                subtitle = localizedResources.getString(R.string.chat_records_label)
+                subtitle = localizedResources.getString(R.string.chat_records_label),
             )
         }
     }
@@ -816,33 +931,36 @@ private fun ChatManagementOverviewCard(
 private fun StatChip(
     icon: ImageVector,
     title: String,
-    subtitle: String
+    subtitle: String,
 ) {
+    val colors = LocalKiyoriSettingsColors.current
     Surface(
-        shape = RoundedCornerShape(20.dp),
-        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.6f)
+        modifier = Modifier.fillMaxWidth(),
+        shape = KiyoriUiShapes.control,
+        color = colors.pageBackground,
+        border = BorderStroke(0.8.dp, colors.divider),
     ) {
         Row(
-            modifier = Modifier
-                .padding(horizontal = 16.dp, vertical = 12.dp),
-            verticalAlignment = Alignment.CenterVertically
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 12.dp),
+            verticalAlignment = Alignment.CenterVertically,
         ) {
             KiyoriFolderIcon(
                 imageVector = icon,
                 contentDescription = null,
-                tint = MaterialTheme.colorScheme.primary
+                tint = colors.accent,
             )
             Spacer(modifier = Modifier.width(12.dp))
             Column {
                 Text(
                     text = title,
                     style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.SemiBold
+                    fontWeight = FontWeight.SemiBold,
+                    color = colors.primaryText,
                 )
                 Text(
                     text = subtitle,
                     style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                    color = colors.secondaryText,
                 )
             }
         }
@@ -854,22 +972,22 @@ private fun CharacterCardStatsCard(
     stats: List<CharacterCardChatStats>,
     characterCards: List<CharacterCard>,
     isLoading: Boolean,
-    onAssignMissing: (CharacterCardChatStats) -> Unit
+    onAssignMissing: (CharacterCardChatStats) -> Unit,
 ) {
     val context = LocalContext.current
     val localizedResources = LocalResources.current
     val userPreferencesManager = remember { UserPreferencesManager.getInstance(context) }
 
-    ElevatedCard(modifier = Modifier.fillMaxWidth()) {
+    KiyoriSettingsSectionCard(
+        title = localizedResources.getString(R.string.character_card_statistics),
+        subtitle = localizedResources.getString(R.string.character_card_statistics_subtitle),
+        icon = Icons.Default.AssignmentInd,
+        iconTone = KiyoriSemanticTone.PURPLE,
+    ) {
         Column(
-            modifier = Modifier.padding(20.dp),
-            verticalArrangement = Arrangement.spacedBy(16.dp)
+            modifier = Modifier.fillMaxWidth().padding(14.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
-            SectionHeader(
-                title = localizedResources.getString(R.string.character_card_statistics),
-                subtitle = localizedResources.getString(R.string.character_card_statistics_subtitle),
-                icon = Icons.Default.AssignmentInd
-            )
 
             if (isLoading) {
                 Column(
@@ -937,16 +1055,16 @@ private fun CharacterGroupStatsCard(
         characterGroups.associateBy { it.id }
     }
 
-    ElevatedCard(modifier = Modifier.fillMaxWidth()) {
+    KiyoriSettingsSectionCard(
+        title = localizedResources.getString(R.string.character_group_statistics),
+        subtitle = localizedResources.getString(R.string.character_group_statistics_subtitle),
+        icon = Icons.Default.Groups,
+        iconTone = KiyoriSemanticTone.CYAN,
+    ) {
         Column(
-            modifier = Modifier.padding(20.dp),
-            verticalArrangement = Arrangement.spacedBy(16.dp)
+            modifier = Modifier.fillMaxWidth().padding(14.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
-            SectionHeader(
-                title = localizedResources.getString(R.string.character_group_statistics),
-                subtitle = localizedResources.getString(R.string.character_group_statistics_subtitle),
-                icon = Icons.Default.Groups
-            )
 
             if (isLoading) {
                 Column(
@@ -1343,16 +1461,16 @@ private fun ChatHistoryBatchSelectorCard(
             !submitting &&
             !deleteInProgress
 
-    ElevatedCard(modifier = Modifier.fillMaxWidth()) {
+    KiyoriSettingsSectionCard(
+        title = stringResource(R.string.batch_assign_title),
+        subtitle = stringResource(R.string.batch_assign_subtitle),
+        icon = Icons.AutoMirrored.Filled.PlaylistAddCheck,
+        iconTone = KiyoriSemanticTone.BLUE,
+    ) {
         Column(
-            modifier = Modifier.padding(20.dp),
-            verticalArrangement = Arrangement.spacedBy(16.dp)
+            modifier = Modifier.fillMaxWidth().padding(14.dp),
+            verticalArrangement = Arrangement.spacedBy(14.dp),
         ) {
-            SectionHeader(
-                title = stringResource(R.string.batch_assign_title),
-                subtitle = stringResource(R.string.batch_assign_subtitle),
-                icon = Icons.AutoMirrored.Filled.PlaylistAddCheck
-            )
 
             KiyoriSearchField(
                 value = searchQuery,
@@ -1368,9 +1486,9 @@ private fun ChatHistoryBatchSelectorCard(
                 Text(
                     text = localizedResources.getString(R.string.no_chat_records_for_batch),
                     style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
-                return@ElevatedCard
+                return@KiyoriSettingsSectionCard
             }
 
             if (filteredHistories.isEmpty()) {
@@ -2007,16 +2125,17 @@ internal fun UnboundWorkspaceCard(
     var deleteError by remember { mutableStateOf<String?>(null) }
     val resources = LocalResources.current
     
-    ElevatedCard(modifier = Modifier.fillMaxWidth()) {
+    KiyoriSettingsTheme {
+    KiyoriSettingsSectionCard(
+        title = stringResource(R.string.unbound_workspaces_title),
+        subtitle = stringResource(R.string.unbound_workspaces_subtitle),
+        icon = Icons.Default.FolderOff,
+        iconTone = KiyoriSemanticTone.ORANGE,
+    ) {
         Column(
-            modifier = Modifier.padding(20.dp),
-            verticalArrangement = Arrangement.spacedBy(16.dp)
+            modifier = Modifier.fillMaxWidth().padding(14.dp),
+            verticalArrangement = Arrangement.spacedBy(14.dp),
         ) {
-            SectionHeader(
-                title = stringResource(R.string.unbound_workspaces_title),
-                subtitle = stringResource(R.string.unbound_workspaces_subtitle),
-                icon = Icons.Default.FolderOff
-            )
             
             if (unboundWorkspaces.isEmpty()) {
                 Text(
@@ -2104,6 +2223,7 @@ internal fun UnboundWorkspaceCard(
                 }
             }
         }
+    }
     }
     
     if (showDeleteConfirmDialog) {
