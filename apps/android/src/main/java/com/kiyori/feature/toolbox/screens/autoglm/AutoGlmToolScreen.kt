@@ -42,6 +42,7 @@ import com.kiyori.ui.components.KiyoriCompactTextField
 import com.kiyori.ui.components.LocalIsCurrentScreen
 import com.kiyori.ui.components.RegisterRouteBackGuard
 import com.kiyori.ui.components.ToolboxSection
+import com.kiyori.ui.components.rememberKiyoriSnackbarFeedback
 import com.kiyori.ui.components.toolboxOutputChunks
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -78,6 +79,7 @@ internal fun AutoGlmTaskPage(onBack: () -> Unit, viewModel: AutoGlmViewModel) {
     var leaveAfterCancel by remember { mutableStateOf(false) }
     val active = LocalIsCurrentScreen.current
     val focus = LocalFocusManager.current
+    val feedback = rememberKiyoriSnackbarFeedback()
     val logState = rememberLazyListState()
     val chunks = remember(state.log) { toolboxOutputChunks(state.log) }
     LaunchedEffect(active) {
@@ -91,6 +93,7 @@ internal fun AutoGlmTaskPage(onBack: () -> Unit, viewModel: AutoGlmViewModel) {
     }
     BackHandler(active && state.isLoading) { confirmExit = true }
     LaunchedEffect(active) { if (!active && state.isLoading) viewModel.cancelTask() }
+    Box(Modifier.fillMaxSize()) {
     Column(Modifier.fillMaxSize().imePadding().padding(horizontal = 16.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Surface(shape = KiyoriUiShapes.card, color = MaterialTheme.colorScheme.surfaceContainer) {
             Column(Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -227,10 +230,14 @@ internal fun AutoGlmTaskPage(onBack: () -> Unit, viewModel: AutoGlmViewModel) {
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                     Text("执行过程", Modifier.weight(1f), style = MaterialTheme.typography.titleSmall)
                     TextButton(onClick = { details = !details }) { Text(if (details) "查看步骤" else "诊断详情") }
-                    TextButton(onClick = {
-                        context.getSystemService(ClipboardManager::class.java)
-                            .setPrimaryClip(ClipData.newPlainText("手机自动化", state.log))
-                    }) { Text("复制") }
+                    TextButton(
+                        enabled = state.log.isNotBlank(),
+                        onClick = {
+                            context.getSystemService(ClipboardManager::class.java)
+                                .setPrimaryClip(ClipData.newPlainText("手机自动化", state.log))
+                            feedback.show("已复制执行日志")
+                        },
+                    ) { Text("复制") }
                 }
             }
             if (details) items(chunks) { chunk ->
@@ -287,8 +294,13 @@ internal fun AutoGlmTaskPage(onBack: () -> Unit, viewModel: AutoGlmViewModel) {
                 if (!state.isLoading) { Icon(Icons.Outlined.PlayArrow, null, Modifier.size(18.dp)); Spacer(Modifier.width(6.dp)) }
                 Text(if (state.isCancelling) "正在取消…" else if (state.isLoading) "取消任务" else "执行任务")
             }
-            OutlinedButton(onClick = { viewModel.clearResult() }, enabled = !state.isLoading) { Text("清除结果") }
+            OutlinedButton(onClick = { viewModel.clearResult() }, enabled = !state.isLoading, shape = KiyoriUiShapes.control) { Text("清除结果") }
         }
+    }
+    SnackbarHost(
+        hostState = feedback.hostState,
+        modifier = Modifier.align(Alignment.BottomCenter).navigationBarsPadding(),
+    )
     }
     if (active && confirmExit) KiyoriAlertDialog(
         onDismissRequest = { confirmExit = false },

@@ -24,7 +24,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material.icons.outlined.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -49,9 +49,11 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.Observer
 import androidx.lifecycle.compose.LocalLifecycleOwner
+import com.kiyori.design.theme.KiyoriUiShapes
 import com.kiyori.platform.logging.KiyoriLogger
 import com.kiyori.runtime.browser.browser.WebSessionHistoryStore
 import com.kiyori.runtime.browser.browser.WebSessionSearchEngine
+import com.kiyori.ui.components.rememberKiyoriSnackbarFeedback
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -63,6 +65,7 @@ internal fun KiyoriCodeScannerPage(onBack: () -> Unit, onOpenBrowser: (String) -
     val owner = LocalLifecycleOwner.current
     val scope = rememberCoroutineScope()
     val haptic = LocalHapticFeedback.current
+    val feedback = rememberKiyoriSnackbarFeedback()
     val historyStore = remember(context) { WebSessionHistoryStore.getInstance(context) }
     val searchEngine by historyStore.searchEngineFlow.collectAsState(initial = WebSessionSearchEngine.DEFAULT)
     fun hasCameraPermission() = ContextCompat.checkSelfPermission(context, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED
@@ -168,11 +171,11 @@ internal fun KiyoriCodeScannerPage(onBack: () -> Unit, onOpenBrowser: (String) -
             onResult = { if (!imageBusy && result == null) accept(it) }, onError = { error = it })
     }
     // 与全屏浏览器相同：页面背景延伸到物理边缘，顶栏和底部按钮留在系统安全区内。
-    Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)
-        .windowInsetsPadding(WindowInsets.safeDrawing)) {
+    Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background).windowInsetsPadding(WindowInsets.safeDrawing)) {
+    Column(Modifier.fillMaxSize()) {
         Row(Modifier.fillMaxWidth().heightIn(min = 56.dp).padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
             IconButton(onClick = { if (result != null) scanAgain() else onBack() }) {
-                Icon(Icons.AutoMirrored.Filled.ArrowBack, if (result != null) "返回扫描" else "返回设置")
+                Icon(Icons.AutoMirrored.Outlined.ArrowBack, if (result != null) "返回扫描" else "返回设置")
             }
             Text(if (result == null) "扫一扫" else "扫码结果", style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
             if (result != null) TextButton(onClick = ::scanAgain) { Text("重新扫描") }
@@ -188,14 +191,22 @@ internal fun KiyoriCodeScannerPage(onBack: () -> Unit, onOpenBrowser: (String) -
                 SelectionContainer { Text(recognized.text, style = MaterialTheme.typography.bodyLarge) }
                 Text(if (url != null) "打开前请核对网址。" else "可以复制内容，或使用当前搜索引擎搜索。", color = MaterialTheme.colorScheme.onSurfaceVariant)
                 // 结果与操作属于同一滚动面；横屏或大字体不能把正文挤出视口。
-                Button(onClick = { onOpenBrowser(url ?: searchEngine.buildSearchUrl(recognized.text)) }, modifier = Modifier.fillMaxWidth()) {
+                Button(
+                    onClick = { onOpenBrowser(url ?: searchEngine.buildSearchUrl(recognized.text)) },
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = KiyoriUiShapes.control,
+                ) {
                     Text(if (url != null) "在浏览器中打开" else "在浏览器中搜索")
                 }
-                OutlinedButton(onClick = {
-                    val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-                    clipboard.setPrimaryClip(ClipData.newPlainText("扫码结果", recognized.text))
-                    android.widget.Toast.makeText(context, "已复制", android.widget.Toast.LENGTH_SHORT).show()
-                }, modifier = Modifier.fillMaxWidth()) { Text("复制内容") }
+                OutlinedButton(
+                    onClick = {
+                        val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+                        clipboard.setPrimaryClip(ClipData.newPlainText("扫码结果", recognized.text))
+                        feedback.show("已复制识别内容")
+                    },
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = KiyoriUiShapes.control,
+                ) { Text("复制内容") }
             }
         } else {
             Box(Modifier.fillMaxWidth().weight(1f).background(Color.Black)) {
@@ -261,6 +272,11 @@ internal fun KiyoriCodeScannerPage(onBack: () -> Unit, onOpenBrowser: (String) -
                     textAlign = TextAlign.Center, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }
+    }
+    SnackbarHost(
+        hostState = feedback.hostState,
+        modifier = Modifier.align(Alignment.BottomCenter),
+    )
     }
 }
 

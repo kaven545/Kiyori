@@ -100,11 +100,12 @@ fun AppAlertDialog(
             AlertDialog(
                 onDismissRequest = onDismissRequest,
                 modifier = modifier,
-                containerColor = LegadoTheme.colorScheme.surfaceContainer,
+                shape = androidx.compose.foundation.shape.RoundedCornerShape(28.dp),
+                containerColor = LegadoTheme.colorScheme.surfaceContainerHigh,
                 iconContentColor = LegadoTheme.colorScheme.primary,
                 titleContentColor = LegadoTheme.colorScheme.onSurface,
                 textContentColor = LegadoTheme.colorScheme.onSurfaceVariant,
-                tonalElevation = AlertDialogDefaults.TonalElevation,
+                tonalElevation = 0.dp,
                 title = title?.let { { ProvideAppDensity { Text(text = it) } } },
                 text = {
                     ProvideAppDensity {

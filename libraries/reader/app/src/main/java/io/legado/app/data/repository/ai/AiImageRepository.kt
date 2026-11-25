@@ -22,7 +22,9 @@ import kotlin.coroutines.resumeWithException
 /** Native image transports. A failed paid request is never retried or sent to another protocol. */
 class AiImageRepository(private val suppliedClient: OkHttpClient? = null) : AiImageGateway {
     private val client by lazy {
-        (suppliedClient ?: OkHttpClient()).newBuilder().connectTimeout(15, TimeUnit.SECONDS)
+        (suppliedClient ?: OkHttpClient.Builder()
+            .proxySelector(io.legado.app.embedded.ReaderProxyBridge.proxySelector("AI_SERVICES"))
+            .build()).newBuilder().connectTimeout(15, TimeUnit.SECONDS)
             .writeTimeout(60, TimeUnit.SECONDS).readTimeout(180, TimeUnit.SECONDS)
             .callTimeout(240, TimeUnit.SECONDS).retryOnConnectionFailure(false).build()
     }

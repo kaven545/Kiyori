@@ -22,6 +22,7 @@ object WebViewConfig {
     fun createWebView(context: Context): WebView {
         // Initialize the WebView
         return WebView(context).apply {
+            com.kiyori.platform.network.KiyoriNetworkProxyManager.getInstance(context).ensureNonBrowserWebViewProxyReady()
             // Configure WebView settings
             settings.apply {
                 javaScriptEnabled = true

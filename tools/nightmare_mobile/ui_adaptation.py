@@ -52,6 +52,26 @@ def adapt(path: Path, text: str) -> str:
     if name == "TagDictionary.kt":
         # 将源文件中的不可见 BOM 写成等价转义，保留导入 CSV 时剥离前缀的行为。
         text = text.replace('"\ufeff"', '"\\uFEFF"')
+    if name == "ModelInstaller.kt":
+        text = once(text, '(URL(from_).openConnection() as HttpURLConnection).apply {',
+                    'com.abrah.nightmare.embedded.NightmareProxyBridge.openConnection(URL(from_), "DOWNLOADS").apply {')
+        text = once(text, '(URL(source).openConnection() as HttpURLConnection).apply {',
+                    'com.abrah.nightmare.embedded.NightmareProxyBridge.openConnection(URL(source), "DOWNLOADS").apply {')
+    if name == "Upscalers.kt":
+        text = once(text, '(URL(Prefs.apply(url)).openConnection() as HttpURLConnection).apply {',
+                    'com.abrah.nightmare.embedded.NightmareProxyBridge.openConnection(URL(Prefs.apply(url)), "DOWNLOADS").apply {')
+    if name == "LoraSources.kt":
+        text = once(text, '(URL(url).openConnection() as HttpURLConnection).apply {',
+                    'com.abrah.nightmare.embedded.NightmareProxyBridge.openConnection(URL(url), "APP_SERVICES").apply {')
+    if name == "LoraBrowser.kt":
+        text = once(text, '(java.net.URL(url).openConnection() as java.net.HttpURLConnection).apply {',
+                    'com.abrah.nightmare.embedded.NightmareProxyBridge.openConnection(java.net.URL(url), "APP_SERVICES").apply {')
+    if name == "LlmClient.kt":
+        text = once(text, '(URL(baseUrl.trimEnd(\'/\') + path).openConnection() as HttpURLConnection)',
+                    'com.abrah.nightmare.embedded.NightmareProxyBridge.openConnection(URL(baseUrl.trimEnd(\'/\') + path), "AI_SERVICES")')
+    if name == "AgentTools.kt":
+        text = once(text, 'val c = URL(url).openConnection() as HttpURLConnection',
+                    'val c = com.abrah.nightmare.embedded.NightmareProxyBridge.openConnection(URL(url), "APP_SERVICES")')
     if name == "SafetensorsGguf.kt":
         # Half 数值对象负责解码；显式 Short 表达式体保留编码位模式的静态类型。
         # Lint 32.5 会把局部声明或 return 语句的 Unit/Void 误当成位模式扩宽。
@@ -181,12 +201,25 @@ def adapt(path: Path, text: str) -> str:
         end = text.index('                // ⭐ The views', start)
         text = text[:start] + """                StudioCard {
                     Text("外观与字体", style = MaterialTheme.typography.titleSmall)
-                    Text("跟随 Kiyori 全局设置", style = MaterialTheme.typography.bodyMedium,
+                    Text("颜色主题、深浅模式与字体缩放统一跟随 Kiyori 全局外观设置，无需重复配置。", style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
 """ + text[end:]
+        text = text.replace("HorizontalDivider(color = MaterialTheme.colorScheme.outline)",
+                            "HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))")
         text = once(text, 'detail = "Android/data/com.abrah.nightmare/files",',
                     'detail = ctx.getExternalFilesDir(null)?.absolutePath ?: ctx.filesDir.absolutePath,')
+    elif name == "NodePalette.kt":
+        anchor = "    ModalBottomSheet(\n        onDismissRequest = onDismiss,\n        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),\n    ) {"
+        text = once(text, anchor, """    val hostChrome = com.abrah.nightmare.embedded.ImageGenerationDesign.chrome
+    if (hostChrome != null) {
+        hostChrome.Sheet(onDismiss = onDismiss, overlay = {}, onMenu = null) {
+            val screen = androidx.compose.ui.platform.LocalConfiguration.current.screenHeightDp
+            NodePaletteContent(types, onPick, height = (screen * 0.72f).dp)
+        }
+        return
+    }
+""" + anchor)
     elif name == "GraphCanvas.kt":
         text = once(text, "object CanvasColors {", "object CanvasColors {\n"
                     "    var hostColors by androidx.compose.runtime.mutableStateOf<androidx.compose.material3.ColorScheme?>(null)\n")
@@ -385,6 +418,10 @@ internal fun Modifier.viewerViewport(
         # Names and long values both wrap in bounded columns rather than overflowing.
         text = text.replace("Text(name, style = NoteTextStyle", "Text(name, modifier = Modifier.weight(1f), style = NoteTextStyle")
         text = text.replace("Text(value, style = NoteTextStyle", "Text(value, modifier = Modifier.weight(1.4f), style = NoteTextStyle")
+        text = once(text, "import androidx.compose.foundation.layout.fillMaxWidth\n",
+                    "import androidx.compose.foundation.layout.fillMaxWidth\nimport androidx.compose.foundation.layout.height\n")
+        text = once(text, 'private fun Spacer() = Text("", style = NoteTextStyle)',
+                    'private fun Spacer() = androidx.compose.foundation.layout.Spacer(Modifier.height(androidx.compose.ui.unit.Dp(8f)))')
     elif name == "LibraryScreen.kt":
         start = text.index("    /** ⭐ Drawn at the Models title's end:")
         end = text.index(") {", start)
@@ -503,6 +540,16 @@ internal fun Modifier.viewerViewport(
         text = text.replace("MaterialTheme.typography.titleLarge", "MaterialTheme.typography.titleMedium")
         text = text.replace("MaterialTheme.typography.titleMedium", "MaterialTheme.typography.titleSmall")
         text = text.replace("Arrangement.spacedBy(16.dp)", "Arrangement.spacedBy(12.dp)")
+    # 将所有业务 AlertDialog 统一路由至 Kiyori 28dp M3 对话框（单测无宿主时自动回退）。
+    if name in {
+        "ConfirmDelete.kt", "SettingsScreen.kt", "WorkflowsScreen.kt", "ModelsScreen.kt",
+        "ResultsScreen.kt", "ImportDialog.kt", "BatchSheet.kt", "ErrorNotice.kt",
+        "CrashNotice.kt", "DiagnoseDialog.kt", "InfoTransfer.kt", "SendToDialog.kt",
+        "UltraFixDialog.kt", "DrivingVideo.kt", "DrawWindow.kt", "CanvasScreen.kt",
+        "LoraPicker.kt", "NodeInspector.kt", "RunLog.kt", "RunFrame.kt",
+    }:
+        text = re.sub(r"\b(?:androidx\.compose\.material3\.)?AlertDialog\(",
+                      "com.abrah.nightmare.embedded.NightmareAlertDialog(", text)
     return text
 
 

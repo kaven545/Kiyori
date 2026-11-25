@@ -215,7 +215,7 @@ object CronetLoader : CronetEngine.Builder.LibraryLoader(), Cronet.LoaderInterfa
         var inputStream: InputStream? = null
         var outputStream: OutputStream? = null
         try {
-            val connection = URL(url).openConnection() as HttpURLConnection
+            val connection = io.legado.app.embedded.ReaderProxyBridge.openConnection(URL(url), "DOWNLOADS")
             inputStream = connection.inputStream
             if (destFile.exists()) {
                 return true

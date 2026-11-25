@@ -1,10 +1,13 @@
 package com.abrah.nightmare.embedded
 
 import androidx.compose.foundation.layout.*
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.ErrorOutline
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.CancellationException
 
@@ -12,10 +15,10 @@ import kotlinx.coroutines.CancellationException
 @Composable
 fun ImageGenerationStartup(initialize: suspend () -> Unit, content: @Composable () -> Unit) {
     var ready by remember { mutableStateOf(false) }
-    var failed by remember { mutableStateOf(false) }
+    var failedMessage by remember { mutableStateOf<String?>(null) }
     var attempt by remember { mutableIntStateOf(0) }
     LaunchedEffect(attempt) {
-        failed = false
+        failedMessage = null
         // 先提交 loading 帧，避免 VM/目录初始化占用首帧预算。
         withFrameNanos { }
         withFrameNanos { }
@@ -26,23 +29,34 @@ fun ImageGenerationStartup(initialize: suspend () -> Unit, content: @Composable 
             throw cancelled
         } catch (error: Exception) {
             android.util.Log.e("ImageGenerationStartup", "Image generation initialization failed", error)
-            failed = true
+            failedMessage = error.message?.take(180)?.takeIf { it.isNotBlank() } ?: "初始化未能完成，请重试"
         }
     }
     Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
         if (ready) content() else Column(
             Modifier.fillMaxSize().safeDrawingPadding().padding(24.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.Center,
+            verticalArrangement = Arrangement.spacedBy(12.dp, Alignment.CenterVertically),
         ) {
             Text("图片生成", style = MaterialTheme.typography.titleLarge)
-            Spacer(Modifier.height(16.dp))
-            if (failed) {
-                Text("准备失败，请重试", style = MaterialTheme.typography.bodyMedium)
-                TextButton(onClick = { attempt++ }) { Text("重试") }
+            val err = failedMessage
+            if (err != null) {
+                Icon(
+                    Icons.Outlined.ErrorOutline,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.error,
+                    modifier = Modifier.size(32.dp),
+                )
+                Text("准备失败", style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.error)
+                Text(
+                    err,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    textAlign = TextAlign.Center,
+                )
+                FilledTonalButton(onClick = { attempt++ }) { Text("重新准备") }
             } else {
-                CircularProgressIndicator(Modifier.size(24.dp), strokeWidth = 2.dp)
-                Spacer(Modifier.height(12.dp))
+                CircularProgressIndicator(Modifier.size(28.dp), strokeWidth = 2.5.dp)
                 Text("正在准备图片生成…", style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant)
             }

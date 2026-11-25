@@ -1,7 +1,6 @@
 package io.legado.app.ui.config.ai
 
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.runtime.Composable
@@ -10,21 +9,14 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Modifier
-import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.legado.app.R
-import io.legado.app.ui.theme.adaptiveContentPadding
-import io.legado.app.ui.widget.components.AppScaffold
+import io.legado.app.ui.widget.components.ReaderSettingsPage
 import io.legado.app.ui.widget.components.SplicedColumnGroup
 import io.legado.app.ui.widget.components.card.TextCard
 import io.legado.app.ui.widget.components.modalBottomSheet.AppModalBottomSheet
 import io.legado.app.ui.widget.components.settingItem.ClickableSettingItem
-import io.legado.app.ui.widget.components.topbar.GlassMediumFlexibleTopAppBar
-import io.legado.app.ui.widget.components.topbar.GlassTopAppBarDefaults
-import io.legado.app.ui.widget.components.topbar.TopBarNavigationButton
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.collectLatest
 import org.koin.androidx.compose.koinViewModel
@@ -52,7 +44,6 @@ fun AiConfigRouteScreen(
     )
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun AiConfigScreen(
     state: AiConfigUiState,
@@ -65,7 +56,6 @@ fun AiConfigScreen(
     onNavigateToAiSummary: () -> Unit,
     onNavigateToAiPrompt: () -> Unit
 ) {
-    val scrollBehavior = GlassTopAppBarDefaults.defaultScrollBehavior()
     val snackbarHostState = remember { SnackbarHostState() }
     var showModelSheet by remember { mutableStateOf(false) }
 
@@ -77,85 +67,57 @@ fun AiConfigScreen(
         }
     }
 
-    AppScaffold(
-        grouped = true,
-        modifier = Modifier.nestedScroll(scrollBehavior.nestedScrollConnection),
+    ReaderSettingsPage(
+        title = "AI 助手",
+        onBack = onBackClick,
         snackbarHost = { SnackbarHost(snackbarHostState) },
-        topBar = {
-            GlassMediumFlexibleTopAppBar(
-                title = stringResource(R.string.ai_config),
-                scrollBehavior = scrollBehavior,
-                navigationIcon = {
-                    TopBarNavigationButton(onClick = onBackClick)
+    ) {
+        SplicedColumnGroup(title = stringResource(R.string.ai_provider_database)) {
+            state.providers.forEach { provider ->
+                ClickableSettingItem(
+                    title = provider.providerName,
+                    description = provider.baseUrl,
+                    option = "${provider.protocol} / ${provider.modelCount}",
+                    onClick = { onNavigateToProviderEdit(provider.providerId) }
+                )
+            }
+            ClickableSettingItem(
+                title = stringResource(R.string.ai_new_provider),
+                description = "添加 OpenAI 兼容或自定义服务商接口",
+                onClick = { onNavigateToProviderEdit(null) }
+            )
+        }
+
+        SplicedColumnGroup(title = stringResource(R.string.ai_model_database)) {
+            ClickableSettingItem(
+                title = stringResource(R.string.ai_current_model),
+                description = state.currentModelName.ifBlank { stringResource(R.string.ai_model_not_configured) },
+                onClick = {
+                    if (state.models.none { it.text && it.enabled }) {
+                        onNavigateToProviderEdit(null)
+                    } else {
+                        showModelSheet = true
+                    }
                 }
             )
         }
-    ) { paddingValues ->
-        LazyColumn(
-            contentPadding = adaptiveContentPadding(
-                top = paddingValues.calculateTopPadding(),
-                bottom = 120.dp
+
+        SplicedColumnGroup(title = stringResource(R.string.ai_tasks)) {
+            ClickableSettingItem(
+                title = stringResource(R.string.translation_config),
+                description = "配置正文与漫画翻译服务商及目标语言",
+                onClick = onNavigateToTranslation
             )
-        ) {
-            item {
-                SplicedColumnGroup(title = stringResource(R.string.ai_provider_database)) {
-            state.providers.forEach { provider ->
-                        ClickableSettingItem(
-                            title = provider.providerName,
-                            description = provider.baseUrl,
-                            option = "${provider.protocol} / ${provider.modelCount}",
-                            onClick = { onNavigateToProviderEdit(provider.providerId) }
-                        )
-                    }
-                    ClickableSettingItem(
-                        title = stringResource(R.string.ai_new_provider),
-                        onClick = { onNavigateToProviderEdit(null) }
-                    )
-                }
-            }
-
-            item {
-                SplicedColumnGroup(title = stringResource(R.string.ai_model_database)) {
-                    ClickableSettingItem(
-                        title = stringResource(R.string.ai_current_model),
-                        description = state.currentModelName.ifBlank { stringResource(R.string.ai_model_not_configured) },
-                        onClick = {
-                            if (state.models.none { it.text && it.enabled }) {
-                                onNavigateToProviderEdit(null)
-                            } else {
-                                showModelSheet = true
-                            }
-                        }
-                    )
-                }
-            }
-
-            item {
-                SplicedColumnGroup(title = stringResource(R.string.ai_tasks)) {
-                    ClickableSettingItem(
-                        title = stringResource(R.string.translation_config),
-                        onClick = onNavigateToTranslation
-                    )
-                    ClickableSettingItem(
-                        title = stringResource(R.string.ai_chapter_summary),
-                        onClick = onNavigateToAiSummary
-                    )
-                    ClickableSettingItem(
-                        title = stringResource(R.string.ai_prompt_config),
-                        description = stringResource(R.string.ai_prompt_config_desc),
-                        onClick = onNavigateToAiPrompt
-                    )
-                }
-            }
-
-            item {
-                SplicedColumnGroup(title = stringResource(R.string.ai_skills)) {
-                    ClickableSettingItem(
-                        title = stringResource(R.string.ai_new_skill),
-                        onClick = {}
-                    )
-                }
-            }
+            ClickableSettingItem(
+                title = stringResource(R.string.ai_chapter_summary),
+                description = "设置章节摘要的生成方式与篇幅",
+                onClick = onNavigateToAiSummary
+            )
+            ClickableSettingItem(
+                title = stringResource(R.string.ai_prompt_config),
+                description = stringResource(R.string.ai_prompt_config_desc),
+                onClick = onNavigateToAiPrompt
+            )
         }
     }
 

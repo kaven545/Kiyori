@@ -114,28 +114,33 @@ fun ModelBrowserHeader(query: String, onQuery: (String) -> Unit,
     kinds: List<ModelKind>, kind: ModelKind, onKind: (ModelKind) -> Unit,
     families: List<Family>, family: Family?, onFamily: (Family?) -> Unit) {
     val focus = LocalFocusManager.current
-    Column(Modifier.fillMaxWidth()) {
-        Surface(shape = RoundedCornerShape(12.dp), color = MaterialTheme.colorScheme.surfaceContainerLow,
-            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
-            modifier = Modifier.fillMaxWidth()) {
-            Row(Modifier.heightIn(min = 48.dp).padding(start = 12.dp, end = 4.dp),
-                verticalAlignment = Alignment.CenterVertically) {
-                Icon(Icons.Outlined.Search, null, Modifier.size(20.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
-                Spacer(Modifier.width(8.dp))
-                BasicTextField(query, onQuery, singleLine = true,
-                    modifier = Modifier.weight(1f).padding(vertical = 8.dp).semantics { contentDescription = "搜索模型" },
-                    textStyle = MaterialTheme.typography.bodyMedium.copy(color = MaterialTheme.colorScheme.onSurface),
-                    cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
-                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-                    keyboardActions = KeyboardActions(onSearch = { focus.clearFocus() }),
-                    decorationBox = { field -> Box {
-                        if (query.isEmpty()) Text("搜索模型", style = MaterialTheme.typography.bodyMedium,
-                            maxLines = 1, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        field()
-                    } })
-                if (query.isNotEmpty()) IconButton({ onQuery("") }, Modifier.size(48.dp)) {
-                    Icon(Icons.Outlined.Close, "清除搜索", Modifier.size(20.dp))
-                } else Spacer(Modifier.width(8.dp))
+    val chrome = ImageGenerationDesign.chrome
+    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        if (chrome != null) {
+            chrome.SearchField(query, onQuery, Modifier.fillMaxWidth(), "搜索模型")
+        } else {
+            Surface(shape = RoundedCornerShape(12.dp), color = MaterialTheme.colorScheme.surfaceContainerLow,
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                modifier = Modifier.fillMaxWidth()) {
+                Row(Modifier.heightIn(min = 48.dp).padding(start = 12.dp, end = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically) {
+                    Icon(Icons.Outlined.Search, null, Modifier.size(20.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Spacer(Modifier.width(8.dp))
+                    BasicTextField(query, onQuery, singleLine = true,
+                        modifier = Modifier.weight(1f).padding(vertical = 8.dp).semantics { contentDescription = "搜索模型" },
+                        textStyle = MaterialTheme.typography.bodyMedium.copy(color = MaterialTheme.colorScheme.onSurface),
+                        cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
+                        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+                        keyboardActions = KeyboardActions(onSearch = { focus.clearFocus() }),
+                        decorationBox = { field -> Box {
+                            if (query.isEmpty()) Text("搜索模型", style = MaterialTheme.typography.bodyMedium,
+                                maxLines = 1, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            field()
+                        } })
+                    if (query.isNotEmpty()) IconButton({ onQuery("") }, Modifier.size(48.dp)) {
+                        Icon(Icons.Outlined.Close, "清除搜索", Modifier.size(20.dp))
+                    } else Spacer(Modifier.width(8.dp))
+                }
             }
         }
         CompactFilterRow(kinds, kind, { kindLabel(it) }, "模型用途", onKind)
@@ -148,18 +153,17 @@ fun ModelBrowserHeader(query: String, onQuery: (String) -> Unit,
 private fun <T> CompactFilterRow(items: List<T>, selected: T, label: @Composable (T) -> String,
     description: String, onSelect: (T) -> Unit) {
     Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).selectableGroup()
-        .semantics { contentDescription = description }, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+        .semantics { contentDescription = description }, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         items.forEach { item ->
-            Box(Modifier.heightIn(min = 48.dp).widthIn(min = 48.dp)
-                .selectable(item == selected, role = Role.Tab, onClick = { onSelect(item) }),
-                contentAlignment = Alignment.Center) {
-                Surface(shape = RoundedCornerShape(8.dp),
-                    color = if (item == selected) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.surface,
-                    contentColor = if (item == selected) MaterialTheme.colorScheme.onSecondaryContainer else MaterialTheme.colorScheme.onSurfaceVariant) {
-                    Text(label(item), Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
-                        style = MaterialTheme.typography.labelLarge, maxLines = 1)
-                }
-            }
+            val isSelected = item == selected
+            FilterChip(
+                selected = isSelected,
+                onClick = { onSelect(item) },
+                label = { Text(label(item), style = MaterialTheme.typography.labelLarge, maxLines = 1) },
+                leadingIcon = if (isSelected) {
+                    { Icon(Icons.Outlined.Check, contentDescription = null, modifier = Modifier.size(16.dp)) }
+                } else null,
+            )
         }
     }
 }

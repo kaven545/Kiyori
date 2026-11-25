@@ -23,7 +23,11 @@ internal object MusicHttp {
     /** 脚本桥不自动跟随重定向，防止公共地址转入设备/LAN；保留真实状态码和响应头。 */
     suspend fun sourceResponse(request: Request, limit: Int): MusicHttpResponse {
         require(request.url.isHttps && request.url.username.isEmpty() && request.url.password.isEmpty())
-        requirePublicMusicAddresses(Dns.SYSTEM.lookup(request.url.host))
+        // 若目标是字面 IP，先拦截非公网地址；域名在直连时由 sourceClient 的网络拦截器校验实际对端地址，
+        // 避免启用内置代理时本地 DNS 污染或解析受阻误杀代理请求。
+        parseLiteralInetAddress(request.url.host)?.let { literal ->
+            requirePublicMusicAddresses(listOf(literal))
+        }
         return execute(request, sourceClient).use { response ->
             require(response.code !in setOf(301, 302, 303, 307, 308)) { "音源网络请求不允许重定向" }
             val body = response.body
@@ -72,6 +76,15 @@ internal object MusicHttp {
 }
 
 internal data class MusicHttpResponse(val code: Int, val headers: Headers, val body: ByteArray)
+
+internal fun parseLiteralInetAddress(host: String): java.net.InetAddress? {
+    val trimmed = host.trim().removePrefix("[").removeSuffix("]")
+    if (trimmed.isEmpty()) return null
+    val isIpv4Literal = trimmed.all { it in '0'..'9' || it == '.' } && '.' in trimmed
+    val isIpv6Literal = ':' in trimmed && trimmed.all { it in '0'..'9' || it in 'a'..'f' || it in 'A'..'F' || it == ':' || it == '.' }
+    if (!isIpv4Literal && !isIpv6Literal) return null
+    return runCatching { java.net.InetAddress.getByName(trimmed) }.getOrNull()
+}
 
 internal fun requirePublicMusicAddresses(addresses: List<java.net.InetAddress>) {
     require(addresses.isNotEmpty() && addresses.all { address ->

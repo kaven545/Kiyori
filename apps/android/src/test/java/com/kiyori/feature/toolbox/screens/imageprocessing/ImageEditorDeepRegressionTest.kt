@@ -388,10 +388,19 @@ class ImageEditorDeepRegressionTest {
         assertEquals(EditorBackDecision.CloseToolDrawer, resolveEditorBackDecision(EditorOverlaySnapshot(hasDocument = true, activeTool = EditorToolCategory.ADJUST, toolDrawerOpen = true)))
         // 8. 有文档且直接画布工具已收起抽屉 -> 退出活动工具
         assertEquals(EditorBackDecision.CloseActiveTool, resolveEditorBackDecision(EditorOverlaySnapshot(hasDocument = true, activeTool = EditorToolCategory.CROP, toolDrawerOpen = false)))
-        // 9. 文档主工作区（工具箱入口）-> 弹出是否保存确认并返回图片编辑首页（不直接退到工具箱首页）
-        assertEquals(EditorBackDecision.ConfirmLeaveDocument(returnToHub = true), resolveEditorBackDecision(EditorOverlaySnapshot(hasDocument = true, activeTool = null, isExternalEntry = false)))
-        // 9b. 文档主工作区（外部入口）-> 弹出是否保存确认并返回外部调用方
-        assertEquals(EditorBackDecision.ConfirmLeaveDocument(returnToHub = false), resolveEditorBackDecision(EditorOverlaySnapshot(hasDocument = true, activeTool = null, isExternalEntry = true)))
+        // 9. 文档主工作区（无任何修改）-> 不弹保存确认弹窗，直接返回首页或退出外部调用方
+        assertEquals(
+            EditorBackDecision.LeaveDocumentDirectly(returnToHub = true),
+            resolveEditorBackDecision(EditorOverlaySnapshot(hasDocument = true, hasDocumentModifications = false, activeTool = null, isExternalEntry = false)),
+        )
+        assertEquals(
+            EditorBackDecision.LeaveDocumentDirectly(returnToHub = false),
+            resolveEditorBackDecision(EditorOverlaySnapshot(hasDocument = true, hasDocumentModifications = false, activeTool = null, isExternalEntry = true)),
+        )
+        // 9b. 文档主工作区（有修改，工具箱入口）-> 弹出是否保存确认并返回图片编辑首页
+        assertEquals(EditorBackDecision.ConfirmLeaveDocument(returnToHub = true), resolveEditorBackDecision(EditorOverlaySnapshot(hasDocument = true, hasDocumentModifications = true, activeTool = null, isExternalEntry = false)))
+        // 9c. 文档主工作区（有修改，外部入口）-> 弹出是否保存确认并返回外部调用方
+        assertEquals(EditorBackDecision.ConfirmLeaveDocument(returnToHub = false), resolveEditorBackDecision(EditorOverlaySnapshot(hasDocument = true, hasDocumentModifications = true, activeTool = null, isExternalEntry = true)))
         // 10. 图片编辑首页 -> 退出到工具箱首页/调用来源
         assertEquals(EditorBackDecision.ExitToCaller, resolveEditorBackDecision(EditorOverlaySnapshot(hasDocument = false, activeTool = null)))
 

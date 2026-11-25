@@ -171,13 +171,26 @@ internal data class ImageEditorUiState(
     val activeEyedropperTarget: String? = null,
     val sampledColorArgb: Int? = null,
     val eyedropperSample: EyedropperSampleEvent? = null,
+    /** 进入编辑状态或最近一次显式保存/导出时的洁净内容哈希，用于判断文档是否有实际改动。 */
+    val cleanBaselineContentHash: String? = null,
 ) {
     /** 当前应展示在画布上的有效文档（工具草案优先于已提交文档）。 */
     val effectiveDocument: ImageEditorDocument? get() = draftDocument ?: document
     val hasUncommittedToolDraft: Boolean get() = draftDocument != null
+    /** 自打开文档、显式保存草稿或导出最新内容后是否存在实际修改（撤销回初始态也视为无修改）。 */
+    val hasDocumentModifications: Boolean
+        get() {
+            val eff = effectiveDocument ?: return false
+            if (draftDocument != null) return true
+            val baseline = cleanBaselineContentHash
+            if (baseline != null && eff.contentHash() == baseline) return false
+            if (eff.isExportedUpToDate) return false
+            return true
+        }
     val hasUnsavedExportChanges: Boolean
         get() {
             val eff = effectiveDocument ?: return false
+            if (!hasDocumentModifications) return false
             return !eff.isExportedUpToDate
         }
 }
@@ -374,7 +387,7 @@ internal class ImageEditorViewModel(
     fun handleExternalRequest(request: ExternalEditorRequest) {
         if (request.requestId in consumedRequestIds) return
         val st = state.value
-        val hasUnsaved = st.document != null && (!st.document.isExportedUpToDate || st.hasUncommittedToolDraft)
+        val hasUnsaved = st.hasDocumentModifications
         if (hasUnsaved || st.jobs.hasBlockingOperation) {
             mutable.update { it.copy(pendingExternalConflict = request) }
             return
@@ -832,6 +845,7 @@ internal class ImageEditorViewModel(
                 sampledColorArgb = null,
                 eyedropperSample = null,
                 pendingDraftLeaveAction = null,
+                cleanBaselineContentHash = null,
             )
         }
         updateUndoLease()
@@ -852,6 +866,7 @@ internal class ImageEditorViewModel(
                 selectedLayerId = selected,
                 errorMessage = null,
                 compareBaselineLabel = if (doc.collage.mode != CollageMode.NONE) "拼图初始布局" else "导入原图",
+                cleanBaselineContentHash = doc.contentHash(),
             )
         }
         if (!message.isNullOrBlank()) emitStatus(message)
@@ -1525,6 +1540,7 @@ internal class ImageEditorViewModel(
             if (ok) {
                 if (showSuccessToast) {
                     openedFromDraftBaseline = stamped
+                    mutable.update { it.copy(cleanBaselineContentHash = stamped.contentHash()) }
                     emitStatus("草稿已保存到本地（修订 #${stamped.revision}）。")
                 }
                 onSuccess?.invoke()
@@ -2310,7 +2326,11 @@ internal class ImageEditorViewModel(
                             stampPersistGen(old.document.copy(lastExportedRevision = frozenRev, lastExportedContentHash = frozenHash))
                                 .also { docToPersist = it }
                         } else old.document
-                        old.copy(document = updatedDoc, lastExport = outcome)
+                        old.copy(
+                            document = updatedDoc,
+                            lastExport = outcome,
+                            cleanBaselineContentHash = if (markExported) frozenHash else old.cleanBaselineContentHash,
+                        )
                     }
                     val sizeText = "${encodedResult.size.width} × ${encodedResult.size.height} · ${encodedResult.format.title} · ${imageBytes(encodedResult.bytes)}"
                     emitStatus("导出完成：$targetLabel（$sizeText）${encodedResult.targetSizeNote?.let { " · $it" }.orEmpty()}")

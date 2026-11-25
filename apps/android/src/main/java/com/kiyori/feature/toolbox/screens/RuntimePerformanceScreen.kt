@@ -1,38 +1,48 @@
 package com.kiyori.feature.toolbox.screens
 
 import android.app.ActivityManager
+import android.content.ClipData
 import android.content.Context
 import android.net.TrafficStats
 import android.os.Debug
 import android.os.Process
 import android.os.SystemClock
-import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.ContentCopy
+import androidx.compose.material.icons.outlined.DeleteSweep
+import androidx.compose.material.icons.outlined.Memory
+import androidx.compose.material.icons.outlined.Pause
+import androidx.compose.material.icons.outlined.PlayArrow
+import androidx.compose.material.icons.outlined.ShowChart
+import androidx.compose.material.icons.outlined.Speed
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.platform.LocalContext
-import android.content.ClipData
 import androidx.compose.ui.platform.ClipEntry
 import androidx.compose.ui.platform.LocalClipboard
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.repeatOnLifecycle
 import com.ai.assistance.operit.R
-import com.kiyori.ui.components.LocalIsCurrentScreen
+import com.kiyori.design.theme.KiyoriUiShapes
 import com.kiyori.platform.util.AppLogger
 import com.kiyori.runtime.performance.RuntimeCounters
 import com.kiyori.runtime.performance.RuntimeRates
 import com.kiyori.runtime.performance.runtimeRates
-import com.kiyori.ui.components.CustomScaffold
+import com.kiyori.ui.components.KiyoriStatusBadge
+import com.kiyori.ui.components.LocalIsCurrentScreen
+import com.kiyori.ui.components.ToolboxForm
 import com.kiyori.ui.components.ToolboxSection
 import com.kiyori.ui.components.ToolboxTrendChart
+import com.kiyori.ui.components.rememberKiyoriSnackbarFeedback
 import java.util.Locale
 import kotlinx.coroutines.*
 
@@ -114,61 +124,206 @@ fun RuntimePerformanceScreen() {
             }
         }
     }
+    val feedback = rememberKiyoriSnackbarFeedback()
     val unavailable = stringResource(R.string.chat_stats_unavailable)
     fun decimal(value: Double?): String = value?.let { String.format(Locale.getDefault(), "%.1f", it) } ?: unavailable
     fun memory(bytes: Long?): String = bytes?.let { "${decimal(it / 1048576.0)} MiB" } ?: unavailable
-    CustomScaffold { padding ->
-        com.kiyori.ui.components.ToolboxForm(Modifier.padding(padding)) {
-            ToolboxSection("运行概览") {
-                Text(if (failed) "采样已停止" else if (paused) "已暂停 · 保留当前快照" else "实时采样 · 每秒一次",
-                    style = MaterialTheme.typography.titleSmall)
-                Text(stringResource(R.string.runtime_performance_scope), style = MaterialTheme.typography.bodySmall)
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    FilledTonalButton(onClick = { paused = !paused }) {
+    Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
+        ToolboxForm {
+            ToolboxSection("运行概览", Icons.Outlined.Speed) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(
+                        text = if (failed) "采样已停止" else if (paused) "已暂停 · 保留当前快照" else "实时采样 · 每秒一次",
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.Medium,
+                    )
+                    KiyoriStatusBadge(
+                        label = when {
+                            failed -> "异常"
+                            paused -> "已暂停"
+                            else -> "采样中 · ${csv.size}"
+                        },
+                        containerColor = when {
+                            failed -> MaterialTheme.colorScheme.errorContainer
+                            paused -> MaterialTheme.colorScheme.surfaceVariant
+                            else -> MaterialTheme.colorScheme.primaryContainer
+                        },
+                        contentColor = when {
+                            failed -> MaterialTheme.colorScheme.onErrorContainer
+                            paused -> MaterialTheme.colorScheme.onSurfaceVariant
+                            else -> MaterialTheme.colorScheme.onPrimaryContainer
+                        },
+                    )
+                }
+                Text(
+                    stringResource(R.string.runtime_performance_scope),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    FilledTonalButton(
+                        onClick = { paused = !paused },
+                        shape = KiyoriUiShapes.control,
+                    ) {
+                        Icon(
+                            if (paused) Icons.Outlined.PlayArrow else Icons.Outlined.Pause,
+                            contentDescription = null,
+                            modifier = Modifier.size(18.dp),
+                        )
+                        Spacer(Modifier.width(6.dp))
                         Text(stringResource(if (paused) R.string.stream_markdown_resume else R.string.pause))
                     }
-                    OutlinedButton(onClick = {
-                        scope.launch { clipboard.setClipEntry(ClipEntry(ClipData.newPlainText("Kiyori", "elapsed_ms,cpu_percent,pss_kib,java_bytes,native_bytes,rx_bytes_s,tx_bytes_s\n" + csv.joinToString("\n")))) }
-                    }, enabled = csv.isNotEmpty()) { Text("复制采样 CSV") }
-                    TextButton(onClick = { history = emptyList(); memoryHistory = emptyList(); networkHistory = emptyList(); uploadHistory = emptyList(); csv = emptyList() }) { Text("清空趋势") }
+                    OutlinedButton(
+                        onClick = {
+                            val count = csv.size
+                            val payload = "elapsed_ms,cpu_percent,pss_kib,java_bytes,native_bytes,rx_bytes_s,tx_bytes_s\n" +
+                                csv.joinToString("\n")
+                            scope.launch {
+                                clipboard.setClipEntry(ClipEntry(ClipData.newPlainText("Kiyori", payload)))
+                                feedback.show("已复制 $count 条采样数据（CSV）")
+                            }
+                        },
+                        enabled = csv.isNotEmpty(),
+                        shape = KiyoriUiShapes.control,
+                    ) {
+                        Icon(Icons.Outlined.ContentCopy, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Spacer(Modifier.width(6.dp))
+                        Text("复制 CSV")
+                    }
+                    TextButton(
+                        onClick = {
+                            history = emptyList()
+                            memoryHistory = emptyList()
+                            networkHistory = emptyList()
+                            uploadHistory = emptyList()
+                            csv = emptyList()
+                            feedback.show("已清空采样趋势")
+                        },
+                        enabled = csv.isNotEmpty() || history.isNotEmpty(),
+                    ) {
+                        Icon(Icons.Outlined.DeleteSweep, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Spacer(Modifier.width(4.dp))
+                        Text("清空趋势")
+                    }
                 }
             }
             if (failed) {
-                Text(stringResource(R.string.runtime_performance_failed), color = MaterialTheme.colorScheme.error)
-                TextButton(onClick = { paused = false; retryGeneration++ }) { Text(stringResource(R.string.toolbox_retry)) }
+                Surface(
+                    shape = KiyoriUiShapes.card,
+                    color = MaterialTheme.colorScheme.errorContainer,
+                    contentColor = MaterialTheme.colorScheme.onErrorContainer,
+                ) {
+                    Row(
+                        Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        Text(stringResource(R.string.runtime_performance_failed), Modifier.weight(1f), style = MaterialTheme.typography.bodySmall)
+                        TextButton(onClick = { paused = false; retryGeneration++ }) { Text(stringResource(R.string.toolbox_retry)) }
+                    }
+                }
             }
-            ToolboxSection("最近 120 个样本") {
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            ToolboxSection("最近 120 个样本", Icons.Outlined.ShowChart) {
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     listOf("CPU", "内存", "接收流量", "发送流量").forEachIndexed { index, title ->
                         FilterChip(selected = metric == index, onClick = { metric = index }, label = { Text(title) })
                     }
                 }
-                ToolboxTrendChart(when (metric) { 1 -> memoryHistory; 2 -> networkHistory; 3 -> uploadHistory; else -> history },
-                    when (metric) { 1 -> "MiB"; 2, 3 -> "KiB/s"; else -> "%" }, if (metric == 0) 100.0 else 1.0)
+                ToolboxTrendChart(
+                    when (metric) {
+                        1 -> memoryHistory
+                        2 -> networkHistory
+                        3 -> uploadHistory
+                        else -> history
+                    },
+                    when (metric) {
+                        1 -> "MiB"
+                        2, 3 -> "KiB/s"
+                        else -> "%"
+                    },
+                    if (metric == 0) 100.0 else 1.0,
+                )
             }
-            MetricRow(stringResource(R.string.runtime_performance_cpu), "${decimal(rates.cpuPercent)} %", "100% 表示占满一个逻辑核心，多核心可超过 100%。")
-            MetricRow("PSS", memory(latest?.pssKb?.toLong()?.times(1024)))
-            MetricRow("Java heap", memory(latest?.javaBytes))
-            MetricRow("Native heap", memory(latest?.nativeBytes))
-            MetricRow(stringResource(R.string.runtime_performance_device_memory),
-                "${memory(latest?.deviceAvailable)} / ${memory(latest?.deviceTotal)}")
-            latest?.let { sample -> ToolboxSection("设备内存余量") {
-                LinearProgressIndicator(progress = { (sample.deviceAvailable.toDouble() / sample.deviceTotal.coerceAtLeast(1)).toFloat().coerceIn(0f, 1f) }, modifier = Modifier.fillMaxWidth())
-                Text("应用 PSS 包含按比例分摊的共享内存；Java 与 Native heap 不应直接相加当作总占用。", style = MaterialTheme.typography.bodySmall)
-            } }
-            MetricRow(stringResource(R.string.runtime_performance_uid_rx), "${decimal(rates.receivedPerSecond?.div(1024))} KiB/s")
-            MetricRow(stringResource(R.string.runtime_performance_uid_tx), "${decimal(rates.sentPerSecond?.div(1024))} KiB/s")
+            ToolboxSection("资源与网络指标", Icons.Outlined.Memory) {
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    MetricTile(
+                        label = stringResource(R.string.runtime_performance_cpu),
+                        value = "${decimal(rates.cpuPercent)} %",
+                        modifier = Modifier.weight(1f),
+                    )
+                    MetricTile(
+                        label = "应用 PSS",
+                        value = memory(latest?.pssKb?.toLong()?.times(1024)),
+                        modifier = Modifier.weight(1f),
+                    )
+                }
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    MetricTile(
+                        label = "Java Heap",
+                        value = memory(latest?.javaBytes),
+                        modifier = Modifier.weight(1f),
+                    )
+                    MetricTile(
+                        label = "Native Heap",
+                        value = memory(latest?.nativeBytes),
+                        modifier = Modifier.weight(1f),
+                    )
+                }
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    MetricTile(
+                        label = stringResource(R.string.runtime_performance_uid_rx),
+                        value = "${decimal(rates.receivedPerSecond?.div(1024))} KiB/s",
+                        modifier = Modifier.weight(1f),
+                    )
+                    MetricTile(
+                        label = stringResource(R.string.runtime_performance_uid_tx),
+                        value = "${decimal(rates.sentPerSecond?.div(1024))} KiB/s",
+                        modifier = Modifier.weight(1f),
+                    )
+                }
+                latest?.let { sample ->
+                    val freeRatio = (sample.deviceAvailable.toDouble() / sample.deviceTotal.coerceAtLeast(1)).toFloat().coerceIn(0f, 1f)
+                    Surface(
+                        shape = KiyoriUiShapes.control,
+                        color = MaterialTheme.colorScheme.surfaceContainerLowest,
+                    ) {
+                        Column(Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                                Text(stringResource(R.string.runtime_performance_device_memory), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                Text("${memory(sample.deviceAvailable)} / ${memory(sample.deviceTotal)}", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Medium)
+                            }
+                            LinearProgressIndicator(progress = { freeRatio }, modifier = Modifier.fillMaxWidth())
+                            Text(
+                                "100% CPU 表示占满一个逻辑核；PSS 含按比例分摊的共享内存，Java 与 Native Heap 不应直接相加。",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                    }
+                }
+            }
         }
+        SnackbarHost(
+            hostState = feedback.hostState,
+            modifier = Modifier.align(Alignment.BottomCenter).navigationBarsPadding(),
+        )
     }
 }
 
 @Composable
-private fun MetricRow(label: String, value: String, description: String? = null) {
-    OutlinedCard(Modifier.fillMaxWidth()) {
+private fun MetricTile(label: String, value: String, modifier: Modifier = Modifier) {
+    Surface(
+        modifier = modifier,
+        shape = KiyoriUiShapes.control,
+        color = MaterialTheme.colorScheme.surfaceContainerLowest,
+    ) {
         Column(Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            Text(label, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            Text(value, style = MaterialTheme.typography.titleSmall)
-            description?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+            Text(label, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
+            Text(value, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold, maxLines = 1)
         }
     }
 }

@@ -203,15 +203,17 @@ internal fun GenerationLogContent(store: GenerationLogStore) {
             // 压缩视觉间距而不压缩触控目标：选择记录和两个常用操作共用一行。
             Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                 TextButton({ picker = true }, Modifier.weight(1f).heightIn(min = 48.dp), enabled = sessions.isNotEmpty(),
+                    colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.onSurface),
                     contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp)) {
                     Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                         Text(current?.title ?: "暂无运行记录", style = MaterialTheme.typography.titleSmall,
+                            color = MaterialTheme.colorScheme.onSurface,
                             maxLines = 1, overflow = TextOverflow.Ellipsis)
                         Text(current?.let { "${it.date.take(19)} · ${android.text.format.Formatter.formatFileSize(context, it.bytes)}" }
                             ?: "生成后自动记录", style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
-                    Icon(Icons.Outlined.ExpandMore, "选择运行记录", Modifier.size(20.dp))
+                    Icon(Icons.Outlined.ExpandMore, "选择运行记录", Modifier.size(20.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
                 LogAction("复制全部", Icons.Outlined.ContentCopy, current != null && !busy, onClick = ::copyAll)
                 LogAction("导出分享", Icons.Outlined.IosShare, current != null && !busy) { exportDialog = true }
@@ -333,14 +335,15 @@ internal fun GenerationLogContent(store: GenerationLogStore) {
                     color = if (session.id == selected) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.surface) {
                     Row(Modifier.fillMaxWidth().padding(start = 8.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                         TextButton({ selected = session.id; picker = false }, Modifier.weight(1f).testTag("generation-log-session-${session.id}"), enabled = !deleting,
+                            colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.onSurface),
                             contentPadding = PaddingValues(horizontal = 12.dp, vertical = 12.dp)) {
                             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                                Text(session.title, style = MaterialTheme.typography.titleSmall, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                                Text(session.title, style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.onSurface, maxLines = 2, overflow = TextOverflow.Ellipsis)
                                 Text("${session.date.take(19)} · ${android.text.format.Formatter.formatFileSize(context, session.bytes)} · ${session.id.take(8)}",
                                     style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                                if (session.running) Text("正在运行 · 暂不可删除", style = MaterialTheme.typography.labelSmall)
+                                if (session.running) Text("正在运行 · 暂不可删除", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
                             }
-                            if (session.id == selected) Icon(Icons.Outlined.Check, "当前记录", Modifier.padding(start = 8.dp).size(20.dp))
+                            if (session.id == selected) Icon(Icons.Outlined.Check, "当前记录", Modifier.padding(start = 8.dp).size(20.dp), tint = MaterialTheme.colorScheme.primary)
                         }
                         LogAction("删除记录 ${session.id.take(8)}", Icons.Outlined.DeleteOutline, !busy && !session.running) {
                             managementError = null; deleteTarget = session
@@ -352,7 +355,8 @@ internal fun GenerationLogContent(store: GenerationLogStore) {
     }
     if (deleteTarget != null || clearDialog) {
         val target = deleteTarget
-        AlertDialog(onDismissRequest = { if (!deleting) { deleteTarget = null; clearDialog = false } },
+        NightmareAlertDialog(
+            onDismissRequest = { if (!deleting) { deleteTarget = null; clearDialog = false } },
             title = { Text(if (target != null) "删除这条运行记录？" else "清空运行记录？") },
             text = { Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text(if (target != null) "${target.title}\n${target.date.take(19)} · ${target.id.take(8)}\n删除后无法恢复，已保存的作品和模型不受影响。"
@@ -360,7 +364,7 @@ internal fun GenerationLogContent(store: GenerationLogStore) {
                 managementError?.let { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall) }
             } },
             dismissButton = { TextButton({ deleteTarget = null; clearDialog = false }, enabled = !deleting) { Text("取消") } },
-            confirmButton = { TextButton({
+            confirmButton = { Button({
                 deleting = true
                 scope.launch {
                     try {
@@ -374,21 +378,54 @@ internal fun GenerationLogContent(store: GenerationLogStore) {
                     }
                     finally { deleting = false }
                 }
-            }, enabled = !busy, colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error)) {
+            }, enabled = !busy, colors = ButtonDefaults.buttonColors(
+                containerColor = MaterialTheme.colorScheme.error,
+                contentColor = MaterialTheme.colorScheme.onError,
+            )) {
                 Text(if (deleting) "正在删除…" else if (target != null) "删除" else "清空")
-            } })
+            } },
+        )
     }
-    if (exportDialog) AlertDialog(onDismissRequest = { exportDialog = false }, title = { Text("导出完整记录") },
-        text = { Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+    if (exportDialog) NightmareAlertDialog(
+        onDismissRequest = { exportDialog = false },
+        title = { Text("导出完整记录") },
+        text = { Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text("包含所选任务全部日志、提示词与工作流参数，不受搜索、筛选或折叠影响。常见凭据自动脱敏，分享前请检查内容。",
-                style = MaterialTheme.typography.bodyMedium)
-            Text("Markdown 适合阅读和发送给 AI；JSONL 保留结构化事件。未出现终态的记录可能已中断。",
                 style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            TextButton({ export(false, false) }, Modifier.fillMaxWidth()) { Text("保存 Markdown (.md)") }
-            TextButton({ export(true, false) }, Modifier.fillMaxWidth()) { Text("保存 JSONL (.jsonl)") }
-            TextButton({ export(false, true) }, Modifier.fillMaxWidth()) { Text("分享 Markdown 文件") }
-            TextButton({ export(true, true) }, Modifier.fillMaxWidth()) { Text("分享 JSONL 文件") }
-        } }, confirmButton = { TextButton({ exportDialog = false }) { Text("关闭") } })
+            ExportOptionRow(Icons.Outlined.SaveAlt, "保存 Markdown (.md)", "适合阅读和发送给 AI 分析") { export(false, false) }
+            ExportOptionRow(Icons.Outlined.SaveAlt, "保存 JSONL (.jsonl)", "保留完整结构化事件记录") { export(true, false) }
+            ExportOptionRow(Icons.Outlined.IosShare, "分享 Markdown 文件", "调用系统分享发送 .md 文件") { export(false, true) }
+            ExportOptionRow(Icons.Outlined.IosShare, "分享 JSONL 文件", "调用系统分享发送 .jsonl 文件") { export(true, true) }
+        } },
+        confirmButton = { TextButton({ exportDialog = false }) { Text("关闭") } },
+    )
+}
+
+@Composable
+private fun ExportOptionRow(
+    icon: ImageVector,
+    title: String,
+    subtitle: String,
+    onClick: () -> Unit,
+) {
+    Surface(
+        onClick = onClick,
+        shape = MaterialTheme.shapes.medium,
+        color = MaterialTheme.colorScheme.surfaceContainerLow,
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            Icon(icon, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(20.dp))
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text(title, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurface)
+                Text(subtitle, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+        }
+    }
 }
 
 @OptIn(ExperimentalMaterial3Api::class)

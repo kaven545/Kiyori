@@ -27,8 +27,9 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.outlined.Clear
+import androidx.compose.material.icons.outlined.PlayArrow
+import androidx.compose.material.icons.outlined.Storage
 import androidx.compose.material.icons.outlined.Tune
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -67,6 +68,7 @@ import com.kiyori.ui.components.LocalIsCurrentScreen
 import com.kiyori.ui.components.RegisterRouteBackGuard
 import com.kiyori.ui.components.ToolboxSection
 import com.kiyori.ui.components.ToolboxTextOutput
+import com.kiyori.ui.components.rememberKiyoriSnackbarFeedback
 import kotlin.math.roundToInt
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
@@ -83,9 +85,10 @@ fun SqlViewerScreen(navController: NavController? = null) {
     val history by viewModel.history.collectAsState()
     val scope = rememberCoroutineScope()
     val clipboard = LocalClipboard.current
+    val feedback = rememberKiyoriSnackbarFeedback()
     var confirmation by remember { mutableStateOf<String?>(null) }
     var selectedCell by remember { mutableStateOf<Pair<String, String>?>(null) }
-    var copyMessage by remember { mutableStateOf<String?>(null) }
+    var showAllTables by rememberSaveable { mutableStateOf(false) }
     var accessibleList by rememberSaveable { mutableStateOf(
         (context.getSystemService(Context.ACCESSIBILITY_SERVICE) as? android.view.accessibility.AccessibilityManager)?.isTouchExplorationEnabled == true
     ) }
@@ -120,124 +123,174 @@ fun SqlViewerScreen(navController: NavController? = null) {
     val canLoadMore =
         state.result != null && state.canPaginate && state.lastFetchCount >= state.pageSize && !state.isRunning
 
-    Box(modifier = Modifier.fillMaxSize()) {
-            if (state.result == null) {
-                Column(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .verticalScroll(rememberScrollState())
-                        .padding(24.dp),
-                    verticalArrangement = Arrangement.Center,
-                    horizontalAlignment = Alignment.CenterHorizontally
-                ) {
-                    ToolboxSection("数据库浏览") {
-                    Text("从真实数据库表开始，查看内容、结构或编写 SQL。点击结果单元格可查看并复制完整值。", style = MaterialTheme.typography.bodySmall)
-                    FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        tables.take(12).forEach { table -> SuggestionChip(onClick = {
-                            sqlText = "SELECT * FROM ${quoteSqlIdentifier(table)}"
-                            viewModel.runQuery(sqlText, 50, 0, true, false)
-                        }, label = { Text(table) }) }
-                    }
-                    tableError?.let { Text(it, color = MaterialTheme.colorScheme.error); TextButton(onClick = viewModel::loadTables) { Text("重试") } }
-                    Text(
-                        text = stringResource(R.string.sql_viewer_empty_state),
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                    TextButton(onClick = { showControlsSheet = true }) { Text(stringResource(R.string.sql_viewer_controls)) }
-                    }
-                }
-            } else {
-                state.result?.let { result ->
-                    if (accessibleList) LazyColumn(
-                        modifier = Modifier.fillMaxSize().padding(bottom = with(density) { footerHeight.toDp() }),
-                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 48.dp),
-                        verticalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        itemsIndexed(result.rows) { index, row ->
-                            ToolboxSection("第 ${index + 1} 行") {
-                                result.columns.forEachIndexed { column, name ->
-                                    val value = row.getOrElse(column) { "" }
-                                    Column(Modifier.fillMaxWidth().clickable { selectedCell = name to value }.padding(vertical = 6.dp)) {
-                                        Text(name, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
-                                        Text(value, style = MaterialTheme.typography.bodySmall, maxLines = 3, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
-                                    }
-                                }
-                            }
-                        }
-                    } else SqlResultTable(
-                        columns = result.columns,
-                        rows = result.rows,
-                        onCellClick = { title, value -> selectedCell = title to value },
-                        modifier = Modifier.fillMaxSize().padding(bottom = with(density) { footerHeight.toDp() })
-                    )
-                }
-            }
-
-            state.result?.let { result ->
-                FlowRow(
-                    modifier = Modifier
-                        .align(Alignment.BottomCenter)
-                        .fillMaxWidth()
-                        .onSizeChanged { footerHeight = it.height }
-                        .background(MaterialTheme.colorScheme.surface.copy(alpha = 0.9f))
-                        .padding(horizontal = 12.dp, vertical = 8.dp),
+    Box(modifier = Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
+        Column(modifier = Modifier.fillMaxSize()) {
+            // 顶部非重叠工具栏：避免浮空按钮遮挡结果表头或状态横幅。
+            Surface(
+                color = MaterialTheme.colorScheme.surfaceContainerLow,
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalArrangement = Arrangement.spacedBy(4.dp)
                 ) {
                     Text(
-                        text = stringResource(R.string.sql_viewer_row_count, result.rows.size, result.columns.size),
-                        style = MaterialTheme.typography.labelMedium
+                        text = state.result?.let {
+                            stringResource(R.string.sql_viewer_row_count, it.rows.size, it.columns.size)
+                        } ?: "共 ${tables.size} 张数据表",
+                        style = MaterialTheme.typography.labelLarge,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.weight(1f),
                     )
-                    TextButton(onClick = { accessibleList = !accessibleList }) { Text(if (accessibleList) "切换表格" else "切换列表") }
-                    TextButton(onClick = {
-                        val csv = sqlResultCsv(result.columns, result.rows)
-                        if (csv.toByteArray(Charsets.UTF_8).size > 900_000) copyMessage = "当前结果过大，请缩小查询后复制。"
-                        else { scope.launch { clipboard.setClipEntry(ClipEntry(ClipData.newPlainText("Kiyori", csv))); copyMessage = "已复制 ${result.rows.size} 行已载入数据（CSV）。" } }
-                    }) { Text("复制 CSV") }
-                    TextButton(
-                        onClick = viewModel::loadNextPage,
-                        enabled = canLoadMore
+                    FilledTonalButton(
+                        onClick = { showControlsSheet = true },
+                        shape = KiyoriUiShapes.control,
+                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
                     ) {
-                        Text(stringResource(R.string.sql_viewer_load_more))
+                        Icon(Icons.Outlined.Tune, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Spacer(Modifier.width(6.dp))
+                        Text(stringResource(R.string.sql_viewer_controls))
                     }
                 }
             }
-
-            if (state.isRunning) LinearProgressIndicator(modifier = Modifier.fillMaxWidth().align(Alignment.TopCenter))
-            copyMessage?.let { message -> Surface(Modifier.align(Alignment.TopCenter).padding(12.dp), shape = KiyoriUiShapes.control) {
-                TextButton(onClick = { copyMessage = null }) { Text(message, style = MaterialTheme.typography.bodySmall) }
-            } }
+            if (state.isRunning) LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
             state.message?.let { message ->
-                Surface(Modifier.align(Alignment.TopStart).padding(start = 12.dp, end = 60.dp, top = 12.dp),
-                    shape = KiyoriUiShapes.control, color = MaterialTheme.colorScheme.secondaryContainer) {
-                    Text(listOfNotNull(message, state.affectedRows?.let { "影响 $it 行" }).joinToString(" · "),
-                        Modifier.padding(12.dp), style = MaterialTheme.typography.bodySmall)
+                Surface(
+                    Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp),
+                    shape = KiyoriUiShapes.control,
+                    color = MaterialTheme.colorScheme.secondaryContainer,
+                    contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
+                ) {
+                    Text(
+                        listOfNotNull(message, state.affectedRows?.let { "影响 $it 行" }).joinToString(" · "),
+                        Modifier.padding(12.dp),
+                        style = MaterialTheme.typography.bodySmall,
+                    )
                 }
             }
             state.error?.let { error ->
                 Surface(
-                    modifier = Modifier.align(Alignment.TopStart).padding(start = 12.dp, end = 60.dp, top = 12.dp),
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp),
                     color = MaterialTheme.colorScheme.errorContainer,
                     contentColor = MaterialTheme.colorScheme.onErrorContainer,
-                    shape = KiyoriUiShapes.control
+                    shape = KiyoriUiShapes.control,
                 ) {
-                    Text(error, modifier = Modifier.heightIn(max = 160.dp).verticalScroll(rememberScrollState()).padding(12.dp))
+                    Text(error, modifier = Modifier.heightIn(max = 160.dp).verticalScroll(rememberScrollState()).padding(12.dp), style = MaterialTheme.typography.bodySmall)
                 }
             }
 
-            IconButton(
-                onClick = { showControlsSheet = true },
-                modifier = Modifier
-                    .align(Alignment.TopEnd)
-                    .padding(8.dp)
-            ) {
-                Icon(
-                    imageVector = Icons.Outlined.Tune,
-                    contentDescription = stringResource(R.string.sql_viewer_controls)
-                )
+            Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
+                if (state.result == null) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .verticalScroll(rememberScrollState())
+                            .padding(16.dp),
+                        verticalArrangement = Arrangement.spacedBy(12.dp),
+                    ) {
+                        ToolboxSection("数据库浏览", Icons.Outlined.Storage) {
+                            Text(
+                                "从真实数据库表开始，查看内容、表结构或编写 SQL。点击结果单元格可查看并复制完整值。",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                            val displayTables = if (showAllTables) tables else tables.take(12)
+                            FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                displayTables.forEach { table ->
+                                    SuggestionChip(
+                                        onClick = {
+                                            sqlText = "SELECT * FROM ${quoteSqlIdentifier(table)}"
+                                            viewModel.runQuery(sqlText, 50, 0, true, false)
+                                        },
+                                        label = { Text(table) },
+                                    )
+                                }
+                            }
+                            if (tables.size > 12) {
+                                TextButton(onClick = { showAllTables = !showAllTables }) {
+                                    Text(if (showAllTables) "收起表列表" else "展开全部 ${tables.size} 张表")
+                                }
+                            }
+                            tableError?.let {
+                                Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
+                                TextButton(onClick = viewModel::loadTables) { Text("重试") }
+                            }
+                            Text(
+                                text = stringResource(R.string.sql_viewer_empty_state),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                    }
+                } else {
+                    state.result?.let { result ->
+                        if (accessibleList) LazyColumn(
+                            modifier = Modifier.fillMaxSize().padding(bottom = with(density) { footerHeight.toDp() }),
+                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 12.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            itemsIndexed(result.rows) { index, row ->
+                                ToolboxSection("第 ${index + 1} 行") {
+                                    result.columns.forEachIndexed { column, name ->
+                                        val value = row.getOrElse(column) { "" }
+                                        Column(Modifier.fillMaxWidth().clickable { selectedCell = name to value }.padding(vertical = 6.dp)) {
+                                            Text(name, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
+                                            Text(value, style = MaterialTheme.typography.bodySmall, maxLines = 3, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+                                        }
+                                    }
+                                }
+                            }
+                        } else SqlResultTable(
+                            columns = result.columns,
+                            rows = result.rows,
+                            onCellClick = { title, value -> selectedCell = title to value },
+                            modifier = Modifier.fillMaxSize().padding(bottom = with(density) { footerHeight.toDp() }),
+                        )
+                    }
+                }
+
+                state.result?.let { result ->
+                    Surface(
+                        modifier = Modifier
+                            .align(Alignment.BottomCenter)
+                            .fillMaxWidth()
+                            .onSizeChanged { footerHeight = it.height },
+                        color = MaterialTheme.colorScheme.surfaceContainerLow,
+                    ) {
+                        FlowRow(
+                            modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalArrangement = Arrangement.spacedBy(4.dp),
+                        ) {
+                            TextButton(onClick = { accessibleList = !accessibleList }) { Text(if (accessibleList) "切换表格" else "切换列表") }
+                            TextButton(onClick = {
+                                val csv = sqlResultCsv(result.columns, result.rows)
+                                if (csv.toByteArray(Charsets.UTF_8).size > 900_000) {
+                                    feedback.show("当前结果过大，请缩小查询后复制。")
+                                } else {
+                                    scope.launch {
+                                        clipboard.setClipEntry(ClipEntry(ClipData.newPlainText("Kiyori", csv)))
+                                        feedback.show("已复制 ${result.rows.size} 行已载入数据（CSV）")
+                                    }
+                                }
+                            }) { Text("复制 CSV") }
+                            TextButton(
+                                onClick = viewModel::loadNextPage,
+                                enabled = canLoadMore,
+                            ) {
+                                Text(stringResource(R.string.sql_viewer_load_more))
+                            }
+                        }
+                    }
+                }
             }
         }
+        SnackbarHost(
+            hostState = feedback.hostState,
+            modifier = Modifier.align(Alignment.BottomCenter).navigationBarsPadding(),
+        )
+    }
 
     if (isCurrentScreen && showControlsSheet) {
         KiyoriModalBottomDrawer(onDismissRequest = { showControlsSheet = false }) { dismissDrawer ->
@@ -261,7 +314,7 @@ fun SqlViewerScreen(navController: NavController? = null) {
                             enabled = !state.isRunning && sqlText.isNotBlank() && (!enablePaging || pageSize != null),
                             shape = KiyoriUiShapes.control,
                         ) {
-                            Icon(Icons.Default.PlayArrow, contentDescription = null, modifier = Modifier.size(18.dp))
+                            Icon(Icons.Outlined.PlayArrow, contentDescription = null, modifier = Modifier.size(18.dp))
                             Spacer(modifier = Modifier.width(6.dp))
                             Text(stringResource(R.string.sql_viewer_run))
                         }
@@ -400,8 +453,11 @@ fun SqlViewerScreen(navController: NavController? = null) {
     if (isCurrentScreen) selectedCell?.let { (title, value) -> KiyoriAlertDialog(onDismissRequest = { selectedCell = null },
         title = { Text(title) }, text = { ToolboxTextOutput(value) },
         confirmButton = { TextButton(onClick = {
-            if (value.toByteArray(Charsets.UTF_8).size > 900_000) copyMessage = "此单元格超过剪贴板限额，请缩小查询。"
-            else scope.launch { clipboard.setClipEntry(ClipEntry(ClipData.newPlainText("Kiyori", value))) }
+            if (value.toByteArray(Charsets.UTF_8).size > 900_000) feedback.show("此单元格超过剪贴板限额，请缩小查询。")
+            else scope.launch {
+                clipboard.setClipEntry(ClipEntry(ClipData.newPlainText("Kiyori", value)))
+                feedback.show("已复制字段「$title」")
+            }
         }) { Text("复制完整值") } }, dismissButton = { TextButton(onClick = { selectedCell = null }) { Text("关闭") } }) }
 }
 

@@ -30,7 +30,7 @@ class DocumentReadActivity : ComponentActivity() {
                 action = ACTION
                 setDataAndType(uri, mime)
                 clipData = ClipData.newRawUri("Document", uri)
-                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NO_ANIMATION)
             }
         }
     }

@@ -149,7 +149,9 @@ internal class MangaOcrModelRepository(
 }
 
 private val mangaModelClient by lazy {
-    OkHttpClient.Builder().connectTimeout(20, TimeUnit.SECONDS).readTimeout(45, TimeUnit.SECONDS)
+    OkHttpClient.Builder()
+        .proxySelector(io.legado.app.embedded.ReaderProxyBridge.proxySelector("DOWNLOADS"))
+        .connectTimeout(20, TimeUnit.SECONDS).readTimeout(45, TimeUnit.SECONDS)
         .callTimeout(15, TimeUnit.MINUTES).build()
 }
 

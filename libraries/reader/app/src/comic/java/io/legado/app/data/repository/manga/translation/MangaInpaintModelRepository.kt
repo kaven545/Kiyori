@@ -123,8 +123,12 @@ internal class MangaInpaintModelRepository(
     }
 }
 
-private val inpaintDownloadClient by lazy { OkHttpClient.Builder().connectTimeout(20, TimeUnit.SECONDS)
-    .readTimeout(45, TimeUnit.SECONDS).callTimeout(20, TimeUnit.MINUTES).build() }
+private val inpaintDownloadClient by lazy {
+    OkHttpClient.Builder()
+        .proxySelector(io.legado.app.embedded.ReaderProxyBridge.proxySelector("DOWNLOADS"))
+        .connectTimeout(20, TimeUnit.SECONDS)
+        .readTimeout(45, TimeUnit.SECONDS).callTimeout(20, TimeUnit.MINUTES).build()
+}
 
 private suspend fun downloadMangaInpaintFile(spec: MangaInpaintModelFile, target: File, progress: (Long) -> Unit) = coroutineScope {
     val call = inpaintDownloadClient.newCall(Request.Builder().url(spec.url).build())

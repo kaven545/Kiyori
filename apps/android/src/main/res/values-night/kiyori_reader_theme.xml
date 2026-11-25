@@ -30,5 +30,8 @@
         <item name="android:colorBackground">@color/kiyori_background</item>
         <item name="android:windowBackground">@color/kiyori_background</item>
         <item name="android:windowLightStatusBar">false</item>
+        <item name="android:windowActivityTransitions">false</item>
+        <item name="android:windowContentTransitions">false</item>
+        <item name="android:windowAnimationStyle">@null</item>
     </style>
 </resources>

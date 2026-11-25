@@ -13,13 +13,20 @@ internal object NightmareLauncher {
         Toast.makeText(context, "图片生成需要 Android 12 或更高版本", Toast.LENGTH_LONG).show()
         return false
     }
-    fun intent(context: Context, settings: Boolean = false): Intent = Intent(context, MainActivity::class.java).apply {
+    fun intent(context: Context, settings: Boolean = false, initialView: String? = null): Intent = Intent(context, MainActivity::class.java).apply {
         // 工具是工具箱的直接工作区；独立进程不应额外引入系统 Activity 侧滑层级。
         addFlags(Intent.FLAG_ACTIVITY_NO_ANIMATION)
         KiyoriImageGenerationAppearance.applyTo(this)
-        if (settings) putExtra("nightmare.initial_view", "settings")
+        val destination = initialView ?: if (settings) "settings" else null
+        if (destination != null) putExtra("nightmare.initial_view", destination)
     }
     fun open(context: Context) {
         if (supported(context)) context.startActivity(intent(context))
+    }
+    fun openSettings(context: Context) {
+        if (supported(context)) context.startActivity(intent(context, initialView = "settings"))
+    }
+    fun openModels(context: Context) {
+        if (supported(context)) context.startActivity(intent(context, initialView = "models"))
     }
 }

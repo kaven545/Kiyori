@@ -72,15 +72,6 @@ class StandardHttpTools(private val context: Context) {
                 }
             }
 
-    // 默认OkHttpClient实例，配置基本超时和Cookie支持
-    private val defaultClient =
-            OkHttpClient.Builder()
-                    .connectTimeout(15, TimeUnit.SECONDS)
-                    .readTimeout(20, TimeUnit.SECONDS)
-                    .followRedirects(true)
-                    .cookieJar(cookieJar)
-                    .build()
-
     // 创建可配置的OkHttpClient
     private suspend fun buildConfigurableClient(
             connectTimeout: Long = 15,

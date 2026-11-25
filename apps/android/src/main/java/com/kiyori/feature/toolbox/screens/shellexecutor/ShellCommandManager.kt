@@ -2,9 +2,8 @@ package com.kiyori.feature.toolbox.screens.shellexecutor
 
 import android.content.Context
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ViewList
-import androidx.compose.material.icons.filled.*
-import androidx.compose.material.icons.outlined.Settings
+import androidx.compose.material.icons.automirrored.outlined.ViewList
+import androidx.compose.material.icons.outlined.*
 import androidx.compose.ui.graphics.vector.ImageVector
 import com.ai.assistance.operit.R
 import com.kiyori.runtime.tools.system.AndroidShellExecutor
@@ -27,105 +26,105 @@ class ShellCommandManager(private val context: Context) {
                 command = context.getString(R.string.shell_cmd_test_command),
                 description = context.getString(R.string.shell_cmd_test_desc),
                 category = CommandCategory.SYSTEM,
-                icon = Icons.Default.Check
+                icon = Icons.Outlined.Check
             ),
             PresetCommand(
                 name = context.getString(R.string.shell_cmd_sys_info),
                 command = context.getString(R.string.shell_cmd_sys_info_cmd),
                 description = context.getString(R.string.shell_cmd_sys_info_desc),
                 category = CommandCategory.SYSTEM,
-                icon = Icons.Default.Info
+                icon = Icons.Outlined.Info
             ),
             PresetCommand(
                 name = context.getString(R.string.shell_cmd_disk),
                 command = context.getString(R.string.shell_cmd_disk_cmd),
                 description = context.getString(R.string.shell_cmd_disk_desc),
                 category = CommandCategory.SYSTEM,
-                icon = Icons.Default.Storage
+                icon = Icons.Outlined.Storage
             ),
             PresetCommand(
                 name = context.getString(R.string.shell_cmd_memory),
                 command = context.getString(R.string.shell_cmd_memory_cmd),
                 description = context.getString(R.string.shell_cmd_memory_desc),
                 category = CommandCategory.HARDWARE,
-                icon = Icons.Default.Memory
+                icon = Icons.Outlined.Memory
             ),
             PresetCommand(
                 name = context.getString(R.string.shell_cmd_cpu),
                 command = context.getString(R.string.shell_cmd_cpu_cmd),
                 description = context.getString(R.string.shell_cmd_cpu_desc),
                 category = CommandCategory.HARDWARE,
-                icon = Icons.Default.SettingsApplications
+                icon = Icons.Outlined.SettingsApplications
             ),
             PresetCommand(
                 name = context.getString(R.string.shell_cmd_network),
                 command = context.getString(R.string.shell_cmd_network_cmd),
                 description = context.getString(R.string.shell_cmd_network_desc),
                 category = CommandCategory.NETWORK,
-                icon = Icons.Default.Wifi
+                icon = Icons.Outlined.Wifi
             ),
             PresetCommand(
                 name = context.getString(R.string.shell_cmd_route),
                 command = context.getString(R.string.shell_cmd_route_cmd),
                 description = context.getString(R.string.shell_cmd_route_desc),
                 category = CommandCategory.NETWORK,
-                icon = Icons.Default.Router
+                icon = Icons.Outlined.Router
             ),
             PresetCommand(
                 name = context.getString(R.string.shell_cmd_connection),
                 command = context.getString(R.string.shell_cmd_connection_cmd),
                 description = context.getString(R.string.shell_cmd_connection_desc),
                 category = CommandCategory.NETWORK,
-                icon = Icons.Default.NetworkCheck
+                icon = Icons.Outlined.NetworkCheck
             ),
             PresetCommand(
                 name = context.getString(R.string.shell_cmd_installed_apps),
                 command = context.getString(R.string.shell_cmd_installed_apps_cmd),
                 description = context.getString(R.string.shell_cmd_installed_apps_desc),
                 category = CommandCategory.PACKAGE,
-                icon = Icons.Default.Apps
+                icon = Icons.Outlined.Apps
             ),
             PresetCommand(
                 name = context.getString(R.string.shell_cmd_system_apps),
                 command = context.getString(R.string.shell_cmd_system_apps_cmd),
                 description = context.getString(R.string.shell_cmd_system_apps_desc),
                 category = CommandCategory.PACKAGE,
-                icon = Icons.Default.Android
+                icon = Icons.Outlined.Android
             ),
             PresetCommand(
                 name = context.getString(R.string.shell_cmd_3rd_apps),
                 command = context.getString(R.string.shell_cmd_3rd_apps_cmd),
                 description = context.getString(R.string.shell_cmd_3rd_apps_desc),
                 category = CommandCategory.PACKAGE,
-                icon = Icons.Default.AppShortcut
+                icon = Icons.Outlined.AppShortcut
             ),
             PresetCommand(
                 name = context.getString(R.string.shell_cmd_current_dir),
                 command = context.getString(R.string.shell_cmd_current_dir_cmd),
                 description = context.getString(R.string.shell_cmd_current_dir_desc),
                 category = CommandCategory.FILE,
-                icon = Icons.Default.Folder
+                icon = Icons.Outlined.Folder
             ),
             PresetCommand(
                 name = context.getString(R.string.shell_cmd_root_dir),
                 command = context.getString(R.string.shell_cmd_root_dir_cmd),
                 description = context.getString(R.string.shell_cmd_root_dir_desc),
                 category = CommandCategory.FILE,
-                icon = Icons.Default.FolderOpen
+                icon = Icons.Outlined.FolderOpen
             ),
             PresetCommand(
                 name = context.getString(R.string.shell_cmd_storage),
                 command = context.getString(R.string.shell_cmd_storage_cmd),
                 description = context.getString(R.string.shell_cmd_storage_desc),
                 category = CommandCategory.FILE,
-                icon = Icons.Default.SdCard
+                icon = Icons.Outlined.SdCard
             ),
             PresetCommand(
                 name = context.getString(R.string.shell_cmd_process),
                 command = context.getString(R.string.shell_cmd_process_cmd),
                 description = context.getString(R.string.shell_cmd_process_desc),
                 category = CommandCategory.SYSTEM,
-                icon = Icons.AutoMirrored.Filled.ViewList
+                icon = Icons.AutoMirrored.Outlined.ViewList
             ),
             PresetCommand(
                 name = context.getString(R.string.shell_cmd_properties),

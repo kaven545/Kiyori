@@ -1,9 +1,15 @@
 package com.kiyori.feature.toolbox.screens.processlimit
 
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.ExpandLess
+import androidx.compose.material.icons.outlined.ExpandMore
+import androidx.compose.material.icons.outlined.HelpOutline
+import androidx.compose.material.icons.outlined.Refresh
 import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -18,6 +24,7 @@ import com.ai.assistance.operit.R
 import com.kiyori.design.theme.KiyoriUiShapes
 import com.kiyori.runtime.tools.system.AndroidShellExecutor
 import com.kiyori.ui.components.KiyoriAlertDialog
+import com.kiyori.ui.components.KiyoriStatusBadge
 import com.kiyori.ui.components.LocalIsCurrentScreen
 import com.kiyori.ui.components.ToolboxSection
 import com.kiyori.ui.components.ToolboxTextOutput
@@ -47,18 +54,39 @@ fun ProcessLimitRemoverScreen(navController: NavController? = null) {
         contentPadding = PaddingValues(com.kiyori.design.theme.KiyoriLayoutTokens.pagePadding),
         verticalArrangement = Arrangement.spacedBy(com.kiyori.design.theme.KiyoriLayoutTokens.sectionGap)) {
         item {
+            val isRemoved = raw == "2147483647"
             ToolboxSection(stringResource(R.string.process_limit_current_status), Icons.Outlined.Settings) {
-                Text(status, style = MaterialTheme.typography.titleMedium)
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    Text(status, style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
+                    KiyoriStatusBadge(
+                        label = when {
+                            model.busy && raw == null -> "检测中"
+                            isRemoved -> "已解除"
+                            raw == null -> "未知"
+                            else -> "受限"
+                        },
+                        containerColor = if (isRemoved) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.secondaryContainer,
+                        contentColor = if (isRemoved) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSecondaryContainer,
+                    )
+                }
                 Text(stringResource(R.string.process_limit_subtitle), style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant)
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Button(onClick = { pending = ProcessLimitAction.REMOVE }, enabled = !model.busy, shape = KiyoriUiShapes.control) {
                         Text(stringResource(R.string.process_limit_action_remove))
                     }
                     OutlinedButton(onClick = { pending = ProcessLimitAction.RESTORE }, enabled = !model.busy, shape = KiyoriUiShapes.control) {
                         Text(stringResource(R.string.process_limit_action_restore))
                     }
-                    TextButton(onClick = model::refresh, enabled = !model.busy) { Text(stringResource(R.string.refresh)) }
+                    TextButton(onClick = model::refresh, enabled = !model.busy) {
+                        Icon(Icons.Outlined.Refresh, null, Modifier.size(18.dp))
+                        Spacer(Modifier.width(4.dp))
+                        Text(stringResource(R.string.refresh))
+                    }
                 }
                 if (model.busy) LinearProgressIndicator(Modifier.fillMaxWidth())
                 model.error?.let { ToolboxTextOutput(it) }
@@ -66,11 +94,29 @@ fun ProcessLimitRemoverScreen(navController: NavController? = null) {
         }
         item {
             ToolboxSection {
-                TextButton(onClick = { help = !help }) { Text(stringResource(R.string.process_limit_info_title)) }
-                if (help) {
-                    Text(stringResource(R.string.process_limit_what_is_desc), style = MaterialTheme.typography.bodySmall)
-                    Text(stringResource(R.string.process_limit_benefits_desc), style = MaterialTheme.typography.bodySmall)
-                    Text(stringResource(R.string.process_limit_warnings_desc), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
+                Row(
+                    modifier = Modifier.fillMaxWidth().clickable { help = !help }.padding(vertical = 2.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    Icon(Icons.Outlined.HelpOutline, null, Modifier.size(18.dp), tint = MaterialTheme.colorScheme.primary)
+                    Text(
+                        stringResource(R.string.process_limit_info_title),
+                        style = MaterialTheme.typography.titleSmall,
+                        modifier = Modifier.weight(1f),
+                    )
+                    Icon(
+                        if (help) Icons.Outlined.ExpandLess else Icons.Outlined.ExpandMore,
+                        contentDescription = if (help) "收起说明" else "展开说明",
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                AnimatedVisibility(visible = help) {
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text(stringResource(R.string.process_limit_what_is_desc), style = MaterialTheme.typography.bodySmall)
+                        Text(stringResource(R.string.process_limit_benefits_desc), style = MaterialTheme.typography.bodySmall)
+                        Text(stringResource(R.string.process_limit_warnings_desc), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
+                    }
                 }
             }
         }
@@ -99,13 +145,16 @@ fun OperationRecordCard(record: ProcessLimitRecord) {
     var expanded by rememberSaveable(record.timestamp, record.action) { mutableStateOf(false) }
     val formatter = remember { DateFormat.getDateTimeInstance(DateFormat.SHORT, DateFormat.MEDIUM) }
     ToolboxSection {
-        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Column(Modifier.weight(1f)) {
                 Text(stringResource(if (record.action == ProcessLimitAction.REMOVE) R.string.process_limit_action_remove else R.string.process_limit_action_restore), style = MaterialTheme.typography.titleSmall)
-                Text(formatter.format(Date(record.timestamp)), style = MaterialTheme.typography.labelSmall)
+                Text(formatter.format(Date(record.timestamp)), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
-            Text(if (record.result.success) "成功" else "失败", style = MaterialTheme.typography.labelMedium,
-                color = if (record.result.success) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error)
+            KiyoriStatusBadge(
+                label = if (record.result.success) "成功" else "失败",
+                containerColor = if (record.result.success) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.errorContainer,
+                contentColor = if (record.result.success) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onErrorContainer,
+            )
             TextButton(onClick = { expanded = !expanded }) { Text(if (expanded) "收起" else "详情") }
         }
         if (expanded) ToolboxTextOutput(listOf("退出码：${record.result.exitCode}", record.result.stdout, record.result.stderr).filter(String::isNotBlank).joinToString("\n"))

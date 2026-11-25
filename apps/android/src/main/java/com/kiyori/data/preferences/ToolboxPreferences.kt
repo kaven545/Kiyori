@@ -112,6 +112,16 @@ internal class ToolboxPreferences(private val store: DataStore<Preferences>) {
         store.edit { it.remove(colorsKey) }
     }
 
+    /** 恢复工具箱默认分组、组内排序、折叠状态与列表视图；保留常用工具、自定义配色与 AI 抽屉快捷入口。 */
+    suspend fun resetLayout() {
+        store.edit { values ->
+            values.remove(layoutKey)
+            values.remove(categoryOrdersKey)
+            values.remove(collapsedKey)
+            values.remove(viewModeKey)
+        }
+    }
+
     /** 空列表是用户明确移除全部快捷项；不能按“缺省”重新插入记忆库。 */
     suspend fun updateAiDrawerShortcuts(transform: (List<String>) -> List<String>) {
         store.edit { values ->

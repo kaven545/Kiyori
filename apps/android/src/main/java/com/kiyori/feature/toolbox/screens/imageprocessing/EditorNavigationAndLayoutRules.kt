@@ -159,11 +159,15 @@ internal sealed interface EditorBackDecision {
     data object CloseActiveTool : EditorBackDecision
     data object ExitBatchToHub : EditorBackDecision
     /**
-     * 离开当前图片编辑文档前弹出“是否保存”确认对话框：
+     * 文档存在未保存修改时由 UI 弹出“是否保存”确认对话框：
      * - [returnToHub] == true（从工具箱进入图片编辑首页选图）：保存或不保存后均返回图片编辑首页（而非退出到工具箱首页）；
      * - [returnToHub] == false（外部图库/系统 ACTION_EDIT 独立入口）：保存或不保存后返回外部调用方。
      */
     data class ConfirmLeaveDocument(val returnToHub: Boolean) : EditorBackDecision
+    /**
+     * 文档处于编辑态但自打开/上次保存或导出以来没有任何修改，直接退出而不弹出保存确认弹窗。
+     */
+    data class LeaveDocumentDirectly(val returnToHub: Boolean) : EditorBackDecision
     data object ExitToCaller : EditorBackDecision
 }
 
@@ -175,6 +179,7 @@ internal data class EditorOverlaySnapshot(
     val hasBlockingTask: Boolean = false,
     val hasUncommittedToolDraft: Boolean = false,
     val hasDocument: Boolean = false,
+    val hasDocumentModifications: Boolean = true,
     val activeTool: EditorToolCategory? = null,
     val toolDrawerOpen: Boolean = false,
     val isExternalEntry: Boolean = false,
@@ -190,7 +195,7 @@ internal data class EditorOverlaySnapshot(
  * 6. 无文档批量模式 -> 返回图片编辑首页（保留队列）
  * 7. 有文档且工具抽屉处于展开状态 -> 先平滑收起抽屉（直接画布工具继续留作画布操作）
  * 8. 有文档且仍处于活动工具模式（无未应用草案）-> 退出当前工具回到文档画布
- * 9. 文档主工作区 -> 弹出“是否保存”确认弹窗（工具箱入口返回图片编辑首页；外部入口返回调用方）
+ * 9. 文档主工作区：无任何修改直接退出；存在修改时弹出“是否保存”确认弹窗
  * 10. 图片编辑首页 -> 返回工具箱首页 / 调用来源
  */
 internal fun resolveEditorBackDecision(snapshot: EditorOverlaySnapshot): EditorBackDecision = when {
@@ -202,6 +207,8 @@ internal fun resolveEditorBackDecision(snapshot: EditorOverlaySnapshot): EditorB
     !snapshot.hasDocument && snapshot.activeTool == EditorToolCategory.BATCH -> EditorBackDecision.ExitBatchToHub
     snapshot.hasDocument && snapshot.toolDrawerOpen -> EditorBackDecision.CloseToolDrawer
     snapshot.activeTool != null && snapshot.hasDocument -> EditorBackDecision.CloseActiveTool
+    snapshot.hasDocument && !snapshot.hasDocumentModifications ->
+        EditorBackDecision.LeaveDocumentDirectly(returnToHub = !snapshot.isExternalEntry)
     snapshot.hasDocument -> EditorBackDecision.ConfirmLeaveDocument(returnToHub = !snapshot.isExternalEntry)
     else -> EditorBackDecision.ExitToCaller
 }

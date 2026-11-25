@@ -21,11 +21,17 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.Send
-import androidx.compose.material.icons.filled.*
+import androidx.compose.material.icons.automirrored.outlined.Send
 import androidx.compose.material.icons.outlined.Clear
+import androidx.compose.material.icons.outlined.Code
+import androidx.compose.material.icons.outlined.ContentCopy
 import androidx.compose.material.icons.outlined.DeleteSweep
+import androidx.compose.material.icons.outlined.ErrorOutline
+import androidx.compose.material.icons.outlined.ExpandLess
+import androidx.compose.material.icons.outlined.ExpandMore
+import androidx.compose.material.icons.outlined.History
 import androidx.compose.material.icons.outlined.Refresh
+import androidx.compose.material.icons.outlined.Terminal
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -53,8 +59,10 @@ import com.kiyori.design.theme.resolveColors
 import com.kiyori.runtime.tools.system.AndroidShellExecutor
 import com.kiyori.ui.common.copyPlainTextToClipboard
 import com.kiyori.ui.components.KiyoriFolderIcon
+import com.kiyori.ui.components.KiyoriStatusBadge
 import com.kiyori.ui.components.LocalIsCurrentScreen
 import com.kiyori.ui.components.kiyoriIconColor
+import com.kiyori.ui.components.rememberKiyoriSnackbarFeedback
 import java.text.SimpleDateFormat
 import java.util.*
 
@@ -114,6 +122,7 @@ fun ShellExecutorScreen(navController: NavController? = null) {
         commandHistory.map { it.command }.filter { it.startsWith(commandInput, ignoreCase = true) }.take(5)
     }
     val presetCommands = remember(commandManager) { commandManager.getPresetCommands() }
+    val feedback = rememberKiyoriSnackbarFeedback()
 
     fun executeCommand(command: String) {
         if (isExecuting || command.isBlank()) return
@@ -122,9 +131,9 @@ fun ShellExecutorScreen(navController: NavController? = null) {
         state.executeCommand(command)
     }
 
-    BoxWithConstraints(Modifier.fillMaxSize().imePadding()) {
-    val headerMaxHeight = maxHeight * .6f
-    val presetsMaxHeight = maxHeight * .2f
+    BoxWithConstraints(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background).imePadding()) {
+    val headerMaxHeight = maxHeight * .55f
+    val presetsMaxHeight = maxHeight * .28f
     Column(modifier = Modifier.fillMaxSize()) {
         // 顶部区域
         Surface(
@@ -145,15 +154,15 @@ fun ShellExecutorScreen(navController: NavController? = null) {
                     )
                 )
 
-                Spacer(modifier = Modifier.height(8.dp))
+                Spacer(modifier = Modifier.height(6.dp))
 
                 Text(
                     text = stringResource(R.string.tool_shell_executor_desc),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.7f)
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
 
-                Spacer(modifier = Modifier.height(16.dp))
+                Spacer(modifier = Modifier.height(14.dp))
 
                 // 命令输入区域
                 Row(
@@ -168,9 +177,9 @@ fun ShellExecutorScreen(navController: NavController? = null) {
                             placeholder = { Text(stringResource(R.string.shell_executor_input_hint)) },
                             leadingIcon = {
                                 Icon(
-                                    imageVector = Icons.Filled.Terminal,
+                                    imageVector = Icons.Outlined.Terminal,
                                     contentDescription = stringResource(R.string.shell_executor_command),
-                                    tint = kiyoriIconColor(Icons.Filled.Terminal)
+                                    tint = kiyoriIconColor(Icons.Outlined.Terminal)
                                 )
                             },
                             trailingIcon = {
@@ -205,7 +214,7 @@ fun ShellExecutorScreen(navController: NavController? = null) {
                                 DropdownMenuItem(
                                     text = { Text(suggestion, style = MaterialTheme.typography.bodySmall,
                                         fontFamily = FontFamily.Monospace, maxLines = 2, overflow = TextOverflow.Ellipsis) },
-                                    leadingIcon = { Icon(Icons.Default.History, null, Modifier.size(18.dp)) },
+                                    leadingIcon = { Icon(Icons.Outlined.History, null, Modifier.size(18.dp)) },
                                     onClick = { commandInput = suggestion; showSuggestions = false },
                                 )
                             }
@@ -218,19 +227,20 @@ fun ShellExecutorScreen(navController: NavController? = null) {
                     FilledTonalButton(
                         onClick = { executeCommand(commandInput) },
                         enabled = commandInput.trim().isNotEmpty() && !isExecuting,
-                        shape = CircleShape,
-                        modifier = Modifier.heightIn(min = 44.dp),
-                        contentPadding = PaddingValues(horizontal = 16.dp)
+                        shape = KiyoriUiShapes.control,
+                        modifier = Modifier.heightIn(min = 48.dp),
+                        contentPadding = PaddingValues(horizontal = 14.dp)
                     ) {
                         if (isExecuting) {
                             CircularProgressIndicator(
-                                modifier = Modifier.size(24.dp),
+                                modifier = Modifier.size(20.dp),
                                 strokeWidth = 2.dp
                             )
                         } else {
                             Icon(
-                                imageVector = Icons.AutoMirrored.Filled.Send,
-                                contentDescription = stringResource(R.string.shell_executor_execute)
+                                imageVector = Icons.AutoMirrored.Outlined.Send,
+                                contentDescription = stringResource(R.string.shell_executor_execute),
+                                modifier = Modifier.size(20.dp)
                             )
                         }
                     }
@@ -273,7 +283,7 @@ fun ShellExecutorScreen(navController: NavController? = null) {
                         Text(if (showPresets) stringResource(R.string.shell_executor_hide_presets) else stringResource(R.string.shell_executor_show_presets))
                         Spacer(modifier = Modifier.width(4.dp))
                         Icon(
-                            imageVector = if (showPresets) Icons.Default.ExpandLess else Icons.Default.ExpandMore,
+                            imageVector = if (showPresets) Icons.Outlined.ExpandLess else Icons.Outlined.ExpandMore,
                             contentDescription = null,
                             modifier = Modifier.size(16.dp)
                         )
@@ -378,9 +388,9 @@ fun ShellExecutorScreen(navController: NavController? = null) {
                     verticalArrangement = Arrangement.Center
                 ) {
                     Icon(
-                        imageVector = Icons.Default.Code,
+                        imageVector = Icons.Outlined.Code,
                         contentDescription = null,
-                        tint = kiyoriIconColor(Icons.Default.Code).copy(alpha = 0.6f),
+                        tint = kiyoriIconColor(Icons.Outlined.Code).copy(alpha = 0.6f),
                         modifier = Modifier.size(40.dp)
                     )
                     
@@ -417,6 +427,7 @@ fun ShellExecutorScreen(navController: NavController? = null) {
                         CommandResultCard(
                             record = record,
                             onReExecute = { executeCommand(record.command) },
+                            onCopied = { feedback.show("已复制命令输出") },
                             canExecute = !isExecuting
                         )
                     }
@@ -427,6 +438,10 @@ fun ShellExecutorScreen(navController: NavController? = null) {
             }
         }
     }
+    SnackbarHost(
+        hostState = feedback.hostState,
+        modifier = Modifier.align(Alignment.BottomCenter).navigationBarsPadding(),
+    )
     }
 
     if (isCurrentScreen && showClearHistory) {
@@ -449,7 +464,7 @@ fun ShellExecutorScreen(navController: NavController? = null) {
             title = {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Icon(
-                        imageVector = Icons.Default.Error,
+                        imageVector = Icons.Outlined.ErrorOutline,
                         contentDescription = null,
                         tint = MaterialTheme.colorScheme.error,
                         modifier = Modifier.size(28.dp)
@@ -512,20 +527,22 @@ fun PresetCommandChip(presetCommand: PresetCommand, modifier: Modifier = Modifie
 
 /** 命令结果卡片 */
 @Composable
-fun CommandResultCard(record: CommandRecord, onReExecute: () -> Unit = {}, canExecute: Boolean = true) {
-    val successColors = KiyoriSemanticTone.GREEN.resolveColors()
-    val errorColors = KiyoriSemanticTone.RED.resolveColors()
+fun CommandResultCard(
+    record: CommandRecord,
+    onReExecute: () -> Unit = {},
+    onCopied: () -> Unit = {},
+    canExecute: Boolean = true,
+) {
     val dateFormatter = remember { SimpleDateFormat("yyyy-MM-dd HH:mm:ss", java.util.Locale.getDefault()) }
     val formattedDate = remember(record) { dateFormatter.format(Date(record.timestamp)) }
     
     var expanded by rememberSaveable(record.command, record.timestamp) { mutableStateOf(false) }
-    val backgroundColor = MaterialTheme.colorScheme.surface
     
     Card(
         modifier = Modifier.fillMaxWidth(),
         shape = KiyoriUiShapes.card,
         colors = CardDefaults.cardColors(
-            containerColor = backgroundColor
+            containerColor = MaterialTheme.colorScheme.surfaceContainerLow
         ),
         elevation = CardDefaults.cardElevation(
             defaultElevation = 0.dp
@@ -536,23 +553,21 @@ fun CommandResultCard(record: CommandRecord, onReExecute: () -> Unit = {}, canEx
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .background(
-                        MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.7f)
-                    )
-                    .padding(16.dp),
+                    .clickable { expanded = !expanded }
+                    .padding(horizontal = 14.dp, vertical = 12.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Box(
                     modifier = Modifier
-                        .size(40.dp)
+                        .size(38.dp)
                         .clip(CircleShape)
-                        .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.2f)),
+                        .background(MaterialTheme.colorScheme.primaryContainer),
                     contentAlignment = Alignment.Center
                 ) {
                     Icon(
-                        imageVector = Icons.Filled.Terminal,
+                        imageVector = Icons.Outlined.Terminal,
                         contentDescription = null,
-                        tint = kiyoriIconColor(Icons.Filled.Terminal),
+                        tint = MaterialTheme.colorScheme.onPrimaryContainer,
                         modifier = Modifier.size(20.dp)
                     )
                 }
@@ -564,7 +579,7 @@ fun CommandResultCard(record: CommandRecord, onReExecute: () -> Unit = {}, canEx
                         text = record.command,
                         style = MaterialTheme.typography.titleSmall.copy(
                             fontFamily = FontFamily.Monospace,
-                            fontWeight = FontWeight.Bold
+                            fontWeight = FontWeight.SemiBold
                         ),
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
@@ -577,23 +592,18 @@ fun CommandResultCard(record: CommandRecord, onReExecute: () -> Unit = {}, canEx
                     )
                 }
                 
-                // 状态指示
-                Box(
-                    modifier = Modifier
-                        .size(10.dp)
-                        .clip(CircleShape)
-                        .background(
-                            if (record.result.success) successColors.icon
-                            else errorColors.icon
-                        )
-                )
-                
                 Spacer(modifier = Modifier.width(8.dp))
+                
+                KiyoriStatusBadge(
+                    label = if (record.result.success) "成功" else "码 ${record.result.exitCode}",
+                    containerColor = if (record.result.success) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.errorContainer,
+                    contentColor = if (record.result.success) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onErrorContainer,
+                )
                 
                 // 展开/收起按钮
                 IconButton(onClick = { expanded = !expanded }) {
                     Icon(
-                        imageVector = if (expanded) Icons.Default.ExpandLess else Icons.Default.ExpandMore,
+                        imageVector = if (expanded) Icons.Outlined.ExpandLess else Icons.Outlined.ExpandMore,
                         contentDescription = if (expanded) stringResource(R.string.shell_executor_collapse) else stringResource(R.string.shell_executor_expand)
                     )
                 }
@@ -672,11 +682,14 @@ fun CommandResultCard(record: CommandRecord, onReExecute: () -> Unit = {}, canEx
                         val context = LocalContext.current
                         val copyText = remember(record) { shellRecordClipboardText(record) }
                         TextButton(
-                            onClick = { context.copyPlainTextToClipboard("shell", copyText) },
+                            onClick = {
+                                context.copyPlainTextToClipboard("shell", copyText)
+                                onCopied()
+                            },
                             contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp)
                         ) {
                             Icon(
-                                imageVector = Icons.Default.ContentCopy,
+                                imageVector = Icons.Outlined.ContentCopy,
                                 contentDescription = null,
                                 modifier = Modifier.size(14.dp)
                             )

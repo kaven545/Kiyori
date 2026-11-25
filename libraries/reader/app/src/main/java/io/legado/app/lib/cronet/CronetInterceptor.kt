@@ -24,6 +24,10 @@ class CronetInterceptor(private val cookieJar: CookieJar) : Interceptor {
             throw IOException("Canceled")
         }
         val original: Request = chain.request()
+        // Cronet 不遵循 JVM ProxySelector；当 Kiyori 内置代理激活时，回退至 OkHttp 走内嵌代理。
+        if (io.legado.app.embedded.ReaderProxyBridge.isEmbeddedProxyActive()) {
+            return chain.proceed(original)
+        }
         //Cronet未初始化
         if (!CronetLoader.install() || cronetEngine == null) {
             return chain.proceed(original)

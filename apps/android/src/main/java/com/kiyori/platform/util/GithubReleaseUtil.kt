@@ -110,7 +110,14 @@ class GithubReleaseUtil(private val context: Context) {
             return try {
                 var conn: HttpURLConnection? = null
                 try {
-                    conn = URL(url).openConnection() as HttpURLConnection
+                    conn =
+                        if (com.kiyori.platform.android.ApplicationContextAccess.isInstalled()) {
+                            com.kiyori.platform.network.KiyoriNetworkProxyManager
+                                .getInstance(com.kiyori.platform.android.ApplicationContextAccess.current)
+                                .openConnectionBlocking(URL(url), com.kiyori.platform.network.KiyoriNetworkModule.APP_SERVICES) as HttpURLConnection
+                        } else {
+                            URL(url).openConnection() as HttpURLConnection
+                        }
                     conn.instanceFollowRedirects = true
                     conn.connectTimeout = timeoutMs
                     conn.readTimeout = timeoutMs

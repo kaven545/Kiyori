@@ -4,6 +4,10 @@ import com.ai.assistance.operit.core.tools.DirectoryListingData.FileEntry
 import com.ai.assistance.operit.core.tools.defaultTool.standard.NetworkStorageProfile
 import com.ai.assistance.operit.core.tools.defaultTool.standard.NetworkStorageProtocol
 import com.jcraft.jsch.*
+import com.kiyori.platform.android.ApplicationContextAccess
+import com.kiyori.platform.network.KiyoriNetworkModule
+import com.kiyori.platform.network.KiyoriNetworkProxyManager
+import com.kiyori.platform.network.applyKiyoriNetworkProxy
 import java.io.*
 import java.net.*
 import java.security.MessageDigest
@@ -27,9 +31,70 @@ import org.w3c.dom.Element
 /** 连接器仅返回目录事实，不持有第二套文件页或导航状态。远程写入不隐式映射成本地操作。 */
 internal object NetworkDirectoryClient {
     private const val MAX_RESPONSE = 8 * 1024 * 1024
-    private val http = OkHttpClient.Builder().connectTimeout(15, TimeUnit.SECONDS)
-        .readTimeout(20, TimeUnit.SECONDS).callTimeout(30, TimeUnit.SECONDS)
-        .followRedirects(false).followSslRedirects(false).build()
+    private val http by lazy {
+        OkHttpClient.Builder()
+            .applyKiyoriNetworkProxy(KiyoriNetworkModule.AI_TOOLS)
+            .connectTimeout(15, TimeUnit.SECONDS)
+            .readTimeout(20, TimeUnit.SECONDS)
+            .callTimeout(30, TimeUnit.SECONDS)
+            .followRedirects(false)
+            .followSslRedirects(false)
+            .build()
+    }
+
+    private fun resolveSocketProxy(host: String, port: Int): java.net.Proxy {
+        if (!ApplicationContextAccess.isInstalled()) return java.net.Proxy.NO_PROXY
+        val candidates =
+            KiyoriNetworkProxyManager.getInstance(ApplicationContextAccess.current)
+                .proxySelectorBlocking(KiyoriNetworkModule.AI_TOOLS)
+                .select(URI("socket", null, host, port, null, null, null))
+        return candidates.firstOrNull { it.type() != java.net.Proxy.Type.DIRECT } ?: java.net.Proxy.NO_PROXY
+    }
+
+    private fun openProxiedSocket(host: String, port: Int, proxy: java.net.Proxy): Socket {
+        return when (proxy.type()) {
+            java.net.Proxy.Type.SOCKS -> Socket(proxy).apply {
+                connect(InetSocketAddress.createUnresolved(host, port), 15_000)
+                soTimeout = 20_000
+            }
+            java.net.Proxy.Type.HTTP -> {
+                val addr = proxy.address() as? InetSocketAddress
+                    ?: return Socket().apply { connect(InetSocketAddress(host, port), 15_000); soTimeout = 20_000 }
+                // Kiyori 内嵌 Mihomo mixed-port 同时支持 HTTP 与 SOCKS5，对回环端口直接走 SOCKS5 建立原始 TCP 隧道；
+                // 对外部 HTTP 代理走标准 HTTP CONNECT 隧道。
+                if (addr.hostString in setOf("127.0.0.1", "localhost", "::1")) {
+                    val socks = java.net.Proxy(java.net.Proxy.Type.SOCKS, addr)
+                    Socket(socks).apply {
+                        connect(InetSocketAddress.createUnresolved(host, port), 15_000)
+                        soTimeout = 20_000
+                    }
+                } else {
+                    val tunnel = Socket().apply { connect(addr, 15_000); soTimeout = 20_000 }
+                    try {
+                        val target = if (':' in host) "[$host]:$port" else "$host:$port"
+                        val out = tunnel.getOutputStream()
+                        out.write("CONNECT $target HTTP/1.1\r\nHost: $target\r\n\r\n".toByteArray(Charsets.US_ASCII))
+                        out.flush()
+                        val input = tunnel.getInputStream()
+                        val header = StringBuilder()
+                        while (!header.endsWith("\r\n\r\n")) {
+                            val ch = input.read()
+                            check(ch >= 0 && header.length < 8192) { "代理 CONNECT 握手失败" }
+                            header.append(ch.toChar())
+                        }
+                        val statusLine = header.toString().substringBefore("\r\n")
+                        val code = statusLine.split(' ').getOrNull(1)?.toIntOrNull()
+                        check(code in 200..299) { "代理拒绝 CONNECT（$statusLine）" }
+                        tunnel
+                    } catch (e: Exception) {
+                        runCatching { tunnel.close() }
+                        throw e
+                    }
+                }
+            }
+            else -> Socket().apply { connect(InetSocketAddress(host, port), 15_000); soTimeout = 20_000 }
+        }
+    }
 
     fun list(profile: NetworkStorageProfile, path: String, secret: String, checkActive: () -> Unit = {}): List<FileEntry> {
         val remotePath = networkRemotePath(profile.rootPath, path)
@@ -55,7 +120,8 @@ internal object NetworkDirectoryClient {
         val uri = URI(p.endpoint)
         val host = requireNotNull(uri.host) { "服务器地址无效" }
         val port = if (uri.port > 0) uri.port else 21
-        var socket: Socket = Socket().apply { connect(InetSocketAddress(host, port), 15_000); soTimeout = 20_000 }
+        val proxy = resolveSocketProxy(host, port)
+        var socket: Socket = openProxiedSocket(host, port, proxy)
         fun tls(raw: Socket, tlsPort: Int): Socket = (SSLSocketFactory.getDefault() as SSLSocketFactory)
             .createSocket(raw, host, tlsPort, true).let { it as SSLSocket }.apply {
                 sslParameters = sslParameters.apply { endpointIdentificationAlgorithm = "HTTPS" }
@@ -100,7 +166,12 @@ internal object NetworkDirectoryClient {
             check(epsv.first == 229) { "服务器不支持 EPSV" }
             val dataPort = Regex("\\(\\|\\|\\|(\\d+)\\|\\)").find(epsv.second)?.groupValues?.get(1)?.toIntOrNull()
                 ?.takeIf { it in 1..65535 } ?: error("FTP 数据端口无效")
-            val raw = Socket().apply { connect(InetSocketAddress(socket.inetAddress, dataPort), 15_000); soTimeout = 20_000 }
+            val raw =
+                if (proxy.type() != java.net.Proxy.Type.DIRECT) {
+                    openProxiedSocket(host, dataPort, proxy)
+                } else {
+                    Socket().apply { connect(InetSocketAddress(socket.inetAddress, dataPort), 15_000); soTimeout = 20_000 }
+                }
             raw.use {
                 check(command("MLSD $path").first in setOf(125, 150)) { "服务器不支持 MLSD 或目录不可访问" }
                 val data = if (p.protocol == NetworkStorageProtocol.FTPS) tls(raw, dataPort) else raw
@@ -141,7 +212,20 @@ internal object NetworkDirectoryClient {
             override fun getHostKey(): Array<HostKey> = emptyArray()
             override fun getHostKey(host: String?, type: String?): Array<HostKey> = emptyArray()
         })
-        val session = jsch.getSession(p.username, requireNotNull(uri.host), if (uri.port > 0) uri.port else 22)
+        val targetHost = requireNotNull(uri.host)
+        val targetPort = if (uri.port > 0) uri.port else 22
+        val session = jsch.getSession(p.username, targetHost, targetPort)
+        val proxy = resolveSocketProxy(targetHost, targetPort)
+        val proxyAddr = proxy.address() as? InetSocketAddress
+        if (proxy.type() != java.net.Proxy.Type.DIRECT && proxyAddr != null) {
+            val jschProxy =
+                if (proxy.type() == java.net.Proxy.Type.SOCKS || proxyAddr.hostString in setOf("127.0.0.1", "localhost", "::1")) {
+                    ProxySOCKS5(proxyAddr.hostString, proxyAddr.port)
+                } else {
+                    ProxyHTTP(proxyAddr.hostString, proxyAddr.port)
+                }
+            session.setProxy(jschProxy)
+        }
         session.setPassword(secret); session.setConfig("StrictHostKeyChecking", "yes"); session.timeout = 20_000
         try {
             session.connect(15_000)

@@ -22,10 +22,12 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.filled.Check
-import androidx.compose.material.icons.filled.Close
-import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material.icons.outlined.Add
+import androidx.compose.material.icons.outlined.Check
+import androidx.compose.material.icons.outlined.Close
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -37,16 +39,14 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
-import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import io.legado.app.R
 import io.legado.app.help.config.BubblePackageManager
 import io.legado.app.ui.theme.LegadoTheme
-import io.legado.app.ui.theme.adaptiveContentPadding
-import io.legado.app.ui.widget.components.AppScaffold
 import io.legado.app.ui.widget.components.AppTextFieldSurface
+import io.legado.app.ui.widget.components.ReaderSettingsLazyPage
 import io.legado.app.ui.widget.components.SplicedColumnGroup
 import io.legado.app.ui.widget.components.alert.AppAlertDialog
 import io.legado.app.ui.widget.components.button.AppIconButton
@@ -64,14 +64,9 @@ import io.legado.app.ui.widget.components.settingItem.SwitchSettingItem
 import io.legado.app.ui.widget.components.settingItem.TinyColorSettingItem
 import io.legado.app.ui.widget.components.settingItem.TinySliderSettingItem
 import io.legado.app.ui.widget.components.text.AppText
-import io.legado.app.ui.widget.components.topbar.GlassMediumFlexibleTopAppBar
-import io.legado.app.ui.widget.components.topbar.GlassTopAppBarDefaults
-import io.legado.app.ui.widget.components.topbar.TopBarActionButton
-import io.legado.app.ui.widget.components.topbar.TopBarNavigationButton
 
 private val BubbleThumbSize = 44.dp
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun BubbleConfigScreen(
     state: BubbleConfigUiState,
@@ -80,40 +75,25 @@ fun BubbleConfigScreen(
     onImportZip: (Array<String>) -> Unit,
     onExportZip: (BubblePackageManager.Entry) -> Unit,
 ) {
-    val scrollBehavior = GlassTopAppBarDefaults.defaultScrollBehavior()
     val previewCache = remember { BubblePreviewCache() }
     var showImportSheet by remember { mutableStateOf(false) }
     var showUrlDialog by remember { mutableStateOf(false) }
     var pendingDelete by remember { mutableStateOf<BubblePackageManager.Entry?>(null) }
 
-    AppScaffold(
-        grouped = true,
-        modifier = Modifier.nestedScroll(scrollBehavior.nestedScrollConnection),
-        topBar = {
-            GlassMediumFlexibleTopAppBar(
-                title = stringResource(R.string.bubble_config),
-                scrollBehavior = scrollBehavior,
-                navigationIcon = {
-                    TopBarNavigationButton(onClick = onBackClick)
-                },
-                actions = {
-                    TopBarActionButton(
-                        onClick = { showImportSheet = true },
-                        imageVector = Icons.Filled.Add,
-                        contentDescription = stringResource(R.string.bubble_add),
-                    )
-                },
-            )
-        }
-    ) { paddingValues ->
-        LazyColumn(
-            modifier = Modifier.fillMaxSize(),
-            contentPadding = adaptiveContentPadding(
-                top = paddingValues.calculateTopPadding(),
-                bottom = 120.dp,
-            ),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
-        ) {
+    ReaderSettingsLazyPage(
+        title = stringResource(R.string.bubble_config),
+        onBack = onBackClick,
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+        actions = {
+            IconButton(onClick = { showImportSheet = true }) {
+                Icon(
+                    imageVector = Icons.Outlined.Add,
+                    contentDescription = stringResource(R.string.bubble_add),
+                    tint = MaterialTheme.colorScheme.onSurface,
+                )
+            }
+        },
+    ) {
             item(key = "summary") {
                 AppText(
                     text = stringResource(R.string.bubble_config_summary),
@@ -173,7 +153,6 @@ fun BubbleConfigScreen(
             item(key = "help") {
                 BubbleHelpGroup()
             }
-        }
     }
 
     state.editor?.let { editor ->
@@ -403,7 +382,7 @@ private fun BubbleEditSheet(
         startAction = {
             MediumTonalButton(
                 onClick = onDismiss,
-                icon = Icons.Default.Close,
+                icon = Icons.Outlined.Close,
                 contentDescription = stringResource(R.string.legado_md3_close),
             )
         },
@@ -411,7 +390,7 @@ private fun BubbleEditSheet(
             MediumTonalButton(
                 onClick = onConfirm,
                 enabled = !state.saving && config.name.isNotBlank(),
-                icon = Icons.Default.Check,
+                icon = Icons.Outlined.Check,
                 contentDescription = stringResource(R.string.action_save),
             )
         },

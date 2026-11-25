@@ -323,7 +323,7 @@ internal class BilibiliToolPkgException(
 internal class BilibiliToolPkgGateway(
     private val httpClient: OkHttpClient =
         OkHttpClient.Builder()
-            .applyKiyoriNetworkProxy(KiyoriNetworkModule.SCRIPTS)
+            .applyKiyoriNetworkProxy(KiyoriNetworkModule.AI_TOOLS)
             .followRedirects(false)
             .followSslRedirects(false)
             .retryOnConnectionFailure(false)

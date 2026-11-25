@@ -20,11 +20,10 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Build
-import androidx.compose.material.icons.filled.Visibility
-import androidx.compose.material.icons.filled.VisibilityOff
 import androidx.compose.material.icons.outlined.Clear
 import androidx.compose.material.icons.outlined.Close
+import androidx.compose.material.icons.outlined.Visibility
+import androidx.compose.material.icons.outlined.VisibilityOff
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
@@ -134,7 +133,7 @@ fun ActivityMonitorPanel(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Icon(
-                        imageVector = Icons.Default.Visibility,
+                        imageVector = Icons.Outlined.Visibility,
                         contentDescription = null,
                         tint = MaterialTheme.colorScheme.primary
                     )
@@ -172,7 +171,7 @@ fun ActivityMonitorPanel(
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Icon(
-                            imageVector = if (isListening) Icons.Default.Visibility else Icons.Default.VisibilityOff,
+                            imageVector = if (isListening) Icons.Outlined.Visibility else Icons.Outlined.VisibilityOff,
                             contentDescription = null,
                             tint = if (isListening)
                                 MaterialTheme.colorScheme.onErrorContainer
@@ -210,7 +209,7 @@ fun ActivityMonitorPanel(
                             modifier = Modifier.weight(1f)
                         ) {
                             Icon(
-                                Icons.Default.VisibilityOff,
+                                Icons.Outlined.VisibilityOff,
                                 contentDescription = null,
                                 modifier = Modifier.size(16.dp)
                             )
@@ -223,7 +222,7 @@ fun ActivityMonitorPanel(
                             modifier = Modifier.weight(1f)
                         ) {
                             Icon(
-                                Icons.Default.Visibility,
+                                Icons.Outlined.Visibility,
                                 contentDescription = null,
                                 modifier = Modifier.size(16.dp)
                             )

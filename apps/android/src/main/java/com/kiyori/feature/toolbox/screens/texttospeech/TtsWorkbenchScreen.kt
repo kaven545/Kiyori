@@ -21,6 +21,7 @@ import com.kiyori.design.theme.KiyoriUiShapes
 import com.kiyori.runtime.api.voice.OfficialTtsPresets
 import com.kiyori.ui.components.KiyoriConfirmDialog
 import com.kiyori.ui.components.LocalIsCurrentScreen
+import com.kiyori.ui.components.rememberKiyoriSnackbarFeedback
 import com.kiyori.ui.components.settings.KiyoriSettingsWorkspacePage
 import com.kiyori.ui.components.settings.SettingsTextField
 import com.kiyori.ui.speech.SpeechConfigCard
@@ -63,22 +64,33 @@ internal fun TtsWorkbenchScreen(onSettings: () -> Unit, onBack: () -> Unit) {
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null && !busy) { exported = false; model.import(uri, encoding) }
     }
+    val feedback = rememberKiyoriSnackbarFeedback()
     val exportWav = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("audio/wav")) { uri ->
         scope.launch {
-            try { exported = model.exportTo(uri) } catch (cancelled: CancellationException) { throw cancelled
+            try {
+                exported = model.exportTo(uri)
+                if (exported) feedback.show("WAV 音频已导出")
+            } catch (cancelled: CancellationException) { throw cancelled
             } catch (error: Exception) { model.reportError("导出失败，请检查目标目录和存储空间") }
             finally { exporting = false }
         }
     }
     val exportMp3 = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("audio/mpeg")) { uri ->
         scope.launch {
-            try { exported = model.exportTo(uri) } catch (cancelled: CancellationException) { throw cancelled
+            try {
+                exported = model.exportTo(uri)
+                if (exported) feedback.show("MP3 音频已导出")
+            } catch (cancelled: CancellationException) { throw cancelled
             } catch (error: Exception) { model.reportError("导出失败，请检查目标目录和存储空间") }
             finally { exporting = false }
         }
     }
-    KiyoriSettingsWorkspacePage(title = "文本转语音", onBack = { if (state.busy && !exitAfterCancel) exit = true else if (!busy) onBack() },
-        headerAction = { IconButton(onClick = onSettings, enabled = !busy) { Icon(Icons.Outlined.Settings, "语音设置") } }) { padding ->
+    KiyoriSettingsWorkspacePage(
+        title = "文本转语音",
+        snackbarHostState = feedback.hostState,
+        onBack = { if (state.busy && !exitAfterCancel) exit = true else if (!busy) onBack() },
+        headerAction = { IconButton(onClick = onSettings, enabled = !busy) { Icon(Icons.Outlined.Settings, "语音设置") } },
+    ) { padding ->
         Column(Modifier.fillMaxSize().padding(padding).imePadding(), horizontalAlignment = androidx.compose.ui.Alignment.CenterHorizontally) {
             Column(Modifier.weight(1f).widthIn(max = 840.dp).fillMaxWidth().verticalScroll(rememberScrollState()).padding(16.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp)) {

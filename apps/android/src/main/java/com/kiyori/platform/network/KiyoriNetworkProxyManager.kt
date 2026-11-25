@@ -244,6 +244,203 @@ class KiyoriNetworkProxyManager private constructor(context: Context) {
         startStartupReconciliationIfReady()
     }
 
+    /**
+     * 非浏览器页（GitHub 登录、服务商页面、帮助页、AI visit_web、ToolPkg DSL WebView 等）
+     * 可能在用户打开主浏览器标签前就先实例化了 WebView；触发一次幂等的 WebView 代理协调，
+     * 确保进程级 ProxyController 覆盖在远端导航前生效。
+     */
+    fun ensureNonBrowserWebViewProxyReady() {
+        scheduleStartupReconciliation()
+        notifyBrowserWebViewRuntimeReady()
+    }
+
+    internal data class BridgeProxyResolution(
+        val proxyType: String,
+        val host: String,
+        val port: Int,
+        val routeMode: String,
+        val proxyPrivateNetworks: Boolean,
+        val runtimeGeneration: Long?,
+        val statusSummary: String,
+    )
+
+    internal data class BridgeWebViewConfig(
+        val enabled: Boolean,
+        val host: String,
+        val port: Int,
+        val proxyPrivateNetworks: Boolean,
+        val bypassRules: List<String>,
+    )
+
+    internal data class BridgeStatusSummary(
+        val enabled: Boolean,
+        val active: Boolean,
+        val routeMode: String,
+        val host: String,
+        val port: Int,
+        val summary: String,
+    )
+
+    @Volatile
+    private var lastBridgeLogSignature: String? = null
+
+    internal fun resolveBridgeProxyBlocking(
+        module: KiyoriNetworkModule,
+        uri: URI?,
+        caller: String,
+    ): BridgeProxyResolution = runBlocking(Dispatchers.IO) {
+        val host = uri?.host?.trim()?.lowercase().orEmpty()
+        val snapshot = resolveRouteSnapshot(module = module, recordLog = false)
+        val bypass = host.isNotEmpty() && shouldBypassKiyoriProxy(host, snapshot.config.proxyPrivateNetworks)
+        val resolution =
+            when {
+                bypass ->
+                    BridgeProxyResolution(
+                        proxyType = "DIRECT",
+                        host = "",
+                        port = 0,
+                        routeMode = "DIRECT",
+                        proxyPrivateNetworks = snapshot.config.proxyPrivateNetworks,
+                        runtimeGeneration = snapshot.runtimeGeneration,
+                        statusSummary = "本机/局域网地址直连",
+                    )
+                snapshot.usesSystemProxy ->
+                    BridgeProxyResolution(
+                        proxyType = "DIRECT",
+                        host = "",
+                        port = 0,
+                        routeMode = "SYSTEM",
+                        proxyPrivateNetworks = snapshot.config.proxyPrivateNetworks,
+                        runtimeGeneration = snapshot.runtimeGeneration,
+                        statusSummary = "由 Android 系统代理接管",
+                    )
+                snapshot.endpoint != null ->
+                    BridgeProxyResolution(
+                        proxyType = "HTTP",
+                        host = snapshot.endpoint.host,
+                        port = snapshot.endpoint.port,
+                        routeMode = "EMBEDDED",
+                        proxyPrivateNetworks = snapshot.config.proxyPrivateNetworks,
+                        runtimeGeneration = snapshot.runtimeGeneration,
+                        statusSummary = "已走 Kiyori 内置代理 (${snapshot.endpoint.host}:${snapshot.endpoint.port})",
+                    )
+                else ->
+                    BridgeProxyResolution(
+                        proxyType = "DIRECT",
+                        host = "",
+                        port = 0,
+                        routeMode = "DIRECT",
+                        proxyPrivateNetworks = snapshot.config.proxyPrivateNetworks,
+                        runtimeGeneration = snapshot.runtimeGeneration,
+                        statusSummary = if (snapshot.config.enabled) "当前模式为直连或外部系统 VPN 接管" else "Kiyori 内置代理未开启",
+                    )
+            }
+        val signature = "$caller|${module.name}|${resolution.routeMode}|${resolution.port}|${resolution.runtimeGeneration}"
+        if (lastBridgeLogSignature != signature) {
+            lastBridgeLogSignature = signature
+            proxyLog.info(
+                "跨进程代理",
+                "caller=$caller module=${module.name} route=${resolution.routeMode} " +
+                    "endpointPort=${resolution.port.takeIf { it > 0 } ?: "none"} " +
+                    "runtimeGeneration=${resolution.runtimeGeneration ?: "none"}",
+            )
+        }
+        resolution
+    }
+
+    internal fun resolveBridgeWebViewConfigBlocking(): BridgeWebViewConfig = runBlocking(Dispatchers.IO) {
+        val snapshot = resolveRouteSnapshot(module = KiyoriNetworkModule.BROWSER, recordLog = false)
+        val endpoint = snapshot.endpoint
+        if (endpoint == null || snapshot.usesSystemProxy) {
+            BridgeWebViewConfig(
+                enabled = false,
+                host = "",
+                port = 0,
+                proxyPrivateNetworks = snapshot.config.proxyPrivateNetworks,
+                bypassRules = emptyList(),
+            )
+        } else {
+            val bypassRules = buildList {
+                addAll(kiyoriWebViewProxyBypassRules(snapshot.config.proxyPrivateNetworks))
+                browserSiteProxyDisabledDomainsProvider
+                    ?.invoke()
+                    .orEmpty()
+                    .map { it.trim().lowercase() }
+                    .filter(String::isNotBlank)
+                    .distinct()
+                    .sorted()
+                    .forEach { domain ->
+                        add(domain)
+                        add("*.$domain")
+                    }
+            }
+            BridgeWebViewConfig(
+                enabled = true,
+                host = endpoint.host,
+                port = endpoint.port,
+                proxyPrivateNetworks = snapshot.config.proxyPrivateNetworks,
+                bypassRules = bypassRules,
+            )
+        }
+    }
+
+    internal fun currentBridgeStatusSummary(): BridgeStatusSummary {
+        val config = runCatching { currentConfig() }.getOrNull()
+        val externalRoute = refreshExternalNetworkRouteState()
+        val state = runtimeState.value
+        val activeSubscription = config?.let(KiyoriNetworkProxyPolicy::activeSubscription)
+        if (config == null || !config.enabled || activeSubscription == null) {
+            return BridgeStatusSummary(
+                enabled = false,
+                active = false,
+                routeMode = "DIRECT",
+                host = "",
+                port = 0,
+                summary = "Kiyori 内置代理未开启（使用系统网络）",
+            )
+        }
+        if (externalRoute.isActiveForApp) {
+            val label =
+                when {
+                    externalRoute.appDefaultNetworkUsesVpn && externalRoute.systemHttpProxyConfigured -> "系统 VPN 与 HTTP/PAC 代理"
+                    externalRoute.appDefaultNetworkUsesVpn -> "系统 VPN"
+                    else -> "Android HTTP/PAC 代理"
+                }
+            return BridgeStatusSummary(
+                enabled = true,
+                active = false,
+                routeMode = "SYSTEM",
+                host = "",
+                port = 0,
+                summary = "已暂停内嵌代理，由${label}接管",
+            )
+        }
+        if (config.defaultMode == KiyoriNetworkConnectionMode.DIRECT) {
+            return BridgeStatusSummary(
+                enabled = true,
+                active = false,
+                routeMode = "DIRECT",
+                host = "",
+                port = 0,
+                summary = "Kiyori 代理处于直连模式",
+            )
+        }
+        val modeLabel = if (config.defaultMode == KiyoriNetworkConnectionMode.RULE) "规则" else "全局"
+        val port = state.mixedPort ?: 0
+        return BridgeStatusSummary(
+            enabled = true,
+            active = true,
+            routeMode = "EMBEDDED",
+            host = if (port > 0) "127.0.0.1" else "",
+            port = port,
+            summary = if (port > 0) {
+                "跟随 Kiyori 内置代理 · $modeLabel · ${activeSubscription.displayName} (127.0.0.1:$port)"
+            } else {
+                "跟随 Kiyori 内置代理 · $modeLabel · ${activeSubscription.displayName}（请求时自动拉起）"
+            },
+        )
+    }
+
     private fun startStartupReconciliationIfReady() {
         if (
             !shouldStartStartupProxyReconciliation(
@@ -858,14 +1055,16 @@ class KiyoriNetworkProxyManager private constructor(context: Context) {
     private suspend fun resolveRouteSnapshot(
         module: KiyoriNetworkModule,
         scriptPackageName: String? = null,
+        recordLog: Boolean = true,
     ): ResolvedNetworkRoute =
         mutationMutex.withLock {
-            resolveRouteSnapshotLocked(module, scriptPackageName)
+            resolveRouteSnapshotLocked(module, scriptPackageName, recordLog)
         }
 
     private suspend fun resolveRouteSnapshotLocked(
         module: KiyoriNetworkModule,
         scriptPackageName: String?,
+        recordLog: Boolean = true,
     ): ResolvedNetworkRoute {
         val config = currentConfig()
         val externalRoute = refreshExternalNetworkRouteState()
@@ -898,11 +1097,13 @@ class KiyoriNetworkProxyManager private constructor(context: Context) {
                         throw java.io.IOException("The Android network route changed during proxy handover; the request was not sent.")
                     }
                 }
-                proxyLog.info(
-                    "路由解析",
-                    "module=${module.name} route=${externalRoute.routeLabel} " +
-                        "appDefaultVpn=$systemVpnActive systemProxyConfigured=${externalRoute.systemHttpProxyConfigured}",
-                )
+                if (recordLog) {
+                    proxyLog.info(
+                        "路由解析",
+                        "module=${module.name} route=${externalRoute.routeLabel} " +
+                            "appDefaultVpn=$systemVpnActive systemProxyConfigured=${externalRoute.systemHttpProxyConfigured}",
+                    )
+                }
                 ResolvedNetworkRoute(
                     config = config,
                     module = module,
@@ -931,13 +1132,15 @@ class KiyoriNetworkProxyManager private constructor(context: Context) {
                     throw java.io.IOException("The Android network route changed while the application proxy was starting; the request was not sent.")
                 }
                 val state = runtimeState.value
-                proxyLog.info(
-                    "路由解析",
-                    "module=${module.name} route=PROXY appDefaultVpn=$systemVpnActive systemProxyConfigured=false " +
-                        "runtimeGeneration=${state.runtimeGeneration ?: "none"} endpointPort=${endpoint.port} " +
-                        "controllerHealthy=${state.controllerHealthy ?: "unknown"} " +
-                        "mixedPortListening=${state.mixedPortListening ?: "unknown"}",
-                )
+                if (recordLog) {
+                    proxyLog.info(
+                        "路由解析",
+                        "module=${module.name} route=PROXY appDefaultVpn=$systemVpnActive systemProxyConfigured=false " +
+                            "runtimeGeneration=${state.runtimeGeneration ?: "none"} endpointPort=${endpoint.port} " +
+                            "controllerHealthy=${state.controllerHealthy ?: "unknown"} " +
+                            "mixedPortListening=${state.mixedPortListening ?: "unknown"}",
+                    )
+                }
                 ResolvedNetworkRoute(
                     config = config,
                     module = module,
@@ -991,6 +1194,7 @@ class KiyoriNetworkProxyManager private constructor(context: Context) {
     internal suspend fun selectProxyForRequest(
         module: KiyoriNetworkModule,
         uri: URI?,
+        recordLog: Boolean = true,
     ): List<Proxy> {
         val host = uri?.host?.trim()?.lowercase().orEmpty()
         if (host.isEmpty()) return listOf(Proxy.NO_PROXY)
@@ -998,15 +1202,16 @@ class KiyoriNetworkProxyManager private constructor(context: Context) {
         if (shouldBypassKiyoriProxy(host, initialConfig.proxyPrivateNetworks)) {
             return listOf(Proxy.NO_PROXY)
         }
+        val externalRoute = refreshExternalNetworkRouteState()
         if (
             sharesBrowserSiteProxyRules(module) &&
-                !isSystemHttpProxyActive() &&
+                !externalRoute.systemHttpProxyConfigured &&
                 isBrowserSiteProxyDisabled(host)
         ) {
             return listOf(Proxy.NO_PROXY)
         }
 
-        val snapshot = resolveRouteSnapshot(module)
+        val snapshot = resolveRouteSnapshot(module = module, recordLog = recordLog)
         if (shouldBypassKiyoriProxy(host, snapshot.config.proxyPrivateNetworks)) {
             return listOf(Proxy.NO_PROXY)
         }
@@ -1072,8 +1277,8 @@ class KiyoriNetworkProxyManager private constructor(context: Context) {
                     module = module,
                 ),
             ).addNetworkInterceptor(networkRouteGuard { request ->
-                // OkHttp 复用连接时可能不再次调用 ProxySelector；发送 HTTP 前拒绝旧端点或旧直连。
-                DynamicKiyoriProxySelector(this, module).select(request.url.toUri())
+                // OkHttp 复用连接时可能不再次调用 ProxySelector；发送 HTTP 前静默复核路由，避免重复刷屏“路由解析”日志。
+                DynamicKiyoriProxySelector(this, module, recordLog = false).select(request.url.toUri())
             }).also { installDynamicFailureLogging(it, module) }
 
     fun openConnectionBlocking(
@@ -1123,7 +1328,7 @@ class KiyoriNetworkProxyManager private constructor(context: Context) {
             shouldBypassKiyoriProxy(url.host, snapshot.config.proxyPrivateNetworks)
         val browserSiteBypass =
             snapshot.endpoint != null &&
-                snapshot.module == KiyoriNetworkModule.BROWSER &&
+                sharesBrowserSiteProxyRules(snapshot.module) &&
                 isBrowserSiteProxyDisabled(url.host)
         return when {
             privateAddressBypass || browserSiteBypass -> url.openConnection(Proxy.NO_PROXY)
@@ -2175,9 +2380,10 @@ fun OkHttpClient.Builder.applyKiyoriNetworkProxy(
 internal class DynamicKiyoriProxySelector(
     private val manager: KiyoriNetworkProxyManager,
     private val module: KiyoriNetworkModule,
+    private val recordLog: Boolean = true,
 ) : ProxySelector() {
     override fun select(uri: URI?): List<Proxy> =
-        runBlocking(Dispatchers.IO) { manager.selectProxyForRequest(module, uri) }
+        runBlocking(Dispatchers.IO) { manager.selectProxyForRequest(module, uri, recordLog = recordLog) }
 
     override fun connectFailed(uri: URI?, socketAddress: SocketAddress?, error: IOException?) {
         manager.notifySystemProxyConnectFailed(uri, socketAddress, error)

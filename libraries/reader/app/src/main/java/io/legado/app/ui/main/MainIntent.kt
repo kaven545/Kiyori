@@ -48,7 +48,10 @@ object MainIntent {
     const val EXTRA_RSS_READ_OPEN_URL = "extra_rss_read_open_url"
 
     // 内置阅读的宿主是 MD3 MainActivity，不能查找 Kiyori 的 Launcher。
-    fun createLauncherIntent(context: Context): Intent = Intent(context, MainActivity::class.java)
+    // 直接进入工作区不触发系统 Activity 侧滑动画。
+    fun createLauncherIntent(context: Context): Intent = Intent(context, MainActivity::class.java).apply {
+        addFlags(Intent.FLAG_ACTIVITY_NO_ANIMATION)
+    }
 
     fun createHomeIntent(context: Context): Intent {
         return createLauncherIntent(context).apply {

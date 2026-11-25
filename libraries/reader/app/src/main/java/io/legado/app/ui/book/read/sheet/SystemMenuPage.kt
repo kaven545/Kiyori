@@ -253,12 +253,22 @@ private fun GlobalMenuTab(
         .takeIf { it != 0 }
         ?: nightMenuBgColor
 
+    val embeddedKiyori = io.legado.app.embedded.LocalReaderDesign.current != null
+
     Column(
         modifier = Modifier
             .fillMaxWidth()
             .padding(horizontal = 16.dp)
             .verticalScroll(rememberScrollState()),
     ) {
+        if (embeddedKiyori) {
+            io.legado.app.ui.widget.components.text.AppText(
+                text = "阅读菜单栏配色与表面材质已统一跟随 Kiyori 主题，以下仅保留当前生效的交互与快捷项设置。",
+                style = io.legado.app.ui.theme.LegadoTheme.typography.bodySmall,
+                color = io.legado.app.ui.theme.LegadoTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(vertical = 8.dp),
+            )
+        } else {
         TinyDropdownSettingItem(
             title = stringResource(R.string.tool_bar_style),
             selectedValue = bottomMode.toString(),
@@ -370,7 +380,7 @@ private fun GlobalMenuTab(
                 }
             }
         }
-
+        }
 
         SectionTitle(stringResource(R.string.show_brightness_view))
 
@@ -395,6 +405,7 @@ private fun GlobalMenuTab(
             )
         }
 
+        if (!embeddedKiyori) {
         val borderEnabled = preferences.readMenuBorderWidth > 0
         TinySwitchSettingItem(
             title = stringResource(R.string.read_menu_border),
@@ -468,6 +479,7 @@ private fun GlobalMenuTab(
                 }
             },
         )
+        }
 
         // --- Floating icon settings (at bottom) ---
         SectionTitle(stringResource(R.string.show_title_bar_icons))
@@ -510,19 +522,21 @@ private fun GlobalMenuTab(
                         )
                     },
                 )
-                TinySwitchSettingItem(
-                    title = stringResource(R.string.read_menu_bar_liquid_glass_buttons),
-                    checked = preferences.readMenuFloatingIconLiquidGlass,
-                    onCheckedChange = {
-                        onIntent(
-                            ReadBookIntent.UpdateConfig(
-                                ConfigUpdate.MenuFloatingIconLiquidGlass(
-                                    it
+                if (!embeddedKiyori) {
+                    TinySwitchSettingItem(
+                        title = stringResource(R.string.read_menu_bar_liquid_glass_buttons),
+                        checked = preferences.readMenuFloatingIconLiquidGlass,
+                        onCheckedChange = {
+                            onIntent(
+                                ReadBookIntent.UpdateConfig(
+                                    ConfigUpdate.MenuFloatingIconLiquidGlass(
+                                        it
+                                    )
                                 )
                             )
-                        )
-                    },
-                )
+                        },
+                    )
+                }
             }
         }
     }

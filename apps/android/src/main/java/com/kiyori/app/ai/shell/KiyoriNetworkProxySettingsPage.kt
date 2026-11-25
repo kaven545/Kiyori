@@ -11,8 +11,10 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
@@ -23,6 +25,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
@@ -42,21 +45,30 @@ import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.Clear
 import androidx.compose.material.icons.outlined.ContentCopy
 import androidx.compose.material.icons.outlined.Delete
+import androidx.compose.material.icons.outlined.Description
+import androidx.compose.material.icons.outlined.ErrorOutline
+import androidx.compose.material.icons.outlined.FilterAltOff
+import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material.icons.outlined.MoreVert
+import androidx.compose.material.icons.outlined.Pause
+import androidx.compose.material.icons.outlined.PlayArrow
 import androidx.compose.material.icons.outlined.Refresh
 import androidx.compose.material.icons.outlined.SaveAlt
 import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material.icons.outlined.Tune
+import androidx.compose.material.icons.outlined.WarningAmber
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -125,6 +137,7 @@ import com.kiyori.runtime.extensions.toolpkg.PackageManager as ToolPackageManage
 import com.kiyori.runtime.tools.AIToolHandler
 import com.kiyori.ui.common.copyPlainTextToClipboard
 import com.kiyori.ui.components.KiyoriAlertDialog
+import com.kiyori.ui.components.KiyoriDetailDialog
 import com.kiyori.ui.components.KiyoriOutlinedTextField
 import com.kiyori.ui.components.KiyoriSearchField
 import com.kiyori.ui.components.KiyoriTopBarIconButton
@@ -296,6 +309,11 @@ private fun KiyoriNetworkProxySettingsPageContent(
     var ruleSearchQuery by remember { mutableStateOf("") }
     var logSearchQuery by remember { mutableStateOf("") }
     var logFilter by remember { mutableStateOf(NetworkProxyLogFilter.ALL) }
+    var logSourceFilter by remember { mutableStateOf<String?>(null) }
+    var logStreamPaused by remember { mutableStateOf(false) }
+    var pausedLogSnapshot by remember { mutableStateOf<List<KiyoriNetworkProxyLogEntry>>(emptyList()) }
+    var logActionsMenuVisible by remember { mutableStateOf(false) }
+    var selectedLogEntry by remember { mutableStateOf<KiyoriNetworkProxyLogEntry?>(null) }
 
     val controlsEnabled = config != null && activeOperation == null
     val activeRuntimeGroups =
@@ -318,9 +336,13 @@ private fun KiyoriNetworkProxySettingsPageContent(
 
     LaunchedEffect(pageSection) {
         nodeSortMenuVisible = false
+        logActionsMenuVisible = false
         nodeSearchQuery = ""
         ruleSearchQuery = ""
         logSearchQuery = ""
+        logSourceFilter = null
+        logStreamPaused = false
+        pausedLogSnapshot = emptyList()
     }
 
     LaunchedEffect(sectionSubscription?.id) {
@@ -566,7 +588,7 @@ private fun KiyoriNetworkProxySettingsPageContent(
                             onClick = {
                                 runOperation(
                                     NetworkProxyOperation("copy_log", NetworkProxyOperationArea.LOGS, "正在复制代理日志"),
-                                    "全部代理日志已复制。",
+                                    "全部代理日志已复制（共 ${proxyLogs.size} 条）。",
                                 ) {
                                     context.copyPlainTextToClipboard("Kiyori 代理日志", manager.exportLogText())
                                 }
@@ -574,16 +596,69 @@ private fun KiyoriNetworkProxySettingsPageContent(
                         ) {
                             Icon(Icons.Outlined.ContentCopy, contentDescription = "复制全部代理日志")
                         }
-                        KiyoriTopBarIconButton(
-                            enabled = proxyLogs.isNotEmpty() && activeOperation == null,
-                            onClick = {
-                                pendingLogExportText = manager.exportLogText()
-                                val timestamp =
-                                    SimpleDateFormat("yyyyMMdd-HHmmss", Locale.ROOT).format(Date())
-                                logExportLauncher.launch("kiyori-network-proxy-$timestamp.txt")
-                            },
-                        ) {
-                            Icon(Icons.Outlined.SaveAlt, contentDescription = "导出全部代理日志")
+                        Box {
+                            KiyoriTopBarIconButton(
+                                enabled = activeOperation == null,
+                                onClick = { logActionsMenuVisible = true },
+                            ) {
+                                Icon(Icons.Outlined.MoreVert, contentDescription = "代理日志更多操作")
+                            }
+                            DropdownMenu(
+                                expanded = logActionsMenuVisible,
+                                onDismissRequest = { logActionsMenuVisible = false },
+                            ) {
+                                DropdownMenuItem(
+                                    text = { Text("导出全部日志") },
+                                    leadingIcon = { Icon(Icons.Outlined.SaveAlt, contentDescription = null) },
+                                    enabled = proxyLogs.isNotEmpty(),
+                                    onClick = {
+                                        logActionsMenuVisible = false
+                                        pendingLogExportText = manager.exportLogText()
+                                        val timestamp =
+                                            SimpleDateFormat("yyyyMMdd-HHmmss", Locale.ROOT).format(Date())
+                                        logExportLauncher.launch("kiyori-network-proxy-$timestamp.txt")
+                                    },
+                                )
+                                DropdownMenuItem(
+                                    text = { Text(if (logStreamPaused) "恢复实时刷新" else "暂停实时刷新") },
+                                    leadingIcon = {
+                                        Icon(
+                                            if (logStreamPaused) Icons.Outlined.PlayArrow else Icons.Outlined.Pause,
+                                            contentDescription = null,
+                                        )
+                                    },
+                                    onClick = {
+                                        logActionsMenuVisible = false
+                                        if (logStreamPaused) {
+                                            logStreamPaused = false
+                                            pausedLogSnapshot = emptyList()
+                                        } else {
+                                            pausedLogSnapshot = proxyLogs
+                                            logStreamPaused = true
+                                        }
+                                    },
+                                )
+                                DropdownMenuItem(
+                                    text = {
+                                        Text(
+                                            "清空全部日志",
+                                            color = if (proxyLogs.isNotEmpty()) MaterialTheme.colorScheme.error else LocalKiyoriSettingsColors.current.secondaryText,
+                                        )
+                                    },
+                                    leadingIcon = {
+                                        Icon(
+                                            Icons.Outlined.Delete,
+                                            contentDescription = null,
+                                            tint = if (proxyLogs.isNotEmpty()) MaterialTheme.colorScheme.error else LocalKiyoriSettingsColors.current.secondaryText,
+                                        )
+                                    },
+                                    enabled = proxyLogs.isNotEmpty(),
+                                    onClick = {
+                                        logActionsMenuVisible = false
+                                        clearLogDialogVisible = true
+                                    },
+                                )
+                            }
                         }
                     }
                 }
@@ -795,23 +870,58 @@ private fun KiyoriNetworkProxySettingsPageContent(
         }
 
         if (pageSection == NetworkProxyPageSection.LOGS) {
-            item(key = "network_proxy_logs") {
-                val visibleLogs = remember(proxyLogs, logSearchQuery, logFilter) {
-                    projectNetworkProxyLogs(proxyLogs, logSearchQuery, logFilter)
-                }
+            val activeLogs = if (logStreamPaused) pausedLogSnapshot else proxyLogs
+            val bufferedDelta = if (logStreamPaused) (proxyLogs.size - pausedLogSnapshot.size).coerceAtLeast(0) else 0
+            val infoCount = activeLogs.count { it.level == KiyoriNetworkProxyLogLevel.INFO }
+            val warningCount = activeLogs.count { it.level == KiyoriNetworkProxyLogLevel.WARNING }
+            val errorCount = activeLogs.count { it.level == KiyoriNetworkProxyLogLevel.ERROR }
+            val warningAndErrorCount = warningCount + errorCount
+            val sourceCounts =
+                activeLogs
+                    .groupingBy { it.source }
+                    .eachCount()
+                    .entries
+                    .sortedByDescending { it.value }
+            val effectiveSourceFilter = logSourceFilter?.takeIf { source -> activeLogs.any { it.source == source } }
+            val visibleLogs = projectNetworkProxyLogs(activeLogs, logSearchQuery, logFilter, effectiveSourceFilter)
+
+            item(key = "network_proxy_logs_status") {
+                NetworkProxyLogRuntimeCard(
+                    config = config,
+                    runtimePhase = runtimeState.phase,
+                    mixedPort = runtimeState.mixedPort,
+                    runtimeGeneration = runtimeState.runtimeGeneration,
+                    activeSubscription = activeSubscription,
+                    selectedNodeName = activeProxySelection?.selectedItemName,
+                    externalRouteState = externalRouteState,
+                    totalCount = activeLogs.size,
+                    infoCount = infoCount,
+                    warningCount = warningCount,
+                    errorCount = errorCount,
+                    droppedCount = droppedLogCount.toInt(),
+                    paused = logStreamPaused,
+                    bufferedDelta = bufferedDelta,
+                    activeFilter = logFilter,
+                    onSelectFilter = { logFilter = it },
+                    onResumeStream = {
+                        logStreamPaused = false
+                        pausedLogSnapshot = emptyList()
+                    },
+                )
+            }
+
+            item(key = "network_proxy_logs_controls") {
                 KiyoriSettingsGroupSection(
-                    title = "当前进程日志",
+                    title = "筛选与搜索",
                     description =
-                        "显示 ${visibleLogs.size}/${proxyLogs.size} 条，最新记录在前；已淘汰 $droppedLogCount 条旧记录。" +
-                            "最多保留 1000 条，核心重复输出按一秒窗口合并，请求失败逐条保留。" +
-                            "顶部复制和导出包含全部记录，按发生顺序排列，不受筛选影响。凭据、私有路径和订阅地址已遮蔽。",
+                        "显示 ${visibleLogs.size}/${activeLogs.size} 条（最新在前）。顶部复制和导出始终包含全部 ${proxyLogs.size} 条保留记录（按发生正序，不受筛选影响）；凭据、订阅地址和私有路径已自动脱敏。",
                 ) {
                     KiyoriSearchField(
                         value = logSearchQuery,
                         onValueChange = { logSearchQuery = it },
-                        modifier = Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 10.dp),
+                        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp),
                         singleLine = true,
-                        label = { Text("搜索日志") },
+                        label = { Text("搜索代理日志") },
                         placeholder = { Text("时间、级别、来源、域名或错误类型") },
                         leadingIcon = { Icon(Icons.Outlined.Search, contentDescription = null) },
                         trailingIcon = {
@@ -824,56 +934,103 @@ private fun KiyoriNetworkProxySettingsPageContent(
                     )
                     Row(
                         modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState())
-                            .padding(horizontal = 18.dp),
+                            .padding(horizontal = 16.dp),
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
                         NetworkProxyLogFilter.entries.forEach { filter ->
+                            val count = when (filter) {
+                                NetworkProxyLogFilter.ALL -> activeLogs.size
+                                NetworkProxyLogFilter.WARNING_AND_ERROR -> warningAndErrorCount
+                                NetworkProxyLogFilter.ERROR -> errorCount
+                            }
                             FilterChip(
                                 selected = logFilter == filter,
                                 onClick = { logFilter = filter },
-                                label = { Text(filter.label) },
+                                label = { Text("${filter.label} ($count)") },
                             )
                         }
                     }
-                    if (proxyLogs.isEmpty()) {
-                        Text(
-                            text = "暂无日志。导入、启用代理、切换节点或测速后，相关状态会显示在这里。",
-                            color = LocalKiyoriSettingsColors.current.secondaryText,
-                            style = MaterialTheme.typography.bodyMedium,
-                            modifier = Modifier.padding(18.dp),
-                        )
-                    } else if (visibleLogs.isEmpty()) {
-                        Text(
-                            text = "没有匹配的日志。可清除搜索或切换为全部级别。",
-                            color = LocalKiyoriSettingsColors.current.secondaryText,
-                            style = MaterialTheme.typography.bodyMedium,
-                            modifier = Modifier.padding(18.dp),
-                        )
-                    } else {
-                        LazyColumn(modifier = Modifier.fillMaxWidth().heightIn(max = 480.dp)) {
-                            items(visibleLogs, key = { it.id }) { entry ->
-                                SelectionContainer {
-                                    Text(
-                                        text = networkProxyLogDisplayText(entry),
-                                        color = LocalKiyoriSettingsColors.current.primaryText,
-                                        style = MaterialTheme.typography.bodySmall,
-                                        fontFamily = FontFamily.Monospace,
-                                        modifier = Modifier.fillMaxWidth().padding(18.dp),
-                                    )
-                                }
+                    if (sourceCounts.size > 1) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState())
+                                .padding(start = 16.dp, end = 16.dp, top = 4.dp),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            FilterChip(
+                                selected = effectiveSourceFilter == null,
+                                onClick = { logSourceFilter = null },
+                                label = { Text("全部来源") },
+                            )
+                            sourceCounts.forEach { (source, count) ->
+                                FilterChip(
+                                    selected = effectiveSourceFilter == source,
+                                    onClick = {
+                                        logSourceFilter = if (effectiveSourceFilter == source) null else source
+                                    },
+                                    label = { Text("$source ($count)") },
+                                )
                             }
                         }
                     }
-                    if (proxyLogs.isNotEmpty()) {
-                        KiyoriSettingsDivider()
-                        TextButton(
+                    Row(
+                        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        OutlinedButton(
+                            modifier = Modifier.weight(1f),
                             enabled = activeOperation == null,
-                            onClick = { clearLogDialogVisible = true },
-                            modifier = Modifier.align(Alignment.End).padding(horizontal = 8.dp, vertical = 4.dp),
+                            onClick = {
+                                if (logStreamPaused) {
+                                    logStreamPaused = false
+                                    pausedLogSnapshot = emptyList()
+                                } else {
+                                    pausedLogSnapshot = proxyLogs
+                                    logStreamPaused = true
+                                }
+                            },
+                            shape = KiyoriUiShapes.control,
                         ) {
-                            Icon(Icons.Outlined.Delete, contentDescription = null, modifier = Modifier.size(18.dp))
-                            Spacer(Modifier.width(6.dp))
-                            Text("清空日志")
+                            Icon(
+                                if (logStreamPaused) Icons.Outlined.PlayArrow else Icons.Outlined.Pause,
+                                contentDescription = null,
+                                modifier = Modifier.size(18.dp),
+                            )
+                            Spacer(Modifier.width(4.dp))
+                            Text(if (logStreamPaused) "恢复刷新" else "暂停刷新", maxLines = 1)
+                        }
+                        OutlinedButton(
+                            modifier = Modifier.weight(1f),
+                            enabled = proxyLogs.isNotEmpty() && activeOperation == null,
+                            onClick = {
+                                pendingLogExportText = manager.exportLogText()
+                                val timestamp =
+                                    SimpleDateFormat("yyyyMMdd-HHmmss", Locale.ROOT).format(Date())
+                                logExportLauncher.launch("kiyori-network-proxy-$timestamp.txt")
+                            },
+                            shape = KiyoriUiShapes.control,
+                        ) {
+                            Icon(Icons.Outlined.SaveAlt, contentDescription = null, modifier = Modifier.size(18.dp))
+                            Spacer(Modifier.width(4.dp))
+                            Text("导出全部", maxLines = 1)
+                        }
+                        OutlinedButton(
+                            modifier = Modifier.weight(1f),
+                            enabled = proxyLogs.isNotEmpty() && activeOperation == null,
+                            onClick = { clearLogDialogVisible = true },
+                            shape = KiyoriUiShapes.control,
+                        ) {
+                            Icon(
+                                Icons.Outlined.Delete,
+                                contentDescription = null,
+                                modifier = Modifier.size(18.dp),
+                                tint = if (proxyLogs.isNotEmpty()) MaterialTheme.colorScheme.error else LocalKiyoriSettingsColors.current.secondaryText,
+                            )
+                            Spacer(Modifier.width(4.dp))
+                            Text(
+                                "清空",
+                                maxLines = 1,
+                                color = if (proxyLogs.isNotEmpty()) MaterialTheme.colorScheme.error else LocalKiyoriSettingsColors.current.secondaryText,
+                            )
                         }
                     }
                     NetworkProxyOperationFeedback(
@@ -881,6 +1038,86 @@ private fun KiyoriNetworkProxySettingsPageContent(
                         activeOperation,
                         feedback,
                         false,
+                    )
+                }
+            }
+
+            if (activeLogs.isEmpty()) {
+                item(key = "network_proxy_logs_empty") {
+                    KiyoriSettingsGroupCard(modifier = Modifier.padding(horizontal = 16.dp)) {
+                        Column(
+                            modifier = Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 32.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy(10.dp),
+                        ) {
+                            Icon(
+                                Icons.Outlined.Description,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.size(32.dp),
+                            )
+                            Text(
+                                text = "暂无代理日志",
+                                style = MaterialTheme.typography.titleSmall,
+                                fontWeight = FontWeight.SemiBold,
+                                color = LocalKiyoriSettingsColors.current.primaryText,
+                            )
+                            Text(
+                                text = "导入或启用代理、切换节点、节点测速，或在图片生成、阅读与浏览器中发起网络请求后，诊断记录会实时出现在这里。",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = LocalKiyoriSettingsColors.current.secondaryText,
+                            )
+                        }
+                    }
+                }
+            } else if (visibleLogs.isEmpty()) {
+                item(key = "network_proxy_logs_no_match") {
+                    KiyoriSettingsGroupCard(modifier = Modifier.padding(horizontal = 16.dp)) {
+                        Column(
+                            modifier = Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 28.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy(10.dp),
+                        ) {
+                            Icon(
+                                Icons.Outlined.FilterAltOff,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.size(30.dp),
+                            )
+                            Text(
+                                text = "没有匹配的日志记录",
+                                style = MaterialTheme.typography.titleSmall,
+                                fontWeight = FontWeight.SemiBold,
+                                color = LocalKiyoriSettingsColors.current.primaryText,
+                            )
+                            Text(
+                                text = "可清除搜索关键词或重置级别与来源筛选条件。",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = LocalKiyoriSettingsColors.current.secondaryText,
+                            )
+                            FilledTonalButton(
+                                onClick = {
+                                    logSearchQuery = ""
+                                    logFilter = NetworkProxyLogFilter.ALL
+                                    logSourceFilter = null
+                                },
+                                shape = KiyoriUiShapes.control,
+                            ) {
+                                Text("重置筛选")
+                            }
+                        }
+                    }
+                }
+            } else {
+                items(items = visibleLogs, key = { it.id }) { entry ->
+                    NetworkProxyLogEntryCard(
+                        entry = entry,
+                        onClick = { selectedLogEntry = entry },
+                        onCopy = {
+                            context.copyPlainTextToClipboard("Kiyori 代理日志", networkProxyLogDetailText(entry))
+                            feedback = NetworkProxyFeedback(NetworkProxyOperationArea.LOGS, "已复制单条日志。", isError = false)
+                        },
+                        modifier = Modifier.padding(horizontal = 16.dp),
                     )
                 }
             }
@@ -1504,6 +1741,8 @@ private fun KiyoriNetworkProxySettingsPageContent(
                 Button(
                     onClick = {
                         manager.clearLog()
+                        pausedLogSnapshot = emptyList()
+                        logStreamPaused = false
                         clearLogDialogVisible = false
                         feedback =
                             NetworkProxyFeedback(
@@ -1518,6 +1757,16 @@ private fun KiyoriNetworkProxySettingsPageContent(
             dismissButton = {
                 TextButton(onClick = { clearLogDialogVisible = false }) { Text("取消") }
             },
+        )
+    }
+
+    selectedLogEntry?.let { entry ->
+        KiyoriDetailDialog(
+            title = "${proxyLogLevelLabel(entry.level)} · ${entry.source}",
+            detail = networkProxyLogDetailText(entry),
+            onDismiss = { selectedLogEntry = null },
+            monospace = true,
+            copyLabel = "Kiyori 代理日志",
         )
     }
 }
@@ -1937,6 +2186,7 @@ internal fun projectNetworkProxyLogs(
     entries: List<KiyoriNetworkProxyLogEntry>,
     query: String,
     filter: NetworkProxyLogFilter,
+    sourceFilter: String? = null,
 ): List<KiyoriNetworkProxyLogEntry> {
     val text = query.trim()
     val timeFormat = SimpleDateFormat("MM-dd HH:mm:ss.SSS", Locale.ROOT)
@@ -1947,7 +2197,8 @@ internal fun projectNetworkProxyLogs(
             NetworkProxyLogFilter.WARNING_AND_ERROR -> entry.level != KiyoriNetworkProxyLogLevel.INFO
             NetworkProxyLogFilter.ERROR -> entry.level == KiyoriNetworkProxyLogLevel.ERROR
         }
-        acceptsLevel && (text.isEmpty() ||
+        val acceptsSource = sourceFilter.isNullOrBlank() || entry.source == sourceFilter
+        acceptsLevel && acceptsSource && (text.isEmpty() ||
             entry.source.contains(text, ignoreCase = true) ||
             entry.message.contains(text, ignoreCase = true) ||
             entry.level.name.contains(text, ignoreCase = true) ||
@@ -1956,6 +2207,333 @@ internal fun projectNetworkProxyLogs(
             java.time.Instant.ofEpochMilli(entry.lastTimestampEpochMillis).toString().contains(text, ignoreCase = true))
     }
 }
+
+private fun networkProxyLogDetailText(entry: KiyoriNetworkProxyLogEntry): String {
+    val localFormat = SimpleDateFormat("yyyy-MM-dd HH:mm:ss.SSS", Locale.ROOT)
+    return buildString {
+        appendLine("级别：${proxyLogLevelLabel(entry.level)} (${entry.level.name})")
+        appendLine("来源：${entry.source}")
+        appendLine("首次时间：${localFormat.format(Date(entry.timestampEpochMillis))}")
+        appendLine("UTC 时间：${java.time.Instant.ofEpochMilli(entry.timestampEpochMillis)}")
+        if (entry.repeatCount > 1) {
+            appendLine("重复次数：${entry.repeatCount} 次（末次 ${localFormat.format(Date(entry.lastTimestampEpochMillis))}）")
+        }
+        appendLine()
+        append(entry.message)
+    }
+}
+
+@Composable
+private fun NetworkProxyLogRuntimeCard(
+    config: KiyoriNetworkProxyConfig?,
+    runtimePhase: KiyoriMihomoRuntimePhase,
+    mixedPort: Int?,
+    runtimeGeneration: Long?,
+    activeSubscription: KiyoriProxySubscription?,
+    selectedNodeName: String?,
+    externalRouteState: KiyoriExternalNetworkRouteState,
+    totalCount: Int,
+    infoCount: Int,
+    warningCount: Int,
+    errorCount: Int,
+    droppedCount: Int,
+    paused: Boolean,
+    bufferedDelta: Int,
+    activeFilter: NetworkProxyLogFilter,
+    onSelectFilter: (NetworkProxyLogFilter) -> Unit,
+    onResumeStream: () -> Unit,
+) {
+    val colors = LocalKiyoriSettingsColors.current
+    val (statusLabel, statusTint) = when {
+        externalRouteState.isActiveForApp -> "${externalSystemRouteLabel(externalRouteState)}接管" to MaterialTheme.colorScheme.tertiary
+        config?.enabled != true -> "代理未启用" to colors.secondaryText
+        runtimePhase == KiyoriMihomoRuntimePhase.RUNNING -> "Mihomo 运行中" to MaterialTheme.colorScheme.primary
+        runtimePhase == KiyoriMihomoRuntimePhase.STARTING -> "正在启动" to MaterialTheme.colorScheme.tertiary
+        runtimePhase == KiyoriMihomoRuntimePhase.ERROR -> "运行异常" to MaterialTheme.colorScheme.error
+        else -> "待命" to colors.secondaryText
+    }
+    KiyoriSettingsGroupCard(modifier = Modifier.padding(horizontal = 16.dp)) {
+        Column(
+            modifier = Modifier.fillMaxWidth().padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                Box(modifier = Modifier.size(9.dp).background(statusTint, CircleShape))
+                Text(
+                    text = statusLabel,
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.SemiBold,
+                    color = colors.primaryText,
+                    modifier = Modifier.weight(1f),
+                )
+                config?.let {
+                    Surface(
+                        shape = KiyoriUiShapes.small,
+                        color = MaterialTheme.colorScheme.secondaryContainer,
+                    ) {
+                        Text(
+                            text = networkProxyConnectionModeLabel(it.defaultMode),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSecondaryContainer,
+                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
+                        )
+                    }
+                }
+                if (runtimePhase == KiyoriMihomoRuntimePhase.RUNNING && mixedPort != null) {
+                    Surface(
+                        shape = KiyoriUiShapes.small,
+                        color = MaterialTheme.colorScheme.primaryContainer,
+                    ) {
+                        Text(
+                            text = "127.0.0.1:$mixedPort",
+                            style = MaterialTheme.typography.labelSmall,
+                            fontFamily = FontFamily.Monospace,
+                            color = MaterialTheme.colorScheme.onPrimaryContainer,
+                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
+                        )
+                    }
+                }
+            }
+            val detailLine = buildList {
+                activeSubscription?.let { add("订阅：${it.displayName}") }
+                selectedNodeName?.let { add("节点：$it") }
+                runtimeGeneration?.let { add("代际 #$it") }
+                if (droppedCount > 0) add("已淘汰 $droppedCount 条")
+            }.joinToString(" · ")
+            if (detailLine.isNotBlank()) {
+                Text(
+                    text = detailLine,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = colors.secondaryText,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                ProxyLogStatTile(
+                    label = "保留",
+                    value = "$totalCount",
+                    accent = colors.primaryText,
+                    selected = activeFilter == NetworkProxyLogFilter.ALL,
+                    onClick = { onSelectFilter(NetworkProxyLogFilter.ALL) },
+                    modifier = Modifier.weight(1f),
+                )
+                ProxyLogStatTile(
+                    label = "信息",
+                    value = "$infoCount",
+                    accent = MaterialTheme.colorScheme.primary,
+                    selected = false,
+                    onClick = { onSelectFilter(NetworkProxyLogFilter.ALL) },
+                    modifier = Modifier.weight(1f),
+                )
+                ProxyLogStatTile(
+                    label = "警告",
+                    value = "$warningCount",
+                    accent = MaterialTheme.colorScheme.tertiary,
+                    selected = activeFilter == NetworkProxyLogFilter.WARNING_AND_ERROR,
+                    onClick = { onSelectFilter(NetworkProxyLogFilter.WARNING_AND_ERROR) },
+                    modifier = Modifier.weight(1f),
+                )
+                ProxyLogStatTile(
+                    label = "错误",
+                    value = "$errorCount",
+                    accent = MaterialTheme.colorScheme.error,
+                    selected = activeFilter == NetworkProxyLogFilter.ERROR,
+                    onClick = { onSelectFilter(NetworkProxyLogFilter.ERROR) },
+                    modifier = Modifier.weight(1f),
+                )
+            }
+            if (paused) {
+                Surface(
+                    shape = KiyoriUiShapes.control,
+                    color = MaterialTheme.colorScheme.tertiaryContainer,
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text(
+                            text = if (bufferedDelta > 0) "实时刷新已暂停（新增 +$bufferedDelta 条）" else "实时刷新已暂停",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.onTertiaryContainer,
+                            modifier = Modifier.weight(1f),
+                        )
+                        TextButton(onClick = onResumeStream) {
+                            Text("恢复实时")
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ProxyLogStatTile(
+    label: String,
+    value: String,
+    accent: Color,
+    selected: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Surface(
+        onClick = onClick,
+        modifier = modifier,
+        shape = KiyoriUiShapes.control,
+        color = if (selected) MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.65f) else MaterialTheme.colorScheme.surfaceContainerLow,
+    ) {
+        Column(
+            modifier = Modifier.padding(horizontal = 8.dp, vertical = 8.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
+            Text(
+                text = value,
+                style = MaterialTheme.typography.titleSmall,
+                fontWeight = FontWeight.SemiBold,
+                color = accent,
+                maxLines = 1,
+            )
+            Text(
+                text = label,
+                style = MaterialTheme.typography.labelSmall,
+                color = LocalKiyoriSettingsColors.current.secondaryText,
+                maxLines = 1,
+            )
+        }
+    }
+}
+
+@Composable
+private fun NetworkProxyLogEntryCard(
+    entry: KiyoriNetworkProxyLogEntry,
+    onClick: () -> Unit,
+    onCopy: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val colors = LocalKiyoriSettingsColors.current
+    val timeText = remember(entry.timestampEpochMillis) {
+        SimpleDateFormat("HH:mm:ss.SSS", Locale.ROOT).format(Date(entry.timestampEpochMillis))
+    }
+    val (accentColor, badgeContainer, badgeContent, levelIcon) = when (entry.level) {
+        KiyoriNetworkProxyLogLevel.ERROR -> Quadruple(
+            MaterialTheme.colorScheme.error,
+            MaterialTheme.colorScheme.errorContainer,
+            MaterialTheme.colorScheme.onErrorContainer,
+            Icons.Outlined.ErrorOutline,
+        )
+        KiyoriNetworkProxyLogLevel.WARNING -> Quadruple(
+            MaterialTheme.colorScheme.tertiary,
+            MaterialTheme.colorScheme.tertiaryContainer,
+            MaterialTheme.colorScheme.onTertiaryContainer,
+            Icons.Outlined.WarningAmber,
+        )
+        KiyoriNetworkProxyLogLevel.INFO -> Quadruple(
+            MaterialTheme.colorScheme.primary,
+            MaterialTheme.colorScheme.secondaryContainer,
+            MaterialTheme.colorScheme.onSecondaryContainer,
+            Icons.Outlined.Info,
+        )
+    }
+    KiyoriSettingsGroupCard(modifier = modifier) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(IntrinsicSize.Min)
+                .clickable(onClick = onClick),
+        ) {
+            Box(
+                modifier = Modifier
+                    .width(4.dp)
+                    .fillMaxHeight()
+                    .background(accentColor),
+            )
+            Column(
+                modifier = Modifier
+                    .weight(1f)
+                    .padding(start = 12.dp, end = 6.dp, top = 10.dp, bottom = 10.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    Surface(shape = KiyoriUiShapes.extraSmall, color = badgeContainer) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(3.dp),
+                        ) {
+                            Icon(levelIcon, contentDescription = null, tint = badgeContent, modifier = Modifier.size(12.dp))
+                            Text(
+                                text = proxyLogLevelLabel(entry.level),
+                                style = MaterialTheme.typography.labelSmall,
+                                color = badgeContent,
+                            )
+                        }
+                    }
+                    Surface(shape = KiyoriUiShapes.extraSmall, color = MaterialTheme.colorScheme.surfaceContainerHigh) {
+                        Text(
+                            text = entry.source,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = colors.primaryText,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
+                        )
+                    }
+                    if (entry.repeatCount > 1) {
+                        Surface(shape = KiyoriUiShapes.extraSmall, color = MaterialTheme.colorScheme.primaryContainer) {
+                            Text(
+                                text = "×${entry.repeatCount}",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onPrimaryContainer,
+                                modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
+                            )
+                        }
+                    }
+                    Spacer(Modifier.weight(1f))
+                    Text(
+                        text = timeText,
+                        style = MaterialTheme.typography.labelSmall,
+                        fontFamily = FontFamily.Monospace,
+                        color = colors.secondaryText,
+                    )
+                }
+                Text(
+                    text = entry.message,
+                    style = MaterialTheme.typography.bodySmall,
+                    fontFamily = FontFamily.Monospace,
+                    color = colors.primaryText,
+                    maxLines = 4,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+            IconButton(
+                onClick = onCopy,
+                modifier = Modifier.align(Alignment.CenterVertically).size(40.dp),
+            ) {
+                Icon(
+                    Icons.Outlined.ContentCopy,
+                    contentDescription = "复制此条日志",
+                    tint = colors.mutedIcon,
+                    modifier = Modifier.size(17.dp),
+                )
+            }
+        }
+    }
+}
+
+private data class Quadruple<A, B, C, D>(val first: A, val second: B, val third: C, val fourth: D)
 
 internal fun networkProxyLogDisplayText(
     entry: KiyoriNetworkProxyLogEntry,

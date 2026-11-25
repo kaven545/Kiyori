@@ -34,12 +34,14 @@ import com.kiyori.design.theme.KiyoriTheme
 import com.kiyori.design.theme.createCustomTypography
 import com.kiyori.design.theme.rememberKiyoriUiTokens
 import com.kiyori.design.theme.resolveKiyoriColorScheme
+import com.kiyori.ui.components.KiyoriAlertDialog
 import com.kiyori.ui.components.KiyoriDrawerFooter
 import com.kiyori.ui.components.KiyoriDrawerQuickAction
 import com.kiyori.ui.components.KiyoriDrawerTitle
 import com.kiyori.ui.components.KiyoriDrawerNavigationRow
 import com.kiyori.ui.components.KiyoriModalBottomDrawer
 import com.kiyori.ui.components.KiyoriModalSideDrawer
+import com.kiyori.ui.components.KiyoriSettingsIconBadge
 import com.kiyori.ui.components.kiyoriIconColors
 import com.kiyori.ui.components.KiyoriTopBarActions
 import com.kiyori.ui.components.KiyoriTopBarIconButton
@@ -201,7 +203,7 @@ internal object KiyoriImageGenerationChrome : ImageGenerationChrome {
                     p.x, p.y, p.x + coordinates.size.width, p.y + coordinates.size.height)
             }) { Icon(Icons.Outlined.Menu, "打开左抽屉") }
             Text(title, Modifier.weight(1f).padding(start = 8.dp).semantics { heading() },
-                style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold,
+                style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold,
                 maxLines = 1, overflow = TextOverflow.Ellipsis)
             KiyoriTopBarActions { actions() }
         }
@@ -315,20 +317,62 @@ internal object KiyoriImageGenerationChrome : ImageGenerationChrome {
         }
         androidx.activity.compose.BackHandler(enabled = selected != null, onBack = closeCategory)
         val index = selected
-        if (index == null) Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            Text("图片生成偏好", style = MaterialTheme.typography.labelMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant)
-            KiyoriSettingsGroupCard {
-                val icons = listOf(Icons.Outlined.Palette, Icons.Outlined.Translate, Icons.Outlined.ViewInAr,
-                    Icons.Outlined.Speed, Icons.Outlined.Tune)
-                labels.forEachIndexed { i, label ->
-                    val icon = icons[if (labels.size == 4 && i == 3) 4 else i.coerceAtMost(4)]
-                    Row(Modifier.fillMaxWidth().heightIn(min = 54.dp).clickable { selected = i }
-                        .padding(horizontal = 16.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Icon(icon, null, Modifier.size(22.dp), tint = kiyoriIconColors(icon).icon)
-                        Text(label, Modifier.weight(1f).padding(horizontal = 14.dp), style = MaterialTheme.typography.bodyMedium)
-                        Icon(Icons.Outlined.ChevronRight, null, Modifier.size(18.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+        if (index == null) {
+            val ctx = LocalContext.current
+            var proxySummary by remember { mutableStateOf("正在读取 Kiyori 网络路由…") }
+            LaunchedEffect(ctx) {
+                proxySummary = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                    com.abrah.nightmare.embedded.NightmareProxyBridge.statusSummary(ctx)
+                }
+            }
+            Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(16.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Text("图片生成偏好", style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(horizontal = 4.dp))
+                KiyoriSettingsGroupCard {
+                    val icons = listOf(Icons.Outlined.Palette, Icons.Outlined.Translate, Icons.Outlined.ViewInAr,
+                        Icons.Outlined.Speed, Icons.Outlined.Tune)
+                    val descriptions = listOf(
+                        "默认画布视图、布局方向与语言",
+                        "提示词补全、词典与自动翻译",
+                        "镜像源、模型目录与本地导入",
+                        "NPU/GPU 后端、内存保留与加速开关",
+                        "临时缓存、诊断与存储路径",
+                    )
+                    labels.forEachIndexed { i, label ->
+                        if (i > 0) {
+                            HorizontalDivider(
+                                modifier = Modifier.padding(start = 62.dp, end = 16.dp),
+                                color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f),
+                            )
+                        }
+                        val slot = if (labels.size == 4 && i == 3) 4 else i.coerceAtMost(4)
+                        Row(Modifier.fillMaxWidth().heightIn(min = 54.dp).clickable { selected = i }
+                            .padding(horizontal = 16.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                            KiyoriSettingsIconBadge(icons[slot])
+                            Column(Modifier.weight(1f).padding(horizontal = 14.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                Text(label, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium)
+                                Text(descriptions[slot], style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            }
+                            Icon(Icons.Outlined.ChevronRight, null, Modifier.size(18.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                    }
+                }
+                Text("网络与下载路由", style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(horizontal = 4.dp))
+                KiyoriSettingsGroupCard {
+                    Row(
+                        Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    ) {
+                        KiyoriSettingsIconBadge(Icons.Outlined.Language)
+                        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                            Text("内置代理链路", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium)
+                            Text(proxySummary, style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
                     }
                 }
             }
@@ -354,6 +398,7 @@ internal object KiyoriImageGenerationChrome : ImageGenerationChrome {
                     color = MaterialTheme.colorScheme.onSurfaceVariant)
                 KiyoriSettingsGroupCard {
                     Metric("当前模型", load?.model?.ifBlank { "未选择" } ?: "尚未读取")
+                    MetricDivider()
                     Metric("加载状态", when (load?.state) {
                         com.abrah.nightmare.ui.LoadState.IDLE -> "空闲"
                         com.abrah.nightmare.ui.LoadState.LOADING -> "加载中"
@@ -362,13 +407,20 @@ internal object KiyoriImageGenerationChrome : ImageGenerationChrome {
                         null -> "尚未读取"
                     })
                     load?.chip?.let { values ->
-                        listOf("CPU 温度", "GPU 温度", "NPU 温度").zip(values).forEach { (label, value) -> Metric(label, "$value °C") }
+                        listOf("CPU 温度", "GPU 温度", "NPU 温度").zip(values).forEach { (label, value) ->
+                            MetricDivider()
+                            Metric(label, "$value °C")
+                        }
                     }
                 }
                 Text("系统与资源", style = MaterialTheme.typography.titleSmall)
                 DeviceMetrics()
                 Text("NPU 与模型兼容性", style = MaterialTheme.typography.titleSmall)
-                capabilities()
+                KiyoriSettingsGroupCard {
+                    Box(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp)) {
+                        capabilities()
+                    }
+                }
                 Spacer(Modifier.height(16.dp))
             }
         }
@@ -396,6 +448,30 @@ internal object KiyoriImageGenerationChrome : ImageGenerationChrome {
             Column(Modifier.fillMaxWidth().weight(1f), content = content)
         }
     }
+
+    @Composable override fun AlertDialog(
+        onDismissRequest: () -> Unit,
+        confirmButton: @Composable () -> Unit,
+        dismissButton: (@Composable () -> Unit)?,
+        title: (@Composable () -> Unit)?,
+        text: (@Composable () -> Unit)?,
+    ) {
+        KiyoriAlertDialog(
+            onDismissRequest = onDismissRequest,
+            confirmButton = confirmButton,
+            dismissButton = dismissButton,
+            title = title,
+            text = text,
+        )
+    }
+}
+
+@Composable
+private fun MetricDivider() {
+    HorizontalDivider(
+        modifier = Modifier.padding(horizontal = 16.dp),
+        color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f),
+    )
 }
 
 @Composable
@@ -420,7 +496,10 @@ private fun DeviceMetrics() {
     }
     KiyoriSettingsGroupCard {
         if (metrics.isEmpty()) Metric("设备统计", "正在读取…")
-        metrics.forEach { (label, value) -> Metric(label, value) }
+        metrics.forEachIndexed { index, (label, value) ->
+            if (index > 0) MetricDivider()
+            Metric(label, value)
+        }
     }
 }
 

@@ -741,6 +741,8 @@ internal fun KiyoriAppShell(
                                 onBack = { onStateChange(state.closeSettingsRoute()) },
                                 onOpenDetail = onOpenSettingsDetail,
                                 onOpenAnimaModels = { onStateChange(state.openSettingsRoute(KiyoriSettingsRoute.ANIMA_MODELS)) },
+                                onOpenMusicSettings = { onStateChange(state.openSettingsRoute(KiyoriSettingsRoute.MUSIC)) },
+                                onOpenToolboxEntry = onOpenToolboxEntry,
                             )
                         KiyoriSettingsRoute.ANIMA_MODELS ->
                             com.kiyori.integration.anima.AnimaModelSettingsRoute(

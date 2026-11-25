@@ -685,6 +685,11 @@
             android:name="com.kiyori.runtime.anima.AnimaModelTransferService"
             android:exported="false"
             android:foregroundServiceType="dataSync" />
+
+        <provider
+            android:name="com.kiyori.platform.network.KiyoriNetworkProxyBridgeProvider"
+            android:authorities="${applicationId}.network.proxy.bridge"
+            android:exported="false" />
     </application>
 
 </manifest>

@@ -162,6 +162,7 @@ private fun GitHubEmbeddedLoginWebViewDialog(onDismissRequest: () -> Unit, onLog
     // 不使用通用 token WebView 的控制台记录器，防止授权 URL/网页错误携带 code 或 state 进入日志。
     val webView = remember(context) {
         WebView(context).apply {
+            com.kiyori.platform.network.KiyoriNetworkProxyManager.getInstance(context).ensureNonBrowserWebViewProxyReady()
             settings.apply {
                 javaScriptEnabled = true
                 domStorageEnabled = true

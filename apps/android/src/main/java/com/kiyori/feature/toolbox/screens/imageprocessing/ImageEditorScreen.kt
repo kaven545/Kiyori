@@ -310,6 +310,7 @@ internal fun ImageEditorScreen(
                 hasBlockingTask = state.jobs.hasBlockingOperation,
                 hasUncommittedToolDraft = state.hasUncommittedToolDraft,
                 hasDocument = state.document != null,
+                hasDocumentModifications = state.hasDocumentModifications,
                 activeTool = state.activeTool,
                 toolDrawerOpen = toolDrawerOpen,
                 isExternalEntry = isExternalEntry,
@@ -359,6 +360,22 @@ internal fun ImageEditorScreen(
             }
             EditorBackDecision.CloseActiveTool -> {
                 vm.requestSelectTool(null)
+                false
+            }
+            is EditorBackDecision.LeaveDocumentDirectly -> {
+                if (decision.returnToHub) {
+                    vm.discardDocumentToHub()
+                } else {
+                    vm.discardDocumentToHub {
+                        if (!fromRouteGuard) {
+                            exitingConfirmed = true
+                            onBack()
+                        } else {
+                            exitingConfirmed = true
+                            onBack()
+                        }
+                    }
+                }
                 false
             }
             is EditorBackDecision.ConfirmLeaveDocument -> {
@@ -412,7 +429,14 @@ internal fun ImageEditorScreen(
                 onSaveDraft = { vm.saveCurrentDraftNow(); showMoreMenu = false },
                 onOpenSafPicker = { showMoreMenu = false; launchPicker(PendingPickerTarget.SINGLE_OR_COLLAGE, useSaf = true) },
                 onNewCanvas = { showMoreMenu = false; showNewCanvasDialog = true },
-                onReturnToHub = { showMoreMenu = false; pendingLeaveReturnToHub = true },
+                onReturnToHub = {
+                    showMoreMenu = false
+                    if (state.hasDocumentModifications) {
+                        pendingLeaveReturnToHub = true
+                    } else {
+                        vm.discardDocumentToHub()
+                    }
+                },
                 onOpenBatch = { showMoreMenu = false; vm.requestSelectTool(EditorToolCategory.BATCH) },
                 onRetryDraftSave = { vm.saveCurrentDraftNow() },
             )

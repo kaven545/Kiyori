@@ -16,6 +16,8 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.core.graphics.createBitmap
 import com.caverock.androidsvg.SVG
+import com.kiyori.platform.network.KiyoriNetworkModule
+import com.kiyori.platform.network.applyKiyoriNetworkProxy
 import com.kiyori.platform.util.AppLogger
 import java.io.ByteArrayOutputStream
 import java.io.InputStream
@@ -140,6 +142,7 @@ object RemoteLogoLoader {
     }
     private val client by lazy {
         OkHttpClient.Builder()
+            .applyKiyoriNetworkProxy(KiyoriNetworkModule.APP_SERVICES)
             .connectTimeout(15, TimeUnit.SECONDS)
             .readTimeout(20, TimeUnit.SECONDS)
             .followRedirects(true)

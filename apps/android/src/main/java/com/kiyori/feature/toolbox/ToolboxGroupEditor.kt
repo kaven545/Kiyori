@@ -35,6 +35,177 @@ internal fun ToolboxFavoritesEditor(tools: List<ToolboxItem>, preferences: Toolb
     ToolboxGroupEditor(tools, preferences, TOOLBOX_FAVORITES_GROUP, palette, onDismiss)
 }
 
+/** 管理 AI 侧边抽屉的工具快捷入口，与左侧抽屉共用同一偏好键。 */
+@Composable
+internal fun ToolboxAiDrawerShortcutsEditor(
+    tools: List<ToolboxItem>,
+    preferences: ToolboxPreferenceState,
+    onDismiss: () -> Unit,
+) = KiyoriAccentTheme {
+    val palette = preferences.value?.colors.orEmpty()
+    val storedItems = aiDrawerShortcutTools(tools, preferences.value?.aiDrawerShortcuts.orEmpty())
+    val storedIds = storedItems.map { it.id }
+    var draft by remember { mutableStateOf<List<String>?>(null) }
+    var dragging by remember { mutableStateOf(false) }
+    var committing by remember { mutableStateOf(false) }
+    val scope = rememberCoroutineScope()
+    val haptic = LocalHapticFeedback.current
+    val listState = rememberLazyListState()
+    val busy = preferences.saving || committing || dragging
+    val enabled = preferences.value != null && !busy
+    val ordered = draft?.let { orderedToolboxFavorites(storedItems, it) } ?: storedItems
+    val latestIds by rememberUpdatedState(storedIds)
+
+    fun saveChange(block: suspend ToolboxPreferences.() -> Unit) {
+        if (preferences.value == null || preferences.saving || committing) return
+        committing = true
+        scope.launch {
+            try { preferences.save(block) }
+            finally { draft = null; committing = false }
+        }
+    }
+
+    fun saveOrder(ids: List<String>) {
+        val visible = ids.filter { it in latestIds }
+        if (visible == latestIds) { draft = null; return }
+        saveChange {
+            updateAiDrawerShortcuts { mergeToolboxVisibleOrder(it, visible) }
+        }
+    }
+
+    val reorderState = rememberReorderableLazyListState(listState) { from, to ->
+        val ids = draft ?: latestIds
+        val moved = moveToolboxItem(
+            ids,
+            from.key as? String ?: return@rememberReorderableLazyListState,
+            to.key as? String ?: return@rememberReorderableLazyListState,
+        )
+        if (moved != ids) {
+            draft = moved
+            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+        }
+    }
+
+    KiyoriModalBottomDrawer(
+        onDismissRequest = onDismiss,
+        confirmDismiss = { !preferences.saving && !committing && !dragging },
+    ) { dismiss ->
+        Column(Modifier.fillMaxSize().padding(horizontal = 16.dp)) {
+            Row(Modifier.fillMaxWidth().heightIn(min = 52.dp), verticalAlignment = Alignment.CenterVertically) {
+                Text("AI 抽屉快捷工具", Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
+                if (committing) CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
+                TextButton(onClick = dismiss, enabled = !busy) { Text("完成") }
+            }
+            Text(
+                "长按拖动调整 AI 左侧抽屉中的工具顺序，点减号移除快捷入口（不会删除工具）。",
+                Modifier.padding(bottom = 8.dp),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            ToolboxPreferenceNotice(preferences)
+            LazyColumn(
+                state = listState,
+                modifier = Modifier.weight(1f),
+                contentPadding = PaddingValues(bottom = 16.dp),
+                verticalArrangement = Arrangement.spacedBy(2.dp),
+            ) {
+                if (ordered.isEmpty() && preferences.value != null) item("empty") {
+                    Text(
+                        "AI 左抽屉暂无工具快捷入口，可从下方添加。",
+                        Modifier.padding(vertical = 16.dp),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                items(ordered, key = { it.id }) { tool ->
+                    val index = ordered.indexOf(tool)
+                    ReorderableItem(reorderState, key = tool.id) { isDragging ->
+                        Surface(
+                            shape = MaterialTheme.shapes.medium,
+                            color = if (isDragging) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surface,
+                            shadowElevation = if (isDragging) 4.dp else 0.dp,
+                        ) {
+                            Row(
+                                Modifier.fillMaxWidth().heightIn(min = 48.dp)
+                                    .longPressDraggableHandle(
+                                        enabled = preferences.value != null && !preferences.saving && !committing && ordered.size > 1,
+                                        onDragStarted = {
+                                            draft = storedIds
+                                            dragging = true
+                                            haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                        },
+                                        onDragStopped = {
+                                            dragging = false
+                                            draft?.let(::saveOrder)
+                                        },
+                                    )
+                                    .semantics(mergeDescendants = true) {
+                                        stateDescription = "第 ${index + 1} 项，共 ${ordered.size} 项"
+                                        customActions = if (!enabled) emptyList() else buildList {
+                                            if (index > 0) add(CustomAccessibilityAction("上移") {
+                                                saveOrder(moveToolboxItem(storedIds, tool.id, ordered[index - 1].id)); true
+                                            })
+                                            if (index < ordered.lastIndex) add(CustomAccessibilityAction("下移") {
+                                                saveOrder(moveToolboxItem(storedIds, tool.id, ordered[index + 1].id)); true
+                                            })
+                                        }
+                                    }.padding(start = 8.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                            ) {
+                                ToolboxToolIcon(tool, palette, compact = true)
+                                Text(tool.title, Modifier.weight(1f).padding(vertical = 8.dp), style = MaterialTheme.typography.bodyMedium)
+                                Icon(Icons.Outlined.DragHandle, "长按拖动排序", Modifier.size(20.dp), tint = MaterialTheme.colorScheme.primary)
+                                IconButton(
+                                    enabled = enabled,
+                                    onClick = { saveChange { updateAiDrawerShortcuts { it - tool.id } } },
+                                    colors = IconButtonDefaults.iconButtonColors(contentColor = MaterialTheme.colorScheme.error),
+                                ) {
+                                    Icon(Icons.Outlined.RemoveCircleOutline, "从抽屉移除：${tool.title}", Modifier.size(20.dp))
+                                }
+                            }
+                        }
+                    }
+                }
+                val available = tools.filter { it.id !in preferences.value?.aiDrawerShortcuts.orEmpty() }
+                item("add-heading") {
+                    HorizontalDivider(Modifier.padding(top = 12.dp, bottom = 8.dp))
+                    Text("可添加工具 · ${available.size}", Modifier.padding(vertical = 8.dp), style = MaterialTheme.typography.titleSmall)
+                }
+                if (available.isEmpty() && preferences.value != null) item("all-added") {
+                    Text(
+                        "所有可用工具都已添加到 AI 抽屉。",
+                        Modifier.padding(vertical = 12.dp),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                items(available, key = { "add:${it.id}" }) { tool ->
+                    Surface(shape = MaterialTheme.shapes.medium) {
+                        Row(
+                            Modifier.fillMaxWidth().heightIn(min = 48.dp)
+                                .clickable(enabled = enabled, role = Role.Button, onClickLabel = "添加到 AI 抽屉") {
+                                    saveChange { updateAiDrawerShortcuts { it + tool.id } }
+                                }.padding(horizontal = 8.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        ) {
+                            ToolboxToolIcon(tool, palette, compact = true)
+                            Text(tool.title, Modifier.weight(1f).padding(vertical = 8.dp), style = MaterialTheme.typography.bodyMedium)
+                            Icon(
+                                Icons.Outlined.AddCircleOutline,
+                                null,
+                                Modifier.padding(horizontal = 12.dp).size(20.dp),
+                                tint = MaterialTheme.colorScheme.primary,
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
 @Composable
 internal fun ToolboxGroupEditor(
     tools: List<ToolboxItem>,

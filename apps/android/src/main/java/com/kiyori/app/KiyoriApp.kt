@@ -991,7 +991,10 @@ fun KiyoriApp(
                 onOpenToolboxEntry = { entry ->
                     if (entry.action != null) {
                         runToolPkgNavigationEntryAction(entry)
-                    } else if (shellState.primaryDestination == PrimaryDestination.MINI_APP_HOME) {
+                    } else if (
+                        shellState.primaryDestination == PrimaryDestination.MINI_APP_HOME ||
+                        shellState.settingsNavigation?.currentRoute == KiyoriSettingsRoute.MINI_APPS
+                    ) {
                         val route = routerState.navigate(routeId = entry.routeId, args = entry.routeArgs,
                             source = RouteEntrySource.KIYORI_TOOLBOX,
                             routeSpec = navigationModel.routesById[entry.routeId]?.copy(reuseOnTop = false))

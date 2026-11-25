@@ -2,17 +2,19 @@ package com.kiyori.feature.knowledge.screens
 
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Link
-import androidx.compose.material.icons.filled.SelectAll
 import androidx.compose.material.icons.outlined.Delete
+import androidx.compose.material.icons.outlined.Link
+import androidx.compose.material.icons.outlined.SelectAll
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.Icon
@@ -52,7 +54,6 @@ import com.kiyori.feature.knowledge.screens.dialogs.MemoryLibrarySettingsSheet
 import com.kiyori.feature.knowledge.screens.dialogs.MemorySearchSimulationDialog
 import com.kiyori.feature.knowledge.viewmodel.MemoryViewModel
 import com.kiyori.feature.knowledge.viewmodel.MemoryViewModelFactory
-import com.kiyori.ui.components.CustomScaffold
 import com.kiyori.ui.components.KiyoriModalBottomDrawer
 import com.kiyori.ui.components.LocalIsCurrentScreen
 import com.kiyori.ui.components.rememberKiyoriSnackbarFeedback
@@ -139,75 +140,83 @@ fun MemoryScreen() {
         }
     )
 
-    CustomScaffold(
-        snackbarHost = { if (isCurrentScreen) SnackbarHost(feedback.hostState) },
-        floatingActionButton = {
-            Column(
-                horizontalAlignment = Alignment.End,
-                verticalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                // 只有在框选模式下才显示"确认删除"按钮
-                if (uiState.showGraph && !uiState.isLoading && uiState.isBoxSelectionMode && uiState.boxSelectedNodeIds.isNotEmpty()) {
-                    FloatingActionButton(
-                        onClick = { viewModel.showBatchDeleteConfirm() },
-                        containerColor = MaterialTheme.colorScheme.errorContainer,
-                        modifier = Modifier.size(48.dp)
-                    ) {
-                        Icon(Icons.Outlined.Delete, contentDescription = stringResource(R.string.library_delete_selected))
-                    }
-                }
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(MaterialTheme.colorScheme.background),
+    ) {
+        MemoryLibraryContent(
+            state = uiState,
+            viewModel = viewModel,
+            spaceName = profileNameMap[selectedProfileId] ?: selectedProfileId,
+            onFolders = { keyboardController?.hide(); showFolderNavigator = true },
+            isImporting = isImporting,
+            onImport = {
+                importProfileId = selectedProfileId
+                importFolderPath = uiState.selectedFolderPath
+                filePickerLauncher.launch(arrayOf("text/*", "application/pdf", "application/msword", "application/vnd.openxmlformats-officedocument.wordprocessingml.document"))
+            },
+        )
 
-                if (uiState.showGraph && !uiState.isLoading && uiState.memories.isNotEmpty() && !showFolderNavigator) {
+        Column(
+            modifier = Modifier
+                .align(Alignment.BottomEnd)
+                .padding(16.dp)
+                .navigationBarsPadding(),
+            horizontalAlignment = Alignment.End,
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            // 只有在框选模式下才显示"确认删除"按钮
+            if (uiState.showGraph && !uiState.isLoading && uiState.isBoxSelectionMode && uiState.boxSelectedNodeIds.isNotEmpty()) {
+                FloatingActionButton(
+                    onClick = { viewModel.showBatchDeleteConfirm() },
+                    containerColor = MaterialTheme.colorScheme.errorContainer,
+                    modifier = Modifier.size(48.dp),
+                ) {
+                    Icon(Icons.Outlined.Delete, contentDescription = stringResource(R.string.library_delete_selected))
+                }
+            }
+
+            if (uiState.showGraph && !uiState.isLoading && uiState.memories.isNotEmpty() && !showFolderNavigator) {
                 // 框选模式切换按钮
                 FloatingActionButton(
                     onClick = {
                         com.kiyori.platform.util.AppLogger.d(
                             "MemoryScreen",
-                            "Box selection button clicked. Current mode: ${uiState.isBoxSelectionMode}, toggling to ${!uiState.isBoxSelectionMode}"
+                            "Box selection button clicked. Current mode: ${uiState.isBoxSelectionMode}, toggling to ${!uiState.isBoxSelectionMode}",
                         )
                         viewModel.toggleBoxSelectionMode(!uiState.isBoxSelectionMode)
                     },
                     containerColor = if (uiState.isBoxSelectionMode) MaterialTheme.colorScheme.tertiary else MaterialTheme.colorScheme.secondaryContainer,
-                    modifier = Modifier.size(48.dp)
+                    modifier = Modifier.size(48.dp),
                 ) {
-                    Icon(Icons.Default.SelectAll, contentDescription = stringResource(R.string.library_select_nodes))
+                    Icon(Icons.Outlined.SelectAll, contentDescription = stringResource(R.string.library_select_nodes))
                 }
 
                 FloatingActionButton(
                     onClick = {
                         com.kiyori.platform.util.AppLogger.d(
                             "MemoryScreen",
-                            "Linking button clicked. Current mode: ${uiState.isLinkingMode}, toggling to ${!uiState.isLinkingMode}"
+                            "Linking button clicked. Current mode: ${uiState.isLinkingMode}, toggling to ${!uiState.isLinkingMode}",
                         )
                         viewModel.toggleLinkingMode(!uiState.isLinkingMode)
                     },
                     containerColor = if (uiState.isLinkingMode) MaterialTheme.colorScheme.secondary else MaterialTheme.colorScheme.primaryContainer,
-                    modifier = Modifier.size(48.dp)
+                    modifier = Modifier.size(48.dp),
                 ) {
-                    Icon(Icons.Default.Link, contentDescription = stringResource(R.string.library_link_nodes))
-                }
+                    Icon(Icons.Outlined.Link, contentDescription = stringResource(R.string.library_link_nodes))
                 }
             }
         }
-    ) { padding ->
-        Box(
-            modifier = Modifier
-                .padding(padding)
-                .fillMaxSize()
-        ) {
 
-            MemoryLibraryContent(
-                state = uiState,
-                viewModel = viewModel,
-                spaceName = profileNameMap[selectedProfileId] ?: selectedProfileId,
-                onFolders = { keyboardController?.hide(); showFolderNavigator = true },
-                isImporting = isImporting,
-                onImport = {
-                    importProfileId = selectedProfileId
-                    importFolderPath = uiState.selectedFolderPath
-                    filePickerLauncher.launch(arrayOf("text/*", "application/pdf", "application/msword", "application/vnd.openxmlformats-officedocument.wordprocessingml.document"))
-                }
+        if (isCurrentScreen) {
+            SnackbarHost(
+                hostState = feedback.hostState,
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .navigationBarsPadding(),
             )
+        }
             if (showFolderNavigator && isCurrentScreen) {
                 KiyoriModalBottomDrawer(
                     onDismissRequest = { showFolderNavigator = false },
@@ -460,5 +469,4 @@ fun MemoryScreen() {
             }
             }
         }
-    }
 }

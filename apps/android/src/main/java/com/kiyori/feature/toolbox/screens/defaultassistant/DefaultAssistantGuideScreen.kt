@@ -15,42 +15,41 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.Help
-import androidx.compose.material.icons.automirrored.filled.Launch
-import androidx.compose.material.icons.filled.*
+import androidx.compose.material.icons.automirrored.outlined.HelpOutline
+import androidx.compose.material.icons.automirrored.outlined.Launch
+import androidx.compose.material.icons.outlined.Assistant
+import androidx.compose.material.icons.outlined.CheckCircle
+import androidx.compose.material.icons.outlined.ExpandLess
+import androidx.compose.material.icons.outlined.ExpandMore
+import androidx.compose.material.icons.outlined.Info
+import androidx.compose.material.icons.outlined.TouchApp
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.navigation.NavController
 import com.ai.assistance.operit.R
 import com.kiyori.design.theme.KiyoriUiShapes
-import com.kiyori.ui.components.CustomScaffold
 import com.kiyori.ui.components.kiyoriIconColor
 
 /**
  * 默认助手设置引导屏幕
- * 指导用户如何将 Operit 语音悬浮功能设置为系统默认助手
+ * 指导用户如何将 Kiyori 语音悬浮功能设置为系统默认助手
  */
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun DefaultAssistantGuideScreen(navController: NavController) {
-    CustomScaffold { paddingValues ->
-        Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(paddingValues)
-        ) {
-            DefaultAssistantGuideContent()
-        }
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(MaterialTheme.colorScheme.background),
+    ) {
+        DefaultAssistantGuideContent()
     }
 }
 
@@ -84,7 +83,7 @@ private fun DefaultAssistantGuideContent() {
         GuideStepCard(
             stepNumber = 1,
             title = stringResource(R.string.default_assistant_guide_step1_title),
-            icon = Icons.Default.Assistant,
+            icon = Icons.Outlined.Assistant,
             description = stringResource(R.string.default_assistant_guide_step1_desc),
             isExpanded = expandedStepIndex == 0,
             onToggleExpanded = { expandedStepIndex = if (expandedStepIndex == 0) null else 0 },
@@ -137,7 +136,7 @@ private fun DefaultAssistantGuideContent() {
         GuideStepCard(
             stepNumber = 2,
             title = stringResource(R.string.default_assistant_guide_step2_title),
-            icon = Icons.Default.TouchApp,
+            icon = Icons.Outlined.TouchApp,
             description = stringResource(R.string.default_assistant_guide_step2_desc),
             isExpanded = expandedStepIndex == 1,
             onToggleExpanded = { expandedStepIndex = if (expandedStepIndex == 1) null else 1 },
@@ -201,7 +200,7 @@ private fun DefaultAssistantGuideContent() {
         GuideStepCard(
             stepNumber = 3,
             title = stringResource(R.string.default_assistant_guide_step3_title),
-            icon = Icons.Default.CheckCircle,
+            icon = Icons.Outlined.CheckCircle,
             description = stringResource(R.string.default_assistant_guide_step3_desc),
             isExpanded = expandedStepIndex == 2,
             onToggleExpanded = { expandedStepIndex = if (expandedStepIndex == 2) null else 2 },
@@ -242,7 +241,7 @@ private fun DefaultAssistantGuideContent() {
 private fun HeaderSection() {
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
         Surface(shape = KiyoriUiShapes.control, color = MaterialTheme.colorScheme.primaryContainer) {
-            Icon(Icons.Default.Assistant, null, Modifier.padding(10.dp).size(22.dp), tint = MaterialTheme.colorScheme.onPrimaryContainer)
+            Icon(Icons.Outlined.Assistant, null, Modifier.padding(10.dp).size(22.dp), tint = MaterialTheme.colorScheme.onPrimaryContainer)
         }
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             Text(stringResource(R.string.default_assistant_guide_title), style = MaterialTheme.typography.titleMedium)
@@ -266,7 +265,7 @@ private fun IntroductionCard() {
             horizontalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             Icon(
-                imageVector = Icons.Default.Info,
+                imageVector = Icons.Outlined.Info,
                 contentDescription = null,
                 tint = MaterialTheme.colorScheme.primary,
                 modifier = Modifier.size(24.dp)
@@ -342,7 +341,7 @@ private fun GuideStepCard(
 
                 // 展开/收起图标
                 Icon(
-                    imageVector = if (isExpanded) Icons.Default.ExpandLess else Icons.Default.ExpandMore,
+                    imageVector = if (isExpanded) Icons.Outlined.ExpandLess else Icons.Outlined.ExpandMore,
                     contentDescription = if (isExpanded) stringResource(R.string.default_assist_collapse) else stringResource(R.string.default_assist_expand),
                     tint = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -377,7 +376,7 @@ private fun GuideStepCard(
                             shape = KiyoriUiShapes.control
                         ) {
                             Icon(
-                                imageVector = Icons.AutoMirrored.Filled.Launch,
+                                imageVector = Icons.AutoMirrored.Outlined.Launch,
                                 contentDescription = null,
                                 modifier = Modifier.size(20.dp)
                             )
@@ -409,7 +408,7 @@ private fun TroubleshootingCard() {
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Icon(
-                    imageVector = Icons.AutoMirrored.Filled.Help,
+                    imageVector = Icons.AutoMirrored.Outlined.HelpOutline,
                     contentDescription = null,
                     tint = MaterialTheme.colorScheme.tertiary
                 )

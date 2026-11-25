@@ -139,7 +139,7 @@ internal class App(private val application: Application) : ContextWrapper(appCtx
         }
         io.legado.app.embedded.ReaderLocale.applyToProcessResources()
         applyDayNightInit(this)
-        if (getPrefString("app_theme", "0") == "12") {
+        if (io.legado.app.embedded.ReaderDesignOwner.design == null && getPrefString("app_theme", "0") == "12") {
             if (themeGateway.currentSettings.customMode == "accent")
                 setTheme(R.style.ThemeOverlay_WhiteBackground)
 

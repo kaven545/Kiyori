@@ -126,13 +126,6 @@ class StandardWebVisitTool(private val context: Context) : ToolExecutor {
         }
     }
 
-    // 创建OkHttpClient实例，配置超时
-    private val client =
-            OkHttpClient.Builder()
-                    .connectTimeout(10, TimeUnit.SECONDS)
-                    .readTimeout(15, TimeUnit.SECONDS)
-                    .build()
-
     // 存储WebView引用，用于在不同方法间共享
     private var webViewReference: WebView? = null
     private var overlayWindowManager: WindowManager? = null
@@ -1629,6 +1622,7 @@ class StandardWebVisitTool(private val context: Context) : ToolExecutor {
             configure: (WebView) -> WebView
     ): WebView {
         return WebView(context).apply {
+            com.kiyori.platform.network.KiyoriNetworkProxyManager.getInstance(context).ensureNonBrowserWebViewProxyReady()
             layoutParams =
                     LinearLayout.LayoutParams(
                             LinearLayout.LayoutParams.MATCH_PARENT,

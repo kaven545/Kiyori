@@ -137,8 +137,9 @@ class KiyoriApplication :
         // UID 判定在 API 24 起可用，不向隔离进程不可访问的系统服务查询进程身份。
         if (!Process.isApplicationUid(Process.myUid())) return
         val processName = CrashProcessIdentity.currentProcessName(this)
-        // 隔离进程只接入纯 UI；不创建宿主 DataStore、数据库、网络或任务 owner。
+        // 隔离进程只接入纯 UI 与跨进程代理桥；不创建宿主 DataStore、数据库、第二个 Mihomo 或任务 owner。
         if (processName == "$packageName:nightmare") {
+            com.abrah.nightmare.embedded.NightmareProxyBridge.install(this)
             com.abrah.nightmare.embedded.ImageGenerationDesign.install(
                 com.kiyori.integration.imagegeneration.KiyoriImageGenerationChrome)
             return
@@ -165,9 +166,15 @@ class KiyoriApplication :
         val isMainProcess = processName == packageName
         if (isMainProcess) {
             com.ai.assistance.operit.terminal.utils.SSHTransportPolicy.resolveProxy = { host, port ->
-                val proxy = KiyoriNetworkProxyManager.getInstance(this)
+                val proxies = KiyoriNetworkProxyManager.getInstance(this)
                     .proxySelectorBlocking(com.kiyori.platform.network.KiyoriNetworkModule.AI_TOOLS)
-                    .select(java.net.URI("socket", null, host, port, null, null, null)).single()
+                    .select(java.net.URI("socket", null, host, port, null, null, null))
+                val proxy = proxies.firstOrNull { it.type() == java.net.Proxy.Type.SOCKS }
+                    ?: proxies.firstOrNull { candidate ->
+                        candidate.type() == java.net.Proxy.Type.HTTP &&
+                            (candidate.address() as? java.net.InetSocketAddress)?.hostString in setOf("127.0.0.1", "localhost", "::1")
+                    }
+                    ?: java.net.Proxy.NO_PROXY
                 if (proxy.type() == java.net.Proxy.Type.DIRECT) null else {
                     val address = proxy.address() as java.net.InetSocketAddress
                     com.ai.assistance.operit.terminal.utils.SSHTransportPolicy.Endpoint(address.hostString, address.port)

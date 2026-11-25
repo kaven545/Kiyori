@@ -36,7 +36,9 @@ import kotlin.math.sqrt
 internal class MangaCloudOcr(
     private val context: Context,
     private val configs: MangaCloudOcrGateway,
-    suppliedClient: OkHttpClient = OkHttpClient(),
+    suppliedClient: OkHttpClient = OkHttpClient.Builder()
+        .proxySelector(io.legado.app.embedded.ReaderProxyBridge.proxySelector("AI_SERVICES"))
+        .build(),
     private val jobsUrl: String = PADDLE_JOBS_URL,
     private val pollMillis: Long = 1000,
     private val jobTimeoutMillis: Long = 180_000,

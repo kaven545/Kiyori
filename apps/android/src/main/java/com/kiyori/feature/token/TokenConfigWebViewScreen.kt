@@ -7,10 +7,13 @@ import android.webkit.WebResourceRequest
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material3.Text
@@ -71,7 +74,6 @@ import com.kiyori.data.serviceconsole.serviceConsoleOptions
 import com.kiyori.feature.token.webview.WebViewConfig
 import com.kiyori.platform.util.AppLogger
 import com.kiyori.platform.util.RenderProcessSafeWebViewClient
-import com.kiyori.ui.components.CustomScaffold
 import com.kiyori.ui.components.KiyoriBottomBarItem
 import com.kiyori.ui.components.KiyoriBottomBarRow
 import kotlinx.coroutines.launch
@@ -325,16 +327,93 @@ fun TokenConfigWebViewScreen(onNavigateBack: () -> Unit) {
         )
     }
 
-    // UI布局
-    CustomScaffold(
-            snackbarHost = { SnackbarHost(snackbarHostState) },
-            bottomBar = {
+    // UI布局（顶栏由工具路由宿主绘制，不再嵌套 CustomScaffold）
+    Box(modifier = Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
+        Column(modifier = Modifier.fillMaxSize()) {
+            Row(
+                Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 12.dp, vertical = 4.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                val options = remember(customConfig) {
+                    serviceConsoleOptions(customConfig, urlConfigManager.presets)
+                }
+                options.forEach { provider ->
+                    FilterChip(
+                        selected = urlConfig?.let(::serviceConsoleIdentity) == serviceConsoleIdentity(provider),
+                        enabled = !saving,
+                        onClick = { selectProvider(provider) },
+                        label = { Text(provider.name) },
+                    )
+                }
+            }
+            Row(Modifier.fillMaxWidth().padding(start = 12.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    urlConfig?.name?.let { "$it · API 控制台" } ?: "正在读取配置…",
+                    Modifier.weight(1f),
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                IconButton(onClick = { pageFailure = false; webView.reload() }, enabled = urlConfig != null) {
+                    Icon(Icons.Outlined.Refresh, "刷新网页")
+                }
+                IconButton(
+                    onClick = {
+                        val url = webView.url?.takeIf(::isServiceWebsiteUrl) ?: urlConfig?.signInUrl
+                        if (url != null) scope.launch {
+                            try { uriHandler.openUri(url) }
+                            catch (failure: Exception) {
+                                AppLogger.e("TokenConfigWebView", "Unable to open console externally", failure)
+                                snackbarHostState.showSnackbar("无法打开外部浏览器。")
+                            }
+                        }
+                    },
+                    enabled = urlConfig != null,
+                ) { Icon(Icons.AutoMirrored.Outlined.OpenInNew, "在浏览器打开") }
+            }
+            Box(modifier = Modifier.fillMaxWidth().weight(1f)) {
+                AndroidView(
+                    factory = { webView },
+                    modifier = Modifier.fillMaxSize(),
+                )
+                if (configFailure != null || pageFailure) {
+                    Surface(
+                        modifier = Modifier.align(Alignment.TopCenter).fillMaxWidth(),
+                        color = MaterialTheme.colorScheme.errorContainer,
+                        contentColor = MaterialTheme.colorScheme.onErrorContainer,
+                    ) {
+                        Row(
+                            Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Text(
+                                configFailure ?: "网页加载失败，请检查网络或服务商地址。",
+                                style = MaterialTheme.typography.bodySmall,
+                                modifier = Modifier.weight(1f),
+                            )
+                            TextButton(onClick = {
+                                if (configFailure != null) { configFailure = null; reloadConfig++ }
+                                else { pageFailure = false; isLoading = true; webView.reload() }
+                            }) { Text("重试") }
+                        }
+                    }
+                }
+                // 加载指示器
+                if (isLoading && configFailure == null && !pageFailure) {
+                    LinearProgressIndicator(
+                        modifier = Modifier.align(Alignment.TopCenter).fillMaxWidth(),
+                        color = MaterialTheme.colorScheme.primary,
+                        trackColor = Color.Transparent,
+                    )
+                }
+            }
+            if (navDestinations.isNotEmpty()) {
+                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f))
                 Surface(
                     modifier = Modifier.fillMaxWidth(),
                     color = MaterialTheme.colorScheme.surface,
-                    shadowElevation = 2.dp,
                 ) {
-                    // 导航栏
                     KiyoriBottomBarRow {
                         navDestinations.forEachIndexed { index, destination ->
                             val isSelected = selectedTabIndex == index
@@ -356,57 +435,11 @@ fun TokenConfigWebViewScreen(onNavigateBack: () -> Unit) {
                         }
                     }
                 }
-            },
-    ) { padding ->
-        Column(modifier = Modifier.fillMaxSize().padding(padding)) {
-            Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 12.dp),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                val options = remember(customConfig) {
-                    serviceConsoleOptions(customConfig, urlConfigManager.presets)
-                }
-                options.forEach { provider ->
-                    FilterChip(selected = urlConfig?.let(::serviceConsoleIdentity) == serviceConsoleIdentity(provider), enabled = !saving,
-                        onClick = { selectProvider(provider) }, label = { Text(provider.name) })
-                }
-            }
-            Row(Modifier.fillMaxWidth().padding(start = 12.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-                Text(urlConfig?.name?.let { "$it · API 控制台" } ?: "正在读取配置…", Modifier.weight(1f),
-                    style = MaterialTheme.typography.labelMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                IconButton(onClick = { pageFailure = false; webView.reload() }, enabled = urlConfig != null) {
-                    Icon(Icons.Outlined.Refresh, "刷新网页")
-                }
-                IconButton(onClick = {
-                    val url = webView.url?.takeIf(::isServiceWebsiteUrl) ?: urlConfig?.signInUrl
-                    if (url != null) scope.launch {
-                        try { uriHandler.openUri(url) }
-                        catch (failure: Exception) { AppLogger.e("TokenConfigWebView", "Unable to open console externally", failure); snackbarHostState.showSnackbar("无法打开外部浏览器。") }
-                    }
-                }, enabled = urlConfig != null) { Icon(Icons.AutoMirrored.Outlined.OpenInNew, "在浏览器打开") }
-            }
-        Box(modifier = Modifier.fillMaxWidth().weight(1f)) {
-            AndroidView(
-                    factory = { webView },
-                    modifier = Modifier.fillMaxSize()
-            )
-            
-            if (configFailure != null || pageFailure) Surface(modifier = Modifier.align(Alignment.TopCenter).fillMaxWidth(), color = MaterialTheme.colorScheme.errorContainer) {
-                Column(Modifier.padding(12.dp)) {
-                    Text(configFailure ?: "网页加载失败，请检查网络或服务商地址。", style = MaterialTheme.typography.bodySmall)
-                    TextButton(onClick = {
-                        if (configFailure != null) { configFailure = null; reloadConfig++ }
-                        else { pageFailure = false; isLoading = true; webView.reload() }
-                    }) { Text("重试") }
-                }
-            }
-            // 加载指示器
-            if (isLoading && configFailure == null && !pageFailure) {
-                LinearProgressIndicator(
-                        modifier = Modifier.align(Alignment.TopCenter).fillMaxWidth(),
-                        color = MaterialTheme.colorScheme.primary,
-                        trackColor = Color.Transparent
-                )
             }
         }
-        }
+        SnackbarHost(
+            hostState = snackbarHostState,
+            modifier = Modifier.align(Alignment.BottomCenter).navigationBarsPadding(),
+        )
     }
 }

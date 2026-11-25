@@ -22,13 +22,13 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Build
-import androidx.compose.material.icons.filled.Info
-import androidx.compose.material.icons.filled.Remove
-import androidx.compose.material.icons.filled.Visibility
-import androidx.compose.material.icons.filled.VisibilityOff
+import androidx.compose.material.icons.outlined.Build
 import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.ContentCopy
+import androidx.compose.material.icons.outlined.Info
+import androidx.compose.material.icons.outlined.Remove
+import androidx.compose.material.icons.outlined.Visibility
+import androidx.compose.material.icons.outlined.VisibilityOff
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.FloatingActionButton
@@ -167,7 +167,7 @@ fun UIDebuggerOverlay(
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Icon(
-                            Icons.Default.Build,
+                            Icons.Outlined.Build,
                             contentDescription = null,
                             tint = MaterialTheme.colorScheme.onTertiaryContainer,
                             modifier = Modifier.size(16.dp)
@@ -275,7 +275,7 @@ fun UIDebuggerOverlay(
                     modifier = Modifier.size(40.dp)
                 ) {
                     Icon(
-                        Icons.Default.Build,
+                        Icons.Outlined.Build,
                         contentDescription = if (isUIAnalysisActive) stringResource(R.string.uidebugger_close_ui_analysis) else stringResource(R.string.uidebugger_ui_analysis),
                         tint = if (isUIAnalysisActive)
                             MaterialTheme.colorScheme.onPrimary
@@ -309,8 +309,8 @@ fun UIDebuggerOverlay(
                 ) {
                     Icon(
                         imageVector = when {
-                            uiState.isActivityListening -> Icons.Default.VisibilityOff
-                            else -> Icons.Default.Visibility
+                            uiState.isActivityListening -> Icons.Outlined.VisibilityOff
+                            else -> Icons.Outlined.Visibility
                         },
                         contentDescription = if (uiState.showActivityMonitor) stringResource(R.string.uidebugger_collapse_panel) else stringResource(R.string.uidebugger_activity_monitor),
                         tint = when {
@@ -330,7 +330,7 @@ fun UIDebuggerOverlay(
                         modifier = Modifier.size(40.dp)
                     ) {
                         Icon(
-                            Icons.Default.Remove,
+                            Icons.Outlined.Remove,
                             contentDescription = stringResource(R.string.uidebugger_minimize),
                             tint = MaterialTheme.colorScheme.onTertiaryContainer,
                             modifier = Modifier.size(20.dp)
@@ -370,7 +370,7 @@ fun UIDebuggerOverlay(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Icon(
-                        Icons.Default.Info,
+                        Icons.Outlined.Info,
                         contentDescription = null,
                         tint = MaterialTheme.colorScheme.onPrimaryContainer,
                         modifier = Modifier.size(20.dp)
@@ -504,7 +504,7 @@ fun ElementInfoPanel(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Icon(
-                    imageVector = Icons.Default.Info,
+                    imageVector = Icons.Outlined.Info,
                     contentDescription = null,
                     tint = MaterialTheme.colorScheme.primary
                 )

@@ -326,8 +326,21 @@ class MCPBridge private constructor(private val context: Context) {
                             newSessionId
                         }
 
-                        // 构建启动命令 - 使用后台方式运行
-                        val command = StringBuilder("cd $TERMUX_BRIDGE_PATH && node index.js $port")
+                        // 构建启动命令 - 若内置代理正在运行，向终端 Node 桥接进程注入代理环境变量（同时排除回环地址）
+                        val proxyEnvPrefix = runCatching {
+                            val endpoint =
+                                com.kiyori.platform.network.KiyoriNetworkProxyManager
+                                    .getInstance(ctx)
+                                    .resolveRouteBlocking(com.kiyori.platform.network.KiyoriNetworkModule.AI_TOOLS)
+                            if (endpoint != null && endpoint.port in 1..65535) {
+                                val httpProxy = "http://${endpoint.host}:${endpoint.port}"
+                                val socksProxy = "socks5h://${endpoint.host}:${endpoint.port}"
+                                "HTTP_PROXY=$httpProxy HTTPS_PROXY=$httpProxy ALL_PROXY=$socksProxy NO_PROXY=localhost,127.0.0.1,::1 "
+                            } else {
+                                "unset HTTP_PROXY HTTPS_PROXY ALL_PROXY http_proxy https_proxy all_proxy && "
+                            }
+                        }.getOrDefault("")
+                        val command = StringBuilder("cd $TERMUX_BRIDGE_PATH && ${proxyEnvPrefix}node index.js $port")
                         if (mcpCommand != null) {
                             command.append(" $mcpCommand")
                             if (mcpArgs != null && mcpArgs.isNotEmpty()) {

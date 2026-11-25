@@ -113,15 +113,27 @@ internal class BrowserDownloadTransport(
         }
     private val connectionPool =
         ConnectionPool(dispatcher.maxRequests, 30L, TimeUnit.SECONDS)
+    private val resolvedProxySelector =
+        if (ApplicationContextAccess.isInstalled()) {
+            KiyoriNetworkProxyManager.getInstance(ApplicationContextAccess.current)
+                .proxySelectorBlocking(KiyoriNetworkModule.DOWNLOADS)
+        } else {
+            null
+        }
+    private val usesLoopbackProxy =
+        resolvedProxySelector?.let { selector ->
+            runCatching {
+                val probe = selector.select(java.net.URI("https://example.com")).firstOrNull()
+                val addr = probe?.address() as? java.net.InetSocketAddress
+                probe != null &&
+                    probe.type() != java.net.Proxy.Type.DIRECT &&
+                    addr?.hostString in setOf("127.0.0.1", "localhost", "::1")
+            }.getOrDefault(false)
+        } == true
     private val clientBuilder =
         OkHttpClient.Builder()
             .apply {
-                if (ApplicationContextAccess.isInstalled()) {
-                    proxySelector(
-                        KiyoriNetworkProxyManager.getInstance(ApplicationContextAccess.current)
-                            .proxySelectorBlocking(KiyoriNetworkModule.DOWNLOADS),
-                    )
-                }
+                resolvedProxySelector?.let { proxySelector(it) }
             }
             .followRedirects(true)
             .followSslRedirects(true)
@@ -139,14 +151,18 @@ internal class BrowserDownloadTransport(
                 },
             )
             .apply {
-                network?.let { assignedNetwork ->
-                    socketFactory(assignedNetwork.socketFactory)
-                    dns(
-                        object : Dns {
-                            override fun lookup(hostname: String): List<java.net.InetAddress> =
-                                assignedNetwork.getAllByName(hostname).toList()
-                        },
-                    )
+                // 当下载经由本机回环 Mihomo (127.0.0.1) 代理时，不能把 socketFactory 绑定到外部物理 Network，
+                // 否则 Android 14+ JobScheduler 分配的外部网络会拒绝连接 127.0.0.1。
+                if (!usesLoopbackProxy) {
+                    network?.let { assignedNetwork ->
+                        socketFactory(assignedNetwork.socketFactory)
+                        dns(
+                            object : Dns {
+                                override fun lookup(hostname: String): List<java.net.InetAddress> =
+                                    assignedNetwork.getAllByName(hostname).toList()
+                            },
+                        )
+                    }
                 }
             }
     private val client = clientBuilder.build()

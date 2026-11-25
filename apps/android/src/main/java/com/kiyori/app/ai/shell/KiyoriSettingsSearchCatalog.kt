@@ -68,11 +68,13 @@ internal fun buildKiyoriSettingsSearchCatalog(resolveString: (Int) -> String): L
         addEntry("toolbox.${entry.detail}", resolveString(entry.titleRes), "设置 › 工具箱 › 语音转换",
             resolveString(entry.descriptionRes), detail(entry.detail), entry.keywords)
     }
-    listOf("常用工具", "管理分组", "恢复工具颜色").forEachIndexed { index, title ->
-        addEntry("toolbox.layout.$index", title, "设置 › 工具箱", "管理工具箱布局与外观", page(KiyoriSettingsRoute.MINI_APPS))
+    listOf("工具箱布局", "常用工具", "AI 抽屉快捷工具", "管理分组", "恢复工具颜色", "恢复默认分组与排序").forEachIndexed { index, title ->
+        addEntry("toolbox.layout.$index", title, "设置 › 工具箱", "管理工具箱布局、快捷入口与外观", page(KiyoriSettingsRoute.MINI_APPS), "胶囊 列表 排序 配色 抽屉")
     }
-    addEntry("toolbox.anima.models", "Anima 模型管理", "设置 › 工具箱 › 本地生图",
-        "下载源、模型安装与删除、档位适配状态", page(KiyoriSettingsRoute.ANIMA_MODELS), "NPU 天玑 9400 Harem 生图 量化 模型库")
+    addEntry("toolbox.anima.models", "图片生成模型管理", "设置 › 工具箱 › 本地生图",
+        "下载源、模型安装与删除、档位适配状态", page(KiyoriSettingsRoute.ANIMA_MODELS), "Anima Nightmare NPU 天玑 9400 Harem 生图 量化 模型库 图片生成")
+    addEntry("toolbox.reading.settings", "阅读设置与书源管理", "设置 › 工具箱 › 影音与阅读",
+        "阅读排版、翻页、缓存代理、AI 翻译与书源管理", page(KiyoriSettingsRoute.MINI_APPS), "Legado 小说 漫画 书架 听书")
     kiyoriAppearanceSettingsGroups.forEach { group -> group.entries.forEach { entry ->
         val screen = when (entry.action) {
             KiyoriAppearanceSettingsAction.OPEN_LANGUAGE -> KiyoriSettingsDetail.LANGUAGE_SETTINGS

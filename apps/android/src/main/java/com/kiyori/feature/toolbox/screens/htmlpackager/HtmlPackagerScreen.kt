@@ -9,12 +9,13 @@ import android.provider.DocumentsContract
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Build
-import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.outlined.Build
+import androidx.compose.material.icons.outlined.Check
+import androidx.compose.material.icons.outlined.FolderOpen
+import androidx.compose.material.icons.outlined.Web
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -27,6 +28,7 @@ import androidx.documentfile.provider.DocumentFile
 import com.ai.assistance.operit.R
 import com.ai.assistance.operit.data.model.AITool
 import com.ai.assistance.operit.data.model.ToolParameter
+import com.kiyori.design.theme.KiyoriUiShapes
 import com.kiyori.feature.chat.components.AndroidExportDialog
 import com.kiyori.feature.chat.components.ExportCompleteDialog
 import com.kiyori.feature.chat.components.ExportPlatformDialog
@@ -35,8 +37,9 @@ import com.kiyori.feature.chat.components.WindowsExportDialog
 import com.kiyori.feature.chat.components.exportAndroidApp
 import com.kiyori.feature.chat.components.exportWindowsApp
 import com.kiyori.runtime.tools.AIToolHandler
-import com.kiyori.ui.components.CustomScaffold
+import com.kiyori.ui.components.KiyoriStatusBadge
 import com.kiyori.ui.components.RegisterRouteBackGuard
+import com.kiyori.ui.components.ToolboxForm
 import com.kiyori.ui.components.ToolboxSection
 import java.io.File
 import java.io.FileOutputStream
@@ -179,91 +182,117 @@ fun HtmlPackagerScreen(onGoBack: () -> Unit) {
         }
     }
 
-    CustomScaffold {
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(it)
-                .imePadding()
-                .wrapContentWidth(androidx.compose.ui.Alignment.CenterHorizontally)
-                .widthIn(max = com.kiyori.design.theme.KiyoriLayoutTokens.formMaxWidth)
-                .verticalScroll(rememberScrollState())
-                .padding(16.dp),
-        ) {
-
+    Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
+        ToolboxForm(Modifier.imePadding()) {
             // Step 1: Select Folder
-            ToolboxSection("1 · 选择网页项目") {
-                Column {
-                    Text("把本地 HTML、样式、脚本和图片打包为独立应用。原目录保持不变，导出使用临时副本。", style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    Spacer(modifier = Modifier.height(8.dp))
-                    Button(onClick = { folderPickerLauncher.launch(null) }, enabled = exportJob == null && !loadingFolder, modifier = Modifier.fillMaxWidth()) {
-                        Text(stringResource(R.string.htmlpackager_select_folder))
+            ToolboxSection("1 · 选择网页项目", Icons.Outlined.FolderOpen) {
+                Text(
+                    "把本地 HTML、样式、脚本和图片打包为独立应用。原目录保持不变，导出使用临时副本。",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                FilledTonalButton(
+                    onClick = { folderPickerLauncher.launch(null) },
+                    enabled = exportJob == null && !loadingFolder,
+                    modifier = Modifier.fillMaxWidth().heightIn(min = 44.dp),
+                    shape = KiyoriUiShapes.control,
+                ) {
+                    Icon(Icons.Outlined.FolderOpen, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Spacer(Modifier.width(8.dp))
+                    Text(stringResource(R.string.htmlpackager_select_folder))
+                }
+                if (loadingFolder) LinearProgressIndicator(Modifier.fillMaxWidth())
+                if (webProjectUri != null && !loadingFolder) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text(
+                            stringResource(R.string.htmlpackager_selected, folderName),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.weight(1f),
+                        )
+                        if (htmlFiles.isNotEmpty()) {
+                            KiyoriStatusBadge("${htmlFiles.size} 个入口")
+                        }
                     }
-                    if (webProjectUri != null) {
-                        Spacer(modifier = Modifier.height(8.dp))
-                        Text(stringResource(R.string.htmlpackager_selected, folderName), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary)
+                }
+                folderError?.let { message ->
+                    Surface(
+                        shape = KiyoriUiShapes.control,
+                        color = MaterialTheme.colorScheme.errorContainer,
+                        contentColor = MaterialTheme.colorScheme.onErrorContainer,
+                    ) {
+                        Text(message, style = MaterialTheme.typography.bodySmall, modifier = Modifier.fillMaxWidth().padding(10.dp))
                     }
                 }
             }
 
-            Spacer(modifier = Modifier.height(16.dp))
-
-            if (loadingFolder) LinearProgressIndicator(Modifier.fillMaxWidth())
-            folderError?.let { message -> Text(message, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error) }
             // Step 2: Select Index File
-            ToolboxSection("2 · 设置启动页面") {
-                Column {
-                    Spacer(modifier = Modifier.height(8.dp))
-                    Text("找到 ${htmlFiles.size} 个 HTML / HTM 入口。请选择项目根目录；相对资源将一并复制。", style = MaterialTheme.typography.bodySmall)
-                    ExposedDropdownMenuBox(
+            ToolboxSection("2 · 设置启动页面", Icons.Outlined.Web) {
+                Text(
+                    "找到 ${htmlFiles.size} 个 HTML / HTM 入口。请选择项目根目录；相对资源将一并复制。",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                ExposedDropdownMenuBox(
+                    expanded = isIndexFileDropdownExpanded,
+                    onExpandedChange = {
+                        if (exportJob == null && !loadingFolder && htmlFiles.isNotEmpty()) {
+                            isIndexFileDropdownExpanded = !isIndexFileDropdownExpanded
+                        }
+                    },
+                ) {
+                    KiyoriCompactTextField(
+                        value = selectedIndexFile?.name ?: "",
+                        onValueChange = {},
+                        readOnly = true,
+                        label = { Text(stringResource(R.string.htmlpackager_main_html)) },
+                        trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = isIndexFileDropdownExpanded) },
+                        modifier = Modifier
+                            .menuAnchor(ExposedDropdownMenuAnchorType.PrimaryNotEditable)
+                            .fillMaxWidth(),
+                        enabled = webProjectUri != null && htmlFiles.isNotEmpty() && exportJob == null && !loadingFolder,
+                    )
+                    ExposedDropdownMenu(
                         expanded = isIndexFileDropdownExpanded,
-                        onExpandedChange = { if (exportJob == null && !loadingFolder && htmlFiles.isNotEmpty()) isIndexFileDropdownExpanded = !isIndexFileDropdownExpanded }
+                        onDismissRequest = { isIndexFileDropdownExpanded = false },
                     ) {
-                        KiyoriCompactTextField(
-                            value = selectedIndexFile?.name ?: "",
-                            onValueChange = {},
-                            readOnly = true,
-                            label = { Text(stringResource(R.string.htmlpackager_main_html)) },
-                            trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = isIndexFileDropdownExpanded) },
-                            modifier =
-                                Modifier
-                                    .menuAnchor(ExposedDropdownMenuAnchorType.PrimaryNotEditable)
-                                    .fillMaxWidth(),
-                            enabled = webProjectUri != null && htmlFiles.isNotEmpty() && exportJob == null && !loadingFolder
-                        )
-                        ExposedDropdownMenu(
-                            expanded = isIndexFileDropdownExpanded,
-                            onDismissRequest = { isIndexFileDropdownExpanded = false }
-                        ) {
-                            htmlFiles.forEach { file ->
-                                DropdownMenuItem(
-                                    text = { Text(file.name ?: "") },
-                                    onClick = {
-                                        selectedIndexFile = file
-                                        isIndexFileDropdownExpanded = false
-                                    },
-                                    trailingIcon = if (selectedIndexFile?.uri == file.uri) { { Icon(Icons.Default.Check, "Selected") } } else null
-                                )
-                            }
+                        htmlFiles.forEach { file ->
+                            DropdownMenuItem(
+                                text = { Text(file.name ?: "") },
+                                onClick = {
+                                    selectedIndexFile = file
+                                    isIndexFileDropdownExpanded = false
+                                },
+                                trailingIcon = if (selectedIndexFile?.uri == file.uri) {
+                                    { Icon(Icons.Outlined.Check, "Selected") }
+                                } else null,
+                            )
                         }
                     }
                 }
             }
 
-            Spacer(modifier = Modifier.height(24.dp))
-            ToolboxSection("3 · 导出应用") {
-                Text("选择平台后设置应用名称、图标与包名。在线字体、远程接口和外链仍需要网络；导出不会把远程资源下载到本地。", style = MaterialTheme.typography.bodySmall)
-
             // Step 3: Package
-            Button(
-                onClick = { showExportPlatformDialog = true },
-                enabled = selectedIndexFile != null && exportJob == null && !loadingFolder && folderError == null,
-                modifier = Modifier.fillMaxWidth().heightIn(min = 44.dp)
-            ) {
-                Icon(Icons.Default.Build, contentDescription = "Package", modifier = Modifier.padding(end = 8.dp))
-                Text(stringResource(R.string.htmlpackager_generate_package), style = MaterialTheme.typography.labelLarge)
-            }
+            ToolboxSection("3 · 导出应用", Icons.Outlined.Build) {
+                Text(
+                    "选择平台后设置应用名称、图标与包名。在线字体、远程接口和外链仍需要网络；导出不会把远程资源下载到本地。",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                Button(
+                    onClick = { showExportPlatformDialog = true },
+                    enabled = selectedIndexFile != null && exportJob == null && !loadingFolder && folderError == null,
+                    modifier = Modifier.fillMaxWidth().heightIn(min = 44.dp),
+                    shape = KiyoriUiShapes.control,
+                ) {
+                    Icon(Icons.Outlined.Build, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Spacer(Modifier.width(8.dp))
+                    Text(stringResource(R.string.htmlpackager_generate_package), style = MaterialTheme.typography.labelLarge)
+                }
             }
         }
     }

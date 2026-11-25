@@ -81,6 +81,7 @@ val okHttpClient: OkHttpClient by lazy {
     val cache = Cache(File(appCtx.cacheDir, "http_cache"), 100L * 1024L * 1024L)
 
     val builder = OkHttpClient.Builder()
+        .proxySelector(io.legado.app.embedded.ReaderProxyBridge.proxySelector("APP_SERVICES"))
         .cache(cache)
         .connectTimeout(15, TimeUnit.SECONDS)
         .writeTimeout(15, TimeUnit.SECONDS)

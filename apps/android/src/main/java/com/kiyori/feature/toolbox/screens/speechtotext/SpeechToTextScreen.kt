@@ -174,10 +174,15 @@ internal fun SpeechToTextScreen(
                             color = MaterialTheme.colorScheme.onSurfaceVariant)
                         if (com.kiyori.runtime.api.speech.OfficialSttPresets.needsConfiguration(it.serviceType) &&
                             it.serviceType != SpeechServiceType.TENCENT_STT) {
-                            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                Text(stringResource(R.string.speech_stt_language), style = MaterialTheme.typography.labelMedium)
-                                FilterChip(language == "zh", { language = "zh" }, label = { Text(stringResource(R.string.speech_stt_zh)) }, enabled = !state.busy)
-                                FilterChip(language == "en", { language = "en" }, label = { Text(stringResource(R.string.speech_stt_en)) }, enabled = !state.busy)
+                            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                Text(stringResource(R.string.speech_stt_language), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                    FilterChip(language == "zh", { language = "zh" }, label = { Text(stringResource(R.string.speech_stt_zh)) }, enabled = !state.busy)
+                                    FilterChip(language == "en", { language = "en" }, label = { Text(stringResource(R.string.speech_stt_en)) }, enabled = !state.busy)
+                                    FilterChip(language == "ja", { language = "ja" }, label = { Text("日本語") }, enabled = !state.busy)
+                                    FilterChip(language == "ko", { language = "ko" }, label = { Text("한국어") }, enabled = !state.busy)
+                                    FilterChip(language == "", { language = "" }, label = { Text("自动识别") }, enabled = !state.busy)
+                                }
                             }
                         }
                     }
@@ -216,6 +221,7 @@ internal fun SpeechToTextScreen(
                         TextButton(enabled = state.text.isNotBlank(), onClick = {
                             (context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager)
                                 .setPrimaryClip(ClipData.newPlainText(localizedResources.getString(R.string.speech_stt_document), state.text))
+                            feedback.show("已复制转录文本")
                         }) { Text(stringResource(R.string.speech_stt_copy)) }
                         TextButton(enabled = state.text.isNotBlank() && !state.busy, onClick = {
                             context.startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, state.text), null))

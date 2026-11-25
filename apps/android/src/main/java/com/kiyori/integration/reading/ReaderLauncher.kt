@@ -1,17 +1,47 @@
 package com.kiyori.integration.reading
 
+import android.app.Activity
 import android.content.Context
+import android.content.ContextWrapper
+import android.content.Intent
 import android.net.Uri
+import android.os.Build
 import io.legado.app.embedded.DocumentReadActivity
 import io.legado.app.ui.main.MainIntent
 
 /** 只提供入口。书架、主题、正文和进度均由同一 MD3 运行时维护。 */
 internal object ReaderLauncher {
     fun openShelf(context: Context) {
-        context.startActivity(MainIntent.createHomeIntent(context))
+        launchWithoutSlide(context, MainIntent.createHomeIntent(context))
+    }
+
+    fun openSettings(context: Context, configTag: String? = null) {
+        launchWithoutSlide(context, MainIntent.createIntent(context, configTag))
+    }
+
+    fun openBookSources(context: Context) {
+        launchWithoutSlide(context, MainIntent.createBookSourceManageIntent(context))
     }
 
     fun openDocument(context: Context, uri: Uri, mime: String) {
-        context.startActivity(DocumentReadActivity.createIntent(context, uri, mime))
+        launchWithoutSlide(context, DocumentReadActivity.createIntent(context, uri, mime))
+    }
+
+    private fun launchWithoutSlide(context: Context, intent: Intent) {
+        // 阅读是工具箱直接进入的工作区，与图片生成等独立进程工具保持一致，不触发系统右进左出侧滑。
+        intent.addFlags(Intent.FLAG_ACTIVITY_NO_ANIMATION)
+        context.startActivity(intent)
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+            context.findHostActivity()?.let { activity ->
+                @Suppress("DEPRECATION")
+                activity.overridePendingTransition(0, 0)
+            }
+        }
+    }
+
+    private tailrec fun Context.findHostActivity(): Activity? = when (this) {
+        is Activity -> this
+        is ContextWrapper -> baseContext.findHostActivity()
+        else -> null
     }
 }

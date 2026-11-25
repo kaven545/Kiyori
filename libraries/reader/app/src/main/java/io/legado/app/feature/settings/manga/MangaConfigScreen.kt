@@ -1,11 +1,8 @@
 package io.legado.app.feature.settings.manga
 
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -13,7 +10,6 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -21,9 +17,8 @@ import io.legado.app.R
 import io.legado.app.ui.book.manga.config.MangaDoublePageMode
 import io.legado.app.ui.book.manga.config.MangaScrollMode
 import io.legado.app.ui.theme.LegadoTheme
-import io.legado.app.ui.theme.adaptiveContentPadding
 import io.legado.app.ui.widget.components.AccentColorButton
-import io.legado.app.ui.widget.components.AppScaffold
+import io.legado.app.ui.widget.components.ReaderSettingsLazyPage
 import io.legado.app.ui.widget.components.SplicedColumnGroup
 import io.legado.app.ui.widget.components.button.series.SmallPlainButton
 import io.legado.app.ui.widget.components.dialog.ColorPickerSheet
@@ -32,9 +27,6 @@ import io.legado.app.ui.widget.components.settingItem.DropdownListSettingItem
 import io.legado.app.ui.widget.components.settingItem.SliderSettingItem
 import io.legado.app.ui.widget.components.settingItem.SwitchSettingItem
 import io.legado.app.ui.widget.components.text.AppText
-import io.legado.app.ui.widget.components.topbar.GlassMediumFlexibleTopAppBar
-import io.legado.app.ui.widget.components.topbar.GlassTopAppBarDefaults
-import io.legado.app.ui.widget.components.topbar.TopBarNavigationButton
 import kotlin.math.roundToInt
 import org.koin.androidx.compose.koinViewModel
 
@@ -52,7 +44,6 @@ fun MangaConfigRouteScreen(
         onBackClick, onOpenAiSettings, onOpenCacheSettings, translationContent, startAtTranslation, translationReady)
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun MangaConfigScreen(
     state: MangaConfigUiState,
@@ -67,7 +58,6 @@ fun MangaConfigScreen(
     val settings = state.settings
     val webtoon = settings.scrollMode in setOf(MangaScrollMode.WEBTOON, MangaScrollMode.WEBTOON_WITH_GAP)
     val horizontal = settings.scrollMode in setOf(MangaScrollMode.PAGE_LEFT_TO_RIGHT, MangaScrollMode.PAGE_RIGHT_TO_LEFT)
-    val scrollBehavior = GlassTopAppBarDefaults.defaultScrollBehavior()
     var pickBackground by rememberSaveable { mutableStateOf(false) }
     val listState = rememberLazyListState()
     var translationFocused by rememberSaveable { mutableStateOf(false) }
@@ -77,19 +67,18 @@ fun MangaConfigScreen(
             translationFocused = true
         }
     }
-    AppScaffold(grouped = true, modifier = Modifier.nestedScroll(scrollBehavior.nestedScrollConnection), topBar = {
-        GlassMediumFlexibleTopAppBar(title = stringResource(R.string.manga_config), scrollBehavior = scrollBehavior,
-            navigationIcon = { TopBarNavigationButton(onClick = onBackClick) })
-    }) { padding ->
-        LazyColumn(state = listState, modifier = Modifier.fillMaxSize(), contentPadding = adaptiveContentPadding(
-            top = padding.calculateTopPadding(), bottom = padding.calculateBottomPadding() + 32.dp)) {
-            item("general") {
-                SplicedColumnGroup {
-                    SwitchSettingItem(stringResource(R.string.show_manga_ui), checked = settings.showMangaUi) { enabled ->
-                        onIntent(MangaConfigIntent.ChangeSettings { it.copy(showMangaUi = enabled) })
-                    }
+    ReaderSettingsLazyPage(
+        title = stringResource(R.string.manga_config),
+        onBack = onBackClick,
+        listState = listState,
+    ) {
+        item("general") {
+            SplicedColumnGroup(title = "基础") {
+                SwitchSettingItem(stringResource(R.string.show_manga_ui), checked = settings.showMangaUi) { enabled ->
+                    onIntent(MangaConfigIntent.ChangeSettings { it.copy(showMangaUi = enabled) })
                 }
             }
+        }
             item("reading") {
                 SplicedColumnGroup(title = stringResource(R.string.manga_config_reading)) {
                     MangaConfigDropdown(R.string.manga_config_default_mode, settings.scrollMode,
@@ -217,7 +206,6 @@ fun MangaConfigScreen(
                 SmallPlainButton(onClick = { onIntent(MangaConfigIntent.DismissError) }, text = stringResource(R.string.legado_md3_close))
             } }
         }
-    }
     if (pickBackground) ColorPickerSheet(show = true, initialColor = settings.background,
         onDismissRequest = { pickBackground = false }, onColorSelected = { color ->
             onIntent(MangaConfigIntent.ChangeSettings { it.copy(background = color) }); pickBackground = false

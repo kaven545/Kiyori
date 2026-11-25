@@ -32,6 +32,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil.ImageLoader
 import coil.compose.LocalImageLoader
+import coil.imageLoader
 import coil.request.CachePolicy
 import com.ai.assistance.operit.R
 import com.ai.assistance.operit.data.model.ChatMessage
@@ -125,9 +126,8 @@ object MessageImageGenerator {
                 val composeView = ComposeView(context).apply {
                     setBackgroundColor(AndroidColor.TRANSPARENT)
                     setContent {
-                        // 为截图渲染提供只使用软件 Bitmap 的 ImageLoader，避免
-                        // "Software rendering doesn't support hardware bitmaps" 崩溃
-                        val softwareImageLoader = ImageLoader.Builder(context)
+                        // 复用宿主已接入网络代理的 ImageLoader 配置，仅禁用硬件 Bitmap 以支持软件绘制截图
+                        val softwareImageLoader = context.imageLoader.newBuilder()
                             .allowHardware(false)
                             .diskCachePolicy(CachePolicy.ENABLED)
                             .memoryCachePolicy(CachePolicy.ENABLED)

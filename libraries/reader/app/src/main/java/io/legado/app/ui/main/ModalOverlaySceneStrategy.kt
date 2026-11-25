@@ -34,8 +34,8 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch
 
-internal const val NAV_SLIDE_DURATION_MILLIS = 480
-internal const val NAV_FADE_DURATION_MILLIS = 360
+internal const val NAV_SLIDE_DURATION_MILLIS = 240
+internal const val NAV_FADE_DURATION_MILLIS = 180
 
 /** Keeps parent destinations composed beneath a Nav3 overlay scene. */
 class ModalOverlaySceneStrategy(
@@ -158,10 +158,8 @@ private data class PageSlideOverlayScene(
                 .fillMaxSize()
                 .zIndex(previousEntries.size.toFloat())
                 .graphicsLayer {
-                    translationX =
-                        if (animation.removing) 0f else size.width * (1f - animation.progress.value)
-                    scaleX = if (animation.removing) 0.8f + 0.2f * animation.progress.value else 1f
-                    scaleY = scaleX
+                    val drift = (size.width / 14f).coerceAtMost(84f)
+                    translationX = drift * (1f - animation.progress.value)
                     alpha = animation.opacity.value
                 }
         ) {
@@ -268,11 +266,8 @@ private data class SearchOverlayScene(
                     .fillMaxSize()
                     .zIndex(previousEntries.size.toFloat())
                     .graphicsLayer {
-                        translationX =
-                            if (animation.removing) 0f else size.width * (1f - animation.progress.value)
-                        scaleX =
-                            if (animation.removing) 0.8f + 0.2f * animation.progress.value else 1f
-                        scaleY = scaleX
+                        val drift = (size.width / 14f).coerceAtMost(84f)
+                        translationX = drift * (1f - animation.progress.value)
                         alpha = animation.opacity.value
                     }
             ) {

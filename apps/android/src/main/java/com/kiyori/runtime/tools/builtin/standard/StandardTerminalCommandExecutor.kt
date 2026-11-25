@@ -429,9 +429,15 @@ class StandardTerminalCommandExecutor(private val context: Context) {
         }?.value
         val module = if (scriptPackage == null) com.kiyori.platform.network.KiyoriNetworkModule.AI_TOOLS
             else com.kiyori.platform.network.KiyoriNetworkModule.SCRIPTS
-        val proxy = com.kiyori.platform.network.KiyoriNetworkProxyManager.getInstance(context)
+        val proxies = com.kiyori.platform.network.KiyoriNetworkProxyManager.getInstance(context)
             .proxySelectorBlocking(module, scriptPackage)
-            .select(java.net.URI("socket", null, host, port, null, null, null)).single()
+            .select(java.net.URI("socket", null, host, port, null, null, null))
+        val proxy = proxies.firstOrNull { it.type() == java.net.Proxy.Type.SOCKS }
+            ?: proxies.firstOrNull { candidate ->
+                candidate.type() == java.net.Proxy.Type.HTTP &&
+                    (candidate.address() as? java.net.InetSocketAddress)?.hostString in setOf("127.0.0.1", "localhost", "::1")
+            }
+            ?: java.net.Proxy.NO_PROXY
         val endpoint = if (proxy.type() == java.net.Proxy.Type.DIRECT) null else {
             val address = proxy.address() as java.net.InetSocketAddress
             com.ai.assistance.operit.terminal.utils.SSHTransportPolicy.Endpoint(address.hostString, address.port)

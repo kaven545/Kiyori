@@ -11,7 +11,11 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.BugReport
 import androidx.compose.material.icons.outlined.Close
+import androidx.compose.material.icons.outlined.DeleteOutline
+import androidx.compose.material.icons.outlined.Refresh
+import androidx.compose.material.icons.outlined.SaveAlt
 import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material.icons.outlined.VerticalAlignBottom
 import androidx.compose.material3.*
@@ -56,6 +60,7 @@ internal fun LogConsoleScreen() {
     val active = LocalIsCurrentScreen.current
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     val clipboard = LocalClipboard.current
+    val feedback = rememberKiyoriSnackbarFeedback()
     var query by rememberSaveable { mutableStateOf("") }
     var module by rememberSaveable(source) { mutableStateOf<String?>(null) }
     var level by rememberSaveable { mutableStateOf("全部") }
@@ -82,7 +87,7 @@ internal fun LogConsoleScreen() {
         LazyColumn(Modifier.fillMaxSize().imePadding(), state = list,
             contentPadding = PaddingValues(start = 12.dp, top = 12.dp, end = 12.dp, bottom = 88.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             item {
-                ToolboxSection("日志控制台") {
+                ToolboxSection("日志控制台", Icons.Outlined.BugReport) {
                     Text("集中查看应用各模块与扩展脚本日志。预览最近 500 行 / 128 KiB；完整导出保留所选来源，不受筛选影响。",
                         style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
@@ -112,10 +117,22 @@ internal fun LogConsoleScreen() {
                         Text("扩展日志按原日志策略轮转，停用记录会保留历史。", style = MaterialTheme.typography.bodySmall)
                     }
                     captureError?.let { Text(it, color = MaterialTheme.colorScheme.error) }
-                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        FilledTonalButton(onClick = model::saveLogsToFile, enabled = !saving && !clearing) { Text("完整导出") }
-                        OutlinedButton(onClick = model::refreshPreview, enabled = !reading && !clearing) { Text("刷新") }
-                        TextButton(onClick = { model.dismissResult(); confirmClear = true }, enabled = !saving && !clearing) { Text("清理此来源") }
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        FilledTonalButton(onClick = model::saveLogsToFile, enabled = !saving && !clearing, shape = KiyoriUiShapes.control) {
+                            Icon(Icons.Outlined.SaveAlt, null, Modifier.size(18.dp))
+                            Spacer(Modifier.width(6.dp))
+                            Text("完整导出")
+                        }
+                        OutlinedButton(onClick = model::refreshPreview, enabled = !reading && !clearing, shape = KiyoriUiShapes.control) {
+                            Icon(Icons.Outlined.Refresh, null, Modifier.size(18.dp))
+                            Spacer(Modifier.width(6.dp))
+                            Text("刷新")
+                        }
+                        TextButton(onClick = { model.dismissResult(); confirmClear = true }, enabled = !saving && !clearing) {
+                            Icon(Icons.Outlined.DeleteOutline, null, Modifier.size(18.dp))
+                            Spacer(Modifier.width(4.dp))
+                            Text("清理此来源")
+                        }
                     }
                     if (reading || saving || clearing) LinearProgressIndicator(Modifier.fillMaxWidth())
                     result?.let { message ->
@@ -175,6 +192,10 @@ internal fun LogConsoleScreen() {
             onClick = { scope.launch { list.animateScrollToItem(list.layoutInfo.totalItemsCount - 1) } },
             modifier = Modifier.align(Alignment.BottomEnd).padding(16.dp).navigationBarsPadding(),
         ) { Icon(Icons.Outlined.VerticalAlignBottom, "回到最新") }
+        SnackbarHost(
+            hostState = feedback.hostState,
+            modifier = Modifier.align(Alignment.BottomCenter).navigationBarsPadding(),
+        )
     }
     if (active && confirmClear) KiyoriAlertDialog(onDismissRequest = { if (!clearing) confirmClear = false },
         title = { Text("清理${source.label}日志？") }, text = { Column {
@@ -184,7 +205,12 @@ internal fun LogConsoleScreen() {
         dismissButton = { TextButton(onClick = { confirmClear = false }, enabled = !clearing) { Text("取消") } })
     if (active) selected?.let { record -> KiyoriAlertDialog(onDismissRequest = { selected = null }, title = { Text(record.module) },
         text = { SelectionContainer { ToolboxTextOutput(record.text) } },
-        confirmButton = { TextButton(onClick = { scope.launch { clipboard.setClipEntry(ClipEntry(ClipData.newPlainText("Kiyori", record.text))) } }) { Text("复制完整记录") } },
+        confirmButton = { TextButton(onClick = {
+            scope.launch {
+                clipboard.setClipEntry(ClipEntry(ClipData.newPlainText("Kiyori", record.text)))
+                feedback.show("已复制完整日志记录")
+            }
+        }) { Text("复制完整记录") } },
         dismissButton = { TextButton(onClick = { selected = null }) { Text("关闭") } }) }
 }
 

@@ -103,13 +103,16 @@ fun MainNavigationSettingsSheet(
                 entryValues = visibleItems.map { it.route }.toTypedArray(),
                 onValueChange = onSetDefault,
             )
-            CompactDropdownSettingItem(
-                title = stringResource(R.string.nav_label_mode),
-                selectedValue = settings.labelVisibilityMode,
-                displayEntries = stringArrayResource(R.array.label_vis_mode),
-                entryValues = stringArrayResource(R.array.label_vis_mode_value),
-                onValueChange = onSetLabelVisibilityMode,
-            )
+            // Kiyori 共享底栏固定在图标下方显示全部文字标签；嵌入模式隐藏无效选项。
+            if (io.legado.app.embedded.LocalReaderDesign.current == null) {
+                CompactDropdownSettingItem(
+                    title = stringResource(R.string.nav_label_mode),
+                    selectedValue = settings.labelVisibilityMode,
+                    displayEntries = stringArrayResource(R.array.label_vis_mode),
+                    entryValues = stringArrayResource(R.array.label_vis_mode_value),
+                    onValueChange = onSetLabelVisibilityMode,
+                )
+            }
             val customIconCount = listOf(
                 settings.navIconHome,
                 settings.navIconBookshelf,

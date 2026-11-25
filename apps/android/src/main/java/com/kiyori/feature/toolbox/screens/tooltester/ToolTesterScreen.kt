@@ -16,7 +16,10 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Close
+import androidx.compose.material.icons.outlined.ContentCopy
+import androidx.compose.material.icons.outlined.PlayArrow
 import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -30,10 +33,11 @@ import androidx.compose.ui.platform.LocalClipboard
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.window.Dialog
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.NavController
 import com.ai.assistance.operit.R
@@ -43,7 +47,11 @@ import com.ai.assistance.operit.data.model.ToolResult
 import com.kiyori.design.theme.KiyoriUiShapes
 import com.kiyori.platform.util.OperitPaths
 import com.kiyori.runtime.tools.AIToolHandler
+import com.kiyori.ui.components.KiyoriDrawerScaffold
+import com.kiyori.ui.components.KiyoriModalBottomDrawer
+import com.kiyori.ui.components.KiyoriStatusBadge
 import com.kiyori.ui.components.LocalIsCurrentScreen
+import com.kiyori.ui.components.rememberKiyoriSnackbarFeedback
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -79,6 +87,7 @@ fun ToolTesterScreen(navController: NavController) {
         }
     }
     val selectedTest = toolGroups.flatMap { it.tests }.find { it.caseId == selectedCaseId }
+    val feedback = rememberKiyoriSnackbarFeedback()
 
     LaunchedEffect(isCurrentScreen) { if (!isCurrentScreen) state.requestStop() }
     DisposableEffect(state) { onDispose { state.requestStop() } }
@@ -105,10 +114,10 @@ fun ToolTesterScreen(navController: NavController) {
                     )
                     com.kiyori.ui.components.KiyoriSearchField(filter, { filter = it }, Modifier.fillMaxWidth(),
                         placeholder = { Text("筛选工具名称、ID 或说明") },
-                        leadingIcon = { Icon(androidx.compose.material.icons.Icons.Outlined.Search, null, Modifier.size(20.dp)) },
+                        leadingIcon = { Icon(Icons.Outlined.Search, null, Modifier.size(20.dp)) },
                         trailingIcon = if (filter.isNotEmpty()) { {
                             IconButton(onClick = { filter = "" }) {
-                                Icon(androidx.compose.material.icons.Icons.Outlined.Close, stringResource(R.string.clear))
+                                Icon(Icons.Outlined.Close, stringResource(R.string.clear))
                             }
                         } } else null)
                     Text("${visibleGroups.sumOf { it.tests.size }} / ${toolGroups.sumOf { it.tests.size }} 项 · 批量测试范围不受筛选影响",
@@ -117,9 +126,12 @@ fun ToolTesterScreen(navController: NavController) {
                         LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
                         Text(stringResource(if (state.stopRequested) R.string.tool_tester_stopping else R.string.batch_testing_in_progress))
                         OutlinedButton(onClick = state::requestStop, enabled = !state.stopRequested,
+                            shape = KiyoriUiShapes.control,
                             modifier = Modifier.fillMaxWidth()) { Text(stringResource(R.string.tool_tester_stop_next)) }
                     } else {
-                        Button(onClick = { showBatchConfirm = true }, modifier = Modifier.fillMaxWidth()) {
+                        Button(onClick = { showBatchConfirm = true }, shape = KiyoriUiShapes.control, modifier = Modifier.fillMaxWidth()) {
+                            Icon(Icons.Outlined.PlayArrow, contentDescription = null, modifier = Modifier.size(18.dp))
+                            Spacer(Modifier.width(6.dp))
                             Text(stringResource(R.string.start_comprehensive_test))
                         }
                     }
@@ -142,6 +154,10 @@ fun ToolTesterScreen(navController: NavController) {
                 }
             }
         }
+        SnackbarHost(
+            hostState = feedback.hostState,
+            modifier = Modifier.align(Alignment.BottomCenter).navigationBarsPadding(),
+        )
     }
 
     if (isCurrentScreen && showBatchConfirm) {
@@ -162,26 +178,30 @@ fun ToolTesterScreen(navController: NavController) {
         )
     }
     if (isCurrentScreen && selectedTest != null) {
-        Dialog(onDismissRequest = { selectedCaseId = null }) {
-            Surface(shape = KiyoriUiShapes.dialog) {
-                ToolDetailsSheet(selectedTest, state.results[selectedTest.caseId], !state.isRunning,
-                    onTest = { test ->
-                        if (test.id == "set_input_text") selectedCaseId = null
-                        state.run(listOf(test)) {
-                            if (test.id == "set_input_text") {
-                                // 关闭详情后才请求测试输入框焦点；隐藏页面不能继续操纵前台输入。
-                                delay(300)
-                                if (currentScreen) {
-                                    gridState.scrollToItem(0)
-                                    withFrameNanos { }
-                                    focusRequester.requestFocus()
-                                    delay(100)
-                                }
+        KiyoriModalBottomDrawer(onDismissRequest = { selectedCaseId = null }) { dismissDrawer ->
+            ToolDetailsSheet(
+                toolTest = selectedTest,
+                testResult = state.results[selectedTest.caseId],
+                canRun = !state.isRunning,
+                onCopied = { label -> feedback.show("已复制「$label」") },
+                onTest = { test ->
+                    if (test.id == "set_input_text") dismissDrawer()
+                    state.run(listOf(test)) {
+                        if (test.id == "set_input_text") {
+                            // 关闭详情后才请求测试输入框焦点；隐藏页面不能继续操纵前台输入。
+                            delay(300)
+                            if (currentScreen) {
+                                gridState.scrollToItem(0)
+                                withFrameNanos { }
+                                focusRequester.requestFocus()
+                                delay(100)
                             }
-                            currentScreen
                         }
-                    }, onDismiss = { selectedCaseId = null })
-            }
+                        currentScreen
+                    }
+                },
+                onDismiss = dismissDrawer,
+            )
         }
     }
 }
@@ -210,67 +230,126 @@ fun ToolTestGridItem(toolTest: ToolTest, testResult: ToolTestResult?, onClick: (
         shape = KiyoriUiShapes.card, colors = CardDefaults.cardColors(containerColor = container)) {
         Column(Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp),
             horizontalAlignment = Alignment.CenterHorizontally) {
-            Text(toolTest.name, style = MaterialTheme.typography.labelLarge, textAlign = TextAlign.Center)
-            Text(statusLabel(status), style = MaterialTheme.typography.labelSmall, textAlign = TextAlign.Center)
+            Text(
+                toolTest.name,
+                style = MaterialTheme.typography.labelLarge,
+                textAlign = TextAlign.Center,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+            )
+            Text(
+                statusLabel(status),
+                style = MaterialTheme.typography.labelSmall,
+                textAlign = TextAlign.Center,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
         }
     }
 }
 
 @Composable
-fun ToolDetailsSheet(toolTest: ToolTest, testResult: ToolTestResult?, canRun: Boolean,
-    onTest: (ToolTest) -> Unit, onDismiss: () -> Unit) {
-    Column(Modifier.fillMaxWidth().padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        Text(toolTest.name, style = MaterialTheme.typography.titleLarge)
-        Text(statusLabel(testResult?.status), style = MaterialTheme.typography.labelLarge)
-        Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()),
-            verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            Text(toolTest.id, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            Text(toolTest.description, style = MaterialTheme.typography.bodyMedium)
-            toolTest.parameters.forEach { ToolTestTextPanel(it.name, it.value) }
-            testResult?.result?.let {
-                ToolTestTextPanel(stringResource(R.string.detailed_result),
-                    if (it.success) it.result.toString() else it.error ?: stringResource(R.string.unknown_error))
+fun ColumnScope.ToolDetailsSheet(
+    toolTest: ToolTest,
+    testResult: ToolTestResult?,
+    canRun: Boolean,
+    onCopied: (String) -> Unit = {},
+    onTest: (ToolTest) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    val status = testResult?.status
+    KiyoriDrawerScaffold(
+        title = toolTest.name,
+        onClose = onDismiss,
+        footer = {
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End)) {
+                TextButton(onClick = onDismiss) { Text(stringResource(R.string.close)) }
+                Button(onClick = { onTest(toolTest) }, enabled = canRun, shape = KiyoriUiShapes.control) {
+                    Icon(Icons.Outlined.PlayArrow, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Spacer(Modifier.width(6.dp))
+                    Text(stringResource(R.string.retest))
+                }
             }
-            if (testResult?.status == TestStatus.INTERRUPTED) Text(stringResource(R.string.tool_tester_interrupted_detail))
+        },
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            KiyoriStatusBadge(
+                label = statusLabel(status),
+                containerColor = when (status) {
+                    TestStatus.SUCCESS -> MaterialTheme.colorScheme.primaryContainer
+                    TestStatus.FAILED, TestStatus.INTERRUPTED -> MaterialTheme.colorScheme.errorContainer
+                    TestStatus.RUNNING -> MaterialTheme.colorScheme.tertiaryContainer
+                    else -> MaterialTheme.colorScheme.secondaryContainer
+                },
+                contentColor = when (status) {
+                    TestStatus.SUCCESS -> MaterialTheme.colorScheme.onPrimaryContainer
+                    TestStatus.FAILED, TestStatus.INTERRUPTED -> MaterialTheme.colorScheme.onErrorContainer
+                    TestStatus.RUNNING -> MaterialTheme.colorScheme.onTertiaryContainer
+                    else -> MaterialTheme.colorScheme.onSecondaryContainer
+                },
+            )
+            Text(toolTest.id, style = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace), color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End)) {
-            TextButton(onClick = onDismiss) { Text(stringResource(R.string.close)) }
-            Button(onClick = { onTest(toolTest) }, enabled = canRun) { Text(stringResource(R.string.retest)) }
+        Text(toolTest.description, style = MaterialTheme.typography.bodyMedium)
+        toolTest.parameters.forEach { ToolTestTextPanel(it.name, it.value, onCopied) }
+        testResult?.result?.let {
+            ToolTestTextPanel(
+                stringResource(R.string.detailed_result),
+                if (it.success) it.result.toString() else it.error ?: stringResource(R.string.unknown_error),
+                onCopied,
+            )
         }
+        if (testResult?.status == TestStatus.INTERRUPTED) Text(stringResource(R.string.tool_tester_interrupted_detail))
     }
 }
 
 @Composable
-private fun ToolTestTextPanel(title: String, text: String) {
+private fun ToolTestTextPanel(title: String, text: String, onCopied: (String) -> Unit) {
     var showFull by remember(text) { mutableStateOf(false) }
     val clipboard = LocalClipboard.current
     val scope = rememberCoroutineScope()
     Column(Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surfaceContainerLow, KiyoriUiShapes.control)
         .padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Text(title, style = MaterialTheme.typography.titleSmall)
-        SelectionContainer { Text(text.take(500), style = MaterialTheme.typography.bodyMedium) }
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Text(title, style = MaterialTheme.typography.titleSmall, modifier = Modifier.weight(1f))
+            TextButton(onClick = {
+                scope.launch {
+                    clipboard.setClipEntry(ClipEntry(ClipData.newPlainText(title, text)))
+                    onCopied(title)
+                }
+            }) {
+                Icon(Icons.Outlined.ContentCopy, contentDescription = null, modifier = Modifier.size(16.dp))
+                Spacer(Modifier.width(4.dp))
+                Text(stringResource(R.string.copy))
+            }
+        }
+        SelectionContainer {
+            Text(text.take(500), style = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace))
+        }
         if (text.length > 500) TextButton(onClick = { showFull = true }) {
             Text(stringResource(R.string.tool_tester_full_text, text.length))
         }
-        TextButton(onClick = { scope.launch { clipboard.setClipEntry(ClipEntry(ClipData.newPlainText(title, text))) } }) {
-            Text(stringResource(R.string.copy))
-        }
     }
-    if (showFull) Dialog(onDismissRequest = { showFull = false }) {
-        Surface(shape = KiyoriUiShapes.dialog) {
-            Column(Modifier.fillMaxWidth().padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                Text(title, style = MaterialTheme.typography.titleLarge)
-                // 大写入用例包含数十万字符；分块展示避免一个 Text 测量出超高布局。
-                val chunks = remember(text) { text.chunked(4000) }
-                SelectionContainer(Modifier.weight(1f, fill = false)) {
-                    LazyColumn { items(chunks) { Text(it, style = MaterialTheme.typography.bodyMedium) } }
-                }
-                TextButton(onClick = { showFull = false }, modifier = Modifier.align(Alignment.End)) {
-                    Text(stringResource(R.string.close))
-                }
+    if (showFull) KiyoriAlertDialog(
+        onDismissRequest = { showFull = false },
+        title = { Text(title) },
+        text = {
+            // 大写入用例包含数十万字符；分块展示避免一个 Text 测量出超高布局。
+            val chunks = remember(text) { text.chunked(4000) }
+            SelectionContainer(Modifier.fillMaxWidth().heightIn(max = 360.dp)) {
+                LazyColumn { items(chunks) { Text(it, style = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace)) } }
             }
-        }
-    }
+        },
+        confirmButton = {
+            TextButton(onClick = {
+                scope.launch {
+                    clipboard.setClipEntry(ClipEntry(ClipData.newPlainText(title, text)))
+                    onCopied(title)
+                }
+            }) { Text(stringResource(R.string.copy)) }
+        },
+        dismissButton = { TextButton(onClick = { showFull = false }) { Text(stringResource(R.string.close)) } },
+    )
 }
 
 internal fun getFinalToolTestGroups(context: android.content.Context, testRoot: String): List<ToolGroup> {
