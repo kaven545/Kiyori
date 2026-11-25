@@ -1,6 +1,7 @@
 package com.kiyori.feature.toolbox.screens.ffmpegtoolbox.studio.ui
 
 import android.content.ClipData
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -13,6 +14,7 @@ import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
@@ -20,6 +22,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
@@ -46,6 +49,7 @@ import androidx.compose.material.icons.outlined.GraphicEq
 import androidx.compose.material.icons.outlined.Layers
 import androidx.compose.material.icons.outlined.Mic
 import androidx.compose.material.icons.outlined.MusicNote
+import androidx.compose.material.icons.outlined.Pause
 import androidx.compose.material.icons.outlined.PlayArrow
 import androidx.compose.material.icons.outlined.Refresh
 import androidx.compose.material.icons.outlined.RestartAlt
@@ -57,6 +61,7 @@ import androidx.compose.material.icons.outlined.TextFields
 import androidx.compose.material.icons.outlined.Tune
 import androidx.compose.material3.Button
 import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -79,6 +84,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -94,6 +100,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.ai.assistance.operit.R
 import com.ai.assistance.operit.core.tools.FFmpegResultData
+import com.kiyori.design.theme.KiyoriSemanticTone
 import com.kiyori.design.theme.KiyoriUiShapes
 import com.kiyori.feature.toolbox.screens.ffmpegtoolbox.CommandTemplate
 import com.kiyori.feature.toolbox.screens.ffmpegtoolbox.FFmpegWorkbenchViewModel
@@ -122,27 +129,47 @@ import com.kiyori.feature.toolbox.screens.ffmpegtoolbox.studio.TextStylePreset
 import com.kiyori.feature.toolbox.screens.ffmpegtoolbox.studio.formatTimecodeMs
 import com.kiyori.feature.toolbox.screens.ffmpegtoolbox.studio.volumeToDb
 import com.kiyori.ui.components.KiyoriCompactTextField
+import com.kiyori.ui.components.KiyoriSemanticIconBadge
 import com.kiyori.ui.components.KiyoriTextInputDialog
 import com.kiyori.ui.components.ToolboxTextOutput
 import kotlin.math.abs
 import kotlin.math.roundToInt
 import kotlinx.coroutines.launch
 
-internal enum class StudioDockTab(val label: String, val icon: ImageVector) {
-    EDIT("剪辑", Icons.Outlined.ContentCut),
-    AUDIO("音频", Icons.Outlined.Audiotrack),
-    TEXT("文本", Icons.Outlined.TextFields),
-    COLOR("滤镜调色", Icons.Outlined.Tune),
-    TRANSITION("转场", Icons.Outlined.SwapHoriz),
-    PIP("画中画", Icons.Outlined.Layers),
-    CANVAS("画布", Icons.Outlined.AspectRatio),
-    AI_COPILOT("AI 协同", Icons.Outlined.AutoAwesome),
-    FFMPEG_PRO("FFmpeg", Icons.Outlined.Terminal),
+internal enum class StudioDockTab(
+    val label: String,
+    val icon: ImageVector,
+    val tone: KiyoriSemanticTone,
+) {
+    EDIT("剪辑", Icons.Outlined.ContentCut, KiyoriSemanticTone.BLUE),
+    AUDIO("音频", Icons.Outlined.Audiotrack, KiyoriSemanticTone.CYAN),
+    TEXT("文本", Icons.Outlined.TextFields, KiyoriSemanticTone.ORANGE),
+    COLOR("滤镜调色", Icons.Outlined.Tune, KiyoriSemanticTone.PINK),
+    TRANSITION("转场", Icons.Outlined.SwapHoriz, KiyoriSemanticTone.PURPLE),
+    PIP("画中画", Icons.Outlined.Layers, KiyoriSemanticTone.GREEN),
+    CANVAS("画布", Icons.Outlined.AspectRatio, KiyoriSemanticTone.BLUE),
+    AI_COPILOT("AI 协同", Icons.Outlined.AutoAwesome, KiyoriSemanticTone.PURPLE),
+    FFMPEG_PRO("FFmpeg", Icons.Outlined.Terminal, KiyoriSemanticTone.GREEN),
 }
 
+/**
+ * 剪辑底部抽屉按工具自适应的半展开高度比例：
+ * - 视觉调色/剪辑/文本/转场/画中画/画布：0.54f，上半屏保留无遮挡实时视频预览；
+ * - 音频混音/AI 协同/FFmpeg 终端：0.66f，列表与命令区更宽敞，且全部支持上拉至全屏展开。
+ */
+internal fun resolveStudioDrawerPartialFraction(tab: StudioDockTab): Float = when (tab) {
+    StudioDockTab.AUDIO,
+    StudioDockTab.AI_COPILOT,
+    StudioDockTab.FFMPEG_PRO,
+    -> 0.66f
+    else -> 0.54f
+}
+
+/** 现代 Material 3 剪辑底部工具坞：与图片编辑底栏统一胶囊选中指示器 + 时间轴当前选中项语义圆点提示。 */
 @Composable
 internal fun StudioBottomDock(
     activeTab: StudioDockTab?,
+    highlightedTab: StudioDockTab? = null,
     onSelectTab: (StudioDockTab?) -> Unit,
 ) {
     Surface(
@@ -150,7 +177,7 @@ internal fun StudioBottomDock(
         modifier = Modifier.fillMaxWidth(),
     ) {
         Column {
-            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f))
+            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -161,30 +188,52 @@ internal fun StudioBottomDock(
             ) {
                 StudioDockTab.entries.forEach { tab ->
                     val selected = activeTab == tab
-                    Surface(
-                        onClick = { onSelectTab(if (selected) null else tab) },
-                        shape = KiyoriUiShapes.control,
-                        color = if (selected) MaterialTheme.colorScheme.primaryContainer else Color.Transparent,
-                        modifier = Modifier.heightIn(min = 50.dp),
+                    val hasContextHint = !selected && highlightedTab == tab
+                    Column(
+                        modifier = Modifier
+                            .clip(KiyoriUiShapes.control)
+                            .clickable { onSelectTab(if (selected) null else tab) }
+                            .heightIn(min = 52.dp)
+                            .padding(horizontal = 8.dp, vertical = 2.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(3.dp, Alignment.CenterVertically),
                     ) {
-                        Column(
-                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
-                            horizontalAlignment = Alignment.CenterHorizontally,
-                            verticalArrangement = Arrangement.spacedBy(2.dp),
-                        ) {
-                            Icon(
-                                imageVector = tab.icon,
-                                contentDescription = tab.label,
-                                tint = if (selected) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurfaceVariant,
-                                modifier = Modifier.size(20.dp),
-                            )
-                            Text(
-                                text = tab.label,
-                                style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp),
-                                color = if (selected) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurfaceVariant,
-                                fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
-                            )
+                        Box(contentAlignment = Alignment.Center) {
+                            Box(
+                                modifier = Modifier
+                                    .width(44.dp)
+                                    .height(28.dp)
+                                    .clip(KiyoriUiShapes.pill)
+                                    .background(
+                                        if (selected) MaterialTheme.colorScheme.secondaryContainer
+                                        else Color.Transparent,
+                                    ),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                Icon(
+                                    imageVector = tab.icon,
+                                    contentDescription = tab.label,
+                                    tint = if (selected) MaterialTheme.colorScheme.onSecondaryContainer else MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.size(20.dp),
+                                )
+                            }
+                            if (hasContextHint) {
+                                Box(
+                                    modifier = Modifier
+                                        .align(Alignment.TopEnd)
+                                        .size(6.dp)
+                                        .clip(CircleShape)
+                                        .background(MaterialTheme.colorScheme.primary),
+                                )
+                            }
                         }
+                        Text(
+                            text = tab.label,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = if (selected) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant,
+                            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
+                            maxLines = 1,
+                        )
                     }
                 }
             }
@@ -205,45 +254,78 @@ internal fun StudioInspectorPanel(
     onOpenImportSrtDialog: () -> Unit,
     onExportSrtQuick: () -> Unit,
     onClosePanel: () -> Unit,
+    inBottomDrawer: Boolean = false,
+    onTogglePlay: (() -> Unit)? = null,
+    modifier: Modifier = Modifier,
 ) {
+    val containerColor = if (inBottomDrawer) MaterialTheme.colorScheme.surface else MaterialTheme.colorScheme.surfaceContainerLow
     Surface(
-        color = MaterialTheme.colorScheme.surfaceContainer,
-        shape = KiyoriUiShapes.sheet,
-        modifier = Modifier
-            .fillMaxWidth()
-            .heightIn(min = 136.dp, max = 276.dp),
+        color = containerColor,
+        modifier = modifier.fillMaxSize(),
     ) {
-        Column(modifier = Modifier.fillMaxWidth()) {
-            // Compact Inspector Header
+        Column(modifier = Modifier.fillMaxSize()) {
+            // 浏览器历史/下载同款语义头部：彩色语义图标徽标 + 标题 + 实时播放预览按钮 + 关闭
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(start = 14.dp, end = 6.dp, top = 6.dp, bottom = 2.dp),
+                    .padding(start = 16.dp, end = 8.dp, top = if (inBottomDrawer) 2.dp else 10.dp, bottom = 8.dp),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween,
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
             ) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                ) {
-                    Icon(tab.icon, null, modifier = Modifier.size(16.dp), tint = MaterialTheme.colorScheme.primary)
+                KiyoriSemanticIconBadge(
+                    imageVector = tab.icon,
+                    tone = tab.tone,
+                    toneIsAuthoritative = true,
+                    contentDescription = null,
+                    containerSize = 34.dp,
+                    iconSize = 18.dp,
+                    shape = KiyoriUiShapes.control,
+                )
+                Column(modifier = Modifier.weight(1f)) {
                     Text(
                         text = tab.label,
-                        style = MaterialTheme.typography.titleSmall,
+                        style = MaterialTheme.typography.titleMedium,
                         fontWeight = FontWeight.SemiBold,
+                        color = MaterialTheme.colorScheme.onSurface,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
                     )
+                    if (inBottomDrawer) {
+                        Text(
+                            text = "上拉把手可全屏展开，点击上方画面外可收起",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
                 }
-                IconButton(onClick = onClosePanel, modifier = Modifier.size(34.dp)) {
-                    Icon(Icons.Outlined.Close, contentDescription = "收起面板", modifier = Modifier.size(18.dp))
+                if (inBottomDrawer && onTogglePlay != null && state.activeProject.totalDurationMs > 0L) {
+                    FilledTonalIconButton(
+                        onClick = onTogglePlay,
+                        modifier = Modifier.size(40.dp),
+                    ) {
+                        Icon(
+                            imageVector = if (state.isPlaying) Icons.Outlined.Pause else Icons.Outlined.PlayArrow,
+                            contentDescription = if (state.isPlaying) "暂停预览" else "播放预览",
+                            modifier = Modifier.size(20.dp),
+                        )
+                    }
+                }
+                IconButton(onClick = onClosePanel, modifier = Modifier.size(48.dp)) {
+                    Icon(Icons.Outlined.Close, contentDescription = "收起面板", modifier = Modifier.size(20.dp))
                 }
             }
+
+            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))
 
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
+                    .weight(1f)
                     .verticalScroll(rememberScrollState())
-                    .padding(horizontal = 14.dp, vertical = 6.dp),
-                verticalArrangement = Arrangement.spacedBy(10.dp),
+                    .padding(horizontal = 16.dp, vertical = 12.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
                 when (tab) {
                     StudioDockTab.EDIT -> EditInspector(state, workspace, onAddMainMedia)
@@ -256,7 +338,7 @@ internal fun StudioInspectorPanel(
                     StudioDockTab.AI_COPILOT -> AiCopilotInspector(state, workspace)
                     StudioDockTab.FFMPEG_PRO -> FfmpegProInspector(state, ffmpegVm)
                 }
-                Spacer(Modifier.height(6.dp))
+                Spacer(Modifier.height(12.dp))
             }
         }
     }
@@ -475,10 +557,23 @@ private fun EditInspector(
             "4:3" to (4f to 3f),
             "3:4" to (3f to 4f),
         )
+        val currentCrop = clip.transform.crop
+        val currentCropAspect = if (currentCrop != null) {
+            val cw = (currentCrop.right - currentCrop.left) * clip.width.coerceAtLeast(1)
+            val ch = (currentCrop.bottom - currentCrop.top) * clip.height.coerceAtLeast(1)
+            if (ch > 0.5f) cw / ch else null
+        } else null
         presets.forEach { (title, pair) ->
+            val isSelected = if (pair.first == null || pair.second == null) {
+                currentCrop == null
+            } else {
+                val targetRatio = pair.first!! / pair.second!!
+                currentCropAspect != null && abs(currentCropAspect - targetRatio) < 0.04f
+            }
             FilterChip(
-                selected = pair.first == null && clip.transform.crop == null,
+                selected = isSelected,
                 onClick = { workspace.applyCropPreset(clip.id, pair.first, pair.second) },
+                shape = KiyoriUiShapes.control,
                 label = { Text(title) },
             )
         }
@@ -801,12 +896,29 @@ private fun TextInspector(
         return
     }
 
+    var textFocused by remember(textItem.id) { mutableStateOf(false) }
+    var textEditedInFocus by remember(textItem.id) { mutableStateOf(false) }
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
         KiyoriCompactTextField(
             value = textItem.text,
-            onValueChange = { v -> workspace.updateTextOverlay(textItem.id, recordUndo = false) { it.copy(text = v) } },
+            onValueChange = { v ->
+                if (!textEditedInFocus) {
+                    workspace.beginGestureEdit()
+                    textEditedInFocus = true
+                }
+                workspace.updateTextOverlay(textItem.id, recordUndo = false) { it.copy(text = v) }
+            },
             label = { Text("当前文本内容") },
-            modifier = Modifier.weight(1f),
+            modifier = Modifier
+                .weight(1f)
+                .onFocusChanged { f ->
+                    val wasFocused = textFocused
+                    textFocused = f.isFocused
+                    if (wasFocused && !f.isFocused && textEditedInFocus) {
+                        textEditedInFocus = false
+                        workspace.commitGestureEdit("编辑文本内容")
+                    }
+                },
             maxLines = 2,
         )
         IconButton(onClick = { workspace.duplicateTextOverlay(textItem.id) }) {
@@ -1872,15 +1984,16 @@ private fun UndoableLabeledSlider(
                 // Tappable exact numeric input badge (fixes F28: numeric entry alternative to slider gestures!)
                 Surface(
                     onClick = { showNumericDialog = true },
-                    shape = KiyoriUiShapes.extraSmall,
+                    shape = KiyoriUiShapes.small,
                     color = MaterialTheme.colorScheme.surfaceContainerHighest,
+                    border = BorderStroke(0.5.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f)),
                 ) {
                     Text(
                         text = valueText,
                         style = MaterialTheme.typography.labelMedium,
                         fontFamily = FontFamily.Monospace,
                         color = MaterialTheme.colorScheme.onSurface,
-                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
                     )
                 }
             }

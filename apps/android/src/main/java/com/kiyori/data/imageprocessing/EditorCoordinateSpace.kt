@@ -202,6 +202,10 @@ internal object EditorCoordinateMath {
                 "crop:tr" -> crop.copy(right = crop.right + dxNorm, top = crop.top + dyNorm)
                 "crop:bl" -> crop.copy(left = crop.left + dxNorm, bottom = crop.bottom + dyNorm)
                 "crop:br" -> crop.copy(right = crop.right + dxNorm, bottom = crop.bottom + dyNorm)
+                "crop:l" -> crop.copy(left = crop.left + dxNorm)
+                "crop:r" -> crop.copy(right = crop.right + dxNorm)
+                "crop:t" -> crop.copy(top = crop.top + dyNorm)
+                "crop:b" -> crop.copy(bottom = crop.bottom + dyNorm)
                 else -> crop
             }
             return clampCrop(next)
@@ -210,6 +214,52 @@ internal object EditorCoordinateMath {
         // 锁定比例：wNorm / hNorm = lockedAspect / refAspect
         val refAspect = refWidth.coerceAtLeast(1).toFloat() / refHeight.coerceAtLeast(1).toFloat()
         val normRatio = (lockedAspect / refAspect).coerceIn(0.02f, 50f)
+
+        // 支持锁定比例下的四边中点拖拽（沿另一轴居中伸缩）
+        if (handle == "crop:l" || handle == "crop:r" || handle == "crop:t" || handle == "crop:b") {
+            val minW = max(MIN_CROP_SPAN, MIN_CROP_SPAN * normRatio)
+            val minH = max(MIN_CROP_SPAN, MIN_CROP_SPAN / normRatio)
+            val cx = (crop.left + crop.right) * 0.5f
+            val cy = (crop.top + crop.bottom) * 0.5f
+            return when (handle) {
+                "crop:l", "crop:r" -> {
+                    val anchorX = if (handle == "crop:l") crop.right else crop.left
+                    val maxW = if (handle == "crop:l") anchorX else 1f - anchorX
+                    val maxH = min(cy, 1f - cy) * 2f
+                    val upperW = min(maxW, maxH * normRatio)
+                    if (upperW < minW || maxH < minH) return crop
+                    val rawW = if (handle == "crop:l") anchorX - (crop.left + dxNorm) else (crop.right + dxNorm) - anchorX
+                    val finalW = rawW.coerceIn(minW, upperW)
+                    val finalH = (finalW / normRatio).coerceIn(minH, maxH)
+                    val left = if (handle == "crop:l") anchorX - finalW else anchorX
+                    val right = if (handle == "crop:l") anchorX else anchorX + finalW
+                    crop.copy(
+                        left = left.coerceIn(0f, 1f),
+                        right = right.coerceIn(0f, 1f),
+                        top = (cy - finalH * 0.5f).coerceIn(0f, 1f),
+                        bottom = (cy + finalH * 0.5f).coerceIn(0f, 1f),
+                    )
+                }
+                else -> {
+                    val anchorY = if (handle == "crop:t") crop.bottom else crop.top
+                    val maxH = if (handle == "crop:t") anchorY else 1f - anchorY
+                    val maxW = min(cx, 1f - cx) * 2f
+                    val upperH = min(maxH, maxW / normRatio)
+                    if (upperH < minH || maxW < minW) return crop
+                    val rawH = if (handle == "crop:t") anchorY - (crop.top + dyNorm) else (crop.bottom + dyNorm) - anchorY
+                    val finalH = rawH.coerceIn(minH, upperH)
+                    val finalW = (finalH * normRatio).coerceIn(minW, maxW)
+                    val top = if (handle == "crop:t") anchorY - finalH else anchorY
+                    val bottom = if (handle == "crop:t") anchorY else anchorY + finalH
+                    crop.copy(
+                        left = (cx - finalW * 0.5f).coerceIn(0f, 1f),
+                        right = (cx + finalW * 0.5f).coerceIn(0f, 1f),
+                        top = top.coerceIn(0f, 1f),
+                        bottom = bottom.coerceIn(0f, 1f),
+                    )
+                }
+            }
+        }
 
         val anchorX = when (handle) {
             "crop:tl", "crop:bl" -> crop.right

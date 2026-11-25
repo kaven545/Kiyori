@@ -62,4 +62,13 @@
     <string name="image_editor_draft_leave_apply">Apply &amp; continue</string>
     <string name="image_editor_draft_leave_discard">Discard</string>
     <string name="image_editor_draft_leave_keep">Keep editing</string>
+
+    <string name="image_editor_exit_save_title">Save current edits?</string>
+    <string name="image_editor_exit_save_body_hub">Before returning to Image Editor home, you can save a local draft to resume later or export the image. Discarding drops this session\'s edits.</string>
+    <string name="image_editor_exit_save_body_external">Before leaving, you can save a local draft or export the image. Discarding drops this session\'s edits.</string>
+    <string name="image_editor_exit_save_draft">Save draft</string>
+    <string name="image_editor_exit_discard">Don\'t save</string>
+    <string name="image_editor_exit_export">Export</string>
+    <string name="image_editor_action_edit_on_canvas">Edit on canvas</string>
+    <string name="image_editor_action_tool_options">Tool options</string>
 </resources>

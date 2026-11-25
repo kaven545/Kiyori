@@ -127,7 +127,6 @@ internal fun EditorCanvasStage(
 ) {
     val doc = state.effectiveDocument
     val (backdrop, checkerAlt) = rememberEditorCanvasBackdrop()
-    var stageSize by remember { mutableStateOf(IntSize.Zero) }
     val activeStrokePoints = remember { mutableStateListOf<PointNorm>() }
     var draggingCropHandle by remember { mutableStateOf<String?>(null) }
     var draggingPerspectiveCorner by remember { mutableStateOf<String?>(null) }
@@ -150,19 +149,6 @@ internal fun EditorCanvasStage(
     val stagePaddingDp = 16.dp
     val stagePaddingPx = with(density) { stagePaddingDp.toPx() }
 
-    val viewportTransform = remember(stageSize, contentSize, viewportState.zoom, viewportState.pan, stagePaddingPx) {
-        ViewportTransform(
-            viewportWidth = stageSize.width.toFloat().coerceAtLeast(1f),
-            viewportHeight = stageSize.height.toFloat().coerceAtLeast(1f),
-            contentWidth = contentSize.width.toFloat().coerceAtLeast(1f),
-            contentHeight = contentSize.height.toFloat().coerceAtLeast(1f),
-            zoom = viewportState.zoom,
-            panX = viewportState.pan.x,
-            panY = viewportState.pan.y,
-            paddingPx = stagePaddingPx,
-        )
-    }
-
     // F11：统一矩阵（含透视单应 + 镜像 + 旋转 + 裁剪），与渲染引擎 100% 同源
     val docToOutputMatrix = remember(doc?.canvas, contentSize, isCropMode) {
         if (doc == null) null
@@ -177,48 +163,66 @@ internal fun EditorCanvasStage(
         docToOutputMatrix?.let(EditorCoordinateMath::invertSafe)
     }
 
-    // F18：将可变状态全部通过 rememberUpdatedState 注入稳定手势协程，避免缩放/命中选中时重启 pointerInput！
-    val latestDoc by rememberUpdatedState(doc)
-    val latestContentSize by rememberUpdatedState(contentSize)
-    val latestViewportTransform by rememberUpdatedState(viewportTransform)
-    val latestOutputToDoc by rememberUpdatedState(outputToDocMatrix)
-    val latestDrawMode by rememberUpdatedState(isDrawMode)
-    val latestPrivacyMode by rememberUpdatedState(isPrivacyMode)
-    val latestCropMode by rememberUpdatedState(isCropMode)
-    val latestPerspectiveMode by rememberUpdatedState(isCropMode && perspectiveEditMode)
-    val latestEyedropper by rememberUpdatedState(isEyedropper)
-    val latestBusy by rememberUpdatedState(isBusy)
-    val latestDrawConfig by rememberUpdatedState(drawConfig)
-    val latestPrivacyConfig by rememberUpdatedState(privacyConfig)
-    val latestOnCropChange by rememberUpdatedState(onCropChange)
-    val latestOnPerspectiveChange by rememberUpdatedState(onPerspectiveChange)
-    val latestOnStrokeCommit by rememberUpdatedState(onStrokeCommit)
-    val latestOnPrivacyCommit by rememberUpdatedState(onPrivacyCommit)
-    val latestOnSelectLayer by rememberUpdatedState(onSelectLayer)
-    val latestOnDragLayer by rememberUpdatedState(onDragLayer)
-    val latestOnSampleColor by rememberUpdatedState(onSampleColor)
-    val latestOnTempGesture by rememberUpdatedState(onTemporaryGestureActiveChange)
-
-    fun mapViewportToDoc(pos: Offset): PointNorm? {
-        val outPt = latestViewportTransform.viewportToContent(pos.x, pos.y)
-        val inv = latestOutputToDoc ?: return outPt
-        return EditorCoordinateMath.mapPoint(inv, outPt.x, outPt.y)
-    }
-
-    // 真实 100% 像素缩放对应的 zoom 倍率（F34）
-    val fitRect = viewportTransform.fitRect()
-    val real100Zoom = remember(fitRect.width(), contentSize.width) {
-        (contentSize.width.toFloat() / fitRect.width().coerceAtLeast(1f)).coerceIn(1.25f, 8f)
-    }
-    val realPixelPercent = (viewportTransform.effectiveScale() * 100f).roundToInt().coerceAtLeast(1)
-
-    Box(
+    // 使用 BoxWithConstraints 同步获取同帧约束尺寸，彻底消除抽屉动画/旋转/IME 变化时棋盘、裁剪框与预览图的一帧错位
+    BoxWithConstraints(
         modifier = modifier
             .fillMaxSize()
             .background(backdrop)
-            .clipToBounds()
-            .onSizeChanged { stageSize = it }
-            .focusable()
+            .clipToBounds(),
+    ) {
+        val stageSize = IntSize(constraints.maxWidth, constraints.maxHeight)
+        val viewportTransform = remember(stageSize, contentSize, viewportState.zoom, viewportState.pan, stagePaddingPx) {
+            ViewportTransform(
+                viewportWidth = stageSize.width.toFloat().coerceAtLeast(1f),
+                viewportHeight = stageSize.height.toFloat().coerceAtLeast(1f),
+                contentWidth = contentSize.width.toFloat().coerceAtLeast(1f),
+                contentHeight = contentSize.height.toFloat().coerceAtLeast(1f),
+                zoom = viewportState.zoom,
+                panX = viewportState.pan.x,
+                panY = viewportState.pan.y,
+                paddingPx = stagePaddingPx,
+            )
+        }
+
+        // F18：将可变状态全部通过 rememberUpdatedState 注入稳定手势协程，避免缩放/命中选中时重启 pointerInput！
+        val latestDoc by rememberUpdatedState(doc)
+        val latestContentSize by rememberUpdatedState(contentSize)
+        val latestViewportTransform by rememberUpdatedState(viewportTransform)
+        val latestOutputToDoc by rememberUpdatedState(outputToDocMatrix)
+        val latestDrawMode by rememberUpdatedState(isDrawMode)
+        val latestPrivacyMode by rememberUpdatedState(isPrivacyMode)
+        val latestCropMode by rememberUpdatedState(isCropMode)
+        val latestPerspectiveMode by rememberUpdatedState(isCropMode && perspectiveEditMode)
+        val latestEyedropper by rememberUpdatedState(isEyedropper)
+        val latestBusy by rememberUpdatedState(isBusy)
+        val latestDrawConfig by rememberUpdatedState(drawConfig)
+        val latestPrivacyConfig by rememberUpdatedState(privacyConfig)
+        val latestOnCropChange by rememberUpdatedState(onCropChange)
+        val latestOnPerspectiveChange by rememberUpdatedState(onPerspectiveChange)
+        val latestOnStrokeCommit by rememberUpdatedState(onStrokeCommit)
+        val latestOnPrivacyCommit by rememberUpdatedState(onPrivacyCommit)
+        val latestOnSelectLayer by rememberUpdatedState(onSelectLayer)
+        val latestOnDragLayer by rememberUpdatedState(onDragLayer)
+        val latestOnSampleColor by rememberUpdatedState(onSampleColor)
+        val latestOnTempGesture by rememberUpdatedState(onTemporaryGestureActiveChange)
+
+        fun mapViewportToDoc(pos: Offset): PointNorm? {
+            val outPt = latestViewportTransform.viewportToContent(pos.x, pos.y)
+            val inv = latestOutputToDoc ?: return outPt
+            return EditorCoordinateMath.mapPoint(inv, outPt.x, outPt.y)
+        }
+
+        // 真实 100% 像素缩放对应的 zoom 倍率（F34）
+        val fitRect = viewportTransform.fitRect()
+        val real100Zoom = remember(fitRect.width(), contentSize.width) {
+            (contentSize.width.toFloat() / fitRect.width().coerceAtLeast(1f)).coerceIn(1.25f, 8f)
+        }
+        val realPixelPercent = (viewportTransform.effectiveScale() * 100f).roundToInt().coerceAtLeast(1)
+
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .focusable()
             .onPreviewKeyEvent { ev ->
                 if (ev.type != KeyEventType.KeyDown || isBusy) return@onPreviewKeyEvent false
                 when {
@@ -586,18 +590,36 @@ internal fun EditorCanvasStage(
                     drawRect(scrim, Offset(0f, tl.y), Size(tl.x.coerceAtLeast(0f), rectH))
                     drawRect(scrim, Offset(br.x, tl.y), Size((size.width - br.x).coerceAtLeast(0f), rectH))
 
-                    drawRect(Color.White, Offset(tl.x, tl.y), Size(rectW, rectH), style = Stroke(2.dp.toPx()))
+                    drawRect(Color.White.copy(alpha = 0.92f), Offset(tl.x, tl.y), Size(rectW, rectH), style = Stroke(1.5.dp.toPx()))
                     for (i in 1..2) {
                         val x = tl.x + rectW * i / 3f
                         val y = tl.y + rectH * i / 3f
-                        drawLine(Color.White.copy(alpha = 0.55f), Offset(x, tl.y), Offset(x, br.y), 1.dp.toPx())
-                        drawLine(Color.White.copy(alpha = 0.55f), Offset(tl.x, y), Offset(br.x, y), 1.dp.toPx())
+                        drawLine(Color.White.copy(alpha = 0.45f), Offset(x, tl.y), Offset(x, br.y), 1.dp.toPx())
+                        drawLine(Color.White.copy(alpha = 0.45f), Offset(tl.x, y), Offset(br.x, y), 1.dp.toPx())
                     }
-                    val handleR = 8.dp.toPx()
-                    listOf(Offset(tl.x, tl.y), Offset(br.x, tl.y), Offset(tl.x, br.y), Offset(br.x, br.y)).forEach { pt ->
-                        drawCircle(Color.White, radius = handleR, center = pt)
-                        drawCircle(Color(0xFF256DB0), radius = handleR * 0.55f, center = pt)
-                    }
+                    // 现代 L 形四角折线手柄 + 四边中点条，清晰精确且不遮挡裁切边缘
+                    val arm = minOf(20.dp.toPx(), rectW * 0.28f, rectH * 0.28f).coerceAtLeast(8.dp.toPx())
+                    val armStroke = 3.5.dp.toPx()
+                    val edgeBar = minOf(24.dp.toPx(), rectW * 0.25f, rectH * 0.25f).coerceAtLeast(10.dp.toPx())
+                    // 左上
+                    drawLine(Color.White, Offset(tl.x, tl.y), Offset(tl.x + arm, tl.y), armStroke, cap = StrokeCap.Round)
+                    drawLine(Color.White, Offset(tl.x, tl.y), Offset(tl.x, tl.y + arm), armStroke, cap = StrokeCap.Round)
+                    // 右上
+                    drawLine(Color.White, Offset(br.x, tl.y), Offset(br.x - arm, tl.y), armStroke, cap = StrokeCap.Round)
+                    drawLine(Color.White, Offset(br.x, tl.y), Offset(br.x, tl.y + arm), armStroke, cap = StrokeCap.Round)
+                    // 左下
+                    drawLine(Color.White, Offset(tl.x, br.y), Offset(tl.x + arm, br.y), armStroke, cap = StrokeCap.Round)
+                    drawLine(Color.White, Offset(tl.x, br.y), Offset(tl.x, br.y - arm), armStroke, cap = StrokeCap.Round)
+                    // 右下
+                    drawLine(Color.White, Offset(br.x, br.y), Offset(br.x - arm, br.y), armStroke, cap = StrokeCap.Round)
+                    drawLine(Color.White, Offset(br.x, br.y), Offset(br.x, br.y - arm), armStroke, cap = StrokeCap.Round)
+                    // 四边中点拖拽条
+                    val midX = (tl.x + br.x) * 0.5f
+                    val midY = (tl.y + br.y) * 0.5f
+                    drawLine(Color.White, Offset(midX - edgeBar * 0.5f, tl.y), Offset(midX + edgeBar * 0.5f, tl.y), armStroke, cap = StrokeCap.Round)
+                    drawLine(Color.White, Offset(midX - edgeBar * 0.5f, br.y), Offset(midX + edgeBar * 0.5f, br.y), armStroke, cap = StrokeCap.Round)
+                    drawLine(Color.White, Offset(tl.x, midY - edgeBar * 0.5f), Offset(tl.x, midY + edgeBar * 0.5f), armStroke, cap = StrokeCap.Round)
+                    drawLine(Color.White, Offset(br.x, midY - edgeBar * 0.5f), Offset(br.x, midY + edgeBar * 0.5f), armStroke, cap = StrokeCap.Round)
                 }
 
                 // 选中对象外框（支持透视后的精确四角投影，永不写入导出）
@@ -724,6 +746,7 @@ internal fun EditorCanvasStage(
                     .semantics { contentDescription = "分屏对比分割位置 ${(compareSplitFraction * 100).roundToInt()}%" },
             )
         }
+        }
     }
 }
 
@@ -776,7 +799,7 @@ private fun detectCropHandle(
     val c = EditorCoordinateMath.clampCrop(crop)
     val tl = vt.contentToViewport(c.left * contentSize.width, c.top * contentSize.height)
     val br = vt.contentToViewport(c.right * contentSize.width, c.bottom * contentSize.height)
-    val threshold = 48f
+    val cornerThreshold = 52f
     val corners = listOf(
         "crop:tl" to Offset(tl.x, tl.y),
         "crop:tr" to Offset(br.x, tl.y),
@@ -784,7 +807,16 @@ private fun detectCropHandle(
         "crop:br" to Offset(br.x, br.y),
     )
     corners.forEach { (name, pt) ->
-        if (hypot(pos.x - pt.x, pos.y - pt.y) <= threshold) return name
+        if (hypot(pos.x - pt.x, pos.y - pt.y) <= cornerThreshold) return name
+    }
+    val edgeThreshold = 36f
+    if (pos.y in tl.y..br.y) {
+        if (abs(pos.x - tl.x) <= edgeThreshold) return "crop:l"
+        if (abs(pos.x - br.x) <= edgeThreshold) return "crop:r"
+    }
+    if (pos.x in tl.x..br.x) {
+        if (abs(pos.y - tl.y) <= edgeThreshold) return "crop:t"
+        if (abs(pos.y - br.y) <= edgeThreshold) return "crop:b"
     }
     if (pos.x in tl.x..br.x && pos.y in tl.y..br.y) return "crop:move"
     return null

@@ -435,8 +435,8 @@ internal fun StudioTimelineView(
                                     showVisibility = false,
                                     onToggleMute = {
                                         haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                        // 仅切换 V1 轨道静音态（单步撤销且不破坏单个片段的独立静音状态，避免双次切换失步）
                                         onToggleTrackState(TrackId.V1, null, null, !v1State.muted, null)
-                                        onToggleMuteMainTrack()
                                     },
                                     onToggleLock = { onToggleTrackState(TrackId.V1, !v1State.locked, null, null, null) },
                                     onToggleHide = { onToggleTrackState(TrackId.V1, null, !v1State.hidden, null, null) },

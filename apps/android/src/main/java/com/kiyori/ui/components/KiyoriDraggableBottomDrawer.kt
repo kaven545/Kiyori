@@ -75,6 +75,8 @@ internal fun KiyoriDraggableBottomDrawer(
     modifier: Modifier = Modifier,
     gesturesEnabled: Boolean = true,
     confirmDismiss: () -> Boolean = { true },
+    scrimAlpha: Float = KiyoriSurfaceTokens.modalScrimAlpha,
+    surfaceBorder: androidx.compose.foundation.BorderStroke? = null,
     content: @Composable ColumnScope.() -> Unit,
 ) {
     require(partialVisibleFraction in 0f..1f) {
@@ -125,18 +127,27 @@ internal fun KiyoriDraggableBottomDrawer(
         }
 
         val visibleFraction = 1f - presentedFraction.coerceIn(0f, 1f)
+        // 编辑器类抽屉在半展开时保持轻遮罩以不破坏实时画布原色，上拉到全展开区间平滑过渡到标准模态遮罩。
+        val expandedExtraProgress =
+            if (partialOffsetFraction > 0.01f) {
+                ((partialOffsetFraction - presentedFraction) / partialOffsetFraction).coerceIn(0f, 1f)
+            } else {
+                0f
+            }
+        val effectiveMaxScrim =
+            scrimAlpha + (KiyoriSurfaceTokens.modalScrimAlpha - scrimAlpha).coerceAtLeast(0f) * expandedExtraProgress
         Box(
             modifier =
                 Modifier
                     .fillMaxSize()
                     .background(
-                        MaterialTheme.colorScheme.scrim.copy(alpha = KiyoriSurfaceTokens.modalScrimAlpha * visibleFraction),
+                        MaterialTheme.colorScheme.scrim.copy(alpha = effectiveMaxScrim * visibleFraction),
                     )
                     .clickable(
                         enabled = isVisible,
                         interactionSource = remember { MutableInteractionSource() },
                         indication = null,
-                        onClick = onDismissRequest,
+                        onClick = { if (confirmDismiss()) onDismissRequest() },
                     ),
         )
 
@@ -220,6 +231,7 @@ internal fun KiyoriDraggableBottomDrawer(
             shape = KiyoriUiShapes.sheet,
             color = kiyoriSurfaceColors().sheet,
             contentColor = MaterialTheme.colorScheme.onSurface,
+            border = surfaceBorder,
             tonalElevation = 0.dp,
             shadowElevation = 0.dp,
         ) {

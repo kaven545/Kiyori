@@ -61,4 +61,13 @@
     <string name="image_editor_draft_leave_apply">应用并继续</string>
     <string name="image_editor_draft_leave_discard">放弃更改</string>
     <string name="image_editor_draft_leave_keep">继续编辑</string>
+
+    <string name="image_editor_exit_save_title">是否保存当前编辑？</string>
+    <string name="image_editor_exit_save_body_hub">返回图片编辑首页前，可将当前进度保存为本地草稿（下次可继续编辑），或立即导出图片；选择不保存将放弃本次编辑。</string>
+    <string name="image_editor_exit_save_body_external">离开当前编辑前，可将当前进度保存为本地草稿或立即导出图片；选择不保存将放弃本次编辑。</string>
+    <string name="image_editor_exit_save_draft">保存草稿</string>
+    <string name="image_editor_exit_discard">不保存</string>
+    <string name="image_editor_exit_export">去导出</string>
+    <string name="image_editor_action_edit_on_canvas">收起去画布</string>
+    <string name="image_editor_action_tool_options">参数设置</string>
 </resources>

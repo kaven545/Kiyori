@@ -1,9 +1,9 @@
 package com.kiyori.feature.toolbox.screens.ffmpegtoolbox.studio.ui
 
 import android.graphics.Bitmap
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -20,6 +21,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material.icons.outlined.Add
@@ -42,12 +44,13 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FilledTonalIconButton
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -60,13 +63,13 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.kiyori.design.theme.KiyoriSemanticTone
 import com.kiyori.design.theme.KiyoriUiShapes
 import com.kiyori.design.theme.kiyoriSurfaceColors
 import com.kiyori.feature.toolbox.screens.ffmpegtoolbox.studio.CorruptedProjectInfo
@@ -76,6 +79,8 @@ import com.kiyori.feature.toolbox.screens.ffmpegtoolbox.studio.MediaStudioState
 import com.kiyori.feature.toolbox.screens.ffmpegtoolbox.studio.ProjectSummary
 import com.kiyori.feature.toolbox.screens.ffmpegtoolbox.studio.formatTimecodeMs
 import com.kiyori.ui.components.KiyoriConfirmDialog
+import com.kiyori.ui.components.KiyoriSemanticIconBadge
+import com.kiyori.ui.components.KiyoriStateMessage
 import com.kiyori.ui.components.KiyoriStatusBarSurface
 import com.kiyori.ui.components.KiyoriTextInputDialog
 import java.text.SimpleDateFormat
@@ -86,13 +91,14 @@ internal enum class StudioQuickAction(
     val title: String,
     val subtitle: String,
     val icon: ImageVector,
+    val tone: KiyoriSemanticTone,
 ) {
-    NEW_TIMELINE("多轨精剪", "视频/音频/画中画", Icons.Outlined.MovieCreation),
-    AI_COPILOT("AI 协同剪辑", "自然语言自动剪辑", Icons.Outlined.AutoAwesome),
-    AUTO_SUBTITLE("智能字幕", "分段语音 + SRT", Icons.Outlined.Subtitles),
-    AUDIO_STUDIO("音频提取混音", "双轨与动态闪避", Icons.Outlined.Audiotrack),
-    GIF_MAKER("动图制作", "高清调色板 GIF", Icons.Outlined.GifBox),
-    FFMPEG_PRO("FFmpeg 终端", "批处理与原生命令", Icons.Outlined.Terminal),
+    NEW_TIMELINE("多轨精剪", "视频/音频/画中画", Icons.Outlined.MovieCreation, KiyoriSemanticTone.BLUE),
+    AI_COPILOT("AI 协同剪辑", "自然语言自动剪辑", Icons.Outlined.AutoAwesome, KiyoriSemanticTone.PURPLE),
+    AUTO_SUBTITLE("智能字幕", "分段语音 + SRT", Icons.Outlined.Subtitles, KiyoriSemanticTone.ORANGE),
+    AUDIO_STUDIO("音频提取混音", "双轨与动态闪避", Icons.Outlined.Audiotrack, KiyoriSemanticTone.CYAN),
+    GIF_MAKER("动图制作", "高清调色板 GIF", Icons.Outlined.GifBox, KiyoriSemanticTone.PINK),
+    FFMPEG_PRO("FFmpeg 终端", "批处理与原生命令", Icons.Outlined.Terminal, KiyoriSemanticTone.GREEN),
 }
 
 @Composable
@@ -129,29 +135,33 @@ internal fun StudioHubView(
             color = MaterialTheme.colorScheme.surface,
             modifier = Modifier.fillMaxWidth(),
         ) {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(56.dp)
-                    .padding(horizontal = 8.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                IconButton(onClick = onBack) {
-                    Icon(Icons.AutoMirrored.Outlined.ArrowBack, contentDescription = "返回")
-                }
-                Text(
-                    text = "剪辑",
-                    style = MaterialTheme.typography.titleLarge,
-                    fontWeight = FontWeight.SemiBold,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.weight(1f).padding(horizontal = 4.dp),
-                )
-                FilledTonalIconButton(
-                    onClick = { onQuickAction(StudioQuickAction.FFMPEG_PRO) },
+            Column {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(56.dp)
+                        .padding(horizontal = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Icon(Icons.Outlined.Terminal, contentDescription = "高级 FFmpeg 终端")
+                    IconButton(onClick = onBack, modifier = Modifier.size(48.dp)) {
+                        Icon(Icons.AutoMirrored.Outlined.ArrowBack, contentDescription = "返回")
+                    }
+                    Text(
+                        text = "剪辑",
+                        style = MaterialTheme.typography.titleLarge,
+                        fontWeight = FontWeight.SemiBold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f).padding(horizontal = 4.dp),
+                    )
+                    FilledTonalIconButton(
+                        onClick = { onQuickAction(StudioQuickAction.FFMPEG_PRO) },
+                        modifier = Modifier.padding(end = 6.dp).size(42.dp),
+                    ) {
+                        Icon(Icons.Outlined.Terminal, contentDescription = "高级 FFmpeg 终端", modifier = Modifier.size(20.dp))
+                    }
                 }
+                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))
             }
         }
 
@@ -164,85 +174,77 @@ internal fun StudioHubView(
                 .widthIn(max = 920.dp)
                 .fillMaxSize(),
             contentPadding = PaddingValues(16.dp),
-            verticalArrangement = Arrangement.spacedBy(16.dp),
+            verticalArrangement = Arrangement.spacedBy(14.dp),
         ) {
-            // Hero Create Card
+            // 现代 Material 3 主创作卡片（实色 surface 卡片 + 语义色图标徽标，与图片编辑首页视觉统一）
             item {
-                val primary = MaterialTheme.colorScheme.primary
-                val tertiary = MaterialTheme.colorScheme.tertiary
                 Surface(
                     shape = KiyoriUiShapes.card,
-                    color = MaterialTheme.colorScheme.primaryContainer,
+                    color = surfaceColors.card,
+                    border = BorderStroke(0.5.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f)),
                     modifier = Modifier.fillMaxWidth(),
                 ) {
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .background(
-                                Brush.linearGradient(
-                                    colors = listOf(primary.copy(alpha = 0.16f), tertiary.copy(alpha = 0.12f)),
-                                ),
-                            )
-                            .padding(20.dp),
+                    Column(
+                        modifier = Modifier.padding(18.dp),
+                        verticalArrangement = Arrangement.spacedBy(14.dp),
                     ) {
-                        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(12.dp),
-                            ) {
-                                Surface(shape = KiyoriUiShapes.control, color = MaterialTheme.colorScheme.primary) {
-                                    Icon(
-                                        imageVector = Icons.Outlined.MovieCreation,
-                                        contentDescription = null,
-                                        tint = MaterialTheme.colorScheme.onPrimary,
-                                        modifier = Modifier.padding(12.dp).size(26.dp),
-                                    )
-                                }
-                                Column(modifier = Modifier.weight(1f)) {
-                                    Text(
-                                        text = "开始创作",
-                                        style = MaterialTheme.typography.headlineSmall,
-                                        fontWeight = FontWeight.Bold,
-                                        color = MaterialTheme.colorScheme.onPrimaryContainer,
-                                    )
-                                    Text(
-                                        text = "导入视频、图片或音频，进入专业多轨剪辑并随时召唤 AI 协同精修",
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.84f),
-                                    )
-                                }
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(12.dp),
+                        ) {
+                            KiyoriSemanticIconBadge(
+                                imageVector = Icons.Outlined.MovieCreation,
+                                tone = KiyoriSemanticTone.BLUE,
+                                toneIsAuthoritative = true,
+                                contentDescription = null,
+                                containerSize = 44.dp,
+                                iconSize = 24.dp,
+                                shape = KiyoriUiShapes.control,
+                            )
+                            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                Text(
+                                    text = "开始视频剪辑",
+                                    style = MaterialTheme.typography.titleMedium,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = MaterialTheme.colorScheme.onSurface,
+                                )
+                                Text(
+                                    text = "导入视频、照片或音频，多轨时间轴精剪并随时调用 AI 协同",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
                             }
+                        }
 
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        ) {
+                            Button(
+                                onClick = onImportNewProject,
+                                shape = KiyoriUiShapes.control,
+                                modifier = Modifier.weight(1f).heightIn(min = 50.dp),
                             ) {
-                                Button(
-                                    onClick = onImportNewProject,
-                                    shape = KiyoriUiShapes.control,
-                                    modifier = Modifier.weight(1f).height(48.dp),
-                                ) {
-                                    Icon(Icons.Outlined.Add, contentDescription = null, modifier = Modifier.size(18.dp))
-                                    Spacer(Modifier.width(6.dp))
-                                    Text("导入素材新建剪辑", maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                }
-                                FilledTonalButton(
-                                    onClick = if (state.activeProject.videoClips.isNotEmpty() || state.activeProject.audioClips.isNotEmpty()) {
-                                        onContinueCurrent
+                                Icon(Icons.Outlined.Add, contentDescription = null, modifier = Modifier.size(20.dp))
+                                Spacer(Modifier.width(6.dp))
+                                Text("导入素材新建剪辑", style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            }
+                            OutlinedButton(
+                                onClick = if (state.activeProject.videoClips.isNotEmpty() || state.activeProject.audioClips.isNotEmpty()) {
+                                    onContinueCurrent
+                                } else {
+                                    onCreateEmptyProject
+                                },
+                                shape = KiyoriUiShapes.control,
+                                modifier = Modifier.heightIn(min = 50.dp),
+                            ) {
+                                Text(
+                                    if (state.activeProject.videoClips.isNotEmpty() || state.activeProject.audioClips.isNotEmpty()) {
+                                        "继续当前"
                                     } else {
-                                        onCreateEmptyProject
+                                        "空白工程"
                                     },
-                                    shape = KiyoriUiShapes.control,
-                                    modifier = Modifier.height(48.dp),
-                                ) {
-                                    Text(
-                                        if (state.activeProject.videoClips.isNotEmpty() || state.activeProject.audioClips.isNotEmpty()) {
-                                            "继续当前"
-                                        } else {
-                                            "空白工程"
-                                        },
-                                    )
-                                }
+                                )
                             }
                         }
                     }
@@ -334,27 +336,24 @@ internal fun StudioHubView(
                 item {
                     Surface(
                         shape = KiyoriUiShapes.card,
-                        color = MaterialTheme.colorScheme.surfaceContainerLow,
+                        color = surfaceColors.card,
+                        border = BorderStroke(0.5.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f)),
                         modifier = Modifier.fillMaxWidth(),
                     ) {
-                        Column(
-                            modifier = Modifier.fillMaxWidth().padding(28.dp),
-                            horizontalAlignment = Alignment.CenterHorizontally,
-                            verticalArrangement = Arrangement.spacedBy(8.dp),
-                        ) {
-                            Icon(
-                                imageVector = Icons.Outlined.VideoLibrary,
-                                contentDescription = null,
-                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                modifier = Modifier.size(36.dp),
-                            )
-                            Text("暂无剪辑草稿", style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.onSurface)
-                            Text(
-                                text = "所有剪辑进度会自动原子保存并保留上一合法备份，与 AI 助手协同编辑也能无缝接续。",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-                        }
+                        KiyoriStateMessage(
+                            title = "暂无剪辑草稿",
+                            description = "所有剪辑进度会自动原子保存并保留备份，与 AI 助手协同编辑也能无缝接续。",
+                            badge = {
+                                KiyoriSemanticIconBadge(
+                                    imageVector = Icons.Outlined.VideoLibrary,
+                                    tone = KiyoriSemanticTone.BLUE,
+                                    contentDescription = null,
+                                    containerSize = 44.dp,
+                                    iconSize = 22.dp,
+                                    shape = CircleShape,
+                                )
+                            },
+                        )
                     }
                 }
             } else {
@@ -480,39 +479,39 @@ private fun QuickToolTile(
     Surface(
         onClick = onClick,
         shape = KiyoriUiShapes.card,
-        color = MaterialTheme.colorScheme.surfaceContainerLow,
-        modifier = modifier.border(
-            width = 1.dp,
-            color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f),
-            shape = KiyoriUiShapes.card,
-        ),
+        color = kiyoriSurfaceColors().card,
+        border = BorderStroke(0.5.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f)),
+        modifier = modifier,
     ) {
         Column(
-            modifier = Modifier.padding(12.dp),
-            verticalArrangement = Arrangement.spacedBy(6.dp),
+            modifier = Modifier.padding(14.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            Surface(shape = KiyoriUiShapes.small, color = MaterialTheme.colorScheme.secondaryContainer) {
-                Icon(
-                    imageVector = action.icon,
-                    contentDescription = null,
-                    tint = MaterialTheme.colorScheme.onSecondaryContainer,
-                    modifier = Modifier.padding(8.dp).size(20.dp),
+            KiyoriSemanticIconBadge(
+                imageVector = action.icon,
+                tone = action.tone,
+                toneIsAuthoritative = true,
+                contentDescription = null,
+                containerSize = 36.dp,
+                iconSize = 20.dp,
+                shape = KiyoriUiShapes.small,
+            )
+            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text(
+                    text = action.title,
+                    style = MaterialTheme.typography.labelLarge,
+                    fontWeight = FontWeight.SemiBold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                Text(
+                    text = action.subtitle,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
                 )
             }
-            Text(
-                text = action.title,
-                style = MaterialTheme.typography.labelLarge,
-                fontWeight = FontWeight.Medium,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-            Text(
-                text = action.subtitle,
-                style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
         }
     }
 }
@@ -551,14 +550,12 @@ private fun DraftProjectCard(
     Surface(
         onClick = { if (batchMode) onToggleBatchSelect() else onOpen() },
         shape = KiyoriUiShapes.card,
-        color = MaterialTheme.colorScheme.surfaceContainerLow,
-        modifier = Modifier
-            .fillMaxWidth()
-            .border(
-                width = if (isActive || batchSelected) 1.5.dp else 1.dp,
-                color = if (isActive || batchSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f),
-                shape = KiyoriUiShapes.card,
-            ),
+        color = kiyoriSurfaceColors().card,
+        border = BorderStroke(
+            width = if (isActive || batchSelected) 1.5.dp else 0.5.dp,
+            color = if (isActive || batchSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f),
+        ),
+        modifier = Modifier.fillMaxWidth(),
     ) {
         Row(
             modifier = Modifier.fillMaxWidth().padding(12.dp),

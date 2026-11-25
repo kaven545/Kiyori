@@ -2,6 +2,7 @@ package com.kiyori.feature.toolbox.screens.imageprocessing
 
 import android.graphics.Color as AndroidColor
 import android.os.Build
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -24,13 +25,13 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
@@ -39,18 +40,41 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.ai.assistance.operit.R
 import com.kiyori.data.imageprocessing.*
+import com.kiyori.design.theme.KiyoriSemanticTone
 import com.kiyori.design.theme.KiyoriUiShapes
 import com.kiyori.ui.components.KiyoriCompactTextField
 import com.kiyori.ui.components.KiyoriModalBottomDrawer
+import com.kiyori.ui.components.KiyoriSemanticIconBadge
+import com.kiyori.ui.components.KiyoriTextInputDialog
 import java.util.Locale
 import kotlin.math.abs
 import kotlin.math.roundToInt
+
+internal fun EditorToolGroup.semanticTone(): KiyoriSemanticTone = when (this) {
+    EditorToolGroup.BASIC -> KiyoriSemanticTone.BLUE
+    EditorToolGroup.COLOR -> KiyoriSemanticTone.ORANGE
+    EditorToolGroup.ANNOTATE -> KiyoriSemanticTone.PINK
+    EditorToolGroup.PRIVACY -> KiyoriSemanticTone.CYAN
+    EditorToolGroup.COMPOSE -> KiyoriSemanticTone.PURPLE
+    EditorToolGroup.ENHANCE -> KiyoriSemanticTone.GREEN
+}
+
+internal fun EditorToolGroup.iconVector(): ImageVector = when (this) {
+    EditorToolGroup.BASIC -> Icons.Outlined.Crop
+    EditorToolGroup.COLOR -> Icons.Outlined.Tune
+    EditorToolGroup.ANNOTATE -> Icons.Outlined.Brush
+    EditorToolGroup.PRIVACY -> Icons.Outlined.GridOn
+    EditorToolGroup.COMPOSE -> Icons.Outlined.Layers
+    EditorToolGroup.ENHANCE -> Icons.Outlined.AutoAwesome
+}
 
 private val paletteSwatches = listOf(
     AndroidColor.WHITE,
@@ -67,10 +91,10 @@ private val paletteSwatches = listOf(
 )
 
 /**
- * 统一非模态工具属性面板（手机底部可展开/收起区与宽屏右侧栏共用同一实现，F38/F39）：
- * - 固定稳定标题/操作区：始终保留取消、应用（无更改时准确禁用，不忽隐忽现跳动）、展开/收起与关闭；
- * - 组内子工具标签：将 6 组下的 2–4 个子工具清晰呈现，一键切换；
- * - 参数内容区独立滚动，画布持续可见可交互。
+ * 统一工具属性检查器（手机端复用浏览器同款三态可拖拽底部抽屉，宽屏/横屏作为右侧属性栏共用同一实现）：
+ * - 浏览器抽屉同款语义色图标徽标头部 + 组内子工具切换标签；
+ * - 宽敞可滚动正文区，支持上拉至全屏展开；
+ * - 直接画布交互工具提供“收起去画布”快捷入口；有未应用草案时固定底部主操作栏（放弃更改 / 应用修改）。
  */
 @Composable
 internal fun EditorActiveToolPanel(
@@ -83,9 +107,8 @@ internal fun EditorActiveToolPanel(
     onPrivacyConfigChange: (InteractivePrivacyConfig) -> Unit,
     perspectiveEditMode: Boolean,
     onPerspectiveEditModeChange: (Boolean) -> Unit,
-    showExpandToggle: Boolean,
-    panelExpanded: Boolean,
-    onTogglePanelExpanded: () -> Unit,
+    inBottomDrawer: Boolean,
+    onCollapseToCanvas: (() -> Unit)?,
     onClosePanel: () -> Unit,
     onSelectToolInGroup: (EditorToolCategory) -> Unit,
     onPickOverlayImages: () -> Unit,
@@ -127,77 +150,80 @@ internal fun EditorActiveToolPanel(
         vm.consumeEyedropperSample(sample.seq)
     }
 
+    val containerColor = if (inBottomDrawer) MaterialTheme.colorScheme.surface else MaterialTheme.colorScheme.surfaceContainerLow
+
     Surface(
-        color = MaterialTheme.colorScheme.surfaceContainerLow,
-        tonalElevation = 1.dp,
+        color = containerColor,
+        tonalElevation = 0.dp,
         modifier = modifier,
     ) {
-        Column(Modifier.fillMaxWidth()) {
-            // 1. 稳定固定头：标题 + 展开/收起 + 恒定占位的取消/应用 + 关闭（F39）
+        Column(Modifier.fillMaxSize()) {
+            // 1. 浏览器抽屉同款语义头部：彩色语义图标徽标 + 清晰标题 + 画布直操入口 + 关闭
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(start = 12.dp, end = 4.dp, top = 4.dp, bottom = 2.dp),
+                    .padding(start = 16.dp, end = 8.dp, top = if (inBottomDrawer) 2.dp else 10.dp, bottom = 8.dp),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(4.dp),
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
             ) {
-                Text(
-                    text = tool.title,
-                    style = MaterialTheme.typography.titleSmall,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.weight(1f),
+                KiyoriSemanticIconBadge(
+                    imageVector = tool.group.iconVector(),
+                    tone = tool.group.semanticTone(),
+                    toneIsAuthoritative = true,
+                    contentDescription = null,
+                    containerSize = 34.dp,
+                    iconSize = 18.dp,
+                    shape = KiyoriUiShapes.control,
                 )
-                if (tool != EditorToolCategory.BATCH) {
-                    TextButton(
-                        enabled = hasDraft && !busy,
-                        onClick = vm::cancelToolDraft,
-                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
-                        modifier = Modifier.heightIn(min = 40.dp),
-                    ) {
-                        Text(stringResource(R.string.image_editor_action_cancel))
-                    }
-                    FilledTonalButton(
-                        enabled = hasDraft && !busy,
-                        onClick = { vm.applyToolDraft("应用${tool.title}") },
-                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp),
-                        modifier = Modifier.heightIn(min = 40.dp),
-                    ) {
-                        Icon(Icons.Outlined.Check, null, Modifier.size(16.dp))
-                        Spacer(Modifier.width(4.dp))
-                        Text(stringResource(R.string.image_editor_action_apply))
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = tool.title,
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.SemiBold,
+                        color = MaterialTheme.colorScheme.onSurface,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    if (hasDraft) {
+                        Text(
+                            text = "有未应用的预览修改",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.primary,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
                     }
                 }
-                if (showExpandToggle) {
-                    IconButton(
-                        onClick = onTogglePanelExpanded,
-                        modifier = Modifier.size(44.dp),
+                if (inBottomDrawer && tool.isDirectCanvasTool() && onCollapseToCanvas != null) {
+                    FilledTonalButton(
+                        enabled = !busy,
+                        onClick = onCollapseToCanvas,
+                        shape = KiyoriUiShapes.pill,
+                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp),
+                        modifier = Modifier.heightIn(min = 38.dp),
                     ) {
-                        Icon(
-                            imageVector = if (panelExpanded) Icons.Outlined.KeyboardArrowDown else Icons.Outlined.KeyboardArrowUp,
-                            contentDescription = stringResource(
-                                if (panelExpanded) R.string.image_editor_action_collapse_panel else R.string.image_editor_action_expand_panel,
-                            ),
-                        )
+                        Icon(Icons.Outlined.TouchApp, null, Modifier.size(16.dp))
+                        Spacer(Modifier.width(4.dp))
+                        Text(stringResource(R.string.image_editor_action_edit_on_canvas), style = MaterialTheme.typography.labelMedium)
                     }
                 }
                 IconButton(
                     enabled = !busy,
                     onClick = onClosePanel,
-                    modifier = Modifier.size(44.dp),
+                    modifier = Modifier.size(48.dp),
                 ) {
                     Icon(Icons.Outlined.Close, stringResource(R.string.image_editor_action_close))
                 }
             }
 
-            // 2. 组内子工具切换行（当同组有多个工具时展示，保持 1 次点击切换）
+            // 2. 组内子工具切换行（同组多工具一键直达）
             if (groupTools.size > 1 && !(doc == null && tool == EditorToolCategory.BATCH)) {
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
                         .horizontalScroll(rememberScrollState())
-                        .padding(horizontal = 12.dp, vertical = 2.dp),
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        .padding(start = 16.dp, end = 16.dp, bottom = 10.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
                     groupTools.forEach { sub ->
                         val isSel = sub == tool
@@ -206,22 +232,29 @@ internal fun EditorActiveToolPanel(
                             selected = isSel,
                             enabled = enabledSub,
                             onClick = { onSelectToolInGroup(sub) },
-                            label = { Text(sub.title, maxLines = 1) },
+                            shape = KiyoriUiShapes.control,
+                            label = {
+                                Text(
+                                    text = sub.title,
+                                    fontWeight = if (isSel) FontWeight.SemiBold else FontWeight.Normal,
+                                    maxLines = 1,
+                                )
+                            },
                         )
                     }
                 }
             }
 
-            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f))
+            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))
 
-            // 3. 独立滚动的参数正文区
+            // 3. 舒展独立滚动的参数正文区（上拉抽屉可完整展开浏览）
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .weight(1f, fill = false)
+                    .weight(1f)
                     .verticalScroll(rememberScrollState())
-                    .padding(horizontal = 12.dp, vertical = 10.dp),
-                verticalArrangement = Arrangement.spacedBy(10.dp),
+                    .padding(horizontal = 16.dp, vertical = 12.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
                 when (tool) {
                     EditorToolCategory.CROP -> if (doc != null) CropGeometryPanel(doc, vm, busy, perspectiveEditMode, onPerspectiveEditModeChange)
@@ -275,6 +308,38 @@ internal fun EditorActiveToolPanel(
                         onSaveBatchItemSaf = onSaveBatchItemSaf,
                         onShareBatchResults = onShareBatchResults,
                     )
+                }
+                Spacer(Modifier.height(4.dp))
+            }
+
+            // 4. 固定底部确认栏：有未应用修改时始终停驻在抽屉底部，随时一键取消或应用（永不随正文滚走）
+            if (tool != EditorToolCategory.BATCH && hasDraft) {
+                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp, vertical = 10.dp),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    OutlinedButton(
+                        enabled = !busy,
+                        onClick = vm::cancelToolDraft,
+                        shape = KiyoriUiShapes.control,
+                        modifier = Modifier.weight(1f).heightIn(min = 46.dp),
+                    ) {
+                        Text(stringResource(R.string.image_editor_action_cancel))
+                    }
+                    Button(
+                        enabled = !busy,
+                        onClick = { vm.applyToolDraft("应用${tool.title}") },
+                        shape = KiyoriUiShapes.control,
+                        modifier = Modifier.weight(1f).heightIn(min = 46.dp),
+                    ) {
+                        Icon(Icons.Outlined.Check, null, Modifier.size(18.dp))
+                        Spacer(Modifier.width(6.dp))
+                        Text(stringResource(R.string.image_editor_action_apply))
+                    }
                 }
             }
         }
@@ -558,34 +623,49 @@ private fun AdjustmentsPanel(doc: ImageEditorDocument, vm: ImageEditorViewModel,
     var selectedKey by rememberSaveable { mutableStateOf("exposure") }
     val activeDef = adjustParams.firstOrNull { it.key == selectedKey } ?: adjustParams.first()
     val currentVal = activeDef.getter(doc.adjustments)
+    val modifiedCount = adjustParams.count { abs(it.getter(doc.adjustments)) > 0.005f }
 
-    Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+        Text(
+            text = if (modifiedCount > 0) "已调整 $modifiedCount 项参数" else "选择参数后拖动微调，点数值可精确输入",
+            style = MaterialTheme.typography.bodySmall,
+            color = if (modifiedCount > 0) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.weight(1f),
+        )
+        TextButton(enabled = !busy && !doc.adjustments.isNeutral(), onClick = {
+            vm.updateToolDraft { it.copy(adjustments = ImageAdjustments()) }
+        }) { Text("全部复位") }
+    }
+
+    Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         adjustParams.forEach { def ->
             val nonZero = abs(def.getter(doc.adjustments)) > 0.005f
             FilterChip(
                 selected = def.key == activeDef.key,
                 onClick = { selectedKey = def.key },
+                shape = KiyoriUiShapes.control,
                 label = { Text(if (nonZero) "${def.title} •" else def.title) },
             )
         }
     }
 
-    NumericSliderRow(
-        label = activeDef.title,
-        value = currentVal,
-        range = activeDef.range,
-        suffix = if (activeDef.key == "exposure") " EV" else "",
-        defaultValue = 0f,
-        enabled = !busy,
-        scaleDisplay = if (activeDef.key == "exposure") 1f else 100f,
-        onValueChange = { v -> vm.updateToolDraft { cur -> cur.copy(adjustments = activeDef.setter(cur.adjustments, v)) } },
-    )
-
-    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-        Text("支持精确输入；应用后合并为单步历史。", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.weight(1f))
-        TextButton(enabled = !busy && !doc.adjustments.isNeutral(), onClick = {
-            vm.updateToolDraft { it.copy(adjustments = ImageAdjustments()) }
-        }) { Text("全部复位") }
+    Surface(
+        shape = KiyoriUiShapes.card,
+        color = MaterialTheme.colorScheme.surfaceContainerLow,
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        Box(Modifier.padding(horizontal = 14.dp, vertical = 12.dp)) {
+            NumericSliderRow(
+                label = activeDef.title,
+                value = currentVal,
+                range = activeDef.range,
+                suffix = if (activeDef.key == "exposure") " EV" else "",
+                defaultValue = 0f,
+                enabled = !busy,
+                scaleDisplay = if (activeDef.key == "exposure") 1f else 100f,
+                onValueChange = { v -> vm.updateToolDraft { cur -> cur.copy(adjustments = activeDef.setter(cur.adjustments, v)) } },
+            )
+        }
     }
 }
 
@@ -1794,7 +1874,7 @@ internal fun BatchProcessingPanel(
 }
 
 // =========================================================================
-// 共用控件：精确滑杆（支持中间输入/拒绝 NaN/聚焦不抢改 F33）、48dp 色板（F42）、无障碍微调
+// 共用控件：现代 Material 3 精确滑杆（点击数值胶囊弹出精确输入，界面清爽无杂乱文本框）、48dp 色板与 HEX 弹窗
 // =========================================================================
 @Composable
 private fun NumericSliderRow(
@@ -1811,93 +1891,97 @@ private fun NumericSliderRow(
         if (scaleDisplay >= 10f) "${(value * scaleDisplay).roundToInt()}"
         else String.format(Locale.ROOT, "%.2f", value).trimEnd('0').trimEnd('.')
     }
-    var focused by remember { mutableStateOf(false) }
-    var text by remember { mutableStateOf(formatted) }
-    var inputInvalid by remember { mutableStateOf(false) }
-    val focusManager = LocalFocusManager.current
-
-    // F33：仅在未聚焦时同步外部滑杆值，避免用户键入 "-" / "0." 等中间字符时被强制重置
-    LaunchedEffect(formatted, focused) {
-        if (!focused) {
-            text = formatted
-            inputInvalid = false
-        }
-    }
-
-    fun tryCommit(raw: String, showErrOnEmpty: Boolean) {
-        val cleaned = raw.trim().replace(',', '.')
-        if (cleaned.isEmpty() || cleaned == "-" || cleaned == "." || cleaned == "-.") {
-            inputInvalid = showErrOnEmpty
-            return
-        }
-        val parsed = cleaned.toFloatOrNull()
-        if (parsed == null || !parsed.isFinite()) {
-            inputInvalid = true
-            return
-        }
-        val actual = parsed / scaleDisplay
-        if (actual < range.start - 1e-4f || actual > range.endInclusive + 1e-4f) {
-            inputInvalid = true
-            return
-        }
-        inputInvalid = false
-        onValueChange(actual.coerceIn(range.start, range.endInclusive))
-    }
+    var showNumericDialog by remember { mutableStateOf(false) }
+    val displaySuffix = suffix.trim()
+    val valuePillText = if (displaySuffix.isEmpty()) formatted else "$formatted$displaySuffix"
+    val minDisplay = if (scaleDisplay >= 10f) "${(range.start * scaleDisplay).roundToInt()}" else String.format(Locale.ROOT, "%.2f", range.start).trimEnd('0').trimEnd('.')
+    val maxDisplay = if (scaleDisplay >= 10f) "${(range.endInclusive * scaleDisplay).roundToInt()}" else String.format(Locale.ROOT, "%.2f", range.endInclusive).trimEnd('0').trimEnd('.')
 
     Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            Text(label, style = MaterialTheme.typography.labelMedium, modifier = Modifier.weight(1f))
-            KiyoriCompactTextField(
-                value = text,
-                onValueChange = { raw ->
-                    text = raw
-                    tryCommit(raw, showErrOnEmpty = false)
-                },
-                modifier = Modifier
-                    .width(80.dp)
-                    .onFocusChanged { f ->
-                        val wasFocused = focused
-                        focused = f.isFocused
-                        if (wasFocused && !f.isFocused) {
-                            tryCommit(text, showErrOnEmpty = true)
-                            if (inputInvalid) {
-                                text = formatted
-                                inputInvalid = false
-                            }
-                        }
-                    },
-                singleLine = true,
-                enabled = enabled,
-                isError = inputInvalid,
-                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal, imeAction = ImeAction.Done),
-                keyboardActions = KeyboardActions(onDone = {
-                    tryCommit(text, showErrOnEmpty = true)
-                    focusManager.clearFocus()
-                }),
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Text(
+                text = label,
+                style = MaterialTheme.typography.labelLarge,
+                color = MaterialTheme.colorScheme.onSurface,
+                modifier = Modifier.weight(1f),
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
             )
-            if (suffix.isNotEmpty()) {
-                Text(suffix.trim(), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            }
             if (abs(value - defaultValue) > 0.005f) {
-                IconButton(enabled = enabled, onClick = { onValueChange(defaultValue) }, modifier = Modifier.size(44.dp)) {
-                    Icon(Icons.Outlined.Refresh, "复位$label", Modifier.size(18.dp))
+                Surface(
+                    onClick = { onValueChange(defaultValue) },
+                    enabled = enabled,
+                    shape = KiyoriUiShapes.small,
+                    color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                ) {
+                    Text(
+                        text = stringResource(R.string.image_editor_action_reset),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+                    )
                 }
+            }
+            Surface(
+                onClick = { showNumericDialog = true },
+                enabled = enabled,
+                shape = KiyoriUiShapes.small,
+                color = MaterialTheme.colorScheme.surfaceContainerHighest,
+                border = BorderStroke(0.5.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f)),
+                modifier = Modifier.semantics { contentDescription = "点击精确输入$label：$valuePillText" },
+            ) {
+                Text(
+                    text = valuePillText,
+                    style = MaterialTheme.typography.labelMedium.copy(fontFamily = FontFamily.Monospace),
+                    fontWeight = FontWeight.Medium,
+                    color = MaterialTheme.colorScheme.onSurface,
+                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+                )
             }
         }
         Slider(
             value = value.coerceIn(range.start, range.endInclusive),
-            onValueChange = {
-                inputInvalid = false
-                onValueChange(it)
-            },
+            onValueChange = onValueChange,
             valueRange = range,
             enabled = enabled,
-            modifier = Modifier.fillMaxWidth().semantics { contentDescription = "$label $formatted$suffix" },
+            modifier = Modifier.fillMaxWidth().semantics { contentDescription = "$label $valuePillText" },
+        )
+    }
+
+    if (showNumericDialog) {
+        KiyoriTextInputDialog(
+            title = "精确输入：$label",
+            initialValue = formatted,
+            label = "允许范围 $minDisplay .. $maxDisplay${if (displaySuffix.isNotEmpty()) " ($displaySuffix)" else ""}",
+            confirmText = stringResource(R.string.image_editor_action_apply),
+            validate = { raw ->
+                val cleaned = raw.trim().replace(',', '.')
+                val parsed = cleaned.toFloatOrNull()
+                val actual = parsed?.div(scaleDisplay)
+                when {
+                    parsed == null || !parsed.isFinite() -> "请输入有效数字"
+                    actual == null || actual < range.start - 1e-4f || actual > range.endInclusive + 1e-4f -> "超出范围 $minDisplay .. $maxDisplay"
+                    else -> null
+                }
+            },
+            onDismiss = { showNumericDialog = false },
+            onConfirm = { raw ->
+                val cleaned = raw.trim().replace(',', '.')
+                val parsed = cleaned.toFloatOrNull()
+                if (parsed != null && parsed.isFinite()) {
+                    onValueChange((parsed / scaleDisplay).coerceIn(range.start, range.endInclusive))
+                }
+                showNumericDialog = false
+            },
         )
     }
 }
 
-/** F42：每个色板拥有独立 48×48dp 触达容器（零相邻命中冲突）、RadioButton 语义与非颜色勾选标识。 */
+/** F42：每个色板拥有独立 48×48dp 触达容器（零相邻命中冲突）、RadioButton 语义、非颜色勾选标识与无跳焦 HEX 弹窗。 */
 @Composable
 private fun ColorSwatchRow(
     selectedColor: Int,
@@ -1907,10 +1991,11 @@ private fun ColorSwatchRow(
     onSelect: (Int) -> Unit,
     onToggleEyedropper: (() -> Unit)? = null,
 ) {
-    var hexText by remember(selectedColor) {
-        mutableStateOf(String.format(Locale.ROOT, "#%08X", selectedColor))
+    var showHexDialog by remember { mutableStateOf(false) }
+    val hexLabel = remember(selectedColor) {
+        if (selectedColor == AndroidColor.TRANSPARENT) "透明"
+        else String.format(Locale.ROOT, "#%06X", selectedColor and 0xFFFFFF)
     }
-    var hexInvalid by remember(selectedColor) { mutableStateOf(false) }
 
     Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(2.dp), verticalAlignment = Alignment.CenterVertically) {
         if (onToggleEyedropper != null) {
@@ -1955,26 +2040,38 @@ private fun ColorSwatchRow(
             }
         }
         Spacer(Modifier.width(4.dp))
-        KiyoriCompactTextField(
-            value = hexText,
-            onValueChange = { raw ->
-                hexText = raw
-                val cleaned = raw.trim()
-                val parsed = if (cleaned.startsWith("#") && (cleaned.length == 7 || cleaned.length == 9)) {
-                    runCatching { AndroidColor.parseColor(cleaned) }.getOrNull()
-                } else null
-                if (parsed != null) {
-                    hexInvalid = false
-                    onSelect(parsed)
-                } else {
-                    hexInvalid = cleaned.isNotEmpty()
-                }
-            },
-            modifier = Modifier.width(112.dp),
-            singleLine = true,
+        OutlinedButton(
             enabled = enabled,
-            isError = hexInvalid,
-            label = { Text("HEX") },
+            onClick = { showHexDialog = true },
+            shape = KiyoriUiShapes.control,
+            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
+            modifier = Modifier.heightIn(min = 40.dp),
+        ) {
+            Text(
+                text = hexLabel,
+                style = MaterialTheme.typography.labelMedium.copy(fontFamily = FontFamily.Monospace),
+            )
+        }
+    }
+
+    if (showHexDialog) {
+        KiyoriTextInputDialog(
+            title = "自定义 HEX 颜色",
+            initialValue = String.format(Locale.ROOT, "#%08X", selectedColor),
+            label = "格式 #RRGGBB 或 #AARRGGBB",
+            confirmText = stringResource(R.string.image_editor_action_apply),
+            validate = { raw ->
+                val cleaned = raw.trim()
+                val ok = cleaned.startsWith("#") && (cleaned.length == 7 || cleaned.length == 9) &&
+                    runCatching { AndroidColor.parseColor(cleaned) }.isSuccess
+                if (ok) null else "请输入合法的 #RRGGBB 或 #AARRGGBB 颜色值"
+            },
+            onDismiss = { showHexDialog = false },
+            onConfirm = { raw ->
+                val cleaned = raw.trim()
+                runCatching { AndroidColor.parseColor(cleaned) }.getOrNull()?.let(onSelect)
+                showHexDialog = false
+            },
         )
     }
 }

@@ -90,13 +90,11 @@ internal fun resolveEditorLayoutBudget(
         )
     }
 
-    // 紧凑竖屏 / 600dp 中等窗口 / 窄屏 IME：画布全宽 + 底部可收起属性面板 + 分组底栏
-    val bottomBarH = 58f
-    val maxPanelH = when {
-        imeVisible -> (safeH * 0.54f).coerceIn(136f, 260f)
-        panelExpanded -> (safeH * 0.56f).coerceIn(220f, 440f)
-        else -> (safeH * 0.34f).coerceIn(156f, 264f)
-    }.coerceAtMost((safeH - bottomBarH - 120f).coerceAtLeast(120f))
+    // 紧凑竖屏 / 600dp 中等窗口 / 窄屏 IME：画布全宽 + 浏览器同款三态可拖拽底部抽屉 + 分组底栏
+    // 抽屉覆盖在工作区上方，不把主画布压扁；保留 bottomPanelMaxHeightDp 作为抽屉初始半展开参考高度。
+    val bottomBarH = 60f
+    val drawerPartialFraction = if (panelExpanded) 0.85f else 0.54f
+    val maxPanelH = (safeH * drawerPartialFraction).coerceIn(220f, (safeH - 80f).coerceAtLeast(220f))
 
     return EditorLayoutBudget(
         mode = EditorLayoutMode.COMPACT_PORTRAIT,
@@ -104,9 +102,36 @@ internal fun resolveEditorLayoutBudget(
         rightPanelWidthDp = 0f,
         bottomPanelMaxHeightDp = maxPanelH,
         estimatedCanvasWidthDp = safeW,
-        estimatedCanvasHeightDp = (safeH - bottomBarH - if (hasActiveTool) maxPanelH else 0f).coerceAtLeast(120f),
+        estimatedCanvasHeightDp = (safeH - bottomBarH).coerceAtLeast(200f),
         allowSideInspector = false,
     )
+}
+
+/**
+ * 需要在主画布上直接手指交互的工具（裁剪框/四角透视、涂鸦笔刷、马赛克/虚化涂抹）：
+ * 收起底部抽屉后仍保留工具模式，用户可在无遮挡全幅画布上操作，再一键重开参数抽屉或点击应用/完成。
+ */
+internal fun EditorToolCategory.isDirectCanvasTool(): Boolean = when (this) {
+    EditorToolCategory.CROP,
+    EditorToolCategory.DRAW,
+    EditorToolCategory.MOSAIC,
+    -> true
+    else -> false
+}
+
+/**
+ * 浏览器同款三态底部抽屉的按工具自适应半展开高度比例：
+ * - 实时调色/滤镜/曲线/虚化/裁剪/涂鸦/马赛克/水印：0.50f，上半屏完整保留原色实时画布预览；
+ * - 图层/拼图/尺寸/AI 超分/批量：0.62f，列表与表单控件更舒展，且均可直接上拉至全屏展开。
+ */
+internal fun resolveEditorToolDrawerPartialFraction(tool: EditorToolCategory): Float = when (tool) {
+    EditorToolCategory.LAYERS,
+    EditorToolCategory.COLLAGE,
+    EditorToolCategory.RESIZE,
+    EditorToolCategory.UPSCALE,
+    EditorToolCategory.BATCH,
+    -> 0.62f
+    else -> 0.50f
 }
 
 /** 存在未应用工具草案时，挂起待执行的离开意图（确保返回、切工具、关闭面板、回启动页使用同一决策，F16）。 */
@@ -130,9 +155,15 @@ internal sealed interface EditorBackDecision {
     data object CancelTemporaryCanvasMode : EditorBackDecision
     data object PromptCancelRunningTask : EditorBackDecision
     data class PromptUncommittedToolDraft(val action: PendingDraftLeaveAction) : EditorBackDecision
+    data object CloseToolDrawer : EditorBackDecision
     data object CloseActiveTool : EditorBackDecision
     data object ExitBatchToHub : EditorBackDecision
-    data object SaveAndExitDocument : EditorBackDecision
+    /**
+     * 离开当前图片编辑文档前弹出“是否保存”确认对话框：
+     * - [returnToHub] == true（从工具箱进入图片编辑首页选图）：保存或不保存后均返回图片编辑首页（而非退出到工具箱首页）；
+     * - [returnToHub] == false（外部图库/系统 ACTION_EDIT 独立入口）：保存或不保存后返回外部调用方。
+     */
+    data class ConfirmLeaveDocument(val returnToHub: Boolean) : EditorBackDecision
     data object ExitToCaller : EditorBackDecision
 }
 
@@ -145,19 +176,22 @@ internal data class EditorOverlaySnapshot(
     val hasUncommittedToolDraft: Boolean = false,
     val hasDocument: Boolean = false,
     val activeTool: EditorToolCategory? = null,
+    val toolDrawerOpen: Boolean = false,
+    val isExternalEntry: Boolean = false,
 )
 
 /**
- * 严格对应第 5 节状态表的唯一返回裁决函数（F16/F17）：
+ * 统一返回裁决函数（系统返回手势、顶栏左上角返回键、路由 guard 共享）：
  * 1. 下拉菜单 / 子对话框 -> 仅关最上层
- * 2. 导出抽屉 -> 交给抽屉共享关闭协议（不触发后方页面退出）
+ * 2. 导出抽屉 -> 交给抽屉共享关闭协议
  * 3. 活动吸色 / 临时画布手势 -> 取消临时模式
- * 4. 未应用工具草案 -> 弹出“应用并离开 / 放弃更改 / 继续编辑”明确决策（绝不静默丢弃或静默应用）
- * 5. 进行中阻塞任务 -> 提示“取消任务 / 继续等待”
- * 6. 无文档批量模式 -> 返回编辑器启动页（保留队列，不直接退整个路由）
- * 7. 有文档且工具面板打开（无未应用草案）-> 关闭工具面板回到文档工作区
- * 8. 文档主工作区 -> 安全保存最新可见草稿后退出
- * 9. 编辑器启动页 -> 返回调用来源
+ * 4. 进行中阻塞任务 -> 提示“取消任务 / 继续等待”
+ * 5. 未应用工具草案 -> 弹出“应用并继续 / 放弃更改 / 继续编辑”明确决策
+ * 6. 无文档批量模式 -> 返回图片编辑首页（保留队列）
+ * 7. 有文档且工具抽屉处于展开状态 -> 先平滑收起抽屉（直接画布工具继续留作画布操作）
+ * 8. 有文档且仍处于活动工具模式（无未应用草案）-> 退出当前工具回到文档画布
+ * 9. 文档主工作区 -> 弹出“是否保存”确认弹窗（工具箱入口返回图片编辑首页；外部入口返回调用方）
+ * 10. 图片编辑首页 -> 返回工具箱首页 / 调用来源
  */
 internal fun resolveEditorBackDecision(snapshot: EditorOverlaySnapshot): EditorBackDecision = when {
     snapshot.hasTopDialogOrMenu -> EditorBackDecision.DismissTopOverlay
@@ -166,7 +200,8 @@ internal fun resolveEditorBackDecision(snapshot: EditorOverlaySnapshot): EditorB
     snapshot.hasBlockingTask -> EditorBackDecision.PromptCancelRunningTask
     snapshot.hasUncommittedToolDraft -> EditorBackDecision.PromptUncommittedToolDraft(PendingDraftLeaveAction.CloseToolPanel)
     !snapshot.hasDocument && snapshot.activeTool == EditorToolCategory.BATCH -> EditorBackDecision.ExitBatchToHub
+    snapshot.hasDocument && snapshot.toolDrawerOpen -> EditorBackDecision.CloseToolDrawer
     snapshot.activeTool != null && snapshot.hasDocument -> EditorBackDecision.CloseActiveTool
-    snapshot.hasDocument -> EditorBackDecision.SaveAndExitDocument
+    snapshot.hasDocument -> EditorBackDecision.ConfirmLeaveDocument(returnToHub = !snapshot.isExternalEntry)
     else -> EditorBackDecision.ExitToCaller
 }

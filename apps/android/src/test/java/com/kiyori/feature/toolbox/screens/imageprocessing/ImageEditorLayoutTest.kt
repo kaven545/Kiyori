@@ -220,6 +220,14 @@ class ImageEditorLayoutTest {
                 R.string.image_editor_group_privacy -> "Privacy"
                 R.string.image_editor_group_compose -> "Compose"
                 R.string.image_editor_group_enhance -> "Enhance"
+                R.string.image_editor_exit_save_title -> "Save current edits?"
+                R.string.image_editor_exit_save_body_hub -> "Save a draft or discard before returning home."
+                R.string.image_editor_exit_save_body_external -> "Save a draft or discard before leaving."
+                R.string.image_editor_exit_save_draft -> "Save draft"
+                R.string.image_editor_exit_discard -> "Don't save"
+                R.string.image_editor_exit_export -> "Export"
+                R.string.image_editor_action_edit_on_canvas -> "Edit on canvas"
+                R.string.image_editor_action_tool_options -> "Tool options"
                 else -> original.getText(id)
             } else when (id) {
                 R.string.toolbox_invalid_input -> "输入无效"
@@ -260,6 +268,14 @@ class ImageEditorLayoutTest {
                 R.string.image_editor_draft_leave_apply -> "应用并继续"
                 R.string.image_editor_draft_leave_discard -> "放弃更改"
                 R.string.image_editor_draft_leave_keep -> "继续编辑"
+                R.string.image_editor_exit_save_title -> "是否保存当前编辑？"
+                R.string.image_editor_exit_save_body_hub -> "返回图片编辑首页前，可保存本地草稿或选择不保存。"
+                R.string.image_editor_exit_save_body_external -> "离开前可保存本地草稿或选择不保存。"
+                R.string.image_editor_exit_save_draft -> "保存草稿"
+                R.string.image_editor_exit_discard -> "不保存"
+                R.string.image_editor_exit_export -> "去导出"
+                R.string.image_editor_action_edit_on_canvas -> "收起去画布"
+                R.string.image_editor_action_tool_options -> "参数设置"
                 else -> original.getText(id)
             }
         }

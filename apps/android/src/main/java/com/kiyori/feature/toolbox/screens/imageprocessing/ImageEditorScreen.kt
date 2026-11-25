@@ -8,6 +8,8 @@ import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
@@ -15,6 +17,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -28,6 +31,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
@@ -37,6 +41,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -47,9 +52,14 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import coil.compose.AsyncImage
 import com.ai.assistance.operit.R
 import com.kiyori.data.imageprocessing.*
+import com.kiyori.design.theme.KiyoriSemanticTone
 import com.kiyori.design.theme.KiyoriUiShapes
+import com.kiyori.design.theme.kiyoriSurfaceColors
 import com.kiyori.ui.components.KiyoriAlertDialog
 import com.kiyori.ui.components.KiyoriCompactTextField
+import com.kiyori.ui.components.KiyoriDraggableBottomDrawer
+import com.kiyori.ui.components.KiyoriSemanticIconBadge
+import com.kiyori.ui.components.KiyoriStateMessage
 import com.kiyori.ui.components.LocalIsCurrentScreen
 import com.kiyori.ui.components.RegisterRouteBackGuard
 import java.text.SimpleDateFormat
@@ -96,11 +106,18 @@ internal fun ImageEditorScreen(
     var compareSplit by rememberSaveable { mutableStateOf(false) }
     var compareSplitFraction by rememberSaveable { mutableFloatStateOf(0.5f) }
     var holdCompare by remember { mutableStateOf(false) }
-    var panelExpanded by rememberSaveable { mutableStateOf(false) }
     var perspectiveEditMode by rememberSaveable { mutableStateOf(false) }
     var tempCanvasGestureActive by remember { mutableStateOf(false) }
     var exitAfterCancelRequested by remember { mutableStateOf(false) }
     var exitingConfirmed by remember { mutableStateOf(false) }
+    // 浏览器同款三态工具抽屉状态：保持退出动画完成再卸载，且允许直接画布工具（裁剪/涂鸦/马赛克）收起抽屉后继续在全画布操作
+    var toolDrawerOpen by rememberSaveable { mutableStateOf(false) }
+    var keepToolDrawerMounted by remember { mutableStateOf(false) }
+    var lastDrawerTool by remember { mutableStateOf<EditorToolCategory?>(null) }
+    var clearToolOnDrawerHidden by remember { mutableStateOf(false) }
+    var reopenDrawerAfterEyedropper by remember { mutableStateOf(false) }
+    /** 非空时展示“是否保存当前编辑？”离开确认弹窗；值为 true 返回图片编辑首页，false 返回外部调用方。 */
+    var pendingLeaveReturnToHub by remember { mutableStateOf<Boolean?>(null) }
 
     // 跨断点/旋转/IME 提升的画布视口与工具配置状态（F37）
     val doc = state.effectiveDocument
@@ -108,14 +125,36 @@ internal fun ImageEditorScreen(
     var drawConfig by remember { mutableStateOf(InteractiveDrawConfig()) }
     var privacyConfig by remember { mutableStateOf(InteractivePrivacyConfig()) }
     val lastToolByGroup = remember { mutableStateMapOf<EditorToolGroup, EditorToolCategory>() }
+    val isExternalEntry = state.externalRequest != null && state.externalRequest?.mode != ExternalEntryMode.NONE
 
-    LaunchedEffect(state.activeTool) {
+    LaunchedEffect(state.activeTool, doc?.documentId) {
         val t = state.activeTool
-        if (t != null) {
+        if (t != null && doc != null) {
             lastToolByGroup[t.group] = t
+            lastDrawerTool = t
+            clearToolOnDrawerHidden = false
+            toolDrawerOpen = true
+            keepToolDrawerMounted = true
             if (t != EditorToolCategory.CROP) perspectiveEditMode = false
         } else {
+            toolDrawerOpen = false
             perspectiveEditMode = false
+        }
+    }
+
+    // 吸色时自动收起工具抽屉让整幅画布 100% 无遮挡，取色完成后自动重新打开抽屉
+    LaunchedEffect(state.activeEyedropperTarget) {
+        if (state.activeEyedropperTarget != null && toolDrawerOpen) {
+            reopenDrawerAfterEyedropper = true
+            clearToolOnDrawerHidden = false
+            toolDrawerOpen = false
+        }
+    }
+    LaunchedEffect(state.eyedropperSample?.seq) {
+        if (state.eyedropperSample != null && reopenDrawerAfterEyedropper && state.activeTool != null) {
+            reopenDrawerAfterEyedropper = false
+            keepToolDrawerMounted = true
+            toolDrawerOpen = true
         }
     }
 
@@ -239,7 +278,17 @@ internal fun ImageEditorScreen(
         onDispose { lifecycle.removeObserver(observer) }
     }
 
-    // 第 5 节：系统 Back、顶栏返回、壳路由 guard 共用同一 resolveEditorBackDecision 状态机，且防重复消费
+    fun dismissToolDrawer(clearToolAfterHide: Boolean) {
+        val currentTool = state.activeTool
+        if (clearToolAfterHide && state.hasUncommittedToolDraft) {
+            vm.requestDraftLeaveDecision(PendingDraftLeaveAction.CloseToolPanel)
+            return
+        }
+        clearToolOnDrawerHidden = clearToolAfterHide && currentTool != null
+        toolDrawerOpen = false
+    }
+
+    // 系统 Back、顶栏左上角返回、壳路由 guard 共用同一 resolveEditorBackDecision 状态机
     fun executeBackDecision(fromRouteGuard: Boolean): Boolean {
         if (exitingConfirmed) return true
         val hasTopOverlay = showMoreMenu ||
@@ -247,6 +296,7 @@ internal fun ImageEditorScreen(
             showCancelDialog ||
             showDeleteModelDialog ||
             pendingDeleteDraft != null ||
+            pendingLeaveReturnToHub != null ||
             state.pendingExternalConflict != null ||
             state.pendingMultiImageImport != null ||
             state.pendingDraftLeaveAction != null
@@ -261,6 +311,8 @@ internal fun ImageEditorScreen(
                 hasUncommittedToolDraft = state.hasUncommittedToolDraft,
                 hasDocument = state.document != null,
                 activeTool = state.activeTool,
+                toolDrawerOpen = toolDrawerOpen,
+                isExternalEntry = isExternalEntry,
             ),
         )
 
@@ -268,6 +320,7 @@ internal fun ImageEditorScreen(
             EditorBackDecision.DismissTopOverlay -> {
                 when {
                     showMoreMenu -> showMoreMenu = false
+                    pendingLeaveReturnToHub != null -> pendingLeaveReturnToHub = null
                     showCancelDialog -> showCancelDialog = false
                     showDeleteModelDialog -> showDeleteModelDialog = false
                     pendingDeleteDraft != null -> pendingDeleteDraft = null
@@ -279,10 +332,10 @@ internal fun ImageEditorScreen(
                 false
             }
             EditorBackDecision.LetExportDrawerHandle -> {
-                // F40：独立 Dialog 抽屉自己按共享动画关闭；非 Dialog 触发时不强行硬卸载
                 false
             }
             EditorBackDecision.CancelTemporaryCanvasMode -> {
+                reopenDrawerAfterEyedropper = false
                 vm.setEyedropperTarget(null)
                 tempCanvasGestureActive = false
                 false
@@ -295,6 +348,11 @@ internal fun ImageEditorScreen(
                 vm.requestDraftLeaveDecision(decision.action)
                 false
             }
+            EditorBackDecision.CloseToolDrawer -> {
+                val keepOnCanvas = state.activeTool?.isDirectCanvasTool() == true
+                dismissToolDrawer(clearToolAfterHide = !keepOnCanvas)
+                false
+            }
             EditorBackDecision.ExitBatchToHub -> {
                 vm.exitBatchToHub()
                 false
@@ -303,11 +361,8 @@ internal fun ImageEditorScreen(
                 vm.requestSelectTool(null)
                 false
             }
-            EditorBackDecision.SaveAndExitDocument -> {
-                vm.saveCurrentDraftNowAndThen {
-                    exitingConfirmed = true
-                    onBack()
-                }
+            is EditorBackDecision.ConfirmLeaveDocument -> {
+                pendingLeaveReturnToHub = decision.returnToHub
                 false
             }
             EditorBackDecision.ExitToCaller -> {
@@ -357,7 +412,7 @@ internal fun ImageEditorScreen(
                 onSaveDraft = { vm.saveCurrentDraftNow(); showMoreMenu = false },
                 onOpenSafPicker = { showMoreMenu = false; launchPicker(PendingPickerTarget.SINGLE_OR_COLLAGE, useSaf = true) },
                 onNewCanvas = { showMoreMenu = false; showNewCanvasDialog = true },
-                onReturnToHub = { showMoreMenu = false; vm.closeDocumentToHub() },
+                onReturnToHub = { showMoreMenu = false; pendingLeaveReturnToHub = true },
                 onOpenBatch = { showMoreMenu = false; vm.requestSelectTool(EditorToolCategory.BATCH) },
                 onRetryDraftSave = { vm.saveCurrentDraftNow() },
             )
@@ -438,14 +493,13 @@ internal fun ImageEditorScreen(
                         }
                     }
                 } else {
-                    // F37：按可用空间预算与 IME 状态精确决策布局形态（不因 600dp 或弹键盘就挤坏画布）
                     BoxWithConstraints(Modifier.weight(1f).fillMaxWidth()) {
                         val budget = resolveEditorLayoutBudget(
                             availWidthDp = maxWidth.value,
                             availHeightDp = maxHeight.value,
                             imeVisible = imeVisible,
                             hasActiveTool = state.activeTool != null,
-                            panelExpanded = panelExpanded,
+                            panelExpanded = false,
                         )
                         val activeTool = state.activeTool
 
@@ -484,7 +538,7 @@ internal fun ImageEditorScreen(
                             )
                         }
 
-                        val toolPanelContent: @Composable (EditorToolCategory, Boolean, Modifier) -> Unit = { tool, showExpand, mod ->
+                        val toolPanelContent: @Composable (EditorToolCategory, Boolean, Modifier) -> Unit = { tool, inDrawer, mod ->
                             EditorActiveToolPanel(
                                 tool = tool,
                                 state = state,
@@ -495,10 +549,17 @@ internal fun ImageEditorScreen(
                                 onPrivacyConfigChange = { privacyConfig = it },
                                 perspectiveEditMode = perspectiveEditMode,
                                 onPerspectiveEditModeChange = { perspectiveEditMode = it },
-                                showExpandToggle = showExpand,
-                                panelExpanded = panelExpanded,
-                                onTogglePanelExpanded = { panelExpanded = !panelExpanded },
-                                onClosePanel = { vm.requestSelectTool(null) },
+                                inBottomDrawer = inDrawer,
+                                onCollapseToCanvas = if (inDrawer && tool.isDirectCanvasTool()) ({
+                                    dismissToolDrawer(clearToolAfterHide = false)
+                                }) else null,
+                                onClosePanel = {
+                                    if (inDrawer) {
+                                        dismissToolDrawer(clearToolAfterHide = true)
+                                    } else {
+                                        vm.requestSelectTool(null)
+                                    }
+                                },
                                 onSelectToolInGroup = { vm.requestSelectTool(it) },
                                 onPickOverlayImages = { launchPicker(PendingPickerTarget.OVERLAY) },
                                 onPickReplaceBase = { launchPicker(PendingPickerTarget.REPLACE_BASE) },
@@ -525,7 +586,17 @@ internal fun ImageEditorScreen(
 
                         fun onGroupClick(group: EditorToolGroup) {
                             if (activeTool?.group == group) {
-                                vm.requestSelectTool(null)
+                                if (budget.mode == EditorLayoutMode.COMPACT_PORTRAIT && !toolDrawerOpen) {
+                                    // 直接画布模式已收起抽屉时，再次点击同组图标可立即重开参数抽屉
+                                    lastDrawerTool = activeTool
+                                    keepToolDrawerMounted = true
+                                    clearToolOnDrawerHidden = false
+                                    toolDrawerOpen = true
+                                } else if (budget.mode == EditorLayoutMode.COMPACT_PORTRAIT) {
+                                    dismissToolDrawer(clearToolAfterHide = !activeTool.isDirectCanvasTool())
+                                } else {
+                                    vm.requestSelectTool(null)
+                                }
                             } else {
                                 val target = lastToolByGroup[group] ?: EditorToolCategory.toolsInGroup(group).first()
                                 vm.requestSelectTool(target)
@@ -535,7 +606,6 @@ internal fun ImageEditorScreen(
                         when (budget.mode) {
                             EditorLayoutMode.EXPANDED_THREE_PANE, EditorLayoutMode.COMPACT_LANDSCAPE -> {
                                 Row(Modifier.fillMaxSize()) {
-                                    // 左侧分组工具 Rail（6 组清晰层级，不把 15 项等权堆满屏，F38）
                                     GroupedToolRail(
                                         activeGroup = activeTool?.group,
                                         railWidthDp = budget.leftRailWidthDp,
@@ -545,6 +615,10 @@ internal fun ImageEditorScreen(
                                     )
                                     canvasContent(Modifier.weight(1f).fillMaxHeight())
                                     if (activeTool != null) {
+                                        HorizontalDivider(
+                                            modifier = Modifier.fillMaxHeight().width(0.5.dp),
+                                            color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f),
+                                        )
                                         toolPanelContent(
                                             activeTool,
                                             false,
@@ -558,6 +632,10 @@ internal fun ImageEditorScreen(
                                     Row(Modifier.weight(1f).fillMaxWidth()) {
                                         canvasContent(Modifier.weight(1f).fillMaxHeight())
                                         if (activeTool != null) {
+                                            HorizontalDivider(
+                                                modifier = Modifier.fillMaxHeight().width(0.5.dp),
+                                                color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f),
+                                            )
                                             toolPanelContent(
                                                 activeTool,
                                                 false,
@@ -567,26 +645,90 @@ internal fun ImageEditorScreen(
                                     }
                                     GroupedBottomToolBar(
                                         activeGroup = activeTool?.group,
+                                        hasCollapsedDirectTool = false,
                                         enabled = !state.jobs.hasBlockingOperation,
                                         onGroupClick = ::onGroupClick,
                                     )
                                 }
                             }
                             EditorLayoutMode.COMPACT_PORTRAIT -> {
-                                Column(Modifier.fillMaxSize()) {
-                                    canvasContent(Modifier.weight(1f).fillMaxWidth())
-                                    if (activeTool != null) {
-                                        toolPanelContent(
-                                            activeTool,
-                                            true,
-                                            Modifier.fillMaxWidth().heightIn(max = budget.bottomPanelMaxHeightDp.dp),
+                                val workspaceHeightDp = maxHeight
+                                val drawerTool = activeTool ?: lastDrawerTool
+                                val (canvasBackdrop, _) = rememberEditorCanvasBackdrop()
+                                val drawerCanvasClearance by animateDpAsState(
+                                    targetValue = if (toolDrawerOpen && drawerTool != null) {
+                                        val frac = resolveEditorToolDrawerPartialFraction(drawerTool)
+                                        (workspaceHeightDp * frac - 60.dp).coerceAtLeast(0.dp)
+                                    } else {
+                                        0.dp
+                                    },
+                                    label = "editor_canvas_drawer_clearance",
+                                )
+                                Box(Modifier.fillMaxSize()) {
+                                    Column(Modifier.fillMaxSize()) {
+                                        Box(Modifier.weight(1f).fillMaxWidth().background(canvasBackdrop)) {
+                                            canvasContent(Modifier.fillMaxSize().padding(bottom = drawerCanvasClearance))
+                                        }
+                                        // 当直接画布工具（裁剪/涂鸦/马赛克）收起抽屉后，在底栏上方展示轻量 M3 快捷操作条
+                                        if (activeTool != null && !toolDrawerOpen && !keepToolDrawerMounted) {
+                                            DirectCanvasToolBar(
+                                                tool = activeTool,
+                                                hasDraft = state.hasUncommittedToolDraft,
+                                                busy = state.jobs.hasBlockingOperation,
+                                                onOpenOptions = {
+                                                    lastDrawerTool = activeTool
+                                                    keepToolDrawerMounted = true
+                                                    clearToolOnDrawerHidden = false
+                                                    toolDrawerOpen = true
+                                                },
+                                                onCancelDraft = vm::cancelToolDraft,
+                                                onApplyDraft = { vm.applyToolDraft("应用${activeTool.title}") },
+                                                onExitTool = { vm.requestSelectTool(null) },
+                                            )
+                                        }
+                                        GroupedBottomToolBar(
+                                            activeGroup = activeTool?.group,
+                                            hasCollapsedDirectTool = activeTool != null && !toolDrawerOpen,
+                                            enabled = !state.jobs.hasBlockingOperation,
+                                            onGroupClick = ::onGroupClick,
                                         )
                                     }
-                                    GroupedBottomToolBar(
-                                        activeGroup = activeTool?.group,
-                                        enabled = !state.jobs.hasBlockingOperation,
-                                        onGroupClick = ::onGroupClick,
-                                    )
+
+                                    // 浏览器历史/下载同款三态可拖拽底部抽屉（支持半展开实时预览 + 上拉全展开 + 下拉/点外收起）
+                                    if (drawerTool != null && (toolDrawerOpen || keepToolDrawerMounted)) {
+                                        val isDirect = drawerTool.isDirectCanvasTool()
+                                        KiyoriDraggableBottomDrawer(
+                                            isVisible = toolDrawerOpen,
+                                            partialVisibleFraction = resolveEditorToolDrawerPartialFraction(drawerTool),
+                                            onDismissRequest = {
+                                                dismissToolDrawer(clearToolAfterHide = !isDirect)
+                                            },
+                                            onHidden = {
+                                                keepToolDrawerMounted = false
+                                                val shouldClear = clearToolOnDrawerHidden
+                                                clearToolOnDrawerHidden = false
+                                                if (shouldClear && state.activeTool != null && !state.hasUncommittedToolDraft) {
+                                                    vm.requestSelectTool(null)
+                                                }
+                                            },
+                                            confirmDismiss = {
+                                                if (state.jobs.hasBlockingOperation) {
+                                                    false
+                                                } else if (!isDirect && state.hasUncommittedToolDraft) {
+                                                    vm.requestDraftLeaveDecision(PendingDraftLeaveAction.CloseToolPanel)
+                                                    false
+                                                } else {
+                                                    true
+                                                }
+                                            },
+                                            gesturesEnabled = !state.jobs.hasBlockingOperation,
+                                            scrimAlpha = 0.08f,
+                                            surfaceBorder = BorderStroke(0.5.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.65f)),
+                                            modifier = Modifier.fillMaxSize(),
+                                        ) {
+                                            toolPanelContent(drawerTool, true, Modifier.fillMaxSize())
+                                        }
+                                    }
                                 }
                             }
                         }
@@ -624,6 +766,99 @@ internal fun ImageEditorScreen(
             onReturnCopyToCaller = if (allowReturnCopy && onDeliverExternalResult != null) ({ vm.exportCopyForCallerResult(onDeliverExternalResult) }) else null,
             onWriteToCallerOutput = if (allowCallerOutput && onDeliverExternalResult != null && extReq?.callerOutputUri != null) ({ vm.exportToCallerOutput(extReq.callerOutputUri, onDeliverExternalResult) }) else null,
             onDismiss = { showExportSheet = false },
+        )
+    }
+
+    // 离开当前图片编辑确认弹窗：返回图片编辑首页（或外部来源）前明确询问“保存草稿 / 去导出 / 不保存 / 取消”
+    pendingLeaveReturnToHub?.let { returnToHub ->
+        KiyoriAlertDialog(
+            onDismissRequest = { pendingLeaveReturnToHub = null },
+            icon = { Icon(Icons.Outlined.Save, null, tint = MaterialTheme.colorScheme.primary) },
+            title = { Text(stringResource(R.string.image_editor_exit_save_title)) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Text(
+                        text = stringResource(
+                            if (returnToHub) R.string.image_editor_exit_save_body_hub
+                            else R.string.image_editor_exit_save_body_external,
+                        ),
+                        style = MaterialTheme.typography.bodyMedium,
+                    )
+                    if (doc != null) {
+                        Surface(
+                            onClick = {
+                                pendingLeaveReturnToHub = null
+                                showExportSheet = true
+                            },
+                            shape = KiyoriUiShapes.control,
+                            color = MaterialTheme.colorScheme.secondaryContainer,
+                            modifier = Modifier.fillMaxWidth(),
+                        ) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 10.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                            ) {
+                                Icon(Icons.Outlined.SaveAlt, null, Modifier.size(18.dp), tint = MaterialTheme.colorScheme.onSecondaryContainer)
+                                Column(Modifier.weight(1f)) {
+                                    Text(
+                                        text = stringResource(R.string.image_editor_exit_export),
+                                        style = MaterialTheme.typography.labelLarge,
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = MaterialTheme.colorScheme.onSecondaryContainer,
+                                    )
+                                    Text(
+                                        text = if (state.hasUnsavedExportChanges) "当前有未导出修改，可立即保存到相册或分享" else "当前最新内容已导出，也可再次另存或分享",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.onSecondaryContainer.copy(alpha = 0.85f),
+                                    )
+                                }
+                                Icon(Icons.Outlined.ChevronRight, null, Modifier.size(18.dp), tint = MaterialTheme.colorScheme.onSecondaryContainer)
+                            }
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    TextButton(
+                        onClick = {
+                            pendingLeaveReturnToHub = null
+                            toolDrawerOpen = false
+                            keepToolDrawerMounted = false
+                            vm.discardDocumentToHub(
+                                onDiscarded = if (!returnToHub) {
+                                    {
+                                        exitingConfirmed = true
+                                        onBack()
+                                    }
+                                } else null,
+                            )
+                        },
+                        colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error),
+                    ) { Text(stringResource(R.string.image_editor_exit_discard)) }
+                    Button(
+                        onClick = {
+                            pendingLeaveReturnToHub = null
+                            toolDrawerOpen = false
+                            keepToolDrawerMounted = false
+                            vm.closeDocumentToHub(
+                                onClosed = if (!returnToHub) {
+                                    {
+                                        exitingConfirmed = true
+                                        onBack()
+                                    }
+                                } else null,
+                            )
+                        },
+                    ) { Text(stringResource(R.string.image_editor_exit_save_draft)) }
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { pendingLeaveReturnToHub = null }) {
+                    Text(stringResource(R.string.image_editor_action_cancel))
+                }
+            },
         )
     }
 
@@ -764,69 +999,68 @@ internal fun ImageEditorScreen(
     }
 }
 
-/** 6 组底栏（单行全部可见，不套 NavigationBar 顶级导航语义，支持非颜色底部指示条与完整选中语义，F38/F42）。 */
+/** 直接画布工具（裁剪/涂鸦/马赛克）收起抽屉后的轻量 Material 3 快捷操作条：随时重开参数抽屉或取消/应用。 */
 @Composable
-private fun GroupedBottomToolBar(
-    activeGroup: EditorToolGroup?,
-    enabled: Boolean,
-    onGroupClick: (EditorToolGroup) -> Unit,
+private fun DirectCanvasToolBar(
+    tool: EditorToolCategory,
+    hasDraft: Boolean,
+    busy: Boolean,
+    onOpenOptions: () -> Unit,
+    onCancelDraft: () -> Unit,
+    onApplyDraft: () -> Unit,
+    onExitTool: () -> Unit,
 ) {
     Surface(
-        color = MaterialTheme.colorScheme.surfaceContainer,
-        tonalElevation = 2.dp,
-        modifier = Modifier.fillMaxWidth().navigationBarsPadding(),
+        color = MaterialTheme.colorScheme.surfaceContainerLow,
+        modifier = Modifier.fillMaxWidth(),
     ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 4.dp, vertical = 4.dp),
-            horizontalArrangement = Arrangement.SpaceEvenly,
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            EditorToolGroup.entries.forEach { group ->
-                val isSelected = activeGroup == group
-                val title = groupTitle(group)
-                Surface(
-                    shape = KiyoriUiShapes.control,
-                    color = if (isSelected) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.surfaceContainer,
-                    modifier = Modifier
-                        .weight(1f)
-                        .heightIn(min = 50.dp)
-                        .clip(KiyoriUiShapes.control)
-                        .selectable(selected = isSelected, enabled = enabled, role = Role.Tab) { onGroupClick(group) }
-                        .semantics {
-                            contentDescription = "$title 工具组"
-                            selected = isSelected
-                        },
+        Column {
+            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 12.dp, vertical = 6.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                KiyoriSemanticIconBadge(
+                    imageVector = tool.group.iconVector(),
+                    tone = tool.group.semanticTone(),
+                    toneIsAuthoritative = true,
+                    contentDescription = null,
+                    containerSize = 30.dp,
+                    iconSize = 16.dp,
+                    shape = KiyoriUiShapes.small,
+                )
+                Text(
+                    text = tool.title,
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.SemiBold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f),
+                )
+                FilledTonalButton(
+                    enabled = !busy,
+                    onClick = onOpenOptions,
+                    shape = KiyoriUiShapes.pill,
+                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp),
+                    modifier = Modifier.heightIn(min = 38.dp),
                 ) {
-                    Column(
-                        Modifier.padding(horizontal = 2.dp, vertical = 4.dp),
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.Center,
-                    ) {
-                        Icon(
-                            imageVector = groupIcon(group),
-                            contentDescription = null,
-                            modifier = Modifier.size(20.dp),
-                            tint = if (isSelected) MaterialTheme.colorScheme.onSecondaryContainer else MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                        Text(
-                            text = title,
-                            style = MaterialTheme.typography.labelSmall,
-                            color = if (isSelected) MaterialTheme.colorScheme.onSecondaryContainer else MaterialTheme.colorScheme.onSurfaceVariant,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                        if (isSelected) {
-                            Spacer(Modifier.height(2.dp))
-                            Box(
-                                Modifier
-                                    .width(18.dp)
-                                    .height(2.dp)
-                                    .clip(KiyoriUiShapes.pill)
-                                    .background(MaterialTheme.colorScheme.primary),
-                            )
-                        }
+                    Icon(Icons.Outlined.Tune, null, Modifier.size(16.dp))
+                    Spacer(Modifier.width(4.dp))
+                    Text(stringResource(R.string.image_editor_action_tool_options), style = MaterialTheme.typography.labelMedium)
+                }
+                if (hasDraft) {
+                    IconButton(enabled = !busy, onClick = onCancelDraft, modifier = Modifier.size(40.dp)) {
+                        Icon(Icons.Outlined.Close, stringResource(R.string.image_editor_action_cancel))
+                    }
+                    FilledIconButton(enabled = !busy, onClick = onApplyDraft, modifier = Modifier.size(40.dp)) {
+                        Icon(Icons.Outlined.Check, stringResource(R.string.image_editor_action_apply))
+                    }
+                } else {
+                    IconButton(enabled = !busy, onClick = onExitTool, modifier = Modifier.size(40.dp)) {
+                        Icon(Icons.Outlined.Close, stringResource(R.string.image_editor_action_close))
                     }
                 }
             }
@@ -834,7 +1068,90 @@ private fun GroupedBottomToolBar(
     }
 }
 
-/** 宽屏/横屏左侧 6 组 Rail（取代 15 项平铺长列，F38）。 */
+/** 现代 Material 3 分组底栏：实色 surface + 顶部分隔线 + M3 胶囊选中指示器（零重复双框与底线噪点）。 */
+@Composable
+private fun GroupedBottomToolBar(
+    activeGroup: EditorToolGroup?,
+    hasCollapsedDirectTool: Boolean,
+    enabled: Boolean,
+    onGroupClick: (EditorToolGroup) -> Unit,
+) {
+    Surface(
+        color = MaterialTheme.colorScheme.surface,
+        tonalElevation = 0.dp,
+        modifier = Modifier.fillMaxWidth().navigationBarsPadding(),
+    ) {
+        Column {
+            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 4.dp, vertical = 6.dp),
+                horizontalArrangement = Arrangement.SpaceEvenly,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                EditorToolGroup.entries.forEach { group ->
+                    val isSelected = activeGroup == group
+                    val title = groupTitle(group)
+                    Column(
+                        modifier = Modifier
+                            .weight(1f)
+                            .heightIn(min = 52.dp)
+                            .clip(KiyoriUiShapes.control)
+                            .selectable(selected = isSelected, enabled = enabled, role = Role.Tab) { onGroupClick(group) }
+                            .semantics {
+                                contentDescription = "$title 工具组"
+                                selected = isSelected
+                            }
+                            .padding(vertical = 2.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(3.dp, Alignment.CenterVertically),
+                    ) {
+                        Box(contentAlignment = Alignment.Center) {
+                            Box(
+                                modifier = Modifier
+                                    .width(44.dp)
+                                    .height(28.dp)
+                                    .clip(KiyoriUiShapes.pill)
+                                    .background(
+                                        if (isSelected) MaterialTheme.colorScheme.secondaryContainer
+                                        else Color.Transparent,
+                                    ),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                Icon(
+                                    imageVector = group.iconVector(),
+                                    contentDescription = null,
+                                    modifier = Modifier.size(20.dp),
+                                    tint = if (isSelected) MaterialTheme.colorScheme.onSecondaryContainer else MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
+                            if (isSelected && hasCollapsedDirectTool) {
+                                Box(
+                                    modifier = Modifier
+                                        .align(Alignment.TopEnd)
+                                        .size(7.dp)
+                                        .clip(CircleShape)
+                                        .background(MaterialTheme.colorScheme.primary),
+                                )
+                            }
+                        }
+                        Text(
+                            text = title,
+                            style = MaterialTheme.typography.labelSmall,
+                            fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Normal,
+                            color = if (isSelected) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+/** 宽屏/横屏左侧 6 组 Material 3 Navigation Rail。 */
 @Composable
 private fun GroupedToolRail(
     activeGroup: EditorToolGroup?,
@@ -843,54 +1160,72 @@ private fun GroupedToolRail(
     enabled: Boolean,
     onGroupClick: (EditorToolGroup) -> Unit,
 ) {
-    Column(
-        modifier = Modifier
-            .width(railWidthDp.dp)
-            .fillMaxHeight()
-            .background(MaterialTheme.colorScheme.surfaceContainer)
-            .verticalScroll(rememberScrollState())
-            .padding(vertical = 6.dp, horizontal = 4.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(4.dp),
+    Surface(
+        color = MaterialTheme.colorScheme.surface,
+        modifier = Modifier.width(railWidthDp.dp).fillMaxHeight(),
     ) {
-        EditorToolGroup.entries.forEach { group ->
-            val isSelected = activeGroup == group
-            val title = groupTitle(group)
-            Surface(
-                shape = KiyoriUiShapes.control,
-                color = if (isSelected) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.surfaceContainer,
+        Row(Modifier.fillMaxSize()) {
+            Column(
                 modifier = Modifier
-                    .fillMaxWidth()
-                    .heightIn(min = if (compact) 46.dp else 54.dp)
-                    .clip(KiyoriUiShapes.control)
-                    .selectable(selected = isSelected, enabled = enabled, role = Role.Tab) { onGroupClick(group) }
-                    .semantics {
-                        contentDescription = "$title 工具组"
-                        selected = isSelected
-                    },
+                    .weight(1f)
+                    .fillMaxHeight()
+                    .verticalScroll(rememberScrollState())
+                    .padding(vertical = 8.dp, horizontal = 4.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(6.dp),
             ) {
-                Column(
-                    Modifier.padding(vertical = 4.dp, horizontal = 2.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.Center,
-                ) {
-                    Icon(
-                        imageVector = groupIcon(group),
-                        contentDescription = null,
-                        modifier = Modifier.size(20.dp),
-                        tint = if (isSelected) MaterialTheme.colorScheme.onSecondaryContainer else MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                    if (!compact) {
-                        Text(
-                            text = title,
-                            style = MaterialTheme.typography.labelSmall,
-                            color = if (isSelected) MaterialTheme.colorScheme.onSecondaryContainer else MaterialTheme.colorScheme.onSurfaceVariant,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
+                EditorToolGroup.entries.forEach { group ->
+                    val isSelected = activeGroup == group
+                    val title = groupTitle(group)
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(min = if (compact) 46.dp else 56.dp)
+                            .clip(KiyoriUiShapes.control)
+                            .selectable(selected = isSelected, enabled = enabled, role = Role.Tab) { onGroupClick(group) }
+                            .semantics {
+                                contentDescription = "$title 工具组"
+                                selected = isSelected
+                            }
+                            .padding(vertical = 4.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(3.dp, Alignment.CenterVertically),
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .width(44.dp)
+                                .height(28.dp)
+                                .clip(KiyoriUiShapes.pill)
+                                .background(
+                                    if (isSelected) MaterialTheme.colorScheme.secondaryContainer
+                                    else Color.Transparent,
+                                ),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Icon(
+                                imageVector = group.iconVector(),
+                                contentDescription = null,
+                                modifier = Modifier.size(20.dp),
+                                tint = if (isSelected) MaterialTheme.colorScheme.onSecondaryContainer else MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                        if (!compact) {
+                            Text(
+                                text = title,
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Normal,
+                                color = if (isSelected) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
                     }
                 }
             }
+            HorizontalDivider(
+                modifier = Modifier.fillMaxHeight().width(0.5.dp),
+                color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f),
+            )
         }
     }
 }
@@ -917,79 +1252,99 @@ private fun EditorTopBar(
 ) {
     val doc = state.effectiveDocument
     val busy = state.jobs.hasBlockingOperation
-    TopAppBar(
-        navigationIcon = {
-            IconButton(onClick = onBack, modifier = Modifier.size(48.dp)) {
-                Icon(Icons.AutoMirrored.Outlined.ArrowBack, stringResource(R.string.image_editor_action_back))
-            }
-        },
-        title = {
-            Column {
-                Text(
-                    text = doc?.name ?: if (state.activeTool == EditorToolCategory.BATCH) stringResource(R.string.image_editor_hub_batch) else stringResource(R.string.image_editor_title),
-                    style = MaterialTheme.typography.titleMedium,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-                // F43：精炼可辨的状态副标题，不在顶栏长期挤占“· 修订 #N”；保存失败可点击重试
-                if (doc != null) {
-                    val isFailed = state.lastDraftSaveError != null
-                    val statusText = when {
-                        isFailed -> stringResource(R.string.image_editor_status_draft_save_failed)
-                        state.jobs.savingDraft -> stringResource(R.string.image_editor_status_saving_draft)
-                        state.hasUnsavedExportChanges -> stringResource(R.string.image_editor_status_unexported)
-                        else -> stringResource(R.string.image_editor_status_exported)
-                    }
+    Column(Modifier.fillMaxWidth()) {
+        TopAppBar(
+            colors = TopAppBarDefaults.topAppBarColors(
+                containerColor = MaterialTheme.colorScheme.surface,
+                scrolledContainerColor = MaterialTheme.colorScheme.surface,
+            ),
+            navigationIcon = {
+                IconButton(onClick = onBack, modifier = Modifier.size(48.dp)) {
+                    Icon(Icons.AutoMirrored.Outlined.ArrowBack, stringResource(R.string.image_editor_action_back))
+                }
+            },
+            title = {
+                Column(verticalArrangement = Arrangement.spacedBy(1.dp)) {
                     Text(
-                        text = statusText,
-                        style = MaterialTheme.typography.labelSmall,
-                        color = if (isFailed) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
+                        text = doc?.name ?: if (state.activeTool == EditorToolCategory.BATCH) stringResource(R.string.image_editor_hub_batch) else stringResource(R.string.image_editor_title),
+                        style = if (doc != null) MaterialTheme.typography.titleMedium else MaterialTheme.typography.titleLarge,
+                        fontWeight = FontWeight.SemiBold,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
-                        modifier = if (isFailed) Modifier.clickable(onClick = onRetryDraftSave) else Modifier,
                     )
-                }
-            }
-        },
-        actions = {
-            if (doc != null) {
-                IconButton(enabled = !busy && (state.canUndo || state.hasUncommittedToolDraft), onClick = onUndo, modifier = Modifier.size(44.dp)) {
-                    Icon(Icons.AutoMirrored.Outlined.Undo, "${stringResource(R.string.image_editor_action_undo)}${state.undoLabel?.let { "：$it" }.orEmpty()}")
-                }
-                IconButton(enabled = !busy && state.canRedo && !state.hasUncommittedToolDraft, onClick = onRedo, modifier = Modifier.size(44.dp)) {
-                    Icon(Icons.AutoMirrored.Outlined.Redo, "${stringResource(R.string.image_editor_action_redo)}${state.redoLabel?.let { "：$it" }.orEmpty()}")
-                }
-                Button(
-                    enabled = !busy,
-                    onClick = onExportClick,
-                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
-                    modifier = Modifier.heightIn(min = 40.dp),
-                ) { Text(stringResource(R.string.image_editor_action_export)) }
-            }
-            Box {
-                IconButton(onClick = onToggleMore, modifier = Modifier.size(44.dp)) {
-                    Icon(Icons.Outlined.MoreVert, stringResource(R.string.image_editor_action_more))
-                }
-                DropdownMenu(expanded = showMoreMenu, onDismissRequest = onDismissMore) {
                     if (doc != null) {
-                        DropdownMenuItem(text = { Text("立即保存草稿") }, enabled = !busy, onClick = onSaveDraft, leadingIcon = { Icon(Icons.Outlined.Save, null) })
-                        DropdownMenuItem(text = { Text(if (compareSplit) "关闭分屏对比" else "开启分屏对比") }, onClick = onToggleSplitCompare, leadingIcon = { Icon(Icons.Outlined.Compare, null) })
-                        DropdownMenuItem(text = { Text("返回启动页 / 最近草稿") }, enabled = !busy, onClick = onReturnToHub, leadingIcon = { Icon(Icons.Outlined.Home, null) })
+                        val isFailed = state.lastDraftSaveError != null
+                        val statusText = when {
+                            isFailed -> stringResource(R.string.image_editor_status_draft_save_failed)
+                            state.jobs.savingDraft -> stringResource(R.string.image_editor_status_saving_draft)
+                            state.hasUnsavedExportChanges -> stringResource(R.string.image_editor_status_unexported)
+                            else -> stringResource(R.string.image_editor_status_exported)
+                        }
+                        val dotColor = when {
+                            isFailed -> MaterialTheme.colorScheme.error
+                            state.jobs.savingDraft -> MaterialTheme.colorScheme.primary
+                            state.hasUnsavedExportChanges -> MaterialTheme.colorScheme.tertiary
+                            else -> MaterialTheme.colorScheme.primary
+                        }
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(5.dp),
+                            modifier = if (isFailed) Modifier.clickable(onClick = onRetryDraftSave) else Modifier,
+                        ) {
+                            Box(Modifier.size(6.dp).clip(CircleShape).background(dotColor))
+                            Text(
+                                text = statusText,
+                                style = MaterialTheme.typography.labelSmall,
+                                color = if (isFailed) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
                     }
-                    DropdownMenuItem(text = { Text("从文件选择器导入 (SAF)") }, enabled = !busy, onClick = onOpenSafPicker, leadingIcon = { Icon(Icons.Outlined.FolderOpen, null) })
-                    DropdownMenuItem(text = { Text(stringResource(R.string.image_editor_hub_new_canvas)) }, enabled = !busy, onClick = onNewCanvas, leadingIcon = { Icon(Icons.Outlined.AddBox, null) })
-                    DropdownMenuItem(text = { Text(stringResource(R.string.image_editor_hub_batch)) }, enabled = !busy, onClick = onOpenBatch, leadingIcon = { Icon(Icons.Outlined.Collections, null) })
                 }
-            }
-        },
-    )
+            },
+            actions = {
+                if (doc != null) {
+                    IconButton(enabled = !busy && (state.canUndo || state.hasUncommittedToolDraft), onClick = onUndo, modifier = Modifier.size(44.dp)) {
+                        Icon(Icons.AutoMirrored.Outlined.Undo, "${stringResource(R.string.image_editor_action_undo)}${state.undoLabel?.let { "：$it" }.orEmpty()}")
+                    }
+                    IconButton(enabled = !busy && state.canRedo && !state.hasUncommittedToolDraft, onClick = onRedo, modifier = Modifier.size(44.dp)) {
+                        Icon(Icons.AutoMirrored.Outlined.Redo, "${stringResource(R.string.image_editor_action_redo)}${state.redoLabel?.let { "：$it" }.orEmpty()}")
+                    }
+                    Button(
+                        enabled = !busy,
+                        onClick = onExportClick,
+                        shape = KiyoriUiShapes.pill,
+                        contentPadding = PaddingValues(horizontal = 14.dp, vertical = 6.dp),
+                        modifier = Modifier.heightIn(min = 38.dp),
+                    ) { Text(stringResource(R.string.image_editor_action_export), style = MaterialTheme.typography.labelLarge) }
+                }
+                Box {
+                    IconButton(onClick = onToggleMore, modifier = Modifier.size(44.dp)) {
+                        Icon(Icons.Outlined.MoreVert, stringResource(R.string.image_editor_action_more))
+                    }
+                    DropdownMenu(expanded = showMoreMenu, onDismissRequest = onDismissMore) {
+                        if (doc != null) {
+                            DropdownMenuItem(text = { Text("立即保存草稿") }, enabled = !busy, onClick = onSaveDraft, leadingIcon = { Icon(Icons.Outlined.Save, null) })
+                            DropdownMenuItem(text = { Text(if (compareSplit) "关闭分屏对比" else "开启分屏对比") }, onClick = onToggleSplitCompare, leadingIcon = { Icon(Icons.Outlined.Compare, null) })
+                            DropdownMenuItem(text = { Text("返回图片编辑首页") }, enabled = !busy, onClick = onReturnToHub, leadingIcon = { Icon(Icons.Outlined.Home, null) })
+                        }
+                        DropdownMenuItem(text = { Text("从文件选择器导入 (SAF)") }, enabled = !busy, onClick = onOpenSafPicker, leadingIcon = { Icon(Icons.Outlined.FolderOpen, null) })
+                        DropdownMenuItem(text = { Text(stringResource(R.string.image_editor_hub_new_canvas)) }, enabled = !busy, onClick = onNewCanvas, leadingIcon = { Icon(Icons.Outlined.AddBox, null) })
+                        DropdownMenuItem(text = { Text(stringResource(R.string.image_editor_hub_batch)) }, enabled = !busy, onClick = onOpenBatch, leadingIcon = { Icon(Icons.Outlined.Collections, null) })
+                    }
+                }
+            },
+        )
+        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))
+    }
 }
 
 /**
- * 重构后的精炼启动页（F43）：
- * - 去除重复大标题与技术宣传句；主动作“选择图片”清晰突出，SAF 作为次级来源选项；
- * - 宽屏（>=720dp）采用平衡双栏布局（左创作入口、右最近草稿），消除长按钮+大块空洞；
- * - 无草稿时保持克制空态；有草稿时展示缩略图、尺寸、时间、缺失素材状态与带确认的删除按钮。
+ * 现代 Material 3 图片编辑首页：
+ * - 统一采用 Kiyori groupedPage 分组画布 + 实色 surface 卡片层次（与工具箱、设置、剪辑首页一致）；
+ * - 清晰的创作主卡片（选择图片 + 从文件选择）+ 三列彩色语义图标快捷入口（新建画布 / 拼图 / 批量）；
+ * - 宽屏（>=720dp）平衡双栏布局，最近草稿卡片展示缩略图、尺寸、图层与时间。
  */
 @Composable
 private fun EditorStartHub(
@@ -1005,79 +1360,144 @@ private fun EditorStartHub(
 ) {
     val dateFmt = remember { SimpleDateFormat("MM-dd HH:mm", Locale.getDefault()) }
     val busy = state.jobs.hasBlockingOperation
+    val surfaces = kiyoriSurfaceColors()
 
     val actionPane: @Composable (Modifier) -> Unit = { mod ->
-        Surface(
-            shape = KiyoriUiShapes.card,
-            color = MaterialTheme.colorScheme.surfaceContainerLow,
-            modifier = mod,
-        ) {
-            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                Button(
-                    onClick = onPickImages,
-                    enabled = !busy,
-                    modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp),
-                ) {
-                    Icon(Icons.Outlined.AddPhotoAlternate, null, Modifier.size(20.dp))
-                    Spacer(Modifier.width(8.dp))
-                    Text(stringResource(R.string.image_editor_hub_pick_images), style = MaterialTheme.typography.titleSmall)
-                }
-                val useFlowSecondary = LocalDensity.current.fontScale >= 1.35f
-                if (useFlowSecondary) {
-                    FlowRow(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        verticalArrangement = Arrangement.spacedBy(8.dp),
+        Column(modifier = mod, verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            // 主创作卡片：实色 surface + 轻描边 + 语义徽标 + 高辨识主操作
+            Surface(
+                shape = KiyoriUiShapes.card,
+                color = surfaces.card,
+                border = BorderStroke(0.5.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f)),
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
                     ) {
-                        FilledTonalButton(enabled = !busy, onClick = onNewCanvas, modifier = Modifier.heightIn(min = 48.dp)) {
-                            Icon(Icons.Outlined.AddBox, null, Modifier.size(18.dp))
-                            Spacer(Modifier.width(6.dp))
-                            Text(stringResource(R.string.image_editor_hub_new_canvas))
-                        }
-                        FilledTonalButton(enabled = !busy, onClick = onStartCollage, modifier = Modifier.heightIn(min = 48.dp)) {
-                            Icon(Icons.Outlined.ViewAgenda, null, Modifier.size(18.dp))
-                            Spacer(Modifier.width(6.dp))
-                            Text(stringResource(R.string.image_editor_hub_collage))
-                        }
-                        FilledTonalButton(enabled = !busy, onClick = onStartBatch, modifier = Modifier.heightIn(min = 48.dp)) {
-                            Icon(Icons.Outlined.Collections, null, Modifier.size(18.dp))
-                            Spacer(Modifier.width(6.dp))
-                            Text(stringResource(R.string.image_editor_hub_batch))
+                        KiyoriSemanticIconBadge(
+                            imageVector = Icons.Outlined.AutoFixHigh,
+                            tone = KiyoriSemanticTone.BLUE,
+                            toneIsAuthoritative = true,
+                            contentDescription = null,
+                            containerSize = 44.dp,
+                            iconSize = 24.dp,
+                            shape = KiyoriUiShapes.control,
+                        )
+                        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                            Text(
+                                text = "开始修图与创作",
+                                style = MaterialTheme.typography.titleMedium,
+                                fontWeight = FontWeight.SemiBold,
+                                color = MaterialTheme.colorScheme.onSurface,
+                            )
+                            Text(
+                                text = "裁剪调色、曲线滤镜、涂鸦标注、隐私遮挡、拼图与本地 AI 超分",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 2,
+                                overflow = TextOverflow.Ellipsis,
+                            )
                         }
                     }
-                } else {
-                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        FilledTonalButton(enabled = !busy, onClick = onNewCanvas, modifier = Modifier.weight(1f).heightIn(min = 48.dp), contentPadding = PaddingValues(horizontal = 8.dp)) {
-                            Icon(Icons.Outlined.AddBox, null, Modifier.size(18.dp))
-                            Spacer(Modifier.width(4.dp))
-                            Text(stringResource(R.string.image_editor_hub_new_canvas), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    ) {
+                        Button(
+                            onClick = onPickImages,
+                            enabled = !busy,
+                            shape = KiyoriUiShapes.control,
+                            modifier = Modifier.weight(1f).heightIn(min = 50.dp),
+                        ) {
+                            Icon(Icons.Outlined.AddPhotoAlternate, null, Modifier.size(20.dp))
+                            Spacer(Modifier.width(8.dp))
+                            Text(stringResource(R.string.image_editor_hub_pick_images), style = MaterialTheme.typography.titleSmall)
                         }
-                        FilledTonalButton(enabled = !busy, onClick = onStartCollage, modifier = Modifier.weight(1f).heightIn(min = 48.dp), contentPadding = PaddingValues(horizontal = 8.dp)) {
-                            Icon(Icons.Outlined.ViewAgenda, null, Modifier.size(18.dp))
-                            Spacer(Modifier.width(4.dp))
-                            Text(stringResource(R.string.image_editor_hub_collage), maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        }
-                        FilledTonalButton(enabled = !busy, onClick = onStartBatch, modifier = Modifier.weight(1f).heightIn(min = 48.dp), contentPadding = PaddingValues(horizontal = 8.dp)) {
-                            Icon(Icons.Outlined.Collections, null, Modifier.size(18.dp))
-                            Spacer(Modifier.width(4.dp))
-                            Text(stringResource(R.string.image_editor_hub_batch), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        OutlinedButton(
+                            enabled = !busy,
+                            onClick = onPickSafFiles,
+                            shape = KiyoriUiShapes.control,
+                            contentPadding = PaddingValues(horizontal = 14.dp),
+                            modifier = Modifier.heightIn(min = 50.dp),
+                        ) {
+                            Icon(Icons.Outlined.FolderOpen, null, Modifier.size(18.dp))
+                            Spacer(Modifier.width(6.dp))
+                            Text(stringResource(R.string.image_editor_hub_pick_saf), maxLines = 1)
                         }
                     }
                 }
-                TextButton(
-                    enabled = !busy,
-                    onClick = onPickSafFiles,
-                    modifier = Modifier.align(Alignment.End).heightIn(min = 44.dp),
+            }
+
+            // 三列快捷功能瓷贴（与剪辑首页统一卡片视觉语言）
+            val useFlowSecondary = LocalDensity.current.fontScale >= 1.35f
+            if (useFlowSecondary) {
+                FlowRow(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
-                    Icon(Icons.Outlined.FolderOpen, null, Modifier.size(16.dp))
-                    Spacer(Modifier.width(6.dp))
-                    Text(stringResource(R.string.image_editor_hub_pick_saf))
+                    EditorHubQuickTile(
+                        title = stringResource(R.string.image_editor_hub_new_canvas),
+                        subtitle = "自定义像素",
+                        icon = Icons.Outlined.AddBox,
+                        tone = KiyoriSemanticTone.CYAN,
+                        enabled = !busy,
+                        onClick = onNewCanvas,
+                    )
+                    EditorHubQuickTile(
+                        title = stringResource(R.string.image_editor_hub_collage),
+                        subtitle = "长图与网格",
+                        icon = Icons.Outlined.ViewAgenda,
+                        tone = KiyoriSemanticTone.PURPLE,
+                        enabled = !busy,
+                        onClick = onStartCollage,
+                    )
+                    EditorHubQuickTile(
+                        title = stringResource(R.string.image_editor_hub_batch),
+                        subtitle = "缩放与转码",
+                        icon = Icons.Outlined.Collections,
+                        tone = KiyoriSemanticTone.GREEN,
+                        enabled = !busy,
+                        onClick = onStartBatch,
+                    )
+                }
+            } else {
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    EditorHubQuickTile(
+                        title = stringResource(R.string.image_editor_hub_new_canvas),
+                        subtitle = "自定义像素",
+                        icon = Icons.Outlined.AddBox,
+                        tone = KiyoriSemanticTone.CYAN,
+                        enabled = !busy,
+                        onClick = onNewCanvas,
+                        modifier = Modifier.weight(1f),
+                    )
+                    EditorHubQuickTile(
+                        title = stringResource(R.string.image_editor_hub_collage),
+                        subtitle = "长图与网格",
+                        icon = Icons.Outlined.ViewAgenda,
+                        tone = KiyoriSemanticTone.PURPLE,
+                        enabled = !busy,
+                        onClick = onStartCollage,
+                        modifier = Modifier.weight(1f),
+                    )
+                    EditorHubQuickTile(
+                        title = stringResource(R.string.image_editor_hub_batch),
+                        subtitle = "缩放与转码",
+                        icon = Icons.Outlined.Collections,
+                        tone = KiyoriSemanticTone.GREEN,
+                        enabled = !busy,
+                        onClick = onStartBatch,
+                        modifier = Modifier.weight(1f),
+                    )
                 }
             }
         }
     }
 
-    BoxWithConstraints(Modifier.fillMaxSize()) {
+    BoxWithConstraints(Modifier.fillMaxSize().background(surfaces.groupedPage)) {
         val useTwoColumnHub = maxWidth >= 720.dp
         if (useTwoColumnHub) {
             Row(
@@ -1085,12 +1505,12 @@ private fun EditorStartHub(
                 horizontalArrangement = Arrangement.spacedBy(20.dp),
                 verticalAlignment = Alignment.Top,
             ) {
-                actionPane(Modifier.widthIn(min = 280.dp, max = 360.dp))
+                actionPane(Modifier.widthIn(min = 300.dp, max = 380.dp))
                 LazyColumn(
                     modifier = Modifier.weight(1f).fillMaxHeight(),
                     verticalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
-                    hubDraftsItems(state, dateFmt, onOpenDraft, onRequestDeleteDraft, onRecoverDraft)
+                    hubDraftsItems(state, dateFmt, surfaces.card, onOpenDraft, onRequestDeleteDraft, onRecoverDraft)
                 }
             }
         } else {
@@ -1101,9 +1521,60 @@ private fun EditorStartHub(
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
                 item {
-                    actionPane(Modifier.widthIn(max = 560.dp).fillMaxWidth())
+                    actionPane(Modifier.widthIn(max = 600.dp).fillMaxWidth())
                 }
-                hubDraftsItems(state, dateFmt, onOpenDraft, onRequestDeleteDraft, onRecoverDraft)
+                hubDraftsItems(state, dateFmt, surfaces.card, onOpenDraft, onRequestDeleteDraft, onRecoverDraft)
+            }
+        }
+    }
+}
+
+@Composable
+private fun EditorHubQuickTile(
+    title: String,
+    subtitle: String,
+    icon: ImageVector,
+    tone: KiyoriSemanticTone,
+    enabled: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Surface(
+        onClick = onClick,
+        enabled = enabled,
+        shape = KiyoriUiShapes.card,
+        color = kiyoriSurfaceColors().card,
+        border = BorderStroke(0.5.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f)),
+        modifier = modifier,
+    ) {
+        Column(
+            modifier = Modifier.padding(14.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            KiyoriSemanticIconBadge(
+                imageVector = icon,
+                tone = tone,
+                toneIsAuthoritative = true,
+                contentDescription = null,
+                containerSize = 36.dp,
+                iconSize = 20.dp,
+                shape = KiyoriUiShapes.small,
+            )
+            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text(
+                    text = title,
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.SemiBold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                Text(
+                    text = subtitle,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
             }
         }
     }
@@ -1112,20 +1583,21 @@ private fun EditorStartHub(
 private fun androidx.compose.foundation.lazy.LazyListScope.hubDraftsItems(
     state: ImageEditorUiState,
     dateFmt: SimpleDateFormat,
+    cardColor: Color,
     onOpenDraft: (String) -> Unit,
     onRequestDeleteDraft: (DraftSummary) -> Unit,
     onRecoverDraft: (String) -> Unit,
 ) {
     if (state.corruptedDrafts.isNotEmpty()) {
         item {
-            Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                Text(stringResource(R.string.image_editor_hub_corrupted_title), style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.error)
+            Column(Modifier.widthIn(max = 600.dp).fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Text(stringResource(R.string.image_editor_hub_corrupted_title), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.error)
                 state.corruptedDrafts.forEach { bad ->
                     Surface(shape = KiyoriUiShapes.card, color = MaterialTheme.colorScheme.errorContainer) {
                         Row(Modifier.fillMaxWidth().padding(12.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             Column(Modifier.weight(1f)) {
-                                Text(bad.fileName, style = MaterialTheme.typography.titleSmall)
-                                Text(bad.reason, style = MaterialTheme.typography.bodySmall)
+                                Text(bad.fileName, style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.onErrorContainer)
+                                Text(bad.reason, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onErrorContainer.copy(alpha = 0.85f))
                             }
                             if (bad.hasBackup) {
                                 TextButton(onClick = { onRecoverDraft(bad.documentId) }) { Text(stringResource(R.string.image_editor_hub_recover_backup)) }
@@ -1142,8 +1614,9 @@ private fun androidx.compose.foundation.lazy.LazyListScope.hubDraftsItems(
             text = if (state.recentDrafts.isNotEmpty()) "${stringResource(R.string.image_editor_hub_recent_drafts)}（${state.recentDrafts.size}）"
             else stringResource(R.string.image_editor_hub_recent_drafts),
             style = MaterialTheme.typography.titleSmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.fillMaxWidth().padding(top = 4.dp),
+            fontWeight = FontWeight.SemiBold,
+            color = MaterialTheme.colorScheme.onSurface,
+            modifier = Modifier.widthIn(max = 600.dp).fillMaxWidth().padding(top = 6.dp),
         )
     }
 
@@ -1151,34 +1624,45 @@ private fun androidx.compose.foundation.lazy.LazyListScope.hubDraftsItems(
         item {
             Surface(
                 shape = KiyoriUiShapes.card,
-                color = MaterialTheme.colorScheme.surfaceContainerLowest,
-                modifier = Modifier.fillMaxWidth(),
+                color = cardColor,
+                border = BorderStroke(0.5.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)),
+                modifier = Modifier.widthIn(max = 600.dp).fillMaxWidth(),
             ) {
-                Text(
-                    text = stringResource(R.string.image_editor_hub_no_drafts),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(16.dp),
+                KiyoriStateMessage(
+                    title = stringResource(R.string.image_editor_hub_recent_drafts),
+                    description = stringResource(R.string.image_editor_hub_no_drafts),
+                    badge = {
+                        KiyoriSemanticIconBadge(
+                            imageVector = Icons.Outlined.PhotoLibrary,
+                            tone = KiyoriSemanticTone.BLUE,
+                            contentDescription = null,
+                            containerSize = 44.dp,
+                            iconSize = 22.dp,
+                            shape = CircleShape,
+                        )
+                    },
                 )
             }
         }
     } else {
         items(state.recentDrafts, key = { it.documentId }) { draft ->
             Surface(
+                onClick = { onOpenDraft(draft.documentId) },
                 shape = KiyoriUiShapes.card,
-                color = MaterialTheme.colorScheme.surfaceContainerLow,
-                modifier = Modifier.fillMaxWidth().clip(KiyoriUiShapes.card).clickable { onOpenDraft(draft.documentId) },
+                color = cardColor,
+                border = BorderStroke(0.5.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f)),
+                modifier = Modifier.widthIn(max = 600.dp).fillMaxWidth(),
             ) {
-                Row(Modifier.fillMaxWidth().padding(10.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                Row(Modifier.fillMaxWidth().padding(12.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                     if (draft.thumbnailFile != null) {
-                        AsyncImage(draft.thumbnailFile, draft.name, Modifier.size(56.dp).clip(KiyoriUiShapes.control), contentScale = ContentScale.Crop)
+                        AsyncImage(draft.thumbnailFile, draft.name, Modifier.size(60.dp).clip(KiyoriUiShapes.control), contentScale = ContentScale.Crop)
                     } else {
-                        Box(Modifier.size(56.dp).clip(KiyoriUiShapes.control).background(MaterialTheme.colorScheme.surfaceContainerHigh), contentAlignment = Alignment.Center) {
-                            Icon(Icons.Outlined.Image, null)
+                        Box(Modifier.size(60.dp).clip(KiyoriUiShapes.control).background(MaterialTheme.colorScheme.surfaceContainerHigh), contentAlignment = Alignment.Center) {
+                            Icon(Icons.Outlined.Image, null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
                     }
-                    Column(Modifier.weight(1f)) {
-                        Text(draft.name, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                        Text(draft.name, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         Text(
                             "${draft.width} × ${draft.height} · ${draft.layerCount} 图层 · ${dateFmt.format(Date(draft.updatedAtMs))}",
                             style = MaterialTheme.typography.bodySmall,
@@ -1195,7 +1679,7 @@ private fun androidx.compose.foundation.lazy.LazyListScope.hubDraftsItems(
                         }
                     }
                     IconButton(onClick = { onRequestDeleteDraft(draft) }, modifier = Modifier.size(48.dp)) {
-                        Icon(Icons.Outlined.DeleteOutline, "删除草稿 ${draft.name}")
+                        Icon(Icons.Outlined.DeleteOutline, "删除草稿 ${draft.name}", tint = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                 }
             }
@@ -1256,13 +1740,4 @@ private fun groupTitle(group: EditorToolGroup): String = when (group) {
     EditorToolGroup.PRIVACY -> stringResource(R.string.image_editor_group_privacy)
     EditorToolGroup.COMPOSE -> stringResource(R.string.image_editor_group_compose)
     EditorToolGroup.ENHANCE -> stringResource(R.string.image_editor_group_enhance)
-}
-
-private fun groupIcon(group: EditorToolGroup): ImageVector = when (group) {
-    EditorToolGroup.BASIC -> Icons.Outlined.Crop
-    EditorToolGroup.COLOR -> Icons.Outlined.Tune
-    EditorToolGroup.ANNOTATE -> Icons.Outlined.Brush
-    EditorToolGroup.PRIVACY -> Icons.Outlined.GridOn
-    EditorToolGroup.COMPOSE -> Icons.Outlined.ViewAgenda
-    EditorToolGroup.ENHANCE -> Icons.Outlined.AutoAwesome
 }

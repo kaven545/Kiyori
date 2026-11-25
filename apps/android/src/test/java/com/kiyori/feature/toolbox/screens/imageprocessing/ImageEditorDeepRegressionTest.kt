@@ -384,11 +384,15 @@ class ImageEditorDeepRegressionTest {
         assertTrue(resolveEditorBackDecision(EditorOverlaySnapshot(hasUncommittedToolDraft = true, hasDocument = true)) is EditorBackDecision.PromptUncommittedToolDraft)
         // 6. 无文档批量模式先回启动页（F17）
         assertEquals(EditorBackDecision.ExitBatchToHub, resolveEditorBackDecision(EditorOverlaySnapshot(hasDocument = false, activeTool = EditorToolCategory.BATCH)))
-        // 7. 有文档且工具面板无草案 -> 关闭面板
-        assertEquals(EditorBackDecision.CloseActiveTool, resolveEditorBackDecision(EditorOverlaySnapshot(hasDocument = true, activeTool = EditorToolCategory.ADJUST)))
-        // 8. 文档主工作区 -> 保存草稿并退出
-        assertEquals(EditorBackDecision.SaveAndExitDocument, resolveEditorBackDecision(EditorOverlaySnapshot(hasDocument = true, activeTool = null)))
-        // 9. 启动页 -> 退出到调用来源
+        // 7. 有文档且工具抽屉展开 -> 先平滑收起抽屉
+        assertEquals(EditorBackDecision.CloseToolDrawer, resolveEditorBackDecision(EditorOverlaySnapshot(hasDocument = true, activeTool = EditorToolCategory.ADJUST, toolDrawerOpen = true)))
+        // 8. 有文档且直接画布工具已收起抽屉 -> 退出活动工具
+        assertEquals(EditorBackDecision.CloseActiveTool, resolveEditorBackDecision(EditorOverlaySnapshot(hasDocument = true, activeTool = EditorToolCategory.CROP, toolDrawerOpen = false)))
+        // 9. 文档主工作区（工具箱入口）-> 弹出是否保存确认并返回图片编辑首页（不直接退到工具箱首页）
+        assertEquals(EditorBackDecision.ConfirmLeaveDocument(returnToHub = true), resolveEditorBackDecision(EditorOverlaySnapshot(hasDocument = true, activeTool = null, isExternalEntry = false)))
+        // 9b. 文档主工作区（外部入口）-> 弹出是否保存确认并返回外部调用方
+        assertEquals(EditorBackDecision.ConfirmLeaveDocument(returnToHub = false), resolveEditorBackDecision(EditorOverlaySnapshot(hasDocument = true, activeTool = null, isExternalEntry = true)))
+        // 10. 图片编辑首页 -> 退出到工具箱首页/调用来源
         assertEquals(EditorBackDecision.ExitToCaller, resolveEditorBackDecision(EditorOverlaySnapshot(hasDocument = false, activeTool = null)))
 
         // 切工具遇到未应用草案时不再静默应用，而是弹出统一离开仲裁
@@ -560,5 +564,43 @@ class ImageEditorDeepRegressionTest {
         val wide840 = resolveEditorLayoutBudget(availWidthDp = 840f, availHeightDp = 680f, imeVisible = false, hasActiveTool = true)
         assertEquals(EditorLayoutMode.EXPANDED_THREE_PANE, wide840.mode)
         assertTrue("840dp 宽屏画布宽度应 >= 420dp，实测 ${wide840.estimatedCanvasWidthDp}", wide840.estimatedCanvasWidthDp >= 420f)
+    }
+
+    // 返回图片编辑首页的“不保存 / 保存草稿”闭环与四边裁剪手柄回归验证
+    @Test fun leaveDocumentDiscardRemovesUnsavedNewDraftAndRestoresExistingBaseline() = withEditor(400, 200) { vm, store, _ ->
+        val newDocId = vm.state.value.document!!.documentId
+        // 等待自动保存落盘，验证点击“不保存”时确实会清理新建的未保存草稿
+        vm.saveCurrentDraftNow()
+        awaitCondition { store.listDrafts().drafts.any { it.documentId == newDocId } }
+
+        // 模拟新建空白画布（从未显式保存）-> 不保存返回图片编辑首页 -> 清理自动草稿并回到首页（document == null）
+        vm.createBlankCanvas(300, 300, Color.WHITE, "临时草稿")
+        val tempId = vm.state.value.document!!.documentId
+        vm.discardDocumentToHub()
+        awaitCondition { vm.state.value.document == null && store.listDrafts().drafts.none { it.documentId == tempId } }
+        assertNull("返回图片编辑首页后 document 应为空", vm.state.value.document)
+        assertFalse("新建未保存草稿在点击不保存后不应残留在草稿箱", store.listDrafts().drafts.any { it.documentId == tempId })
+
+        // 重新打开之前显式保存过的草稿 -> 修改曝光 -> 点击“不保存” -> 必须恢复磁盘上的旧基线
+        vm.openDraft(newDocId)
+        awaitCondition { vm.state.value.document?.documentId == newDocId }
+        vm.selectTool(EditorToolCategory.ADJUST)
+        vm.updateToolDraft { it.copy(adjustments = it.adjustments.copy(exposure = 1.5f)) }
+        vm.applyToolDraft("临时调亮")
+        assertEquals(1.5f, vm.state.value.document!!.adjustments.exposure, 1e-4f)
+
+        vm.discardDocumentToHub()
+        awaitCondition { vm.state.value.document == null }
+        val reloaded = store.loadDraft(newDocId) as DraftLoadResult.Success
+        assertEquals("对已有草稿点击不保存后应保留打开前的原始基线", 0f, reloaded.document.adjustments.exposure, 1e-4f)
+
+        // 验证四边裁剪手柄（自由比例 + 1:1 锁定比例）
+        val freeRight = EditorCoordinateMath.dragCropHandle(CropSpec(), "crop:r", dxNorm = -0.25f, dyNorm = 0f, refWidth = 400, refHeight = 200)
+        assertEquals(0.75f, freeRight.right, 1e-3f)
+        val init1x1 = EditorCoordinateMath.fitCropAspect(400, 200, 1f, "1:1")
+        val lockedLeft = EditorCoordinateMath.dragCropHandle(init1x1, "crop:l", dxNorm = 0.1f, dyNorm = 0f, refWidth = 400, refHeight = 200)
+        val wPx = (lockedLeft.right - lockedLeft.left) * 400f
+        val hPx = (lockedLeft.bottom - lockedLeft.top) * 200f
+        assertEquals("锁定 1:1 拖动左边手柄后宽高像素应仍为 1:1", wPx, hPx, 1.5f)
     }
 }

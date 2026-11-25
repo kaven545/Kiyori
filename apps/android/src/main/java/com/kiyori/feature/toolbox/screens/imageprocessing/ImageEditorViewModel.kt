@@ -234,6 +234,8 @@ internal class ImageEditorViewModel(
     private var lastFilterBaseHash: String? = null
     private var toolBaselineDoc: ImageEditorDocument? = null
     private var compareSourceAssetId: String? = null
+    /** 打开已有草稿时的磁盘基线；新建/导入文档为 null，用于“不保存返回”时精确还原或清理自动草稿。 */
+    private var openedFromDraftBaseline: ImageEditorDocument? = null
     private val batchLeaseId = "batch-lease-$sessionId"
     private val undoLeaseId = "undo-lease-$sessionId"
 
@@ -810,6 +812,7 @@ internal class ImageEditorViewModel(
         undoStack.clear()
         redoStack.clear()
         toolBaselineDoc = null
+        openedFromDraftBaseline = null
         mutable.update {
             it.copy(
                 draftDocument = null,
@@ -1520,7 +1523,10 @@ internal class ImageEditorViewModel(
             val ok = withContext(Dispatchers.IO) { persistDraftInternal(stamped) }
             mutable.update { it.copy(jobs = it.jobs.copy(savingDraft = false)) }
             if (ok) {
-                if (showSuccessToast) emitStatus("草稿已保存到本地（修订 #${stamped.revision}）。")
+                if (showSuccessToast) {
+                    openedFromDraftBaseline = stamped
+                    emitStatus("草稿已保存到本地（修订 #${stamped.revision}）。")
+                }
                 onSuccess?.invoke()
             } else {
                 emitError(state.value.lastDraftSaveError ?: "草稿保存失败，请检查存储空间后重试。")
@@ -1569,6 +1575,7 @@ internal class ImageEditorViewModel(
                 is DraftLoadResult.Success -> {
                     withContext(Dispatchers.Main) {
                         resetDocumentSession()
+                        openedFromDraftBaseline = res.document
                         compareSourceAssetId = res.document.baseLayer()?.assetId
                         val note = if (res.recoveredFromBackup) "已从备份恢复草稿“${res.document.name}”。" else null
                         publishNewDocument(res.document, note)
@@ -1615,6 +1622,7 @@ internal class ImageEditorViewModel(
                 val list = draftStore.listDrafts()
                 withContext(Dispatchers.Main) {
                     resetDocumentSession()
+                    openedFromDraftBaseline = restored
                     mutable.update { it.copy(recentDrafts = list.drafts, corruptedDrafts = list.corrupted) }
                     publishNewDocument(restored, "已从备份恢复草稿“${restored.name}”。")
                 }
@@ -1624,7 +1632,7 @@ internal class ImageEditorViewModel(
         }
     }
 
-    fun closeDocumentToHub() {
+    fun closeDocumentToHub(onClosed: (() -> Unit)? = null) {
         if (state.value.jobs.hasBlockingOperation) return
         if (state.value.hasUncommittedToolDraft) {
             mutable.update { it.copy(pendingDraftLeaveAction = PendingDraftLeaveAction.ReturnToHub) }
@@ -1637,12 +1645,47 @@ internal class ImageEditorViewModel(
                 mutable.update { it.copy(document = null, activeTool = null) }
                 syncSavedState()
                 refreshDraftsAndPresets()
+                onClosed?.invoke()
             }
         } else {
             resetDocumentSession()
             mutable.update { it.copy(document = null, activeTool = null) }
             syncSavedState()
             refreshDraftsAndPresets()
+            onClosed?.invoke()
+        }
+    }
+
+    /**
+     * “不保存并返回”专用事务：
+     * - 取消挂起自动保存；
+     * - 若本次文档是新导入/新建（从未显式保存过草稿），清理本次自动写入的临时草稿并 GC 无引用素材；
+     * - 若本次文档来自已有草稿，将磁盘草稿还原至进入本次会话前的基线快照（带递增 persistGeneration 避免版本拒绝）；
+     * - 清空当前编辑会话并返回图片编辑首页（或执行 [onDiscarded] 退出外部入口）。
+     */
+    fun discardDocumentToHub(onDiscarded: (() -> Unit)? = null) {
+        if (state.value.jobs.hasBlockingOperation) return
+        autoSaveJob?.cancel()
+        val currentDocId = state.value.document?.documentId
+        val baseline = openedFromDraftBaseline
+        val restoredBaseline = baseline?.let { stampPersistGen(it) }
+        resetDocumentSession()
+        mutable.update { it.copy(document = null, activeTool = null) }
+        syncSavedState()
+        viewModelScope.launch {
+            withContext(Dispatchers.IO) {
+                if (currentDocId != null) {
+                    if (restoredBaseline != null && restoredBaseline.documentId == currentDocId) {
+                        persistDraftInternal(restoredBaseline)
+                    } else {
+                        draftStore.deleteDraft(currentDocId)
+                        draftStore.gcUnusedAssets()
+                    }
+                }
+                val list = draftStore.listDrafts()
+                mutable.update { it.copy(recentDrafts = list.drafts, corruptedDrafts = list.corrupted) }
+            }
+            onDiscarded?.invoke()
         }
     }
 

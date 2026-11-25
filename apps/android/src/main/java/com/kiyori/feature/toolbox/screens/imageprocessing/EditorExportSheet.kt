@@ -15,14 +15,17 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import com.ai.assistance.operit.R
 import com.kiyori.data.imageprocessing.*
+import com.kiyori.design.theme.KiyoriSemanticTone
 import com.kiyori.design.theme.KiyoriUiShapes
 import com.kiyori.ui.components.KiyoriCompactTextField
 import com.kiyori.ui.components.KiyoriModalBottomDrawer
+import com.kiyori.ui.components.KiyoriSemanticIconBadge
 
 private sealed interface DeferredExportAction {
     data object SaveGallery : DeferredExportAction
@@ -99,26 +102,45 @@ internal fun EditorExportSheet(
             dismissDrawer()
         }
 
-        // 1. 固定标题栏（不随正文滚出视野）
+        // 1. 浏览器抽屉同款语义标题栏（不随正文滚出视野）
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(start = 16.dp, end = 8.dp, top = 4.dp, bottom = 8.dp),
+                .padding(start = 16.dp, end = 8.dp, top = 2.dp, bottom = 10.dp),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
         ) {
+            KiyoriSemanticIconBadge(
+                imageVector = Icons.Outlined.SaveAlt,
+                tone = KiyoriSemanticTone.GREEN,
+                toneIsAuthoritative = true,
+                contentDescription = null,
+                containerSize = 36.dp,
+                iconSize = 19.dp,
+                shape = KiyoriUiShapes.control,
+            )
             Column(Modifier.weight(1f)) {
-                Text(stringResource(R.string.image_editor_export_title), style = MaterialTheme.typography.titleLarge)
+                Text(
+                    stringResource(R.string.image_editor_export_title),
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.SemiBold,
+                )
                 Text(
                     stringResource(R.string.image_editor_export_subtitle),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
-            TextButton(enabled = !busy, onClick = onOneTapCompress) {
-                Icon(Icons.Outlined.Bolt, null, Modifier.size(18.dp))
+            FilledTonalButton(
+                enabled = !busy,
+                onClick = onOneTapCompress,
+                shape = KiyoriUiShapes.pill,
+                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
+                modifier = Modifier.heightIn(min = 36.dp),
+            ) {
+                Icon(Icons.Outlined.Bolt, null, Modifier.size(16.dp))
                 Spacer(Modifier.width(4.dp))
-                Text(stringResource(R.string.image_editor_export_one_tap))
+                Text(stringResource(R.string.image_editor_export_one_tap), style = MaterialTheme.typography.labelMedium)
             }
             IconButton(
                 enabled = !busy,
