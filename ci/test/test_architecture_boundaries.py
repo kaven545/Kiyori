@@ -3020,20 +3020,12 @@ class ArchitectureBoundaryTest(unittest.TestCase):
             "import androidx.compose.runtime.collectAsState\n"
             "import androidx.compose.runtime.getValue\n"
             "import androidx.compose.runtime.remember\n"
-            "import androidx.compose.ui.Modifier\n"
             "import androidx.compose.ui.platform.LocalContext\n"
             "import com.kiyori.data.preferences.UserPreferencesManager\n"
-            "import com.kiyori.design.theme.LocalLiquidGlassBackdrop\n"
-            "import com.kiyori.design.theme.LocalWaterGlassState\n"
             "import com.kiyori.design.theme.createCustomTypography\n"
-            "import com.kiyori.design.theme.isWaterGlassSupported\n"
             "import com.kiyori.design.theme.resolveKiyoriColorScheme\n"
             "import com.kiyori.platform.window.KiyoriApplicationSystemBars\n"
-            "import com.kiyori.platform.window.KiyoriStatusBarAppearanceScope\n"
-            "import com.kyant.backdrop.backdrops.layerBackdrop\n"
-            "import com.kyant.backdrop.backdrops.rememberLayerBackdrop\n"
-            "import io.github.fletchmckee.liquid.liquefiable\n"
-            "import io.github.fletchmckee.liquid.rememberLiquidState\n\n"
+            "import com.kiyori.platform.window.KiyoriStatusBarAppearanceScope\n\n"
             "@Composable\n"
             "fun KiyoriTheme(content: @Composable () -> Unit) {\n"
             "    val context = LocalContext.current\n"
@@ -3080,29 +3072,14 @@ class ArchitectureBoundaryTest(unittest.TestCase):
             "            themeMode == UserPreferencesManager.THEME_MODE_DARK\n"
             "        }\n"
             "    val colorScheme = resolveKiyoriColorScheme(darkTheme)\n"
-            "    KiyoriApplicationSystemBars(\n"
-            "        darkTheme = darkTheme,\n"
-            "        navigationBarColor = colorScheme.background,\n"
-            "        statusBarHidden = statusBarHidden,\n"
-            "    )\n"
-            "    val liquidGlassBackdrop = rememberLayerBackdrop()\n"
-            "    val waterGlassState = "
-            "if (isWaterGlassSupported()) rememberLiquidState() else null\n"
-            "    CompositionLocalProvider(\n"
-            "        LocalLiquidGlassBackdrop provides liquidGlassBackdrop,\n"
-            "        LocalWaterGlassState provides waterGlassState,\n"
-            "    ) {\n"
+            "    KiyoriStatusBarAppearanceScope {\n"
+            "        KiyoriApplicationSystemBars(\n"
+            "            darkTheme = darkTheme,\n"
+            "            navigationBarColor = colorScheme.background,\n"
+            "            statusBarHidden = statusBarHidden,\n"
+            "        )\n"
             "        com.kiyori.design.theme.KiyoriTheme(\n"
             "            colorScheme = colorScheme,\n"
-            "            modifier = Modifier\n"
-            "                .layerBackdrop(liquidGlassBackdrop)\n"
-            "                .then(\n"
-            "                    if (waterGlassState != null) {\n"
-            "                        Modifier.liquefiable(waterGlassState)\n"
-            "                    } else {\n"
-            "                        Modifier\n"
-            "                    },\n"
-            "                ),\n"
             "            typography = customTypography,\n"
             "            content = content,\n"
             "        )\n"
@@ -7350,6 +7327,27 @@ class KiyoriPathsTest {
             errors: list[str] = []
             check_m05a3_root_theme(root, ownership, errors)
             self.assertEqual(errors, [])
+
+    def test_m05a3_root_theme_rejects_root_glass_sampling_cycle(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            ownership = self.write_m05a3_root_theme_layout(root)
+            app_theme = root / M05A3_APP_THEME_PATH
+            app_theme.write_text(
+                app_theme.read_text(encoding="utf-8")
+                + "\nval leaked = Modifier.layerBackdrop(b).liquefiable(s)\n",
+                encoding="utf-8",
+            )
+            errors: list[str] = []
+            check_m05a3_root_theme(root, ownership, errors)
+            self.assertTrue(
+                any("layerBackdrop(" in error for error in errors),
+                errors,
+            )
+            self.assertTrue(
+                any("liquefiable(" in error for error in errors),
+                errors,
+            )
 
     def test_m05a3_root_theme_rejects_owner_style_or_player_drift(self) -> None:
         with tempfile.TemporaryDirectory() as directory:

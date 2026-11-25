@@ -38,8 +38,9 @@ internal fun ThemeSettingsInputTab(
     )
     val chatInputTransparent by preferencesManager.chatInputTransparent.collectAsState(initial = false)
     val chatInputFloating by preferencesManager.chatInputFloating.collectAsState(initial = false)
-    val chatInputLiquidGlass by preferencesManager.chatInputLiquidGlass.collectAsState(initial = false)
+    val chatInputLiquidGlassRaw by preferencesManager.chatInputLiquidGlass.collectAsState(initial = false)
     val chatInputWaterGlass by preferencesManager.chatInputWaterGlass.collectAsState(initial = false)
+    val chatInputLiquidGlass = chatInputLiquidGlassRaw && !chatInputWaterGlass
     var inputStyleInput by remember { mutableStateOf(inputStyle) }
     var chatInputTransparentInput by remember { mutableStateOf(chatInputTransparent) }
     var chatInputFloatingInput by remember { mutableStateOf(chatInputFloating) }

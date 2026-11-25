@@ -2,30 +2,25 @@ package com.kiyori.app.theme
 
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
-import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import com.kiyori.data.preferences.UserPreferencesManager
-import com.kiyori.design.theme.LocalLiquidGlassBackdrop
-import com.kiyori.design.theme.LocalWaterGlassState
 import com.kiyori.design.theme.createCustomTypography
-import com.kiyori.design.theme.isWaterGlassSupported
 import com.kiyori.design.theme.resolveKiyoriColorScheme
 import com.kiyori.platform.window.KiyoriApplicationSystemBars
 import com.kiyori.platform.window.KiyoriStatusBarAppearanceScope
-import com.kyant.backdrop.backdrops.layerBackdrop
-import com.kyant.backdrop.backdrops.rememberLayerBackdrop
-import io.github.fletchmckee.liquid.liquefiable
-import io.github.fletchmckee.liquid.rememberLiquidState
 
 /**
  * Kiyori 应用根主题宿主。
  *
- * 这里集中读取全局主题与字体偏好并创建 Glass 状态，纯 Material 组合和 Android system-bar
- * 副作用分别委派给 design 与 platform owner，避免再次形成并行状态源。
+ * 这里集中读取全局主题与字体偏好，纯 Material 组合和 Android system-bar 副作用分别委派给
+ * design 与 platform owner，避免再次形成并行状态源。
+ *
+ * 玻璃采样源（`layerBackdrop` / `liquefiable`）不能挂在包裹整棵应用的根节点上：若任意后代使用
+ * 同一采样源，RenderNode 在离屏录制阶段会引用自身，导致 HWUI RenderThread 递归栈溢出崩溃，
+ * 且会让未开启玻璃效果的页面每帧额外录制整屏图层。采样源必须仅在消费页面以严格兄弟层提供。
  */
 @Composable
 fun KiyoriTheme(content: @Composable () -> Unit) {
@@ -75,33 +70,16 @@ fun KiyoriTheme(content: @Composable () -> Unit) {
             customFontPath, fontScale, statusBarHidden)
     }
 
-    val liquidGlassBackdrop = rememberLayerBackdrop()
-    val waterGlassState = if (isWaterGlassSupported()) rememberLiquidState() else null
     KiyoriStatusBarAppearanceScope {
         KiyoriApplicationSystemBars(
             darkTheme = darkTheme,
             navigationBarColor = colorScheme.background,
             statusBarHidden = statusBarHidden,
         )
-        CompositionLocalProvider(
-            LocalLiquidGlassBackdrop provides liquidGlassBackdrop,
-            LocalWaterGlassState provides waterGlassState,
-        ) {
-            com.kiyori.design.theme.KiyoriTheme(
-                colorScheme = colorScheme,
-                modifier =
-                    Modifier
-                        .layerBackdrop(liquidGlassBackdrop)
-                        .then(
-                            if (waterGlassState != null) {
-                                Modifier.liquefiable(waterGlassState)
-                            } else {
-                                Modifier
-                            },
-                        ),
-                typography = customTypography,
-                content = content,
-            )
-        }
+        com.kiyori.design.theme.KiyoriTheme(
+            colorScheme = colorScheme,
+            typography = customTypography,
+            content = content,
+        )
     }
 }

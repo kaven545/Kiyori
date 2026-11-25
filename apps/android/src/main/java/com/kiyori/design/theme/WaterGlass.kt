@@ -7,10 +7,12 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.drawOutline
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -38,34 +40,49 @@ fun Modifier.waterGlass(
 
     val liquidState = if (isWaterGlassSupported()) LocalWaterGlassState.current else null
     val isLightGlass = containerColor.luminance() >= 0.5f
+    val clampedShadowElevation = shadowElevation.coerceAtLeast(0.dp)
+    val clampedBorderWidth = borderWidth.coerceAtLeast(0.dp)
     if (liquidState == null) {
         val fallbackTintAlpha = if (isLightGlass) 0.14f else 0.22f
+        val fallbackSurfaceTint =
+            containerColor.copy(alpha = (fallbackTintAlpha + overlayAlphaBoost).coerceIn(0f, 0.56f))
         val fallbackBorder =
             if (isLightGlass) {
                 Color.White.copy(alpha = 0.26f)
             } else {
                 Color.White.copy(alpha = 0.14f)
             }
-        val fallbackGloss =
+        val fallbackGlossTop =
             if (isLightGlass) {
-                Color.White.copy(alpha = 0.10f)
+                Color.White.copy(alpha = 0.14f)
             } else {
-                Color.White.copy(alpha = 0.05f)
+                Color.White.copy(alpha = 0.07f)
+            }
+        val fallbackGlossBottom =
+            if (isLightGlass) {
+                Color.White.copy(alpha = 0.03f)
+            } else {
+                Color.White.copy(alpha = 0.015f)
             }
 
         return this
             .shadow(
-                elevation = shadowElevation,
+                elevation = clampedShadowElevation,
                 shape = shape,
                 clip = false,
                 ambientColor = Color.Black.copy(alpha = if (isLightGlass) 0.10f else 0.18f),
                 spotColor = Color.Black.copy(alpha = if (isLightGlass) 0.10f else 0.18f),
             )
-            .border(width = borderWidth.coerceAtLeast(0.6.dp), color = fallbackBorder, shape = shape)
-            .background(color = containerColor.copy(alpha = fallbackTintAlpha), shape = shape)
-            .drawWithContent {
-                drawContent()
-                drawRect(fallbackGloss)
+            .border(width = clampedBorderWidth.coerceAtLeast(0.6.dp), color = fallbackBorder, shape = shape)
+            .background(color = fallbackSurfaceTint, shape = shape)
+            .drawWithCache {
+                // 按形状轮廓绘制水光反光层，防止回退模式下圆角容器外出现矩形高光边角。
+                val outline = shape.createOutline(size, layoutDirection, this)
+                val sheenBrush = Brush.verticalGradient(listOf(fallbackGlossTop, fallbackGlossBottom))
+                onDrawWithContent {
+                    drawContent()
+                    drawOutline(outline = outline, brush = sheenBrush)
+                }
             }
     }
     val tintAlpha = if (isLightGlass) 0.09f else 0.16f
@@ -85,13 +102,13 @@ fun Modifier.waterGlass(
 
     return this
         .shadow(
-            elevation = shadowElevation,
+            elevation = clampedShadowElevation,
             shape = shape,
             clip = false,
             ambientColor = shadowColor,
             spotColor = shadowColor,
         )
-        .border(width = borderWidth, color = borderColor, shape = shape)
+        .border(width = clampedBorderWidth, color = borderColor, shape = shape)
         .liquid(liquidState) {
             this.shape = shape
             this.frost = if (isLightGlass) 6.dp else 8.dp

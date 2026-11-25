@@ -92,9 +92,18 @@ import com.kiyori.design.theme.AppBackgroundLayer
 import com.kiyori.design.theme.KiyoriSemanticTone
 import com.kiyori.design.theme.KiyoriSurfaceTokens
 import com.kiyori.design.theme.KiyoriUiShapes
+import com.kiyori.design.theme.LocalLiquidGlassBackdrop
+import com.kiyori.design.theme.LocalWaterGlassState
 import com.kiyori.design.theme.getTextColorForBackground
+import com.kiyori.design.theme.isLiquidGlassSupported
+import com.kiyori.design.theme.isWaterGlassSupported
 import com.kiyori.design.theme.rememberKiyoriUiTokens
 import com.kiyori.design.theme.resolveColors
+import com.kyant.backdrop.backdrops.layerBackdrop
+import com.kyant.backdrop.backdrops.rememberCombinedBackdrop
+import com.kyant.backdrop.backdrops.rememberLayerBackdrop
+import io.github.fletchmckee.liquid.liquefiable
+import io.github.fletchmckee.liquid.rememberLiquidState
 import com.kiyori.feature.chat.components.*
 import com.kiyori.feature.chat.components.AndroidExportDialog
 import com.kiyori.feature.chat.components.CharacterSelectorPanel
@@ -1024,20 +1033,117 @@ val actualViewModel: ChatViewModel =
             0f
         }
     val chatViewportTranslationYPx = inputBarTranslationYPx
-    Box(modifier = Modifier.fillMaxSize()) {
-        if (hasBackgroundImageFromPrefs) {
-            AppBackgroundLayer(
-                darkTheme = isDarkTheme,
-                useBackgroundImage = useBackgroundImage,
-                backgroundImageUri = backgroundImageUri,
-                backgroundImageOpacity = backgroundImageOpacity,
-                backgroundMediaType = backgroundMediaType,
-                videoBackgroundMuted = videoBackgroundMuted,
-                videoBackgroundLoop = videoBackgroundLoop,
-                useBackgroundBlur = useBackgroundBlur,
-                backgroundBlurRadius = backgroundBlurRadius,
-                modifier = Modifier.matchParentSize(),
+    val backdropBaseColor = MaterialTheme.colorScheme.background
+    val glassSamplingPlan =
+        remember(
+            chatStyle,
+            chatInputTransparent,
+            chatInputLiquidGlass,
+            chatInputWaterGlass,
+            cursorUserBubbleLiquidGlass,
+            cursorUserBubbleWaterGlass,
+            bubbleUserBubbleLiquidGlass,
+            bubbleUserBubbleWaterGlass,
+            bubbleAiBubbleLiquidGlass,
+            bubbleAiBubbleWaterGlass,
+            showWebView,
+            showAiComputer,
+            showConversationDetails,
+        ) {
+            resolveChatGlassSamplingPlan(
+                chatStyle = chatStyle,
+                chatInputTransparent = chatInputTransparent,
+                chatInputLiquidGlass = chatInputLiquidGlass,
+                chatInputWaterGlass = chatInputWaterGlass,
+                cursorUserBubbleLiquidGlass = cursorUserBubbleLiquidGlass,
+                cursorUserBubbleWaterGlass = cursorUserBubbleWaterGlass,
+                bubbleUserBubbleLiquidGlass = bubbleUserBubbleLiquidGlass,
+                bubbleUserBubbleWaterGlass = bubbleUserBubbleWaterGlass,
+                bubbleAiBubbleLiquidGlass = bubbleAiBubbleLiquidGlass,
+                bubbleAiBubbleWaterGlass = bubbleAiBubbleWaterGlass,
+                liquidGlassSupported = isLiquidGlassSupported(),
+                waterGlassSupported = isWaterGlassSupported(),
+                isOccludedByFullscreenOverlay =
+                    showWebView || showAiComputer || showConversationDetails,
             )
+        }
+    // 严格按兄弟层级提供玻璃采样源，禁止把 layerBackdrop / liquefiable 挂在包含消费者自身的祖先上：
+    // Sibling 0（背景层）仅提供给消息气泡与输入框采样；
+    // Sibling 1（消息视口）仅录制给输入框采样，内部气泡只消费 Sibling 0，形成无环 DAG，避免 RenderNode 自引用栈溢出。
+    val backgroundLiquidBackdrop =
+        if (glassSamplingPlan.captureBackgroundForLiquidGlass) {
+            rememberLayerBackdrop()
+        } else {
+            null
+        }
+    val chatContentLiquidBackdrop =
+        if (glassSamplingPlan.captureChatContentForLiquidGlass) {
+            rememberLayerBackdrop()
+        } else {
+            null
+        }
+    val inputLiquidBackdrop =
+        if (backgroundLiquidBackdrop != null && chatContentLiquidBackdrop != null) {
+            rememberCombinedBackdrop(backgroundLiquidBackdrop, chatContentLiquidBackdrop)
+        } else {
+            backgroundLiquidBackdrop
+        }
+    val bubbleWaterGlassState =
+        if (glassSamplingPlan.captureBackgroundForBubbleWaterGlass) {
+            rememberLiquidState()
+        } else {
+            null
+        }
+    val inputWaterGlassState =
+        if (glassSamplingPlan.captureForInputWaterGlass) {
+            rememberLiquidState()
+        } else {
+            null
+        }
+    Box(modifier = Modifier.fillMaxSize()) {
+        if (hasBackgroundImageFromPrefs || glassSamplingPlan.needsBackgroundSamplingLayer) {
+            Box(
+                modifier =
+                    Modifier
+                        .matchParentSize()
+                        .then(
+                            if (backgroundLiquidBackdrop != null) {
+                                Modifier.layerBackdrop(backgroundLiquidBackdrop)
+                            } else {
+                                Modifier
+                            },
+                        )
+                        .then(
+                            if (inputWaterGlassState != null) {
+                                Modifier.liquefiable(inputWaterGlassState)
+                            } else {
+                                Modifier
+                            },
+                        )
+                        .then(
+                            if (bubbleWaterGlassState != null) {
+                                Modifier.liquefiable(bubbleWaterGlassState)
+                            } else {
+                                Modifier
+                            },
+                        )
+                        .background(backdropBaseColor),
+            ) {
+                if (hasBackgroundImageFromPrefs) {
+                    AppBackgroundLayer(
+                        darkTheme = isDarkTheme,
+                        useBackgroundImage = useBackgroundImage,
+                        backgroundImageUri = backgroundImageUri,
+                        backgroundImageOpacity = backgroundImageOpacity,
+                        backgroundMediaType = backgroundMediaType,
+                        videoBackgroundMuted = videoBackgroundMuted,
+                        videoBackgroundLoop = videoBackgroundLoop,
+                        useBackgroundBlur = useBackgroundBlur,
+                        backgroundBlurRadius = backgroundBlurRadius,
+                        modifier = Modifier.matchParentSize(),
+                    )
+                }
+            }
         }
         CustomScaffold(
                 containerColor = Color.Transparent,
@@ -1055,7 +1161,25 @@ val actualViewModel: ChatViewModel =
                             Modifier
                                 .matchParentSize()
                                 .graphicsLayer { translationY = -chatViewportTranslationYPx }
+                                .then(
+                                    if (chatContentLiquidBackdrop != null) {
+                                        Modifier.layerBackdrop(chatContentLiquidBackdrop)
+                                    } else {
+                                        Modifier
+                                    },
+                                )
+                                .then(
+                                    if (inputWaterGlassState != null) {
+                                        Modifier.liquefiable(inputWaterGlassState)
+                                    } else {
+                                        Modifier
+                                    },
+                                )
                     ) {
+                        CompositionLocalProvider(
+                            LocalLiquidGlassBackdrop provides backgroundLiquidBackdrop,
+                            LocalWaterGlassState provides bubbleWaterGlassState,
+                        ) {
                         ChatScreenContent(
                             modifier = Modifier.fillMaxSize(),
                             paddingValues =
@@ -1192,6 +1316,7 @@ val actualViewModel: ChatViewModel =
                                     characterCardBoundMemoryProfileId = characterCardBoundMemoryProfileId
                             )
                         }
+                        }
                     }
 
                     Box(
@@ -1203,6 +1328,10 @@ val actualViewModel: ChatViewModel =
                                 }
                                 .graphicsLayer { translationY = -inputBarTranslationYPx }
                     ) {
+                        CompositionLocalProvider(
+                            LocalLiquidGlassBackdrop provides inputLiquidBackdrop,
+                            LocalWaterGlassState provides inputWaterGlassState,
+                        ) {
                         ChatInputBottomBar(
                                 actualViewModel = actualViewModel,
                                 inputStyle = inputStyle,
@@ -1246,6 +1375,7 @@ val actualViewModel: ChatViewModel =
                                 },
                                 onRequestAutoScrollToBottom = requestAutoScrollToBottom,
                         )
+                        }
                     }
 
                     CharacterSelectorPanel(
@@ -2367,4 +2497,72 @@ private fun MentionSuggestionOverlay(
             )
         }
     }
+}
+
+internal data class ChatGlassSamplingPlan(
+    val captureBackgroundForLiquidGlass: Boolean,
+    val captureChatContentForLiquidGlass: Boolean,
+    val captureBackgroundForBubbleWaterGlass: Boolean,
+    val captureForInputWaterGlass: Boolean,
+) {
+    val needsBackgroundSamplingLayer: Boolean
+        get() =
+            captureBackgroundForLiquidGlass ||
+                captureBackgroundForBubbleWaterGlass ||
+                captureForInputWaterGlass
+}
+
+internal fun resolveChatGlassSamplingPlan(
+    chatStyle: ChatStyle,
+    chatInputTransparent: Boolean,
+    chatInputLiquidGlass: Boolean,
+    chatInputWaterGlass: Boolean,
+    cursorUserBubbleLiquidGlass: Boolean,
+    cursorUserBubbleWaterGlass: Boolean,
+    bubbleUserBubbleLiquidGlass: Boolean,
+    bubbleUserBubbleWaterGlass: Boolean,
+    bubbleAiBubbleLiquidGlass: Boolean,
+    bubbleAiBubbleWaterGlass: Boolean,
+    liquidGlassSupported: Boolean,
+    waterGlassSupported: Boolean,
+    isOccludedByFullscreenOverlay: Boolean = false,
+): ChatGlassSamplingPlan {
+    if (isOccludedByFullscreenOverlay) {
+        return ChatGlassSamplingPlan(
+            captureBackgroundForLiquidGlass = false,
+            captureChatContentForLiquidGlass = false,
+            captureBackgroundForBubbleWaterGlass = false,
+            captureForInputWaterGlass = false,
+        )
+    }
+
+    val effectiveInputWaterGlass =
+        waterGlassSupported && chatInputTransparent && chatInputWaterGlass
+    val effectiveInputLiquidGlass =
+        liquidGlassSupported &&
+            chatInputTransparent &&
+            chatInputLiquidGlass &&
+            !chatInputWaterGlass
+
+    val effectiveBubbleWaterGlass =
+        waterGlassSupported &&
+            when (chatStyle) {
+                ChatStyle.CURSOR -> cursorUserBubbleWaterGlass
+                ChatStyle.BUBBLE -> bubbleUserBubbleWaterGlass || bubbleAiBubbleWaterGlass
+            }
+    val effectiveBubbleLiquidGlass =
+        liquidGlassSupported &&
+            when (chatStyle) {
+                ChatStyle.CURSOR -> cursorUserBubbleLiquidGlass && !cursorUserBubbleWaterGlass
+                ChatStyle.BUBBLE ->
+                    (bubbleUserBubbleLiquidGlass && !bubbleUserBubbleWaterGlass) ||
+                        (bubbleAiBubbleLiquidGlass && !bubbleAiBubbleWaterGlass)
+            }
+
+    return ChatGlassSamplingPlan(
+        captureBackgroundForLiquidGlass = effectiveBubbleLiquidGlass || effectiveInputLiquidGlass,
+        captureChatContentForLiquidGlass = effectiveInputLiquidGlass,
+        captureBackgroundForBubbleWaterGlass = effectiveBubbleWaterGlass,
+        captureForInputWaterGlass = effectiveInputWaterGlass,
+    )
 }

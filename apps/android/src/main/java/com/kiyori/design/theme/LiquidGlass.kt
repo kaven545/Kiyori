@@ -8,9 +8,11 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.drawOutline
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -53,17 +55,20 @@ fun Modifier.liquidGlass(
                 Color.White.copy(alpha = 0.16f)
             }
         val fallbackShadow = shadowElevation.coerceAtLeast(10.dp)
+        val baseFallbackAlpha = if (isLightGlass) 0.16f else 0.24f
         val fallbackSurfaceTint =
+            containerColor.copy(alpha = (baseFallbackAlpha + overlayAlphaBoost).coerceIn(0f, 0.56f))
+        val fallbackGlossTop =
             if (isLightGlass) {
-                containerColor.copy(alpha = 0.16f)
+                Color.White.copy(alpha = 0.16f)
             } else {
-                containerColor.copy(alpha = 0.24f)
+                Color.White.copy(alpha = 0.08f)
             }
-        val fallbackGloss =
+        val fallbackGlossBottom =
             if (isLightGlass) {
-                Color.White.copy(alpha = 0.12f)
+                Color.White.copy(alpha = 0.04f)
             } else {
-                Color.White.copy(alpha = 0.06f)
+                Color.White.copy(alpha = 0.02f)
             }
 
         return this
@@ -76,9 +81,14 @@ fun Modifier.liquidGlass(
             )
             .border(width = borderWidth.coerceAtLeast(0.6.dp), color = fallbackBorderColor, shape = shape)
             .background(color = fallbackSurfaceTint, shape = shape)
-            .drawWithContent {
-                drawContent()
-                drawRect(fallbackGloss)
+            .drawWithCache {
+                // 按形状轮廓绘制光泽，避免圆角气泡或浮层输入框在软件截图/低版本回退下出现直角高光溢出。
+                val outline = shape.createOutline(size, layoutDirection, this)
+                val sheenBrush = Brush.verticalGradient(listOf(fallbackGlossTop, fallbackGlossBottom))
+                onDrawWithContent {
+                    drawContent()
+                    drawOutline(outline = outline, brush = sheenBrush)
+                }
             }
     }
     val baseTintAlpha = if (isLightGlass) 0.16f else 0.23f
@@ -98,13 +108,22 @@ fun Modifier.liquidGlass(
         shape = { shape },
         effects = {
             vibrancy()
-            blur(blurRadius.toPx())
-            if (enableLens) {
-                lens(
-                    refractionHeight = 12.dp.toPx(),
-                    refractionAmount = 18.dp.toPx(),
-                    chromaticAberration = true,
-                )
+            val effectiveBlurPx = blurRadius.toPx().coerceAtLeast(0f)
+            if (effectiveBlurPx > 0f) {
+                blur(effectiveBlurPx)
+            }
+            val minDimension = size.minDimension
+            if (enableLens && minDimension > 2f) {
+                // 限制折射高度不超过短边一半，防止极矮或动画过渡中的容器传入退化参数给 AGSL 透镜着色器。
+                val effectiveRefractionHeight = 12.dp.toPx().coerceAtMost(minDimension * 0.45f)
+                val effectiveRefractionAmount = 18.dp.toPx().coerceAtMost(minDimension * 0.5f)
+                if (effectiveRefractionHeight > 0.5f && effectiveRefractionAmount > 0.5f) {
+                    lens(
+                        refractionHeight = effectiveRefractionHeight,
+                        refractionAmount = effectiveRefractionAmount,
+                        chromaticAberration = true,
+                    )
+                }
             }
         },
         highlight = {

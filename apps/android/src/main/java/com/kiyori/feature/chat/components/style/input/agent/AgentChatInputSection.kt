@@ -813,13 +813,19 @@ fun AgentChatInputSection(
                 }
 
             if (chatInputTransparent) {
-                // 透明模式：暗色顶部高光，亮色保持原阴影
+                // 透明模式：玻璃材质自带阴影与边缘高光，避免再叠加容器外阴影或顶部高光产生重影。
                 Box(
                     modifier =
                         Modifier
                             .fillMaxWidth()
                             .padding(top = if (chatInputFloating) 2.dp else 4.dp)
-                            .then(inputContainerEffectModifier)
+                            .then(
+                                if (inputLiquidGlassEnabled || inputWaterGlassEnabled) {
+                                    Modifier
+                                } else {
+                                    inputContainerEffectModifier
+                                }
+                            )
                             .waterGlass(
                                 enabled = inputWaterGlassEnabled,
                                 shape = inputCardShape,
@@ -1139,31 +1145,8 @@ fun AgentChatInputSection(
                             .fillMaxWidth()
                             .padding(top = if (chatInputFloating) 2.dp else 4.dp)
                             .then(inputContainerEffectModifier)
-                            .waterGlass(
-                                enabled = inputWaterGlassEnabled,
-                                shape = inputCardShape,
-                                containerColor = inputLiquidGlassTint,
-                                shadowElevation = if (chatInputFloating) 12.dp else 18.dp,
-                                borderWidth = 0.7.dp,
-                                overlayAlphaBoost = if (chatInputFloating) 0.04f else 0.08f,
-                            )
-                            .liquidGlass(
-                                enabled = inputLiquidGlassEnabled,
-                                shape = inputCardShape,
-                                containerColor = inputLiquidGlassTint,
-                                shadowElevation = if (chatInputFloating) 12.dp else 18.dp,
-                                borderWidth = 0.42.dp,
-                                blurRadius = if (chatInputFloating) 16.dp else 20.dp,
-                                overlayAlphaBoost = if (chatInputFloating) 0.06f else 0.10f,
-                            )
                             .clip(inputCardShape)
-                            .background(
-                                if (inputLiquidGlassEnabled || inputWaterGlassEnabled) {
-                                    Color.Transparent
-                                } else {
-                                    inputContainerColor
-                                }
-                            ),
+                            .background(inputContainerColor),
                 ) {
                     Column(
                         modifier =

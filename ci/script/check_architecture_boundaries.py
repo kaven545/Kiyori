@@ -642,10 +642,7 @@ M05A3_PLAYER_BASELINE_HASH = (
 )
 M05A3_EXPECTED_APP_HOST_PROJECT_IMPORTS = (
     "com.kiyori.data.preferences.UserPreferencesManager",
-    "com.kiyori.design.theme.LocalLiquidGlassBackdrop",
-    "com.kiyori.design.theme.LocalWaterGlassState",
     "com.kiyori.design.theme.createCustomTypography",
-    "com.kiyori.design.theme.isWaterGlassSupported",
     "com.kiyori.design.theme.resolveKiyoriColorScheme",
     "com.kiyori.platform.window.KiyoriApplicationSystemBars",
     "com.kiyori.platform.window.KiyoriStatusBarAppearanceScope",
@@ -8377,12 +8374,6 @@ def check_m05a3_root_theme(
         "themeMode == UserPreferencesManager.THEME_MODE_DARK": 1,
         "resolveKiyoriColorScheme(darkTheme)": 1,
         "KiyoriApplicationSystemBars(": 1,
-        "rememberLayerBackdrop()": 1,
-        "if (isWaterGlassSupported()) rememberLiquidState() else null": 1,
-        "LocalLiquidGlassBackdrop provides liquidGlassBackdrop": 1,
-        "LocalWaterGlassState provides waterGlassState": 1,
-        ".layerBackdrop(liquidGlassBackdrop)": 1,
-        "Modifier.liquefiable(waterGlassState)": 1,
         "com.kiyori.design.theme.KiyoriTheme(": 1,
     }
     for token, expected_count in required_app_host_counts.items():
@@ -8401,6 +8392,12 @@ def check_m05a3_root_theme(
         "Color(0x",
         "KiyoriLightColorScheme",
         "KiyoriDarkColorScheme",
+        "rememberLayerBackdrop",
+        "rememberLiquidState",
+        "layerBackdrop(",
+        "liquefiable(",
+        "LocalLiquidGlassBackdrop",
+        "LocalWaterGlassState",
     ):
         if forbidden_token in app_theme_code:
             errors.append(
