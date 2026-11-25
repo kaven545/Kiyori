@@ -143,6 +143,14 @@
                 <data android:mimeType="image/*" />
             </intent-filter>
         </activity>
+        <!-- 不可导出的内部图库编辑入口：由系统进程边界隔离外部伪造内部路径请求（F02）。 -->
+        <activity
+            android:name="com.kiyori.feature.toolbox.screens.imageprocessing.InternalGalleryImageEditorActivity"
+            android:configChanges="orientation|keyboardHidden|screenSize|screenLayout|smallestScreenSize"
+            android:exported="false"
+            android:label="@string/image_editor_activity_label"
+            android:launchMode="singleTop"
+            android:theme="@style/Theme.Kiyori" />
 
         <!-- The cropper library is a NoActionBar app by default; keep its cancel/confirm menu visible. -->
         <activity android:name="com.kiyori.feature.camera.PhotoWorkbenchActivity"

@@ -4,6 +4,7 @@ import android.graphics.Color as AndroidColor
 import android.os.Build
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -12,17 +13,31 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
+import com.ai.assistance.operit.R
 import com.kiyori.data.imageprocessing.*
 import com.kiyori.design.theme.KiyoriUiShapes
 import com.kiyori.ui.components.KiyoriCompactTextField
 import com.kiyori.ui.components.KiyoriModalBottomDrawer
 
+private sealed interface DeferredExportAction {
+    data object SaveGallery : DeferredExportAction
+    data class SaveSaf(val format: ImageOutputFormat, val fileName: String) : DeferredExportAction
+    data object Share : DeferredExportAction
+    data object ReturnCopy : DeferredExportAction
+    data object WriteCaller : DeferredExportAction
+}
+
 /**
- * 统一导出抽屉（基于 KiyoriModalBottomDrawer）：
- * 清楚区分“保存草稿”与“导出图片”；展示最终输出像素、格式、品质/无损、透明底色、
- * 目标体积、元数据隐私策略，以及相册 / SAF 另存 / 分享 / 外部调用方返回目标。
+ * 统一导出抽屉（基于共享 KiyoriModalBottomDrawer，F40/F33）：
+ * - 固定标题与关闭区 + 独立滚动配置区 + 固定底部主动作区（不把所有按钮塞进同一滚动流）；
+ * - 复用共享抽屉隐藏动画协议：点击导出/SAF/分享后先执行 hide 动画，待 onHidden 回调后再安全启动外部选择器或任务，防双击；
+ * - 不重复叠加 imePadding（共享 KiyoriDraggableBottomDrawer 已单次消费 navigationBars + IME）；
+ * - 严格校验目标文件大小与文件名草案输入，错误态阻止错误提交。
  */
 @Composable
 internal fun EditorExportSheet(
@@ -41,35 +56,115 @@ internal fun EditorExportSheet(
     val naturalSize = EditorCoordinateMath.effectiveDocumentSize(doc.canvas)
     val resolvedSize = runCatching { ImageRenderPlan.resolveExportTargetSize(naturalSize, settings).checked() }
     val busy = state.jobs.hasBlockingOperation
-    var targetKbText by remember(settings.targetMaxBytes) {
+    val focusManager = LocalFocusManager.current
+
+    var targetKbDraft by remember(settings.targetMaxBytes, settings.format, settings.webpLossless) {
         mutableStateOf(settings.targetMaxBytes?.let { (it / 1024L).toString() }.orEmpty())
     }
-    var nameText by remember(settings.outputName, doc.name) {
+    var targetKbError by remember(settings.format, settings.webpLossless) { mutableStateOf<String?>(null) }
+
+    var nameText by remember(doc.documentId) {
         mutableStateOf(settings.outputName.ifBlank { doc.name })
     }
+    var pendingAction by remember { mutableStateOf<DeferredExportAction?>(null) }
+    var dispatched by remember { mutableStateOf(false) }
 
-    KiyoriModalBottomDrawer(onDismissRequest = onDismiss) { dismissDrawer ->
+    val isLosslessFormat = settings.format == ImageOutputFormat.PNG ||
+        (settings.format == ImageOutputFormat.WEBP && settings.webpLossless && Build.VERSION.SDK_INT >= 30)
+
+    fun dispatchAfterHidden() {
+        val action = pendingAction
+        pendingAction = null
+        onDismiss()
+        if (action == null) return
+        when (action) {
+            DeferredExportAction.SaveGallery -> onSaveGallery()
+            is DeferredExportAction.SaveSaf -> onSaveSaf(action.format, action.fileName)
+            DeferredExportAction.Share -> onShare()
+            DeferredExportAction.ReturnCopy -> onReturnCopyToCaller?.invoke()
+            DeferredExportAction.WriteCaller -> onWriteToCallerOutput?.invoke()
+        }
+    }
+
+    KiyoriModalBottomDrawer(
+        onDismissRequest = ::dispatchAfterHidden,
+        confirmDismiss = { !busy },
+        gesturesEnabled = !busy,
+    ) { dismissDrawer ->
+        fun scheduleAction(action: DeferredExportAction) {
+            if (dispatched || busy) return
+            dispatched = true
+            pendingAction = action
+            focusManager.clearFocus()
+            dismissDrawer()
+        }
+
+        // 1. 固定标题栏（不随正文滚出视野）
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(start = 16.dp, end = 8.dp, top = 4.dp, bottom = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Column(Modifier.weight(1f)) {
+                Text(stringResource(R.string.image_editor_export_title), style = MaterialTheme.typography.titleLarge)
+                Text(
+                    stringResource(R.string.image_editor_export_subtitle),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            TextButton(enabled = !busy, onClick = onOneTapCompress) {
+                Icon(Icons.Outlined.Bolt, null, Modifier.size(18.dp))
+                Spacer(Modifier.width(4.dp))
+                Text(stringResource(R.string.image_editor_export_one_tap))
+            }
+            IconButton(
+                enabled = !busy,
+                onClick = { dismissDrawer() },
+                modifier = Modifier.size(48.dp),
+            ) {
+                Icon(Icons.Outlined.Close, stringResource(R.string.image_editor_action_close))
+            }
+        }
+
+        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
+
+        // 2. 独立滚动正文配置区（不重复消费 imePadding）
         Column(
             modifier = Modifier
                 .fillMaxWidth()
+                .weight(1f)
                 .verticalScroll(rememberScrollState())
-                .padding(horizontal = 16.dp, vertical = 8.dp)
-                .imePadding(),
+                .padding(horizontal = 16.dp, vertical = 12.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                Column(Modifier.weight(1f)) {
-                    Text("导出图片", style = MaterialTheme.typography.titleLarge)
-                    Text(
-                        "工作空间：sRGB SDR · 保存草稿与导出图片相互独立",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
-                TextButton(enabled = !busy, onClick = onOneTapCompress) {
-                    Icon(Icons.Outlined.Bolt, null, Modifier.size(18.dp))
-                    Spacer(Modifier.width(4.dp))
-                    Text("一键压缩")
+            // 尺寸摘要卡（同时准确呈现自然尺寸与实际导出尺寸，F07）
+            Surface(shape = KiyoriUiShapes.card, color = MaterialTheme.colorScheme.surfaceContainerLow) {
+                Row(
+                    Modifier.fillMaxWidth().padding(12.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    Icon(Icons.Outlined.AspectRatio, null, tint = MaterialTheme.colorScheme.primary)
+                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        val sizeLine = resolvedSize.fold(
+                            onSuccess = { "${it.width} × ${it.height} px（%.2f MP）".format(it.pixels / 1_000_000.0) },
+                            onFailure = { it.message ?: "尺寸超出上限" },
+                        )
+                        Text(
+                            sizeLine,
+                            style = MaterialTheme.typography.titleSmall,
+                            color = if (resolvedSize.isSuccess) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.error,
+                        )
+                        val modeDesc = if (settings.explicitResize) "已指定重采样尺寸" else "跟随自然裁剪像素"
+                        Text(
+                            "画布自然尺寸 ${naturalSize.width} × ${naturalSize.height} · $modeDesc · 修订 #${doc.revision}",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
                 }
             }
 
@@ -83,28 +178,10 @@ internal fun EditorExportSheet(
                 label = { Text("输出文件名（不含扩展名）") },
                 singleLine = true,
                 enabled = !busy,
+                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
+                keyboardActions = KeyboardActions(onDone = { focusManager.clearFocus() }),
             )
 
-            // 尺寸摘要
-            Surface(shape = KiyoriUiShapes.card, color = MaterialTheme.colorScheme.surfaceContainerLow) {
-                Row(
-                    Modifier.fillMaxWidth().padding(12.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(10.dp),
-                ) {
-                    Icon(Icons.Outlined.AspectRatio, null, tint = MaterialTheme.colorScheme.primary)
-                    Column(Modifier.weight(1f)) {
-                        val sizeLine = resolvedSize.fold(
-                            onSuccess = { "${it.width} × ${it.height} 像素（%.2f MP）".format(it.pixels / 1_000_000.0) },
-                            onFailure = { it.message ?: "尺寸超出上限" },
-                        )
-                        Text(sizeLine, style = MaterialTheme.typography.titleSmall, color = if (resolvedSize.isSuccess) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.error)
-                        Text("原始画板 ${naturalSize.width} × ${naturalSize.height} · 当前修订 #${doc.revision}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    }
-                }
-            }
-
-            // 格式选择（不提供不支持编码的 HEIF/AVIF 占位项）
             Text("输出格式", style = MaterialTheme.typography.labelLarge)
             SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
                 ImageOutputFormat.entries.forEachIndexed { idx, fmt ->
@@ -120,18 +197,26 @@ internal fun EditorExportSheet(
             }
 
             if (settings.format == ImageOutputFormat.PNG) {
-                Text("PNG 为无损编码并完整保留透明通道，不使用有损品质滑杆。", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text(
+                    "PNG 采用无损编码并完整保留透明通道。",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
             } else {
                 if (settings.format == ImageOutputFormat.WEBP && Build.VERSION.SDK_INT >= 30) {
                     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                         Column(Modifier.weight(1f)) {
                             Text("WebP 无损模式", style = MaterialTheme.typography.bodyMedium)
-                            Text("开启后保留无损像素与透明通道，文件体积通常较大。", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            Text("保留无损像素与透明通道，文件体积通常较大。", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
-                        Switch(checked = settings.webpLossless, enabled = !busy, onCheckedChange = { v -> onUpdateExport { it.copy(webpLossless = v) } })
+                        Switch(
+                            checked = settings.webpLossless,
+                            enabled = !busy,
+                            onCheckedChange = { v -> onUpdateExport { it.copy(webpLossless = v) } },
+                        )
                     }
                 }
-                if (!(settings.format == ImageOutputFormat.WEBP && settings.webpLossless && Build.VERSION.SDK_INT >= 30)) {
+                if (!isLosslessFormat) {
                     Text("图像品质 · ${settings.quality}%", style = MaterialTheme.typography.labelLarge)
                     Slider(
                         value = settings.quality.toFloat(),
@@ -141,27 +226,49 @@ internal fun EditorExportSheet(
                         enabled = !busy,
                     )
                     KiyoriCompactTextField(
-                        value = targetKbText,
+                        value = targetKbDraft,
                         onValueChange = { input ->
                             if (input.length <= 7 && input.all(Char::isDigit)) {
-                                targetKbText = input
-                                val kb = input.toLongOrNull()
-                                onUpdateExport { it.copy(targetMaxBytes = kb?.takeIf { v -> v >= 10L }?.times(1024L)) }
+                                targetKbDraft = input
+                                when {
+                                    input.isEmpty() -> {
+                                        targetKbError = null
+                                        onUpdateExport { it.copy(targetMaxBytes = null) }
+                                    }
+                                    else -> {
+                                        val kb = input.toLongOrNull()
+                                        if (kb == null || kb < 10L) {
+                                            targetKbError = "目标体积至少 10 KiB，或留空表示不限制"
+                                        } else {
+                                            targetKbError = null
+                                            onUpdateExport { it.copy(targetMaxBytes = kb * 1024L) }
+                                        }
+                                    }
+                                }
                             }
                         },
                         modifier = Modifier.fillMaxWidth(),
                         label = { Text("目标文件大小上限（KiB，留空不限制）") },
                         singleLine = true,
                         enabled = !busy,
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                        isError = targetKbError != null,
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number, imeAction = ImeAction.Done),
+                        keyboardActions = KeyboardActions(onDone = { focusManager.clearFocus() }),
                     )
-                    Text("指定目标体积时仅按实际编码搜索品质，不会擅自缩小像素尺寸；无法达标时将如实报告最小结果。", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    if (targetKbError != null) {
+                        Text(targetKbError!!, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
+                    } else {
+                        Text(
+                            "仅通过品质搜索逼近目标体积，绝不擅自缩小像素尺寸。",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
                 }
             }
 
-            // JPEG 透明底色合成选择
             if (settings.format == ImageOutputFormat.JPEG) {
-                Text("JPEG 透明区域合成底色", style = MaterialTheme.typography.labelLarge)
+                Text("JPEG 透明区域底色", style = MaterialTheme.typography.labelLarge)
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     listOf("白色" to AndroidColor.WHITE, "黑色" to AndroidColor.BLACK, "浅灰" to AndroidColor.LTGRAY).forEach { (label, color) ->
                         FilterChip(
@@ -174,11 +281,14 @@ internal fun EditorExportSheet(
                 }
             }
 
-            // 元数据隐私策略
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
                     Text("保留非敏感拍摄信息（仅 JPEG）", style = MaterialTheme.typography.bodyMedium)
-                    Text("默认清除全部 EXIF/GPS 定位；开启后仅保留相机型号/光圈/快门等白名单字段并重写方向与尺寸。", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text(
+                        "默认清除 GPS 与全部 EXIF；开启后仅保留相机型号与曝光白名单并重写方向尺寸。",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
                 }
                 Switch(
                     checked = settings.keepBasicExif,
@@ -191,75 +301,89 @@ internal fun EditorExportSheet(
                 Surface(shape = KiyoriUiShapes.card, color = MaterialTheme.colorScheme.secondaryContainer) {
                     Column(Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                         Text("上次导出（修订 #${outcome.exportedRevision}）· ${outcome.targetLabel}", style = MaterialTheme.typography.labelLarge)
-                        Text("${outcome.size.width} × ${outcome.size.height} · ${outcome.format.title} · 实测 ${imageBytes(outcome.bytes)}", style = MaterialTheme.typography.bodySmall)
+                        Text("${outcome.size.width} × ${outcome.size.height} · ${outcome.format.title} · ${imageBytes(outcome.bytes)}", style = MaterialTheme.typography.bodySmall)
                         outcome.note?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error) }
                     }
                 }
             }
+        }
 
-            // 导出动作区
-            val canExport = !busy && resolvedSize.isSuccess
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                if (onReturnCopyToCaller != null) {
-                    Button(
-                        onClick = { dismissDrawer(); onReturnCopyToCaller() },
-                        enabled = canExport,
-                        modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
-                    ) {
-                        Icon(Icons.Outlined.Check, null, Modifier.size(18.dp))
-                        Spacer(Modifier.width(8.dp))
-                        Text("保存副本并返回调用应用（推荐）")
-                    }
+        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
+
+        // 3. 固定底部主动作区（任何屏高下始终可达，主次动作清晰分离）
+        val canExport = !busy && !dispatched && resolvedSize.isSuccess && targetKbError == null
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp, vertical = 12.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            if (onReturnCopyToCaller != null) {
+                Button(
+                    onClick = { scheduleAction(DeferredExportAction.ReturnCopy) },
+                    enabled = canExport,
+                    modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
+                ) {
+                    Icon(Icons.Outlined.Check, null, Modifier.size(18.dp))
+                    Spacer(Modifier.width(8.dp))
+                    Text(stringResource(R.string.image_editor_export_return_copy))
                 }
-                if (onWriteToCallerOutput != null) {
-                    OutlinedButton(
-                        onClick = { dismissDrawer(); onWriteToCallerOutput() },
-                        enabled = canExport,
-                        modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
-                    ) {
-                        Icon(Icons.Outlined.Save, null, Modifier.size(18.dp))
-                        Spacer(Modifier.width(8.dp))
-                        Text("写入调用方指定目标（EXTRA_OUTPUT）")
-                    }
+            } else if (Build.VERSION.SDK_INT >= 29) {
+                Button(
+                    onClick = { scheduleAction(DeferredExportAction.SaveGallery) },
+                    enabled = canExport,
+                    modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
+                ) {
+                    Icon(Icons.Outlined.SaveAlt, null, Modifier.size(18.dp))
+                    Spacer(Modifier.width(8.dp))
+                    Text(stringResource(R.string.image_editor_export_save_gallery))
                 }
-                if (Build.VERSION.SDK_INT >= 29) {
-                    Button(
-                        onClick = { dismissDrawer(); onSaveGallery() },
-                        enabled = canExport,
-                        modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
-                    ) {
-                        Icon(Icons.Outlined.SaveAlt, null, Modifier.size(18.dp))
-                        Spacer(Modifier.width(8.dp))
-                        Text("保存到相册（Pictures/Kiyori/Images）")
-                    }
-                }
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    OutlinedButton(
-                        onClick = {
-                            val fileName = "${nameText.ifBlank { "Kiyori_${System.currentTimeMillis()}" }}.${settings.format.extension}"
-                            dismissDrawer()
-                            onSaveSaf(settings.format, fileName)
-                        },
-                        enabled = canExport,
-                        modifier = Modifier.weight(1f).heightIn(min = 48.dp),
-                    ) {
-                        Icon(Icons.Outlined.FolderOpen, null, Modifier.size(18.dp))
-                        Spacer(Modifier.width(6.dp))
-                        Text("另存为…")
-                    }
-                    FilledTonalButton(
-                        onClick = { dismissDrawer(); onShare() },
-                        enabled = canExport,
-                        modifier = Modifier.weight(1f).heightIn(min = 48.dp),
-                    ) {
-                        Icon(Icons.Outlined.Share, null, Modifier.size(18.dp))
-                        Spacer(Modifier.width(6.dp))
-                        Text("分享副本")
-                    }
-                }
-                Text("说明：分享会使用独立只读缓存副本，退出编辑器不会立即失效，且分享不会自动存入相册。", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
-            Spacer(Modifier.height(16.dp))
+
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                if (onReturnCopyToCaller != null && Build.VERSION.SDK_INT >= 29) {
+                    OutlinedButton(
+                        onClick = { scheduleAction(DeferredExportAction.SaveGallery) },
+                        enabled = canExport,
+                        modifier = Modifier.weight(1f).heightIn(min = 48.dp),
+                    ) {
+                        Text(stringResource(R.string.image_editor_export_save_gallery))
+                    }
+                }
+                OutlinedButton(
+                    onClick = {
+                        val fileName = "${nameText.ifBlank { "Kiyori_${System.currentTimeMillis()}" }}.${settings.format.extension}"
+                        scheduleAction(DeferredExportAction.SaveSaf(settings.format, fileName))
+                    },
+                    enabled = canExport,
+                    modifier = Modifier.weight(1f).heightIn(min = 48.dp),
+                ) {
+                    Icon(Icons.Outlined.FolderOpen, null, Modifier.size(18.dp))
+                    Spacer(Modifier.width(6.dp))
+                    Text(stringResource(R.string.image_editor_export_save_saf))
+                }
+                FilledTonalButton(
+                    onClick = { scheduleAction(DeferredExportAction.Share) },
+                    enabled = canExport,
+                    modifier = Modifier.weight(1f).heightIn(min = 48.dp),
+                ) {
+                    Icon(Icons.Outlined.Share, null, Modifier.size(18.dp))
+                    Spacer(Modifier.width(6.dp))
+                    Text(stringResource(R.string.image_editor_export_share))
+                }
+            }
+
+            if (onWriteToCallerOutput != null) {
+                TextButton(
+                    onClick = { scheduleAction(DeferredExportAction.WriteCaller) },
+                    enabled = canExport,
+                    modifier = Modifier.fillMaxWidth().heightIn(min = 44.dp),
+                ) {
+                    Icon(Icons.Outlined.Save, null, Modifier.size(18.dp))
+                    Spacer(Modifier.width(6.dp))
+                    Text(stringResource(R.string.image_editor_export_write_caller))
+                }
+            }
         }
     }
 }

@@ -1,5 +1,7 @@
 package com.kiyori.data.imageprocessing
 
+import android.graphics.Rect
+import kotlin.math.abs
 import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.roundToInt
@@ -40,6 +42,9 @@ internal data class ImageRenderPlan(
     val finalOutputSize: ImageSize,
     val workScale: Float,
     val canvas: EditorCanvas,
+    val ignoreCrop: Boolean = false,
+    /** 超大图（>32MP）导出合法小裁剪区时的源区域解码窗口，保留 1:1 原始像素细节（F09）。 */
+    val sourceCropRegion: Rect? = null,
     val collagePlan: ComputedCollagePlan?,
     val collageCells: List<CollageCell>,
     val collageBackgroundColor: Int,
@@ -54,33 +59,73 @@ internal data class ImageRenderPlan(
     val estimatedPeakMemoryBytes: Long,
 ) {
     companion object {
+        private const val MAX_INPUT_PIXELS = 128_000_000L
+        private const val MAX_WORK_AND_OUTPUT_PIXELS = 32_000_000L
+
         fun compile(
             document: ImageEditorDocument,
             purpose: RenderPurpose,
             maxPreviewEdge: Int = 1440,
             applyExportResize: Boolean = (purpose == RenderPurpose.EXPORT),
             overrideOutputSize: ImageSize? = null,
+            ignoreCrop: Boolean = false,
         ): ImageRenderPlan {
             val collagePlan = if (document.collage.mode != CollageMode.NONE && document.collage.cells.size >= 2) {
                 val assetSizes = document.assets.mapValues { it.value.size }
                 EditorCoordinateMath.computeCollagePlan(document.collage, assetSizes)
             } else null
 
+            // F08：输入文档画布检查使用 128MP 输入上限，绝不提前用 32MP 拒绝合法的预览或缩小导出路径
             val docSize = collagePlan?.canvasSize ?: ImageSize(
                 document.canvas.width.coerceAtLeast(1),
                 document.canvas.height.coerceAtLeast(1),
-            ).checked(128_000_000)
+            ).checked(MAX_INPUT_PIXELS)
 
             val effectiveCanvas = document.canvas.copy(width = docSize.width, height = docSize.height)
-            val naturalCroppedSize = EditorCoordinateMath.effectiveDocumentSize(effectiveCanvas).checked()
+            val naturalCroppedSize = EditorCoordinateMath.effectiveDocumentSize(effectiveCanvas, ignoreCrop = ignoreCrop)
+                .checked(MAX_INPUT_PIXELS)
 
             val targetFinalSize = when {
-                overrideOutputSize != null -> overrideOutputSize.checked()
-                applyExportResize -> resolveExportTargetSize(naturalCroppedSize, document.exportSettings).checked()
-                else -> fitWithinEdge(naturalCroppedSize, maxPreviewEdge)
+                overrideOutputSize != null -> overrideOutputSize.checked(MAX_WORK_AND_OUTPUT_PIXELS)
+                applyExportResize -> resolveExportTargetSize(naturalCroppedSize, document.exportSettings).checked(MAX_WORK_AND_OUTPUT_PIXELS)
+                else -> fitWithinEdge(naturalCroppedSize, maxPreviewEdge).checked(MAX_WORK_AND_OUTPUT_PIXELS)
             }
 
-            // 工作画布尺寸：预览优先保障裁剪输出区域 1:1 清晰度（上限 2048），导出按文档完整分辨率（受 32MP 安全上限约束）。
+            // F09：超大图（>32MP）导出合法小区域裁剪时，优先走区域解码窗口保留 1:1 原像素细节，避免先整图缩小再放大
+            val baseLayer = document.layers.firstOrNull { it.visible && it is EditorLayer.BaseImageLayer } as? EditorLayer.BaseImageLayer
+            val baseAsset = baseLayer?.let { document.assets[it.assetId] }
+            val canUseSourceCropRegion = purpose == RenderPurpose.EXPORT &&
+                !ignoreCrop &&
+                collagePlan == null &&
+                baseLayer != null &&
+                baseAsset != null &&
+                baseAsset.width == docSize.width &&
+                baseAsset.height == docSize.height &&
+                abs(baseLayer.offsetXDocUnits) < 0.5f &&
+                abs(baseLayer.offsetYDocUnits) < 0.5f &&
+                (baseLayer.contentWidthDocUnits <= 0f || abs(baseLayer.contentWidthDocUnits - docSize.width) < 0.5f) &&
+                (baseLayer.contentHeightDocUnits <= 0f || abs(baseLayer.contentHeightDocUnits - docSize.height) < 0.5f) &&
+                !effectiveCanvas.crop.isFullFrame() &&
+                effectiveCanvas.perspective.isIdentity() &&
+                abs(effectiveCanvas.straightenDegrees) < 1e-4f &&
+                (effectiveCanvas.rotationQuarterTurns % 4 == 0) &&
+                !effectiveCanvas.flipHorizontal &&
+                !effectiveCanvas.flipVertical &&
+                docSize.pixels > MAX_WORK_AND_OUTPUT_PIXELS &&
+                naturalCroppedSize.pixels <= MAX_WORK_AND_OUTPUT_PIXELS
+
+            val sourceCropRegion = if (canUseSourceCropRegion) {
+                val c = EditorCoordinateMath.clampCrop(effectiveCanvas.crop)
+                val left = (c.left * docSize.width).roundToInt().coerceIn(0, docSize.width - 1)
+                val top = (c.top * docSize.height).roundToInt().coerceIn(0, docSize.height - 1)
+                val right = (c.right * docSize.width).roundToInt().coerceIn(left + 1, docSize.width)
+                val bottom = (c.bottom * docSize.height).roundToInt().coerceIn(top + 1, docSize.height)
+                Rect(left, top, right, bottom)
+            } else null
+
+            // 工作画布尺寸：
+            // - PREVIEW/THUMBNAIL：保证裁剪区清晰且受 2048 长边上限控制；
+            // - EXPORT：<=32MP 严格 1:1；>32MP 小区域裁剪走区域原像素窗口；>32MP 整图缩小按目标分辨率推导，避免无谓分配 32MP 缓冲。
             val workSize = when (purpose) {
                 RenderPurpose.PREVIEW, RenderPurpose.THUMBNAIL -> {
                     val scaleNeeded = max(
@@ -91,37 +136,52 @@ internal data class ImageRenderPlan(
                         maxPreviewEdge.coerceIn(64, 2048),
                         (max(docSize.width, docSize.height) * scaleNeeded).roundToInt(),
                     ).coerceAtMost(2048)
-                    fitWithinEdge(docSize, desiredEdge)
+                    fitWithinEdge(docSize, desiredEdge).checked(MAX_WORK_AND_OUTPUT_PIXELS)
                 }
                 RenderPurpose.EXPORT -> {
-                    if (docSize.pixels <= 32_000_000L && docSize.width <= 32768 && docSize.height <= 32768) {
-                        docSize
-                    } else {
-                        // 超出工作画布 32MP 时，按最终输出分辨率推导无损上限，不静默降质
-                        val scale = kotlin.math.sqrt(32_000_000.0 / docSize.pixels.toDouble()).toFloat()
-                        ImageSize(max(1, (docSize.width * scale).roundToInt()), max(1, (docSize.height * scale).roundToInt())).checked()
+                    when {
+                        sourceCropRegion != null -> ImageSize(sourceCropRegion.width(), sourceCropRegion.height()).checked(MAX_WORK_AND_OUTPUT_PIXELS)
+                        docSize.pixels <= MAX_WORK_AND_OUTPUT_PIXELS && docSize.width <= 32768 && docSize.height <= 32768 -> docSize
+                        else -> {
+                            val neededScale = max(
+                                targetFinalSize.width.toDouble() / naturalCroppedSize.width.coerceAtLeast(1),
+                                targetFinalSize.height.toDouble() / naturalCroppedSize.height.coerceAtLeast(1),
+                            ).coerceIn(0.05, 1.0)
+                            val capScale = kotlin.math.sqrt(MAX_WORK_AND_OUTPUT_PIXELS.toDouble() / docSize.pixels.toDouble())
+                            val chosenScale = min(neededScale, capScale)
+                            ImageSize(
+                                max(1, (docSize.width * chosenScale).roundToInt()),
+                                max(1, (docSize.height * chosenScale).roundToInt()),
+                            ).checked(MAX_WORK_AND_OUTPUT_PIXELS)
+                        }
                     }
                 }
             }
 
-            val workScale = workSize.width.toFloat() / docSize.width.toFloat()
+            val workScale = if (sourceCropRegion != null) {
+                1f
+            } else {
+                workSize.width.toFloat() / docSize.width.toFloat()
+            }
             val croppedOutSize = when (purpose) {
                 RenderPurpose.PREVIEW, RenderPurpose.THUMBNAIL -> targetFinalSize
-                RenderPurpose.EXPORT -> naturalCroppedSize
+                RenderPurpose.EXPORT -> if (naturalCroppedSize.pixels <= MAX_WORK_AND_OUTPUT_PIXELS) naturalCroppedSize else targetFinalSize
             }
 
             val curveLuts = if (document.curve.isNeutral()) null else CompiledCurveLuts.from(document.curve)
 
-            // 峰值内存估算（Long 防溢出）：工作画布 + 像素缓冲 + 空间算法/遮罩缓冲 + 输出画布
+            // 峰值内存估算（Long 算术防溢出）：工作画布 + 空间算法/遮罩缓冲 + 离屏图层 + 最终输出
             val workBytes = workSize.pixels * 4L
             val outBytes = targetFinalSize.pixels * 4L
-            val needsSpatialBuffer = document.adjustments.clarity != 0f ||
+            val hasSpatial = document.adjustments.clarity != 0f ||
                 document.adjustments.sharpen > 0f ||
                 document.adjustments.denoise > 0f ||
-                !document.depthBlur.isNeutral() ||
-                document.layers.any { it.visible && (it is EditorLayer.PrivacyEffectLayer || it is EditorLayer.DrawLayer) }
-            val multiplier = if (needsSpatialBuffer) 4L else 2L
-            val peakBytes = workBytes * multiplier + outBytes * 2L
+                !document.depthBlur.isNeutral()
+            val hasOffscreenLayer = document.layers.any {
+                it.visible && (it is EditorLayer.PrivacyEffectLayer || it is EditorLayer.DrawLayer || it is EditorLayer.LocalAdjustmentLayer)
+            }
+            val workBuffers = 1L + (if (hasSpatial) 2L else 0L) + (if (hasOffscreenLayer) 1L else 0L)
+            val peakBytes = workBytes * workBuffers + outBytes * 2L
 
             return ImageRenderPlan(
                 documentId = document.documentId,
@@ -133,6 +193,8 @@ internal data class ImageRenderPlan(
                 finalOutputSize = targetFinalSize,
                 workScale = workScale,
                 canvas = effectiveCanvas,
+                ignoreCrop = ignoreCrop,
+                sourceCropRegion = sourceCropRegion,
                 collagePlan = collagePlan,
                 collageCells = document.collage.cells,
                 collageBackgroundColor = document.collage.backgroundColorArgb,
@@ -148,7 +210,24 @@ internal data class ImageRenderPlan(
             )
         }
 
+        /**
+         * F07：严格区分“跟随自然尺寸”（explicitResize=false）与“用户显式指定尺寸”（explicitResize=true）。
+         * 普通裁剪、旋转、拼图或超分在未显式指定尺寸时，导出严格使用自然裁剪像素，绝不沿用旧图宽高偷偷放大。
+         */
         fun resolveExportTargetSize(naturalSize: ImageSize, settings: ExportSettings): ImageSize {
+            if (!settings.explicitResize) {
+                return when (settings.resizeMode) {
+                    ImageResizeMode.PERCENT -> {
+                        val pct = settings.targetPercent.coerceIn(1, 800)
+                        if (pct == 100) naturalSize
+                        else ImageSize(
+                            max(1, (naturalSize.width.toLong() * pct / 100).toInt()),
+                            max(1, (naturalSize.height.toLong() * pct / 100).toInt()),
+                        )
+                    }
+                    ImageResizeMode.PIXELS -> naturalSize
+                }
+            }
             return when (settings.resizeMode) {
                 ImageResizeMode.PERCENT -> {
                     val pct = settings.targetPercent.coerceIn(1, 800)

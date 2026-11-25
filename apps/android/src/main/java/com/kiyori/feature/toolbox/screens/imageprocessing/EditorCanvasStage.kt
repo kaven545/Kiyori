@@ -1,15 +1,16 @@
 package com.kiyori.feature.toolbox.screens.imageprocessing
 
-import android.graphics.Bitmap
 import android.graphics.Color as AndroidColor
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.focusable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.calculatePan
 import androidx.compose.foundation.gestures.calculateZoom
 import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.gestures.waitForUpOrCancellation
 import androidx.compose.foundation.layout.*
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.*
@@ -18,7 +19,6 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
-import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
@@ -36,8 +36,12 @@ import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import com.kiyori.data.imageprocessing.*
@@ -45,7 +49,7 @@ import com.kiyori.design.theme.KiyoriUiShapes
 import kotlin.math.abs
 import kotlin.math.hypot
 import kotlin.math.max
-import kotlin.math.min
+import kotlin.math.roundToInt
 
 /** 画布评估中性底色 token（与 UI 主题语义分离，不强行全局黑底，也不用滤镜色污染 UI）。 */
 @Composable
@@ -77,28 +81,44 @@ internal data class InteractivePrivacyConfig(
     val brushWidthDocUnits: Float = 44f,
 )
 
+/** 视口状态提升容器：跨布局断点、旋转与 IME 弹出时保持缩放与平移不重置（F37）。 */
+internal class EditorViewportState {
+    var zoom by mutableFloatStateOf(1f)
+    var pan by mutableStateOf(Offset.Zero)
+
+    fun reset() {
+        zoom = 1f
+        pan = Offset.Zero
+    }
+}
+
 /**
  * 统一交互画布舞台：
- * - 单一 ViewportTransform 驱动双指缩放、平移、双击复位/100%、按住对比与分屏对比。
- * - 显式仲裁单指绘画/马赛克/裁剪手柄/对象拖拽与双指缩放冲突，第二指加入时自动取消误画线。
- * - 选中边框、裁剪参考线、笔刷预览仅渲染在叠加层，绝不进入导出栅格。
+ * - 单一 ViewportTransform 驱动双指缩放、平移、双击适应/真实 100% 像素、按住临时对比与统一视口分屏对比（F34）；
+ * - 统一正/逆变换矩阵包含透视单应、镜像、旋转、拉直与裁剪，拖动图层采用前后点逆映射差量（F11/F14）；
+ * - 裁剪模式建立在未裁剪旋转参考空间上，支持固定比例锁定角点拖动与向回扩大裁剪区（F12/F13）；
+ * - 稳定 pointerInput key（仅绑定 documentId）+ rememberUpdatedState，消除连续手势中途协程重启与二次复制（F18）。
  */
 @Composable
 internal fun EditorCanvasStage(
     state: ImageEditorUiState,
+    viewportState: EditorViewportState,
     drawConfig: InteractiveDrawConfig,
     privacyConfig: InteractivePrivacyConfig,
+    perspectiveEditMode: Boolean,
     compareSplit: Boolean,
     compareSplitFraction: Float,
     holdCompare: Boolean,
     onCompareSplitFractionChange: (Float) -> Unit,
     onHoldCompareChange: (Boolean) -> Unit,
     onCropChange: (CropSpec) -> Unit,
+    onPerspectiveChange: (PerspectiveQuad) -> Unit,
     onStrokeCommit: (BrushStroke) -> Unit,
     onPrivacyCommit: (PrivacyMaskRegion) -> Unit,
     onSelectLayer: (String?) -> Unit,
     onDragLayer: (String, Float, Float, Boolean) -> Unit,
     onSampleColor: (Float, Float) -> Unit,
+    onTemporaryGestureActiveChange: (Boolean) -> Unit,
     onUndoShortcut: () -> Unit,
     onRedoShortcut: () -> Unit,
     onDeleteSelectedShortcut: () -> Unit,
@@ -108,53 +128,89 @@ internal fun EditorCanvasStage(
     val doc = state.effectiveDocument
     val (backdrop, checkerAlt) = rememberEditorCanvasBackdrop()
     var stageSize by remember { mutableStateOf(IntSize.Zero) }
-    var zoom by remember(doc?.documentId) { mutableFloatStateOf(1f) }
-    var pan by remember(doc?.documentId) { mutableStateOf(Offset.Zero) }
-    var activeStrokePoints by remember { mutableStateOf<List<PointNorm>>(emptyList()) }
+    val activeStrokePoints = remember { mutableStateListOf<PointNorm>() }
     var draggingCropHandle by remember { mutableStateOf<String?>(null) }
+    var draggingPerspectiveCorner by remember { mutableStateOf<String?>(null) }
 
     val previewBmp = state.previewBitmap
     val beforeBmp = state.beforePreviewBitmap
-    val effectiveSize = remember(doc?.canvas, doc?.collage) {
-        if (doc == null) ImageSize(1, 1)
-        else EditorCoordinateMath.effectiveDocumentSize(doc.canvas)
-    }
-
-    val density = androidx.compose.ui.platform.LocalDensity.current
-    val stagePaddingDp = 16.dp
-    val stagePaddingPx = with(density) { stagePaddingDp.toPx() }
-
-    val viewportTransform = remember(stageSize, effectiveSize, zoom, pan, stagePaddingPx) {
-        ViewportTransform(
-            viewportWidth = stageSize.width.toFloat().coerceAtLeast(1f),
-            viewportHeight = stageSize.height.toFloat().coerceAtLeast(1f),
-            contentWidth = effectiveSize.width.toFloat().coerceAtLeast(1f),
-            contentHeight = effectiveSize.height.toFloat().coerceAtLeast(1f),
-            zoom = zoom,
-            panX = pan.x,
-            panY = pan.y,
-            paddingPx = stagePaddingPx,
-        )
-    }
-
-    // 输出坐标 → 文档坐标的逆矩阵（使裁剪旋转后绘制/拖拽/命中测试依然 100% 精准）
-    val outputToDocMatrix = remember(doc?.canvas, effectiveSize) {
-        if (doc == null) null
-        else EditorCoordinateMath.invertSafe(
-            EditorCoordinateMath.buildDocumentToOutputMatrix(doc.canvas, effectiveSize.width, effectiveSize.height),
-        )
-    }
-
-    fun viewportToDocPoint(pos: Offset): PointNorm? {
-        val outPt = viewportTransform.viewportToContent(pos.x, pos.y)
-        val inv = outputToDocMatrix ?: return outPt
-        return EditorCoordinateMath.mapPoint(inv, outPt.x, outPt.y)
-    }
-
     val isDrawMode = state.activeTool == EditorToolCategory.DRAW
     val isPrivacyMode = state.activeTool == EditorToolCategory.MOSAIC
     val isCropMode = state.activeTool == EditorToolCategory.CROP
     val isEyedropper = state.activeEyedropperTarget != null
+    val isBusy = state.jobs.hasBlockingOperation
+
+    // F12：裁剪模式在未裁剪旋转参考空间编辑，保证裁剪框参照稳定且可向外回拉；其他模式使用有效裁剪尺寸
+    val contentSize = remember(doc?.canvas, doc?.collage, isCropMode) {
+        if (doc == null) ImageSize(1, 1)
+        else EditorCoordinateMath.effectiveDocumentSize(doc.canvas, ignoreCrop = isCropMode)
+    }
+
+    val density = LocalDensity.current
+    val stagePaddingDp = 16.dp
+    val stagePaddingPx = with(density) { stagePaddingDp.toPx() }
+
+    val viewportTransform = remember(stageSize, contentSize, viewportState.zoom, viewportState.pan, stagePaddingPx) {
+        ViewportTransform(
+            viewportWidth = stageSize.width.toFloat().coerceAtLeast(1f),
+            viewportHeight = stageSize.height.toFloat().coerceAtLeast(1f),
+            contentWidth = contentSize.width.toFloat().coerceAtLeast(1f),
+            contentHeight = contentSize.height.toFloat().coerceAtLeast(1f),
+            zoom = viewportState.zoom,
+            panX = viewportState.pan.x,
+            panY = viewportState.pan.y,
+            paddingPx = stagePaddingPx,
+        )
+    }
+
+    // F11：统一矩阵（含透视单应 + 镜像 + 旋转 + 裁剪），与渲染引擎 100% 同源
+    val docToOutputMatrix = remember(doc?.canvas, contentSize, isCropMode) {
+        if (doc == null) null
+        else EditorCoordinateMath.buildDocumentToOutputMatrix(
+            canvas = doc.canvas,
+            outputWidth = contentSize.width,
+            outputHeight = contentSize.height,
+            ignoreCrop = isCropMode,
+        )
+    }
+    val outputToDocMatrix = remember(docToOutputMatrix) {
+        docToOutputMatrix?.let(EditorCoordinateMath::invertSafe)
+    }
+
+    // F18：将可变状态全部通过 rememberUpdatedState 注入稳定手势协程，避免缩放/命中选中时重启 pointerInput！
+    val latestDoc by rememberUpdatedState(doc)
+    val latestContentSize by rememberUpdatedState(contentSize)
+    val latestViewportTransform by rememberUpdatedState(viewportTransform)
+    val latestOutputToDoc by rememberUpdatedState(outputToDocMatrix)
+    val latestDrawMode by rememberUpdatedState(isDrawMode)
+    val latestPrivacyMode by rememberUpdatedState(isPrivacyMode)
+    val latestCropMode by rememberUpdatedState(isCropMode)
+    val latestPerspectiveMode by rememberUpdatedState(isCropMode && perspectiveEditMode)
+    val latestEyedropper by rememberUpdatedState(isEyedropper)
+    val latestBusy by rememberUpdatedState(isBusy)
+    val latestDrawConfig by rememberUpdatedState(drawConfig)
+    val latestPrivacyConfig by rememberUpdatedState(privacyConfig)
+    val latestOnCropChange by rememberUpdatedState(onCropChange)
+    val latestOnPerspectiveChange by rememberUpdatedState(onPerspectiveChange)
+    val latestOnStrokeCommit by rememberUpdatedState(onStrokeCommit)
+    val latestOnPrivacyCommit by rememberUpdatedState(onPrivacyCommit)
+    val latestOnSelectLayer by rememberUpdatedState(onSelectLayer)
+    val latestOnDragLayer by rememberUpdatedState(onDragLayer)
+    val latestOnSampleColor by rememberUpdatedState(onSampleColor)
+    val latestOnTempGesture by rememberUpdatedState(onTemporaryGestureActiveChange)
+
+    fun mapViewportToDoc(pos: Offset): PointNorm? {
+        val outPt = latestViewportTransform.viewportToContent(pos.x, pos.y)
+        val inv = latestOutputToDoc ?: return outPt
+        return EditorCoordinateMath.mapPoint(inv, outPt.x, outPt.y)
+    }
+
+    // 真实 100% 像素缩放对应的 zoom 倍率（F34）
+    val fitRect = viewportTransform.fitRect()
+    val real100Zoom = remember(fitRect.width(), contentSize.width) {
+        (contentSize.width.toFloat() / fitRect.width().coerceAtLeast(1f)).coerceIn(1.25f, 8f)
+    }
+    val realPixelPercent = (viewportTransform.effectiveScale() * 100f).roundToInt().coerceAtLeast(1)
 
     Box(
         modifier = modifier
@@ -162,8 +218,9 @@ internal fun EditorCanvasStage(
             .background(backdrop)
             .clipToBounds()
             .onSizeChanged { stageSize = it }
+            .focusable()
             .onPreviewKeyEvent { ev ->
-                if (ev.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
+                if (ev.type != KeyEventType.KeyDown || isBusy) return@onPreviewKeyEvent false
                 when {
                     ev.isCtrlPressed && ev.isShiftPressed && ev.key == Key.Z -> { onRedoShortcut(); true }
                     ev.isCtrlPressed && ev.key == Key.Y -> { onRedoShortcut(); true }
@@ -176,185 +233,243 @@ internal fun EditorCanvasStage(
                     else -> false
                 }
             }
-            .pointerInput(doc?.documentId, isEyedropper, viewportTransform) {
+            // F18：稳定 key，仅随 documentId 变化
+            .pointerInput(doc?.documentId) {
                 detectTapGestures(
                     onTap = { tap ->
-                        if (doc == null) return@detectTapGestures
-                        if (isEyedropper) {
-                            val contentPt = viewportTransform.viewportToContent(tap.x, tap.y)
-                            onSampleColor(
-                                (contentPt.x / effectiveSize.width.coerceAtLeast(1)).coerceIn(0f, 1f),
-                                (contentPt.y / effectiveSize.height.coerceAtLeast(1)).coerceIn(0f, 1f),
-                            )
+                        val curDoc = latestDoc ?: return@detectTapGestures
+                        val vt = latestViewportTransform
+                        val cSize = latestContentSize
+                        if (latestEyedropper) {
+                            val contentPt = vt.viewportToContent(tap.x, tap.y)
+                            val nx = contentPt.x / cSize.width.coerceAtLeast(1)
+                            val ny = contentPt.y / cSize.height.coerceAtLeast(1)
+                            latestOnSampleColor(nx, ny)
                             return@detectTapGestures
                         }
-                        if (!isDrawMode && !isPrivacyMode && !isCropMode) {
-                            val docPt = viewportToDocPoint(tap) ?: return@detectTapGestures
-                            val hit = hitTestLayersTopDown(doc, docPt.x, docPt.y)
-                            onSelectLayer(hit?.id)
+                        if (!latestDrawMode && !latestPrivacyMode && !latestCropMode && !latestBusy) {
+                            val docPt = mapViewportToDoc(tap) ?: return@detectTapGestures
+                            val hit = hitTestLayersTopDown(curDoc, docPt.x, docPt.y)
+                            latestOnSelectLayer(hit?.id)
                         }
                     },
                     onDoubleTap = {
-                        if (zoom > 1.05f) {
-                            zoom = 1f
-                            pan = Offset.Zero
+                        // F34：双击在“适应画布（100% Fit）”与“真实 1:1 像素（100% 原始像素）”间切换
+                        if (viewportState.zoom > 1.05f) {
+                            viewportState.reset()
                         } else {
-                            zoom = 2.4f
-                            pan = Offset.Zero
+                            viewportState.zoom = real100Zoom
+                            viewportState.pan = Offset.Zero
                         }
                     },
                 )
             }
-            .pointerInput(doc?.documentId, state.activeTool, state.selectedLayerId, isEyedropper, drawConfig, privacyConfig, viewportTransform) {
+            .pointerInput(doc?.documentId) {
                 awaitEachGesture {
                     val firstDown = awaitFirstDown(requireUnconsumed = false)
-                    if (doc == null || isEyedropper) return@awaitEachGesture
+                    val curDoc = latestDoc ?: return@awaitEachGesture
+                    if (latestEyedropper) return@awaitEachGesture
 
                     var multiTouch = false
+                    var movedLayer = false
                     val singleFingerAction = when {
-                        isDrawMode -> "draw"
-                        isPrivacyMode -> "privacy"
-                        isCropMode -> detectCropHandle(firstDown.position, doc.canvas.crop, viewportTransform, effectiveSize) ?: "pan"
+                        latestBusy -> "pan"
+                        latestDrawMode -> "draw"
+                        latestPrivacyMode -> "privacy"
+                        latestPerspectiveMode -> detectPerspectiveCorner(firstDown.position, curDoc.canvas.perspective, latestViewportTransform, latestContentSize) ?: "pan"
+                        latestCropMode -> detectCropHandle(firstDown.position, curDoc.canvas.crop, latestViewportTransform, latestContentSize) ?: "pan"
                         else -> {
-                            val docPt = viewportToDocPoint(firstDown.position)
-                            val hitLayer = if (docPt != null) hitTestLayersTopDown(doc, docPt.x, docPt.y) else null
-                            if (hitLayer != null && !hitLayer.locked && hitLayer !is EditorLayer.BaseImageLayer) {
-                                onSelectLayer(hitLayer.id)
+                            val docPt = mapViewportToDoc(firstDown.position)
+                            val hitLayer = if (docPt != null) hitTestLayersTopDown(curDoc, docPt.x, docPt.y) else null
+                            if (hitLayer != null && !hitLayer.locked && hitLayer.supportsTransform) {
+                                latestOnSelectLayer(hitLayer.id)
                                 "layer:${hitLayer.id}"
                             } else "pan"
                         }
                     }
 
-                    if (singleFingerAction == "draw" || singleFingerAction == "privacy") {
-                        val startDoc = viewportToDocPoint(firstDown.position)
-                        if (startDoc != null) activeStrokePoints = listOf(startDoc)
-                    } else if (singleFingerAction.startsWith("crop:")) {
-                        draggingCropHandle = singleFingerAction
-                    }
-
-                    var lastPos = firstDown.position
-                    var movedLayer = false
-                    var accumDx = 0f
-                    var accumDy = 0f
-
-                    while (true) {
-                        val event = awaitPointerEvent(PointerEventPass.Main)
-                        val activePointers = event.changes.filter { it.pressed }
-                        if (activePointers.isEmpty()) break
-
-                        if (activePointers.size >= 2) {
-                            // 第二指加入：立刻放弃未提交的单指笔画，防止误画线，无缝切换为双指缩放平移！
-                            if (!multiTouch) {
-                                multiTouch = true
-                                activeStrokePoints = emptyList()
-                                draggingCropHandle = null
-                            }
-                            val zoomChange = event.calculateZoom()
-                            val panChange = event.calculatePan()
-                            val nextZoom = (zoom * zoomChange).coerceIn(0.5f, 10f)
-                            val clamped = viewportTransform.clampedPan(pan.x + panChange.x, pan.y + panChange.y, nextZoom)
-                            zoom = nextZoom
-                            pan = Offset(clamped.x, clamped.y)
-                            event.changes.forEach { it.consume() }
-                            continue
+                    val isMutatingAction = singleFingerAction != "pan"
+                    if (isMutatingAction) latestOnTempGesture(true)
+                    try {
+                        if (singleFingerAction == "draw" || singleFingerAction == "privacy") {
+                            activeStrokePoints.clear()
+                            mapViewportToDoc(firstDown.position)?.let { activeStrokePoints.add(it) }
+                        } else if (singleFingerAction.startsWith("crop:")) {
+                            draggingCropHandle = singleFingerAction
+                        } else if (singleFingerAction.startsWith("persp:")) {
+                            draggingPerspectiveCorner = singleFingerAction
                         }
 
-                        if (multiTouch) continue
-                        val change = activePointers.first()
-                        val delta = change.position - lastPos
-                        lastPos = change.position
+                        var lastPos = firstDown.position
+                        var lastDocPos = mapViewportToDoc(firstDown.position)
 
-                        when {
-                            singleFingerAction == "draw" || singleFingerAction == "privacy" -> {
-                                val docPt = viewportToDocPoint(change.position)
-                                if (docPt != null) {
-                                    val prev = activeStrokePoints.lastOrNull()
-                                    if (prev == null || hypot(docPt.x - prev.x, docPt.y - prev.y) >= 2f) {
-                                        activeStrokePoints = activeStrokePoints + docPt
+                        while (true) {
+                            val event = awaitPointerEvent(PointerEventPass.Main)
+                            val activePointers = event.changes.filter { it.pressed }
+                            if (activePointers.isEmpty()) break
+
+                            if (activePointers.size >= 2) {
+                                // F18：第二指加入立即取消未提交的单指笔画/裁剪/拖拽，无缝切换双指缩放平移
+                                if (!multiTouch) {
+                                    multiTouch = true
+                                    activeStrokePoints.clear()
+                                    draggingCropHandle = null
+                                    draggingPerspectiveCorner = null
+                                    latestOnTempGesture(false)
+                                }
+                                val zoomChange = event.calculateZoom()
+                                val panChange = event.calculatePan()
+                                val nextZoom = (viewportState.zoom * zoomChange).coerceIn(0.5f, 10f)
+                                val clamped = latestViewportTransform.clampedPan(
+                                    viewportState.pan.x + panChange.x,
+                                    viewportState.pan.y + panChange.y,
+                                    nextZoom,
+                                )
+                                viewportState.zoom = nextZoom
+                                viewportState.pan = Offset(clamped.x, clamped.y)
+                                event.changes.forEach { it.consume() }
+                                continue
+                            }
+
+                            if (multiTouch) continue
+                            val change = activePointers.first()
+                            val delta = change.position - lastPos
+                            val curDocNow = latestDoc ?: break
+                            val vtNow = latestViewportTransform
+                            val cSizeNow = latestContentSize
+
+                            when {
+                                singleFingerAction == "draw" || singleFingerAction == "privacy" -> {
+                                    val docPt = mapViewportToDoc(change.position)
+                                    if (docPt != null) {
+                                        val prev = activeStrokePoints.lastOrNull()
+                                        if (prev == null || hypot(docPt.x - prev.x, docPt.y - prev.y) >= 2f) {
+                                            activeStrokePoints.add(docPt)
+                                        }
                                     }
-                                }
-                                change.consume()
-                            }
-                            singleFingerAction.startsWith("crop:") -> {
-                                val contentDeltaX = delta.x / (viewportTransform.effectiveScale() * effectiveSize.width.coerceAtLeast(1))
-                                val contentDeltaY = delta.y / (viewportTransform.effectiveScale() * effectiveSize.height.coerceAtLeast(1))
-                                onCropChange(applyCropHandleDrag(doc.canvas.crop, singleFingerAction, contentDeltaX, contentDeltaY))
-                                change.consume()
-                            }
-                            singleFingerAction.startsWith("layer:") -> {
-                                val layerId = singleFingerAction.removePrefix("layer:")
-                                val scale = viewportTransform.effectiveScale().coerceAtLeast(0.05f)
-                                accumDx += delta.x / scale
-                                accumDy += delta.y / scale
-                                if (abs(delta.x) > 0.1f || abs(delta.y) > 0.1f) {
-                                    movedLayer = true
-                                    onDragLayer(layerId, delta.x / scale, delta.y / scale, true)
-                                }
-                                change.consume()
-                            }
-                            else -> {
-                                if (zoom > 1.02f) {
-                                    val clamped = viewportTransform.clampedPan(pan.x + delta.x, pan.y + delta.y, zoom)
-                                    pan = Offset(clamped.x, clamped.y)
                                     change.consume()
                                 }
+                                singleFingerAction.startsWith("persp:") -> {
+                                    val contentPt = vtNow.viewportToContent(change.position.x, change.position.y)
+                                    val nx = (contentPt.x / cSizeNow.width.coerceAtLeast(1)).coerceIn(-0.15f, 1.15f)
+                                    val ny = (contentPt.y / cSizeNow.height.coerceAtLeast(1)).coerceIn(-0.15f, 1.15f)
+                                    val q = curDocNow.canvas.perspective
+                                    val nextQuad = when (singleFingerAction) {
+                                        "persp:tl" -> q.copy(topLeft = PointNorm(nx, ny))
+                                        "persp:tr" -> q.copy(topRight = PointNorm(nx, ny))
+                                        "persp:br" -> q.copy(bottomRight = PointNorm(nx, ny))
+                                        "persp:bl" -> q.copy(bottomLeft = PointNorm(nx, ny))
+                                        else -> q
+                                    }
+                                    latestOnPerspectiveChange(nextQuad)
+                                    change.consume()
+                                }
+                                singleFingerAction.startsWith("crop:") -> {
+                                    // F13：通过统一 dragCropHandle 严格保持锁定比例约束
+                                    val prevContent = vtNow.viewportToContent(lastPos.x, lastPos.y)
+                                    val curContent = vtNow.viewportToContent(change.position.x, change.position.y)
+                                    val dxNorm = (curContent.x - prevContent.x) / cSizeNow.width.coerceAtLeast(1)
+                                    val dyNorm = (curContent.y - prevContent.y) / cSizeNow.height.coerceAtLeast(1)
+                                    val nextCrop = EditorCoordinateMath.dragCropHandle(
+                                        crop = curDocNow.canvas.crop,
+                                        handle = singleFingerAction,
+                                        dxNorm = dxNorm,
+                                        dyNorm = dyNorm,
+                                        refWidth = cSizeNow.width,
+                                        refHeight = cSizeNow.height,
+                                    )
+                                    latestOnCropChange(nextCrop)
+                                    change.consume()
+                                }
+                                singleFingerAction.startsWith("layer:") -> {
+                                    // F14：采用手势前后两点经过完整逆矩阵（含透视/旋转/镜像/裁剪）后的文档空间差量驱动图层移动！
+                                    val layerId = singleFingerAction.removePrefix("layer:")
+                                    val curDocPt = mapViewportToDoc(change.position)
+                                    if (curDocPt != null && lastDocPos != null) {
+                                        val ddx = curDocPt.x - lastDocPos.x
+                                        val ddy = curDocPt.y - lastDocPos.y
+                                        if (abs(ddx) > 0.05f || abs(ddy) > 0.05f) {
+                                            movedLayer = true
+                                            latestOnDragLayer(layerId, ddx, ddy, true)
+                                        }
+                                        lastDocPos = curDocPt
+                                    }
+                                    change.consume()
+                                }
+                                else -> {
+                                    if (viewportState.zoom > 1.02f) {
+                                        val clamped = vtNow.clampedPan(
+                                            viewportState.pan.x + delta.x,
+                                            viewportState.pan.y + delta.y,
+                                            viewportState.zoom,
+                                        )
+                                        viewportState.pan = Offset(clamped.x, clamped.y)
+                                        change.consume()
+                                    }
+                                }
                             }
+                            lastPos = change.position
                         }
-                    }
 
-                    // 抬手提交单条原子撤销历史
-                    if (!multiTouch) {
-                        when {
-                            singleFingerAction == "draw" && activeStrokePoints.isNotEmpty() -> {
-                                onStrokeCommit(
-                                    BrushStroke(
-                                        kind = drawConfig.brushKind,
-                                        points = activeStrokePoints,
-                                        colorArgb = drawConfig.colorArgb,
-                                        widthDocUnits = drawConfig.widthDocUnits,
-                                        opacity = drawConfig.opacity,
-                                        hardness = drawConfig.hardness,
-                                        filled = drawConfig.filled,
-                                    ),
-                                )
-                            }
-                            singleFingerAction == "privacy" && activeStrokePoints.isNotEmpty() -> {
-                                onPrivacyCommit(
-                                    PrivacyMaskRegion(
-                                        kind = privacyConfig.shapeKind,
-                                        points = activeStrokePoints,
-                                        brushWidthDocUnits = privacyConfig.brushWidthDocUnits,
-                                        erase = privacyConfig.erase,
-                                    ),
-                                )
-                            }
-                            singleFingerAction.startsWith("layer:") && movedLayer -> {
-                                val layerId = singleFingerAction.removePrefix("layer:")
-                                onDragLayer(layerId, 0f, 0f, false)
+                        // 抬手原子提交单条撤销历史
+                        if (!multiTouch && !latestBusy) {
+                            when {
+                                singleFingerAction == "draw" && activeStrokePoints.isNotEmpty() -> {
+                                    val cfg = latestDrawConfig
+                                    latestOnStrokeCommit(
+                                        BrushStroke(
+                                            kind = cfg.brushKind,
+                                            points = activeStrokePoints.toList(),
+                                            colorArgb = cfg.colorArgb,
+                                            widthDocUnits = cfg.widthDocUnits,
+                                            opacity = cfg.opacity,
+                                            hardness = cfg.hardness,
+                                            filled = cfg.filled,
+                                        ),
+                                    )
+                                }
+                                singleFingerAction == "privacy" && activeStrokePoints.isNotEmpty() -> {
+                                    val cfg = latestPrivacyConfig
+                                    latestOnPrivacyCommit(
+                                        PrivacyMaskRegion(
+                                            kind = cfg.shapeKind,
+                                            points = activeStrokePoints.toList(),
+                                            brushWidthDocUnits = cfg.brushWidthDocUnits,
+                                            erase = cfg.erase,
+                                        ),
+                                    )
+                                }
+                                singleFingerAction.startsWith("layer:") && movedLayer -> {
+                                    val layerId = singleFingerAction.removePrefix("layer:")
+                                    latestOnDragLayer(layerId, 0f, 0f, false)
+                                }
                             }
                         }
+                    } finally {
+                        activeStrokePoints.clear()
+                        draggingCropHandle = null
+                        draggingPerspectiveCorner = null
+                        if (isMutatingAction) latestOnTempGesture(false)
                     }
-                    activeStrokePoints = emptyList()
-                    draggingCropHandle = null
                 }
             }
             .semantics { contentDescription = "图片编辑画布" },
     ) {
         val fit = viewportTransform.fitRect()
 
-        // 1. 透明棋盘底图（精准对齐内容显示框）
+        // 1. 透明棋盘与预览图（精准对齐内容显示框，F34 分屏对比在同一视口坐标下裁切）
         if (previewBmp != null && !previewBmp.isRecycled && stageSize.width > 0 && stageSize.height > 0) {
             Box(
                 modifier = Modifier
                     .fillMaxSize()
                     .graphicsLayer {
-                        scaleX = zoom
-                        scaleY = zoom
-                        translationX = pan.x
-                        translationY = pan.y
+                        scaleX = viewportState.zoom
+                        scaleY = viewportState.zoom
+                        translationX = viewportState.pan.x
+                        translationY = viewportState.pan.y
                     },
             ) {
-                // 棋盘区域仅绘制在图像边界内
+                // 棋盘区域仅绘制在实际图像边界内
                 Canvas(Modifier.fillMaxSize()) {
                     val cell = 10.dp.toPx()
                     val left = fit.left
@@ -379,7 +494,6 @@ internal fun EditorCanvasStage(
                     }
                 }
 
-                // 主预览图像（来自唯一 ImageRenderPlan，与 ViewportTransform.fitRect 亚像素严格对齐）
                 val activeDisplayBmp = if (holdCompare && beforeBmp != null && !beforeBmp.isRecycled) beforeBmp else previewBmp
                 Image(
                     bitmap = activeDisplayBmp.asImageBitmap(),
@@ -390,8 +504,9 @@ internal fun EditorCanvasStage(
                         .padding(stagePaddingDp),
                 )
 
-                // 分屏对比叠加层（裁剪左侧显示修改前对比基准）
+                // F34：分屏对比在图像内容坐标系（fitRect）下裁切，与外层 graphicsLayer 同源缩放平移
                 if (compareSplit && !holdCompare && beforeBmp != null && !beforeBmp.isRecycled) {
+                    val splitLocalX = fit.left + fit.width() * compareSplitFraction.coerceIn(0.05f, 0.95f)
                     Image(
                         bitmap = beforeBmp.asImageBitmap(),
                         contentDescription = "左侧修改前对照",
@@ -400,7 +515,9 @@ internal fun EditorCanvasStage(
                             .fillMaxSize()
                             .padding(stagePaddingDp)
                             .drawWithContent {
-                                clipRect(right = size.width * compareSplitFraction.coerceIn(0.05f, 0.95f)) {
+                                // padding(stagePaddingDp) 内坐标需减去 stagePaddingPx
+                                val clipRight = (splitLocalX - stagePaddingPx).coerceIn(0f, size.width)
+                                clipRect(right = clipRight) {
                                     this@drawWithContent.drawContent()
                                 }
                             },
@@ -409,15 +526,17 @@ internal fun EditorCanvasStage(
             }
         }
 
-        // 2. 叠加绘制层：实时笔画预览、裁剪框三分线、选中对象外框（永不导出）
+        // 2. 叠加绘制层：实时笔画预览、裁剪参考线、透视四角手柄、选中对象外框（永不导出）
         if (doc != null && stageSize.width > 0) {
             Canvas(Modifier.fillMaxSize()) {
-                val docToOut = EditorCoordinateMath.buildDocumentToOutputMatrix(doc.canvas, effectiveSize.width, effectiveSize.height)
+                val docToOut = docToOutputMatrix ?: return@Canvas
 
-                // 分屏对比中线指示
+                // F34：分屏对比中线使用同一 ViewportTransform 投影，缩放/平移后与图片裁切严丝合缝！
                 if (compareSplit && !holdCompare && beforeBmp != null) {
-                    val splitX = fit.left + fit.width() * compareSplitFraction.coerceIn(0.05f, 0.95f)
-                    drawLine(Color.White, Offset(splitX, fit.top), Offset(splitX, fit.bottom), strokeWidth = 2.5.dp.toPx())
+                    val splitContentX = contentSize.width * compareSplitFraction.coerceIn(0.05f, 0.95f)
+                    val topPt = viewportTransform.contentToViewport(splitContentX, 0f)
+                    val botPt = viewportTransform.contentToViewport(splitContentX, contentSize.height.toFloat())
+                    drawLine(Color.White, Offset(topPt.x, topPt.y), Offset(botPt.x, botPt.y), strokeWidth = 2.5.dp.toPx())
                 }
 
                 // 实时绘制中的笔画预览
@@ -433,21 +552,40 @@ internal fun EditorCanvasStage(
                     drawPath(path, previewColor, style = Stroke(width = previewWidth, cap = StrokeCap.Round, join = StrokeJoin.Round))
                 }
 
-                // 裁剪模式交互参考线与角点手柄
-                if (isCropMode) {
+                // F11：透视四角可交互手柄
+                if (isCropMode && perspectiveEditMode) {
+                    val q = doc.canvas.perspective
+                    val valid = EditorCoordinateMath.isValidPerspectiveQuad(q)
+                    val pts = listOf(q.topLeft, q.topRight, q.bottomRight, q.bottomLeft).map { p ->
+                        viewportTransform.contentToViewport(p.x * contentSize.width, p.y * contentSize.height)
+                    }
+                    val quadPath = Path().apply {
+                        moveTo(pts[0].x, pts[0].y)
+                        lineTo(pts[1].x, pts[1].y)
+                        lineTo(pts[2].x, pts[2].y)
+                        lineTo(pts[3].x, pts[3].y)
+                        close()
+                    }
+                    val lineColor = if (valid) Color(0xFF38BDF8) else Color(0xFFEF4444)
+                    drawPath(quadPath, lineColor, style = Stroke(2.dp.toPx()))
+                    val r = 9.dp.toPx()
+                    pts.forEach { pt ->
+                        drawCircle(Color.White, r, Offset(pt.x, pt.y))
+                        drawCircle(lineColor, r * 0.58f, Offset(pt.x, pt.y))
+                    }
+                } else if (isCropMode) {
+                    // F12：建立在未裁剪旋转空间上的真实裁剪框与暗角蒙版
                     val crop = EditorCoordinateMath.clampCrop(doc.canvas.crop)
-                    val tl = viewportTransform.contentToViewport(crop.left * effectiveSize.width, crop.top * effectiveSize.height)
-                    val br = viewportTransform.contentToViewport(crop.right * effectiveSize.width, crop.bottom * effectiveSize.height)
+                    val tl = viewportTransform.contentToViewport(crop.left * contentSize.width, crop.top * contentSize.height)
+                    val br = viewportTransform.contentToViewport(crop.right * contentSize.width, crop.bottom * contentSize.height)
                     val rectW = (br.x - tl.x).coerceAtLeast(8f)
                     val rectH = (br.y - tl.y).coerceAtLeast(8f)
-                    // 暗角蒙版提示裁剪外区域
                     val scrim = Color.Black.copy(alpha = 0.48f)
                     drawRect(scrim, Offset(0f, 0f), Size(size.width, tl.y.coerceAtLeast(0f)))
                     drawRect(scrim, Offset(0f, br.y), Size(size.width, (size.height - br.y).coerceAtLeast(0f)))
                     drawRect(scrim, Offset(0f, tl.y), Size(tl.x.coerceAtLeast(0f), rectH))
                     drawRect(scrim, Offset(br.x, tl.y), Size((size.width - br.x).coerceAtLeast(0f), rectH))
 
-                    // 外框 + 三分线
                     drawRect(Color.White, Offset(tl.x, tl.y), Size(rectW, rectH), style = Stroke(2.dp.toPx()))
                     for (i in 1..2) {
                         val x = tl.x + rectW * i / 3f
@@ -455,15 +593,14 @@ internal fun EditorCanvasStage(
                         drawLine(Color.White.copy(alpha = 0.55f), Offset(x, tl.y), Offset(x, br.y), 1.dp.toPx())
                         drawLine(Color.White.copy(alpha = 0.55f), Offset(tl.x, y), Offset(br.x, y), 1.dp.toPx())
                     }
-                    // 四个角点高亮手柄
                     val handleR = 8.dp.toPx()
                     listOf(Offset(tl.x, tl.y), Offset(br.x, tl.y), Offset(tl.x, br.y), Offset(br.x, br.y)).forEach { pt ->
                         drawCircle(Color.White, radius = handleR, center = pt)
-                        drawCircle(Color(0xFF1A73E8), radius = handleR * 0.55f, center = pt)
+                        drawCircle(Color(0xFF256DB0), radius = handleR * 0.55f, center = pt)
                     }
                 }
 
-                // 选中对象虚线外框（绝不写入导出）
+                // 选中对象外框（支持透视后的精确四角投影，永不写入导出）
                 val selected = doc.layers.firstOrNull { it.id == state.selectedLayerId && it !is EditorLayer.BaseImageLayer && it.visible }
                 if (selected != null && !isCropMode) {
                     val (hw, hh) = layerHalfBounds(selected)
@@ -485,17 +622,18 @@ internal fun EditorCanvasStage(
                             lineTo(screenPts[3].x, screenPts[3].y)
                             close()
                         }
-                        drawPath(outline, Color(0xFF38BDF8), style = Stroke(width = 2.dp.toPx()))
+                        val accent = if (selected.locked) Color(0xFF94A3B8) else Color(0xFF38BDF8)
+                        drawPath(outline, accent, style = Stroke(width = 2.dp.toPx()))
                         screenPts.forEach { pt ->
                             drawCircle(Color.White, 5.dp.toPx(), Offset(pt.x, pt.y))
-                            drawCircle(Color(0xFF38BDF8), 3.dp.toPx(), Offset(pt.x, pt.y))
+                            drawCircle(accent, 3.dp.toPx(), Offset(pt.x, pt.y))
                         }
                     }
                 }
             }
         }
 
-        // 3. 画布角标：缩放复位、按住对比与预览语义提示（仅在需要时出现，不遮裁剪角点）
+        // 3. 画布右上角控制：缩放复位（真实像素比例）与真·按住对比按钮（F34）
         if (doc != null) {
             Row(
                 modifier = Modifier
@@ -504,27 +642,52 @@ internal fun EditorCanvasStage(
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                if (zoom > 1.05f || zoom < 0.95f) {
+                if (viewportState.zoom > 1.05f || viewportState.zoom < 0.95f) {
                     AssistChip(
-                        onClick = { zoom = 1f; pan = Offset.Zero },
-                        label = { Text("${(zoom * 100).toInt()}% 复位") },
+                        onClick = { viewportState.reset() },
+                        label = { Text("${realPixelPercent}% 复位") },
                     )
                 }
                 if (beforeBmp != null) {
-                    FilledTonalIconToggleButton(
-                        checked = holdCompare,
-                        onCheckedChange = onHoldCompareChange,
-                        modifier = Modifier.size(40.dp).semantics { contentDescription = "对比${state.compareBaselineLabel}" },
+                    Surface(
+                        shape = KiyoriUiShapes.pill,
+                        color = if (holdCompare) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.9f),
+                        modifier = Modifier
+                            .size(48.dp)
+                            .pointerInput(Unit) {
+                                awaitEachGesture {
+                                    awaitFirstDown(requireUnconsumed = false)
+                                    onHoldCompareChange(true)
+                                    try {
+                                        waitForUpOrCancellation()
+                                    } finally {
+                                        onHoldCompareChange(false)
+                                    }
+                                }
+                            }
+                            .semantics {
+                                role = Role.Button
+                                contentDescription = "按住对比${state.compareBaselineLabel}"
+                                stateDescription = if (holdCompare) "正在显示对比原图" else "松开显示当前效果"
+                            },
                     ) {
-                        Icon(Icons.Outlined.Compare, contentDescription = null, modifier = Modifier.size(20.dp))
+                        Box(contentAlignment = Alignment.Center) {
+                            Icon(
+                                Icons.Outlined.Compare,
+                                contentDescription = null,
+                                modifier = Modifier.size(20.dp),
+                                tint = if (holdCompare) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurface,
+                            )
+                        }
                     }
                 }
             }
 
-            if (state.jobs.previewRendering || !state.previewHighQuality || isEyedropper || holdCompare) {
+            // 仅在交互必要时显示轻量状态胶囊（绝不遮挡底部操作区）
+            if (isEyedropper || holdCompare || state.jobs.previewRendering) {
                 Surface(
                     shape = KiyoriUiShapes.pill,
-                    color = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.88f),
+                    color = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.9f),
                     modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 8.dp),
                 ) {
                     Row(
@@ -532,15 +695,14 @@ internal fun EditorCanvasStage(
                         horizontalArrangement = Arrangement.spacedBy(6.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        if (state.jobs.previewRendering) {
+                        if (state.jobs.previewRendering && !isEyedropper && !holdCompare) {
                             CircularProgressIndicator(Modifier.size(12.dp), strokeWidth = 1.8.dp)
                         }
                         Text(
                             text = when {
-                                isEyedropper -> "点击画面任意像素吸取颜色"
-                                holdCompare -> "正在对比：${state.compareBaselineLabel}"
-                                !state.previewHighQuality -> "交互采样预览，松手后自动精算"
-                                else -> state.previewScaleNote
+                                isEyedropper -> "点击画面内容区域吸取颜色（返回可取消）"
+                                holdCompare -> "按住对比：${state.compareBaselineLabel}"
+                                else -> state.previewScaleNote.ifBlank { "渲染预览中…" }
                             },
                             style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.onSurface,
@@ -557,8 +719,9 @@ internal fun EditorCanvasStage(
                 valueRange = 0.05f..0.95f,
                 modifier = Modifier
                     .align(Alignment.BottomCenter)
-                    .padding(horizontal = 24.dp, vertical = 34.dp)
-                    .widthIn(max = 360.dp),
+                    .padding(horizontal = 24.dp, vertical = 32.dp)
+                    .widthIn(max = 340.dp)
+                    .semantics { contentDescription = "分屏对比分割位置 ${(compareSplitFraction * 100).roundToInt()}%" },
             )
         }
     }
@@ -568,9 +731,8 @@ private fun layerHalfBounds(layer: EditorLayer): Pair<Float, Float> = when (laye
     is EditorLayer.ImageOverlayLayer -> layer.widthDocUnits * 0.5f to layer.heightDocUnits * 0.5f
     is EditorLayer.ShapeLayer -> layer.widthDocUnits * 0.5f to layer.heightDocUnits * 0.5f
     is EditorLayer.TextLayer -> {
-        val approxW = min(layer.maxWidthDocUnits, max(layer.fontSizeDocUnits * 2f, layer.text.length * layer.fontSizeDocUnits * 0.65f))
-        val approxH = max(layer.fontSizeDocUnits * 1.4f, layer.text.lines().size * layer.fontSizeDocUnits * layer.lineSpacingMultiplier)
-        approxW * 0.5f to approxH * 0.5f
+        val (w, h) = EditorCoordinateMath.measureTextLayerDocBounds(layer)
+        w * 0.5f to h * 0.5f
     }
     else -> 0f to 0f
 }
@@ -582,6 +744,25 @@ private fun hitTestLayersTopDown(doc: ImageEditorDocument, docX: Float, docY: Fl
         if (hw > 0f && hh > 0f && EditorCoordinateMath.hitTestCenteredRect(docX, docY, layer.transform, hw, hh, slopDocUnits = 24f)) {
             return layer
         }
+    }
+    return null
+}
+
+private fun detectPerspectiveCorner(
+    pos: Offset,
+    quad: PerspectiveQuad,
+    vt: ViewportTransform,
+    contentSize: ImageSize,
+): String? {
+    val threshold = 52f
+    val corners = listOf(
+        "persp:tl" to vt.contentToViewport(quad.topLeft.x * contentSize.width, quad.topLeft.y * contentSize.height),
+        "persp:tr" to vt.contentToViewport(quad.topRight.x * contentSize.width, quad.topRight.y * contentSize.height),
+        "persp:br" to vt.contentToViewport(quad.bottomRight.x * contentSize.width, quad.bottomRight.y * contentSize.height),
+        "persp:bl" to vt.contentToViewport(quad.bottomLeft.x * contentSize.width, quad.bottomLeft.y * contentSize.height),
+    )
+    corners.forEach { (id, pt) ->
+        if (hypot(pos.x - pt.x, pos.y - pt.y) <= threshold) return id
     }
     return null
 }
@@ -607,22 +788,4 @@ private fun detectCropHandle(
     }
     if (pos.x in tl.x..br.x && pos.y in tl.y..br.y) return "crop:move"
     return null
-}
-
-private fun applyCropHandleDrag(crop: CropSpec, handle: String, dx: Float, dy: Float): CropSpec {
-    val next = when (handle) {
-        "crop:tl" -> crop.copy(left = crop.left + dx, top = crop.top + dy)
-        "crop:tr" -> crop.copy(right = crop.right + dx, top = crop.top + dy)
-        "crop:bl" -> crop.copy(left = crop.left + dx, bottom = crop.bottom + dy)
-        "crop:br" -> crop.copy(right = crop.right + dx, bottom = crop.bottom + dy)
-        "crop:move" -> {
-            val w = crop.right - crop.left
-            val h = crop.bottom - crop.top
-            val nl = (crop.left + dx).coerceIn(0f, 1f - w)
-            val nt = (crop.top + dy).coerceIn(0f, 1f - h)
-            crop.copy(left = nl, top = nt, right = nl + w, bottom = nt + h)
-        }
-        else -> crop
-    }
-    return EditorCoordinateMath.clampCrop(next)
 }

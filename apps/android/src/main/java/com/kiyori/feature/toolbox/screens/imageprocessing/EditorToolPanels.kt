@@ -6,7 +6,6 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -14,6 +13,7 @@ import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -24,40 +24,54 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.ai.assistance.operit.R
 import com.kiyori.data.imageprocessing.*
 import com.kiyori.design.theme.KiyoriUiShapes
 import com.kiyori.ui.components.KiyoriCompactTextField
 import com.kiyori.ui.components.KiyoriModalBottomDrawer
 import java.util.Locale
+import kotlin.math.abs
 import kotlin.math.roundToInt
 
 private val paletteSwatches = listOf(
-    AndroidColor.WHITE, AndroidColor.BLACK, Color(0xFFEF4444).hashCode(),
-    AndroidColor.rgb(239, 68, 68), AndroidColor.rgb(249, 115, 22), AndroidColor.rgb(234, 179, 8),
-    AndroidColor.rgb(34, 197, 94), AndroidColor.rgb(6, 182, 212), AndroidColor.rgb(59, 130, 246),
-    AndroidColor.rgb(168, 85, 247), AndroidColor.rgb(236, 72, 153), AndroidColor.TRANSPARENT,
-).let {
-    listOf(
-        AndroidColor.WHITE, AndroidColor.BLACK,
-        AndroidColor.rgb(239, 68, 68), AndroidColor.rgb(249, 115, 22), AndroidColor.rgb(234, 179, 8),
-        AndroidColor.rgb(34, 197, 94), AndroidColor.rgb(6, 182, 212), AndroidColor.rgb(59, 130, 246),
-        AndroidColor.rgb(168, 85, 247), AndroidColor.rgb(236, 72, 153), AndroidColor.TRANSPARENT,
-    )
-}
+    AndroidColor.WHITE,
+    AndroidColor.BLACK,
+    AndroidColor.rgb(239, 68, 68),
+    AndroidColor.rgb(249, 115, 22),
+    AndroidColor.rgb(234, 179, 8),
+    AndroidColor.rgb(34, 197, 94),
+    AndroidColor.rgb(6, 182, 212),
+    AndroidColor.rgb(59, 130, 246),
+    AndroidColor.rgb(168, 85, 247),
+    AndroidColor.rgb(236, 72, 153),
+    AndroidColor.TRANSPARENT,
+)
 
-/** 统一工具属性面板分发器：在手机底部稳定区与宽屏右侧栏完全共用同一套控件。 */
+/**
+ * 统一非模态工具属性面板（手机底部可展开/收起区与宽屏右侧栏共用同一实现，F38/F39）：
+ * - 固定稳定标题/操作区：始终保留取消、应用（无更改时准确禁用，不忽隐忽现跳动）、展开/收起与关闭；
+ * - 组内子工具标签：将 6 组下的 2–4 个子工具清晰呈现，一键切换；
+ * - 参数内容区独立滚动，画布持续可见可交互。
+ */
 @Composable
 internal fun EditorActiveToolPanel(
     tool: EditorToolCategory,
@@ -67,81 +81,236 @@ internal fun EditorActiveToolPanel(
     onDrawConfigChange: (InteractiveDrawConfig) -> Unit,
     privacyConfig: InteractivePrivacyConfig,
     onPrivacyConfigChange: (InteractivePrivacyConfig) -> Unit,
+    perspectiveEditMode: Boolean,
+    onPerspectiveEditModeChange: (Boolean) -> Unit,
+    showExpandToggle: Boolean,
+    panelExpanded: Boolean,
+    onTogglePanelExpanded: () -> Unit,
+    onClosePanel: () -> Unit,
+    onSelectToolInGroup: (EditorToolCategory) -> Unit,
     onPickOverlayImages: () -> Unit,
     onPickReplaceBase: () -> Unit,
     onPickWatermarkImage: () -> Unit,
     onPickCollageImages: () -> Unit,
+    onAppendCollageImages: () -> Unit,
     onPickBatchImages: () -> Unit,
+    onExportBatchToTree: () -> Unit,
+    onSaveBatchItemSaf: (BatchQueueItem) -> Unit,
+    onShareBatchResults: () -> Unit,
     onRequestDeleteModel: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val doc = state.effectiveDocument
     val busy = state.jobs.hasBlockingOperation
+    val hasDraft = state.hasUncommittedToolDraft
+    val groupTools = remember(tool.group) { EditorToolCategory.toolsInGroup(tool.group) }
 
-    Column(
-        modifier = modifier
-            .fillMaxWidth()
-            .background(MaterialTheme.colorScheme.surfaceContainerLow)
-            .padding(horizontal = 12.dp, vertical = 8.dp),
-        verticalArrangement = Arrangement.spacedBy(8.dp),
-    ) {
-        // 工具确认/取消头（与全局导出严格区分）
-        Row(
-            Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            Text(tool.title, style = MaterialTheme.typography.titleSmall, modifier = Modifier.weight(1f))
-            if (state.hasUncommittedToolDraft) {
-                TextButton(enabled = !busy, onClick = vm::cancelToolDraft) { Text("取消") }
-                FilledTonalButton(enabled = !busy, onClick = { vm.applyToolDraft("应用${tool.title}") }) {
-                    Icon(Icons.Outlined.Check, null, Modifier.size(16.dp))
-                    Spacer(Modifier.width(4.dp))
-                    Text("应用")
+    // F25：在面板根部原子消费取色事件，不受 activeEyedropperTarget 是否已清空影响
+    LaunchedEffect(state.eyedropperSample?.seq) {
+        val sample = state.eyedropperSample ?: return@LaunchedEffect
+        when (sample.target) {
+            "draw" -> onDrawConfigChange(drawConfig.copy(colorArgb = sample.colorArgb))
+            "privacy_solid" -> onPrivacyConfigChange(privacyConfig.copy(solidColorArgb = sample.colorArgb))
+            "text_color" -> {
+                val sel = doc?.layers?.firstOrNull { it.id == state.selectedLayerId } as? EditorLayer.TextLayer
+                if (sel != null) {
+                    vm.updateLayer(sel.id, "文字颜色", liveDraft = true) { (it as EditorLayer.TextLayer).copy(colorArgb = sample.colorArgb) }
+                }
+            }
+            "shape_stroke" -> {
+                val sel = doc?.layers?.firstOrNull { it.id == state.selectedLayerId } as? EditorLayer.ShapeLayer
+                if (sel != null) {
+                    vm.updateLayer(sel.id, "描边颜色", liveDraft = true) { (it as EditorLayer.ShapeLayer).copy(strokeColorArgb = sample.colorArgb) }
                 }
             }
         }
+        vm.consumeEyedropperSample(sample.seq)
+    }
 
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .verticalScroll(rememberScrollState()),
-            verticalArrangement = Arrangement.spacedBy(10.dp),
-        ) {
-            when (tool) {
-                EditorToolCategory.CROP -> if (doc != null) CropGeometryPanel(doc, vm, busy)
-                EditorToolCategory.ADJUST -> if (doc != null) AdjustmentsPanel(doc, vm, busy)
-                EditorToolCategory.CURVE -> if (doc != null) CurveAndHslPanel(doc, state.histogram, vm, busy)
-                EditorToolCategory.FILTER -> if (doc != null) FilterPresetsPanel(doc, state.filterThumbnails, vm, busy)
-                EditorToolCategory.DRAW -> DrawToolPanel(drawConfig, state.sampledColorArgb, state.activeEyedropperTarget == "draw", onDrawConfigChange, { vm.setEyedropperTarget(if (state.activeEyedropperTarget == "draw") null else "draw") })
-                EditorToolCategory.SHAPE -> if (doc != null) ShapeToolPanel(doc, state.selectedLayerId, vm, busy)
-                EditorToolCategory.TEXT -> if (doc != null) TextToolPanel(doc, state.selectedLayerId, vm, busy)
-                EditorToolCategory.MOSAIC -> PrivacyMosaicPanel(privacyConfig, onPrivacyConfigChange, vm, doc)
-                EditorToolCategory.BLUR -> if (doc != null) DepthBlurPanel(doc, vm, busy)
-                EditorToolCategory.LAYERS -> if (doc != null) LayersPanel(doc, state.selectedLayerId, vm, busy, onPickOverlayImages, onPickReplaceBase)
-                EditorToolCategory.WATERMARK -> if (doc != null) WatermarkPanel(doc, state.watermarkPresets, vm, busy, onPickWatermarkImage)
-                EditorToolCategory.COLLAGE -> CollageToolPanel(doc, vm, busy, onPickCollageImages)
-                EditorToolCategory.RESIZE -> if (doc != null) ResizeCompressPanel(doc, vm, busy)
-                EditorToolCategory.UPSCALE -> AiUpscalePanel(state, vm, busy, onRequestDeleteModel)
-                EditorToolCategory.BATCH -> BatchProcessingPanel(state, vm, busy, onPickBatchImages)
+    Surface(
+        color = MaterialTheme.colorScheme.surfaceContainerLow,
+        tonalElevation = 1.dp,
+        modifier = modifier,
+    ) {
+        Column(Modifier.fillMaxWidth()) {
+            // 1. 稳定固定头：标题 + 展开/收起 + 恒定占位的取消/应用 + 关闭（F39）
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(start = 12.dp, end = 4.dp, top = 4.dp, bottom = 2.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(4.dp),
+            ) {
+                Text(
+                    text = tool.title,
+                    style = MaterialTheme.typography.titleSmall,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f),
+                )
+                if (tool != EditorToolCategory.BATCH) {
+                    TextButton(
+                        enabled = hasDraft && !busy,
+                        onClick = vm::cancelToolDraft,
+                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
+                        modifier = Modifier.heightIn(min = 40.dp),
+                    ) {
+                        Text(stringResource(R.string.image_editor_action_cancel))
+                    }
+                    FilledTonalButton(
+                        enabled = hasDraft && !busy,
+                        onClick = { vm.applyToolDraft("应用${tool.title}") },
+                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp),
+                        modifier = Modifier.heightIn(min = 40.dp),
+                    ) {
+                        Icon(Icons.Outlined.Check, null, Modifier.size(16.dp))
+                        Spacer(Modifier.width(4.dp))
+                        Text(stringResource(R.string.image_editor_action_apply))
+                    }
+                }
+                if (showExpandToggle) {
+                    IconButton(
+                        onClick = onTogglePanelExpanded,
+                        modifier = Modifier.size(44.dp),
+                    ) {
+                        Icon(
+                            imageVector = if (panelExpanded) Icons.Outlined.KeyboardArrowDown else Icons.Outlined.KeyboardArrowUp,
+                            contentDescription = stringResource(
+                                if (panelExpanded) R.string.image_editor_action_collapse_panel else R.string.image_editor_action_expand_panel,
+                            ),
+                        )
+                    }
+                }
+                IconButton(
+                    enabled = !busy,
+                    onClick = onClosePanel,
+                    modifier = Modifier.size(44.dp),
+                ) {
+                    Icon(Icons.Outlined.Close, stringResource(R.string.image_editor_action_close))
+                }
+            }
+
+            // 2. 组内子工具切换行（当同组有多个工具时展示，保持 1 次点击切换）
+            if (groupTools.size > 1 && !(doc == null && tool == EditorToolCategory.BATCH)) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .horizontalScroll(rememberScrollState())
+                        .padding(horizontal = 12.dp, vertical = 2.dp),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    groupTools.forEach { sub ->
+                        val isSel = sub == tool
+                        val enabledSub = !busy && (doc != null || sub == EditorToolCategory.BATCH || sub == EditorToolCategory.COLLAGE)
+                        FilterChip(
+                            selected = isSel,
+                            enabled = enabledSub,
+                            onClick = { onSelectToolInGroup(sub) },
+                            label = { Text(sub.title, maxLines = 1) },
+                        )
+                    }
+                }
+            }
+
+            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f))
+
+            // 3. 独立滚动的参数正文区
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .weight(1f, fill = false)
+                    .verticalScroll(rememberScrollState())
+                    .padding(horizontal = 12.dp, vertical = 10.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                when (tool) {
+                    EditorToolCategory.CROP -> if (doc != null) CropGeometryPanel(doc, vm, busy, perspectiveEditMode, onPerspectiveEditModeChange)
+                    EditorToolCategory.ADJUST -> if (doc != null) AdjustmentsPanel(doc, vm, busy)
+                    EditorToolCategory.CURVE -> if (doc != null) CurveAndHslPanel(doc, state.histogram, vm, busy)
+                    EditorToolCategory.FILTER -> if (doc != null) FilterPresetsPanel(doc, state.filterThumbnails, vm, busy)
+                    EditorToolCategory.DRAW -> DrawToolPanel(
+                        config = drawConfig,
+                        eyedropperActive = state.activeEyedropperTarget == "draw",
+                        busy = busy,
+                        onChange = onDrawConfigChange,
+                        onToggleEyedropper = { vm.setEyedropperTarget(if (state.activeEyedropperTarget == "draw") null else "draw") },
+                    )
+                    EditorToolCategory.SHAPE -> if (doc != null) ShapeToolPanel(
+                        doc = doc,
+                        selectedLayerId = state.selectedLayerId,
+                        eyedropperActive = state.activeEyedropperTarget == "shape_stroke",
+                        vm = vm,
+                        busy = busy,
+                        onToggleEyedropper = { vm.setEyedropperTarget(if (state.activeEyedropperTarget == "shape_stroke") null else "shape_stroke") },
+                    )
+                    EditorToolCategory.TEXT -> if (doc != null) TextToolPanel(
+                        doc = doc,
+                        selectedLayerId = state.selectedLayerId,
+                        eyedropperActive = state.activeEyedropperTarget == "text_color",
+                        vm = vm,
+                        busy = busy,
+                        onToggleEyedropper = { vm.setEyedropperTarget(if (state.activeEyedropperTarget == "text_color") null else "text_color") },
+                    )
+                    EditorToolCategory.MOSAIC -> PrivacyMosaicPanel(
+                        config = privacyConfig,
+                        eyedropperActive = state.activeEyedropperTarget == "privacy_solid",
+                        onChange = onPrivacyConfigChange,
+                        onToggleEyedropper = { vm.setEyedropperTarget(if (state.activeEyedropperTarget == "privacy_solid") null else "privacy_solid") },
+                        vm = vm,
+                        doc = doc,
+                        busy = busy,
+                    )
+                    EditorToolCategory.BLUR -> if (doc != null) DepthBlurPanel(doc, vm, busy)
+                    EditorToolCategory.LAYERS -> if (doc != null) LayersPanel(doc, state.selectedLayerId, vm, busy, onPickOverlayImages, onPickReplaceBase)
+                    EditorToolCategory.WATERMARK -> if (doc != null) WatermarkPanel(doc, state.watermarkPresets, vm, busy, onPickWatermarkImage)
+                    EditorToolCategory.COLLAGE -> CollageToolPanel(doc, vm, busy, onPickCollageImages, onAppendCollageImages)
+                    EditorToolCategory.RESIZE -> if (doc != null) ResizeCompressPanel(doc, vm, busy)
+                    EditorToolCategory.UPSCALE -> AiUpscalePanel(state, vm, busy, onRequestDeleteModel)
+                    EditorToolCategory.BATCH -> BatchProcessingPanel(
+                        state = state,
+                        vm = vm,
+                        busy = busy,
+                        onPickBatchImages = onPickBatchImages,
+                        onExportBatchToTree = onExportBatchToTree,
+                        onSaveBatchItemSaf = onSaveBatchItemSaf,
+                        onShareBatchResults = onShareBatchResults,
+                    )
+                }
             }
         }
     }
 }
 
 // =========================================================================
-// 1. 裁剪与几何（含比例、拉直、90°旋转、镜像、透视矫正与画板扩展）
+// 1. 裁剪、旋转、透视（完整四角 X/Y + 画布手柄）与画板扩展（锚点 + 不重采样）
 // =========================================================================
 @Composable
-private fun CropGeometryPanel(doc: ImageEditorDocument, vm: ImageEditorViewModel, busy: Boolean) {
+private fun CropGeometryPanel(
+    doc: ImageEditorDocument,
+    vm: ImageEditorViewModel,
+    busy: Boolean,
+    perspectiveEditMode: Boolean,
+    onPerspectiveEditModeChange: (Boolean) -> Unit,
+) {
     var customW by rememberSaveable { mutableStateOf("") }
     var customH by rememberSaveable { mutableStateOf("") }
-    var showPerspective by rememberSaveable { mutableStateOf(false) }
     var showCanvasResize by rememberSaveable { mutableStateOf(false) }
-    var canvasWText by remember(doc.canvas.width) { mutableStateOf(doc.canvas.width.toString()) }
-    var canvasHText by remember(doc.canvas.height) { mutableStateOf(doc.canvas.height.toString()) }
+    var artboardWText by remember(doc.canvas.width) { mutableStateOf(doc.canvas.width.toString()) }
+    var artboardHText by remember(doc.canvas.height) { mutableStateOf(doc.canvas.height.toString()) }
+    var artboardBg by remember(doc.canvas.backgroundColorArgb) { mutableIntStateOf(doc.canvas.backgroundColorArgb) }
+    var artboardAnchor by rememberSaveable { mutableStateOf(ArtboardAnchor.CENTER) }
 
-    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+    val refSize = EditorCoordinateMath.rotatedUncroppedSize(doc.canvas)
+    val croppedNatural = EditorCoordinateMath.effectiveDocumentSize(doc.canvas)
+    val focusManager = LocalFocusManager.current
+
+    Text(
+        "裁后自然像素：${croppedNatural.width} × ${croppedNatural.height} px（参考画布 ${refSize.width} × ${refSize.height}）",
+        style = MaterialTheme.typography.bodySmall,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+    )
+
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
         FilledTonalIconButton(enabled = !busy, onClick = { vm.rotate90(false) }, modifier = Modifier.size(48.dp)) {
             Icon(Icons.Outlined.RotateLeft, "逆时针旋转 90°")
         }
@@ -155,13 +324,15 @@ private fun CropGeometryPanel(doc: ImageEditorDocument, vm: ImageEditorViewModel
             Icon(Icons.Outlined.SwapVert, "垂直镜像")
         }
         Spacer(Modifier.weight(1f))
-        TextButton(enabled = !busy, onClick = vm::resetGeometry) { Text("复位") }
+        TextButton(enabled = !busy, onClick = { onPerspectiveEditModeChange(false); vm.resetGeometry() }) {
+            Text(stringResource(R.string.image_editor_action_reset))
+        }
     }
 
-    // 比例快捷项
+    // 比例快捷项：基于旋转后的真实参考空间计算（F13）
     val aspects = listOf(
         "自由" to ("FREE" to null),
-        "原比例" to ("ORIGINAL" to (doc.canvas.width.toFloat() / doc.canvas.height.coerceAtLeast(1))),
+        "原比例" to ("ORIGINAL" to (refSize.width.toFloat() / refSize.height.coerceAtLeast(1))),
         "1:1" to ("1:1" to 1f),
         "4:3" to ("4:3" to 4f / 3f),
         "3:2" to ("3:2" to 3f / 2f),
@@ -175,9 +346,11 @@ private fun CropGeometryPanel(doc: ImageEditorDocument, vm: ImageEditorViewModel
                 selected = doc.canvas.crop.aspectPreset == key,
                 enabled = !busy,
                 onClick = {
+                    onPerspectiveEditModeChange(false)
                     vm.updateToolDraft { cur ->
-                        val nextCrop = if (ratio == null) cur.canvas.crop.copy(aspectPreset = "FREE")
-                        else EditorCoordinateMath.fitCropAspect(cur.canvas.width, cur.canvas.height, ratio, key)
+                        val ref = EditorCoordinateMath.rotatedUncroppedSize(cur.canvas)
+                        val nextCrop = if (ratio == null) cur.canvas.crop.copy(aspectPreset = "FREE", customAspectWidth = 0f, customAspectHeight = 0f)
+                        else EditorCoordinateMath.fitCropAspect(ref.width, ref.height, ratio, key)
                         cur.copy(canvas = cur.canvas.copy(crop = nextCrop))
                     }
                 },
@@ -188,9 +361,11 @@ private fun CropGeometryPanel(doc: ImageEditorDocument, vm: ImageEditorViewModel
             enabled = !busy,
             onClick = {
                 vm.updateToolDraft { cur ->
+                    val ref = EditorCoordinateMath.rotatedUncroppedSize(cur.canvas)
                     val c = cur.canvas.crop
-                    val curRatio = ((c.right - c.left) * cur.canvas.width) / ((c.bottom - c.top) * cur.canvas.height).coerceAtLeast(1f)
-                    val swapped = EditorCoordinateMath.fitCropAspect(cur.canvas.width, cur.canvas.height, 1f / curRatio.coerceAtLeast(0.05f), "SWAPPED")
+                    val curRatio = ((c.right - c.left) * ref.width) / ((c.bottom - c.top) * ref.height).coerceAtLeast(1f)
+                    val swappedRatio = (1f / curRatio.coerceAtLeast(0.05f)).coerceIn(0.05f, 20f)
+                    val swapped = EditorCoordinateMath.fitCropAspect(ref.width, ref.height, swappedRatio, "SWAPPED", swappedRatio, 1f)
                     cur.copy(canvas = cur.canvas.copy(crop = swapped))
                 }
             },
@@ -198,20 +373,42 @@ private fun CropGeometryPanel(doc: ImageEditorDocument, vm: ImageEditorViewModel
         )
     }
 
-    // 自定义比例输入
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-        KiyoriCompactTextField(customW, { if (it.length <= 4) customW = it }, Modifier.weight(1f), label = { Text("自定义宽比") }, singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number))
-        KiyoriCompactTextField(customH, { if (it.length <= 4) customH = it }, Modifier.weight(1f), label = { Text("高比") }, singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number))
+        KiyoriCompactTextField(
+            value = customW,
+            onValueChange = { if (it.length <= 5 && it.all { ch -> ch.isDigit() || ch == '.' }) customW = it },
+            modifier = Modifier.weight(1f),
+            label = { Text("自定义宽比") },
+            singleLine = true,
+            enabled = !busy,
+            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal, imeAction = ImeAction.Next),
+        )
+        KiyoriCompactTextField(
+            value = customH,
+            onValueChange = { if (it.length <= 5 && it.all { ch -> ch.isDigit() || ch == '.' }) customH = it },
+            modifier = Modifier.weight(1f),
+            label = { Text("高比") },
+            singleLine = true,
+            enabled = !busy,
+            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal, imeAction = ImeAction.Done),
+            keyboardActions = KeyboardActions(onDone = { focusManager.clearFocus() }),
+        )
+        val parsedW = customW.toFloatOrNull()
+        val parsedH = customH.toFloatOrNull()
+        val customValid = parsedW != null && parsedH != null && parsedW.isFinite() && parsedH.isFinite() && parsedW > 0f && parsedH > 0f
         OutlinedButton(
-            enabled = !busy && (customW.toFloatOrNull() ?: 0f) > 0f && (customH.toFloatOrNull() ?: 0f) > 0f,
+            enabled = !busy && customValid,
             onClick = {
-                val r = customW.toFloat() / customH.toFloat()
-                vm.updateToolDraft { cur -> cur.copy(canvas = cur.canvas.copy(crop = EditorCoordinateMath.fitCropAspect(cur.canvas.width, cur.canvas.height, r, "CUSTOM"))) }
+                focusManager.clearFocus()
+                val r = (parsedW!! / parsedH!!).coerceIn(0.05f, 20f)
+                vm.updateToolDraft { cur ->
+                    val ref = EditorCoordinateMath.rotatedUncroppedSize(cur.canvas)
+                    cur.copy(canvas = cur.canvas.copy(crop = EditorCoordinateMath.fitCropAspect(ref.width, ref.height, r, "CUSTOM", parsedW, parsedH)))
+                }
             },
         ) { Text("套用") }
     }
 
-    // 连续拉直角度 + 扩展画布开关
     NumericSliderRow(
         label = "拉直角度",
         value = doc.canvas.straightenDegrees,
@@ -227,46 +424,108 @@ private fun CropGeometryPanel(doc: ImageEditorDocument, vm: ImageEditorViewModel
     }
 
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        TextButton(onClick = { showPerspective = !showPerspective }) { Text(if (showPerspective) "收起透视矫正" else "四角透视矫正") }
-        TextButton(onClick = { showCanvasResize = !showCanvasResize }) { Text(if (showCanvasResize) "收起画板扩展" else "扩展画板（不重采样）") }
+        FilterChip(
+            selected = perspectiveEditMode,
+            enabled = !busy,
+            onClick = { onPerspectiveEditModeChange(!perspectiveEditMode) },
+            label = { Text("四角透视矫正") },
+        )
+        FilterChip(
+            selected = showCanvasResize,
+            enabled = !busy,
+            onClick = { showCanvasResize = !showCanvasResize },
+            label = { Text("扩展画板（不重采样）") },
+        )
     }
 
-    if (showPerspective) {
+    // F11：开放完整四角 X/Y 精确调节，并同步开启画布四角拖拽手柄
+    if (perspectiveEditMode) {
         val quad = doc.canvas.perspective
         val valid = EditorCoordinateMath.isValidPerspectiveQuad(quad)
         Text(
-            if (valid) "四角归一化微调（单应变换经凸性验证）" else "当前四角自交或退化，已保护不应用无效矩阵",
+            if (valid) "可直接在画布拖动 4 个角点，或使用下方精确滑杆微调 X / Y。"
+            else "当前四角自交或退化，点击应用将被阻止，请调整为凸四边形。",
             style = MaterialTheme.typography.bodySmall,
             color = if (valid) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.error,
         )
-        NumericSliderRow("左上角 X", quad.topLeft.x, 0f..0.4f, "", 0f, !busy) { v ->
+        NumericSliderRow("左上 X", quad.topLeft.x, -0.15f..0.45f, "", 0f, !busy) { v ->
             vm.updateToolDraft { it.copy(canvas = it.canvas.copy(perspective = quad.copy(topLeft = quad.topLeft.copy(x = v)))) }
         }
-        NumericSliderRow("右上角 X", quad.topRight.x, 0.6f..1f, "", 1f, !busy) { v ->
+        NumericSliderRow("左上 Y", quad.topLeft.y, -0.15f..0.45f, "", 0f, !busy) { v ->
+            vm.updateToolDraft { it.copy(canvas = it.canvas.copy(perspective = quad.copy(topLeft = quad.topLeft.copy(y = v)))) }
+        }
+        NumericSliderRow("右上 X", quad.topRight.x, 0.55f..1.15f, "", 1f, !busy) { v ->
             vm.updateToolDraft { it.copy(canvas = it.canvas.copy(perspective = quad.copy(topRight = quad.topRight.copy(x = v)))) }
         }
-        NumericSliderRow("左下角 X", quad.bottomLeft.x, 0f..0.4f, "", 0f, !busy) { v ->
+        NumericSliderRow("右上 Y", quad.topRight.y, -0.15f..0.45f, "", 0f, !busy) { v ->
+            vm.updateToolDraft { it.copy(canvas = it.canvas.copy(perspective = quad.copy(topRight = quad.topRight.copy(y = v)))) }
+        }
+        NumericSliderRow("左下 X", quad.bottomLeft.x, -0.15f..0.45f, "", 0f, !busy) { v ->
             vm.updateToolDraft { it.copy(canvas = it.canvas.copy(perspective = quad.copy(bottomLeft = quad.bottomLeft.copy(x = v)))) }
         }
-        NumericSliderRow("右下角 X", quad.bottomRight.x, 0.6f..1f, "", 1f, !busy) { v ->
+        NumericSliderRow("左下 Y", quad.bottomLeft.y, 0.55f..1.15f, "", 1f, !busy) { v ->
+            vm.updateToolDraft { it.copy(canvas = it.canvas.copy(perspective = quad.copy(bottomLeft = quad.bottomLeft.copy(y = v)))) }
+        }
+        NumericSliderRow("右下 X", quad.bottomRight.x, 0.55f..1.15f, "", 1f, !busy) { v ->
             vm.updateToolDraft { it.copy(canvas = it.canvas.copy(perspective = quad.copy(bottomRight = quad.bottomRight.copy(x = v)))) }
+        }
+        NumericSliderRow("右下 Y", quad.bottomRight.y, 0.55f..1.15f, "", 1f, !busy) { v ->
+            vm.updateToolDraft { it.copy(canvas = it.canvas.copy(perspective = quad.copy(bottomRight = quad.bottomRight.copy(y = v)))) }
         }
     }
 
+    // F10：画板扩展（保持底图原像素不拉伸，提供锚点与填充色选择）
     if (showCanvasResize) {
+        val aw = artboardWText.toIntOrNull()
+        val ah = artboardHText.toIntOrNull()
+        val artboardValid = aw != null && ah != null && aw in 1..32768 && ah in 1..32768 && aw.toLong() * ah <= 32_000_000L
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-            KiyoriCompactTextField(canvasWText, { if (it.length <= 5 && it.all(Char::isDigit)) canvasWText = it }, Modifier.weight(1f), label = { Text("画板宽 px") }, singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number))
-            KiyoriCompactTextField(canvasHText, { if (it.length <= 5 && it.all(Char::isDigit)) canvasHText = it }, Modifier.weight(1f), label = { Text("画板高 px") }, singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number))
+            KiyoriCompactTextField(
+                value = artboardWText,
+                onValueChange = { if (it.length <= 5 && it.all(Char::isDigit)) artboardWText = it },
+                modifier = Modifier.weight(1f),
+                label = { Text("画板宽 px") },
+                singleLine = true,
+                enabled = !busy,
+                isError = aw == null || aw !in 1..32768,
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number, imeAction = ImeAction.Next),
+            )
+            KiyoriCompactTextField(
+                value = artboardHText,
+                onValueChange = { if (it.length <= 5 && it.all(Char::isDigit)) artboardHText = it },
+                modifier = Modifier.weight(1f),
+                label = { Text("画板高 px") },
+                singleLine = true,
+                enabled = !busy,
+                isError = ah == null || ah !in 1..32768,
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number, imeAction = ImeAction.Done),
+                keyboardActions = KeyboardActions(onDone = { focusManager.clearFocus() }),
+            )
             FilledTonalButton(
-                enabled = !busy && canvasWText.toIntOrNull() != null && canvasHText.toIntOrNull() != null,
-                onClick = { vm.resizeCanvasArtboard(canvasWText.toInt(), canvasHText.toInt(), doc.canvas.backgroundColorArgb) },
+                enabled = !busy && artboardValid,
+                onClick = {
+                    focusManager.clearFocus()
+                    vm.resizeCanvasArtboard(aw!!, ah!!, artboardBg, artboardAnchor)
+                },
             ) { Text("应用画板") }
+        }
+        Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text("锚点", style = MaterialTheme.typography.labelSmall)
+            ArtboardAnchor.entries.forEach { anchor ->
+                FilterChip(selected = artboardAnchor == anchor, onClick = { artboardAnchor = anchor }, label = { Text(anchor.title) })
+            }
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text("扩充背景", style = MaterialTheme.typography.labelSmall)
+            listOf("透明" to AndroidColor.TRANSPARENT, "白色" to AndroidColor.WHITE, "黑色" to AndroidColor.BLACK).forEach { (label, color) ->
+                FilterChip(selected = artboardBg == color, onClick = { artboardBg = color }, label = { Text(label) })
+            }
         }
     }
 }
 
 // =========================================================================
-// 2. 专业调色（15 项互相独立的非线性/空间参数 + 精确数值输入 + 单项/整组复位）
+// 2. 专业调色（15 项非线性/空间调节 + 精确输入 + 单项/全部复位）
 // =========================================================================
 private data class AdjustParamDef(
     val key: String,
@@ -302,7 +561,7 @@ private fun AdjustmentsPanel(doc: ImageEditorDocument, vm: ImageEditorViewModel,
 
     Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
         adjustParams.forEach { def ->
-            val nonZero = kotlin.math.abs(def.getter(doc.adjustments)) > 0.005f
+            val nonZero = abs(def.getter(doc.adjustments)) > 0.005f
             FilterChip(
                 selected = def.key == activeDef.key,
                 onClick = { selectedKey = def.key },
@@ -323,7 +582,7 @@ private fun AdjustmentsPanel(doc: ImageEditorDocument, vm: ImageEditorViewModel,
     )
 
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-        Text("色温/色调为相对平衡调节；降噪采用边缘保护双边滤波。", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.weight(1f))
+        Text("支持精确输入；应用后合并为单步历史。", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.weight(1f))
         TextButton(enabled = !busy && !doc.adjustments.isNeutral(), onClick = {
             vm.updateToolDraft { it.copy(adjustments = ImageAdjustments()) }
         }) { Text("全部复位") }
@@ -348,14 +607,13 @@ private fun CurveAndHslPanel(doc: ImageEditorDocument, histogram: ImageHistogram
     }
 
     if (tab == 0) {
-        // 直方图 + 曲线可视化
         if (histogram != null) {
             val lumaColor = MaterialTheme.colorScheme.primary
             val borderColor = MaterialTheme.colorScheme.outlineVariant
             Canvas(
                 Modifier
                     .fillMaxWidth()
-                    .height(84.dp)
+                    .height(80.dp)
                     .clip(KiyoriUiShapes.small)
                     .background(MaterialTheme.colorScheme.surface)
                     .border(1.dp, borderColor, KiyoriUiShapes.small)
@@ -368,10 +626,7 @@ private fun CurveAndHslPanel(doc: ImageEditorDocument, histogram: ImageHistogram
                     drawLine(lumaColor.copy(alpha = 0.35f), Offset(i * stepW, size.height), Offset(i * stepW, size.height - h), strokeWidth = stepW * 1.8f)
                 }
                 val activePts = when (channel) {
-                    "R" -> doc.curve.red
-                    "G" -> doc.curve.green
-                    "B" -> doc.curve.blue
-                    else -> doc.curve.master
+                    "R" -> doc.curve.red; "G" -> doc.curve.green; "B" -> doc.curve.blue; else -> doc.curve.master
                 }
                 val lut = CompiledCurveLuts.buildLut(activePts)
                 val path = Path()
@@ -381,10 +636,7 @@ private fun CurveAndHslPanel(doc: ImageEditorDocument, histogram: ImageHistogram
                     if (i == 0) path.moveTo(x, y) else path.lineTo(x, y)
                 }
                 val strokeColor = when (channel) {
-                    "R" -> Color(0xFFEF4444)
-                    "G" -> Color(0xFF22C55E)
-                    "B" -> Color(0xFF3B82F6)
-                    else -> lumaColor
+                    "R" -> Color(0xFFEF4444); "G" -> Color(0xFF22C55E); "B" -> Color(0xFF3B82F6); else -> lumaColor
                 }
                 drawPath(path, strokeColor, style = Stroke(2.dp.toPx()))
             }
@@ -401,10 +653,7 @@ private fun CurveAndHslPanel(doc: ImageEditorDocument, histogram: ImageHistogram
         }
 
         val currentPts = when (channel) {
-            "R" -> doc.curve.red
-            "G" -> doc.curve.green
-            "B" -> doc.curve.blue
-            else -> doc.curve.master
+            "R" -> doc.curve.red; "G" -> doc.curve.green; "B" -> doc.curve.blue; else -> doc.curve.master
         }
         val lut = remember(currentPts) { CompiledCurveLuts.buildLut(currentPts) }
         val shadowY = lut[64] / 255f
@@ -429,9 +678,9 @@ private fun CurveAndHslPanel(doc: ImageEditorDocument, histogram: ImageHistogram
                 cur.copy(curve = nextCurve)
             }
         }
-        NumericSliderRow("暗部节点 (25%)", shadowY, 0f..1f, "", 0.25f, !busy, 100f) { updateThreePoints(it, midY, highY) }
-        NumericSliderRow("中调节点 (50%)", midY, 0f..1f, "", 0.50f, !busy, 100f) { updateThreePoints(shadowY, it, highY) }
-        NumericSliderRow("亮部节点 (75%)", highY, 0f..1f, "", 0.75f, !busy, 100f) { updateThreePoints(shadowY, midY, it) }
+        NumericSliderRow("暗部 (25%)", shadowY, 0f..1f, "", 0.25f, !busy, 100f) { updateThreePoints(it, midY, highY) }
+        NumericSliderRow("中调 (50%)", midY, 0f..1f, "", 0.50f, !busy, 100f) { updateThreePoints(shadowY, it, highY) }
+        NumericSliderRow("亮部 (75%)", highY, 0f..1f, "", 0.75f, !busy, 100f) { updateThreePoints(shadowY, midY, it) }
     } else {
         val bandNames = listOf("红", "橙", "黄", "绿", "蓝", "紫")
         Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -460,7 +709,7 @@ private fun CurveAndHslPanel(doc: ImageEditorDocument, histogram: ImageHistogram
 }
 
 // =========================================================================
-// 4. 滤镜预设（10 套视觉差异明显，缩略图 + 强度，不覆盖用户手动调节）
+// 4. 滤镜预设（完整 selected 语义 + 强度 0 恒等）
 // =========================================================================
 @Composable
 private fun FilterPresetsPanel(
@@ -471,24 +720,39 @@ private fun FilterPresetsPanel(
 ) {
     Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         BuiltInFilterPreset.entries.forEach { preset ->
-            val selected = doc.filter.presetId == preset.id
+            val isSelected = doc.filter.presetId == preset.id
             Column(
                 modifier = Modifier
-                    .width(68.dp)
+                    .width(72.dp)
                     .clip(KiyoriUiShapes.control)
-                    .border(if (selected) 2.dp else 1.dp, if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant, KiyoriUiShapes.control)
-                    .clickable(enabled = !busy) {
+                    .border(
+                        width = if (isSelected) 2.dp else 1.dp,
+                        color = if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant,
+                        shape = KiyoriUiShapes.control,
+                    )
+                    .selectable(selected = isSelected, enabled = !busy, role = Role.RadioButton) {
                         vm.updateToolDraft { cur -> cur.copy(filter = cur.filter.copy(presetId = preset.id)) }
                     }
                     .padding(4.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.spacedBy(4.dp),
             ) {
-                val bmp = thumbnails[preset.id]
-                if (bmp != null && !bmp.isRecycled) {
-                    Image(bmp.asImageBitmap(), preset.title, Modifier.size(54.dp).clip(KiyoriUiShapes.small), contentScale = ContentScale.Crop)
-                } else {
-                    Box(Modifier.size(54.dp).clip(KiyoriUiShapes.small).background(MaterialTheme.colorScheme.surfaceContainerHigh))
+                Box {
+                    val bmp = thumbnails[preset.id]
+                    if (bmp != null && !bmp.isRecycled) {
+                        Image(bmp.asImageBitmap(), preset.title, Modifier.size(56.dp).clip(KiyoriUiShapes.small), contentScale = ContentScale.Crop)
+                    } else {
+                        Box(Modifier.size(56.dp).clip(KiyoriUiShapes.small).background(MaterialTheme.colorScheme.surfaceContainerHigh))
+                    }
+                    if (isSelected) {
+                        Surface(
+                            shape = CircleShape,
+                            color = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.align(Alignment.TopEnd).padding(2.dp).size(18.dp),
+                        ) {
+                            Icon(Icons.Outlined.Check, null, tint = MaterialTheme.colorScheme.onPrimary, modifier = Modifier.padding(2.dp))
+                        }
+                    }
                 }
                 Text(preset.title, style = MaterialTheme.typography.labelSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
@@ -509,24 +773,19 @@ private fun FilterPresetsPanel(
 }
 
 // =========================================================================
-// 5. 涂鸦画笔（含橡皮/荧光笔/形状笔、HEX/吸色器）
+// 5. 涂鸦画笔（含橡皮/荧光笔/形状笔、HEX/真吸色器 F25）
 // =========================================================================
 @Composable
 private fun DrawToolPanel(
     config: InteractiveDrawConfig,
-    sampledColor: Int?,
     eyedropperActive: Boolean,
+    busy: Boolean,
     onChange: (InteractiveDrawConfig) -> Unit,
     onToggleEyedropper: () -> Unit,
 ) {
-    LaunchedEffect(sampledColor) {
-        if (sampledColor != null && eyedropperActive) {
-            onChange(config.copy(colorArgb = sampledColor))
-        }
-    }
     Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
         BrushKind.entries.forEach { kind ->
-            FilterChip(selected = config.brushKind == kind, onClick = { onChange(config.copy(brushKind = kind)) }, label = { Text(kind.title) })
+            FilterChip(selected = config.brushKind == kind, enabled = !busy, onClick = { onChange(config.copy(brushKind = kind)) }, label = { Text(kind.title) })
         }
     }
     if (config.brushKind != BrushKind.ERASER) {
@@ -534,31 +793,38 @@ private fun DrawToolPanel(
             selectedColor = config.colorArgb,
             includeTransparent = false,
             eyedropperActive = eyedropperActive,
+            enabled = !busy,
             onSelect = { onChange(config.copy(colorArgb = it)) },
             onToggleEyedropper = onToggleEyedropper,
         )
     }
-    NumericSliderRow("粗细", config.widthDocUnits, 2f..120f, " px", 16f, true) { onChange(config.copy(widthDocUnits = it)) }
+    NumericSliderRow("粗细", config.widthDocUnits, 2f..120f, " px", 16f, !busy) { onChange(config.copy(widthDocUnits = it)) }
     if (config.brushKind != BrushKind.ERASER) {
-        NumericSliderRow("不透明度", config.opacity, 0.05f..1f, "%", 1f, true, 100f) { onChange(config.copy(opacity = it)) }
+        NumericSliderRow("不透明度", config.opacity, 0.05f..1f, "%", 1f, !busy, 100f) { onChange(config.copy(opacity = it)) }
         if (config.brushKind == BrushKind.FREEHAND) {
-            NumericSliderRow("边缘硬度", config.hardness, 0.1f..1f, "%", 0.85f, true, 100f) { onChange(config.copy(hardness = it)) }
+            NumericSliderRow("边缘硬度", config.hardness, 0.1f..1f, "%", 0.85f, !busy, 100f) { onChange(config.copy(hardness = it)) }
         }
         if (config.brushKind == BrushKind.RECT || config.brushKind == BrushKind.OVAL) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text("实心填充", style = MaterialTheme.typography.bodySmall, modifier = Modifier.weight(1f))
-                Switch(checked = config.filled, onCheckedChange = { onChange(config.copy(filled = it)) })
+                Switch(checked = config.filled, enabled = !busy, onCheckedChange = { onChange(config.copy(filled = it)) })
             }
         }
     }
-    Text("单指在画布绘制，双指缩放平移；橡皮仅擦除涂鸦层，不破坏原图。", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
 }
 
 // =========================================================================
-// 6. 形状标注（含独立按钮微调替代拖拽）
+// 6. 形状标注（含吸色器与无障碍微调）
 // =========================================================================
 @Composable
-private fun ShapeToolPanel(doc: ImageEditorDocument, selectedLayerId: String?, vm: ImageEditorViewModel, busy: Boolean) {
+private fun ShapeToolPanel(
+    doc: ImageEditorDocument,
+    selectedLayerId: String?,
+    eyedropperActive: Boolean,
+    vm: ImageEditorViewModel,
+    busy: Boolean,
+    onToggleEyedropper: () -> Unit,
+) {
     var strokeColor by remember { mutableIntStateOf(AndroidColor.rgb(239, 68, 68)) }
     var fillColor by remember { mutableIntStateOf(AndroidColor.TRANSPARENT) }
     val selected = doc.layers.firstOrNull { it.id == selectedLayerId } as? EditorLayer.ShapeLayer
@@ -570,18 +836,32 @@ private fun ShapeToolPanel(doc: ImageEditorDocument, selectedLayerId: String?, v
             }
         }
     }
+    val locked = selected?.locked == true
     Text("描边色", style = MaterialTheme.typography.labelSmall)
-    ColorSwatchRow(selected?.strokeColorArgb ?: strokeColor, includeTransparent = true, eyedropperActive = false, onSelect = { c ->
-        strokeColor = c
-        selected?.let { l -> vm.updateLayer(l.id, "修改形状描边", liveDraft = true) { (it as EditorLayer.ShapeLayer).copy(strokeColorArgb = c) } }
-    })
+    ColorSwatchRow(
+        selectedColor = selected?.strokeColorArgb ?: strokeColor,
+        includeTransparent = true,
+        eyedropperActive = eyedropperActive,
+        enabled = !busy && !locked,
+        onSelect = { c ->
+            strokeColor = c
+            selected?.let { l -> vm.updateLayer(l.id, "修改形状描边", liveDraft = true) { (it as EditorLayer.ShapeLayer).copy(strokeColorArgb = c) } }
+        },
+        onToggleEyedropper = if (selected != null && !locked) onToggleEyedropper else null,
+    )
     Text("填充色", style = MaterialTheme.typography.labelSmall)
-    ColorSwatchRow(selected?.fillColorArgb ?: fillColor, includeTransparent = true, eyedropperActive = false, onSelect = { c ->
-        fillColor = c
-        selected?.let { l -> vm.updateLayer(l.id, "修改形状填充", liveDraft = true) { (it as EditorLayer.ShapeLayer).copy(fillColorArgb = c) } }
-    })
+    ColorSwatchRow(
+        selectedColor = selected?.fillColorArgb ?: fillColor,
+        includeTransparent = true,
+        eyedropperActive = false,
+        enabled = !busy && !locked,
+        onSelect = { c ->
+            fillColor = c
+            selected?.let { l -> vm.updateLayer(l.id, "修改形状填充", liveDraft = true) { (it as EditorLayer.ShapeLayer).copy(fillColorArgb = c) } }
+        },
+    )
     if (selected != null) {
-        NumericSliderRow("描边粗细", selected.strokeWidthDocUnits, 1f..60f, " px", 10f, !busy) { v ->
+        NumericSliderRow("描边粗细", selected.strokeWidthDocUnits, 1f..60f, " px", 10f, !busy && !locked) { v ->
             vm.updateLayer(selected.id, "形状粗细", liveDraft = true) { (it as EditorLayer.ShapeLayer).copy(strokeWidthDocUnits = v) }
         }
         LayerTransformAccessibleControls(selected, vm, busy)
@@ -589,29 +869,44 @@ private fun ShapeToolPanel(doc: ImageEditorDocument, selectedLayerId: String?, v
 }
 
 // =========================================================================
-// 7. 文字图层（多行、中英文与 Emoji、字体/粗斜/对齐/描边/阴影/背景/无障碍微调）
+// 7. 文字图层（含明确“完成输入 / 收起键盘”与吸色器，F39/F42）
 // =========================================================================
 @Composable
-private fun TextToolPanel(doc: ImageEditorDocument, selectedLayerId: String?, vm: ImageEditorViewModel, busy: Boolean) {
+private fun TextToolPanel(
+    doc: ImageEditorDocument,
+    selectedLayerId: String?,
+    eyedropperActive: Boolean,
+    vm: ImageEditorViewModel,
+    busy: Boolean,
+    onToggleEyedropper: () -> Unit,
+) {
     val selected = doc.layers.firstOrNull { it.id == selectedLayerId } as? EditorLayer.TextLayer
+    val locked = selected?.locked == true
     var inputText by remember(selected?.id) { mutableStateOf(selected?.text.orEmpty()) }
+    val focusManager = LocalFocusManager.current
+    val keyboard = LocalSoftwareKeyboardController.current
 
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
         KiyoriCompactTextField(
             value = inputText,
             onValueChange = { v ->
                 inputText = v
-                if (selected != null) {
+                if (selected != null && !locked) {
                     vm.updateLayer(selected.id, "编辑文字", liveDraft = true) { (it as EditorLayer.TextLayer).copy(text = v, name = v.trim().take(12).ifBlank { "文字" }) }
                 }
             },
             modifier = Modifier.weight(1f),
-            label = { Text(if (selected != null) "编辑选中文字" else "输入文字内容（支持多行）") },
+            label = { Text(if (selected != null) "编辑选中文字" else "输入文字（支持多行）") },
             maxLines = 3,
+            enabled = !busy && !locked,
+            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
+            keyboardActions = KeyboardActions(onDone = { focusManager.clearFocus(); keyboard?.hide() }),
         )
         FilledTonalButton(
-            enabled = !busy && inputText.isNotBlank(),
+            enabled = !busy && !locked && inputText.isNotBlank(),
             onClick = {
+                focusManager.clearFocus()
+                keyboard?.hide()
                 if (selected == null) {
                     vm.addTextLayer(inputText)
                     inputText = ""
@@ -619,37 +914,42 @@ private fun TextToolPanel(doc: ImageEditorDocument, selectedLayerId: String?, vm
                     vm.applyToolDraft("更新文字")
                 }
             },
-        ) { Text(if (selected == null) "添加" else "确认") }
+            modifier = Modifier.heightIn(min = 48.dp),
+        ) { Text(if (selected == null) "添加" else stringResource(R.string.image_editor_action_done_input)) }
     }
 
     if (selected != null) {
         Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            FilterChip(selected = selected.bold, onClick = { vm.updateLayer(selected.id, "粗体") { (it as EditorLayer.TextLayer).copy(bold = !it.bold) } }, label = { Text("粗体") })
-            FilterChip(selected = selected.italic, onClick = { vm.updateLayer(selected.id, "斜体") { (it as EditorLayer.TextLayer).copy(italic = !it.italic) } }, label = { Text("斜体") })
+            FilterChip(selected = selected.bold, enabled = !busy && !locked, onClick = { vm.updateLayer(selected.id, "粗体") { (it as EditorLayer.TextLayer).copy(bold = !it.bold) } }, label = { Text("粗体") })
+            FilterChip(selected = selected.italic, enabled = !busy && !locked, onClick = { vm.updateLayer(selected.id, "斜体") { (it as EditorLayer.TextLayer).copy(italic = !it.italic) } }, label = { Text("斜体") })
             TextAlignKind.entries.forEach { align ->
-                FilterChip(selected = selected.alignment == align, onClick = { vm.updateLayer(selected.id, "对齐") { (it as EditorLayer.TextLayer).copy(alignment = align) } }, label = { Text(align.title) })
+                FilterChip(selected = selected.alignment == align, enabled = !busy && !locked, onClick = { vm.updateLayer(selected.id, "对齐") { (it as EditorLayer.TextLayer).copy(alignment = align) } }, label = { Text(align.title) })
             }
             listOf("sans-serif" to "无衬线", "serif" to "衬线", "monospace" to "等宽").forEach { (family, title) ->
-                FilterChip(selected = selected.fontFamilyName == family, onClick = { vm.updateLayer(selected.id, "字体") { (it as EditorLayer.TextLayer).copy(fontFamilyName = family) } }, label = { Text(title) })
+                FilterChip(selected = selected.fontFamilyName == family, enabled = !busy && !locked, onClick = { vm.updateLayer(selected.id, "字体") { (it as EditorLayer.TextLayer).copy(fontFamilyName = family) } }, label = { Text(title) })
             }
         }
-        NumericSliderRow("字号", selected.fontSizeDocUnits, 14f..240f, " px", 54f, !busy) { v ->
+        NumericSliderRow("字号", selected.fontSizeDocUnits, 14f..240f, " px", 54f, !busy && !locked) { v ->
             vm.updateLayer(selected.id, "字号", liveDraft = true) { (it as EditorLayer.TextLayer).copy(fontSizeDocUnits = v) }
         }
-        NumericSliderRow("行距", selected.lineSpacingMultiplier, 0.8f..2.2f, "×", 1.2f, !busy) { v ->
+        NumericSliderRow("行距", selected.lineSpacingMultiplier, 0.8f..2.2f, "×", 1.2f, !busy && !locked) { v ->
             vm.updateLayer(selected.id, "行距", liveDraft = true) { (it as EditorLayer.TextLayer).copy(lineSpacingMultiplier = v) }
         }
         Text("文字颜色", style = MaterialTheme.typography.labelSmall)
-        ColorSwatchRow(selected.colorArgb, includeTransparent = false, eyedropperActive = false, onSelect = { c ->
-            vm.updateLayer(selected.id, "文字颜色", liveDraft = true) { (it as EditorLayer.TextLayer).copy(colorArgb = c) }
-        })
-        Text("描边色 / 背景色", style = MaterialTheme.typography.labelSmall)
+        ColorSwatchRow(
+            selectedColor = selected.colorArgb,
+            includeTransparent = false,
+            eyedropperActive = eyedropperActive,
+            enabled = !busy && !locked,
+            onSelect = { c -> vm.updateLayer(selected.id, "文字颜色", liveDraft = true) { (it as EditorLayer.TextLayer).copy(colorArgb = c) } },
+            onToggleEyedropper = if (!locked) onToggleEyedropper else null,
+        )
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            FilterChip(selected = AndroidColor.alpha(selected.strokeColorArgb) > 0, onClick = {
+            FilterChip(selected = AndroidColor.alpha(selected.strokeColorArgb) > 0, enabled = !busy && !locked, onClick = {
                 val next = if (AndroidColor.alpha(selected.strokeColorArgb) > 0) AndroidColor.TRANSPARENT else AndroidColor.BLACK
                 vm.updateLayer(selected.id, "文字描边") { (it as EditorLayer.TextLayer).copy(strokeColorArgb = next, strokeWidthDocUnits = if (next == 0) 0f else 4f) }
             }, label = { Text("描边") })
-            FilterChip(selected = AndroidColor.alpha(selected.backgroundColorArgb) > 0, onClick = {
+            FilterChip(selected = AndroidColor.alpha(selected.backgroundColorArgb) > 0, enabled = !busy && !locked, onClick = {
                 val next = if (AndroidColor.alpha(selected.backgroundColorArgb) > 0) AndroidColor.TRANSPARENT else AndroidColor.argb(160, 0, 0, 0)
                 vm.updateLayer(selected.id, "文字背景") { (it as EditorLayer.TextLayer).copy(backgroundColorArgb = next) }
             }, label = { Text("底色气泡") })
@@ -659,49 +959,59 @@ private fun TextToolPanel(doc: ImageEditorDocument, selectedLayerId: String?, vm
 }
 
 // =========================================================================
-// 8. 马赛克、局部虚化与纯色遮挡
+// 8. 马赛克、局部虚化与纯色遮挡（F35 新笔参数绝不误改旧笔迹）
 // =========================================================================
 @Composable
 private fun PrivacyMosaicPanel(
     config: InteractivePrivacyConfig,
+    eyedropperActive: Boolean,
     onChange: (InteractivePrivacyConfig) -> Unit,
+    onToggleEyedropper: () -> Unit,
     vm: ImageEditorViewModel,
     doc: ImageEditorDocument?,
+    busy: Boolean,
 ) {
     SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
         PrivacyEffectMode.entries.forEachIndexed { idx, mode ->
-            SegmentedButton(selected = config.mode == mode, onClick = { onChange(config.copy(mode = mode)) }, shape = SegmentedButtonDefaults.itemShape(idx, PrivacyEffectMode.entries.size)) {
+            SegmentedButton(selected = config.mode == mode, enabled = !busy, onClick = { onChange(config.copy(mode = mode)) }, shape = SegmentedButtonDefaults.itemShape(idx, PrivacyEffectMode.entries.size)) {
                 Text(mode.title)
             }
         }
     }
-    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+    Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
         listOf(PrivacyMaskShapeKind.BRUSH to "笔刷", PrivacyMaskShapeKind.RECT to "矩形", PrivacyMaskShapeKind.OVAL to "椭圆").forEach { (k, label) ->
-            FilterChip(selected = config.shapeKind == k, onClick = { onChange(config.copy(shapeKind = k)) }, label = { Text(label) })
+            FilterChip(selected = config.shapeKind == k, enabled = !busy, onClick = { onChange(config.copy(shapeKind = k)) }, label = { Text(label) })
         }
-        FilterChip(selected = config.erase, onClick = { onChange(config.copy(erase = !config.erase)) }, label = { Text("橡皮擦除") })
+        FilterChip(selected = config.erase, enabled = !busy, onClick = { onChange(config.copy(erase = !config.erase)) }, label = { Text("橡皮擦除") })
     }
     when (config.mode) {
-        PrivacyEffectMode.MOSAIC -> NumericSliderRow("马赛克块大小", config.blockSizeDocUnits, 6f..96f, " px", 22f, true) { onChange(config.copy(blockSizeDocUnits = it)) }
-        PrivacyEffectMode.BLUR -> NumericSliderRow("模糊半径", config.blurRadiusDocUnits, 4f..54f, " px", 18f, true) { onChange(config.copy(blurRadiusDocUnits = it)) }
-        PrivacyEffectMode.SOLID_REDACT -> ColorSwatchRow(config.solidColorArgb, includeTransparent = false, eyedropperActive = false, onSelect = { onChange(config.copy(solidColorArgb = it)) })
+        PrivacyEffectMode.MOSAIC -> NumericSliderRow("新笔马赛克块", config.blockSizeDocUnits, 6f..96f, " px", 22f, !busy) { onChange(config.copy(blockSizeDocUnits = it)) }
+        PrivacyEffectMode.BLUR -> NumericSliderRow("新笔模糊半径", config.blurRadiusDocUnits, 4f..54f, " px", 18f, !busy) { onChange(config.copy(blurRadiusDocUnits = it)) }
+        PrivacyEffectMode.SOLID_REDACT -> ColorSwatchRow(
+            selectedColor = config.solidColorArgb,
+            includeTransparent = false,
+            eyedropperActive = eyedropperActive,
+            enabled = !busy,
+            onSelect = { onChange(config.copy(solidColorArgb = it)) },
+            onToggleEyedropper = onToggleEyedropper,
+        )
     }
     if (config.shapeKind == PrivacyMaskShapeKind.BRUSH) {
-        NumericSliderRow("笔刷尺寸", config.brushWidthDocUnits, 10f..140f, " px", 44f, true) { onChange(config.copy(brushWidthDocUnits = it)) }
+        NumericSliderRow("笔刷尺寸", config.brushWidthDocUnits, 10f..140f, " px", 44f, !busy) { onChange(config.copy(brushWidthDocUnits = it)) }
     }
     val hasPrivacyLayer = doc?.layers?.any { it is EditorLayer.PrivacyEffectLayer } == true
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-        Text("在画布涂抹即生效并烤入导出栅格；彻底隐藏敏感信息请选“纯色遮挡”。", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.weight(1f))
+        Text("更改颜色/块大小仅作用于新笔迹，不影响已涂抹区域；彻底遮挡敏感信息请选“纯色遮挡”。", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.weight(1f))
         if (hasPrivacyLayer) {
-            TextButton(onClick = {
-                vm.commitDirect("清除隐私遮挡") { cur -> cur.copy(layers = cur.layers.filterNot { it is EditorLayer.PrivacyEffectLayer }) }
+            TextButton(enabled = !busy, onClick = {
+                vm.commitDirect("清除隐私遮挡") { cur -> cur.copy(layers = cur.layers.filterNot { it is EditorLayer.PrivacyEffectLayer && !it.locked }) }
             }) { Text("清空") }
         }
     }
 }
 
 // =========================================================================
-// 9. 虚化（全图 / 径向 / 线性景深 + 羽化 + 反选）
+// 9. 景深虚化
 // =========================================================================
 @Composable
 private fun DepthBlurPanel(doc: ImageEditorDocument, vm: ImageEditorViewModel, busy: Boolean) {
@@ -741,7 +1051,7 @@ private fun DepthBlurPanel(doc: ImageEditorDocument, vm: ImageEditorViewModel, b
 }
 
 // =========================================================================
-// 10. 图层管理、图片叠加与局部调节遮罩
+// 10. 图层管理（真实能力表：底图固定、锁定守护、混合模式、局部调节完整控制，F30）
 // =========================================================================
 @Composable
 private fun LayersPanel(
@@ -754,43 +1064,66 @@ private fun LayersPanel(
 ) {
     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
         FilledTonalButton(enabled = !busy, onClick = onPickOverlayImages) {
-            Icon(Icons.Outlined.AddPhotoAlternate, null, Modifier.size(16.dp)); Spacer(Modifier.width(4.dp)); Text("添加贴图/叠加")
+            Icon(Icons.Outlined.AddPhotoAlternate, null, Modifier.size(16.dp)); Spacer(Modifier.width(4.dp)); Text("添加贴图")
         }
         OutlinedButton(enabled = !busy, onClick = onPickReplaceBase) { Text("替换底图") }
         OutlinedButton(enabled = !busy, onClick = { vm.addLocalAdjustmentLayer(LocalMaskKind.RADIAL) }) { Text("+ 局部调色") }
     }
 
+    val minReorderIndex = if (doc.layers.firstOrNull() is EditorLayer.BaseImageLayer) 1 else 0
+
     doc.layers.asReversed().forEachIndexed { revIdx, layer ->
         val realIdx = doc.layers.lastIndex - revIdx
-        val selected = layer.id == selectedLayerId
+        val isSelected = layer.id == selectedLayerId
         Surface(
             shape = KiyoriUiShapes.control,
-            color = if (selected) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.surface,
-            modifier = Modifier.fillMaxWidth().clickable { vm.selectLayer(layer.id) },
+            color = if (isSelected) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.surface,
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(KiyoriUiShapes.control)
+                .selectable(selected = isSelected, role = Role.RadioButton) { vm.selectLayer(layer.id) },
         ) {
-            Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-                IconButton(onClick = { vm.updateLayer(layer.id, "切换可见") { it.withVisibility(!it.visible) } }, modifier = Modifier.size(40.dp)) {
-                    Icon(if (layer.visible) Icons.Outlined.Visibility else Icons.Outlined.VisibilityOff, if (layer.visible) "隐藏图层" else "显示图层")
+            Row(Modifier.fillMaxWidth().padding(horizontal = 6.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                IconButton(
+                    enabled = !busy,
+                    onClick = { vm.updateLayer(layer.id, "切换可见", allowWhenLocked = true) { it.withVisibility(!it.visible) } },
+                    modifier = Modifier.size(44.dp),
+                ) {
+                    Icon(if (layer.visible) Icons.Outlined.Visibility else Icons.Outlined.VisibilityOff, if (layer.visible) "隐藏图层 ${layer.name}" else "显示图层 ${layer.name}")
                 }
                 Column(Modifier.weight(1f)) {
                     Text(layer.name, style = MaterialTheme.typography.bodyMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    Text("不透明度 ${(layer.opacity * 100).roundToInt()}% · ${layer.blendMode.title}", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    val blendLabel = if (layer.supportsBlendMode) " · ${layer.blendMode.title}" else ""
+                    val lockLabel = if (layer.locked) " · 已锁定" else ""
+                    Text(
+                        "不透明度 ${(layer.opacity * 100).roundToInt()}%$blendLabel$lockLabel",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
                 }
-                IconButton(enabled = !busy && realIdx < doc.layers.lastIndex, onClick = { vm.moveLayerOrder(layer.id, 1) }, modifier = Modifier.size(40.dp)) {
-                    Icon(Icons.Outlined.KeyboardArrowUp, "上移图层")
+                if (layer.supportsReorder) {
+                    IconButton(enabled = !busy && !layer.locked && realIdx < doc.layers.lastIndex, onClick = { vm.moveLayerOrder(layer.id, 1) }, modifier = Modifier.size(40.dp)) {
+                        Icon(Icons.Outlined.KeyboardArrowUp, "上移图层 ${layer.name}")
+                    }
+                    IconButton(enabled = !busy && !layer.locked && realIdx > minReorderIndex, onClick = { vm.moveLayerOrder(layer.id, -1) }, modifier = Modifier.size(40.dp)) {
+                        Icon(Icons.Outlined.KeyboardArrowDown, "下移图层 ${layer.name}")
+                    }
                 }
-                IconButton(enabled = !busy && realIdx > 0, onClick = { vm.moveLayerOrder(layer.id, -1) }, modifier = Modifier.size(40.dp)) {
-                    Icon(Icons.Outlined.KeyboardArrowDown, "下移图层")
-                }
-                IconButton(onClick = { vm.updateLayer(layer.id, "切换锁定") { it.withLocked(!it.locked) } }, modifier = Modifier.size(40.dp)) {
-                    Icon(if (layer.locked) Icons.Outlined.Lock else Icons.Outlined.LockOpen, if (layer.locked) "解锁图层" else "锁定图层")
+                IconButton(
+                    enabled = !busy,
+                    onClick = { vm.updateLayer(layer.id, "切换锁定", allowWhenLocked = true) { it.withLocked(!it.locked) } },
+                    modifier = Modifier.size(44.dp),
+                ) {
+                    Icon(if (layer.locked) Icons.Outlined.Lock else Icons.Outlined.LockOpen, if (layer.locked) "解锁图层 ${layer.name}" else "锁定图层 ${layer.name}")
                 }
                 if (layer !is EditorLayer.BaseImageLayer) {
                     IconButton(enabled = !busy, onClick = { vm.duplicateLayer(layer.id) }, modifier = Modifier.size(40.dp)) {
-                        Icon(Icons.Outlined.ContentCopy, "复制图层")
+                        Icon(Icons.Outlined.ContentCopy, "复制图层 ${layer.name}")
                     }
-                    IconButton(enabled = !busy, onClick = { vm.deleteLayer(layer.id) }, modifier = Modifier.size(40.dp)) {
-                        Icon(Icons.Outlined.DeleteOutline, "删除图层")
+                    IconButton(enabled = !busy && !layer.locked, onClick = { vm.deleteLayer(layer.id) }, modifier = Modifier.size(40.dp)) {
+                        Icon(Icons.Outlined.DeleteOutline, "删除图层 ${layer.name}")
                     }
                 }
             }
@@ -799,24 +1132,80 @@ private fun LayersPanel(
 
     val selected = doc.layers.firstOrNull { it.id == selectedLayerId }
     if (selected != null) {
-        NumericSliderRow("选中图层不透明度", selected.opacity, 0f..1f, "%", 1f, !busy, 100f) { v ->
+        val editable = !busy && !selected.locked
+        NumericSliderRow("选中图层不透明度", selected.opacity, 0f..1f, "%", 1f, editable, 100f) { v ->
             vm.updateLayer(selected.id, "透明度", liveDraft = true) { it.withOpacity(v) }
         }
+        if (selected.supportsBlendMode) {
+            Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+                Text("混合", style = MaterialTheme.typography.labelSmall)
+                BlendModeKind.entries.forEach { bm ->
+                    FilterChip(
+                        selected = selected.blendMode == bm,
+                        enabled = editable,
+                        onClick = { vm.updateLayer(selected.id, "混合模式") { it.withBlendMode(bm) } },
+                        label = { Text(bm.title) },
+                    )
+                }
+            }
+        }
         if (selected is EditorLayer.LocalAdjustmentLayer) {
-            NumericSliderRow("局部曝光", selected.exposure, -2f..2f, " EV", 0f, !busy) { v ->
+            Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+                listOf(LocalMaskKind.RADIAL, LocalMaskKind.LINEAR).forEach { kind ->
+                    FilterChip(
+                        selected = selected.maskKind == kind,
+                        enabled = editable,
+                        onClick = { vm.updateLayer(selected.id, "局部遮罩类型", liveDraft = true) { (it as EditorLayer.LocalAdjustmentLayer).copy(maskKind = kind) } },
+                        label = { Text(kind.title) },
+                    )
+                }
+                FilterChip(
+                    selected = selected.inverted,
+                    enabled = editable,
+                    onClick = { vm.updateLayer(selected.id, "反选局部遮罩", liveDraft = true) { (it as EditorLayer.LocalAdjustmentLayer).copy(inverted = !it.inverted) } },
+                    label = { Text("反选区域") },
+                )
+            }
+            NumericSliderRow("区域中心 X", selected.centerX, 0f..1f, "%", 0.5f, editable, 100f) { v ->
+                vm.updateLayer(selected.id, "局部位置 X", liveDraft = true) { (it as EditorLayer.LocalAdjustmentLayer).copy(centerX = v) }
+            }
+            NumericSliderRow("区域中心 Y", selected.centerY, 0f..1f, "%", 0.5f, editable, 100f) { v ->
+                vm.updateLayer(selected.id, "局部位置 Y", liveDraft = true) { (it as EditorLayer.LocalAdjustmentLayer).copy(centerY = v) }
+            }
+            if (selected.maskKind == LocalMaskKind.RADIAL) {
+                NumericSliderRow("横向范围", selected.radiusX, 0.05f..1f, "%", 0.3f, editable, 100f) { v ->
+                    vm.updateLayer(selected.id, "局部范围 X", liveDraft = true) { (it as EditorLayer.LocalAdjustmentLayer).copy(radiusX = v) }
+                }
+                NumericSliderRow("纵向范围", selected.radiusY, 0.05f..1f, "%", 0.3f, editable, 100f) { v ->
+                    vm.updateLayer(selected.id, "局部范围 Y", liveDraft = true) { (it as EditorLayer.LocalAdjustmentLayer).copy(radiusY = v) }
+                }
+            }
+            NumericSliderRow("羽化过渡", selected.feather, 0.05f..0.95f, "%", 0.35f, editable, 100f) { v ->
+                vm.updateLayer(selected.id, "局部羽化", liveDraft = true) { (it as EditorLayer.LocalAdjustmentLayer).copy(feather = v) }
+            }
+            NumericSliderRow("局部曝光", selected.exposure, -2f..2f, " EV", 0f, editable) { v ->
                 vm.updateLayer(selected.id, "局部曝光", liveDraft = true) { (it as EditorLayer.LocalAdjustmentLayer).copy(exposure = v) }
             }
-            NumericSliderRow("局部饱和度", selected.saturation, -1f..1f, "", 0f, !busy, 100f) { v ->
+            NumericSliderRow("局部亮度", selected.brightness, -1f..1f, "", 0f, editable, 100f) { v ->
+                vm.updateLayer(selected.id, "局部亮度", liveDraft = true) { (it as EditorLayer.LocalAdjustmentLayer).copy(brightness = v) }
+            }
+            NumericSliderRow("局部对比度", selected.contrast, -1f..1f, "", 0f, editable, 100f) { v ->
+                vm.updateLayer(selected.id, "局部对比度", liveDraft = true) { (it as EditorLayer.LocalAdjustmentLayer).copy(contrast = v) }
+            }
+            NumericSliderRow("局部饱和度", selected.saturation, -1f..1f, "", 0f, editable, 100f) { v ->
                 vm.updateLayer(selected.id, "局部饱和度", liveDraft = true) { (it as EditorLayer.LocalAdjustmentLayer).copy(saturation = v) }
             }
-        } else if (selected !is EditorLayer.BaseImageLayer) {
+            NumericSliderRow("局部色温", selected.temperature, -1f..1f, "", 0f, editable, 100f) { v ->
+                vm.updateLayer(selected.id, "局部色温", liveDraft = true) { (it as EditorLayer.LocalAdjustmentLayer).copy(temperature = v) }
+            }
+        } else if (selected.supportsTransform) {
             LayerTransformAccessibleControls(selected, vm, busy)
         }
     }
 }
 
 // =========================================================================
-// 11. 水印（文字/图片、九宫格、平铺、相对比例、本地预设保存与删除）
+// 11. 水印（文字/图片闭环 F24 + 预设素材寿命 F06 + 48dp 删除触达区 F42）
 // =========================================================================
 @Composable
 private fun WatermarkPanel(
@@ -828,15 +1217,16 @@ private fun WatermarkPanel(
 ) {
     val wm = doc.watermark
     var presetName by rememberSaveable { mutableStateOf("") }
+    val wmAsset = wm.imageAssetId?.let { doc.assets[it] }
 
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-        Text("启用水印（默认不自动添加品牌水印）", style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
+        Text("启用水印（默认关闭）", style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
         Switch(checked = wm.enabled, enabled = !busy, onCheckedChange = { v -> vm.updateToolDraft { it.copy(watermark = wm.copy(enabled = v)) } })
     }
     if (wm.enabled) {
         SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
             listOf(WatermarkMode.TEXT to "文字水印", WatermarkMode.IMAGE to "图片水印").forEachIndexed { idx, (mode, label) ->
-                SegmentedButton(selected = wm.mode == mode, onClick = { vm.updateToolDraft { it.copy(watermark = wm.copy(mode = mode)) } }, shape = SegmentedButtonDefaults.itemShape(idx, 2)) {
+                SegmentedButton(selected = wm.mode == mode, enabled = !busy, onClick = { vm.updateToolDraft { it.copy(watermark = wm.copy(mode = mode)) } }, shape = SegmentedButtonDefaults.itemShape(idx, 2)) {
                     Text(label)
                 }
             }
@@ -848,25 +1238,35 @@ private fun WatermarkPanel(
                 modifier = Modifier.fillMaxWidth(),
                 label = { Text("水印文字") },
                 singleLine = true,
+                enabled = !busy,
             )
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text("附加导出时间戳（任务开始时冻结）", style = MaterialTheme.typography.bodySmall, modifier = Modifier.weight(1f))
-                Switch(checked = wm.includeTimestamp, onCheckedChange = { v -> vm.updateToolDraft { it.copy(watermark = wm.copy(includeTimestamp = v)) } })
+                Switch(checked = wm.includeTimestamp, enabled = !busy, onCheckedChange = { v -> vm.updateToolDraft { it.copy(watermark = wm.copy(includeTimestamp = v)) } })
             }
-            ColorSwatchRow(wm.colorArgb, includeTransparent = false, eyedropperActive = false, onSelect = { c ->
+            ColorSwatchRow(wm.colorArgb, includeTransparent = false, eyedropperActive = false, enabled = !busy, onSelect = { c ->
                 vm.updateToolDraft { it.copy(watermark = wm.copy(colorArgb = c)) }
             })
         } else {
-            FilledTonalButton(enabled = !busy, onClick = onPickWatermarkImage) { Text(if (wm.imageAssetId != null) "更换水印图片" else "选择透明 PNG / 图片水印") }
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                FilledTonalButton(enabled = !busy, onClick = onPickWatermarkImage, modifier = Modifier.heightIn(min = 48.dp)) {
+                    Icon(Icons.Outlined.Image, null, Modifier.size(18.dp))
+                    Spacer(Modifier.width(6.dp))
+                    Text(if (wmAsset != null) "更换水印图片" else "选择图片水印")
+                }
+                if (wmAsset != null) {
+                    Text("${wmAsset.displayName} (${wmAsset.width}×${wmAsset.height})", style = MaterialTheme.typography.bodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+                }
+            }
         }
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text("全图平铺水印", style = MaterialTheme.typography.bodySmall, modifier = Modifier.weight(1f))
-            Switch(checked = wm.tiled, onCheckedChange = { v -> vm.updateToolDraft { it.copy(watermark = wm.copy(tiled = v)) } })
+            Switch(checked = wm.tiled, enabled = !busy, onCheckedChange = { v -> vm.updateToolDraft { it.copy(watermark = wm.copy(tiled = v)) } })
         }
         if (!wm.tiled) {
             Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                 WatermarkAnchor.entries.forEach { anchor ->
-                    FilterChip(selected = wm.anchor == anchor, onClick = { vm.updateToolDraft { it.copy(watermark = wm.copy(anchor = anchor)) } }, label = { Text(anchor.title) })
+                    FilterChip(selected = wm.anchor == anchor, enabled = !busy, onClick = { vm.updateToolDraft { it.copy(watermark = wm.copy(anchor = anchor)) } }, label = { Text(anchor.title) })
                 }
             }
         } else {
@@ -876,20 +1276,33 @@ private fun WatermarkPanel(
         NumericSliderRow("不透明度", wm.opacity, 0.05f..1f, "%", 0.65f, !busy, 100f) { v -> vm.updateToolDraft { it.copy(watermark = wm.copy(opacity = v)) } }
         NumericSliderRow("旋转角度", wm.rotationDegrees, -90f..90f, "°", 0f, !busy) { v -> vm.updateToolDraft { it.copy(watermark = wm.copy(rotationDegrees = v)) } }
 
-        // 预设保存与套用
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-            KiyoriCompactTextField(presetName, { presetName = it }, Modifier.weight(1f), label = { Text("预设名称") }, singleLine = true)
-            OutlinedButton(enabled = presetName.isNotBlank(), onClick = { vm.saveWatermarkPreset(presetName, wm); presetName = "" }) { Text("存预设") }
+            KiyoriCompactTextField(presetName, { presetName = it }, Modifier.weight(1f), label = { Text("预设名称") }, singleLine = true, enabled = !busy)
+            OutlinedButton(enabled = !busy && presetName.isNotBlank(), onClick = { vm.saveWatermarkPreset(presetName, wm); presetName = "" }) { Text("存预设") }
         }
         if (presets.isNotEmpty()) {
-            Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 presets.forEach { preset ->
-                    InputChip(
-                        selected = false,
-                        onClick = { vm.updateToolDraft { it.copy(watermark = preset.spec.copy(enabled = true)) } },
-                        label = { Text(preset.name) },
-                        trailingIcon = { Icon(Icons.Outlined.Close, "删除预设", Modifier.size(16.dp).clickable { vm.deleteWatermarkPreset(preset.id) }) },
-                    )
+                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        OutlinedButton(
+                            enabled = !busy,
+                            onClick = { vm.applyWatermarkPreset(preset) },
+                            modifier = Modifier.weight(1f).heightIn(min = 44.dp),
+                        ) {
+                            Text(
+                                "${preset.name}（${if (preset.spec.mode == WatermarkMode.IMAGE) "图片" else "文字"}）",
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                        IconButton(
+                            enabled = !busy,
+                            onClick = { vm.deleteWatermarkPreset(preset.id) },
+                            modifier = Modifier.size(48.dp),
+                        ) {
+                            Icon(Icons.Outlined.DeleteOutline, "删除预设 ${preset.name}")
+                        }
+                    }
                 }
             }
         }
@@ -897,7 +1310,7 @@ private fun WatermarkPanel(
 }
 
 // =========================================================================
-// 12. 拼图与长图（保留全部旧拼接能力 + 网格模板 + 圆角 + 可访问重排）
+// 12. 拼图与长图（支持追加图片保留标注、仅开放兼容张数模板）
 // =========================================================================
 @Composable
 private fun CollageToolPanel(
@@ -905,10 +1318,11 @@ private fun CollageToolPanel(
     vm: ImageEditorViewModel,
     busy: Boolean,
     onPickCollageImages: () -> Unit,
+    onAppendCollageImages: () -> Unit,
 ) {
     if (doc == null || doc.collage.mode == CollageMode.NONE) {
         Text("选择 2–24 张图片即可创建纵向长图、横向拼接或网格拼图，并可继续添加文字、涂鸦和调色。", style = MaterialTheme.typography.bodySmall)
-        FilledTonalButton(enabled = !busy, onClick = onPickCollageImages) {
+        FilledTonalButton(enabled = !busy, onClick = onPickCollageImages, modifier = Modifier.heightIn(min = 48.dp)) {
             Icon(Icons.Outlined.ViewAgenda, null, Modifier.size(18.dp)); Spacer(Modifier.width(6.dp)); Text("选择 2–24 张图片开始拼图")
         }
         return
@@ -916,7 +1330,7 @@ private fun CollageToolPanel(
     val collage = doc.collage
     SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
         listOf(CollageMode.LONG_VERTICAL to "纵向长图", CollageMode.LONG_HORIZONTAL to "横向拼接", CollageMode.GRID to "网格拼图").forEachIndexed { idx, (mode, label) ->
-            SegmentedButton(selected = collage.mode == mode, onClick = { vm.updateCollageSpec { it.copy(mode = mode) } }, shape = SegmentedButtonDefaults.itemShape(idx, 3)) {
+            SegmentedButton(selected = collage.mode == mode, enabled = !busy, onClick = { vm.updateCollageSpec { it.copy(mode = mode) } }, shape = SegmentedButtonDefaults.itemShape(idx, 3)) {
                 Text(label)
             }
         }
@@ -924,53 +1338,95 @@ private fun CollageToolPanel(
     if (collage.mode == CollageMode.GRID) {
         Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             CollageGridTemplate.entries.forEach { tpl ->
-                FilterChip(selected = collage.template == tpl, onClick = { vm.updateCollageSpec { it.copy(template = tpl) } }, label = { Text(tpl.title) })
+                val compatible = EditorCoordinateMath.isCollageTemplateCompatible(tpl, collage.cells.size)
+                FilterChip(
+                    selected = collage.template == tpl && compatible,
+                    enabled = !busy && compatible,
+                    onClick = { vm.updateCollageSpec { it.copy(template = tpl) } },
+                    label = { Text(if (compatible) tpl.title else "${tpl.title}(${tpl.minImages}-${tpl.maxImages}张)") },
+                )
             }
         }
     } else {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text("等边对齐（统一到最小边，关闭则原尺寸居中）", style = MaterialTheme.typography.bodySmall, modifier = Modifier.weight(1f))
-            Switch(checked = collage.uniformEdge, onCheckedChange = { v -> vm.updateCollageSpec { it.copy(uniformEdge = v) } })
+            Switch(checked = collage.uniformEdge, enabled = !busy, onCheckedChange = { v -> vm.updateCollageSpec { it.copy(uniformEdge = v) } })
         }
     }
     NumericSliderRow("间距", collage.gapPx.toFloat(), 0f..120f, " px", 8f, !busy) { v -> vm.updateCollageSpec { it.copy(gapPx = v.roundToInt()) } }
     NumericSliderRow("外边距", collage.marginPx.toFloat(), 0f..120f, " px", 12f, !busy) { v -> vm.updateCollageSpec { it.copy(marginPx = v.roundToInt()) } }
     NumericSliderRow("图片圆角", collage.cornerRadiusPx.toFloat(), 0f..80f, " px", 0f, !busy) { v -> vm.updateCollageSpec { it.copy(cornerRadiusPx = v.roundToInt()) } }
     Text("背景色", style = MaterialTheme.typography.labelSmall)
-    ColorSwatchRow(collage.backgroundColorArgb, includeTransparent = true, eyedropperActive = false, onSelect = { c ->
+    ColorSwatchRow(collage.backgroundColorArgb, includeTransparent = true, eyedropperActive = false, enabled = !busy, onSelect = { c ->
         vm.updateCollageSpec { it.copy(backgroundColorArgb = c) }
     })
-    Text("拼图顺序（${collage.cells.size} 张，支持无障碍上下移）", style = MaterialTheme.typography.labelMedium)
+    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
+        Text("拼图顺序（${collage.cells.size}/24 张）", style = MaterialTheme.typography.labelMedium)
+        TextButton(enabled = !busy && collage.cells.size < 24, onClick = onAppendCollageImages) {
+            Icon(Icons.Outlined.Add, null, Modifier.size(16.dp)); Spacer(Modifier.width(4.dp)); Text("追加图片")
+        }
+    }
     collage.cells.forEachIndexed { idx, cell ->
         val asset = doc.assets[cell.assetId]
-        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
             Text("${idx + 1}. ${asset?.displayName ?: cell.assetId}", style = MaterialTheme.typography.bodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
-            IconButton(enabled = !busy && idx > 0, onClick = { vm.moveCollageCell(idx, -1) }, modifier = Modifier.size(40.dp)) {
+            IconButton(enabled = !busy && idx > 0, onClick = { vm.moveCollageCell(idx, -1) }, modifier = Modifier.size(44.dp)) {
                 Icon(Icons.Outlined.KeyboardArrowUp, "上移第 ${idx + 1} 张")
             }
-            IconButton(enabled = !busy && idx < collage.cells.lastIndex, onClick = { vm.moveCollageCell(idx, 1) }, modifier = Modifier.size(40.dp)) {
+            IconButton(enabled = !busy && idx < collage.cells.lastIndex, onClick = { vm.moveCollageCell(idx, 1) }, modifier = Modifier.size(44.dp)) {
                 Icon(Icons.Outlined.KeyboardArrowDown, "下移第 ${idx + 1} 张")
+            }
+            if (collage.cells.size > 2) {
+                IconButton(enabled = !busy, onClick = { vm.removeCollageCell(idx) }, modifier = Modifier.size(44.dp)) {
+                    Icon(Icons.Outlined.Close, "移除第 ${idx + 1} 张")
+                }
             }
         }
     }
 }
 
 // =========================================================================
-// 13. 统一尺寸与压缩（自由双向缩放，与 AI 超分清楚区分）
+// 13. 尺寸与导出重采样（明确区分跟随自然尺寸 vs 显式重采样 + 草案校验 F07/F33）
 // =========================================================================
 @Composable
 private fun ResizeCompressPanel(doc: ImageEditorDocument, vm: ImageEditorViewModel, busy: Boolean) {
     val settings = doc.exportSettings
     val natural = EditorCoordinateMath.effectiveDocumentSize(doc.canvas)
-    var wText by remember(settings.targetWidth, natural.width) { mutableStateOf((settings.targetWidth ?: natural.width).toString()) }
-    var hText by remember(settings.targetHeight, natural.height) { mutableStateOf((settings.targetHeight ?: natural.height).toString()) }
-    var pctText by remember(settings.targetPercent) { mutableStateOf(settings.targetPercent.toString()) }
+    val resolved = runCatching { ImageRenderPlan.resolveExportTargetSize(natural, settings).checked() }
+    val focusManager = LocalFocusManager.current
 
-    Text("原始画板尺寸：${natural.width} × ${natural.height} px · 普通像素缩放使用插值重采样（放大不生成新细节，需细节重建请选“超分”）。", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    var wDraft by remember(settings.targetWidth, settings.explicitResize, natural.width) {
+        mutableStateOf((if (settings.explicitResize) settings.targetWidth ?: natural.width else natural.width).toString())
+    }
+    var hDraft by remember(settings.targetHeight, settings.explicitResize, natural.height) {
+        mutableStateOf((if (settings.explicitResize) settings.targetHeight ?: natural.height else natural.height).toString())
+    }
+    var pctDraft by remember(settings.targetPercent, settings.explicitResize) {
+        mutableStateOf(settings.targetPercent.toString())
+    }
+    var inputError by remember(settings.resizeMode, settings.explicitResize) { mutableStateOf<String?>(null) }
+
+    val statusDesc = resolved.fold(
+        onSuccess = {
+            if (settings.explicitResize) "将导出重采样为：${it.width} × ${it.height} px（画布自然尺寸 ${natural.width} × ${natural.height}）"
+            else "当前跟随自然裁剪尺寸：${it.width} × ${it.height} px（导出时不额外缩放）"
+        },
+        onFailure = { it.message ?: "目标尺寸超出 3200 万像素上限" },
+    )
+    Text(
+        statusDesc,
+        style = MaterialTheme.typography.bodySmall,
+        color = if (resolved.isSuccess) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.error,
+    )
 
     SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
         ImageResizeMode.entries.forEachIndexed { idx, mode ->
-            SegmentedButton(selected = settings.resizeMode == mode, onClick = { vm.updateExportSettings { it.copy(resizeMode = mode) } }, shape = SegmentedButtonDefaults.itemShape(idx, 2)) {
+            SegmentedButton(
+                selected = settings.resizeMode == mode,
+                enabled = !busy,
+                onClick = { vm.updateExportSettings { it.copy(resizeMode = mode) } },
+                shape = SegmentedButtonDefaults.itemShape(idx, 2),
+            ) {
                 Text(mode.title)
             }
         }
@@ -978,53 +1434,83 @@ private fun ResizeCompressPanel(doc: ImageEditorDocument, vm: ImageEditorViewMod
 
     if (settings.resizeMode == ImageResizeMode.PERCENT) {
         KiyoriCompactTextField(
-            value = pctText,
+            value = pctDraft,
             onValueChange = { v ->
                 if (v.length <= 4 && v.all(Char::isDigit)) {
-                    pctText = v
-                    v.toIntOrNull()?.takeIf { it in 1..800 }?.let { pct -> vm.updateExportSettings { it.copy(targetPercent = pct) } }
+                    pctDraft = v
+                    val pct = v.toIntOrNull()
+                    if (pct == null || pct !in 1..800) {
+                        inputError = "请输入 1–800 之间的整数百分比"
+                    } else {
+                        inputError = null
+                        vm.updateExportSettings { it.copy(explicitResize = pct != 100, targetPercent = pct) }
+                    }
                 }
             },
             modifier = Modifier.fillMaxWidth(),
-            label = { Text("缩放百分比（1–800%）") },
+            label = { Text("导出缩放百分比（1–800%）") },
             singleLine = true,
-            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+            enabled = !busy,
+            isError = inputError != null,
+            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number, imeAction = ImeAction.Done),
+            keyboardActions = KeyboardActions(onDone = { focusManager.clearFocus() }),
         )
     } else {
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             KiyoriCompactTextField(
-                value = wText,
+                value = wDraft,
                 onValueChange = { v ->
                     if (v.length <= 5 && v.all(Char::isDigit)) {
-                        wText = v
-                        v.toIntOrNull()?.takeIf { it in 1..32768 }?.let { nw ->
-                            val nh = if (settings.ratioLocked) ImageGeometry.resized(natural, nw, true).height else (settings.targetHeight ?: natural.height)
-                            if (settings.ratioLocked) hText = nh.toString()
-                            vm.updateExportSettings { it.copy(targetWidth = nw, targetHeight = nh, widthChanged = true) }
+                        wDraft = v
+                        val nw = v.toIntOrNull()
+                        if (nw == null || nw !in 1..32768) {
+                            inputError = "宽度必须为 1–32768 的整数"
+                        } else {
+                            val nh = if (settings.ratioLocked) ImageGeometry.resized(natural, nw, true).height else (hDraft.toIntOrNull() ?: natural.height)
+                            if (nw.toLong() * nh > 32_000_000L) {
+                                inputError = "总像素超过 3200 万上限，请减小尺寸"
+                            } else {
+                                inputError = null
+                                if (settings.ratioLocked) hDraft = nh.toString()
+                                vm.updateExportSettings { it.copy(explicitResize = true, targetWidth = nw, targetHeight = nh, widthChanged = true) }
+                            }
                         }
                     }
                 },
                 modifier = Modifier.weight(1f),
-                label = { Text("目标宽度 / px") },
+                label = { Text("目标宽 / px") },
                 singleLine = true,
-                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                enabled = !busy,
+                isError = inputError != null,
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number, imeAction = ImeAction.Next),
             )
             KiyoriCompactTextField(
-                value = hText,
+                value = hDraft,
                 onValueChange = { v ->
                     if (v.length <= 5 && v.all(Char::isDigit)) {
-                        hText = v
-                        v.toIntOrNull()?.takeIf { it in 1..32768 }?.let { nh ->
-                            val nw = if (settings.ratioLocked) ImageGeometry.resized(natural, nh, false).width else (settings.targetWidth ?: natural.width)
-                            if (settings.ratioLocked) wText = nw.toString()
-                            vm.updateExportSettings { it.copy(targetWidth = nw, targetHeight = nh, widthChanged = false) }
+                        hDraft = v
+                        val nh = v.toIntOrNull()
+                        if (nh == null || nh !in 1..32768) {
+                            inputError = "高度必须为 1–32768 的整数"
+                        } else {
+                            val nw = if (settings.ratioLocked) ImageGeometry.resized(natural, nh, false).width else (wDraft.toIntOrNull() ?: natural.width)
+                            if (nw.toLong() * nh > 32_000_000L) {
+                                inputError = "总像素超过 3200 万上限，请减小尺寸"
+                            } else {
+                                inputError = null
+                                if (settings.ratioLocked) wDraft = nw.toString()
+                                vm.updateExportSettings { it.copy(explicitResize = true, targetWidth = nw, targetHeight = nh, widthChanged = false) }
+                            }
                         }
                     }
                 },
                 modifier = Modifier.weight(1f),
-                label = { Text("目标高度 / px") },
+                label = { Text("目标高 / px") },
                 singleLine = true,
-                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                enabled = !busy,
+                isError = inputError != null,
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number, imeAction = ImeAction.Done),
+                keyboardActions = KeyboardActions(onDone = { focusManager.clearFocus() }),
             )
         }
         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -1033,23 +1519,29 @@ private fun ResizeCompressPanel(doc: ImageEditorDocument, vm: ImageEditorViewMod
         }
     }
 
+    if (inputError != null) {
+        Text(inputError!!, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
+    }
+
     Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
         listOf(25, 50, 75, 100, 150, 200).forEach { pct ->
             SuggestionChip(enabled = !busy, onClick = {
-                pctText = pct.toString()
-                vm.updateExportSettings { it.copy(resizeMode = ImageResizeMode.PERCENT, targetPercent = pct) }
+                inputError = null
+                pctDraft = pct.toString()
+                vm.updateExportSettings { it.copy(resizeMode = ImageResizeMode.PERCENT, explicitResize = pct != 100, targetPercent = pct) }
             }, label = { Text("$pct%") })
         }
         TextButton(enabled = !busy, onClick = {
-            wText = natural.width.toString(); hText = natural.height.toString(); pctText = "100"
-            vm.updateExportSettings { it.copy(resizeMode = ImageResizeMode.PIXELS, targetWidth = natural.width, targetHeight = natural.height, targetPercent = 100) }
-        }) { Text("还原原尺寸") }
+            inputError = null
+            wDraft = natural.width.toString(); hDraft = natural.height.toString(); pctDraft = "100"
+            vm.updateExportSettings { it.copy(resizeMode = ImageResizeMode.PIXELS, explicitResize = false, targetWidth = null, targetHeight = null, targetPercent = 100) }
+        }) { Text("跟随自然尺寸") }
         FilledTonalButton(enabled = !busy, onClick = vm::applyOneTapCompressionPreset) { Text("一键压缩 JPEG 80%") }
     }
 }
 
 // =========================================================================
-// 14. 本地 AI 超分（保留完整 RealSR/RealCUGAN/MNN 目录、搜索、下载、后端与选项）
+// 14. 本地 AI 超分（保留完整 RealSR 模型与选项）
 // =========================================================================
 @Composable
 private fun AiUpscalePanel(
@@ -1085,17 +1577,17 @@ private fun AiUpscalePanel(
             }
         }
         if (model != null) {
-            Text("下载 ${imageBytes(model.downloadBytes)} · 安装 ${imageBytes(model.installedBytes)} · 透明图将同步插值保留 Alpha 通道。", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text("下载 ${imageBytes(model.downloadBytes)} · 安装 ${imageBytes(model.installedBytes)} · 透明图同步插值保留 Alpha。", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                 if (!modelInstalled) {
-                    FilledTonalButton(enabled = !busy, onClick = vm::installSelectedModel) {
+                    FilledTonalButton(enabled = !busy, onClick = vm::installSelectedModel, modifier = Modifier.heightIn(min = 48.dp)) {
                         Icon(Icons.Outlined.Download, null, Modifier.size(16.dp)); Spacer(Modifier.width(4.dp))
                         Text(if (modelPartial) "继续下载模型" else "下载模型")
                     }
                 } else {
-                    Button(enabled = !busy && state.effectiveDocument != null, onClick = { vm.runAiUpscale(applyToComposite) }) {
+                    Button(enabled = !busy && state.effectiveDocument != null, onClick = { vm.runAiUpscale(applyToComposite) }, modifier = Modifier.heightIn(min = 48.dp)) {
                         Icon(Icons.Outlined.AutoAwesome, null, Modifier.size(16.dp)); Spacer(Modifier.width(4.dp))
-                        Text("执行 ${model.scale}× AI 超分")
+                        Text("执行 ${model.scale}× 超分")
                     }
                 }
                 if (modelInstalled || modelPartial) {
@@ -1105,7 +1597,7 @@ private fun AiUpscalePanel(
                 TextButton(onClick = { advancedOpen = !advancedOpen }) { Text(if (advancedOpen) "收起选项" else "运行选项") }
             }
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Text("作用范围：${if (applyToComposite) "当前完整合成画面" else "仅底图（保留叠加与标注）"}", style = MaterialTheme.typography.bodySmall, modifier = Modifier.weight(1f))
+                Text("作用范围：${if (applyToComposite) "当前完整合成画面" else "仅底图（等比保留标注）"}", style = MaterialTheme.typography.bodySmall, modifier = Modifier.weight(1f))
                 Switch(checked = applyToComposite, enabled = !busy, onCheckedChange = { applyToComposite = it })
             }
             if (advancedOpen) {
@@ -1134,11 +1626,16 @@ private fun AiUpscalePanel(
     if (modelDrawerOpen && catalog != null) {
         KiyoriModalBottomDrawer(onDismissRequest = { modelDrawerOpen = false }) { dismissDrawer ->
             Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text("选择超分模型（${catalog.models.size}）", style = MaterialTheme.typography.titleLarge)
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    Text("选择超分模型（${catalog.models.size}）", style = MaterialTheme.typography.titleLarge, modifier = Modifier.weight(1f))
+                    IconButton(onClick = { dismissDrawer() }, modifier = Modifier.size(48.dp)) {
+                        Icon(Icons.Outlined.Close, stringResource(R.string.image_editor_action_close))
+                    }
+                }
                 KiyoriCompactTextField(query, { query = it }, Modifier.fillMaxWidth(), label = { Text("搜索模型、倍率或引擎") }, singleLine = true)
                 FilterChip(selected = installedOnly, onClick = { installedOnly = !installedOnly }, label = { Text("已安装 · ${state.installedModels.size}") })
                 val filtered = catalog.models.filter { (!installedOnly || it.id in state.installedModels) && (it.name + " " + it.scale + "x " + it.description + " " + it.engine).contains(query.trim(), true) }
-                LazyColumn(Modifier.fillMaxWidth().heightIn(max = 460.dp), contentPadding = PaddingValues(bottom = 24.dp)) {
+                LazyColumn(Modifier.fillMaxWidth().weight(1f), contentPadding = PaddingValues(bottom = 24.dp)) {
                     itemsIndexed(filtered, key = { _, m -> m.id }) { _, m ->
                         ListItem(
                             headlineContent = { Text(m.name) },
@@ -1154,42 +1651,53 @@ private fun AiUpscalePanel(
 }
 
 // =========================================================================
-// 15. 批量处理（逐图原比例缩放、格式转换、压缩、水印与失败重试记账）
+// 15. 批量处理（全系统 SAF 目录/逐项另存/分享交付，参数指纹与中断待核实，F31/F32）
 // =========================================================================
 @Composable
-private fun BatchProcessingPanel(
+internal fun BatchProcessingPanel(
     state: ImageEditorUiState,
     vm: ImageEditorViewModel,
     busy: Boolean,
     onPickBatchImages: () -> Unit,
+    onExportBatchToTree: () -> Unit,
+    onSaveBatchItemSaf: (BatchQueueItem) -> Unit,
+    onShareBatchResults: () -> Unit,
 ) {
     val validation = remember(state.batchItems, state.batchResizeMode, state.batchWidth, state.batchHeight, state.batchPercent, state.batchRatioLocked, state.batchWidthChanged) {
         if (state.batchItems.isEmpty()) null else vm.validateBatch().exceptionOrNull()?.message
     }
-    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        FilledTonalButton(enabled = !busy && state.batchItems.size < 24, onClick = onPickBatchImages) {
+    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+        FilledTonalButton(enabled = !busy && state.batchItems.size < 24, onClick = onPickBatchImages, modifier = Modifier.heightIn(min = 48.dp)) {
             Icon(Icons.Outlined.AddPhotoAlternate, null, Modifier.size(16.dp)); Spacer(Modifier.width(4.dp))
-            Text("添加批量图片（${state.batchItems.size}/24）")
+            Text("添加图片（${state.batchItems.size}/24）")
         }
         if (state.batchItems.isNotEmpty()) {
-            TextButton(enabled = !busy, onClick = vm::clearBatchItems) { Text("清空") }
+            TextButton(enabled = !busy, onClick = vm::clearBatchItems) { Text("清空队列") }
         }
     }
 
     SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
         ImageResizeMode.entries.forEachIndexed { idx, mode ->
-            SegmentedButton(selected = state.batchResizeMode == mode, onClick = { vm.updateBatchSettings { it.copy(batchResizeMode = mode) } }, shape = SegmentedButtonDefaults.itemShape(idx, 2)) {
+            SegmentedButton(selected = state.batchResizeMode == mode, enabled = !busy, onClick = { vm.updateBatchSettings { it.copy(batchResizeMode = mode) } }, shape = SegmentedButtonDefaults.itemShape(idx, 2)) {
                 Text(mode.title)
             }
         }
     }
 
     if (state.batchResizeMode == ImageResizeMode.PERCENT) {
-        KiyoriCompactTextField(state.batchPercent, { if (it.length <= 4 && it.all(Char::isDigit)) vm.updateBatchSettings { s -> s.copy(batchPercent = it) } }, Modifier.fillMaxWidth(), label = { Text("每张图缩放百分比（1–800%）") }, singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number))
+        KiyoriCompactTextField(
+            value = state.batchPercent,
+            onValueChange = { if (it.length <= 4 && it.all(Char::isDigit)) vm.updateBatchSettings { s -> s.copy(batchPercent = it) } },
+            modifier = Modifier.fillMaxWidth(),
+            label = { Text("每张图缩放百分比（1–800%）") },
+            singleLine = true,
+            enabled = !busy,
+            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+        )
     } else {
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            KiyoriCompactTextField(state.batchWidth, { if (it.length <= 5 && it.all(Char::isDigit)) vm.updateBatchSettings { s -> s.copy(batchWidth = it, batchWidthChanged = true) } }, Modifier.weight(1f), label = { Text("宽 / px") }, singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number))
-            KiyoriCompactTextField(state.batchHeight, { if (it.length <= 5 && it.all(Char::isDigit)) vm.updateBatchSettings { s -> s.copy(batchHeight = it, batchWidthChanged = false) } }, Modifier.weight(1f), label = { Text("高 / px") }, singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number))
+            KiyoriCompactTextField(state.batchWidth, { if (it.length <= 5 && it.all(Char::isDigit)) vm.updateBatchSettings { s -> s.copy(batchWidth = it, batchWidthChanged = true) } }, Modifier.weight(1f), label = { Text("宽 / px") }, singleLine = true, enabled = !busy, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number))
+            KiyoriCompactTextField(state.batchHeight, { if (it.length <= 5 && it.all(Char::isDigit)) vm.updateBatchSettings { s -> s.copy(batchHeight = it, batchWidthChanged = false) } }, Modifier.weight(1f), label = { Text("高 / px") }, singleLine = true, enabled = !busy, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number))
         }
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text("锁比例（按每张原图各自比例，不把首图尺寸强加整批）", style = MaterialTheme.typography.bodySmall, modifier = Modifier.weight(1f))
@@ -1207,45 +1715,86 @@ private fun BatchProcessingPanel(
     }
     if (state.document != null) {
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            FilterChip(selected = state.batchApplyAdjustments, onClick = { vm.updateBatchSettings { it.copy(batchApplyAdjustments = !it.batchApplyAdjustments) } }, label = { Text("套用当前调色/滤镜") })
-            FilterChip(selected = state.batchApplyWatermark, onClick = { vm.updateBatchSettings { it.copy(batchApplyWatermark = !it.batchApplyWatermark) } }, label = { Text("套用当前水印") })
+            FilterChip(selected = state.batchApplyAdjustments, enabled = !busy, onClick = { vm.updateBatchSettings { it.copy(batchApplyAdjustments = !it.batchApplyAdjustments) } }, label = { Text("套用当前调色/滤镜") })
+            FilterChip(selected = state.batchApplyWatermark, enabled = !busy, onClick = { vm.updateBatchSettings { it.copy(batchApplyWatermark = !it.batchApplyWatermark) } }, label = { Text("套用当前水印") })
         }
     }
     if (validation != null) {
         Text(validation, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
     }
-    Button(
-        enabled = !busy && state.batchItems.isNotEmpty() && validation == null,
-        onClick = { vm.runBatchExport(saveToGallery = Build.VERSION.SDK_INT >= 29) },
-        modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
-    ) {
-        Text(if (Build.VERSION.SDK_INT >= 29) "批量处理并保存到相册（跳过已发布项）" else "开始批量处理")
-    }
-    state.batchItems.forEachIndexed { idx, item ->
-        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            Column(Modifier.weight(1f)) {
-                Text("${idx + 1}. ${item.asset.displayName} (${item.asset.width}×${item.asset.height})", style = MaterialTheme.typography.bodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                Text(
-                    buildString {
-                        append(item.status.title)
-                        item.targetSize?.let { append(" → ${it.width}×${it.height}") }
-                        item.outputBytes?.let { append(" · ${imageBytes(it)}") }
-                        if (item.exportedToGallery) append(" · 已存相册")
-                        item.error?.let { append(" · $it") }
-                    },
-                    style = MaterialTheme.typography.labelSmall,
-                    color = if (item.status == BatchItemStatus.FAILED) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
-                )
+
+    // F31：所有 Android 版本均提供真实用户可取走的交付出口
+    val canRunBatch = !busy && state.batchItems.isNotEmpty() && validation == null
+    if (Build.VERSION.SDK_INT >= 29) {
+        Button(
+            enabled = canRunBatch,
+            onClick = { vm.runBatchExport(saveToGallery = true) },
+            modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
+        ) {
+            Text("批量导出到相册（跳过已发布项）")
+        }
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            OutlinedButton(enabled = canRunBatch, onClick = onExportBatchToTree, modifier = Modifier.weight(1f).heightIn(min = 48.dp)) {
+                Text("导出到指定文件夹")
             }
-            IconButton(enabled = !busy, onClick = { vm.removeBatchItem(item.id) }, modifier = Modifier.size(36.dp)) {
-                Icon(Icons.Outlined.Close, "移除批量项 ${idx + 1}")
+            val hasProcessed = state.batchItems.any { it.outputFile?.isFile == true }
+            FilledTonalButton(enabled = !busy && hasProcessed, onClick = onShareBatchResults, modifier = Modifier.weight(1f).heightIn(min = 48.dp)) {
+                Text("分享已处理结果")
+            }
+        }
+    } else {
+        Button(
+            enabled = canRunBatch,
+            onClick = onExportBatchToTree,
+            modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
+        ) {
+            Text("选择文件夹并批量导出 (SAF)")
+        }
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            OutlinedButton(enabled = canRunBatch, onClick = { vm.runBatchExport(saveToGallery = false) }, modifier = Modifier.weight(1f).heightIn(min = 48.dp)) {
+                Text("先处理（逐项另存/分享）")
+            }
+            val hasProcessed = state.batchItems.any { it.outputFile?.isFile == true }
+            FilledTonalButton(enabled = !busy && hasProcessed, onClick = onShareBatchResults, modifier = Modifier.weight(1f).heightIn(min = 48.dp)) {
+                Text("分享全部结果")
+            }
+        }
+    }
+
+    state.batchItems.forEachIndexed { idx, item ->
+        Surface(shape = KiyoriUiShapes.small, color = MaterialTheme.colorScheme.surface) {
+            Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                Column(Modifier.weight(1f)) {
+                    Text("${idx + 1}. ${item.asset.displayName} (${item.asset.width}×${item.asset.height})", style = MaterialTheme.typography.bodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(
+                        buildString {
+                            append(item.status.title)
+                            item.targetSize?.let { append(" → ${it.width}×${it.height}") }
+                            item.outputBytes?.let { append(" · ${imageBytes(it)}") }
+                            if (item.exportedToGallery) append(" · 已交付")
+                            item.error?.let { append(" · $it") }
+                        },
+                        style = MaterialTheme.typography.labelSmall,
+                        color = when (item.status) {
+                            BatchItemStatus.FAILED, BatchItemStatus.PENDING_VERIFICATION -> MaterialTheme.colorScheme.error
+                            BatchItemStatus.PUBLISHED -> MaterialTheme.colorScheme.primary
+                            else -> MaterialTheme.colorScheme.onSurfaceVariant
+                        },
+                    )
+                }
+                if (item.outputFile?.isFile == true) {
+                    TextButton(enabled = !busy, onClick = { onSaveBatchItemSaf(item) }) { Text("另存") }
+                }
+                IconButton(enabled = !busy, onClick = { vm.removeBatchItem(item.id) }, modifier = Modifier.size(44.dp)) {
+                    Icon(Icons.Outlined.Close, "移除批量项 ${idx + 1}")
+                }
             }
         }
     }
 }
 
 // =========================================================================
-// 共用控件：精确滑杆+数值输入、色板+HEX+吸色、无障碍图层微调按钮
+// 共用控件：精确滑杆（支持中间输入/拒绝 NaN/聚焦不抢改 F33）、48dp 色板（F42）、无障碍微调
 // =========================================================================
 @Composable
 private fun NumericSliderRow(
@@ -1262,37 +1811,85 @@ private fun NumericSliderRow(
         if (scaleDisplay >= 10f) "${(value * scaleDisplay).roundToInt()}"
         else String.format(Locale.ROOT, "%.2f", value).trimEnd('0').trimEnd('.')
     }
-    var text by remember(formatted) { mutableStateOf(formatted) }
+    var focused by remember { mutableStateOf(false) }
+    var text by remember { mutableStateOf(formatted) }
+    var inputInvalid by remember { mutableStateOf(false) }
+    val focusManager = LocalFocusManager.current
+
+    // F33：仅在未聚焦时同步外部滑杆值，避免用户键入 "-" / "0." 等中间字符时被强制重置
+    LaunchedEffect(formatted, focused) {
+        if (!focused) {
+            text = formatted
+            inputInvalid = false
+        }
+    }
+
+    fun tryCommit(raw: String, showErrOnEmpty: Boolean) {
+        val cleaned = raw.trim().replace(',', '.')
+        if (cleaned.isEmpty() || cleaned == "-" || cleaned == "." || cleaned == "-.") {
+            inputInvalid = showErrOnEmpty
+            return
+        }
+        val parsed = cleaned.toFloatOrNull()
+        if (parsed == null || !parsed.isFinite()) {
+            inputInvalid = true
+            return
+        }
+        val actual = parsed / scaleDisplay
+        if (actual < range.start - 1e-4f || actual > range.endInclusive + 1e-4f) {
+            inputInvalid = true
+            return
+        }
+        inputInvalid = false
+        onValueChange(actual.coerceIn(range.start, range.endInclusive))
+    }
 
     Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             Text(label, style = MaterialTheme.typography.labelMedium, modifier = Modifier.weight(1f))
             KiyoriCompactTextField(
                 value = text,
                 onValueChange = { raw ->
                     text = raw
-                    raw.replace(',', '.').toFloatOrNull()?.let { parsed ->
-                        val actual = (parsed / scaleDisplay).coerceIn(range.start, range.endInclusive)
-                        onValueChange(actual)
-                    }
+                    tryCommit(raw, showErrOnEmpty = false)
                 },
-                modifier = Modifier.width(76.dp),
+                modifier = Modifier
+                    .width(80.dp)
+                    .onFocusChanged { f ->
+                        val wasFocused = focused
+                        focused = f.isFocused
+                        if (wasFocused && !f.isFocused) {
+                            tryCommit(text, showErrOnEmpty = true)
+                            if (inputInvalid) {
+                                text = formatted
+                                inputInvalid = false
+                            }
+                        }
+                    },
                 singleLine = true,
                 enabled = enabled,
-                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                isError = inputInvalid,
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal, imeAction = ImeAction.Done),
+                keyboardActions = KeyboardActions(onDone = {
+                    tryCommit(text, showErrOnEmpty = true)
+                    focusManager.clearFocus()
+                }),
             )
             if (suffix.isNotEmpty()) {
                 Text(suffix.trim(), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
-            if (kotlin.math.abs(value - defaultValue) > 0.005f) {
-                IconButton(enabled = enabled, onClick = { onValueChange(defaultValue) }, modifier = Modifier.size(36.dp)) {
+            if (abs(value - defaultValue) > 0.005f) {
+                IconButton(enabled = enabled, onClick = { onValueChange(defaultValue) }, modifier = Modifier.size(44.dp)) {
                     Icon(Icons.Outlined.Refresh, "复位$label", Modifier.size(18.dp))
                 }
             }
         }
         Slider(
             value = value.coerceIn(range.start, range.endInclusive),
-            onValueChange = onValueChange,
+            onValueChange = {
+                inputInvalid = false
+                onValueChange(it)
+            },
             valueRange = range,
             enabled = enabled,
             modifier = Modifier.fillMaxWidth().semantics { contentDescription = "$label $formatted$suffix" },
@@ -1300,71 +1897,104 @@ private fun NumericSliderRow(
     }
 }
 
+/** F42：每个色板拥有独立 48×48dp 触达容器（零相邻命中冲突）、RadioButton 语义与非颜色勾选标识。 */
 @Composable
 private fun ColorSwatchRow(
     selectedColor: Int,
     includeTransparent: Boolean,
     eyedropperActive: Boolean,
+    enabled: Boolean = true,
     onSelect: (Int) -> Unit,
     onToggleEyedropper: (() -> Unit)? = null,
 ) {
     var hexText by remember(selectedColor) {
         mutableStateOf(String.format(Locale.ROOT, "#%08X", selectedColor))
     }
-    Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+    var hexInvalid by remember(selectedColor) { mutableStateOf(false) }
+
+    Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(2.dp), verticalAlignment = Alignment.CenterVertically) {
         if (onToggleEyedropper != null) {
-            FilledTonalIconToggleButton(checked = eyedropperActive, onCheckedChange = { onToggleEyedropper() }, modifier = Modifier.size(36.dp)) {
-                Icon(Icons.Outlined.Colorize, "从图片吸色", Modifier.size(18.dp))
+            FilledTonalIconToggleButton(
+                checked = eyedropperActive,
+                enabled = enabled,
+                onCheckedChange = { onToggleEyedropper() },
+                modifier = Modifier.size(48.dp),
+            ) {
+                Icon(Icons.Outlined.Colorize, "从图片吸色", Modifier.size(20.dp))
             }
         }
         paletteSwatches.filter { includeTransparent || it != AndroidColor.TRANSPARENT }.forEach { argb ->
-            val selected = argb == selectedColor
+            val isSelected = argb == selectedColor
+            val swatchLabel = if (argb == AndroidColor.TRANSPARENT) "透明" else "颜色 #${String.format(Locale.ROOT, "%06X", argb and 0xFFFFFF)}"
             Box(
                 modifier = Modifier
-                    .size(32.dp)
-                    .clip(CircleShape)
-                    .background(if (argb == AndroidColor.TRANSPARENT) MaterialTheme.colorScheme.surfaceVariant else Color(argb))
-                    .border(if (selected) 3.dp else 1.dp, if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline, CircleShape)
-                    .clickable { onSelect(argb) }
-                    .semantics { contentDescription = if (argb == AndroidColor.TRANSPARENT) "透明" else "颜色 #${Integer.toHexString(argb)}" },
+                    .size(48.dp)
+                    .selectable(selected = isSelected, enabled = enabled, role = Role.RadioButton) { onSelect(argb) }
+                    .semantics {
+                        contentDescription = swatchLabel
+                        selected = isSelected
+                    },
                 contentAlignment = Alignment.Center,
             ) {
-                if (argb == AndroidColor.TRANSPARENT) Icon(Icons.Outlined.Block, null, Modifier.size(16.dp))
+                val fill = if (argb == AndroidColor.TRANSPARENT) MaterialTheme.colorScheme.surfaceVariant else Color(argb)
+                Box(
+                    modifier = Modifier
+                        .size(30.dp)
+                        .clip(CircleShape)
+                        .background(fill)
+                        .border(if (isSelected) 2.5.dp else 1.dp, if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline, CircleShape),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    if (argb == AndroidColor.TRANSPARENT) {
+                        Icon(Icons.Outlined.Block, null, Modifier.size(16.dp))
+                    } else if (isSelected) {
+                        val checkTint = if (fill.luminance() > 0.5f) Color.Black else Color.White
+                        Icon(Icons.Outlined.Check, null, Modifier.size(16.dp), tint = checkTint)
+                    }
+                }
             }
         }
+        Spacer(Modifier.width(4.dp))
         KiyoriCompactTextField(
             value = hexText,
             onValueChange = { raw ->
                 hexText = raw
-                runCatching {
-                    val cleaned = raw.trim()
-                    if (cleaned.startsWith("#") && (cleaned.length == 7 || cleaned.length == 9)) {
-                        onSelect(AndroidColor.parseColor(cleaned))
-                    }
+                val cleaned = raw.trim()
+                val parsed = if (cleaned.startsWith("#") && (cleaned.length == 7 || cleaned.length == 9)) {
+                    runCatching { AndroidColor.parseColor(cleaned) }.getOrNull()
+                } else null
+                if (parsed != null) {
+                    hexInvalid = false
+                    onSelect(parsed)
+                } else {
+                    hexInvalid = cleaned.isNotEmpty()
                 }
             },
-            modifier = Modifier.width(108.dp),
+            modifier = Modifier.width(112.dp),
             singleLine = true,
+            enabled = enabled,
+            isError = hexInvalid,
             label = { Text("HEX") },
         )
     }
 }
 
-/** 为画布对象提供无需拖拽的无障碍微调、缩放、旋转控制。 */
+/** 为画布对象提供无需拖拽的无障碍微调、缩放、旋转控制（48dp 触达区）。 */
 @Composable
 private fun LayerTransformAccessibleControls(layer: EditorLayer, vm: ImageEditorViewModel, busy: Boolean) {
     val t = layer.transform
-    Row(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
-        Text("位置微调", style = MaterialTheme.typography.labelSmall)
-        IconButton(enabled = !busy && !layer.locked, onClick = { vm.updateLayer(layer.id, "左移") { it.withTransform(t.copy(x = t.x - 16f)) } }, modifier = Modifier.size(40.dp)) { Icon(Icons.Outlined.KeyboardArrowLeft, "左移图层") }
-        IconButton(enabled = !busy && !layer.locked, onClick = { vm.updateLayer(layer.id, "右移") { it.withTransform(t.copy(x = t.x + 16f)) } }, modifier = Modifier.size(40.dp)) { Icon(Icons.Outlined.KeyboardArrowRight, "右移图层") }
-        IconButton(enabled = !busy && !layer.locked, onClick = { vm.updateLayer(layer.id, "上移") { it.withTransform(t.copy(y = t.y - 16f)) } }, modifier = Modifier.size(40.dp)) { Icon(Icons.Outlined.KeyboardArrowUp, "上移图层") }
-        IconButton(enabled = !busy && !layer.locked, onClick = { vm.updateLayer(layer.id, "下移") { it.withTransform(t.copy(y = t.y + 16f)) } }, modifier = Modifier.size(40.dp)) { Icon(Icons.Outlined.KeyboardArrowDown, "下移图层") }
+    val editable = !busy && !layer.locked
+    Row(horizontalArrangement = Arrangement.spacedBy(2.dp), verticalAlignment = Alignment.CenterVertically) {
+        Text("微调", style = MaterialTheme.typography.labelSmall)
+        IconButton(enabled = editable, onClick = { vm.updateLayer(layer.id, "左移") { it.withTransform(t.copy(x = t.x - 16f)) } }, modifier = Modifier.size(44.dp)) { Icon(Icons.Outlined.KeyboardArrowLeft, "左移图层") }
+        IconButton(enabled = editable, onClick = { vm.updateLayer(layer.id, "右移") { it.withTransform(t.copy(x = t.x + 16f)) } }, modifier = Modifier.size(44.dp)) { Icon(Icons.Outlined.KeyboardArrowRight, "右移图层") }
+        IconButton(enabled = editable, onClick = { vm.updateLayer(layer.id, "上移") { it.withTransform(t.copy(y = t.y - 16f)) } }, modifier = Modifier.size(44.dp)) { Icon(Icons.Outlined.KeyboardArrowUp, "上移图层") }
+        IconButton(enabled = editable, onClick = { vm.updateLayer(layer.id, "下移") { it.withTransform(t.copy(y = t.y + 16f)) } }, modifier = Modifier.size(44.dp)) { Icon(Icons.Outlined.KeyboardArrowDown, "下移图层") }
     }
-    NumericSliderRow("缩放", t.scaleX, 0.2f..4f, "×", 1f, !busy && !layer.locked) { s ->
+    NumericSliderRow("缩放", t.scaleX, 0.2f..4f, "×", 1f, editable) { s ->
         vm.updateLayer(layer.id, "缩放图层", liveDraft = true) { it.withTransform(t.copy(scaleX = s, scaleY = s)) }
     }
-    NumericSliderRow("旋转", t.rotationDegrees, -180f..180f, "°", 0f, !busy && !layer.locked) { deg ->
+    NumericSliderRow("旋转", t.rotationDegrees, -180f..180f, "°", 0f, editable) { deg ->
         vm.updateLayer(layer.id, "旋转图层", liveDraft = true) { it.withTransform(t.copy(rotationDegrees = deg)) }
     }
 }

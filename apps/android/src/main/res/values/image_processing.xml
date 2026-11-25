@@ -10,4 +10,55 @@
     <string name="image_compress_description">一键压缩，调整像素、宽高比例与图像品质</string>
     <string name="image_upscale_title">图片放大</string>
     <string name="image_upscale_description">修改像素放大，或下载 AI 模型本地放大与修复图片</string>
+
+    <!-- 统一图片编辑器 UI 文本（支持中英多语言，F42） -->
+    <string name="image_editor_action_back">返回</string>
+    <string name="image_editor_action_undo">撤销</string>
+    <string name="image_editor_action_redo">重做</string>
+    <string name="image_editor_action_export">导出</string>
+    <string name="image_editor_action_more">更多操作</string>
+    <string name="image_editor_action_apply">应用</string>
+    <string name="image_editor_action_cancel">取消</string>
+    <string name="image_editor_action_close">关闭</string>
+    <string name="image_editor_action_reset">复位</string>
+    <string name="image_editor_action_expand_panel">展开面板</string>
+    <string name="image_editor_action_collapse_panel">收起面板</string>
+    <string name="image_editor_action_done_input">完成输入</string>
+
+    <string name="image_editor_hub_pick_images">选择图片</string>
+    <string name="image_editor_hub_pick_saf">从文件选择</string>
+    <string name="image_editor_hub_new_canvas">新建画布</string>
+    <string name="image_editor_hub_collage">拼图</string>
+    <string name="image_editor_hub_batch">批量</string>
+    <string name="image_editor_hub_recent_drafts">最近草稿</string>
+    <string name="image_editor_hub_no_drafts">暂无本地草稿，选择图片即可开始编辑</string>
+    <string name="image_editor_hub_corrupted_title">需要恢复的草稿</string>
+    <string name="image_editor_hub_recover_backup">从备份恢复</string>
+
+    <string name="image_editor_status_exported">已导出</string>
+    <string name="image_editor_status_unexported">未导出</string>
+    <string name="image_editor_status_saving_draft">保存草稿中…</string>
+    <string name="image_editor_status_draft_save_failed">草稿保存失败</string>
+
+    <string name="image_editor_group_basic">基础</string>
+    <string name="image_editor_group_color">色彩</string>
+    <string name="image_editor_group_annotate">标注</string>
+    <string name="image_editor_group_privacy">隐私</string>
+    <string name="image_editor_group_compose">组合</string>
+    <string name="image_editor_group_enhance">增强</string>
+
+    <string name="image_editor_export_title">导出图片</string>
+    <string name="image_editor_export_subtitle">草稿保存与正式导出相互独立 · sRGB SDR</string>
+    <string name="image_editor_export_one_tap">一键压缩</string>
+    <string name="image_editor_export_save_gallery">保存到相册</string>
+    <string name="image_editor_export_save_saf">另存为…</string>
+    <string name="image_editor_export_share">分享副本</string>
+    <string name="image_editor_export_return_copy">保存副本并返回</string>
+    <string name="image_editor_export_write_caller">写入调用方目标</string>
+
+    <string name="image_editor_draft_leave_title">保留当前更改？</string>
+    <string name="image_editor_draft_leave_body">当前工具还有尚未应用的修改。请选择应用并继续、放弃本次修改，或留在当前工具继续编辑。</string>
+    <string name="image_editor_draft_leave_apply">应用并继续</string>
+    <string name="image_editor_draft_leave_discard">放弃更改</string>
+    <string name="image_editor_draft_leave_keep">继续编辑</string>
 </resources>

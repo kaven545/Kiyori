@@ -21,6 +21,7 @@ internal object ImageRenderEngine {
         decodeAsset: (File, ImageSize) -> Bitmap,
         checkMemory: (Long) -> Unit,
         cancelled: () -> Boolean,
+        decodeRegion: ((File, Rect, ImageSize) -> Bitmap?)? = null,
     ): Bitmap {
         fun ensureActive() {
             if (cancelled() || Thread.currentThread().isInterrupted) throw CancellationException("渲染已取消")
@@ -31,13 +32,14 @@ internal object ImageRenderEngine {
 
         val workW = plan.workSize.width.coerceAtLeast(1)
         val workH = plan.workSize.height.coerceAtLeast(1)
+        val regionCrop = plan.sourceCropRegion
         val workBitmap = Bitmap.createBitmap(workW, workH, Bitmap.Config.ARGB_8888)
         var currentBitmap: Bitmap = workBitmap
         try {
             val workCanvas = Canvas(workBitmap)
             val bitmapPaint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
 
-            // 阶段 1：背景 + 底图 / 拼图合成
+            // 阶段 1：背景 + 底图 / 拼图合成（F09 区域原像素解码、F10 画板扩展不拉伸底图、F29 缺失素材校验）
             if (plan.collagePlan != null) {
                 workCanvas.drawColor(plan.collageBackgroundColor)
                 renderCollageBase(workCanvas, plan, assetFileProvider, decodeAsset, bitmapPaint, ::ensureActive)
@@ -46,18 +48,46 @@ internal object ImageRenderEngine {
                 val baseLayer = plan.visibleLayers.firstOrNull { it is EditorLayer.BaseImageLayer } as? EditorLayer.BaseImageLayer
                 if (baseLayer != null) {
                     val asset = plan.assets[baseLayer.assetId]
-                    if (asset != null) {
-                        val file = assetFileProvider(asset)
-                        if (file.isFile) {
-                            val decoded = decodeAsset(file, plan.workSize)
-                            try {
-                                val p = Paint(bitmapPaint).apply {
-                                    alpha = (baseLayer.opacity * 255f).roundToInt().coerceIn(0, 255)
-                                }
-                                workCanvas.drawBitmap(decoded, null, RectF(0f, 0f, workW.toFloat(), workH.toFloat()), p)
-                            } finally {
-                                decoded.recycle()
+                    val file = asset?.let(assetFileProvider)
+                    if (asset == null || file == null || !file.isFile || file.length() <= 0L) {
+                        if (plan.purpose == RenderPurpose.EXPORT) {
+                            throw IllegalStateException("底图素材缺失（${asset?.displayName ?: baseLayer.assetId}），无法导出。请替换底图后再试。")
+                        }
+                        drawMissingAssetPlaceholder(workCanvas, RectF(0f, 0f, workW.toFloat(), workH.toFloat()), "底图素材缺失")
+                    } else if (regionCrop != null) {
+                        val regionBmp = decodeRegion?.invoke(file, regionCrop, plan.workSize)
+                        val decoded = regionBmp ?: run {
+                            // 若 provider/格式不支持 RegionDecoder，走全图解码后裁切
+                            val full = decodeAsset(file, ImageSize(workW, workH))
+                            full
+                        }
+                        try {
+                            val p = Paint(bitmapPaint).apply {
+                                alpha = (baseLayer.opacity * 255f).roundToInt().coerceIn(0, 255)
                             }
+                            workCanvas.drawBitmap(decoded, null, RectF(0f, 0f, workW.toFloat(), workH.toFloat()), p)
+                        } finally {
+                            decoded.recycle()
+                        }
+                    } else {
+                        val contentWDoc = if (baseLayer.contentWidthDocUnits > 0f) baseLayer.contentWidthDocUnits else plan.documentSize.width.toFloat()
+                        val contentHDoc = if (baseLayer.contentHeightDocUnits > 0f) baseLayer.contentHeightDocUnits else plan.documentSize.height.toFloat()
+                        val destLeft = baseLayer.offsetXDocUnits * plan.workScale
+                        val destTop = baseLayer.offsetYDocUnits * plan.workScale
+                        val destW = max(1f, contentWDoc * plan.workScale)
+                        val destH = max(1f, contentHDoc * plan.workScale)
+                        val decodeTarget = ImageSize(
+                            max(1, destW.roundToInt()).coerceAtMost(asset.width.coerceAtLeast(1)),
+                            max(1, destH.roundToInt()).coerceAtMost(asset.height.coerceAtLeast(1)),
+                        )
+                        val decoded = decodeAsset(file, decodeTarget)
+                        try {
+                            val p = Paint(bitmapPaint).apply {
+                                alpha = (baseLayer.opacity * 255f).roundToInt().coerceIn(0, 255)
+                            }
+                            workCanvas.drawBitmap(decoded, null, RectF(destLeft, destTop, destLeft + destW, destTop + destH), p)
+                        } finally {
+                            decoded.recycle()
                         }
                     }
                 }
@@ -95,79 +125,83 @@ internal object ImageRenderEngine {
 
             ensureActive()
 
-            // 阶段 4：有序图层栈合成（贴图、隐私马赛克/虚化/遮挡、局部调节、涂鸦、形状、文字）
-            for (layer in plan.visibleLayers) {
-                ensureActive()
-                if (layer is EditorLayer.BaseImageLayer) continue
-                when (layer) {
-                    is EditorLayer.ImageOverlayLayer -> renderImageOverlay(
-                        workCanvas, layer, plan, assetFileProvider, decodeAsset, bitmapPaint, ::ensureActive,
-                    )
-                    is EditorLayer.PrivacyEffectLayer -> renderPrivacyEffect(
-                        workBitmap, layer, plan.workScale, ::ensureActive,
-                    )
-                    is EditorLayer.LocalAdjustmentLayer -> renderLocalAdjustment(
-                        workBitmap, layer, plan.workScale, ::ensureActive,
-                    )
-                    is EditorLayer.DrawLayer -> renderDrawLayer(
-                        workCanvas, workW, workH, layer, plan.workScale,
-                    )
-                    is EditorLayer.ShapeLayer -> renderShapeLayer(
-                        workCanvas, layer, plan.workScale,
-                    )
-                    is EditorLayer.TextLayer -> renderTextLayer(
-                        workCanvas, layer, plan.workScale,
-                    )
-                    is EditorLayer.BaseImageLayer -> Unit
+            // 阶段 4：有序图层栈合成（若启用区域解码窗口，将画布平移到区域原点以对齐文档坐标）
+            if (regionCrop != null) {
+                workCanvas.save()
+                workCanvas.translate(-regionCrop.left.toFloat(), -regionCrop.top.toFloat())
+            }
+            try {
+                for (layer in plan.visibleLayers) {
+                    ensureActive()
+                    if (layer is EditorLayer.BaseImageLayer) continue
+                    when (layer) {
+                        is EditorLayer.ImageOverlayLayer -> renderImageOverlay(
+                            workCanvas, layer, plan, assetFileProvider, decodeAsset, bitmapPaint, ::ensureActive,
+                        )
+                        is EditorLayer.PrivacyEffectLayer -> renderPrivacyEffect(
+                            workBitmap, layer, plan.workScale, regionCrop, ::ensureActive,
+                        )
+                        is EditorLayer.LocalAdjustmentLayer -> renderLocalAdjustment(
+                            workBitmap, layer, plan.workScale, regionCrop, plan.documentSize, ::ensureActive,
+                        )
+                        is EditorLayer.DrawLayer -> renderDrawLayer(
+                            workCanvas, workW, workH, layer, plan.workScale, regionCrop,
+                        )
+                        is EditorLayer.ShapeLayer -> renderShapeLayer(
+                            workCanvas, layer, plan.workScale,
+                        )
+                        is EditorLayer.TextLayer -> renderTextLayer(
+                            workCanvas, layer, plan.workScale,
+                        )
+                        is EditorLayer.BaseImageLayer -> Unit
+                    }
                 }
+            } finally {
+                if (regionCrop != null) workCanvas.restore()
             }
 
             ensureActive()
 
-            // 阶段 5：透视矫正 + 镜像/旋转/拉直/裁剪（使用统一矩阵真源）
-            var geometryInput = currentBitmap
-            if (!plan.canvas.perspective.isIdentity()) {
-                val perspMatrix = EditorCoordinateMath.buildPerspectiveMatrix(
-                    plan.canvas.perspective,
-                    workW.toFloat(),
-                    workH.toFloat(),
-                )
-                if (perspMatrix != null) {
-                    val warped = Bitmap.createBitmap(workW, workH, Bitmap.Config.ARGB_8888)
-                    val wc = Canvas(warped)
-                    wc.drawColor(plan.canvas.backgroundColorArgb)
-                    wc.drawBitmap(geometryInput, perspMatrix, bitmapPaint)
-                    if (geometryInput !== warped) geometryInput.recycle()
-                    geometryInput = warped
-                    currentBitmap = warped
-                }
-            }
-
-            ensureActive()
+            // 阶段 5：统一几何变换（透视单应 + 镜像 + 旋转/拉直 + 裁剪 + 输出缩放，F11 单次无二次模糊）
+            val geometryInput = currentBitmap
             val outW = plan.finalOutputSize.width.coerceAtLeast(1)
             val outH = plan.finalOutputSize.height.coerceAtLeast(1)
-            val needsGeomTransform = !plan.canvas.crop.isFullFrame() ||
-                plan.canvas.rotationQuarterTurns % 4 != 0 ||
-                abs(plan.canvas.straightenDegrees) > 1e-4f ||
-                plan.canvas.flipHorizontal ||
-                plan.canvas.flipVertical ||
-                geometryInput.width != outW ||
-                geometryInput.height != outH
+            val needsGeomTransform = if (regionCrop != null) {
+                geometryInput.width != outW || geometryInput.height != outH
+            } else {
+                !plan.canvas.perspective.isIdentity() ||
+                    (!plan.ignoreCrop && !plan.canvas.crop.isFullFrame()) ||
+                    plan.canvas.rotationQuarterTurns % 4 != 0 ||
+                    abs(plan.canvas.straightenDegrees) > 1e-4f ||
+                    plan.canvas.flipHorizontal ||
+                    plan.canvas.flipVertical ||
+                    geometryInput.width != outW ||
+                    geometryInput.height != outH
+            }
 
             val finalBitmap = if (needsGeomTransform) {
                 val dest = Bitmap.createBitmap(outW, outH, Bitmap.Config.ARGB_8888)
                 val dc = Canvas(dest)
                 dc.drawColor(plan.canvas.backgroundColorArgb)
-                // 把 workBitmap 坐标先映回 doc 坐标，再经统一 doc->output 矩阵映射，保证预览与导出像素零漂移！
-                val docToOut = EditorCoordinateMath.buildDocumentToOutputMatrix(plan.canvas, outW, outH)
-                val workToDoc = Matrix().apply {
-                    setScale(
-                        plan.documentSize.width.toFloat() / workW.toFloat(),
-                        plan.documentSize.height.toFloat() / workH.toFloat(),
+                if (regionCrop != null) {
+                    dc.drawBitmap(geometryInput, null, RectF(0f, 0f, outW.toFloat(), outH.toFloat()), bitmapPaint)
+                } else {
+                    // 统一矩阵：work -> doc -> (perspective -> mirror -> rotate -> crop -> output)，与触控反算 100% 同源！
+                    val docToOut = EditorCoordinateMath.buildDocumentToOutputMatrix(
+                        canvas = plan.canvas,
+                        outputWidth = outW,
+                        outputHeight = outH,
+                        ignoreCrop = plan.ignoreCrop,
                     )
+                    val workToDoc = Matrix().apply {
+                        setScale(
+                            plan.documentSize.width.toFloat() / workW.toFloat(),
+                            plan.documentSize.height.toFloat() / workH.toFloat(),
+                        )
+                    }
+                    val combined = Matrix(workToDoc).apply { postConcat(docToOut) }
+                    dc.drawBitmap(geometryInput, combined, bitmapPaint)
                 }
-                val combined = Matrix(workToDoc).apply { postConcat(docToOut) }
-                dc.drawBitmap(geometryInput, combined, bitmapPaint)
                 geometryInput.recycle()
                 currentBitmap = dest
                 dest
@@ -189,6 +223,28 @@ internal object ImageRenderEngine {
         }
     }
 
+    private fun drawMissingAssetPlaceholder(canvas: Canvas, rect: RectF, label: String) {
+        val bgPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = Color.argb(220, 66, 36, 36)
+            style = Paint.Style.FILL
+        }
+        val linePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = Color.argb(230, 239, 83, 80)
+            style = Paint.Style.STROKE
+            strokeWidth = max(2f, min(rect.width(), rect.height()) * 0.015f)
+        }
+        canvas.drawRect(rect, bgPaint)
+        canvas.drawRect(rect, linePaint)
+        canvas.drawLine(rect.left, rect.top, rect.right, rect.bottom, linePaint)
+        canvas.drawLine(rect.right, rect.top, rect.left, rect.bottom, linePaint)
+        val tp = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = Color.WHITE
+            textSize = (min(rect.width(), rect.height()) * 0.09f).coerceIn(12f, 36f)
+            textAlign = Paint.Align.CENTER
+        }
+        canvas.drawText(label, rect.centerX(), rect.centerY(), tp)
+    }
+
     private fun renderCollageBase(
         canvas: Canvas,
         plan: ImageRenderPlan,
@@ -201,9 +257,8 @@ internal object ImageRenderEngine {
         val s = plan.workScale
         collage.placements.forEachIndexed { idx, placement ->
             ensureActive()
-            val asset = plan.assets[placement.assetId] ?: return@forEachIndexed
-            val file = assetFileProvider(asset)
-            if (!file.isFile) return@forEachIndexed
+            val asset = plan.assets[placement.assetId]
+            val file = asset?.let(assetFileProvider)
             val cell = plan.collageCells.getOrNull(idx) ?: CollageCell(placement.assetId)
             val destRect = RectF(
                 placement.rect.left * s,
@@ -211,6 +266,13 @@ internal object ImageRenderEngine {
                 placement.rect.right * s,
                 placement.rect.bottom * s,
             )
+            if (asset == null || file == null || !file.isFile || file.length() <= 0L) {
+                if (plan.purpose == RenderPurpose.EXPORT) {
+                    throw IllegalStateException("拼图第 ${idx + 1} 张素材缺失，无法导出。请替换或移除后再试。")
+                }
+                drawMissingAssetPlaceholder(canvas, destRect, "拼图素材缺失")
+                return@forEachIndexed
+            }
             val targetW = max(1, destRect.width().roundToInt())
             val targetH = max(1, destRect.height().roundToInt())
             val zoom = cell.zoom.coerceIn(1f, 4f)
@@ -267,6 +329,7 @@ internal object ImageRenderEngine {
         val w = bitmap.width
         val h = bitmap.height
         val row = IntArray(w)
+        val rgbScratch = FloatArray(3)
         val expGain = if (adj.exposure != 0f) 2f.pow(adj.exposure) else 1f
         val contrastFactor = if (adj.contrast != 0f) (1f + adj.contrast * 0.85f).coerceIn(0.15f, 2.2f) else 1f
         val hasHsl = !hsl.isNeutral()
@@ -365,18 +428,18 @@ internal object ImageRenderEngine {
                     b = luts.master[luts.blue[bi]] / 255f
                 }
 
-                // 8. HSL 6 分色调节
+                // 8. HSL 6 分色调节（零每像素对象分配）
                 if (hasHsl) {
-                    val (nr, ng, nb) = applyHslPixel(r, g, b, hsl)
-                    r = nr; g = ng; b = nb
+                    applyHslPixelInPlace(r, g, b, hsl, rgbScratch)
+                    r = rgbScratch[0]; g = rgbScratch[1]; b = rgbScratch[2]
                 }
 
-                // 9. 内置滤镜预设（与手动调节可叠加；intensity=0 时严格保持原样）
+                // 9. 内置滤镜预设（与手动调节可叠加；intensity=0 时严格保持原样，零每像素对象分配）
                 if (filterStrength > 0f) {
-                    val (fr, fg, fb) = evaluateFilterPreset(r, g, b, filterPreset)
-                    r = r + (fr - r) * filterStrength
-                    g = g + (fg - g) * filterStrength
-                    b = b + (fb - b) * filterStrength
+                    evaluateFilterPresetInPlace(r, g, b, filterPreset, rgbScratch)
+                    r += (rgbScratch[0] - r) * filterStrength
+                    g += (rgbScratch[1] - g) * filterStrength
+                    b += (rgbScratch[2] - b) * filterStrength
                 }
 
                 val ir = (r * 255f).roundToInt().coerceIn(0, 255)
@@ -388,66 +451,63 @@ internal object ImageRenderEngine {
         }
     }
 
-    private fun evaluateFilterPreset(r: Float, g: Float, b: Float, preset: BuiltInFilterPreset): Triple<Float, Float, Float> {
+    private fun evaluateFilterPresetInPlace(r: Float, g: Float, b: Float, preset: BuiltInFilterPreset, out: FloatArray) {
         val luma = 0.2126f * r + 0.7152f * g + 0.0722f * b
-        return when (preset) {
-            BuiltInFilterPreset.ORIGINAL -> Triple(r, g, b)
+        when (preset) {
+            BuiltInFilterPreset.ORIGINAL -> { out[0] = r; out[1] = g; out[2] = b }
             BuiltInFilterPreset.NATURAL -> {
                 val sat = 1.12f
-                val nr = (luma + (r - luma) * sat) * 1.02f
-                val ng = (luma + (g - luma) * sat) * 1.01f
-                val nb = (luma + (b - luma) * sat) * 0.98f
-                Triple(sCurve(nr, 0.06f), sCurve(ng, 0.06f), sCurve(nb, 0.06f))
+                out[0] = sCurve((luma + (r - luma) * sat) * 1.02f, 0.06f)
+                out[1] = sCurve((luma + (g - luma) * sat) * 1.01f, 0.06f)
+                out[2] = sCurve((luma + (b - luma) * sat) * 0.98f, 0.06f)
             }
             BuiltInFilterPreset.VIVID -> {
                 val sat = 1.38f
-                val nr = sCurve(luma + (r - luma) * sat, 0.16f)
-                val ng = sCurve(luma + (g - luma) * sat, 0.16f)
-                val nb = sCurve(luma + (b - luma) * sat, 0.16f)
-                Triple(nr, ng, nb)
+                out[0] = sCurve(luma + (r - luma) * sat, 0.16f)
+                out[1] = sCurve(luma + (g - luma) * sat, 0.16f)
+                out[2] = sCurve(luma + (b - luma) * sat, 0.16f)
             }
             BuiltInFilterPreset.SOFT -> {
                 val lift = 0.06f
                 val sat = 0.85f
-                val nr = (lift + (luma + (r - luma) * sat) * 0.90f + 0.02f).coerceIn(0f, 1f)
-                val ng = (lift + (luma + (g - luma) * sat) * 0.90f + 0.01f).coerceIn(0f, 1f)
-                val nb = (lift + (luma + (b - luma) * sat) * 0.90f).coerceIn(0f, 1f)
-                Triple(nr, ng, nb)
+                out[0] = (lift + (luma + (r - luma) * sat) * 0.90f + 0.02f).coerceIn(0f, 1f)
+                out[1] = (lift + (luma + (g - luma) * sat) * 0.90f + 0.01f).coerceIn(0f, 1f)
+                out[2] = (lift + (luma + (b - luma) * sat) * 0.90f).coerceIn(0f, 1f)
             }
             BuiltInFilterPreset.WARM -> {
-                Triple((r * 1.12f + 0.02f).coerceIn(0f, 1f), (g * 1.03f).coerceIn(0f, 1f), (b * 0.86f).coerceIn(0f, 1f))
+                out[0] = (r * 1.12f + 0.02f).coerceIn(0f, 1f)
+                out[1] = (g * 1.03f).coerceIn(0f, 1f)
+                out[2] = (b * 0.86f).coerceIn(0f, 1f)
             }
             BuiltInFilterPreset.COOL -> {
-                Triple((r * 0.88f).coerceIn(0f, 1f), (g * 1.01f).coerceIn(0f, 1f), (b * 1.14f + 0.02f).coerceIn(0f, 1f))
+                out[0] = (r * 0.88f).coerceIn(0f, 1f)
+                out[1] = (g * 1.01f).coerceIn(0f, 1f)
+                out[2] = (b * 1.14f + 0.02f).coerceIn(0f, 1f)
             }
             BuiltInFilterPreset.VINTAGE -> {
                 val dr = luma + (r - luma) * 0.65f
                 val dg = luma + (g - luma) * 0.65f
                 val db = luma + (b - luma) * 0.65f
-                Triple(
-                    (0.08f + dr * 0.88f + 0.05f).coerceIn(0f, 1f),
-                    (0.06f + dg * 0.86f + 0.02f).coerceIn(0f, 1f),
-                    (0.04f + db * 0.78f).coerceIn(0f, 1f),
-                )
+                out[0] = (0.08f + dr * 0.88f + 0.05f).coerceIn(0f, 1f)
+                out[1] = (0.06f + dg * 0.86f + 0.02f).coerceIn(0f, 1f)
+                out[2] = (0.04f + db * 0.78f).coerceIn(0f, 1f)
             }
             BuiltInFilterPreset.FILM -> {
                 val shadowW = 1f - smoothstep(0.1f, 0.55f, luma)
                 val highW = smoothstep(0.45f, 0.95f, luma)
-                val nr = sCurve((r - 0.03f * shadowW + 0.06f * highW).coerceIn(0f, 1f), 0.14f)
-                val ng = sCurve((g + 0.02f * shadowW + 0.02f * highW).coerceIn(0f, 1f), 0.14f)
-                val nb = sCurve((b + 0.05f * shadowW - 0.05f * highW).coerceIn(0f, 1f), 0.14f)
-                Triple(nr, ng, nb)
+                out[0] = sCurve((r - 0.03f * shadowW + 0.06f * highW).coerceIn(0f, 1f), 0.14f)
+                out[1] = sCurve((g + 0.02f * shadowW + 0.02f * highW).coerceIn(0f, 1f), 0.14f)
+                out[2] = sCurve((b + 0.05f * shadowW - 0.05f * highW).coerceIn(0f, 1f), 0.14f)
             }
             BuiltInFilterPreset.BW -> {
                 val bw = sCurve(luma, 0.14f)
-                Triple(bw, bw, bw)
+                out[0] = bw; out[1] = bw; out[2] = bw
             }
             BuiltInFilterPreset.HIGH_CONTRAST -> {
                 val sat = 1.18f
-                val nr = sCurve((luma + (r - luma) * sat), 0.35f)
-                val ng = sCurve((luma + (g - luma) * sat), 0.35f)
-                val nb = sCurve((luma + (b - luma) * sat), 0.35f)
-                Triple(nr, ng, nb)
+                out[0] = sCurve(luma + (r - luma) * sat, 0.35f)
+                out[1] = sCurve(luma + (g - luma) * sat, 0.35f)
+                out[2] = sCurve(luma + (b - luma) * sat, 0.35f)
             }
         }
     }
@@ -463,12 +523,12 @@ internal object ImageRenderEngine {
         return t * t * (3f - 2f * t)
     }
 
-    private fun applyHslPixel(r: Float, g: Float, b: Float, spec: HslAdjustmentSpec): Triple<Float, Float, Float> {
+    private fun applyHslPixelInPlace(r: Float, g: Float, b: Float, spec: HslAdjustmentSpec, out: FloatArray) {
         val maxC = max(r, max(g, b))
         val minC = min(r, min(g, b))
         val delta = maxC - minC
         var l = (maxC + minC) * 0.5f
-        if (delta < 1e-4f) return Triple(r, g, b)
+        if (delta < 1e-4f) { out[0] = r; out[1] = g; out[2] = b; return }
         var s = if (l < 0.5f) delta / (maxC + minC) else delta / (2f - maxC - minC)
         var h = when (maxC) {
             r -> 60f * (((g - b) / delta) % 6f)
@@ -477,49 +537,49 @@ internal object ImageRenderEngine {
         }
         if (h < 0f) h += 360f
 
-        fun bandWeight(center: Float, halfWidth: Float): Float {
+        var dh = 0f; var ds = 0f; var dl = 0f
+        fun accum(band: HslBand, center: Float, halfWidth: Float) {
+            if (band.isNeutral()) return
             var d = abs(h - center)
             if (d > 180f) d = 360f - d
-            return (1f - d / halfWidth).coerceIn(0f, 1f)
-        }
-
-        val bands = listOf(
-            spec.red to bandWeight(0f, 35f),
-            spec.orange to bandWeight(30f, 30f),
-            spec.yellow to bandWeight(60f, 35f),
-            spec.green to bandWeight(120f, 55f),
-            spec.blue to bandWeight(220f, 55f),
-            spec.purple to bandWeight(290f, 50f),
-        )
-        var dh = 0f; var ds = 0f; var dl = 0f
-        for ((band, w) in bands) {
-            if (w > 0f && !band.isNeutral()) {
+            val w = (1f - d / halfWidth).coerceIn(0f, 1f)
+            if (w > 0f) {
                 dh += band.hueShiftDegrees * w
                 ds += band.saturationDelta * w
                 dl += band.luminanceDelta * w
             }
         }
-        if (dh == 0f && ds == 0f && dl == 0f) return Triple(r, g, b)
+        accum(spec.red, 0f, 35f)
+        accum(spec.orange, 30f, 30f)
+        accum(spec.yellow, 60f, 35f)
+        accum(spec.green, 120f, 55f)
+        accum(spec.blue, 220f, 55f)
+        accum(spec.purple, 290f, 50f)
+
+        if (dh == 0f && ds == 0f && dl == 0f) { out[0] = r; out[1] = g; out[2] = b; return }
 
         h = ((h + dh) % 360f + 360f) % 360f
         s = (s * (1f + ds)).coerceIn(0f, 1f)
         l = (l + dl * 0.35f).coerceIn(0f, 1f)
-        return hslToRgb(h, s, l)
+        hslToRgbInPlace(h, s, l, out)
     }
 
-    private fun hslToRgb(h: Float, s: Float, l: Float): Triple<Float, Float, Float> {
+    private fun hslToRgbInPlace(h: Float, s: Float, l: Float, out: FloatArray) {
         val c = (1f - abs(2f * l - 1f)) * s
         val x = c * (1f - abs((h / 60f) % 2f - 1f))
         val m = l - c * 0.5f
-        val (r1, g1, b1) = when {
-            h < 60f -> Triple(c, x, 0f)
-            h < 120f -> Triple(x, c, 0f)
-            h < 180f -> Triple(0f, c, x)
-            h < 240f -> Triple(0f, x, c)
-            h < 300f -> Triple(x, 0f, c)
-            else -> Triple(c, 0f, x)
+        val r1: Float; val g1: Float; val b1: Float
+        when {
+            h < 60f -> { r1 = c; g1 = x; b1 = 0f }
+            h < 120f -> { r1 = x; g1 = c; b1 = 0f }
+            h < 180f -> { r1 = 0f; g1 = c; b1 = x }
+            h < 240f -> { r1 = 0f; g1 = x; b1 = c }
+            h < 300f -> { r1 = x; g1 = 0f; b1 = c }
+            else -> { r1 = c; g1 = 0f; b1 = x }
         }
-        return Triple((r1 + m).coerceIn(0f, 1f), (g1 + m).coerceIn(0f, 1f), (b1 + m).coerceIn(0f, 1f))
+        out[0] = (r1 + m).coerceIn(0f, 1f)
+        out[1] = (g1 + m).coerceIn(0f, 1f)
+        out[2] = (b1 + m).coerceIn(0f, 1f)
     }
 
     /** 边缘保护双边降噪（3×3 空间 + 颜色相似性加权），与简单模糊有真实区别。 */
@@ -845,10 +905,26 @@ internal object ImageRenderEngine {
         basePaint: Paint,
         ensureActive: () -> Unit,
     ) {
-        val asset = plan.assets[layer.assetId] ?: return
-        val file = assetFileProvider(asset)
-        if (!file.isFile) return
+        val asset = plan.assets[layer.assetId]
+        val file = asset?.let(assetFileProvider)
         val s = plan.workScale
+        if (asset == null || file == null || !file.isFile || file.length() <= 0L) {
+            if (plan.purpose == RenderPurpose.EXPORT) {
+                throw IllegalStateException("贴图图层“${layer.name}”素材缺失，无法导出。请替换或删除该图层后再试。")
+            }
+            val halfW = layer.widthDocUnits * 0.5f * s
+            val halfH = layer.heightDocUnits * 0.5f * s
+            canvas.save()
+            val m = Matrix().apply {
+                postScale(layer.transform.scaleX, layer.transform.scaleY)
+                if (abs(layer.transform.rotationDegrees) > 1e-3f) postRotate(layer.transform.rotationDegrees)
+                postTranslate(layer.transform.x * s, layer.transform.y * s)
+            }
+            canvas.concat(m)
+            drawMissingAssetPlaceholder(canvas, RectF(-halfW, -halfH, halfW, halfH), "贴图缺失")
+            canvas.restore()
+            return
+        }
         val targetW = max(1, (layer.widthDocUnits * abs(layer.transform.scaleX) * s).roundToInt()).coerceAtMost(asset.width)
         val targetH = max(1, (layer.heightDocUnits * abs(layer.transform.scaleY) * s).roundToInt()).coerceAtMost(asset.height)
         val bmp = decodeAsset(file, ImageSize(targetW, targetH))
@@ -879,17 +955,18 @@ internal object ImageRenderEngine {
         }
     }
 
-    /** 马赛克 / 局部虚化 / 纯色遮挡：直接采样下方已合成画面，并真实烤入栅格，预览与导出完全一致。 */
+    /** 马赛克 / 局部虚化 / 纯色遮挡：直接采样下方已合成画面，应用图层变换并真实烤入栅格，预览与导出完全一致（F30）。 */
     private fun renderPrivacyEffect(
         targetBitmap: Bitmap,
         layer: EditorLayer.PrivacyEffectLayer,
         workScale: Float,
+        regionCrop: Rect?,
         ensureActive: () -> Unit,
     ) {
         if (layer.regions.isEmpty() && !layer.inverted) return
         val w = targetBitmap.width
         val h = targetBitmap.height
-        val maskBitmap = buildMaskBitmap(w, h, layer.regions, layer.inverted, workScale)
+        val maskBitmap = buildMaskBitmap(w, h, layer.regions, layer.inverted, workScale, layer.transform, regionCrop)
         try {
             val maskPixels = IntArray(w * h)
             maskBitmap.getPixels(maskPixels, 0, w, 0, 0, w, h)
@@ -967,6 +1044,8 @@ internal object ImageRenderEngine {
         targetBitmap: Bitmap,
         layer: EditorLayer.LocalAdjustmentLayer,
         workScale: Float,
+        regionCrop: Rect?,
+        docSize: ImageSize,
         ensureActive: () -> Unit,
     ) {
         if (layer.exposure == 0f && layer.brightness == 0f && layer.contrast == 0f &&
@@ -978,7 +1057,7 @@ internal object ImageRenderEngine {
         targetBitmap.getPixels(pixels, 0, w, 0, 0, w, h)
 
         val brushMask = if (layer.maskKind == LocalMaskKind.BRUSH) {
-            buildMaskBitmap(w, h, layer.brushRegions, layer.inverted, workScale)
+            buildMaskBitmap(w, h, layer.brushRegions, layer.inverted, workScale, layer.transform, regionCrop)
         } else null
         val brushPixels = brushMask?.let { bmp ->
             IntArray(w * h).also { bmp.getPixels(it, 0, w, 0, 0, w, h) }
@@ -989,10 +1068,14 @@ internal object ImageRenderEngine {
             val feather = layer.feather.coerceIn(0.05f, 0.95f)
             val rx = layer.radiusX.coerceAtLeast(0.02f)
             val ry = layer.radiusY.coerceAtLeast(0.02f)
+            val normDenomX = if (regionCrop != null) max(1, docSize.width - 1).toFloat() else max(1, w - 1).toFloat()
+            val normDenomY = if (regionCrop != null) max(1, docSize.height - 1).toFloat() else max(1, h - 1).toFloat()
+            val offX = regionCrop?.left ?: 0
+            val offY = regionCrop?.top ?: 0
 
             for (y in 0 until h) {
                 if (y and 31 == 0) ensureActive()
-                val yn = y.toFloat() / max(1, h - 1)
+                val yn = (y + offY).toFloat() / normDenomY
                 val row = y * w
                 for (x in 0 until w) {
                     val px = pixels[row + x]
@@ -1001,7 +1084,7 @@ internal object ImageRenderEngine {
                     var m = when (layer.maskKind) {
                         LocalMaskKind.BRUSH -> ((brushPixels?.get(row + x) ?: 0) ushr 24 and 0xFF) / 255f
                         LocalMaskKind.RADIAL -> {
-                            val xn = x.toFloat() / max(1, w - 1)
+                            val xn = (x + offX).toFloat() / normDenomX
                             val d = hypot((xn - layer.centerX) / rx, (yn - layer.centerY) / ry)
                             val inside = 1f - smoothstep(1f - feather, 1f + feather * 0.5f, d)
                             if (layer.inverted) 1f - inside else inside
@@ -1051,10 +1134,24 @@ internal object ImageRenderEngine {
         regions: List<PrivacyMaskRegion>,
         inverted: Boolean,
         workScale: Float,
+        transform: LayerTransform = LayerTransform(),
+        regionCrop: Rect? = null,
     ): Bitmap {
         val mask = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
         val c = Canvas(mask)
         if (inverted) c.drawColor(Color.WHITE)
+        c.save()
+        if (regionCrop != null) {
+            c.translate(-regionCrop.left.toFloat(), -regionCrop.top.toFloat())
+        }
+        if (transform != LayerTransform()) {
+            val m = Matrix().apply {
+                postScale(transform.scaleX, transform.scaleY)
+                if (abs(transform.rotationDegrees) > 1e-3f) postRotate(transform.rotationDegrees)
+                postTranslate(transform.x * workScale, transform.y * workScale)
+            }
+            c.concat(m)
+        }
         val addPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             color = Color.WHITE
             strokeCap = Paint.Cap.ROUND
@@ -1107,6 +1204,7 @@ internal object ImageRenderEngine {
                 }
             }
         }
+        c.restore()
         return mask
     }
 
@@ -1117,11 +1215,15 @@ internal object ImageRenderEngine {
         h: Int,
         layer: EditorLayer.DrawLayer,
         workScale: Float,
+        regionCrop: Rect? = null,
     ) {
         if (layer.strokes.isEmpty()) return
         val offscreen = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
         try {
             val oc = Canvas(offscreen)
+            if (regionCrop != null) {
+                oc.translate(-regionCrop.left.toFloat(), -regionCrop.top.toFloat())
+            }
             for (stroke in layer.strokes) {
                 if (stroke.points.isEmpty()) continue
                 val strokePx = max(1f, stroke.widthDocUnits * workScale)
@@ -1276,6 +1378,7 @@ internal object ImageRenderEngine {
             textSize = textSizePx
             typeface = tf
             color = multiplyAlpha(layer.colorArgb, layer.opacity)
+            applyBlendMode(this, layer.blendMode)
             if (Color.alpha(layer.shadowColorArgb) > 0 && layer.shadowRadiusDocUnits > 0f) {
                 setShadowLayer(
                     max(0.5f, layer.shadowRadiusDocUnits * workScale),
@@ -1363,9 +1466,14 @@ internal object ImageRenderEngine {
         }
 
         if (wm.mode == WatermarkMode.IMAGE && wm.imageAssetId != null) {
-            val asset = plan.assets[wm.imageAssetId] ?: return
-            val file = assetFileProvider(asset)
-            if (!file.isFile) return
+            val asset = plan.assets[wm.imageAssetId]
+            val file = asset?.let(assetFileProvider)
+            if (asset == null || file == null || !file.isFile || file.length() <= 0L) {
+                if (plan.purpose == RenderPurpose.EXPORT) {
+                    throw IllegalStateException("图片水印素材缺失，无法导出。请重新选择水印图片或关闭水印后再试。")
+                }
+                return
+            }
             val baseTarget = if (wm.relativeSizing) shortEdge * 0.22f * wm.scale else 180f * wm.scale
             val targetW = max(16, baseTarget.roundToInt()).coerceAtMost(bitmap.width)
             val targetH = max(16, (targetW.toDouble() * asset.height / max(1, asset.width)).roundToInt())

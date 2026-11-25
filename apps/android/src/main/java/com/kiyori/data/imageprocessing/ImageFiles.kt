@@ -197,14 +197,14 @@ internal class ImageFiles(private val context: Context, val root: File, private 
 
     fun dimensions(file: File): ImageSize {
         val options = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-        BitmapFactory.decodeFile(file.absolutePath, options)
+        file.inputStream().use { BitmapFactory.decodeStream(it, null, options) }
         require(options.outWidth > 0 && options.outHeight > 0) { "无法解码此图片，请选择有效的 JPEG、PNG、WebP 或设备支持的静态图片。" }
         val rotated = orientation(file) in 5..8
         return if (rotated) ImageSize(options.outHeight, options.outWidth) else ImageSize(options.outWidth, options.outHeight)
     }
 
     fun orientation(file: File): Int = try {
-        ExifInterface(file.absolutePath).getAttributeInt(ExifInterface.TAG_ORIENTATION, ExifInterface.ORIENTATION_NORMAL)
+        file.inputStream().use { ExifInterface(it) }.getAttributeInt(ExifInterface.TAG_ORIENTATION, ExifInterface.ORIENTATION_NORMAL)
     } catch (_: Exception) {
         ExifInterface.ORIENTATION_NORMAL
     }
@@ -223,7 +223,7 @@ internal class ImageFiles(private val context: Context, val root: File, private 
             }
         }
         memory(original.pixels / opts.inSampleSize.coerceAtLeast(1).let { it.toLong() * it } * 12)
-        val decoded = requireNotNull(BitmapFactory.decodeFile(file.absolutePath, opts)) { "图片解码失败。" }
+        val decoded = requireNotNull(file.inputStream().use { BitmapFactory.decodeStream(it, null, opts) }) { "图片解码失败。" }
         var current = decoded
         try {
             val ori = orientation(file)
@@ -250,6 +250,82 @@ internal class ImageFiles(private val context: Context, val root: File, private 
             if (scaled !== current) current.recycle()
             return scaled
         } catch (failure: Throwable) { if (!current.isRecycled) current.recycle(); throw failure }
+    }
+
+    /**
+     * 区域原像素解码（用于超大图小区域裁剪，避免先整图降采样再放大丢细节，F09）。
+     * 坐标系为 EXIF 归一后的源图像像素坐标 `[0..width, 0..height]`。
+     * 当无法使用 BitmapRegionDecoder（如非常规编码或带 EXIF 旋转且需全图校正）时返回 null，交由调用方走受控回退。
+     */
+    fun decodeRegionIfSupported(file: File, orientedRegion: Rect, target: ImageSize): Bitmap? {
+        checkCancelled()
+        target.checked()
+        val ori = orientation(file)
+        if (ori != ExifInterface.ORIENTATION_NORMAL && ori != ExifInterface.ORIENTATION_UNDEFINED) {
+            return null
+        }
+        val original = dimensions(file)
+        val clamped = Rect(
+            orientedRegion.left.coerceIn(0, (original.width - 1).coerceAtLeast(0)),
+            orientedRegion.top.coerceIn(0, (original.height - 1).coerceAtLeast(0)),
+            orientedRegion.right.coerceIn(1, original.width.coerceAtLeast(1)),
+            orientedRegion.bottom.coerceIn(1, original.height.coerceAtLeast(1)),
+        )
+        if (clamped.width() <= 0 || clamped.height() <= 0) return null
+        val decoder = try {
+            if (Build.VERSION.SDK_INT >= 31) BitmapRegionDecoder.newInstance(file.absolutePath)
+            else @Suppress("DEPRECATION") BitmapRegionDecoder.newInstance(file.absolutePath, false)
+        } catch (_: Exception) {
+            null
+        } ?: return null
+
+        return try {
+            val opts = BitmapFactory.Options().apply {
+                inPreferredConfig = Bitmap.Config.ARGB_8888
+                inPreferredColorSpace = ColorSpace.get(ColorSpace.Named.SRGB)
+                inSampleSize = 1
+                while (clamped.width() / (inSampleSize * 2) >= target.width &&
+                    clamped.height() / (inSampleSize * 2) >= target.height
+                ) {
+                    inSampleSize *= 2
+                }
+            }
+            val regionPixels = (clamped.width().toLong() * clamped.height()) / (opts.inSampleSize.toLong() * opts.inSampleSize)
+            memory(regionPixels * 8L + target.pixels * 8L)
+            val decoded = decoder.decodeRegion(clamped, opts) ?: return null
+            checkCancelled()
+            if (decoded.width == target.width && decoded.height == target.height) {
+                decoded
+            } else {
+                try {
+                    val scaled = Bitmap.createScaledBitmap(decoded, target.width, target.height, true)
+                    if (scaled !== decoded) decoded.recycle()
+                    scaled
+                } catch (err: Throwable) {
+                    if (!decoded.isRecycled) decoded.recycle()
+                    throw err
+                }
+            }
+        } finally {
+            runCatching { decoder.recycle() }
+        }
+    }
+
+    /** 向用户选择的 SAF 目录树创建并写入文件（供 Android 26–28 及自定义目录批量导出使用，F31）。 */
+    fun writeToDocumentTree(treeUri: Uri, sourceFile: File, displayName: String, mimeType: String): Uri {
+        checkCancelled()
+        val parentDocId = android.provider.DocumentsContract.getTreeDocumentId(treeUri)
+        val parentUri = android.provider.DocumentsContract.buildDocumentUriUsingTree(treeUri, parentDocId)
+        val createdUri = requireNotNull(
+            android.provider.DocumentsContract.createDocument(context.contentResolver, parentUri, mimeType, displayName),
+        ) { "无法在所选目录创建文件（$displayName），请检查目录写入权限。" }
+        try {
+            writeFileToUri(sourceFile, createdUri)
+            return createdUri
+        } catch (failure: Throwable) {
+            runCatching { android.provider.DocumentsContract.deleteDocument(context.contentResolver, createdUri) }
+            throw failure
+        }
     }
 
     fun memory(required: Long) {

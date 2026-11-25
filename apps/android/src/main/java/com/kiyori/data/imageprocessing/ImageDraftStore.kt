@@ -46,24 +46,70 @@ internal sealed interface DraftLoadResult {
 @Serializable
 internal data class BatchExportLedger(
     val batchId: String,
+    val paramsFingerprint: String = "",
     val publishedItemIds: Set<String> = emptySet(),
+    val inFlightItemId: String? = null,
+    val uncertainItemIds: Set<String> = emptySet(),
     val updatedAtMs: Long = System.currentTimeMillis(),
 )
 
+@Serializable
+internal data class PersistedBatchItem(
+    val id: String,
+    val asset: EditorAsset,
+    val exportedToGallery: Boolean = false,
+    val exportedTargetUri: String? = null,
+    val uncertainPublish: Boolean = false,
+)
+
+@Serializable
+internal data class PersistedBatchQueue(
+    val batchId: String,
+    val paramsFingerprint: String = "",
+    val items: List<PersistedBatchItem> = emptyList(),
+    val updatedAtMs: Long = System.currentTimeMillis(),
+)
+
+private data class SavedDraftVersion(
+    val revision: Long,
+    val persistGeneration: Long,
+    val contentHash: String,
+)
+
+private class StoreCoordinator {
+    val lock = Any()
+    val lastSavedVersions = HashMap<String, SavedDraftVersion>()
+    val tombstones = HashSet<String>()
+    val activeAssetLeases = ConcurrentHashMap<String, Set<String>>()
+}
+
 /**
  * 本地持久草稿与受管素材仓库（位于 filesDir，不放临时 cacheDir）。
- * 保障：原子写（.tmp + fsync + .json.bak + ATOMIC_MOVE）、修订单调保护、墓碑防复活、
- * 未知未来 schema 安全拒绝、符号链接与路径越界拒绝，以及按 lease 保护的素材垃圾回收。
+ * 保障：按规范目录根共享并发协调器、原子写（.tmp + fsync + .json.bak + ATOMIC_MOVE）、
+ * 修订与写入代际单调保护、墓碑防复活、未知未来 schema 安全拒绝、符号链接与路径越界拒绝，
+ * 以及覆盖草稿、水印预设、批量队列与活跃 session lease 的素材垃圾回收。
  */
 internal class ImageDraftStore(
     val draftsDir: File,
     val assetsDir: File,
     val presetsDir: File,
 ) {
-    private val lock = Any()
-    private val lastSavedRevisions = HashMap<String, Long>()
-    private val tombstones = HashSet<String>()
-    private val activeAssetLeases = ConcurrentHashMap<String, Set<String>>()
+    private val coordinator: StoreCoordinator = sharedCoordinatorFor(draftsDir, assetsDir, presetsDir)
+    private val lock: Any get() = coordinator.lock
+    private val lastSavedVersions: HashMap<String, SavedDraftVersion> get() = coordinator.lastSavedVersions
+    private val tombstones: HashSet<String> get() = coordinator.tombstones
+    private val activeAssetLeases: ConcurrentHashMap<String, Set<String>> get() = coordinator.activeAssetLeases
+
+    companion object {
+        private val coordinators = ConcurrentHashMap<String, StoreCoordinator>()
+
+        private fun sharedCoordinatorFor(draftsDir: File, assetsDir: File, presetsDir: File): StoreCoordinator {
+            val key = listOf(draftsDir, assetsDir, presetsDir).joinToString("|") { dir ->
+                runCatching { dir.canonicalFile.path }.getOrElse { dir.absolutePath }
+            }
+            return coordinators.computeIfAbsent(key) { StoreCoordinator() }
+        }
+    }
 
     fun acquireAssetLease(leaseId: String, assetIds: Set<String>) {
         activeAssetLeases[leaseId] = assetIds
@@ -130,7 +176,7 @@ internal class ImageDraftStore(
             when (primary) {
                 is DraftLoadResult.Success -> {
                     tombstones.remove(primary.document.documentId)
-                    lastSavedRevisions[primary.document.documentId] = maxOf(lastSavedRevisions[primary.document.documentId] ?: -1L, primary.document.revision)
+                    recordLoadedVersion(primary.document)
                     return primary
                 }
                 is DraftLoadResult.UnsupportedSchema -> return primary
@@ -149,17 +195,27 @@ internal class ImageDraftStore(
         return if (recovered is DraftLoadResult.Success) recovered.copy(recoveredFromBackup = true) else recovered
     }
 
+    private fun recordLoadedVersion(doc: ImageEditorDocument) {
+        val current = lastSavedVersions[doc.documentId]
+        val incoming = SavedDraftVersion(doc.revision, doc.persistGeneration, doc.contentHash())
+        if (current == null ||
+            incoming.revision > current.revision ||
+            (incoming.revision == current.revision && incoming.persistGeneration >= current.persistGeneration)
+        ) {
+            lastSavedVersions[doc.documentId] = incoming
+        }
+    }
+
     /**
-     * 原子保存已提交修订：
+     * 原子保存文档快照：
      * - 墓碑中的已删除草稿不会被迟到保存复活（除非 force=true）
      * - 修订号低于已保存最新修订的迟到保存会被拒绝（除非 force=true）
+     * - 同修订号的写入必须具备更高 persistGeneration，防止乱序异步写或冲突快照静默覆盖较新设置
      * - 未知高版本主文件不会被静默覆盖
      */
     fun saveDraft(document: ImageEditorDocument, thumbnail: Bitmap? = null, force: Boolean = false): Boolean = synchronized(lock) {
         val safeId = requireSafeId(document.documentId)
         if (!force && safeId in tombstones) return false
-        val prevRev = lastSavedRevisions[safeId]
-        if (!force && prevRev != null && document.revision < prevRev) return false
         if (force) tombstones.remove(safeId)
 
         if (!draftsDir.isDirectory && !draftsDir.mkdirs()) {
@@ -171,18 +227,42 @@ internal class ImageDraftStore(
         ensureContained(draftsDir, target)
         ensureContained(draftsDir, tmp)
 
-        // 若磁盘已有更高版本 schema，拒绝静默覆盖
+        // 先检查磁盘已有文件（兼容进程重启后内存未缓存版本，同时拦截未知高版本 schema）
+        var prev = lastSavedVersions[safeId]
         if (!force && target.isFile) {
             val existing = decodeDraftFile(target, safeId)
             if (existing is DraftLoadResult.UnsupportedSchema) {
                 throw IllegalStateException("磁盘草稿版本（v${existing.foundVersion}）高于当前版本，拒绝覆盖。")
             }
+            if (existing is DraftLoadResult.Success && prev == null) {
+                prev = SavedDraftVersion(
+                    revision = existing.document.revision,
+                    persistGeneration = existing.document.persistGeneration,
+                    contentHash = existing.document.contentHash(),
+                )
+                lastSavedVersions[safeId] = prev
+            }
         }
 
         val normalized = document.copy(schemaVersion = CURRENT_IMAGE_EDITOR_SCHEMA_VERSION)
+        val incomingHash = normalized.contentHash()
+        if (!force && prev != null) {
+            if (normalized.revision < prev.revision) return false
+            if (normalized.revision == prev.revision) {
+                if (normalized.persistGeneration < prev.persistGeneration) return false
+                if (normalized.persistGeneration == prev.persistGeneration && incomingHash != prev.contentHash) {
+                    return false
+                }
+            }
+        }
+
         val encoded = imageEditorJson.encodeToString(normalized)
         atomicWriteText(tmp, target, bak, encoded)
-        lastSavedRevisions[safeId] = normalized.revision
+        lastSavedVersions[safeId] = SavedDraftVersion(
+            revision = normalized.revision,
+            persistGeneration = normalized.persistGeneration,
+            contentHash = incomingHash,
+        )
 
         if (thumbnail != null && !thumbnail.isRecycled) {
             val thumbTarget = thumbFile(safeId)
@@ -202,7 +282,7 @@ internal class ImageDraftStore(
     fun deleteDraft(documentId: String): Boolean = synchronized(lock) {
         val safeId = requireSafeId(documentId)
         tombstones.add(safeId)
-        lastSavedRevisions.remove(safeId)
+        lastSavedVersions.remove(safeId)
         val main = draftFile(safeId)
         val bak = backupFile(safeId)
         val tmp = File(draftsDir, "$safeId.json.tmp")
@@ -225,7 +305,8 @@ internal class ImageDraftStore(
     }
 
     /**
-     * 安全清理未被引用的私有素材：仅删除既不在任何草稿中、也不在任何活跃 lease（撤销栈/导出/AI）中的文件。
+     * 安全清理未被引用的私有素材：仅删除既不在任何草稿、水印预设、持久化批量队列中，
+     * 也不在任何活跃编辑器会话 lease（撤销栈/导出/批量/AI）中的文件。
      */
     fun gcUnusedAssets(extraProtectedAssetIds: Set<String> = emptySet()): Int = synchronized(lock) {
         if (!assetsDir.isDirectory) return 0
@@ -233,6 +314,7 @@ internal class ImageDraftStore(
         val protectedIds = HashSet<String>(extraProtectedAssetIds)
         activeAssetLeases.values.forEach { protectedIds.addAll(it) }
 
+        // 1. 保护所有已保存草稿及其备份引用的素材
         draftsDir.listFiles().orEmpty()
             .filter { it.isFile && (it.name.endsWith(".json") || it.name.endsWith(".json.bak")) }
             .forEach { file ->
@@ -250,6 +332,21 @@ internal class ImageDraftStore(
                     return 0
                 }
             }
+
+        // 2. 保护所有图片水印预设引用的素材（F06）
+        loadWatermarkPresets().forEach { preset ->
+            preset.spec.imageAssetId?.let { protectedIds.add(it) }
+            preset.imageAsset?.let { asset ->
+                protectedIds.add(asset.assetId)
+                protectedNames.add(asset.relativePath)
+            }
+        }
+
+        // 3. 保护持久化批量队列中的素材（F32）
+        loadBatchQueue()?.items?.forEach { item ->
+            protectedIds.add(item.asset.assetId)
+            protectedNames.add(item.asset.relativePath)
+        }
 
         var deleted = 0
         assetsDir.listFiles().orEmpty().forEach { file ->
@@ -304,6 +401,26 @@ internal class ImageDraftStore(
         val bak = File(presetsDir, "batch-ledger-$safeId.json.bak")
         val tmp = File(presetsDir, "batch-ledger-$safeId.json.tmp")
         atomicWriteText(tmp, target, bak, imageEditorJson.encodeToString(ledger))
+    }
+
+    fun loadBatchQueue(): PersistedBatchQueue? = synchronized(lock) {
+        val file = File(presetsDir, "batch_queue.json")
+        if (!file.isFile) return null
+        runCatching { imageEditorJson.decodeFromString<PersistedBatchQueue>(file.readText(Charsets.UTF_8)) }.getOrNull()
+    }
+
+    fun saveBatchQueue(queue: PersistedBatchQueue) = synchronized(lock) {
+        presetsDir.mkdirs()
+        val target = File(presetsDir, "batch_queue.json")
+        val bak = File(presetsDir, "batch_queue.json.bak")
+        val tmp = File(presetsDir, "batch_queue.json.tmp")
+        atomicWriteText(tmp, target, bak, imageEditorJson.encodeToString(queue))
+    }
+
+    fun clearBatchQueue() = synchronized(lock) {
+        File(presetsDir, "batch_queue.json").delete()
+        File(presetsDir, "batch_queue.json.bak").delete()
+        File(presetsDir, "batch_queue.json.tmp").delete()
     }
 
     private fun decodeDraftFile(file: File, idGuess: String): DraftLoadResult {

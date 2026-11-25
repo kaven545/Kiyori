@@ -17,23 +17,51 @@ internal val imageEditorJson = Json {
     classDiscriminator = "layerType"
 }
 
+/** 工具分组：全断点一致的 6 组任务层级，避免 15 项等权平铺。 */
+internal enum class EditorToolGroup(val title: String) {
+    BASIC("基础"),
+    COLOR("色彩"),
+    ANNOTATE("标注"),
+    PRIVACY("隐私"),
+    COMPOSE("组合"),
+    ENHANCE("增强"),
+}
+
 /** 统一图片编辑器主工具分类（供底部工具栏、宽屏 Rail 与旧路由初始定位复用）。 */
-internal enum class EditorToolCategory(val title: String) {
-    CROP("裁剪"),
-    ADJUST("调节"),
-    CURVE("曲线"),
-    FILTER("滤镜"),
-    DRAW("画笔"),
-    SHAPE("形状"),
-    TEXT("文字"),
-    MOSAIC("马赛克"),
-    BLUR("虚化"),
-    LAYERS("图层"),
-    WATERMARK("水印"),
-    COLLAGE("拼图"),
-    RESIZE("尺寸"),
-    UPSCALE("超分"),
-    BATCH("批量"),
+internal enum class EditorToolCategory(val title: String, val group: EditorToolGroup) {
+    CROP("裁剪", EditorToolGroup.BASIC),
+    RESIZE("尺寸", EditorToolGroup.BASIC),
+    ADJUST("调节", EditorToolGroup.COLOR),
+    CURVE("曲线", EditorToolGroup.COLOR),
+    FILTER("滤镜", EditorToolGroup.COLOR),
+    DRAW("画笔", EditorToolGroup.ANNOTATE),
+    SHAPE("形状", EditorToolGroup.ANNOTATE),
+    TEXT("文字", EditorToolGroup.ANNOTATE),
+    LAYERS("图层", EditorToolGroup.ANNOTATE),
+    MOSAIC("马赛克", EditorToolGroup.PRIVACY),
+    BLUR("虚化", EditorToolGroup.PRIVACY),
+    COLLAGE("拼图", EditorToolGroup.COMPOSE),
+    WATERMARK("水印", EditorToolGroup.COMPOSE),
+    UPSCALE("超分", EditorToolGroup.ENHANCE),
+    BATCH("批量", EditorToolGroup.ENHANCE);
+
+    companion object {
+        fun toolsInGroup(group: EditorToolGroup): List<EditorToolCategory> =
+            entries.filter { it.group == group }
+    }
+}
+
+/** 画板扩展锚点（保持原图像素不拉伸，仅按锚点扩展或裁切四周画板空间）。 */
+internal enum class ArtboardAnchor(val title: String, val alignX: Float, val alignY: Float) {
+    TOP_LEFT("左上", 0f, 0f),
+    TOP_CENTER("上中", 0.5f, 0f),
+    TOP_RIGHT("右上", 1f, 0f),
+    MIDDLE_LEFT("左中", 0f, 0.5f),
+    CENTER("居中", 0.5f, 0.5f),
+    MIDDLE_RIGHT("右中", 1f, 0.5f),
+    BOTTOM_LEFT("左下", 0f, 1f),
+    BOTTOM_CENTER("下中", 0.5f, 1f),
+    BOTTOM_RIGHT("右下", 1f, 1f),
 }
 
 @Serializable
@@ -277,6 +305,7 @@ internal data class WatermarkPreset(
     val name: String,
     val spec: WatermarkSpec,
     val updatedAtMs: Long = System.currentTimeMillis(),
+    val imageAsset: EditorAsset? = null,
 )
 
 @Serializable
@@ -428,6 +457,11 @@ internal sealed class EditorLayer {
         override val blendMode: BlendModeKind = BlendModeKind.NORMAL,
         override val transform: LayerTransform = LayerTransform(),
         val assetId: String,
+        /** 底图在文档画板中的真实像素逻辑宽高（0 表示兼容旧草稿占满画板；>0 时扩展画板绝不拉伸底图）。 */
+        val contentWidthDocUnits: Float = 0f,
+        val contentHeightDocUnits: Float = 0f,
+        val offsetXDocUnits: Float = 0f,
+        val offsetYDocUnits: Float = 0f,
     ) : EditorLayer()
 
     @Serializable
@@ -554,6 +588,8 @@ internal data class ExportSettings(
     val quality: Int = 90,
     val webpLossless: Boolean = false,
     val resizeMode: ImageResizeMode = ImageResizeMode.PIXELS,
+    /** 是否由用户显式指定输出重采样尺寸；false 时严格跟随裁剪/旋转/拼图后的自然像素，绝不隐式放大。 */
+    val explicitResize: Boolean = false,
     val targetWidth: Int? = null,
     val targetHeight: Int? = null,
     val targetPercent: Int = 100,
@@ -565,11 +601,19 @@ internal data class ExportSettings(
     val outputName: String = "",
 )
 
+internal data class MissingAssetInfo(
+    val assetId: String,
+    val roleLabel: String,
+    val displayName: String,
+)
+
 @Serializable
 internal data class ImageEditorDocument(
     val schemaVersion: Int = CURRENT_IMAGE_EDITOR_SCHEMA_VERSION,
     val documentId: String = UUID.randomUUID().toString(),
     val revision: Long = 0L,
+    /** 单调递增的持久化写入代际，用于同 revision 合法更新（如导出参数/记账）与乱序写入隔离。 */
+    val persistGeneration: Long = 0L,
     val name: String = "未命名图片",
     val createdAtMs: Long = System.currentTimeMillis(),
     val updatedAtMs: Long = createdAtMs,
@@ -587,12 +631,29 @@ internal data class ImageEditorDocument(
     val lastExportedRevision: Long? = null,
     val lastExportedContentHash: String? = null,
 ) {
-    /** 仅对视觉与导出相关内容求摘要，排除 revision/updatedAtMs/导出记账，使撤销回到已导出状态仍可准确识别。 */
+    /** 仅对视觉与导出相关内容求摘要，排除 revision/persistGeneration/updatedAtMs/导出记账，使撤销回到已导出状态仍可准确识别。 */
     fun contentHash(): String {
         val canonical = copy(
             revision = 0L,
+            persistGeneration = 0L,
             createdAtMs = 0L,
             updatedAtMs = 0L,
+            lastExportedRevision = null,
+            lastExportedContentHash = null,
+        )
+        val bytes = imageEditorJson.encodeToString(canonical).toByteArray(Charsets.UTF_8)
+        return MessageDigest.getInstance("SHA-256").digest(bytes).joinToString("") { "%02x".format(it) }
+    }
+
+    /** 用于滤镜缩略图缓存键：排除滤镜本身、导出设置与元数据，避免拖滤镜强度时重复重算 10 张缩略图。 */
+    fun filterPreviewBaseHash(): String {
+        val canonical = copy(
+            revision = 0L,
+            persistGeneration = 0L,
+            createdAtMs = 0L,
+            updatedAtMs = 0L,
+            filter = FilterPresetSpec(),
+            exportSettings = ExportSettings(),
             lastExportedRevision = null,
             lastExportedContentHash = null,
         )
@@ -615,8 +676,199 @@ internal data class ImageEditorDocument(
         collage.cells.forEach { add(it.assetId) }
     }
 
+    /** 校验当前可见渲染/导出所需的全部素材文件是否真实存在，绝不静默跳过缺失原图或图片水印。 */
+    fun findMissingAssets(resolveFile: (EditorAsset) -> java.io.File): List<MissingAssetInfo> = buildList {
+        fun check(assetId: String, roleLabel: String) {
+            val asset = assets[assetId]
+            if (asset == null) {
+                add(MissingAssetInfo(assetId, roleLabel, assetId))
+                return
+            }
+            val file = runCatching { resolveFile(asset) }.getOrNull()
+            if (file == null || !file.isFile || file.length() <= 0L) {
+                add(MissingAssetInfo(assetId, roleLabel, asset.displayName))
+            }
+        }
+        if (collage.mode != CollageMode.NONE && collage.cells.size >= 2) {
+            collage.cells.forEachIndexed { idx, cell -> check(cell.assetId, "拼图第 ${idx + 1} 张") }
+        } else {
+            layers.filter { it.visible }.forEach { layer ->
+                if (layer is EditorLayer.BaseImageLayer) check(layer.assetId, "底图")
+            }
+        }
+        layers.filter { it.visible }.forEach { layer ->
+            if (layer is EditorLayer.ImageOverlayLayer) check(layer.assetId, "贴图“${layer.name}”")
+        }
+        if (watermark.enabled && watermark.mode == WatermarkMode.IMAGE && watermark.imageAssetId != null) {
+            check(watermark.imageAssetId, "图片水印")
+        }
+    }
+
     fun baseLayer(): EditorLayer.BaseImageLayer? =
         layers.firstOrNull { it is EditorLayer.BaseImageLayer } as? EditorLayer.BaseImageLayer
+
+    /** 按偏移量平移画板内所有底图与叠加标注坐标（用于扩展/裁切画板而不拉伸底图）。 */
+    fun shiftArtboardContent(dx: Float, dy: Float, newWidth: Int, newHeight: Int, backgroundColorArgb: Int): ImageEditorDocument {
+        val oldW = canvas.width.coerceAtLeast(1).toFloat()
+        val oldH = canvas.height.coerceAtLeast(1).toFloat()
+        val shiftedLayers = layers.map { layer ->
+            when (layer) {
+                is EditorLayer.BaseImageLayer -> {
+                    val contentW = if (layer.contentWidthDocUnits > 0f) layer.contentWidthDocUnits else oldW
+                    val contentH = if (layer.contentHeightDocUnits > 0f) layer.contentHeightDocUnits else oldH
+                    layer.copy(
+                        contentWidthDocUnits = contentW,
+                        contentHeightDocUnits = contentH,
+                        offsetXDocUnits = layer.offsetXDocUnits + dx,
+                        offsetYDocUnits = layer.offsetYDocUnits + dy,
+                    )
+                }
+                is EditorLayer.ImageOverlayLayer -> layer.copy(
+                    transform = layer.transform.copy(x = layer.transform.x + dx, y = layer.transform.y + dy),
+                )
+                is EditorLayer.TextLayer -> layer.copy(
+                    transform = layer.transform.copy(x = layer.transform.x + dx, y = layer.transform.y + dy),
+                )
+                is EditorLayer.ShapeLayer -> layer.copy(
+                    transform = layer.transform.copy(x = layer.transform.x + dx, y = layer.transform.y + dy),
+                )
+                is EditorLayer.DrawLayer -> layer.copy(
+                    strokes = layer.strokes.map { s ->
+                        s.copy(points = s.points.map { p -> PointNorm(p.x + dx, p.y + dy) })
+                    },
+                )
+                is EditorLayer.PrivacyEffectLayer -> layer.copy(
+                    regions = layer.regions.map { r ->
+                        r.copy(points = r.points.map { p -> PointNorm(p.x + dx, p.y + dy) })
+                    },
+                )
+                is EditorLayer.LocalAdjustmentLayer -> {
+                    val cxDoc = layer.centerX * oldW + dx
+                    val cyDoc = layer.centerY * oldH + dy
+                    layer.copy(
+                        centerX = (cxDoc / newWidth.coerceAtLeast(1)).coerceIn(-0.5f, 1.5f),
+                        centerY = (cyDoc / newHeight.coerceAtLeast(1)).coerceIn(-0.5f, 1.5f),
+                        radiusX = (layer.radiusX * oldW / newWidth.coerceAtLeast(1)).coerceIn(0.02f, 2f),
+                        radiusY = (layer.radiusY * oldH / newHeight.coerceAtLeast(1)).coerceIn(0.02f, 2f),
+                        brushRegions = layer.brushRegions.map { r ->
+                            r.copy(points = r.points.map { p -> PointNorm(p.x + dx, p.y + dy) })
+                        },
+                    )
+                }
+            }
+        }
+        return copy(
+            canvas = canvas.copy(width = newWidth, height = newHeight, backgroundColorArgb = backgroundColorArgb),
+            layers = shiftedLayers,
+        )
+    }
+
+    /** 将全部图层、笔迹、隐私区域与景深半径按比例缩放，确保仅超分底图后叠加标注保持完全一致的相对几何。 */
+    fun scaleDocumentCoordinates(scaleX: Float, scaleY: Float): ImageEditorDocument {
+        val avgScale = kotlin.math.sqrt((scaleX * scaleY).toDouble()).toFloat().coerceAtLeast(1e-3f)
+        val scaledLayers = layers.map { layer ->
+            when (layer) {
+                is EditorLayer.BaseImageLayer -> layer.copy(
+                    contentWidthDocUnits = if (layer.contentWidthDocUnits > 0f) layer.contentWidthDocUnits * scaleX else 0f,
+                    contentHeightDocUnits = if (layer.contentHeightDocUnits > 0f) layer.contentHeightDocUnits * scaleY else 0f,
+                    offsetXDocUnits = layer.offsetXDocUnits * scaleX,
+                    offsetYDocUnits = layer.offsetYDocUnits * scaleY,
+                )
+                is EditorLayer.ImageOverlayLayer -> layer.copy(
+                    transform = layer.transform.copy(x = layer.transform.x * scaleX, y = layer.transform.y * scaleY),
+                    widthDocUnits = layer.widthDocUnits * scaleX,
+                    heightDocUnits = layer.heightDocUnits * scaleY,
+                    cornerRadiusDocUnits = layer.cornerRadiusDocUnits * avgScale,
+                )
+                is EditorLayer.TextLayer -> layer.copy(
+                    transform = layer.transform.copy(x = layer.transform.x * scaleX, y = layer.transform.y * scaleY),
+                    fontSizeDocUnits = layer.fontSizeDocUnits * avgScale,
+                    maxWidthDocUnits = layer.maxWidthDocUnits * scaleX,
+                    strokeWidthDocUnits = layer.strokeWidthDocUnits * avgScale,
+                    shadowRadiusDocUnits = layer.shadowRadiusDocUnits * avgScale,
+                )
+                is EditorLayer.ShapeLayer -> layer.copy(
+                    transform = layer.transform.copy(x = layer.transform.x * scaleX, y = layer.transform.y * scaleY),
+                    widthDocUnits = layer.widthDocUnits * scaleX,
+                    heightDocUnits = layer.heightDocUnits * scaleY,
+                    strokeWidthDocUnits = layer.strokeWidthDocUnits * avgScale,
+                    cornerRadiusDocUnits = layer.cornerRadiusDocUnits * avgScale,
+                )
+                is EditorLayer.DrawLayer -> layer.copy(
+                    transform = layer.transform.copy(x = layer.transform.x * scaleX, y = layer.transform.y * scaleY),
+                    strokes = layer.strokes.map { s ->
+                        s.copy(
+                            points = s.points.map { p -> PointNorm(p.x * scaleX, p.y * scaleY) },
+                            widthDocUnits = s.widthDocUnits * avgScale,
+                        )
+                    },
+                )
+                is EditorLayer.PrivacyEffectLayer -> layer.copy(
+                    transform = layer.transform.copy(x = layer.transform.x * scaleX, y = layer.transform.y * scaleY),
+                    blockSizeDocUnits = layer.blockSizeDocUnits * avgScale,
+                    blurRadiusDocUnits = layer.blurRadiusDocUnits * avgScale,
+                    regions = layer.regions.map { r ->
+                        r.copy(
+                            points = r.points.map { p -> PointNorm(p.x * scaleX, p.y * scaleY) },
+                            brushWidthDocUnits = r.brushWidthDocUnits * avgScale,
+                        )
+                    },
+                )
+                is EditorLayer.LocalAdjustmentLayer -> layer.copy(
+                    transform = layer.transform.copy(x = layer.transform.x * scaleX, y = layer.transform.y * scaleY),
+                    brushRegions = layer.brushRegions.map { r ->
+                        r.copy(
+                            points = r.points.map { p -> PointNorm(p.x * scaleX, p.y * scaleY) },
+                            brushWidthDocUnits = r.brushWidthDocUnits * avgScale,
+                        )
+                    },
+                )
+            }
+        }
+        return copy(
+            layers = scaledLayers,
+            depthBlur = depthBlur.copy(radiusDocUnits = depthBlur.radiusDocUnits * avgScale),
+        )
+    }
+}
+
+internal val EditorLayer.supportsTransform: Boolean
+    get() = when (this) {
+        is EditorLayer.ImageOverlayLayer,
+        is EditorLayer.TextLayer,
+        is EditorLayer.ShapeLayer,
+        is EditorLayer.DrawLayer,
+        is EditorLayer.PrivacyEffectLayer,
+        -> true
+        is EditorLayer.BaseImageLayer,
+        is EditorLayer.LocalAdjustmentLayer,
+        -> false
+    }
+
+internal val EditorLayer.supportsBlendMode: Boolean
+    get() = when (this) {
+        is EditorLayer.ImageOverlayLayer,
+        is EditorLayer.TextLayer,
+        is EditorLayer.ShapeLayer,
+        is EditorLayer.DrawLayer,
+        -> true
+        is EditorLayer.BaseImageLayer,
+        is EditorLayer.PrivacyEffectLayer,
+        is EditorLayer.LocalAdjustmentLayer,
+        -> false
+    }
+
+internal val EditorLayer.supportsReorder: Boolean
+    get() = this !is EditorLayer.BaseImageLayer
+
+internal fun EditorLayer.withBlendMode(blendMode: BlendModeKind): EditorLayer = when (this) {
+    is EditorLayer.BaseImageLayer -> this
+    is EditorLayer.ImageOverlayLayer -> copy(blendMode = blendMode)
+    is EditorLayer.TextLayer -> copy(blendMode = blendMode)
+    is EditorLayer.DrawLayer -> copy(blendMode = blendMode)
+    is EditorLayer.ShapeLayer -> copy(blendMode = blendMode)
+    is EditorLayer.PrivacyEffectLayer -> this
+    is EditorLayer.LocalAdjustmentLayer -> this
 }
 
 internal fun EditorLayer.withVisibility(visible: Boolean): EditorLayer = when (this) {
@@ -666,16 +918,25 @@ internal fun EditorLayer.duplicateWithNewId(): EditorLayer {
     val newId = UUID.randomUUID().toString()
     val shifted = transform.copy(x = transform.x + 24f, y = transform.y + 24f)
     return when (this) {
-        is EditorLayer.BaseImageLayer -> EditorLayer.ImageOverlayLayer(
-            id = newId, name = "$name 副本", visible = visible, locked = false,
-            opacity = opacity, blendMode = blendMode, transform = shifted,
-            assetId = assetId, widthDocUnits = 400f, heightDocUnits = 400f,
-        )
+        is EditorLayer.BaseImageLayer -> {
+            val w = if (contentWidthDocUnits > 0f) contentWidthDocUnits else 400f
+            val h = if (contentHeightDocUnits > 0f) contentHeightDocUnits else 400f
+            EditorLayer.ImageOverlayLayer(
+                id = newId, name = "$name 副本", visible = visible, locked = false,
+                opacity = opacity, blendMode = blendMode,
+                transform = LayerTransform(x = offsetXDocUnits + w * 0.5f + 24f, y = offsetYDocUnits + h * 0.5f + 24f),
+                assetId = assetId, widthDocUnits = w, heightDocUnits = h,
+            )
+        }
         is EditorLayer.ImageOverlayLayer -> copy(id = newId, name = "$name 副本", locked = false, transform = shifted)
         is EditorLayer.TextLayer -> copy(id = newId, name = "$name 副本", locked = false, transform = shifted)
         is EditorLayer.DrawLayer -> copy(id = newId, name = "$name 副本", locked = false, transform = shifted)
         is EditorLayer.ShapeLayer -> copy(id = newId, name = "$name 副本", locked = false, transform = shifted)
         is EditorLayer.PrivacyEffectLayer -> copy(id = newId, name = "$name 副本", locked = false, transform = shifted)
-        is EditorLayer.LocalAdjustmentLayer -> copy(id = newId, name = "$name 副本", locked = false, transform = shifted)
+        is EditorLayer.LocalAdjustmentLayer -> copy(
+            id = newId, name = "$name 副本", locked = false,
+            centerX = (centerX + 0.05f).coerceIn(0f, 1f),
+            centerY = (centerY + 0.05f).coerceIn(0f, 1f),
+        )
     }
 }

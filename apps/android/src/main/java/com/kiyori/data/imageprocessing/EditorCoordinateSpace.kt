@@ -1,7 +1,12 @@
 package com.kiyori.data.imageprocessing
 
 import android.graphics.Matrix
+import android.graphics.Paint
 import android.graphics.RectF
+import android.graphics.Typeface
+import android.text.Layout
+import android.text.StaticLayout
+import android.text.TextPaint
 import kotlin.math.abs
 import kotlin.math.cos
 import kotlin.math.max
@@ -115,10 +120,17 @@ internal object EditorCoordinateMath {
         return crop.copy(left = l, top = t, right = r, bottom = b)
     }
 
-    /** 按目标宽高比（如 1:1, 16:9）居中适配当前文档画布的裁剪框。 */
-    fun fitCropAspect(docWidth: Int, docHeight: Int, targetAspect: Float, presetName: String): CropSpec {
-        require(docWidth > 0 && docHeight > 0 && targetAspect > 0f && targetAspect.isFinite())
-        val docAspect = docWidth.toFloat() / docHeight.toFloat()
+    /** 按目标宽高比（如 1:1, 16:9）居中适配当前旋转后的未裁剪参考画布（F13）。 */
+    fun fitCropAspect(
+        refWidth: Int,
+        refHeight: Int,
+        targetAspect: Float,
+        presetName: String,
+        customW: Float = 0f,
+        customH: Float = 0f,
+    ): CropSpec {
+        require(refWidth > 0 && refHeight > 0 && targetAspect > 0f && targetAspect.isFinite())
+        val docAspect = refWidth.toFloat() / refHeight.toFloat()
         val (wNorm, hNorm) = if (targetAspect > docAspect) {
             1f to (docAspect / targetAspect)
         } else {
@@ -133,7 +145,110 @@ internal object EditorCoordinateMath {
                 right = left + wNorm,
                 bottom = top + hNorm,
                 aspectPreset = presetName,
+                customAspectWidth = if (customW > 0f) customW else targetAspect,
+                customAspectHeight = if (customH > 0f) customH else 1f,
             ),
+        )
+    }
+
+    /** 解析当前裁剪预设对应的锁定像素宽高比；自由比例返回 null（F13）。 */
+    fun resolveLockedAspectRatio(crop: CropSpec, refWidth: Int, refHeight: Int): Float? {
+        val safeRefAspect = refWidth.coerceAtLeast(1).toFloat() / refHeight.coerceAtLeast(1).toFloat()
+        return when (crop.aspectPreset) {
+            "FREE", "" -> null
+            "ORIGINAL" -> safeRefAspect
+            "1:1" -> 1f
+            "4:3" -> 4f / 3f
+            "3:2" -> 3f / 2f
+            "16:9" -> 16f / 9f
+            "9:16" -> 9f / 16f
+            "CUSTOM", "SWAPPED" -> {
+                if (crop.customAspectWidth > 0f && crop.customAspectHeight > 0f) {
+                    crop.customAspectWidth / crop.customAspectHeight
+                } else {
+                    val curW = (crop.right - crop.left) * refWidth.coerceAtLeast(1)
+                    val curH = (crop.bottom - crop.top) * refHeight.coerceAtLeast(1)
+                    if (curW > 1e-3f && curH > 1e-3f) curW / curH else null
+                }
+            }
+            else -> null
+        }
+    }
+
+    /**
+     * 拖动裁剪手柄或平移裁剪框：
+     * - 自由比例独立调整对应边；
+     * - 锁定比例（1:1 / 16:9 / 原比例 / 自定义）在任意角点拖动时严格保持目标像素比例并钳制在 [0, 1] 内（F13）。
+     */
+    fun dragCropHandle(
+        crop: CropSpec,
+        handle: String,
+        dxNorm: Float,
+        dyNorm: Float,
+        refWidth: Int,
+        refHeight: Int,
+    ): CropSpec {
+        if (handle == "crop:move") {
+            val w = (crop.right - crop.left).coerceAtLeast(MIN_CROP_SPAN)
+            val h = (crop.bottom - crop.top).coerceAtLeast(MIN_CROP_SPAN)
+            val nl = (crop.left + dxNorm).coerceIn(0f, 1f - w)
+            val nt = (crop.top + dyNorm).coerceIn(0f, 1f - h)
+            return crop.copy(left = nl, top = nt, right = nl + w, bottom = nt + h)
+        }
+        val lockedAspect = resolveLockedAspectRatio(crop, refWidth, refHeight)
+        if (lockedAspect == null) {
+            val next = when (handle) {
+                "crop:tl" -> crop.copy(left = crop.left + dxNorm, top = crop.top + dyNorm)
+                "crop:tr" -> crop.copy(right = crop.right + dxNorm, top = crop.top + dyNorm)
+                "crop:bl" -> crop.copy(left = crop.left + dxNorm, bottom = crop.bottom + dyNorm)
+                "crop:br" -> crop.copy(right = crop.right + dxNorm, bottom = crop.bottom + dyNorm)
+                else -> crop
+            }
+            return clampCrop(next)
+        }
+
+        // 锁定比例：wNorm / hNorm = lockedAspect / refAspect
+        val refAspect = refWidth.coerceAtLeast(1).toFloat() / refHeight.coerceAtLeast(1).toFloat()
+        val normRatio = (lockedAspect / refAspect).coerceIn(0.02f, 50f)
+
+        val anchorX = when (handle) {
+            "crop:tl", "crop:bl" -> crop.right
+            "crop:tr", "crop:br" -> crop.left
+            else -> return crop
+        }
+        val anchorY = when (handle) {
+            "crop:tl", "crop:tr" -> crop.bottom
+            "crop:bl", "crop:br" -> crop.top
+            else -> return crop
+        }
+        val signX = if (handle == "crop:tl" || handle == "crop:bl") -1f else 1f
+        val signY = if (handle == "crop:tl" || handle == "crop:tr") -1f else 1f
+
+        val rawW = if (signX < 0f) anchorX - (crop.left + dxNorm) else (crop.right + dxNorm) - anchorX
+        val rawH = if (signY < 0f) anchorY - (crop.top + dyNorm) else (crop.bottom + dyNorm) - anchorY
+        val maxW = if (signX < 0f) anchorX else 1f - anchorX
+        val maxH = if (signY < 0f) anchorY else 1f - anchorY
+
+        // 按主导轴驱动另一轴，同时满足两轴边界与最小跨度约束
+        val minW = max(MIN_CROP_SPAN, MIN_CROP_SPAN * normRatio)
+        val minH = max(MIN_CROP_SPAN, MIN_CROP_SPAN / normRatio)
+        val maxWByH = maxH * normRatio
+        val upperW = min(maxW, maxWByH)
+        if (upperW < minW || maxH < minH) return crop
+
+        val candidateW = if (abs(dxNorm) >= abs(dyNorm)) rawW else rawH * normRatio
+        val finalW = candidateW.coerceIn(minW, upperW)
+        val finalH = (finalW / normRatio).coerceIn(minH, maxH)
+
+        val left = if (signX < 0f) anchorX - finalW else anchorX
+        val right = if (signX < 0f) anchorX else anchorX + finalW
+        val top = if (signY < 0f) anchorY - finalH else anchorY
+        val bottom = if (signY < 0f) anchorY else anchorY + finalH
+        return crop.copy(
+            left = left.coerceIn(0f, 1f),
+            top = top.coerceIn(0f, 1f),
+            right = right.coerceIn(0f, 1f),
+            bottom = bottom.coerceIn(0f, 1f),
         )
     }
 
@@ -155,18 +270,24 @@ internal object EditorCoordinateMath {
         return ImageSize(newW, newH)
     }
 
-    /**
-     * 计算文档画布经过旋转/拉直/裁剪后的有效像素尺寸（不含最终 ExportSettings 缩放）。
-     */
-    fun effectiveDocumentSize(canvas: EditorCanvas): ImageSize {
+    /** 计算文档经过 90° 旋转和可选拉直扩展后的未裁剪参考尺寸（裁剪编辑空间的稳定参照，F12/F13）。 */
+    fun rotatedUncroppedSize(canvas: EditorCanvas): ImageSize {
         val quarterSwapped = ((canvas.rotationQuarterTurns % 4 + 4) % 4) % 2 == 1
-        val baseW = if (quarterSwapped) canvas.height else canvas.width
-        val baseH = if (quarterSwapped) canvas.width else canvas.height
-        val rotated = if (canvas.expandOnRotate && abs(canvas.straightenDegrees) > 1e-3f) {
+        val baseW = if (quarterSwapped) canvas.height.coerceAtLeast(1) else canvas.width.coerceAtLeast(1)
+        val baseH = if (quarterSwapped) canvas.width.coerceAtLeast(1) else canvas.height.coerceAtLeast(1)
+        return if (canvas.expandOnRotate && abs(canvas.straightenDegrees) > 1e-3f) {
             rotatedBoundingSize(baseW, baseH, canvas.straightenDegrees)
         } else {
             ImageSize(baseW, baseH)
         }
+    }
+
+    /**
+     * 计算文档画布经过旋转/拉直/裁剪后的有效像素尺寸（不含最终 ExportSettings 缩放）。
+     */
+    fun effectiveDocumentSize(canvas: EditorCanvas, ignoreCrop: Boolean = false): ImageSize {
+        val rotated = rotatedUncroppedSize(canvas)
+        if (ignoreCrop) return rotated
         val crop = clampCrop(canvas.crop)
         val outW = max(1, (rotated.width * (crop.right - crop.left)).roundToInt())
         val outH = max(1, (rotated.height * (crop.bottom - crop.top)).roundToInt())
@@ -174,32 +295,33 @@ internal object EditorCoordinateMath {
     }
 
     /**
-     * 构造从“文档逻辑坐标”到“输出像素坐标（目标 width x height）”的统一仿射矩阵。
-     * 所有图层、画笔、文字、形状、马赛克及触控反算都使用这同一矩阵，消除预览与导出漂移。
+     * 构造从“文档逻辑坐标”到“输出像素坐标（目标 width x height）”的统一变换矩阵（含透视单应、镜像、旋转、裁剪、缩放，F11）。
+     * 渲染引擎与画布触控反算、对象命中、选中框和实时笔画预览共用这同一矩阵，彻底消除透视/裁剪漂移。
      */
     fun buildDocumentToOutputMatrix(
         canvas: EditorCanvas,
         outputWidth: Int,
         outputHeight: Int,
+        ignoreCrop: Boolean = false,
     ): Matrix {
         val docW = canvas.width.coerceAtLeast(1).toFloat()
         val docH = canvas.height.coerceAtLeast(1).toFloat()
         val quarterTurns = ((canvas.rotationQuarterTurns % 4) + 4) % 4
-        val quarterSwapped = quarterTurns % 2 == 1
-        val rotBaseW = if (quarterSwapped) docH else docW
-        val rotBaseH = if (quarterSwapped) docW else docH
-        val postRotSize = if (canvas.expandOnRotate && abs(canvas.straightenDegrees) > 1e-3f) {
-            rotatedBoundingSize(rotBaseW.roundToInt(), rotBaseH.roundToInt(), canvas.straightenDegrees)
-        } else {
-            ImageSize(rotBaseW.roundToInt(), rotBaseH.roundToInt())
-        }
-        val crop = clampCrop(canvas.crop)
+        val postRotSize = rotatedUncroppedSize(canvas)
+        val crop = if (ignoreCrop) CropSpec() else clampCrop(canvas.crop)
         val cropLeft = crop.left * postRotSize.width
         val cropTop = crop.top * postRotSize.height
         val cropW = (crop.right - crop.left) * postRotSize.width
         val cropH = (crop.bottom - crop.top) * postRotSize.height
 
         return Matrix().apply {
+            // 0. 透视四角矫正（单应矩阵，在文档坐标空间最先作用，F11）
+            if (!canvas.perspective.isIdentity()) {
+                val persp = buildPerspectiveMatrix(canvas.perspective, docW, docH)
+                if (persp != null) {
+                    set(persp)
+                }
+            }
             // 1. 移到文档中心
             postTranslate(-docW * 0.5f, -docH * 0.5f)
             // 2. 镜像
@@ -212,7 +334,9 @@ internal object EditorCoordinateMath {
             // 4. 移到旋转后包围盒左上角
             postTranslate(postRotSize.width * 0.5f, postRotSize.height * 0.5f)
             // 5. 裁剪偏移
-            postTranslate(-cropLeft, -cropTop)
+            if (!ignoreCrop) {
+                postTranslate(-cropLeft, -cropTop)
+            }
             // 6. 缩放到输出尺寸
             postScale(
                 outputWidth.toFloat() / cropW.coerceAtLeast(1e-4f),
@@ -220,6 +344,52 @@ internal object EditorCoordinateMath {
             )
         }
     }
+
+    /** 使用与渲染引擎一致的 StaticLayout 真实测量文字图层宽高（文档逻辑单位），替代字符数粗估。 */
+    fun measureTextLayerDocBounds(layer: EditorLayer.TextLayer): Pair<Float, Float> {
+        if (layer.text.isEmpty()) return 40f to max(24f, layer.fontSizeDocUnits)
+        return try {
+            val typefaceStyle = when {
+                layer.bold && layer.italic -> Typeface.BOLD_ITALIC
+                layer.bold -> Typeface.BOLD
+                layer.italic -> Typeface.ITALIC
+                else -> Typeface.NORMAL
+            }
+            val baseTypeface = when (layer.fontFamilyName) {
+                "serif" -> Typeface.SERIF
+                "monospace" -> Typeface.MONOSPACE
+                else -> Typeface.SANS_SERIF
+            }
+            val paint = TextPaint(Paint.ANTI_ALIAS_FLAG or Paint.SUBPIXEL_TEXT_FLAG).apply {
+                textSize = max(4f, layer.fontSizeDocUnits)
+                typeface = Typeface.create(baseTypeface, typefaceStyle)
+            }
+            val maxW = max(paint.textSize * 2f, layer.maxWidthDocUnits).roundToInt()
+            val align = when (layer.alignment) {
+                TextAlignKind.LEFT -> Layout.Alignment.ALIGN_NORMAL
+                TextAlignKind.CENTER -> Layout.Alignment.ALIGN_CENTER
+                TextAlignKind.RIGHT -> Layout.Alignment.ALIGN_OPPOSITE
+            }
+            val layout = StaticLayout.Builder.obtain(layer.text, 0, layer.text.length, paint, maxW)
+                .setAlignment(align)
+                .setLineSpacing(0f, layer.lineSpacingMultiplier.coerceIn(0.8f, 2.5f))
+                .setIncludePad(false)
+                .build()
+            var actualWidth = 0f
+            for (i in 0 until layout.lineCount) {
+                actualWidth = max(actualWidth, layout.getLineWidth(i))
+            }
+            val pad = paint.textSize * 0.28f
+            max(actualWidth + pad * 2f, 24f) to max(layout.height.toFloat() + pad * 1.4f, 24f)
+        } catch (_: Throwable) {
+            val approxW = min(layer.maxWidthDocUnits, max(layer.fontSizeDocUnits * 2f, layer.text.length * layer.fontSizeDocUnits * 0.65f))
+            val approxH = max(layer.fontSizeDocUnits * 1.4f, layer.text.lines().size * layer.fontSizeDocUnits * layer.lineSpacingMultiplier)
+            approxW to approxH
+        }
+    }
+
+    fun isCollageTemplateCompatible(template: CollageGridTemplate, imageCount: Int): Boolean =
+        imageCount in template.minImages..template.maxImages
 
     /** 安全的矩阵求逆；遇到不可逆奇异矩阵返回 null，避免 NaN/Infinity 扩散。 */
     fun invertSafe(matrix: Matrix): Matrix? {

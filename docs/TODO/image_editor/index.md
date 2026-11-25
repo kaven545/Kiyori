@@ -45,7 +45,83 @@ status: verification_pending
 
 ## 未验证边界（`verification_pending`）
 
-- Android 真机系统相册通过 `ACTION_EDIT` 唤起 `ImageEditorActivity` 及不同 OEM 相册对返回只读 URI / `EXTRA_OUTPUT` 的实际兼容表现。
-- 真机触控单指涂鸦与双指缩放仲裁、IME 软键盘弹出遮挡、TalkBack 读屏焦点回流、宽屏/折叠屏铰链安全区实测。
-- 超大分辨率图片（接近 32MP）在真机上的实际峰值堆内存、渲染帧率与温控表现。
+- Android 真机系统相册通过 `ACTION_EDIT` 唤起 `ImageEditorActivity` 及不同 OEM 相册（截断型 `EXTRA_OUTPUT` provider、只读 URI 返回权限）的实际兼容表现。
+- Android 8–9（API 26–28）真机通过 SAF `OpenDocumentTree` 选择目标文件夹批量导出与逐项 `CreateDocument` 的真实权限与往返表现。
+- 真机触控单指涂鸦与双指缩放仲裁、IME 软键盘弹出/收起高度变化与焦点保持、系统预测返回（Predictive Back）、TalkBack 读屏焦点回流、宽屏/折叠屏铰链安全区实测。
+- 超大分辨率图片（48MP–128MP 区域解码与接近 32MP 导出）在真机上的实际峰值堆内存、渲染帧率与温控表现。
 - RealSR NCNN/MNN 在真机 Vulkan/OpenCL/CPU 后端的推理速度、画质与透明图合并质量，以及相册/SAF/第三方应用延迟读取分享副本表现。
+
+## 第二轮深度优化与 F01–F43 闭环（2026-11-25）
+
+- **基线**：`main` @ `7ce1ec5ea1ed9a6f51b78c73521524fc997df9f2`（2026-11-25），工作区干净。
+- **范围**：逐项修复深度源码审查确认的 F01–F43 全部 43 项缺陷与 UI/交互/返回/性能/可靠性缺口，不改动 `versionName = "0.1.0"` / `versionCode = 1`，不改动根 `README.md` / `README.en.md`，不改动 `libraries/terminal` 或 Nightmare Mobile 原版源码。
+
+### 布局预算、工具层级与统一返回规则
+
+- **响应式布局预算（`EditorNavigationAndLayoutRules.resolveEditorLayoutBudget`）**：
+  - 窄屏与中等窗口（`< 840dp` 竖屏及 600dp 窗口，且窄窗弹出 IME 导致可用高度 `< 440dp` 时强制锁定 `COMPACT_PORTRAIT`）采用主画布 + 底部 6 分组工具栏 + 可折叠二级抽屉面板，600dp 画布宽度占满主区域（离线实测 `>= 540dp`）；
+  - 手机横屏（`width >= 600dp && height < 440dp`）采用 `COMPACT_LANDSCAPE`（画布居中 + 右侧紧凑面板）；
+  - 宽屏（`width >= 840dp && height >= 480dp`）采用 `EXPANDED_THREE_PANE`（左侧分组导轨 + 中央画布 + 右侧检查器）；
+  - `EditorViewportState` 提升至自适应布局壳外，旋转/切断点保留缩放平移。
+- **6 分组工具层级（`EditorToolGroup`）**：`基础`（裁剪/几何/尺寸/画布）、`色彩`（调节/曲线/滤镜）、`标注`（文字/涂鸦/形状）、`隐私`（马赛克/虚化）、`组合`（图层/水印/拼图）、`增强`（AI 超分/批量）；二级面板固定顶栏（`取消`/`应用` 占位稳定、展开/收起、关闭），Snackbar 锚定顶部安全区；导出抽屉采用固定头部 + 独立滚动表单 + 固定底部主操作栏并统一关闭后延迟启动系统选择器/分享。
+- **统一九层返回协议（`resolveEditorBackDecision`）**：忙碌任务确认取消 -> 关闭导出抽屉/系统弹窗 -> 退出吸色 -> 未应用工具草案三选一确认（应用并继续 / 放弃更改 / 继续编辑）-> 关闭已展开无草案面板 -> 批量模式先回启动页 -> 未导出主画布离开确认 -> 安全退出路由。
+
+### F01–F43 逐项闭环台账
+
+| 编号 | 关键修复与涉及源码 | 宿主验证证据 | 状态 |
+| --- | --- | --- | --- |
+| F01 | `ImageEditorActivity.checkUriWritableWithoutOpening` 移除 `"w"` 描述符探针，改用 Intent 标志与只读 `DocumentsContract` 查询 | `f01_actionEditWithExtraOutputNeverOpensWriteDescriptorOnEntryOrCancel`（截断型 Provider 0 次写打开、字节零变化） | 宿主通过（真机 OEM 待验） |
+| F02 | 新增非导出 `InternalGalleryImageEditorActivity`；导出 `ImageEditorActivity` 拒绝伪造内部 Action、`EXTRA_INTERNAL_FILE_PATH` 与 `file://` | `f02_exportedActivityRejectsForgedInternalGalleryActionAndFilePath` | 宿主通过 |
+| F03 | `ImageEditorViewModel.saveCurrentDraftNow` / `onHostStopped` / `onCleared` 均保存屏幕可见的 `effectiveDocument` | `f03_manualSaveDraftPreservesVisibleUnappliedToolDraft` | 宿主通过 |
+| F04 | `ImageEditorDocument.persistGeneration`（排除于 `contentHash`）+ `ImageDraftStore` 磁盘头与单调版本保护 | `f04_sameRevisionConflictRejectedWhileHigherPersistGenerationSucceeds` | 宿主通过 |
+| F05 | `ImageDraftStore` 同规范目录进程内共享 `StoreCoordinator` 与会话级 lease ID | `f05_twoStoreInstancesShareDirectoryCoordinatorAndRespectLeases` | 宿主通过 |
+| F06 | 独立图片水印导入 `importWatermarkImage` + `WatermarkPreset.imageAsset` 跨文档复用与 GC 保护 | `f06_f24_imageWatermarkImportPresetGcProtectionAndCrossDocReuse` | 宿主通过 |
+| F07 | `ExportSettings.explicitResize` 区分自然裁剪尺寸与用户显式缩放 | `f07_cropFollowsNaturalSizeUnlessUserExplicitlyResizes` | 宿主通过 |
+| F08 | `ImageRenderPlan` 放开 128MP 输入预检，32MP 上限仅约束最终输出 | `f08_f09_48MpSupportsPreviewDownsizeAndRegionCropPlan` | 宿主通过 |
+| F09 | `ImageRenderPlan.sourceCropRegion` + `ImageFiles.decodeRegionIfSupported` 支持超大图小区域 1:1 区域解码 | `f08_f09_48MpSupportsPreviewDownsizeAndRegionCropPlan` | 宿主通过（真机大图内存待验） |
+| F10 | `BaseImageLayer` 内容尺寸/偏移 + `ArtboardAnchor` 9 点锚点 + `shiftArtboardContent` 非重采样扩展画板 | `f10_expandingArtboardKeepsOriginalPixelsUnstretchedAndShiftsAnnotations` | 宿主通过 |
+| F11 | `EditorCoordinateMath.buildDocumentToOutputMatrix` 统一纳入透视单应矩阵 + 画布四角手柄与数值面板 | `f11_f13_perspectiveInUnifiedMatrixAndLockedAspectCropDrag` | 宿主通过 |
+| F12 | 裁剪态使用 `ignoreCrop=true` 未裁剪旋转底图空间与完整蒙版参照 | `ImageEditorLayoutTest`（`05-crop-16x9-360-1.0x-dark`）+ 单测 | 宿主通过 |
+| F13 | `EditorCoordinateMath.resolveLockedAspectRatio` + `dragCropHandle` 锁定真实像素比例拖拽 | `f11_f13_perspectiveInUnifiedMatrixAndLockedAspectCropDrag` | 宿主通过 |
+| F14 | `measureTextLayerDocBounds` 使用真实 `StaticLayout` 度量，图层命中/拖拽统一走逆透视矩阵 | `ImageEditorCoordinateAndModelTest` + `f11_f13` | 宿主通过（真机触控待验） |
+| F15 | `commitDirect` 在存在未应用草案时先原子提交草案再执行离散命令，消除撤销断层 | `f15_discreteActionAfterLiveDraftLeavesCompleteUndoChain` | 宿主通过 |
+| F16 | 切工具与返回共用未应用草案三选一确认（应用并继续 / 放弃更改 / 继续编辑） | `f16_f17_unifiedBackStateMachineAndToolSwitchDraftPrompt` | 宿主通过 |
+| F17 | 批量模式（无文档或有文档）按统一返回状态机先回启动页或画布，不直接退出路由 | `f16_f17_unifiedBackStateMachineAndToolSwitchDraftPrompt` | 宿主通过 |
+| F18 | `EditorCanvasStage` 使用稳定 `pointerInput(doc?.documentId)` + `rememberUpdatedState` + `try/finally` + `mutableStateListOf` | 源码审查 + `ImageEditorLayoutTest` | 宿主通过（真机触控待验） |
+| F19 | `ImageEditorActivity` 经 `onSaveInstanceState` 保存/恢复请求，`ImageEditorViewModel` 接入 `SavedStateHandle` 恢复会话草稿 | 源码审查 + `ImageEditorStateTest` | 宿主通过（进程强杀待验） |
+| F20 | `resolveExternalConflict("save_and_open")` 同步等待原草稿落盘后再打开新请求 | `ImageEditorStateTest.externalRequestConflictProtectsUnsavedDraftAndConsumesRequestOnce` | 宿主通过 |
+| F21 | 忙碌期间拒绝外部离散/草案修改；独占任务内部统一经 `commitDirectInternal` / `updateToolDraftInternal` 落状态 | `ImageEditorStateTest` + `ImageEditorDeepRegressionTest` | 宿主通过 |
+| F22 | 预览与后台结果在 `mutable.update` 内原子校验 latest-wins 代际，丢弃过期帧并回收位图 | 源码审查 + `ImageEditorStateTest` | 宿主通过 |
+| F23 | 拆分 `statusMessageId` / `errorMessageId` 防互相覆盖；`ON_RESUME` 重置 `activeLauncherToken` | `f23_f25_independentErrorMessageAndAtomicEyedropperDelivery` | 宿主通过 |
+| F24 | 跨文档复用图片水印预设自动将预设素材注入目标文档 `assets` | `f06_f24_imageWatermarkImportPresetGcProtectionAndCrossDocReuse` | 宿主通过 |
+| F25 | 原子 `EyedropperSampleEvent(seq, target, colorArgb)` 投递给涂鸦/形状/文字/隐私工具 | `f23_f25_independentErrorMessageAndAtomicEyedropperDelivery` | 宿主通过 |
+| F26 | 已有文档多图导入弹出 `pendingMultiImageImport` 去向确认 + 拼图 `appendCollageAssets` + 失败清理 | `f26_multiImageImportWithOpenDocPromptsIntentInsteadOfDroppingExtras` | 宿主通过 |
+| F27 | `applyAiUpscaleResultOnMain` 仅超分底图时按倍率同步缩放文字/形状/涂鸦/隐私/局部调节坐标与字号 | `f27_f28_aiUpscaleScalesAnnotationsAndCompositeDoesNotDoubleWatermark` | 宿主通过 |
+| F28 | 合成画面超分后自动关闭独立水印开关，避免二次叠加烤入 | `f27_f28_aiUpscaleScalesAnnotationsAndCompositeDoesNotDoubleWatermark` | 宿主通过 |
+| F29 | `findMissingAssets` 导出前置校验 + `ImageRenderEngine` 正式导出抛错 / 预览显式占位 + `ImageFiles` 流 `use {}` 确定关闭 | `f29_missingBaseAssetFailsExportExplicitly` | 宿主通过 |
+| F30 | 底图锁定底层不可上移、锁定图层受保护、补齐局部调色/文字混合模式/图层变换渲染 | `f30_f33_f35_layerGuardsFormatSwitchAndPrivacyBrushIsolation` | 宿主通过 |
+| F31 | 批量导出补齐 Android 26–28 SAF 目标目录树 `writeToDocumentTree`、逐项另存与一键分享 | 源码审查 + `EditorToolPanels` + `ImageFiles` | 宿主通过（API 26–28 真机 SAF 待验） |
+| F32 | 批量记账纳入 `paramsFingerprint` 与 `inFlightItemId`，崩溃窗口标 `PENDING_VERIFICATION`，参数变化重置身份 | `f32_batchParameterChangeResetsBatchIdentity` | 宿主通过 |
+| F33 | 切换无损格式（PNG / 无损 WebP）自动清空隐藏 `targetMaxBytes`，输入控件补齐内联范围提示与焦点保护 | `f30_f33_f35_layerGuardsFormatSwitchAndPrivacyBrushIsolation` | 宿主通过 |
+| F34 | 画布实现真实 100% 像素缩放、按住原图对比与统一视口分屏对比分割线 | `EditorCanvasStage` + `ImageEditorLayoutTest` | 宿主通过（真机手势待验） |
+| F35 | 每次新建纯色/隐私遮挡区域独立保存颜色与参数，不反向修改旧隐私层 | `f30_f33_f35_layerGuardsFormatSwitchAndPrivacyBrushIsolation` | 宿主通过 |
+| F36 | 外部 `ACTION_EDIT` 结果交付严格安排在本地状态与草稿落盘之后执行 | `ImageEditorViewModel.exportCopyForCallerResult` / `exportToCallerOutput` | 宿主通过 |
+| F37 | `resolveEditorLayoutBudget` 修复 600dp 挤压与窄窗 IME 误切三栏，提升 `EditorViewportState` | `f37_adaptiveLayoutBudgetRespectsCanvasSpaceAndImeSafety` + `13-upscale-600-1.0x-dark` | 宿主通过 |
+| F38 | 15 工具收拢为 6 分组底栏与分组导轨，统一工具切换与二级子工具栏 | `ImageEditorLayoutTest`（中/英文 6 分组断言） | 宿主通过 |
+| F39 | 二级面板固定操作顶栏（`取消`/`应用`、折叠/展开、关闭）消除空间跳动 | `ImageEditorLayoutTest`（`03`/`04`/`05`/`06`/`07`/`08`/`09`/`15`） | 宿主通过 |
+| F40 | `EditorExportSheet` 固定顶栏 + 滚动正文（移除重复 `imePadding`）+ 固定底栏 + `onHidden` 延迟外部启动 + `confirmDismiss` | `ImageEditorLayoutTest`（`10-export-sheet-360-1.0x-light`）+ `KiyoriBottomDrawerMigrationContractTest` | 宿主通过 |
+| F41 | `ImageEditorActivity` 接入宿主 `KiyoriTheme`（主题、自定义字体/字号、状态栏外观与系统栏） | 源码审查 + 编译/实包通过 | 宿主通过（真机外观待验） |
+| F42 | 中英文字符串资源补全、48dp 色块勾选态与删除触控区、`focusable()` 快捷键支持 | `15-english-locale-360-1.0x-light` + 资源编译 | 宿主通过（TalkBack/外接键盘待验） |
+| F43 | Snackbar 锚定顶部不遮底栏；启动页宽屏两栏与 320dp+2.0x `FlowRow` 折行防截断；全链路像素热循环零每像素装箱分配 | `01a-hub-empty-320-2.0x-light`（人工复核零截断）+ 15 组离线截图 | 宿主通过 |
+
+### 第二轮验收与证据（2026-11-25 本机宿主观察）
+
+| 验证项 | 命令或产物 | 结果 |
+| --- | --- | --- |
+| 定向 JVM / 像素 / 状态 / 深度回归 / 多断点布局测试 | `.\gradlew.bat :app:testDebugUnitTest --tests "com.kiyori.data.imageprocessing.*" --tests "com.kiyori.feature.toolbox.screens.imageprocessing.*" --tests "com.kiyori.feature.toolbox.ToolboxImageMigrationTest" --tests "com.kiyori.feature.toolbox.ToolboxRouteRegistryTest" --tests "com.kiyori.feature.toolbox.ToolboxCatalogTest" --tests "com.kiyori.feature.toolbox.ToolboxPreferencesTest" --tests "com.kiyori.ui.components.KiyoriBottomDrawerMigrationContractTest" --no-daemon --console=plain` | **105 / 105 PASS**（0 失败，0 错误，0 跳过；含新增 19 项 `ImageEditorDeepRegressionTest` 与 16 组 `ImageEditorLayoutTest` 生产 Composable 离线场景及人工复核 PNG 截图） |
+| 串行 Debug APK 构建 | `.\gradlew.bat :app:assembleDebug --no-daemon --console=plain` | **BUILD SUCCESSFUL**（2m 19s，唯一 launcher 与脚本代理/播放器运行时打包核验通过） |
+| 实际 Debug APK | `build/android/app/outputs/apk/debug/app-debug.apk` | `709,885,935` bytes（2026-11-25 15:18:13 +08:00），`com.kiyori / 0.1.0 / 1`，SHA-256 `65598a8c934cb1bb4214d16aa119850dcfd9928cbe14b3f90e0f6162e44891aa` |
+| RealSR 实包审计 | `.\.venv\Scripts\python.exe -B tools/realsr_runtime/audit_apk.py build/android/app/outputs/apk/debug/app-debug.apk` | **PASS**（30 模型预设、权重未打包、13 个隔离 ELF 全部 16 KB 对齐、C++ 闭合与校验和通过、`deviceVerified=false`） |
+| 正式开发准备检查 | `.\.venv\Scripts\python.exe -B ci/script/check_formal_readiness.py --repository . --require-main` | **PASS** |
+| 文档检查 | `.\.venv\Scripts\python.exe -B ci/script/check_documentation.py --repository . --base 7ce1ec5ea1ed9a6f51b78c73521524fc997df9f2` | **617 个文件，0 个问题** |
+| 空白/格式检查 | `git diff --check` | **0 个问题** |
