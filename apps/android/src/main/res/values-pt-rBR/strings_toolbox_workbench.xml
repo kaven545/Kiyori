@@ -2,6 +2,10 @@
 <resources>
     <string name="anima_title">Geração de imagens</string>
     <string name="anima_description">Criação offline · Vários modelos · Dimensity / Snapdragon / CPU / GPU</string>
+    <string name="image_editor_title">Editor de imagens</string>
+    <string name="image_editor_description">Editor unificado com corte, ajustes, curvas, filtros, desenho, texto, mosaico, desfoque, marca d\'água, colagem, tamanho, lote e super-resolução IA local</string>
+    <string name="image_editor_activity_label">Editor de Imagens Kiyori</string>
+    <string name="image_editor_share_label">Abrir no Editor de Imagens Kiyori</string>
     <string name="image_stitch_title">Unir imagens</string>
     <string name="image_stitch_description">Una imagens na horizontal ou vertical, ajuste a ordem e o espaçamento e exporte</string>
     <string name="image_compress_title">Reduzir imagens</string>

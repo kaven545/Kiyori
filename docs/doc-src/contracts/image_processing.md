@@ -3,77 +3,59 @@ document_type: contract
 status: active
 ---
 
-# 图片处理工作台
+# 统一图片编辑器与图片处理
 
-本合同定义工具箱图片拼接、缩小和放大的会话、图像、模型和导出边界。
-图片生成继续委托原 Anima 路由、作品和模型 owner，不迁移数据。
+本合同定义工具箱统一“图片编辑”（`toolbox.image_editor`）、多来源入口、非破坏文档、坐标与单一渲染计划、本地草稿持久化、批量处理、AI 超分和可靠导出边界。
+图片生成继续由 `:nightmare` 进程的 Nightmare Mobile 原版入口与存储持有，不迁移生成作品或模型。
 
-## 目录与会话
+## 目录、偏好迁移与多入口
 
-`IMAGE` 组默认位于 TEXT 和 AI 之间，旧完整系统顺序自动补插。
-生成的稳定 ID `toolbox.anima_local_generation` 只改展示名；新工具稳定 ID 为
-`toolbox.image_stitch`、`toolbox.image_compress`、`toolbox.image_upscale`，
-显示图片拼接、图片缩小、图片放大。一次性迁移只改旧 AI 归属，保留用户自定义组、常用、颜色和快捷。
+- 工具箱默认 `IMAGE` 分组位于 `TEXT` 和 `AI` 之间，仅展示两个可见工具：“图片生成”（`toolbox.anima_local_generation`）和“图片编辑”（`toolbox.image_editor`）。
+- 旧三个工具 `toolbox.image_stitch`、`toolbox.image_compress`、`toolbox.image_upscale` 从可见目录退役，仅保留隐藏兼容路由别名（`Screen.ImageStitch` / `Screen.ImageCompress` / `Screen.ImageUpscale`）以映射进入同一统一编辑器并定位到对应初始工具（拼图/尺寸/超分）。
+- `mergeImageEditorToolPreferences` 在 `ToolboxPreferences` 首次发出前原子执行、纯函数幂等：收藏与 AI 抽屉快捷项按原顺序映射并去重（显式空列表保持为空）；颜色与分组归属采用新 ID 显式值优先，其次按 `stitch -> compress -> upscale` 确定性继承；`categoryOrders` 统一去重并清理非最终归属组的跨组幽灵占位；保留用户自定义分组、分组顺序、折叠与展示模式。
+- 所有入口共用同一状态所有者 `ImageEditorViewModel` 与 `ImageEditorScreen`：
+  - 工具箱与旧三工具兼容路由经 `com.kiyori.integration.imageprocessing` 挂载；
+  - 内置文件管理/图库查看器（`FileManagerImageViewer`）提供“编辑”动作，启动 `ImageEditorActivity` 并在返回后保持原图库队列、位置与目录来源；
+  - 独立 `ImageEditorActivity` 仅注册 `image/*` 的 `ACTION_EDIT` 与显式标签“在 Kiyori 图片编辑中打开”的 `ACTION_SEND` / `ACTION_SEND_MULTIPLE`，保留 `MainActivity` 原有 AI 附件分享与通用 `ACTION_VIEW`；
+  - 外部 `ACTION_EDIT` 默认通过“保存副本”返回只读 `FileProvider` URI；若调用方提供独立且可写的 `MediaStore.EXTRA_OUTPUT`（与源 URI 不同），仅作为显式可选目标，绝不静默覆盖原图，且失败时绝不删除非本应用新建的外部文档；
+  - 外部请求按一次性 `requestId` 消费，若当前存在未导出草稿则弹出冲突仲裁（保存草稿并打开 / 作为图层添加 / 取消），不静默覆盖活动文档。
 
-各路由 `ImageWorkbenchViewModel` 持有输入、参数和任务，调度前同步占位、冻结参数。
-运行时禁止修改表单；取消等待处理与原生进程退出后结束。路由隐藏、进入后台和销毁请求取消，
-清理等待旧任务结束。失败保留上次完整结果，参数变化后标明旧结果，原图对比使用完成任务的快照。
-UI 复用 Kiyori 的 Material 3 语义颜色与形状，提供可滚动表单、对比和双指预览。
+## 非破坏文档、坐标与单一渲染计划
 
-## 图像语义
+- 持久化文档 `ImageEditorDocument` 采用版本化 schema（当前 `v1`），包含画布几何、私有素材引用表、有序图层栈（底图、图片叠加、文字、涂鸦、形状、隐私遮挡、局部调节）、15 项非线性/空间调色参数、RGB/分通道单调三次 Hermite 曲线、HSL 6 分色、10 套内置滤镜预设、景深虚化、水印、拼图布局及导出设置。
+- 撤销/重做通过唯一命令事务提交（上限 50 步），保存结构快照而非全尺寸位图；滑杆连续拖动、单笔绘制与对象拖拽均在草案期实时预览，确认后合并为单条原子历史；取消草案不落历史。已导出状态基于视觉内容摘要 `contentHash()` 判断：导出修订 `N` 后继续编辑到 `N+1` 显示未导出，撤销回相同视觉内容时准确识别为已导出。
+- `EditorCoordinateMath` 与 `ViewportTransform` 是唯一坐标真源：视口缩放/平移仅影响查看；文档逻辑坐标与输出像素坐标通过同一正/逆矩阵转换（不可逆奇异矩阵安全拒绝），保证“先画后裁”与“先裁后画”在预览和导出完全一致；透视矫正强制校验四边形凸性与非退化面积。
+- `ImageRenderPlan` 编译不可变渲染计划，由 CPU 参考引擎 `ImageRenderEngine` 在 API 26–36 统一执行（不以 API 31/33 限定的 `RenderEffect`/`RuntimeShader` 或截屏 View 冒充导出，不用单个 4×5 `ColorMatrix` 冒充阴影/高光/曲线/清晰度/锐化/降噪）：
+  1. 底图或长图/网格拼图合成（EXIF 归一、sRGB `ARGB_8888`）；
+  2. 非线性全局调色（EV 曝光、中调亮度、对比度、亮度加权高光/阴影/白场/黑场、色温/色调、饱和度与自然饱和度）、曲线 LUT、HSL 6 分色及按 `intensity` 混合的滤镜（强度 0 严格恒等）；
+  3. 空间算法：边缘保护双边降噪、清晰度局部对比、预乘 alpha 反差蒙版锐化、分块带 halo 邻域预乘近似高斯景深虚化（零接缝、无透明黑边）、径向暗角；
+  4. 有序图层合成：隐私层（马赛克/局部虚化/纯色遮挡）采样下方已合成像素并烤入栅格；涂鸦层在离屏画布执行橡皮擦除，绝不破坏底图；文字层采用 `StaticLayout` 统一排版；
+  5. 透视/镜像/旋转/拉直/裁剪；
+  6. 单点九宫格或平铺水印（默认不自动添加品牌水印，时间戳在导出开始时冻结）；
+  7. 按 `ExportSettings` 重采样并编码。
 
-`ImageFiles` 只读取系统选择器的 content URI 并复制到私有会话缓存，不修改原文件。
-读取真实尺寸与 EXIF 方向，处理为 sRGB 软件位图；动画明确按静态首帧处理。
-当前选择最多 24 张、单张 200 MiB、累计 512 MiB，输入最多 1.28 亿像素。
-输出单边最多 32768、总计 3200 万像素；分配前另查实际堆内存和磁盘余量。
+## 图像输入、安全边界与编码
 
-拼接支持横纵、排序、原尺寸居中、等边对齐、间距、边距与透明／黑／白底色。
-等边使用最小交叉边，保持比例；Long 算术校验完整画布后才分配。
-缩小支持像素、百分比与品质控制；锁定比例时批量共用最后编辑的宽或高，保持各自比例，
-解锁后统一指定宽高。百分比按每张原图分别等比计算，不取首张尺寸套用整批。
-开始处理前校验全部目标尺寸和缩放方向，任一图片无效时不开始解码；界面说明图片序号与原因。
-一键压缩使用 JPEG 80 并保持各自原始像素，文件增大也必须如实显示。
-放大支持直接修改像素与 AI 两种方式；缩小拒绝任一边增大，放大拒绝任一边减小。
-输出 JPEG／WebP／PNG，JPEG 按底色合成，透明底色转白；PNG 无损。输出不复制 EXIF 定位信息。
+- 外部导入优先使用系统 Photo Picker，辅以 SAF 文件选择器，不额外索取全图库权限；`ImageFiles.import(uri)` 仅接受 `content://` URI，内置图库受信任文件走受约束的 `importTrustedInternalAsset`（拒绝符号链接并复制到私有受管素材目录）。
+- 识别真实文件头与解码能力，不依赖扩展名；支持 JPEG、PNG、WebP 及设备可解码静态 HEIF/AVIF；动画 GIF/WebP 按静态首帧导入并明确提示；当前工作空间为 sRGB SDR，不宣称保留动画、RAW 或 HDR gain map。
+- 保留既有安全上限：单次最多 24 张、单张 200 MiB、累计 512 MiB；输入最多 1.28 亿像素；输出单边最多 32768、总计 3200 万像素；分配前以 `Long` 算术预检堆内存峰值与磁盘可用空间。
+- 尺寸工具支持自由双向缩放（像素 1–32768 或百分比 1–800%），普通插值缩放与 AI 超分明确区分；批量模式对每张图片保持各自原比例，执行前整批预检并以“第 N 张”报错，支持逐项成功/失败/取消状态及失败重试跳过已发布项。
+- 导出支持 JPEG、PNG、WebP（API 30+ 支持 WebP 有损/无损切换），并核验真实文件头、非空与解码尺寸；PNG 严格无损不展示虚假品质滑杆；JPEG 透明区域按选定不透明底色合成（透明默认转白）；指定目标文件大小上限时采用有限二分品质搜索，绝不悄悄缩小像素，无法达标时如实报告最小结果；默认清除 GPS/EXIF，仅在用户开启“保留非敏感拍摄信息（仅 JPEG）”时按白名单复制并重写方向与尺寸。
 
-## 模型与原生进程
+## 本地草稿、并发与文件归属
 
-参考 `tumuyan/RealSR-NCNN-Android@0eb16763761e46f55c6223439ca1ad20216bc4ab`。
-`PrepareRealSrRuntimeTask` 验证官方 1.13.2 APK 的固定长度和 SHA-256，只提取
-RealSR、RealCUGAN、MNN CLI 和依赖白名单，检查 AArch64 与 16 KB LOAD 对齐。
-程序进入 nativeLibraryDir，依赖以不可直接加载的 `.gzip` 数据打包，避免 AGP 对 `.gz` 自动解压；校验解压长度和摘要后
-写入独立私有目录，避免与宿主 MNN／NCNN／C++ 运行时混合加载。
-使用 argv 及既有父线程生命周期 launcher 执行，不使用 shell，不把远端 APK 当程序安装。
+- 草稿与私有素材持久化在 `KiyoriPaths.imageEditorDraftsDir` / `imageEditorAssetsDir` / `imageEditorPresetsDir`（位于 `filesDir`，不放临时 `cacheDir`）。
+- `ImageDraftStore` 采用 `.tmp` + `fsync` + `.json.bak` + `ATOMIC_MOVE` 原子保存、修订单调保护、删除墓碑防迟到复活、未知高版本 schema 拒绝覆盖、路径穿越与符号链接拒绝；素材垃圾回收严格受活跃 lease（当前文档、撤销/重做栈、导出、批量、AI）保护。
+- 预览采用 latest-wins 校验 `(sessionId, documentId, revision, draftSeq, jobId)`，先快速交互预览再自动精算高清帧，旧任务晚到直接回收；进入系统选择器、SAF 或分享触发的 `ON_STOP` 不会取消或销毁活动编辑状态。
+- 相册导出在 Android 29+ 使用 MediaStore `IS_PENDING` 发布，失败只清理本次新建项；Android 26–28 使用 SAF `CreateDocument`；分享使用 `KiyoriPaths.imageProcessingShareDir` 独立只读副本与 `FileProvider`，退出编辑器不立即删除，按过期策略清理。
 
-模型清单有 30 个参考预设，倍率与降噪绑定真实文件；所有权重按需下载，APK 只有元数据。
-`RealSrModels` 经既有 DOWNLOADS 代理获取固定 ZIP 数据段；HTTPS 206、Content-Range、
-总归档长度必须吻合，压缩断点可继续。解压检查长度和 SHA-256，原子发布单文件，全部就绪才可执行。
-运行前再次验证全部权重；文件锁覆盖下载、使用、删除。删除拒绝链接，只处理所选固定私有目录。
-目录计算归 `KiyoriPaths`。更换发布包时需重新生成元数据并审查，不能漂移到 latest。
+## 模型与原生超分进程
 
-NCNN 提供 CPU／Vulkan、分块、线程、TTA；MNN 提供 CPU／Vulkan／OpenCL 和分块，
-内部实际设备调度仍归其运行时。失败不自动切换后端，退出码、文件和输出倍率都需吻合。
-取消先终止进程再释放模型锁，一小时超时明确失败。进程正文不写日志，仅投影数值进度。
-AI 缩小尚未接入：CAR 官方实现依赖 CUDA 自定义采样算子，未核验 Android 格式与算子；
-插值、de-nearest 或先超分再缩小不能标成学习式缩小。
+- 完整保留 `tumuyan/RealSR-NCNN-Android@0eb16763761e46f55c6223439ca1ad20216bc4ab`（1.13.2）隔离运行链：`PrepareRealSrRuntimeTask` 校验固定长度与 SHA-256、AArch64 与 16 KB 对齐；独立子进程 argv 无 shell 执行；`RealSrModels` 经 `DOWNLOADS` 代理按需 Range 断点下载并校验 SHA-256 与文件锁。
+- AI 超分支持作用于底图或当前合成画面，生成可撤销的派生素材而不覆盖原图；完成后留在同一编辑文档，可继续编辑并由统一导出器编码为 JPEG/PNG/WebP。
+- 对含透明通道图片，`RealSrRunner.runWithAlphaPreservation` 拆分 RGB 与 Alpha：RGB 由 AI 模型超分，Alpha 同步双线性插值放大并合成 RGBA，避免透明区域静默变黑/变白，并在结果文案中明确说明。
 
-## 导出与验证
+## 验证边界
 
-MediaStore 先创建 IS_PENDING，完整写入后发布，失败只清理本次新项；批量逐张记录成功，重试跳过。
-SAF CreateDocument 另存当前图，失败仅清理本次文档。分享复制到独立缓存，以 FileProvider
-临时只读授权，避免会话退出使接收方立即失去文件。Android 26–28 使用 SAF，29 起提供相册保存。
-结果是会话缓存，退出前提示保存，不复制生成作品库。另存与相册成功分别记账，展示已保存数量；
-失败保留完整结果和已保存状态，相册重试跳过本会话已发布项。分享只授予副本读取权限。
-
-工作台固定底部提供处理／取消和结果定位，表单可独立滚动；透明结果使用棋盘底色，
-原图和结果支持全屏、双指缩放及双击复位。模型列表支持用途／倍率搜索和已安装筛选。
-下载离开页面时停止当前请求并保留断点，需返回后显式继续，不表示后台仍在下载。
-
-图片生成的统一作品页继续读取既有 `AnimaResultStore`，提供原始 PNG 另存、相册和分享。
-Android 26–28 通过系统文档选择器另存；相册成功逐项记账，重试跳过本会话已发布项。
-创建目标失败或取消只回收本次新项，清理失败保留诊断；导出不改作品参数与原图。
-
-几何、偏好迁移、清单、Range、断点、校验、argv 和构建白名单由定向测试覆盖。
-真实解码、方向、GPU／CPU 推理与图片质量、Material 布局、读屏、相册／SAF／分享、
-生命周期及温度仍为 `verification_pending`。证据见[工具箱专项](../../TODO/toolbox_refinement/index.md)，
-操作见[工具箱指南](../../user-guide/toolbox.md)。
+- 坐标、迁移、几何、模型清单、Range/断点、RealSR argv、真实像素（非线性调色、曲线、滤镜、马赛克、虚化、橡皮、分块 halo、8 类 EXIF、格式文件头与目标体积）、草稿故障注入、意图解码、状态机及多断点/深浅/大字体生产 Composable 布局截图均由定向自动测试覆盖。
+- 真机系统相册 `ACTION_EDIT` 唤起与 OEM 返回、触控/双指/IME/TalkBack 现场、大图真机峰值内存与发热、RealSR GPU/CPU 实际推理及延迟分享读取仍为 `verification_pending`，详见[统一图片编辑器专项](../../TODO/image_editor/index.md)与[工具箱指南](../../user-guide/toolbox.md#图片处理)。

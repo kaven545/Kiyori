@@ -163,25 +163,32 @@ sealed class Screen(
         }
     }
 
-    data object ImageStitch : Screen(navItem = NavItem.Toolbox, titleRes = R.string.image_stitch_title) {
+    data object ImageEditor : Screen(navItem = NavItem.Toolbox, titleRes = R.string.image_editor_title, usesEmbeddedSettingsTopBar = true) {
         @Composable
         override fun Content(navController: NavController, navigateTo: ScreenNavigationHandler, onGoBack: () -> Unit,
             hasBackgroundImage: Boolean, onLoading: (Boolean) -> Unit, onError: (String) -> Unit, onGestureConsumed: (Boolean) -> Unit) {
-            com.kiyori.integration.imageprocessing.ImageStitchRoute()
+            com.kiyori.integration.imageprocessing.ImageEditorRoute(onBack = onGoBack)
         }
     }
-    data object ImageCompress : Screen(navItem = NavItem.Toolbox, titleRes = R.string.image_compress_title) {
+    data object ImageStitch : Screen(navItem = NavItem.Toolbox, titleRes = R.string.image_stitch_title, usesEmbeddedSettingsTopBar = true) {
         @Composable
         override fun Content(navController: NavController, navigateTo: ScreenNavigationHandler, onGoBack: () -> Unit,
             hasBackgroundImage: Boolean, onLoading: (Boolean) -> Unit, onError: (String) -> Unit, onGestureConsumed: (Boolean) -> Unit) {
-            com.kiyori.integration.imageprocessing.ImageShrinkRoute()
+            com.kiyori.integration.imageprocessing.ImageStitchRoute(onBack = onGoBack)
         }
     }
-    data object ImageUpscale : Screen(navItem = NavItem.Toolbox, titleRes = R.string.image_upscale_title) {
+    data object ImageCompress : Screen(navItem = NavItem.Toolbox, titleRes = R.string.image_compress_title, usesEmbeddedSettingsTopBar = true) {
         @Composable
         override fun Content(navController: NavController, navigateTo: ScreenNavigationHandler, onGoBack: () -> Unit,
             hasBackgroundImage: Boolean, onLoading: (Boolean) -> Unit, onError: (String) -> Unit, onGestureConsumed: (Boolean) -> Unit) {
-            com.kiyori.integration.imageprocessing.ImageEnlargeRoute()
+            com.kiyori.integration.imageprocessing.ImageShrinkRoute(onBack = onGoBack)
+        }
+    }
+    data object ImageUpscale : Screen(navItem = NavItem.Toolbox, titleRes = R.string.image_upscale_title, usesEmbeddedSettingsTopBar = true) {
+        @Composable
+        override fun Content(navController: NavController, navigateTo: ScreenNavigationHandler, onGoBack: () -> Unit,
+            hasBackgroundImage: Boolean, onLoading: (Boolean) -> Unit, onError: (String) -> Unit, onGestureConsumed: (Boolean) -> Unit) {
+            com.kiyori.integration.imageprocessing.ImageEnlargeRoute(onBack = onGoBack)
         }
     }
 

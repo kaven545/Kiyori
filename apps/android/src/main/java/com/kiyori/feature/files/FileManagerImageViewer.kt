@@ -188,6 +188,24 @@ internal fun FileManagerImageViewer(initial: GalleryImage, queue: List<GalleryIm
                                 }
                             }
                             Text("${position + 1} / ${images.size}", Modifier.padding(start = 12.dp), style = MaterialTheme.typography.labelMedium)
+                            Spacer(Modifier.width(4.dp))
+                            FilledTonalButton(
+                                onClick = {
+                                    com.kiyori.integration.imageprocessing.launchGalleryImageEditor(
+                                        context = context,
+                                        uri = current.uri,
+                                        internalFilePath = current.uri.takeIf { it.scheme == "file" }?.path,
+                                        displayName = current.name,
+                                    )
+                                },
+                                enabled = !writing,
+                                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+                                modifier = Modifier.heightIn(min = 38.dp),
+                            ) {
+                                Icon(Icons.Rounded.Edit, null, Modifier.size(16.dp))
+                                Spacer(Modifier.width(4.dp))
+                                Text("编辑", style = MaterialTheme.typography.labelLarge)
+                            }
                         }
                     }
                 }

@@ -2,6 +2,10 @@
 <resources>
     <string name="anima_title">이미지 생성</string>
     <string name="anima_description">오프라인 창작 · 다중 모델 · Dimensity / Snapdragon / CPU / GPU</string>
+    <string name="image_editor_title">이미지 편집</string>
+    <string name="image_editor_description">자르기, 보정, 커브, 필터, 그리기, 텍스트, 모자이크, 블러, 워터마크, 콜라주, 크기 조절, 일괄 처리 및 로컬 AI 업스케일 통합 편집기</string>
+    <string name="image_editor_activity_label">Kiyori 이미지 편집</string>
+    <string name="image_editor_share_label">Kiyori 이미지 편집에서 열기</string>
     <string name="image_stitch_title">이미지 이어 붙이기</string>
     <string name="image_stitch_description">여러 이미지를 가로 또는 세로로 이어 붙이고 순서와 여백을 조정한 뒤 내보냅니다</string>
     <string name="image_compress_title">이미지 축소</string>

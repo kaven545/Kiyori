@@ -2,6 +2,10 @@
 <resources>
     <string name="anima_title">Penjanaan imej</string>
     <string name="anima_description">Ciptaan luar talian · Pelbagai model · Dimensity / Snapdragon / CPU / GPU</string>
+    <string name="image_editor_title">Editor imej</string>
+    <string name="image_editor_description">Editor imej bersepadu dengan pangkas, pelarasan, lengkung, penapis, lukisan, teks, mozek, kabur, tera air, kolaj, saiz, kelompok dan AI setempat</string>
+    <string name="image_editor_activity_label">Editor Imej Kiyori</string>
+    <string name="image_editor_share_label">Buka dalam Editor Imej Kiyori</string>
     <string name="image_stitch_title">Cantum imej</string>
     <string name="image_stitch_description">Cantum beberapa imej secara mendatar atau menegak, laraskan susunan dan ruang, kemudian eksport</string>
     <string name="image_compress_title">Kecilkan imej</string>

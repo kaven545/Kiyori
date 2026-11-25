@@ -172,7 +172,7 @@ path = "apps/android/src/main/java/com/kiyori/integration/imageprocessing/**"
 owner = "kiyori-image-processing-integration"
 sync_zone = "C"
 phase = "image-processing"
-allowed_import_roots = ["com.kiyori.integration.imageprocessing", "com.kiyori.feature.toolbox.screens.imageprocessing"]
+allowed_import_roots = ["com.kiyori.integration.imageprocessing", "com.kiyori.feature.toolbox.screens.imageprocessing", "com.kiyori.data.imageprocessing"]
 forbidden_import_roots = ["com.kiyori.app"]
 forbid_inherited_runtime = true
 

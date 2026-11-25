@@ -4,6 +4,9 @@
 
 ## 最近整理
 
+2026-11-25 [统一专业图片编辑器](image_editor/index.md)：
+将工具箱“图片拼接、图片缩小、图片放大”完整合并为统一原生“图片编辑”（`toolbox.image_editor`），默认 `IMAGE` 组仅展示“图片生成、图片编辑”，迁移旧三工具偏好与兼容路由；实现非破坏版本化文档、统一坐标与单一 CPU 渲染计划、15 项非线性调色/曲线/HSL/10 套滤镜/画笔/形状/文字/马赛克/虚化/水印/图层/拼图/双向缩放/目标体积压缩/批量/AI 超分透明通道保护、本地原子草稿及内置图库与独立 `ACTION_EDIT` 入口；真机现场验收保持 `verification_pending`。
+
 2026-11-25 [工具箱剪辑深度优化与专业化重构](media_studio_refinement/index.md)：
 统一 `MediaRenderPlan` 时间轴/预览/导出真源，修复 F01–F26 全部导出滤镜图、时长、构图、持久化竞态与 AI 事务缺陷，
 补齐双通道转场预览、视口虚拟化时间轴、关键帧、变速曲线、蒙版混合与侧链闪避，并通过 JVM 与宿主 FFmpeg 9.0.2 实际渲染回归；
@@ -57,6 +60,7 @@
 | 工具箱 | [全部工具 UI 与功能完善](toolbox_refinement/index.md) | 紧凑 Material 设计、子页面审查、任务生命周期与功能修复 |
 | 本地图片生成 | [多模型与设备适配](anima_local_generation/index.md) | MT6991 Harem / Neuron、MNN、骁龙 QNN / DiT、模型管理、统一创作与分阶段设备验收 |
 | 图片生成重做 | [Nightmare Mobile 原样内置](nightmare_mobile_integration/index.md) | 固定原版 UI/功能、独立模块与进程、环境准备、原入口替换和逐项一致性验收 |
+| 图片编辑 | [统一专业图片编辑器](image_editor/index.md) | 统一工具入口与迁移、非破坏文档/渲染真源、全套修图/拼图/批量/超分、草稿与多入口闭环 |
 | 音乐 | [内置音乐播放器移植](music_player_migration/index.md) | 统一播放底座、网易云、多源、本地音乐与同步分阶段实施 |
 | 番剧 | [Kazumi 番剧模块](kazumi_anime/index.md) | Bangumi 数据、Kazumi 规则、追番历史与原播放器/下载接入 |
 | 图标与色彩 | [全软件图标配色](icon_color_refinement/index.md) | 图标/颜色/资源清单、全局对比度与状态色；保留布局和空点击入口 |

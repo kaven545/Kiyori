@@ -10,9 +10,7 @@ import androidx.compose.material.icons.outlined.Dns
 import androidx.compose.material.icons.outlined.Forum
 import androidx.compose.material.icons.outlined.Book
 import androidx.compose.material.icons.outlined.Tune
-import androidx.compose.material.icons.outlined.ViewAgenda
-import androidx.compose.material.icons.outlined.PhotoSizeSelectSmall
-import androidx.compose.material.icons.outlined.AutoAwesome
+import androidx.compose.material.icons.outlined.PhotoFilter
 import androidx.compose.material.icons.outlined.ContentCut
 import androidx.compose.ui.graphics.vector.ImageVector
 import com.ai.assistance.operit.data.preferences.defaultToolboxGroups
@@ -58,9 +56,13 @@ private val pluginPresentations = mapOf(
 )
 private val presentations = mapOf(
     "toolbox.anima_local_generation" to ToolPresentation("图片生成", ToolboxCategory.IMAGE, "Nightmare Mobile 节点 工作流 本地图片生成 Anima SD1.5 SDXL Z-Image FLUX Qwen LoRA ControlNet 视频 生图 本地 离线 NPU 骁龙 天玑 CPU GPU 模型", "原版 Nightmare Mobile 本地图片与视频创作工作台"),
-    "toolbox.image_stitch" to ToolPresentation("图片拼接", ToolboxCategory.IMAGE, "横向 纵向 长图 合并 拼图", icon = Icons.Outlined.ViewAgenda),
-    "toolbox.image_compress" to ToolPresentation("图片缩小", ToolboxCategory.IMAGE, "图片压缩 大小 像素 尺寸 缩放 比例 重设大小 JPEG PNG WebP", icon = Icons.Outlined.PhotoSizeSelectSmall),
-    "toolbox.image_upscale" to ToolPresentation("图片放大", ToolboxCategory.IMAGE, "图片超分 AI 修改像素 RealSR NCNN MNN RealESRGAN RealCUGAN 放大 降噪 模型", icon = Icons.Outlined.AutoAwesome),
+    "toolbox.image_editor" to ToolPresentation(
+        "图片编辑",
+        ToolboxCategory.IMAGE,
+        "图片编辑 修图 相册编辑 裁剪 旋转 镜像 拉直 透视 调节 调色 曝光 对比度 曲线 HSL 滤镜 涂鸦 画笔 形状 文字 马赛克 虚化 隐私遮挡 水印 图层 贴图 拼接 拼图 长图 缩小 压缩 尺寸 缩放 放大 超分 AI RealSR NCNN MNN RealESRGAN RealCUGAN 降噪 格式转换 批量 JPEG PNG WebP",
+        "统一专业图片编辑器：裁剪、调色、曲线、滤镜、涂鸦、文字、马赛克、虚化、水印、拼图、尺寸压缩、批量处理与本地 AI 超分",
+        icon = Icons.Outlined.PhotoFilter,
+    ),
     "toolbox.memory_library" to ToolPresentation("记忆库", ToolboxCategory.AI, "记忆 日记 知识 文档 关系图谱 memory diary knowledge"),
     "toolbox.anime" to ToolPresentation("番剧", ToolboxCategory.CONTENT, "Kazumi 动漫 番组 推荐 时间表 追番 规则 搜索 历史"),
     "toolbox.bilibili" to ToolPresentation("哔哩哔哩", ToolboxCategory.CONTENT, "哔哩番剧 哔哩视频 B站 bilibili bilibilias bangumi 推荐 热门 动漫 国创 番剧 影视 电影 电视剧 纪录片 综艺 我的 搜索 点赞 投币 收藏 历史 追番 追剧 稍后再看 投稿 视频 音频 字幕 下载"),

@@ -10,10 +10,132 @@ import java.util.concurrent.TimeUnit
 
 internal data class RealSrOptions(val backend: String = "vulkan", val tile: Int = 64, val threads: Int = 2, val tta: Boolean = false)
 
+internal data class RealSrAlphaResult(
+    val product: ImageProduct,
+    val alphaInterpolated: Boolean,
+)
+
 /** 使用参考项目的完整 CLI 推理链；argv 无 shell，程序和宿主 MNN 不在同一进程。 */
 internal class RealSrRunner(private val context: Context, private val stopped: () -> Boolean) {
     @Volatile private var process: Process? = null
     fun cancel() { process?.destroy() }
+
+    /**
+     * 带透明通道保护的超分执行：
+     * - 纯不透明图片直接走标准 RealSR CLI。
+     * - 含真实透明像素的图片拆分 RGB 与 Alpha：RGB 交由 RealSR 模型超分，Alpha 使用双线性插值缩放到精确目标倍率后合成 RGBA，
+     *   避免引擎丢弃 alpha 导致透明区域静默变黑/变白，并在结果中明确告知 alphaInterpolated=true。
+     */
+    fun runWithAlphaPreservation(
+        input: WorkbenchImage,
+        model: RealSrModel,
+        models: RealSrModels,
+        options: RealSrOptions,
+        files: ImageFiles,
+        progress: (String, Float?) -> Unit,
+    ): RealSrAlphaResult {
+        files.checkCancelled()
+        val sourceBmp = files.decode(input.file, input.size)
+        var hasTransparency = false
+        try {
+            if (sourceBmp.hasAlpha()) {
+                val w = sourceBmp.width
+                val h = sourceBmp.height
+                val row = IntArray(w)
+                outer@ for (y in 0 until h) {
+                    if (y and 63 == 0) files.checkCancelled()
+                    sourceBmp.getPixels(row, 0, w, 0, y, w, 1)
+                    for (x in 0 until w) {
+                        if ((row[x] ushr 24) and 0xFF < 255) {
+                            hasTransparency = true
+                            break@outer
+                        }
+                    }
+                }
+            }
+            if (!hasTransparency) {
+                sourceBmp.recycle()
+                return RealSrAlphaResult(run(input, model, models, options, files, progress), alphaInterpolated = false)
+            }
+
+            // 透明图拆分：将 RGB 扁平化为不透明 PNG 供 AI 超分，同时保留 alpha 单独平滑放大
+            val w = sourceBmp.width
+            val h = sourceBmp.height
+            val expected = ImageSize(w * model.scale, h * model.scale).checked()
+            files.memory(input.size.pixels * 8L + expected.pixels * 12L)
+            val rgbBmp = android.graphics.Bitmap.createBitmap(w, h, android.graphics.Bitmap.Config.ARGB_8888)
+            val alphaBmp = android.graphics.Bitmap.createBitmap(w, h, android.graphics.Bitmap.Config.ARGB_8888)
+            val rgbFile = File(files.root, "sr-rgb-${java.util.UUID.randomUUID()}.png")
+            val mergedFile = File(files.root, "sr-rgba-${java.util.UUID.randomUUID()}.png")
+            var succeeded = false
+            try {
+                val row = IntArray(w)
+                val rgbRow = IntArray(w)
+                val alphaRow = IntArray(w)
+                for (y in 0 until h) {
+                    files.checkCancelled()
+                    sourceBmp.getPixels(row, 0, w, 0, y, w, 1)
+                    for (x in 0 until w) {
+                        val px = row[x]
+                        val a = (px ushr 24) and 0xFF
+                        // 对完全透明像素使用中性灰防边缘渗黑
+                        rgbRow[x] = if (a == 0) android.graphics.Color.rgb(128, 128, 128) else (0xFF000000.toInt() or (px and 0x00FFFFFF))
+                        alphaRow[x] = (0xFF shl 24) or (a shl 16) or (a shl 8) or a
+                    }
+                    rgbBmp.setPixels(rgbRow, 0, w, 0, y, w, 1)
+                    alphaBmp.setPixels(alphaRow, 0, w, 0, y, w, 1)
+                }
+                rgbFile.outputStream().use { check(rgbBmp.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it)) { "超分前 RGB 拆分编码失败。" } }
+                rgbBmp.recycle()
+                sourceBmp.recycle()
+
+                val rgbInput = WorkbenchImage(input.id, rgbFile, input.name, input.size, rgbFile.length())
+                val srRgbProduct = run(rgbInput, model, models, options, files, progress)
+                try {
+                    files.checkCancelled()
+                    progress("正在合并透明通道…", 0.96f)
+                    val srRgbBmp = files.decode(srRgbProduct.file, expected)
+                    val scaledAlpha = android.graphics.Bitmap.createScaledBitmap(alphaBmp, expected.width, expected.height, true)
+                    try {
+                        val outBmp = android.graphics.Bitmap.createBitmap(expected.width, expected.height, android.graphics.Bitmap.Config.ARGB_8888)
+                        try {
+                            val rgbLine = IntArray(expected.width)
+                            val aLine = IntArray(expected.width)
+                            for (y in 0 until expected.height) {
+                                if (y and 31 == 0) files.checkCancelled()
+                                srRgbBmp.getPixels(rgbLine, 0, expected.width, 0, y, expected.width, 1)
+                                scaledAlpha.getPixels(aLine, 0, expected.width, 0, y, expected.width, 1)
+                                for (x in 0 until expected.width) {
+                                    val a = (aLine[x] ushr 16) and 0xFF
+                                    rgbLine[x] = (a shl 24) or (rgbLine[x] and 0x00FFFFFF)
+                                }
+                                outBmp.setPixels(rgbLine, 0, expected.width, 0, y, expected.width, 1)
+                            }
+                            mergedFile.outputStream().use { check(outBmp.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it)) { "超分透明合成编码失败。" } }
+                            require(mergedFile.length() > 0L) { "超分透明合成输出为空。" }
+                            succeeded = true
+                            return RealSrAlphaResult(
+                                product = ImageProduct(mergedFile, expected, ImageOutputFormat.PNG, input.bytes, input.name),
+                                alphaInterpolated = true,
+                            )
+                        } finally { outBmp.recycle() }
+                    } finally {
+                        srRgbBmp.recycle()
+                        scaledAlpha.recycle()
+                    }
+                } finally {
+                    srRgbProduct.file.delete()
+                }
+            } finally {
+                if (!rgbBmp.isRecycled) rgbBmp.recycle()
+                if (!alphaBmp.isRecycled) alphaBmp.recycle()
+                rgbFile.delete()
+                if (!succeeded) mergedFile.delete()
+            }
+        } finally {
+            if (!sourceBmp.isRecycled) sourceBmp.recycle()
+        }
+    }
     fun run(input: WorkbenchImage, model: RealSrModel, models: RealSrModels, options: RealSrOptions,
         files: ImageFiles, progress: (String, Float?) -> Unit): ImageProduct = models.withLease(model) { directory ->
         models.verify(model, directory); files.checkCancelled()

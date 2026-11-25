@@ -4,7 +4,7 @@ private const val AUTOMATION = "toolbox.auto_glm_tool"
 private const val CONFIGURATION = "toolbox.auto_glm_one_click"
 
 internal fun mergeToolboxEntryPreferences(value: ToolboxDisplayPreferences) =
-    mergeAutomationToolPreferences(mergeBilibiliToolPreferences(value))
+    mergeImageEditorToolPreferences(mergeAutomationToolPreferences(mergeBilibiliToolPreferences(value)))
 
 /** 合并只移动工具引用；新入口的显式偏好优先，其余停用工具配置仍保留。 */
 internal fun mergeAutomationToolPreferences(value: ToolboxDisplayPreferences): ToolboxDisplayPreferences {

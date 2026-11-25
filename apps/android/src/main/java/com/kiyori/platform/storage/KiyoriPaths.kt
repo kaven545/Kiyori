@@ -28,6 +28,10 @@ object KiyoriPaths {
     fun imageProcessingRuntimeDir(context: Context): File = File(context.filesDir, "Kiyori/image-processing-runtime").apply { mkdirs() }
     fun imageProcessingSessionDir(context: Context): File = File(context.cacheDir, "image-processing/${java.util.UUID.randomUUID()}").apply { mkdirs() }
     fun imageProcessingShareDir(context: Context): File = File(context.cacheDir, "image-processing-share").apply { mkdirs() }
+    fun imageEditorDraftsDir(context: Context): File = ensureDir(File(context.filesDir, "Kiyori/image-editor/drafts"))
+    fun imageEditorAssetsDir(context: Context): File = ensureDir(File(context.filesDir, "Kiyori/image-editor/assets"))
+    fun imageEditorPresetsDir(context: Context): File = ensureDir(File(context.filesDir, "Kiyori/image-editor/presets"))
+    fun imageEditorCacheDir(context: Context): File = ensureDir(File(context.cacheDir, "image-editor"))
     fun mediaStudioProjectsDir(context: Context): File = ensureDir(File(context.filesDir, "Kiyori/media-studio/projects"))
     fun mediaStudioMediaDir(context: Context): File = ensureDir(File(context.filesDir, "Kiyori/media-studio/media"))
     fun mediaStudioCacheDir(context: Context): File = ensureDir(File(context.cacheDir, "media-studio"))

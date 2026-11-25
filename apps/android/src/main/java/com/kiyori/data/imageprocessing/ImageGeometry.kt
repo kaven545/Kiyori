@@ -20,6 +20,40 @@ internal data class ImagePlacement(val x: Int, val y: Int, val size: ImageSize)
 internal data class StitchPlan(val size: ImageSize, val placements: List<ImagePlacement>)
 
 internal object ImageGeometry {
+    /** 统一双向批量缩放校验（支持缩小与放大），保持每张原图各自宽高比，任一项非法立即定位序号。 */
+    fun resizeBatchUnified(
+        originals: List<ImageSize>,
+        mode: ImageResizeMode,
+        width: String,
+        height: String,
+        percent: String,
+        locked: Boolean,
+        widthChanged: Boolean,
+    ): List<ImageSize> {
+        require(originals.isNotEmpty()) { "请先选择图片。" }
+        val targets = if (mode == ImageResizeMode.PERCENT) {
+            val number = percent.toIntOrNull()
+            require(number != null && number in 1..800) { "缩放比例必须是 1–800 的整数。" }
+            originals.map {
+                ImageSize(
+                    maxOf(1, (it.width.toLong() * number / 100).toInt()),
+                    maxOf(1, (it.height.toLong() * number / 100).toInt()),
+                )
+            }
+        } else {
+            val w = width.toIntOrNull()
+            val h = height.toIntOrNull()
+            require(w != null && h != null && w in 1..32768 && h in 1..32768) { "宽高必须是 1–32768 的整数。" }
+            originals.map { if (locked) resized(it, if (widthChanged) w else h, widthChanged) else ImageSize(w, h) }
+        }
+        targets.forEachIndexed { index, size ->
+            try { size.checked() } catch (failure: IllegalArgumentException) {
+                throw IllegalArgumentException("第 ${index + 1} 张：${failure.message}", failure)
+            }
+        }
+        return targets
+    }
+
     /** 先核对整批目标再开始解码，避免后面的图片不合法时白做前面的处理。 */
     fun resizeBatch(originals: List<ImageSize>, mode: ImageResizeMode, width: String, height: String,
         percent: String, locked: Boolean, widthChanged: Boolean, enlarge: Boolean): List<ImageSize> {

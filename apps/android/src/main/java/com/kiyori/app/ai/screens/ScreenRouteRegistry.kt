@@ -13,6 +13,7 @@ import androidx.compose.material.icons.filled.Html
 import androidx.compose.material.icons.filled.LiveTv
 import androidx.compose.material.icons.filled.LockOpen
 import androidx.compose.material.icons.filled.Mic
+import androidx.compose.material.icons.filled.PhotoFilter
 import androidx.compose.material.icons.filled.Policy
 import androidx.compose.material.icons.filled.RecordVoiceOver
 import androidx.compose.material.icons.filled.Security
@@ -279,18 +280,24 @@ object ScreenRouteRegistry {
                 order = 100
             ),
             hostEntryDefinition(
+                entryId = "toolbox.image_editor", screen = Screen.ImageEditor,
+                surface = NavigationSurface.TOOLBOX, titleResId = R.string.image_editor_title,
+                descriptionResId = R.string.image_editor_description, icon = Icons.Default.PhotoFilter, order = 101
+            ),
+            // 旧三个图片工具路由保留为隐藏兼容别名，映射到同一统一编辑器与对应初始工具。
+            hostEntryDefinition(
                 entryId = "toolbox.image_stitch", screen = Screen.ImageStitch,
-                surface = NavigationSurface.TOOLBOX, titleResId = R.string.image_stitch_title,
+                titleResId = R.string.image_stitch_title,
                 descriptionResId = R.string.image_stitch_description, icon = Icons.Default.TableView, order = 101
             ),
             hostEntryDefinition(
                 entryId = "toolbox.image_compress", screen = Screen.ImageCompress,
-                surface = NavigationSurface.TOOLBOX, titleResId = R.string.image_compress_title,
+                titleResId = R.string.image_compress_title,
                 descriptionResId = R.string.image_compress_description, icon = Icons.Default.Build, order = 102
             ),
             hostEntryDefinition(
                 entryId = "toolbox.image_upscale", screen = Screen.ImageUpscale,
-                surface = NavigationSurface.TOOLBOX, titleResId = R.string.image_upscale_title,
+                titleResId = R.string.image_upscale_title,
                 descriptionResId = R.string.image_upscale_description, icon = Icons.Default.AutoMode, order = 103
             ),
             hostEntryDefinition(

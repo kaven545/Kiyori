@@ -2,6 +2,10 @@
 <resources>
     <string name="anima_title">Pembuatan gambar</string>
     <string name="anima_description">Berkreasi offline · Multimodel · Dimensity / Snapdragon / CPU / GPU</string>
+    <string name="image_editor_title">Editor gambar</string>
+    <string name="image_editor_description">Editor gambar terpadu dengan potong, penyesuaian, kurva, filter, gambar bebas, teks, mosaik, buram, tanda air, kolase, ukuran, batch, dan AI lokal</string>
+    <string name="image_editor_activity_label">Editor Gambar Kiyori</string>
+    <string name="image_editor_share_label">Buka di Editor Gambar Kiyori</string>
     <string name="image_stitch_title">Gabungkan gambar</string>
     <string name="image_stitch_description">Gabungkan beberapa gambar secara horizontal atau vertikal, atur urutan dan jarak, lalu ekspor</string>
     <string name="image_compress_title">Perkecil gambar</string>

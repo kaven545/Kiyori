@@ -346,6 +346,12 @@
 | --- | --- |
 | [index.md](TODO/icon_color_refinement/index.md) | 全软件图标语义配色优化 |
 
+## docs/TODO/image_editor
+
+| 文档 | 用途或标题 |
+| --- | --- |
+| [index.md](TODO/image_editor/index.md) | 统一专业图片编辑器（Image Editor） |
+
 ## docs/TODO/issue_767_avatar_config_persistence
 
 | 文档 | 用途或标题 |
@@ -968,7 +974,7 @@
 | [cross_platform_runtime_boundary.md](doc-src/contracts/cross_platform_runtime_boundary.md) | 跨语言运行时与领域接管契约 |
 | [extensions_workspace.md](doc-src/contracts/extensions_workspace.md) | 扩展、工具与工作区契约 |
 | [github_account.md](doc-src/contracts/github_account.md) | GitHub 账号与 OAuth 登录契约 |
-| [image_processing.md](doc-src/contracts/image_processing.md) | 图片处理工作台 |
+| [image_processing.md](doc-src/contracts/image_processing.md) | 统一图片编辑器与图片处理 |
 | [kazumi_anime.md](doc-src/contracts/kazumi_anime.md) | Kazumi 番剧模块契约 |
 | [legado_md3_reading.md](doc-src/contracts/legado_md3_reading.md) | 内置 MD3 阅读运行时 |
 | [media_downloads.md](doc-src/contracts/media_downloads.md) | 媒体、资源目录与下载契约 |

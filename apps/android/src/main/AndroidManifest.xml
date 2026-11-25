@@ -119,6 +119,31 @@
         </service>
 
 
+        <!-- 统一图片编辑器：仅注册 image/* 的 ACTION_EDIT 与显式图片编辑分享，不抢占 MainActivity 的 AI 附件分享。 -->
+        <activity
+            android:name="com.kiyori.feature.toolbox.screens.imageprocessing.ImageEditorActivity"
+            android:configChanges="orientation|keyboardHidden|screenSize|screenLayout|smallestScreenSize"
+            android:exported="true"
+            android:label="@string/image_editor_activity_label"
+            android:launchMode="singleTop"
+            android:theme="@style/Theme.Kiyori">
+            <intent-filter>
+                <action android:name="android.intent.action.EDIT" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:mimeType="image/*" />
+            </intent-filter>
+            <intent-filter android:label="@string/image_editor_share_label">
+                <action android:name="android.intent.action.SEND" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:mimeType="image/*" />
+            </intent-filter>
+            <intent-filter android:label="@string/image_editor_share_label">
+                <action android:name="android.intent.action.SEND_MULTIPLE" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:mimeType="image/*" />
+            </intent-filter>
+        </activity>
+
         <!-- The cropper library is a NoActionBar app by default; keep its cancel/confirm menu visible. -->
         <activity android:name="com.kiyori.feature.camera.PhotoWorkbenchActivity"
             android:exported="false" android:launchMode="singleTop" />
