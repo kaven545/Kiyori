@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -81,6 +82,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.kiyori.design.theme.KiyoriSemanticTone
 import com.kiyori.design.theme.KiyoriUiShapes
 import com.kiyori.design.theme.kiyoriSurfaceColors
@@ -480,62 +482,55 @@ private fun PracticeQuestionPage(
         modifier = Modifier
             .fillMaxSize()
             .verticalScroll(rememberScrollState())
-            .padding(horizontal = 16.dp, vertical = 14.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp),
+            .padding(horizontal = 16.dp, vertical = 12.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
-        // 题号与顺序元信息（精确分离原题号与冻结顺序进度）
-        Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
+        // 紧凑单行题号 + 题型胶囊 + 进度（去除此前重复显示两次题型的冗余行，答案解锁后零位移）
+        Row(
+            Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween,
+        ) {
             Row(
-                Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween,
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                modifier = Modifier.weight(1f),
             ) {
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                Text(
+                    text = "第 ${q.collectionPosition.takeIf { it > 0 } ?: item.position} 题",
+                    fontSize = 16.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = MaterialTheme.colorScheme.onBackground,
+                )
+                Surface(
+                    shape = KiyoriUiShapes.extraSmall,
+                    color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.75f),
+                ) {
                     Text(
-                        text = "第 ${q.collectionPosition.takeIf { it > 0 } ?: item.position} 题",
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.Bold,
-                    )
-                    Text(
-                        text = "· 当前 ${item.position}/${session.totalQuestions}",
-                        style = MaterialTheme.typography.labelLarge,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        text = q.typeLabel + if (isMultiChoice && !q.typeLabel.contains("多")) " · 多选" else "",
+                        modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp),
+                        fontSize = 11.5.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = MaterialTheme.colorScheme.onPrimaryContainer,
+                        maxLines = 1,
                     )
                 }
                 if (q.sourceCode.isNotBlank()) {
-                    Text(q.sourceCode, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                }
-            }
-
-            Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
-                Text(
-                    text = session.orderMode.label,
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.primary,
-                    fontWeight = FontWeight.Medium,
-                )
-                Text(
-                    text = "· ${q.typeLabel}${if (isMultiChoice) "（多选）" else ""}",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
-
-            // 固定单行题型标签（答案解锁后不在此处动态插入元素，避免题干与选项整体下移）
-            Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
-                Surface(
-                    shape = KiyoriUiShapes.small,
-                    color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.72f),
-                ) {
                     Text(
-                        text = q.typeLabel,
-                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
-                        style = MaterialTheme.typography.labelMedium,
-                        fontWeight = FontWeight.SemiBold,
-                        color = MaterialTheme.colorScheme.onPrimaryContainer,
+                        q.sourceCode,
+                        fontSize = 11.sp,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
                     )
                 }
             }
+            Text(
+                text = "${item.position}/${session.totalQuestions} · ${session.orderMode.label}",
+                fontSize = 11.5.sp,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1,
+            )
         }
 
         // A3/A4 共享病例题干（可折叠高亮卡片）
@@ -589,9 +584,9 @@ private fun PracticeQuestionPage(
         // 题目配图（点击双指缩放查看）
         QbQuestionImagesRow(q.imageIds, workspace.db)
 
-        // 选项卡片或主观/填空输入（恒定布局宽度与高度，选择出解析零位移）
+        // 选项卡片或主观/填空输入（恒定布局宽度与紧凑高度，选择出解析零位移）
         if (isObjectiveOptions) {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Column(verticalArrangement = Arrangement.spacedBy(7.dp)) {
                 effectiveOptions.forEach { opt ->
                     val letter = opt.label.first().uppercaseChar()
                     val isSelected = letter in selectedLetters
@@ -847,13 +842,14 @@ private fun PracticeBottomActionBar(
     onNext: () -> Unit,
 ) {
     val isActive = session.status == "active"
+    val isObjective = item.question.options.isNotEmpty() || item.question.canonicalType == "判断题"
     val showSubmit = isActive && session.mode != PracticeMode.MEMORIZE &&
         (item.answeredAt == null || session.mode == PracticeMode.TEST) &&
         draftAnswer.isNotBlank() &&
         (
             session.mode == PracticeMode.PRACTICE ||
                 item.question.canonicalType == "多选题" ||
-                item.question.options.isEmpty()
+                !isObjective
             )
 
     Surface(
@@ -1060,13 +1056,15 @@ private fun PracticeJumpSheetContent(
                     Modifier.height(44.dp)
                 }
                 Surface(
-                    onClick = { onSelectIndex(idx) },
                     shape = KiyoriUiShapes.small,
                     color = bg,
                     border = if (hasDraft && !isCurrent) null else BorderStroke(if (isCurrent) 1.5.dp else 0.9.dp, border),
                     modifier = itemModifier,
                 ) {
-                    Box(contentAlignment = Alignment.Center) {
+                    Box(
+                        modifier = Modifier.fillMaxSize().clip(KiyoriUiShapes.small).clickable { onSelectIndex(idx) },
+                        contentAlignment = Alignment.Center,
+                    ) {
                         Text(
                             text = (slot.question.collectionPosition.takeIf { it > 0 } ?: slot.position).toString(),
                             style = MaterialTheme.typography.labelMedium,
@@ -1293,6 +1291,8 @@ private fun PracticeAiDrawerContent(
             modifier = Modifier
                 .fillMaxWidth()
                 .background(MaterialTheme.colorScheme.surface)
+                .navigationBarsPadding()
+                .imePadding()
                 .padding(horizontal = 14.dp, vertical = 10.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(8.dp),

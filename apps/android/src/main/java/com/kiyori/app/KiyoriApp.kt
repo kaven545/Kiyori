@@ -1213,6 +1213,7 @@ fun KiyoriApp(
                             KiyoriSettingsPresentation.SOURCE_OVERLAY,
                             KiyoriSettingsPresentation.OPERIT_ROUTE_DETAIL,
                         ),
+                        isAiDrawerOpen = shellState.isAiDrawerOpen,
                     )
                 },
             )

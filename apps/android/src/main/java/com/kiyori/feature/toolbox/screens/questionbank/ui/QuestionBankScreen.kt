@@ -37,6 +37,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import com.kiyori.app.ai.PendingChatDraftHandler
+import com.kiyori.app.ai.components.LocalKiyoriAiDrawerOpen
 import com.kiyori.feature.toolbox.screens.questionbank.LibraryBrowseStyle
 import com.kiyori.feature.toolbox.screens.questionbank.QuestionBankTab
 import com.kiyori.feature.toolbox.screens.questionbank.QuestionBankWorkspace
@@ -66,6 +67,7 @@ fun QuestionBankScreen(
     val workspace = remember(appContext) { QuestionBankWorkspace.getInstance(appContext) }
     val state by workspace.state.collectAsState()
     val visible = LocalIsCurrentScreen.current
+    val isAiDrawerOpen = LocalKiyoriAiDrawerOpen.current
     val snackbar = rememberKiyoriSnackbarFeedback()
 
     var selectedTab by rememberSaveable { mutableStateOf(QuestionBankTab.LIBRARY) }
@@ -141,6 +143,10 @@ fun QuestionBankScreen(
                 activeSubPage = StudySubPage.NONE
                 false
             }
+            selectedTab == QuestionBankTab.AI -> {
+                selectedTab = QuestionBankTab.LIBRARY
+                false
+            }
             selectedTab == QuestionBankTab.SETTINGS &&
                 activeSettingsSubPage == QbSettingsSubPage.BANK_MANAGER &&
                 state.manageFolderPath.isNotEmpty() -> {
@@ -165,23 +171,27 @@ fun QuestionBankScreen(
         }
     }
 
+    // 与 handleInternalBack 严格保持同一判断，避免分类模式或左侧 AI 抽屉打开时抢占或卡死返回键。
+    val canHandleInternalBack =
+        state.activeQuestionVersions != null ||
+            state.activeSession != null ||
+            activeSubPage != StudySubPage.NONE ||
+            selectedTab == QuestionBankTab.AI ||
+            (selectedTab == QuestionBankTab.SETTINGS && activeSettingsSubPage != QbSettingsSubPage.HOME) ||
+            (selectedTab == QuestionBankTab.LIBRARY && state.activeOutline != null) ||
+            (selectedTab == QuestionBankTab.LIBRARY &&
+                state.browseStyle == LibraryBrowseStyle.DIRECTORY &&
+                state.currentFolderPath.isNotEmpty())
+
     RegisterRouteBackGuard { handleInternalBack() }
-    BackHandler(
-        enabled = visible && (
-            state.activeQuestionVersions != null ||
-                state.activeSession != null ||
-                activeSubPage != StudySubPage.NONE ||
-                state.activeOutline != null ||
-                (selectedTab == QuestionBankTab.SETTINGS && activeSettingsSubPage != QbSettingsSubPage.HOME) ||
-                (selectedTab == QuestionBankTab.LIBRARY && state.currentFolderPath.isNotEmpty())
-            ),
-    ) {
+    BackHandler(enabled = visible && !isAiDrawerOpen && canHandleInternalBack) {
         handleInternalBack()
     }
 
     val activeSession = state.activeSession
     val showBottomBar = activeSession == null &&
         activeSubPage == StudySubPage.NONE &&
+        selectedTab != QuestionBankTab.AI &&
         !(selectedTab == QuestionBankTab.LIBRARY && state.activeOutline != null) &&
         !(selectedTab == QuestionBankTab.SETTINGS && activeSettingsSubPage != QbSettingsSubPage.HOME)
 
@@ -248,7 +258,6 @@ fun QuestionBankScreen(
                                 },
                             )
                             QuestionBankTab.AI -> QuestionBankAiTab(
-                                onBack = onBack,
                                 hasBackgroundImage = hasBackgroundImage,
                                 onNavigateToSettings = onNavigateToSettings,
                                 onNavigateToUserPreferences = onNavigateToUserPreferences,

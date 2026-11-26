@@ -2,6 +2,7 @@ package com.kiyori.feature.toolbox.screens.questionbank.ui
 
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -18,10 +19,12 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.CompareArrows
+import androidx.compose.material.icons.filled.Bookmark
 import androidx.compose.material.icons.outlined.AutoAwesome
 import androidx.compose.material.icons.outlined.BookmarkBorder
 import androidx.compose.material.icons.outlined.Close
@@ -30,7 +33,6 @@ import androidx.compose.material.icons.outlined.ExpandLess
 import androidx.compose.material.icons.outlined.ExpandMore
 import androidx.compose.material.icons.outlined.PlayArrow
 import androidx.compose.material.icons.outlined.Refresh
-import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
@@ -47,11 +49,15 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.kiyori.design.theme.KiyoriUiShapes
 import com.kiyori.design.theme.kiyoriSurfaceColors
 import com.kiyori.feature.toolbox.screens.questionbank.PracticeMode
@@ -105,14 +111,17 @@ internal fun QuestionBankSearchTab(
                 }
             }
 
-            // 复刻 search-desktop.png 移动适配版：搜索栏 + 内嵌圆角可折叠四行「搜索设置」面板
+            // 复刻搜题设计稿：单行搜索栏 + 内嵌整齐两列等宽「搜索设置」面板
             item(key = "search-control-panel") {
+                val isDark = MaterialTheme.colorScheme.background.luminance() < 0.5f
+                val cardBg = if (isDark) MaterialTheme.colorScheme.surface else Color.White
+                val accentColor = MaterialTheme.colorScheme.primary
                 Surface(
-                    shape = KiyoriUiShapes.card,
-                    color = MaterialTheme.colorScheme.surface,
+                    shape = RoundedCornerShape(14.dp),
+                    color = cardBg,
                     border = BorderStroke(0.6.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.65f)),
                 ) {
-                    Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Column(Modifier.fillMaxWidth().padding(13.dp), verticalArrangement = Arrangement.spacedBy(11.dp)) {
                         Row(
                             Modifier.fillMaxWidth(),
                             verticalAlignment = Alignment.CenterVertically,
@@ -122,8 +131,14 @@ internal fun QuestionBankSearchTab(
                                 value = state.searchQuery,
                                 onValueChange = { workspace.updateSearchQuery(it) },
                                 modifier = Modifier.weight(1f),
-                                placeholder = { Text("输入题干、选项、题号、考点或解析…") },
-                                leadingIcon = { Icon(Icons.Outlined.Search, null, modifier = Modifier.size(18.dp)) },
+                                singleLine = true,
+                                placeholder = {
+                                    Text(
+                                        "输入关键词或原题号",
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                },
                                 trailingIcon = if (state.searchQuery.isNotEmpty()) {
                                     {
                                         IconButton(onClick = { workspace.updateSearchQuery("") }) {
@@ -143,53 +158,59 @@ internal fun QuestionBankSearchTab(
                                     workspace.executeSearch()
                                 },
                                 enabled = !state.searchLoading,
-                                shape = KiyoriUiShapes.control,
+                                shape = RoundedCornerShape(10.dp),
+                                contentPadding = PaddingValues(horizontal = 18.dp, vertical = 0.dp),
                                 modifier = Modifier.height(48.dp),
                             ) {
-                                Text("搜题", fontWeight = FontWeight.SemiBold)
+                                Text("搜题", fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
                             }
                         }
 
-                        // 可折叠「搜索设置」内框（右上角依次为 重置 + 收起/展开）
+                        // 可折叠「搜索设置」内框（右上角依次为 重置 + 收起/展开；无 48dp 热区外扩）
                         Surface(
-                            shape = KiyoriUiShapes.control,
-                            color = MaterialTheme.colorScheme.surfaceContainerLowest,
-                            border = BorderStroke(0.75.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.7f)),
+                            shape = RoundedCornerShape(12.dp),
+                            color = if (isDark) MaterialTheme.colorScheme.surfaceContainerLowest else Color(0xFFFAFBFD),
+                            border = BorderStroke(0.7.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.65f)),
                         ) {
                             Column(Modifier.fillMaxWidth()) {
                                 Row(
                                     modifier = Modifier
                                         .fillMaxWidth()
-                                        .background(MaterialTheme.colorScheme.surfaceContainerLow.copy(alpha = 0.7f))
-                                        .padding(horizontal = 12.dp, vertical = 6.dp),
+                                        .background(if (isDark) MaterialTheme.colorScheme.surfaceContainerLow else Color(0xFFF4F5F8))
+                                        .padding(horizontal = 12.dp, vertical = 8.dp),
                                     verticalAlignment = Alignment.CenterVertically,
                                     horizontalArrangement = Arrangement.SpaceBetween,
                                 ) {
-                                    Text("搜索设置", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold)
-                                    Row(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
+                                    Text("搜索设置", fontSize = 13.5.sp, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onSurface)
+                                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+                                        val actionShape = RoundedCornerShape(8.dp)
                                         Surface(
-                                            onClick = { workspace.resetSearchSettings() },
-                                            shape = KiyoriUiShapes.small,
-                                            color = MaterialTheme.colorScheme.surface,
+                                            shape = actionShape,
+                                            color = if (isDark) MaterialTheme.colorScheme.surface else Color.White,
                                             border = BorderStroke(0.6.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.7f)),
                                         ) {
                                             Row(
-                                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+                                                modifier = Modifier
+                                                    .clip(actionShape)
+                                                    .clickable { workspace.resetSearchSettings() }
+                                                    .padding(horizontal = 9.dp, vertical = 5.dp),
                                                 verticalAlignment = Alignment.CenterVertically,
                                                 horizontalArrangement = Arrangement.spacedBy(3.dp),
                                             ) {
-                                                Icon(Icons.Outlined.Refresh, null, modifier = Modifier.size(13.dp))
-                                                Text("重置", style = MaterialTheme.typography.labelSmall)
+                                                Icon(Icons.Outlined.Refresh, null, modifier = Modifier.size(13.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                                                Text("重置", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, fontWeight = FontWeight.Medium)
                                             }
                                         }
                                         Surface(
-                                            onClick = { workspace.toggleSearchSettingsExpanded() },
-                                            shape = KiyoriUiShapes.small,
-                                            color = MaterialTheme.colorScheme.surface,
+                                            shape = actionShape,
+                                            color = if (isDark) MaterialTheme.colorScheme.surface else Color.White,
                                             border = BorderStroke(0.6.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.7f)),
                                         ) {
                                             Row(
-                                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+                                                modifier = Modifier
+                                                    .clip(actionShape)
+                                                    .clickable { workspace.toggleSearchSettingsExpanded() }
+                                                    .padding(horizontal = 9.dp, vertical = 5.dp),
                                                 verticalAlignment = Alignment.CenterVertically,
                                                 horizontalArrangement = Arrangement.spacedBy(2.dp),
                                             ) {
@@ -197,10 +218,13 @@ internal fun QuestionBankSearchTab(
                                                     if (state.searchSettingsExpanded) Icons.Outlined.ExpandLess else Icons.Outlined.ExpandMore,
                                                     null,
                                                     modifier = Modifier.size(14.dp),
+                                                    tint = accentColor,
                                                 )
                                                 Text(
                                                     if (state.searchSettingsExpanded) "收起" else "展开",
-                                                    style = MaterialTheme.typography.labelSmall,
+                                                    fontSize = 12.sp,
+                                                    color = accentColor,
+                                                    fontWeight = FontWeight.SemiBold,
                                                 )
                                             }
                                         }
@@ -208,82 +232,106 @@ internal fun QuestionBankSearchTab(
                                 }
 
                                 if (state.searchSettingsExpanded) {
-                                    HorizontalDivider(thickness = 0.5.dp, color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f))
-                                    Column(Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                                        // 1. 搜索模式
-                                        SearchFilterRow("搜索模式") {
-                                            SearchMode.entries.forEachIndexed { idx, mode ->
-                                                val enabled = mode == SearchMode.KEYWORD || state.vectorStatus.ready
-                                                QbFilterChipBox(
-                                                    label = mode.label,
-                                                    selected = state.searchMode == mode,
-                                                    accentColor = QbSemanticPalette.filterChipColors[idx % QbSemanticPalette.filterChipColors.size],
-                                                    enabled = enabled,
-                                                    onClick = { workspace.setSearchMode(mode) },
-                                                )
+                                    HorizontalDivider(thickness = 0.5.dp, color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f))
+                                    Column(Modifier.fillMaxWidth().padding(11.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                                        // 1. 搜索模式（整齐两列等宽）
+                                        SearchFilterGridSection("搜索模式") {
+                                            SearchMode.entries.chunked(2).forEach { rowModes ->
+                                                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                                    rowModes.forEach { mode ->
+                                                        val enabled = mode == SearchMode.KEYWORD || state.vectorStatus.ready
+                                                        QbFilterChipBox(
+                                                            label = mode.label,
+                                                            selected = state.searchMode == mode,
+                                                            accentColor = accentColor,
+                                                            enabled = enabled,
+                                                            modifier = Modifier.weight(1f),
+                                                            onClick = {
+                                                                if (enabled) workspace.setSearchMode(mode)
+                                                                else workspace.emitBanner("请先在「设置 → 索引与搜索优化」中配置并构建向量索引")
+                                                            },
+                                                        )
+                                                    }
+                                                    if (rowModes.size == 1) Spacer(Modifier.weight(1f))
+                                                }
                                             }
                                         }
 
                                         HorizontalDivider(thickness = 0.5.dp, color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))
 
-                                        // 2. 搜索题型（首项固定“全部” + 来自当前 catalog 实际来源题型）
-                                        SearchFilterRow("搜索题型") {
+                                        // 2. 搜索题型（首项固定“全部” + 来自当前 catalog 实际题型，整齐两列等宽）
+                                        SearchFilterGridSection("搜索题型") {
                                             val isAll = state.selectedQuestionTypes.isEmpty()
-                                            QbFilterChipBox(
-                                                label = "全部",
-                                                selected = isAll,
-                                                accentColor = QbSemanticPalette.filterChipColors[0],
-                                                onClick = { workspace.toggleSearchType(null) },
-                                            )
-                                            availableTypes.forEachIndexed { idx, typeLabel ->
-                                                QbFilterChipBox(
-                                                    label = typeLabel,
-                                                    selected = !isAll && typeLabel in state.selectedQuestionTypes,
-                                                    accentColor = QbSemanticPalette.filterChipColors[(idx + 1) % QbSemanticPalette.filterChipColors.size],
-                                                    onClick = { workspace.toggleSearchType(typeLabel) },
-                                                )
+                                            val allItems = buildList<String?> {
+                                                add(null)
+                                                addAll(availableTypes)
+                                            }
+                                            allItems.chunked(2).forEach { rowTypes ->
+                                                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                                    rowTypes.forEach { typeLabel ->
+                                                        val selected = if (typeLabel == null) isAll else (!isAll && typeLabel in state.selectedQuestionTypes)
+                                                        QbFilterChipBox(
+                                                            label = typeLabel ?: "全部",
+                                                            selected = selected,
+                                                            accentColor = accentColor,
+                                                            modifier = Modifier.weight(1f),
+                                                            onClick = { workspace.toggleSearchType(typeLabel) },
+                                                        )
+                                                    }
+                                                    if (rowTypes.size == 1) Spacer(Modifier.weight(1f))
+                                                }
                                             }
                                         }
 
                                         HorizontalDivider(thickness = 0.5.dp, color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))
 
-                                        // 3. 搜索范围
-                                        SearchFilterRow("搜索范围") {
+                                        // 3. 搜索范围（整齐两列等宽）
+                                        SearchFilterGridSection("搜索范围") {
                                             val isAll = state.searchFields == SearchField.ALL
-                                            QbFilterChipBox(
-                                                label = "全部",
-                                                selected = isAll,
-                                                accentColor = QbSemanticPalette.filterChipColors[0],
-                                                onClick = { workspace.toggleSearchField(null) },
-                                            )
-                                            SearchField.entries.forEachIndexed { idx, field ->
-                                                QbFilterChipBox(
-                                                    label = field.label,
-                                                    selected = !isAll && field in state.searchFields,
-                                                    accentColor = QbSemanticPalette.filterChipColors[idx % QbSemanticPalette.filterChipColors.size],
-                                                    onClick = { workspace.toggleSearchField(field) },
-                                                )
+                                            val allItems = buildList<SearchField?> {
+                                                add(null)
+                                                addAll(SearchField.entries)
+                                            }
+                                            allItems.chunked(2).forEach { rowFields ->
+                                                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                                    rowFields.forEach { field ->
+                                                        val selected = if (field == null) isAll else (!isAll && field in state.searchFields)
+                                                        QbFilterChipBox(
+                                                            label = field?.label ?: "全部",
+                                                            selected = selected,
+                                                            accentColor = accentColor,
+                                                            modifier = Modifier.weight(1f),
+                                                            onClick = { workspace.toggleSearchField(field) },
+                                                        )
+                                                    }
+                                                    if (rowFields.size == 1) Spacer(Modifier.weight(1f))
+                                                }
                                             }
                                         }
 
                                         HorizontalDivider(thickness = 0.5.dp, color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))
 
-                                        // 4. 显示内容
-                                        SearchFilterRow("显示内容") {
+                                        // 4. 显示内容（整齐两列等宽）
+                                        SearchFilterGridSection("显示内容") {
                                             val isAll = state.displayFields == SearchField.ALL
-                                            QbFilterChipBox(
-                                                label = "全部",
-                                                selected = isAll,
-                                                accentColor = QbSemanticPalette.filterChipColors[0],
-                                                onClick = { workspace.toggleDisplayField(null) },
-                                            )
-                                            SearchField.entries.forEachIndexed { idx, field ->
-                                                QbFilterChipBox(
-                                                    label = field.label,
-                                                    selected = !isAll && field in state.displayFields,
-                                                    accentColor = QbSemanticPalette.filterChipColors[idx % QbSemanticPalette.filterChipColors.size],
-                                                    onClick = { workspace.toggleDisplayField(field) },
-                                                )
+                                            val allItems = buildList<SearchField?> {
+                                                add(null)
+                                                addAll(SearchField.entries)
+                                            }
+                                            allItems.chunked(2).forEach { rowFields ->
+                                                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                                    rowFields.forEach { field ->
+                                                        val selected = if (field == null) isAll else (!isAll && field in state.displayFields)
+                                                        QbFilterChipBox(
+                                                            label = field?.label ?: "全部",
+                                                            selected = selected,
+                                                            accentColor = accentColor,
+                                                            modifier = Modifier.weight(1f),
+                                                            onClick = { workspace.toggleDisplayField(field) },
+                                                        )
+                                                    }
+                                                    if (rowFields.size == 1) Spacer(Modifier.weight(1f))
+                                                }
                                             }
                                         }
                                     }
@@ -331,6 +379,7 @@ internal fun QuestionBankSearchTab(
                     items(state.searchResults, key = { it.questionId }) { item ->
                         SearchResultQuestionCard(
                             question = item,
+                            isFavorite = item.occurrenceId in state.favoriteOccurrenceIds,
                             displayFields = state.displayFields,
                             highlightTerms = highlightTerms,
                             workspace = workspace,
@@ -380,15 +429,11 @@ internal fun QuestionBankSearchTab(
     }
 }
 
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun SearchFilterRow(title: String, content: @Composable () -> Unit) {
-    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        Text(title, style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Medium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        FlowRow(
-            horizontalArrangement = Arrangement.spacedBy(7.dp),
-            verticalArrangement = Arrangement.spacedBy(7.dp),
-        ) {
+private fun SearchFilterGridSection(title: String, content: @Composable () -> Unit) {
+    Column(verticalArrangement = Arrangement.spacedBy(7.dp)) {
+        Text(title, fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Column(verticalArrangement = Arrangement.spacedBy(7.dp)) {
             content()
         }
     }
@@ -398,6 +443,7 @@ private fun SearchFilterRow(title: String, content: @Composable () -> Unit) {
 @Composable
 private fun SearchResultQuestionCard(
     question: QuestionItem,
+    isFavorite: Boolean,
     displayFields: Set<SearchField>,
     highlightTerms: List<String>,
     workspace: QuestionBankWorkspace,
@@ -504,7 +550,7 @@ private fun SearchResultQuestionCard(
                 )
                 QbQuestionImagesRow(question.imageIds, workspace.db)
                 if (question.options.isNotEmpty()) {
-                    Column(verticalArrangement = Arrangement.spacedBy(7.dp)) {
+                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                         question.options.forEach { opt ->
                             val isCorrect = showAnswer && opt.label.firstOrNull()?.uppercaseChar() in correctLabels
                             QbOptionRow(
@@ -588,9 +634,18 @@ private fun SearchResultQuestionCard(
                         Text("编辑", style = MaterialTheme.typography.labelMedium)
                     }
                     TextButton(onClick = { workspace.toggleFavoriteInSession(question.occurrenceId) }, contentPadding = PaddingValues(horizontal = 8.dp)) {
-                        Icon(Icons.Outlined.BookmarkBorder, null, modifier = Modifier.size(15.dp))
+                        Icon(
+                            if (isFavorite) Icons.Filled.Bookmark else Icons.Outlined.BookmarkBorder,
+                            null,
+                            modifier = Modifier.size(15.dp),
+                            tint = if (isFavorite) QbSemanticPalette.warmGold else MaterialTheme.colorScheme.primary,
+                        )
                         Spacer(Modifier.width(3.dp))
-                        Text("收藏", style = MaterialTheme.typography.labelMedium)
+                        Text(
+                            if (isFavorite) "已藏" else "收藏",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = if (isFavorite) QbSemanticPalette.warmGold else MaterialTheme.colorScheme.primary,
+                        )
                     }
                     TextButton(onClick = onPractice, contentPadding = PaddingValues(horizontal = 8.dp)) {
                         Icon(Icons.Outlined.PlayArrow, null, modifier = Modifier.size(15.dp))

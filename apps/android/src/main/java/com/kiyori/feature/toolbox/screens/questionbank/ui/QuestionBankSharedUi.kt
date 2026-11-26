@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
@@ -26,6 +27,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
@@ -93,9 +95,11 @@ import com.kiyori.ui.components.KiyoriTopBarActions
 import com.kiyori.ui.components.KiyoriTopBarIconButton
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import java.text.NumberFormat
+import java.util.Locale
 
 /**
- * 复刻 medical-web-server 的语义视觉配色，与 Kiyori Material 3 高度融合：
+ * 题库语义视觉配色，与 Kiyori Material 3 高度融合：
  * - 答案（翡翠绿）、考点还原（暖琥珀金）、标准解析（深邃蓝）采用两段式头/体卡片，
  *   夜间模式下依然显式指定高对比度深色字，绝不继承发灰前景色。
  */
@@ -235,7 +239,7 @@ internal fun QbTopBar(
     }
 }
 
-/** 复刻 medical-web-server 两段式柔和解析卡：顶部柔色标题栏 + 细分割线 + 清晰正文区。 */
+/** 两段式柔和解析卡：顶部柔色标题栏 + 细分割线 + 清晰正文区。 */
 @Composable
 internal fun QbSolutionSectionCard(
     title: String,
@@ -363,53 +367,77 @@ internal fun buildHighlightedText(source: String, terms: List<String>): Annotate
     }
 }
 
-/** 复刻 search-desktop.png 的统一带左侧方形勾选框圆角筛选标签：未选中为干净白色中性底，选中按位置呈现红/绿/金/蓝四色系。 */
+internal fun formatIntWithCommas(value: Int): String =
+    NumberFormat.getIntegerInstance(Locale.US).format(value)
+
+/** 无 M3 默认末端圆点/缝隙的纤细进度条，保持与设计稿一致的干净视觉。 */
+@Composable
+internal fun QbLinearProgressBar(
+    progress: Float,
+    modifier: Modifier = Modifier,
+    color: Color = MaterialTheme.colorScheme.primary,
+    trackColor: Color = MaterialTheme.colorScheme.surfaceContainerHigh,
+) {
+    LinearProgressIndicator(
+        progress = { progress.coerceIn(0f, 1f) },
+        modifier = modifier,
+        color = color,
+        trackColor = trackColor,
+        gapSize = 0.dp,
+        drawStopIndicator = {},
+    )
+}
+
+/** 统一带左侧方形勾选框的圆角选项标签：不使用 M3 Surface(onClick) 避免 48dp 隐形热区外扩，保证精准紧凑的边框高度与行距。 */
 @Composable
 internal fun QbFilterChipBox(
     label: String,
     selected: Boolean,
-    accentColor: Color,
+    accentColor: Color = MaterialTheme.colorScheme.primary,
     enabled: Boolean = true,
+    modifier: Modifier = Modifier,
     onClick: () -> Unit,
 ) {
     val isDark = MaterialTheme.colorScheme.background.luminance() < 0.5f
     val unselectedBg = if (isDark) MaterialTheme.colorScheme.surfaceContainerLow else Color.White
     val bg = when {
-        !enabled -> MaterialTheme.colorScheme.surfaceContainerLow.copy(alpha = 0.6f)
-        selected -> accentColor.copy(alpha = if (isDark) 0.22f else 0.11f)
+        !enabled -> MaterialTheme.colorScheme.surfaceContainerLow.copy(alpha = 0.65f)
+        selected -> accentColor.copy(alpha = if (isDark) 0.22f else 0.10f)
         else -> unselectedBg
     }
     val border = when {
-        !enabled -> MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f)
-        selected -> accentColor.copy(alpha = 0.72f)
-        else -> MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.85f)
+        !enabled -> MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f)
+        selected -> accentColor.copy(alpha = 0.65f)
+        else -> MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.78f)
     }
     val textColor = when {
         !enabled -> MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.45f)
         selected -> if (isDark) accentColor.copy(alpha = 0.95f) else accentColor
         else -> MaterialTheme.colorScheme.onSurface
     }
+    val chipShape = RoundedCornerShape(10.dp)
     Surface(
-        onClick = onClick,
-        enabled = enabled,
-        shape = KiyoriUiShapes.control,
+        modifier = modifier,
+        shape = chipShape,
         color = bg,
-        border = BorderStroke(if (selected) 1.25.dp else 0.75.dp, border),
+        border = BorderStroke(if (selected) 1.dp else 0.75.dp, border),
     ) {
         Row(
             modifier = Modifier
-                .heightIn(min = 36.dp)
-                .padding(horizontal = 10.dp, vertical = 6.dp),
+                .clip(chipShape)
+                .clickable(onClick = onClick)
+                .height(38.dp)
+                .padding(horizontal = 10.dp),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(6.dp),
+            horizontalArrangement = Arrangement.spacedBy(7.dp),
         ) {
             Surface(
                 modifier = Modifier.size(16.dp),
-                shape = KiyoriUiShapes.extraSmall,
+                shape = RoundedCornerShape(4.dp),
                 color = if (selected && enabled) accentColor else Color.Transparent,
                 border = BorderStroke(
-                    width = 1.2.dp,
-                    color = if (selected && enabled) accentColor else MaterialTheme.colorScheme.outlineVariant,
+                    width = 1.15.dp,
+                    color = if (selected && enabled) accentColor else MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.9f),
                 ),
             ) {
                 if (selected && enabled) {
@@ -425,8 +453,9 @@ internal fun QbFilterChipBox(
             }
             Text(
                 text = label,
-                style = MaterialTheme.typography.labelMedium,
-                fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
+                fontSize = 13.sp,
+                lineHeight = 16.sp,
+                fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
                 color = textColor,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
@@ -497,8 +526,8 @@ internal fun QbSearchIndexProgressBanner(
                 }
             }
             if (status.building || status.indexedCount > 0) {
-                LinearProgressIndicator(
-                    progress = { status.progressFraction },
+                QbLinearProgressBar(
+                    progress = status.progressFraction,
                     modifier = Modifier.fillMaxWidth().height(4.dp).clip(KiyoriUiShapes.pill),
                 )
             }
@@ -684,25 +713,26 @@ internal fun QbOptionRow(
         )
     }
 
+    val optionShape = RoundedCornerShape(10.dp)
     Surface(
-        onClick = onClick,
-        enabled = enabled,
-        shape = KiyoriUiShapes.control,
+        shape = optionShape,
         color = bg,
-        // 固定 1.dp 描边厚度，避免状态切换时选项外框产生亚像素位移
+        // 固定 1.dp 描边厚度且不经 Surface(onClick) 外扩热区，既杜绝状态切换亚像素位移又保持紧凑平衡的选项高度
         border = BorderStroke(1.dp, border),
         modifier = Modifier.fillMaxWidth(),
     ) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .heightIn(min = 52.dp)
-                .padding(horizontal = 12.dp, vertical = 11.dp),
+                .clip(optionShape)
+                .clickable(enabled = enabled, onClick = onClick)
+                .heightIn(min = 44.dp)
+                .padding(horizontal = 11.dp, vertical = 9.dp),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(11.dp),
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
         ) {
             Surface(
-                modifier = Modifier.size(28.dp),
+                modifier = Modifier.size(25.dp),
                 shape = CircleShape,
                 color = badgeBg,
                 border = BorderStroke(1.dp, badgeBorder),
@@ -710,7 +740,7 @@ internal fun QbOptionRow(
                 Box(contentAlignment = Alignment.Center) {
                     Text(
                         text = label,
-                        style = MaterialTheme.typography.labelMedium,
+                        fontSize = 12.5.sp,
                         fontWeight = FontWeight.Bold,
                         color = badgeText,
                     )
@@ -724,24 +754,24 @@ internal fun QbOptionRow(
                     fontMultiplier = fontMultiplier,
                 )
             }
-            // 始终保留右侧 22.dp 状态图标槽位：选中出解析时正文宽度恒定不变，彻底杜绝文本重排与选项位移
+            // 始终保留右侧 20.dp 状态图标槽位：选中出解析时正文宽度恒定不变，彻底杜绝文本重排与选项位移
             Box(
-                modifier = Modifier.size(22.dp),
+                modifier = Modifier.size(20.dp),
                 contentAlignment = Alignment.Center,
             ) {
                 if (state == QbOptionVisualState.CORRECT) {
                     Box(
-                        modifier = Modifier.size(22.dp).clip(CircleShape).background(QbSemanticPalette.correctGreen),
+                        modifier = Modifier.size(20.dp).clip(CircleShape).background(QbSemanticPalette.correctGreen),
                         contentAlignment = Alignment.Center,
                     ) {
-                        Icon(Icons.Outlined.Check, contentDescription = "正确", tint = Color.White, modifier = Modifier.size(13.dp))
+                        Icon(Icons.Outlined.Check, contentDescription = "正确", tint = Color.White, modifier = Modifier.size(12.dp))
                     }
                 } else if (state == QbOptionVisualState.WRONG) {
                     Box(
-                        modifier = Modifier.size(22.dp).clip(CircleShape).background(QbSemanticPalette.wrongRed),
+                        modifier = Modifier.size(20.dp).clip(CircleShape).background(QbSemanticPalette.wrongRed),
                         contentAlignment = Alignment.Center,
                     ) {
-                        Icon(Icons.Outlined.Close, contentDescription = "错误", tint = Color.White, modifier = Modifier.size(13.dp))
+                        Icon(Icons.Outlined.Close, contentDescription = "错误", tint = Color.White, modifier = Modifier.size(12.dp))
                     }
                 }
             }

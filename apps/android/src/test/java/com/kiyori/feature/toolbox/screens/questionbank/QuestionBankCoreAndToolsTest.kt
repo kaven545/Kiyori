@@ -752,6 +752,36 @@ class QuestionBankCoreAndToolsTest {
         File(extRoot, "catalog.sqlite3").copyTo(targetFile, overwrite = true)
     }
 
+    @Test
+    fun `workspace cursor update and favorite set stay synchronized in memory`() = runBlocking {
+        QuestionBankParsers.loadDemoQuestions(db)
+        workspace.refreshAllSnapshot()
+        val firstCol = workspace.state.value.allCollections.first()
+        val session = db.createPracticeSession(
+            collectionId = firstCol.collectionId,
+            mode = PracticeMode.PRACTICE,
+            orderMode = PracticeOrderMode.SEQUENTIAL,
+        )
+        assertTrue(session.items.size >= 2)
+        val firstOccId = session.items.first().question.occurrenceId
+
+        // 模拟复盘跳题更新游标：内存中的 activeSession.lastPosition 必须即时同步
+        workspace.resumePracticeSession(session.sessionId)
+        val deadline = System.currentTimeMillis() + 3000L
+        while (workspace.state.value.activeSession == null && System.currentTimeMillis() < deadline) {
+            kotlinx.coroutines.delay(20L)
+        }
+        assertNotNull(workspace.state.value.activeSession)
+        workspace.updateActiveSessionCursor(position = 2, durationMs = 15_000L)
+        assertEquals(2, workspace.state.value.activeSession?.lastPosition)
+        assertEquals(15_000L, workspace.state.value.activeSession?.durationMs)
+
+        // 收藏切换后 favoriteOccurrenceIds 同步刷新，供搜题结果卡片实时展示“已藏”
+        db.toggleFavorite(firstOccId)
+        workspace.refreshAllSnapshot()
+        assertTrue(firstOccId in workspace.state.value.favoriteOccurrenceIds)
+    }
+
     private suspend fun callTool(request: JSONObject) =
         aiTools.execute(AITool("question_bank", listOf(ToolParameter("request", request.toString()))))
 

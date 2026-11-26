@@ -97,6 +97,8 @@ import com.kiyori.ui.components.KiyoriTopBarActions
 val LocalIsCurrentScreen = com.kiyori.ui.components.LocalIsCurrentScreen
 val LocalSetScreenSoftInputMode = compositionLocalOf<(Int?) -> Unit> { {} }
 val LocalSetUseScreenImePadding = compositionLocalOf<(Boolean) -> Unit> { {} }
+val LocalKiyoriOpenAiDrawer = compositionLocalOf<(() -> Unit)?> { null }
+val LocalKiyoriAiDrawerOpen = compositionLocalOf { false }
 internal data class KiyoriEmbeddedSettingsNavigation(
     val icon: KiyoriSettingsNavigationIcon,
     val onClick: () -> Unit,
@@ -184,6 +186,7 @@ fun AppContent(
         onOpenKiyoriNetworkProxy: () -> Unit = {},
         isNavigatingBack: Boolean = false,
         settingsSurfaceActive: Boolean = false,
+        isAiDrawerOpen: Boolean = false,
 ) {
     // Get background image state
     val context = LocalContext.current
@@ -377,14 +380,19 @@ fun AppContent(
             containerColor = Color.Transparent
         ) { innerPadding ->
             // 主内容区域
-            // 添加底部导航栏的 padding，确保内容不会被导航栏遮挡
+            // 添加底部导航栏的 padding，确保内容不会被导航栏遮挡；
+            // 当页面显式接管局部 IME 避让（ADJUST_NOTHING，如 AI 对话页）时禁止外层再叠加 imePadding，
+            // 否则会出现顶栏或输入框被双倍顶起。
+            val applyOuterImePadding =
+                effectiveSoftInputMode != WindowManager.LayoutParams.SOFT_INPUT_ADJUST_NOTHING &&
+                    (settingsOwnsIme || currentScreenUsesImePadding)
             Surface(
                 modifier = Modifier
                     .padding(innerPadding)
                     .consumeWindowInsets(innerPadding)
                     .navigationBarsPadding()
                     .then(
-                        if (settingsOwnsIme || currentScreenUsesImePadding) {
+                        if (applyOuterImePadding) {
                             Modifier.imePadding()
                         } else {
                             Modifier
@@ -746,6 +754,8 @@ fun AppContent(
                                                         ),
                                                 LocalOpenKiyoriNetworkProxy provides
                                                     onOpenKiyoriNetworkProxy,
+                                                LocalKiyoriOpenAiDrawer provides onOpenNavigation,
+                                                LocalKiyoriAiDrawerOpen provides isAiDrawerOpen,
                                             ) {
                                                 screenContent()
                                             }

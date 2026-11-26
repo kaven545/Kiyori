@@ -1112,8 +1112,8 @@ private fun QbIndexOptimizationSubPage(
                                     Text("索引进度", style = MaterialTheme.typography.labelSmall, color = colors.secondaryText)
                                     Text("${fts.indexedCount} / ${fts.totalQuestions} 题", style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.SemiBold)
                                 }
-                                LinearProgressIndicator(
-                                    progress = { fts.progressFraction },
+                                QbLinearProgressBar(
+                                    progress = fts.progressFraction,
                                     modifier = Modifier.fillMaxWidth().height(6.dp).clip(KiyoriUiShapes.pill),
                                 )
                             }
@@ -1214,11 +1214,8 @@ private fun QbIndexOptimizationSubPage(
                         }
                         if (vec.building) {
                             Text(vec.progressMessage, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
-                            LinearProgressIndicator(
-                                progress = {
-                                    if (vec.totalQuestions > 0) (vec.progressCount.toFloat() / vec.totalQuestions.toFloat()).coerceIn(0f, 1f)
-                                    else 0f
-                                },
+                            QbLinearProgressBar(
+                                progress = if (vec.totalQuestions > 0) (vec.progressCount.toFloat() / vec.totalQuestions.toFloat()).coerceIn(0f, 1f) else 0f,
                                 modifier = Modifier.fillMaxWidth().height(6.dp).clip(KiyoriUiShapes.pill),
                             )
                             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {

@@ -40,6 +40,20 @@ class KiyoriSettingsTransitionPolicyTest {
         }
         assertEquals(android.view.WindowManager.LayoutParams.SOFT_INPUT_ADJUST_NOTHING,
             resolveKiyoriRouteSoftInputMode(Screen.AiChat, android.view.WindowManager.LayoutParams.SOFT_INPUT_ADJUST_NOTHING, pan))
+        // 嵌入式 AI 助手（如题库内全屏 AI 助手）显式请求 ADJUST_NOTHING 时不得被 usesEmbeddedSettingsTopBar 覆盖为 RESIZE
+        assertEquals(
+            android.view.WindowManager.LayoutParams.SOFT_INPUT_ADJUST_NOTHING,
+            resolveKiyoriRouteSoftInputMode(
+                Screen.QuestionBank,
+                android.view.WindowManager.LayoutParams.SOFT_INPUT_ADJUST_NOTHING,
+                pan,
+                settingsSurfaceActive = false,
+            ),
+        )
+        assertEquals(
+            resize,
+            resolveKiyoriRouteSoftInputMode(Screen.QuestionBank, null, pan, settingsSurfaceActive = false),
+        )
         assertEquals(pan, resolveKiyoriRouteSoftInputMode(Screen.AiChat, null, pan))
         assertEquals(pan, resolveKiyoriRouteSoftInputMode(Screen.AiChat, null, null))
     }

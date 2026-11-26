@@ -72,6 +72,7 @@ data class QuestionBankUiState(
     val searchUsedMode: SearchMode = SearchMode.KEYWORD,
     // Personal study sub-pages (incl. dual-view saved library tree)
     val favorites: List<StudyItemRecord> = emptyList(),
+    val favoriteOccurrenceIds: Set<Long> = emptySet(),
     val wrongItems: List<StudyItemRecord> = emptyList(),
     val savedLibraryKind: String = "",
     val savedFolderPath: String = "",
@@ -189,6 +190,11 @@ class QuestionBankWorkspace internal constructor(
             selectedExam.isNotEmpty() -> kinds
             else -> emptyList()
         }
+        // 同步刷新已展开的分类学科子树，避免重命名或删题后停留在过期节点
+        val refreshedExpanded = _state.value.expandedSubjectNodes.keys
+            .filter { path -> subjects.any { it.isFolder && it.path == path } }
+            .associateWith { path -> db.browseLibraryTree(path, maxDepth = 8) }
+        val favIds = db.listStudyItems("favorite", limit = 2000).mapTo(HashSet()) { it.occurrenceId }
 
         val restoredSearchPrefs = if (!prefsLoaded) {
             prefsLoaded = true
@@ -213,6 +219,8 @@ class QuestionBankWorkspace internal constructor(
                 selectedCategoryKind = selectedKind,
                 categoryKinds = kinds,
                 categorySubjects = subjects,
+                expandedSubjectNodes = refreshedExpanded,
+                favoriteOccurrenceIds = favIds,
                 aiConversations = convs,
                 activeAiConversationId = activeConvId,
                 activeAiMessages = activeMsgs,
@@ -720,8 +728,18 @@ class QuestionBankWorkspace internal constructor(
 
     fun updateActiveSessionCursor(position: Int, durationMs: Long) {
         val session = _state.value.activeSession ?: return
+        val clampedPos = position.coerceIn(1, session.totalQuestions.coerceAtLeast(1))
+        val clampedDuration = durationMs.coerceAtLeast(session.durationMs)
+        _state.update { st ->
+            val cur = st.activeSession
+            if (cur != null && cur.sessionId == session.sessionId &&
+                (cur.lastPosition != clampedPos || cur.durationMs != clampedDuration)
+            ) {
+                st.copy(activeSession = cur.copy(lastPosition = clampedPos, durationMs = clampedDuration))
+            } else st
+        }
         scope.launch {
-            runCatching { db.updateSessionCursor(session.sessionId, position, durationMs) }
+            runCatching { db.updateSessionCursor(session.sessionId, clampedPos, clampedDuration) }
         }
     }
 
@@ -751,8 +769,10 @@ class QuestionBankWorkspace internal constructor(
                 val session = _state.value.activeSession
                 val refreshedSession = session?.let { db.getPracticeSession(it.sessionId) }
                 _state.update {
+                    val nextFavs = if (added) it.favoriteOccurrenceIds + occurrenceId else it.favoriteOccurrenceIds - occurrenceId
                     it.copy(
                         activeSession = refreshedSession ?: it.activeSession,
+                        favoriteOccurrenceIds = nextFavs,
                         bannerMessage = if (added) "已加入收藏夹" else "已取消收藏",
                     )
                 }

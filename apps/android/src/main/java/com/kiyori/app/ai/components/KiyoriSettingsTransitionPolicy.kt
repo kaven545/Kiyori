@@ -5,14 +5,17 @@ import com.kiyori.app.ai.navigation.RouteEntrySource
 import com.kiyori.app.ai.screens.Screen
 import android.view.WindowManager
 
-/** 设置首帧采用 resize；其他路由继续尊重页面显式策略和 Manifest。 */
+/** 设置首帧采用 resize；页面显式请求 ADJUST_NOTHING（如嵌入式 AI 对话页局部处理键盘）时尊重该策略。 */
 internal fun resolveKiyoriRouteSoftInputMode(
     screen: Screen,
     requestedMode: Int?,
     manifestMode: Int?,
     settingsSurfaceActive: Boolean = false,
 ): Int = when {
-    settingsSurfaceActive || screen.usesEmbeddedSettingsTopBar -> WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE
+    settingsSurfaceActive -> WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE
+    requestedMode == WindowManager.LayoutParams.SOFT_INPUT_ADJUST_NOTHING ->
+        WindowManager.LayoutParams.SOFT_INPUT_ADJUST_NOTHING
+    screen.usesEmbeddedSettingsTopBar -> WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE
     requestedMode != null -> requestedMode
     manifestMode != null -> manifestMode
     else -> WindowManager.LayoutParams.SOFT_INPUT_ADJUST_PAN
