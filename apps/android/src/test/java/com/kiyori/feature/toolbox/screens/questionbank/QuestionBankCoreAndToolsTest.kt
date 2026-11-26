@@ -782,6 +782,153 @@ class QuestionBankCoreAndToolsTest {
         assertTrue(firstOccId in workspace.state.value.favoriteOccurrenceIds)
     }
 
+    @Test
+    fun `archive all sessions and upgraded AI tools enforce test secrecy and full study loop`() = runBlocking {
+        QuestionBankParsers.loadDemoQuestions(db)
+        val col = db.listAllCollections().first()
+        val s1 = db.createPracticeSession(col.collectionId, PracticeMode.PRACTICE, PracticeOrderMode.SEQUENTIAL)
+        val s2 = db.createPracticeSession(col.collectionId, PracticeMode.TEST, PracticeOrderMode.SEQUENTIAL)
+        val testQuestion = s2.items.first().question
+
+        // 测试模式进行中：search_questions 和 get_practice_session 都必须严格保密答案与解析
+        val searchRes = callTool(
+            JSONObject()
+                .put("action", "search_questions")
+                .put("query", testQuestion.stem.take(6))
+                .put("include_solution", true),
+        )
+        assertTrue(searchRes.success)
+        val searchJson = JSONObject(searchRes.result.toString())
+        val matched = (0 until searchJson.getJSONArray("results").length())
+            .map { searchJson.getJSONArray("results").getJSONObject(it) }
+            .first { it.getString("question_id") == testQuestion.questionId }
+        assertTrue(matched.getBoolean("test_secrecy_enforced"))
+        assertTrue(matched.isNull("answer") || matched.optString("answer").isEmpty())
+
+        val sessRes = callTool(
+            JSONObject()
+                .put("action", "get_practice_session")
+                .put("session_id", s2.sessionId),
+        )
+        assertTrue(sessRes.success)
+        val sessJson = JSONObject(sessRes.result.toString())
+        assertTrue(sessJson.getBoolean("test_secrecy_enforced"))
+        assertTrue(sessJson.getJSONArray("items").getJSONObject(0).isNull("answer"))
+
+        // 互动抽背记错题 + 原路径错题目录 + 每日目标更新
+        val occId = s1.items.first().question.occurrenceId
+        assertTrue(callTool(JSONObject().put("action", "study_items").put("operation", "add_wrong").put("occurrence_id", occId)).success)
+        val treeRes = callTool(JSONObject().put("action", "study_items").put("operation", "list_saved_tree").put("kind", "wrong"))
+        assertTrue(treeRes.success)
+        assertTrue(JSONObject(treeRes.result.toString()).getInt("count") >= 1)
+
+        val goalsRes = callTool(
+            JSONObject()
+                .put("action", "update_study_goals")
+                .put("daily_question_target", 50)
+                .put("daily_duration_target_minutes", 45),
+        )
+        assertTrue(goalsRes.success)
+        assertEquals(50, db.getStudyGoals().dailyQuestionTarget)
+        assertEquals(45, db.getStudyGoals().dailyDurationTargetMinutes)
+
+        // 一键全部归档 & 全部恢复
+        val archAllRes = callTool(
+            JSONObject()
+                .put("action", "manage_practice_sessions")
+                .put("operation", "archive_all")
+                .put("status", "all"),
+        )
+        assertTrue(archAllRes.success)
+        assertEquals(2, JSONObject(archAllRes.result.toString()).getInt("archived_count"))
+        assertEquals(0, db.listSessionHistory("all").size)
+        assertEquals(2, db.listSessionHistory("archived").size)
+
+        val restoreAllRes = callTool(
+            JSONObject()
+                .put("action", "manage_practice_sessions")
+                .put("operation", "restore_all"),
+        )
+        assertTrue(restoreAllRes.success)
+        assertEquals(2, JSONObject(restoreAllRes.result.toString()).getInt("restored_count"))
+        assertEquals(2, db.listSessionHistory("all").size)
+    }
+
+    @Test
+    fun `concurrent vector index build handles adaptive splitting retries caching and fast top-k search`() = runBlocking {
+        QuestionBankParsers.loadDemoQuestions(db)
+        val requestCount = java.util.concurrent.atomic.AtomicInteger(0)
+        val injectedRateLimit = java.util.concurrent.atomic.AtomicBoolean(false)
+        val server = com.sun.net.httpserver.HttpServer.create(java.net.InetSocketAddress("127.0.0.1", 0), 0)
+        server.executor = java.util.concurrent.Executors.newFixedThreadPool(4)
+        server.createContext("/v1/embeddings") { exchange ->
+            val reqNum = requestCount.incrementAndGet()
+            val body = exchange.requestBody.bufferedReader(Charsets.UTF_8).readText()
+            val inputs = JSONObject(body).getJSONArray("input")
+            // 首次请求模拟上游 HTTP 429 限流，验证指数退避重试
+            if (injectedRateLimit.compareAndSet(false, true)) {
+                exchange.responseHeaders.add("Retry-After", "1")
+                val err = """{"error":"rate_limited"}""".toByteArray(Charsets.UTF_8)
+                exchange.sendResponseHeaders(429, err.size.toLong())
+                exchange.responseBody.use { it.write(err) }
+                return@createContext
+            }
+            // 模拟批量过大时返回 HTTP 413，验证自动二分拆批
+            if (inputs.length() > 4) {
+                val err = """{"error":"batch_too_large"}""".toByteArray(Charsets.UTF_8)
+                exchange.sendResponseHeaders(413, err.size.toLong())
+                exchange.responseBody.use { it.write(err) }
+                return@createContext
+            }
+            val data = JSONArray()
+            for (i in 0 until inputs.length()) {
+                val text = inputs.getString(i)
+                val vec = FloatArray(8)
+                for (ch in text) {
+                    vec[ch.code and 7] += 1f
+                }
+                val emb = JSONArray()
+                vec.forEach { emb.put(it.toDouble()) }
+                data.put(JSONObject().put("index", i).put("embedding", emb))
+            }
+            val resp = JSONObject().put("data", data).toString().toByteArray(Charsets.UTF_8)
+            exchange.responseHeaders.add("Content-Type", "application/json")
+            exchange.sendResponseHeaders(200, resp.size.toLong())
+            exchange.responseBody.use { it.write(resp) }
+        }
+        server.start()
+        try {
+            val baseUrl = "http://127.0.0.1:${server.address.port}/v1"
+            val vecIndex = QuestionBankVectorIndex(tempDir)
+            val (dims, _) = vecIndex.testConnection(baseUrl, "", "mock-emb")
+            assertEquals(8, dims)
+
+            val status = vecIndex.buildIndex(
+                db = db,
+                baseUrl = baseUrl,
+                apiKey = "",
+                model = "mock-emb",
+                batchSize = 8,
+                concurrency = 4,
+            ) { _, _, _ -> }
+            assertTrue(status.ready)
+            assertEquals(8, status.dimensions)
+            assertEquals(db.getCatalogStats().totalQuestions, status.indexedCount)
+
+            val callsBeforeSearch = requestCount.get()
+            val hits1 = vecIndex.searchSemantic("动作电位 去极化 钠通道", baseUrl, "", "mock-emb", limit = 5)
+            assertTrue(hits1.isNotEmpty())
+            assertEquals(callsBeforeSearch + 1, requestCount.get())
+
+            // 第二次相同查询必须命中 LRU 缓存，不发任何 HTTP 请求
+            val hits2 = vecIndex.searchSemantic("动作电位 去极化 钠通道", baseUrl, "", "mock-emb", limit = 5)
+            assertEquals(hits1, hits2)
+            assertEquals(callsBeforeSearch + 1, requestCount.get())
+        } finally {
+            server.stop(0)
+        }
+    }
+
     private suspend fun callTool(request: JSONObject) =
         aiTools.execute(AITool("question_bank", listOf(ToolParameter("request", request.toString()))))
 

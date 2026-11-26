@@ -578,6 +578,8 @@ data class VectorIndexConfig(
     val hasApiKey: Boolean = false,
     val model: String = "Qwen/Qwen3-Embedding-0.6B",
     val dimensions: Int = 1024,
+    val batchSize: Int = 64,
+    val concurrency: Int = 4,
 )
 
 @Immutable

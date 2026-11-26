@@ -1158,7 +1158,26 @@ class QuestionBankWorkspace internal constructor(
         scope.launch {
             db.setSessionArchived(sessionId, archived)
             loadStudySubPageData()
+            refreshAllSnapshot()
             emitBanner(if (archived) "已归档练习记录" else "已恢复练习记录")
+        }
+    }
+
+    fun archiveAllSessions(statusFilter: String = "all") {
+        scope.launch {
+            val count = db.archiveAllSessions(statusFilter)
+            loadStudySubPageData()
+            refreshAllSnapshot()
+            emitBanner(if (count > 0) "已一键归档 $count 条练习记录" else "当前没有可归档的练习记录")
+        }
+    }
+
+    fun restoreAllArchivedSessions() {
+        scope.launch {
+            val count = db.restoreAllArchivedSessions()
+            loadStudySubPageData()
+            refreshAllSnapshot()
+            emitBanner(if (count > 0) "已恢复 $count 条已归档记录" else "没有已归档的练习记录")
         }
     }
 
@@ -1166,6 +1185,7 @@ class QuestionBankWorkspace internal constructor(
         scope.launch {
             val ok = db.deleteArchivedSession(sessionId)
             loadStudySubPageData()
+            refreshAllSnapshot()
             emitBanner(if (ok) "已永久删除归档记录" else "仅已归档记录可永久删除")
         }
     }
@@ -1174,6 +1194,7 @@ class QuestionBankWorkspace internal constructor(
         scope.launch {
             val count = db.clearAllArchivedSessions()
             loadStudySubPageData()
+            refreshAllSnapshot()
             emitBanner("已清空 $count 条已归档记录")
         }
     }
@@ -1793,7 +1814,13 @@ class QuestionBankWorkspace internal constructor(
 
     // ==================== Semantic Vector Config & Build ====================
 
-    fun saveVectorConfig(baseUrl: String, apiKey: String?, model: String) {
+    fun saveVectorConfig(
+        baseUrl: String,
+        apiKey: String?,
+        model: String,
+        batchSize: Int = _state.value.vectorConfig.batchSize,
+        concurrency: Int = _state.value.vectorConfig.concurrency,
+    ) {
         scope.launch {
             runCatching {
                 if (baseUrl.isNotBlank()) QuestionBankVectorIndex.deriveEmbeddingsUrl(baseUrl)
@@ -1802,8 +1829,24 @@ class QuestionBankWorkspace internal constructor(
                     db.putSetting("vector_api_key", apiKey.trim())
                 }
                 db.putSetting("vector_model", model.trim().ifBlank { "Qwen/Qwen3-Embedding-0.6B" })
+                db.putSetting("vector_batch_size", batchSize.coerceIn(8, 256).toString())
+                db.putSetting("vector_concurrency", concurrency.coerceIn(1, 8).toString())
+                vectorIndex.clearQueryCache()
                 _state.update { it.copy(vectorConfig = loadVectorConfig(), bannerMessage = "已保存语义嵌入服务配置") }
             }.onFailure { err -> emitBanner("保存配置失败：${err.message}") }
+        }
+    }
+
+    fun testVectorConnection() {
+        scope.launch {
+            val cfg = loadVectorConfig()
+            val apiKey = db.getSetting("vector_api_key")
+            runCatching {
+                val (dims, latencyMs) = vectorIndex.testConnection(cfg.baseUrl, apiKey, cfg.model)
+                emitBanner("嵌入服务连通正常：维度 $dims · 延迟 ${latencyMs}ms")
+            }.onFailure { err ->
+                emitBanner("嵌入服务测试失败：${err.message}")
+            }
         }
     }
 
@@ -1815,10 +1858,17 @@ class QuestionBankWorkspace internal constructor(
             val cfg = loadVectorConfig()
             val apiKey = db.getSetting("vector_api_key")
             _state.update {
-                it.copy(vectorStatus = it.vectorStatus.copy(building = true, paused = false, progressMessage = "准备构建向量索引…", lastError = null))
+                it.copy(vectorStatus = it.vectorStatus.copy(building = true, paused = false, progressMessage = "准备并发构建向量索引…", lastError = null))
             }
             try {
-                val status = vectorIndex.buildIndex(db, cfg.baseUrl, apiKey, cfg.model) { done, total, msg ->
+                val status = vectorIndex.buildIndex(
+                    db = db,
+                    baseUrl = cfg.baseUrl,
+                    apiKey = apiKey,
+                    model = cfg.model,
+                    batchSize = cfg.batchSize,
+                    concurrency = cfg.concurrency,
+                ) { done, total, msg ->
                     _state.update {
                         it.copy(
                             vectorStatus = it.vectorStatus.copy(
@@ -1937,12 +1987,16 @@ class QuestionBankWorkspace internal constructor(
         val baseUrl = db.getSetting("vector_base_url")
         val key = db.getSetting("vector_api_key")
         val model = db.getSetting("vector_model", "Qwen/Qwen3-Embedding-0.6B")
+        val batchSize = db.getSetting("vector_batch_size", "64").toIntOrNull()?.coerceIn(8, 256) ?: 64
+        val concurrency = db.getSetting("vector_concurrency", "4").toIntOrNull()?.coerceIn(1, 8) ?: 4
         val masked = if (key.length > 8) "${key.take(4)}••••${key.takeLast(4)}" else if (key.isNotEmpty()) "••••" else ""
         return VectorIndexConfig(
             baseUrl = baseUrl,
             apiKeyMasked = masked,
             hasApiKey = key.isNotEmpty(),
             model = model,
+            batchSize = batchSize,
+            concurrency = concurrency,
         )
     }
 

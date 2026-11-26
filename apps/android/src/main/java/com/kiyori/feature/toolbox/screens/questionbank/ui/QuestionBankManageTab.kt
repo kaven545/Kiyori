@@ -1205,10 +1205,10 @@ private fun QbIndexOptimizationSubPage(
                         )
                         if (state.vectorConfig.baseUrl.isNotBlank()) {
                             Text(
-                                "当前模型：${state.vectorConfig.model} · ${state.vectorConfig.baseUrl}",
+                                "当前模型：${state.vectorConfig.model} · ${state.vectorConfig.concurrency}x 并发 × ${state.vectorConfig.batchSize} 题/批 · ${state.vectorConfig.baseUrl}",
                                 style = MaterialTheme.typography.labelSmall,
                                 color = colors.secondaryText,
-                                maxLines = 1,
+                                maxLines = 2,
                                 overflow = TextOverflow.Ellipsis,
                             )
                         }
@@ -1241,12 +1241,17 @@ private fun QbIndexOptimizationSubPage(
                                 OutlinedButton(onClick = { showVectorDialog = true }, shape = KiyoriUiShapes.control) {
                                     Text("配置嵌入服务")
                                 }
+                                if (state.vectorConfig.baseUrl.isNotBlank()) {
+                                    OutlinedButton(onClick = { workspace.testVectorConnection() }, shape = KiyoriUiShapes.control) {
+                                        Text("测试连通")
+                                    }
+                                }
                                 FilledTonalButton(
                                     onClick = { workspace.startBuildVectorIndex() },
                                     enabled = state.vectorConfig.baseUrl.isNotBlank() && state.catalogStats.totalQuestions > 0,
                                     shape = KiyoriUiShapes.control,
                                 ) {
-                                    Text(if (vec.ready || vec.indexedCount > 0) "增量续建索引" else "构建语义索引")
+                                    Text(if (vec.ready || vec.indexedCount > 0) "增量续建索引" else "极速构建索引")
                                 }
                                 if (vec.ready || vec.indexedCount > 0) {
                                     TextButton(onClick = { showClearVectorConfirm = true }) {
@@ -1265,6 +1270,8 @@ private fun QbIndexOptimizationSubPage(
         var baseUrl by remember { mutableStateOf(state.vectorConfig.baseUrl) }
         var apiKey by remember { mutableStateOf("") }
         var model by remember { mutableStateOf(state.vectorConfig.model.ifBlank { "Qwen/Qwen3-Embedding-0.6B" }) }
+        var concurrency by remember { mutableStateOf(state.vectorConfig.concurrency) }
+        var batchSize by remember { mutableStateOf(state.vectorConfig.batchSize) }
         val derivedPreview = remember(baseUrl) {
             runCatching { QuestionBankVectorIndex.deriveEmbeddingsUrl(baseUrl) }.getOrElse { "" }
         }
@@ -1298,11 +1305,39 @@ private fun QbIndexOptimizationSubPage(
                         singleLine = true,
                         modifier = Modifier.fillMaxWidth(),
                     )
+                    Text("并发通道（越多构建越快，限流自动退避）", style = MaterialTheme.typography.labelSmall, color = colors.secondaryText)
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        listOf(2, 4, 6).forEach { c ->
+                            QbFilterChipBox(
+                                label = "${c}x 并发",
+                                selected = concurrency == c,
+                                modifier = Modifier.weight(1f),
+                                onClick = { concurrency = c },
+                            )
+                        }
+                    }
+                    Text("单批题量（超上游限制自动二分拆批）", style = MaterialTheme.typography.labelSmall, color = colors.secondaryText)
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        listOf(32, 64, 128).forEach { b ->
+                            QbFilterChipBox(
+                                label = "$b 题/批",
+                                selected = batchSize == b,
+                                modifier = Modifier.weight(1f),
+                                onClick = { batchSize = b },
+                            )
+                        }
+                    }
                 }
             },
             confirmButton = {
                 KiyoriDialogConfirmButton("保存配置", onClick = {
-                    workspace.saveVectorConfig(baseUrl, apiKey.takeIf { it.isNotBlank() }, model)
+                    workspace.saveVectorConfig(
+                        baseUrl = baseUrl,
+                        apiKey = apiKey.takeIf { it.isNotBlank() },
+                        model = model,
+                        batchSize = batchSize,
+                        concurrency = concurrency,
+                    )
                     showVectorDialog = false
                 })
             },

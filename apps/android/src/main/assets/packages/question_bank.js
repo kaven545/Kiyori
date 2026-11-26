@@ -7,8 +7,8 @@
         "en": "Kiyori Question Bank"
     },
     "description": {
-        "zh": "调用 Kiyori 内置「题库」工具：浏览医学与通用多学科题库目录、关键词/语义/混合搜题、随机抽题测验、导入本地题库文件（catalog.sqlite3/XLSX/DOCX/JSON/CSV/ZIP）、自建题集与批量写入/修改题目、管理错题本/收藏夹/笔记、分析刷题记录并导出数据。",
-        "en": "Interact with Kiyori's built-in Question Bank: browse medical and general subject libraries, run keyword/semantic/hybrid search, sample quiz questions, import local files (catalog.sqlite3/XLSX/DOCX/JSON/CSV/ZIP), create collections and author questions, manage wrong book/favorites/notes, analyze practice history, and export data."
+        "zh": "调用 Kiyori 内置「题库」工具：浏览多学科题库目录、关键词/语义/混合搜题（遵守测试保密边界）、互动抽题测验与错题归档、导入本地多格式题库（SQLite/XLSX/DOCX/JSON/CSV/ZIP）、自建题集与文件夹整理、复盘练习会话与一键归档、薄弱点诊断、智能组卷、每日目标与索引优化管理。",
+        "en": "Interact with Kiyori's built-in Question Bank: browse multi-subject libraries, run keyword/semantic/hybrid search (with test secrecy), sample quiz questions, manage wrong book/favorites/notes, review & archive practice sessions, organize folders/collections, import/export files, diagnose weak points, assemble mock exams, set study goals, and control search/vector indexes."
     },
     "enabledByDefault": true,
     "category": "Productivity",
@@ -16,29 +16,29 @@
         {
             "name": "help",
             "description": {
-                "zh": "阅读题库工作流、数据模型（question_id / occurrence_id / collection_id）与常用调用示例。",
-                "en": "Read the workflow, data model (question_id / occurrence_id / collection_id), and examples."
+                "zh": "阅读题库工作流、数据模型（question_id / occurrence_id / collection_id）与分场景最佳实践示例。",
+                "en": "Read the workflow, data model (question_id / occurrence_id / collection_id), and scenario examples."
             },
             "parameters": []
         },
         {
             "name": "get_stats",
             "description": {
-                "zh": "读取当前本地题库规模（规范题数、原题数、题集数、题型/考试分布、向量索引状态）以及用户今日学习统计、目标进度与连续打卡天数。",
-                "en": "Read local catalog statistics, vector index status, and the user's today study progress and streak."
+                "zh": "读取当前本地题库规模（规范题数、原题数、题集数、题型/考试分布、全文与向量索引状态）以及用户今日学习统计、目标进度与连续打卡天数。",
+                "en": "Read local catalog statistics, index status, and the user's today study progress and streak."
             },
             "parameters": []
         },
         {
             "name": "browse_library",
             "description": {
-                "zh": "按学习顺序浏览题库目录树（完整兼容 306/699/执业医师/主治/三基医学排序及通用多学科目录）。",
+                "zh": "按学习顺序浏览题库目录树（自动兼容常见考试章节/年份/学科顺序及通用多学科目录）。",
                 "en": "Browse the question bank directory hierarchy in curated learning order."
             },
             "parameters": [
                 {
                     "name": "parent_path",
-                    "description": { "zh": "父目录路径，留空查看根目录（如 '考研/专硕考研（306临床医学综合能力）'）", "en": "Parent folder path; leave empty for root." },
+                    "description": { "zh": "父目录路径，留空查看根目录", "en": "Parent folder path; leave empty for root." },
                     "type": "string",
                     "required": false
                 }
@@ -47,13 +47,13 @@
         {
             "name": "list_collections",
             "description": {
-                "zh": "按关键词、考试或学科筛选并分页列出题集及其答题进度。",
+                "zh": "按关键词、顶层分类或学科筛选并分页列出题集及其答题进度。",
                 "en": "List and filter question collections with progress counts."
             },
             "parameters": [
                 { "name": "keyword", "description": { "zh": "标题或路径关键词", "en": "Keyword in title or path" }, "type": "string", "required": false },
-                { "name": "exam", "description": { "zh": "考试或顶层分类筛选", "en": "Top-level exam or category filter" }, "type": "string", "required": false },
-                { "name": "subject", "description": { "zh": "学科筛选（如 生理学、数据结构）", "en": "Subject filter" }, "type": "string", "required": false },
+                { "name": "exam", "description": { "zh": "顶层分类/考试筛选", "en": "Top-level exam or category filter" }, "type": "string", "required": false },
+                { "name": "subject", "description": { "zh": "学科筛选", "en": "Subject filter" }, "type": "string", "required": false },
                 { "name": "limit", "description": { "zh": "1..200，默认 50", "en": "Page size 1..200, default 50" }, "type": "number", "required": false },
                 { "name": "offset", "description": { "zh": "分页偏移量，默认 0", "en": "Offset, default 0" }, "type": "number", "required": false }
             ]
@@ -74,24 +74,24 @@
         {
             "name": "search_questions",
             "description": {
-                "zh": "按关键词（FTS4）、语义或混合模式全库搜题，支持限定搜索范围、精确题型组合、考试与学科。",
-                "en": "Search questions across the catalog using keyword, semantic, or hybrid mode with field and type filters."
+                "zh": "按关键词（FTS）、语义或混合模式全库搜题，支持限定搜索范围、精确题型组合、分类与学科，返回匹配度分值并严格遵守测试模式保密边界。",
+                "en": "Search questions across the catalog using keyword, semantic, or hybrid mode with full filters and test secrecy."
             },
             "parameters": [
                 { "name": "query", "description": { "zh": "搜索关键词、原题编号或语义描述", "en": "Search query" }, "type": "string", "required": true },
                 { "name": "mode", "description": { "zh": "keyword（默认）/ semantic / hybrid", "en": "keyword (default), semantic, or hybrid" }, "type": "string", "required": false },
                 { "name": "search_fields", "description": { "zh": "搜索范围数组：stem / answer / point / explanation", "en": "Array of stem/answer/point/explanation" }, "type": "array", "required": false },
                 { "name": "question_types", "description": { "zh": "题型筛选数组，如 ['A1型题','X型题','单选题']", "en": "Array of question type labels" }, "type": "array", "required": false },
-                { "name": "exam", "description": { "zh": "考试分类过滤", "en": "Exam filter" }, "type": "string", "required": false },
-                { "name": "subject", "description": { "zh": "学科过滤", "en": "Subject filter" }, "type": "string", "required": false },
+                { "name": "exam", "description": { "zh": "顶层分类/考试过滤（全模式生效）", "en": "Exam filter (applies to all modes)" }, "type": "string", "required": false },
+                { "name": "subject", "description": { "zh": "学科过滤（全模式生效）", "en": "Subject filter (applies to all modes)" }, "type": "string", "required": false },
                 { "name": "limit", "description": { "zh": "1..50，默认 15", "en": "Result limit 1..50" }, "type": "number", "required": false },
-                { "name": "include_solution", "description": { "zh": "是否包含答案、考点与解析（默认 true；给用户出题测验时可设为 false）", "en": "Include answer/point/explanation (default true)" }, "type": "boolean", "required": false }
+                { "name": "include_solution", "description": { "zh": "是否包含答案、考点与解析（默认 true；给用户出题测验时设为 false；测试进行中自动保密）", "en": "Include answer/point/explanation (default true)" }, "type": "boolean", "required": false }
             ]
         },
         {
             "name": "get_question",
             "description": {
-                "zh": "按 occurrence_id 或 question_id 获取完整题目详情（含 A3/A4 共用题干、选项、答案、考点、解析、私有笔记与全部来源）。",
+                "zh": "按 occurrence_id 或 question_id 获取完整题目详情（含共用病例题干、选项、答案、考点、解析、私有笔记与全部来源）。",
                 "en": "Fetch full details of a question by occurrence_id or question_id."
             },
             "parameters": [
@@ -103,13 +103,13 @@
         {
             "name": "sample_questions",
             "description": {
-                "zh": "按题集、考试、学科、题型或从错题本/收藏夹随机抽取若干道题目（适合在对话中对用户进行互动抽背与模拟测验）。",
+                "zh": "按题集、分类、学科、题型或从错题本/收藏夹随机抽取若干道题目（适合对话互动抽背与随堂测验）。",
                 "en": "Randomly sample questions by collection, exam, subject, type, or from wrong/favorite lists."
             },
             "parameters": [
                 { "name": "count", "description": { "zh": "抽题数量 1..50，默认 5", "en": "Number of questions 1..50" }, "type": "number", "required": false },
                 { "name": "collection_id", "description": { "zh": "限定题集 ID", "en": "Collection ID filter" }, "type": "string", "required": false },
-                { "name": "exam", "description": { "zh": "限定考试/分类", "en": "Exam filter" }, "type": "string", "required": false },
+                { "name": "exam", "description": { "zh": "限定分类/考试", "en": "Exam filter" }, "type": "string", "required": false },
                 { "name": "subject", "description": { "zh": "限定学科", "en": "Subject filter" }, "type": "string", "required": false },
                 { "name": "question_type", "description": { "zh": "限定题型（如 A1型题、多选题）", "en": "Question type filter" }, "type": "string", "required": false },
                 { "name": "saved_kind", "description": { "zh": "从错题本或收藏夹抽题：wrong / favorite", "en": "Sample from wrong or favorite book" }, "type": "string", "required": false },
@@ -124,9 +124,9 @@
             },
             "parameters": [
                 { "name": "title", "description": { "zh": "题集名称（必填）", "en": "Collection title" }, "type": "string", "required": true },
-                { "name": "exam", "description": { "zh": "顶层分类/考试名（如 '考研'、'计算机'、'自建题库'）", "en": "Top-level category or exam" }, "type": "string", "required": false },
+                { "name": "exam", "description": { "zh": "顶层分类/考试名", "en": "Top-level category or exam" }, "type": "string", "required": false },
                 { "name": "collection_kind", "description": { "zh": "二级组织类型（如 '考点顺序'、'章节练习'）", "en": "Collection kind" }, "type": "string", "required": false },
-                { "name": "subject", "description": { "zh": "学科名称（如 '生理学'、'操作系统'）", "en": "Subject" }, "type": "string", "required": false },
+                { "name": "subject", "description": { "zh": "学科名称", "en": "Subject" }, "type": "string", "required": false },
                 { "name": "relative_path", "description": { "zh": "可选完整自定义相对路径", "en": "Optional custom relative path" }, "type": "string", "required": false },
                 { "name": "year", "description": { "zh": "可选年份（如 2026）", "en": "Optional year" }, "type": "number", "required": false }
             ]
@@ -134,7 +134,7 @@
         {
             "name": "add_questions",
             "description": {
-                "zh": "向指定题集批量写入 1..100 道结构化题目，自动去重、标准化 A–J 选项、识别 A3/A4 病例共享题干并更新 FTS4 检索索引。",
+                "zh": "向指定题集批量写入 1..100 道结构化题目，自动去重、标准化 A–J 选项、识别共用病例题干并更新检索索引。",
                 "en": "Batch-insert 1..100 structured questions into a collection with normalization, deduplication, and FTS indexing."
             },
             "parameters": [
@@ -153,7 +153,7 @@
         {
             "name": "update_question",
             "description": {
-                "zh": "修改指定 occurrence_id 题目的题干、选项、答案、考点或解析并同步更新索引。",
+                "zh": "修改/勘误指定 occurrence_id 题目的题干、选项、答案、考点或解析并同步更新索引。",
                 "en": "Update an existing question's content and rebuild its search index entry."
             },
             "parameters": [
@@ -184,7 +184,7 @@
         {
             "name": "import_file",
             "description": {
-                "zh": "将本机文件导入题库，支持 medical-web-server 的 catalog.sqlite3、.xlsx、.docx、.json、.jsonl、.csv 及多级目录 .zip 压缩包。",
+                "zh": "将本机文件导入题库，支持标准 SQLite 题库文件（catalog.sqlite3）、.xlsx、.docx、.json、.jsonl、.csv 及多级目录 .zip 压缩包。",
                 "en": "Import a local catalog.sqlite3, XLSX, DOCX, JSON, JSONL, CSV, or ZIP archive into the Question Bank."
             },
             "parameters": [
@@ -198,20 +198,22 @@
         {
             "name": "study_items",
             "description": {
-                "zh": "读取或维护用户的收藏夹、错题本与私有题目笔记。",
-                "en": "Read or manage the user's favorites, wrong book, and private question notes."
+                "zh": "读取或维护用户的收藏夹、错题本（含按原路径目录统计与主动加入错题）与私有题目笔记。",
+                "en": "Read or manage the user's favorites, wrong book (including add_wrong & directory tree), and private notes."
             },
             "parameters": [
                 {
                     "name": "operation",
                     "description": {
-                        "zh": "list_favorites / list_wrong / toggle_favorite / remove_wrong / list_notes / save_note",
+                        "zh": "list_favorites / list_wrong / list_saved_tree / toggle_favorite / add_wrong / remove_wrong / list_notes / save_note",
                         "en": "Operation name"
                     },
                     "type": "string",
                     "required": true
                 },
-                { "name": "occurrence_id", "description": { "zh": "toggle_favorite / remove_wrong / save_note 时必填", "en": "Occurrence ID" }, "type": "number", "required": false },
+                { "name": "occurrence_id", "description": { "zh": "toggle_favorite / add_wrong / remove_wrong / save_note 时必填", "en": "Occurrence ID" }, "type": "number", "required": false },
+                { "name": "kind", "description": { "zh": "list_saved_tree 时可选：wrong（默认）或 favorite", "en": "wrong or favorite for list_saved_tree" }, "type": "string", "required": false },
+                { "name": "parent_path", "description": { "zh": "list_saved_tree 时的父路径，留空查根目录", "en": "Parent path for list_saved_tree" }, "type": "string", "required": false },
                 { "name": "body", "description": { "zh": "save_note 时填写笔记正文（空字符串表示删除）", "en": "Note text for save_note" }, "type": "string", "required": false },
                 { "name": "limit", "description": { "zh": "列表返回条数 1..200", "en": "Limit" }, "type": "number", "required": false },
                 { "name": "offset", "description": { "zh": "分页偏移量", "en": "Offset" }, "type": "number", "required": false }
@@ -230,6 +232,31 @@
             ]
         },
         {
+            "name": "get_practice_session",
+            "description": {
+                "zh": "读取指定练习会话（留空则自动读取最近会话）的逐题作答与错题明细，便于 AI 逐题复盘讲解（测试模式进行中严格保密答案与对错）。",
+                "en": "Inspect question-by-question details of a practice session for targeted review (enforces test secrecy while active)."
+            },
+            "parameters": [
+                { "name": "session_id", "description": { "zh": "可选会话 ID，留空则取最近进行中或最近一次会话", "en": "Optional session ID" }, "type": "string", "required": false },
+                { "name": "filter", "description": { "zh": "all（默认）/ wrong / unanswered / answered", "en": "Item filter" }, "type": "string", "required": false },
+                { "name": "limit", "description": { "zh": "1..100，默认 30", "en": "Page size" }, "type": "number", "required": false },
+                { "name": "offset", "description": { "zh": "偏移量，默认 0", "en": "Offset" }, "type": "number", "required": false }
+            ]
+        },
+        {
+            "name": "manage_practice_sessions",
+            "description": {
+                "zh": "管理练习记录归档：单条归档/恢复、按状态一键全部归档、全部恢复，或清理已归档记录。",
+                "en": "Archive/unarchive a session, archive all unarchived sessions, restore all archived sessions, or delete archived records."
+            },
+            "parameters": [
+                { "name": "operation", "description": { "zh": "archive / unarchive / archive_all / restore_all / delete_archived", "en": "Operation name" }, "type": "string", "required": true },
+                { "name": "session_id", "description": { "zh": "archive / unarchive 必填；delete_archived 留空则清空全部已归档", "en": "Session ID" }, "type": "string", "required": false },
+                { "name": "status", "description": { "zh": "archive_all 可选：all（默认）/ active / complete", "en": "Filter for archive_all" }, "type": "string", "required": false }
+            ]
+        },
+        {
             "name": "export_data",
             "description": {
                 "zh": "将题库（catalog）或个人学习数据（study）导出为 JSONL 或 CSV 文件到 Download/Kiyori/QuestionBank/。",
@@ -244,17 +271,17 @@
         {
             "name": "create_mock_exam",
             "description": {
-                "zh": "智能组卷：按多题集、考试分类、学科、抽题范围（全部/仅未做/优先错题/仅收藏）与题型配额一键生成专属模拟考卷并创建练习会话（测试模式严格保密答案）。",
-                "en": "Assemble a custom mock exam session across collections/exams/subjects with scope (all/unanswered/wrong_first/favorite) and per-type quotas."
+                "zh": "智能组卷：按多题集、分类、学科、抽题范围（全部/仅未做/优先错题/仅收藏）与题型配额一键生成专属模拟考卷并创建练习会话（测试模式严格保密答案）。",
+                "en": "Assemble a custom mock exam session across collections/exams/subjects with scope and per-type quotas."
             },
             "parameters": [
                 { "name": "title", "description": { "zh": "模拟卷标题", "en": "Mock exam title" }, "type": "string", "required": false },
                 { "name": "collection_ids", "description": { "zh": "限定题集 ID 数组（可选）", "en": "Optional array of collection IDs" }, "type": "array", "required": false },
-                { "name": "exam", "description": { "zh": "按考试/顶层分类筛选（可选）", "en": "Optional exam/category filter" }, "type": "string", "required": false },
+                { "name": "exam", "description": { "zh": "按顶层分类筛选（可选）", "en": "Optional exam/category filter" }, "type": "string", "required": false },
                 { "name": "subject", "description": { "zh": "按学科筛选（可选）", "en": "Optional subject filter" }, "type": "string", "required": false },
                 { "name": "scope", "description": { "zh": "抽题范围：all（默认）/ unanswered / wrong_first / favorite", "en": "all, unanswered, wrong_first, or favorite" }, "type": "string", "required": false },
                 { "name": "total_count", "description": { "zh": "未传 type_quotas 时的总题量 1..200，默认 20", "en": "Total count when type_quotas is omitted (1..200)" }, "type": "number", "required": false },
-                { "name": "type_quotas", "description": { "zh": "按题型配额对象，如 {'A1型题': 30, 'A2型题': 20, 'X型题': 10}", "en": "Optional per-type quota object, e.g. {'A1型题': 30}" }, "type": "object", "required": false },
+                { "name": "type_quotas", "description": { "zh": "按题型配额对象，如 {'A1型题': 30, 'A2型题': 20, 'X型题': 10}", "en": "Optional per-type quota object" }, "type": "object", "required": false },
                 { "name": "mode", "description": { "zh": "开考模式：test（默认）/ practice / speed / memorize", "en": "test (default), practice, speed, or memorize" }, "type": "string", "required": false },
                 { "name": "include_solution", "description": { "zh": "是否返回答案解析（测试模式下强制保密不返回）", "en": "Include solutions in preview (always false in test mode)" }, "type": "boolean", "required": false }
             ]
@@ -272,7 +299,7 @@
         {
             "name": "get_question_versions",
             "description": {
-                "zh": "查询某道规范题在不同来源文件中的全部内容版本与答案冲突详情（如该题正处于进行中的测试会话，将遵守答案保密边界）。",
+                "zh": "查询某道规范题在不同来源文件中的全部内容版本与答案冲突详情（遵守测试模式保密边界）。",
                 "en": "Inspect all source content versions and answer conflicts for a canonical question."
             },
             "parameters": [
@@ -284,7 +311,7 @@
             "name": "index_status",
             "description": {
                 "zh": "查看本地全文检索索引（FTS5 原生复用或 FTS4 后台分批构建进度）与语义向量索引状态。",
-                "en": "Check full-text search index (native FTS5 or background FTS4) and semantic vector index status."
+                "en": "Check full-text search index and semantic vector index status."
             },
             "parameters": []
         },
@@ -299,17 +326,53 @@
             ]
         },
         {
+            "name": "build_vector_index",
+            "description": {
+                "zh": "控制后台并发语义向量索引构建（start / pause / cancel）或测试嵌入模型服务连通性与延迟（test）。",
+                "en": "Start, pause, cancel concurrent semantic vector index building, or test embedding service connectivity."
+            },
+            "parameters": [
+                { "name": "operation", "description": { "zh": "start（默认）/ pause / cancel / test", "en": "start, pause, cancel, or test" }, "type": "string", "required": false }
+            ]
+        },
+        {
             "name": "move_or_rename_collection",
             "description": {
                 "zh": "重命名或移动题集目录路径（同步更新错题、收藏与历史记录路径引用）。",
-                "en": "Rename or move a collection across exam/kind/subject folders."
+                "en": "Rename or move a collection across folders."
             },
             "parameters": [
                 { "name": "collection_id", "description": { "zh": "题集 ID", "en": "Collection ID" }, "type": "string", "required": true },
                 { "name": "title", "description": { "zh": "新题集名称（可选）", "en": "New collection title" }, "type": "string", "required": false },
-                { "name": "exam", "description": { "zh": "新顶层分类/考试（可选）", "en": "New exam/category" }, "type": "string", "required": false },
+                { "name": "exam", "description": { "zh": "新顶层分类（可选）", "en": "New exam/category" }, "type": "string", "required": false },
                 { "name": "collection_kind", "description": { "zh": "新二级组织类型（可选）", "en": "New collection kind" }, "type": "string", "required": false },
                 { "name": "subject", "description": { "zh": "新学科名（可选）", "en": "New subject" }, "type": "string", "required": false }
+            ]
+        },
+        {
+            "name": "manage_folders_and_banks",
+            "description": {
+                "zh": "整理题库目录结构：重命名文件夹、删除整文件夹、合并多个题集，或查看历史导入批次。",
+                "en": "Rename or delete a folder, merge multiple collections, or list import runs."
+            },
+            "parameters": [
+                { "name": "operation", "description": { "zh": "rename_folder / delete_folder / merge_collections / list_import_runs", "en": "Operation name" }, "type": "string", "required": true },
+                { "name": "folder_path", "description": { "zh": "rename_folder / delete_folder 必填", "en": "Folder path" }, "type": "string", "required": false },
+                { "name": "new_name", "description": { "zh": "rename_folder 必填", "en": "New folder name" }, "type": "string", "required": false },
+                { "name": "source_collection_ids", "description": { "zh": "merge_collections 必填：源题集 ID 数组", "en": "Source collection IDs" }, "type": "array", "required": false },
+                { "name": "target_collection_id", "description": { "zh": "merge_collections 必填：目标题集 ID", "en": "Target collection ID" }, "type": "string", "required": false },
+                { "name": "delete_sources", "description": { "zh": "merge_collections 可选：合并后是否删除源题集（默认 false）", "en": "Delete source collections after merge" }, "type": "boolean", "required": false }
+            ]
+        },
+        {
+            "name": "update_study_goals",
+            "description": {
+                "zh": "根据用户备考节奏调整每日做题数量目标（5..1000）与每日学习时长目标（5..480 分钟）。",
+                "en": "Update daily question count and duration targets."
+            },
+            "parameters": [
+                { "name": "daily_question_target", "description": { "zh": "每日做题目标（5..1000）", "en": "Daily question target" }, "type": "number", "required": false },
+                { "name": "daily_duration_target_minutes", "description": { "zh": "每日学习时长目标（5..480 分钟）", "en": "Daily duration target in minutes" }, "type": "number", "required": false }
             ]
         }
     ]
@@ -333,16 +396,17 @@ async function qbCall(action, params) {
 exports.help = async () => ({
     schema_version: 1,
     data_model: {
-        question_id: "规范题 ID（去重、搜题与向量索引单位）",
+        question_id: "规范题 ID（去重、搜题与语义向量索引单位）",
         collection_id: "单个题集/源文件 ID",
-        occurrence_id: "某道题在具体题集中的原题位置 ID（收藏、错题、笔记与单题更新以此为准）",
+        occurrence_id: "某道题在具体题集中的原题位置 ID（收藏、错题、笔记与单题勘误以此为准）",
     },
     workflow: [
-        "1. 先调用 get_stats、index_status 或 browse_library 了解当前本地题库规模、索引状态与今日学习进度。",
-        "2. 搜题查解析使用 search_questions（支持 keyword/semantic/hybrid 及题型、字段过滤），详情用 get_question，多来源答案冲突用 get_question_versions。",
-        "3. 帮用户建库或整理目录时，用 create_collection + add_questions 或 move_or_rename_collection，改动会立即同步到「工具箱 → 题库」。",
-        "4. 导入外部文件（含 medical-web-server 的 catalog.sqlite3、XLSX、DOCX、JSON/JSONL、CSV、ZIP）直接调用 import_file；大题库原子替换秒级完成，索引后台续建。",
-        "5. 薄弱点分析与智能组卷：用 get_weak_points 分析薄弱学科/题型/高频错题考点，再用 create_mock_exam 按题型配额或错题优先一键组卷开考。",
+        "1. 了解现状：先调用 get_stats、index_status 或 browse_library 获取题库规模、索引状态与今日学习进度。",
+        "2. 精准搜题讲题：使用 search_questions（支持 keyword / semantic / hybrid，全模式支持 exam/subject/question_types 过滤，并自动执行测试保密边界）；查完整题干/笔记用 get_question；查多来源答案冲突用 get_question_versions。",
+        "3. 互动抽背闭环：用 sample_questions(include_solution=false) 给用户出题；用户答错后调用 study_items(operation='add_wrong') 自动记错题，调用 study_items(operation='save_note') 记录口诀笔记。",
+        "4. 试卷复盘与归档：用 practice_history + get_practice_session(filter='wrong') 逐题复盘用户试卷错题；用 manage_practice_sessions(operation='archive_all') 一键归档练习记录。",
+        "5. 建库整理与索引加速：用 create_collection + add_questions 建库，用 manage_folders_and_banks 整理目录/合并题集，用 import_file 导入标准 SQLite（catalog.sqlite3）/XLSX/DOCX/JSON/CSV/ZIP，用 build_vector_index 触发或测试后台并发语义索引。",
+        "6. 薄弱点与智能组卷：先用 get_weak_points 诊断薄弱学科与高频错点，再用 create_mock_exam 按题型配额或错题优先一键组卷，并用 update_study_goals 调整每日目标。",
     ],
 });
 
@@ -361,11 +425,16 @@ exports.delete_collection = async (params) => qbCall("delete_collection", params
 exports.import_file = async (params) => qbCall("import_file", params);
 exports.study_items = async (params) => qbCall("study_items", params);
 exports.practice_history = async (params) => qbCall("practice_history", params);
+exports.get_practice_session = async (params) => qbCall("get_practice_session", params);
+exports.manage_practice_sessions = async (params) => qbCall("manage_practice_sessions", params);
 exports.export_data = async (params) => qbCall("export_data", params);
 exports.create_mock_exam = async (params) => qbCall("create_mock_exam", params);
 exports.get_weak_points = async (params) => qbCall("get_weak_points", params);
 exports.get_question_versions = async (params) => qbCall("get_question_versions", params);
 exports.index_status = async (params) => qbCall("index_status", params);
 exports.rebuild_search_index = async (params) => qbCall("rebuild_search_index", params);
+exports.build_vector_index = async (params) => qbCall("build_vector_index", params);
 exports.move_or_rename_collection = async (params) => qbCall("move_or_rename_collection", params);
+exports.manage_folders_and_banks = async (params) => qbCall("manage_folders_and_banks", params);
+exports.update_study_goals = async (params) => qbCall("update_study_goals", params);
 exports.main = exports.help;

@@ -1252,11 +1252,10 @@ internal fun CollectionOutlineView(
     Column(Modifier.fillMaxSize().background(pageBg)) {
         QbTopBar(
             title = when (outline.savedKind) {
-                "wrong" -> "${outline.collection.title}（错题）"
-                "favorite" -> "${outline.collection.title}（收藏）"
-                else -> outline.collection.title
+                "wrong" -> "错题题集"
+                "favorite" -> "收藏题集"
+                else -> "题集大纲"
             },
-            subtitle = "${outline.collection.displayPath} · ${outline.items.size} 题",
             onBack = onBack,
             actions = {
                 if (outline.savedKind.isBlank()) {
@@ -1270,93 +1269,149 @@ internal fun CollectionOutlineView(
             },
         )
 
+        val isDark = MaterialTheme.colorScheme.background.luminance() < 0.5f
+        val cardBg = if (isDark) MaterialTheme.colorScheme.surface else Color.White
+        val trackBg = if (isDark) MaterialTheme.colorScheme.surfaceContainerHigh else Color(0xFFF1F2F6)
+        val displayTitle = when (outline.savedKind) {
+            "wrong" -> "${outline.collection.title}（错题）"
+            "favorite" -> "${outline.collection.title}（收藏）"
+            else -> outline.collection.title
+        }
+
         LazyColumn(
             modifier = Modifier.fillMaxSize(),
-            contentPadding = PaddingValues(horizontal = 14.dp, vertical = 12.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp),
+            contentPadding = PaddingValues(horizontal = 14.dp, vertical = 14.dp),
+            verticalArrangement = Arrangement.spacedBy(14.dp),
         ) {
-            // 操作栏 + 清晰浅灰底槽双分段栏 + 单卡 6 列等宽题号网格（深度还原设计稿 4.jpg）
-            item(key = "outline-toolbar-card") {
-                val isDark = MaterialTheme.colorScheme.background.luminance() < 0.5f
-                val cardBg = if (isDark) MaterialTheme.colorScheme.surface else Color.White
-                val trackBg = if (isDark) MaterialTheme.colorScheme.surfaceContainerHigh else Color(0xFFF1F2F6)
-                Surface(
-                    shape = RoundedCornerShape(14.dp),
-                    color = cardBg,
-                    border = BorderStroke(0.6.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.58f)),
+            // 像素级还原设计稿 1.jpg 顶部标题区：左大号题集标题 + 完整换行路径，右「重置练习」+「开始练习」双按钮
+            item(key = "outline-hero-header") {
+                Row(
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 2.dp),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    verticalAlignment = Alignment.Top,
                 ) {
-                    Column(Modifier.fillMaxWidth().padding(13.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                        // 操作顺序固定：左「重置练习」 + 右主按钮「开始练习/快刷/测试/背题」
-                        Row(
-                            Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                            verticalAlignment = Alignment.CenterVertically,
+                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Text(
+                            text = displayTitle,
+                            fontSize = 22.sp,
+                            lineHeight = 28.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.onBackground,
+                        )
+                        Text(
+                            text = "${outline.collection.displayPath} · ${outline.items.size} 题",
+                            fontSize = 13.sp,
+                            lineHeight = 19.sp,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier.padding(top = 2.dp),
+                    ) {
+                        val resetShape = RoundedCornerShape(12.dp)
+                        Surface(
+                            shape = resetShape,
+                            color = cardBg,
+                            border = BorderStroke(0.8.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.78f)),
                         ) {
-                            OutlinedButton(
-                                onClick = { showResetConfirm = true },
-                                shape = RoundedCornerShape(10.dp),
-                                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 0.dp),
-                                modifier = Modifier.height(40.dp),
+                            Box(
+                                modifier = Modifier
+                                    .clip(resetShape)
+                                    .clickable { showResetConfirm = true }
+                                    .height(40.dp)
+                                    .padding(horizontal = 13.dp),
+                                contentAlignment = Alignment.Center,
                             ) {
-                                Icon(Icons.Outlined.Refresh, null, modifier = Modifier.size(15.dp))
-                                Spacer(Modifier.width(4.dp))
-                                Text("重置练习", fontSize = 13.sp, fontWeight = FontWeight.Medium)
-                            }
-                            Button(
-                                onClick = { workspace.startPracticeFromOutline() },
-                                enabled = orderedSlots.isNotEmpty(),
-                                modifier = Modifier.weight(1f).height(40.dp),
-                                shape = RoundedCornerShape(10.dp),
-                                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 0.dp),
-                            ) {
-                                Icon(Icons.Outlined.PlayArrow, null, modifier = Modifier.size(17.dp))
-                                Spacer(Modifier.width(4.dp))
-                                Text("开始${mode.label.removeSuffix("模式")}", fontSize = 13.5.sp, fontWeight = FontWeight.SemiBold)
+                                Text(
+                                    "重置练习",
+                                    fontSize = 13.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = MaterialTheme.colorScheme.onSurface,
+                                    maxLines = 1,
+                                )
                             }
                         }
-
-                        if (!outline.activeSessionId.isNullOrBlank()) {
-                            val resumeShape = RoundedCornerShape(10.dp)
-                            Surface(
-                                shape = resumeShape,
-                                color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = if (isDark) 0.45f else 0.55f),
-                                modifier = Modifier.fillMaxWidth(),
+                        val startShape = RoundedCornerShape(12.dp)
+                        val startEnabled = orderedSlots.isNotEmpty()
+                        Surface(
+                            shape = startShape,
+                            color = if (startEnabled) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceContainerHighest,
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .clip(startShape)
+                                    .clickable(enabled = startEnabled) { workspace.startPracticeFromOutline() }
+                                    .height(40.dp)
+                                    .padding(horizontal = 14.dp),
+                                contentAlignment = Alignment.Center,
                             ) {
-                                Row(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .clip(resumeShape)
-                                        .clickable { workspace.resumePracticeSession(outline.activeSessionId) }
-                                        .height(36.dp)
-                                        .padding(horizontal = 12.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.SpaceBetween,
-                                ) {
-                                    Text(
-                                        "继续上次未完成的${outline.activeSessionMode?.label ?: "练习"}",
-                                        fontSize = 12.5.sp,
-                                        fontWeight = FontWeight.SemiBold,
-                                        color = MaterialTheme.colorScheme.onPrimaryContainer,
-                                    )
-                                    Icon(
-                                        Icons.Outlined.ChevronRight,
-                                        contentDescription = null,
-                                        modifier = Modifier.size(16.dp),
-                                        tint = MaterialTheme.colorScheme.onPrimaryContainer,
-                                    )
-                                }
+                                Text(
+                                    "开始${mode.label.removeSuffix("模式")}",
+                                    fontSize = 13.5.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = if (startEnabled) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant,
+                                    maxLines = 1,
+                                )
                             }
                         }
+                    }
+                }
+            }
 
-                        // 模式分段栏（清晰柔和灰底槽 + 纯白选中滑块，完整展示四模式）
+            if (!outline.activeSessionId.isNullOrBlank()) {
+                item(key = "outline-resume-banner") {
+                    val resumeShape = RoundedCornerShape(12.dp)
+                    Surface(
+                        shape = resumeShape,
+                        color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = if (isDark) 0.45f else 0.62f),
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .height(36.dp)
-                                .clip(RoundedCornerShape(10.dp))
+                                .clip(resumeShape)
+                                .clickable { workspace.resumePracticeSession(outline.activeSessionId) }
+                                .height(40.dp)
+                                .padding(horizontal = 14.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                        ) {
+                            Text(
+                                "继续上次未完成的${outline.activeSessionMode?.label ?: "练习"}",
+                                fontSize = 13.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                color = MaterialTheme.colorScheme.onPrimaryContainer,
+                            )
+                            Icon(
+                                Icons.Outlined.ChevronRight,
+                                contentDescription = null,
+                                modifier = Modifier.size(18.dp),
+                                tint = MaterialTheme.colorScheme.onPrimaryContainer,
+                            )
+                        }
+                    }
+                }
+            }
+
+            // 像素级还原设计稿 1.jpg 主白卡：44dp 扎实双分段栏 + 简洁单行统计 + 近正方形 6 列等宽题号网格
+            item(key = "outline-toolbar-card") {
+                Surface(
+                    shape = RoundedCornerShape(16.dp),
+                    color = cardBg,
+                    border = BorderStroke(0.6.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f)),
+                ) {
+                    Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(11.dp)) {
+                        // 模式分段栏（44dp 高 + 清晰浅灰槽 + 纯白高质感滑块）
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(44.dp)
+                                .clip(RoundedCornerShape(12.dp))
                                 .background(trackBg)
-                                .padding(3.dp),
-                            horizontalArrangement = Arrangement.spacedBy(3.dp),
+                                .padding(4.dp),
+                            horizontalArrangement = Arrangement.spacedBy(4.dp),
                         ) {
                             PracticeMode.entries.forEach { m ->
                                 OutlineSegmentedCell(
@@ -1368,15 +1423,17 @@ internal fun CollectionOutlineView(
                             }
                         }
 
-                        // 排序分段栏（与上方模式分段栏完全等宽、等高、等圆角）
+                        HorizontalDivider(thickness = 0.5.dp, color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f))
+
+                        // 排序分段栏（与模式分段栏完全等宽、等高、等圆角）
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .height(36.dp)
-                                .clip(RoundedCornerShape(10.dp))
+                                .height(44.dp)
+                                .clip(RoundedCornerShape(12.dp))
                                 .background(trackBg)
-                                .padding(3.dp),
-                            horizontalArrangement = Arrangement.spacedBy(3.dp),
+                                .padding(4.dp),
+                            horizontalArrangement = Arrangement.spacedBy(4.dp),
                         ) {
                             OutlineSegmentedCell(
                                 label = when (orderMode) {
@@ -1416,26 +1473,19 @@ internal fun CollectionOutlineView(
                             )
                         }
 
-                        // 统计行与模式说明独立两行，绝不互相挤压截断
-                        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                            Text(
-                                text = "已答 ${outline.answeredCount} · 正确 ${outline.correctCount} · 错误 ${outline.wrongCount} · 未答 ${outline.unansweredCount}",
-                                fontSize = 12.sp,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-                            Text(
-                                text = mode.description,
-                                fontSize = 11.5.sp,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.85f),
-                            )
-                        }
+                        Text(
+                            text = "已答 ${outline.answeredCount} · 正确 ${outline.correctCount} · 错误 ${outline.wrongCount} · 未答 ${outline.unansweredCount}",
+                            fontSize = 13.sp,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.padding(top = 1.dp),
+                        )
 
-                        HorizontalDivider(thickness = 0.5.dp, color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
+                        HorizontalDivider(thickness = 0.5.dp, color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.48f))
 
-                        // 题号网格：统一在同卡内严格 6 列等宽排列，左右边缘齐平
+                        // 题号网格：统一在同卡内严格 6 列近正方形排列，左右边缘完全贴齐
                         if (orderMode == PracticeOrderMode.TYPE || orderMode == PracticeOrderMode.TYPE_DESC) {
                             val grouped = orderedSlots.groupBy { it.typeLabel }.entries.toList()
-                            Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                            Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
                                 grouped.forEachIndexed { idx, (typeLabel, slots) ->
                                     OutlineSlotGroupSection(
                                         title = typeLabel,
@@ -1553,12 +1603,12 @@ private fun OutlineSegmentedCell(
     onClick: () -> Unit,
 ) {
     val isDark = MaterialTheme.colorScheme.background.luminance() < 0.5f
-    val cellShape = RoundedCornerShape(8.dp)
+    val cellShape = RoundedCornerShape(9.dp)
     Surface(
         modifier = modifier.fillMaxSize(),
         shape = cellShape,
         color = if (selected) (if (isDark) MaterialTheme.colorScheme.surface else Color.White) else Color.Transparent,
-        shadowElevation = if (selected) 1.dp else 0.dp,
+        shadowElevation = if (selected) 2.dp else 0.dp,
     ) {
         Box(
             Modifier.fillMaxSize().clip(cellShape).clickable(onClick = onClick),
@@ -1566,7 +1616,7 @@ private fun OutlineSegmentedCell(
         ) {
             Text(
                 text = label,
-                fontSize = 12.sp,
+                fontSize = 13.sp,
                 fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
                 color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
                 maxLines = 1,
@@ -1576,7 +1626,7 @@ private fun OutlineSegmentedCell(
     }
 }
 
-/** 严格 6 列等宽题号网格（无 M3 48dp 外扩，左右与卡片边界严丝合缝）。 */
+/** 严格 6 列近正方形题号网格（像素级还原设计稿 1.jpg，无 M3 48dp 外扩，左右与卡片边界严丝合缝）。 */
 @Composable
 private fun OutlineSlotGroupSection(
     title: String,
@@ -1586,24 +1636,24 @@ private fun OutlineSlotGroupSection(
     onSelectSlot: (OutlineQuestionSlot) -> Unit,
 ) {
     val isDark = MaterialTheme.colorScheme.background.luminance() < 0.5f
-    val cellShape = RoundedCornerShape(9.dp)
-    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(9.dp)) {
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            Box(Modifier.size(7.dp).clip(CircleShape).background(dotColor))
-            Text(title, fontSize = 13.5.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
-            Text("$count 题", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    val cellShape = RoundedCornerShape(12.dp)
+    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(7.dp)) {
+            Box(Modifier.size(8.dp).clip(CircleShape).background(dotColor))
+            Text(title, fontSize = 14.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
+            Text("$count 题", fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
-        Column(verticalArrangement = Arrangement.spacedBy(7.dp)) {
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
             slots.chunked(6).forEach { rowSlots ->
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(7.dp)) {
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     rowSlots.forEach { slot ->
                         val (bg, border, fg) = when {
                             slot.lastResult == 1 -> Triple(QbSemanticPalette.correctGreenBg, QbSemanticPalette.correctGreenBorder, QbSemanticPalette.correctGreen)
                             slot.lastResult == 0 -> Triple(QbSemanticPalette.wrongRedBg, QbSemanticPalette.wrongRedBorder, QbSemanticPalette.wrongRed)
                             slot.attempts > 0 -> Triple(MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.7f), MaterialTheme.colorScheme.primary, MaterialTheme.colorScheme.onPrimaryContainer)
                             else -> Triple(
-                                if (isDark) MaterialTheme.colorScheme.surfaceContainerLow else Color(0xFFF8F9FB),
-                                MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.72f),
+                                if (isDark) MaterialTheme.colorScheme.surfaceContainerLow else Color(0xFFFAFBFC),
+                                MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.68f),
                                 MaterialTheme.colorScheme.onSurface,
                             )
                         }
@@ -1611,14 +1661,14 @@ private fun OutlineSlotGroupSection(
                             shape = cellShape,
                             color = bg,
                             border = BorderStroke(0.75.dp, border),
-                            modifier = Modifier.weight(1f).height(42.dp),
+                            modifier = Modifier.weight(1f).height(50.dp),
                         ) {
                             Box(
                                 Modifier.fillMaxSize().clip(cellShape).clickable { onSelectSlot(slot) },
                             ) {
                                 Text(
                                     text = slot.collectionPosition.toString(),
-                                    fontSize = 13.sp,
+                                    fontSize = 14.sp,
                                     fontWeight = FontWeight.Medium,
                                     color = fg,
                                     modifier = Modifier.align(Alignment.Center),
@@ -1627,7 +1677,7 @@ private fun OutlineSlotGroupSection(
                                     Box(
                                         modifier = Modifier
                                             .align(Alignment.TopEnd)
-                                            .padding(4.dp)
+                                            .padding(5.dp)
                                             .size(5.dp)
                                             .clip(CircleShape)
                                             .background(QbSemanticPalette.warmGold),
@@ -1914,6 +1964,9 @@ internal fun PracticeHistorySubPage(
     onBack: () -> Unit,
 ) {
     var clearArchivedConfirm by remember { mutableStateOf(false) }
+    var archiveAllConfirm by remember { mutableStateOf(false) }
+    var restoreAllConfirm by remember { mutableStateOf(false) }
+    val unarchivedCount = remember(state.sessionHistory) { state.sessionHistory.count { it.archivedAt == null } }
 
     Column(Modifier.fillMaxSize().background(kiyoriSurfaceColors().groupedPage)) {
         QbTopBar(
@@ -1922,8 +1975,17 @@ internal fun PracticeHistorySubPage(
             onBack = onBack,
             actions = {
                 if (state.historyFilter == "archived" && state.sessionHistory.isNotEmpty()) {
+                    TextButton(onClick = { restoreAllConfirm = true }) {
+                        Text("全部恢复")
+                    }
                     TextButton(onClick = { clearArchivedConfirm = true }) {
                         Text("清空归档", color = MaterialTheme.colorScheme.error)
+                    }
+                } else if (state.historyFilter != "archived" && unarchivedCount > 0) {
+                    TextButton(onClick = { archiveAllConfirm = true }) {
+                        Icon(Icons.Outlined.Archive, null, modifier = Modifier.size(16.dp))
+                        Spacer(Modifier.width(4.dp))
+                        Text("全部归档")
                     }
                 }
             },
@@ -2019,6 +2081,37 @@ internal fun PracticeHistorySubPage(
                 }
             }
         }
+    }
+
+    if (archiveAllConfirm) {
+        val scopeDesc = when (state.historyFilter) {
+            "active" -> "全部进行中的"
+            "complete" -> "全部已完成的"
+            else -> "全部未归档的"
+        }
+        KiyoriConfirmDialog(
+            title = "一键归档练习记录？",
+            message = "将${scopeDesc}练习记录（当前列表共 $unarchivedCount 条）全部移入「已归档」。归档后可随时在「已归档」中恢复，收藏、错题、笔记与题库进度均不受影响。",
+            confirmText = "全部归档",
+            onConfirm = {
+                archiveAllConfirm = false
+                workspace.archiveAllSessions(state.historyFilter)
+            },
+            onDismiss = { archiveAllConfirm = false },
+        )
+    }
+
+    if (restoreAllConfirm) {
+        KiyoriConfirmDialog(
+            title = "恢复全部已归档记录？",
+            message = "将所有已归档的练习记录恢复至常规列表。",
+            confirmText = "全部恢复",
+            onConfirm = {
+                restoreAllConfirm = false
+                workspace.restoreAllArchivedSessions()
+            },
+            onDismiss = { restoreAllConfirm = false },
+        )
     }
 
     if (clearArchivedConfirm) {

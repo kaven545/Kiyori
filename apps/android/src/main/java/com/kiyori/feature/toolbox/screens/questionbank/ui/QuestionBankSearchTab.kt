@@ -559,6 +559,7 @@ private fun SearchResultQuestionCard(
                                 state = if (isCorrect) QbOptionVisualState.CORRECT else QbOptionVisualState.NEUTRAL,
                                 highlightTerms = highlightTerms,
                                 enabled = false,
+                                spacious = false,
                             )
                         }
                     }

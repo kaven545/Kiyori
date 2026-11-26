@@ -253,7 +253,7 @@ internal fun QbSolutionSectionCard(
 ) {
     Surface(
         modifier = modifier.fillMaxWidth(),
-        shape = KiyoriUiShapes.card,
+        shape = RoundedCornerShape(14.dp),
         color = bodyColor,
         border = BorderStroke(1.dp, borderColor),
     ) {
@@ -262,13 +262,13 @@ internal fun QbSolutionSectionCard(
                 modifier = Modifier
                     .fillMaxWidth()
                     .background(headerColor)
-                    .padding(horizontal = 14.dp, vertical = 10.dp),
+                    .padding(horizontal = 16.dp, vertical = 11.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween,
             ) {
                 Text(
                     text = title,
-                    style = MaterialTheme.typography.labelLarge,
+                    fontSize = 14.sp,
                     fontWeight = FontWeight.Bold,
                     color = titleColor,
                 )
@@ -278,7 +278,7 @@ internal fun QbSolutionSectionCard(
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 14.dp, vertical = 12.dp),
+                    .padding(horizontal = 16.dp, vertical = 14.dp),
             ) {
                 content()
             }
@@ -294,15 +294,17 @@ internal fun QbMarkdownOrHighlightedText(
     useMarkdown: Boolean = false,
     fontMultiplier: Float = 1.0f,
     bold: Boolean = false,
+    baseFontSizeSp: Float? = null,
 ) {
     val baseStyle = MaterialTheme.typography.bodyMedium
-    val scaledStyle = remember(baseStyle, fontMultiplier, bold) {
-        val baseSize = if (baseStyle.fontSize.value > 0f) baseStyle.fontSize.value else 15f
-        val baseLine = if (baseStyle.lineHeight.value > 0f) baseStyle.lineHeight.value else 23f
+    val scaledStyle = remember(baseStyle, fontMultiplier, bold, baseFontSizeSp) {
+        val baseSize = baseFontSizeSp ?: if (baseStyle.fontSize.value > 0f) baseStyle.fontSize.value else 15f
+        val baseLine = if (baseFontSizeSp != null) baseFontSizeSp * 1.48f
+        else if (baseStyle.lineHeight.value > 0f) baseStyle.lineHeight.value else 23f
         baseStyle.copy(
             fontSize = (baseSize * fontMultiplier).sp,
-            lineHeight = (baseLine * fontMultiplier * 1.08f).sp,
-            fontWeight = if (bold) FontWeight.SemiBold else baseStyle.fontWeight,
+            lineHeight = (baseLine * fontMultiplier).sp,
+            fontWeight = if (bold) FontWeight.Bold else baseStyle.fontWeight,
         )
     }
 
@@ -661,7 +663,7 @@ internal fun QbQuestionImagesRow(
     }
 }
 
-/** 复刻 practice-mobile.png 的选项卡片：宽大圆角 + 左侧圆形 A-J 徽标 + 右侧绿勾/红叉圆徽标 + 中性未提交草稿高亮。 */
+/** 选项卡片：刷题默认 spacious=true（大圆角大尺寸高辨识度，对照设计稿 2.jpg，方便手指做题）；搜题预览可传 spacious=false 保持紧凑。 */
 @Composable
 internal fun QbOptionRow(
     label: String,
@@ -670,6 +672,7 @@ internal fun QbOptionRow(
     highlightTerms: List<String> = emptyList(),
     fontMultiplier: Float = 1.0f,
     enabled: Boolean = true,
+    spacious: Boolean = true,
     onClick: () -> Unit = {},
 ) {
     val isDark = MaterialTheme.colorScheme.background.luminance() < 0.5f
@@ -705,19 +708,29 @@ internal fun QbOptionRow(
         )
         QbOptionVisualState.NEUTRAL -> OptionColors(
             bg = neutralBg,
-            border = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.8f),
+            border = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.78f),
             badgeBg = if (isDark) MaterialTheme.colorScheme.surfaceContainerHigh else Color(0xFFFAFAFC),
-            badgeBorder = MaterialTheme.colorScheme.outlineVariant,
+            badgeBorder = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.9f),
             badgeText = MaterialTheme.colorScheme.onSurface,
             bodyColor = MaterialTheme.colorScheme.onSurface,
         )
     }
 
-    val optionShape = RoundedCornerShape(10.dp)
+    val optionShape = RoundedCornerShape(if (spacious) 14.dp else 10.dp)
+    val minHeight = if (spacious) 58.dp else 44.dp
+    val hPad = if (spacious) 15.dp else 11.dp
+    val vPad = if (spacious) 14.dp else 9.dp
+    val itemGap = if (spacious) 13.dp else 10.dp
+    val badgeSize = if (spacious) 32.dp else 25.dp
+    val badgeFont = if (spacious) 14.sp else 12.5.sp
+    val bodyFontSp = if (spacious) 16.5f else 14.5f
+    val iconSlotSize = if (spacious) 26.dp else 20.dp
+    val checkIconSize = if (spacious) 15.dp else 12.dp
+
     Surface(
         shape = optionShape,
         color = bg,
-        // 固定 1.dp 描边厚度且不经 Surface(onClick) 外扩热区，既杜绝状态切换亚像素位移又保持紧凑平衡的选项高度
+        // 固定 1.dp 描边厚度且不经 Surface(onClick) 外扩热区，既杜绝状态切换亚像素位移又保持精准尺寸
         border = BorderStroke(1.dp, border),
         modifier = Modifier.fillMaxWidth(),
     ) {
@@ -726,13 +739,13 @@ internal fun QbOptionRow(
                 .fillMaxWidth()
                 .clip(optionShape)
                 .clickable(enabled = enabled, onClick = onClick)
-                .heightIn(min = 44.dp)
-                .padding(horizontal = 11.dp, vertical = 9.dp),
+                .heightIn(min = minHeight)
+                .padding(horizontal = hPad, vertical = vPad),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(10.dp),
+            horizontalArrangement = Arrangement.spacedBy(itemGap),
         ) {
             Surface(
-                modifier = Modifier.size(25.dp),
+                modifier = Modifier.size(badgeSize),
                 shape = CircleShape,
                 color = badgeBg,
                 border = BorderStroke(1.dp, badgeBorder),
@@ -740,7 +753,7 @@ internal fun QbOptionRow(
                 Box(contentAlignment = Alignment.Center) {
                     Text(
                         text = label,
-                        fontSize = 12.5.sp,
+                        fontSize = badgeFont,
                         fontWeight = FontWeight.Bold,
                         color = badgeText,
                     )
@@ -752,26 +765,27 @@ internal fun QbOptionRow(
                     textColor = bodyColor,
                     highlightTerms = highlightTerms,
                     fontMultiplier = fontMultiplier,
+                    baseFontSizeSp = bodyFontSp,
                 )
             }
-            // 始终保留右侧 20.dp 状态图标槽位：选中出解析时正文宽度恒定不变，彻底杜绝文本重排与选项位移
+            // 始终保留右侧恒定状态图标槽位：选中出解析时正文宽度恒定不变，彻底杜绝文本重排与选项位移
             Box(
-                modifier = Modifier.size(20.dp),
+                modifier = Modifier.size(iconSlotSize),
                 contentAlignment = Alignment.Center,
             ) {
                 if (state == QbOptionVisualState.CORRECT) {
                     Box(
-                        modifier = Modifier.size(20.dp).clip(CircleShape).background(QbSemanticPalette.correctGreen),
+                        modifier = Modifier.size(iconSlotSize).clip(CircleShape).background(QbSemanticPalette.correctGreen),
                         contentAlignment = Alignment.Center,
                     ) {
-                        Icon(Icons.Outlined.Check, contentDescription = "正确", tint = Color.White, modifier = Modifier.size(12.dp))
+                        Icon(Icons.Outlined.Check, contentDescription = "正确", tint = Color.White, modifier = Modifier.size(checkIconSize))
                     }
                 } else if (state == QbOptionVisualState.WRONG) {
                     Box(
-                        modifier = Modifier.size(20.dp).clip(CircleShape).background(QbSemanticPalette.wrongRed),
+                        modifier = Modifier.size(iconSlotSize).clip(CircleShape).background(QbSemanticPalette.wrongRed),
                         contentAlignment = Alignment.Center,
                     ) {
-                        Icon(Icons.Outlined.Close, contentDescription = "错误", tint = Color.White, modifier = Modifier.size(12.dp))
+                        Icon(Icons.Outlined.Close, contentDescription = "错误", tint = Color.White, modifier = Modifier.size(checkIconSize))
                     }
                 }
             }

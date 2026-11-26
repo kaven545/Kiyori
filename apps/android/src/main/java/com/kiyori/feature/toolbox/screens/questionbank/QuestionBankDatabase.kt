@@ -1914,6 +1914,110 @@ class QuestionBankDatabase(
         }
     }
 
+    /** 一键归档当前未归档练习记录（statusFilter: all | active | complete）。 */
+    fun archiveAllSessions(statusFilter: String = "all"): Int = lock.withLock {
+        val state = ensureStateOpen()
+        val now = nowIso()
+        val statusClause = when (statusFilter.trim().lowercase()) {
+            "active" -> "AND status = 'active'"
+            "complete" -> "AND status = 'complete'"
+            else -> ""
+        }
+        val count = state.queryLong(
+            "SELECT COUNT(*) FROM practice_sessions WHERE profile_id = ? AND archived_at IS NULL $statusClause",
+            PROFILE_ID,
+        ).toInt()
+        if (count > 0) {
+            state.inTransaction {
+                state.execSQL(
+                    "UPDATE practice_sessions SET archived_at = ? WHERE profile_id = ? AND archived_at IS NULL $statusClause",
+                    arrayOf(now, PROFILE_ID),
+                )
+            }
+        }
+        count
+    }
+
+    /** 一键恢复全部已归档练习记录。 */
+    fun restoreAllArchivedSessions(): Int = lock.withLock {
+        val state = ensureStateOpen()
+        val count = state.queryLong(
+            "SELECT COUNT(*) FROM practice_sessions WHERE profile_id = ? AND archived_at IS NOT NULL",
+            PROFILE_ID,
+        ).toInt()
+        if (count > 0) {
+            state.inTransaction {
+                state.execSQL(
+                    "UPDATE practice_sessions SET archived_at = NULL WHERE profile_id = ? AND archived_at IS NOT NULL",
+                    arrayOf(PROFILE_ID),
+                )
+            }
+        }
+        count
+    }
+
+    /** 精确读取单道原题的私有笔记（不依赖分页遍历）。 */
+    fun getNoteForOccurrence(occurrenceId: Long): String = lock.withLock {
+        val state = ensureStateOpen()
+        state.queryString(
+            "SELECT body FROM question_notes WHERE profile_id = ? AND occurrence_id = ?",
+            PROFILE_ID, occurrenceId.toString(),
+        ).orEmpty()
+    }
+
+    /** 将指定原题显式加入错题本（用于 AI 互动抽背答错自动记错题）。 */
+    fun addWrongItem(occurrenceId: Long): Boolean = lock.withLock {
+        val q = getOccurrenceQuestions(listOf(occurrenceId), includeSolution = false).firstOrNull()
+            ?: return@withLock false
+        val state = ensureStateOpen()
+        val itemKey = "occ:$occurrenceId"
+        val now = nowIso()
+        val prevWrong = state.queryLong(
+            "SELECT wrong_count FROM study_items WHERE profile_id = ? AND kind = 'wrong' AND item_key = ?",
+            PROFILE_ID, itemKey,
+        ).toInt()
+        state.inTransaction {
+            state.execSQL(
+                """INSERT INTO study_items(
+                    profile_id, kind, item_key, occurrence_id, question_id, collection_id, relative_path, wrong_count, created_at, updated_at
+                ) VALUES (?, 'wrong', ?, ?, ?, ?, ?, ?, ?, ?)
+                ON CONFLICT(profile_id, kind, item_key) DO UPDATE SET
+                    wrong_count = excluded.wrong_count,
+                    updated_at = excluded.updated_at""",
+                arrayOf(
+                    PROFILE_ID,
+                    itemKey,
+                    occurrenceId,
+                    q.questionId,
+                    q.collectionId,
+                    q.sources.firstOrNull()?.relativePath.orEmpty(),
+                    prevWrong + 1,
+                    now,
+                    now,
+                ),
+            )
+        }
+        true
+    }
+
+    /** 返回所有正在进行中的测试会话关联的规范题 ID 集合，用于批量执行测试保密边界。 */
+    fun getActiveTestQuestionIds(): Set<String> = lock.withLock {
+        val state = ensureStateOpen()
+        val ids = HashSet<String>()
+        state.rawQuery(
+            """SELECT DISTINCT psq.question_id
+               FROM practice_session_questions psq
+               JOIN practice_sessions ps ON ps.session_id = psq.session_id
+               WHERE ps.profile_id = ? AND ps.mode = 'test' AND ps.status = 'active' AND ps.archived_at IS NULL""",
+            arrayOf(PROFILE_ID),
+        ).use { c ->
+            while (c.moveToNext()) {
+                c.getString(0)?.takeIf { it.isNotBlank() }?.let(ids::add)
+            }
+        }
+        ids
+    }
+
     fun deleteArchivedSession(sessionId: String): Boolean = lock.withLock {
         val state = ensureStateOpen()
         val isArchived = state.queryLong(

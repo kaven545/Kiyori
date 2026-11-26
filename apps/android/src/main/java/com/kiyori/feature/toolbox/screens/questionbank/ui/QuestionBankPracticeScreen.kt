@@ -31,6 +31,7 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
@@ -74,6 +75,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.SpanStyle
@@ -202,23 +204,25 @@ internal fun QuestionBankPracticeScreen(
                         )
                     }
                 }
-                // 固定宽度计时胶囊
+                // 固定宽度柔和胶囊计时器（对照设计稿 2.jpg）
+                val isDarkTop = MaterialTheme.colorScheme.background.luminance() < 0.5f
                 Surface(
                     shape = KiyoriUiShapes.pill,
-                    color = MaterialTheme.colorScheme.surfaceContainerLow,
-                    modifier = Modifier.width(72.dp).padding(end = 4.dp),
+                    color = if (isDarkTop) MaterialTheme.colorScheme.surfaceContainerHigh else Color(0xFFF2F3F6),
+                    modifier = Modifier.padding(end = 6.dp),
                 ) {
                     Row(
-                        modifier = Modifier.padding(horizontal = 6.dp, vertical = 5.dp),
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.Center,
                     ) {
                         Icon(Icons.Outlined.Schedule, null, modifier = Modifier.size(13.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
-                        Spacer(Modifier.width(3.dp))
+                        Spacer(Modifier.width(4.dp))
                         Text(
                             text = formatElapsedMmSs(elapsedMs),
-                            style = MaterialTheme.typography.labelSmall,
+                            fontSize = 12.sp,
                             fontWeight = FontWeight.SemiBold,
+                            color = MaterialTheme.colorScheme.onSurface,
                             maxLines = 1,
                         )
                     }
@@ -227,14 +231,14 @@ internal fun QuestionBankPracticeScreen(
                 if (session.status == "active") {
                     Surface(
                         onClick = { showFinishConfirm = true },
-                        shape = KiyoriUiShapes.control,
+                        shape = RoundedCornerShape(10.dp),
                         color = QbSemanticPalette.wrongRedBg,
                         modifier = Modifier.padding(end = 2.dp),
                     ) {
                         Text(
                             text = if (session.mode == PracticeMode.MEMORIZE) "完成" else "交卷",
-                            modifier = Modifier.padding(horizontal = 11.dp, vertical = 7.dp),
-                            style = MaterialTheme.typography.labelMedium,
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
+                            fontSize = 12.5.sp,
                             fontWeight = FontWeight.Bold,
                             color = QbSemanticPalette.wrongRed,
                         )
@@ -242,14 +246,14 @@ internal fun QuestionBankPracticeScreen(
                 } else {
                     Surface(
                         onClick = { workspace.setShowReviewScreen(true) },
-                        shape = KiyoriUiShapes.control,
+                        shape = RoundedCornerShape(10.dp),
                         color = MaterialTheme.colorScheme.secondaryContainer,
                         modifier = Modifier.padding(end = 2.dp),
                     ) {
                         Text(
                             text = "成绩单",
-                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 7.dp),
-                            style = MaterialTheme.typography.labelMedium,
+                            modifier = Modifier.padding(horizontal = 11.dp, vertical = 7.dp),
+                            fontSize = 12.5.sp,
                             fontWeight = FontWeight.SemiBold,
                             color = MaterialTheme.colorScheme.onSecondaryContainer,
                         )
@@ -478,59 +482,93 @@ private fun PracticeQuestionPage(
     var noteDraft by remember(item.question.occurrenceId, item.note) { mutableStateOf(item.note) }
     var sharedStemExpanded by remember(item.question.occurrenceId) { mutableStateOf(true) }
 
+    val isDarkPage = MaterialTheme.colorScheme.background.luminance() < 0.5f
+
     Column(
         modifier = Modifier
             .fillMaxSize()
             .verticalScroll(rememberScrollState())
-            .padding(horizontal = 16.dp, vertical = 12.dp),
-        verticalArrangement = Arrangement.spacedBy(10.dp),
+            .padding(horizontal = 16.dp, vertical = 16.dp),
+        verticalArrangement = Arrangement.spacedBy(14.dp),
     ) {
-        // 紧凑单行题号 + 题型胶囊 + 进度（去除此前重复显示两次题型的冗余行，答案解锁后零位移）
-        Row(
-            Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween,
-        ) {
+        // 像素级还原设计稿 2.jpg 的题头三层节奏：题号/进度 -> 排序与题型说明 -> 双精巧小胶囊（解锁答案不新增任何行，零位移）
+        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
             Row(
+                Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
-                modifier = Modifier.weight(1f),
             ) {
                 Text(
                     text = "第 ${q.collectionPosition.takeIf { it > 0 } ?: item.position} 题",
-                    fontSize = 16.sp,
+                    fontSize = 15.sp,
                     fontWeight = FontWeight.Bold,
                     color = MaterialTheme.colorScheme.onBackground,
                 )
+                Text(
+                    text = "· 当前 ${item.position}/${session.totalQuestions}",
+                    fontSize = 13.sp,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(5.dp),
+            ) {
+                Text(
+                    text = session.orderMode.label,
+                    fontSize = 12.5.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    color = MaterialTheme.colorScheme.primary,
+                )
+                Text(
+                    text = buildString {
+                        append("· ${q.typeLabel}")
+                        if (isMultiChoice && !q.typeLabel.contains("多")) append("（多选）")
+                        if (q.sourceCode.isNotBlank()) append(" · ${q.sourceCode}")
+                    },
+                    fontSize = 12.5.sp,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+
+            Spacer(Modifier.height(4.dp))
+
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
                 Surface(
-                    shape = KiyoriUiShapes.extraSmall,
-                    color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.75f),
+                    shape = RoundedCornerShape(8.dp),
+                    color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = if (isDarkPage) 0.55f else 0.72f),
                 ) {
                     Text(
                         text = q.typeLabel + if (isMultiChoice && !q.typeLabel.contains("多")) " · 多选" else "",
-                        modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp),
-                        fontSize = 11.5.sp,
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+                        fontSize = 12.sp,
                         fontWeight = FontWeight.SemiBold,
-                        color = MaterialTheme.colorScheme.onPrimaryContainer,
+                        color = MaterialTheme.colorScheme.primary,
                         maxLines = 1,
                     )
                 }
                 if (q.sourceCode.isNotBlank()) {
-                    Text(
-                        q.sourceCode,
-                        fontSize = 11.sp,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
+                    Surface(
+                        shape = RoundedCornerShape(8.dp),
+                        color = if (isDarkPage) MaterialTheme.colorScheme.surfaceContainerHigh else Color(0xFFF0F2F5),
+                    ) {
+                        Text(
+                            text = q.sourceCode,
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                        )
+                    }
                 }
             }
-            Text(
-                text = "${item.position}/${session.totalQuestions} · ${session.orderMode.label}",
-                fontSize = 11.5.sp,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                maxLines = 1,
-            )
         }
 
         // A3/A4 共享病例题干（可折叠高亮卡片）
@@ -572,21 +610,25 @@ private fun PracticeQuestionPage(
             }
         }
 
-        // 题干正文（大字号高行距，支持舒适度缩放与 Markdown/LaTeX）
+        // 题干正文（大号醒目 19sp Bold，严格对照设计稿 2.jpg 比例，支持舒适度缩放与 Markdown/LaTeX）
         QbMarkdownOrHighlightedText(
             text = q.groups.firstOrNull()?.subStem?.takeIf { it.isNotBlank() } ?: q.stem,
             textColor = MaterialTheme.colorScheme.onBackground,
             useMarkdown = true,
-            fontMultiplier = comfort.fontMultiplier * 1.12f,
+            fontMultiplier = comfort.fontMultiplier,
             bold = true,
+            baseFontSizeSp = 19f,
         )
 
         // 题目配图（点击双指缩放查看）
         QbQuestionImagesRow(q.imageIds, workspace.db)
 
-        // 选项卡片或主观/填空输入（恒定布局宽度与紧凑高度，选择出解析零位移）
+        // 大尺寸易点选项卡片（对照设计稿 2.jpg：58dp 起跳、32dp 字母圆标、16.5sp 字号、11dp 舒展间距、零位移）
         if (isObjectiveOptions) {
-            Column(verticalArrangement = Arrangement.spacedBy(7.dp)) {
+            Column(
+                modifier = Modifier.padding(top = 2.dp),
+                verticalArrangement = Arrangement.spacedBy(11.dp),
+            ) {
                 effectiveOptions.forEach { opt ->
                     val letter = opt.label.first().uppercaseChar()
                     val isSelected = letter in selectedLetters
@@ -715,7 +757,8 @@ private fun PracticeQuestionPage(
                 }
                 Text(
                     text = annotated,
-                    style = MaterialTheme.typography.titleSmall,
+                    fontSize = 16.sp,
+                    lineHeight = 23.sp,
                 )
             }
 
@@ -861,62 +904,67 @@ private fun PracticeBottomActionBar(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(60.dp)
-                    .padding(horizontal = 10.dp),
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    .height(64.dp)
+                    .padding(horizontal = 12.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 OutlinedButton(
                     onClick = onPrev,
                     enabled = hasPrev,
-                    modifier = Modifier.weight(0.95f).height(42.dp),
-                    shape = KiyoriUiShapes.control,
+                    modifier = Modifier.weight(1f).height(44.dp),
+                    shape = RoundedCornerShape(12.dp),
                     contentPadding = PaddingValues(horizontal = 6.dp, vertical = 0.dp),
                 ) {
-                    Text("上一题", maxLines = 1, style = MaterialTheme.typography.labelMedium)
+                    Text("上一题", maxLines = 1, fontSize = 13.5.sp, fontWeight = FontWeight.Medium)
                 }
 
                 OutlinedButton(
                     onClick = onOpenJump,
-                    modifier = Modifier.weight(0.9f).height(42.dp),
-                    shape = KiyoriUiShapes.control,
+                    modifier = Modifier.weight(1f).height(44.dp),
+                    shape = RoundedCornerShape(12.dp),
                     contentPadding = PaddingValues(horizontal = 6.dp, vertical = 0.dp),
                 ) {
-                    Icon(Icons.Outlined.GridView, null, modifier = Modifier.size(15.dp))
-                    Spacer(Modifier.width(3.dp))
-                    Text("题号", maxLines = 1, style = MaterialTheme.typography.labelMedium)
+                    Text("题号", maxLines = 1, fontSize = 13.5.sp, fontWeight = FontWeight.Medium)
                 }
 
                 if (showSubmit) {
                     Button(
                         onClick = { onSubmitCurrent(draftAnswer) },
                         enabled = !busy,
-                        modifier = Modifier.weight(1.1f).height(42.dp),
-                        shape = KiyoriUiShapes.control,
+                        modifier = Modifier.weight(1.1f).height(44.dp),
+                        shape = RoundedCornerShape(12.dp),
                         contentPadding = PaddingValues(horizontal = 6.dp, vertical = 0.dp),
                     ) {
                         Text(
                             if (session.mode == PracticeMode.TEST) "保存答案" else "提交答案",
                             maxLines = 1,
-                            style = MaterialTheme.typography.labelMedium,
+                            fontSize = 13.5.sp,
                             fontWeight = FontWeight.SemiBold,
                         )
                     }
                 } else {
                     OutlinedButton(
                         onClick = onToggleFavorite,
-                        modifier = Modifier.weight(0.95f).height(42.dp),
-                        shape = KiyoriUiShapes.control,
+                        modifier = Modifier.weight(1f).height(44.dp),
+                        shape = RoundedCornerShape(12.dp),
                         contentPadding = PaddingValues(horizontal = 6.dp, vertical = 0.dp),
                     ) {
-                        Icon(
-                            if (item.isFavorite) Icons.Filled.Bookmark else Icons.Outlined.BookmarkBorder,
-                            null,
-                            modifier = Modifier.size(15.dp),
-                            tint = if (item.isFavorite) QbSemanticPalette.warmGold else MaterialTheme.colorScheme.onSurface,
+                        if (item.isFavorite) {
+                            Icon(
+                                Icons.Filled.Bookmark,
+                                null,
+                                modifier = Modifier.size(15.dp),
+                                tint = QbSemanticPalette.warmGold,
+                            )
+                            Spacer(Modifier.width(3.dp))
+                        }
+                        Text(
+                            if (item.isFavorite) "已藏" else "收藏",
+                            maxLines = 1,
+                            fontSize = 13.5.sp,
+                            fontWeight = FontWeight.Medium,
                         )
-                        Spacer(Modifier.width(3.dp))
-                        Text(if (item.isFavorite) "已藏" else "收藏", maxLines = 1, style = MaterialTheme.typography.labelMedium)
                     }
                 }
 
@@ -929,11 +977,11 @@ private fun PracticeBottomActionBar(
                 Button(
                     onClick = onNext,
                     enabled = hasNext,
-                    modifier = Modifier.weight(1.05f).height(42.dp),
-                    shape = KiyoriUiShapes.control,
+                    modifier = Modifier.weight(1.05f).height(44.dp),
+                    shape = RoundedCornerShape(12.dp),
                     contentPadding = PaddingValues(horizontal = 6.dp, vertical = 0.dp),
                 ) {
-                    Text("下一题", maxLines = 1, style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold)
+                    Text("下一题", maxLines = 1, fontSize = 13.5.sp, fontWeight = FontWeight.SemiBold)
                 }
             }
         }
