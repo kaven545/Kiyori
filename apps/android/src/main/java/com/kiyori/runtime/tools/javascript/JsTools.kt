@@ -900,6 +900,15 @@ fun getJsToolsDefinition(): String {
                         return JSON.parse(result);
                     }
                 },
+                questionBank: {
+                    request: async (action, options = {}) => {
+                        if (!options || typeof options !== "object" || Array.isArray(options)) {
+                            throw new Error("questionBank.request requires an options object");
+                        }
+                        const result = await toolCall("question_bank", { request: JSON.stringify({ ...options, action }) });
+                        return JSON.parse(result);
+                    }
+                },
                 music: {
                     request: async (action, options = {}) => {
                         if (!options || typeof options !== "object" || Array.isArray(options)) {

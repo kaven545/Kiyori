@@ -14,7 +14,8 @@ class ToolboxCatalogTest {
     @Test fun toolTopBarsUseTheSamePresentationAsTheCatalog() {
         val expected = mapOf("toolbox.sql_viewer" to "数据库工具", "toolbox.html_packager" to "网页打包",
             "toolbox.tool_tester" to "工具测试", "toolbox.process_limit_remover" to "幻象进程限制",
-            "toolbox.terminal" to "命令终端", "toolbox.ffmpeg_toolbox" to "剪辑")
+            "toolbox.terminal" to "命令终端", "toolbox.ffmpeg_toolbox" to "剪辑",
+            "toolbox.question_bank" to "题库")
         val tools = buildToolboxCatalog(expected.keys.map(::entry))
         expected.forEach { (id, title) -> assertEquals(title, toolboxRouteTitle(tools, "route:$id")) }
         assertNull(toolboxRouteTitle(tools, "unknown:child"))

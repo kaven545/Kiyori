@@ -12,6 +12,7 @@ import androidx.compose.material.icons.outlined.Book
 import androidx.compose.material.icons.outlined.Tune
 import androidx.compose.material.icons.outlined.PhotoFilter
 import androidx.compose.material.icons.outlined.ContentCut
+import androidx.compose.material.icons.automirrored.outlined.MenuBook
 import androidx.compose.ui.graphics.vector.ImageVector
 import com.ai.assistance.operit.data.preferences.defaultToolboxGroups
 import com.kiyori.app.ai.navigation.NavigationEntrySpec
@@ -74,6 +75,13 @@ private val presentations = mapOf(
         "剪辑 音视频处理 视频转换 FFmpeg 剪映 视频剪辑 音频剪辑 多轨 时间轴 转场 调色 滤镜 字幕 配乐 混音 画中画 GIF 转换 压缩 AI协同",
         "专业多轨音视频剪辑工作台：支持时间轴精剪、调色滤镜、转场、字幕、混音、AI 协同剪辑与 FFmpeg 终端",
         icon = Icons.Outlined.ContentCut,
+    ),
+    "toolbox.question_bank" to ToolPresentation(
+        "题库",
+        ToolboxCategory.CONTENT,
+        "题库 刷题 搜题 医学 考研 306 699 执业医师 主治 三基 错题 收藏 笔记 模拟 测试 背题 试卷 考试 导入 建库 AI 讲题 question bank",
+        "通用与医学全能本地题库：支持导入 SQLite/XLSX/DOCX/JSON/CSV/ZIP、手动与 AI 建库、四模式刷题、极速搜题与 AI 助教",
+        icon = Icons.AutoMirrored.Outlined.MenuBook,
     ),
     "toolbox.html_packager" to ToolPresentation("网页打包", ToolboxCategory.DEVELOPMENT, "HTML 网页 Android Windows 应用 导出"),
     "toolbox.default_assistant_guide" to ToolPresentation("默认助手", ToolboxCategory.DEVICE, "默认助手设置 系统 语音 手势"),

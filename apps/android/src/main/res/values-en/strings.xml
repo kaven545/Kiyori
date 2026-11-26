@@ -1271,6 +1271,8 @@
     <string name="ui_debugger_description">Tap the button in the bottom right corner to launch the floating window for UI debugging</string>
     <string name="tool_ffmpeg_toolbox">FFmpeg Toolbox</string>
     <string name="tool_ffmpeg_toolbox_desc">Powerful audio/video processing tool supporting conversion, cropping, merging and more</string>
+    <string name="tool_question_bank">Question Bank</string>
+    <string name="tool_question_bank_desc">Universal &amp; medical local question bank supporting SQLite/XLSX/DOCX/JSON/CSV/ZIP import, authoring, 4-mode practice, search, and AI tutor</string>
     <string name="tool_shell_executor">Command Executor</string>
     <string name="tool_shell_executor_desc">Execute Shell commands and view output results with common command presets</string>
     <string name="shell_executor_input_hint">Enter shell command</string>
@@ -2561,6 +2563,7 @@
     <string name="screen_title_shell_executor">Shell Executor</string>
     <string name="screen_title_logcat">Log console</string>
     <string name="screen_title_ffmpeg_toolbox">FFmpeg Toolbox</string>
+    <string name="screen_title_question_bank">Question Bank</string>
     <string name="screen_title_markdown_demo">Streaming Markdown Demo</string>
     <string name="screen_title_tool_tester">Tool Testing Center</string>
     <string name="screen_title_text_to_speech">Text to Speech</string>

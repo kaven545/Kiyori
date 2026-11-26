@@ -1285,6 +1285,8 @@
     <string name="ui_debugger_description">点击右下角的按钮启动悬浮窗进行UI调试</string>
     <string name="tool_ffmpeg_toolbox">剪辑</string>
     <string name="tool_ffmpeg_toolbox_desc">专业多轨音视频剪辑工作台，支持精剪、调色、字幕、混音与 FFmpeg 终端</string>
+    <string name="tool_question_bank">题库</string>
+    <string name="tool_question_bank_desc">通用与医学本地题库：支持导入 SQLite/XLSX/DOCX/JSON/CSV/ZIP、手动与 AI 建库、四模式刷题、搜题与 AI 助教</string>
     <string name="tool_shell_executor">命令执行器</string>
     <string name="tool_shell_executor_desc">执行Shell命令并查看输出结果，支持常用命令预设</string>
     <string name="shell_executor_input_hint">输入Shell命令</string>
@@ -2483,6 +2485,7 @@
     <string name="screen_title_shell_executor">命令执行器</string>
     <string name="screen_title_logcat">日志控制台</string>
     <string name="screen_title_ffmpeg_toolbox">剪辑</string>
+    <string name="screen_title_question_bank">题库</string>
     <string name="screen_title_markdown_demo">流式Markdown演示</string>
     <string name="screen_title_tool_tester">工具测试中心</string>
     <string name="screen_title_text_to_speech">文本转语音</string>

@@ -36,6 +36,9 @@ object KiyoriPaths {
     fun mediaStudioMediaDir(context: Context): File = ensureDir(File(context.filesDir, "Kiyori/media-studio/media"))
     fun mediaStudioCacheDir(context: Context): File = ensureDir(File(context.cacheDir, "media-studio"))
     fun mediaStudioExportsDir(): File = ensureDir(File(kiyoriRootDir(), "MediaStudio"))
+    fun questionBankRootDir(context: Context): File = ensureDir(File(context.filesDir, "Kiyori/question-bank"))
+    fun questionBankCacheDir(context: Context): File = ensureDir(File(context.cacheDir, "question-bank"))
+    fun questionBankExportsDir(): File = ensureDir(File(kiyoriRootDir(), "QuestionBank"))
 
     internal const val KIYORI_DIR_NAME = "Kiyori"
     // 私有目录已由 Android UID 隔离；保留内部布局以兼容显式导入的历史快照。

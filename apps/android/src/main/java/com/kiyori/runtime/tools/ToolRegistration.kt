@@ -429,6 +429,13 @@ fun registerAllTools(handler: AIToolHandler, context: Context) {
         descriptionGenerator = { _ -> "Collaborate on Kiyori Media Studio timeline project" },
         executor = { tool -> runBlocking(Dispatchers.IO) { mediaStudioTools.execute(tool) } }
     )
+    // 内置题库工作台（医学与通用多学科题库检索、刷题、建库、导入与学习分析）
+    val questionBankTools = com.kiyori.runtime.tools.builtin.standard.StandardQuestionBankTools(context)
+    handler.registerTool(
+        name = "question_bank",
+        descriptionGenerator = { _ -> "Use Kiyori Question Bank (search, browse, author, import, study records)" },
+        executor = { tool -> runBlocking(Dispatchers.IO) { questionBankTools.execute(tool) } }
+    )
     val musicPlaybackTools = ToolGetter.getMusicPlaybackTools(context)
 
     handler.registerTool(

@@ -91,6 +91,7 @@ import com.kiyori.feature.toolbox.screens.UIDebuggerToolScreen
 import com.kiyori.feature.toolbox.screens.autoglm.AutoGlmOneClickToolScreen
 import com.kiyori.feature.toolbox.screens.autoglm.AutoGlmToolScreen
 import com.kiyori.feature.toolbox.screens.ffmpegtoolbox.FFmpegToolboxScreen
+import com.kiyori.feature.toolbox.screens.questionbank.ui.QuestionBankScreen
 import com.kiyori.feature.toolbox.screens.htmlpackager.HtmlPackagerScreen
 import com.kiyori.feature.toolbox.screens.speechtotext.SpeechToTextToolScreen
 import com.kiyori.feature.toolbox.screens.sqlviewer.SqlViewerToolScreen
@@ -1695,6 +1696,27 @@ sealed class Screen(
                 onGestureConsumed: (Boolean) -> Unit
         ) {
             FFmpegToolboxScreen(navController = navController, onBack = onGoBack)
+        }
+    }
+
+    // Question Bank screen (题库)
+    data object QuestionBank :
+            Screen(
+                navItem = NavItem.Toolbox,
+                titleRes = R.string.screen_title_question_bank,
+                usesEmbeddedSettingsTopBar = true,
+            ) {
+        @Composable
+        override fun Content(
+                navController: NavController,
+                navigateTo: ScreenNavigationHandler,
+                onGoBack: () -> Unit,
+                hasBackgroundImage: Boolean,
+                onLoading: (Boolean) -> Unit,
+                onError: (String) -> Unit,
+                onGestureConsumed: (Boolean) -> Unit
+        ) {
+            QuestionBankScreen(onBack = onGoBack)
         }
     }
 

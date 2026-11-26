@@ -12,6 +12,7 @@ import androidx.compose.material.icons.filled.Folder
 import androidx.compose.material.icons.filled.Html
 import androidx.compose.material.icons.filled.LiveTv
 import androidx.compose.material.icons.filled.LockOpen
+import androidx.compose.material.icons.automirrored.filled.MenuBook
 import androidx.compose.material.icons.filled.Mic
 import androidx.compose.material.icons.filled.PhotoFilter
 import androidx.compose.material.icons.filled.Policy
@@ -278,6 +279,15 @@ object ScreenRouteRegistry {
                 descriptionResId = R.string.tool_ffmpeg_toolbox_desc,
                 icon = Icons.Default.VideoSettings,
                 order = 100
+            ),
+            hostEntryDefinition(
+                entryId = "toolbox.question_bank",
+                screen = Screen.QuestionBank,
+                surface = NavigationSurface.TOOLBOX,
+                titleResId = R.string.tool_question_bank,
+                descriptionResId = R.string.tool_question_bank_desc,
+                icon = Icons.AutoMirrored.Filled.MenuBook,
+                order = 98
             ),
             hostEntryDefinition(
                 entryId = "toolbox.image_editor", screen = Screen.ImageEditor,
