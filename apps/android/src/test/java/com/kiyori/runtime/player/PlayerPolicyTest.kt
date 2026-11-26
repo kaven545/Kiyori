@@ -1012,6 +1012,26 @@ class PlayerPolicyTest {
         }
     }
 
+    @Test
+    fun renderingEngineMapsFlagsAndPreventsInvalidLegacyVulkanCombination() {
+        assertEquals(
+            PlayerRenderingEngine.OPENGL,
+            PlayerRenderingEngine.fromFlags(gpuNextEnabled = false, vulkanEnabled = false),
+        )
+        assertEquals(
+            PlayerRenderingEngine.OPENGL,
+            PlayerRenderingEngine.fromFlags(gpuNextEnabled = false, vulkanEnabled = true),
+        )
+        assertEquals(
+            PlayerRenderingEngine.GPU_NEXT_OPENGL,
+            PlayerRenderingEngine.fromFlags(gpuNextEnabled = true, vulkanEnabled = false),
+        )
+        assertEquals(
+            PlayerRenderingEngine.GPU_NEXT_VULKAN,
+            PlayerRenderingEngine.fromFlags(gpuNextEnabled = true, vulkanEnabled = true),
+        )
+    }
+
     private fun externalRequest(id: String): PlayerMediaRequest =
         PlayerMediaRequest(
             requestId = id,

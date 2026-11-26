@@ -72,6 +72,59 @@ class PlayerChromeLayoutTest {
     @Test fun shortLandscapeWithLargeFontKeepsTransportVisible() = verifyLayout(640, 280, 1.5f)
     @Test fun narrowPortraitKeepsBothBarsInsideViewport() = verifyLayout(320, 640, 1.5f)
 
+    @Test fun narrowPortraitTopBarFitsAllEightActionsIncludingInterpolation() {
+        renderPolish("top-bar-portrait-320", 320, 140, inspect = { host, _ ->
+            val labels = mutableMapOf<String, Rect>()
+            fun collect(node: androidx.compose.ui.semantics.SemanticsNode) {
+                node.config.getOrNull(androidx.compose.ui.semantics.SemanticsProperties.ContentDescription)?.forEach { desc ->
+                    labels[desc] = node.boundsInRoot
+                }
+                node.children.forEach(::collect)
+            }
+            collect((host.getChildAt(0) as ViewRootForTest).semanticsOwner.rootSemanticsNode)
+            val expected = listOf("画质", "小窗播放", "听视频", "二倍插帧，当前 极致光流 (2×)", "字幕", "章节", "音轨", "更多")
+            expected.forEach { name ->
+                val rect = requireNotNull(labels[name]) { "窄竖屏顶栏缺少按钮：$name，实际：${labels.keys}" }
+                assertTrue("按钮被裁出视口：$name $rect", rect.left >= 0f && rect.right <= 320f && rect.width >= 34f && rect.height >= 48f)
+            }
+            val ordered = expected.map { labels.getValue(it) }
+            ordered.zipWithNext().forEach { (left, right) ->
+                assertTrue("顶栏相邻按钮重叠：$left vs $right", left.right <= right.left + 0.5f)
+            }
+        }) {
+            val request =
+                PlayerMediaRequest(
+                    requestId = "top-all-8",
+                    uri = "https://example.test/video.mp4",
+                    title = "全动作窄竖屏顶栏测试",
+                    source = PlayerMediaSource.BILIBILI,
+                    qualityOptions = listOf(com.kiyori.runtime.player.PlayerQualityOption(80, "1080P")),
+                    selectedQuality = 80,
+                    resolveQuality = { error("unused") },
+                )
+            PlayerTopControls(
+                state =
+                    PlayerSessionState(
+                        request = request,
+                        frameInterpolation =
+                            com.ai.assistance.operit.core.player.PlayerFrameInterpolationSettings(
+                                mode = com.ai.assistance.operit.core.player.PlayerFrameInterpolationMode.ULTRA,
+                            ),
+                    ),
+                networkSpeedBytesPerSecond = 0L,
+                batteryText = "88%",
+                clockText = "13:45",
+                settings = PlayerSettings(),
+                isPortrait = true,
+                onBack = {},
+                onPanel = {},
+                onInteraction = {},
+                onListen = {},
+                onFloating = {},
+            )
+        }
+    }
+
     @Test fun allNineControlsFitNarrowPortraitWithoutOverlap() = verifyNineControls(320, 640, 1.5f)
     @Test fun allNineControlsFitLandscapeWithoutOverlap() = verifyNineControls(800, 360, 1f)
 

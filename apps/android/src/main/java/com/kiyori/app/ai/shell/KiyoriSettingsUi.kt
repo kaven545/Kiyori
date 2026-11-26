@@ -193,7 +193,8 @@ internal fun KiyoriSettingsRow(
                         color = colors.accent,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.padding(start = 12.dp).widthIn(max = 96.dp),
+                        textAlign = TextAlign.End,
+                        modifier = Modifier.padding(start = 12.dp).widthIn(max = 148.dp),
                     )
                 }
                 Spacer(modifier = Modifier.width(5.dp))
@@ -271,7 +272,22 @@ private fun KiyoriSettingsSelectionSheetContent(
                     option.description?.lowercase()?.contains(query) == true
             }
         }
-    KiyoriModalBottomDrawer(onDismissRequest = onDismiss) { dismissDrawer ->
+    val adaptivePartialFraction =
+        if (searchable) {
+            null
+        } else {
+            val hasDescriptions = selection.options.any { !it.description.isNullOrBlank() }
+            when (selection.options.size) {
+                0, 1, 2 -> if (hasDescriptions) 0.44f else 0.38f
+                3 -> if (hasDescriptions) 0.52f else 0.44f
+                4 -> if (hasDescriptions) 0.58f else 0.50f
+                else -> null
+            }
+        }
+    KiyoriModalBottomDrawer(
+        onDismissRequest = onDismiss,
+        partialVisibleFraction = adaptivePartialFraction,
+    ) { dismissDrawer ->
         Column(modifier = Modifier.fillMaxWidth().fillMaxHeight()) {
             Text(
                 text = selection.title,
@@ -279,14 +295,16 @@ private fun KiyoriSettingsSelectionSheetContent(
                 style = MaterialTheme.typography.titleMedium,
                 fontWeight = FontWeight.SemiBold,
                 textAlign = TextAlign.Center,
-                modifier = Modifier.fillMaxWidth().padding(top = 20.dp, bottom = 4.dp),
+                modifier = Modifier.fillMaxWidth().padding(start = 20.dp, end = 20.dp, top = 10.dp, bottom = 4.dp),
             )
             Text(
                 text = "当前：${selection.currentValue}",
                 color = colors.secondaryText,
                 style = MaterialTheme.typography.bodySmall,
                 textAlign = TextAlign.Center,
-                modifier = Modifier.fillMaxWidth().padding(bottom = 14.dp),
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.fillMaxWidth().padding(start = 20.dp, end = 20.dp, bottom = 12.dp),
             )
             if (searchable) {
                 KiyoriSearchField(
@@ -298,17 +316,21 @@ private fun KiyoriSettingsSelectionSheetContent(
                     modifier = Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 8.dp),
                 )
             }
-            HorizontalDivider(color = colors.divider)
+            HorizontalDivider(color = colors.divider, thickness = 0.6.dp)
             LazyColumn(
                 modifier = Modifier.fillMaxWidth().weight(1f).selectableGroup(),
-                contentPadding = PaddingValues(bottom = 4.dp),
+                contentPadding = PaddingValues(vertical = 4.dp),
             ) {
-                itemsIndexed(visibleOptions) { _, option ->
+                itemsIndexed(visibleOptions) { index, option ->
                     Row(
                         modifier =
                             Modifier
                                 .fillMaxWidth()
                                 .heightIn(min = KIYORI_SETTINGS_SELECTION_OPTION_MIN_HEIGHT_DP.dp)
+                                .background(
+                                    if (option.selected) colors.accent.copy(alpha = 0.08f)
+                                    else Color.Transparent,
+                                )
                                 .selectable(selected = option.selected, role = Role.RadioButton) {
                                     onSelect(option)
                                     dismissDrawer()
@@ -323,11 +345,11 @@ private fun KiyoriSettingsSelectionSheetContent(
                         Column(modifier = Modifier.weight(1f).padding(end = 14.dp)) {
                             Text(
                                 text = option.label,
-                                color = colors.primaryText,
+                                color = if (option.selected) colors.accent else colors.primaryText,
                                 style = MaterialTheme.typography.bodyMedium,
                                 fontWeight =
                                     if (option.selected) FontWeight.SemiBold
-                                    else FontWeight.Normal,
+                                    else FontWeight.Medium,
                             )
                             option.description?.let { description ->
                                 Text(
@@ -350,7 +372,13 @@ private fun KiyoriSettingsSelectionSheetContent(
                             )
                         }
                     }
-                    HorizontalDivider(color = colors.divider)
+                    if (index != visibleOptions.lastIndex) {
+                        HorizontalDivider(
+                            modifier = Modifier.padding(horizontal = 20.dp),
+                            color = colors.divider,
+                            thickness = 0.6.dp,
+                        )
+                    }
                 }
                 if (visibleOptions.isEmpty()) {
                     item {
@@ -364,10 +392,12 @@ private fun KiyoriSettingsSelectionSheetContent(
                     }
                 }
             }
+            HorizontalDivider(color = colors.divider, thickness = 0.6.dp)
             Text(
                 text = "取消",
-                color = colors.primaryText,
+                color = colors.secondaryText,
                 style = MaterialTheme.typography.bodyLarge,
+                fontWeight = FontWeight.Medium,
                 textAlign = TextAlign.Center,
                 modifier =
                     Modifier

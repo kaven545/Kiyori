@@ -71,19 +71,19 @@ internal enum class PlayerDecoderBackend(
     SOFTWARE(
         "software",
         "软件解码",
-        "由 FFmpeg 在 CPU 上解码；兼容性基线，不启用 MediaCodec",
+        "由 FFmpeg 在 CPU 上解码；兼容性最稳，适合异常片源，4K 高码率功耗较高",
         "no",
     ),
     MEDIACODEC(
         "mediacodec",
         "MediaCodec 直通",
-        "直接使用 Android MediaCodec 硬件帧；适合明确验证过的设备与片源",
+        "Android 零拷贝硬件解码，功耗最低、4K 流畅；搭配 Vulkan 或部分片源可能不兼容",
         "mediacodec",
     ),
     MEDIACODEC_COPY(
         "mediacodec-copy",
         "MediaCodec Copy",
-        "使用 MediaCodec 解码后复制为普通视频帧，兼顾硬解与渲染链兼容性",
+        "硬件解码后复制为标准帧，兼顾低功耗与 Anime4K 超分、二倍插帧兼容性（推荐硬解）",
         "mediacodec-copy",
     ),
     ;
@@ -106,28 +106,28 @@ internal enum class PlayerRenderingProfile(
 ) {
     FAST(
         "fast",
-        "Fast",
-        "低成本 bilinear 缩放，优先缩短首帧时间（推荐）",
+        "快速流畅 (Fast)",
+        "低开销双线性缩放，优先缩短首帧时间并降低发热（推荐）",
     ),
     DEFAULT(
         "default",
-        "Default",
-        "MPV 默认渲染参数，平衡画质与性能",
+        "均衡默认 (Default)",
+        "MPV 标准缩放与色彩管线，平衡清晰度与性能",
     ),
     HIGH_QUALITY(
         "high-quality",
-        "High Quality",
-        "高质量渲染，使用 ewa_lanczossharp 缩放",
+        "高画质缩放 (High Quality)",
+        "启用 ewa_lanczossharp 高精度缩放与去色带，画面更锐利但 GPU 负载更高",
     ),
     LOW_LATENCY(
         "low-latency",
-        "Low Latency",
-        "降低探测、缓存和同步延迟，适合直播或低延迟流",
+        "低延迟流媒体 (Low Latency)",
+        "降低探测、缓冲与音画同步延迟，适合直播或实时流",
     ),
     SW_FAST(
         "sw-fast",
-        "SW Fast",
-        "低成本软件缩放参数；解码方式仍由“解码方式”独立决定",
+        "兼容轻量 (SW Fast)",
+        "极简软件缩放参数（旧配置兼容）；解码方式仍由“解码方式”独立控制",
     ),
     ;
 
@@ -135,6 +135,46 @@ internal enum class PlayerRenderingProfile(
         fun fromPersistedId(value: String): PlayerRenderingProfile =
             requireNotNull(entries.singleOrNull { it.persistedId == value }) {
                 "Unsupported player rendering profile: $value"
+            }
+    }
+}
+
+/**
+ * 安全的渲染引擎组合投影，复用既有的 gpuNextEnabled / vulkanEnabled 持久化键，
+ * 同时杜绝无效的“旧版 vo=gpu + Vulkan”组合。
+ */
+internal enum class PlayerRenderingEngine(
+    val displayName: String,
+    val description: String,
+    val gpuNextEnabled: Boolean,
+    val vulkanEnabled: Boolean,
+) {
+    OPENGL(
+        displayName = "OpenGL 标准（推荐）",
+        description = "经典 vo=gpu + OpenGL ES，稳定性最佳，完整兼容硬解、Anime4K 超分与二倍插帧",
+        gpuNextEnabled = false,
+        vulkanEnabled = false,
+    ),
+    GPU_NEXT_OPENGL(
+        displayName = "GPU Next · OpenGL",
+        description = "新版 libplacebo 渲染管线 + OpenGL ES，HDR 色调映射与着色器画质更优；下次启动内核生效",
+        gpuNextEnabled = true,
+        vulkanEnabled = false,
+    ),
+    GPU_NEXT_VULKAN(
+        displayName = "GPU Next · Vulkan（实验性）",
+        description = "新版 libplacebo + Android Vulkan 上下文，高端 GPU 效率更高；建议搭配 MediaCodec Copy，下次启动内核生效",
+        gpuNextEnabled = true,
+        vulkanEnabled = true,
+    ),
+    ;
+
+    companion object {
+        fun fromFlags(gpuNextEnabled: Boolean, vulkanEnabled: Boolean): PlayerRenderingEngine =
+            when {
+                gpuNextEnabled && vulkanEnabled -> GPU_NEXT_VULKAN
+                gpuNextEnabled -> GPU_NEXT_OPENGL
+                else -> OPENGL
             }
     }
 }

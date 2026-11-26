@@ -46,6 +46,7 @@ import com.kiyori.runtime.player.PlayerVideoFitMode
 import com.kiyori.runtime.player.playerDownloadUnavailableReason
 import com.kiyori.ui.components.KiyoriOutlinedTextField
 import java.util.Locale
+import kotlin.math.roundToInt
 import kotlinx.coroutines.CancellationException
 
 internal enum class PlayerPanel(val title: String) {
@@ -375,11 +376,16 @@ internal fun <T> PlayerChoiceRow(options: List<Pair<String, T>>, value: T, onSel
 internal fun PlayerValueSlider(title: String, value: Int, range: IntRange, unit: String = "", onChange: (Int) -> Unit) {
     var draft by remember(value) { mutableFloatStateOf(value.toFloat()) }
     Column {
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
             Text(title, Modifier.weight(1f).padding(end = 8.dp), style = MaterialTheme.typography.bodyMedium)
-            Text("${draft.toInt()}$unit", color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.labelLarge)
+            Text("${draft.roundToInt()}$unit", color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.labelLarge)
         }
-        Slider(draft, { draft = it }, valueRange = range.first.toFloat()..range.last.toFloat(), onValueChangeFinished = { onChange(draft.toInt()) })
+        Slider(
+            value = draft,
+            onValueChange = { draft = it },
+            valueRange = range.first.toFloat()..range.last.toFloat(),
+            onValueChangeFinished = { onChange(draft.roundToInt().coerceIn(range)) },
+        )
     }
 }
 

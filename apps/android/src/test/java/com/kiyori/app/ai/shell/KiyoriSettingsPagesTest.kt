@@ -1016,7 +1016,7 @@ class KiyoriSettingsPagesTest {
     @Test
     fun `player settings expose only capabilities owned by PlayerSettingsStore`() {
         assertEquals(
-            listOf(5, 7, 12, 1, 2, 3),
+            listOf(5, 5, 7, 3, 3, 3),
             kiyoriPlayerSettingsGroups.map { group -> group.entries.size },
         )
         assertEquals(
@@ -1026,6 +1026,11 @@ class KiyoriSettingsPagesTest {
                 "记忆播放倍速",
                 "自动播放下一集",
                 "队列播完后",
+                "记忆超分模式",
+                "默认超分模式",
+                "记忆插帧模式",
+                "默认插帧模式",
+                "二倍插帧高级参数",
                 "双击手势",
                 "双击跳转时长",
                 "长按加速",
@@ -1033,24 +1038,15 @@ class KiyoriSettingsPagesTest {
                 "精确进度定位",
                 "显示章节进度条",
                 "进度条缩略图预览",
-                "记忆超分模式",
-                "默认超分模式",
-                "记忆二倍插帧",
-                "默认插帧模式",
-                "插帧伪影抑制",
-                "插帧最高输出帧率",
-                "插帧字幕保护",
-                "显示插帧帧率浮标",
-                "解码方式",
-                "渲染预设",
-                "GPU Next 渲染",
-                "Vulkan 渲染上下文",
                 "在线播放缓存",
                 "截图保存位置",
                 "视频下载位置",
                 "跟随重力自动旋转",
                 "退出全屏后",
                 "切到后台时",
+                "解码方式",
+                "渲染预设",
+                "渲染引擎",
             ),
             kiyoriPlayerSettingsGroups
                 .flatMap(KiyoriPlayerSettingsGroupSpec::entries)
@@ -1064,6 +1060,14 @@ class KiyoriSettingsPagesTest {
                     KiyoriPlayerSettingsAction.TOGGLE_REMEMBER_PLAYBACK_SPEED,
                 "自动播放下一集" to KiyoriPlayerSettingsAction.TOGGLE_AUTO_PLAY_NEXT,
                 "队列播完后" to KiyoriPlayerSettingsAction.SELECT_QUEUE_END_BEHAVIOR,
+                "记忆超分模式" to KiyoriPlayerSettingsAction.TOGGLE_REMEMBER_ANIME4K,
+                "默认超分模式" to KiyoriPlayerSettingsAction.SELECT_DEFAULT_ANIME4K,
+                "记忆插帧模式" to
+                    KiyoriPlayerSettingsAction.TOGGLE_REMEMBER_FRAME_INTERPOLATION,
+                "默认插帧模式" to
+                    KiyoriPlayerSettingsAction.SELECT_DEFAULT_FRAME_INTERPOLATION,
+                "二倍插帧高级参数" to
+                    KiyoriPlayerSettingsAction.OPEN_FRAME_INTERPOLATION_ADVANCED,
                 "双击手势" to KiyoriPlayerSettingsAction.SELECT_DOUBLE_TAP_ACTION,
                 "双击跳转时长" to
                     KiyoriPlayerSettingsAction.SELECT_DOUBLE_TAP_SEEK_STEP,
@@ -1074,24 +1078,7 @@ class KiyoriSettingsPagesTest {
                 "显示章节进度条" to KiyoriPlayerSettingsAction.TOGGLE_CHAPTER_BAR,
                 "进度条缩略图预览" to
                     KiyoriPlayerSettingsAction.TOGGLE_SEEKBAR_THUMBNAIL,
-                "记忆超分模式" to KiyoriPlayerSettingsAction.TOGGLE_REMEMBER_ANIME4K,
-                "默认超分模式" to KiyoriPlayerSettingsAction.SELECT_DEFAULT_ANIME4K,
-                "记忆二倍插帧" to
-                    KiyoriPlayerSettingsAction.TOGGLE_REMEMBER_FRAME_INTERPOLATION,
-                "默认插帧模式" to
-                    KiyoriPlayerSettingsAction.SELECT_DEFAULT_FRAME_INTERPOLATION,
-                "插帧伪影抑制" to
-                    KiyoriPlayerSettingsAction.SELECT_FRAME_INTERPOLATION_MASKING,
-                "插帧最高输出帧率" to
-                    KiyoriPlayerSettingsAction.SELECT_FRAME_INTERPOLATION_MAX_FPS,
-                "插帧字幕保护" to
-                    KiyoriPlayerSettingsAction.TOGGLE_FRAME_INTERPOLATION_SUBTITLE_GUARD,
-                "显示插帧帧率浮标" to
-                    KiyoriPlayerSettingsAction.TOGGLE_FRAME_INTERPOLATION_FPS_HUD,
-                "解码方式" to KiyoriPlayerSettingsAction.SELECT_DECODER_BACKEND,
-                "渲染预设" to KiyoriPlayerSettingsAction.SELECT_RENDERING_PROFILE,
-                "GPU Next 渲染" to KiyoriPlayerSettingsAction.TOGGLE_GPU_NEXT,
-                "Vulkan 渲染上下文" to KiyoriPlayerSettingsAction.TOGGLE_VULKAN,
+                "在线播放缓存" to KiyoriPlayerSettingsAction.SELECT_NETWORK_CACHE_POLICY,
                 "截图保存位置" to
                     KiyoriPlayerSettingsAction.SELECT_SCREENSHOT_DIRECTORY,
                 "视频下载位置" to
@@ -1101,7 +1088,9 @@ class KiyoriSettingsPagesTest {
                 "退出全屏后" to
                     KiyoriPlayerSettingsAction.SELECT_FULLSCREEN_EXIT_BEHAVIOR,
                 "切到后台时" to KiyoriPlayerSettingsAction.SELECT_BACKGROUND_BEHAVIOR,
-                "在线播放缓存" to KiyoriPlayerSettingsAction.SELECT_NETWORK_CACHE_POLICY,
+                "解码方式" to KiyoriPlayerSettingsAction.SELECT_DECODER_BACKEND,
+                "渲染预设" to KiyoriPlayerSettingsAction.SELECT_RENDERING_PROFILE,
+                "渲染引擎" to KiyoriPlayerSettingsAction.SELECT_RENDERING_ENGINE,
             ),
             kiyoriPlayerSettingsGroups
                 .flatMap(KiyoriPlayerSettingsGroupSpec::entries)
@@ -1110,11 +1099,11 @@ class KiyoriSettingsPagesTest {
         assertEquals(
             listOf(
                 "播放与连播",
+                "画质增强 · 超分与插帧",
                 "手势与进度",
-                "画面与超分",
-                "网络与缓存",
-                "保存与下载",
+                "网络与存储",
                 "窗口与后台",
+                "解码与渲染（高级）",
             ),
             kiyoriPlayerSettingsGroups.map(KiyoriPlayerSettingsGroupSpec::title),
         )

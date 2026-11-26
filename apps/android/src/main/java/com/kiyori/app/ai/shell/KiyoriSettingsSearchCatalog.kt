@@ -106,8 +106,29 @@ internal fun buildKiyoriSettingsSearchCatalog(resolveString: (Int) -> String): L
         addEntry("download.${entry.action}", entry.title, "设置 › 下载管理 › ${group.title}", entry.description, page(KiyoriSettingsRoute.DOWNLOAD))
     } }
     kiyoriPlayerSettingsGroups.forEach { group -> group.entries.forEach { entry ->
-        addEntry("player.${entry.action}", entry.title, "设置 › 视频播放器 › ${group.title}", entry.description, page(KiyoriSettingsRoute.PLAYER))
+        val keywords =
+            when (entry.action) {
+                KiyoriPlayerSettingsAction.TOGGLE_REMEMBER_ANIME4K,
+                KiyoriPlayerSettingsAction.SELECT_DEFAULT_ANIME4K,
+                -> "Anime4K 超分 着色器 画质"
+                KiyoriPlayerSettingsAction.TOGGLE_REMEMBER_FRAME_INTERPOLATION,
+                KiyoriPlayerSettingsAction.SELECT_DEFAULT_FRAME_INTERPOLATION,
+                KiyoriPlayerSettingsAction.OPEN_FRAME_INTERPOLATION_ADVANCED,
+                -> "插帧 二倍插帧 光流 MEMC VFI 伪影 切镜 字幕保护 帧率浮标 120fps"
+                KiyoriPlayerSettingsAction.SELECT_DECODER_BACKEND -> "硬解 软解 MediaCodec hwdec"
+                KiyoriPlayerSettingsAction.SELECT_RENDERING_ENGINE -> "GPU Next Vulkan OpenGL libplacebo 渲染"
+                else -> ""
+            }
+        addEntry("player.${entry.action}", entry.title, "设置 › 视频播放器 › ${group.title}", entry.description, page(KiyoriSettingsRoute.PLAYER), keywords)
     } }
+    listOf(
+        Triple("subtitle", KIYORI_PLAYER_DETAIL_SUBTITLE, "大小 颜色 描边 字体 ASS 语言优先"),
+        Triple("audio", KIYORI_PLAYER_DETAIL_AUDIO, "声道 响度均衡 音量增强"),
+        Triple("danmaku", KIYORI_PLAYER_DETAIL_DANMAKU, "弹幕 屏蔽 弹弹Play B站 透明度 字号"),
+        Triple("controls", KIYORI_PLAYER_DETAIL_CONTROLS, "时钟 电量 网速 自动隐藏 片头 片尾 进度线"),
+    ).forEach { (id, title, keywords) ->
+        addEntry("player.experience.$id", title, "设置 › 视频播放器 › 播放体验", "打开播放器$title", page(KiyoriSettingsRoute.PLAYER), keywords)
+    }
     kiyoriMoreFeaturesSettingsGroups.forEach { group -> group.entries.forEach { entry ->
         val route = when (entry.action) {
             KiyoriMoreFeaturesSettingsAction.OPEN_PERMISSIONS -> KiyoriSettingsRoute.PERMISSIONS

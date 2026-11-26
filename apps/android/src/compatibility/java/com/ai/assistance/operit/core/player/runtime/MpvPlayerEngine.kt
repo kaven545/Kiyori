@@ -261,12 +261,21 @@ internal class MpvPlayerEngine(
         setRequiredOption("profile", settings.renderingProfile.persistedId)
         // 明确关闭 mpv 自带的伪插帧（时间混叠 tscale），真实二倍插帧由外部 GPU 光流引擎独立完成。
         setRequiredOption("interpolation", "no")
+        // Vulkan (androidvk) 仅在 gpu-next (libplacebo) 下稳定；避免旧配置残留的 vo=gpu + androidvk 异常组合。
+        val effectiveVulkan = settings.gpuNextEnabled && settings.vulkanEnabled
+        if (settings.vulkanEnabled && !settings.gpuNextEnabled) {
+            diagnostic(
+                PlayerDebugLogLevel.WARN,
+                TAG,
+                "检测到旧配置 vulkan=true 且 gpuNext=false，已安全使用 OpenGL 上下文",
+            )
+        }
         videoOutput =
             if (settings.gpuNextEnabled) VIDEO_OUTPUT_GPU_NEXT else VIDEO_OUTPUT_GPU
         setRequiredOption("vo", videoOutput)
         setRequiredOption(
             "gpu-context",
-            if (settings.vulkanEnabled) GPU_CONTEXT_VULKAN else GPU_CONTEXT_OPENGL,
+            if (effectiveVulkan) GPU_CONTEXT_VULKAN else GPU_CONTEXT_OPENGL,
         )
         setDecoderBackendOptions(settings.decoderBackend)
         setRequiredOption("ao", "audiotrack")
@@ -537,7 +546,18 @@ internal class MpvPlayerEngine(
 
     fun applyRenderingProfile(profile: PlayerRenderingProfile) = callMpv("应用渲染预设") {
         if (appliedRenderingProfile == profile) return@callMpv
-        MPVLib.command("apply-profile", profile.persistedId)
+        // 切换预设前先还原会被 high-quality / low-latency 改写的缩放与去色带参数，
+        // 避免切回 default 或 fast 时遗留高开销缩放器（mpv 中 apply-profile default 不会重置属性）。
+        MPVLib.setPropertyString("scale", "lanczos")
+        MPVLib.setPropertyString("dscale", "hermite")
+        MPVLib.setPropertyString("cscale", "bilinear")
+        MPVLib.setPropertyString("deband", "no")
+        MPVLib.setPropertyString("correct-downscaling", "no")
+        MPVLib.setPropertyString("linear-downscaling", "no")
+        MPVLib.setPropertyString("sigmoid-upscaling", "no")
+        if (profile != PlayerRenderingProfile.DEFAULT) {
+            MPVLib.command("apply-profile", profile.persistedId)
+        }
         MPVLib.setPropertyString("interpolation", "no")
         appliedRenderingProfile = profile
         // mpv profile 可以同时重写多个属性；后续显式设置必须重新成为最终 owner。

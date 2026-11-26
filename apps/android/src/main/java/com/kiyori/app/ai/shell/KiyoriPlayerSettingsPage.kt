@@ -1,6 +1,5 @@
 package com.kiyori.app.ai.shell
 
-import com.kiyori.ui.components.settings.KiyoriCollapsingSettingsPage
 import android.content.Intent
 import android.net.Uri
 import android.widget.Toast
@@ -9,12 +8,25 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.AutoAwesome
+import androidx.compose.material.icons.outlined.ChatBubbleOutline
+import androidx.compose.material.icons.outlined.GraphicEq
+import androidx.compose.material.icons.outlined.Speed
+import androidx.compose.material.icons.outlined.Subtitles
+import androidx.compose.material.icons.outlined.Tune
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -23,15 +35,20 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.documentfile.provider.DocumentFile
 import com.ai.assistance.operit.core.player.PLAYER_FRAME_INTERPOLATION_MAX_FPS_OPTIONS
 import com.ai.assistance.operit.core.player.PlayerFrameInterpolationArtifactMasking
 import com.ai.assistance.operit.core.player.PlayerFrameInterpolationMode
-import com.ai.assistance.operit.ui.features.player.*
-import com.kiyori.feature.player.*
+import com.ai.assistance.operit.core.player.PlayerFrameInterpolationSceneChange
+import com.ai.assistance.operit.core.player.PlayerFrameInterpolationSettings
+import com.kiyori.design.theme.KiyoriSemanticTone
+import com.kiyori.design.theme.LocalKiyoriSettingsColors
 import com.kiyori.feature.player.PlayerAudioSettings
 import com.kiyori.feature.player.PlayerControlSettingsContent
 import com.kiyori.feature.player.PlayerDanmakuSettingsContent
@@ -52,12 +69,21 @@ import com.kiyori.runtime.player.PlayerDoubleTapAction
 import com.kiyori.runtime.player.PlayerFullscreenExitBehavior
 import com.kiyori.runtime.player.PlayerNetworkCachePolicy
 import com.kiyori.runtime.player.PlayerQueueEndBehavior
+import com.kiyori.runtime.player.PlayerRenderingEngine
 import com.kiyori.runtime.player.PlayerRenderingProfile
 import com.kiyori.runtime.player.PlayerSettings
 import com.kiyori.runtime.player.PlayerSettingsStore
 import com.kiyori.runtime.player.formatPlayerSpeedLabel
+import com.kiyori.ui.components.KiyoriAlertDialog
+import com.kiyori.ui.components.KiyoriSemanticIconBadge
+import com.kiyori.ui.components.settings.KiyoriCollapsingSettingsPage
 
 internal const val KIYORI_PLAYER_SETTINGS_PAGE_TITLE = "视频播放器"
+internal const val KIYORI_PLAYER_DETAIL_FRAME_INTERPOLATION = "二倍插帧设置"
+internal const val KIYORI_PLAYER_DETAIL_SUBTITLE = "字幕样式"
+internal const val KIYORI_PLAYER_DETAIL_AUDIO = "声音处理"
+internal const val KIYORI_PLAYER_DETAIL_DANMAKU = "弹幕设置"
+internal const val KIYORI_PLAYER_DETAIL_CONTROLS = "界面与播放"
 
 internal enum class KiyoriPlayerSettingsDependency {
     ALWAYS,
@@ -72,6 +98,11 @@ internal enum class KiyoriPlayerSettingsAction {
     TOGGLE_REMEMBER_PLAYBACK_SPEED,
     TOGGLE_AUTO_PLAY_NEXT,
     SELECT_QUEUE_END_BEHAVIOR,
+    TOGGLE_REMEMBER_ANIME4K,
+    SELECT_DEFAULT_ANIME4K,
+    TOGGLE_REMEMBER_FRAME_INTERPOLATION,
+    SELECT_DEFAULT_FRAME_INTERPOLATION,
+    OPEN_FRAME_INTERPOLATION_ADVANCED,
     SELECT_DOUBLE_TAP_ACTION,
     SELECT_DOUBLE_TAP_SEEK_STEP,
     TOGGLE_LONG_PRESS_SPEED_BOOST,
@@ -79,24 +110,15 @@ internal enum class KiyoriPlayerSettingsAction {
     TOGGLE_PRECISE_SEEKING,
     TOGGLE_CHAPTER_BAR,
     TOGGLE_SEEKBAR_THUMBNAIL,
-    TOGGLE_REMEMBER_ANIME4K,
-    SELECT_DEFAULT_ANIME4K,
-    TOGGLE_REMEMBER_FRAME_INTERPOLATION,
-    SELECT_DEFAULT_FRAME_INTERPOLATION,
-    SELECT_FRAME_INTERPOLATION_MASKING,
-    SELECT_FRAME_INTERPOLATION_MAX_FPS,
-    TOGGLE_FRAME_INTERPOLATION_SUBTITLE_GUARD,
-    TOGGLE_FRAME_INTERPOLATION_FPS_HUD,
-    SELECT_DECODER_BACKEND,
-    SELECT_RENDERING_PROFILE,
-    TOGGLE_GPU_NEXT,
-    TOGGLE_VULKAN,
+    SELECT_NETWORK_CACHE_POLICY,
     SELECT_SCREENSHOT_DIRECTORY,
     SELECT_VIDEO_DOWNLOAD_DIRECTORY,
     TOGGLE_FOLLOW_GRAVITY_ROTATION,
-    SELECT_NETWORK_CACHE_POLICY,
     SELECT_FULLSCREEN_EXIT_BEHAVIOR,
     SELECT_BACKGROUND_BEHAVIOR,
+    SELECT_DECODER_BACKEND,
+    SELECT_RENDERING_PROFILE,
+    SELECT_RENDERING_ENGINE,
 }
 
 internal data class KiyoriPlayerSettingsEntrySpec(
@@ -141,8 +163,8 @@ internal val kiyoriPlayerSettingsGroups =
     listOf(
         KiyoriPlayerSettingsGroupSpec(
             title = "播放与连播",
-            description = "控制新视频的播放速度，以及真实播放队列到达结尾后的行为",
-                entries =
+            description = "控制默认播放器、新视频倍速与队列播完后的行为",
+            entries =
                 listOf(
                     playerNavigationSpec(
                         "默认视频播放器",
@@ -172,8 +194,42 @@ internal val kiyoriPlayerSettingsGroups =
                 ),
         ),
         KiyoriPlayerSettingsGroupSpec(
+            title = "画质增强 · 超分与插帧",
+            description = "Anime4K 超分与 GPU 光流二倍插帧均可实时热切换并同时开启",
+            entries =
+                listOf(
+                    playerToggleSpec(
+                        "记忆超分模式",
+                        "新视频自动使用设定的 Anime4K 默认模式",
+                        KiyoriPlayerSettingsAction.TOGGLE_REMEMBER_ANIME4K,
+                    ),
+                    playerNavigationSpec(
+                        "默认超分模式",
+                        "选择关、A、B、C、A+、B+ 或 C+ Anime4K 着色器组合",
+                        KiyoriPlayerSettingsAction.SELECT_DEFAULT_ANIME4K,
+                        KiyoriPlayerSettingsDependency.REMEMBER_ANIME4K,
+                    ),
+                    playerToggleSpec(
+                        "记忆插帧模式",
+                        "新视频自动保持 GPU 光流二倍插帧模式，可与超分并行开启",
+                        KiyoriPlayerSettingsAction.TOGGLE_REMEMBER_FRAME_INTERPOLATION,
+                    ),
+                    playerNavigationSpec(
+                        "默认插帧模式",
+                        "选择关闭、极致光流、均衡光流、动画专精或电影自然 2× 模式",
+                        KiyoriPlayerSettingsAction.SELECT_DEFAULT_FRAME_INTERPOLATION,
+                        KiyoriPlayerSettingsDependency.REMEMBER_FRAME_INTERPOLATION,
+                    ),
+                    playerNavigationSpec(
+                        "二倍插帧高级参数",
+                        "调整伪影抑制、切镜处理、帧率上限、字幕保护与实时帧率浮标",
+                        KiyoriPlayerSettingsAction.OPEN_FRAME_INTERPOLATION_ADVANCED,
+                    ),
+                ),
+        ),
+        KiyoriPlayerSettingsGroupSpec(
             title = "手势与进度",
-            description = "调整双击、跳转精度、章节信息和拖动预览",
+            description = "调整双击、长按加速、跳转精度、章节节点和缩略图预览",
             entries =
                 listOf(
                     playerNavigationSpec(
@@ -209,96 +265,21 @@ internal val kiyoriPlayerSettingsGroups =
                     ),
                     playerToggleSpec(
                         "进度条缩略图预览",
-                        "本地视频直接提取；完整缓存完成的在线直链从同一 MPV 缓存快速提取",
+                        "本地视频直接提取；已缓存的在线直链从同一 MPV 缓存快速提取",
                         KiyoriPlayerSettingsAction.TOGGLE_SEEKBAR_THUMBNAIL,
                     ),
                 ),
         ),
         KiyoriPlayerSettingsGroupSpec(
-            title = "画面与超分",
-            description = "Anime4K 超分与 GPU 光流二倍插帧均可实时热切换并同时开启；渲染内核选项下次生效",
+            title = "网络与存储",
+            description = "缓存策略对新视频生效；目录未指定时默认跟随文件下载器",
             entries =
                 listOf(
-                    playerToggleSpec(
-                        "记忆超分模式",
-                        "新视频自动使用设定的 Anime4K 默认模式",
-                        KiyoriPlayerSettingsAction.TOGGLE_REMEMBER_ANIME4K,
-                    ),
-                    playerNavigationSpec(
-                        "默认超分模式",
-                        "选择关、A、B、C、A+、B+ 或 C+ Anime4K 着色器组合",
-                        KiyoriPlayerSettingsAction.SELECT_DEFAULT_ANIME4K,
-                        KiyoriPlayerSettingsDependency.REMEMBER_ANIME4K,
-                    ),
-                    playerToggleSpec(
-                        "记忆二倍插帧",
-                        "新视频自动保持 GPU 光流二倍插帧模式，可与超分并行开启",
-                        KiyoriPlayerSettingsAction.TOGGLE_REMEMBER_FRAME_INTERPOLATION,
-                    ),
-                    playerNavigationSpec(
-                        "默认插帧模式",
-                        "选择关闭、极致光流、均衡光流、动画专精或电影自然 2× 模式",
-                        KiyoriPlayerSettingsAction.SELECT_DEFAULT_FRAME_INTERPOLATION,
-                        KiyoriPlayerSettingsDependency.REMEMBER_FRAME_INTERPOLATION,
-                    ),
-                    playerNavigationSpec(
-                        "插帧伪影抑制",
-                        "SVP 风格遮挡与伪影抑制强度，减少复杂高速画面拉扯",
-                        KiyoriPlayerSettingsAction.SELECT_FRAME_INTERPOLATION_MASKING,
-                    ),
-                    playerNavigationSpec(
-                        "插帧最高输出帧率",
-                        "60 / 90 / 120 fps；超限或高倍速时自动无感直通",
-                        KiyoriPlayerSettingsAction.SELECT_FRAME_INTERPOLATION_MAX_FPS,
-                    ),
-                    playerToggleSpec(
-                        "插帧字幕保护",
-                        "识别高对比度 ASS/SRT 字幕与静态台标，防止边缘变形",
-                        KiyoriPlayerSettingsAction.TOGGLE_FRAME_INTERPOLATION_SUBTITLE_GUARD,
-                    ),
-                    playerToggleSpec(
-                        "显示插帧帧率浮标",
-                        "开启二倍插帧时在画面左上角显示实时帧率与 GPU 耗时",
-                        KiyoriPlayerSettingsAction.TOGGLE_FRAME_INTERPOLATION_FPS_HUD,
-                    ),
-                    playerNavigationSpec(
-                        "解码方式",
-                        "明确选择软件解码、MediaCodec 直通或 MediaCodec Copy；不会自动切换",
-                        KiyoriPlayerSettingsAction.SELECT_DECODER_BACKEND,
-                    ),
-                    playerNavigationSpec(
-                        "渲染预设",
-                        "只切换 MPV 缩放、画质或低延迟 profile，不改变解码方式",
-                        KiyoriPlayerSettingsAction.SELECT_RENDERING_PROFILE,
-                    ),
-                    playerToggleSpec(
-                        "GPU Next 渲染",
-                        "下次创建播放器内核时使用 gpu-next 视频输出",
-                        KiyoriPlayerSettingsAction.TOGGLE_GPU_NEXT,
-                    ),
-                    playerToggleSpec(
-                        "Vulkan 渲染上下文",
-                        "下次创建播放器内核时使用 Android Vulkan context",
-                        KiyoriPlayerSettingsAction.TOGGLE_VULKAN,
-                    ),
-                ),
-        ),
-        KiyoriPlayerSettingsGroupSpec(
-            title = "网络与缓存",
-            description = "新视频生效；完整缓存可能增加流量和存储占用",
-            entries = listOf(
                     playerNavigationSpec(
                         "在线播放缓存",
-                        "省流、均衡、流畅优先或完整缓存",
+                        "省流、智能均衡、流畅优先或完整缓存",
                         KiyoriPlayerSettingsAction.SELECT_NETWORK_CACHE_POLICY,
                     ),
-            ),
-        ),
-        KiyoriPlayerSettingsGroupSpec(
-            title = "保存与下载",
-            description = "默认跟随文件下载器，也可以为播放器分别指定独立目录",
-            entries =
-                listOf(
                     playerNavigationSpec(
                         "截图保存位置",
                         "保存右侧截图按钮生成的 PNG 图片",
@@ -313,7 +294,7 @@ internal val kiyoriPlayerSettingsGroups =
         ),
         KiyoriPlayerSettingsGroupSpec(
             title = "窗口与后台",
-            description = "屏幕方向、全屏退出与后台行为",
+            description = "控制屏幕方向、退出全屏与切入后台时的播放行为",
             entries =
                 listOf(
                     playerToggleSpec(
@@ -331,7 +312,28 @@ internal val kiyoriPlayerSettingsGroups =
                         "决定全屏播放器进入后台时暂停还是继续播放",
                         KiyoriPlayerSettingsAction.SELECT_BACKGROUND_BEHAVIOR,
                     ),
-
+                ),
+        ),
+        KiyoriPlayerSettingsGroupSpec(
+            title = "解码与渲染（高级）",
+            description = "解码方式与渲染预设即时生效；渲染引擎变更在下次创建播放器内核时生效",
+            entries =
+                listOf(
+                    playerNavigationSpec(
+                        "解码方式",
+                        "明确选择软件解码、MediaCodec 直通或 MediaCodec Copy；不会静默切换",
+                        KiyoriPlayerSettingsAction.SELECT_DECODER_BACKEND,
+                    ),
+                    playerNavigationSpec(
+                        "渲染预设",
+                        "切换 MPV 缩放算法与画质/低延迟配置，不改变解码方式",
+                        KiyoriPlayerSettingsAction.SELECT_RENDERING_PROFILE,
+                    ),
+                    playerNavigationSpec(
+                        "渲染引擎",
+                        "选择标准 OpenGL 或新版 GPU Next（OpenGL / Vulkan 实验性）",
+                        KiyoriPlayerSettingsAction.SELECT_RENDERING_ENGINE,
+                    ),
                 ),
         ),
     )
@@ -340,6 +342,53 @@ private enum class PlayerDirectoryPickerTarget {
     SCREENSHOT,
     VIDEO_DOWNLOAD,
 }
+
+private data class PlayerExperienceDetailEntry(
+    val title: String,
+    val description: String,
+    val icon: ImageVector,
+    val tone: KiyoriSemanticTone,
+    val summary: (PlayerSettings) -> String,
+)
+
+private val playerExperienceDetails =
+    listOf(
+        PlayerExperienceDetailEntry(
+            title = KIYORI_PLAYER_DETAIL_SUBTITLE,
+            description = "实时预览、大小、颜色、描边、字体与语言优先",
+            icon = Icons.Outlined.Subtitles,
+            tone = KiyoriSemanticTone.BLUE,
+            summary = { s -> "${(s.subtitleScale * 100).toInt()}%" },
+        ),
+        PlayerExperienceDetailEntry(
+            title = KIYORI_PLAYER_DETAIL_AUDIO,
+            description = "输出声道、响度均衡与音量增强",
+            icon = Icons.Outlined.GraphicEq,
+            tone = KiyoriSemanticTone.GREEN,
+            summary = { s ->
+                val ch = when (s.audioOptions.channels) {
+                    "stereo" -> "立体声"
+                    "mono" -> "单声道"
+                    else -> "自动"
+                }
+                if (s.volumeBoostEnabled) "$ch · 增强" else ch
+            },
+        ),
+        PlayerExperienceDetailEntry(
+            title = KIYORI_PLAYER_DETAIL_DANMAKU,
+            description = "实时预览、来源筛选、样式、区域与关键词屏蔽",
+            icon = Icons.Outlined.ChatBubbleOutline,
+            tone = KiyoriSemanticTone.PURPLE,
+            summary = { s -> if (s.danmaku.enabled) "开 · ${s.danmaku.areaPercent}%" else "已关闭" },
+        ),
+        PlayerExperienceDetailEntry(
+            title = KIYORI_PLAYER_DETAIL_CONTROLS,
+            description = "顶部状态栏、控制栏自动隐藏与自动跳过片头片尾",
+            icon = Icons.Outlined.Tune,
+            tone = KiyoriSemanticTone.ORANGE,
+            summary = { s -> "${s.controls.autoHideSeconds} 秒隐藏" },
+        ),
+    )
 
 @Composable
 internal fun KiyoriPlayerSettingsPage(
@@ -405,71 +454,83 @@ internal fun KiyoriPlayerSettingsPage(
         modifier = modifier,
         listState = if (detail == null) rootScroll else detailScroll,
     ) {
-        if (detail != null) item {
-            Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                when (detail) {
-                    "字幕样式" -> PlayerSubtitleSettings(settings, store, settingsPage = true)
-                    "声音处理" -> PlayerAudioSettings(settings, store, settingsPage = true)
-                    "弹幕设置" -> PlayerDanmakuSettingsContent(settings, store, settingsPage = true)
-                    "界面与播放" -> PlayerControlSettingsContent(settings, store, settingsPage = true)
-                }
-            }
-        }
-        if (detail == null) items(kiyoriPlayerSettingsGroups, key = KiyoriPlayerSettingsGroupSpec::title) { group ->
-            KiyoriSettingsGroupSection(
-                title = group.title,
-                description = group.description,
-            ) {
-                group.entries.forEachIndexed { index, entry ->
-                    val enabled = isPlayerSettingEnabled(entry, settings)
-                    KiyoriSettingsRow(
-                        title = entry.title,
-                        description = entry.description,
-                        kind = entry.kind,
-                        value =
-                            if (entry.kind == KiyoriSettingsRowKind.NAVIGATION) {
-                                playerSettingValue(entry.action, settings)
-                            } else {
-                                null
-                            },
-                        checked =
-                            if (entry.kind == KiyoriSettingsRowKind.TOGGLE) {
-                                playerSettingToggleValue(entry.action, settings)
-                            } else {
-                                false
-                            },
-                        enabled = enabled,
-                        onClick = {
-                            if (entry.kind == KiyoriSettingsRowKind.NAVIGATION) {
-                                selection =
-                                    playerSettingSelection(
-                                        entry = entry,
-                                        settings = settings,
-                                        browserDownloadSettings = browserDownloadSettings,
-                                        store = store,
-                                        onRequestDirectory = { target ->
-                                            directoryPickerTarget = target
-                                            directoryPickerLauncher.launch(null)
-                                        },
-                                    )
-                            } else {
-                                togglePlayerSetting(entry.action, settings, store)
-                            }
-                        },
-                    )
-                    if (index != group.entries.lastIndex) {
-                        KiyoriSettingsDivider()
+        if (detail != null) {
+            item {
+                Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    when (detail) {
+                        KIYORI_PLAYER_DETAIL_FRAME_INTERPOLATION ->
+                            PlayerFrameInterpolationSettingsSubpage(
+                                settings = settings,
+                                store = store,
+                                onOpenSelection = { selection = it },
+                            )
+                        KIYORI_PLAYER_DETAIL_SUBTITLE ->
+                            PlayerSubtitleSettings(settings, store, settingsPage = true)
+                        KIYORI_PLAYER_DETAIL_AUDIO ->
+                            PlayerAudioSettings(settings, store, settingsPage = true)
+                        KIYORI_PLAYER_DETAIL_DANMAKU ->
+                            PlayerDanmakuSettingsContent(settings, store, settingsPage = true)
+                        KIYORI_PLAYER_DETAIL_CONTROLS ->
+                            PlayerControlSettingsContent(settings, store, settingsPage = true)
                     }
                 }
             }
         }
-        if (detail == null) item {
-            KiyoriSettingsGroupSection(title = "播放体验", description = "与播放面板实时同步的显示与声音偏好") {
-                listOf("字幕样式" to "大小、位置、颜色、样式覆盖与语言优先", "声音处理" to "输出声道、响度均衡与音量增强",
-                    "弹幕设置" to "显示区域、类型、去重与屏蔽词", "界面与播放" to "状态信息、控制栏隐藏与片头片尾").forEachIndexed { index, (title, description) ->
-                    KiyoriSettingsRow(title = title, description = description, kind = KiyoriSettingsRowKind.NAVIGATION, onClick = { detail = title })
-                    if (index < 3) KiyoriSettingsDivider()
+        if (detail == null) {
+            // 将核心播放、画质增强与手势放在前半段，紧接着显示与交互子页面，最后是网络存储、窗口后台与高级解码渲染。
+            val primaryGroups = kiyoriPlayerSettingsGroups.take(3)
+            val secondaryGroups = kiyoriPlayerSettingsGroups.drop(3)
+
+            items(primaryGroups, key = KiyoriPlayerSettingsGroupSpec::title) { group ->
+                PlayerSettingsGroupBlock(
+                    group = group,
+                    settings = settings,
+                    browserDownloadSettings = browserDownloadSettings,
+                    store = store,
+                    onOpenDetail = { detail = it },
+                    onOpenSelection = { selection = it },
+                    onRequestDirectory = { target ->
+                        directoryPickerTarget = target
+                        directoryPickerLauncher.launch(null)
+                    },
+                )
+            }
+
+            item(key = "player_experience_group") {
+                KiyoriSettingsGroupSection(
+                    title = "播放体验",
+                    description = "与播放面板实时同步的字幕、声音、弹幕与界面偏好",
+                ) {
+                    playerExperienceDetails.forEachIndexed { index, entry ->
+                        KiyoriSettingsRow(
+                            title = entry.title,
+                            description = entry.description,
+                            kind = KiyoriSettingsRowKind.NAVIGATION,
+                            icon = entry.icon,
+                            iconTone = entry.tone,
+                            value = entry.summary(settings),
+                            onClick = { detail = entry.title },
+                        )
+                        if (index != playerExperienceDetails.lastIndex) {
+                            KiyoriSettingsDivider()
+                        }
+                    }
                 }
+            }
+
+            items(secondaryGroups, key = KiyoriPlayerSettingsGroupSpec::title) { group ->
+                PlayerSettingsGroupBlock(
+                    group = group,
+                    settings = settings,
+                    browserDownloadSettings = browserDownloadSettings,
+                    store = store,
+                    onOpenDetail = { detail = it },
+                    onOpenSelection = { selection = it },
+                    onRequestDirectory = { target ->
+                        directoryPickerTarget = target
+                        directoryPickerLauncher.launch(null)
+                    },
+                )
             }
         }
     }
@@ -481,6 +542,274 @@ internal fun KiyoriPlayerSettingsPage(
             onDismiss = { selection = null },
             onSelect = { option ->
                 option.onSelect()
+            },
+        )
+    }
+}
+
+@Composable
+private fun PlayerSettingsGroupBlock(
+    group: KiyoriPlayerSettingsGroupSpec,
+    settings: PlayerSettings,
+    browserDownloadSettings: BrowserDownloadSettings,
+    store: PlayerSettingsStore,
+    onOpenDetail: (String) -> Unit,
+    onOpenSelection: (KiyoriSettingsSelection) -> Unit,
+    onRequestDirectory: (PlayerDirectoryPickerTarget) -> Unit,
+) {
+    KiyoriSettingsGroupSection(
+        title = group.title,
+        description = group.description,
+    ) {
+        group.entries.forEachIndexed { index, entry ->
+            val enabled = isPlayerSettingEnabled(entry, settings)
+            KiyoriSettingsRow(
+                title = entry.title,
+                description = entry.description,
+                kind = entry.kind,
+                value =
+                    if (entry.kind == KiyoriSettingsRowKind.NAVIGATION) {
+                        playerSettingValue(entry.action, settings)
+                    } else {
+                        null
+                    },
+                checked =
+                    if (entry.kind == KiyoriSettingsRowKind.TOGGLE) {
+                        playerSettingToggleValue(entry.action, settings)
+                    } else {
+                        false
+                    },
+                enabled = enabled,
+                onClick = {
+                    if (entry.action == KiyoriPlayerSettingsAction.OPEN_FRAME_INTERPOLATION_ADVANCED) {
+                        onOpenDetail(KIYORI_PLAYER_DETAIL_FRAME_INTERPOLATION)
+                    } else if (entry.kind == KiyoriSettingsRowKind.NAVIGATION) {
+                        onOpenSelection(
+                            playerSettingSelection(
+                                entry = entry,
+                                settings = settings,
+                                browserDownloadSettings = browserDownloadSettings,
+                                store = store,
+                                onRequestDirectory = onRequestDirectory,
+                            ),
+                        )
+                    } else {
+                        togglePlayerSetting(entry.action, settings, store)
+                    }
+                },
+            )
+            if (index != group.entries.lastIndex) {
+                KiyoriSettingsDivider()
+            }
+        }
+    }
+}
+
+@Composable
+private fun PlayerFrameInterpolationSettingsSubpage(
+    settings: PlayerSettings,
+    store: PlayerSettingsStore,
+    onOpenSelection: (KiyoriSettingsSelection) -> Unit,
+) {
+    val vfi = settings.frameInterpolation
+    val colors = LocalKiyoriSettingsColors.current
+    var confirmReset by remember { mutableStateOf(false) }
+
+    KiyoriSettingsGroupSection(
+        title = "GPU 光流二倍插帧 (2× MEMC)",
+        description = "独立于 MPV 伪插帧运行；Anime4K 先在片源原生帧率完成超分，再零拷贝进入原生光流管线合成 2× 帧率。",
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            KiyoriSemanticIconBadge(
+                imageVector = Icons.Outlined.Speed,
+                tone = KiyoriSemanticTone.BLUE,
+                contentDescription = null,
+                containerSize = 36.dp,
+                iconSize = 20.dp,
+                toneIsAuthoritative = true,
+            )
+            Spacer(Modifier.width(12.dp))
+            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text(
+                    text = if (vfi.enabled) "默认档位：${vfi.mode.displayName}" else "默认关闭（可在播放顶栏随时一键开启）",
+                    style = MaterialTheme.typography.bodyMedium,
+                    fontWeight = FontWeight.SemiBold,
+                    color = colors.primaryText,
+                )
+                Text(
+                    text = "支持 24→48 / 30→60 / 60→120 fps · 可与 Anime4K 超分并行",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = colors.secondaryText,
+                )
+            }
+        }
+    }
+
+    KiyoriSettingsGroupSection(
+        title = "模式与记忆",
+        description = "开启记忆后，切换剧集或打开新视频将自动沿用上次或此处的默认插帧模式",
+    ) {
+        KiyoriSettingsRow(
+            title = "记忆插帧模式",
+            description = "新视频自动保持 GPU 光流二倍插帧模式",
+            kind = KiyoriSettingsRowKind.TOGGLE,
+            checked = settings.rememberFrameInterpolation,
+            onClick = { store.setRememberFrameInterpolation(!settings.rememberFrameInterpolation) },
+        )
+        KiyoriSettingsDivider()
+        KiyoriSettingsRow(
+            title = "默认插帧模式",
+            description = "选择关闭、极致光流、均衡光流、动画专精或电影自然",
+            kind = KiyoriSettingsRowKind.NAVIGATION,
+            value = vfi.mode.displayName,
+            enabled = settings.rememberFrameInterpolation,
+            onClick = {
+                onOpenSelection(
+                    KiyoriSettingsSelection(
+                        title = "默认插帧模式",
+                        currentValue = vfi.mode.displayName,
+                        options =
+                            PlayerFrameInterpolationMode.entries.map { mode ->
+                                KiyoriSettingsSelectionOption(
+                                    label = mode.displayName,
+                                    description = mode.description,
+                                    selected = mode == vfi.mode,
+                                ) { store.setFrameInterpolation(vfi.copy(mode = mode)) }
+                            },
+                    ),
+                )
+            },
+        )
+    }
+
+    KiyoriSettingsGroupSection(
+        title = "防伪影与画面保护",
+        description = "所有微调参数在播放中实时热生效，无需重新加载视频",
+    ) {
+        KiyoriSettingsRow(
+            title = "伪影抑制",
+            description = vfi.artifactMasking.description,
+            kind = KiyoriSettingsRowKind.NAVIGATION,
+            value = vfi.artifactMasking.displayName,
+            onClick = {
+                onOpenSelection(
+                    KiyoriSettingsSelection(
+                        title = "伪影抑制",
+                        currentValue = vfi.artifactMasking.displayName,
+                        options =
+                            PlayerFrameInterpolationArtifactMasking.entries.map { masking ->
+                                KiyoriSettingsSelectionOption(
+                                    label = masking.displayName,
+                                    description = masking.description,
+                                    selected = masking == vfi.artifactMasking,
+                                ) { store.setFrameInterpolation(vfi.copy(artifactMasking = masking)) }
+                            },
+                    ),
+                )
+            },
+        )
+        KiyoriSettingsDivider()
+        KiyoriSettingsRow(
+            title = "场景切换处理",
+            description = vfi.sceneChangeMode.description,
+            kind = KiyoriSettingsRowKind.NAVIGATION,
+            value = vfi.sceneChangeMode.displayName,
+            onClick = {
+                onOpenSelection(
+                    KiyoriSettingsSelection(
+                        title = "场景切换处理",
+                        currentValue = vfi.sceneChangeMode.displayName,
+                        options =
+                            PlayerFrameInterpolationSceneChange.entries.map { mode ->
+                                KiyoriSettingsSelectionOption(
+                                    label = mode.displayName,
+                                    description = mode.description,
+                                    selected = mode == vfi.sceneChangeMode,
+                                ) { store.setFrameInterpolation(vfi.copy(sceneChangeMode = mode)) }
+                            },
+                    ),
+                )
+            },
+        )
+        KiyoriSettingsDivider()
+        KiyoriSettingsRow(
+            title = "字幕与静态文字保护",
+            description = "识别高对比度 ASS/SRT 字幕与台标并锁定零位移，防止文字边缘拉扯变形",
+            kind = KiyoriSettingsRowKind.TOGGLE,
+            checked = vfi.subtitleGuard,
+            onClick = { store.setFrameInterpolation(vfi.copy(subtitleGuard = !vfi.subtitleGuard)) },
+        )
+    }
+
+    KiyoriSettingsGroupSection(
+        title = "帧率与浮标",
+        description = "片源 2× 超过上限或高于 1.75× 倍速时自动无感直通，避免发热与掉帧",
+    ) {
+        KiyoriSettingsRow(
+            title = "最高输出帧率上限",
+            description = "按屏幕刷新率与功耗偏好限制最大 2× 输出帧率",
+            kind = KiyoriSettingsRowKind.NAVIGATION,
+            value = "${vfi.maxOutputFps} fps",
+            onClick = {
+                onOpenSelection(
+                    KiyoriSettingsSelection(
+                        title = "最高输出帧率上限",
+                        currentValue = "${vfi.maxOutputFps} fps",
+                        options =
+                            PLAYER_FRAME_INTERPOLATION_MAX_FPS_OPTIONS.map { cap ->
+                                KiyoriSettingsSelectionOption(
+                                    label = "$cap fps",
+                                    description =
+                                        when (cap) {
+                                            60 -> "24/30 fps 片源插帧至 48/60 fps，兼顾省电与温控"
+                                            90 -> "适配 90Hz 屏幕，片源超限时自动无感直通"
+                                            else -> "高刷旗舰推荐，支持 24→48、30→60、60→120 fps 完整二倍插帧"
+                                        },
+                                    selected = cap == vfi.maxOutputFps,
+                                ) { store.setFrameInterpolation(vfi.copy(maxOutputFps = cap)) }
+                            },
+                    ),
+                )
+            },
+        )
+        KiyoriSettingsDivider()
+        KiyoriSettingsRow(
+            title = "显示实时帧率浮标",
+            description = "开启二倍插帧时在播放画面左上角显示实时帧率与 GPU 耗时",
+            kind = KiyoriSettingsRowKind.TOGGLE,
+            checked = vfi.showFpsHud,
+            onClick = { store.setFrameInterpolation(vfi.copy(showFpsHud = !vfi.showFpsHud)) },
+        )
+    }
+
+    KiyoriSettingsGroupSection(title = "", description = "") {
+        TextButton(
+            onClick = { confirmReset = true },
+            modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
+        ) {
+            Text("恢复默认插帧参数")
+        }
+    }
+
+    if (confirmReset) {
+        KiyoriAlertDialog(
+            onDismissRequest = { confirmReset = false },
+            title = { Text("恢复默认插帧参数？") },
+            text = { Text("将重置默认插帧模式、伪影抑制、切镜处理、帧率上限、字幕保护和帧率浮标。") },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        store.setFrameInterpolation(PlayerFrameInterpolationSettings())
+                        store.setRememberFrameInterpolation(false)
+                        confirmReset = false
+                    },
+                ) { Text("恢复默认") }
+            },
+            dismissButton = {
+                TextButton(onClick = { confirmReset = false }) { Text("取消") }
             },
         )
     }
@@ -521,29 +850,13 @@ private fun togglePlayerSetting(
             store.setRememberAnime4KMode(!settings.rememberAnime4KMode)
         KiyoriPlayerSettingsAction.TOGGLE_REMEMBER_FRAME_INTERPOLATION ->
             store.setRememberFrameInterpolation(!settings.rememberFrameInterpolation)
-        KiyoriPlayerSettingsAction.TOGGLE_FRAME_INTERPOLATION_SUBTITLE_GUARD ->
-            store.setFrameInterpolation(
-                settings.frameInterpolation.copy(
-                    subtitleGuard = !settings.frameInterpolation.subtitleGuard,
-                ),
-            )
-        KiyoriPlayerSettingsAction.TOGGLE_FRAME_INTERPOLATION_FPS_HUD ->
-            store.setFrameInterpolation(
-                settings.frameInterpolation.copy(
-                    showFpsHud = !settings.frameInterpolation.showFpsHud,
-                ),
-            )
-        KiyoriPlayerSettingsAction.TOGGLE_GPU_NEXT ->
-            store.setGpuNextEnabled(!settings.gpuNextEnabled)
-        KiyoriPlayerSettingsAction.TOGGLE_VULKAN ->
-            store.setVulkanEnabled(!settings.vulkanEnabled)
         KiyoriPlayerSettingsAction.TOGGLE_FOLLOW_GRAVITY_ROTATION ->
             store.setFollowGravityRotation(!settings.followGravityRotation)
         else -> error("Player setting action is not a toggle: $action")
     }
 }
 
-private fun playerSettingValue(
+internal fun playerSettingValue(
     action: KiyoriPlayerSettingsAction,
     settings: PlayerSettings,
 ): String =
@@ -563,14 +876,17 @@ private fun playerSettingValue(
             formatAnime4KMode(settings.anime4KMode)
         KiyoriPlayerSettingsAction.SELECT_DEFAULT_FRAME_INTERPOLATION ->
             settings.frameInterpolation.mode.displayName
-        KiyoriPlayerSettingsAction.SELECT_FRAME_INTERPOLATION_MASKING ->
-            settings.frameInterpolation.artifactMasking.displayName
-        KiyoriPlayerSettingsAction.SELECT_FRAME_INTERPOLATION_MAX_FPS ->
-            "${settings.frameInterpolation.maxOutputFps} fps"
+        KiyoriPlayerSettingsAction.OPEN_FRAME_INTERPOLATION_ADVANCED ->
+            "${settings.frameInterpolation.artifactMasking.displayName}抑制 · ${settings.frameInterpolation.maxOutputFps}fps"
         KiyoriPlayerSettingsAction.SELECT_DECODER_BACKEND ->
             settings.decoderBackend.displayName
         KiyoriPlayerSettingsAction.SELECT_RENDERING_PROFILE ->
             settings.renderingProfile.displayName
+        KiyoriPlayerSettingsAction.SELECT_RENDERING_ENGINE ->
+            PlayerRenderingEngine.fromFlags(
+                gpuNextEnabled = settings.gpuNextEnabled,
+                vulkanEnabled = settings.vulkanEnabled,
+            ).displayName
         KiyoriPlayerSettingsAction.SELECT_SCREENSHOT_DIRECTORY ->
             formatPlayerDirectoryValue(
                 settings.screenshotDirectoryUri,
@@ -607,12 +923,6 @@ private fun playerSettingToggleValue(
         KiyoriPlayerSettingsAction.TOGGLE_REMEMBER_ANIME4K -> settings.rememberAnime4KMode
         KiyoriPlayerSettingsAction.TOGGLE_REMEMBER_FRAME_INTERPOLATION ->
             settings.rememberFrameInterpolation
-        KiyoriPlayerSettingsAction.TOGGLE_FRAME_INTERPOLATION_SUBTITLE_GUARD ->
-            settings.frameInterpolation.subtitleGuard
-        KiyoriPlayerSettingsAction.TOGGLE_FRAME_INTERPOLATION_FPS_HUD ->
-            settings.frameInterpolation.showFpsHud
-        KiyoriPlayerSettingsAction.TOGGLE_GPU_NEXT -> settings.gpuNextEnabled
-        KiyoriPlayerSettingsAction.TOGGLE_VULKAN -> settings.vulkanEnabled
         KiyoriPlayerSettingsAction.TOGGLE_FOLLOW_GRAVITY_ROTATION ->
             settings.followGravityRotation
         else -> false
@@ -701,35 +1011,6 @@ private fun playerSettingSelection(
                         store.setFrameInterpolation(settings.frameInterpolation.copy(mode = value))
                     }
                 }
-            KiyoriPlayerSettingsAction.SELECT_FRAME_INTERPOLATION_MASKING ->
-                PlayerFrameInterpolationArtifactMasking.entries.map { value ->
-                    KiyoriSettingsSelectionOption(
-                        label = value.displayName,
-                        description = value.description,
-                        selected = value == settings.frameInterpolation.artifactMasking,
-                    ) {
-                        store.setFrameInterpolation(
-                            settings.frameInterpolation.copy(artifactMasking = value),
-                        )
-                    }
-                }
-            KiyoriPlayerSettingsAction.SELECT_FRAME_INTERPOLATION_MAX_FPS ->
-                PLAYER_FRAME_INTERPOLATION_MAX_FPS_OPTIONS.map { value ->
-                    KiyoriSettingsSelectionOption(
-                        label = "$value fps",
-                        description =
-                            when (value) {
-                                60 -> "24/30 fps 片源插帧至 48/60 fps，兼顾省电与温控"
-                                90 -> "适配 90Hz 屏幕，片源超限时自动无感直通"
-                                else -> "旗舰高刷推荐，支持 24→48、30→60、60→120 fps 完整二倍插帧"
-                            },
-                        selected = value == settings.frameInterpolation.maxOutputFps,
-                    ) {
-                        store.setFrameInterpolation(
-                            settings.frameInterpolation.copy(maxOutputFps = value),
-                        )
-                    }
-                }
             KiyoriPlayerSettingsAction.SELECT_DECODER_BACKEND ->
                 PlayerDecoderBackend.entries.map { value ->
                     KiyoriSettingsSelectionOption(
@@ -738,14 +1019,35 @@ private fun playerSettingSelection(
                         selected = value == settings.decoderBackend,
                     ) { store.setDecoderBackend(value) }
                 }
-            KiyoriPlayerSettingsAction.SELECT_RENDERING_PROFILE ->
-                PlayerRenderingProfile.entries.map { value ->
+            KiyoriPlayerSettingsAction.SELECT_RENDERING_PROFILE -> {
+                // SW_FAST 仅作旧配置兼容；未选中时不暴露，避免与“解码方式”混淆。
+                val visibleProfiles =
+                    PlayerRenderingProfile.entries.filter { profile ->
+                        profile != PlayerRenderingProfile.SW_FAST ||
+                            settings.renderingProfile == PlayerRenderingProfile.SW_FAST
+                    }
+                visibleProfiles.map { value ->
                     KiyoriSettingsSelectionOption(
                         label = value.displayName,
                         description = value.description,
                         selected = value == settings.renderingProfile,
                     ) { store.setRenderingProfile(value) }
                 }
+            }
+            KiyoriPlayerSettingsAction.SELECT_RENDERING_ENGINE -> {
+                val activeEngine =
+                    PlayerRenderingEngine.fromFlags(
+                        gpuNextEnabled = settings.gpuNextEnabled,
+                        vulkanEnabled = settings.vulkanEnabled,
+                    )
+                PlayerRenderingEngine.entries.map { engine ->
+                    KiyoriSettingsSelectionOption(
+                        label = engine.displayName,
+                        description = engine.description,
+                        selected = engine == activeEngine,
+                    ) { store.setRenderingEngine(engine) }
+                }
+            }
             KiyoriPlayerSettingsAction.SELECT_SCREENSHOT_DIRECTORY ->
                 playerDirectoryOptions(
                     currentUri = settings.screenshotDirectoryUri,
@@ -909,7 +1211,6 @@ private fun networkCachePolicyDescription(value: PlayerNetworkCachePolicy): Stri
         PlayerNetworkCachePolicy.FULL_VIDEO ->
             "符合条件的 HTTP/HTTPS 直链点播会边播边缓存整个文件；占用较多内部存储，关闭播放器或切换视频后释放"
     }
-
 
 private fun formatPlayerDirectoryValue(uri: String, name: String): String =
     if (uri.isBlank()) "跟随文件下载器" else name

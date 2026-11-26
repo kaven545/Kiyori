@@ -19,6 +19,8 @@ import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.graphics.vector.path
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
@@ -56,25 +58,46 @@ internal fun PlayerTopControls(state: PlayerSessionState, networkSpeedBytesPerSe
             }
             if (!isPortrait) PlayerPrimaryActions(onPanel, onInteraction, onListen, state, onFloating)
         }
-        if (isPortrait) Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-            PlayerPrimaryActions(onPanel, onInteraction, onListen, state, onFloating)
+        if (isPortrait) BoxWithConstraints(Modifier.fillMaxWidth()) {
+            val actionCount =
+                5 +
+                    (if (state.request?.resolveQuality != null) 1 else 0) +
+                    (if (onFloating != null) 1 else 0) +
+                    (if (onListen != null) 1 else 0)
+            // 竖屏窄宽度下最多 8 个操作项；按可用宽度自适应槽宽，防止顶部“插帧”或“更多”被挤出屏幕。
+            val slotWidth =
+                if (actionCount * 48f > maxWidth.value) {
+                    (maxWidth / actionCount).coerceAtLeast(36.dp)
+                } else {
+                    48.dp
+                }
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+                PlayerPrimaryActions(onPanel, onInteraction, onListen, state, onFloating, slotWidth = slotWidth)
+            }
         }
     }
 }
 
 @Composable
-private fun PlayerPrimaryActions(onPanel: (PlayerPanel) -> Unit, onInteraction: () -> Unit, onListen: (() -> Unit)?, state: PlayerSessionState, onFloating: (() -> Unit)?) {
-    Row {
-        if (state.request?.resolveQuality != null) PlayerChromeButton(Icons.Outlined.HighQuality, "画质", background = false) {
+private fun PlayerPrimaryActions(
+    onPanel: (PlayerPanel) -> Unit,
+    onInteraction: () -> Unit,
+    onListen: (() -> Unit)?,
+    state: PlayerSessionState,
+    onFloating: (() -> Unit)?,
+    slotWidth: Dp = 48.dp,
+) {
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        if (state.request?.resolveQuality != null) PlayerChromeButton(Icons.Outlined.HighQuality, "画质", background = false, slotWidth = slotWidth) {
             onInteraction(); onPanel(PlayerPanel.QUALITY)
         }
-        if (onFloating != null) PlayerChromeButton(Icons.Outlined.PictureInPictureAlt, "小窗播放", background = false) { onInteraction(); onFloating() }
+        if (onFloating != null) PlayerChromeButton(Icons.Outlined.PictureInPictureAlt, "小窗播放", background = false, slotWidth = slotWidth) { onInteraction(); onFloating() }
         if (onListen != null) PlayerChromeButton(Icons.Outlined.Headphones, "听视频", background = false,
-            enabled = canListenToVideo(state)) { onInteraction(); onListen() }
-        PlayerFrameInterpolationTopButton(state.frameInterpolation) { onInteraction(); onPanel(PlayerPanel.FRAME_INTERPOLATION) }
+            enabled = canListenToVideo(state), slotWidth = slotWidth) { onInteraction(); onListen() }
+        PlayerFrameInterpolationTopButton(state.frameInterpolation, slotWidth = slotWidth) { onInteraction(); onPanel(PlayerPanel.FRAME_INTERPOLATION) }
         listOf(Triple(Icons.Outlined.Subtitles, "字幕", PlayerPanel.SUBTITLE), Triple(Icons.Outlined.Bookmarks, "章节", PlayerPanel.CHAPTERS),
             Triple(Icons.Outlined.Audiotrack, "音轨", PlayerPanel.AUDIO), Triple(Icons.Outlined.MoreVert, "更多", PlayerPanel.MORE)).forEach { (icon, label, page) ->
-            PlayerChromeButton(icon, label, background = false) { onInteraction(); onPanel(page) }
+            PlayerChromeButton(icon, label, background = false, slotWidth = slotWidth) { onInteraction(); onPanel(page) }
         }
     }
 }
@@ -82,43 +105,62 @@ private fun PlayerPrimaryActions(onPanel: (PlayerPanel) -> Unit, onInteraction: 
 @Composable
 private fun PlayerFrameInterpolationTopButton(
     interpolation: PlayerFrameInterpolationSettings,
+    slotWidth: Dp = 48.dp,
     onClick: () -> Unit,
 ) {
     val active = interpolation.enabled
-    Column(
+    val description =
+        if (active) "二倍插帧，当前 ${interpolation.mode.displayName}" else "二倍插帧，当前关闭"
+    Box(
         modifier =
             Modifier
-                .size(48.dp)
+                .width(slotWidth)
+                .height(48.dp)
                 .clip(KiyoriUiShapes.control)
-                .clickable(role = Role.Button, onClick = onClick),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.Center,
+                .clickable(role = Role.Button, onClick = onClick)
+                .semantics(mergeDescendants = true) { contentDescription = description },
+        contentAlignment = Alignment.Center,
     ) {
-        Text(
-            text = "插帧",
-            color = if (active) PlayerAccent else Color.White,
-            fontSize = 11.sp,
-            lineHeight = 14.sp,
-            fontWeight = if (active) FontWeight.SemiBold else FontWeight.Normal,
-            maxLines = 1,
-            softWrap = false,
-        )
-        Text(
-            text = if (active) "2×${interpolation.mode.shortLabel}" else "关",
-            color = if (active) PlayerAccent else Color.White.copy(alpha = 0.72f),
-            fontSize = 9.sp,
-            lineHeight = 11.sp,
-            maxLines = 1,
-            softWrap = false,
-        )
+        Column(
+            modifier =
+                Modifier
+                    .clip(KiyoriUiShapes.small)
+                    .background(if (active) PlayerAccent.copy(alpha = 0.20f) else Color.Transparent)
+                    .padding(horizontal = if (slotWidth < 44.dp) 2.dp else 4.dp, vertical = 3.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.Center,
+        ) {
+            Text(
+                text = "插帧",
+                color = if (active) PlayerAccent else Color.White,
+                fontSize = if (slotWidth < 44.dp) 10.sp else 11.sp,
+                lineHeight = 13.sp,
+                fontWeight = if (active) FontWeight.SemiBold else FontWeight.Medium,
+                maxLines = 1,
+                softWrap = false,
+            )
+            Text(
+                // 极窄竖屏与大字体下省去 "2×" 前缀，确保两字档位名（极致/动画等）完整显示不裁切。
+                text = when {
+                    !active -> "关"
+                    slotWidth < 44.dp -> interpolation.mode.shortLabel
+                    else -> "2×${interpolation.mode.shortLabel}"
+                },
+                color = if (active) PlayerAccent else Color.White.copy(alpha = 0.72f),
+                fontSize = 9.sp,
+                lineHeight = 11.sp,
+                maxLines = 1,
+                softWrap = false,
+            )
+        }
     }
 }
 
 @Composable
 internal fun PlayerChromeButton(icon: ImageVector, label: String, background: Boolean = true, enabled: Boolean = true,
-    modifier: Modifier = Modifier, tint: Color = Color.White, iconSize: Dp = 20.dp, onClick: () -> Unit) {
-    // 热区保持 48dp；视觉衬底只有 32dp，避免四个入口形成大块深色胶囊。
-    Box(modifier.size(48.dp).clip(KiyoriUiShapes.control).clickable(enabled = enabled, role = Role.Button, onClick = onClick), contentAlignment = Alignment.Center) {
+    modifier: Modifier = Modifier, tint: Color = Color.White, iconSize: Dp = 20.dp, slotWidth: Dp = 48.dp, onClick: () -> Unit) {
+    // 热区保持 48dp 高；视觉衬底只有 32dp，避免四个入口形成大块深色胶囊。
+    Box(modifier.width(slotWidth).height(48.dp).clip(KiyoriUiShapes.control).clickable(enabled = enabled, role = Role.Button, onClick = onClick), contentAlignment = Alignment.Center) {
         Box(Modifier.size(maxOf(32.dp, iconSize)).background(if (background) Color.Black.copy(alpha = 0.18f) else Color.Transparent, KiyoriUiShapes.control), contentAlignment = Alignment.Center) {
             Icon(icon, contentDescription = label, modifier = Modifier.size(iconSize), tint = tint.copy(alpha = if (enabled) 1f else 0.32f))
         }

@@ -71,13 +71,33 @@ internal class PlayerSettingsStore private constructor(context: Context) {
     }
 
     fun setGpuNextEnabled(enabled: Boolean) {
-        preferences.edit { putBoolean(KEY_GPU_NEXT_ENABLED, enabled) }
-        _state.value = _state.value.copy(gpuNextEnabled = enabled)
+        val nextVulkan = if (enabled) _state.value.vulkanEnabled else false
+        preferences.edit {
+            putBoolean(KEY_GPU_NEXT_ENABLED, enabled)
+            if (!enabled) putBoolean(KEY_VULKAN_ENABLED, false)
+        }
+        _state.value = _state.value.copy(gpuNextEnabled = enabled, vulkanEnabled = nextVulkan)
     }
 
     fun setVulkanEnabled(enabled: Boolean) {
-        preferences.edit { putBoolean(KEY_VULKAN_ENABLED, enabled) }
-        _state.value = _state.value.copy(vulkanEnabled = enabled)
+        val nextGpuNext = if (enabled) true else _state.value.gpuNextEnabled
+        preferences.edit {
+            putBoolean(KEY_GPU_NEXT_ENABLED, nextGpuNext)
+            putBoolean(KEY_VULKAN_ENABLED, enabled)
+        }
+        _state.value = _state.value.copy(gpuNextEnabled = nextGpuNext, vulkanEnabled = enabled)
+    }
+
+    fun setRenderingEngine(engine: PlayerRenderingEngine) {
+        preferences.edit {
+            putBoolean(KEY_GPU_NEXT_ENABLED, engine.gpuNextEnabled)
+            putBoolean(KEY_VULKAN_ENABLED, engine.vulkanEnabled)
+        }
+        _state.value =
+            _state.value.copy(
+                gpuNextEnabled = engine.gpuNextEnabled,
+                vulkanEnabled = engine.vulkanEnabled,
+            )
     }
 
     fun setDefaultSpeed(value: Double) {

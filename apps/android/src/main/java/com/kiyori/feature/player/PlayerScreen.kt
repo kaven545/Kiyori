@@ -214,6 +214,9 @@ internal fun PlayerScreen(
         )
         PlayerDanmakuLayer(state, companions, settings.danmaku)
         if (!state.loading && state.frameInterpolation.enabled && state.frameInterpolation.showFpsHud) {
+            val isPortraitScreen =
+                androidx.compose.ui.platform.LocalConfiguration.current.orientation ==
+                    android.content.res.Configuration.ORIENTATION_PORTRAIT
             PlayerInterpolationFpsHud(
                 state = state,
                 modifier =
@@ -226,7 +229,12 @@ internal fun PlayerScreen(
                         )
                         .padding(
                             start = 12.dp,
-                            top = if (controlsVisible && !controlsLocked) 56.dp else 10.dp,
+                            // 竖屏顶部控制栏占两行（标题行 + 操作行），避让 104dp 防止浮标遮挡顶部按钮。
+                            top = when {
+                                !controlsVisible || controlsLocked -> 10.dp
+                                isPortraitScreen -> 104.dp
+                                else -> 56.dp
+                            },
                         ),
             )
         }

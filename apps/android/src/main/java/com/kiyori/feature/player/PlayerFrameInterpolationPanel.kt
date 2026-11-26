@@ -24,6 +24,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -59,18 +60,22 @@ internal fun PlayerFrameInterpolationPanelContent(
 ) {
     val current = state.frameInterpolation
     val telemetry = state.frameInterpolationTelemetry
+    // 不以 current.mode 为 remember 键，避免关闭总开关后遗忘用户刚刚选择的档位（如动画专精）。
     var lastSelectedActiveMode by
-        remember(current.mode) {
+        remember {
             mutableStateOf(
-                if (current.mode.enabled) {
-                    current.mode
-                } else if (settings.frameInterpolation.mode.enabled) {
-                    settings.frameInterpolation.mode
-                } else {
-                    PlayerFrameInterpolationMode.ULTRA
+                when {
+                    current.mode.enabled -> current.mode
+                    settings.frameInterpolation.mode.enabled -> settings.frameInterpolation.mode
+                    else -> PlayerFrameInterpolationMode.ULTRA
                 },
             )
         }
+    LaunchedEffect(current.mode) {
+        if (current.mode.enabled) {
+            lastSelectedActiveMode = current.mode
+        }
+    }
 
     // 1. 实时状态与性能遥测卡片
     FrameInterpolationStatusCard(

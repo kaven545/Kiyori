@@ -1141,6 +1141,7 @@ internal class PlayerRuntimeService : Service() {
         activeEngine: MpvPlayerEngine,
         nextSettings: PlayerFrameInterpolationSettings,
     ) {
+        val previousSettings = activeInterpolationSettings
         activeInterpolationSettings = nextSettings
         val shouldRun = nextSettings.enabled && !currentAudioOnly
         val activeSurface = remoteSurface
@@ -1158,6 +1159,13 @@ internal class PlayerRuntimeService : Service() {
                     "masking=${nextSettings.artifactMasking.persistedId} " +
                     "maxFps=${nextSettings.maxOutputFps}",
             )
+            return
+        }
+        // 若当前 Surface 已经因硬件/环境不支持回退到直通，则修改字幕/音量等无关设置时
+        // 不得反复解绑并重建 Surface（会导致画面黑闪）；仅当用户显式切换插帧模式时再重试。
+        if (shouldRun && running == null && interpolationFallbackReason != null &&
+            nextSettings.mode == previousSettings.mode
+        ) {
             return
         }
         if (shouldRun != (running != null)) {
