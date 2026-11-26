@@ -327,14 +327,14 @@ internal fun StudioTimelineView(
                                 )
                             }
                         }
-                        IconButton(onClick = { onFitZoom(with(density) { trackAreaWPx.toDp().value }) }, modifier = Modifier.size(32.dp)) {
-                            Icon(Icons.Outlined.FitScreen, contentDescription = "全览适配", modifier = Modifier.size(16.dp))
+                        IconButton(onClick = { onFitZoom(with(density) { trackAreaWPx.toDp().value }) }, modifier = Modifier.size(40.dp)) {
+                            Icon(Icons.Outlined.FitScreen, contentDescription = "全览适配", modifier = Modifier.size(18.dp))
                         }
-                        IconButton(onClick = { onZoomChange(zoomDpPerSec * 0.76f) }, modifier = Modifier.size(32.dp)) {
-                            Icon(Icons.Outlined.ZoomOut, contentDescription = "缩小时间轴", modifier = Modifier.size(16.dp))
+                        IconButton(onClick = { onZoomChange(zoomDpPerSec * 0.76f) }, modifier = Modifier.size(40.dp)) {
+                            Icon(Icons.Outlined.ZoomOut, contentDescription = "缩小时间轴", modifier = Modifier.size(18.dp))
                         }
-                        IconButton(onClick = { onZoomChange(zoomDpPerSec * 1.32f) }, modifier = Modifier.size(32.dp)) {
-                            Icon(Icons.Outlined.ZoomIn, contentDescription = "放大时间轴", modifier = Modifier.size(16.dp))
+                        IconButton(onClick = { onZoomChange(zoomDpPerSec * 1.32f) }, modifier = Modifier.size(40.dp)) {
+                            Icon(Icons.Outlined.ZoomIn, contentDescription = "放大时间轴", modifier = Modifier.size(18.dp))
                         }
                     }
                 }

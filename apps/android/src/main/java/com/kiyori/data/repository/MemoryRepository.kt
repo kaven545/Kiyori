@@ -1020,7 +1020,7 @@ class MemoryRepository(private val context: Context, profileId: String) {
      * @return A list of found Memory objects.
      */
     suspend fun findMemoriesByTitle(title: String): List<Memory> = withContext(Dispatchers.IO) {
-        memoryBox.query(Memory_.title.equal(title)).build().find()
+        memoryBox.query(Memory_.title.equal(title)).build().use { it.find() }
     }
 
     /**
@@ -2246,7 +2246,7 @@ class MemoryRepository(private val context: Context, profileId: String) {
     /** Retrieves a single memory by its UUID. */
     suspend fun getMemoryByUuid(uuid: String): Memory? =
             withContext(Dispatchers.IO) {
-                memoryBox.query(Memory_.uuid.equal(uuid)).build().findUnique()
+                memoryBox.query(Memory_.uuid.equal(uuid)).build().use { it.findUnique() }
             }
 
     /**
@@ -2677,7 +2677,7 @@ class MemoryRepository(private val context: Context, profileId: String) {
             }
             builder.apply(finalCondition)
         }
-        val memoriesToDelete = builder.build().find()
+        val memoriesToDelete = builder.build().use { it.find() }
 
         com.kiyori.platform.util.AppLogger.d("MemoryRepo", "Found ${memoriesToDelete.size} memories to delete.")
         if (memoriesToDelete.isEmpty()) {
@@ -2946,7 +2946,7 @@ class MemoryRepository(private val context: Context, profileId: String) {
                 // 导入记忆
                 exportData.memories.forEach { serializableMemory ->
                     val existingMemory = memoryBox.query(Memory_.uuid.equal(serializableMemory.uuid))
-                        .build().findFirst()
+                        .build().use { it.findFirst() }
                 
                     when {
                         existingMemory != null && strategy == ImportStrategy.SKIP -> {
@@ -3100,7 +3100,7 @@ class MemoryRepository(private val context: Context, profileId: String) {
         memory.tags.clear()
         
         tagNames.forEach { tagName ->
-            val tag = tagBox.query(MemoryTag_.name.equal(tagName)).build().findFirst()
+            val tag = tagBox.query(MemoryTag_.name.equal(tagName)).build().use { it.findFirst() }
                 ?: MemoryTag(name = tagName).also { tagBox.put(it) }
             memory.tags.add(tag)
         }

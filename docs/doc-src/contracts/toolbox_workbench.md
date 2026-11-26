@@ -53,10 +53,17 @@ status: active
 
 ### 图片处理
 
-默认“图片处理”组包含图片生成、图片拼接、图片缩小、图片放大。
-生成保留原 Anima 路由和数据；拼接提供多图顺序与布局，缩小保留像素与文件品质控制，
-放大支持直接像素与 AI 超分两种方式。模型只在主动下载后安装，输出先预览再显式导出，
-资源限制、取消、模型校验与导出事务见[图片处理合同](image_processing.md)。
+默认“图片处理”组包含“图片生成”与“图片编辑”（`toolbox.image_editor`）；旧“图片拼接、图片缩小、图片放大”已完整合并至“图片编辑”，历史偏好与兼容路由自动归入同一入口。
+生成保留原 `:nightmare` 独立进程与路由；编辑提供非破坏版本化文档、统一坐标与单一 CPU 渲染引擎、调色/曲线/HSL/滤镜/标注/图层/拼图/缩放压缩/批量与透明通道保护 AI 超分。
+模型只在主动下载后安装，输出先预览再显式导出；资源限制、取消、模型校验、草稿与导出事务见[图片处理合同](image_processing.md)。
+
+### 题库
+
+工具箱 `toolbox.question_bank`（展示名「题库」）归属「影音阅读」组，为原生医学与通用多格式离线题库工作台。
+
+- 唯一状态与存储所有者：`QuestionBankWorkspace` 为进程级唯一状态所有者，`QuestionBankDatabase` 分离管理 `catalog.sqlite3`（规范题、多版本冲突、原题位置、A3/A4 病例题组、题图 BLOB 及原生 FTS5 / 后台可暂停续建 FTS4 全文索引）与 `study_state.sqlite3`（四模式刷题会话、智能组卷、一键归档/恢复、原路径错题与收藏双视图、自动移出掌握度、笔记与题内讲题）。
+- 流式向量检索与并发隔离：`QuestionBankVectorIndex` 采用 `ReentrantReadWriteLock` 保护磁盘矩阵并发读与写入/压缩/删除互斥；构建流水线以固定分窗并发拉取并按追加方式落盘，检索采用 1 MB `FileChannel` 块级流式扫描 + Min-Heap Top-K，与题库规模无关且兼容 Android API 26+。
+- 界面、深色模式与资源有界：`QbSemanticPalette` 按当前浅/深 `MaterialTheme.colorScheme` 动态提供高对比度（>= 4.5:1）语义表面与前景色；刷题计时胶囊独立作用域并绑定 `repeatOnLifecycle(STARTED)`，避免整页重组与后台空转；题图使用有界 `LruCache` + `inSampleSize` 解码防止滑题 OOM；题库内「AI 助手」全屏复用 `AIChatScreen` 与左抽屉，`question_bank` AI 工具与 `assets/packages/question_bank.js` 共享同一 owner 并强制执行测试保密边界。
 
 ### 剪辑
 

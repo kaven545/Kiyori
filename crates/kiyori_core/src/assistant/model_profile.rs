@@ -39,7 +39,7 @@ impl ResolvedModelProfile {
     }
 }
 
-/// 宿主只提供配置事实；Android profile/UI/路由和 Flutter 编译器使用同一个 Responses resolver。
+/// 宿主只提供配置事实；Android profile/UI/路由和统一编译器共用同一个 Responses resolver。
 pub fn resolve_responses_json(source: &str) -> Result<String, &'static str> {
     use serde_json::Value;
     if source.len() > 64 * 1024 {
@@ -86,18 +86,20 @@ static URL: LazyLock<Regex> = LazyLock::new(|| {
         .expect("URL structure")
 });
 static DEEPSEEK: LazyLock<Regex> = LazyLock::new(|| {
-    Regex::new(r"^deepseek-(?:v4(?:\.1)?-)?(?:flash|pro)(?:-\d{4}(?:-\d{2}-\d{2})?)?$")
+    Regex::new(r"^deepseek-(?:v4(?:\.1)?-)?(?:flash|pro)(?:-[0-9]{4}(?:-[0-9]{2}-[0-9]{2})?)?$")
         .expect("DeepSeek model")
 });
-static ASTRA: LazyLock<Regex> =
-    LazyLock::new(|| Regex::new(r"^gpt-6-astra(?:-\d{4}-\d{2}-\d{2})?$").expect("Astra model"));
-static SOL61: LazyLock<Regex> =
-    LazyLock::new(|| Regex::new(r"^gpt-6\.1-sol(?:-\d{4}-\d{2}-\d{2})?$").expect("Sol 6.1 model"));
+static ASTRA: LazyLock<Regex> = LazyLock::new(|| {
+    Regex::new(r"^gpt-6-astra(?:-[0-9]{4}-[0-9]{2}-[0-9]{2})?$").expect("Astra model")
+});
+static SOL61: LazyLock<Regex> = LazyLock::new(|| {
+    Regex::new(r"^gpt-6\.1-sol(?:-[0-9]{4}-[0-9]{2}-[0-9]{2})?$").expect("Sol 6.1 model")
+});
 static NON_REASONING: LazyLock<Regex> = LazyLock::new(|| {
     Regex::new(r"^gpt-(?:4(?:\.1|o)?|3\.5)(?:-|$).*$").expect("non reasoning model")
 });
 static FOUR_LEVEL: LazyLock<Regex> = LazyLock::new(|| {
-    Regex::new(r"^gpt-5\.[45](?:-\d{4}-\d{2}-\d{2})?$").expect("four level model")
+    Regex::new(r"^gpt-5\.[45](?:-[0-9]{4}-[0-9]{2}-[0-9]{2})?$").expect("four level model")
 });
 
 /// 沿用原端点补全规则；# 是显式关闭自动补全标记，不改变 protocol/host。

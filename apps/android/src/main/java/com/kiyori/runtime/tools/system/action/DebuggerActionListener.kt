@@ -10,6 +10,7 @@ import java.util.concurrent.atomic.AtomicBoolean
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.launchIn
 import kotlinx.coroutines.flow.onEach
@@ -133,20 +134,25 @@ class DebuggerActionListener(private val context: Context) : ActionListener {
         return ShizukuAuthorizer.isShizukuInstalled(context)
     }
 
+    private var monitoringScope: CoroutineScope? = null
+
     /**
      * 开始系统级事件监控
      * 使用Shizuku权限通过startProcess启动持续监控进程
      */
     private fun startSystemEventMonitoring() {
         AppLogger.d(TAG, "开始系统级事件监控 - 使用startProcess启动持续监控进程")
-        
-        monitoringJob = CoroutineScope(Dispatchers.IO).launch {
+        monitoringScope?.cancel()
+        val scope = CoroutineScope(kotlinx.coroutines.SupervisorJob() + Dispatchers.IO)
+        monitoringScope = scope
+
+        monitoringJob = scope.launch {
             try {
                 // 启动窗口焦点监控进程
-                startWindowFocusMonitoring()
+                startWindowFocusMonitoring(scope)
                 
                 // 启动Activity栈监控进程
-                startActivityStackMonitoring()
+                startActivityStackMonitoring(scope)
                 
             } catch (e: Exception) {
                 AppLogger.e(TAG, "启动系统事件监控进程失败", e)
@@ -169,6 +175,8 @@ class DebuggerActionListener(private val context: Context) : ActionListener {
         
         monitoringJob?.cancel()
         monitoringJob = null
+        monitoringScope?.cancel()
+        monitoringScope = null
         lastFocusedWindow = null
         lastActivityStack = null
     }
@@ -176,7 +184,7 @@ class DebuggerActionListener(private val context: Context) : ActionListener {
     /**
      * 启动窗口焦点监控进程
      */
-    private suspend fun startWindowFocusMonitoring() {
+    private suspend fun startWindowFocusMonitoring(scope: CoroutineScope) {
         try {
             // 使用watch命令每秒检查窗口焦点变化
             val command = "while true; do dumpsys window windows | grep -E 'mCurrentFocus|mFocusedApp' | head -2; sleep 1; done"
@@ -188,7 +196,7 @@ class DebuggerActionListener(private val context: Context) : ActionListener {
                     lastFocusedWindow = output
                     parseWindowFocusEvents(output)
                 }
-            }?.launchIn(CoroutineScope(Dispatchers.IO))
+            }?.launchIn(scope)
             
             AppLogger.d(TAG, "窗口焦点监控进程已启动")
         } catch (e: Exception) {
@@ -199,7 +207,7 @@ class DebuggerActionListener(private val context: Context) : ActionListener {
     /**
      * 启动Activity栈监控进程
      */
-    private suspend fun startActivityStackMonitoring() {
+    private suspend fun startActivityStackMonitoring(scope: CoroutineScope) {
         try {
             // 使用watch命令每秒检查Activity栈变化
             val command = "while true; do dumpsys activity activities | grep -E 'Running activities|TaskRecord' | head -5; sleep 1; done"
@@ -211,7 +219,7 @@ class DebuggerActionListener(private val context: Context) : ActionListener {
                     lastActivityStack = output
                     parseActivityStackEvents(output)
                 }
-            }?.launchIn(CoroutineScope(Dispatchers.IO))
+            }?.launchIn(scope)
             
             AppLogger.d(TAG, "Activity栈监控进程已启动")
         } catch (e: Exception) {

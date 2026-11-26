@@ -7,6 +7,7 @@ import android.os.HandlerThread
 import android.view.Surface
 import com.ai.assistance.operit.core.player.PlayerFrameInterpolationSettings
 import com.ai.assistance.operit.core.player.PlayerFrameInterpolationTelemetry
+import java.util.concurrent.atomic.AtomicBoolean
 import kotlin.math.abs
 
 /**
@@ -21,11 +22,13 @@ internal class PlayerFrameInterpolationPipeline private constructor(
     private val surfaceTexture: SurfaceTexture,
     val producerSurface: Surface,
     private val listenerThread: HandlerThread,
+    private val closedFlag: AtomicBoolean,
 ) {
     private val telemetryFloats = FloatArray(5)
     private val telemetryLongs = LongArray(5)
     private var lastAppliedFrameRateHint = 0f
-    private var closed = false
+    private val closed: Boolean
+        get() = closedFlag.get()
 
     fun updateSize(width: Int, height: Int) {
         if (closed || width < 2 || height < 2) return
@@ -128,15 +131,21 @@ internal class PlayerFrameInterpolationPipeline private constructor(
     }
 
     fun close() {
-        if (closed) return
-        closed = true
+        if (!closedFlag.compareAndSet(false, true)) return
         updateDisplayFrameRateHint(active = false, targetFps = 0f)
         runCatching { surfaceTexture.setOnFrameAvailableListener(null) }
+        // 先终止并等待帧信号线程退出，再释放 C++ VfiEngine 指针，
+        // 避免队列中残留的 onFrameAvailable 回调在 nativeDestroy 后访问已释放指针触发 SIGSEGV。
+        runCatching {
+            listenerThread.quit()
+            if (Thread.currentThread() !== listenerThread) {
+                listenerThread.join(1000L)
+            }
+        }
         // Must terminate and join the native EGL/GLES render thread BEFORE releasing SurfaceTexture.
         runCatching { KiyoriVfiNative.nativeDestroy(nativeHandle) }
         runCatching { producerSurface.release() }
         runCatching { surfaceTexture.release() }
-        runCatching { listenerThread.quitSafely() }
     }
 
     companion object {
@@ -191,9 +200,14 @@ internal class PlayerFrameInterpolationPipeline private constructor(
                     KiyoriVfiNative.nativeDestroy(handle)
                     throw error
                 }
+            val closedFlag = AtomicBoolean(false)
             KiyoriVfiNative.nativeBindSurfaceTexture(handle, surfaceTexture)
             surfaceTexture.setOnFrameAvailableListener(
-                { KiyoriVfiNative.nativeNotifyFrameAvailable(handle) },
+                {
+                    if (!closedFlag.get()) {
+                        KiyoriVfiNative.nativeNotifyFrameAvailable(handle)
+                    }
+                },
                 listenerHandler,
             )
             return PlayerFrameInterpolationPipeline(
@@ -202,6 +216,7 @@ internal class PlayerFrameInterpolationPipeline private constructor(
                 surfaceTexture = surfaceTexture,
                 producerSurface = producerSurface,
                 listenerThread = listenerThread,
+                closedFlag = closedFlag,
             )
         }
     }

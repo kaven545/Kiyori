@@ -9,7 +9,7 @@ import android.content.pm.PackageManager
 import android.os.Build
 import android.os.Process
 import com.kiyori.data.repository.UIHierarchyManager
-import com.kiyori.platform.util.AppLogger
+import com.kiyori.platform.logging.KiyoriLogger
 import com.kiyori.runtime.tools.system.AndroidShellExecutor
 import java.util.Locale
 
@@ -246,7 +246,7 @@ object BackgroundAppTaskManager {
             val recentsOut = try {
                 AndroidShellExecutor.executePrivilegedShellCommand("dumpsys activity recents")
             } catch (e: Exception) {
-                AppLogger.w(TAG, "dumpsys activity recents failed: ${e.message}")
+                KiyoriLogger.w(TAG, "dumpsys activity recents failed: ${e.message}")
                 null
             }
             if (recentsOut != null && recentsOut.success && recentsOut.stdout.isNotBlank()) {
@@ -262,7 +262,7 @@ object BackgroundAppTaskManager {
                 val tasksOut = try {
                     AndroidShellExecutor.executePrivilegedShellCommand("dumpsys activity tasks")
                 } catch (e: Exception) {
-                    AppLogger.w(TAG, "dumpsys activity tasks failed: ${e.message}")
+                    KiyoriLogger.w(TAG, "dumpsys activity tasks failed: ${e.message}")
                     null
                 }
                 if (tasksOut != null && tasksOut.success && tasksOut.stdout.isNotBlank()) {
@@ -349,7 +349,7 @@ object BackgroundAppTaskManager {
                 ShowerController.moveTaskToDisplay(taskId, targetDisplayId)
             }
         } catch (e: Exception) {
-            AppLogger.w(TAG, "Binder moveTask($taskId -> display $targetDisplayId) failed: ${e.message}")
+            KiyoriLogger.w(TAG, "Binder moveTask($taskId -> display $targetDisplayId) failed: ${e.message}")
             false
         }
         if (movedViaBinder) {
@@ -365,7 +365,7 @@ object BackgroundAppTaskManager {
             val result = try {
                 AndroidShellExecutor.executePrivilegedShellCommand(cmd)
             } catch (e: Exception) {
-                AppLogger.w(TAG, "Shell '$cmd' failed: ${e.message}")
+                KiyoriLogger.w(TAG, "Shell '$cmd' failed: ${e.message}")
                 null
             }
             if (result != null && result.success) {
@@ -384,7 +384,7 @@ object BackgroundAppTaskManager {
         return try {
             ShowerController.moveTaskToFront(taskId)
         } catch (e: Exception) {
-            AppLogger.w(TAG, "bringExistingTaskToFrontOnMain($taskId) failed: ${e.message}")
+            KiyoriLogger.w(TAG, "bringExistingTaskToFrontOnMain($taskId) failed: ${e.message}")
             false
         }
     }

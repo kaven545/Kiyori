@@ -26,12 +26,19 @@ internal fun StandardBrowserSessionTools.browserImagesBlocked(): Boolean {
 }
 
 internal fun StandardBrowserSessionTools.initializeBrowserImageMode() {
-    fun refresh() {
+    var lastAppliedBlocked: Boolean? = null
+    fun refresh(force: Boolean = false) {
+        val blocked = browserImagesBlocked()
+        // Wi-Fi 信号强度/链路速率波动会高频触发 onCapabilitiesChanged；
+        // 仅在有效无图状态实际变化（或显式设置变更）时才切主线程同步 WebView 设置。
+        if (!force && blocked == lastAppliedBlocked) return
         ioScope.launch(Dispatchers.Main) {
-            val blocked = browserImagesBlocked()
+            val currentBlocked = browserImagesBlocked()
+            if (!force && currentBlocked == lastAppliedBlocked) return@launch
+            lastAppliedBlocked = currentBlocked
             StandardBrowserSessionTools.sessions.values.forEach { session ->
-                session.webView.settings.blockNetworkImage = blocked
-                session.webView.settings.loadsImagesAutomatically = !blocked
+                session.webView.settings.blockNetworkImage = currentBlocked
+                session.webView.settings.loadsImagesAutomatically = !currentBlocked
             }
         }
     }
@@ -44,7 +51,7 @@ internal fun StandardBrowserSessionTools.initializeBrowserImageMode() {
     )
     ioScope.launch {
         browserSettingsStore.state.map { it.imageMode }.distinctUntilChanged().collect {
-            withContext(Dispatchers.Main) { refresh() }
+            withContext(Dispatchers.Main) { refresh(force = true) }
         }
     }
 }

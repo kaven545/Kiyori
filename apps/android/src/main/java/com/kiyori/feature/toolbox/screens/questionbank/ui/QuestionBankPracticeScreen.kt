@@ -89,6 +89,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.lifecycle.repeatOnLifecycle
 import com.kiyori.design.theme.KiyoriSemanticTone
 import com.kiyori.design.theme.KiyoriUiShapes
 import com.kiyori.design.theme.kiyoriSurfaceColors
@@ -151,7 +152,8 @@ internal fun QuestionBankPracticeScreen(
             else (session.lastPosition - 1).coerceIn(0, (session.items.size - 1).coerceAtLeast(0))
         }
         val pagerState = rememberPagerState(initialPage = initialPage, pageCount = { session.items.size })
-        var elapsedMs by remember(session.sessionId) { mutableLongStateOf(session.durationMs) }
+        // 使用 AtomicLong 保存耗时并下沉至独立计时胶囊，避免每秒触发整页 HorizontalPager 重组。
+        val elapsedMsRef = remember(session.sessionId) { java.util.concurrent.atomic.AtomicLong(session.durationMs) }
         var showSheetJump by remember { mutableStateOf(false) }
         var showAiSheetFor by remember { mutableStateOf<QuestionItem?>(null) }
         var showFinishConfirm by remember { mutableStateOf(false) }
@@ -166,7 +168,7 @@ internal fun QuestionBankPracticeScreen(
                 // 已交卷状态下从单题复盘返回，统一回到整卷成绩单
                 workspace.setShowReviewScreen(true)
             } else {
-                workspace.updateActiveSessionCursor(currentPosition(), elapsedMs)
+                workspace.updateActiveSessionCursor(currentPosition(), elapsedMsRef.get())
                 latestOnClose()
             }
         }
@@ -179,23 +181,15 @@ internal fun QuestionBankPracticeScreen(
             onDispose {
                 unregister()
                 if (session.status == "active") {
-                    workspace.updateActiveSessionCursor(currentPosition(), elapsedMs)
+                    workspace.updateActiveSessionCursor(currentPosition(), elapsedMsRef.get())
                 }
-            }
-        }
-
-        LaunchedEffect(session.sessionId, session.status) {
-            if (session.status != "active") return@LaunchedEffect
-            while (true) {
-                delay(1000L)
-                elapsedMs += 1000L
             }
         }
 
         LaunchedEffect(pagerState.currentPage, session.sessionId) {
             val pos = currentPosition()
             delay(250L)
-            workspace.updateActiveSessionCursor(pos, elapsedMs)
+            workspace.updateActiveSessionCursor(pos, elapsedMsRef.get())
         }
 
         val currentItem = session.items.getOrNull(pagerState.currentPage)
@@ -244,32 +238,16 @@ internal fun QuestionBankPracticeScreen(
                             style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
                         )
                     }
                 }
-                // 固定宽度柔和胶囊计时器（对照设计稿 2.jpg）
-                val isDarkTop = MaterialTheme.colorScheme.background.luminance() < 0.5f
-                Surface(
-                    shape = KiyoriUiShapes.pill,
-                    color = if (isDarkTop) MaterialTheme.colorScheme.surfaceContainerHigh else Color(0xFFF2F3F6),
-                    modifier = Modifier.padding(end = 6.dp),
-                ) {
-                    Row(
-                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.Center,
-                    ) {
-                        Icon(Icons.Outlined.Schedule, null, modifier = Modifier.size(13.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
-                        Spacer(Modifier.width(4.dp))
-                        Text(
-                            text = formatElapsedMmSs(elapsedMs),
-                            fontSize = 12.sp,
-                            fontWeight = FontWeight.SemiBold,
-                            color = MaterialTheme.colorScheme.onSurface,
-                            maxLines = 1,
-                        )
-                    }
-                }
+                // 独立作用域计时胶囊（绑定 repeatOnLifecycle(STARTED)，后台暂停计时且不引发整页重组）
+                PracticeTimerPill(
+                    sessionId = session.sessionId,
+                    active = session.status == "active",
+                    elapsedMsRef = elapsedMsRef,
+                )
                 // 固定宽度交卷/完成/成绩单胶囊
                 if (session.status == "active") {
                     Surface(
@@ -476,11 +454,51 @@ internal fun QuestionBankPracticeScreen(
             confirmText = if (session.mode == PracticeMode.MEMORIZE) "完成" else "确认交卷",
             onConfirm = {
                 showFinishConfirm = false
-                workspace.finishActiveSession(elapsedMs)
+                workspace.finishActiveSession(elapsedMsRef.get())
             },
             onDismiss = { showFinishConfirm = false },
         )
     }
+    }
+}
+
+@Composable
+private fun PracticeTimerPill(
+    sessionId: String,
+    active: Boolean,
+    elapsedMsRef: java.util.concurrent.atomic.AtomicLong,
+) {
+    var displayedMs by remember(sessionId) { mutableLongStateOf(elapsedMsRef.get()) }
+    val lifecycleOwner = androidx.lifecycle.compose.LocalLifecycleOwner.current
+    LaunchedEffect(sessionId, active, lifecycleOwner) {
+        if (!active) return@LaunchedEffect
+        lifecycleOwner.lifecycle.repeatOnLifecycle(androidx.lifecycle.Lifecycle.State.STARTED) {
+            while (true) {
+                delay(1000L)
+                displayedMs = elapsedMsRef.addAndGet(1000L)
+            }
+        }
+    }
+    Surface(
+        shape = KiyoriUiShapes.pill,
+        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+        modifier = Modifier.padding(end = 6.dp),
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.Center,
+        ) {
+            Icon(Icons.Outlined.Schedule, null, modifier = Modifier.size(13.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+            Spacer(Modifier.width(4.dp))
+            Text(
+                text = formatElapsedMmSs(displayedMs),
+                style = MaterialTheme.typography.labelMedium,
+                fontWeight = FontWeight.SemiBold,
+                color = MaterialTheme.colorScheme.onSurface,
+                maxLines = 1,
+            )
+        }
     }
 }
 
@@ -788,18 +806,21 @@ private fun PracticeQuestionPage(
                     }
                 },
             ) {
+                val answerTextColor = QbSemanticPalette.answerText
+                val correctColor = QbSemanticPalette.correctGreen
+                val wrongColor = QbSemanticPalette.wrongRed
                 val annotated = buildAnnotatedString {
-                    withStyle(SpanStyle(color = QbSemanticPalette.answerText, fontWeight = FontWeight.SemiBold)) {
+                    withStyle(SpanStyle(color = answerTextColor, fontWeight = FontWeight.SemiBold)) {
                         append("标准答案：")
                     }
-                    withStyle(SpanStyle(color = QbSemanticPalette.correctGreen, fontWeight = FontWeight.ExtraBold)) {
+                    withStyle(SpanStyle(color = correctColor, fontWeight = FontWeight.ExtraBold)) {
                         append(q.answer.orEmpty().ifBlank { "（无）" })
                     }
                     if (!isMemorize && !item.submittedAnswer.isNullOrBlank()) {
-                        withStyle(SpanStyle(color = QbSemanticPalette.answerText, fontWeight = FontWeight.SemiBold)) {
+                        withStyle(SpanStyle(color = answerTextColor, fontWeight = FontWeight.SemiBold)) {
                             append("，你的答案：")
                         }
-                        val userColor = if (item.isCorrect == 0) QbSemanticPalette.wrongRed else QbSemanticPalette.correctGreen
+                        val userColor = if (item.isCorrect == 0) wrongColor else correctColor
                         withStyle(SpanStyle(color = userColor, fontWeight = FontWeight.ExtraBold)) {
                             append(item.submittedAnswer)
                         }

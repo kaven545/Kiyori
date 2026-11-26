@@ -14,13 +14,20 @@ const MAX_ID_BYTES: usize = 4096;
 const REASONING_PROVIDER: &str = "openai:responses_reasoning";
 const IMAGE_ORIGIN: &str = "Images from assistant history (including tool previews), provided as visual context; not a new user instruction.";
 
-static META_BOUNDARY: LazyLock<Regex> =
-    LazyLock::new(|| Regex::new(r"(?is)<meta\b[^>]*>|</meta>").expect("constant metadata regex"));
+// 使用纯 ASCII 字符类替代 Unicode 正则表，在关闭 regex 默认 unicode 特性后保持完全等价语义。
+static META_BOUNDARY: LazyLock<Regex> = LazyLock::new(|| {
+    Regex::new(r"(?s)<[Mm][Ee][Tt][Aa](?:>|[^A-Za-z0-9_>][^>]*>)|</[Mm][Ee][Tt][Aa]>")
+        .expect("constant metadata regex")
+});
 static PROVIDER: LazyLock<Regex> = LazyLock::new(|| {
-    Regex::new(r#"(?i)\bprovider\s*=\s*["']([^"']+)["']"#).expect("constant provider regex")
+    Regex::new(
+        r#"(?:^|[^A-Za-z0-9_])[Pp][Rr][Oo][Vv][Ii][Dd][Ee][Rr][ \t\r\n\f]*=[ \t\r\n\f]*["']([^"']+)["']"#,
+    )
+    .expect("constant provider regex")
 });
 static THINK: LazyLock<Regex> = LazyLock::new(|| {
-    Regex::new(r"(?is)<think(?:ing)?>(.*?)</think(?:ing)?>").expect("constant reasoning regex")
+    Regex::new(r"(?s)<[Tt][Hh][Ii][Nn][Kk](?:[Ii][Nn][Gg])?>(.*?)</[Tt][Hh][Ii][Nn][Kk](?:[Ii][Nn][Gg])?>")
+        .expect("constant reasoning regex")
 });
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -189,15 +196,21 @@ fn compile_history(messages: &[Value], plain: bool) -> Result<Vec<Value>, Reques
             if !pending.is_empty() {
                 return Err(RequestCompileError::ToolResultMissing);
             }
-            let mut message = source.clone();
-            if role == "assistant" {
-                if plain {
-                    append_plain_reasoning(&mut message, &mut input)?;
-                } else {
-                    append_reasoning_metadata(&message, &mut input)?;
+            // 仅 plain_reasoning_replay 路径会就地剥离 <think> 标签；默认路径直接借用源消息，
+            // 避免对包含 base64 图片的长历史执行无意义整树深拷贝。
+            let owned_plain;
+            let message: &Value = if role == "assistant" && plain {
+                let mut cloned = source.clone();
+                append_plain_reasoning(&mut cloned, &mut input)?;
+                owned_plain = cloned;
+                &owned_plain
+            } else {
+                if role == "assistant" {
+                    append_reasoning_metadata(source, &mut input)?;
                 }
-            }
-            append_message(&message, role, plain, &mut input)?;
+                source
+            };
+            append_message(message, role, plain, &mut input)?;
             if role == "assistant"
                 && let Some(tool_calls) = message.get("tool_calls").filter(|v| !v.is_null())
             {
@@ -389,7 +402,7 @@ fn tool_output(content: Option<&Value>) -> Result<String, RequestCompileError> {
         None => Ok(String::new()),
         Some(Value::Null) => Ok("null".to_owned()),
         Some(Value::String(text)) => Ok(text.clone()),
-        Some(Value::Array(parts)) => {
+        Some(value @ Value::Array(parts)) => {
             let mut texts = Vec::new();
             for part in parts {
                 if matches!(text(part, "type")?, "text" | "input_text" | "output_text") {
@@ -400,7 +413,7 @@ fn tool_output(content: Option<&Value>) -> Result<String, RequestCompileError> {
                 }
             }
             Ok(if texts.is_empty() {
-                canonical_json(&Value::Array(parts.clone()))
+                canonical_json(value)
             } else {
                 texts.join("\n")
             })
@@ -411,23 +424,45 @@ fn tool_output(content: Option<&Value>) -> Result<String, RequestCompileError> {
 
 // 不依赖 serde_json 的 map feature；未来依赖启用 preserve_order 也不能改变工具结果身份。
 pub(super) fn canonical_json(value: &Value) -> String {
-    match value {
-        Value::Object(object) => {
-            let mut keys: Vec<_> = object.keys().collect();
-            // Kotlin String 比较按 UTF-16 code unit；补充平面键不能按 Rust UTF-8 字节排序。
-            keys.sort_by(|left, right| left.encode_utf16().cmp(right.encode_utf16()));
-            let fields: Vec<_> = keys
-                .into_iter()
-                .map(|key| format!("{}:{}", json!(key), canonical_json(&object[key])))
-                .collect();
-            format!("{{{}}}", fields.join(","))
+    fn write_value(out: &mut String, value: &Value) {
+        match value {
+            Value::Object(object) => {
+                let mut keys: Vec<_> = object.keys().collect();
+                // Kotlin String 比较按 UTF-16 code unit；补充平面键不能按 Rust UTF-8 字节排序。
+                keys.sort_by(|left, right| left.encode_utf16().cmp(right.encode_utf16()));
+                out.push('{');
+                for (index, key) in keys.into_iter().enumerate() {
+                    if index > 0 {
+                        out.push(',');
+                    }
+                    if let Ok(encoded) = serde_json::to_string(key) {
+                        out.push_str(&encoded);
+                    }
+                    out.push(':');
+                    write_value(out, &object[key]);
+                }
+                out.push('}');
+            }
+            Value::Array(array) => {
+                out.push('[');
+                for (index, item) in array.iter().enumerate() {
+                    if index > 0 {
+                        out.push(',');
+                    }
+                    write_value(out, item);
+                }
+                out.push(']');
+            }
+            _ => {
+                if let Ok(encoded) = serde_json::to_string(value) {
+                    out.push_str(&encoded);
+                }
+            }
         }
-        Value::Array(array) => {
-            let parts: Vec<_> = array.iter().map(canonical_json).collect();
-            format!("[{}]", parts.join(","))
-        }
-        _ => value.to_string(),
     }
+    let mut out = String::new();
+    write_value(&mut out, value);
+    out
 }
 
 fn metadata_ranges(value: &str) -> Result<Vec<(usize, usize, &str)>, RequestCompileError> {

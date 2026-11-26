@@ -59,7 +59,14 @@ oneway AIDL 消息携带 runtime generation、command ID 与单调 event sequenc
 - 截图与视频目录是可选 SAF tree。未单独配置时，动作执行时解析实际 Browser 下载目录，不复制第二份设置。
 - 单独视频 tree 冻结到请求并使用既有内部引擎，因为系统 DownloadManager 不支持任意 SAF tree；直链 staging 完成后移动，M3U8 包留在应用下载目录。
 - 释放持久 tree 权限前同时检查 Browser 设置、两个播放器目录与所有保留任务。
-- 重力旋转使用 `FULL_SENSOR`，关闭后恢复默认 sensor-landscape；开启时手动旋转禁用并提供对应无障碍说明。横竖屏底栏都保留九项独立等分槽位，Anime4K 与弹幕固定在左侧两项。
+- 重力旋转使用 `FULL_SENSOR`，关闭后恢复默认 sensor-landscape；开启时手动旋转禁用并提供对应无障碍说明。横竖屏底栏保留九项独立等分槽位，左侧两项固定为超分与插帧，弹幕入口置于顶栏；竖屏顶栏按可用宽度自适应图标槽宽（最小 36dp、高度固定 48dp）避免窄屏溢出。
+- 全屏错误态使用错误卡片提供「重试」「诊断日志」「返回」明确恢复路径；顶栏网速与电量 1 Hz 采样仅在控制栏可见且生命周期处于 `STARTED` 时在 `Dispatchers.IO` 执行，控制栏隐藏或后台时零采样。
+
+### 超分体系与 GPU 光流插帧
+
+- 内置超分着色器统一位于 `apps/android/src/main/assets/shaders/`，涵盖经典 Anime4K（A/B/C 及 A+/B+/C+）与 Kiyori 自研全场景旗舰套件（`Kiyori_Chroma_Guided_Edge.glsl`、`Kiyori_Deband_Dering.glsl`、`Kiyori_FSR_EASU.glsl`、`Kiyori_FSR_RCAS.glsl`、`Kiyori_SSim_Cinema.glsl`、`Kiyori_CAS_Detail.glsl`），所有着色器哈希与许可证标记受 `ci/test/test_player_assets.py` 锁定校验。
+- GPU 光流插帧（`libkiyori_vfi.so`，GLES 3.2 多尺度 YCbCr + 梯度双向光流 + 任意相位遮挡感知合成）在 `:player` 进程由 `PlayerFrameInterpolationPipeline` 承载，mpv 零拷贝输出至内部 `SurfaceTexture`，插帧后呈现至展示 `Surface`；可与超分着色器并行工作。
+- 关闭管线时必须按顺序：置原子关闭标记 → 注销 `OnFrameAvailableListener` → 终止并 `join` 帧信号 `HandlerThread` → 调用 `nativeDestroy` 释放 C++ `VfiEngine` → 释放 `Surface` 与 `SurfaceTexture`，防止排队回调在析构后访问悬垂指针触发 `SIGSEGV`。
 
 ## 展示与 Surface 状态机
 

@@ -18,7 +18,7 @@ import androidx.compose.ui.unit.dp
 import com.ai.assistance.operit.R
 import com.kiyori.platform.storage.KiyoriPublicLocation
 import com.kiyori.platform.storage.KiyoriStorageService
-import com.kiyori.platform.util.AppLogger
+import com.kiyori.platform.logging.KiyoriLogger
 import com.kiyori.platform.util.ImagePoolManager
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -52,7 +52,7 @@ internal fun PooledImageRenderer(
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (failure: Exception) {
-                AppLogger.e("PooledImageRenderer", "图片池预览读取失败", failure)
+                KiyoriLogger.e("PooledImageRenderer", "图片池预览读取失败", failure)
                 PooledImageState.Invalid
             }
         }
@@ -93,7 +93,7 @@ internal fun PooledImageRenderer(
                     } catch (cancelled: CancellationException) {
                         throw cancelled
                     } catch (failure: Exception) {
-                        AppLogger.e("PooledImageRenderer", "保存对话图片失败", failure)
+                        KiyoriLogger.e("PooledImageRenderer", "保存对话图片失败", failure)
                         false
                     }
                 }

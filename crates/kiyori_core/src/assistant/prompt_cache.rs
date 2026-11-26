@@ -2,40 +2,68 @@
 use super::responses_request::RequestCompileError;
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
+use std::fmt::Write;
 
 /// Kiyori v2 路由格式：UTF-16 键序、标准 JSON 字符串、有限 binary64 位模式。
 /// 数值只用于分组；此格式不参与实际前缀命中或持久化/工具身份。
-fn canonical(value: &Value) -> Result<String, RequestCompileError> {
-    Ok(match value {
+fn write_canonical(out: &mut String, value: &Value) -> Result<(), RequestCompileError> {
+    match value {
         Value::Object(object) => {
             let mut keys: Vec<_> = object.keys().collect();
             keys.sort_by(|a, b| a.encode_utf16().cmp(b.encode_utf16()));
-            format!(
-                "{{{}}}",
-                keys.into_iter()
-                    .map(|key| Ok(format!("{}:{}", json!(key), canonical(&object[key])?)))
-                    .collect::<Result<Vec<_>, RequestCompileError>>()?
-                    .join(", ")
-            )
+            out.push('{');
+            for (index, key) in keys.into_iter().enumerate() {
+                if index > 0 {
+                    out.push_str(", ");
+                }
+                let encoded =
+                    serde_json::to_string(key).map_err(|_| RequestCompileError::InvalidField)?;
+                out.push_str(&encoded);
+                out.push(':');
+                write_canonical(out, &object[key])?;
+            }
+            out.push('}');
         }
-        Value::Array(values) => format!(
-            "[{}]",
-            values
-                .iter()
-                .map(canonical)
-                .collect::<Result<Vec<_>, _>>()?
-                .join(", ")
-        ),
+        Value::Array(values) => {
+            out.push('[');
+            for (index, item) in values.iter().enumerate() {
+                if index > 0 {
+                    out.push_str(", ");
+                }
+                write_canonical(out, item)?;
+            }
+            out.push(']');
+        }
         Value::Number(number) => {
             let number = number
                 .as_f64()
                 .filter(|number| number.is_finite())
                 .ok_or(RequestCompileError::InvalidField)?;
             let number = if number == 0.0 { 0.0 } else { number };
-            format!("n:{:016x}", number.to_bits())
+            let _ = write!(out, "n:{:016x}", number.to_bits());
         }
-        _ => value.to_string(),
-    })
+        _ => {
+            let encoded =
+                serde_json::to_string(value).map_err(|_| RequestCompileError::InvalidField)?;
+            out.push_str(&encoded);
+        }
+    }
+    Ok(())
+}
+
+fn contains_object_key(value: &Value, target_key: &str) -> bool {
+    match value {
+        Value::Object(map) => {
+            map.contains_key(target_key)
+                || map
+                    .values()
+                    .any(|child| contains_object_key(child, target_key))
+        }
+        Value::Array(items) => items
+            .iter()
+            .any(|item| contains_object_key(item, target_key)),
+        _ => false,
+    }
 }
 
 pub fn key(
@@ -70,10 +98,11 @@ pub(super) fn message_anchors(messages: &[Value]) -> Result<MessageAnchors, Requ
         if !matches!(role, "system" | "developer") {
             break;
         }
-        anchors.canonical.push_str(&format!(
-            "|anchor={role}:{}",
-            canonical(message.get("content").unwrap_or(&Value::Null))?
-        ));
+        let _ = write!(anchors.canonical, "|anchor={role}:");
+        write_canonical(
+            &mut anchors.canonical,
+            message.get("content").unwrap_or(&Value::Null),
+        )?;
     }
     Ok(anchors)
 }
@@ -95,7 +124,7 @@ pub(super) fn key_from_anchors(
         format!("kiyori:prompt-cache:v2|{namespace}|model={model}|toolCall={tool_call}");
     if let Some(tools) = tools {
         digest_input.push_str("|tools=");
-        digest_input.push_str(&canonical(tools)?);
+        write_canonical(&mut digest_input, tools)?;
     }
     digest_input.push_str(&anchors.canonical);
     let digest = Sha256::digest(digest_input.as_bytes());
@@ -121,9 +150,9 @@ pub fn mark_stable_prefix(request: &mut Value, enabled: bool) -> Result<(), Requ
     let Some(input) = request.get_mut("input").and_then(Value::as_array_mut) else {
         return Ok(());
     };
-    if Value::Array(input.clone())
-        .to_string()
-        .contains("\"prompt_cache_breakpoint\"")
+    if input
+        .iter()
+        .any(|item| contains_object_key(item, "prompt_cache_breakpoint"))
     {
         return Ok(());
     }

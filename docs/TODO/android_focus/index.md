@@ -226,3 +226,52 @@ Git 推送 dry-run 成功。当前授权包含提交推送，不包含启用 Act
 - 构建（2026-11-22）：`gradlew.bat :app:assembleDebug --no-daemon --console=plain` 成功，用时 2m 57s；
   `app-debug.apk` 688439971 字节，SHA-256 `2f63ed3732dc7d9639f6afbafe31904ca76d888b227cf479c8ba6f9281461dcc`。
 - 设备验收：`verification_pending`（未在真机/模拟器上目视核对配色、清理结果与退出行为）。
+
+## 2026-11-27 全项目深度优化与收口轮次
+
+基于干净 `main / 4f554954a`（终端子模块 `libraries/terminal` gitlink 未改），完成一轮跨 Rust/JNI、Android 运行时稳定性、安装包体积、Material 3 界面与无障碍/本地化、CI 合约及权威文档的深度优化；用户已明确授权本轮提交并推送至 `origin/main`。
+
+### 关键优化摘要
+
+- **Rust 与 JNI 瘦身与加固**：
+  - 根 `Cargo.toml` 启用 `[profile.release]`（保留 `panic = "unwind"` 以保障 JNI `catch_unwind` 边界，`opt-level = "z"`、`lto = "fat"`、`codegen-units = 1`、`strip = "symbols"`；`kiyori_search` 采用 `opt-level = "s"`），并在 `BuildRustJniTask` 追加 Android 链接参数（`--pack-dyn-relocs=android`、`--icf=safe`、`-z,max-page-size=16384`）。
+  - `kiyori_core` 关闭 `regex` 默认 Unicode 巨表并改用显式 ASCII 类；重构 `prompt_cache`、`responses_request`、`execution_projection`、`committed_responses`、`memory` 热点消除无谓克隆与潜在 `.unwrap()`。
+  - `kiyori_search` 缓存排除 glob 并复用行缓冲与 32 KiB `BufReader`；`kiyori_search_jni` 与 `kiyori_runtime_jni` 使用 `GetStringLength` 预检及严格 CESU-8 解码，拒绝孤立 UTF-16 代理项并扩充宿主 `-Xcheck:jni` 夹具。
+- **Android P0/P1 缺陷、并发与资源泄漏修复**：
+  - `PlayerFrameInterpolationPipeline` 修复关闭时的原生 UAF 竞态（原子关闭标志 + 先停止回调线程并 `join` 再 `nativeDestroy`）。
+  - `QuestionBankVectorIndex` 与 `ImageFiles` 移除 Android 8–12（API < 33）会触发 `NoSuchMethodError` 的 `compareAndExchange` / `readNBytes` 调用；题库向量检索改用读写锁并增加构建代次与有界 16 MiB 图片缓存。
+  - `ImageRenderEngine` 修复 >32MP/EXIF 旋转降级裁剪错误；`ImageEditorViewModel` 修复 CAS 重试分支错误回收新位图；`KiyoriNetworkProxyManager.testActiveProxyConnection` 移出锁外执行最长 20 秒的 HTTP 探测，消除全局路由阻塞。
+  - 闭合 `MemoryRepository`（5 处 ObjectBox `Query`）、`DocumentConversionUtil`（`PdfRenderer`/`ParcelFileDescriptor`/`Page`，并移除 `itextg` 改用 `pdfbox-android`）、`RealSrRunner`、`AdminShellExecutor`、`MessageProcessingDelegate`、`DebuggerActionListener`、`SherpaSpeechProvider`、`SherpaMnnSpeechProvider`、`Terminal`、`BrowserImageMode` 与 `BubbleImageBackgroundSurface` 的资源与协程泄漏；`MainActivity` 补充 `smallestScreenSize`；清理 `BackgroundAppTaskManager` 与 `PooledImageRenderer` 遗留 `AppLogger`。
+- **APK 瘦身与构建提速**：
+  - 从 `:app` 移除 9 组确认无消费者的依赖与重复声明（`mcp-sdk`/`jackson-bom`、`security-crypto`、`mlkit-text-devanagari`、`retrofit`/`moshi`/`okhttp-logging`、`android-gif`、`kotlin-logging`、`accompanist-systemuicontroller`、`uuid`、`itextg`、重复 `commons-compress` 与未使用 `glide`），保留 `libraries/terminal` 依赖的目录别名。
+  - 启用 `androidResources.localeFilters` 仅保留 Kiyori 支持的 13 个区域设置，移除源码重建库 `libnmjs.so` / `libnmqnn.so` 的 `keepDebugSymbols`，排除无关打包元数据，并为 `verifyPlayerNativeInputs` 增加增量输出标记、移除 `settings.gradle.kts` 失效 Maven 仓库。
+- **Material 3、暗色模式、无障碍与 i18n**：
+  - `QbSemanticPalette` 全量支持浅/深色高对比度语义色；题库练习页隔离 1 Hz 计时器并绑定 `repeatOnLifecycle(STARTED)`；补齐搜索/弹窗 `imePadding()` / `navigationBarsPadding()` 与 `KiyoriUiShapes` 统一。
+  - `PlayerScreen` 错误卡片新增显式恢复入口（重试/诊断日志/返回），并将 1 Hz 流量与电量采集绑定至控制栏可见与生命周期活跃态并迁至 `Dispatchers.IO`。
+  - 补齐多处 `contentDescription` 与过小触控目标（提升至 40–48 dp），补齐 21 条英文缺失词条并修正 es/id/ms/pt-rBR 中的 10 处中文泄漏，合并 `values-pt/`（`anime_strings.xml`、`strings_toolbox_layout.xml`）至 `values-pt-rBR/`。
+- **CI 合约与权威文档同步**：
+  - 修复 6 项漂移的 CI Python 合约测试（主题过渡、状态栏锚点、播放器 6 枚旗舰着色器哈希与顶栏高度、代理脱敏日志、Media Studio 路径）。
+  - 同步更新 `PLAYER_ARCHITECTURE.md`、`toolbox_workbench.md`、`network_proxy.md`、`kiyori_material_surfaces.md` 与 `docs/user-guide/toolbox.md`。
+
+### 体积与验证证据（2026-11-27 本机观察）
+
+| 指标 | 优化前（`4f554954a`） | 优化后（本轮） | 变化 |
+| --- | --- | --- | --- |
+| Debug APK 总大小 | `702,065,436` bytes（669.54 MiB） | `672,318,219` bytes（641.17 MiB） | **-28.37 MiB（-29.75 MB）** |
+| DEX 压缩 / 原始 | 127.34 / 352.64 MiB | 122.76 / 341.60 MiB | -4.58 / -11.04 MiB |
+| `resources.arsc`（STORED） | 10.80 MiB（94 locales） | 5.72 MiB（13 支持 locales + 默认） | **-5.08 MiB** |
+| `libkiyori_runtime_jni.so` 原始 / 压缩 | 4.45 / 1.80 MiB | 2.79 / 1.31 MiB | **-37.3% 原始** |
+| `libkiyori_search_jni.so` 原始 / 压缩 | 2.41 / 1.00 MiB | 1.44 / 0.69 MiB | **-40.2% 原始** |
+| `libnmjs.so` + `libnmqnn.so` 原始 | 9.01 MiB | 1.35 MiB（1.03 + 0.32 MiB） | **-85.0% 原始** |
+
+| 验证项 | 命令或范围 | 结果 |
+| --- | --- | --- |
+| Rust 测试与 Clippy | `cargo +1.100.0 test --offline --workspace --features kiyori_core/anima-tokenizer` 与 `clippy -- -D warnings` | 118 项通过、0 失败；Clippy 0 警告 |
+| 真实宿主 JNI | `KiyoriNativeSearch`、`KiyoriResponsesCore`、`KiyoriMemoryCore`（`-Xcheck:jni`） | 全部 PASS |
+| Python CI 与构建逻辑 | `unittest discover -s ci/test`、`:buildSrc:test`、`check_formal_readiness.py`、`normalize_lint_baseline.py`、`check_environment.py` | 552 项 Python 测试通过（10 跳过）；`:buildSrc:test`、正式准备、Lint 基线与 23 项环境检查均 PASS |
+| 定向 Android JVM 单测 | `:app:testDebugUnitTest`（覆盖题库、图片编辑、播放器、代理、Responses、记忆/ObjectBox、文档转换、语音、Shell、首页、剪辑） | 100 套件、619 项通过，0 失败、0 错误、0 跳过 |
+| 最终串行 Debug APK | `gradlew.bat :app:assembleDebug --no-daemon --console=plain` | BUILD SUCCESSFUL；SHA-256 `6f2643debc3f9ea6b1019042724f71e87a84cb2f8488624d1b8e028d7b0d1583` |
+| 实包审计 | `tools/android/audit_android.py`（证书锚点 `d6c7f391...`）、`nightmare_mobile/audit_apk.py`、`realsr_runtime/audit_apk.py` | 全部 PASS；`com.kiyori / 0.1.0 / 1 / arm64-v8a`、80 个 native 库全部 16 KB ELF/ZIP 对齐、V2 签名与 C++ 闭合通过 |
+| 架构边界基线说明 | `check_architecture_boundaries.py --repository . --require-main` | 基线 `4f554954a` 存在 368 条既有快照欠账（近期新模块未批量改写快照）；本轮已修复 `ARCH043` 遗留 `AppLogger` 违规，其余基线快照按模块 owner 单独治理 |
+
+设备端交互、暗色模式目视对比度、播放器 VFI/着色器实机表现、覆盖升级与远端 CI 保持 `verification_pending`。

@@ -462,6 +462,7 @@ dependencies = [
 name = "kiyori_search_jni"
 version = "0.1.0"
 dependencies = [
+ "cesu8",
  "jni",
  "kiyori_search",
  "serde",

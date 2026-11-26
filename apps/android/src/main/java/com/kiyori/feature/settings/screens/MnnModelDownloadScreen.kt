@@ -203,7 +203,10 @@ fun MnnModelDownloadScreen(
                                 trailingIcon = {
                                     if (searchQuery.isNotEmpty()) {
                                         IconButton(onClick = { searchQuery = "" }) {
-                                            Icon(Icons.Outlined.Clear, contentDescription = null)
+                                            Icon(
+                                                Icons.Outlined.Clear,
+                                                contentDescription = stringResource(R.string.clear),
+                                            )
                                         }
                                     }
                                 },

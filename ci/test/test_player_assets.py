@@ -30,6 +30,18 @@ EXPECTED_SHADER_HASHES = {
         "90b65a4f36950852a34e5f12beb179fafed59fa8d911887e0f5f184337998edf",
     "Anime4K_Upscale_Denoise_CNN_x2_M.glsl":
         "ca51390eabca94ed3e1d9b40dc15b34045cc966f232ba9490ae0b4c1834d94f6",
+    "Kiyori_CAS_Detail.glsl":
+        "e4c2126e552cbda99a59b13582951e794cab2e3f70dc616035ce8b8eb9dd24c9",
+    "Kiyori_Chroma_Guided_Edge.glsl":
+        "3585c8fbc2cc04111d541762d1ece047b5b783d9308cb8b7165c8a2b6c99cd32",
+    "Kiyori_Deband_Dering.glsl":
+        "0f0f26de0f68bb7782953b737350234e90e09b8dfb0a8339cfa2b6e7d038f091",
+    "Kiyori_FSR_EASU.glsl":
+        "7aca90b8b391b265a87eb94b12186864d88d361347c3bbc7266cea1a717ca12e",
+    "Kiyori_FSR_RCAS.glsl":
+        "a89a27874886b8a99bfbed60778f99953497e5a599b4d011d118de87bad97676",
+    "Kiyori_SSim_Cinema.glsl":
+        "42f1f2df77b875a2b0e01b006ec41eff7efe023988e093b2a01c785dd7bcd80a",
 }
 EXPECTED_SHADER_LICENSE_MARKERS = {
     "Anime4K_AutoDownscalePre_x2.glsl": b"released into the public domain",
@@ -37,7 +49,12 @@ EXPECTED_SHADER_LICENSE_MARKERS = {
     **{
         file_name: b"// MIT License"
         for file_name in EXPECTED_SHADER_HASHES
-        if not file_name.startswith("Anime4K_AutoDownscalePre_")
+        if file_name.startswith("Anime4K_") and not file_name.startswith("Anime4K_AutoDownscalePre_")
+    },
+    **{
+        file_name: b"(MIT License)"
+        for file_name in EXPECTED_SHADER_HASHES
+        if file_name.startswith("Kiyori_")
     },
 }
 class PlayerAssetsTest(unittest.TestCase):
@@ -389,13 +406,15 @@ class PlayerAssetsTest(unittest.TestCase):
         for owner in ("PlayerTopControls(", "PlayerBottomControls(", "PlayerAuxiliaryControls("):
             self.assertIn(owner, controls_source)
             self.assertIn(owner, chrome_source)
-        self.assertIn("modifier.size(48.dp)", chrome_source)
+        self.assertIn("slotWidth: Dp = 48.dp", chrome_source)
+        self.assertIn("modifier.width(slotWidth).height(48.dp)", chrome_source)
         self.assertIn("Modifier.size(maxOf(32.dp, iconSize))", chrome_source)
         self.assertIn("enabled = enabled, role = Role.Button", chrome_source)
         self.assertIn("if (enabled) 1f else 0.32f", chrome_source)
         self.assertGreaterEqual(controls_source.count("softWrap = false"), 2)
         self.assertIn("PLAYER_SPEED_MENU_OPTIONS", controls_source)
-        self.assertIn('"A+ - 双重强化"', controls_source)
+        self.assertIn('"经典 A+ · 双重强化"', controls_source)
+        self.assertIn('"动漫旗舰 Ultra · 8e6 推荐"', controls_source)
         popup_body = controls_source[
             controls_source.index("private fun PlayerPopupMenu("):
             controls_source.index("internal fun LegacySeekBar(")

@@ -608,11 +608,20 @@ internal class ImageFiles(private val context: Context, val root: File, private 
             if (length >= 6 &&
                 header[0] == 'G'.code.toByte() && header[1] == 'I'.code.toByte() && header[2] == 'F'.code.toByte() && header[3] == '8'.code.toByte()
             ) {
-                // 检测 GIF 多帧（粗检 Graphic Control Extension 次数 > 1）
+                // 检测 GIF 多帧（粗检 Graphic Control Extension 次数 > 1）；
+                // 不能使用 InputStream.readNBytes(int)（Android API 33+，minSdk=26 且不在 desugar 范围）。
                 val animated = runCatching {
-                    val sample = file.inputStream().use { it.readNBytes(65536) }
+                    val sample = ByteArray(65536)
+                    var totalRead = 0
+                    file.inputStream().use { input ->
+                        while (totalRead < sample.size) {
+                            val n = input.read(sample, totalRead, sample.size - totalRead)
+                            if (n <= 0) break
+                            totalRead += n
+                        }
+                    }
                     var gceCount = 0
-                    for (i in 0 until sample.size - 2) {
+                    for (i in 0 until totalRead - 2) {
                         if (sample[i] == 0x21.toByte() && sample[i + 1] == 0xF9.toByte() && sample[i + 2] == 0x04.toByte()) {
                             gceCount++
                             if (gceCount > 1) return@runCatching true

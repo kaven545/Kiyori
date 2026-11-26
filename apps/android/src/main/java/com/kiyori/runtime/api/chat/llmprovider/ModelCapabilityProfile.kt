@@ -286,10 +286,22 @@ object ModelCapabilityResolver {
         )
     }
 
+    private data class ResponsesProfileCacheKey(
+        val provider: ApiProviderType,
+        val model: String,
+        val endpoint: String,
+        val identity: ApiProviderType,
+    )
+
+    private val responsesProfileCache =
+        java.util.concurrent.ConcurrentHashMap<ResponsesProfileCacheKey, ModelCapabilityProfile>()
+
     /** 仅解码共享核心的能力快照；模型匹配、端点权威和五档映射不再在 Kotlin 复制。 */
     private fun resolveResponses(
         provider: ApiProviderType, model: String, endpoint: String, identity: ApiProviderType,
     ): ModelCapabilityProfile {
+        val cacheKey = ResponsesProfileCacheKey(provider, model, endpoint, identity)
+        responsesProfileCache[cacheKey]?.let { return it }
         val input = JSONObject()
             .put("providerContract", if (provider == ApiProviderType.OPENAI_RESPONSES) "openai" else "compatible")
             .put("deepseekIdentity", identity == ApiProviderType.DEEPSEEK)
@@ -301,7 +313,7 @@ object ModelCapabilityResolver {
             ReasoningEffortValue.entries.first { it.wireValue == wire }
         }
         val namespace = if (snapshot.isNull("namespace")) null else snapshot.getString("namespace")
-        return ModelCapabilityProfile(
+        val resolved = ModelCapabilityProfile(
             profileId = snapshot.getString("profile_id"), modelFamily = snapshot.getString("model_family"),
             providerContractAuthority = if (snapshot.getBoolean("official")) ProviderContractAuthority.OPENAI_OFFICIAL
                 else ProviderContractAuthority.OPENAI_COMPATIBLE,
@@ -317,6 +329,11 @@ object ModelCapabilityResolver {
             toolSchema = if (snapshot.getBoolean("strict")) ToolSchemaCapability.STRICT_WHEN_SCHEMA_COMPATIBLE else ToolSchemaCapability.BASELINE,
             toolDiscovery = if (snapshot.getBoolean("search")) ToolDiscoveryCapability.OPENAI_TOOL_SEARCH else ToolDiscoveryCapability.EAGER_ONLY,
         )
+        if (responsesProfileCache.size >= 256) {
+            responsesProfileCache.clear()
+        }
+        responsesProfileCache[cacheKey] = resolved
+        return resolved
     }
 
     private val FIVE_LEVEL_REASONING =

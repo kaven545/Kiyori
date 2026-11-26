@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -96,7 +97,7 @@ internal fun QuestionBankSearchTab(
         QbTopBar(title = "搜题", onBack = onBack)
 
         LazyColumn(
-            modifier = Modifier.fillMaxSize(),
+            modifier = Modifier.fillMaxSize().imePadding(),
             contentPadding = PaddingValues(16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
@@ -113,11 +114,10 @@ internal fun QuestionBankSearchTab(
 
             // 复刻搜题设计稿：单行搜索栏 + 内嵌整齐两列等宽「搜索设置」面板
             item(key = "search-control-panel") {
-                val isDark = MaterialTheme.colorScheme.background.luminance() < 0.5f
-                val cardBg = if (isDark) MaterialTheme.colorScheme.surface else Color.White
+                val cardBg = MaterialTheme.colorScheme.surface
                 val accentColor = MaterialTheme.colorScheme.primary
                 Surface(
-                    shape = RoundedCornerShape(14.dp),
+                    shape = KiyoriUiShapes.card,
                     color = cardBg,
                     border = BorderStroke(0.6.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.65f)),
                 ) {
@@ -158,35 +158,35 @@ internal fun QuestionBankSearchTab(
                                     workspace.executeSearch()
                                 },
                                 enabled = !state.searchLoading,
-                                shape = RoundedCornerShape(10.dp),
+                                shape = KiyoriUiShapes.control,
                                 contentPadding = PaddingValues(horizontal = 18.dp, vertical = 0.dp),
                                 modifier = Modifier.height(48.dp),
                             ) {
-                                Text("搜题", fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+                                Text("搜题", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold)
                             }
                         }
 
-                        // 可折叠「搜索设置」内框（右上角依次为 重置 + 收起/展开；无 48dp 热区外扩）
+                        // 可折叠「搜索设置」内框
                         Surface(
-                            shape = RoundedCornerShape(12.dp),
-                            color = if (isDark) MaterialTheme.colorScheme.surfaceContainerLowest else Color(0xFFFAFBFD),
+                            shape = KiyoriUiShapes.control,
+                            color = MaterialTheme.colorScheme.surfaceContainerLowest,
                             border = BorderStroke(0.7.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.65f)),
                         ) {
                             Column(Modifier.fillMaxWidth()) {
                                 Row(
                                     modifier = Modifier
                                         .fillMaxWidth()
-                                        .background(if (isDark) MaterialTheme.colorScheme.surfaceContainerLow else Color(0xFFF4F5F8))
+                                        .background(MaterialTheme.colorScheme.surfaceContainerLow)
                                         .padding(horizontal = 12.dp, vertical = 8.dp),
                                     verticalAlignment = Alignment.CenterVertically,
                                     horizontalArrangement = Arrangement.SpaceBetween,
                                 ) {
-                                    Text("搜索设置", fontSize = 13.5.sp, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onSurface)
+                                    Text("搜索设置", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onSurface)
                                     Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
-                                        val actionShape = RoundedCornerShape(8.dp)
+                                        val actionShape = KiyoriUiShapes.small
                                         Surface(
                                             shape = actionShape,
-                                            color = if (isDark) MaterialTheme.colorScheme.surface else Color.White,
+                                            color = MaterialTheme.colorScheme.surface,
                                             border = BorderStroke(0.6.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.7f)),
                                         ) {
                                             Row(
@@ -198,12 +198,12 @@ internal fun QuestionBankSearchTab(
                                                 horizontalArrangement = Arrangement.spacedBy(3.dp),
                                             ) {
                                                 Icon(Icons.Outlined.Refresh, null, modifier = Modifier.size(13.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
-                                                Text("重置", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, fontWeight = FontWeight.Medium)
+                                                Text("重置", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, fontWeight = FontWeight.Medium)
                                             }
                                         }
                                         Surface(
                                             shape = actionShape,
-                                            color = if (isDark) MaterialTheme.colorScheme.surface else Color.White,
+                                            color = MaterialTheme.colorScheme.surface,
                                             border = BorderStroke(0.6.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.7f)),
                                         ) {
                                             Row(
@@ -222,7 +222,7 @@ internal fun QuestionBankSearchTab(
                                                 )
                                                 Text(
                                                     if (state.searchSettingsExpanded) "收起" else "展开",
-                                                    fontSize = 12.sp,
+                                                    style = MaterialTheme.typography.labelMedium,
                                                     color = accentColor,
                                                     fontWeight = FontWeight.SemiBold,
                                                 )

@@ -13,6 +13,8 @@ public final class KiyoriResponsesCore {
     private static native int classifyHttpFailure(int status, boolean resume);
     private static native String compileToolDiscovery(String source, boolean enabled);
     private static native String compilePromptCacheKey(String source);
+    private static native String coordinateToolInvocation(String source);
+    private static native String classifyCancellationReceipt(String source);
     private static native long openCommittedStream(String execution);
     private static native String committedStreamAction(long handle, int operation, String payload);
     private static native void closeCommittedStream(long handle);
@@ -135,12 +137,27 @@ public final class KiyoriResponsesCore {
             closeCommittedStream(handle);
             closeCommittedStream(handle);
         }
+        String cancelConfirmed = classifyCancellationReceipt("""
+            {"responseId":"resp_1","receipt":"{\\"id\\":\\"resp_1\\",\\"status\\":\\"cancelled\\"}"}
+            """);
+        require(cancelConfirmed.contains("\"confirmed\":true"), "Cancellation receipt JNI rejected cancelled response");
+        String cancelRunning = classifyCancellationReceipt("""
+            {"responseId":"resp_1","receipt":"{\\"id\\":\\"resp_1\\",\\"status\\":\\"in_progress\\"}"}
+            """);
+        require(cancelRunning.contains("\"confirmed\":false"), "Cancellation receipt JNI confirmed active response");
+        String registered = coordinateToolInvocation("""
+            {"action":"register","request":{"provider":"openai","responseId":"resp_1","callId":"call_1",
+             "localExecutionId":"exec_1","toolName":"read_file","argumentsJson":"{\\"b\\":2,\\"a\\":1}",
+             "resourceIdentity":"session","generation":"gen_1"}}
+            """);
+        require(registered.contains("\"status\":\"PENDING\"") && registered.contains("\"decision\":\"await_authorization\""), "Tool coordination register JNI drifted");
+        require(registered.contains("\"argumentsJson\":\"{\\\"a\\\":1,\\\"b\\\":2}\""), "Tool coordination canonical arguments drifted");
         try {
             committedStreamAction(handle, 0, "{}");
             throw new AssertionError("Closed JNI handle accepted");
         } catch (IllegalStateException expected) {
             require(expected.getMessage().equals("RESPONSES_JNI_SESSION_CLOSED"), "Wrong stale handle diagnostic");
         }
-        System.out.println("Rust runtime JNI: Unicode/NUL, conversion, rejection, limits, repeat, HTTP, discovery, cache, committed lifecycle passed");
+        System.out.println("Rust runtime JNI: Unicode/NUL, conversion, rejection, limits, repeat, HTTP, discovery, cache, tool coordination, cancellation, committed lifecycle passed");
     }
 }

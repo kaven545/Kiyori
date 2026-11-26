@@ -6673,4 +6673,25 @@
     <string name="chathistory_tab_overview">Overview &amp; Stats</string>
     <string name="chathistory_tab_batch">Batch Organize</string>
     <string name="chathistory_tab_workspaces">Workspaces</string>
+    <string name="kiyori_onboarding_agreement_checked_hint">Checking this confirms you understand and agree to the terms; you cannot continue until checked.</string>
+    <string name="kiyori_onboarding_agreement_continue">Agreed, continue to permissions</string>
+    <string name="kiyori_onboarding_agreement_read_prompt">Read full terms</string>
+    <string name="kiyori_onboarding_agreement_review_hint">You have already agreed to the current version. Reviewing here does not re-prompt consent or reset device permissions.</string>
+    <string name="kiyori_onboarding_legal_documents_desc">The User Agreement and Privacy Policy are two separate documents; view each full text individually.</string>
+    <string name="kiyori_onboarding_legal_documents_title">User Agreement &amp; Privacy Policy</string>
+    <string name="kiyori_onboarding_map_ai">AI Assistant</string>
+    <string name="kiyori_onboarding_map_home">Home</string>
+    <string name="kiyori_onboarding_map_left">Minus-One</string>
+    <string name="kiyori_onboarding_page_announcement">Page %1$d of %2$d: %3$s</string>
+    <string name="kiyori_onboarding_permissions_continue">Continue to next item</string>
+    <string name="kiyori_onboarding_permissions_continue_hint">%1$d items remaining. Return to continue or stop at any time.</string>
+    <string name="kiyori_onboarding_permissions_processing">Requesting permission</string>
+    <string name="kiyori_onboarding_permissions_result_hint">Request sent. Return to review the actual status; disabled capabilities can be configured later.</string>
+    <string name="kiyori_onboarding_permissions_stop">Stop and stay on this page</string>
+    <string name="kiyori_onboarding_privacy_policy_summary">Explains on-device and website data, third-party network use, permission purposes, retention, security, and deletion.</string>
+    <string name="kiyori_onboarding_privacy_policy_title">Kiyori Privacy Policy</string>
+    <string name="kiyori_onboarding_review_return">Back to Settings</string>
+    <string name="kiyori_onboarding_user_agreement_summary">Explains product and third-party service boundaries, usage rules, high-impact actions, extension responsibilities, open-source licenses, and liability scope.</string>
+    <string name="kiyori_onboarding_user_agreement_title">Kiyori User Agreement</string>
+    <string name="plugin_collapse">Collapse load details</string>
 </resources>

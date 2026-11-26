@@ -134,6 +134,7 @@ class QuestionBankWorkspace internal constructor(
     private val folderNavGen = AtomicLong(0L)
     private val manageFolderNavGen = AtomicLong(0L)
     private val savedFolderNavGen = AtomicLong(0L)
+    private val vectorBuildGen = AtomicLong(0L)
 
     fun initializeAsync() {
         if (_state.value.initialized) {
@@ -170,8 +171,10 @@ class QuestionBankWorkspace internal constructor(
         val today = db.getTodaySummary()
         val allCols = db.listAllCollections()
         val importRuns = db.listImportRuns()
+        val folderGenBefore = folderNavGen.get()
         val currentPath = _state.value.currentFolderPath
         val entries = db.browseLibrary(currentPath)
+        val manageGenBefore = manageFolderNavGen.get()
         val managePath = _state.value.manageFolderPath
         val manageEntries = db.browseLibrary(managePath)
         val roots = db.browseLibrary("")
@@ -207,6 +210,8 @@ class QuestionBankWorkspace internal constructor(
         } else null
 
         _state.update { cur ->
+            val keepLibraryEntries = folderNavGen.get() != folderGenBefore || cur.currentFolderPath != currentPath
+            val keepManageEntries = manageFolderNavGen.get() != manageGenBefore || cur.manageFolderPath != managePath
             val base = cur.copy(
                 initialized = true,
                 revision = cur.revision + 1,
@@ -215,10 +220,10 @@ class QuestionBankWorkspace internal constructor(
                 allCollections = allCols,
                 importRuns = importRuns,
                 storageStats = storage,
-                manageFolderEntries = manageEntries,
+                manageFolderEntries = if (keepManageEntries) cur.manageFolderEntries else manageEntries,
                 searchIndexStatus = idxStatus,
                 comfortSettings = comfort,
-                libraryEntries = entries,
+                libraryEntries = if (keepLibraryEntries) cur.libraryEntries else entries,
                 categoryRoots = roots,
                 selectedCategoryExam = selectedExam,
                 selectedCategoryKind = selectedKind,
@@ -1911,8 +1916,12 @@ class QuestionBankWorkspace internal constructor(
     fun startBuildVectorIndex() {
         if (_state.value.vectorStatus.building) return
         vectorPauseRequested = false
-        vectorBuildJob?.cancel()
+        val buildGen = vectorBuildGen.incrementAndGet()
+        val prevJob = vectorBuildJob
+        prevJob?.cancel()
         vectorBuildJob = scope.launch {
+            prevJob?.join()
+            if (vectorBuildGen.get() != buildGen) return@launch
             val cfg = loadVectorConfig()
             val apiKey = db.getSetting("vector_api_key")
             _state.update {
@@ -1927,6 +1936,7 @@ class QuestionBankWorkspace internal constructor(
                     batchSize = cfg.batchSize,
                     concurrency = cfg.concurrency,
                 ) { done, total, msg ->
+                    if (vectorBuildGen.get() != buildGen) return@buildIndex
                     _state.update {
                         it.copy(
                             vectorStatus = it.vectorStatus.copy(
@@ -1939,20 +1949,25 @@ class QuestionBankWorkspace internal constructor(
                         )
                     }
                 }
+                if (vectorBuildGen.get() != buildGen) return@launch
+                val storageStats = db.getStorageStats(vectorIndex.storageSizeBytes())
                 _state.update {
                     it.copy(
                         vectorStatus = status,
-                        storageStats = db.getStorageStats(vectorIndex.storageSizeBytes()),
+                        storageStats = storageStats,
                         bannerMessage = "语义索引构建完成（共 ${status.indexedCount} 道题）",
                     )
                 }
             } catch (_: CancellationException) {
+                // 若已被新一轮构建或删除代际接管，旧协程取消分支不得覆盖新状态。
+                if (vectorBuildGen.get() != buildGen) return@launch
                 val wasPause = vectorPauseRequested
                 val loaded = vectorIndex.loadStatus(_state.value.catalogStats.totalQuestions)
+                val storageStats = db.getStorageStats(vectorIndex.storageSizeBytes())
                 _state.update {
                     it.copy(
                         vectorStatus = loaded.copy(building = false, paused = wasPause),
-                        storageStats = db.getStorageStats(vectorIndex.storageSizeBytes()),
+                        storageStats = storageStats,
                         bannerMessage = if (wasPause) {
                             "已暂停语义索引构建（已保存 ${loaded.indexedCount} 条向量进度）"
                         } else {
@@ -1962,14 +1977,17 @@ class QuestionBankWorkspace internal constructor(
                 }
             } catch (err: Throwable) {
                 if (err is CancellationException) throw err
+                if (vectorBuildGen.get() != buildGen) return@launch
                 val reason = err.message ?: err.javaClass.simpleName
+                val loaded = vectorIndex.loadStatus(_state.value.catalogStats.totalQuestions)
+                val storageStats = db.getStorageStats(vectorIndex.storageSizeBytes())
                 _state.update {
                     it.copy(
-                        vectorStatus = vectorIndex.loadStatus(it.catalogStats.totalQuestions).copy(
+                        vectorStatus = loaded.copy(
                             building = false,
                             lastError = reason,
                         ),
-                        storageStats = db.getStorageStats(vectorIndex.storageSizeBytes()),
+                        storageStats = storageStats,
                         bannerMessage = "构建向量索引失败：$reason",
                     )
                 }
@@ -1989,16 +2007,19 @@ class QuestionBankWorkspace internal constructor(
 
     fun deleteVectorIndex() {
         vectorPauseRequested = false
+        vectorBuildGen.incrementAndGet()
         val prevJob = vectorBuildJob
         vectorBuildJob = null
         prevJob?.cancel()
         scope.launch {
             prevJob?.join()
             vectorIndex.deleteIndex()
+            val loaded = vectorIndex.loadStatus(_state.value.catalogStats.totalQuestions)
+            val storageStats = db.getStorageStats(vectorIndex.storageSizeBytes())
             _state.update {
                 it.copy(
-                    vectorStatus = vectorIndex.loadStatus(it.catalogStats.totalQuestions),
-                    storageStats = db.getStorageStats(vectorIndex.storageSizeBytes()),
+                    vectorStatus = loaded,
+                    storageStats = storageStats,
                     bannerMessage = "已删除本地语义向量索引",
                 )
             }

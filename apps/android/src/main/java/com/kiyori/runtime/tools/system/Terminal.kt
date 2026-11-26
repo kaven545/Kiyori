@@ -63,7 +63,7 @@ class Terminal private constructor(private val context: Context, private val ter
         private const val TAG = "Terminal"
     }
 
-    private val scope = CoroutineScope(Dispatchers.Main)
+    private val scope = CoroutineScope(kotlinx.coroutines.SupervisorJob() + Dispatchers.Main)
 
     // 从 TerminalManager 暴露状态和事件流
     val commandEvents: SharedFlow<CommandExecutionEvent> = terminalManager.commandExecutionEvents

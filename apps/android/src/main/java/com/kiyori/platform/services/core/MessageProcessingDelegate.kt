@@ -456,7 +456,7 @@ class MessageProcessingDelegate(
 
     private fun runtimeFor(chatId: String?): ChatRuntime {
         val key = chatKey(chatId)
-        return chatRuntimes[key] ?: ChatRuntime().also { chatRuntimes[key] = it }
+        return chatRuntimes.computeIfAbsent(key) { ChatRuntime() }
     }
 
     private fun updateGlobalLoadingState() {

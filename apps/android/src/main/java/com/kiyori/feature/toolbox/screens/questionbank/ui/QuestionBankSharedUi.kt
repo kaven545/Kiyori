@@ -101,78 +101,141 @@ import java.util.Locale
 
 /**
  * 题库语义视觉配色，与 Kiyori Material 3 高度融合：
- * - 答案（翡翠绿）、考点还原（暖琥珀金）、标准解析（深邃蓝）采用两段式头/体卡片，
- *   夜间模式下依然显式指定高对比度深色字，绝不继承发灰前景色。
+ * - 答案（翡翠绿）、考点还原（暖琥珀金）、标准解析（深邃蓝）采用两段式头/体卡片；
+ * - 浅色与深色模式分别使用高对比度（>= 4.5:1）语义表面与前景色，避免夜间模式下出现刺眼浅色块或低对比度文字。
  */
 @Immutable
 internal object QbSemanticPalette {
-    // 答案卡片（浅绿）
-    val answerHeaderBg = Color(0xFFE7F6EF)
-    val answerBodyBg = Color(0xFFF6FBF8)
-    val answerBg = Color(0xFFEAF7F1)
-    val answerBorder = Color(0xFFC2E5D5)
-    val answerTitle = Color(0xFF1A6B4D)
-    val answerText = Color(0xFF132E24)
+    @Composable
+    private fun isDark(): Boolean = MaterialTheme.colorScheme.background.luminance() < 0.5f
 
-    // 考点还原卡片（浅金）
-    val pointHeaderBg = Color(0xFFFBF1DA)
-    val pointBodyBg = Color(0xFFFFFCF5)
-    val pointBg = Color(0xFFFDF5E4)
-    val pointBorder = Color(0xFFEED9AD)
-    val pointTitle = Color(0xFF8B5A08)
-    val pointText = Color(0xFF3A2707)
+    // 答案卡片（翡翠绿）
+    val answerHeaderBg: Color
+        @Composable get() = if (isDark()) Color(0xFF163529) else Color(0xFFE7F6EF)
+    val answerBodyBg: Color
+        @Composable get() = if (isDark()) Color(0xFF10261E) else Color(0xFFF6FBF8)
+    val answerBg: Color
+        @Composable get() = if (isDark()) Color(0xFF142E24) else Color(0xFFEAF7F1)
+    val answerBorder: Color
+        @Composable get() = if (isDark()) Color(0xFF2B6B52) else Color(0xFFC2E5D5)
+    val answerTitle: Color
+        @Composable get() = if (isDark()) Color(0xFF7BE0B5) else Color(0xFF1A6B4D)
+    val answerText: Color
+        @Composable get() = if (isDark()) Color(0xFFDDF5EA) else Color(0xFF132E24)
 
-    // 标准解析卡片（浅蓝）
-    val explainHeaderBg = Color(0xFFE7F1FD)
-    val explainBodyBg = Color(0xFFF7FAFF)
-    val explainBg = Color(0xFFECF4FD)
-    val explainBorder = Color(0xFFC2DAF6)
-    val explainTitle = Color(0xFF1E5799)
-    val explainText = Color(0xFF142A44)
+    // 考点还原卡片（暖琥珀金）
+    val pointHeaderBg: Color
+        @Composable get() = if (isDark()) Color(0xFF3A2B12) else Color(0xFFFBF1DA)
+    val pointBodyBg: Color
+        @Composable get() = if (isDark()) Color(0xFF281E0E) else Color(0xFFFFFCF5)
+    val pointBg: Color
+        @Composable get() = if (isDark()) Color(0xFF332610) else Color(0xFFFDF5E4)
+    val pointBorder: Color
+        @Composable get() = if (isDark()) Color(0xFF6E5120) else Color(0xFFEED9AD)
+    val pointTitle: Color
+        @Composable get() = if (isDark()) Color(0xFFF7C96E) else Color(0xFF8B5A08)
+    val pointText: Color
+        @Composable get() = if (isDark()) Color(0xFFF6E7C8) else Color(0xFF3A2707)
+
+    // 标准解析卡片（深邃蓝）
+    val explainHeaderBg: Color
+        @Composable get() = if (isDark()) Color(0xFF152C47) else Color(0xFFE7F1FD)
+    val explainBodyBg: Color
+        @Composable get() = if (isDark()) Color(0xFF0F2036) else Color(0xFFF7FAFF)
+    val explainBg: Color
+        @Composable get() = if (isDark()) Color(0xFF132740) else Color(0xFFECF4FD)
+    val explainBorder: Color
+        @Composable get() = if (isDark()) Color(0xFF2A5485) else Color(0xFFC2DAF6)
+    val explainTitle: Color
+        @Composable get() = if (isDark()) Color(0xFF8AC0FF) else Color(0xFF1E5799)
+    val explainText: Color
+        @Composable get() = if (isDark()) Color(0xFFDCEBFA) else Color(0xFF142A44)
 
     // 对错与强调色
-    val correctGreen = Color(0xFF1E7E5B)
-    val correctGreenBg = Color(0xFFEAF7F1)
-    val correctGreenBorder = Color(0xFF8DC8B5)
+    val correctGreen: Color
+        @Composable get() = if (isDark()) Color(0xFF6FE0AE) else Color(0xFF1E7E5B)
+    val correctGreenBg: Color
+        @Composable get() = if (isDark()) Color(0xFF153327) else Color(0xFFEAF7F1)
+    val correctGreenBorder: Color
+        @Composable get() = if (isDark()) Color(0xFF2F7D5E) else Color(0xFF8DC8B5)
 
-    val wrongRed = Color(0xFFD93829)
-    val wrongRedBg = Color(0xFFFDECEC)
-    val wrongRedBorder = Color(0xFFE39CA4)
+    val wrongRed: Color
+        @Composable get() = if (isDark()) Color(0xFFFF8A80) else Color(0xFFD93829)
+    val wrongRedBg: Color
+        @Composable get() = if (isDark()) Color(0xFF3D191B) else Color(0xFFFDECEC)
+    val wrongRedBorder: Color
+        @Composable get() = if (isDark()) Color(0xFF8C393F) else Color(0xFFE39CA4)
 
-    val highlightCoral = Color(0xFFD93829)
-    val warmGold = Color(0xFFC07A12)
-    val deepBlue = Color(0xFF1E5799)
-    val softIndigo = Color(0xFF6B5CE7)
+    val highlightCoral: Color
+        @Composable get() = if (isDark()) Color(0xFFFF8A80) else Color(0xFFD93829)
+    val warmGold: Color
+        @Composable get() = if (isDark()) Color(0xFFF5BE5B) else Color(0xFFC07A12)
+    val deepBlue: Color
+        @Composable get() = if (isDark()) Color(0xFF82BAFF) else Color(0xFF1E5799)
+    val softIndigo: Color
+        @Composable get() = if (isDark()) Color(0xFFA99EFF) else Color(0xFF6B5CE7)
 
     // 快捷入口柔色容器
-    val shortcutWrongBg = Color(0xFFFDE9E8)
-    val shortcutWrongTint = Color(0xFFD94A43)
-    val shortcutFavBg = Color(0xFFFFF3E0)
-    val shortcutFavTint = Color(0xFFC07A12)
-    val shortcutNoteBg = Color(0xFFEDE9FF)
-    val shortcutNoteTint = Color(0xFF6B5CE7)
-    val shortcutHistoryBg = Color(0xFFE7F6EF)
-    val shortcutHistoryTint = Color(0xFF1E7E5B)
-    val shortcutBuildBg = Color(0xFFE7F1FD)
-    val shortcutBuildTint = Color(0xFF1E5799)
+    val shortcutWrongBg: Color
+        @Composable get() = if (isDark()) Color(0xFF3B1B1D) else Color(0xFFFDE9E8)
+    val shortcutWrongTint: Color
+        @Composable get() = if (isDark()) Color(0xFFFF8A80) else Color(0xFFD94A43)
+    val shortcutFavBg: Color
+        @Composable get() = if (isDark()) Color(0xFF3A2A12) else Color(0xFFFFF3E0)
+    val shortcutFavTint: Color
+        @Composable get() = if (isDark()) Color(0xFFF5BE5B) else Color(0xFFC07A12)
+    val shortcutNoteBg: Color
+        @Composable get() = if (isDark()) Color(0xFF28224A) else Color(0xFFEDE9FF)
+    val shortcutNoteTint: Color
+        @Composable get() = if (isDark()) Color(0xFFA99EFF) else Color(0xFF6B5CE7)
+    val shortcutHistoryBg: Color
+        @Composable get() = if (isDark()) Color(0xFF153327) else Color(0xFFE7F6EF)
+    val shortcutHistoryTint: Color
+        @Composable get() = if (isDark()) Color(0xFF6FE0AE) else Color(0xFF1E7E5B)
+    val shortcutBuildBg: Color
+        @Composable get() = if (isDark()) Color(0xFF152C47) else Color(0xFFE7F1FD)
+    val shortcutBuildTint: Color
+        @Composable get() = if (isDark()) Color(0xFF82BAFF) else Color(0xFF1E5799)
 
     // 搜索设置四色序列（红、绿、金、蓝）
-    val filterChipColors = listOf(
-        Color(0xFFD94A38), // 红
-        Color(0xFF1E7E5B), // 绿
-        Color(0xFFC07A12), // 金
-        Color(0xFF2563B0), // 蓝
-    )
+    val filterChipColors: List<Color>
+        @Composable get() = if (isDark()) {
+            listOf(
+                Color(0xFFFF8A7A),
+                Color(0xFF6FE0AE),
+                Color(0xFFF5BE5B),
+                Color(0xFF82BAFF),
+            )
+        } else {
+            listOf(
+                Color(0xFFD94A38),
+                Color(0xFF1E7E5B),
+                Color(0xFFC07A12),
+                Color(0xFF2563B0),
+            )
+        }
 
     // 题型分组彩色圆点序列
-    val typeDotColors = listOf(
-        Color(0xFFE85D52),
-        Color(0xFF1E7E5B),
-        Color(0xFFD48917),
-        Color(0xFF2563B0),
-        Color(0xFF7B61D9),
-        Color(0xFF0E8A9B),
-    )
+    val typeDotColors: List<Color>
+        @Composable get() = if (isDark()) {
+            listOf(
+                Color(0xFFFF8A80),
+                Color(0xFF6FE0AE),
+                Color(0xFFF5BE5B),
+                Color(0xFF82BAFF),
+                Color(0xFFB39DFF),
+                Color(0xFF5CD6E6),
+            )
+        } else {
+            listOf(
+                Color(0xFFE85D52),
+                Color(0xFF1E7E5B),
+                Color(0xFFD48917),
+                Color(0xFF2563B0),
+                Color(0xFF7B61D9),
+                Color(0xFF0E8A9B),
+            )
+        }
 }
 
 internal fun Modifier.qbDashedBorder(
@@ -316,8 +379,11 @@ internal fun QbMarkdownOrHighlightedText(
             modifier = Modifier.fillMaxWidth(),
         )
     } else if (highlightTerms.isNotEmpty()) {
+        val highlightColor = QbSemanticPalette.highlightCoral
         Text(
-            text = remember(text, highlightTerms) { buildHighlightedText(text, highlightTerms) },
+            text = remember(text, highlightTerms, highlightColor) {
+                buildHighlightedText(text, highlightTerms, highlightColor)
+            },
             style = scaledStyle,
             color = textColor,
             modifier = Modifier.fillMaxWidth(),
@@ -332,7 +398,11 @@ internal fun QbMarkdownOrHighlightedText(
     }
 }
 
-internal fun buildHighlightedText(source: String, terms: List<String>): AnnotatedString {
+internal fun buildHighlightedText(
+    source: String,
+    terms: List<String>,
+    highlightColor: Color = Color(0xFFE05246),
+): AnnotatedString {
     if (source.isEmpty() || terms.isEmpty()) return AnnotatedString(source)
     val lower = source.lowercase()
     val marks = BooleanArray(source.length)
@@ -361,9 +431,9 @@ internal fun buildHighlightedText(source: String, terms: List<String>): Annotate
             while (i < marks.size && marks[i]) i++
             addStyle(
                 SpanStyle(
-                    color = QbSemanticPalette.highlightCoral,
+                    color = highlightColor,
                     fontWeight = FontWeight.Bold,
-                    background = QbSemanticPalette.highlightCoral.copy(alpha = 0.10f),
+                    background = highlightColor.copy(alpha = 0.10f),
                 ),
                 start,
                 i,
@@ -540,6 +610,25 @@ internal fun QbSearchIndexProgressBanner(
     }
 }
 
+// 有界配图 LRU 缓存（按像素估算上限 16 MiB），避免滑题/搜题反复查 SQLite 与全尺寸重复解码导致 OOM。
+private val qbQuestionImageCache =
+    object : android.util.LruCache<String, ImageBitmap>(16 * 1024 * 1024) {
+        override fun sizeOf(key: String, value: ImageBitmap): Int =
+            (value.width * value.height * 4).coerceAtLeast(1024)
+    }
+
+private fun decodeBoundedQuestionImage(bytes: ByteArray, maxEdgePx: Int = 1440): ImageBitmap? {
+    val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+    BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
+    if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return null
+    var sampleSize = 1
+    while (bounds.outWidth / (sampleSize * 2) >= maxEdgePx || bounds.outHeight / (sampleSize * 2) >= maxEdgePx) {
+        sampleSize *= 2
+    }
+    val opts = BitmapFactory.Options().apply { inSampleSize = sampleSize }
+    return BitmapFactory.decodeByteArray(bytes, 0, bytes.size, opts)?.asImageBitmap()
+}
+
 /** 题目配图预览 + 双指缩放/拖拽/双击复位大图查看器。 */
 @Composable
 internal fun QbQuestionImagesRow(
@@ -551,10 +640,14 @@ internal fun QbQuestionImagesRow(
 
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         imageIds.forEach { imgId ->
-            val bitmap by produceState<ImageBitmap?>(initialValue = null, key1 = imgId) {
+            val cached = remember(imgId) { qbQuestionImageCache.get(imgId) }
+            val bitmap by produceState<ImageBitmap?>(initialValue = cached, key1 = imgId) {
+                if (value != null) return@produceState
                 value = withContext(Dispatchers.IO) {
-                    db.getImageBytes(imgId)?.let { bytes ->
-                        runCatching { BitmapFactory.decodeByteArray(bytes, 0, bytes.size)?.asImageBitmap() }.getOrNull()
+                    qbQuestionImageCache.get(imgId) ?: db.getImageBytes(imgId)?.let { bytes ->
+                        runCatching { decodeBoundedQuestionImage(bytes) }.getOrNull()?.also { decoded ->
+                            qbQuestionImageCache.put(imgId, decoded)
+                        }
                     }
                 }
             }

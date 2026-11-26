@@ -56,16 +56,37 @@ internal object ImageRenderEngine {
                         drawMissingAssetPlaceholder(workCanvas, RectF(0f, 0f, workW.toFloat(), workH.toFloat()), "底图素材缺失")
                     } else if (regionCrop != null) {
                         val regionBmp = decodeRegion?.invoke(file, regionCrop, plan.workSize)
+                        val usedRegionDecoder = regionBmp != null
                         val decoded = regionBmp ?: run {
-                            // 若 provider/格式不支持 RegionDecoder，走全图解码后裁切
-                            val full = decodeAsset(file, ImageSize(workW, workH))
-                            full
+                            // 若 EXIF 旋转或格式不支持 RegionDecoder，按受限全图尺寸解码，
+                            // 下方按 regionCrop 等比换算 srcRect 裁切，绝不将整张未裁切原图直接压扁塞进裁切框。
+                            val docW = plan.documentSize.width.coerceAtLeast(1)
+                            val docH = plan.documentSize.height.coerceAtLeast(1)
+                            val maxPixels = 32_000_000.0
+                            val fullPixels = docW.toDouble() * docH.toDouble()
+                            val scale = if (fullPixels > maxPixels) sqrt(maxPixels / fullPixels) else 1.0
+                            val boundedTarget = ImageSize(
+                                max(1, (docW * scale).roundToInt()),
+                                max(1, (docH * scale).roundToInt()),
+                            )
+                            decodeAsset(file, boundedTarget)
                         }
                         try {
                             val p = Paint(bitmapPaint).apply {
                                 alpha = (baseLayer.opacity * 255f).roundToInt().coerceIn(0, 255)
                             }
-                            workCanvas.drawBitmap(decoded, null, RectF(0f, 0f, workW.toFloat(), workH.toFloat()), p)
+                            val srcRect = if (usedRegionDecoder) {
+                                null
+                            } else {
+                                val sx = decoded.width.toFloat() / plan.documentSize.width.coerceAtLeast(1).toFloat()
+                                val sy = decoded.height.toFloat() / plan.documentSize.height.coerceAtLeast(1).toFloat()
+                                val left = (regionCrop.left * sx).roundToInt().coerceIn(0, (decoded.width - 1).coerceAtLeast(0))
+                                val top = (regionCrop.top * sy).roundToInt().coerceIn(0, (decoded.height - 1).coerceAtLeast(0))
+                                val right = (regionCrop.right * sx).roundToInt().coerceIn(left + 1, decoded.width.coerceAtLeast(left + 1))
+                                val bottom = (regionCrop.bottom * sy).roundToInt().coerceIn(top + 1, decoded.height.coerceAtLeast(top + 1))
+                                Rect(left, top, right, bottom)
+                            }
+                            workCanvas.drawBitmap(decoded, srcRect, RectF(0f, 0f, workW.toFloat(), workH.toFloat()), p)
                         } finally {
                             decoded.recycle()
                         }

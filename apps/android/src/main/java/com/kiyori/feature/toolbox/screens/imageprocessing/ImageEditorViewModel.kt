@@ -1778,6 +1778,8 @@ internal class ImageEditorViewModel(
                     else -> "导入原图"
                 }
                 mutable.update { cur ->
+                    // CAS 重试时必须重置标记，避免首次尝试置 true、重试时失效分支返回 cur 却跳过回收。
+                    published = false
                     val curDoc = cur.effectiveDocument
                     val stillValid = isActive &&
                         previewSeq.get() == jobSeq &&
@@ -1871,6 +1873,7 @@ internal class ImageEditorViewModel(
                 }
                 var accepted = false
                 mutable.update { cur ->
+                    accepted = false
                     val curDoc = cur.effectiveDocument
                     if (isActive && cur.sessionId == targetSession && curDoc?.documentId == targetDocId && curDoc.filterPreviewBaseHash() == baseHash) {
                         accepted = true

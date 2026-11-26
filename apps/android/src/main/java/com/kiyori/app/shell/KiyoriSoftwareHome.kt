@@ -22,6 +22,7 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -121,7 +122,8 @@ internal fun KiyoriSoftwareHomePage(
                 .fillMaxSize()
                 .background(MaterialTheme.colorScheme.background)
                 .statusBarsPadding()
-                .padding(bottom = 72.dp),
+                .navigationBarsPadding()
+                .padding(bottom = 58.dp),
     ) {
         val layout = resolveKiyoriSoftwareHomeLayout(maxWidth.value)
         val heightLayout = resolveKiyoriSoftwareHomeHeightLayout(maxHeight.value)
@@ -490,9 +492,12 @@ private fun KiyoriSearchAiSegment(
     Surface(
         modifier =
             modifier
-                .width(KIYORI_HOME_MODE_SEGMENT_WIDTH_DP.dp)
+                .defaultMinSize(
+                    minWidth = KIYORI_HOME_MODE_SEGMENT_WIDTH_DP.dp,
+                    minHeight = KIYORI_HOME_MODE_SEGMENT_HEIGHT_DP.dp,
+                )
                 .height(KIYORI_HOME_MODE_SEGMENT_HEIGHT_DP.dp),
-        shape = RoundedCornerShape(11.dp),
+        shape = KiyoriUiShapes.control,
         color = Color.Transparent,
         border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.5f)),
     ) {
@@ -580,10 +585,9 @@ private fun KiyoriSearchAiSegmentOption(
             Text(
                 text = label,
                 style = MaterialTheme.typography.labelSmall,
-                fontSize = 10.sp,
-                lineHeight = 10.sp,
                 color = contentColor,
                 maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
             )
         }
     }

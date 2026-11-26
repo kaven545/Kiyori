@@ -48,6 +48,12 @@ class DesignThemeContractsTest(unittest.TestCase):
                 if name in ("android:windowLightStatusBar", "android:windowLightNavigationBar"):
                     self.assertEqual(value, "true" if mode == "Light" else "false")
                     continue
+                if name in ("android:windowActivityTransitions", "android:windowContentTransitions"):
+                    self.assertEqual(value, "false")
+                    continue
+                if name == "android:windowAnimationStyle":
+                    self.assertEqual(value, "@null")
+                    continue
                 role = "background" if name in ("android:colorBackground", "android:windowBackground") else name.removeprefix("color")
                 role = role[0].lower() + role[1:]
                 actual = resources[value.removeprefix("@color/")] if value.startswith("@color/") else value.lstrip("#").upper()

@@ -209,7 +209,7 @@ class ApplicationNetworkProxyContractTest(unittest.TestCase):
         self.assertIn("LazyColumn", page)
         self.assertIn("colors.accent.copy(alpha = 0.14f)", page)
         self.assertIn("this.selected = selected", page)
-        self.assertIn("最多保留 1000 条，核心重复输出按一秒窗口合并，请求失败逐条保留。", page)
+        self.assertIn("显示 ${visibleLogs.size}/${activeLogs.size} 条（最新在前）。顶部复制和导出始终包含全部 ${proxyLogs.size} 条保留记录（按发生正序，不受筛选影响）；凭据、订阅地址和私有路径已自动脱敏。", page)
 
     def test_extension_script_long_press_uses_the_shared_proxy_rule_owner(self) -> None:
         screen = self.read_operit("apps/android/src/main/java/com/kiyori/feature/extensions/screens/PackageManagerScreen.kt")

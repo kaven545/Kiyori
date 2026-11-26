@@ -11,6 +11,8 @@
 - 当前网站显式禁用 Kiyori 内嵌代理对该完整域名及其子域名生效，但不绕过仍适用于 Kiyori 的 Android 系统 VPN 或 HTTP/PAC 代理。
 - 网站配置从当前文档已观察、未被广告规则拦截的 HTTP(S) 请求列出跨域资源，可逐项添加或移除直连域名。规则仍属于唯一 `WebSessionBrowserSettingsStore`，不猜测父域、不自动扩大旁路、不复制代理配置。AndroidX `ProxyController` 进程共享且按请求目标匹配，因此同一域名在其他标签也直连，主站规则不会隐式覆盖第三方 CDN/iframe。应用完成后仅刷新仍处于原文档的受影响会话；失败写入浏览器诊断并提示，不能误刷新后来选中的标签。
 - 加密配置跨进程读取时同时比较文件 metadata 与加密头/随机 IV，避免播放器进程读到旧保存结果。
+- 非导出同 UID 的 `KiyoriNetworkProxyBridgeProvider`（`${applicationId}.network.proxy.bridge`）向 `:nightmare` 与 `:reader` 独立进程提供主进程 Mihomo 代理端点与路由快照桥接；隔离进程不自行启动第二份 Mihomo 实例，也不持有解密后的订阅凭据。
+- `testActiveProxyConnection` 仅在配置校验与核心就绪阶段持有 `mutationMutex`，真实 20 秒 HTTP 连通性探测在锁外执行，避免测速期间阻塞全应用其他模块的代理路由查询。
 - 下载任务在 HEAD、Range、分段和重试之间冻结一个路由快照；URLConnection 与 OkHttp 使用相同的 loopback/私网旁路规则。
 
 ## 订阅与进程边界

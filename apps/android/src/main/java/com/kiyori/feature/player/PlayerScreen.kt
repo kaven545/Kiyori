@@ -44,6 +44,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
+import androidx.lifecycle.repeatOnLifecycle
 import com.kiyori.runtime.player.PlayerSession
 import com.kiyori.runtime.player.PlayerSettingsStore
 import com.kiyori.runtime.player.PlayerSurfaceRole
@@ -144,19 +145,29 @@ internal fun PlayerScreen(
             unlockButtonsVisible = false
         }
     }
-    LaunchedEffect(context) {
-        var previousBytes = readTotalTrafficBytes()
-        var previousTimestamp = SystemClock.elapsedRealtime()
-        while (true) {
-            delay(1_000)
-            val currentBytes = readTotalTrafficBytes()
-            val currentTimestamp = SystemClock.elapsedRealtime()
-            val elapsedMillis = (currentTimestamp - previousTimestamp).coerceAtLeast(1L)
-            networkSpeedBytesPerSecond =
-                ((currentBytes - previousBytes).coerceAtLeast(0L) * 1_000L) / elapsedMillis
-            batteryAndTime = readBatteryAndTime(context)
-            previousBytes = currentBytes
-            previousTimestamp = currentTimestamp
+    val lifecycleOwner = androidx.lifecycle.compose.LocalLifecycleOwner.current
+    // 仅在控制栏可见且页面处于 STARTED 生命周期时轮询网速与电量，且将 Binder IPC 移至 IO 线程，
+    // 消除全屏静默播放或退到后台时的每秒主线程采样与整页重组。
+    LaunchedEffect(context, lifecycleOwner, controlsVisible) {
+        if (!controlsVisible) return@LaunchedEffect
+        lifecycleOwner.lifecycle.repeatOnLifecycle(androidx.lifecycle.Lifecycle.State.STARTED) {
+            var previousBytes = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { readTotalTrafficBytes() }
+            var previousTimestamp = SystemClock.elapsedRealtime()
+            batteryAndTime = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { readBatteryAndTime(context) }
+            while (true) {
+                delay(1_000)
+                val (currentBytes, nextBattery) =
+                    kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                        readTotalTrafficBytes() to readBatteryAndTime(context)
+                    }
+                val currentTimestamp = SystemClock.elapsedRealtime()
+                val elapsedMillis = (currentTimestamp - previousTimestamp).coerceAtLeast(1L)
+                networkSpeedBytesPerSecond =
+                    ((currentBytes - previousBytes).coerceAtLeast(0L) * 1_000L) / elapsedMillis
+                batteryAndTime = nextBattery
+                previousBytes = currentBytes
+                previousTimestamp = currentTimestamp
+            }
         }
     }
 
@@ -309,6 +320,29 @@ internal fun PlayerScreen(
                     fontSize = 12.sp,
                     lineHeight = 17.sp,
                 )
+                Spacer(Modifier.height(14.dp))
+                androidx.compose.foundation.layout.Row(
+                    horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    state.request?.let { currentRequest ->
+                        androidx.compose.material3.FilledTonalButton(
+                            onClick = { session.open(currentRequest, state.presentation) },
+                        ) {
+                            Text("重试")
+                        }
+                    }
+                    androidx.compose.material3.OutlinedButton(
+                        onClick = { showPlaybackLog = true },
+                    ) {
+                        Text("诊断日志", color = Color.White)
+                    }
+                    androidx.compose.material3.TextButton(
+                        onClick = onBack,
+                    ) {
+                        Text("返回", color = Color.White.copy(alpha = 0.85f))
+                    }
+                }
             }
         }
         AnimatedVisibility(

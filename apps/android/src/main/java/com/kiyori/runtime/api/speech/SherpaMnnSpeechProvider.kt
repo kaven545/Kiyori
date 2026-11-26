@@ -25,6 +25,7 @@ import kotlin.math.log10
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -49,7 +50,7 @@ class SherpaMnnSpeechProvider(private val context: Context) : SpeechService {
     private var stream: OnlineStream? = null
     private var audioRecord: AudioRecord? = null
     private var recordingJob: Job? = null
-    private val scope = CoroutineScope(Dispatchers.Default)
+    private val scope = CoroutineScope(kotlinx.coroutines.SupervisorJob() + Dispatchers.Default)
 
     private val _recognitionState = MutableStateFlow(SpeechService.RecognitionState.UNINITIALIZED)
     override val currentState: SpeechService.RecognitionState
@@ -618,37 +619,32 @@ class SherpaMnnSpeechProvider(private val context: Context) : SpeechService {
     }
 
     override fun shutdown() {
-        runBlocking {
-            try {
-                cancelRecognition()
-            } catch (_: Exception) {
+        recordingJob?.cancel()
+        recordingJob = null
+        val audioRecordToRelease = audioRecord
+        audioRecord = null
+        runCatching { audioRecordToRelease?.stop() }
+        runCatching { audioRecordToRelease?.release() }
+        val streamToRelease = stream
+        stream = null
+        val vadToRelease = vad
+        vad = null
+        val sileroToClose = sileroVad
+        sileroVad = null
+        val recognizerToRelease = recognizer
+        recognizer = null
+        _isInitialized.value = false
+        _recognitionState.value = SpeechService.RecognitionState.UNINITIALIZED
+        _volumeLevelFlow.value = 0f
+        _recognitionResult.value = SpeechService.RecognitionResult(text = "", isFinal = false, confidence = 0f)
+        scope.cancel()
+        if (streamToRelease != null || vadToRelease != null || sileroToClose != null || recognizerToRelease != null) {
+            CoroutineScope(Dispatchers.IO).launch {
+                runCatching { streamToRelease?.release() }
+                runCatching { vadToRelease?.release() }
+                runCatching { sileroToClose?.close() }
+                runCatching { recognizerToRelease?.release() }
             }
-            withContext(Dispatchers.IO) {
-                try {
-                    stream?.release()
-                } catch (_: Exception) {
-                }
-                stream = null
-                try {
-                    vad?.release()
-                } catch (_: Exception) {
-                }
-                vad = null
-                try {
-                    sileroVad?.close()
-                } catch (_: Exception) {
-                }
-                sileroVad = null
-                try {
-                    recognizer?.release()
-                } catch (_: Exception) {
-                }
-                recognizer = null
-            }
-            _isInitialized.value = false
-            _recognitionState.value = SpeechService.RecognitionState.UNINITIALIZED
-            _volumeLevelFlow.value = 0f
-            _recognitionResult.value = SpeechService.RecognitionResult(text = "", isFinal = false, confidence = 0f)
         }
     }
 

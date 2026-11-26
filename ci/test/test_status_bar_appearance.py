@@ -73,7 +73,9 @@ class StatusBarAppearanceTest(unittest.TestCase):
             M05A3_APP_THEME_PATH, "KiyoriStatusBarAppearanceScope {", "run {",
         )))
         self.assertTrue(any("enclose both" in error for error in self.mutated(
-            M05A3_APP_THEME_PATH, "        CompositionLocalProvider(", "    }\n    run {\n        CompositionLocalProvider(",
+            M05A3_APP_THEME_PATH,
+            "        com.kiyori.design.theme.KiyoriTheme(",
+            "    }\n    run {\n        com.kiyori.design.theme.KiyoriTheme(",
         )))
 
     def test_extra_window_writes_and_duplicate_state_owners_are_rejected(self) -> None:

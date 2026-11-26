@@ -105,18 +105,19 @@ impl CommittedResponsesStream {
             self.abandon();
             return Err(CommitError::InvalidEvent);
         };
-        if self
+        if let Some(cursor) = self
             .committed
             .as_ref()
-            .is_some_and(|cursor| sequence <= cursor.sequence_number)
+            .filter(|cursor| sequence <= cursor.sequence_number)
         {
             // 重复只能交给唯一 writer 核对其已存原字节；本核心没有第二份历史账本。
+            let expected_response_id = cursor.response_id.clone();
             let remote = parsed
                 .get("response")
                 .and_then(|value| value.get("id"))
                 .or_else(|| parsed.get("response_id"));
             let response_id = match remote {
-                None | Some(Value::Null) => self.committed.as_ref().unwrap().response_id.clone(),
+                None | Some(Value::Null) => expected_response_id.clone(),
                 Some(Value::String(value)) if !value.trim().is_empty() && value.len() <= 4096 => {
                     value.trim().to_owned()
                 }
@@ -125,7 +126,7 @@ impl CommittedResponsesStream {
                     return Err(CommitError::InvalidEvent);
                 }
             };
-            if response_id != self.committed.as_ref().unwrap().response_id {
+            if response_id != expected_response_id {
                 self.abandon();
                 return Err(CommitError::IdentityConflict);
             }

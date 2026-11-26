@@ -1610,8 +1610,8 @@ private fun AiCopilotInspector(
                 Icon(Icons.Outlined.CheckCircle, null, modifier = Modifier.size(16.dp), tint = MaterialTheme.colorScheme.onSecondaryContainer)
                 Spacer(Modifier.width(6.dp))
                 Text(msg, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSecondaryContainer, modifier = Modifier.weight(1f))
-                IconButton(onClick = workspace::clearSmartTaskNotice, modifier = Modifier.size(28.dp)) {
-                    Icon(Icons.Outlined.Close, null, modifier = Modifier.size(14.dp))
+                IconButton(onClick = workspace::clearSmartTaskNotice, modifier = Modifier.size(48.dp)) {
+                    Icon(Icons.Outlined.Close, contentDescription = "关闭提示", modifier = Modifier.size(16.dp))
                 }
             }
         }
@@ -1622,8 +1622,8 @@ private fun AiCopilotInspector(
                 Icon(Icons.Outlined.ErrorOutline, null, modifier = Modifier.size(16.dp), tint = MaterialTheme.colorScheme.onErrorContainer)
                 Spacer(Modifier.width(6.dp))
                 Text(err, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onErrorContainer, modifier = Modifier.weight(1f))
-                IconButton(onClick = workspace::clearSmartTaskNotice, modifier = Modifier.size(28.dp)) {
-                    Icon(Icons.Outlined.Close, null, modifier = Modifier.size(14.dp))
+                IconButton(onClick = workspace::clearSmartTaskNotice, modifier = Modifier.size(48.dp)) {
+                    Icon(Icons.Outlined.Close, contentDescription = "关闭提示", modifier = Modifier.size(16.dp))
                 }
             }
         }

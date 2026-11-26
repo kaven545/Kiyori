@@ -611,13 +611,13 @@ android {
                 "**/libplc4.so", "**/libplds4.so", "**/libsmime3.so", "**/libsoftokn3.so", "**/libsqlite3.so", "**/libssl3.so")
             // These files are launched as standalone PIE executables. Stripping the packaged
             // files changes their verified bytes and breaks the runtime provenance contract.
+            // libnmjs.so 与 libnmqnn.so 由 CMake 从源码构建且审计脚本仅校验导出符号，不锁字节哈希，
+            // 允许 AGP 剥离其 ~7.4 MiB DWARF 调试段以显著缩减 APK 体积。
             keepDebugSymbols +=
                 setOf(
                     "**/libkiyori_mihomo.so",
                     "**/libkiyori_mihomo_launcher.so",
                     "**/libnightmare_diffusion_core.so",
-                    "**/libnmjs.so",
-                    "**/libnmqnn.so",
                     "**/libfoxlet.so",
                 )
         }
@@ -649,7 +649,10 @@ android {
             // Fix for duplicate Netty files
             excludes += "META-INF/io.netty.versions.properties"
             excludes += "META-INF/INDEX.LIST"
-            
+            // 清理第三方库误打包进 APK 根路径/META-INF 的 IDE 格式配置、变更日志与 Maven 元数据
+            excludes += "jieba.java.code.style.xml"
+            excludes += "META-INF/legado-md3/CHANGES"
+            excludes += "META-INF/legado-md3/maven/**"
         }
     }
 val verifyPlayerNativeInputs =
@@ -658,9 +661,11 @@ val verifyPlayerNativeInputs =
         val mpvThinAar = layout.projectDirectory.file("libs/mpv-player-arm64.aar")
         val ffmpegArm64Aar = layout.projectDirectory.file("libs/ffmpeg-kit-player-arm64.aar")
         val gplv3License = rootProject.layout.projectDirectory.file("LICENSE")
+        val verificationStamp = layout.buildDirectory.file("intermediates/player-native-inputs.verified")
         inputs.file(mpvThinAar)
         inputs.file(ffmpegArm64Aar)
         inputs.file(gplv3License)
+        outputs.file(verificationStamp)
         doLast {
             val mpvAar = mpvThinAar.asFile
             check(mpvAar.isFile) {
@@ -882,6 +887,9 @@ val verifyPlayerNativeInputs =
                     "libffmpegkit.so lacks wrapper marker $playerFfmpegKitWrapperMarker"
                 }
             }
+            val stampFile = verificationStamp.get().asFile
+            stampFile.parentFile?.mkdirs()
+            stampFile.writeText("mpv=$mpvSha256\nffmpeg=$ffmpegSha256\n")
         }
     }
 
@@ -1095,6 +1103,24 @@ tasks.matching { task -> task.name == "assembleDebug" }.configureEach {
     )
 }
 
+    // 仅保留应用本体、内置阅读（zh/zh-rCN/zh-rHK/zh-rTW）、内置图片生成（zh/ru）与终端（en）声明的语言资源，
+    // 剔除第三方库附带的 ~80 种未支持语言，直接缩减无压缩存储的 resources.arsc 体积并保留应用内切换语种能力。
+    androidResources.localeFilters +=
+        listOf(
+            "zh",
+            "zh-rCN",
+            "zh-rHK",
+            "zh-rTW",
+            "en",
+            "es",
+            "id",
+            "in",
+            "ko",
+            "ms",
+            "pt",
+            "pt-rBR",
+            "ru",
+        )
     // lo_apkentry 直接 mmap assets，必须 STORE；最终 APK 审计逐项验证。
     androidResources.noCompress += listOf("xml", "xcd", "ui", "patch", "rdb", "svg", "sample", "LGPL", "MPL", "zip",
         "COPYING", "LICENSE", "NOTICE", "bootstraprc", "fundamentalrc", "unorc", "versionrc", "empty",
@@ -1140,7 +1166,7 @@ val buildNativeRuntime =
         cargoWorkspaceFile.set(rootProject.layout.projectDirectory.file("Cargo.toml"))
         cargoToolchainFile.set(rootProject.layout.projectDirectory.file("rust-toolchain.toml"))
         rustSourceDirectory.set(rootProject.layout.projectDirectory.dir("crates/kiyori_runtime_jni/src"))
-        dependencyInputs.from(rootProject.file("crates/kiyori_core/Cargo.toml"), rootProject.file("crates/kiyori_core/src"), rootProject.file("tools/android/test"))
+        dependencyInputs.from(rootProject.file("crates/kiyori_core/Cargo.toml"), rootProject.file("crates/kiyori_core/src"))
         libraryName.set("kiyori_runtime_jni")
         rustTarget.set("aarch64-linux-android")
         rustToolchain.set("1.100.0")
@@ -1368,29 +1394,22 @@ dependencies {
     implementation(libs.filament.android)
     implementation(libs.filament.gltfio)
     implementation(libs.filament.utils)
-    implementation(libs.androidx.ui.graphics.android)
     // Fixed vendored JARs remain globbed. The two generated player AARs are explicit and own
     // disjoint native names, including one C++ runtime built with the same toolchain as libmpv.
     implementation(files("libs/smart-exception-common-0.2.1.jar"))
     implementation(files("libs/smart-exception-java-0.2.1.jar"))
     implementation(files("libs/mpv-player-arm64.aar"))
     implementation(files("libs/ffmpeg-kit-player-arm64.aar"))
-    implementation(libs.androidx.runtime.android)
-    implementation(libs.androidx.ui.text.android)
-    implementation(libs.androidx.animation.android)
-    implementation(libs.androidx.ui.android)
     implementation(libs.androidx.activity.ktx)
 
     // Desugaring support for modern Java APIs on older Android
     coreLibraryDesugaring(libs.desugar.jdk)
 
-    // ML Kit - 文本识别
+    // ML Kit - 文本识别（仅保留 OCRUtils 实际暴露的 Latin/中文/日文/韩文模型）
     implementation(libs.mlkit.text.recognition)
-    // ML Kit - 多语言识别支持
     implementation(libs.mlkit.text.chinese)
     implementation(libs.mlkit.text.japanese)
     implementation(libs.mlkit.text.korean)
-    implementation(libs.mlkit.text.devanagari)
     
     implementation(libs.zxing.core)
     // 扫码只增加相机预览与生命周期，识别复用已内置的离线 ZXing。
@@ -1411,9 +1430,6 @@ dependencies {
     implementation(libs.commons.compress)
     implementation(libs.commons.io) // 添加Apache Commons IO
     
-    // 图片处理库
-    implementation(libs.glide) // 用于处理图像
-    
     // libsu - root access library
     implementation(libs.libsu.core)
     implementation(libs.libsu.service)
@@ -1421,9 +1437,6 @@ dependencies {
     
     // Add missing SVG support
     implementation(libs.androidsvg)
-    
-    // Add missing GIF support for Markwon
-    implementation(libs.android.gif)
     
     // Image Cropper for background image cropping
     implementation(libs.image.cropper)
@@ -1440,7 +1453,6 @@ dependencies {
     implementation(libs.androidx.webkit)
 
     // Document conversion libraries
-    implementation(libs.itextg)
     implementation(libs.pdfbox)
     implementation(libs.jsch)
     implementation(libs.zip4j)
@@ -1469,9 +1481,6 @@ dependencies {
     implementation(libs.kotlin.reflect)
     implementation(libs.kotlin.parcelize.runtime)
     
-    // UUID dependencies
-    implementation(libs.uuid)
-    
     // Gson for JSON parsing
     implementation(libs.gson)
 
@@ -1499,7 +1508,6 @@ dependencies {
     // ObjectBox
     implementation(libs.objectbox.kotlin)
     kapt(libs.objectbox.processor)
-    implementation(libs.commons.compress.v2)
     implementation(libs.junrar)
 
     // Compose dependencies - use BOM for version consistency
@@ -1556,9 +1564,8 @@ dependencies {
     implementation(libs.work.runtime.ktx)
 
     // Network dependencies
-    // 间接依赖同样处理安全公告：BOM 保持 Jackson 3 同族一致，Guava 分开保持 Android/JVM 变体。
-    // 不使用 force 或静默替代；解析图、MCP/序列化与完整 JVM 矩阵共同验证兼容性。
-    implementation(platform(libs.jackson.bom))
+    // 间接依赖同样处理安全公告：Guava 分开保持 Android/JVM 变体。
+    // 不使用 force 或静默替代；解析图、序列化与完整 JVM 矩阵共同验证兼容性。
     constraints {
         implementation(libs.guava.android) {
             because("Fix unsafe deserialization allocation in older transitive Guava versions")
@@ -1612,8 +1619,7 @@ dependencies {
     implementation(libs.xmlbeans)
     implementation(libs.curvesapi)
 
-    // Kotlin logging
-    implementation(libs.kotlin.logging)
+    // SLF4J logging binding (for Apache POI, SSHD, FTPServer, MINA, HNSWLib)
     implementation(libs.slf4j.api)
     implementation(libs.slf4j.simple)
 
@@ -1684,8 +1690,6 @@ dependencies {
     implementation(libs.coroutines.core)
     implementation(libs.coroutines.android)
 
-    implementation(libs.mcp.sdk)
-    
     // PDFBox Android still declares the older jdk15to18 line. Keep one current
     // BouncyCastle family so PKIX, utility, and provider classes cannot diverge.
     configurations.all {
@@ -1694,23 +1698,10 @@ dependencies {
         exclude(group = "org.bouncycastle", module = "bcutil-jdk15to18")
     }
 
-    // Security
-    implementation(libs.security.crypto)
-    
     // BouncyCastle - explicitly include jdk18on version to avoid conflicts
     implementation(libs.bouncycastle.bcprov)
     implementation(files(sanitizeBcpkix.flatMap { it.archiveFile }).builtBy(sanitizeBcpkix))
     implementation(libs.bouncycastle.bcutil)
-
-    // Retrofit
-    implementation(libs.retrofit)
-    implementation(libs.retrofit.moshi)
-    implementation(libs.moshi.kotlin)
-    implementation(libs.okhttp.logging)
-
-
-    // Accompanist
-    implementation(libs.accompanist.systemuicontroller)
 
     // Glance for Widgets (Compose for Widgets)
     implementation(libs.glance.appwidget)

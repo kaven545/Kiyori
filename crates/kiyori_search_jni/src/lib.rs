@@ -91,6 +91,39 @@ pub extern "system" fn Java_com_kiyori_platform_search_KiyoriNativeSearch_search
         .unwrap_or(std::ptr::null_mut())
 }
 
+const MAX_PATH_UNITS: i32 = 64 * 1024;
+const MAX_PATTERN_UNITS: i32 = kiyori_search::MAX_PATTERN_BYTES as i32;
+
+/// 使用 JNI 原生 GetStringLength（无反射、无局部引用）在拷贝前检查长度上限，
+/// 并通过 cesu8 严格拒绝孤立 UTF-16 代理项，与 kiyori_runtime_jni 边界契约保持一致。
+fn read_java_string(
+    env: &mut JNIEnv,
+    source: &JString,
+    max_units: i32,
+    label: &str,
+) -> Result<String, String> {
+    if source.is_null() {
+        return Err(format!("failed to read {label}: null string"));
+    }
+    let raw_env = env.get_raw();
+    // SAFETY: source 已确认非空且为有效 JString，raw_env 为当前线程有效 JNIEnv*。
+    let length = unsafe {
+        let get_len = (**raw_env)
+            .GetStringLength
+            .ok_or_else(|| format!("failed to read {label}: missing GetStringLength"))?;
+        get_len(raw_env, source.as_raw())
+    };
+    if length < 0 || length > max_units {
+        return Err("search pattern input exceeds supported limits".into());
+    }
+    let java = env
+        .get_string(source)
+        .map_err(|error| format!("failed to read {label}: {error}"))?;
+    cesu8::from_java_cesu8(java.to_bytes())
+        .map(|value| value.into_owned())
+        .map_err(|_| format!("failed to read {label}: invalid UTF-16 surrogate"))
+}
+
 #[allow(clippy::too_many_arguments)]
 fn read_request(
     env: &mut JNIEnv,
@@ -102,31 +135,33 @@ fn read_request(
     context_lines: usize,
     max_results: usize,
 ) -> Result<SearchRequest, String> {
-    let path: String = env
-        .get_string(&path)
-        .map_err(|error| format!("failed to read path: {error}"))?
-        .into();
-    let file_pattern: String = env
-        .get_string(&file_pattern)
-        .map_err(|error| format!("failed to read file pattern: {error}"))?
-        .into();
+    let path = read_java_string(env, &path, MAX_PATH_UNITS, "path")?;
+    let file_pattern = read_java_string(env, &file_pattern, MAX_PATH_UNITS, "file pattern")?;
+    if patterns.is_null() {
+        return Err("pattern is required".into());
+    }
     let count = env
         .get_array_length(&patterns)
         .map_err(|error| format!("failed to read pattern count: {error}"))?;
-    if count as usize > kiyori_search::MAX_PATTERNS {
+    if count < 0 || count as usize > kiyori_search::MAX_PATTERNS {
         return Err("search pattern input exceeds supported limits".into());
     }
     let mut values = Vec::with_capacity(count as usize);
     let mut pattern_bytes = 0usize;
     for index in 0..count {
         // 每个 pattern 的局部引用随 frame 回收，长数组不能耗尽 JNI local reference table。
-        let value: String = env
-            .with_local_frame(4, |env| -> jni::errors::Result<String> {
+        let value = env
+            .with_local_frame(4, |env| -> Result<Result<String, String>, jni::errors::Error> {
                 let object = env.get_object_array_element(&patterns, index)?;
                 let string = JString::from(object);
-                Ok(env.get_string(&string)?.into())
+                Ok(read_java_string(
+                    env,
+                    &string,
+                    MAX_PATTERN_UNITS,
+                    &format!("pattern {index}"),
+                ))
             })
-            .map_err(|error| format!("failed to read pattern {index}: {error}"))?;
+            .map_err(|error| format!("failed to read pattern {index}: {error}"))??;
         pattern_bytes = pattern_bytes.saturating_add(value.len());
         if pattern_bytes > kiyori_search::MAX_PATTERN_BYTES {
             return Err("search pattern input exceeds supported limits".into());
@@ -147,4 +182,31 @@ fn read_request(
         context_lines,
         max_results,
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn encode_preserves_wire_contract_for_success_and_error() {
+        let ok = encode(Ok(kiyori_search::SearchResponse {
+            files_searched: 2,
+            blocks: vec![kiyori_search::SearchBlock {
+                file_path: "a.txt".into(),
+                first_match_line: 3,
+                line_content: "hit".into(),
+                match_context: "ctx".into(),
+                match_count: 1,
+            }],
+        }));
+        assert!(ok.contains("\"success\":true"));
+        assert!(ok.contains("\"filesSearched\":2"));
+        assert!(ok.contains("\"firstMatchLine\":3"));
+
+        let err = encode(Err("invalid input".into()));
+        assert!(err.contains("\"success\":false"));
+        assert!(err.contains("\"error\":\"invalid input\""));
+        assert!(err.contains("\"blocks\":[]"));
+    }
 }

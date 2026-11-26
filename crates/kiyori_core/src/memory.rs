@@ -12,7 +12,7 @@ pub struct ChunkSpan {
     pub end: usize,
 }
 
-/// 偏移使用 UTF-16 单元，Android 与 Dart 均可直接切片；绝不按 UTF-8 字节切正文。
+/// 偏移使用 UTF-16 单元，Android Kotlin 可直接切片；绝不按 UTF-8 字节切正文。
 pub fn plan_document(text: &str) -> Result<Vec<ChunkSpan>, &'static str> {
     if text.trim().is_empty() {
         return Err("MEMORY_DOCUMENT_EMPTY");
@@ -37,8 +37,15 @@ pub fn plan_document(text: &str) -> Result<Vec<ChunkSpan>, &'static str> {
                 end -= 1;
             }
         }
-        let part = String::from_utf16(&units[start..end]).map_err(|_| "MEMORY_INVALID_UTF16")?;
-        if !part.trim().is_empty() {
+        // 零分配校验 UTF-16 合法性并检测非空白字符，替代逐块 String::from_utf16 临时分配。
+        let mut has_non_whitespace = false;
+        for decoded in char::decode_utf16(units[start..end].iter().copied()) {
+            let ch = decoded.map_err(|_| "MEMORY_INVALID_UTF16")?;
+            if !ch.is_whitespace() {
+                has_non_whitespace = true;
+            }
+        }
+        if has_non_whitespace {
             spans.push(ChunkSpan { start, end });
         }
         if end == units.len() {

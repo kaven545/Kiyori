@@ -110,7 +110,7 @@ pub extern "system" fn Java_com_kiyori_platform_ai_KiyoriResponsesCore_compileRe
     })
 }
 
-/// 实际 Android 请求与 Flutter 使用同一完整编译链；两个字符串均在复制前检查上限。
+/// 实际 Android 请求走同一完整编译链；两个字符串均在复制前检查上限。
 #[unsafe(no_mangle)]
 pub extern "system" fn Java_com_kiyori_platform_ai_KiyoriResponsesCore_compileModelRequest(
     mut env: JNIEnv,
@@ -203,11 +203,22 @@ fn run_operation(
 }
 
 fn read_string(env: &mut JNIEnv, source: &JString, max_units: i32) -> Result<String, String> {
-    // UTF-16 code units 是 UTF-8 字节数的下界；在复制整个请求前先拒绝超限输入。
-    let length = env
-        .call_method(source, "length", "()I", &[])
-        .and_then(|value| value.i())
-        .map_err(|_| "RESPONSES_JNI_INVALID_STRING")?;
+    if source.is_null() {
+        return Err("RESPONSES_JNI_INVALID_STRING".into());
+    }
+    // UTF-16 code units 是 UTF-8 字节数的下界；使用 JNI 原生 GetStringLength（无反射、无局部引用）
+    // 在复制整个请求前先拒绝超限输入。
+    let raw_env = env.get_raw();
+    // SAFETY: source 已判非空且为有效 JString，raw_env 为当前线程有效 JNIEnv*。
+    let length = unsafe {
+        let get_len = (**raw_env)
+            .GetStringLength
+            .ok_or("RESPONSES_JNI_INVALID_STRING")?;
+        get_len(raw_env, source.as_raw())
+    };
+    if length < 0 {
+        return Err("RESPONSES_JNI_INVALID_STRING".into());
+    }
     if length > max_units {
         return Err("RESPONSES_REQUEST_LIMIT".into());
     }

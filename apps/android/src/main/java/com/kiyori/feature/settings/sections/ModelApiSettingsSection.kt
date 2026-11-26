@@ -977,7 +977,7 @@ fun ModelApiSettingsSection(
                                         IconButton(onClick = { showEndpointDialog = true }) {
                                             Icon(
                                                 imageVector = Icons.Default.KeyboardArrowDown,
-                                                contentDescription = null,
+                                                contentDescription = stringResource(R.string.api_endpoint),
                                                 tint = MaterialTheme.colorScheme.primary
                                             )
                                         }

@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
@@ -164,7 +165,11 @@ internal fun KiyoriMinusOnePage(
     ) {
         KiyoriMinusOneTopBar(onClose = onClose)
         Column(
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp),
+            modifier =
+                Modifier
+                    .fillMaxWidth()
+                    .navigationBarsPadding()
+                    .padding(horizontal = 12.dp, vertical = 8.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             KiyoriMinusOneDataSection(
@@ -235,7 +240,7 @@ private fun KiyoriMinusOneDataSection(
         modifier = Modifier.padding(start = 18.dp),
     )
     Card(
-        shape = RoundedCornerShape(18.dp),
+        shape = KiyoriUiShapes.card,
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
         modifier = Modifier.fillMaxWidth(),
     ) {
@@ -325,7 +330,7 @@ private fun KiyoriMinusOneDataSection(
 @Composable
 internal fun KiyoriMinusOneQuickToolsSection(onAction: (KiyoriMinusOneQuickToolAction) -> Unit) {
     Card(
-        shape = RoundedCornerShape(18.dp),
+        shape = KiyoriUiShapes.card,
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
         modifier = Modifier.fillMaxWidth(),
     ) {

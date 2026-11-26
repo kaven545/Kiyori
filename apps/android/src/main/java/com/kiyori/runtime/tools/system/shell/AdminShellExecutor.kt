@@ -10,6 +10,7 @@ import com.kiyori.runtime.tools.system.AndroidPermissionLevel
 import com.kiyori.runtime.tools.system.ShellIdentity
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.callbackFlow
@@ -165,56 +166,48 @@ private class AdminShellProcess(
     private val command: String,
     private val executor: AdminShellExecutor
 ) : ShellProcess {
-    private var completed = false
-    private var exitCode = -1
-    private var result: ShellExecutor.CommandResult? = null
-    
-    init {
-        // 异步执行命令
-        CoroutineScope(Dispatchers.IO).launch {
-            result = executor.executeCommand(command, ShellIdentity.DEFAULT)
-            exitCode = result?.exitCode ?: -1
-            completed = true
+    private val completion = kotlinx.coroutines.CompletableDeferred<ShellExecutor.CommandResult>()
+    private val processScope = CoroutineScope(kotlinx.coroutines.SupervisorJob() + Dispatchers.IO)
+    private val job =
+        processScope.launch {
+            val outcome =
+                try {
+                    executor.executeCommand(command, ShellIdentity.DEFAULT)
+                } catch (cancelled: kotlinx.coroutines.CancellationException) {
+                    completion.complete(ShellExecutor.CommandResult(false, "", "Cancelled", -1))
+                    throw cancelled
+                } catch (error: Throwable) {
+                    ShellExecutor.CommandResult(false, "", error.message ?: error.javaClass.simpleName, -1)
+                }
+            completion.complete(outcome)
         }
-    }
-    
+
     override val stdout: Flow<String> = callbackFlow {
-        while (!completed) {
-            kotlinx.coroutines.delay(10)
-        }
-        result?.stdout?.let { output ->
-            if (output.isNotEmpty()) {
-                trySend(output)
-            }
+        val output = completion.await().stdout
+        if (output.isNotEmpty()) {
+            trySend(output)
         }
         close()
         awaitClose { }
     }
 
     override val stderr: Flow<String> = callbackFlow {
-        while (!completed) {
-            kotlinx.coroutines.delay(10)
-        }
-        result?.stderr?.let { error ->
-            if (error.isNotEmpty()) {
-                trySend(error)
-            }
+        val error = completion.await().stderr
+        if (error.isNotEmpty()) {
+            trySend(error)
         }
         close()
         awaitClose { }
     }
 
     override val isAlive: Boolean
-        get() = !completed
+        get() = !completion.isCompleted
 
     override fun destroy() {
-        completed = true
+        completion.complete(ShellExecutor.CommandResult(false, "", "Destroyed", -1))
+        job.cancel()
+        processScope.cancel()
     }
 
-    override suspend fun waitFor(): Int = withContext(Dispatchers.IO) {
-        while (!completed) {
-            kotlinx.coroutines.delay(10)
-        }
-        exitCode
-            }
+    override suspend fun waitFor(): Int = completion.await().exitCode
 }

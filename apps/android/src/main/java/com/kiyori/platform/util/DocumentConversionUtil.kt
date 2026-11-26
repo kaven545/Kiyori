@@ -6,10 +6,6 @@ import android.graphics.pdf.PdfRenderer
 import android.os.ParcelFileDescriptor
 import android.text.TextUtils
 import com.ai.assistance.operit.util.OCRUtils
-import com.itextpdf.text.Document
-import com.itextpdf.text.FontFactory
-import com.itextpdf.text.Paragraph
-import com.itextpdf.text.pdf.PdfWriter
 import com.kiyori.platform.util.AppLogger
 import com.tom_roush.pdfbox.pdmodel.PDDocument
 import com.tom_roush.pdfbox.pdmodel.PDPage
@@ -118,51 +114,40 @@ object DocumentConversionUtil {
      */
     private suspend fun convertPdfToTextWithOcr(context: Context, sourceFile: File, targetFile: File): Boolean {
         val fullText = StringBuilder()
-        var fileDescriptor: ParcelFileDescriptor? = null
-        var pdfRenderer: PdfRenderer? = null
 
-        try {
-            fileDescriptor = ParcelFileDescriptor.open(sourceFile, ParcelFileDescriptor.MODE_READ_ONLY)
-            pdfRenderer = PdfRenderer(fileDescriptor)
-            
-            val pageCount = pdfRenderer.pageCount
-            if (pageCount == 0) {
-                AppLogger.w(TAG, "PDF has no pages, OCR cannot proceed.")
-                return false
-            }
+        return try {
+            ParcelFileDescriptor.open(sourceFile, ParcelFileDescriptor.MODE_READ_ONLY).use { fileDescriptor ->
+                PdfRenderer(fileDescriptor).use { pdfRenderer ->
+                    val pageCount = pdfRenderer.pageCount
+                    if (pageCount == 0) {
+                        AppLogger.w(TAG, "PDF has no pages, OCR cannot proceed.")
+                        return false
+                    }
 
-            for (i in 0 until pageCount) {
-                val page = pdfRenderer.openPage(i)
-                
-                // Render page to bitmap
-                val bitmap = Bitmap.createBitmap(page.width, page.height, Bitmap.Config.ARGB_8888)
-                page.render(bitmap, null, null, PdfRenderer.Page.RENDER_MODE_FOR_DISPLAY)
-                
-                // Recognize text from bitmap using OCRUtils in high quality
-                val recognizedText =
-                        OCRUtils.recognizeText(context, bitmap, OCRUtils.Quality.HIGH)
-                fullText.append(recognizedText).append("\n\n")
-
-                // Clean up resources for the current page
-                page.close()
-                bitmap.recycle()
+                    for (i in 0 until pageCount) {
+                        pdfRenderer.openPage(i).use { page ->
+                            val bitmap = Bitmap.createBitmap(page.width, page.height, Bitmap.Config.ARGB_8888)
+                            try {
+                                page.render(bitmap, null, null, PdfRenderer.Page.RENDER_MODE_FOR_DISPLAY)
+                                val recognizedText =
+                                    OCRUtils.recognizeText(context, bitmap, OCRUtils.Quality.HIGH)
+                                fullText.append(recognizedText).append("\n\n")
+                            } finally {
+                                bitmap.recycle()
+                            }
+                        }
+                    }
+                }
             }
 
             // Write the aggregated text to the target file
             FileOutputStream(targetFile).bufferedWriter().use { writer ->
                 writer.write(stripNullCharacters(fullText.toString()))
             }
-            return true
+            true
         } catch (e: Exception) {
             AppLogger.e(TAG, "Error during OCR PDF conversion", e)
-            return false
-        } finally {
-            try {
-                pdfRenderer?.close()
-                fileDescriptor?.close()
-            } catch (e: IOException) {
-                AppLogger.e(TAG, "Error closing PDF resources in OCR fallback", e)
-            }
+            false
         }
     }
 
@@ -170,52 +155,48 @@ object DocumentConversionUtil {
     fun convertPdfToImage(sourceFile: File, targetFile: File, targetExt: String): Boolean {
         try {
             // Use Android's PdfRenderer to render PDF to Bitmap
-            val fileDescriptor =
-                    ParcelFileDescriptor.open(sourceFile, ParcelFileDescriptor.MODE_READ_ONLY)
-            val pdfRenderer = PdfRenderer(fileDescriptor)
-
-            // Get the first page of the PDF
-            val page = pdfRenderer.openPage(0)
-
-            // Create a bitmap with the appropriate dimensions
-            val scale = 2 // Scale for higher quality
-            val bitmap =
-                    Bitmap.createBitmap(
-                            page.width * scale,
-                            page.height * scale,
-                            Bitmap.Config.ARGB_8888
-                    )
-
-            // Render the page to the bitmap
-            page.render(bitmap, null, null, PdfRenderer.Page.RENDER_MODE_FOR_DISPLAY)
-            page.close()
-
-            // Save the bitmap to the target file in the requested format
-            val format =
-                    when (targetExt.lowercase()) {
-                        "jpg", "jpeg" -> Bitmap.CompressFormat.JPEG
-                        "png" -> Bitmap.CompressFormat.PNG
-                        "webp" -> legacyWebpCompressFormat()
-                        else -> Bitmap.CompressFormat.PNG // Default to PNG
+            ParcelFileDescriptor.open(sourceFile, ParcelFileDescriptor.MODE_READ_ONLY).use { fileDescriptor ->
+                PdfRenderer(fileDescriptor).use { pdfRenderer ->
+                    if (pdfRenderer.pageCount <= 0) {
+                        AppLogger.w(TAG, "PDF has no pages, image conversion cannot proceed.")
+                        return false
                     }
+                    // Get the first page of the PDF
+                    pdfRenderer.openPage(0).use { page ->
+                        val scale = 2 // Scale for higher quality
+                        val bitmap =
+                            Bitmap.createBitmap(
+                                page.width * scale,
+                                page.height * scale,
+                                Bitmap.Config.ARGB_8888,
+                            )
+                        try {
+                            page.render(bitmap, null, null, PdfRenderer.Page.RENDER_MODE_FOR_DISPLAY)
 
-            // Determine quality based on format
-            val quality =
-                    when (format) {
-                        Bitmap.CompressFormat.JPEG -> 95
-                        legacyWebpCompressFormat() -> 95
-                        else -> 100
+                            val format =
+                                when (targetExt.lowercase()) {
+                                    "jpg", "jpeg" -> Bitmap.CompressFormat.JPEG
+                                    "png" -> Bitmap.CompressFormat.PNG
+                                    "webp" -> legacyWebpCompressFormat()
+                                    else -> Bitmap.CompressFormat.PNG // Default to PNG
+                                }
+
+                            val quality =
+                                when (format) {
+                                    Bitmap.CompressFormat.JPEG -> 95
+                                    legacyWebpCompressFormat() -> 95
+                                    else -> 100
+                                }
+
+                            FileOutputStream(targetFile).use { outputStream ->
+                                bitmap.compress(format, quality, outputStream)
+                            }
+                        } finally {
+                            bitmap.recycle()
+                        }
                     }
-
-            // Write the bitmap to the target file (no PDFToImage reference here)
-            FileOutputStream(targetFile).use { outputStream ->
-                bitmap.compress(format, quality, outputStream)
+                }
             }
-
-            // Clean up
-            bitmap.recycle()
-            pdfRenderer.close()
-            fileDescriptor.close()
 
             return true
         } catch (e: Exception) {
@@ -418,26 +399,52 @@ object DocumentConversionUtil {
                     return true
                 }
                 "pdf" -> {
-                    // Convert HTML to PDF using iText
-                    val document = Document()
-                    PdfWriter.getInstance(document, FileOutputStream(targetFile))
-                    document.open()
-
-                    // Add title based on the filename
-                    val titleFont = FontFactory.getFont(FontFactory.HELVETICA_BOLD, 16f)
-                    document.add(Paragraph(sourceFile.nameWithoutExtension, titleFont))
-                    document.add(Paragraph(" ")) // Empty line
-
-                    // Parse the content for paragraphs and add them to the PDF
-                    val contentFont = FontFactory.getFont(FontFactory.HELVETICA, 12f)
-                    val contentParagraphs = textContent.split("\n\n")
-                    contentParagraphs.forEach { para ->
-                        if (para.trim().isNotEmpty()) {
-                            document.add(Paragraph(para, contentFont))
+                    // 统一复用 pdfbox-android 生成 PDF，不再单独引入仅此一处使用的 iTextG 依赖。
+                    PDDocument().use { document ->
+                        val lines = buildList {
+                            add(sourceFile.nameWithoutExtension)
+                            add("")
+                            textContent.split("\n\n").forEach { para ->
+                                val trimmed = para.trim()
+                                if (trimmed.isNotEmpty()) {
+                                    trimmed.lines().forEach { rawLine ->
+                                        val clean = rawLine.map { ch -> if (ch.code in 32..126) ch else ' ' }.joinToString("")
+                                        if (clean.isEmpty()) {
+                                            add("")
+                                        } else {
+                                            clean.chunked(86).forEach { add(it) }
+                                        }
+                                    }
+                                    add("")
+                                }
+                            }
                         }
+                        var idx = 0
+                        val linesPerPage = 44
+                        do {
+                            val page = PDPage()
+                            document.addPage(page)
+                            PDPageContentStream(document, page).use { contentStream ->
+                                contentStream.beginText()
+                                contentStream.setLeading(15f)
+                                contentStream.newLineAtOffset(40f, 740f)
+                                var written = 0
+                                while (idx < lines.size && written < linesPerPage) {
+                                    val isTitle = idx == 0
+                                    contentStream.setFont(
+                                        if (isTitle) PDType1Font.HELVETICA_BOLD else PDType1Font.HELVETICA,
+                                        if (isTitle) 16f else 11.5f,
+                                    )
+                                    contentStream.showText(lines[idx])
+                                    contentStream.newLine()
+                                    idx++
+                                    written++
+                                }
+                                contentStream.endText()
+                            }
+                        } while (idx < lines.size)
+                        document.save(targetFile)
                     }
-
-                    document.close()
                     return true
                 }
                 else -> {

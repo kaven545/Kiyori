@@ -932,25 +932,83 @@ class KiyoriNetworkProxyManager private constructor(context: Context) {
             runtime.refreshActiveSnapshot()
         }
 
-    suspend fun testActiveProxyConnection(): Int =
-        mutationMutex.withLock { testActiveProxyConnectionLocked() }
+    suspend fun testActiveProxyConnection(): Int {
+        // 仅在准备配置与确保 Mihomo 就绪阶段持有 mutationMutex；
+        // 真正执行最长 20 秒的连通性 HTTP 探测必须在锁外进行，避免阻塞全应用其他 HTTP 路由查询。
+        data class PreparedProbe(
+            val readinessGeneration: Long,
+            val testUrl: String,
+            val isExternalSystemRoute: Boolean,
+            val endpoint: KiyoriProxyEndpoint?,
+            val runtimeGeneration: Long?,
+        )
+        val prepared =
+            mutationMutex.withLock {
+                refreshExternalNetworkRouteState()
+                val readinessGeneration = beginReadinessAttempt()
+                val config = currentConfig()
+                if (!KiyoriNetworkProxyPolicy.requiresEmbeddedProxy(config)) {
+                    val error = KiyoriNetworkException(
+                        KiyoriNetworkErrorCode.CONFIG_MISSING,
+                        "Enable at least one proxy route before testing the active connection.",
+                    )
+                    completeReadinessFailure(readinessGeneration, error)
+                    throw error
+                }
+                try {
+                    if (isExternalSystemRouteActive()) {
+                        clearWebViewProxy()
+                        runtime.stop("external_route_auto_suspend")
+                        PreparedProbe(
+                            readinessGeneration = readinessGeneration,
+                            testUrl = config.testUrl,
+                            isExternalSystemRoute = true,
+                            endpoint = null,
+                            runtimeGeneration = null,
+                        )
+                    } else {
+                        val subscription = KiyoriNetworkProxyPolicy.validateEmbeddedStart(config)
+                        val endpoint = runtime.ensureReady(
+                            subscription,
+                            config.testUrl,
+                            KiyoriNetworkProxyPolicy.runtimeMode(config),
+                            config.customRules,
+                        )
+                        if (KiyoriNetworkProxyPolicy.effectiveMode(config, KiyoriNetworkModule.BROWSER) != KiyoriNetworkConnectionMode.DIRECT) {
+                            setWebViewProxy(endpoint, config.proxyPrivateNetworks)
+                        } else {
+                            clearWebViewProxy()
+                        }
+                        PreparedProbe(
+                            readinessGeneration = readinessGeneration,
+                            testUrl = config.testUrl,
+                            isExternalSystemRoute = false,
+                            endpoint = endpoint,
+                            runtimeGeneration = runtimeState.value.runtimeGeneration,
+                        )
+                    }
+                } catch (error: CancellationException) {
+                    completeReadinessFailure(readinessGeneration, error)
+                    throw error
+                } catch (error: KiyoriNetworkException) {
+                    completeReadinessFailure(readinessGeneration, error)
+                    throw error
+                } catch (error: Exception) {
+                    completeReadinessFailure(readinessGeneration, error)
+                    proxyLog.error(
+                        "代理连通性",
+                        "代理测试异常 type=${error::class.java.simpleName}",
+                    )
+                    throw KiyoriNetworkException(
+                        KiyoriNetworkErrorCode.PROXY_CONNECT_FAILED,
+                        "The active proxy could not reach the connection-test endpoint.",
+                        error,
+                    )
+                }
+            }
 
-    private suspend fun testActiveProxyConnectionLocked(): Int {
-        refreshExternalNetworkRouteState()
-        val readinessGeneration = beginReadinessAttempt()
-        val config = currentConfig()
-        if (!KiyoriNetworkProxyPolicy.requiresEmbeddedProxy(config)) {
-            val error = KiyoriNetworkException(
-                KiyoriNetworkErrorCode.CONFIG_MISSING,
-                "Enable at least one proxy route before testing the active connection.",
-            )
-            completeReadinessFailure(readinessGeneration, error)
-            throw error
-        }
         return try {
-            if (isExternalSystemRouteActive()) {
-                clearWebViewProxy()
-                runtime.stop("external_route_auto_suspend")
+            if (prepared.isExternalSystemRoute) {
                 val client =
                     OkHttpClient.Builder()
                         .proxySelector(KiyoriSystemProxySelector())
@@ -958,10 +1016,10 @@ class KiyoriNetworkProxyManager private constructor(context: Context) {
                         .readTimeout(15, TimeUnit.SECONDS)
                         .callTimeout(20, TimeUnit.SECONDS)
                         .build()
-                val request = Request.Builder().url(config.testUrl).get().build()
+                val request = Request.Builder().url(prepared.testUrl).get().build()
                 val startedAt = System.currentTimeMillis()
                 proxyLog.info("代理连通性", "检测到 Kiyori 系统路由接管，使用 Android 默认网络/HTTP 代理测试")
-                return withContext(Dispatchers.IO) {
+                withContext(Dispatchers.IO) {
                     client.newCall(request).execute().use { response ->
                         if (!response.isSuccessful) {
                             throw KiyoriNetworkException(
@@ -973,65 +1031,55 @@ class KiyoriNetworkProxyManager private constructor(context: Context) {
                             "代理连通性",
                             "系统 VPN 自动接管测试完成 httpStatus=${response.code} elapsedMs=${elapsedSince(startedAt)}",
                         )
-                        completeReadinessSuccess(readinessGeneration)
+                        completeReadinessSuccess(prepared.readinessGeneration)
+                        response.code
+                    }
+                }
+            } else {
+                val endpoint = requireNotNull(prepared.endpoint)
+                val client =
+                    OkHttpClient.Builder()
+                        .proxy(endpoint.toJavaProxy())
+                        .connectTimeout(10, TimeUnit.SECONDS)
+                        .readTimeout(15, TimeUnit.SECONDS)
+                        .callTimeout(20, TimeUnit.SECONDS)
+                        .build()
+                val request = Request.Builder().url(prepared.testUrl).get().build()
+                val startedAt = System.currentTimeMillis()
+                proxyLog.info(
+                    "代理连通性",
+                    "开始测试应用级代理 runtimeGeneration=${prepared.runtimeGeneration ?: "none"} " +
+                        "endpointPort=${endpoint.port}",
+                )
+                withContext(Dispatchers.IO) {
+                    client.newCall(request).execute().use { response ->
+                        if (!response.isSuccessful) {
+                            proxyLog.error(
+                                "代理连通性",
+                                "代理测试失败 httpStatus=${response.code} elapsedMs=${elapsedSince(startedAt)}",
+                            )
+                            throw KiyoriNetworkException(
+                                KiyoriNetworkErrorCode.PROXY_CONNECT_FAILED,
+                                "The active proxy returned HTTP ${response.code} for the connection test.",
+                            )
+                        }
+                        proxyLog.info(
+                            "代理连通性",
+                            "代理测试完成 httpStatus=${response.code} elapsedMs=${elapsedSince(startedAt)}",
+                        )
+                        completeReadinessSuccess(prepared.readinessGeneration)
                         response.code
                     }
                 }
             }
-            val subscription = KiyoriNetworkProxyPolicy.validateEmbeddedStart(config)
-            val endpoint = runtime.ensureReady(
-                subscription,
-                config.testUrl,
-                KiyoriNetworkProxyPolicy.runtimeMode(config),
-                config.customRules,
-            )
-            if (KiyoriNetworkProxyPolicy.effectiveMode(config, KiyoriNetworkModule.BROWSER) != KiyoriNetworkConnectionMode.DIRECT) {
-                setWebViewProxy(endpoint, config.proxyPrivateNetworks)
-            } else {
-                clearWebViewProxy()
-            }
-            val client =
-                OkHttpClient.Builder()
-                    .proxy(endpoint.toJavaProxy())
-                    .connectTimeout(10, TimeUnit.SECONDS)
-                    .readTimeout(15, TimeUnit.SECONDS)
-                    .callTimeout(20, TimeUnit.SECONDS)
-                    .build()
-            val request = Request.Builder().url(config.testUrl).get().build()
-            val startedAt = System.currentTimeMillis()
-            proxyLog.info(
-                "代理连通性",
-                "开始测试应用级代理 runtimeGeneration=${runtimeState.value.runtimeGeneration ?: "none"} " +
-                    "endpointPort=${endpoint.port}",
-            )
-            withContext(Dispatchers.IO) {
-                client.newCall(request).execute().use { response ->
-                    if (!response.isSuccessful) {
-                        proxyLog.error(
-                            "代理连通性",
-                            "代理测试失败 httpStatus=${response.code} elapsedMs=${elapsedSince(startedAt)}",
-                        )
-                        throw KiyoriNetworkException(
-                            KiyoriNetworkErrorCode.PROXY_CONNECT_FAILED,
-                            "The active proxy returned HTTP ${response.code} for the connection test.",
-                        )
-                    }
-                    proxyLog.info(
-                        "代理连通性",
-                        "代理测试完成 httpStatus=${response.code} elapsedMs=${elapsedSince(startedAt)}",
-                    )
-                    completeReadinessSuccess(readinessGeneration)
-                    response.code
-                }
-            }
         } catch (error: CancellationException) {
-            completeReadinessFailure(readinessGeneration, error)
+            completeReadinessFailure(prepared.readinessGeneration, error)
             throw error
         } catch (error: KiyoriNetworkException) {
-            completeReadinessFailure(readinessGeneration, error)
+            completeReadinessFailure(prepared.readinessGeneration, error)
             throw error
         } catch (error: Exception) {
-            completeReadinessFailure(readinessGeneration, error)
+            completeReadinessFailure(prepared.readinessGeneration, error)
             proxyLog.error(
                 "代理连通性",
                 "代理测试异常 type=${error::class.java.simpleName}",

@@ -222,9 +222,11 @@ fn read_failure_after_a_match_is_not_reported_as_success() {
         context_lines: 1,
         max_results: 100,
     };
+    let mut bytes = Vec::new();
     let result = search_reader(
         &request.path,
         &mut reader,
+        &mut bytes,
         &build_matchers(&request).unwrap(),
         1,
         &SearchCancellation::default(),
@@ -257,9 +259,11 @@ fn many_matching_lines_count_all_hits_with_bounded_result_preview() {
         max_results: 100,
     };
     let mut reader = BufReader::new(RepeatedLines { remaining: 100_000 });
+    let mut bytes = Vec::new();
     let block = search_reader(
         &request.path,
         &mut reader,
+        &mut bytes,
         &build_matchers(&request).unwrap(),
         3,
         &SearchCancellation::default(),
@@ -333,9 +337,11 @@ fn cancellation_during_read_stops_before_publishing_a_match() {
     let mut reader = BufReader::new(CancelReader(control.clone()));
     let fixture = Fixture::new();
     let request = fixture.options("stream".into());
+    let mut bytes = Vec::new();
     let error = search_reader(
         &request.path,
         &mut reader,
+        &mut bytes,
         &build_matchers(&request).unwrap(),
         1,
         &control,

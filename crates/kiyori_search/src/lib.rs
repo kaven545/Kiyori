@@ -10,8 +10,8 @@ use std::collections::VecDeque;
 use std::fs::File;
 use std::io::{BufRead, BufReader};
 use std::path::{Path, PathBuf};
-use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, LazyLock};
 
 /// 每次操作独享；clone 仅共享该操作的取消信号，不复制文件或授权事实。
 #[derive(Clone, Default)]
@@ -76,7 +76,7 @@ pub fn search_with_cancellation(
     validate_request(request)?;
     let matchers = build_matchers(request)?;
     let include_globs = build_include_globs(&request.file_pattern)?;
-    let exclude_globs = build_exclude_globs()?;
+    let exclude_globs = exclude_globs();
     let mut response = SearchResponse {
         files_searched: 0,
         blocks: Vec::new(),
@@ -91,6 +91,8 @@ pub fn search_with_cancellation(
         .git_global(true)
         .git_exclude(true)
         .parents(true);
+    // 跨文件复用行读取缓冲区，避免扫描大目录时反复分配/释放堆内存。
+    let mut line_buffer = Vec::with_capacity(4096);
     for entry in walker.build() {
         cancellation.check()?;
         let entry = entry.map_err(|error| error.to_string())?;
@@ -98,13 +100,13 @@ pub fn search_with_cancellation(
             continue;
         }
         let path = entry.path();
-        if !path_matches(path, &request.path, include_globs.as_ref(), &exclude_globs) {
+        if !path_matches(path, &request.path, include_globs.as_ref(), exclude_globs) {
             continue;
         }
         // 同一打开句柄用于二进制判断与搜索，避免重新打开造成的替换竞态。
         let file = File::open(path)
             .map_err(|error| format!("failed to open {}: {error}", path.display()))?;
-        let mut reader = BufReader::with_capacity(8192, file);
+        let mut reader = BufReader::with_capacity(32 * 1024, file);
         let prefix = reader
             .fill_buf()
             .map_err(|error| format!("failed to read {}: {error}", path.display()))?;
@@ -115,6 +117,7 @@ pub fn search_with_cancellation(
         if let Some(block) = search_reader(
             path,
             &mut reader,
+            &mut line_buffer,
             &matchers,
             request.context_lines,
             cancellation,
@@ -123,6 +126,9 @@ pub fn search_with_cancellation(
             if response.blocks.len() >= request.max_results {
                 break;
             }
+        }
+        if line_buffer.capacity() > 64 * 1024 {
+            line_buffer = Vec::with_capacity(4096);
         }
     }
     cancellation.check()?;
@@ -189,20 +195,23 @@ fn build_include_globs(file_pattern: &str) -> Result<Option<GlobSet>, String> {
     builder.build().map(Some).map_err(|error| error.to_string())
 }
 
-fn build_exclude_globs() -> Result<GlobSet, String> {
-    let mut builder = GlobSetBuilder::new();
-    // .operit 仅为旧工作区控制目录的读取排除，不创建或写入历史路径。
-    for pattern in [
-        ".backup/**",
-        "**/.backup/**",
-        ".operit/**",
-        "**/.operit/**",
-        "backup/**",
-        "**/backup/**",
-    ] {
-        builder.add(Glob::new(pattern).map_err(|error| error.to_string())?);
-    }
-    builder.build().map_err(|error| error.to_string())
+fn exclude_globs() -> &'static GlobSet {
+    static EXCLUDE_GLOBS: LazyLock<GlobSet> = LazyLock::new(|| {
+        let mut builder = GlobSetBuilder::new();
+        // .operit 仅为旧工作区控制目录的读取排除，不创建或写入历史路径。
+        for pattern in [
+            ".backup/**",
+            "**/.backup/**",
+            ".operit/**",
+            "**/.operit/**",
+            "backup/**",
+            "**/backup/**",
+        ] {
+            builder.add(Glob::new(pattern).expect("constant exclude glob"));
+        }
+        builder.build().expect("constant exclude globset")
+    });
+    &EXCLUDE_GLOBS
 }
 
 fn path_matches(
@@ -249,11 +258,11 @@ fn read_line(
 fn search_reader(
     path: &Path,
     reader: &mut impl BufRead,
+    bytes: &mut Vec<u8>,
     matchers: &[RegexMatcher],
     context_lines: usize,
     cancellation: &SearchCancellation,
 ) -> Result<Option<SearchBlock>, String> {
-    let mut bytes = Vec::new();
     let mut previous = VecDeque::<(usize, String)>::new();
     let mut context = ContextPreview::default();
     let mut last_context_line = 0;
@@ -263,11 +272,11 @@ fn search_reader(
     let mut first_match_line = 0;
     let mut first_preview = String::new();
     let mut digest = Vec::with_capacity(5);
-    while read_line(reader, &mut bytes, cancellation)
+    while read_line(reader, bytes, cancellation)
         .map_err(|error| format!("failed to read {}: {error}", path.display()))?
     {
         line_number += 1;
-        let text = String::from_utf8_lossy(&bytes);
+        let text = String::from_utf8_lossy(bytes);
         let text = text.trim_end_matches('\r');
         let mut matched = false;
         for matcher in matchers {
@@ -288,24 +297,34 @@ fn search_reader(
             if digest.len() < 5 {
                 digest.push(clip_text(text, 80));
             }
-            for (number, preview) in &previous {
-                if *number > last_context_line {
-                    context.push_line(preview);
-                    last_context_line = *number;
+            if !context.overflow {
+                for (number, preview) in &previous {
+                    if *number > last_context_line {
+                        context.push_line(preview);
+                        last_context_line = *number;
+                    }
                 }
             }
             following_until = line_number.saturating_add(context_lines);
         }
-        let preview = clip_text(text, 400);
-        if line_number <= following_until {
-            context.push_line(&preview);
-            last_context_line = line_number;
-        }
-        if context_lines > 0 {
-            if previous.len() == context_lines {
-                previous.pop_front();
+        // 上下文已满（4000 字符）或不需要收集上下文时跳过每行 String 分配，
+        // 避免在扫描非匹配大文件时产生大量无用堆分配。
+        if !context.overflow {
+            let need_output = line_number <= following_until;
+            let need_ring = context_lines > 0;
+            if need_output || need_ring {
+                let preview = clip_text(text, 400);
+                if need_output {
+                    context.push_line(&preview);
+                    last_context_line = line_number;
+                }
+                if need_ring {
+                    if previous.len() == context_lines {
+                        previous.pop_front();
+                    }
+                    previous.push_back((line_number, preview));
+                }
             }
-            previous.push_back((line_number, preview));
         }
     }
     cancellation.check()?;

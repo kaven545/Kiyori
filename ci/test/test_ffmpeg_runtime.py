@@ -113,7 +113,7 @@ class FFmpegRuntimeContractTest(unittest.TestCase):
 
     def test_toolbox_and_ai_tool_executor_leave_main_dispatcher(self) -> None:
         toolbox = (
-            REPO_ROOT / 'apps/android/src/main/java/com/kiyori/feature/toolbox/screens/ffmpegtoolbox/FFmpegToolboxScreen.kt'
+            REPO_ROOT / 'apps/android/src/main/java/com/kiyori/feature/toolbox/screens/ffmpegtoolbox/studio/ui/MediaStudioScreen.kt'
         ).read_text(encoding="utf-8")
         standard = (
             REPO_ROOT / 'apps/android/src/main/java/com/kiyori/runtime/tools/builtin/standard/StandardFFmpegTool.kt'

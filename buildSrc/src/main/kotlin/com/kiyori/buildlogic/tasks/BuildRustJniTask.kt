@@ -111,6 +111,16 @@ abstract class BuildRustJniTask @Inject constructor(
         val cargoExecutable = if (osName.contains("windows")) "cargo.exe" else "cargo"
         val linkerEnvironmentName =
             "CARGO_TARGET_${target.uppercase().replace('-', '_')}_LINKER"
+        val rustflagsEnvironmentName =
+            "CARGO_TARGET_${target.uppercase().replace('-', '_')}_RUSTFLAGS"
+        // minSdk=26（API 23+）原生支持 Android 压缩重定位（DT_ANDROID_RELA）与安全 ICF，
+        // 同时显式锁定 16 KB ELF 段对齐，避免未来工具链默认参数漂移。
+        val androidLinkerFlags =
+            listOf(
+                "-C", "link-arg=-Wl,--pack-dyn-relocs=android",
+                "-C", "link-arg=-Wl,--icf=safe",
+                "-C", "link-arg=-Wl,-z,max-page-size=16384",
+            ).joinToString(" ")
 
         execOperations.exec {
             workingDir(cargoManifestFile.get().asFile.parentFile)
@@ -127,6 +137,7 @@ abstract class BuildRustJniTask @Inject constructor(
             )
             environment("CARGO_TARGET_DIR", cargoTargetRoot.absolutePath)
             environment(linkerEnvironmentName, linker.absolutePath)
+            environment(rustflagsEnvironmentName, androidLinkerFlags)
             // Cargo 的 linker 只影响 Rust 链接。onig 等 cc-rs 依赖还会编译 C 源码，
             // 必须绑定同一 NDK/API；否则会从宿主 PATH 找 clang 或误用宿主工具。
             val nativeTarget = target.replace('-', '_')

@@ -40,7 +40,15 @@ public final class KiyoriNativeSearch {
             require(tooMany.contains("\"success\":false"), "pattern count limit ignored");
             String tooLarge = searchJson(sample.toString(), new String[]{"字".repeat(350000)}, "*", false, true, 0, 100);
             require(tooLarge.contains("\"success\":false"), "UTF-8 pattern byte limit ignored");
-            System.out.println("Kiyori actual JNI search: 8 scenarios passed");
+            String nullPath = searchJson(null, new String[]{"needle"}, "*", false, true, 0, 100);
+            require(nullPath.contains("\"success\":false"), "null path accepted");
+            String nullPatterns = searchJson(sample.toString(), null, "*", false, true, 0, 100);
+            require(nullPatterns.contains("\"success\":false"), "null patterns array accepted");
+            String nullElem = searchJson(sample.toString(), new String[]{null}, "*", false, true, 0, 100);
+            require(nullElem.contains("\"success\":false"), "null pattern element accepted");
+            String loneSurrogate = searchJson(sample.toString(), new String[]{"bad" + '\uD800'}, "*", false, true, 0, 100);
+            require(loneSurrogate.contains("\"success\":false"), "lone UTF-16 surrogate silently replaced");
+            System.out.println("Kiyori actual JNI search: 12 scenarios passed");
         } finally {
             Files.deleteIfExists(sample);
             Files.delete(root);

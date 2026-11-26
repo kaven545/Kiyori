@@ -1,6 +1,7 @@
 {
   "name": "mcp-tcp-bridge",
   "version": "1.0.0",
+  "private": true,
   "description": "\u5c06STDIO\u578bMCP\u670d\u52a1\u5668\u6865\u63a5\u5230TCP\u7aef\u53e3",
   "main": "dist/index.js",
   "scripts": {

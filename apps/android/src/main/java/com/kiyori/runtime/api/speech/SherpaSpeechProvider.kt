@@ -27,6 +27,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -52,7 +53,7 @@ class SherpaSpeechProvider(private val context: Context) : SpeechService {
     private var recognizer: SherpaNcnn? = null
     private var audioRecord: AudioRecord? = null
     private var recordingJob: Job? = null
-    private val scope = CoroutineScope(Dispatchers.Default)
+    private val scope = CoroutineScope(kotlinx.coroutines.SupervisorJob() + Dispatchers.Default)
 
     private fun clearAndReleaseAudioRecord() {
         val record = audioRecord
@@ -424,22 +425,21 @@ class SherpaSpeechProvider(private val context: Context) : SpeechService {
     }
 
     override fun shutdown() {
-        runBlocking {
-            try {
-                cancelRecognition()
-            } catch (_: Exception) {
+        // 同步停止录音、取消业务协程并重置状态，原生 recognizer 释放切到后台 IO，避免主线程 onCleared 卡顿。
+        recordingJob?.cancel()
+        recordingJob = null
+        clearAndReleaseAudioRecord()
+        val recognizerToRelease = recognizer
+        recognizer = null
+        _isInitialized.value = false
+        _recognitionState.value = SpeechService.RecognitionState.UNINITIALIZED
+        _volumeLevelFlow.value = 0f
+        _recognitionResult.value = SpeechService.RecognitionResult(text = "", isFinal = false, confidence = 0f)
+        scope.cancel()
+        if (recognizerToRelease != null) {
+            CoroutineScope(Dispatchers.IO).launch {
+                runCatching { recognizerToRelease.release() }
             }
-            withContext(Dispatchers.IO) {
-                try {
-                    recognizer?.release()
-                } catch (_: Exception) {
-                }
-                recognizer = null
-            }
-            _isInitialized.value = false
-            _recognitionState.value = SpeechService.RecognitionState.UNINITIALIZED
-            _volumeLevelFlow.value = 0f // 重置音量
-            _recognitionResult.value = SpeechService.RecognitionResult(text = "", isFinal = false, confidence = 0f)
         }
     }
 

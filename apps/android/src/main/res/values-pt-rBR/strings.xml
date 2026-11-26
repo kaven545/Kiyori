@@ -1252,7 +1252,7 @@
     <string name="permission_error_desc">Erro ao obter permissões: %s</string>
     <string name="detailed_result">Resultados detalhados:</string>
     <string name="retest">Teste novamente</string>
-    <string name="env_setup_group">环境准备 (顺序执行)</string>
+    <string name="env_setup_group">Preparação do ambiente (execução sequencial)</string>
     <string name="basic_http_group">Noções básicas e HTTP (paralelo)</string>
     <string name="file_readonly_group">Arquivo somente leitura (paralelo)</string>
     <string name="file_write_group">Gravação de arquivo (sequencial)</string>
@@ -2653,7 +2653,7 @@
     <string name="backup_room_db_restart_later">mais tarde</string>
     <string name="backup_room_db_last_success">Último backup bem-sucedido: %1$s</string>
     <string name="backup_room_db_last_error">Último erro: %1$s</string>
-    <string name="backup_files_location_hint">提示：备份文件保存在 Download/Kiyori 文件夹</string>
+    <string name="backup_files_location_hint">Dica: os arquivos de backup são salvos na pasta Download/Kiyori</string>
     <string name="backup_raw_snapshot_title">Backup de instantâneo de arquivo (experimental)</string>
     <string name="backup_raw_snapshot_subtitle">Backup e recuperação compactados gerais em unidades de arquivos/diretórios</string>
     <string name="backup_raw_snapshot_desc">Arquivos/shared_prefs/datastore/databases no diretório de dados interno do aplicativo serão empacotados (o ambiente do terminal Linux é muito grande e não tem backup por padrão). A restauração substituirá os dados atuais e exigirá a reinicialização do aplicativo para ter efeito. Alguns dados criptografados podem não estar disponíveis após alterar/reinstalar o dispositivo.</string>
@@ -3688,7 +3688,7 @@
     <string name="context_reset_history_message">Somente os turnos mantidos para imagens, áudio e vídeo históricos serão restaurados. A janela de contexto, os controles de resumo e as regras personalizadas não mudarão.</string>
     <string name="context_reset_history_done">Retenção do histórico de mídia restaurada para os padrões</string>
     <string name="mcp_deploy_error_cannot_get_path">Não foi possível obter o caminho do plugin: %1$s</string>
-    <string name="mcp_deploy_error_cannot_determine">无法确定如何部署此插件，请查看README手动部署</string>
+    <string name="mcp_deploy_error_cannot_determine">Não foi possível determinar como implantar este plugin; consulte o README para implantação manual</string>
     <string name="mcp_deploy_status_preparing">Preparando para implantar o plugin</string>
     <string name="mcp_deploy_output_prefix">Saída:</string>
     <string name="model_config_error_valid_context_length">Insira um comprimento de contexto válido</string>
@@ -3727,7 +3727,7 @@
     <string name="tool_collapse_mode_read_only">Recolher várias ferramentas somente leitura</string>
     <string name="tool_collapse_mode_all">Recolher várias ferramentas</string>
     <string name="tool_collapse_mode_full">Recolher todas as ferramentas</string>
-    <string name="anr_main_thread_not_responding">主线程未响应: %1$dms</string>
+    <string name="anr_main_thread_not_responding">Thread principal sem resposta: %1$dms</string>
     <string name="anr_thread_dump_header">=== Despejo de thread (%1$s) ===</string>
     <string name="anr_main_thread_with_state">Tópico principal \'%1$s\' (Status: %2$s):\n%3$s</string>
     <string name="anr_cannot_get_main_thread_stack">Não foi possível obter a pilha de threads principal: %1$s</string>

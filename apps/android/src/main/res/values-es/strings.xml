@@ -1074,7 +1074,7 @@
     <string name="avatar_custom_type_edit_title">Editar tipo personalizado</string>
     <string name="avatar_custom_type_key">Clave de tipo</string>
     <string name="avatar_custom_type_key_hint">Solo se permiten letras minúsculas, números, _ y -. Clave normalizada: %1$s</string>
-    <string name="avatar_empty_value_placeholder">&lt;空&gt;</string>
+    <string name="avatar_empty_value_placeholder">&lt;vacío&gt;</string>
     <string name="avatar_custom_type_prompt_hint_label">Descripción del prompt</string>
     <string name="avatar_custom_type_prompt_hint_help">Este prompt se agregará a la regla de mood de la mascota/avatar de voz, guiando al modelo sobre en qué escenario usar este tipo.</string>
     <string name="avatar_emotion_idle">Inactivo</string>
@@ -3542,7 +3542,7 @@
     <string name="functional_config_model_count">%1$d modelos</string>
     <string name="functional_config_test_title_generation_user_text">Quiero planear un viaje de tres días a Tokio, incluyendo transporte, hoteles y recomendaciones de comida.</string>
     <string name="functional_config_test_grep_intent">Encuentra fragmentos que contengan saludos.</string>
-    <string name="functional_config_test_grep_display_path">&lt;测试&gt;</string>
+    <string name="functional_config_test_grep_display_path">&lt;Prueba&gt;</string>
     <string name="functional_config_test_grep_candidates_digest">#1 [file: example.txt]\nHola mundo\n#2 [file: main.kt]\nfun main() {}</string>
     <string name="functional_config_test_ui_controller_prompt">Estado actual de la UI: [Button(label="Aceptar", bounds="[0,0][100,50]")]\nObjetivo de la tarea: Hacer clic en Aceptar.\nHistorial de ejecución: []</string>
     <string name="functional_config_test_memory_prompt">Contenido del diálogo:\nUsuario: Pregunta de prueba de conexión.\nAsistente: Respuesta de prueba de conexión.</string>

@@ -2,7 +2,26 @@
 use super::responses::{ResponseProtocolError as Error, missing_suffix};
 use serde_json::{Value, json};
 use std::collections::BTreeMap;
+use std::io;
 use std::sync::Arc;
+
+struct CountingWriter(usize);
+
+impl io::Write for CountingWriter {
+    fn write(&mut self, buf: &[u8]) -> io::Result<usize> {
+        self.0 = self.0.saturating_add(buf.len());
+        Ok(buf.len())
+    }
+    fn flush(&mut self) -> io::Result<()> {
+        Ok(())
+    }
+}
+
+fn serialized_json_len(value: &Value) -> Result<usize, Error> {
+    let mut counter = CountingWriter(0);
+    serde_json::to_writer(&mut counter, value).map_err(|_| Error::InvalidField)?;
+    Ok(counter.0)
+}
 
 const MAX_ITEMS: usize = 1024;
 const MAX_BYTES: usize = 16 * 1024 * 1024;
@@ -264,7 +283,8 @@ impl ExecutionProjection {
             return Err(Error::Limit);
         }
         let old_size = self.items.get(&output).map_or(0, |item| item.bytes);
-        let new_size = item.to_string().len();
+        // 零分配统计序列化字节长度，避免每个流式 delta 将整条累积消息序列化为临时 String。
+        let new_size = serialized_json_len(&item)?;
         let bytes = self.item_bytes - old_size + new_size;
         if bytes > MAX_BYTES {
             return Err(Error::Limit);
@@ -324,12 +344,9 @@ impl ExecutionProjection {
             }
         }
         // encrypted reasoning 等未被快照重复提供的真实 metadata 仍需用于历史回放。
+        let merged_map = merged.as_object_mut().ok_or(Error::InvalidField)?;
         for (key, value) in existing.as_object().ok_or(Error::InvalidField)? {
-            merged
-                .as_object_mut()
-                .unwrap()
-                .entry(key)
-                .or_insert_with(|| value.clone());
+            merged_map.entry(key).or_insert_with(|| value.clone());
         }
         self.put_item(output, merged)
     }

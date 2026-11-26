@@ -365,7 +365,7 @@
     <string name="avatar_custom_type_edit_title">Edit tipe kustom</string>
     <string name="avatar_custom_type_key">Kunci tipe</string>
     <string name="avatar_custom_type_key_hint">Hanya huruf kecil, angka, _ dan - yang diizinkan. Kunci yang dinormalisasi: %1$s</string>
-    <string name="avatar_empty_value_placeholder">&lt;空&gt;</string>
+    <string name="avatar_empty_value_placeholder">&lt;kosong&gt;</string>
     <string name="avatar_custom_type_prompt_hint_label">Penjelasan petunjuk</string>
 
     <string name="avatar_custom_type_prompt_hint_help">Petunjuk ini akan digabungkan ke dalam aturan mood avatar desktop/suara, untuk memandu model kapan menggunakan tipe ini.</string>
@@ -3575,7 +3575,7 @@
     <string name="functional_config_model_count">%1$d model</string>
     <string name="functional_config_test_title_generation_user_text">Saya ingin merencanakan perjalanan tiga hari ke Tokyo, termasuk transportasi, hotel, dan rekomendasi makanan.</string>
     <string name="functional_config_test_grep_intent">Temukan potongan yang berisi sapaan.</string>
-    <string name="functional_config_test_grep_display_path">&lt;测试&gt;</string>
+    <string name="functional_config_test_grep_display_path">&lt;Uji&gt;</string>
     <string name="functional_config_test_grep_candidates_digest">#1 [file: example.txt]\nHalo dunia\n#2 [file: main.kt]\nfun main() {}</string>
     <string name="functional_config_test_ui_controller_prompt">Status UI saat ini: [Button(label="OK", bounds="[0,0][100,50]")]\nTujuan tugas: Klik OK.\nRiwayat eksekusi: []</string>
     <string name="functional_config_test_memory_prompt">Isi percakapan:\nPengguna: Masalah uji koneksi.\nAsisten: Jawaban uji koneksi.</string>

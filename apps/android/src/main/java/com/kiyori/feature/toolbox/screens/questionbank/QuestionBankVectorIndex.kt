@@ -11,6 +11,9 @@ import java.util.PriorityQueue
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.atomic.AtomicLong
+import java.util.concurrent.locks.ReentrantReadWriteLock
+import kotlin.concurrent.read
+import kotlin.concurrent.write
 import kotlin.coroutines.resume
 import kotlin.coroutines.resumeWithException
 import kotlin.math.sqrt
@@ -67,7 +70,9 @@ class QuestionBankVectorIndex(private val rootDir: File) {
             .build()
     }
 
-    private val ioLock = Any()
+    // 读写锁：允许并发语义检索流式读取 embeddings.bin，同时在构建压缩/落盘/删除时独占互斥，
+    // 防止检索过程中文件被截断、覆盖头部或删除。
+    private val ioLock = ReentrantReadWriteLock()
 
     // 仅缓存轻量清单元数据（10 万题 ID 约 4 MB），绝不常驻数百 MB 的浮点矩阵
     @Volatile
@@ -92,7 +97,7 @@ class QuestionBankVectorIndex(private val rootDir: File) {
         if (!manifestFile.isFile || !matrixFile.isFile) {
             return VectorIndexStatus(ready = false, totalQuestions = totalQuestions)
         }
-        return synchronized(ioLock) {
+        return ioLock.read {
             runCatching {
                 val meta = readValidatedManifestLocked()
                 if (meta == null) {
@@ -120,7 +125,7 @@ class QuestionBankVectorIndex(private val rootDir: File) {
     }
 
     fun deleteIndex() {
-        synchronized(ioLock) {
+        ioLock.write {
             cachedManifest = null
             runCatching { matrixFile.delete() }
             runCatching { manifestFile.delete() }
@@ -176,7 +181,7 @@ class QuestionBankVectorIndex(private val rootDir: File) {
         // 1. 准备增量追加基线：不将任何历史向量载入内存，若存在已删题目则以 1 MB 缓冲区流式压缩一次
         val baselineIds = ArrayList<String>(total)
         var initialDims = 0
-        synchronized(ioLock) {
+        ioLock.write {
             vectorDir.mkdirs()
             val prev = readValidatedManifestLocked()
             if (prev != null && prev.model == model && prev.dims > 0) {
@@ -283,14 +288,14 @@ class QuestionBankVectorIndex(private val rootDir: File) {
                                 var batchDims = 0
                                 for (rawVec in vectors) {
                                     val unit = normalizeUnit(rawVec)
-                                    val prevDims = detectedDims.compareAndExchange(0, unit.size)
-                                    val expectedDims = if (prevDims == 0) unit.size else prevDims
+                                    // 兼容 Android 8–12（minSdk=26）：不能使用 API 33+ 的 AtomicInteger.compareAndExchange。
+                                    val expectedDims = if (detectedDims.compareAndSet(0, unit.size)) unit.size else detectedDims.get()
                                     require(unit.size == expectedDims) { "向量维度不一致：期望 $expectedDims，实际 ${unit.size}" }
                                     batchDims = expectedDims
                                     normalizedBatch += unit
                                 }
                                 // 立即流式追加到磁盘并释放本批 FloatArray，堆占用恒定 O(1)
-                                synchronized(ioLock) {
+                                ioLock.write {
                                     synchronized(writeLock) {
                                         val file = ensureOpenForAppend(batchDims)
                                         val rowByteSize = batchDims * 4
@@ -333,7 +338,7 @@ class QuestionBankVectorIndex(private val rootDir: File) {
             }
         } catch (ce: CancellationException) {
             // 暂停或取消时毫秒级提交已追加到磁盘的全部向量，下次断点续建零浪费
-            synchronized(ioLock) {
+            ioLock.write {
                 synchronized(writeLock) {
                     runCatching { flushCheckpointLocked(forceSync = true) }
                     runCatching { raf?.close() }
@@ -343,7 +348,7 @@ class QuestionBankVectorIndex(private val rootDir: File) {
             throw ce
         } catch (t: Throwable) {
             // 网络中断或其他异常同样保留已落盘进度，避免白白消耗已支付的嵌入费用
-            synchronized(ioLock) {
+            ioLock.write {
                 synchronized(writeLock) {
                     runCatching { flushCheckpointLocked(forceSync = true) }
                     runCatching { raf?.close() }
@@ -355,7 +360,7 @@ class QuestionBankVectorIndex(private val rootDir: File) {
 
         val finalDims = detectedDims.get()
         require(finalDims > 0) { "无法确定向量维度" }
-        synchronized(ioLock) {
+        ioLock.write {
             synchronized(writeLock) {
                 flushCheckpointLocked(forceSync = true)
                 runCatching { raf?.close() }
@@ -374,12 +379,11 @@ class QuestionBankVectorIndex(private val rootDir: File) {
         limit: Int = 20,
         minScore: Double = 0.05,
     ): List<Pair<String, Double>> = withContext(Dispatchers.IO) {
-        val meta = synchronized(ioLock) { readValidatedManifestLocked() } ?: return@withContext emptyList()
-        val ids = meta.ids
-        val dims = meta.dims
-        if (ids.isEmpty() || dims <= 0) return@withContext emptyList()
+        val initialMeta = ioLock.read { readValidatedManifestLocked() } ?: return@withContext emptyList()
+        val initialDims = initialMeta.dims
+        if (initialMeta.ids.isEmpty() || initialDims <= 0) return@withContext emptyList()
 
-        val resolvedModel = model.ifBlank { meta.model }
+        val resolvedModel = model.ifBlank { initialMeta.model }
         val normalizedQuery = query.trim()
         val cacheKey = "$resolvedModel\u0000$normalizedQuery"
         val queryVec = synchronized(queryCacheLock) { queryVectorCache[cacheKey] } ?: run {
@@ -390,82 +394,90 @@ class QuestionBankVectorIndex(private val rootDir: File) {
             synchronized(queryCacheLock) { queryVectorCache[cacheKey] = fetched }
             fetched
         }
-        require(queryVec.size == dims) { "查询向量维度(${queryVec.size})与索引维度($dims)不匹配" }
 
-        val topK = limit.coerceIn(1, 200)
-        val heap = PriorityQueue<ScoredRow>(topK + 1, compareBy<ScoredRow> { it.score })
-        val unrolledLimit = dims - (dims and 3)
-        var threshold = minScore.toFloat()
+        // 网络请求完成后在读锁内原子核对最新清单并流式扫描磁盘矩阵，防止并发删除/压缩破坏文件偏移
+        ioLock.read {
+            val meta = readValidatedManifestLocked() ?: return@read emptyList()
+            val ids = meta.ids
+            val dims = meta.dims
+            if (ids.isEmpty() || dims <= 0) return@read emptyList()
+            require(queryVec.size == dims) { "查询向量维度(${queryVec.size})与索引维度($dims)不匹配" }
 
-        // 固定 1 MB 流式块缓冲扫描磁盘矩阵（依赖 OS 页缓存实现内存带宽级检索，JVM 堆占用恒定 ~2 MB）
-        val rowBytes = dims * 4
-        val rowsPerChunk = (STREAM_BUFFER_BYTES / rowBytes).coerceIn(1, 1024)
-        val chunkByteBuf = ByteBuffer.allocate(rowsPerChunk * rowBytes).order(ByteOrder.BIG_ENDIAN)
-        val chunkFloats = FloatArray(rowsPerChunk * dims)
+            val topK = limit.coerceIn(1, 200)
+            val heap = PriorityQueue<ScoredRow>(topK + 1, compareBy<ScoredRow> { it.score })
+            val unrolledLimit = dims - (dims and 3)
+            var threshold = minScore.toFloat()
 
-        FileInputStream(matrixFile).use { fis ->
-            val channel = fis.channel
-            // 校验并跳过 8 字节头部
-            val header = ByteBuffer.allocate(8).order(ByteOrder.BIG_ENDIAN)
-            if (readFully(channel, header) < 8) return@withContext emptyList()
-            header.flip()
-            val fileCount = header.int
-            val fileDims = header.int
-            if (fileDims != dims || fileCount < ids.size) return@withContext emptyList()
+            // 固定 1 MB 流式块缓冲扫描磁盘矩阵（依赖 OS 页缓存实现内存带宽级检索，JVM 堆占用恒定 ~2 MB）
+            val rowBytes = dims * 4
+            val rowsPerChunk = (STREAM_BUFFER_BYTES / rowBytes).coerceIn(1, 1024)
+            val chunkByteBuf = ByteBuffer.allocate(rowsPerChunk * rowBytes).order(ByteOrder.BIG_ENDIAN)
+            val chunkFloats = FloatArray(rowsPerChunk * dims)
 
-            var rowIndex = 0
-            val totalRows = ids.size
-            while (rowIndex < totalRows) {
-                val rowsToRead = minOf(rowsPerChunk, totalRows - rowIndex)
-                val bytesToRead = rowsToRead * rowBytes
-                chunkByteBuf.clear()
-                chunkByteBuf.limit(bytesToRead)
-                val read = readFully(channel, chunkByteBuf)
-                if (read < bytesToRead) break
-                chunkByteBuf.flip()
-                chunkByteBuf.asFloatBuffer().get(chunkFloats, 0, rowsToRead * dims)
+            FileInputStream(matrixFile).use { fis ->
+                val channel = fis.channel
+                // 校验并跳过 8 字节头部
+                val header = ByteBuffer.allocate(8).order(ByteOrder.BIG_ENDIAN)
+                if (readFully(channel, header) < 8) return@read emptyList()
+                header.flip()
+                val fileCount = header.int
+                val fileDims = header.int
+                if (fileDims != dims || fileCount < ids.size) return@read emptyList()
 
-                for (localRow in 0 until rowsToRead) {
-                    val base = localRow * dims
-                    var s0 = 0f
-                    var s1 = 0f
-                    var s2 = 0f
-                    var s3 = 0f
-                    var d = 0
-                    while (d < unrolledLimit) {
-                        s0 += chunkFloats[base + d] * queryVec[d]
-                        s1 += chunkFloats[base + d + 1] * queryVec[d + 1]
-                        s2 += chunkFloats[base + d + 2] * queryVec[d + 2]
-                        s3 += chunkFloats[base + d + 3] * queryVec[d + 3]
-                        d += 4
-                    }
-                    var dot = (s0 + s1) + (s2 + s3)
-                    while (d < dims) {
-                        dot += chunkFloats[base + d] * queryVec[d]
-                        d++
-                    }
-                    if (dot >= threshold) {
-                        val globalRow = rowIndex + localRow
-                        if (heap.size < topK) {
-                            heap.offer(ScoredRow(globalRow, dot))
-                            if (heap.size == topK) {
-                                threshold = maxOf(threshold, heap.peek()!!.score)
+                var rowIndex = 0
+                val totalRows = ids.size
+                while (rowIndex < totalRows) {
+                    val rowsToRead = minOf(rowsPerChunk, totalRows - rowIndex)
+                    val bytesToRead = rowsToRead * rowBytes
+                    chunkByteBuf.clear()
+                    chunkByteBuf.limit(bytesToRead)
+                    val read = readFully(channel, chunkByteBuf)
+                    if (read < bytesToRead) break
+                    chunkByteBuf.flip()
+                    chunkByteBuf.asFloatBuffer().get(chunkFloats, 0, rowsToRead * dims)
+
+                    for (localRow in 0 until rowsToRead) {
+                        val base = localRow * dims
+                        var s0 = 0f
+                        var s1 = 0f
+                        var s2 = 0f
+                        var s3 = 0f
+                        var d = 0
+                        while (d < unrolledLimit) {
+                            s0 += chunkFloats[base + d] * queryVec[d]
+                            s1 += chunkFloats[base + d + 1] * queryVec[d + 1]
+                            s2 += chunkFloats[base + d + 2] * queryVec[d + 2]
+                            s3 += chunkFloats[base + d + 3] * queryVec[d + 3]
+                            d += 4
+                        }
+                        var dot = (s0 + s1) + (s2 + s3)
+                        while (d < dims) {
+                            dot += chunkFloats[base + d] * queryVec[d]
+                            d++
+                        }
+                        if (dot >= threshold) {
+                            val globalRow = rowIndex + localRow
+                            if (heap.size < topK) {
+                                heap.offer(ScoredRow(globalRow, dot))
+                                if (heap.size == topK) {
+                                    threshold = maxOf(threshold, heap.peek()!!.score)
+                                }
+                            } else if (dot > heap.peek()!!.score) {
+                                heap.poll()
+                                heap.offer(ScoredRow(globalRow, dot))
+                                threshold = heap.peek()!!.score
                             }
-                        } else if (dot > heap.peek()!!.score) {
-                            heap.poll()
-                            heap.offer(ScoredRow(globalRow, dot))
-                            threshold = heap.peek()!!.score
                         }
                     }
+                    rowIndex += rowsToRead
                 }
-                rowIndex += rowsToRead
             }
-        }
 
-        val ordered = ArrayList<ScoredRow>(heap.size)
-        while (heap.isNotEmpty()) ordered.add(heap.poll()!!)
-        ordered.sortByDescending { it.score }
-        ordered.map { ids[it.index] to it.score.toDouble() }
+            val ordered = ArrayList<ScoredRow>(heap.size)
+            while (heap.isNotEmpty()) ordered.add(heap.poll()!!)
+            ordered.sortByDescending { it.score }
+            ordered.map { ids[it.index] to it.score.toDouble() }
+        }
     }
 
     private data class ScoredRow(val index: Int, val score: Float)

@@ -91,19 +91,50 @@ fun BubbleImageBackgroundSurface(
     )
 }
 
+// 进程级气泡背景图有界 LRU 缓存（上限 12 MiB），避免列表滚动时每个气泡重复全分辨率解码导致卡顿与 OOM。
+private val bubbleBackgroundBitmapCache =
+    object : android.util.LruCache<String, ImageBitmap>(12 * 1024 * 1024) {
+        override fun sizeOf(key: String, value: ImageBitmap): Int =
+            (value.width * value.height * 4).coerceAtLeast(1024)
+    }
+
+private fun decodeBoundedBubbleBitmap(
+    contentResolver: android.content.ContentResolver,
+    uri: Uri,
+    maxEdgePx: Int = 1024,
+): ImageBitmap? {
+    val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+    contentResolver.openInputStream(uri)?.use { input ->
+        BitmapFactory.decodeStream(input, null, bounds)
+    } ?: return null
+    if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return null
+    var sampleSize = 1
+    while (bounds.outWidth / (sampleSize * 2) >= maxEdgePx || bounds.outHeight / (sampleSize * 2) >= maxEdgePx) {
+        sampleSize *= 2
+    }
+    val opts = BitmapFactory.Options().apply { inSampleSize = sampleSize }
+    return contentResolver.openInputStream(uri)?.use { input ->
+        BitmapFactory.decodeStream(input, null, opts)?.asImageBitmap()
+    }
+}
+
 @Composable
 private fun rememberBubbleImageBitmap(uriString: String): ImageBitmap? {
     val context = LocalContext.current
-    var bitmap by remember(uriString) { mutableStateOf<ImageBitmap?>(null) }
+    var bitmap by remember(uriString) { mutableStateOf<ImageBitmap?>(bubbleBackgroundBitmapCache.get(uriString)) }
 
     LaunchedEffect(context, uriString) {
+        bubbleBackgroundBitmapCache.get(uriString)?.let { cached ->
+            bitmap = cached
+            return@LaunchedEffect
+        }
         bitmap =
             withContext(Dispatchers.IO) {
-                runCatching {
-                    context.contentResolver.openInputStream(Uri.parse(uriString))?.use { input ->
-                        BitmapFactory.decodeStream(input)?.asImageBitmap()
-                    }
-                }.getOrNull()
+                bubbleBackgroundBitmapCache.get(uriString) ?: runCatching {
+                    decodeBoundedBubbleBitmap(context.contentResolver, Uri.parse(uriString))
+                }.getOrNull()?.also { decoded ->
+                    bubbleBackgroundBitmapCache.put(uriString, decoded)
+                }
             }
     }
 

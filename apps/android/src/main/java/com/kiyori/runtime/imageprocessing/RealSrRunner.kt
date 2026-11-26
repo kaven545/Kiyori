@@ -95,33 +95,36 @@ internal class RealSrRunner(private val context: Context, private val stopped: (
                     files.checkCancelled()
                     progress("正在合并透明通道…", 0.96f)
                     val srRgbBmp = files.decode(srRgbProduct.file, expected)
-                    val scaledAlpha = android.graphics.Bitmap.createScaledBitmap(alphaBmp, expected.width, expected.height, true)
                     try {
-                        val outBmp = android.graphics.Bitmap.createBitmap(expected.width, expected.height, android.graphics.Bitmap.Config.ARGB_8888)
+                        val scaledAlpha = android.graphics.Bitmap.createScaledBitmap(alphaBmp, expected.width, expected.height, true)
                         try {
-                            val rgbLine = IntArray(expected.width)
-                            val aLine = IntArray(expected.width)
-                            for (y in 0 until expected.height) {
-                                if (y and 31 == 0) files.checkCancelled()
-                                srRgbBmp.getPixels(rgbLine, 0, expected.width, 0, y, expected.width, 1)
-                                scaledAlpha.getPixels(aLine, 0, expected.width, 0, y, expected.width, 1)
-                                for (x in 0 until expected.width) {
-                                    val a = (aLine[x] ushr 16) and 0xFF
-                                    rgbLine[x] = (a shl 24) or (rgbLine[x] and 0x00FFFFFF)
+                            val outBmp = android.graphics.Bitmap.createBitmap(expected.width, expected.height, android.graphics.Bitmap.Config.ARGB_8888)
+                            try {
+                                val rgbLine = IntArray(expected.width)
+                                val aLine = IntArray(expected.width)
+                                for (y in 0 until expected.height) {
+                                    if (y and 31 == 0) files.checkCancelled()
+                                    srRgbBmp.getPixels(rgbLine, 0, expected.width, 0, y, expected.width, 1)
+                                    scaledAlpha.getPixels(aLine, 0, expected.width, 0, y, expected.width, 1)
+                                    for (x in 0 until expected.width) {
+                                        val a = (aLine[x] ushr 16) and 0xFF
+                                        rgbLine[x] = (a shl 24) or (rgbLine[x] and 0x00FFFFFF)
+                                    }
+                                    outBmp.setPixels(rgbLine, 0, expected.width, 0, y, expected.width, 1)
                                 }
-                                outBmp.setPixels(rgbLine, 0, expected.width, 0, y, expected.width, 1)
-                            }
-                            mergedFile.outputStream().use { check(outBmp.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it)) { "超分透明合成编码失败。" } }
-                            require(mergedFile.length() > 0L) { "超分透明合成输出为空。" }
-                            succeeded = true
-                            return RealSrAlphaResult(
-                                product = ImageProduct(mergedFile, expected, ImageOutputFormat.PNG, input.bytes, input.name),
-                                alphaInterpolated = true,
-                            )
-                        } finally { outBmp.recycle() }
+                                mergedFile.outputStream().use { check(outBmp.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it)) { "超分透明合成编码失败。" } }
+                                require(mergedFile.length() > 0L) { "超分透明合成输出为空。" }
+                                succeeded = true
+                                return RealSrAlphaResult(
+                                    product = ImageProduct(mergedFile, expected, ImageOutputFormat.PNG, input.bytes, input.name),
+                                    alphaInterpolated = true,
+                                )
+                            } finally { outBmp.recycle() }
+                        } finally {
+                            scaledAlpha.recycle()
+                        }
                     } finally {
                         srRgbBmp.recycle()
-                        scaledAlpha.recycle()
                     }
                 } finally {
                     srRgbProduct.file.delete()
