@@ -56,7 +56,7 @@ internal fun PlayerTopControls(state: PlayerSessionState, networkSpeedBytesPerSe
                 }.joinToString("  ·  ")
                 if (status.isNotBlank()) Text(status, color = Color.White.copy(alpha = 0.68f), fontSize = 10.sp, lineHeight = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
-            if (!isPortrait) PlayerPrimaryActions(onPanel, onInteraction, onListen, state, onFloating)
+            if (!isPortrait) PlayerPrimaryActions(onPanel, onInteraction, onListen, state, settings, onFloating)
         }
         if (isPortrait) BoxWithConstraints(Modifier.fillMaxWidth()) {
             val actionCount =
@@ -64,7 +64,7 @@ internal fun PlayerTopControls(state: PlayerSessionState, networkSpeedBytesPerSe
                     (if (state.request?.resolveQuality != null) 1 else 0) +
                     (if (onFloating != null) 1 else 0) +
                     (if (onListen != null) 1 else 0)
-            // 竖屏窄宽度下最多 8 个操作项；按可用宽度自适应槽宽，防止顶部“插帧”或“更多”被挤出屏幕。
+            // 竖屏窄宽度下最多 8 个纯图标操作项；按可用宽度自适应槽宽，防止顶栏按钮被挤出屏幕。
             val slotWidth =
                 if (actionCount * 48f > maxWidth.value) {
                     (maxWidth / actionCount).coerceAtLeast(36.dp)
@@ -72,7 +72,7 @@ internal fun PlayerTopControls(state: PlayerSessionState, networkSpeedBytesPerSe
                     48.dp
                 }
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-                PlayerPrimaryActions(onPanel, onInteraction, onListen, state, onFloating, slotWidth = slotWidth)
+                PlayerPrimaryActions(onPanel, onInteraction, onListen, state, settings, onFloating, slotWidth = slotWidth)
             }
         }
     }
@@ -84,6 +84,7 @@ private fun PlayerPrimaryActions(
     onInteraction: () -> Unit,
     onListen: (() -> Unit)?,
     state: PlayerSessionState,
+    settings: PlayerSettings,
     onFloating: (() -> Unit)?,
     slotWidth: Dp = 48.dp,
 ) {
@@ -94,64 +95,10 @@ private fun PlayerPrimaryActions(
         if (onFloating != null) PlayerChromeButton(Icons.Outlined.PictureInPictureAlt, "小窗播放", background = false, slotWidth = slotWidth) { onInteraction(); onFloating() }
         if (onListen != null) PlayerChromeButton(Icons.Outlined.Headphones, "听视频", background = false,
             enabled = canListenToVideo(state), slotWidth = slotWidth) { onInteraction(); onListen() }
-        PlayerFrameInterpolationTopButton(state.frameInterpolation, slotWidth = slotWidth) { onInteraction(); onPanel(PlayerPanel.FRAME_INTERPOLATION) }
+        PlayerDanmakuButton(settings.danmaku.enabled, slotWidth = slotWidth) { onInteraction(); onPanel(PlayerPanel.DANMAKU) }
         listOf(Triple(Icons.Outlined.Subtitles, "字幕", PlayerPanel.SUBTITLE), Triple(Icons.Outlined.Bookmarks, "章节", PlayerPanel.CHAPTERS),
             Triple(Icons.Outlined.Audiotrack, "音轨", PlayerPanel.AUDIO), Triple(Icons.Outlined.MoreVert, "更多", PlayerPanel.MORE)).forEach { (icon, label, page) ->
             PlayerChromeButton(icon, label, background = false, slotWidth = slotWidth) { onInteraction(); onPanel(page) }
-        }
-    }
-}
-
-@Composable
-private fun PlayerFrameInterpolationTopButton(
-    interpolation: PlayerFrameInterpolationSettings,
-    slotWidth: Dp = 48.dp,
-    onClick: () -> Unit,
-) {
-    val active = interpolation.enabled
-    val description =
-        if (active) "二倍插帧，当前 ${interpolation.mode.displayName}" else "二倍插帧，当前关闭"
-    Box(
-        modifier =
-            Modifier
-                .width(slotWidth)
-                .height(48.dp)
-                .clip(KiyoriUiShapes.control)
-                .clickable(role = Role.Button, onClick = onClick)
-                .semantics(mergeDescendants = true) { contentDescription = description },
-        contentAlignment = Alignment.Center,
-    ) {
-        Column(
-            modifier =
-                Modifier
-                    .clip(KiyoriUiShapes.small)
-                    .background(if (active) PlayerAccent.copy(alpha = 0.20f) else Color.Transparent)
-                    .padding(horizontal = if (slotWidth < 44.dp) 2.dp else 4.dp, vertical = 3.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.Center,
-        ) {
-            Text(
-                text = "插帧",
-                color = if (active) PlayerAccent else Color.White,
-                fontSize = if (slotWidth < 44.dp) 10.sp else 11.sp,
-                lineHeight = 13.sp,
-                fontWeight = if (active) FontWeight.SemiBold else FontWeight.Medium,
-                maxLines = 1,
-                softWrap = false,
-            )
-            Text(
-                // 极窄竖屏与大字体下省去 "2×" 前缀，确保两字档位名（极致/动画等）完整显示不裁切。
-                text = when {
-                    !active -> "关"
-                    slotWidth < 44.dp -> interpolation.mode.shortLabel
-                    else -> "2×${interpolation.mode.shortLabel}"
-                },
-                color = if (active) PlayerAccent else Color.White.copy(alpha = 0.72f),
-                fontSize = 9.sp,
-                lineHeight = 11.sp,
-                maxLines = 1,
-                softWrap = false,
-            )
         }
     }
 }
@@ -209,7 +156,7 @@ internal fun BoxScope.PlayerBottomControls(state: PlayerSessionState, settings: 
             { onSeekInteractionChanged(false); onInteraction() }, Modifier.fillMaxWidth().height(PlayerControlGeometry.seekRow.dp), bufferedRange = playerBufferedFractionRange(state))
         PlayerNineControlRow(listOf(
             { Anime4KTextControl(state.anime4KMode, { onInteraction(); onPanel(PlayerPanel.ANIME4K) }) },
-            { PlayerDanmakuButton(settings.danmaku.enabled) { onInteraction(); onPanel(PlayerPanel.DANMAKU) } },
+            { PlayerFrameInterpolationControl(state.frameInterpolation, { onInteraction(); onPanel(PlayerPanel.FRAME_INTERPOLATION) }) },
             { PlayerChromeButton(Icons.Rounded.SkipPrevious, "上一集", background = false, iconSize = 22.dp, enabled = state.hasPreviousQueueItem) { onInteraction(); session.playPrevious() } },
             { PlayerChromeButton(Icons.Rounded.FastRewind, "后退 ${settings.seekStepSeconds} 秒", background = false, iconSize = PlayerControlGeometry.seekIcon.dp, enabled = duration > 0 && !state.loading) { onInteraction(); session.seekBackward() } },
             { PlayerChromeButton(if (state.paused) PlayerRoundedPlayIcon else PlayerRoundedPauseIcon, if (state.paused) "播放" else "暂停", background = false, iconSize = PlayerControlGeometry.playIcon.dp,
@@ -258,10 +205,10 @@ internal fun PlayerNineControlRow(items: List<@Composable () -> Unit>, modifier:
 }
 
 @Composable
-internal fun PlayerDanmakuButton(enabled: Boolean, onClick: () -> Unit) {
-    Box(Modifier.size(48.dp).clip(KiyoriUiShapes.control).clickable(role = Role.Button, onClick = onClick), contentAlignment = Alignment.Center) {
+internal fun PlayerDanmakuButton(enabled: Boolean, slotWidth: Dp = 48.dp, iconSize: Dp = 21.dp, onClick: () -> Unit) {
+    Box(Modifier.width(slotWidth).height(48.dp).clip(KiyoriUiShapes.control).clickable(role = Role.Button, onClick = onClick), contentAlignment = Alignment.Center) {
         Icon(if (enabled) PlayerDanmakuOnIcon else PlayerDanmakuOffIcon, if (enabled) "弹幕设置，显示已开启" else "弹幕设置，显示已关闭",
-            Modifier.size(24.dp), tint = Color.White)
+            Modifier.size(iconSize), tint = if (enabled) Color.White else Color.White.copy(alpha = 0.72f))
     }
 }
 

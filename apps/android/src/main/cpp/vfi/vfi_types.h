@@ -12,6 +12,14 @@ enum class VfiProfile : int32_t {
     CINEMA = 4,
 };
 
+enum class VfiMultiplier : int32_t {
+    AUTO_TARGET = 0,
+    X2 = 2,
+    X3 = 3,
+    X4 = 4,
+    X5 = 5,
+};
+
 enum class VfiArtifactMasking : int32_t {
     OFF = 0,
     WEAK = 1,
@@ -35,6 +43,7 @@ enum class VfiBypassReason : int32_t {
 
 struct VfiConfig {
     VfiProfile profile = VfiProfile::ULTRA;
+    VfiMultiplier multiplier = VfiMultiplier::AUTO_TARGET;
     VfiArtifactMasking artifactMasking = VfiArtifactMasking::MEDIUM;
     VfiSceneChangeMode sceneChangeMode = VfiSceneChangeMode::REPEAT_CLEAN;
     int32_t maxOutputFps = 120;
@@ -47,6 +56,8 @@ struct VfiTelemetry {
     float sourceFps = 0.0f;
     float outputFps = 0.0f;
     float gpuTimeMs = 0.0f;
+    float targetFps = 0.0f;
+    float effectiveMultiplier = 1.0f;
     int64_t interpolatedFrames = 0;
     int64_t sceneCuts = 0;
     int64_t duplicateSkips = 0;

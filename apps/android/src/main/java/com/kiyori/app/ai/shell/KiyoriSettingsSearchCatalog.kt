@@ -110,11 +110,11 @@ internal fun buildKiyoriSettingsSearchCatalog(resolveString: (Int) -> String): L
             when (entry.action) {
                 KiyoriPlayerSettingsAction.TOGGLE_REMEMBER_ANIME4K,
                 KiyoriPlayerSettingsAction.SELECT_DEFAULT_ANIME4K,
-                -> "Anime4K 超分 着色器 画质"
+                -> "Anime4K 超分 FSR CAS SSim 写实超分 动漫旗舰 着色器 画质"
                 KiyoriPlayerSettingsAction.TOGGLE_REMEMBER_FRAME_INTERPOLATION,
                 KiyoriPlayerSettingsAction.SELECT_DEFAULT_FRAME_INTERPOLATION,
                 KiyoriPlayerSettingsAction.OPEN_FRAME_INTERPOLATION_ADVANCED,
-                -> "插帧 二倍插帧 光流 MEMC VFI 伪影 切镜 字幕保护 帧率浮标 120fps"
+                -> "插帧 二倍插帧 多倍插帧 3x 4x 5x 满帧 光流 MEMC VFI 伪影 切镜 字幕保护 帧率浮标 120fps 144fps"
                 KiyoriPlayerSettingsAction.SELECT_DECODER_BACKEND -> "硬解 软解 MediaCodec hwdec"
                 KiyoriPlayerSettingsAction.SELECT_RENDERING_ENGINE -> "GPU Next Vulkan OpenGL libplacebo 渲染"
                 else -> ""

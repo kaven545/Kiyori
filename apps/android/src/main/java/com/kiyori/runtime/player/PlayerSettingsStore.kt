@@ -137,9 +137,16 @@ internal class PlayerSettingsStore private constructor(context: Context) {
         _state.value = _state.value.copy(anime4KMode = value)
     }
 
-    fun setRememberAnime4KMode(enabled: Boolean) {
-        preferences.edit { putBoolean(KEY_REMEMBER_ANIME4K_MODE, enabled) }
-        _state.value = _state.value.copy(rememberAnime4KMode = enabled)
+    fun setRememberAnime4KMode(enabled: Boolean, syncMode: Anime4KMode? = null) {
+        preferences.edit {
+            putBoolean(KEY_REMEMBER_ANIME4K_MODE, enabled)
+            if (syncMode != null) putString(KEY_ANIME4K_MODE, syncMode.persistedId)
+        }
+        _state.value =
+            _state.value.copy(
+                rememberAnime4KMode = enabled,
+                anime4KMode = syncMode ?: _state.value.anime4KMode,
+            )
     }
 
     fun setFrameInterpolation(value: PlayerFrameInterpolationSettings) {
@@ -147,9 +154,20 @@ internal class PlayerSettingsStore private constructor(context: Context) {
         _state.value = _state.value.copy(frameInterpolation = value)
     }
 
-    fun setRememberFrameInterpolation(enabled: Boolean) {
-        preferences.edit { putBoolean(KEY_REMEMBER_FRAME_INTERPOLATION, enabled) }
-        _state.value = _state.value.copy(rememberFrameInterpolation = enabled)
+    /** 原子更新“记忆插帧”与可选当前参数，避免开启记忆时先发出旧关闭状态导致画面闪断。 */
+    fun setRememberFrameInterpolation(
+        enabled: Boolean,
+        syncSettings: PlayerFrameInterpolationSettings? = null,
+    ) {
+        preferences.edit {
+            putBoolean(KEY_REMEMBER_FRAME_INTERPOLATION, enabled)
+            if (syncSettings != null) putString(KEY_FRAME_INTERPOLATION, syncSettings.toJson())
+        }
+        _state.value =
+            _state.value.copy(
+                rememberFrameInterpolation = enabled,
+                frameInterpolation = syncSettings ?: _state.value.frameInterpolation,
+            )
     }
 
     fun setVolumeBoostEnabled(enabled: Boolean) {

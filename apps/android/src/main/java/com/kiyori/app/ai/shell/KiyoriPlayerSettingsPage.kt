@@ -45,6 +45,7 @@ import androidx.documentfile.provider.DocumentFile
 import com.ai.assistance.operit.core.player.PLAYER_FRAME_INTERPOLATION_MAX_FPS_OPTIONS
 import com.ai.assistance.operit.core.player.PlayerFrameInterpolationArtifactMasking
 import com.ai.assistance.operit.core.player.PlayerFrameInterpolationMode
+import com.ai.assistance.operit.core.player.PlayerFrameInterpolationMultiplier
 import com.ai.assistance.operit.core.player.PlayerFrameInterpolationSceneChange
 import com.ai.assistance.operit.core.player.PlayerFrameInterpolationSettings
 import com.kiyori.design.theme.KiyoriSemanticTone
@@ -79,7 +80,7 @@ import com.kiyori.ui.components.KiyoriSemanticIconBadge
 import com.kiyori.ui.components.settings.KiyoriCollapsingSettingsPage
 
 internal const val KIYORI_PLAYER_SETTINGS_PAGE_TITLE = "视频播放器"
-internal const val KIYORI_PLAYER_DETAIL_FRAME_INTERPOLATION = "二倍插帧设置"
+internal const val KIYORI_PLAYER_DETAIL_FRAME_INTERPOLATION = "GPU 光流插帧设置"
 internal const val KIYORI_PLAYER_DETAIL_SUBTITLE = "字幕样式"
 internal const val KIYORI_PLAYER_DETAIL_AUDIO = "声音处理"
 internal const val KIYORI_PLAYER_DETAIL_DANMAKU = "弹幕设置"
@@ -195,34 +196,34 @@ internal val kiyoriPlayerSettingsGroups =
         ),
         KiyoriPlayerSettingsGroupSpec(
             title = "画质增强 · 超分与插帧",
-            description = "Anime4K 超分与 GPU 光流二倍插帧均可实时热切换并同时开启",
+            description = "旗舰动漫/写实超分与多倍 GPU 光流插帧均可实时热切换并同时开启",
             entries =
                 listOf(
                     playerToggleSpec(
                         "记忆超分模式",
-                        "新视频自动使用设定的 Anime4K 默认模式",
+                        "新视频自动使用设定的默认超分方案",
                         KiyoriPlayerSettingsAction.TOGGLE_REMEMBER_ANIME4K,
                     ),
                     playerNavigationSpec(
                         "默认超分模式",
-                        "选择关、A、B、C、A+、B+ 或 C+ Anime4K 着色器组合",
+                        "支持动漫旗舰、降噪旗舰、写实 FSR、影院 SSim、自然 CAS 及经典 Anime4K",
                         KiyoriPlayerSettingsAction.SELECT_DEFAULT_ANIME4K,
                         KiyoriPlayerSettingsDependency.REMEMBER_ANIME4K,
                     ),
                     playerToggleSpec(
                         "记忆插帧模式",
-                        "新视频自动保持 GPU 光流二倍插帧模式，可与超分并行开启",
+                        "新视频自动保持 GPU 光流插帧模式与倍率，可与超分并行开启",
                         KiyoriPlayerSettingsAction.TOGGLE_REMEMBER_FRAME_INTERPOLATION,
                     ),
                     playerNavigationSpec(
                         "默认插帧模式",
-                        "选择关闭、极致光流、均衡光流、动画专精或电影自然 2× 模式",
+                        "选择关闭、极致光流、动漫专精、均衡光流或电影自然",
                         KiyoriPlayerSettingsAction.SELECT_DEFAULT_FRAME_INTERPOLATION,
                         KiyoriPlayerSettingsDependency.REMEMBER_FRAME_INTERPOLATION,
                     ),
                     playerNavigationSpec(
-                        "二倍插帧高级参数",
-                        "调整伪影抑制、切镜处理、帧率上限、字幕保护与实时帧率浮标",
+                        "插帧高级参数",
+                        "配置 2×–5×/满帧倍率、伪影抑制、切镜处理、帧率上限（最高 144fps）与帧率浮标",
                         KiyoriPlayerSettingsAction.OPEN_FRAME_INTERPOLATION_ADVANCED,
                     ),
                 ),
@@ -616,8 +617,8 @@ private fun PlayerFrameInterpolationSettingsSubpage(
     var confirmReset by remember { mutableStateOf(false) }
 
     KiyoriSettingsGroupSection(
-        title = "GPU 光流二倍插帧 (2× MEMC)",
-        description = "独立于 MPV 伪插帧运行；Anime4K 先在片源原生帧率完成超分，再零拷贝进入原生光流管线合成 2× 帧率。",
+        title = "GPU 光流多倍插帧 (MEMC)",
+        description = "独立于 MPV 伪插帧运行；超分着色器先在片源原生帧率完成画质重建，再零拷贝进入原生任意相位光流管线合成 2×–5× / 满帧输出。",
     ) {
         Row(
             modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp),
@@ -634,13 +635,18 @@ private fun PlayerFrameInterpolationSettingsSubpage(
             Spacer(Modifier.width(12.dp))
             Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 Text(
-                    text = if (vfi.enabled) "默认档位：${vfi.mode.displayName}" else "默认关闭（可在播放顶栏随时一键开启）",
+                    text =
+                        if (vfi.enabled) {
+                            "默认：${vfi.mode.displayName} · ${vfi.multiplier.shortLabel}"
+                        } else {
+                            "默认关闭（可在播放底栏超分右侧一键开启）"
+                        },
                     style = MaterialTheme.typography.bodyMedium,
                     fontWeight = FontWeight.SemiBold,
                     color = colors.primaryText,
                 )
                 Text(
-                    text = "支持 24→48 / 30→60 / 60→120 fps · 可与 Anime4K 超分并行",
+                    text = "支持 24→60/72/96/120/144 fps · 30→120 · 60→120 · 可与全部超分并行",
                     style = MaterialTheme.typography.bodySmall,
                     color = colors.secondaryText,
                 )
@@ -649,12 +655,12 @@ private fun PlayerFrameInterpolationSettingsSubpage(
     }
 
     KiyoriSettingsGroupSection(
-        title = "模式与记忆",
-        description = "开启记忆后，切换剧集或打开新视频将自动沿用上次或此处的默认插帧模式",
+        title = "模式、倍率与记忆",
+        description = "开启记忆后，切换剧集或打开新视频将自动沿用上次或此处的默认插帧模式与倍率",
     ) {
         KiyoriSettingsRow(
             title = "记忆插帧模式",
-            description = "新视频自动保持 GPU 光流二倍插帧模式",
+            description = "新视频自动保持 GPU 光流插帧模式与倍率",
             kind = KiyoriSettingsRowKind.TOGGLE,
             checked = settings.rememberFrameInterpolation,
             onClick = { store.setRememberFrameInterpolation(!settings.rememberFrameInterpolation) },
@@ -662,7 +668,7 @@ private fun PlayerFrameInterpolationSettingsSubpage(
         KiyoriSettingsDivider()
         KiyoriSettingsRow(
             title = "默认插帧模式",
-            description = "选择关闭、极致光流、均衡光流、动画专精或电影自然",
+            description = "选择关闭、极致光流、动漫专精、均衡光流或电影自然",
             kind = KiyoriSettingsRowKind.NAVIGATION,
             value = vfi.mode.displayName,
             enabled = settings.rememberFrameInterpolation,
@@ -678,6 +684,29 @@ private fun PlayerFrameInterpolationSettingsSubpage(
                                     description = mode.description,
                                     selected = mode == vfi.mode,
                                 ) { store.setFrameInterpolation(vfi.copy(mode = mode)) }
+                            },
+                    ),
+                )
+            },
+        )
+        KiyoriSettingsDivider()
+        KiyoriSettingsRow(
+            title = "目标插帧倍率",
+            description = vfi.multiplier.description,
+            kind = KiyoriSettingsRowKind.NAVIGATION,
+            value = vfi.multiplier.displayName,
+            onClick = {
+                onOpenSelection(
+                    KiyoriSettingsSelection(
+                        title = "目标插帧倍率",
+                        currentValue = vfi.multiplier.displayName,
+                        options =
+                            PlayerFrameInterpolationMultiplier.entries.map { mult ->
+                                KiyoriSettingsSelectionOption(
+                                    label = mult.displayName,
+                                    description = mult.description,
+                                    selected = mult == vfi.multiplier,
+                                ) { store.setFrameInterpolation(vfi.copy(multiplier = mult)) }
                             },
                     ),
                 )
@@ -746,11 +775,11 @@ private fun PlayerFrameInterpolationSettingsSubpage(
 
     KiyoriSettingsGroupSection(
         title = "帧率与浮标",
-        description = "片源 2× 超过上限或高于 1.75× 倍速时自动无感直通，避免发热与掉帧",
+        description = "按屏幕刷新率自动匹配无缝高刷切换；高于 2.25× 倍速或片源超限时自动无感直通",
     ) {
         KiyoriSettingsRow(
             title = "最高输出帧率上限",
-            description = "按屏幕刷新率与功耗偏好限制最大 2× 输出帧率",
+            description = "按屏幕刷新率与功耗偏好限制最大输出帧率",
             kind = KiyoriSettingsRowKind.NAVIGATION,
             value = "${vfi.maxOutputFps} fps",
             onClick = {
@@ -764,9 +793,10 @@ private fun PlayerFrameInterpolationSettingsSubpage(
                                     label = "$cap fps",
                                     description =
                                         when (cap) {
-                                            60 -> "24/30 fps 片源插帧至 48/60 fps，兼顾省电与温控"
-                                            90 -> "适配 90Hz 屏幕，片源超限时自动无感直通"
-                                            else -> "高刷旗舰推荐，支持 24→48、30→60、60→120 fps 完整二倍插帧"
+                                            60 -> "24fps 精确 2.5× 分数满帧至 60fps（零 3:2 抖动），兼顾省电温控"
+                                            90 -> "适配 90Hz 屏幕，24/30fps 自动平滑提升至 90fps"
+                                            120 -> "120Hz 旗舰推荐：24fps 5×、30fps 4×、60fps 2× 全系 1:1 满帧"
+                                            else -> "144Hz 电竞/旗舰屏满血：24fps 6× 满帧 144fps（骁龙 8 系旗舰）"
                                         },
                                     selected = cap == vfi.maxOutputFps,
                                 ) { store.setFrameInterpolation(vfi.copy(maxOutputFps = cap)) }
@@ -778,7 +808,7 @@ private fun PlayerFrameInterpolationSettingsSubpage(
         KiyoriSettingsDivider()
         KiyoriSettingsRow(
             title = "显示实时帧率浮标",
-            description = "开启二倍插帧时在播放画面左上角显示实时帧率与 GPU 耗时",
+            description = "开启光流插帧时在播放画面左上角显示实时倍率、帧率与 GPU 耗时",
             kind = KiyoriSettingsRowKind.TOGGLE,
             checked = vfi.showFpsHud,
             onClick = { store.setFrameInterpolation(vfi.copy(showFpsHud = !vfi.showFpsHud)) },
@@ -877,7 +907,7 @@ internal fun playerSettingValue(
         KiyoriPlayerSettingsAction.SELECT_DEFAULT_FRAME_INTERPOLATION ->
             settings.frameInterpolation.mode.displayName
         KiyoriPlayerSettingsAction.OPEN_FRAME_INTERPOLATION_ADVANCED ->
-            "${settings.frameInterpolation.artifactMasking.displayName}抑制 · ${settings.frameInterpolation.maxOutputFps}fps"
+            "${settings.frameInterpolation.multiplier.shortLabel} · ${settings.frameInterpolation.maxOutputFps}fps"
         KiyoriPlayerSettingsAction.SELECT_DECODER_BACKEND ->
             settings.decoderBackend.displayName
         KiyoriPlayerSettingsAction.SELECT_RENDERING_PROFILE ->
@@ -1161,19 +1191,29 @@ private fun formatDoubleTapAction(value: PlayerDoubleTapAction): String =
 internal fun formatAnime4KMode(value: Anime4KMode): String =
     when (value) {
         Anime4KMode.OFF -> "关"
-        Anime4KMode.A -> "A"
-        Anime4KMode.B -> "B"
-        Anime4KMode.C -> "C"
-        Anime4KMode.A_PLUS -> "A+"
-        Anime4KMode.B_PLUS -> "B+"
-        Anime4KMode.C_PLUS -> "C+"
+        Anime4KMode.ANIME_ULTRA -> "动漫旗舰 Ultra"
+        Anime4KMode.ANIME_DENOISE_ULTRA -> "动漫降噪旗舰"
+        Anime4KMode.REAL_FSR -> "写实超分 · FSR"
+        Anime4KMode.REAL_CINEMA -> "影院质感 · SSim"
+        Anime4KMode.SHARP_CAS -> "自然锐化 · CAS"
+        Anime4KMode.A -> "经典 A"
+        Anime4KMode.B -> "经典 B"
+        Anime4KMode.C -> "经典 C"
+        Anime4KMode.A_PLUS -> "经典 A+"
+        Anime4KMode.B_PLUS -> "经典 B+"
+        Anime4KMode.C_PLUS -> "经典 C+"
     }
 
 internal fun anime4KModeDescription(value: Anime4KMode): String =
     when (value) {
-        Anime4KMode.OFF -> "原始画质，不加载 Anime4K 着色器"
-        Anime4KMode.A -> "强力重建，使用 Restore 与双阶段 Upscale"
-        Anime4KMode.B -> "柔和重建，使用 Soft Restore 与双阶段 Upscale"
+        Anime4KMode.OFF -> "原始画质，不加载 GPU 超分着色器"
+        Anime4KMode.ANIME_ULTRA -> "骁龙 8 系旗舰推荐：亮度引导色度去锯齿 + 双阶段 M 级 CNN 重建放大 + CAS 线条收敛"
+        Anime4KMode.ANIME_DENOISE_ULTRA -> "B站/在线低码率番剧推荐：去色带去振铃 + 降噪放大 + M 级柔和重建"
+        Anime4KMode.REAL_FSR -> "真人电影/剧集/实拍/游戏推荐：方向自适应 EASU 超分 + RCAS 防振铃锐化，零油画感"
+        Anime4KMode.REAL_CINEMA -> "高码率电影与纪录片推荐：去色带 + SSim 结构细节重建，保留自然肤色与胶片颗粒"
+        Anime4KMode.SHARP_CAS -> "4K/高码率原盘推荐：极低开销对比度自适应锐化，不改变原画风"
+        Anime4KMode.A -> "强力重建，使用 Restore M 与双阶段 Upscale"
+        Anime4KMode.B -> "柔和重建，使用 Soft Restore M 与双阶段 Upscale"
         Anime4KMode.C -> "降噪处理，使用 Denoise Upscale 与二次放大"
         Anime4KMode.A_PLUS -> "双重强化，在二次放大前再次执行强力重建"
         Anime4KMode.B_PLUS -> "双重柔和，在二次放大前再次执行柔和重建"

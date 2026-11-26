@@ -1980,25 +1980,42 @@ internal class PlayerSession private constructor(context: Context) {
             settingsStore.setFrameInterpolation(next)
             return
         }
-        // 即便未开启“记忆插帧开关”，细调选项（伪影抑制、切镜、字幕保护、帧率上限、FPS浮标）也保持用户偏好。
+        // 即便未开启“记忆插帧开关”，细调选项（倍率、伪影抑制、切镜、字幕保护、帧率上限、FPS浮标）也保持用户偏好。
         val storedOptionsUpdated = stored.frameInterpolation.copy(
+            multiplier = next.multiplier,
             artifactMasking = next.artifactMasking,
             sceneChangeMode = next.sceneChangeMode,
             maxOutputFps = next.maxOutputFps,
             subtitleGuard = next.subtitleGuard,
             showFpsHud = next.showFpsHud,
         )
+        val optionsChanged = storedOptionsUpdated != stored.frameInterpolation
         if (!_state.value.runtimeState.acceptsCommands()) {
             _state.value = _state.value.copy(frameInterpolation = next)
-            if (storedOptionsUpdated != stored.frameInterpolation) {
+            if (optionsChanged) {
                 settingsStore.setFrameInterpolation(storedOptionsUpdated)
             }
+            return
+        }
+        // 当细调参数变化时，先更新本地当前模式再写入 store，由唯一 settingsStore 监听通道单次下发 IPC，避免重复发两次命令。
+        if (optionsChanged) {
+            _state.value =
+                _state.value.copy(
+                    frameInterpolation = next,
+                    frameInterpolationTelemetry =
+                        if (next.enabled) {
+                            _state.value.frameInterpolationTelemetry
+                        } else {
+                            PlayerFrameInterpolationTelemetry()
+                        },
+                )
+            settingsStore.setFrameInterpolation(storedOptionsUpdated)
             return
         }
         try {
             val shaderFiles = shaderManager.resolveShaderFiles(_state.value.anime4KMode)
             val config =
-                stored.copy(frameInterpolation = storedOptionsUpdated).toRuntimeConfig(
+                stored.toRuntimeConfig(
                     shaderFiles = shaderFiles,
                     frameInterpolationOverride = next,
                 )
@@ -2006,9 +2023,10 @@ internal class PlayerSession private constructor(context: Context) {
                 PlayerDebugLogBuffer.append(
                     PlayerDebugLogLevel.INFO,
                     TAG,
-                    "发送 GPU 光流二倍插帧设置 mode=${next.mode.persistedId} " +
+                    "发送 GPU 光流插帧设置 mode=${next.mode.persistedId} " +
+                        "multiplier=${next.multiplier.persistedId} " +
                         "masking=${next.artifactMasking.persistedId} maxFps=${next.maxOutputFps} " +
-                        "anime4k=${_state.value.anime4KMode.persistedId}",
+                        "sr=${_state.value.anime4KMode.persistedId}",
                 )
                 _state.value =
                     _state.value.copy(
@@ -2020,13 +2038,10 @@ internal class PlayerSession private constructor(context: Context) {
                                 PlayerFrameInterpolationTelemetry()
                             },
                     )
-                if (storedOptionsUpdated != stored.frameInterpolation) {
-                    settingsStore.setFrameInterpolation(storedOptionsUpdated)
-                }
             }
         } catch (error: Exception) {
             setError(
-                "无法切换二倍插帧：${error.message ?: error.javaClass.simpleName}",
+                "无法切换 GPU 光流插帧：${error.message ?: error.javaClass.simpleName}",
                 error,
             )
         }

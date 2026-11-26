@@ -1030,7 +1030,7 @@ class KiyoriSettingsPagesTest {
                 "默认超分模式",
                 "记忆插帧模式",
                 "默认插帧模式",
-                "二倍插帧高级参数",
+                "插帧高级参数",
                 "双击手势",
                 "双击跳转时长",
                 "长按加速",
@@ -1066,7 +1066,7 @@ class KiyoriSettingsPagesTest {
                     KiyoriPlayerSettingsAction.TOGGLE_REMEMBER_FRAME_INTERPOLATION,
                 "默认插帧模式" to
                     KiyoriPlayerSettingsAction.SELECT_DEFAULT_FRAME_INTERPOLATION,
-                "二倍插帧高级参数" to
+                "插帧高级参数" to
                     KiyoriPlayerSettingsAction.OPEN_FRAME_INTERPOLATION_ADVANCED,
                 "双击手势" to KiyoriPlayerSettingsAction.SELECT_DOUBLE_TAP_ACTION,
                 "双击跳转时长" to

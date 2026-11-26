@@ -131,29 +131,29 @@ internal enum class PlayerFrameInterpolationMode(
         persistedId = "ultra",
         nativeId = 1,
         shortLabel = "极致",
-        displayName = "极致光流 (2×)",
-        description = "5 层金字塔双向光流 + 720p 分析 + 3 轮 DIS 亚像素精修，专为骁龙 8 系旗舰优化",
-    ),
-    BALANCED(
-        persistedId = "balanced",
-        nativeId = 2,
-        shortLabel = "均衡",
-        displayName = "均衡光流 (2×)",
-        description = "4 层金字塔双向光流 + 540p 分析，低功耗且与 Anime4K A+ 轻松并行",
+        displayName = "极致光流",
+        description = "5 层金字塔 720p YCbCr+梯度双向光流 + 3 轮 DIS 亚像素精修，充分释放骁龙 8 系旗舰算力",
     ),
     ANIME(
         persistedId = "anime",
         nativeId = 3,
         shortLabel = "动画",
-        displayName = "动画专精 (2×)",
-        description = "针对一拍二/一拍三重复帧自动跳过、强切镜抑制与线条/字幕零形变优化",
+        displayName = "动漫专精",
+        description = "针对 24fps 番剧色块、线条锐度、一拍二静帧与口型局部微动专项调校，支持高倍直达 120fps",
+    ),
+    BALANCED(
+        persistedId = "balanced",
+        nativeId = 2,
+        shortLabel = "均衡",
+        displayName = "均衡光流",
+        description = "4 层金字塔 540p 双向光流，低功耗且与旗舰超分多阶段并行更省电",
     ),
     CINEMA(
         persistedId = "cinema",
         nativeId = 4,
         shortLabel = "电影",
-        displayName = "电影自然 (2×)",
-        description = "柔和遮挡重建与加强伪影抑制，消除 24fps 抖动同时保持自然电影感",
+        displayName = "电影自然",
+        description = "柔和遮挡重建与加强伪影抑制，消除 24fps 抖动同时保持自然电影质感",
     ),
     ;
 
@@ -164,6 +164,57 @@ internal enum class PlayerFrameInterpolationMode(
         fun fromPersistedId(value: String): PlayerFrameInterpolationMode =
             entries.singleOrNull { it.persistedId == value }
                 ?: throw IllegalArgumentException("Unsupported frame interpolation mode: $value")
+    }
+}
+
+internal enum class PlayerFrameInterpolationMultiplier(
+    val persistedId: String,
+    val nativeId: Int,
+    val shortLabel: String,
+    val displayName: String,
+    val description: String,
+) {
+    AUTO_TARGET(
+        persistedId = "auto_target",
+        nativeId = 0,
+        shortLabel = "满帧",
+        displayName = "智能满帧（推荐）",
+        description = "按最高输出帧率自动匹配最优倍率（24→120fps 5×、24→60fps 2.5× 无 3:2 抖动、30→120 4×、60→120 2×）",
+    ),
+    X2(
+        persistedId = "2x",
+        nativeId = 2,
+        shortLabel = "2×",
+        displayName = "2× 双倍",
+        description = "每两帧合成 1 帧中间帧（24→48、30→60、60→120 fps），功耗最低",
+    ),
+    X3(
+        persistedId = "3x",
+        nativeId = 3,
+        shortLabel = "3×",
+        displayName = "3× 三倍",
+        description = "每两帧合成 2 帧中间帧（24→72、30→90 fps），丝滑度跃升且整除 144Hz 屏幕",
+    ),
+    X4(
+        persistedId = "4x",
+        nativeId = 4,
+        shortLabel = "4×",
+        displayName = "4× 四倍",
+        description = "每两帧合成 3 帧中间帧（24→96、30→120 fps），旗舰高刷屏均衡甜点",
+    ),
+    X5(
+        persistedId = "5x",
+        nativeId = 5,
+        shortLabel = "5×",
+        displayName = "5× 动漫满帧",
+        description = "专为 24fps 动漫打造：24×5=120fps 1:1 锁定 120Hz；高帧片源按上限自动适配",
+    ),
+    ;
+
+    companion object {
+        fun fromPersistedId(value: String): PlayerFrameInterpolationMultiplier =
+            entries.singleOrNull { it.persistedId == value }
+                ?: throw IllegalArgumentException("Unsupported frame interpolation multiplier: $value")
     }
 }
 
@@ -203,11 +254,13 @@ internal enum class PlayerFrameInterpolationSceneChange(
     }
 }
 
-internal val PLAYER_FRAME_INTERPOLATION_MAX_FPS_OPTIONS = listOf(60, 90, 120)
+internal val PLAYER_FRAME_INTERPOLATION_MAX_FPS_OPTIONS = listOf(60, 90, 120, 144)
 
 @Parcelize
 internal data class PlayerFrameInterpolationSettings(
     val mode: PlayerFrameInterpolationMode = PlayerFrameInterpolationMode.OFF,
+    val multiplier: PlayerFrameInterpolationMultiplier =
+        PlayerFrameInterpolationMultiplier.AUTO_TARGET,
     val artifactMasking: PlayerFrameInterpolationArtifactMasking =
         PlayerFrameInterpolationArtifactMasking.MEDIUM,
     val sceneChangeMode: PlayerFrameInterpolationSceneChange =
@@ -232,6 +285,8 @@ internal data class PlayerFrameInterpolationTelemetry(
     val sourceFps: Float = 0f,
     val outputFps: Float = 0f,
     val gpuTimeMs: Float = 0f,
+    val targetFps: Float = 0f,
+    val effectiveMultiplier: Float = 1f,
     val interpolatedFrames: Long = 0L,
     val sceneCuts: Long = 0L,
     val duplicateSkips: Long = 0L,
@@ -251,6 +306,7 @@ internal data class PlayerFrameInterpolationTelemetry(
 internal fun PlayerFrameInterpolationSettings.toJson(): String =
     JSONObject()
         .put("mode", mode.persistedId)
+        .put("multiplier", multiplier.persistedId)
         .put("artifactMasking", artifactMasking.persistedId)
         .put("sceneChangeMode", sceneChangeMode.persistedId)
         .put("maxOutputFps", maxOutputFps)
@@ -266,6 +322,14 @@ internal fun readPlayerFrameInterpolationSettings(raw: String): PlayerFrameInter
                 PlayerFrameInterpolationMode.entries.singleOrNull {
                     it.persistedId == json.optString("mode", PlayerFrameInterpolationMode.OFF.persistedId)
                 } ?: PlayerFrameInterpolationMode.OFF,
+            multiplier =
+                PlayerFrameInterpolationMultiplier.entries.singleOrNull {
+                    it.persistedId ==
+                        json.optString(
+                            "multiplier",
+                            PlayerFrameInterpolationMultiplier.AUTO_TARGET.persistedId,
+                        )
+                } ?: PlayerFrameInterpolationMultiplier.AUTO_TARGET,
             artifactMasking =
                 PlayerFrameInterpolationArtifactMasking.entries.singleOrNull {
                     it.persistedId ==

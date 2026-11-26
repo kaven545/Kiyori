@@ -52,7 +52,7 @@ import kotlinx.coroutines.CancellationException
 internal enum class PlayerPanel(val title: String) {
     SUBTITLE("字幕"), DANMAKU("弹幕"), AUDIO("音轨与声音"), MORE("播放工具"), QUALITY("画质"),
     QUEUE("选集"), CHAPTERS("章节"), SUBTITLE_STYLE("字幕样式"), DANMAKU_STYLE("弹幕样式"), CONTROLS("界面与播放"), DOWNLOAD("下载视频"),
-    ANIME4K("Anime4K 超分"), FRAME_INTERPOLATION("二倍插帧"), SPEED("播放速度"), CUSTOM_SPEED("自定义倍速"), SYNCPLAY("Syncplay 一起看"), ANIME_COMMENTS("分集资料与评论"), ANIME_CAST("远程投屏")
+    ANIME4K("超分画质"), FRAME_INTERPOLATION("GPU 光流插帧"), SPEED("播放速度"), CUSTOM_SPEED("自定义倍速"), SYNCPLAY("Syncplay 一起看"), ANIME_COMMENTS("分集资料与评论"), ANIME_CAST("远程投屏")
 }
 
 /** 一次只有一个面板；子页复用同一容器，Back 先回面板首页。 */
@@ -105,20 +105,95 @@ internal fun PlayerPanelHost(initial: PlayerPanel, session: PlayerSession, state
                 PlayerPanel.SYNCPLAY -> com.kiyori.integration.ai.AnimeSyncplayPanel()
                 PlayerPanel.ANIME_CAST -> com.kiyori.integration.ai.AnimeCastPanel()
                 PlayerPanel.ANIME4K -> {
-                    Anime4KMode.entries.forEach { mode ->
+                    val activeSr = state.anime4KMode
+                    val srInfo = formatAnime4KMode(activeSr)
+                    Surface(
+                        shape = KiyoriUiShapes.control,
+                        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Column(
+                            modifier = Modifier.padding(12.dp),
+                            verticalArrangement = Arrangement.spacedBy(4.dp),
+                        ) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            ) {
+                                Text(
+                                    text = if (activeSr == Anime4KMode.OFF) "原始画质直通" else "GPU 超分 · ${formatAnime4KControlMode(activeSr)}",
+                                    style = MaterialTheme.typography.titleSmall,
+                                    color = Color.White,
+                                    fontWeight = FontWeight.SemiBold,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                    modifier = Modifier.weight(1f),
+                                )
+                                if (state.frameInterpolation.enabled) {
+                                    Text(
+                                        text = "+插帧 ${state.frameInterpolation.multiplier.shortLabel}",
+                                        color = MaterialTheme.colorScheme.primary,
+                                        style = MaterialTheme.typography.labelSmall,
+                                        fontWeight = FontWeight.SemiBold,
+                                    )
+                                }
+                            }
+                            Text(
+                                text =
+                                    if (activeSr == Anime4KMode.OFF) {
+                                        "未加载着色器 · 切换即热生效，可与 GPU 光流插帧同时开启"
+                                    } else {
+                                        "${srInfo.first} · 已加载 ${activeSr.shaderFiles.size} 阶段着色器"
+                                    },
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                    }
+                    PlayerPanelAction(
+                        title = formatAnime4KMode(Anime4KMode.OFF).first,
+                        description = formatAnime4KMode(Anime4KMode.OFF).second,
+                        icon = Icons.Outlined.VisibilityOff,
+                        selected = activeSr == Anime4KMode.OFF,
+                    ) { session.setAnime4KMode(Anime4KMode.OFF) }
+                    PlayerSectionLabel("旗舰推荐 · 动漫与真人", "针对骁龙 8 系高刷旗舰 GPU 深度调校，覆盖番剧与实拍电影")
+                    Anime4KMode.flagshipPresets.forEach { mode ->
                         val description = formatAnime4KMode(mode)
-                        PlayerPanelAction(description.first, description.second, Icons.Outlined.AutoAwesome, selected = mode == state.anime4KMode) {
-                            session.setAnime4KMode(mode); onDismiss()
+                        val icon =
+                            when (mode) {
+                                Anime4KMode.ANIME_ULTRA -> Icons.Outlined.AutoAwesome
+                                Anime4KMode.ANIME_DENOISE_ULTRA -> Icons.Outlined.AutoFixHigh
+                                Anime4KMode.REAL_FSR -> Icons.Outlined.Hd
+                                Anime4KMode.REAL_CINEMA -> Icons.Outlined.MovieFilter
+                                else -> Icons.Outlined.Tune
+                            }
+                        PlayerPanelAction(description.first, description.second, icon, selected = mode == activeSr) {
+                            session.setAnime4KMode(mode)
                         }
                     }
                     HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                    PlayerSectionLabel("Anime4K 经典档位", "原版 Anime4K v3/v4 六档着色器组合（仅推荐用于动漫）")
+                    Anime4KMode.classicAnime4KPresets.forEach { mode ->
+                        val description = formatAnime4KMode(mode)
+                        PlayerPanelAction(description.first, description.second, Icons.Outlined.AutoAwesome, selected = mode == activeSr) {
+                            session.setAnime4KMode(mode)
+                        }
+                    }
+                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                    PlayerPanelToggle(
+                        title = "新视频自动保持超分模式",
+                        description = "开启后切换剧集或打开新视频时沿用当前超分方案",
+                        checked = settings.rememberAnime4KMode,
+                    ) { remember ->
+                        store.setRememberAnime4KMode(remember, syncMode = if (remember) activeSr else null)
+                    }
                     PlayerPanelAction(
-                        title = "二倍插帧 · GPU 光流（可同时开启）",
+                        title = "GPU 光流插帧（可同时开启）",
                         description =
                             if (state.frameInterpolation.enabled) {
-                                "已并行开启：${state.frameInterpolation.mode.displayName} · 点击调整光流参数"
+                                "已并行开启：${state.frameInterpolation.mode.displayName} · ${state.frameInterpolation.multiplier.shortLabel} · 点击调整"
                             } else {
-                                "多尺度双向光流 2× 插帧，可与 Anime4K 超分协同运行"
+                                "支持 2×–5× 与智能满帧（24→120fps），可与全部超分方案并行"
                             },
                         icon = Icons.Outlined.Speed,
                         selected = state.frameInterpolation.enabled,
@@ -233,10 +308,15 @@ internal fun PlayerPanelHost(initial: PlayerPanel, session: PlayerSession, state
                     PlayerChoiceRow(PlayerVideoFitMode.entries.map { when (it) { PlayerVideoFitMode.FIT -> "适应"; PlayerVideoFitMode.CROP -> "填充"; PlayerVideoFitMode.STRETCH -> "拉伸" } to it }, state.videoFitMode, session::setVideoFitMode)
                     PlayerSectionLabel("解码方式", "选择后应用于当前播放")
                     PlayerChoiceRow(PlayerDecoderBackend.entries.map { (when (it) { PlayerDecoderBackend.SOFTWARE -> "软解"; PlayerDecoderBackend.MEDIACODEC -> "硬解"; else -> "硬解复制" }) to it }, settings.decoderBackend, store::setDecoderBackend)
-                    PlayerSectionLabel("Anime4K", "根据设备性能和片源选择，可与二倍插帧同时开启")
-                    PlayerChoiceRow(Anime4KMode.entries.map { it.name.replace("_PLUS", "+") to it }, state.anime4KMode, session::setAnime4KMode)
+                    PlayerSectionLabel("画质增强", "超分画质与 GPU 光流插帧均可热切换并同时开启")
                     PlayerPanelAction(
-                        title = "二倍插帧 · GPU 光流",
+                        title = "超分画质",
+                        description = formatAnime4KMode(state.anime4KMode).first,
+                        icon = Icons.Outlined.AutoAwesome,
+                        selected = state.anime4KMode != Anime4KMode.OFF,
+                    ) { page = PlayerPanel.ANIME4K }
+                    PlayerPanelAction(
+                        title = "GPU 光流插帧",
                         description = formatInterpolationDiagnosticSummary(state),
                         icon = Icons.Outlined.Speed,
                         selected = state.frameInterpolation.enabled,

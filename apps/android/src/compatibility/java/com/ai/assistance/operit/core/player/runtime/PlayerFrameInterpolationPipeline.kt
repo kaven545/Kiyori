@@ -10,10 +10,10 @@ import com.ai.assistance.operit.core.player.PlayerFrameInterpolationTelemetry
 import kotlin.math.abs
 
 /**
- * 零拷贝 GPU 光流二倍插帧管线：
- * mpv（含硬件解码 + Anime4K 超分着色器）输出至内部 SurfaceTexture ->
- * libkiyori_vfi.so (OpenGL ES 3.2 多尺度双向光流计算着色器 + 遮挡感知合成) ->
- * 精准 2x 节拍呈现到真实展示 Surface。
+ * 零拷贝 GPU 光流多倍任意相位插帧管线：
+ * mpv（含硬件解码 + 旗舰超分着色器）输出至内部 SurfaceTexture ->
+ * libkiyori_vfi.so (OpenGL ES 3.2 多尺度 YCbCr+梯度双向光流 + 任意相位 t 遮挡感知合成) ->
+ * 精准多倍/满帧节拍（2×/3×/4×/5×/分数满帧）呈现到真实展示 Surface。
  */
 internal class PlayerFrameInterpolationPipeline private constructor(
     private val outputSurface: Surface,
@@ -22,7 +22,7 @@ internal class PlayerFrameInterpolationPipeline private constructor(
     val producerSurface: Surface,
     private val listenerThread: HandlerThread,
 ) {
-    private val telemetryFloats = FloatArray(3)
+    private val telemetryFloats = FloatArray(5)
     private val telemetryLongs = LongArray(5)
     private var lastAppliedFrameRateHint = 0f
     private var closed = false
@@ -38,6 +38,7 @@ internal class PlayerFrameInterpolationPipeline private constructor(
         KiyoriVfiNative.nativeUpdateConfig(
             handle = nativeHandle,
             profile = settings.mode.nativeId,
+            multiplier = settings.multiplier.nativeId,
             artifactMasking = settings.artifactMasking.nativeId,
             sceneChangeMode = settings.sceneChangeMode.nativeId,
             maxOutputFps = settings.maxOutputFps,
@@ -63,6 +64,8 @@ internal class PlayerFrameInterpolationPipeline private constructor(
         val sourceFps = telemetryFloats[0].takeIf(Float::isFinite) ?: 0f
         val outputFps = telemetryFloats[1].takeIf(Float::isFinite) ?: 0f
         val gpuTimeMs = telemetryFloats[2].takeIf(Float::isFinite) ?: 0f
+        val targetFps = telemetryFloats[3].takeIf(Float::isFinite) ?: 0f
+        val effectiveMultiplier = telemetryFloats[4].takeIf { it.isFinite() && it >= 1f } ?: 1f
         val bypassReasonId =
             when (telemetryLongs[4].toInt()) {
                 1 -> "paused"
@@ -72,12 +75,14 @@ internal class PlayerFrameInterpolationPipeline private constructor(
                 5 -> "unsupported"
                 else -> "none"
             }
-        updateDisplayFrameRateHint(active = active, targetFps = if (active) sourceFps * 2f else 0f)
+        updateDisplayFrameRateHint(active = active, targetFps = if (active) targetFps else 0f)
         return PlayerFrameInterpolationTelemetry(
             active = active,
             sourceFps = sourceFps,
             outputFps = outputFps,
             gpuTimeMs = gpuTimeMs,
+            targetFps = targetFps,
+            effectiveMultiplier = effectiveMultiplier,
             interpolatedFrames = telemetryLongs[1].coerceAtLeast(0L),
             sceneCuts = telemetryLongs[2].coerceAtLeast(0L),
             duplicateSkips = telemetryLongs[3].coerceAtLeast(0L),
@@ -93,22 +98,32 @@ internal class PlayerFrameInterpolationPipeline private constructor(
             } else {
                 when {
                     targetFps <= 52f -> 48f
-                    targetFps <= 65f -> 60f
-                    targetFps <= 95f -> 90f
-                    else -> 120f
+                    targetFps <= 64f -> 60f
+                    targetFps <= 78f -> 72f
+                    targetFps <= 93f -> 90f
+                    targetFps <= 104f -> 96f
+                    targetFps <= 126f -> 120f
+                    else -> 144f
                 }
             }
         if (abs(quantized - lastAppliedFrameRateHint) < 0.5f) return
         lastAppliedFrameRateHint = quantized
         runCatching {
-            outputSurface.setFrameRate(
-                quantized,
+            val compat =
                 if (quantized > 0f) {
                     Surface.FRAME_RATE_COMPATIBILITY_FIXED_SOURCE
                 } else {
                     Surface.FRAME_RATE_COMPATIBILITY_DEFAULT
-                },
-            )
+                }
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                outputSurface.setFrameRate(
+                    quantized,
+                    compat,
+                    Surface.CHANGE_FRAME_RATE_ONLY_IF_SEAMLESS,
+                )
+            } else {
+                outputSurface.setFrameRate(quantized, compat)
+            }
         }
     }
 
@@ -142,6 +157,7 @@ internal class PlayerFrameInterpolationPipeline private constructor(
                     width = safeWidth,
                     height = safeHeight,
                     profile = settings.mode.nativeId,
+                    multiplier = settings.multiplier.nativeId,
                     artifactMasking = settings.artifactMasking.nativeId,
                     sceneChangeMode = settings.sceneChangeMode.nativeId,
                     maxOutputFps = settings.maxOutputFps,

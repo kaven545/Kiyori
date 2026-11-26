@@ -134,11 +134,12 @@ class PlayerRuntimeProtocolPolicyTest {
         val vfi =
             com.ai.assistance.operit.core.player.PlayerFrameInterpolationSettings(
                 mode = com.ai.assistance.operit.core.player.PlayerFrameInterpolationMode.ANIME,
+                multiplier = com.ai.assistance.operit.core.player.PlayerFrameInterpolationMultiplier.X5,
                 artifactMasking =
                     com.ai.assistance.operit.core.player.PlayerFrameInterpolationArtifactMasking.MEDIUM,
                 sceneChangeMode =
                     com.ai.assistance.operit.core.player.PlayerFrameInterpolationSceneChange.REPEAT_CLEAN,
-                maxOutputFps = 120,
+                maxOutputFps = 144,
                 subtitleGuard = true,
                 showFpsHud = true,
             )

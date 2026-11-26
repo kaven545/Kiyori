@@ -159,21 +159,136 @@ internal fun PlayerControls(
 
 @Composable
 internal fun Anime4KTextControl(mode: Anime4KMode, onClick: () -> Unit, modifier: Modifier = Modifier) {
-    Column(modifier.size(48.dp).clip(KiyoriUiShapes.small).clickable(onClick = onClick),
-        horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
-        Text("超分", color = Color.White, fontSize = 11.sp, lineHeight = 14.sp, maxLines = 1, softWrap = false)
-        Text(formatAnime4KControlMode(mode), color = Color.White.copy(alpha = 0.78f), fontSize = 9.sp,
-            lineHeight = 11.sp, maxLines = 1, softWrap = false)
+    val active = mode != Anime4KMode.OFF
+    val shortMode = formatAnime4KControlMode(mode)
+    val description =
+        if (active) "超分画质，当前 ${formatAnime4KMode(mode).first}" else "超分画质，当前关闭"
+    Box(
+        modifier
+            .size(48.dp)
+            .clip(KiyoriUiShapes.small)
+            .clickable(role = androidx.compose.ui.semantics.Role.Button, onClick = onClick)
+            .semantics(mergeDescendants = true) { contentDescription = description },
+        contentAlignment = Alignment.Center,
+    ) {
+        Column(
+            modifier =
+                Modifier
+                    .padding(horizontal = 1.dp)
+                    .clip(KiyoriUiShapes.small)
+                    .background(if (active) PlayerAccent.copy(alpha = 0.18f) else Color.Transparent)
+                    .padding(horizontal = 2.dp, vertical = 2.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.Center,
+        ) {
+            Text(
+                text = "超分",
+                color = if (active) PlayerAccent else Color.White,
+                fontSize = 10.sp,
+                lineHeight = 12.sp,
+                fontWeight = if (active) FontWeight.SemiBold else FontWeight.Normal,
+                maxLines = 1,
+                softWrap = false,
+            )
+            Text(
+                text = shortMode,
+                color = if (active) PlayerAccent else Color.White.copy(alpha = 0.78f),
+                fontSize = 9.sp,
+                lineHeight = 11.sp,
+                maxLines = 1,
+                softWrap = false,
+            )
+        }
+    }
+}
+
+@Composable
+internal fun PlayerFrameInterpolationControl(
+    interpolation: com.ai.assistance.operit.core.player.PlayerFrameInterpolationSettings,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val active = interpolation.enabled
+    val subLabel = if (active) interpolation.multiplier.shortLabel else "关"
+    val description =
+        if (active) {
+            "GPU 光流插帧，当前 ${interpolation.mode.displayName} · ${interpolation.multiplier.displayName}"
+        } else {
+            "GPU 光流插帧，当前关闭"
+        }
+    Box(
+        modifier
+            .size(48.dp)
+            .clip(KiyoriUiShapes.small)
+            .clickable(role = androidx.compose.ui.semantics.Role.Button, onClick = onClick)
+            .semantics(mergeDescendants = true) { contentDescription = description },
+        contentAlignment = Alignment.Center,
+    ) {
+        Column(
+            modifier =
+                Modifier
+                    .padding(horizontal = 1.dp)
+                    .clip(KiyoriUiShapes.small)
+                    .background(if (active) PlayerAccent.copy(alpha = 0.18f) else Color.Transparent)
+                    .padding(horizontal = 2.dp, vertical = 2.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.Center,
+        ) {
+            Text(
+                text = "插帧",
+                color = if (active) PlayerAccent else Color.White,
+                fontSize = 10.sp,
+                lineHeight = 12.sp,
+                fontWeight = if (active) FontWeight.SemiBold else FontWeight.Normal,
+                maxLines = 1,
+                softWrap = false,
+            )
+            Text(
+                text = subLabel,
+                color = if (active) PlayerAccent else Color.White.copy(alpha = 0.78f),
+                fontSize = 9.sp,
+                lineHeight = 11.sp,
+                maxLines = 1,
+                softWrap = false,
+            )
+        }
     }
 }
 
 @Composable
 internal fun PlayerSpeedControl(speed: Double, modifier: Modifier = Modifier, onClick: () -> Unit) {
-    Column(modifier.size(48.dp).clip(KiyoriUiShapes.small).clickable(onClick = onClick),
-        horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
-        Text("倍速", color = Color.White, fontSize = 11.sp, lineHeight = 14.sp, maxLines = 1, softWrap = false)
-        Text(formatPlayerSpeedLabel(speed), color = Color.White.copy(alpha = 0.78f), fontSize = 9.sp,
-            lineHeight = 11.sp, maxLines = 1, softWrap = false)
+    val active = speed != 1.0
+    Box(
+        modifier.size(48.dp).clip(KiyoriUiShapes.small).clickable(onClick = onClick),
+        contentAlignment = Alignment.Center,
+    ) {
+        Column(
+            modifier =
+                Modifier
+                    .clip(KiyoriUiShapes.small)
+                    .background(if (active) PlayerAccent.copy(alpha = 0.18f) else Color.Transparent)
+                    .padding(horizontal = 3.dp, vertical = 3.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.Center,
+        ) {
+            Text(
+                "倍速",
+                color = if (active) PlayerAccent else Color.White,
+                fontSize = 11.sp,
+                lineHeight = 13.sp,
+                fontWeight = if (active) FontWeight.SemiBold else FontWeight.Normal,
+                maxLines = 1,
+                softWrap = false,
+            )
+            Text(
+                formatPlayerSpeedLabel(speed),
+                color = if (active) PlayerAccent else Color.White.copy(alpha = 0.78f),
+                fontSize = 9.sp,
+                lineHeight = 11.sp,
+                maxLines = 1,
+                softWrap = false,
+            )
+        }
     }
 }
 
@@ -641,9 +756,14 @@ internal fun chapterAtPosition(
 ): PlayerChapter? =
     chapters.lastOrNull { chapter -> chapter.startSeconds <= positionSeconds }
 
-private fun formatAnime4KControlMode(mode: Anime4KMode): String =
+internal fun formatAnime4KControlMode(mode: Anime4KMode): String =
     when (mode) {
         Anime4KMode.OFF -> "关"
+        Anime4KMode.ANIME_ULTRA -> "旗舰"
+        Anime4KMode.ANIME_DENOISE_ULTRA -> "降噪"
+        Anime4KMode.REAL_FSR -> "FSR"
+        Anime4KMode.REAL_CINEMA -> "影院"
+        Anime4KMode.SHARP_CAS -> "锐化"
         Anime4KMode.A -> "A"
         Anime4KMode.B -> "B"
         Anime4KMode.C -> "C"
@@ -654,13 +774,18 @@ private fun formatAnime4KControlMode(mode: Anime4KMode): String =
 
 internal fun formatAnime4KMode(mode: Anime4KMode): Pair<String, String> =
     when (mode) {
-        Anime4KMode.OFF -> "关 - 原始画质" to "不加载 Anime4K 着色器"
-        Anime4KMode.A -> "A - 强力重建" to "Restore 与双阶段 Upscale"
-        Anime4KMode.B -> "B - 柔和重建" to "Soft Restore 与双阶段 Upscale"
-        Anime4KMode.C -> "C - 降噪处理" to "Denoise Upscale 与二次放大"
-        Anime4KMode.A_PLUS -> "A+ - 双重强化" to "强力重建后再次恢复细节"
-        Anime4KMode.B_PLUS -> "B+ - 双重柔和" to "柔和重建后再次恢复细节"
-        Anime4KMode.C_PLUS -> "C+ - 降噪强化" to "降噪放大后追加重建"
+        Anime4KMode.OFF -> "关 · 原始画质" to "不加载 GPU 超分着色器，保持片源原始渲染"
+        Anime4KMode.ANIME_ULTRA -> "动漫旗舰 Ultra · 8e6 推荐" to "亮度引导色度去锯齿 + 双阶段 M 级 CNN 重建放大 + CAS 线条收敛，1080p 番剧极清体验"
+        Anime4KMode.ANIME_DENOISE_ULTRA -> "动漫降噪旗舰 · 番剧流媒体" to "边缘保真去色带/去振铃 + 降噪放大 + M 级柔和重建，专治在线低码率块效应"
+        Anime4KMode.REAL_FSR -> "写实超分 · FSR (EASU+RCAS)" to "真人电影、剧集、实拍与游戏录屏推荐；方向自适应边缘超分，零油画塑料感"
+        Anime4KMode.REAL_CINEMA -> "影院质感 · SSim 细节重建" to "高码率电影与纪录片推荐；平滑暗场色带并按信噪比增强质感，保留自然肤色与胶片颗粒"
+        Anime4KMode.SHARP_CAS -> "自然锐化 · CAS（极低功耗）" to "4K 或高码率原盘推荐；轻度对比度自适应锐化，不改变原画风且防白边"
+        Anime4KMode.A -> "经典 A · 强力重建" to "Anime4K Restore M + 双阶段 Upscale（中低码率动漫）"
+        Anime4KMode.B -> "经典 B · 柔和重建" to "Anime4K Soft Restore M + 双阶段 Upscale（高画质 1080p 动漫）"
+        Anime4KMode.C -> "经典 C · 降噪处理" to "Anime4K Denoise Upscale + 二次放大（压缩噪点明显动漫）"
+        Anime4KMode.A_PLUS -> "经典 A+ · 双重强化" to "强力重建后在二次放大前追加 S 级恢复"
+        Anime4KMode.B_PLUS -> "经典 B+ · 双重柔和" to "柔和重建后在二次放大前追加 S 级柔和恢复"
+        Anime4KMode.C_PLUS -> "经典 C+ · 降噪强化" to "降噪放大后追加 S 级重建与二次放大"
     }
 
 internal fun formatPlayerNetworkSpeed(bytesPerSecond: Long): Pair<String, String> =

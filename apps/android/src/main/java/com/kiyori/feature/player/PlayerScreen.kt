@@ -169,6 +169,13 @@ internal fun PlayerScreen(
                     role = PlayerSurfaceRole.FULLSCREEN,
                 )
             },
+            update = { view ->
+                // 播放进行中保持屏幕常亮，暂停或报错后交还系统息屏策略。
+                val shouldKeepScreenOn = !state.paused && state.hasMedia && state.error == null
+                if (view.keepScreenOn != shouldKeepScreenOn) {
+                    view.keepScreenOn = shouldKeepScreenOn
+                }
+            },
             modifier = Modifier.fillMaxSize(),
         )
         PlayerGestureLayer(

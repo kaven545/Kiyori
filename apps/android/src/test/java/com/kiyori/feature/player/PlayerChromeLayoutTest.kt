@@ -72,7 +72,7 @@ class PlayerChromeLayoutTest {
     @Test fun shortLandscapeWithLargeFontKeepsTransportVisible() = verifyLayout(640, 280, 1.5f)
     @Test fun narrowPortraitKeepsBothBarsInsideViewport() = verifyLayout(320, 640, 1.5f)
 
-    @Test fun narrowPortraitTopBarFitsAllEightActionsIncludingInterpolation() {
+    @Test fun narrowPortraitTopBarFitsAllEightIconsIncludingDanmakuNextToSubtitles() {
         renderPolish("top-bar-portrait-320", 320, 140, inspect = { host, _ ->
             val labels = mutableMapOf<String, Rect>()
             fun collect(node: androidx.compose.ui.semantics.SemanticsNode) {
@@ -82,9 +82,9 @@ class PlayerChromeLayoutTest {
                 node.children.forEach(::collect)
             }
             collect((host.getChildAt(0) as ViewRootForTest).semanticsOwner.rootSemanticsNode)
-            val expected = listOf("画质", "小窗播放", "听视频", "二倍插帧，当前 极致光流 (2×)", "字幕", "章节", "音轨", "更多")
+            val expected = listOf("画质", "小窗播放", "听视频", "弹幕设置，显示已开启", "字幕", "章节", "音轨", "更多")
             expected.forEach { name ->
-                val rect = requireNotNull(labels[name]) { "窄竖屏顶栏缺少按钮：$name，实际：${labels.keys}" }
+                val rect = requireNotNull(labels[name]) { "窄竖屏顶栏缺少图标按钮：$name，实际：${labels.keys}" }
                 assertTrue("按钮被裁出视口：$name $rect", rect.left >= 0f && rect.right <= 320f && rect.width >= 34f && rect.height >= 48f)
             }
             val ordered = expected.map { labels.getValue(it) }
@@ -103,14 +103,7 @@ class PlayerChromeLayoutTest {
                     resolveQuality = { error("unused") },
                 )
             PlayerTopControls(
-                state =
-                    PlayerSessionState(
-                        request = request,
-                        frameInterpolation =
-                            com.ai.assistance.operit.core.player.PlayerFrameInterpolationSettings(
-                                mode = com.ai.assistance.operit.core.player.PlayerFrameInterpolationMode.ULTRA,
-                            ),
-                    ),
+                state = PlayerSessionState(request = request),
                 networkSpeedBytesPerSecond = 0L,
                 batteryText = "88%",
                 clockText = "13:45",
@@ -122,6 +115,51 @@ class PlayerChromeLayoutTest {
                 onListen = {},
                 onFloating = {},
             )
+        }
+    }
+
+    @Test fun narrowPortraitBottomBarPlacesInterpolationRightOfSuperResolution() {
+        val session = com.kiyori.runtime.player.PlayerSession.getInstance(org.robolectric.RuntimeEnvironment.getApplication())
+        renderPolish("bottom-bar-sr-vfi-320", 320, 140, inspect = { host, _ ->
+            val labels = mutableMapOf<String, Rect>()
+            fun collect(node: androidx.compose.ui.semantics.SemanticsNode) {
+                node.config.getOrNull(androidx.compose.ui.semantics.SemanticsProperties.ContentDescription)?.forEach { desc ->
+                    labels[desc] = node.boundsInRoot
+                }
+                node.children.forEach(::collect)
+            }
+            collect((host.getChildAt(0) as ViewRootForTest).semanticsOwner.rootSemanticsNode)
+            val sr = requireNotNull(labels.entries.firstOrNull { it.key.startsWith("超分画质") }?.value) {
+                "底栏缺少超分按钮：${labels.keys}"
+            }
+            val vfi = requireNotNull(labels.entries.firstOrNull { it.key.startsWith("GPU 光流插帧") }?.value) {
+                "底栏缺少插帧按钮：${labels.keys}"
+            }
+            assertTrue("插帧必须位于超分右侧：$sr vs $vfi", sr.right <= vfi.left + 0.5f)
+            assertTrue("超分与插帧必须在视口内：$sr / $vfi", sr.left >= 0f && vfi.right <= 320f)
+        }) {
+            Box(Modifier.fillMaxSize()) {
+                PlayerBottomControls(
+                    state =
+                        PlayerSessionState(
+                            durationSeconds = 100.0,
+                            positionSeconds = 30.0,
+                            anime4KMode = Anime4KMode.ANIME_ULTRA,
+                            frameInterpolation =
+                                com.ai.assistance.operit.core.player.PlayerFrameInterpolationSettings(
+                                    mode = com.ai.assistance.operit.core.player.PlayerFrameInterpolationMode.ULTRA,
+                                    multiplier = com.ai.assistance.operit.core.player.PlayerFrameInterpolationMultiplier.X5,
+                                ),
+                        ),
+                    settings = PlayerSettings(),
+                    session = session,
+                    isPortrait = true,
+                    onRotate = {},
+                    onPanel = {},
+                    onInteraction = {},
+                    onSeekInteractionChanged = {},
+                )
+            }
         }
     }
 
@@ -218,19 +256,22 @@ class PlayerChromeLayoutTest {
                         session,
                         PlayerSessionState(
                             speed = 1.25,
-                            anime4KMode = Anime4KMode.A_PLUS,
+                            anime4KMode = Anime4KMode.ANIME_ULTRA,
                             frameInterpolation =
                                 com.ai.assistance.operit.core.player.PlayerFrameInterpolationSettings(
                                     mode = com.ai.assistance.operit.core.player.PlayerFrameInterpolationMode.ULTRA,
+                                    multiplier = com.ai.assistance.operit.core.player.PlayerFrameInterpolationMultiplier.X5,
                                     showFpsHud = true,
                                 ),
                             frameInterpolationTelemetry =
                                 com.ai.assistance.operit.core.player.PlayerFrameInterpolationTelemetry(
                                     active = true,
                                     sourceFps = 24.0f,
-                                    outputFps = 48.0f,
+                                    outputFps = 120.0f,
+                                    targetFps = 120.0f,
+                                    effectiveMultiplier = 5.0f,
                                     gpuTimeMs = 3.2f,
-                                    interpolatedFrames = 120L,
+                                    interpolatedFrames = 480L,
                                     sceneCuts = 3L,
                                     duplicateSkips = 14L,
                                 ),

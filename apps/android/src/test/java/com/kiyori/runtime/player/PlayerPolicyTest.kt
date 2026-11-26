@@ -2,6 +2,7 @@ package com.kiyori.runtime.player
 
 import com.ai.assistance.operit.core.player.PlayerFrameInterpolationArtifactMasking
 import com.ai.assistance.operit.core.player.PlayerFrameInterpolationMode
+import com.ai.assistance.operit.core.player.PlayerFrameInterpolationMultiplier
 import com.ai.assistance.operit.core.player.PlayerFrameInterpolationSceneChange
 import com.ai.assistance.operit.core.player.PlayerFrameInterpolationSettings
 import com.ai.assistance.operit.core.player.readPlayerFrameInterpolationSettings
@@ -180,6 +181,11 @@ class PlayerPolicyTest {
         assertEquals(
             listOf(
                 Anime4KMode.OFF,
+                Anime4KMode.ANIME_ULTRA,
+                Anime4KMode.ANIME_DENOISE_ULTRA,
+                Anime4KMode.REAL_FSR,
+                Anime4KMode.REAL_CINEMA,
+                Anime4KMode.SHARP_CAS,
                 Anime4KMode.A,
                 Anime4KMode.B,
                 Anime4KMode.C,
@@ -194,8 +200,48 @@ class PlayerPolicyTest {
         val downscaleX4 = "Anime4K_AutoDownscalePre_x4.glsl"
         val upscaleM = "Anime4K_Upscale_CNN_x2_M.glsl"
         val upscaleS = "Anime4K_Upscale_CNN_x2_S.glsl"
+        val chromaGuided = "Kiyori_Chroma_Guided_Edge.glsl"
+        val deband = "Kiyori_Deband_Dering.glsl"
+        val cas = "Kiyori_CAS_Detail.glsl"
         assertEquals(
             mapOf(
+                Anime4KMode.ANIME_ULTRA to
+                    listOf(
+                        chromaGuided,
+                        clamp,
+                        "Anime4K_Restore_CNN_M.glsl",
+                        upscaleM,
+                        downscaleX2,
+                        downscaleX4,
+                        "Anime4K_Restore_CNN_M.glsl",
+                        upscaleM,
+                        cas,
+                    ),
+                Anime4KMode.ANIME_DENOISE_ULTRA to
+                    listOf(
+                        deband,
+                        chromaGuided,
+                        clamp,
+                        "Anime4K_Upscale_Denoise_CNN_x2_M.glsl",
+                        downscaleX2,
+                        downscaleX4,
+                        "Anime4K_Restore_CNN_Soft_M.glsl",
+                        upscaleM,
+                        cas,
+                    ),
+                Anime4KMode.REAL_FSR to
+                    listOf(
+                        chromaGuided,
+                        "Kiyori_FSR_EASU.glsl",
+                        "Kiyori_FSR_RCAS.glsl",
+                    ),
+                Anime4KMode.REAL_CINEMA to
+                    listOf(
+                        deband,
+                        "Kiyori_SSim_Cinema.glsl",
+                        cas,
+                    ),
+                Anime4KMode.SHARP_CAS to listOf(cas),
                 Anime4KMode.A to
                     listOf(
                         clamp,
@@ -256,9 +302,18 @@ class PlayerPolicyTest {
                 .filterNot { it == Anime4KMode.OFF }
                 .associateWith(Anime4KMode::shaderFiles),
         )
+        val shaderDir = java.io.File("src/main/assets/shaders")
         Anime4KMode.entries.filterNot { it == Anime4KMode.OFF }.forEach { mode ->
             assertTrue(mode.shaderFiles.isNotEmpty())
-            assertTrue(mode.shaderFiles.all { it.startsWith("Anime4K_") && it.endsWith(".glsl") })
+            assertTrue(
+                mode.shaderFiles.all {
+                    (it.startsWith("Anime4K_") || it.startsWith("Kiyori_")) && it.endsWith(".glsl")
+                },
+            )
+            mode.shaderFiles.forEach { fileName ->
+                val file = java.io.File(shaderDir, fileName)
+                assertTrue("Missing packaged shader asset: ${file.path}", file.isFile && file.length() > 0L)
+            }
         }
     }
 
@@ -960,9 +1015,10 @@ class PlayerPolicyTest {
         val original =
             PlayerFrameInterpolationSettings(
                 mode = PlayerFrameInterpolationMode.ULTRA,
+                multiplier = PlayerFrameInterpolationMultiplier.X5,
                 artifactMasking = PlayerFrameInterpolationArtifactMasking.STRONG,
                 sceneChangeMode = PlayerFrameInterpolationSceneChange.SOFT_BLEND,
-                maxOutputFps = 120,
+                maxOutputFps = 144,
                 subtitleGuard = true,
                 showFpsHud = true,
             )
@@ -970,20 +1026,31 @@ class PlayerPolicyTest {
         assertEquals(original, restored)
         assertTrue(restored.enabled)
 
+        // Legacy JSON without "multiplier" field must safely default to AUTO_TARGET.
+        val legacyJson =
+            """{"mode":"anime","artifactMasking":"medium","sceneChangeMode":"repeat_clean","maxOutputFps":120,"subtitleGuard":true,"showFpsHud":false}"""
+        val legacyRestored = readPlayerFrameInterpolationSettings(legacyJson)
+        assertEquals(PlayerFrameInterpolationMode.ANIME, legacyRestored.mode)
+        assertEquals(PlayerFrameInterpolationMultiplier.AUTO_TARGET, legacyRestored.multiplier)
+
         val settings =
             PlayerSettings(
-                anime4KMode = Anime4KMode.A_PLUS,
+                anime4KMode = Anime4KMode.ANIME_ULTRA,
                 rememberAnime4KMode = true,
                 frameInterpolation = original,
                 rememberFrameInterpolation = true,
             )
-        assertEquals(Anime4KMode.A_PLUS, resolveInitialAnime4KMode(settings))
+        assertEquals(Anime4KMode.ANIME_ULTRA, resolveInitialAnime4KMode(settings))
         assertEquals(original, resolveInitialFrameInterpolation(settings))
 
         val nonRemembered = settings.copy(rememberFrameInterpolation = false)
         assertEquals(
             PlayerFrameInterpolationMode.OFF,
             resolveInitialFrameInterpolation(nonRemembered).mode,
+        )
+        assertEquals(
+            original.multiplier,
+            resolveInitialFrameInterpolation(nonRemembered).multiplier,
         )
         assertEquals(
             original.artifactMasking,
@@ -1001,14 +1068,14 @@ class PlayerPolicyTest {
                 presentation = PlayerPresentation.FULLSCREEN_PLAYER,
                 settings = settings,
             )
-        assertEquals(Anime4KMode.A_PLUS, transition.state.anime4KMode)
+        assertEquals(Anime4KMode.ANIME_ULTRA, transition.state.anime4KMode)
         assertEquals(original, transition.state.frameInterpolation)
     }
 
     @Test
     fun frameInterpolationRejectsUnsupportedMaxOutputFps() {
         assertThrows(IllegalArgumentException::class.java) {
-            PlayerFrameInterpolationSettings(maxOutputFps = 144)
+            PlayerFrameInterpolationSettings(maxOutputFps = 165)
         }
     }
 

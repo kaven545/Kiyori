@@ -1116,7 +1116,8 @@ internal class PlayerRuntimeService : Service() {
                 emitDiagnostic(
                     PlayerDebugLogLevel.INFO,
                     TAG,
-                    "GPU 光流二倍插帧已启动 mode=${activeInterpolationSettings.mode.persistedId} " +
+                    "GPU 光流插帧已启动 mode=${activeInterpolationSettings.mode.persistedId} " +
+                        "multiplier=${activeInterpolationSettings.multiplier.persistedId} " +
                         "masking=${activeInterpolationSettings.artifactMasking.persistedId} " +
                         "scene=${activeInterpolationSettings.sceneChangeMode.persistedId} " +
                         "maxFps=${activeInterpolationSettings.maxOutputFps} " +
@@ -1155,7 +1156,8 @@ internal class PlayerRuntimeService : Service() {
             emitDiagnostic(
                 PlayerDebugLogLevel.INFO,
                 TAG,
-                "GPU 光流二倍插帧参数已热更新 mode=${nextSettings.mode.persistedId} " +
+                "GPU 光流插帧参数已热更新 mode=${nextSettings.mode.persistedId} " +
+                    "multiplier=${nextSettings.multiplier.persistedId} " +
                     "masking=${nextSettings.artifactMasking.persistedId} " +
                     "maxFps=${nextSettings.maxOutputFps}",
             )

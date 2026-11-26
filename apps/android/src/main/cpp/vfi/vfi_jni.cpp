@@ -11,11 +11,13 @@ namespace {
 using kiyori::vfi::VfiArtifactMasking;
 using kiyori::vfi::VfiConfig;
 using kiyori::vfi::VfiEngine;
+using kiyori::vfi::VfiMultiplier;
 using kiyori::vfi::VfiProfile;
 using kiyori::vfi::VfiSceneChangeMode;
 
 VfiConfig makeConfig(
     jint profile,
+    jint multiplier,
     jint artifactMasking,
     jint sceneChangeMode,
     jint maxOutputFps,
@@ -23,6 +25,7 @@ VfiConfig makeConfig(
     jfloat playbackSpeed) {
     VfiConfig cfg;
     cfg.profile = static_cast<VfiProfile>(profile);
+    cfg.multiplier = static_cast<VfiMultiplier>(multiplier);
     cfg.artifactMasking = static_cast<VfiArtifactMasking>(artifactMasking);
     cfg.sceneChangeMode = static_cast<VfiSceneChangeMode>(sceneChangeMode);
     cfg.maxOutputFps = maxOutputFps;
@@ -54,6 +57,7 @@ Java_com_ai_assistance_operit_core_player_runtime_KiyoriVfiNative_nativeCreate(
     jint width,
     jint height,
     jint profile,
+    jint multiplier,
     jint artifactMasking,
     jint sceneChangeMode,
     jint maxOutputFps,
@@ -75,7 +79,7 @@ Java_com_ai_assistance_operit_core_player_runtime_KiyoriVfiNative_nativeCreate(
     }
 
     VfiConfig cfg = makeConfig(
-        profile, artifactMasking, sceneChangeMode, maxOutputFps, subtitleGuard, playbackSpeed);
+        profile, multiplier, artifactMasking, sceneChangeMode, maxOutputFps, subtitleGuard, playbackSpeed);
     auto engine = std::make_unique<VfiEngine>(vm, window, width, height, cfg);
     ANativeWindow_release(window);
 
@@ -147,6 +151,7 @@ Java_com_ai_assistance_operit_core_player_runtime_KiyoriVfiNative_nativeUpdateCo
     jobject /*thiz*/,
     jlong handle,
     jint profile,
+    jint multiplier,
     jint artifactMasking,
     jint sceneChangeMode,
     jint maxOutputFps,
@@ -155,7 +160,7 @@ Java_com_ai_assistance_operit_core_player_runtime_KiyoriVfiNative_nativeUpdateCo
     auto* engine = fromHandle(handle);
     if (engine != nullptr) {
         engine->updateConfig(makeConfig(
-            profile, artifactMasking, sceneChangeMode, maxOutputFps, subtitleGuard, playbackSpeed));
+            profile, multiplier, artifactMasking, sceneChangeMode, maxOutputFps, subtitleGuard, playbackSpeed));
     }
 }
 
@@ -192,7 +197,13 @@ Java_com_ai_assistance_operit_core_player_runtime_KiyoriVfiNative_nativeReadTele
     auto* engine = fromHandle(handle);
     if (engine == nullptr || outFloats == nullptr || outLongs == nullptr) return;
     auto t = engine->readTelemetry();
-    jfloat floats[3] = {t.sourceFps, t.outputFps, t.gpuTimeMs};
+    jfloat floats[5] = {
+        t.sourceFps,
+        t.outputFps,
+        t.gpuTimeMs,
+        t.targetFps,
+        t.effectiveMultiplier,
+    };
     jlong longs[5] = {
         t.active ? 1L : 0L,
         static_cast<jlong>(t.interpolatedFrames),
@@ -200,7 +211,7 @@ Java_com_ai_assistance_operit_core_player_runtime_KiyoriVfiNative_nativeReadTele
         static_cast<jlong>(t.duplicateSkips),
         static_cast<jlong>(t.bypassReason),
     };
-    env->SetFloatArrayRegion(outFloats, 0, 3, floats);
+    env->SetFloatArrayRegion(outFloats, 0, 5, floats);
     env->SetLongArrayRegion(outLongs, 0, 5, longs);
 }
 

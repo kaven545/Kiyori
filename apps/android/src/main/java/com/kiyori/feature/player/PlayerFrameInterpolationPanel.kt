@@ -8,7 +8,6 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -40,6 +39,7 @@ import androidx.compose.ui.unit.sp
 import com.ai.assistance.operit.core.player.PLAYER_FRAME_INTERPOLATION_MAX_FPS_OPTIONS
 import com.ai.assistance.operit.core.player.PlayerFrameInterpolationArtifactMasking
 import com.ai.assistance.operit.core.player.PlayerFrameInterpolationMode
+import com.ai.assistance.operit.core.player.PlayerFrameInterpolationMultiplier
 import com.ai.assistance.operit.core.player.PlayerFrameInterpolationSceneChange
 import com.ai.assistance.operit.core.player.PlayerFrameInterpolationTelemetry
 import com.kiyori.design.theme.KiyoriUiShapes
@@ -49,6 +49,8 @@ import com.kiyori.runtime.player.PlayerSessionState
 import com.kiyori.runtime.player.PlayerSettings
 import com.kiyori.runtime.player.PlayerSettingsStore
 import java.util.Locale
+import kotlin.math.abs
+import kotlin.math.roundToInt
 
 @Composable
 internal fun PlayerFrameInterpolationPanelContent(
@@ -60,7 +62,7 @@ internal fun PlayerFrameInterpolationPanelContent(
 ) {
     val current = state.frameInterpolation
     val telemetry = state.frameInterpolationTelemetry
-    // 不以 current.mode 为 remember 键，避免关闭总开关后遗忘用户刚刚选择的档位（如动画专精）。
+    // 不以 current.mode 为 remember 键，避免关闭总开关后遗忘用户刚刚选择的档位（如动漫专精）。
     var lastSelectedActiveMode by
         remember {
             mutableStateOf(
@@ -80,26 +82,37 @@ internal fun PlayerFrameInterpolationPanelContent(
     // 1. 实时状态与性能遥测卡片
     FrameInterpolationStatusCard(
         mode = current.mode,
+        multiplier = current.multiplier,
         anime4KMode = state.anime4KMode,
         telemetry = telemetry,
     )
 
     // 2. 总开关（支持播放中热切换，不中断进度、不与超分冲突）
     PlayerPanelToggle(
-        title = "开启 GPU 光流二倍插帧 (2×)",
-        description = "多尺度双向光流 + 遮挡感知合成（非 MPV 伪插帧）；可与 Anime4K 超分同时开启",
+        title = "开启 GPU 光流插帧",
+        description = "任意相位多倍双向光流（2×–5× / 满帧 120–144fps），非 MPV 伪插帧；可与超分同时开启",
         checked = current.enabled,
     ) { enabled ->
         val nextMode = if (enabled) lastSelectedActiveMode else PlayerFrameInterpolationMode.OFF
         session.setFrameInterpolation(current.copy(mode = nextMode))
     }
 
-    // 3. 光流引擎画质档位（参考 SVPlayer，默认适配骁龙 8e6 旗舰算力）
-    PlayerSectionLabel("光流引擎档位", "已针对骁龙 8 系旗舰 Adreno GPU 优化，切换即时生效")
+    // 3. 插帧倍率与目标帧率策略
+    PlayerSectionLabel("插帧倍率", current.multiplier.description)
+    PlayerChoiceRow(
+        options =
+            PlayerFrameInterpolationMultiplier.entries.map { it.shortLabel to it },
+        value = current.multiplier,
+    ) { multiplier ->
+        session.setFrameInterpolation(current.copy(multiplier = multiplier))
+    }
+
+    // 4. 光流引擎画质档位（已针对骁龙 8 系旗舰 Adreno GPU 优化）
+    PlayerSectionLabel("光流引擎档位", "单次 YCbCr+梯度光流计算复用至全部中间相位，切换即时生效")
     listOf(
         PlayerFrameInterpolationMode.ULTRA,
-        PlayerFrameInterpolationMode.BALANCED,
         PlayerFrameInterpolationMode.ANIME,
+        PlayerFrameInterpolationMode.BALANCED,
         PlayerFrameInterpolationMode.CINEMA,
     ).forEach { mode ->
         val icon =
@@ -109,13 +122,14 @@ internal fun PlayerFrameInterpolationPanelContent(
                 PlayerFrameInterpolationMode.CINEMA -> Icons.Outlined.MovieFilter
                 else -> Icons.Outlined.Tune
             }
+        val title =
+            when (mode) {
+                PlayerFrameInterpolationMode.ULTRA -> "${mode.displayName} · 旗舰推荐"
+                PlayerFrameInterpolationMode.ANIME -> "${mode.displayName} · 24fps 番剧推荐"
+                else -> mode.displayName
+            }
         PlayerPanelAction(
-            title =
-                if (mode == PlayerFrameInterpolationMode.ULTRA) {
-                    "${mode.displayName} · 旗舰推荐"
-                } else {
-                    mode.displayName
-                },
+            title = title,
             description = mode.description,
             icon = icon,
             selected = current.mode == mode,
@@ -127,7 +141,7 @@ internal fun PlayerFrameInterpolationPanelContent(
 
     HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
 
-    // 4. SVPlayer 级高级微调
+    // 5. SVPlayer 级高级微调
     PlayerSectionLabel("伪影抑制 (Artifact Masking)", current.artifactMasking.description)
     PlayerChoiceRow(
         options =
@@ -148,7 +162,7 @@ internal fun PlayerFrameInterpolationPanelContent(
 
     PlayerSectionLabel(
         "最高输出帧率上限",
-        "片源 2× 超过上限或高倍速播放时自动无缝直通，避免掉帧与发热",
+        "根据屏幕刷新率自动匹配上限与刷新率切换；高倍速时自动降档或无感直通",
     )
     PlayerChoiceRow(
         options = PLAYER_FRAME_INTERPOLATION_MAX_FPS_OPTIONS.map { "${it} fps" to it },
@@ -159,7 +173,7 @@ internal fun PlayerFrameInterpolationPanelContent(
 
     PlayerPanelToggle(
         title = "字幕与静态文字保护",
-        description = "识别高对比度 ASS/SRT 字幕与台标并锁定零位移，防止文字边缘拉扯变形",
+        description = "识别高对比度 ASS/SRT 字幕与台标并锁定零位移，高倍插帧下依然零变形",
         checked = current.subtitleGuard,
     ) { guard ->
         session.setFrameInterpolation(current.copy(subtitleGuard = guard))
@@ -167,7 +181,7 @@ internal fun PlayerFrameInterpolationPanelContent(
 
     PlayerPanelToggle(
         title = "显示实时帧率浮标",
-        description = "在播放画面左上角轻量化展示源帧率、输出帧率与 GPU 耗时",
+        description = "在播放画面左上角轻量化展示倍率、源/输出帧率与 GPU 光流耗时",
         checked = current.showFpsHud,
     ) { hud ->
         session.setFrameInterpolation(current.copy(showFpsHud = hud))
@@ -175,25 +189,25 @@ internal fun PlayerFrameInterpolationPanelContent(
 
     PlayerPanelToggle(
         title = "新视频自动保持插帧模式",
-        description = "开启后切换剧集或打开新视频时沿用当前插帧档位",
+        description = "开启后切换剧集或打开新视频时沿用当前插帧档位与倍率",
         checked = settings.rememberFrameInterpolation,
     ) { remember ->
-        store.setRememberFrameInterpolation(remember)
-        if (remember) {
-            store.setFrameInterpolation(current)
-        }
+        store.setRememberFrameInterpolation(
+            enabled = remember,
+            syncSettings = if (remember) current else null,
+        )
     }
 
     HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
 
-    // 5. 与 Anime4K 超分协同快捷入口
+    // 6. 与超分画质协同快捷入口
     PlayerPanelAction(
-        title = "Anime4K 超分（可与插帧同时开启）",
+        title = "超分画质（可与插帧同时开启）",
         description =
             if (state.anime4KMode == Anime4KMode.OFF) {
-                "当前未开启超分 · 开启后先由 MPV 执行超分，再由 GPU 光流合成 2× 帧率"
+                "当前未开启超分 · 开启后先由 MPV 执行超分，再零拷贝进入 GPU 光流合成高帧率"
             } else {
-                "当前已并行运行：${formatAnime4KMode(state.anime4KMode).first} · 点击切换超分档位"
+                "当前已并行运行：${formatAnime4KMode(state.anime4KMode).first} · 点击切换超分方案"
             },
         icon = Icons.Outlined.AutoAwesome,
         selected = state.anime4KMode != Anime4KMode.OFF,
@@ -204,6 +218,7 @@ internal fun PlayerFrameInterpolationPanelContent(
 @Composable
 private fun FrameInterpolationStatusCard(
     mode: PlayerFrameInterpolationMode,
+    multiplier: PlayerFrameInterpolationMultiplier,
     anime4KMode: Anime4KMode,
     telemetry: PlayerFrameInterpolationTelemetry,
 ) {
@@ -214,10 +229,16 @@ private fun FrameInterpolationStatusCard(
             telemetry.bypassReasonId == "unsupported" -> Color(0xFFFF8A8A)
             else -> PlayerAccent
         }
+    val multBadge =
+        if (telemetry.active && telemetry.effectiveMultiplier > 1.1f) {
+            formatEffectiveMultiplier(telemetry.effectiveMultiplier)
+        } else {
+            multiplier.shortLabel
+        }
     val statusText =
         when {
-            !mode.enabled -> "未开启 · 原始帧率直通"
-            telemetry.active -> "2× GPU 光流实时合成中 · ${mode.shortLabel}"
+            !mode.enabled -> "未开启 · 原帧直通"
+            telemetry.active -> "$multBadge 光流 · ${mode.shortLabel}"
             else -> telemetry.bypassReasonLabel() ?: "已开启 · 等待视频帧"
         }
 
@@ -252,7 +273,7 @@ private fun FrameInterpolationStatusCard(
                 )
                 if (mode.enabled && anime4KMode != Anime4KMode.OFF) {
                     Text(
-                        text = "+超分 ${anime4KMode.name.replace("_PLUS", "+")}",
+                        text = "+超分 ${formatAnime4KControlMode(anime4KMode)}",
                         color = MaterialTheme.colorScheme.primary,
                         fontSize = 10.sp,
                         fontWeight = FontWeight.SemiBold,
@@ -269,27 +290,27 @@ private fun FrameInterpolationStatusCard(
             if (mode.enabled) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
                     TelemetryMetric(
                         label = "帧率变换",
                         value = formatFpsTransition(telemetry),
-                        modifier = Modifier.weight(1.1f),
+                        modifier = Modifier.weight(1.35f),
                     )
                     TelemetryMetric(
-                        label = "GPU 耗时",
+                        label = "光流耗时",
                         value =
                             if (telemetry.gpuTimeMs > 0.05f) {
                                 String.format(Locale.US, "%.1f ms", telemetry.gpuTimeMs)
                             } else {
                                 "—"
                             },
-                        modifier = Modifier.weight(0.9f),
+                        modifier = Modifier.weight(0.85f),
                     )
                     TelemetryMetric(
-                        label = "切镜/跳过",
+                        label = "切镜/静帧",
                         value = "${telemetry.sceneCuts} / ${telemetry.duplicateSkips}",
-                        modifier = Modifier.weight(0.95f),
+                        modifier = Modifier.weight(0.85f),
                     )
                 }
             }
@@ -314,7 +335,7 @@ private fun TelemetryMetric(
         Text(
             text = value,
             color = Color.White,
-            fontSize = 12.sp,
+            fontSize = 11.sp,
             fontWeight = FontWeight.SemiBold,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
@@ -336,9 +357,16 @@ internal fun PlayerInterpolationFpsHud(
             telemetry.bypassReasonId == "unsupported" -> Color(0xFFFF8A8A)
             else -> PlayerAccent
         }
+    val multLabel =
+        if (telemetry.active && telemetry.effectiveMultiplier > 1.1f) {
+            formatEffectiveMultiplier(telemetry.effectiveMultiplier)
+        } else {
+            cfg.multiplier.shortLabel
+        }
     val text =
         buildString {
-            append("2× ")
+            append(multLabel)
+            append(' ')
             append(cfg.mode.shortLabel)
             if (telemetry.active && telemetry.sourceFps > 1f) {
                 append(" · ")
@@ -354,7 +382,7 @@ internal fun PlayerInterpolationFpsHud(
             }
             if (state.anime4KMode != Anime4KMode.OFF) {
                 append(" · 超分")
-                append(state.anime4KMode.name.replace("_PLUS", "+"))
+                append(formatAnime4KControlMode(state.anime4KMode))
             }
         }
     Row(
@@ -386,15 +414,25 @@ internal fun PlayerInterpolationFpsHud(
     }
 }
 
+internal fun formatEffectiveMultiplier(multiplier: Float): String {
+    val nearest = multiplier.roundToInt()
+    return if (abs(multiplier - nearest) < 0.08f) {
+        "${nearest}×"
+    } else {
+        String.format(Locale.US, "%.1f×", multiplier)
+    }
+}
+
 internal fun formatFpsTransition(telemetry: PlayerFrameInterpolationTelemetry): String {
     if (telemetry.sourceFps < 1f) return "— → —"
     val src = String.format(Locale.US, "%.0f", telemetry.sourceFps)
-    val dst =
-        String.format(
-            Locale.US,
-            "%.0f",
-            if (telemetry.outputFps > 1f) telemetry.outputFps else telemetry.sourceFps * 2f,
-        )
+    val dstValue =
+        when {
+            telemetry.outputFps > 1f -> telemetry.outputFps
+            telemetry.targetFps > 1f -> telemetry.targetFps
+            else -> telemetry.sourceFps * telemetry.effectiveMultiplier.coerceAtLeast(1f)
+        }
+    val dst = String.format(Locale.US, "%.0f", dstValue)
     return "$src→$dst fps"
 }
 
@@ -404,11 +442,19 @@ internal fun formatInterpolationDiagnosticSummary(state: PlayerSessionState): St
     val t = state.frameInterpolationTelemetry
     return buildString {
         append(cfg.mode.displayName)
+        append(" · ")
+        append(
+            if (t.active && t.effectiveMultiplier > 1.1f) {
+                formatEffectiveMultiplier(t.effectiveMultiplier)
+            } else {
+                cfg.multiplier.shortLabel
+            },
+        )
         if (t.active && t.sourceFps > 1f) {
             append(" · ")
             append(formatFpsTransition(t))
             append(String.format(Locale.US, " · GPU %.1fms", t.gpuTimeMs))
-            append(" · 切镜 ${t.sceneCuts} / 重复跳过 ${t.duplicateSkips}")
+            append(" · 切镜 ${t.sceneCuts} / 静帧 ${t.duplicateSkips}")
         } else {
             t.bypassReasonLabel()?.let { reason ->
                 append(" · ")

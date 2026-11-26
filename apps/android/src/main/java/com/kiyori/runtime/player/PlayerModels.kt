@@ -83,7 +83,7 @@ internal enum class PlayerDecoderBackend(
     MEDIACODEC_COPY(
         "mediacodec-copy",
         "MediaCodec Copy",
-        "硬件解码后复制为标准帧，兼顾低功耗与 Anime4K 超分、二倍插帧兼容性（推荐硬解）",
+        "硬件解码后复制为标准帧，兼顾低功耗与旗舰超分、GPU 光流插帧兼容性（推荐硬解）",
         "mediacodec-copy",
     ),
     ;
@@ -151,7 +151,7 @@ internal enum class PlayerRenderingEngine(
 ) {
     OPENGL(
         displayName = "OpenGL 标准（推荐）",
-        description = "经典 vo=gpu + OpenGL ES，稳定性最佳，完整兼容硬解、Anime4K 超分与二倍插帧",
+        description = "经典 vo=gpu + OpenGL ES，稳定性最佳，完整兼容硬解、旗舰超分与 GPU 光流插帧",
         gpuNextEnabled = false,
         vulkanEnabled = false,
     ),
@@ -267,6 +267,56 @@ internal enum class Anime4KMode(
     val shaderFiles: List<String>,
 ) {
     OFF("OFF", emptyList()),
+    ANIME_ULTRA(
+        "ANIME_ULTRA",
+        listOf(
+            "Kiyori_Chroma_Guided_Edge.glsl",
+            "Anime4K_Clamp_Highlights.glsl",
+            "Anime4K_Restore_CNN_M.glsl",
+            "Anime4K_Upscale_CNN_x2_M.glsl",
+            "Anime4K_AutoDownscalePre_x2.glsl",
+            "Anime4K_AutoDownscalePre_x4.glsl",
+            "Anime4K_Restore_CNN_M.glsl",
+            "Anime4K_Upscale_CNN_x2_M.glsl",
+            "Kiyori_CAS_Detail.glsl",
+        ),
+    ),
+    ANIME_DENOISE_ULTRA(
+        "ANIME_DENOISE_ULTRA",
+        listOf(
+            "Kiyori_Deband_Dering.glsl",
+            "Kiyori_Chroma_Guided_Edge.glsl",
+            "Anime4K_Clamp_Highlights.glsl",
+            "Anime4K_Upscale_Denoise_CNN_x2_M.glsl",
+            "Anime4K_AutoDownscalePre_x2.glsl",
+            "Anime4K_AutoDownscalePre_x4.glsl",
+            "Anime4K_Restore_CNN_Soft_M.glsl",
+            "Anime4K_Upscale_CNN_x2_M.glsl",
+            "Kiyori_CAS_Detail.glsl",
+        ),
+    ),
+    REAL_FSR(
+        "REAL_FSR",
+        listOf(
+            "Kiyori_Chroma_Guided_Edge.glsl",
+            "Kiyori_FSR_EASU.glsl",
+            "Kiyori_FSR_RCAS.glsl",
+        ),
+    ),
+    REAL_CINEMA(
+        "REAL_CINEMA",
+        listOf(
+            "Kiyori_Deband_Dering.glsl",
+            "Kiyori_SSim_Cinema.glsl",
+            "Kiyori_CAS_Detail.glsl",
+        ),
+    ),
+    SHARP_CAS(
+        "SHARP_CAS",
+        listOf(
+            "Kiyori_CAS_Detail.glsl",
+        ),
+    ),
     A(
         "A",
         listOf(
@@ -336,7 +386,21 @@ internal enum class Anime4KMode(
     ),
     ;
 
+    val isFlagshipPreset: Boolean
+        get() =
+            this == ANIME_ULTRA ||
+                this == ANIME_DENOISE_ULTRA ||
+                this == REAL_FSR ||
+                this == REAL_CINEMA ||
+                this == SHARP_CAS
+
     companion object {
+        val flagshipPresets: List<Anime4KMode> =
+            listOf(ANIME_ULTRA, ANIME_DENOISE_ULTRA, REAL_FSR, REAL_CINEMA, SHARP_CAS)
+
+        val classicAnime4KPresets: List<Anime4KMode> =
+            listOf(A, B, C, A_PLUS, B_PLUS, C_PLUS)
+
         fun fromPersistedId(value: String): Anime4KMode =
             requireNotNull(entries.singleOrNull { it.persistedId == value }) {
                 "Unsupported Anime4K mode: $value"

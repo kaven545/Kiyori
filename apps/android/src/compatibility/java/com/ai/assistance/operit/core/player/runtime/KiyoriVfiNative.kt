@@ -22,6 +22,7 @@ internal object KiyoriVfiNative {
         width: Int,
         height: Int,
         profile: Int,
+        multiplier: Int,
         artifactMasking: Int,
         sceneChangeMode: Int,
         maxOutputFps: Int,
@@ -40,6 +41,7 @@ internal object KiyoriVfiNative {
     external fun nativeUpdateConfig(
         handle: Long,
         profile: Int,
+        multiplier: Int,
         artifactMasking: Int,
         sceneChangeMode: Int,
         maxOutputFps: Int,
