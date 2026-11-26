@@ -11,11 +11,11 @@ import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -50,19 +50,17 @@ import androidx.compose.material.icons.outlined.Schedule
 import androidx.compose.material.icons.outlined.Stop
 import androidx.compose.material.icons.outlined.Tune
 import androidx.compose.material3.Button
-import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -75,6 +73,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
@@ -82,6 +81,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
+import com.kiyori.design.theme.KiyoriSemanticTone
 import com.kiyori.design.theme.KiyoriUiShapes
 import com.kiyori.design.theme.kiyoriSurfaceColors
 import com.kiyori.feature.toolbox.screens.questionbank.PracticeComfortSettings
@@ -91,18 +91,20 @@ import com.kiyori.feature.toolbox.screens.questionbank.PracticeSessionState
 import com.kiyori.feature.toolbox.screens.questionbank.QuestionBankUiState
 import com.kiyori.feature.toolbox.screens.questionbank.QuestionBankWorkspace
 import com.kiyori.feature.toolbox.screens.questionbank.QuestionItem
+import com.kiyori.feature.toolbox.screens.questionbank.QuestionOption
 import com.kiyori.ui.common.copyPlainTextToClipboard
 import com.kiyori.ui.common.displays.MarkdownTextComposable
 import com.kiyori.ui.components.KiyoriAlertDialog
 import com.kiyori.ui.components.KiyoriConfirmDialog
 import com.kiyori.ui.components.KiyoriDialogConfirmButton
+import com.kiyori.ui.components.KiyoriModalBottomDrawer
 import com.kiyori.ui.components.KiyoriOutlinedTextField
+import com.kiyori.ui.components.KiyoriSemanticIconBadge
 import com.kiyori.ui.components.KiyoriStatusBarSurface
 import com.kiyori.ui.components.KiyoriTopBarIconButton
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun QuestionBankPracticeScreen(
     state: QuestionBankUiState,
@@ -342,41 +344,37 @@ internal fun QuestionBankPracticeScreen(
         }
     }
 
-    // 题号抽屉（支持下拉关闭、自动滚动定位当前题号、虚线中性边框标识本地未交草稿）
+    // 题号抽屉（与浏览器历史/下载同款三态可拖拽底部抽屉）
     if (showSheetJump) {
-        val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
-        ModalBottomSheet(
+        KiyoriModalBottomDrawer(
             onDismissRequest = { showSheetJump = false },
-            sheetState = sheetState,
-            shape = KiyoriUiShapes.sheet,
-        ) {
+        ) { dismissDrawer ->
             PracticeJumpSheetContent(
                 session = session,
                 currentIndex = pagerState.currentPage,
                 drafts = state.sessionDrafts,
                 onSelectIndex = { idx ->
-                    showSheetJump = false
+                    dismissDrawer()
                     scope.launch { pagerState.scrollToPage(idx) }
                 },
+                onClose = dismissDrawer,
             )
         }
     }
 
-    // 题内 AI 讲题抽屉（按 occurrence_id 恢复会话、不自动发请求、关闭保留草稿与滚动位置）
+    // 题内 AI 助手抽屉（与浏览器历史/下载同款三态可拖拽底部抽屉：半展开/全展开拖拽 + 统一顶栏样式 + 无预设问题）
     showAiSheetFor?.let { targetQuestion ->
-        val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
-        ModalBottomSheet(
+        KiyoriModalBottomDrawer(
             onDismissRequest = {
                 workspace.stopPracticeAiStreaming()
                 showAiSheetFor = null
             },
-            sheetState = sheetState,
-            shape = KiyoriUiShapes.sheet,
-        ) {
+        ) { dismissDrawer ->
             PracticeAiDrawerContent(
                 question = targetQuestion,
                 state = state,
                 workspace = workspace,
+                onClose = dismissDrawer,
             )
         }
     }
@@ -448,16 +446,30 @@ private fun PracticeQuestionPage(
     val isMemorize = session.mode == PracticeMode.MEMORIZE
     val isTestActive = session.mode == PracticeMode.TEST && isActive
     val solutionUnlocked = isMemorize || session.status == "complete" || (!isTestActive && item.answeredAt != null)
+    val effectiveOptions = remember(q.questionId, q.options, q.canonicalType) {
+        if (q.options.isNotEmpty()) q.options
+        else if (q.canonicalType == "判断题") listOf(
+            QuestionOption(1, "A", "正确"),
+            QuestionOption(2, "B", "错误"),
+        ) else emptyList()
+    }
     val isMultiChoice = q.canonicalType == "多选题"
-    val isObjectiveOptions = q.options.isNotEmpty()
+    val isObjectiveOptions = effectiveOptions.isNotEmpty()
     val canEditAnswer = isActive && !isMemorize && (item.answeredAt == null || isTestActive)
 
     val currentEffectiveAnswer = item.submittedAnswer ?: draftAnswer
     val selectedLetters = remember(currentEffectiveAnswer) {
         currentEffectiveAnswer.uppercase().filter { it in 'A'..'J' }.toSet()
     }
-    val correctLetters = remember(q.normalizedAnswer) {
-        q.normalizedAnswer.orEmpty().uppercase().filter { it in 'A'..'J' }.toSet()
+    val correctLetters = remember(q.normalizedAnswer, q.canonicalType) {
+        val norm = q.normalizedAnswer.orEmpty().uppercase()
+        val letters = norm.filter { it in 'A'..'J' }.toSet()
+        if (letters.isNotEmpty()) letters
+        else if (q.canonicalType == "判断题") when {
+            norm in setOf("对", "正确", "T", "TRUE", "√", "是") -> setOf('A')
+            norm in setOf("错", "错误", "F", "FALSE", "×", "否") -> setOf('B')
+            else -> emptySet()
+        } else emptySet()
     }
 
     var editingNote by remember(item.question.occurrenceId) { mutableStateOf(false) }
@@ -509,6 +521,7 @@ private fun PracticeQuestionPage(
                 )
             }
 
+            // 固定单行题型标签（答案解锁后不在此处动态插入元素，避免题干与选项整体下移）
             Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
                 Surface(
                     shape = KiyoriUiShapes.small,
@@ -521,32 +534,6 @@ private fun PracticeQuestionPage(
                         fontWeight = FontWeight.SemiBold,
                         color = MaterialTheme.colorScheme.onPrimaryContainer,
                     )
-                }
-                if (solutionUnlocked && (q.versionCount > 1 || q.hasConflict)) {
-                    Surface(
-                        onClick = { workspace.loadQuestionVersions(q.questionId) },
-                        shape = KiyoriUiShapes.small,
-                        color = if (q.hasConflict) QbSemanticPalette.pointBg else MaterialTheme.colorScheme.surfaceContainerLow,
-                        border = BorderStroke(0.75.dp, if (q.hasConflict) QbSemanticPalette.pointBorder else MaterialTheme.colorScheme.outlineVariant),
-                    ) {
-                        Row(
-                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(4.dp),
-                        ) {
-                            Icon(
-                                Icons.AutoMirrored.Outlined.CompareArrows,
-                                null,
-                                modifier = Modifier.size(13.dp),
-                                tint = if (q.hasConflict) QbSemanticPalette.pointTitle else MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-                            Text(
-                                text = if (q.hasConflict) "答案版本差异 (${q.versionCount})" else "${q.versionCount} 个来源版本",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = if (q.hasConflict) QbSemanticPalette.pointTitle else MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-                        }
-                    }
                 }
             }
         }
@@ -602,10 +589,10 @@ private fun PracticeQuestionPage(
         // 题目配图（点击双指缩放查看）
         QbQuestionImagesRow(q.imageIds, workspace.db)
 
-        // 选项卡片或主观/填空输入
+        // 选项卡片或主观/填空输入（恒定布局宽度与高度，选择出解析零位移）
         if (isObjectiveOptions) {
-            Column(verticalArrangement = Arrangement.spacedBy(9.dp)) {
-                q.options.forEach { opt ->
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                effectiveOptions.forEach { opt ->
                     val letter = opt.label.first().uppercaseChar()
                     val isSelected = letter in selectedLetters
                     val isCorrectOption = letter in correctLetters
@@ -657,9 +644,23 @@ private fun PracticeQuestionPage(
             )
         }
 
-        // 解锁后的三段柔色解析卡 + 私有笔记 + 问 AI
+        // 解锁后的三段柔色解析卡 + 私有笔记 + 问 AI（全部位于选项下方，绝不导致上方题干与选项位移）
         if (solutionUnlocked) {
-            Spacer(Modifier.height(4.dp))
+            if (session.mode == PracticeMode.SPEED && item.isCorrect == 0) {
+                Surface(
+                    shape = KiyoriUiShapes.control,
+                    color = QbSemanticPalette.wrongRedBg,
+                    border = BorderStroke(0.75.dp, QbSemanticPalette.wrongRedBorder),
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Text(
+                        text = "未选中正确答案，已为你展开解析；查看后点击下方「下一题」继续。",
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = QbSemanticPalette.wrongRed,
+                    )
+                }
+            }
             QbSolutionSectionCard(
                 title = "答案",
                 headerColor = QbSemanticPalette.answerHeaderBg,
@@ -667,14 +668,36 @@ private fun PracticeQuestionPage(
                 borderColor = QbSemanticPalette.answerBorder,
                 titleColor = QbSemanticPalette.answerTitle,
                 trailing = {
-                    TextButton(
-                        onClick = { onEditQuestion(q) },
-                        modifier = Modifier.height(28.dp),
-                        contentPadding = PaddingValues(horizontal = 6.dp, vertical = 0.dp),
-                    ) {
-                        Icon(Icons.Outlined.Edit, null, modifier = Modifier.size(14.dp), tint = QbSemanticPalette.answerTitle)
-                        Spacer(Modifier.width(2.dp))
-                        Text("勘误", style = MaterialTheme.typography.labelSmall, color = QbSemanticPalette.answerTitle)
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+                        if (q.versionCount > 1 || q.hasConflict) {
+                            TextButton(
+                                onClick = { workspace.loadQuestionVersions(q.questionId) },
+                                modifier = Modifier.height(28.dp),
+                                contentPadding = PaddingValues(horizontal = 6.dp, vertical = 0.dp),
+                            ) {
+                                Icon(
+                                    Icons.AutoMirrored.Outlined.CompareArrows,
+                                    null,
+                                    modifier = Modifier.size(14.dp),
+                                    tint = if (q.hasConflict) QbSemanticPalette.pointTitle else QbSemanticPalette.answerTitle,
+                                )
+                                Spacer(Modifier.width(2.dp))
+                                Text(
+                                    if (q.hasConflict) "版本冲突(${q.versionCount})" else "${q.versionCount}版本",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = if (q.hasConflict) QbSemanticPalette.pointTitle else QbSemanticPalette.answerTitle,
+                                )
+                            }
+                        }
+                        TextButton(
+                            onClick = { onEditQuestion(q) },
+                            modifier = Modifier.height(28.dp),
+                            contentPadding = PaddingValues(horizontal = 6.dp, vertical = 0.dp),
+                        ) {
+                            Icon(Icons.Outlined.Edit, null, modifier = Modifier.size(14.dp), tint = QbSemanticPalette.answerTitle)
+                            Spacer(Modifier.width(2.dp))
+                            Text("勘误", style = MaterialTheme.typography.labelSmall, color = QbSemanticPalette.answerTitle)
+                        }
                     }
                 },
             ) {
@@ -792,7 +815,7 @@ private fun PracticeQuestionPage(
                 }
             }
 
-            // 题内 AI 讲题入口
+            // 题内 AI 助手入口
             FilledTonalButton(
                 onClick = { onOpenAiDrawer(q) },
                 modifier = Modifier.fillMaxWidth().height(44.dp),
@@ -800,7 +823,7 @@ private fun PracticeQuestionPage(
             ) {
                 Icon(Icons.Outlined.AutoAwesome, null, modifier = Modifier.size(18.dp))
                 Spacer(Modifier.width(6.dp))
-                Text("问 AI 深度解析本题", fontWeight = FontWeight.SemiBold)
+                Text("问 AI 助手", fontWeight = FontWeight.SemiBold)
             }
         }
 
@@ -842,7 +865,8 @@ private fun PracticeBottomActionBar(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 10.dp, vertical = 9.dp),
+                    .height(60.dp)
+                    .padding(horizontal = 10.dp),
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
@@ -921,11 +945,74 @@ private fun PracticeBottomActionBar(
 }
 
 @Composable
+private fun PracticeDrawerHeader(
+    title: String,
+    leadingIcon: ImageVector,
+    tone: KiyoriSemanticTone,
+    countText: String? = null,
+    onClose: () -> Unit,
+) {
+    // 严格复用浏览器历史/下载抽屉头部样式：34dp 语义徽标 + titleLarge 标题 + 带边框关闭按键
+    Column(Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surface)) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .heightIn(min = 52.dp)
+                .padding(start = 18.dp, end = 12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            KiyoriSemanticIconBadge(
+                imageVector = leadingIcon,
+                tone = tone,
+                toneIsAuthoritative = true,
+                contentDescription = null,
+                containerSize = 34.dp,
+                iconSize = 18.dp,
+                shape = KiyoriUiShapes.control,
+            )
+            Text(
+                text = title,
+                style = MaterialTheme.typography.titleLarge,
+                fontWeight = FontWeight.SemiBold,
+                color = MaterialTheme.colorScheme.onSurface,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f),
+            )
+            if (!countText.isNullOrBlank()) {
+                Text(
+                    text = countText,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                )
+            }
+            OutlinedButton(
+                onClick = onClose,
+                shape = KiyoriUiShapes.control,
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                colors = ButtonDefaults.outlinedButtonColors(
+                    containerColor = MaterialTheme.colorScheme.surface,
+                    contentColor = MaterialTheme.colorScheme.onSurface,
+                ),
+                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
+                modifier = Modifier.defaultMinSize(minWidth = 48.dp, minHeight = 32.dp),
+            ) {
+                Text("关闭", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium)
+            }
+        }
+        HorizontalDivider(thickness = 0.6.dp, color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f))
+    }
+}
+
+@Composable
 private fun PracticeJumpSheetContent(
     session: PracticeSessionState,
     currentIndex: Int,
     drafts: Map<Int, String>,
     onSelectIndex: (Int) -> Unit,
+    onClose: () -> Unit,
 ) {
     val gridState = rememberLazyGridState(initialFirstVisibleItemIndex = (currentIndex - 10).coerceAtLeast(0))
     LaunchedEffect(currentIndex) {
@@ -934,25 +1021,23 @@ private fun PracticeJumpSheetContent(
 
     Column(
         modifier = Modifier
-            .fillMaxWidth()
-            .heightIn(max = 460.dp)
-            .padding(horizontal = 16.dp, vertical = 8.dp),
-        verticalArrangement = Arrangement.spacedBy(10.dp),
+            .fillMaxSize()
+            .background(MaterialTheme.colorScheme.surface),
     ) {
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-            Text("题号目录 (${session.totalQuestions} 题)", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-            Text(
-                "已答 ${session.answeredCount} · 虚线草稿 ${drafts.size}",
-                style = MaterialTheme.typography.labelMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-        }
+        PracticeDrawerHeader(
+            title = "题号目录",
+            leadingIcon = Icons.Outlined.GridView,
+            tone = KiyoriSemanticTone.BLUE,
+            countText = "已答 ${session.answeredCount}/${session.totalQuestions}",
+            onClose = onClose,
+        )
         LazyVerticalGrid(
             state = gridState,
             columns = GridCells.Adaptive(minSize = 48.dp),
             horizontalArrangement = Arrangement.spacedBy(8.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp),
-            contentPadding = PaddingValues(bottom = 24.dp),
+            contentPadding = PaddingValues(horizontal = 16.dp, vertical = 14.dp),
+            modifier = Modifier.weight(1f).fillMaxWidth(),
         ) {
             items(session.items, key = { it.position }) { slot ->
                 val idx = slot.position - 1
@@ -1081,12 +1166,12 @@ private fun PracticeComfortDialog(
     )
 }
 
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun PracticeAiDrawerContent(
     question: QuestionItem,
     state: QuestionBankUiState,
     workspace: QuestionBankWorkspace,
+    onClose: () -> Unit,
 ) {
     val context = LocalContext.current
     var input by remember { mutableStateOf("") }
@@ -1099,56 +1184,38 @@ private fun PracticeAiDrawerContent(
 
     Column(
         modifier = Modifier
-            .fillMaxWidth()
-            .heightIn(min = 380.dp, max = 580.dp)
-            .imePadding()
-            .padding(horizontal = 16.dp, vertical = 8.dp),
-        verticalArrangement = Arrangement.spacedBy(10.dp),
+            .fillMaxSize()
+            .background(MaterialTheme.colorScheme.surface),
     ) {
-        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Icon(Icons.Outlined.AutoAwesome, null, tint = MaterialTheme.colorScheme.primary)
-            Text("AI 讲题助手", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-        }
-
-        FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            listOf(
-                "请逐项剖析这道题的正确答案与各干扰项排除依据",
-                "这道题有哪些常见易错点和记忆口诀？",
-                "请围绕本题核心考点做系统知识点拓展",
-                "请基于本题考点出一道举一反三的变式练习题",
-            ).zip(listOf("深度解析", "易错点剖析", "知识点拓展", "同类变式题")).forEach { (prompt, label) ->
-                Surface(
-                    onClick = {
-                        if (!state.sheetAiStreaming) {
-                            workspace.sendPracticeAiMessage(question, prompt) { restored -> input = restored }
-                        }
-                    },
-                    shape = KiyoriUiShapes.pill,
-                    color = MaterialTheme.colorScheme.surfaceContainerLow,
-                    border = BorderStroke(0.75.dp, MaterialTheme.colorScheme.outlineVariant),
-                ) {
-                    Text(
-                        text = label,
-                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
-                        style = MaterialTheme.typography.labelMedium,
-                        color = MaterialTheme.colorScheme.primary,
-                    )
-                }
-            }
-        }
+        PracticeDrawerHeader(
+            title = "AI 助手",
+            leadingIcon = Icons.Outlined.AutoAwesome,
+            tone = KiyoriSemanticTone.PURPLE,
+            countText = "第 ${question.collectionPosition.takeIf { it > 0 } ?: 1} 题",
+            onClose = onClose,
+        )
 
         LazyColumn(
             state = listState,
             modifier = Modifier.weight(1f).fillMaxWidth(),
+            contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
             if (state.sheetAiMessages.isEmpty() && !state.sheetAiStreaming) {
-                item {
-                    Text(
-                        "点选上方快捷问题，或输入你的疑问，AI 将结合本题题干、选项、答案与题库知识为你详细讲解。关闭抽屉后原题进度与草稿不受影响。",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
+                item(key = "sheet-empty-hint") {
+                    Surface(
+                        shape = KiyoriUiShapes.card,
+                        color = MaterialTheme.colorScheme.surfaceContainerLow,
+                        border = BorderStroke(0.6.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f)),
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Text(
+                            "已自动关联当前题目题干、选项、答案与解析，直接输入你的问题即可开始对话。",
+                            modifier = Modifier.padding(14.dp),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
                 }
             }
             items(state.sheetAiMessages, key = { it.messageId }) { msg ->
@@ -1162,7 +1229,7 @@ private fun PracticeAiDrawerContent(
                     Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                             Text(
-                                if (isUser) "你" else "Kiyori 助教",
+                                if (isUser) "你" else "AI 助手",
                                 style = MaterialTheme.typography.labelMedium,
                                 fontWeight = FontWeight.Bold,
                                 color = if (isUser) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.primary,
@@ -1170,7 +1237,7 @@ private fun PracticeAiDrawerContent(
                             if (!isUser) {
                                 Row(horizontalArrangement = Arrangement.spacedBy(2.dp)) {
                                     IconButton(
-                                        onClick = { context.copyPlainTextToClipboard("AI 讲题", msg.content) },
+                                        onClick = { context.copyPlainTextToClipboard("AI 回答", msg.content) },
                                         modifier = Modifier.size(28.dp),
                                     ) {
                                         Icon(Icons.Outlined.ContentCopy, contentDescription = "复制 Markdown", modifier = Modifier.size(16.dp))
@@ -1180,7 +1247,7 @@ private fun PracticeAiDrawerContent(
                                             onClick = { workspace.regenerateLastPracticeAiAnswer(question) },
                                             modifier = Modifier.size(28.dp),
                                         ) {
-                                            Icon(Icons.Outlined.Refresh, contentDescription = "原位重新生成", modifier = Modifier.size(16.dp))
+                                            Icon(Icons.Outlined.Refresh, contentDescription = "重新生成", modifier = Modifier.size(16.dp))
                                         }
                                     }
                                 }
@@ -1207,7 +1274,7 @@ private fun PracticeAiDrawerContent(
                         modifier = Modifier.fillMaxWidth(),
                     ) {
                         Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                            Text("Kiyori 助教正在讲解…", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
+                            Text("AI 助手正在生成…", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
                             if (state.sheetAiStreamingText.isNotEmpty()) {
                                 MarkdownTextComposable(
                                     text = state.sheetAiStreamingText,
@@ -1221,15 +1288,19 @@ private fun PracticeAiDrawerContent(
             }
         }
 
+        HorizontalDivider(thickness = 0.6.dp, color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f))
         Row(
-            modifier = Modifier.fillMaxWidth().padding(bottom = 12.dp),
+            modifier = Modifier
+                .fillMaxWidth()
+                .background(MaterialTheme.colorScheme.surface)
+                .padding(horizontal = 14.dp, vertical = 10.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             KiyoriOutlinedTextField(
                 value = input,
                 onValueChange = { input = it },
-                placeholder = { Text("继续追问本题细节…") },
+                placeholder = { Text("输入问题，询问本题细节…") },
                 modifier = Modifier.weight(1f),
                 maxLines = 3,
             )

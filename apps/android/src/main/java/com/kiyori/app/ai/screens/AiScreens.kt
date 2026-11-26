@@ -1716,7 +1716,18 @@ sealed class Screen(
                 onError: (String) -> Unit,
                 onGestureConsumed: (Boolean) -> Unit
         ) {
-            QuestionBankScreen(onBack = onGoBack)
+            QuestionBankScreen(
+                onBack = onGoBack,
+                hasBackgroundImage = hasBackgroundImage,
+                onNavigateToSettings = { navigateTo(Settings) },
+                onNavigateToUserPreferences = { navigateTo(UserPreferencesSettings) },
+                onNavigateToModelConfig = { navigateTo(ModelConfig) },
+                onNavigateToModelPrompts = { navigateTo(ModelPromptsSettings) },
+                onNavigateToPackageManager = { navigateTo(Packages) },
+                onLoading = onLoading,
+                onError = onError,
+                onGestureConsumed = onGestureConsumed,
+            )
         }
     }
 

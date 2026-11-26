@@ -1172,10 +1172,10 @@ object QuestionBankParsers {
             RawQuestionInput(
                 rawType = "多选题",
                 stem = "下列哪些格式可以直接导入 Kiyori 题库（或通过 AI 助手调用题库工具批量构建）？",
-                options = listOf("medical-web-server 生成的 catalog.sqlite3", "Excel (.xlsx) 与 Word (.docx)", "JSON / JSONL / CSV 与 ZIP 目录压缩包", "仅限云端私有加密专有格式"),
+                options = listOf("标准 SQLite 题库文件（catalog.sqlite3）", "Excel (.xlsx) 与 Word (.docx)", "JSON / JSONL / CSV 与 ZIP 目录压缩包", "仅限云端私有加密专有格式"),
                 answer = "ABC",
                 point = "多格式本地导入与建库",
-                explanation = "Kiyori 题库原生支持直接导入完整的 medical-web-server catalog.sqlite3，也支持 XLSX/DOCX/JSON/JSONL/CSV/ZIP 批量导入、手写建库与 AI 自动出题建库。",
+                explanation = "Kiyori 题库原生支持直接导入标准 SQLite 题库文件（catalog.sqlite3），也支持 XLSX/DOCX/JSON/JSONL/CSV/ZIP 批量导入、手写建库与 AI 自动出题建库。",
                 sourceCode = "2026DEMO03",
             ),
             RawQuestionInput(

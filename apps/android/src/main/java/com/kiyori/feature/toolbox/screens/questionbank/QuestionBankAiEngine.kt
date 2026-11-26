@@ -13,7 +13,7 @@ import org.json.JSONArray
 import org.json.JSONObject
 
 /**
- * 题库内置 AI 学习助教与智能出题引擎：
+ * 题库内置 AI 讲题与智能出题引擎：
  * 直接复用 Kiyori 唯一模型配置与 `EnhancedAIService(FunctionType.CHAT)`，
  * 无需用户重复录入 API 密钥；支持流式讲题（附最多 6 条题库来源引用）与 AI 结构化自动出题建库。
  */
@@ -69,11 +69,11 @@ object QuestionBankAiEngine {
         }
 
         val systemPrompt = buildString {
-            appendLine("你是 Kiyori 题库学习助教，擅长医学及各学科题库解析、考点归纳、易错点辨析与举一反三。")
+            appendLine("你是 Kiyori AI 助手，擅长各学科题库解析、考点归纳、易错点辨析与举一反三。")
             appendLine("回答要求：")
             appendLine("1. 优先依据提供的题库参考材料作答，准确区分正确选项与干扰项，必要时使用 Markdown 表格、列表或 LaTeX 公式清晰呈现。")
-            appendLine("2. 若题目存在多个版本或易混淆知识点，明确说明鉴别要点与记忆口诀。")
-            appendLine("3. 医学学习内容仅供备考与学术学习参考，不作为个体临床诊疗决策依据。")
+            appendLine("2. 若题目存在多个版本或易混淆知识点，明确说明鉴别要点与记忆方法。")
+            appendLine("3. 学习解析仅供备考与学术研究参考。")
             if (contextItems.isNotEmpty()) {
                 appendLine("\n--- 题库参考材料（最多 $MAX_RAG_ITEMS 条）---")
                 contextItems.forEachIndexed { idx, q ->

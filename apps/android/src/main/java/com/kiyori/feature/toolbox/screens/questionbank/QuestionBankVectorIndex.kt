@@ -7,15 +7,23 @@ import java.io.DataOutputStream
 import java.io.File
 import java.io.FileInputStream
 import java.io.FileOutputStream
+import java.io.IOException
 import java.util.concurrent.TimeUnit
+import kotlin.coroutines.resume
+import kotlin.coroutines.resumeWithException
 import kotlin.math.sqrt
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
+import okhttp3.Call
+import okhttp3.Callback
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
+import okhttp3.Response
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -72,6 +80,13 @@ class QuestionBankVectorIndex(private val rootDir: File) {
         }
     }
 
+    fun storageSizeBytes(): Long {
+        var total = 0L
+        if (matrixFile.isFile) total += matrixFile.length()
+        if (manifestFile.isFile) total += manifestFile.length()
+        return total
+    }
+
     fun deleteIndex() {
         cachedIds = null
         cachedMatrix = null
@@ -79,6 +94,42 @@ class QuestionBankVectorIndex(private val rootDir: File) {
         cachedModel = ""
         runCatching { matrixFile.delete() }
         runCatching { manifestFile.delete() }
+    }
+
+    private fun persistVectorsAtomic(
+        orderedIds: List<String>,
+        existingMap: Map<String, FloatArray>,
+        dims: Int,
+        model: String,
+        endpoint: String,
+    ) {
+        val availableIds = orderedIds.filter { it in existingMap }
+        if (availableIds.isEmpty() || dims <= 0) return
+        vectorDir.mkdirs()
+        val tmpMatrix = File(vectorDir, "embeddings.bin.tmp")
+        DataOutputStream(BufferedOutputStream(FileOutputStream(tmpMatrix))).use { out ->
+            out.writeInt(availableIds.size)
+            out.writeInt(dims)
+            for (qId in availableIds) {
+                val vec = existingMap.getValue(qId)
+                for (v in vec) out.writeFloat(v)
+            }
+        }
+        val tmpManifest = File(vectorDir, "manifest.json.tmp")
+        val manifest = JSONObject()
+            .put("model", model)
+            .put("endpoint", endpoint)
+            .put("dimensions", dims)
+            .put("count", availableIds.size)
+            .put("question_ids", JSONArray(availableIds))
+        tmpManifest.writeText(manifest.toString(), Charsets.UTF_8)
+
+        if (matrixFile.exists()) matrixFile.delete()
+        if (manifestFile.exists()) manifestFile.delete()
+        check(tmpMatrix.renameTo(matrixFile)) { "原子写入向量矩阵失败" }
+        check(tmpManifest.renameTo(manifestFile)) { "原子写入向量清单失败" }
+        cachedIds = null
+        cachedMatrix = null
     }
 
     suspend fun buildIndex(
@@ -114,6 +165,7 @@ class QuestionBankVectorIndex(private val rootDir: File) {
             }
         }
 
+        val orderedIds = inputs.map { it.first }
         val pending = inputs.filter { it.first !in existingMap }
         val total = inputs.size
         var done = total - pending.size
@@ -121,48 +173,36 @@ class QuestionBankVectorIndex(private val rootDir: File) {
 
         var detectedDims = existingMap.values.firstOrNull()?.size ?: 0
         val batchSize = 32
-        for (chunk in pending.chunked(batchSize)) {
-            ensureActive()
-            val vectors = requestEmbeddings(endpoint, apiKey, model, chunk.map { it.second })
-            require(vectors.size == chunk.size) { "上游返回向量数量与请求不一致" }
-            vectors.forEachIndexed { idx, rawVec ->
-                val unit = normalizeUnit(rawVec)
-                if (detectedDims == 0) detectedDims = unit.size
-                require(unit.size == detectedDims) { "向量维度不一致：期望 $detectedDims，实际 ${unit.size}" }
-                existingMap[chunk[idx].first] = unit
+        var batchesSinceCheckpoint = 0
+        try {
+            for (chunk in pending.chunked(batchSize)) {
+                ensureActive()
+                val vectors = requestEmbeddingsCancellable(endpoint, apiKey, model, chunk.map { it.second })
+                require(vectors.size == chunk.size) { "上游返回向量数量与请求不一致" }
+                vectors.forEachIndexed { idx, rawVec ->
+                    val unit = normalizeUnit(rawVec)
+                    if (detectedDims == 0) detectedDims = unit.size
+                    require(unit.size == detectedDims) { "向量维度不一致：期望 $detectedDims，实际 ${unit.size}" }
+                    existingMap[chunk[idx].first] = unit
+                }
+                done += chunk.size
+                batchesSinceCheckpoint++
+                if (batchesSinceCheckpoint >= 4 && detectedDims > 0) {
+                    persistVectorsAtomic(orderedIds, existingMap, detectedDims, model, endpoint)
+                    batchesSinceCheckpoint = 0
+                }
+                onProgress(done, total, "正在构建语义索引 ($done / $total)…")
             }
-            done += chunk.size
-            onProgress(done, total, "正在构建语义索引 ($done / $total)…")
+        } catch (ce: CancellationException) {
+            // 暂停或取消时立即落盘已算出的向量，下次可断点续建不重复计费
+            if (batchesSinceCheckpoint > 0 && detectedDims > 0) {
+                runCatching { persistVectorsAtomic(orderedIds, existingMap, detectedDims, model, endpoint) }
+            }
+            throw ce
         }
 
         require(detectedDims > 0) { "无法确定向量维度" }
-        vectorDir.mkdirs()
-        val orderedIds = inputs.map { it.first }
-        val tmpMatrix = File(vectorDir, "embeddings.bin.tmp")
-        DataOutputStream(BufferedOutputStream(FileOutputStream(tmpMatrix))).use { out ->
-            out.writeInt(orderedIds.size)
-            out.writeInt(detectedDims)
-            for (qId in orderedIds) {
-                val vec = existingMap.getValue(qId)
-                for (v in vec) out.writeFloat(v)
-            }
-        }
-        val tmpManifest = File(vectorDir, "manifest.json.tmp")
-        val manifest = JSONObject()
-            .put("model", model)
-            .put("endpoint", endpoint)
-            .put("dimensions", detectedDims)
-            .put("count", orderedIds.size)
-            .put("question_ids", JSONArray(orderedIds))
-        tmpManifest.writeText(manifest.toString(), Charsets.UTF_8)
-
-        if (matrixFile.exists()) matrixFile.delete()
-        if (manifestFile.exists()) manifestFile.delete()
-        check(tmpMatrix.renameTo(matrixFile)) { "原子写入向量矩阵失败" }
-        check(tmpManifest.renameTo(manifestFile)) { "原子写入向量清单失败" }
-
-        cachedIds = null
-        cachedMatrix = null
+        persistVectorsAtomic(orderedIds, existingMap, detectedDims, model, endpoint)
         ensureLoadedInMemory()
         loadStatus(total)
     }
@@ -181,7 +221,7 @@ class QuestionBankVectorIndex(private val rootDir: File) {
         if (ids.isEmpty() || dims <= 0) return@withContext emptyList()
 
         val endpoint = deriveEmbeddingsUrl(baseUrl)
-        val queryVec = normalizeUnit(requestEmbeddings(endpoint, apiKey, model.ifBlank { cachedModel }, listOf(query)).first())
+        val queryVec = normalizeUnit(requestEmbeddingsCancellable(endpoint, apiKey, model.ifBlank { cachedModel }, listOf(query)).first())
         require(queryVec.size == dims) { "查询向量维度(${queryVec.size})与索引维度($dims)不匹配" }
 
         val topK = limit.coerceIn(1, 100)
@@ -241,7 +281,7 @@ class QuestionBankVectorIndex(private val rootDir: File) {
         }
     }
 
-    private fun requestEmbeddings(
+    private suspend fun requestEmbeddingsCancellable(
         endpoint: String,
         apiKey: String,
         model: String,
@@ -257,21 +297,38 @@ class QuestionBankVectorIndex(private val rootDir: File) {
         if (apiKey.isNotBlank()) {
             reqBuilder.header("Authorization", "Bearer $apiKey")
         }
-        httpClient.newCall(reqBuilder.build()).execute().use { resp ->
-            if (!resp.isSuccessful) {
-                throw IllegalStateException("嵌入服务请求失败 (HTTP ${resp.code})")
-            }
-            val root = JSONObject(resp.body?.string().orEmpty())
-            val data = root.optJSONArray("data") ?: throw IllegalStateException("嵌入服务未返回 data 数组")
-            val vectors = Array<FloatArray?>(texts.size) { null }
-            for (i in 0 until data.length()) {
-                val item = data.getJSONObject(i)
-                val idx = item.optInt("index", i)
-                val emb = item.getJSONArray("embedding")
-                val arr = FloatArray(emb.length()) { j -> emb.getDouble(j).toFloat() }
-                if (idx in vectors.indices) vectors[idx] = arr
-            }
-            return vectors.mapIndexed { i, v -> v ?: throw IllegalStateException("缺少第 $i 条嵌入结果") }
+        val call = httpClient.newCall(reqBuilder.build())
+        return suspendCancellableCoroutine { cont ->
+            cont.invokeOnCancellation { runCatching { call.cancel() } }
+            call.enqueue(object : Callback {
+                override fun onFailure(call: Call, e: IOException) {
+                    if (!cont.isCancelled) cont.resumeWithException(e)
+                }
+
+                override fun onResponse(call: Call, response: Response) {
+                    try {
+                        response.use { resp ->
+                            if (!resp.isSuccessful) {
+                                throw IllegalStateException("嵌入服务请求失败 (HTTP ${resp.code})")
+                            }
+                            val root = JSONObject(resp.body.string())
+                            val data = root.optJSONArray("data") ?: throw IllegalStateException("嵌入服务未返回 data 数组")
+                            val vectors = Array<FloatArray?>(texts.size) { null }
+                            for (i in 0 until data.length()) {
+                                val item = data.getJSONObject(i)
+                                val idx = item.optInt("index", i)
+                                val emb = item.getJSONArray("embedding")
+                                val arr = FloatArray(emb.length()) { j -> emb.getDouble(j).toFloat() }
+                                if (idx in vectors.indices) vectors[idx] = arr
+                            }
+                            val result = vectors.mapIndexed { i, v -> v ?: throw IllegalStateException("缺少第 $i 条嵌入结果") }
+                            if (cont.isActive) cont.resume(result)
+                        }
+                    } catch (t: Throwable) {
+                        if (cont.isActive) cont.resumeWithException(t)
+                    }
+                }
+            })
         }
     }
 

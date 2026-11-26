@@ -34,6 +34,11 @@ data class QuestionBankUiState(
     val searchIndexStatus: SearchIndexStatus = SearchIndexStatus(),
     val comfortSettings: PracticeComfortSettings = PracticeComfortSettings(),
     val allCollections: List<CollectionSummary> = emptyList(),
+    val importRuns: List<ImportRunSummary> = emptyList(),
+    val storageStats: QuestionBankStorageStats = QuestionBankStorageStats(),
+    // Settings folder manager
+    val manageFolderPath: String = "",
+    val manageFolderEntries: List<LibraryEntry> = emptyList(),
     // Library browse
     val browseStyle: LibraryBrowseStyle = LibraryBrowseStyle.DIRECTORY,
     val currentFolderPath: String = "",
@@ -118,6 +123,10 @@ class QuestionBankWorkspace internal constructor(
     private var ftsIndexJob: Job? = null
     private var importJob: Job? = null
     @Volatile
+    private var ftsStopRequested: Boolean = false
+    @Volatile
+    private var vectorPauseRequested: Boolean = false
+    @Volatile
     private var prefsLoaded: Boolean = false
 
     fun initializeAsync() {
@@ -154,12 +163,16 @@ class QuestionBankWorkspace internal constructor(
         val stats = db.getCatalogStats()
         val today = db.getTodaySummary()
         val allCols = db.listAllCollections()
+        val importRuns = db.listImportRuns()
         val currentPath = _state.value.currentFolderPath
         val entries = db.browseLibrary(currentPath)
+        val managePath = _state.value.manageFolderPath
+        val manageEntries = db.browseLibrary(managePath)
         val roots = db.browseLibrary("")
         val vConfig = loadVectorConfig()
         val vStatus = vectorIndex.loadStatus(stats.totalQuestions)
-        val idxStatus = db.getSearchIndexStatus(building = ftsIndexJob?.isActive == true)
+        val storage = db.getStorageStats(vectorIndex.storageSizeBytes())
+        val idxStatus = db.getSearchIndexStatus(building = ftsIndexJob?.isActive == true && !ftsStopRequested)
         val comfort = loadComfortSettings()
         val convs = db.listAiConversations()
         val activeConvId = _state.value.activeAiConversationId?.takeIf { id -> convs.any { it.conversationId == id } }
@@ -189,6 +202,9 @@ class QuestionBankWorkspace internal constructor(
                 catalogStats = stats,
                 todaySummary = today,
                 allCollections = allCols,
+                importRuns = importRuns,
+                storageStats = storage,
+                manageFolderEntries = manageEntries,
                 searchIndexStatus = idxStatus,
                 comfortSettings = comfort,
                 libraryEntries = entries,
@@ -217,29 +233,48 @@ class QuestionBankWorkspace internal constructor(
             } else base
         }
 
-        if (idxStatus.engine == "fts4_pending" && ftsIndexJob?.isActive != true) {
+        // 仅当未手动暂停/取消时才自动续建待建索引（用户暂停或取消后绝不擅自重启）
+        if (idxStatus.engine == "fts4_pending" && !idxStatus.paused && ftsIndexJob?.isActive != true) {
             startBackgroundFtsIndex(reset = false)
         }
     }
 
-    /** 启动或续建后台 FTS4 全文索引（绝不阻塞导入或前台交互，可取消、可断点续建）。 */
+    /** 启动或续建后台 FTS4 全文索引（每批 400 题 + docid O(log N) 索引，毫秒级响应暂停与取消）。 */
     fun startBackgroundFtsIndex(reset: Boolean = false) {
-        if (reset) {
-            ftsIndexJob?.cancel()
-            db.resetFts4IndexProgress()
-        } else if (ftsIndexJob?.isActive == true) {
+        if (!reset && ftsIndexJob?.isActive == true && !ftsStopRequested) {
             return
         }
+        ftsStopRequested = false
+        ftsIndexJob?.cancel()
         ftsIndexJob = scope.launch {
             try {
-                while (isActive) {
-                    val (status, hasMore) = db.stepBuildFts4IndexBatch(1500)
+                if (reset) {
+                    val resetStatus = db.resetFts4IndexProgress()
+                    _state.update { it.copy(searchIndexStatus = resetStatus.copy(engine = "fts4_building", building = true, paused = false)) }
+                } else {
+                    val resumedStatus = db.setFts4UserPaused(false)
+                    if (resumedStatus.isReady) {
+                        _state.update { it.copy(searchIndexStatus = resumedStatus) }
+                        return@launch
+                    }
+                    _state.update { it.copy(searchIndexStatus = resumedStatus.copy(engine = "fts4_building", building = true, paused = false)) }
+                }
+                while (isActive && !ftsStopRequested) {
+                    val (status, hasMore) = db.stepBuildFts4IndexBatch(
+                        batchSize = 400,
+                        shouldContinue = { isActive && !ftsStopRequested },
+                    )
                     _state.update { it.copy(searchIndexStatus = status) }
-                    if (!hasMore) break
+                    if (!hasMore || ftsStopRequested) break
                     yield()
                 }
+                if (ftsStopRequested) {
+                    val pausedStatus = db.setFts4UserPaused(true)
+                    _state.update { it.copy(searchIndexStatus = pausedStatus) }
+                }
             } catch (_: CancellationException) {
-                _state.update { it.copy(searchIndexStatus = db.getSearchIndexStatus(building = false)) }
+                val status = db.getSearchIndexStatus(building = false)
+                _state.update { it.copy(searchIndexStatus = status) }
             } catch (err: Exception) {
                 _state.update {
                     it.copy(searchIndexStatus = db.getSearchIndexStatus(building = false, lastError = err.message))
@@ -248,8 +283,40 @@ class QuestionBankWorkspace internal constructor(
         }
     }
 
+    /** 暂停全文索引构建（立即中断当前批次、保留已完成进度，且绝不自动重启）。 */
+    fun pauseBackgroundFtsIndex() {
+        ftsStopRequested = true
+        val prevJob = ftsIndexJob
+        ftsIndexJob = null
+        prevJob?.cancel()
+        _state.update { cur ->
+            val st = cur.searchIndexStatus
+            if (st.engine == "fts4_building" || st.building) {
+                cur.copy(searchIndexStatus = st.copy(engine = "fts4_paused", building = false, paused = true))
+            } else cur
+        }
+        scope.launch {
+            prevJob?.join()
+            val pausedStatus = db.setFts4UserPaused(true)
+            _state.update { it.copy(searchIndexStatus = pausedStatus, bannerMessage = "已暂停全文索引优化，进度已保存") }
+        }
+    }
+
+    /** 取消全文索引构建并清理未完成的索引数据，不再自动重启。 */
     fun cancelBackgroundFtsIndex() {
-        ftsIndexJob?.cancel()
+        ftsStopRequested = true
+        val prevJob = ftsIndexJob
+        ftsIndexJob = null
+        prevJob?.cancel()
+        _state.update { cur ->
+            val st = cur.searchIndexStatus
+            cur.copy(searchIndexStatus = st.copy(engine = "fts4_paused", indexedCount = 0, building = false, paused = true))
+        }
+        scope.launch {
+            prevJob?.join()
+            val cleared = db.cancelAndClearFts4Index()
+            _state.update { it.copy(searchIndexStatus = cleared, bannerMessage = "已取消索引构建（当前仍可直接关键词搜题）") }
+        }
     }
 
     fun updateComfortSettings(transform: (PracticeComfortSettings) -> PracticeComfortSettings) {
@@ -323,8 +390,134 @@ class QuestionBankWorkspace internal constructor(
             return
         }
         scope.launch {
-            val subtree = db.browseLibraryTree(path, maxDepth = 3)
+            val subtree = db.browseLibraryTree(path, maxDepth = 8)
             _state.update { it.copy(expandedSubjectNodes = it.expandedSubjectNodes + (path to subtree)) }
+        }
+    }
+
+    // ==================== Settings Folder & Import-Batch Management ====================
+
+    fun openManageFolder(path: String) {
+        scope.launch {
+            val normalized = QuestionBankOrdering.normalizeLibraryParent(path)
+            val entries = db.browseLibrary(normalized)
+            _state.update { it.copy(manageFolderPath = normalized, manageFolderEntries = entries) }
+        }
+    }
+
+    fun navigateUpManageFolder(): Boolean {
+        val current = _state.value.manageFolderPath
+        if (current.isEmpty()) return false
+        val parent = current.substringBeforeLast('/', "")
+        openManageFolder(parent)
+        return true
+    }
+
+    fun deleteFolder(folderPath: String) {
+        scope.launch {
+            runCatching {
+                val (cols, qs) = db.deleteFolder(folderPath)
+                val normalized = QuestionBankOrdering.normalizeLibraryParent(folderPath)
+                _state.update { st ->
+                    val nextCurrent = if (st.currentFolderPath == normalized || st.currentFolderPath.startsWith("$normalized/")) {
+                        normalized.substringBeforeLast('/', "")
+                    } else st.currentFolderPath
+                    val nextManage = if (st.manageFolderPath == normalized || st.manageFolderPath.startsWith("$normalized/")) {
+                        normalized.substringBeforeLast('/', "")
+                    } else st.manageFolderPath
+                    st.copy(
+                        currentFolderPath = nextCurrent,
+                        manageFolderPath = nextManage,
+                        activeOutline = null,
+                        outlineOrderedSlots = emptyList(),
+                        expandedSubjectNodes = emptyMap(),
+                    )
+                }
+                refreshAllSnapshot()
+                emitBanner("已删除文件夹「${normalized.substringAfterLast('/')}」（共 $cols 份题集、清理 $qs 道独有题）")
+            }.onFailure { err -> emitBanner("删除文件夹失败：${err.message}") }
+        }
+    }
+
+    fun renameFolder(oldFolderPath: String, newFolderName: String) {
+        scope.launch {
+            runCatching {
+                val count = db.renameFolder(oldFolderPath, newFolderName)
+                if (count > 0) {
+                    val parent = QuestionBankOrdering.normalizeLibraryParent(oldFolderPath).substringBeforeLast('/', "")
+                    val nextPath = if (parent.isEmpty()) newFolderName.trim() else "$parent/${newFolderName.trim()}"
+                    _state.update { st ->
+                        st.copy(
+                            manageFolderPath = if (st.manageFolderPath == oldFolderPath) nextPath else st.manageFolderPath,
+                            currentFolderPath = if (st.currentFolderPath == oldFolderPath) nextPath else st.currentFolderPath,
+                            expandedSubjectNodes = emptyMap(),
+                        )
+                    }
+                    refreshAllSnapshot()
+                    emitBanner("已重命名文件夹并同步更新 $count 份题集")
+                }
+            }.onFailure { err -> emitBanner("重命名文件夹失败：${err.message}") }
+        }
+    }
+
+    fun deleteCollectionsBatch(collectionIds: List<String>) {
+        if (collectionIds.isEmpty()) return
+        scope.launch {
+            runCatching {
+                val (cols, qs) = db.deleteCollectionsBatch(collectionIds)
+                if (_state.value.activeOutline?.collection?.collectionId in collectionIds) {
+                    closeCollectionOutline()
+                }
+                refreshAllSnapshot()
+                emitBanner("已批量删除 $cols 份题集（清理 $qs 道独有题）")
+            }.onFailure { err -> emitBanner("批量删除失败：${err.message}") }
+        }
+    }
+
+    fun deleteImportRun(runId: String, sourceName: String) {
+        scope.launch {
+            runCatching {
+                val (cols, qs) = db.deleteImportRun(runId)
+                _state.update {
+                    it.copy(
+                        currentFolderPath = "",
+                        manageFolderPath = "",
+                        activeOutline = null,
+                        outlineOrderedSlots = emptyList(),
+                        expandedSubjectNodes = emptyMap(),
+                    )
+                }
+                refreshAllSnapshot()
+                emitBanner("已整批删除「$sourceName」（$cols 份题集、清理 $qs 道独有题）")
+            }.onFailure { err -> emitBanner("删除导入批次失败：${err.message}") }
+        }
+    }
+
+    fun clearAllCatalog() {
+        ftsStopRequested = true
+        ftsIndexJob?.cancel()
+        ftsIndexJob = null
+        vectorBuildJob?.cancel()
+        vectorBuildJob = null
+        scope.launch {
+            runCatching {
+                db.clearAllCatalogData()
+                vectorIndex.deleteIndex()
+                _state.update {
+                    it.copy(
+                        currentFolderPath = "",
+                        manageFolderPath = "",
+                        activeOutline = null,
+                        outlineOrderedSlots = emptyList(),
+                        expandedSubjectNodes = emptyMap(),
+                        searchResults = emptyList(),
+                        searchLastQuery = "",
+                        activeSession = null,
+                    )
+                }
+                refreshAllSnapshot()
+                emitBanner("已清空全部题库文件并释放存储空间（个人学习记录与笔记已保留）")
+            }.onFailure { err -> emitBanner("清空题库失败：${err.message}") }
         }
     }
 
@@ -712,7 +905,7 @@ class QuestionBankWorkspace internal constructor(
                         val cfg = loadVectorConfig()
                         val apiKey = db.getSetting("vector_api_key")
                         require(st.vectorStatus.ready && cfg.baseUrl.isNotBlank()) {
-                            "语义索引尚未就绪，请先在「管理 → 语义搜索」中配置并构建向量索引"
+                            "语义索引尚未就绪，请先在「设置 → 索引与搜索优化」中配置并构建向量索引"
                         }
                         val hits = vectorIndex.searchSemantic(q, cfg.baseUrl, apiKey, cfg.model, limit = 50)
                         val loaded = db.getQuestionsByIds(
@@ -1596,12 +1789,13 @@ class QuestionBankWorkspace internal constructor(
 
     fun startBuildVectorIndex() {
         if (_state.value.vectorStatus.building) return
+        vectorPauseRequested = false
         vectorBuildJob?.cancel()
         vectorBuildJob = scope.launch {
             val cfg = loadVectorConfig()
             val apiKey = db.getSetting("vector_api_key")
             _state.update {
-                it.copy(vectorStatus = it.vectorStatus.copy(building = true, progressMessage = "准备构建向量索引…", lastError = null))
+                it.copy(vectorStatus = it.vectorStatus.copy(building = true, paused = false, progressMessage = "准备构建向量索引…", lastError = null))
             }
             try {
                 val status = vectorIndex.buildIndex(db, cfg.baseUrl, apiKey, cfg.model) { done, total, msg ->
@@ -1609,6 +1803,7 @@ class QuestionBankWorkspace internal constructor(
                         it.copy(
                             vectorStatus = it.vectorStatus.copy(
                                 building = true,
+                                paused = false,
                                 progressCount = done,
                                 totalQuestions = total,
                                 progressMessage = msg,
@@ -1616,12 +1811,25 @@ class QuestionBankWorkspace internal constructor(
                         )
                     }
                 }
-                _state.update { it.copy(vectorStatus = status, bannerMessage = "语义索引构建完成（共 ${status.indexedCount} 道题）") }
-            } catch (_: CancellationException) {
                 _state.update {
                     it.copy(
-                        vectorStatus = vectorIndex.loadStatus(it.catalogStats.totalQuestions),
-                        bannerMessage = "已取消语义索引构建",
+                        vectorStatus = status,
+                        storageStats = db.getStorageStats(vectorIndex.storageSizeBytes()),
+                        bannerMessage = "语义索引构建完成（共 ${status.indexedCount} 道题）",
+                    )
+                }
+            } catch (_: CancellationException) {
+                val wasPause = vectorPauseRequested
+                val loaded = vectorIndex.loadStatus(_state.value.catalogStats.totalQuestions)
+                _state.update {
+                    it.copy(
+                        vectorStatus = loaded.copy(building = false, paused = wasPause),
+                        storageStats = db.getStorageStats(vectorIndex.storageSizeBytes()),
+                        bannerMessage = if (wasPause) {
+                            "已暂停语义索引构建（已保存 ${loaded.indexedCount} 条向量进度）"
+                        } else {
+                            "已取消语义索引构建"
+                        },
                     )
                 }
             } catch (err: Exception) {
@@ -1635,16 +1843,25 @@ class QuestionBankWorkspace internal constructor(
         }
     }
 
+    fun pauseBuildVectorIndex() {
+        vectorPauseRequested = true
+        vectorBuildJob?.cancel()
+    }
+
     fun cancelBuildVectorIndex() {
+        vectorPauseRequested = false
         vectorBuildJob?.cancel()
     }
 
     fun deleteVectorIndex() {
+        vectorPauseRequested = false
+        vectorBuildJob?.cancel()
         scope.launch {
             vectorIndex.deleteIndex()
             _state.update {
                 it.copy(
                     vectorStatus = vectorIndex.loadStatus(it.catalogStats.totalQuestions),
+                    storageStats = db.getStorageStats(vectorIndex.storageSizeBytes()),
                     bannerMessage = "已删除本地语义向量索引",
                 )
             }

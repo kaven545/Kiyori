@@ -435,14 +435,15 @@ internal fun QbFilterChipBox(
     }
 }
 
-/** 后台全文检索索引轻量非阻塞进度条（展示在搜题页与管理页）。 */
+/** 后台全文检索索引轻量非阻塞进度条（支持暂停、继续与取消）。 */
 @Composable
 internal fun QbSearchIndexProgressBanner(
     status: SearchIndexStatus,
     onResume: () -> Unit,
     onPause: () -> Unit,
+    onCancel: () -> Unit,
 ) {
-    if (status.engine != "fts4_building" && status.engine != "fts4_pending") return
+    if (status.engine != "fts4_building" && status.engine != "fts4_pending" && status.engine != "fts4_paused") return
     Surface(
         shape = KiyoriUiShapes.control,
         color = MaterialTheme.colorScheme.surface,
@@ -459,26 +460,48 @@ internal fun QbSearchIndexProgressBanner(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Text(
-                    text = if (status.building) {
-                        "后台优化全文索引：${status.indexedCount} / ${status.totalQuestions}"
-                    } else {
-                        "全文索引待续建：${status.indexedCount} / ${status.totalQuestions}（当前搜题仍可正常使用）"
+                    text = when {
+                        status.building -> "后台优化全文索引：${status.indexedCount} / ${status.totalQuestions}"
+                        status.paused && status.indexedCount > 0 -> "全文索引已暂停：${status.indexedCount} / ${status.totalQuestions}"
+                        status.paused -> "全文索引未构建（当前可直接使用关键词搜题）"
+                        else -> "全文索引待续建：${status.indexedCount} / ${status.totalQuestions}"
                     },
                     style = MaterialTheme.typography.labelMedium,
                     color = MaterialTheme.colorScheme.primary,
                     modifier = Modifier.weight(1f),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
                 )
-                TextButton(
-                    onClick = if (status.building) onPause else onResume,
-                    modifier = Modifier.height(30.dp),
-                ) {
-                    Text(if (status.building) "暂停" else "继续", style = MaterialTheme.typography.labelSmall)
+                Row(horizontalArrangement = Arrangement.spacedBy(2.dp), verticalAlignment = Alignment.CenterVertically) {
+                    TextButton(
+                        onClick = if (status.building) onPause else onResume,
+                        modifier = Modifier.height(30.dp),
+                    ) {
+                        Text(
+                            when {
+                                status.building -> "暂停"
+                                status.indexedCount > 0 -> "继续"
+                                else -> "构建"
+                            },
+                            style = MaterialTheme.typography.labelSmall,
+                        )
+                    }
+                    if (status.building || status.indexedCount > 0) {
+                        TextButton(
+                            onClick = onCancel,
+                            modifier = Modifier.height(30.dp),
+                        ) {
+                            Text("取消", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.error)
+                        }
+                    }
                 }
             }
-            LinearProgressIndicator(
-                progress = { status.progressFraction },
-                modifier = Modifier.fillMaxWidth().height(4.dp).clip(KiyoriUiShapes.pill),
-            )
+            if (status.building || status.indexedCount > 0) {
+                LinearProgressIndicator(
+                    progress = { status.progressFraction },
+                    modifier = Modifier.fillMaxWidth().height(4.dp).clip(KiyoriUiShapes.pill),
+                )
+            }
         }
     }
 }
@@ -666,16 +689,17 @@ internal fun QbOptionRow(
         enabled = enabled,
         shape = KiyoriUiShapes.control,
         color = bg,
-        border = BorderStroke(if (state == QbOptionVisualState.NEUTRAL) 0.9.dp else 1.25.dp, border),
+        // 固定 1.dp 描边厚度，避免状态切换时选项外框产生亚像素位移
+        border = BorderStroke(1.dp, border),
         modifier = Modifier.fillMaxWidth(),
     ) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .heightIn(min = 54.dp)
-                .padding(horizontal = 13.dp, vertical = 12.dp),
+                .heightIn(min = 52.dp)
+                .padding(horizontal = 12.dp, vertical = 11.dp),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
+            horizontalArrangement = Arrangement.spacedBy(11.dp),
         ) {
             Surface(
                 modifier = Modifier.size(28.dp),
@@ -700,19 +724,25 @@ internal fun QbOptionRow(
                     fontMultiplier = fontMultiplier,
                 )
             }
-            if (state == QbOptionVisualState.CORRECT) {
-                Box(
-                    modifier = Modifier.size(24.dp).clip(CircleShape).background(QbSemanticPalette.correctGreen),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Icon(Icons.Outlined.Check, contentDescription = "正确", tint = Color.White, modifier = Modifier.size(14.dp))
-                }
-            } else if (state == QbOptionVisualState.WRONG) {
-                Box(
-                    modifier = Modifier.size(24.dp).clip(CircleShape).background(QbSemanticPalette.wrongRed),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Icon(Icons.Outlined.Close, contentDescription = "错误", tint = Color.White, modifier = Modifier.size(14.dp))
+            // 始终保留右侧 22.dp 状态图标槽位：选中出解析时正文宽度恒定不变，彻底杜绝文本重排与选项位移
+            Box(
+                modifier = Modifier.size(22.dp),
+                contentAlignment = Alignment.Center,
+            ) {
+                if (state == QbOptionVisualState.CORRECT) {
+                    Box(
+                        modifier = Modifier.size(22.dp).clip(CircleShape).background(QbSemanticPalette.correctGreen),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Icon(Icons.Outlined.Check, contentDescription = "正确", tint = Color.White, modifier = Modifier.size(13.dp))
+                    }
+                } else if (state == QbOptionVisualState.WRONG) {
+                    Box(
+                        modifier = Modifier.size(22.dp).clip(CircleShape).background(QbSemanticPalette.wrongRed),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Icon(Icons.Outlined.Close, contentDescription = "错误", tint = Color.White, modifier = Modifier.size(13.dp))
+                    }
                 }
             }
         }

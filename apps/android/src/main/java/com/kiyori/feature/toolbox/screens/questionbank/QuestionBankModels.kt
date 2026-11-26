@@ -59,8 +59,8 @@ enum class LibraryBrowseStyle { DIRECTORY, CATEGORY }
 enum class QuestionBankTab(val label: String) {
     LIBRARY("题库"),
     SEARCH("搜题"),
-    AI("AI 助教"),
-    MANAGE("管理"),
+    AI("AI 助手"),
+    SETTINGS("设置"),
 }
 
 enum class StudySubPage {
@@ -76,15 +76,34 @@ enum class StudySubPage {
 
 @Immutable
 data class SearchIndexStatus(
-    val engine: String = "empty", // empty | fts5_native | fts4_ready | fts4_building | fts4_pending
+    val engine: String = "empty", // empty | fts5_native | fts4_ready | fts4_building | fts4_paused | fts4_pending
     val indexedCount: Int = 0,
     val totalQuestions: Int = 0,
     val building: Boolean = false,
+    val paused: Boolean = false,
     val lastError: String? = null,
 ) {
     val isReady: Boolean get() = engine == "fts5_native" || engine == "fts4_ready"
     val progressFraction: Float
         get() = if (totalQuestions > 0) (indexedCount.toFloat() / totalQuestions.toFloat()).coerceIn(0f, 1f) else 0f
+}
+
+@Immutable
+data class ImportRunSummary(
+    val runId: String,
+    val sourceName: String,
+    val startedAt: String,
+    val collectionCount: Int,
+    val questionCount: Int,
+)
+
+@Immutable
+data class QuestionBankStorageStats(
+    val catalogBytes: Long = 0L,
+    val stateBytes: Long = 0L,
+    val vectorBytes: Long = 0L,
+) {
+    val totalBytes: Long get() = catalogBytes + stateBytes + vectorBytes
 }
 
 @Immutable
@@ -569,6 +588,7 @@ data class VectorIndexStatus(
     val model: String = "",
     val dimensions: Int = 0,
     val building: Boolean = false,
+    val paused: Boolean = false,
     val progressCount: Int = 0,
     val progressMessage: String = "",
     val lastError: String? = null,

@@ -464,7 +464,7 @@ private fun EmptyLibraryOnboardingCard(
             }
             Text("开始构建你的专属题库", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
             Text(
-                "完美兼容医学题库（306/699/执业医师/主治/三基）与任意学科题库。支持秒级导入 catalog.sqlite3，也支持 Excel (.xlsx)、Word (.docx)、JSON/JSONL、CSV、ZIP 压缩包，以及手动/AI 自动建库。",
+                "支持高速导入标准 SQLite 题库文件（catalog.sqlite3）、Excel (.xlsx)、Word (.docx)、JSON/JSONL、CSV、ZIP 多级目录压缩包，以及手动录入与 AI 自动建库。",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
@@ -611,37 +611,40 @@ private fun LibraryEntryRow(entry: LibraryEntry, onClick: () -> Unit) {
     }
 }
 
-/** 复刻 medical-web-server 分类导航：等宽多行换行标签（可展开/收起）→ 题库类型等宽标签 → 学科纵向手风琴 → 最终题集。 */
+/** 分类导航：考试等宽标签（可展开/收起）→ 题库类型等宽标签（可展开/收起）→ 学科手风琴 → 逐级可展开/收起的子文件夹 → 带边框紧凑最小子选项。 */
 @Composable
 private fun CategoryNavigatorSection(
     state: QuestionBankUiState,
     workspace: QuestionBankWorkspace,
 ) {
-    var examsExpanded by rememberSaveable { mutableStateOf(false) }
-    var kindsExpanded by rememberSaveable { mutableStateOf(false) }
+    var examsExpanded by rememberSaveable { mutableStateOf(true) }
+    var kindsExpanded by rememberSaveable { mutableStateOf(true) }
+    val expandedNestedFolders = remember(state.selectedCategoryExam, state.selectedCategoryKind) {
+        mutableStateMapOf<String, Boolean>()
+    }
 
-    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Surface(
             shape = KiyoriUiShapes.card,
             color = MaterialTheme.colorScheme.surface,
-            border = BorderStroke(0.6.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f)),
+            border = BorderStroke(0.75.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.7f)),
         ) {
-            Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                // 1. 顶层考试/大类等宽多行标签
+            Column(Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                // 1. 顶层分类等宽多行标签（超过 1 行即可折叠/展开）
                 EqualWidthTagGroup(
-                    title = "考试分类",
+                    title = "顶层分类",
                     items = state.categoryRoots,
                     selectedName = state.selectedCategoryExam,
                     expanded = examsExpanded,
                     onToggleExpanded = { examsExpanded = !examsExpanded },
-                    showCount = false,
+                    showCount = true,
                     onSelect = { root ->
                         if (root.isFolder) workspace.selectCategoryExam(root.name)
                         else workspace.openCollectionOutline(root.collectionId)
                     },
                 )
 
-                // 2. 题库类型/二级分类等宽多行标签
+                // 2. 二级题库类型等宽多行标签（超过 1 行即可折叠/展开）
                 val folderKinds = state.categoryKinds.filter { it.isFolder }
                 if (folderKinds.isNotEmpty()) {
                     HorizontalDivider(thickness = 0.5.dp, color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
@@ -658,32 +661,65 @@ private fun CategoryNavigatorSection(
             }
         }
 
-        // 3. 学科纵向折叠手风琴
+        // 3. 学科 / 三级分支纵向折叠手风琴 + 逐级子目录折叠（包含最后一级文件夹展开/收起）
         state.categorySubjects.forEach { subject ->
             if (!subject.isFolder) {
-                LibraryEntryRow(subject) { workspace.openCollectionOutline(subject.collectionId) }
+                CategoryLeafOptionCard(
+                    name = subject.name,
+                    questionCount = subject.questionCount,
+                    answeredCount = subject.answeredCount,
+                    onClick = { workspace.openCollectionOutline(subject.collectionId) },
+                )
             } else {
                 val expanded = subject.path in state.expandedSubjectNodes
                 val children = state.expandedSubjectNodes[subject.path].orEmpty()
                 Surface(
                     shape = KiyoriUiShapes.card,
                     color = MaterialTheme.colorScheme.surface,
-                    border = BorderStroke(0.6.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f)),
+                    border = BorderStroke(
+                        if (expanded) 1.dp else 0.75.dp,
+                        if (expanded) MaterialTheme.colorScheme.primary.copy(alpha = 0.45f)
+                        else MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.7f),
+                    ),
                 ) {
                     Column(Modifier.fillMaxWidth()) {
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .clickable { workspace.toggleCategorySubject(subject.path) }
-                                .padding(horizontal = 14.dp, vertical = 13.dp),
+                                .padding(horizontal = 12.dp, vertical = 10.dp),
                             verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(10.dp),
                         ) {
-                            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                                Text(subject.name, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+                            Box(
+                                modifier = Modifier
+                                    .size(26.dp)
+                                    .clip(KiyoriUiShapes.small)
+                                    .background(
+                                        if (expanded) MaterialTheme.colorScheme.primaryContainer
+                                        else MaterialTheme.colorScheme.surfaceContainerHigh,
+                                    ),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                Text(
+                                    text = if (expanded) "−" else "+",
+                                    style = MaterialTheme.typography.titleSmall,
+                                    fontWeight = FontWeight.Bold,
+                                    color = if (expanded) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
+                            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(1.dp)) {
+                                Text(
+                                    subject.name,
+                                    style = MaterialTheme.typography.titleSmall,
+                                    fontWeight = FontWeight.SemiBold,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
                                 Text(
                                     "${subject.collectionCount} 份题集 · ${subject.questionCount} 题" +
                                         if (subject.answeredCount > 0) " · 已刷 ${subject.answeredCount}" else "",
-                                    style = MaterialTheme.typography.bodySmall,
+                                    style = MaterialTheme.typography.labelSmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 )
                             }
@@ -691,15 +727,25 @@ private fun CategoryNavigatorSection(
                                 if (expanded) Icons.Outlined.ExpandLess else Icons.Outlined.ExpandMore,
                                 contentDescription = if (expanded) "收起" else "展开",
                                 tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.size(20.dp),
                             )
                         }
                         if (expanded) {
                             HorizontalDivider(thickness = 0.5.dp, color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
                             Column(
-                                Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp),
-                                verticalArrangement = Arrangement.spacedBy(6.dp),
+                                Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 7.dp),
+                                verticalArrangement = Arrangement.spacedBy(5.dp),
                             ) {
-                                RenderTreeNodes(children, depth = 0, onOpenCollection = { workspace.openCollectionOutline(it) })
+                                RenderTreeNodes(
+                                    nodes = children,
+                                    depth = 0,
+                                    expandedNestedFolders = expandedNestedFolders,
+                                    onToggleFolder = { folderPath ->
+                                        val cur = expandedNestedFolders[folderPath] ?: false
+                                        expandedNestedFolders[folderPath] = !cur
+                                    },
+                                    onOpenCollection = { workspace.openCollectionOutline(it) },
+                                )
                             }
                         }
                     }
@@ -719,10 +765,20 @@ private fun EqualWidthTagGroup(
     showCount: Boolean,
     onSelect: (LibraryEntry) -> Unit,
 ) {
-    val maxCollapsed = 6
-    val visible = if (expanded || items.size <= maxCollapsed) items else items.take(maxCollapsed)
+    // 每行 2 项；收起时固定展示 1 行（且确保当前选中项可见）
+    val maxCollapsed = 2
+    val visible = if (expanded || items.size <= maxCollapsed) {
+        items
+    } else {
+        val base = items.take(maxCollapsed).toMutableList()
+        val sel = items.firstOrNull { it.name == selectedName }
+        if (sel != null && base.none { it.name == selectedName }) {
+            base[base.lastIndex] = sel
+        }
+        base
+    }
 
-    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
         Row(
             Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.SpaceBetween,
@@ -730,34 +786,49 @@ private fun EqualWidthTagGroup(
         ) {
             Text(title, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold)
             if (items.size > maxCollapsed) {
-                TextButton(
+                Surface(
                     onClick = onToggleExpanded,
-                    modifier = Modifier.height(28.dp),
-                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp),
+                    shape = KiyoriUiShapes.small,
+                    color = MaterialTheme.colorScheme.surfaceContainerLow,
+                    border = BorderStroke(0.6.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.7f)),
                 ) {
-                    Text(
-                        if (expanded) "收起" else "展开全部 (${items.size})",
-                        style = MaterialTheme.typography.labelSmall,
-                    )
+                    Row(
+                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(2.dp),
+                    ) {
+                        Text(
+                            if (expanded) "收起" else "展开 (${items.size})",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.primary,
+                            fontWeight = FontWeight.Medium,
+                        )
+                        Icon(
+                            if (expanded) Icons.Outlined.ExpandLess else Icons.Outlined.ExpandMore,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.size(14.dp),
+                        )
+                    }
                 }
             }
         }
         visible.chunked(2).forEach { rowItems ->
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 rowItems.forEach { entry ->
                     val selected = entry.name == selectedName
                     Surface(
                         onClick = { onSelect(entry) },
                         modifier = Modifier.weight(1f),
                         shape = KiyoriUiShapes.control,
-                        color = if (selected) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainerLow,
+                        color = if (selected) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surface,
                         border = BorderStroke(
-                            if (selected) 1.2.dp else 0.6.dp,
-                            if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.7f),
+                            if (selected) 1.1.dp else 0.75.dp,
+                            if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.8f),
                         ),
                     ) {
                         Row(
-                            modifier = Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 9.dp),
+                            modifier = Modifier.fillMaxWidth().padding(horizontal = 9.dp, vertical = 7.dp),
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.SpaceBetween,
                         ) {
@@ -765,7 +836,7 @@ private fun EqualWidthTagGroup(
                                 text = entry.name,
                                 style = MaterialTheme.typography.labelMedium,
                                 color = if (selected) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurface,
-                                fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal,
+                                fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
                                 modifier = Modifier.weight(1f),
@@ -788,48 +859,149 @@ private fun EqualWidthTagGroup(
 }
 
 @Composable
+private fun CategoryLeafOptionCard(
+    name: String,
+    questionCount: Int,
+    answeredCount: Int = 0,
+    modifier: Modifier = Modifier,
+    onClick: () -> Unit,
+) {
+    Surface(
+        onClick = onClick,
+        shape = KiyoriUiShapes.small,
+        color = MaterialTheme.colorScheme.surface,
+        border = BorderStroke(0.8.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.8f)),
+        modifier = modifier.fillMaxWidth(),
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween,
+        ) {
+            Text(
+                text = name,
+                modifier = Modifier.weight(1f),
+                style = MaterialTheme.typography.bodySmall,
+                fontWeight = FontWeight.Medium,
+                color = MaterialTheme.colorScheme.onSurface,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+            )
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(3.dp),
+                modifier = Modifier.padding(start = 8.dp),
+            ) {
+                Text(
+                    text = if (answeredCount > 0) "$answeredCount/$questionCount 题" else "$questionCount 题",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                Icon(
+                    Icons.Outlined.ChevronRight,
+                    contentDescription = null,
+                    modifier = Modifier.size(16.dp),
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f),
+                )
+            }
+        }
+    }
+}
+
+@Composable
 private fun RenderTreeNodes(
     nodes: List<LibraryTreeNode>,
     depth: Int,
+    expandedNestedFolders: Map<String, Boolean>,
+    onToggleFolder: (String) -> Unit,
     onOpenCollection: (String) -> Unit,
 ) {
+    // 每一级嵌套文件夹（包含最后一级文件夹）均支持独立展开与收起；最小子选项统一带清晰边框与紧凑间距
+    val indentDp = (depth * 8).coerceAtMost(24).dp
     nodes.forEach { node ->
         if (node.isFolder) {
-            Text(
-                text = "${node.name} (${node.questionCount}题)",
-                modifier = Modifier.padding(start = (depth * 10).dp, top = 6.dp, bottom = 2.dp),
-                style = MaterialTheme.typography.labelMedium,
-                fontWeight = FontWeight.SemiBold,
-                color = MaterialTheme.colorScheme.primary,
-            )
-            RenderTreeNodes(node.children, depth + 1, onOpenCollection)
-        } else {
+            val isFolderExpanded = expandedNestedFolders[node.path] ?: false
             Surface(
-                onClick = { onOpenCollection(node.collectionId) },
                 shape = KiyoriUiShapes.small,
-                color = MaterialTheme.colorScheme.surfaceContainerLow.copy(alpha = 0.7f),
-                modifier = Modifier.fillMaxWidth().padding(start = (depth * 8).dp),
+                color = MaterialTheme.colorScheme.surfaceContainerLowest,
+                border = BorderStroke(
+                    0.8.dp,
+                    if (isFolderExpanded) MaterialTheme.colorScheme.primary.copy(alpha = 0.4f)
+                    else MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.75f),
+                ),
+                modifier = Modifier.fillMaxWidth().padding(start = indentDp),
             ) {
-                Row(
-                    modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 10.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                ) {
-                    Text(
-                        text = node.name,
-                        modifier = Modifier.weight(1f),
-                        style = MaterialTheme.typography.bodyMedium,
-                        maxLines = 2,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                    Text(
-                        text = "${node.questionCount} 题",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.padding(start = 8.dp),
-                    )
+                Column(Modifier.fillMaxWidth()) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable { onToggleFolder(node.path) }
+                            .padding(horizontal = 10.dp, vertical = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(22.dp)
+                                .clip(KiyoriUiShapes.extraSmall)
+                                .background(
+                                    if (isFolderExpanded) MaterialTheme.colorScheme.primaryContainer
+                                    else MaterialTheme.colorScheme.surfaceContainerHigh,
+                                ),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Text(
+                                text = if (isFolderExpanded) "−" else "+",
+                                style = MaterialTheme.typography.labelMedium,
+                                fontWeight = FontWeight.Bold,
+                                color = if (isFolderExpanded) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                        Text(
+                            text = node.name,
+                            style = MaterialTheme.typography.labelLarge,
+                            fontWeight = FontWeight.SemiBold,
+                            color = MaterialTheme.colorScheme.onSurface,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f),
+                        )
+                        Text(
+                            text = "${node.collectionCount} 份 · ${node.questionCount} 题",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                        Icon(
+                            if (isFolderExpanded) Icons.Outlined.ExpandLess else Icons.Outlined.ExpandMore,
+                            contentDescription = if (isFolderExpanded) "收起" else "展开",
+                            modifier = Modifier.size(18.dp),
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                    if (isFolderExpanded && node.children.isNotEmpty()) {
+                        HorizontalDivider(thickness = 0.5.dp, color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
+                        Column(
+                            modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 6.dp),
+                            verticalArrangement = Arrangement.spacedBy(5.dp),
+                        ) {
+                            RenderTreeNodes(
+                                nodes = node.children,
+                                depth = depth + 1,
+                                expandedNestedFolders = expandedNestedFolders,
+                                onToggleFolder = onToggleFolder,
+                                onOpenCollection = onOpenCollection,
+                            )
+                        }
+                    }
                 }
             }
+        } else {
+            CategoryLeafOptionCard(
+                name = node.name,
+                questionCount = node.questionCount,
+                modifier = Modifier.padding(start = indentDp),
+                onClick = { onOpenCollection(node.collectionId) },
+            )
         }
     }
 }

@@ -2533,9 +2533,9 @@ class QuestionBankDatabase(
         val insertColQStmt = conn.compileStatement(
             "INSERT INTO collection_questions(collection_id, occurrence_id, question_id, position) VALUES (?, ?, ?, ?)",
         )
-        val delFtsStmt = conn.compileStatement("DELETE FROM question_fts4 WHERE question_id = ?")
+        val delFtsStmt = conn.compileStatement("DELETE FROM question_fts4 WHERE docid = ?")
         val insFtsStmt = conn.compileStatement(
-            "INSERT INTO question_fts4(question_id, stem_tokens, options_tokens, point_tokens, explanation_tokens) VALUES (?, ?, ?, ?, ?)",
+            "INSERT INTO question_fts4(docid, question_id, stem_tokens, options_tokens, point_tokens, explanation_tokens) VALUES (?, ?, ?, ?, ?, ?)",
         )
 
         try {
@@ -2550,10 +2550,12 @@ class QuestionBankDatabase(
                         nextPos++
                         nextRow++
                         val existingQuality = conn.rawQuery(
-                            "SELECT canonical_version_id, quality_score, normalized_answer FROM questions WHERE question_id = ?",
+                            "SELECT rowid, canonical_version_id, quality_score, normalized_answer FROM questions WHERE question_id = ?",
                             arrayOf(nq.questionId),
                         ).use { c ->
-                            if (c.moveToNext()) Triple(c.getString(0).orEmpty(), c.getInt(1), c.getString(2).orEmpty()) else null
+                            if (c.moveToNext()) {
+                                arrayOf<Any>(c.getLong(0), c.getString(1).orEmpty(), c.getInt(2), c.getString(3).orEmpty())
+                            } else null
                         }
 
                         if (existingQuality == null) {
@@ -2571,7 +2573,7 @@ class QuestionBankDatabase(
                             insertQuestionStmt.bindString(11, nq.explanation)
                             insertQuestionStmt.bindString(12, nq.versionId)
                             insertQuestionStmt.bindLong(13, nq.qualityScore.toLong())
-                            insertQuestionStmt.execute()
+                            val insertedRowId = insertQuestionStmt.executeInsert()
 
                             nq.options.forEachIndexed { optIdx, text ->
                                 insertOptionStmt.clearBindings()
@@ -2582,9 +2584,21 @@ class QuestionBankDatabase(
                                 insertOptionStmt.bindString(5, nq.normalizedOptions[optIdx])
                                 insertOptionStmt.execute()
                             }
-                            upsertFtsRowPrepared(delFtsStmt, insFtsStmt, nq.questionId, nq.stem, nq.options.joinToString("\n"), nq.point, nq.explanation)
+                            if (insertedRowId > 0L) {
+                                upsertFtsRowPreparedByDocId(
+                                    delStmt = null,
+                                    insStmt = insFtsStmt,
+                                    docId = insertedRowId,
+                                    questionId = nq.questionId,
+                                    stem = nq.stem,
+                                    optionsJoined = nq.options.joinToString("\n"),
+                                    point = nq.point,
+                                    explanation = nq.explanation,
+                                )
+                            }
                             questionsAdded++
-                        } else if (nq.qualityScore > existingQuality.second) {
+                        } else if (nq.qualityScore > (existingQuality[2] as Int)) {
+                            val existingRowId = existingQuality[0] as Long
                             updateQuestionStmt.clearBindings()
                             updateQuestionStmt.bindString(1, nq.answer)
                             updateQuestionStmt.bindString(2, nq.normalizedAnswer)
@@ -2594,7 +2608,16 @@ class QuestionBankDatabase(
                             updateQuestionStmt.bindLong(6, nq.qualityScore.toLong())
                             updateQuestionStmt.bindString(7, nq.questionId)
                             updateQuestionStmt.execute()
-                            upsertFtsRowPrepared(delFtsStmt, insFtsStmt, nq.questionId, nq.stem, nq.options.joinToString("\n"), nq.point, nq.explanation)
+                            upsertFtsRowPreparedByDocId(
+                                delStmt = delFtsStmt,
+                                insStmt = insFtsStmt,
+                                docId = existingRowId,
+                                questionId = nq.questionId,
+                                stem = nq.stem,
+                                optionsJoined = nq.options.joinToString("\n"),
+                                point = nq.point,
+                                explanation = nq.explanation,
+                            )
                         }
 
                         insertVersionStmt.clearBindings()
@@ -2621,18 +2644,20 @@ class QuestionBankDatabase(
                             }
                         }
 
-                        if (existingQuality != null && existingQuality.third.isNotEmpty() &&
-                            nq.normalizedAnswer.isNotEmpty() && existingQuality.third != nq.normalizedAnswer
+                        if (existingQuality != null && (existingQuality[3] as String).isNotEmpty() &&
+                            nq.normalizedAnswer.isNotEmpty() && (existingQuality[3] as String) != nq.normalizedAnswer
                         ) {
-                            val conflictId = QuestionBankNormalizer.digest("cnf", "${nq.questionId}:${existingQuality.first}:${nq.versionId}", 24)
+                            val canonicalVerId = existingQuality[1] as String
+                            val existingNormAns = existingQuality[3] as String
+                            val conflictId = QuestionBankNormalizer.digest("cnf", "${nq.questionId}:$canonicalVerId:${nq.versionId}", 24)
                             insertConflictStmt.clearBindings()
                             insertConflictStmt.bindString(1, conflictId)
                             insertConflictStmt.bindString(2, nq.questionId)
-                            insertConflictStmt.bindString(3, existingQuality.first)
+                            insertConflictStmt.bindString(3, canonicalVerId)
                             insertConflictStmt.bindString(4, nq.versionId)
                             insertConflictStmt.bindString(
                                 5,
-                                JSONObject().put("canonical", existingQuality.third).put("observed", nq.normalizedAnswer).toString(),
+                                JSONObject().put("canonical", existingNormAns).put("observed", nq.normalizedAnswer).toString(),
                             )
                             insertConflictStmt.execute()
                             conflictsRecorded++
@@ -2777,9 +2802,9 @@ class QuestionBankDatabase(
     fun deleteOccurrence(occurrenceId: Long): Boolean = lock.withLock {
         val conn = ensureCatalogOpen()
         val info = conn.rawQuery(
-            "SELECT question_id, (SELECT collection_id FROM collection_questions WHERE occurrence_id = qo.occurrence_id LIMIT 1) FROM question_occurrences qo WHERE qo.occurrence_id = ?",
+            "SELECT question_id, (SELECT rowid FROM questions WHERE question_id = qo.question_id LIMIT 1) FROM question_occurrences qo WHERE qo.occurrence_id = ?",
             arrayOf(occurrenceId.toString()),
-        ).use { c -> if (c.moveToNext()) c.getString(0).orEmpty() to c.getString(1).orEmpty() else null }
+        ).use { c -> if (c.moveToNext()) c.getString(0).orEmpty() to c.getLong(1) else null }
             ?: return@withLock false
         conn.inTransaction {
             markCatalogMutatedForSearchLocked(conn)
@@ -2787,7 +2812,9 @@ class QuestionBankDatabase(
             conn.execSQL("DELETE FROM question_occurrences WHERE occurrence_id = ?", arrayOf(occurrenceId))
             val remaining = conn.queryLong("SELECT COUNT(*) FROM question_occurrences WHERE question_id = ?", info.first)
             if (remaining == 0L) {
-                conn.execSQL("DELETE FROM question_fts4 WHERE question_id = ?", arrayOf(info.first))
+                if (info.second > 0L) {
+                    conn.execSQL("DELETE FROM question_fts4 WHERE docid = ?", arrayOf(info.second))
+                }
                 conn.execSQL("DELETE FROM questions WHERE question_id = ?", arrayOf(info.first))
             }
         }
@@ -2796,44 +2823,256 @@ class QuestionBankDatabase(
         true
     }
 
-    fun deleteCollection(collectionId: String): Boolean = lock.withLock {
+    fun deleteCollection(collectionId: String): Boolean = deleteCollectionsBatch(listOf(collectionId)).first > 0
+
+    /**
+     * 批量删除指定题集并按 rowid O(log N) 清理孤立题目与 FTS4 词条，避免全表扫描卡顿。
+     * @return Pair(实际删除的题集数, 清理的孤立题目数)
+     */
+    fun deleteCollectionsBatch(collectionIds: List<String>): Pair<Int, Int> = lock.withLock {
+        val uniqueIds = collectionIds.map { it.trim() }.filter { it.isNotEmpty() }.distinct()
+        if (uniqueIds.isEmpty()) return@withLock 0 to 0
         val conn = ensureCatalogOpen()
-        val sfId = conn.queryLong("SELECT source_file_id FROM collections WHERE collection_id = ?", collectionId)
-        if (sfId <= 0L) return@withLock false
+
+        val sfIds = mutableListOf<Long>()
+        val existingColIds = mutableListOf<String>()
+        uniqueIds.chunked(400).forEach { chunk ->
+            val ph = chunk.joinToString(",") { "?" }
+            conn.rawQuery(
+                "SELECT collection_id, source_file_id FROM collections WHERE collection_id IN ($ph)",
+                chunk.toTypedArray(),
+            ).use { c ->
+                while (c.moveToNext()) {
+                    existingColIds += c.getString(0).orEmpty()
+                    sfIds += c.getLong(1)
+                }
+            }
+        }
+        if (existingColIds.isEmpty()) return@withLock 0 to 0
+
+        // 若本次删除覆盖全部现有题集，直接走文件级极速重建以立即释放全部磁盘空间
+        val totalCols = conn.queryLong("SELECT COUNT(*) FROM collections").toInt()
+        if (existingColIds.size >= totalCols) {
+            val totalQ = conn.queryLong("SELECT COUNT(*) FROM questions").toInt()
+            clearAllCatalogDataLocked()
+            return@withLock existingColIds.size to totalQ
+        }
+
+        var orphansDeleted = 0
         conn.inTransaction {
             markCatalogMutatedForSearchLocked(conn)
-            conn.execSQL("DELETE FROM collections WHERE collection_id = ?", arrayOf(collectionId))
-            conn.execSQL("DELETE FROM source_files WHERE source_file_id = ?", arrayOf(sfId))
-            // Clean orphan questions no longer referenced by any occurrence
-            val orphans = mutableListOf<String>()
+            existingColIds.chunked(400).forEach { chunk ->
+                val ph = chunk.joinToString(",") { "?" }
+                conn.execSQL("DELETE FROM collections WHERE collection_id IN ($ph)", chunk.toTypedArray<Any?>())
+            }
+            sfIds.distinct().chunked(400).forEach { chunk ->
+                val ph = chunk.joinToString(",") { "?" }
+                conn.execSQL("DELETE FROM source_files WHERE source_file_id IN ($ph)", chunk.toTypedArray<Any?>())
+            }
+            val orphanRowIds = mutableListOf<Long>()
             conn.rawQuery(
-                "SELECT q.question_id FROM questions q WHERE NOT EXISTS (SELECT 1 FROM question_occurrences qo WHERE qo.question_id = q.question_id)",
-            ).use { c -> while (c.moveToNext()) orphans += c.getString(0).orEmpty() }
-            orphans.chunked(400).forEach { chunk ->
+                "SELECT q.rowid FROM questions q WHERE NOT EXISTS (SELECT 1 FROM question_occurrences qo WHERE qo.question_id = q.question_id)",
+            ).use { c -> while (c.moveToNext()) orphanRowIds += c.getLong(0) }
+            orphansDeleted = orphanRowIds.size
+            orphanRowIds.chunked(400).forEach { chunk ->
                 val ph = chunk.joinToString(",") { "?" }
                 val args = chunk.toTypedArray<Any?>()
-                conn.execSQL("DELETE FROM question_fts4 WHERE question_id IN ($ph)", args)
-                conn.execSQL("DELETE FROM questions WHERE question_id IN ($ph)", args)
+                conn.execSQL("DELETE FROM question_fts4 WHERE docid IN ($ph)", args)
+                conn.execSQL("DELETE FROM questions WHERE rowid IN ($ph)", args)
+            }
+            // 同步清理空导入批次记录
+            conn.execSQL("DELETE FROM import_runs WHERE NOT EXISTS (SELECT 1 FROM source_files sf WHERE sf.run_id = import_runs.run_id)")
+        }
+        cachedCollections = null
+        cachedCollectionsById = null
+        existingColIds.size to orphansDeleted
+    }
+
+    /** 按文件夹路径整目录删除其下所有题集与孤立题目。 */
+    fun deleteFolder(folderPath: String): Pair<Int, Int> {
+        val normalized = QuestionBankOrdering.normalizeLibraryParent(folderPath)
+        if (normalized.isEmpty()) return 0 to 0
+        val prefix = "$normalized/"
+        val matchingIds = listAllCollections()
+            .filter { col ->
+                val dp = col.displayPath.trim('/')
+                dp == normalized || dp.startsWith(prefix)
+            }
+            .map { it.collectionId }
+        return deleteCollectionsBatch(matchingIds)
+    }
+
+    /** 重命名文件夹（同步更新其下全部题集的路径、分类元数据及学习状态引用）。 */
+    fun renameFolder(oldFolderPath: String, newFolderName: String): Int = lock.withLock {
+        val normalizedOld = QuestionBankOrdering.normalizeLibraryParent(oldFolderPath)
+        val cleanedNew = newFolderName.trim().replace('/', '_')
+        require(normalizedOld.isNotEmpty() && cleanedNew.isNotEmpty()) { "文件夹名称不能为空" }
+        val parentPath = normalizedOld.substringBeforeLast('/', "")
+        val newFolderPath = if (parentPath.isEmpty()) cleanedNew else "$parentPath/$cleanedNew"
+        if (newFolderPath == normalizedOld) return@withLock 0
+
+        val conn = ensureCatalogOpen()
+        val state = ensureStateOpen()
+        val prefix = "$normalizedOld/"
+        val targets = listAllCollections().filter { col ->
+            val dp = col.displayPath.trim('/')
+            dp == normalizedOld || dp.startsWith(prefix)
+        }
+        if (targets.isEmpty()) return@withLock 0
+
+        var updated = 0
+        conn.inTransaction {
+            state.inTransaction {
+                for (col in targets) {
+                    val dp = col.displayPath.trim('/')
+                    val suffix = dp.removePrefix(normalizedOld)
+                    val nextDisplay = "$newFolderPath$suffix"
+                    val ext = col.extension.ifBlank { ".manual" }
+                    val parts = nextDisplay.split('/').filter { it.isNotBlank() }
+                    val fileName = parts.lastOrNull()?.let {
+                        if (it.endsWith(ext, ignoreCase = true)) it else "$it$ext"
+                    } ?: "${col.title}$ext"
+                    val nextRelPath = (parts.dropLast(1) + fileName).joinToString("/")
+                    val nextExam = parts.getOrNull(0).orEmpty()
+                    val nextKind = if (parts.size >= 4) parts[1] else ""
+                    val nextSubject = when {
+                        parts.size >= 4 -> parts[2]
+                        parts.size == 3 -> parts[1]
+                        else -> ""
+                    }
+                    val sfId = conn.queryLong("SELECT source_file_id FROM collections WHERE collection_id = ?", col.collectionId)
+                    if (sfId <= 0L) continue
+                    conn.execSQL(
+                        "UPDATE source_files SET relative_path = ?, exam = ?, collection_kind = ?, subject = ? WHERE source_file_id = ?",
+                        arrayOf(nextRelPath, nextExam, nextKind, nextSubject, sfId),
+                    )
+                    conn.execSQL(
+                        "UPDATE collections SET relative_path = ?, exam = ?, collection_kind = ?, subject = ? WHERE collection_id = ?",
+                        arrayOf(nextRelPath, nextExam, nextKind, nextSubject, col.collectionId),
+                    )
+                    state.execSQL(
+                        "UPDATE study_items SET relative_path = ? WHERE profile_id = ? AND collection_id = ?",
+                        arrayOf(nextRelPath, PROFILE_ID, col.collectionId),
+                    )
+                    state.execSQL(
+                        "UPDATE practice_sessions SET display_path = ? WHERE profile_id = ? AND collection_id = ?",
+                        arrayOf(QuestionBankOrdering.displayLibraryPath(nextRelPath), PROFILE_ID, col.collectionId),
+                    )
+                    updated++
+                }
             }
         }
         cachedCollections = null
         cachedCollectionsById = null
-        true
+        updated
     }
 
-    fun clearAllCatalogData() = lock.withLock {
+    /** 列出所有导入/构建来源批次（便于一键整包删除导入的 catalog.sqlite3 / ZIP / 单文件）。 */
+    fun listImportRuns(): List<ImportRunSummary> = lock.withLock {
         val conn = ensureCatalogOpen()
-        conn.inTransaction {
-            listOf(
-                "question_fts4", "question_version_images", "catalog_images", "data_conflicts",
-                "collection_questions", "question_occurrences", "question_group_members", "question_groups",
-                "question_versions", "question_options", "questions", "collections", "source_files", "import_runs",
-            ).forEach { conn.execSQL("DELETE FROM $it") }
-            conn.execSQL("DELETE FROM schema_meta WHERE key IN ('fts4_indexed_rowid', 'fts4_indexed_count', 'fts4_target_count', 'fts5_dirty')")
+        val lastCatalogName = conn.queryString("SELECT value FROM schema_meta WHERE key = 'last_imported_catalog_name'").orEmpty()
+        val runs = mutableListOf<ImportRunSummary>()
+        conn.rawQuery(
+            """SELECT sf.run_id,
+                      COALESCE(ir.source_root, ''),
+                      COALESCE(ir.started_at, ''),
+                      COUNT(DISTINCT c.collection_id) AS col_cnt,
+                      COUNT(DISTINCT cq.question_id) AS q_cnt
+               FROM source_files sf
+               JOIN collections c ON c.source_file_id = sf.source_file_id
+               LEFT JOIN import_runs ir ON ir.run_id = sf.run_id
+               LEFT JOIN collection_questions cq ON cq.collection_id = c.collection_id
+               GROUP BY sf.run_id
+               ORDER BY COALESCE(ir.started_at, '') DESC, col_cnt DESC""",
+        ).use { c ->
+            while (c.moveToNext()) {
+                val runId = c.getString(0).orEmpty()
+                val rawSource = c.getString(1).orEmpty()
+                val startedAt = c.getString(2).orEmpty()
+                val colCnt = c.getInt(3)
+                val qCnt = c.getInt(4)
+                val friendlyName = when {
+                    runId == "manual" -> "自建与手动导入题库"
+                    rawSource.isNotBlank() && rawSource != "data" -> rawSource
+                    lastCatalogName.isNotBlank() -> lastCatalogName
+                    else -> "外部 SQLite 题库包 ($runId)"
+                }
+                runs += ImportRunSummary(
+                    runId = runId,
+                    sourceName = friendlyName,
+                    startedAt = startedAt,
+                    collectionCount = colCnt,
+                    questionCount = qCnt,
+                )
+            }
         }
-        fts5Usable = false
+        runs
+    }
+
+    /** 一键删除某个导入来源批次的全部题集与独有题目。 */
+    fun deleteImportRun(runId: String): Pair<Int, Int> {
+        val colIds = lock.withLock {
+            val conn = ensureCatalogOpen()
+            val list = mutableListOf<String>()
+            conn.rawQuery(
+                """SELECT c.collection_id
+                   FROM collections c
+                   JOIN source_files sf ON sf.source_file_id = c.source_file_id
+                   WHERE sf.run_id = ?""",
+                arrayOf(runId),
+            ).use { c -> while (c.moveToNext()) list += c.getString(0).orEmpty() }
+            list
+        }
+        return deleteCollectionsBatch(colIds)
+    }
+
+    /** 极速清空全部题库文件并立刻回收磁盘空间（不触碰个人学习记录 study_state.sqlite3）。 */
+    fun clearAllCatalogData() = lock.withLock {
+        clearAllCatalogDataLocked()
+    }
+
+    private fun clearAllCatalogDataLocked() {
+        runCatching { catalogConn?.close() }
+        catalogConn = null
         cachedCollections = null
         cachedCollectionsById = null
+        fts5Probed = false
+        fts5Usable = false
+
+        runCatching { File(rootDir, "catalog.sqlite3-wal").delete() }
+        runCatching { File(rootDir, "catalog.sqlite3-shm").delete() }
+        val deleted = !catalogFile.exists() || catalogFile.delete()
+        if (!deleted) {
+            // 极端文件系统锁场景回退到表级清空
+            val conn = ensureCatalogOpen()
+            conn.inTransaction {
+                listOf(
+                    "question_fts4", "question_version_images", "catalog_images", "data_conflicts",
+                    "collection_questions", "question_occurrences", "question_group_members", "question_groups",
+                    "question_versions", "question_options", "questions", "collections", "source_files", "import_runs",
+                ).forEach { conn.execSQL("DELETE FROM $it") }
+                conn.execSQL("DELETE FROM schema_meta WHERE key IN ('fts4_indexed_rowid', 'fts4_indexed_count', 'fts4_target_count', 'fts4_user_paused', 'fts5_dirty', 'last_imported_catalog_name')")
+            }
+        } else {
+            ensureCatalogOpen()
+        }
+    }
+
+    fun getStorageStats(vectorBytes: Long = 0L): QuestionBankStorageStats {
+        fun dbSize(base: File): Long {
+            var sum = 0L
+            if (base.isFile) sum += base.length()
+            val wal = File(base.parentFile, "${base.name}-wal")
+            val shm = File(base.parentFile, "${base.name}-shm")
+            if (wal.isFile) sum += wal.length()
+            if (shm.isFile) sum += shm.length()
+            return sum
+        }
+        return QuestionBankStorageStats(
+            catalogBytes = dbSize(catalogFile),
+            stateBytes = dbSize(stateFile),
+            vectorBytes = vectorBytes.coerceAtLeast(0L),
+        )
     }
 
     // ==================== Collection Management, Multi-Version Conflicts, Mock Exam & Weak Points ====================
@@ -3448,14 +3687,15 @@ class QuestionBankDatabase(
                 throw t
             }
 
-            onProgress("正在初始化兼容索引与检测 FTS5 引擎…")
+            onProgress("正在初始化兼容索引与检测检索引擎…")
             val conn = ensureCatalogOpen()
             val ftsReady = fts5Usable
-            if (!ftsReady) {
-                // 标记后台 FTS4 待建游标，不阻塞导入完成
-                val fts4Existing = conn.queryLong("SELECT COUNT(*) FROM question_fts4").toInt()
-                val totalQ = inspected.questionCount
-                conn.inTransaction {
+            conn.inTransaction {
+                conn.execSQL("INSERT OR REPLACE INTO schema_meta(key, value) VALUES ('last_imported_catalog_name', ?)", arrayOf(sourceFile.name))
+                conn.execSQL("INSERT OR REPLACE INTO schema_meta(key, value) VALUES ('fts4_user_paused', '0')")
+                if (!ftsReady) {
+                    val fts4Existing = conn.queryLong("SELECT COUNT(*) FROM question_fts4").toInt()
+                    val totalQ = inspected.questionCount
                     if (fts4Existing >= totalQ && totalQ > 0) {
                         val maxRowId = conn.queryLong("SELECT COALESCE(MAX(rowid), 0) FROM questions")
                         conn.execSQL("INSERT OR REPLACE INTO schema_meta(key, value) VALUES ('fts4_indexed_rowid', ?)", arrayOf(maxRowId.toString()))
@@ -3466,6 +3706,7 @@ class QuestionBankDatabase(
                         conn.execSQL("INSERT OR REPLACE INTO schema_meta(key, value) VALUES ('fts4_indexed_rowid', '0')")
                         conn.execSQL("INSERT OR REPLACE INTO schema_meta(key, value) VALUES ('fts4_indexed_count', '0')")
                         conn.execSQL("INSERT OR REPLACE INTO schema_meta(key, value) VALUES ('fts4_target_count', ?)", arrayOf(totalQ.toString()))
+                        conn.execSQL("INSERT OR REPLACE INTO schema_meta(key, value) VALUES ('fts4_docid_aligned', '1')")
                     }
                 }
             }
@@ -3653,6 +3894,10 @@ class QuestionBankDatabase(
                 if (existingFts4Count == 0L || currentCursor > prevMaxQRowId) {
                     dst.execSQL("INSERT OR REPLACE INTO schema_meta(key, value) VALUES ('fts4_indexed_rowid', ?)", arrayOf(if (existingFts4Count == 0L) "0" else prevMaxQRowId.toString()))
                 }
+                if (existingFts4Count == 0L) {
+                    dst.execSQL("INSERT OR REPLACE INTO schema_meta(key, value) VALUES ('fts4_docid_aligned', '1')")
+                }
+                dst.execSQL("INSERT OR REPLACE INTO schema_meta(key, value) VALUES ('fts4_user_paused', '0')")
                 dst.execSQL("INSERT OR REPLACE INTO schema_meta(key, value) VALUES ('fts4_indexed_count', ?)", arrayOf(existingFts4Count.toString()))
                 dst.execSQL("INSERT OR REPLACE INTO schema_meta(key, value) VALUES ('fts4_target_count', ?)", arrayOf(newTotalQ.toString()))
                 dst.execSQL("DROP TABLE IF EXISTS _ext_sf_map")
@@ -3687,7 +3932,7 @@ class QuestionBankDatabase(
         val conn = ensureCatalogOpen()
         val totalQ = conn.queryLong("SELECT COUNT(*) FROM questions").toInt()
         if (totalQ <= 0) {
-            return@withLock SearchIndexStatus(engine = "empty", indexedCount = 0, totalQuestions = 0, building = false)
+            return@withLock SearchIndexStatus(engine = "empty", indexedCount = 0, totalQuestions = 0, building = false, paused = false)
         }
         if (!fts5Probed) probeFts5SupportLocked(conn)
         if (fts5Usable) {
@@ -3696,10 +3941,12 @@ class QuestionBankDatabase(
                 indexedCount = totalQ,
                 totalQuestions = totalQ,
                 building = false,
+                paused = false,
             )
         }
         val maxRowId = conn.queryLong("SELECT COALESCE(MAX(rowid), 0) FROM questions")
         val cursorRowId = conn.queryString("SELECT value FROM schema_meta WHERE key = 'fts4_indexed_rowid'")?.toLongOrNull() ?: 0L
+        val userPaused = conn.queryString("SELECT value FROM schema_meta WHERE key = 'fts4_user_paused'") == "1"
         val fts4Count = conn.queryLong("SELECT COUNT(*) FROM question_fts4").toInt()
         val ready = fts4Count >= totalQ && (cursorRowId >= maxRowId || cursorRowId == 0L)
         if (ready && cursorRowId < maxRowId) {
@@ -3707,11 +3954,13 @@ class QuestionBankDatabase(
                 conn.execSQL("INSERT OR REPLACE INTO schema_meta(key, value) VALUES ('fts4_indexed_rowid', ?)", arrayOf(maxRowId.toString()))
                 conn.execSQL("INSERT OR REPLACE INTO schema_meta(key, value) VALUES ('fts4_indexed_count', ?)", arrayOf(totalQ.toString()))
                 conn.execSQL("INSERT OR REPLACE INTO schema_meta(key, value) VALUES ('fts4_target_count', ?)", arrayOf(totalQ.toString()))
+                conn.execSQL("INSERT OR REPLACE INTO schema_meta(key, value) VALUES ('fts4_user_paused', '0')")
             }
         }
         val engine = when {
             ready -> "fts4_ready"
             building -> "fts4_building"
+            userPaused -> "fts4_paused"
             else -> "fts4_pending"
         }
         SearchIndexStatus(
@@ -3719,8 +3968,36 @@ class QuestionBankDatabase(
             indexedCount = fts4Count.coerceAtMost(totalQ),
             totalQuestions = totalQ,
             building = building && !ready,
+            paused = !ready && !building && userPaused,
             lastError = lastError,
         )
+    }
+
+    fun setFts4UserPaused(paused: Boolean): SearchIndexStatus = lock.withLock {
+        val conn = ensureCatalogOpen()
+        conn.inTransaction {
+            conn.execSQL(
+                "INSERT OR REPLACE INTO schema_meta(key, value) VALUES ('fts4_user_paused', ?)",
+                arrayOf(if (paused) "1" else "0"),
+            )
+        }
+        getSearchIndexStatus(building = false)
+    }
+
+    /** 取消全文索引构建并清空未完成的半截 FTS4 索引，同时标记为手动暂停不再自动重启。 */
+    fun cancelAndClearFts4Index(): SearchIndexStatus = lock.withLock {
+        val conn = ensureCatalogOpen()
+        val totalQ = conn.queryLong("SELECT COUNT(*) FROM questions").toInt()
+        conn.inTransaction {
+            markCatalogMutatedForSearchLocked(conn)
+            conn.execSQL("DELETE FROM question_fts4")
+            conn.execSQL("INSERT OR REPLACE INTO schema_meta(key, value) VALUES ('fts4_indexed_rowid', '0')")
+            conn.execSQL("INSERT OR REPLACE INTO schema_meta(key, value) VALUES ('fts4_indexed_count', '0')")
+            conn.execSQL("INSERT OR REPLACE INTO schema_meta(key, value) VALUES ('fts4_target_count', ?)", arrayOf(totalQ.toString()))
+            conn.execSQL("INSERT OR REPLACE INTO schema_meta(key, value) VALUES ('fts4_user_paused', '1')")
+            conn.execSQL("INSERT OR REPLACE INTO schema_meta(key, value) VALUES ('fts4_docid_aligned', '1')")
+        }
+        getSearchIndexStatus(building = false)
     }
 
     /** 重置 FTS4 游标以便从头重建全文索引（不清空业务表）。 */
@@ -3733,17 +4010,24 @@ class QuestionBankDatabase(
             conn.execSQL("INSERT OR REPLACE INTO schema_meta(key, value) VALUES ('fts4_indexed_rowid', '0')")
             conn.execSQL("INSERT OR REPLACE INTO schema_meta(key, value) VALUES ('fts4_indexed_count', '0')")
             conn.execSQL("INSERT OR REPLACE INTO schema_meta(key, value) VALUES ('fts4_target_count', ?)", arrayOf(totalQ.toString()))
+            conn.execSQL("INSERT OR REPLACE INTO schema_meta(key, value) VALUES ('fts4_user_paused', '0')")
+            conn.execSQL("INSERT OR REPLACE INTO schema_meta(key, value) VALUES ('fts4_docid_aligned', '1')")
         }
         getSearchIndexStatus(building = false)
     }
 
     /**
-     * 断点续建式分批构建 FTS4 索引（每次仅处理 [batchSize] 道题，使用 SQL `GROUP_CONCAT` 聚合选项与预编译语句写入，
-     * 绝不把全库几十万选项载入内存，批间释放锁不阻塞前台刷题与目录浏览）。
+     * 极速断点续建式分批构建 FTS4 索引：
+     * - 使用 `docid = questions.rowid` 绑定主键 B 树，彻底消除 `notindexed=question_id` 上的 O(N²) 全表扫描；
+     * - 批次保持轻量（默认 400 题，约 15–40ms），批内每 25 题检测 [shouldContinue]，暂停/取消毫秒级响应且不丢进度；
+     * - 批间释放锁，绝不阻塞前台刷题与目录浏览。
      *
      * @return Pair(最新索引状态, 是否还有剩余批次待处理)
      */
-    fun stepBuildFts4IndexBatch(batchSize: Int = 1500): Pair<SearchIndexStatus, Boolean> = lock.withLock {
+    fun stepBuildFts4IndexBatch(
+        batchSize: Int = 400,
+        shouldContinue: () -> Boolean = { true },
+    ): Pair<SearchIndexStatus, Boolean> = lock.withLock {
         val conn = ensureCatalogOpen()
         val totalQ = conn.queryLong("SELECT COUNT(*) FROM questions").toInt()
         if (totalQ <= 0) {
@@ -3753,8 +4037,20 @@ class QuestionBankDatabase(
             return@withLock SearchIndexStatus(engine = "fts5_native", indexedCount = totalQ, totalQuestions = totalQ, building = false) to false
         }
 
-        val cursorRowId = conn.queryString("SELECT value FROM schema_meta WHERE key = 'fts4_indexed_rowid'")?.toLongOrNull() ?: 0L
-        val safeBatch = batchSize.coerceIn(100, 3000)
+        // 旧版本未对齐 docid 的存量半截表在续建前自动一次性对齐，避免 docid 冲突
+        val docidAligned = conn.queryString("SELECT value FROM schema_meta WHERE key = 'fts4_docid_aligned'") == "1"
+        var cursorRowId = conn.queryString("SELECT value FROM schema_meta WHERE key = 'fts4_indexed_rowid'")?.toLongOrNull() ?: 0L
+        if (!docidAligned) {
+            conn.inTransaction {
+                conn.execSQL("DELETE FROM question_fts4")
+                conn.execSQL("INSERT OR REPLACE INTO schema_meta(key, value) VALUES ('fts4_indexed_rowid', '0')")
+                conn.execSQL("INSERT OR REPLACE INTO schema_meta(key, value) VALUES ('fts4_indexed_count', '0')")
+                conn.execSQL("INSERT OR REPLACE INTO schema_meta(key, value) VALUES ('fts4_docid_aligned', '1')")
+            }
+            cursorRowId = 0L
+        }
+
+        val safeBatch = batchSize.coerceIn(100, 2000)
 
         data class FtsRowBatchItem(
             val rowId: Long,
@@ -3799,56 +4095,82 @@ class QuestionBankDatabase(
                 conn.execSQL("INSERT OR REPLACE INTO schema_meta(key, value) VALUES ('fts4_indexed_rowid', ?)", arrayOf(maxRowId.toString()))
                 conn.execSQL("INSERT OR REPLACE INTO schema_meta(key, value) VALUES ('fts4_indexed_count', ?)", arrayOf(totalQ.toString()))
                 conn.execSQL("INSERT OR REPLACE INTO schema_meta(key, value) VALUES ('fts4_target_count', ?)", arrayOf(totalQ.toString()))
+                conn.execSQL("INSERT OR REPLACE INTO schema_meta(key, value) VALUES ('fts4_user_paused', '0')")
             }
             return@withLock SearchIndexStatus(
                 engine = "fts4_ready",
                 indexedCount = totalQ,
                 totalQuestions = totalQ,
                 building = false,
+                paused = false,
             ) to false
         }
 
-        val skipDelete = cursorRowId == 0L && conn.queryLong("SELECT COUNT(*) FROM question_fts4") == 0L
-        val delStmt = if (skipDelete) null else conn.compileStatement("DELETE FROM question_fts4 WHERE question_id = ?")
+        val delStmt = conn.compileStatement("DELETE FROM question_fts4 WHERE docid = ?")
         val insStmt = conn.compileStatement(
-            "INSERT INTO question_fts4(question_id, stem_tokens, options_tokens, point_tokens, explanation_tokens) VALUES (?, ?, ?, ?, ?)",
+            "INSERT INTO question_fts4(docid, question_id, stem_tokens, options_tokens, point_tokens, explanation_tokens) VALUES (?, ?, ?, ?, ?, ?)",
         )
-        val lastRowId = batch.last().rowId
+        var lastProcessedRowId = cursorRowId
+        var processedInBatch = 0
+        var interrupted = false
+        val prevIndexed = conn.queryString("SELECT value FROM schema_meta WHERE key = 'fts4_indexed_count'")?.toIntOrNull()
+            ?: conn.queryLong("SELECT COUNT(*) FROM question_fts4").toInt()
         try {
             conn.inTransaction {
                 for (item in batch) {
-                    if (delStmt != null) {
-                        delStmt.clearBindings()
-                        delStmt.bindString(1, item.questionId)
-                        delStmt.execute()
+                    if (processedInBatch > 0 && processedInBatch % 25 == 0 && !shouldContinue()) {
+                        interrupted = true
+                        break
                     }
+                    delStmt.clearBindings()
+                    delStmt.bindLong(1, item.rowId)
+                    delStmt.execute()
+
                     insStmt.clearBindings()
-                    insStmt.bindString(1, item.questionId)
-                    insStmt.bindString(2, QuestionBankNormalizer.tokenizeForFts(item.stem))
-                    insStmt.bindString(3, QuestionBankNormalizer.tokenizeForFts(item.optionsJoined))
-                    insStmt.bindString(4, QuestionBankNormalizer.tokenizeForFts(item.point))
-                    insStmt.bindString(5, QuestionBankNormalizer.tokenizeForFts(item.explanation))
+                    insStmt.bindLong(1, item.rowId)
+                    insStmt.bindString(2, item.questionId)
+                    insStmt.bindString(3, QuestionBankNormalizer.tokenizeForFts(item.stem))
+                    insStmt.bindString(4, QuestionBankNormalizer.tokenizeForFts(item.optionsJoined))
+                    insStmt.bindString(5, QuestionBankNormalizer.tokenizeForFts(item.point))
+                    insStmt.bindString(6, QuestionBankNormalizer.tokenizeForFts(item.explanation))
                     insStmt.execute()
+
+                    lastProcessedRowId = item.rowId
+                    processedInBatch++
                 }
-                val currentIndexed = conn.queryLong("SELECT COUNT(*) FROM question_fts4").toInt()
-                conn.execSQL("INSERT OR REPLACE INTO schema_meta(key, value) VALUES ('fts4_indexed_rowid', ?)", arrayOf(lastRowId.toString()))
-                conn.execSQL("INSERT OR REPLACE INTO schema_meta(key, value) VALUES ('fts4_indexed_count', ?)", arrayOf(currentIndexed.toString()))
+                val estimatedIndexed = (prevIndexed + processedInBatch).coerceAtMost(totalQ)
+                conn.execSQL("INSERT OR REPLACE INTO schema_meta(key, value) VALUES ('fts4_indexed_rowid', ?)", arrayOf(lastProcessedRowId.toString()))
+                conn.execSQL("INSERT OR REPLACE INTO schema_meta(key, value) VALUES ('fts4_indexed_count', ?)", arrayOf(estimatedIndexed.toString()))
                 conn.execSQL("INSERT OR REPLACE INTO schema_meta(key, value) VALUES ('fts4_target_count', ?)", arrayOf(totalQ.toString()))
             }
         } finally {
-            runCatching { delStmt?.close() }
+            runCatching { delStmt.close() }
             runCatching { insStmt.close() }
         }
 
         val maxRowId = conn.queryLong("SELECT COALESCE(MAX(rowid), 0) FROM questions")
-        val hasMore = lastRowId < maxRowId
-        val indexedNow = conn.queryLong("SELECT COUNT(*) FROM question_fts4").toInt().coerceAtMost(totalQ)
+        val hasMore = lastProcessedRowId < maxRowId
+        val indexedNow = if (!hasMore) {
+            val exact = conn.queryLong("SELECT COUNT(*) FROM question_fts4").toInt().coerceAtMost(totalQ)
+            conn.inTransaction {
+                conn.execSQL("INSERT OR REPLACE INTO schema_meta(key, value) VALUES ('fts4_indexed_count', ?)", arrayOf(exact.toString()))
+                conn.execSQL("INSERT OR REPLACE INTO schema_meta(key, value) VALUES ('fts4_user_paused', '0')")
+            }
+            exact
+        } else {
+            (prevIndexed + processedInBatch).coerceAtMost(totalQ)
+        }
         SearchIndexStatus(
-            engine = if (hasMore) "fts4_building" else "fts4_ready",
+            engine = when {
+                !hasMore -> "fts4_ready"
+                interrupted -> "fts4_paused"
+                else -> "fts4_building"
+            },
             indexedCount = indexedNow,
             totalQuestions = totalQ,
-            building = hasMore,
-        ) to hasMore
+            building = hasMore && !interrupted,
+            paused = interrupted && hasMore,
+        ) to (hasMore && !interrupted)
     }
 
     /** 同步完整重建 FTS4 索引（保留兼容入口，内部采用低内存分批流式构建）。 */
@@ -3856,7 +4178,7 @@ class QuestionBankDatabase(
         if (onlyQuestionIds == null) {
             resetFts4IndexProgress()
             while (true) {
-                val (_, hasMore) = stepBuildFts4IndexBatch(1500)
+                val (_, hasMore) = stepBuildFts4IndexBatch(400)
                 if (!hasMore) break
             }
             return
@@ -3864,36 +4186,36 @@ class QuestionBankDatabase(
         if (onlyQuestionIds.isEmpty()) return
         lock.withLock {
             val conn = ensureCatalogOpen()
-            val delStmt = conn.compileStatement("DELETE FROM question_fts4 WHERE question_id = ?")
+            val delStmt = conn.compileStatement("DELETE FROM question_fts4 WHERE docid = ?")
             val insStmt = conn.compileStatement(
-                "INSERT INTO question_fts4(question_id, stem_tokens, options_tokens, point_tokens, explanation_tokens) VALUES (?, ?, ?, ?, ?)",
+                "INSERT INTO question_fts4(docid, question_id, stem_tokens, options_tokens, point_tokens, explanation_tokens) VALUES (?, ?, ?, ?, ?, ?)",
             )
             try {
                 onlyQuestionIds.chunked(400).forEach { chunk ->
                     val ph = chunk.joinToString(",") { "?" }
-                    val rows = mutableListOf<Array<String>>()
+                    val rows = mutableListOf<Pair<Long, Array<String>>>()
                     conn.rawQuery(
-                        """SELECT q.question_id, q.stem, q.point, q.explanation,
+                        """SELECT q.rowid, q.question_id, q.stem, q.point, q.explanation,
                                   COALESCE(GROUP_CONCAT(o.text, char(10)), '')
                            FROM questions q
                            LEFT JOIN question_options o ON o.question_id = q.question_id
                            WHERE q.question_id IN ($ph)
-                           GROUP BY q.question_id""",
+                           GROUP BY q.rowid""",
                         chunk.toTypedArray(),
                     ).use { c ->
                         while (c.moveToNext()) {
-                            rows += arrayOf(
-                                c.getString(0).orEmpty(),
+                            rows += c.getLong(0) to arrayOf(
                                 c.getString(1).orEmpty(),
                                 c.getString(2).orEmpty(),
                                 c.getString(3).orEmpty(),
                                 c.getString(4).orEmpty(),
+                                c.getString(5).orEmpty(),
                             )
                         }
                     }
                     conn.inTransaction {
-                        for (r in rows) {
-                            upsertFtsRowPrepared(delStmt, insStmt, r[0], r[1], r[4], r[2], r[3])
+                        for ((rowId, r) in rows) {
+                            upsertFtsRowPreparedByDocId(delStmt, insStmt, rowId, r[0], r[1], r[4], r[2], r[3])
                         }
                     }
                 }
@@ -3971,10 +4293,13 @@ class QuestionBankDatabase(
         point: String,
         explanation: String,
     ) {
-        conn.execSQL("DELETE FROM question_fts4 WHERE question_id = ?", arrayOf(questionId))
+        val rowId = conn.queryLong("SELECT rowid FROM questions WHERE question_id = ?", questionId)
+        if (rowId <= 0L) return
+        conn.execSQL("DELETE FROM question_fts4 WHERE docid = ?", arrayOf(rowId))
         conn.execSQL(
-            "INSERT INTO question_fts4(question_id, stem_tokens, options_tokens, point_tokens, explanation_tokens) VALUES (?, ?, ?, ?, ?)",
+            "INSERT INTO question_fts4(docid, question_id, stem_tokens, options_tokens, point_tokens, explanation_tokens) VALUES (?, ?, ?, ?, ?, ?)",
             arrayOf(
+                rowId,
                 questionId,
                 QuestionBankNormalizer.tokenizeForFts(stem),
                 QuestionBankNormalizer.tokenizeForFts(options.joinToString("\n")),
@@ -3984,25 +4309,29 @@ class QuestionBankDatabase(
         )
     }
 
-    private fun upsertFtsRowPrepared(
-        delStmt: QbStatement,
+    private fun upsertFtsRowPreparedByDocId(
+        delStmt: QbStatement?,
         insStmt: QbStatement,
+        docId: Long,
         questionId: String,
         stem: String,
         optionsJoined: String,
         point: String,
         explanation: String,
     ) {
-        delStmt.clearBindings()
-        delStmt.bindString(1, questionId)
-        delStmt.execute()
+        if (delStmt != null) {
+            delStmt.clearBindings()
+            delStmt.bindLong(1, docId)
+            delStmt.execute()
+        }
 
         insStmt.clearBindings()
-        insStmt.bindString(1, questionId)
-        insStmt.bindString(2, QuestionBankNormalizer.tokenizeForFts(stem))
-        insStmt.bindString(3, QuestionBankNormalizer.tokenizeForFts(optionsJoined))
-        insStmt.bindString(4, QuestionBankNormalizer.tokenizeForFts(point))
-        insStmt.bindString(5, QuestionBankNormalizer.tokenizeForFts(explanation))
+        insStmt.bindLong(1, docId)
+        insStmt.bindString(2, questionId)
+        insStmt.bindString(3, QuestionBankNormalizer.tokenizeForFts(stem))
+        insStmt.bindString(4, QuestionBankNormalizer.tokenizeForFts(optionsJoined))
+        insStmt.bindString(5, QuestionBankNormalizer.tokenizeForFts(point))
+        insStmt.bindString(6, QuestionBankNormalizer.tokenizeForFts(explanation))
         insStmt.execute()
     }
 

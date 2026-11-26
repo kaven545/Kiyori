@@ -565,6 +565,73 @@ class QuestionBankCoreAndToolsTest {
         assertEquals(1, mockSession.totalQuestions)
     }
 
+    @Test
+    fun folderAndImportRunManagementAndCooperativeFtsPauseCancelWorkEndToEnd() {
+        // 1. 导入外部 SQLite 题库，校验导入批次查询与整批一键删除
+        val extFile = File(tempDir, "import_batch_catalog.sqlite3")
+        buildSyntheticExternalCatalog(extFile, startIndex = 1, count = 300, exam = "专硕考研", subject = "生理学")
+        val imported = db.importExternalMedicalCatalogSqlite(extFile, replaceExisting = true)
+        assertEquals(300, imported.questionsAdded)
+        assertEquals(5, imported.collectionsAdded)
+
+        // 2. 校验协作式分批中断（模拟用户中途点击暂停与取消）
+        val initStatus = db.getSearchIndexStatus()
+        if (initStatus.engine != "fts5_native") {
+            var checks = 0
+            val (pausedBatch, more) = db.stepBuildFts4IndexBatch(batchSize = 200) {
+                checks++
+                checks < 2 // 处理前 50 题后立即中断
+            }
+            assertFalse(more)
+            assertEquals("fts4_paused", pausedBatch.engine)
+            assertTrue(pausedBatch.indexedCount in 25..100)
+
+            val pausedState = db.setFts4UserPaused(true)
+            assertEquals("fts4_paused", pausedState.engine)
+            assertTrue(pausedState.paused)
+
+            val cancelledState = db.cancelAndClearFts4Index()
+            assertEquals("fts4_paused", cancelledState.engine)
+            assertEquals(0, cancelledState.indexedCount)
+        }
+
+        // 3. 校验多层文件夹树完整展开（含最后一级子文件夹）
+        val tree = db.browseLibraryTree("考研", maxDepth = 8)
+        assertTrue(tree.isNotEmpty())
+        val deepest = tree.first().children.first().children.first().children
+        assertEquals(5, deepest.size)
+
+        // 4. 校验文件夹重命名与整文件夹删除
+        val renamedCols = db.renameFolder("考研/专硕考研（306临床医学综合能力）/考点顺序/生理学", "生理学精选")
+        assertEquals(5, renamedCols)
+        assertTrue(db.listAllCollections().all { it.displayPath.contains("生理学精选") })
+
+        val runs = db.listImportRuns()
+        assertEquals(1, runs.size)
+        val (deletedCols, deletedQs) = db.deleteImportRun(runs.first().runId)
+        assertEquals(5, deletedCols)
+        assertEquals(300, deletedQs)
+        assertEquals(0, db.getCatalogStats().totalQuestions)
+
+        // 5. 校验文件夹删除与 clearAllCatalogData 极速重建
+        val col1 = db.createOrGetCollection("计算机/操作系统/进程.manual", "计算机", "", "操作系统", "进程", ".manual")
+        val col2 = db.createOrGetCollection("计算机/操作系统/内存.manual", "计算机", "", "操作系统", "内存", ".manual")
+        val col3 = db.createOrGetCollection("计算机/网络/TCP.manual", "计算机", "", "网络", "TCP", ".manual")
+        db.addQuestionsToCollection(col1.collectionId, listOf(RawQuestionInput("单选题", "进程切换保存什么？", listOf("PCB", "FAT"), "A")))
+        db.addQuestionsToCollection(col2.collectionId, listOf(RawQuestionInput("单选题", "页表存放在哪里？", listOf("内存", "硬盘"), "A")))
+        db.addQuestionsToCollection(col3.collectionId, listOf(RawQuestionInput("单选题", "TCP 面向什么？", listOf("连接", "无连接"), "A")))
+
+        val (fCols, fQs) = db.deleteFolder("计算机/操作系统")
+        assertEquals(2, fCols)
+        assertEquals(2, fQs)
+        assertEquals(1, db.getCatalogStats().totalCollections)
+
+        db.clearAllCatalogData()
+        assertEquals(0, db.getCatalogStats().totalQuestions)
+        assertEquals(0, db.getCatalogStats().totalCollections)
+        assertTrue(db.getStorageStats().catalogBytes > 0L)
+    }
+
     private fun buildSyntheticExternalCatalog(
         targetFile: File,
         startIndex: Int,

@@ -3,6 +3,7 @@ package com.kiyori.feature.toolbox.screens.questionbank.ui
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -19,24 +20,37 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.MergeType
 import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.AutoAwesome
+import androidx.compose.material.icons.outlined.CheckBox
+import androidx.compose.material.icons.outlined.CheckBoxOutlineBlank
+import androidx.compose.material.icons.outlined.ChevronRight
+import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.DeleteOutline
+import androidx.compose.material.icons.outlined.DeleteSweep
 import androidx.compose.material.icons.outlined.DriveFileRenameOutline
 import androidx.compose.material.icons.outlined.FileDownload
 import androidx.compose.material.icons.outlined.FileUpload
+import androidx.compose.material.icons.outlined.Folder
 import androidx.compose.material.icons.outlined.Hub
+import androidx.compose.material.icons.outlined.Inventory2
 import androidx.compose.material.icons.outlined.LibraryAdd
+import androidx.compose.material.icons.outlined.Pause
+import androidx.compose.material.icons.outlined.PlayArrow
+import androidx.compose.material.icons.outlined.Refresh
 import androidx.compose.material.icons.outlined.Science
 import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material.icons.outlined.Speed
+import androidx.compose.material.icons.outlined.Storage
 import androidx.compose.material.icons.outlined.TrackChanges
 import androidx.compose.material.icons.outlined.Tune
 import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.HorizontalDivider
@@ -49,23 +63,38 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.kiyori.app.ai.shell.KiyoriSettingsDivider
+import com.kiyori.app.ai.shell.KiyoriSettingsGroupSection
+import com.kiyori.app.ai.shell.KiyoriSettingsRow
+import com.kiyori.app.ai.shell.KiyoriSettingsRowKind
+import com.kiyori.app.ai.shell.KiyoriSettingsSelection
+import com.kiyori.app.ai.shell.KiyoriSettingsSelectionOption
+import com.kiyori.app.ai.shell.KiyoriSettingsSelectionSheet
+import com.kiyori.design.theme.KiyoriSemanticTone
+import com.kiyori.design.theme.KiyoriSettingsTheme
 import com.kiyori.design.theme.KiyoriUiShapes
+import com.kiyori.design.theme.LocalKiyoriSettingsColors
 import com.kiyori.design.theme.kiyoriSurfaceColors
 import com.kiyori.feature.toolbox.screens.questionbank.CollectionSummary
 import com.kiyori.feature.toolbox.screens.questionbank.DailyTrendPoint
 import com.kiyori.feature.toolbox.screens.questionbank.ImportPreviewReport
+import com.kiyori.feature.toolbox.screens.questionbank.ImportRunSummary
+import com.kiyori.feature.toolbox.screens.questionbank.LibraryEntry
 import com.kiyori.feature.toolbox.screens.questionbank.QuestionBankParsers
 import com.kiyori.feature.toolbox.screens.questionbank.QuestionBankUiState
 import com.kiyori.feature.toolbox.screens.questionbank.QuestionBankVectorIndex
@@ -79,27 +108,891 @@ import com.kiyori.ui.components.KiyoriDetailDialog
 import com.kiyori.ui.components.KiyoriDialogConfirmButton
 import com.kiyori.ui.components.KiyoriDialogDismissButton
 import com.kiyori.ui.components.KiyoriOutlinedTextField
+import com.kiyori.ui.components.KiyoriSearchField
+import com.kiyori.ui.components.KiyoriTextInputDialog
+import com.kiyori.ui.components.KiyoriTopBarIconButton
+import com.kiyori.ui.components.settings.KiyoriSettingsGroupCard
 
-@OptIn(ExperimentalLayoutApi::class)
+internal enum class QbSettingsSubPage {
+    HOME,
+    BANK_MANAGER,
+    IMPORT,
+    INDEX_OPTIMIZATION,
+    PRACTICE_PREFS,
+    DATA_STORAGE,
+}
+
 @Composable
 internal fun QuestionBankManageTab(
     state: QuestionBankUiState,
     workspace: QuestionBankWorkspace,
+    activeSubPage: QbSettingsSubPage,
+    onNavigateSubPage: (QbSettingsSubPage) -> Unit,
     onBack: () -> Unit,
     onPickImportFile: () -> Unit,
-    onOpenSubPage: (StudySubPage) -> Unit,
+    onOpenStudySubPage: (StudySubPage) -> Unit,
+    onOpenCollectionInLibrary: (String) -> Unit,
 ) {
-    var showGoalDialog by remember { mutableStateOf(false) }
-    var showVectorDialog by remember { mutableStateOf(false) }
-    var showClearVectorConfirm by remember { mutableStateOf(false) }
-    var showCollectionManager by remember { mutableStateOf(false) }
-    var collectionFilter by remember { mutableStateOf("") }
+    KiyoriSettingsTheme {
+        when (activeSubPage) {
+            QbSettingsSubPage.HOME -> QbSettingsHomePage(
+                state = state,
+                workspace = workspace,
+                onBack = onBack,
+                onNavigateSubPage = onNavigateSubPage,
+                onOpenStudySubPage = onOpenStudySubPage,
+            )
+            QbSettingsSubPage.BANK_MANAGER -> QbBankFolderManagerSubPage(
+                state = state,
+                workspace = workspace,
+                onBack = { onNavigateSubPage(QbSettingsSubPage.HOME) },
+                onOpenBuilder = { onOpenStudySubPage(StudySubPage.BUILDER) },
+                onOpenImport = { onNavigateSubPage(QbSettingsSubPage.IMPORT) },
+                onOpenCollectionInLibrary = onOpenCollectionInLibrary,
+            )
+            QbSettingsSubPage.IMPORT -> QbImportSubPage(
+                state = state,
+                workspace = workspace,
+                onBack = { onNavigateSubPage(QbSettingsSubPage.HOME) },
+                onPickImportFile = onPickImportFile,
+            )
+            QbSettingsSubPage.INDEX_OPTIMIZATION -> QbIndexOptimizationSubPage(
+                state = state,
+                workspace = workspace,
+                onBack = { onNavigateSubPage(QbSettingsSubPage.HOME) },
+            )
+            QbSettingsSubPage.PRACTICE_PREFS -> QbPracticePrefsSubPage(
+                state = state,
+                workspace = workspace,
+                onBack = { onNavigateSubPage(QbSettingsSubPage.HOME) },
+            )
+            QbSettingsSubPage.DATA_STORAGE -> QbDataStorageSubPage(
+                state = state,
+                workspace = workspace,
+                onBack = { onNavigateSubPage(QbSettingsSubPage.HOME) },
+            )
+        }
+    }
+}
+
+// ==================== 1. 设置主页（对齐软件「设置」视觉与分组架构） ====================
+
+@Composable
+private fun QbSettingsHomePage(
+    state: QuestionBankUiState,
+    workspace: QuestionBankWorkspace,
+    onBack: () -> Unit,
+    onNavigateSubPage: (QbSettingsSubPage) -> Unit,
+    onOpenStudySubPage: (StudySubPage) -> Unit,
+) {
+    val colors = LocalKiyoriSettingsColors.current
+    val idxValue = when (state.searchIndexStatus.engine) {
+        "fts5_native" -> "FTS5 已就绪"
+        "fts4_ready" -> "已就绪"
+        "fts4_building" -> "构建中 ${(state.searchIndexStatus.progressFraction * 100).toInt()}%"
+        "fts4_paused" -> if (state.searchIndexStatus.indexedCount > 0) "已暂停" else "未构建"
+        "fts4_pending" -> "待构建"
+        else -> "空题库"
+    }
+    val fontLabel = when (state.comfortSettings.fontScaleLevel) {
+        0 -> "小"
+        2 -> "大"
+        3 -> "特大"
+        else -> "标准"
+    }
+
+    Column(Modifier.fillMaxSize().background(colors.pageBackground)) {
+        QbTopBar(title = "设置", onBack = onBack)
+
+        LazyColumn(
+            modifier = Modifier.fillMaxSize(),
+            contentPadding = PaddingValues(vertical = 12.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            if (state.importBusy) {
+                item(key = "home-import-busy") {
+                    Box(Modifier.padding(horizontal = 16.dp)) {
+                        ActiveImportTaskBanner(
+                            progressText = state.importProgressText,
+                            onCancel = { workspace.cancelImport() },
+                        )
+                    }
+                }
+            }
+
+            if (state.searchIndexStatus.building || state.searchIndexStatus.engine == "fts4_pending") {
+                item(key = "home-fts-progress") {
+                    Box(Modifier.padding(horizontal = 16.dp)) {
+                        QbSearchIndexProgressBanner(
+                            status = state.searchIndexStatus,
+                            onResume = { workspace.startBackgroundFtsIndex(reset = false) },
+                            onPause = { workspace.pauseBackgroundFtsIndex() },
+                            onCancel = { workspace.cancelBackgroundFtsIndex() },
+                        )
+                    }
+                }
+            }
+
+            // 顶部紧凑数据概览卡
+            item(key = "home-overview-strip") {
+                Box(Modifier.padding(horizontal = 16.dp, vertical = 4.dp)) {
+                    KiyoriSettingsGroupCard(modifier = Modifier.fillMaxWidth()) {
+                        Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                            Row(
+                                Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Text("本地题库概览", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+                                Text(
+                                    formatStorageBytes(state.storageStats.totalBytes),
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = colors.secondaryText,
+                                )
+                            }
+                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                StatPill("规范题", state.catalogStats.totalQuestions.toString(), Modifier.weight(1f))
+                                StatPill("原题记录", state.catalogStats.totalOccurrences.toString(), Modifier.weight(1f))
+                                StatPill("题集", state.catalogStats.totalCollections.toString(), Modifier.weight(1f))
+                                StatPill("题图", state.catalogStats.totalImages.toString(), Modifier.weight(1f))
+                            }
+                        }
+                    }
+                }
+            }
+
+            // 分组一：题库与内容管理
+            item(key = "group-bank-content") {
+                KiyoriSettingsGroupSection(
+                    title = "题库与内容",
+                    description = "按文件夹层级整理题库，支持整目录或按导入批次快速管理与清理",
+                ) {
+                    KiyoriSettingsRow(
+                        title = "管理题库",
+                        description = "按文件夹与导入批次浏览、重命名、移动、合并或批量删除",
+                        kind = KiyoriSettingsRowKind.NAVIGATION,
+                        icon = Icons.Outlined.Folder,
+                        iconTone = KiyoriSemanticTone.BLUE,
+                        value = "${state.catalogStats.totalCollections} 份",
+                        onClick = {
+                            workspace.openManageFolder("")
+                            onNavigateSubPage(QbSettingsSubPage.BANK_MANAGER)
+                        },
+                    )
+                    KiyoriSettingsDivider()
+                    KiyoriSettingsRow(
+                        title = "导入题库",
+                        description = "导入 SQLite 题库文件、Excel、Word、JSON、CSV 或 ZIP 压缩包",
+                        kind = KiyoriSettingsRowKind.NAVIGATION,
+                        icon = Icons.Outlined.FileUpload,
+                        iconTone = KiyoriSemanticTone.GREEN,
+                        value = if (state.importPreview != null) "有待确认" else "多格式",
+                        onClick = { onNavigateSubPage(QbSettingsSubPage.IMPORT) },
+                    )
+                    KiyoriSettingsDivider()
+                    KiyoriSettingsRow(
+                        title = "自建题库工作台",
+                        description = "手动逐题录入、粘贴纯文本自动识别解析或 AI 辅助命题建库",
+                        kind = KiyoriSettingsRowKind.NAVIGATION,
+                        icon = Icons.Outlined.LibraryAdd,
+                        iconTone = KiyoriSemanticTone.PURPLE,
+                        value = "新建 / 追加",
+                        onClick = { onOpenStudySubPage(StudySubPage.BUILDER) },
+                    )
+                }
+            }
+
+            // 分组二：检索与索引优化
+            item(key = "group-index-search") {
+                KiyoriSettingsGroupSection(
+                    title = "检索与索引",
+                    description = "全文索引与向量索引均支持随时暂停、断点续建与取消",
+                ) {
+                    KiyoriSettingsRow(
+                        title = "索引与搜索优化",
+                        description = "管理本地全文索引与语义向量索引的构建、暂停、取消与服务配置",
+                        kind = KiyoriSettingsRowKind.NAVIGATION,
+                        icon = Icons.Outlined.Speed,
+                        iconTone = KiyoriSemanticTone.BLUE,
+                        value = idxValue,
+                        onClick = { onNavigateSubPage(QbSettingsSubPage.INDEX_OPTIMIZATION) },
+                    )
+                }
+            }
+
+            // 分组三：刷题与学习偏好
+            item(key = "group-practice-prefs") {
+                KiyoriSettingsGroupSection(
+                    title = "学习体验",
+                    description = "自定义刷题排版、切题手势、错题自动移出策略与每日学习目标",
+                ) {
+                    KiyoriSettingsRow(
+                        title = "刷题与显示设置",
+                        description = "字号缩放、滑动切题、快刷切题延迟、错题掌握度与学习目标",
+                        kind = KiyoriSettingsRowKind.NAVIGATION,
+                        icon = Icons.Outlined.Tune,
+                        iconTone = KiyoriSemanticTone.ORANGE,
+                        value = "字号 $fontLabel",
+                        onClick = { onNavigateSubPage(QbSettingsSubPage.PRACTICE_PREFS) },
+                    )
+                }
+            }
+
+            // 分组四：数据与存储
+            item(key = "group-data-storage") {
+                KiyoriSettingsGroupSection(
+                    title = "数据与存储",
+                    description = "导出题库与个人学习记录，查看磁盘占用或一键清空题库数据",
+                ) {
+                    KiyoriSettingsRow(
+                        title = "导出与存储管理",
+                        description = "导出 JSONL / CSV、查看存储占用、清空全部题库或个人记录",
+                        kind = KiyoriSettingsRowKind.NAVIGATION,
+                        icon = Icons.Outlined.Storage,
+                        iconTone = KiyoriSemanticTone.GREEN,
+                        value = formatStorageBytes(state.storageStats.totalBytes),
+                        onClick = { onNavigateSubPage(QbSettingsSubPage.DATA_STORAGE) },
+                    )
+                }
+            }
+        }
+    }
+}
+
+// ==================== 2. 子页面：题库管理（文件夹层级 + 导入来源批次管理） ====================
+
+@Composable
+private fun QbBankFolderManagerSubPage(
+    state: QuestionBankUiState,
+    workspace: QuestionBankWorkspace,
+    onBack: () -> Unit,
+    onOpenBuilder: () -> Unit,
+    onOpenImport: () -> Unit,
+    onOpenCollectionInLibrary: (String) -> Unit,
+) {
+    val colors = LocalKiyoriSettingsColors.current
+    var managerTab by rememberSaveable { mutableStateOf(0) } // 0=按文件夹管理, 1=按导入来源管理
+    var searchKeyword by rememberSaveable { mutableStateOf("") }
+    var multiSelectMode by remember { mutableStateOf(false) }
+    val selectedFolderPaths = remember { mutableStateListOf<String>() }
+    val selectedCollectionIds = remember { mutableStateListOf<String>() }
+
+    var renamingFolder by remember { mutableStateOf<LibraryEntry?>(null) }
+    var deletingFolder by remember { mutableStateOf<LibraryEntry?>(null) }
     var renamingCollection by remember { mutableStateOf<CollectionSummary?>(null) }
     var deletingCollection by remember { mutableStateOf<CollectionSummary?>(null) }
+    var deletingImportRun by remember { mutableStateOf<ImportRunSummary?>(null) }
+    var showBatchDeleteConfirm by remember { mutableStateOf(false) }
+    var showClearAllCatalogConfirm by remember { mutableStateOf(false) }
     var showMergeDialog by remember { mutableStateOf(false) }
 
-    Column(Modifier.fillMaxSize().background(kiyoriSurfaceColors().groupedPage)) {
-        QbTopBar(title = "管理", subtitle = "导入、索引、建库与导出", onBack = onBack)
+    LaunchedEffect(Unit) {
+        workspace.openManageFolder(state.manageFolderPath)
+    }
+
+    val collectionsById = remember(state.allCollections) {
+        state.allCollections.associateBy { it.collectionId }
+    }
+    val trimmedQuery = searchKeyword.trim()
+    val searchMatchedCols = remember(state.allCollections, trimmedQuery) {
+        if (trimmedQuery.isEmpty()) emptyList()
+        else state.allCollections.filter {
+            it.title.contains(trimmedQuery, ignoreCase = true) ||
+                it.displayPath.contains(trimmedQuery, ignoreCase = true)
+        }
+    }
+
+    fun exitMultiSelect() {
+        multiSelectMode = false
+        selectedFolderPaths.clear()
+        selectedCollectionIds.clear()
+    }
+
+    fun resolveBatchCollectionIds(): List<String> {
+        val result = linkedSetOf<String>()
+        result.addAll(selectedCollectionIds)
+        selectedFolderPaths.forEach { folder ->
+            val prefix = "$folder/"
+            state.allCollections.forEach { col ->
+                val dp = col.displayPath.trim('/')
+                if (dp == folder || dp.startsWith(prefix)) result += col.collectionId
+            }
+        }
+        return result.toList()
+    }
+
+    Column(Modifier.fillMaxSize().background(colors.pageBackground)) {
+        QbTopBar(
+            title = when {
+                multiSelectMode -> "已选 ${selectedFolderPaths.size + selectedCollectionIds.size} 项"
+                managerTab == 0 && state.manageFolderPath.isNotBlank() -> state.manageFolderPath.substringAfterLast('/')
+                else -> "管理题库"
+            },
+            subtitle = when {
+                multiSelectMode -> "勾选文件夹或题集进行批量删除"
+                managerTab == 0 && state.manageFolderPath.isNotBlank() -> state.manageFolderPath
+                else -> "${state.catalogStats.totalCollections} 份题集 · ${state.catalogStats.totalQuestions} 道题"
+            },
+            onBack = {
+                when {
+                    multiSelectMode -> exitMultiSelect()
+                    managerTab == 0 && workspace.navigateUpManageFolder() -> Unit
+                    else -> onBack()
+                }
+            },
+            actions = {
+                if (multiSelectMode) {
+                    val targetIds = resolveBatchCollectionIds()
+                    TextButton(
+                        onClick = { if (targetIds.isNotEmpty()) showBatchDeleteConfirm = true },
+                        enabled = targetIds.isNotEmpty(),
+                    ) {
+                        Text("删除(${targetIds.size})", color = if (targetIds.isNotEmpty()) MaterialTheme.colorScheme.error else colors.secondaryText)
+                    }
+                    KiyoriTopBarIconButton(onClick = ::exitMultiSelect) {
+                        Icon(Icons.Outlined.Close, contentDescription = "退出多选")
+                    }
+                } else {
+                    if (state.allCollections.size >= 2) {
+                        KiyoriTopBarIconButton(onClick = { showMergeDialog = true }) {
+                            Icon(Icons.AutoMirrored.Outlined.MergeType, contentDescription = "合并题集")
+                        }
+                    }
+                    if (state.allCollections.isNotEmpty() && managerTab == 0) {
+                        TextButton(onClick = { multiSelectMode = true }) {
+                            Text("多选")
+                        }
+                    }
+                }
+            },
+        )
+
+        // 视图切换：按文件夹管理 / 按导入批次管理
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp, vertical = 10.dp)
+                .height(38.dp)
+                .clip(KiyoriUiShapes.control)
+                .background(MaterialTheme.colorScheme.surfaceContainerLow)
+                .padding(3.dp),
+            horizontalArrangement = Arrangement.spacedBy(4.dp),
+        ) {
+            ManageSegmentedTab("按文件夹管理", managerTab == 0, Modifier.weight(1f)) {
+                managerTab = 0
+                exitMultiSelect()
+            }
+            ManageSegmentedTab("按导入来源 (${state.importRuns.size})", managerTab == 1, Modifier.weight(1f)) {
+                managerTab = 1
+                exitMultiSelect()
+            }
+        }
+
+        if (state.allCollections.isEmpty()) {
+            Box(Modifier.fillMaxSize().padding(24.dp), contentAlignment = Alignment.Center) {
+                KiyoriSettingsGroupCard(modifier = Modifier.fillMaxWidth()) {
+                    Column(
+                        Modifier.fillMaxWidth().padding(20.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(12.dp),
+                    ) {
+                        Icon(Icons.Outlined.Folder, null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(36.dp))
+                        Text("暂无本地题库", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                        Text("你可以导入外部题库文件，或在建库工作台手动创建。", style = MaterialTheme.typography.bodySmall, color = colors.secondaryText)
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Button(onClick = onOpenImport, shape = KiyoriUiShapes.control) { Text("导入题库") }
+                            OutlinedButton(onClick = onOpenBuilder, shape = KiyoriUiShapes.control) { Text("自建题库") }
+                        }
+                    }
+                }
+            }
+        } else if (managerTab == 0) {
+            LazyColumn(
+                modifier = Modifier.fillMaxSize(),
+                contentPadding = PaddingValues(horizontal = 16.dp, vertical = 4.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                // 搜索筛选框
+                item(key = "manager-search") {
+                    KiyoriSearchField(
+                        value = searchKeyword,
+                        onValueChange = { searchKeyword = it },
+                        placeholder = { Text("搜索题集名称或目录路径…") },
+                        leadingIcon = { Icon(Icons.Outlined.Search, null, modifier = Modifier.size(18.dp)) },
+                        trailingIcon = if (searchKeyword.isNotEmpty()) {
+                            {
+                                IconButton(onClick = { searchKeyword = "" }) {
+                                    Icon(Icons.Outlined.Close, contentDescription = "清空", modifier = Modifier.size(18.dp))
+                                }
+                            }
+                        } else null,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                }
+
+                if (trimmedQuery.isEmpty()) {
+                    // 文件夹面包屑
+                    if (state.manageFolderPath.isNotBlank()) {
+                        item(key = "manager-breadcrumb") {
+                            ManageFolderBreadcrumb(
+                                currentPath = state.manageFolderPath,
+                                onNavigate = { workspace.openManageFolder(it) },
+                            )
+                        }
+                    }
+
+                    // 严格按当前文件夹层级展示子文件夹和题集，绝不打乱混在一起
+                    items(
+                        state.manageFolderEntries,
+                        key = { if (it.isFolder) "mdir:${it.path}" else "mcol:${it.collectionId}" },
+                    ) { entry ->
+                        if (entry.isFolder) {
+                            val checked = entry.path in selectedFolderPaths
+                            Surface(
+                                onClick = {
+                                    if (multiSelectMode) {
+                                        if (checked) selectedFolderPaths.remove(entry.path) else selectedFolderPaths.add(entry.path)
+                                    } else {
+                                        workspace.openManageFolder(entry.path)
+                                    }
+                                },
+                                shape = KiyoriUiShapes.card,
+                                color = MaterialTheme.colorScheme.surface,
+                                border = BorderStroke(
+                                    if (checked) 1.2.dp else 0.7.dp,
+                                    if (checked) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.7f),
+                                ),
+                            ) {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 10.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                ) {
+                                    if (multiSelectMode) {
+                                        Icon(
+                                            if (checked) Icons.Outlined.CheckBox else Icons.Outlined.CheckBoxOutlineBlank,
+                                            contentDescription = null,
+                                            tint = if (checked) MaterialTheme.colorScheme.primary else colors.secondaryText,
+                                            modifier = Modifier.size(22.dp),
+                                        )
+                                    } else {
+                                        Box(
+                                            modifier = Modifier
+                                                .size(36.dp)
+                                                .clip(KiyoriUiShapes.control)
+                                                .background(MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.75f)),
+                                            contentAlignment = Alignment.Center,
+                                        ) {
+                                            Icon(Icons.Outlined.Folder, null, tint = MaterialTheme.colorScheme.onPrimaryContainer, modifier = Modifier.size(19.dp))
+                                        }
+                                    }
+                                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                        Text(entry.name, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                        Text("${entry.collectionCount} 份题集 · ${entry.questionCount} 题", style = MaterialTheme.typography.labelSmall, color = colors.secondaryText)
+                                    }
+                                    if (!multiSelectMode) {
+                                        IconButton(onClick = { renamingFolder = entry }, modifier = Modifier.size(36.dp)) {
+                                            Icon(Icons.Outlined.DriveFileRenameOutline, contentDescription = "重命名文件夹", modifier = Modifier.size(18.dp), tint = colors.secondaryText)
+                                        }
+                                        IconButton(onClick = { deletingFolder = entry }, modifier = Modifier.size(36.dp)) {
+                                            Icon(Icons.Outlined.DeleteOutline, contentDescription = "删除文件夹", modifier = Modifier.size(18.dp), tint = MaterialTheme.colorScheme.error)
+                                        }
+                                        Icon(Icons.Outlined.ChevronRight, null, tint = colors.mutedIcon, modifier = Modifier.size(18.dp))
+                                    }
+                                }
+                            }
+                        } else {
+                            val col = collectionsById[entry.collectionId]
+                            val checked = entry.collectionId in selectedCollectionIds
+                            ManageCollectionRowCard(
+                                title = entry.name,
+                                subtitle = "${entry.questionCount} 题" + if (entry.answeredCount > 0) " · 已刷 ${entry.answeredCount}" else "",
+                                multiSelectMode = multiSelectMode,
+                                checked = checked,
+                                onClick = {
+                                    if (multiSelectMode) {
+                                        if (checked) selectedCollectionIds.remove(entry.collectionId) else selectedCollectionIds.add(entry.collectionId)
+                                    } else {
+                                        onOpenCollectionInLibrary(entry.collectionId)
+                                    }
+                                },
+                                onRename = { col?.let { renamingCollection = it } },
+                                onDelete = { col?.let { deletingCollection = it } },
+                            )
+                        }
+                    }
+                } else {
+                    // 搜索匹配态
+                    if (searchMatchedCols.isEmpty()) {
+                        item(key = "manager-search-empty") {
+                            Box(Modifier.fillMaxWidth().padding(28.dp), contentAlignment = Alignment.Center) {
+                                Text("未找到匹配「$trimmedQuery」的题集", style = MaterialTheme.typography.bodySmall, color = colors.secondaryText)
+                            }
+                        }
+                    } else {
+                        items(searchMatchedCols.take(80), key = { "search:${it.collectionId}" }) { col ->
+                            val checked = col.collectionId in selectedCollectionIds
+                            ManageCollectionRowCard(
+                                title = col.title,
+                                subtitle = "${col.displayPath} · ${col.questionCount} 题",
+                                multiSelectMode = multiSelectMode,
+                                checked = checked,
+                                onClick = {
+                                    if (multiSelectMode) {
+                                        if (checked) selectedCollectionIds.remove(col.collectionId) else selectedCollectionIds.add(col.collectionId)
+                                    } else {
+                                        onOpenCollectionInLibrary(col.collectionId)
+                                    }
+                                },
+                                onRename = { renamingCollection = col },
+                                onDelete = { deletingCollection = col },
+                            )
+                        }
+                    }
+                }
+
+                // 底部快捷清空全部题库入口
+                item(key = "manager-footer-clear") {
+                    Spacer(Modifier.height(6.dp))
+                    OutlinedButton(
+                        onClick = { showClearAllCatalogConfirm = true },
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = KiyoriUiShapes.control,
+                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.error.copy(alpha = 0.45f)),
+                        colors = ButtonDefaults.outlinedButtonColors(contentColor = MaterialTheme.colorScheme.error),
+                    ) {
+                        Icon(Icons.Outlined.DeleteSweep, null, modifier = Modifier.size(18.dp))
+                        Spacer(Modifier.width(6.dp))
+                        Text("一键清空全部本地题库 (${state.catalogStats.totalCollections} 份)")
+                    }
+                    Spacer(Modifier.height(16.dp))
+                }
+            }
+        } else {
+            // 按导入来源批次管理：支持将整个导入的 catalog.sqlite3 或 ZIP 批次一键全部删除
+            LazyColumn(
+                modifier = Modifier.fillMaxSize(),
+                contentPadding = PaddingValues(horizontal = 16.dp, vertical = 4.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                item(key = "runs-hint") {
+                    Text(
+                        "按来源批次管理题库。导入的 SQLite 题库文件或批量压缩包可在此整批一键删除，无需逐个清理文件夹。",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = colors.secondaryText,
+                        modifier = Modifier.padding(horizontal = 4.dp, vertical = 2.dp),
+                    )
+                }
+                items(state.importRuns, key = { it.runId }) { run ->
+                    Surface(
+                        shape = KiyoriUiShapes.card,
+                        color = MaterialTheme.colorScheme.surface,
+                        border = BorderStroke(0.7.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.7f)),
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth().padding(14.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(12.dp),
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .size(38.dp)
+                                    .clip(KiyoriUiShapes.control)
+                                    .background(MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.8f)),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                Icon(Icons.Outlined.Inventory2, null, tint = MaterialTheme.colorScheme.onSecondaryContainer, modifier = Modifier.size(20.dp))
+                            }
+                            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                                Text(run.sourceName, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                Text(
+                                    "${run.collectionCount} 份题集 · ${run.questionCount} 道题" +
+                                        if (run.startedAt.length >= 10) " · ${run.startedAt.take(10)}" else "",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = colors.secondaryText,
+                                )
+                            }
+                            OutlinedButton(
+                                onClick = { deletingImportRun = run },
+                                shape = KiyoriUiShapes.control,
+                                border = BorderStroke(1.dp, MaterialTheme.colorScheme.error.copy(alpha = 0.5f)),
+                                colors = ButtonDefaults.outlinedButtonColors(contentColor = MaterialTheme.colorScheme.error),
+                                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
+                            ) {
+                                Text("整批删除", style = MaterialTheme.typography.labelMedium)
+                            }
+                        }
+                    }
+                }
+                item(key = "runs-clear-all") {
+                    Spacer(Modifier.height(4.dp))
+                    OutlinedButton(
+                        onClick = { showClearAllCatalogConfirm = true },
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = KiyoriUiShapes.control,
+                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.error.copy(alpha = 0.45f)),
+                        colors = ButtonDefaults.outlinedButtonColors(contentColor = MaterialTheme.colorScheme.error),
+                    ) {
+                        Icon(Icons.Outlined.DeleteSweep, null, modifier = Modifier.size(18.dp))
+                        Spacer(Modifier.width(6.dp))
+                        Text("清空全部题库并释放磁盘空间")
+                    }
+                    Spacer(Modifier.height(16.dp))
+                }
+            }
+        }
+    }
+
+    renamingFolder?.let { folder ->
+        KiyoriTextInputDialog(
+            title = "重命名文件夹",
+            initialValue = folder.name,
+            label = "文件夹名称",
+            onConfirm = { newName ->
+                workspace.renameFolder(folder.path, newName)
+                renamingFolder = null
+            },
+            onDismiss = { renamingFolder = null },
+            validate = { if (it.isBlank()) "名称不能为空" else null },
+        )
+    }
+
+    deletingFolder?.let { folder ->
+        KiyoriConfirmDialog(
+            title = "删除文件夹「${folder.name}」？",
+            message = "将一并删除该文件夹下的全部 ${folder.collectionCount} 份题集（共 ${folder.questionCount} 题）及其独有题目。个人练习记录、收藏与笔记不受影响。",
+            confirmText = "确认删除",
+            destructive = true,
+            onConfirm = {
+                workspace.deleteFolder(folder.path)
+                deletingFolder = null
+            },
+            onDismiss = { deletingFolder = null },
+        )
+    }
+
+    renamingCollection?.let { col ->
+        var newTitle by remember(col.collectionId) { mutableStateOf(col.title) }
+        var newExam by remember(col.collectionId) { mutableStateOf(col.exam) }
+        var newKind by remember(col.collectionId) { mutableStateOf(col.collectionKind) }
+        var newSubject by remember(col.collectionId) { mutableStateOf(col.subject) }
+        KiyoriAlertDialog(
+            onDismissRequest = { renamingCollection = null },
+            title = { Text("重命名 / 移动题集") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    KiyoriOutlinedTextField(value = newTitle, onValueChange = { newTitle = it }, label = { Text("题集名称 *") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                    KiyoriOutlinedTextField(value = newExam, onValueChange = { newExam = it }, label = { Text("顶层目录") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                    KiyoriOutlinedTextField(value = newKind, onValueChange = { newKind = it }, label = { Text("二级目录（可选）") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                    KiyoriOutlinedTextField(value = newSubject, onValueChange = { newSubject = it }, label = { Text("三级目录 / 学科（可选）") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                }
+            },
+            dismissButton = { KiyoriDialogDismissButton("取消", onClick = { renamingCollection = null }) },
+            confirmButton = {
+                KiyoriDialogConfirmButton("保存", enabled = newTitle.isNotBlank(), onClick = {
+                    workspace.renameOrMoveCollection(col.collectionId, newTitle, newExam, newKind, newSubject)
+                    renamingCollection = null
+                })
+            },
+        )
+    }
+
+    deletingCollection?.let { col ->
+        KiyoriConfirmDialog(
+            title = "删除题集「${col.title}」？",
+            message = "将从本地题库删除该题集及其独有题目（共 ${col.questionCount} 题）。个人历史练习记录不受影响。",
+            confirmText = "确认删除",
+            destructive = true,
+            onConfirm = {
+                workspace.deleteCollection(col.collectionId)
+                deletingCollection = null
+            },
+            onDismiss = { deletingCollection = null },
+        )
+    }
+
+    deletingImportRun?.let { run ->
+        KiyoriConfirmDialog(
+            title = "整批删除「${run.sourceName}」？",
+            message = "将一次性移除该导入批次的全部 ${run.collectionCount} 份题集（共 ${run.questionCount} 道题）并自动清理独有题目。个人历史练习记录不受影响。",
+            confirmText = "确认整批删除",
+            destructive = true,
+            onConfirm = {
+                workspace.deleteImportRun(run.runId, run.sourceName)
+                deletingImportRun = null
+            },
+            onDismiss = { deletingImportRun = null },
+        )
+    }
+
+    if (showBatchDeleteConfirm) {
+        val targetIds = resolveBatchCollectionIds()
+        KiyoriConfirmDialog(
+            title = "批量删除 ${targetIds.size} 份题集？",
+            message = "将移除所选文件夹和题集包含的全部 ${targetIds.size} 份题集及其独有题目。个人学习记录与笔记不受影响。",
+            confirmText = "确认删除",
+            destructive = true,
+            onConfirm = {
+                workspace.deleteCollectionsBatch(targetIds)
+                exitMultiSelect()
+                showBatchDeleteConfirm = false
+            },
+            onDismiss = { showBatchDeleteConfirm = false },
+        )
+    }
+
+    if (showClearAllCatalogConfirm) {
+        KiyoriConfirmDialog(
+            title = "清空全部本地题库？",
+            message = "将立即删除所有已导入和自建的题库文件（共 ${state.catalogStats.totalCollections} 份题集、${state.catalogStats.totalQuestions} 道规范题）与派生索引，并立刻释放约 ${formatStorageBytes(state.storageStats.catalogBytes + state.storageStats.vectorBytes)} 存储空间。个人学习历史、笔记不受影响。",
+            confirmText = "确认清空",
+            destructive = true,
+            onConfirm = {
+                showClearAllCatalogConfirm = false
+                exitMultiSelect()
+                workspace.clearAllCatalog()
+            },
+            onDismiss = { showClearAllCatalogConfirm = false },
+        )
+    }
+
+    if (showMergeDialog) {
+        MergeCollectionsDialog(
+            collections = state.allCollections,
+            onConfirm = { sources, target, deleteSources ->
+                workspace.mergeCollections(sources, target, deleteSources)
+                showMergeDialog = false
+            },
+            onDismiss = { showMergeDialog = false },
+        )
+    }
+}
+
+@Composable
+private fun ManageSegmentedTab(label: String, selected: Boolean, modifier: Modifier, onClick: () -> Unit) {
+    Surface(
+        onClick = onClick,
+        modifier = modifier.fillMaxSize(),
+        shape = KiyoriUiShapes.small,
+        color = if (selected) MaterialTheme.colorScheme.surface else Color.Transparent,
+        shadowElevation = if (selected) 1.dp else 0.dp,
+    ) {
+        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+            Text(
+                text = label,
+                style = MaterialTheme.typography.labelMedium,
+                fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal,
+                color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1,
+            )
+        }
+    }
+}
+
+@Composable
+private fun ManageFolderBreadcrumb(
+    currentPath: String,
+    onNavigate: (String) -> Unit,
+) {
+    val segments = currentPath.split('/').filter { it.isNotBlank() }
+    Row(
+        modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(4.dp),
+    ) {
+        Surface(
+            onClick = { onNavigate("") },
+            shape = KiyoriUiShapes.small,
+            color = MaterialTheme.colorScheme.surface,
+            border = BorderStroke(0.6.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.7f)),
+        ) {
+            Text("全部题库", modifier = Modifier.padding(horizontal = 9.dp, vertical = 5.dp), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
+        }
+        var acc = ""
+        segments.forEachIndexed { idx, seg ->
+            acc = if (acc.isEmpty()) seg else "$acc/$seg"
+            val target = acc
+            Icon(Icons.Outlined.ChevronRight, null, modifier = Modifier.size(16.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+            Surface(
+                onClick = { onNavigate(target) },
+                shape = KiyoriUiShapes.small,
+                color = if (idx == segments.lastIndex) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surface,
+                border = if (idx == segments.lastIndex) null else BorderStroke(0.6.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.7f)),
+            ) {
+                Text(
+                    seg,
+                    modifier = Modifier.padding(horizontal = 9.dp, vertical = 5.dp),
+                    style = MaterialTheme.typography.labelMedium,
+                    color = if (idx == segments.lastIndex) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurface,
+                    fontWeight = if (idx == segments.lastIndex) FontWeight.SemiBold else FontWeight.Normal,
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun ManageCollectionRowCard(
+    title: String,
+    subtitle: String,
+    multiSelectMode: Boolean,
+    checked: Boolean,
+    onClick: () -> Unit,
+    onRename: () -> Unit,
+    onDelete: () -> Unit,
+) {
+    val colors = LocalKiyoriSettingsColors.current
+    Surface(
+        onClick = onClick,
+        shape = KiyoriUiShapes.card,
+        color = MaterialTheme.colorScheme.surface,
+        border = BorderStroke(
+            if (checked) 1.2.dp else 0.7.dp,
+            if (checked) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.7f),
+        ),
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            if (multiSelectMode) {
+                Icon(
+                    if (checked) Icons.Outlined.CheckBox else Icons.Outlined.CheckBoxOutlineBlank,
+                    contentDescription = null,
+                    tint = if (checked) MaterialTheme.colorScheme.primary else colors.secondaryText,
+                    modifier = Modifier.size(22.dp),
+                )
+            }
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text(title, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(subtitle, style = MaterialTheme.typography.labelSmall, color = colors.secondaryText, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
+            if (!multiSelectMode) {
+                IconButton(onClick = onRename, modifier = Modifier.size(36.dp)) {
+                    Icon(Icons.Outlined.DriveFileRenameOutline, contentDescription = "重命名或移动", modifier = Modifier.size(18.dp), tint = colors.secondaryText)
+                }
+                IconButton(onClick = onDelete, modifier = Modifier.size(36.dp)) {
+                    Icon(Icons.Outlined.DeleteOutline, contentDescription = "删除题集", modifier = Modifier.size(18.dp), tint = MaterialTheme.colorScheme.error)
+                }
+            }
+        }
+    }
+}
+
+// ==================== 3. 子页面：导入外部题库 ====================
+
+@Composable
+private fun QbImportSubPage(
+    state: QuestionBankUiState,
+    workspace: QuestionBankWorkspace,
+    onBack: () -> Unit,
+    onPickImportFile: () -> Unit,
+) {
+    val colors = LocalKiyoriSettingsColors.current
+
+    Column(Modifier.fillMaxSize().background(colors.pageBackground)) {
+        QbTopBar(title = "导入题库", subtitle = "支持多格式本地文件与 SQLite 题库包", onBack = onBack)
 
         LazyColumn(
             modifier = Modifier.fillMaxSize(),
@@ -107,126 +1000,25 @@ internal fun QuestionBankManageTab(
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             if (state.importBusy) {
-                item(key = "busy-progress") {
-                    Surface(
-                        shape = KiyoriUiShapes.card,
-                        color = MaterialTheme.colorScheme.primaryContainer,
-                    ) {
-                        Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                            Row(
-                                Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.CenterVertically,
-                            ) {
-                                Text(
-                                    state.importProgressText.ifBlank { "正在处理…" },
-                                    style = MaterialTheme.typography.titleSmall,
-                                    color = MaterialTheme.colorScheme.onPrimaryContainer,
-                                    modifier = Modifier.weight(1f),
-                                )
-                                TextButton(onClick = { workspace.cancelImport() }) {
-                                    Text("取消任务", color = MaterialTheme.colorScheme.error)
-                                }
-                            }
-                            LinearProgressIndicator(Modifier.fillMaxWidth())
-                        }
-                    }
-                }
-            }
-
-            if (state.searchIndexStatus.engine == "fts4_building" || state.searchIndexStatus.engine == "fts4_pending") {
-                item(key = "manage-fts-banner") {
-                    QbSearchIndexProgressBanner(
-                        status = state.searchIndexStatus,
-                        onResume = { workspace.startBackgroundFtsIndex(reset = false) },
-                        onPause = { workspace.cancelBackgroundFtsIndex() },
+                item(key = "import-busy") {
+                    ActiveImportTaskBanner(
+                        progressText = state.importProgressText,
+                        onCancel = { workspace.cancelImport() },
                     )
                 }
             }
 
-            // 1. 本地题库运行概览与近 7 日学习趋势
-            item(key = "overview-and-trend") {
-                Surface(
-                    shape = KiyoriUiShapes.card,
-                    color = MaterialTheme.colorScheme.surface,
-                    border = BorderStroke(0.6.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.65f)),
-                ) {
-                    Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                            Text("本地题库概览", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
-                            TextButton(onClick = { showGoalDialog = true }) {
-                                Icon(Icons.Outlined.TrackChanges, null, modifier = Modifier.size(16.dp))
-                                Spacer(Modifier.width(4.dp))
-                                Text("每日目标")
-                            }
-                        }
-                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            StatPill("规范题", state.catalogStats.totalQuestions.toString(), Modifier.weight(1f))
-                            StatPill("原题记录", state.catalogStats.totalOccurrences.toString(), Modifier.weight(1f))
-                            StatPill("题集", state.catalogStats.totalCollections.toString(), Modifier.weight(1f))
-                            StatPill("题图", state.catalogStats.totalImages.toString(), Modifier.weight(1f))
-                        }
-
-                        // 全文检索引擎状态行
-                        HorizontalDivider(thickness = 0.5.dp, color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
-                        Row(
-                            Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.weight(1f)) {
-                                Icon(Icons.Outlined.Speed, null, modifier = Modifier.size(17.dp), tint = MaterialTheme.colorScheme.primary)
-                                val idxLabel = when (state.searchIndexStatus.engine) {
-                                    "fts5_native" -> "FTS5 原生极速索引已零耗时启用"
-                                    "fts4_ready" -> "FTS4 全文索引已就绪 (${state.searchIndexStatus.indexedCount}题)"
-                                    "fts4_building" -> "后台优化中 (${state.searchIndexStatus.indexedCount}/${state.searchIndexStatus.totalQuestions})"
-                                    "fts4_pending" -> "待续建 (${state.searchIndexStatus.indexedCount}/${state.searchIndexStatus.totalQuestions})"
-                                    else -> "暂无索引"
-                                }
-                                Text(idxLabel, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                            }
-                            if (state.catalogStats.totalQuestions > 0 && state.searchIndexStatus.engine != "fts5_native") {
-                                TextButton(onClick = {
-                                    if (state.searchIndexStatus.building) workspace.cancelBackgroundFtsIndex()
-                                    else workspace.startBackgroundFtsIndex(reset = state.searchIndexStatus.isReady)
-                                }) {
-                                    Text(
-                                        when {
-                                            state.searchIndexStatus.building -> "暂停"
-                                            state.searchIndexStatus.isReady -> "重建"
-                                            else -> "继续构建"
-                                        },
-                                        style = MaterialTheme.typography.labelMedium,
-                                    )
-                                }
-                            }
-                        }
-
-                        state.todaySummary?.trend7Days?.takeIf { it.isNotEmpty() }?.let { trend ->
-                            HorizontalDivider(thickness = 0.5.dp, color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
-                            Text("近 7 日刷题趋势", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                            SevenDayBarChart(trend)
-                        }
-                    }
-                }
-            }
-
-            // 2. 多格式导入中心（秒级 catalog.sqlite3 + 交互式字段映射预检）
-            item(key = "import-hub") {
-                Surface(
-                    shape = KiyoriUiShapes.card,
-                    color = MaterialTheme.colorScheme.surface,
-                    border = BorderStroke(0.6.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.65f)),
-                ) {
-                    Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            item(key = "import-entry-card") {
+                KiyoriSettingsGroupCard(modifier = Modifier.fillMaxWidth()) {
+                    Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             Icon(Icons.Outlined.FileUpload, null, tint = MaterialTheme.colorScheme.primary)
-                            Text("导入外部题库", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+                            Text("从本地文件导入", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
                         }
                         Text(
-                            "支持秒级原子导入 medical-web-server 的 catalog.sqlite3（7 万+ 题数秒可用，绝不覆盖个人错题/收藏/笔记），也支持 .xlsx / .docx / .json / .jsonl / .csv（含自定义列映射预检）及多级目录 .zip。",
+                            "支持高速导入标准 SQLite 题库文件（.sqlite3 / .sqlite / .db，替换与增量合并均不覆盖个人错题、收藏与笔记），也支持 Excel (.xlsx)、Word (.docx)、JSON / JSONL、CSV（可自定义表头列映射）以及多级目录 ZIP 压缩包。",
                             style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            color = colors.secondaryText,
                         )
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             Button(
@@ -249,147 +1041,203 @@ internal fun QuestionBankManageTab(
                         }
 
                         state.importPreview?.let { preview ->
-                            HorizontalDivider(thickness = 0.5.dp, color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
+                            HorizontalDivider(thickness = 0.6.dp, color = colors.divider)
                             ImportPreviewCommitCard(preview = preview, busy = state.importBusy, workspace = workspace)
                         }
                     }
                 }
             }
+        }
+    }
+}
 
-            // 3. 题库构建与题集管理（支持筛选、重命名/移动、合并与删除，零 UI 线程 DB 查询）
-            item(key = "builder-hub") {
-                Surface(
-                    shape = KiyoriUiShapes.card,
-                    color = MaterialTheme.colorScheme.surface,
-                    border = BorderStroke(0.6.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.65f)),
-                ) {
-                    Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            Icon(Icons.Outlined.LibraryAdd, null, tint = MaterialTheme.colorScheme.primary)
-                            Text("自建与管理题库", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+// ==================== 4. 子页面：检索与索引优化（完整支持构建、暂停、取消、重建） ====================
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun QbIndexOptimizationSubPage(
+    state: QuestionBankUiState,
+    workspace: QuestionBankWorkspace,
+    onBack: () -> Unit,
+) {
+    val colors = LocalKiyoriSettingsColors.current
+    var showVectorDialog by remember { mutableStateOf(false) }
+    var showClearVectorConfirm by remember { mutableStateOf(false) }
+
+    val fts = state.searchIndexStatus
+    val vec = state.vectorStatus
+
+    Column(Modifier.fillMaxSize().background(colors.pageBackground)) {
+        QbTopBar(title = "索引与搜索优化", subtitle = "本地全文索引与语义向量索引管理", onBack = onBack)
+
+        LazyColumn(
+            modifier = Modifier.fillMaxSize(),
+            contentPadding = PaddingValues(16.dp),
+            verticalArrangement = Arrangement.spacedBy(14.dp),
+        ) {
+            // 1. 本地全文索引 (FTS)
+            item(key = "fts-card") {
+                KiyoriSettingsGroupCard(modifier = Modifier.fillMaxWidth()) {
+                    Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                Icon(Icons.Outlined.Speed, null, tint = MaterialTheme.colorScheme.primary)
+                                Text("本地全文检索引擎", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+                            }
+                            val statusText = when (fts.engine) {
+                                "fts5_native" -> "FTS5 原生就绪"
+                                "fts4_ready" -> "FTS4 已就绪"
+                                "fts4_building" -> "构建中 ${(fts.progressFraction * 100).toInt()}%"
+                                "fts4_paused" -> if (fts.indexedCount > 0) "已暂停" else "未构建"
+                                "fts4_pending" -> "待构建"
+                                else -> "空题库"
+                            }
+                            Text(
+                                statusText,
+                                style = MaterialTheme.typography.labelMedium,
+                                fontWeight = FontWeight.SemiBold,
+                                color = if (fts.isReady) QbSemanticPalette.correctGreen else MaterialTheme.colorScheme.primary,
+                            )
                         }
+
                         Text(
-                            "支持逐题精编、粘贴文本批量解析、AI 自动命制结构化题库，以及题集重命名、目录移动与多题集合并。聊天中也可直接让 Kiyori AI 调用 question_bank 工具协助建库与组卷。",
+                            "基于行号主键分批构建，暂停或取消均可在毫秒内响应。暂停会保留已完成进度且绝不自动重启；未构建或构建期间关键词搜题仍可正常使用。",
                             style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            color = colors.secondaryText,
                         )
-                        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                            Button(
-                                onClick = { onOpenSubPage(StudySubPage.BUILDER) },
-                                shape = KiyoriUiShapes.control,
-                            ) {
-                                Icon(Icons.Outlined.Add, null, modifier = Modifier.size(18.dp))
-                                Spacer(Modifier.width(4.dp))
-                                Text("建库工作台")
-                            }
-                            OutlinedButton(
-                                onClick = { showCollectionManager = !showCollectionManager },
-                                shape = KiyoriUiShapes.control,
-                            ) {
-                                Text(if (showCollectionManager) "收起题集" else "管理题集 (${state.allCollections.size})")
-                            }
-                            if (state.allCollections.size >= 2) {
-                                OutlinedButton(
-                                    onClick = { showMergeDialog = true },
-                                    shape = KiyoriUiShapes.control,
-                                ) {
-                                    Icon(Icons.AutoMirrored.Outlined.MergeType, null, modifier = Modifier.size(16.dp))
-                                    Spacer(Modifier.width(4.dp))
-                                    Text("合并题集")
-                                }
-                            }
-                        }
 
-                        if (showCollectionManager) {
-                            val filteredCols = remember(state.allCollections, collectionFilter) {
-                                val kw = collectionFilter.trim()
-                                if (kw.isEmpty()) state.allCollections
-                                else state.allCollections.filter {
-                                    it.title.contains(kw, ignoreCase = true) || it.displayPath.contains(kw, ignoreCase = true)
+                        if (fts.totalQuestions > 0 && fts.engine != "fts5_native") {
+                            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                                    Text("索引进度", style = MaterialTheme.typography.labelSmall, color = colors.secondaryText)
+                                    Text("${fts.indexedCount} / ${fts.totalQuestions} 题", style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.SemiBold)
                                 }
-                            }
-                            if (state.allCollections.size > 8) {
-                                KiyoriOutlinedTextField(
-                                    value = collectionFilter,
-                                    onValueChange = { collectionFilter = it },
-                                    placeholder = { Text("筛选题集名称或路径…") },
-                                    leadingIcon = { Icon(Icons.Outlined.Search, null, modifier = Modifier.size(18.dp)) },
-                                    singleLine = true,
-                                    modifier = Modifier.fillMaxWidth(),
+                                LinearProgressIndicator(
+                                    progress = { fts.progressFraction },
+                                    modifier = Modifier.fillMaxWidth().height(6.dp).clip(KiyoriUiShapes.pill),
                                 )
                             }
-                            if (filteredCols.isEmpty()) {
-                                Text("无匹配题集", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                            } else {
-                                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                                    filteredCols.take(40).forEach { col ->
-                                        Surface(
-                                            shape = KiyoriUiShapes.small,
-                                            color = MaterialTheme.colorScheme.surfaceContainerLow,
+
+                            fts.lastError?.takeIf { it.isNotBlank() }?.let { err ->
+                                Text("上次异常：$err", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.error)
+                            }
+
+                            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                if (fts.building) {
+                                    FilledTonalButton(
+                                        onClick = { workspace.pauseBackgroundFtsIndex() },
+                                        shape = KiyoriUiShapes.control,
+                                    ) {
+                                        Icon(Icons.Outlined.Pause, null, modifier = Modifier.size(16.dp))
+                                        Spacer(Modifier.width(4.dp))
+                                        Text("暂停构建")
+                                    }
+                                    OutlinedButton(
+                                        onClick = { workspace.cancelBackgroundFtsIndex() },
+                                        shape = KiyoriUiShapes.control,
+                                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.error.copy(alpha = 0.5f)),
+                                        colors = ButtonDefaults.outlinedButtonColors(contentColor = MaterialTheme.colorScheme.error),
+                                    ) {
+                                        Text("取消并清除进度")
+                                    }
+                                } else {
+                                    if (!fts.isReady) {
+                                        Button(
+                                            onClick = { workspace.startBackgroundFtsIndex(reset = false) },
+                                            shape = KiyoriUiShapes.control,
                                         ) {
-                                            Row(
-                                                Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 6.dp),
-                                                verticalAlignment = Alignment.CenterVertically,
-                                            ) {
-                                                Column(Modifier.weight(1f)) {
-                                                    Text(col.title, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                                    Text("${col.displayPath} · ${col.questionCount} 题", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                                }
-                                                IconButton(onClick = { renamingCollection = col }) {
-                                                    Icon(Icons.Outlined.DriveFileRenameOutline, contentDescription = "重命名/移动", modifier = Modifier.size(18.dp))
-                                                }
-                                                IconButton(onClick = { deletingCollection = col }) {
-                                                    Icon(Icons.Outlined.DeleteOutline, contentDescription = "删除题集", tint = MaterialTheme.colorScheme.error, modifier = Modifier.size(18.dp))
-                                                }
-                                            }
+                                            Icon(Icons.Outlined.PlayArrow, null, modifier = Modifier.size(16.dp))
+                                            Spacer(Modifier.width(4.dp))
+                                            Text(if (fts.indexedCount > 0) "继续构建" else "开始构建索引")
                                         }
                                     }
-                                    if (filteredCols.size > 40) {
-                                        Text("展示前 40 份（共匹配 ${filteredCols.size} 份），请用上方搜索框定位", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                    OutlinedButton(
+                                        onClick = { workspace.startBackgroundFtsIndex(reset = true) },
+                                        shape = KiyoriUiShapes.control,
+                                    ) {
+                                        Icon(Icons.Outlined.Refresh, null, modifier = Modifier.size(16.dp))
+                                        Spacer(Modifier.width(4.dp))
+                                        Text("从头重建")
+                                    }
+                                    if (fts.indexedCount > 0) {
+                                        TextButton(onClick = { workspace.cancelBackgroundFtsIndex() }) {
+                                            Text("清除索引", color = MaterialTheme.colorScheme.error)
+                                        }
                                     }
                                 }
                             }
+                        } else if (fts.engine == "fts5_native") {
+                            Text(
+                                "已直接启用题库内建的 FTS5 原生索引（${fts.totalQuestions} 题），无需重复构建。",
+                                style = MaterialTheme.typography.labelMedium,
+                                color = QbSemanticPalette.correctGreen,
+                            )
                         }
                     }
                 }
             }
 
-            // 4. 语义向量搜索配置与构建
-            item(key = "vector-hub") {
-                Surface(
-                    shape = KiyoriUiShapes.card,
-                    color = MaterialTheme.colorScheme.surface,
-                    border = BorderStroke(0.6.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.65f)),
-                ) {
-                    Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            // 2. 语义向量索引
+            item(key = "vector-card") {
+                KiyoriSettingsGroupCard(modifier = Modifier.fillMaxWidth()) {
+                    Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                 Icon(Icons.Outlined.Hub, null, tint = MaterialTheme.colorScheme.primary)
                                 Text("语义与混合检索索引", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
                             }
                             Text(
-                                if (state.vectorStatus.ready) "已就绪 (${state.vectorStatus.indexedCount}题)" else "未构建",
+                                when {
+                                    vec.building -> "构建中 ${vec.progressCount}/${vec.totalQuestions}"
+                                    vec.ready -> "已就绪 (${vec.indexedCount}题)"
+                                    vec.paused && vec.indexedCount > 0 -> "已暂停 (${vec.indexedCount}题)"
+                                    else -> "未构建"
+                                },
                                 style = MaterialTheme.typography.labelMedium,
-                                color = if (state.vectorStatus.ready) QbSemanticPalette.correctGreen else MaterialTheme.colorScheme.onSurfaceVariant,
+                                fontWeight = FontWeight.SemiBold,
+                                color = if (vec.ready) QbSemanticPalette.correctGreen else colors.secondaryText,
                             )
                         }
                         Text(
-                            "本地关键词搜题无需联网。配置 OpenAI 兼容嵌入模型（如 Qwen/Qwen3-Embedding-0.6B）并构建本地向量索引后，可在搜题页启用“语义”和“混合”检索。",
+                            "本地关键词搜题无需联网。配置 OpenAI 兼容嵌入模型并构建本地向量索引后，可在搜题页启用“语义”和“混合”检索。构建过程中随时可暂停（自动保存已算向量）或取消。",
                             style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            color = colors.secondaryText,
                         )
-                        if (state.vectorStatus.building) {
-                            Text(state.vectorStatus.progressMessage, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
+                        if (state.vectorConfig.baseUrl.isNotBlank()) {
+                            Text(
+                                "当前模型：${state.vectorConfig.model} · ${state.vectorConfig.baseUrl}",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = colors.secondaryText,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                        if (vec.building) {
+                            Text(vec.progressMessage, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
                             LinearProgressIndicator(
                                 progress = {
-                                    if (state.vectorStatus.totalQuestions > 0) {
-                                        state.vectorStatus.progressCount.toFloat() / state.vectorStatus.totalQuestions.toFloat()
-                                    } else 0f
+                                    if (vec.totalQuestions > 0) (vec.progressCount.toFloat() / vec.totalQuestions.toFloat()).coerceIn(0f, 1f)
+                                    else 0f
                                 },
-                                modifier = Modifier.fillMaxWidth(),
+                                modifier = Modifier.fillMaxWidth().height(6.dp).clip(KiyoriUiShapes.pill),
                             )
-                            OutlinedButton(onClick = { workspace.cancelBuildVectorIndex() }, shape = KiyoriUiShapes.control) {
-                                Text("取消构建")
+                            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                FilledTonalButton(
+                                    onClick = { workspace.pauseBuildVectorIndex() },
+                                    shape = KiyoriUiShapes.control,
+                                ) {
+                                    Icon(Icons.Outlined.Pause, null, modifier = Modifier.size(16.dp))
+                                    Spacer(Modifier.width(4.dp))
+                                    Text("暂停并保存进度")
+                                }
+                                OutlinedButton(
+                                    onClick = { workspace.cancelBuildVectorIndex() },
+                                    shape = KiyoriUiShapes.control,
+                                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.error.copy(alpha = 0.5f)),
+                                    colors = ButtonDefaults.outlinedButtonColors(contentColor = MaterialTheme.colorScheme.error),
+                                ) {
+                                    Text("取消构建")
+                                }
                             }
                         } else {
                             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -401,9 +1249,9 @@ internal fun QuestionBankManageTab(
                                     enabled = state.vectorConfig.baseUrl.isNotBlank() && state.catalogStats.totalQuestions > 0,
                                     shape = KiyoriUiShapes.control,
                                 ) {
-                                    Text(if (state.vectorStatus.ready) "增量更新索引" else "构建语义索引")
+                                    Text(if (vec.ready || vec.indexedCount > 0) "增量续建索引" else "构建语义索引")
                                 }
-                                if (state.vectorStatus.ready) {
+                                if (vec.ready || vec.indexedCount > 0) {
                                     TextButton(onClick = { showClearVectorConfirm = true }) {
                                         Text("删除索引", color = MaterialTheme.colorScheme.error)
                                     }
@@ -413,72 +1261,7 @@ internal fun QuestionBankManageTab(
                     }
                 }
             }
-
-            // 5. 数据导出
-            item(key = "export-hub") {
-                Surface(
-                    shape = KiyoriUiShapes.card,
-                    color = MaterialTheme.colorScheme.surface,
-                    border = BorderStroke(0.6.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.65f)),
-                ) {
-                    Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            Icon(Icons.Outlined.FileDownload, null, tint = MaterialTheme.colorScheme.primary)
-                            Text("导出数据 (Download/Kiyori/QuestionBank)", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
-                        }
-                        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                            OutlinedButton(onClick = { workspace.exportCatalog("jsonl") }, shape = KiyoriUiShapes.control) {
-                                Text("导出题库 JSONL")
-                            }
-                            OutlinedButton(onClick = { workspace.exportCatalog("csv") }, shape = KiyoriUiShapes.control) {
-                                Text("导出题库 CSV")
-                            }
-                            OutlinedButton(onClick = { workspace.exportStudyData("jsonl") }, shape = KiyoriUiShapes.control) {
-                                Text("导出学习记录 JSONL")
-                            }
-                            OutlinedButton(onClick = { workspace.exportStudyData("csv") }, shape = KiyoriUiShapes.control) {
-                                Text("导出学习记录 CSV")
-                            }
-                        }
-                    }
-                }
-            }
         }
-    }
-
-    if (showGoalDialog) {
-        val goals = state.todaySummary?.goals
-        var qStr by remember { mutableStateOf((goals?.dailyQuestionTarget ?: 20).toString()) }
-        var dStr by remember { mutableStateOf((goals?.dailyDurationTargetMinutes ?: 30).toString()) }
-        KiyoriAlertDialog(
-            onDismissRequest = { showGoalDialog = false },
-            title = { Text("设置每日学习目标") },
-            text = {
-                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    KiyoriOutlinedTextField(
-                        value = qStr,
-                        onValueChange = { qStr = it.filter(Char::isDigit) },
-                        label = { Text("每日题数目标 (1–1000)") },
-                        singleLine = true,
-                        modifier = Modifier.fillMaxWidth(),
-                    )
-                    KiyoriOutlinedTextField(
-                        value = dStr,
-                        onValueChange = { dStr = it.filter(Char::isDigit) },
-                        label = { Text("每日时长目标 (分钟, 1–1440)") },
-                        singleLine = true,
-                        modifier = Modifier.fillMaxWidth(),
-                    )
-                }
-            },
-            confirmButton = {
-                KiyoriDialogConfirmButton("保存", onClick = {
-                    workspace.updateStudyGoals(qStr.toIntOrNull() ?: 20, dStr.toIntOrNull() ?: 30)
-                    showGoalDialog = false
-                })
-            },
-            dismissButton = { KiyoriDialogDismissButton("取消", onClick = { showGoalDialog = false }) },
-        )
     }
 
     if (showVectorDialog) {
@@ -502,7 +1285,7 @@ internal fun QuestionBankManageTab(
                         modifier = Modifier.fillMaxWidth(),
                     )
                     if (derivedPreview.isNotBlank()) {
-                        Text("派生请求地址：$derivedPreview", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
+                        Text("请求地址：$derivedPreview", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
                     }
                     KiyoriOutlinedTextField(
                         value = model,
@@ -543,56 +1326,393 @@ internal fun QuestionBankManageTab(
             onDismiss = { showClearVectorConfirm = false },
         )
     }
+}
 
-    renamingCollection?.let { col ->
-        var newTitle by remember(col.collectionId) { mutableStateOf(col.title) }
-        var newExam by remember(col.collectionId) { mutableStateOf(col.exam) }
-        var newKind by remember(col.collectionId) { mutableStateOf(col.collectionKind) }
-        var newSubject by remember(col.collectionId) { mutableStateOf(col.subject) }
+// ==================== 5. 子页面：刷题与学习偏好 ====================
+
+@Composable
+private fun QbPracticePrefsSubPage(
+    state: QuestionBankUiState,
+    workspace: QuestionBankWorkspace,
+    onBack: () -> Unit,
+) {
+    val colors = LocalKiyoriSettingsColors.current
+    val comfort = state.comfortSettings
+    val goals = state.todaySummary?.goals
+    var activeSelection by remember { mutableStateOf<KiyoriSettingsSelection?>(null) }
+    var showGoalDialog by remember { mutableStateOf(false) }
+
+    val fontLabels = listOf(0 to "小 (90%)", 1 to "标准 (100%)", 2 to "大 (112%)", 3 to "特大 (125%)")
+    val speedDelays = listOf(0L to "立即切题", 350L to "0.35 秒", 800L to "0.8 秒")
+    val streakOptions = listOf(0 to "关闭（仅手动移出）", 1 to "连续答对 1 次", 2 to "连续答对 2 次", 3 to "连续答对 3 次")
+
+    val currentFontLabel = fontLabels.firstOrNull { it.first == comfort.fontScaleLevel }?.second ?: "标准 (100%)"
+    val currentSpeedLabel = speedDelays.firstOrNull { it.first == comfort.speedAdvanceDelayMs }?.second ?: "0.35 秒"
+    val currentStreakLabel = streakOptions.firstOrNull { it.first == comfort.wrongAutoRemoveStreak }?.second ?: "关闭"
+
+    Column(Modifier.fillMaxSize().background(colors.pageBackground)) {
+        QbTopBar(title = "刷题与显示设置", onBack = onBack)
+
+        LazyColumn(
+            modifier = Modifier.fillMaxSize(),
+            contentPadding = PaddingValues(vertical = 12.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            item(key = "prefs-display") {
+                KiyoriSettingsGroupSection(
+                    title = "排版与交互",
+                    description = "控制刷题界面字号、滑动切题手势与快刷节奏",
+                ) {
+                    KiyoriSettingsRow(
+                        title = "刷题字号",
+                        description = "调整题干、选项与答案解析的阅读字号",
+                        kind = KiyoriSettingsRowKind.NAVIGATION,
+                        value = currentFontLabel,
+                        onClick = {
+                            activeSelection = KiyoriSettingsSelection(
+                                title = "刷题字号",
+                                currentValue = currentFontLabel,
+                                options = fontLabels.map { (lvl, label) ->
+                                    KiyoriSettingsSelectionOption(
+                                        label = label,
+                                        selected = comfort.fontScaleLevel == lvl,
+                                        onSelect = { workspace.updateComfortSettings { it.copy(fontScaleLevel = lvl) } },
+                                    )
+                                },
+                            )
+                        },
+                    )
+                    KiyoriSettingsDivider()
+                    KiyoriSettingsRow(
+                        title = "允许左右滑动切题",
+                        description = "关闭后仅通过底栏按钮或题号目录切题，减少误触",
+                        kind = KiyoriSettingsRowKind.TOGGLE,
+                        checked = comfort.swipeEnabled,
+                        onClick = { workspace.updateComfortSettings { it.copy(swipeEnabled = !it.swipeEnabled) } },
+                    )
+                    KiyoriSettingsDivider()
+                    KiyoriSettingsRow(
+                        title = "快刷答对后自动切题延迟",
+                        description = "在快刷模式下选中正确答案后的停留时长",
+                        kind = KiyoriSettingsRowKind.NAVIGATION,
+                        value = currentSpeedLabel,
+                        onClick = {
+                            activeSelection = KiyoriSettingsSelection(
+                                title = "快刷自动切题延迟",
+                                currentValue = currentSpeedLabel,
+                                options = speedDelays.map { (ms, label) ->
+                                    KiyoriSettingsSelectionOption(
+                                        label = label,
+                                        selected = comfort.speedAdvanceDelayMs == ms,
+                                        onSelect = { workspace.updateComfortSettings { it.copy(speedAdvanceDelayMs = ms) } },
+                                    )
+                                },
+                            )
+                        },
+                    )
+                }
+            }
+
+            item(key = "prefs-study") {
+                KiyoriSettingsGroupSection(
+                    title = "错题与学习目标",
+                    description = "自定义错题巩固移出策略与每日打卡目标",
+                ) {
+                    KiyoriSettingsRow(
+                        title = "错题自动移出规则",
+                        description = "重复练习同一错题并连续答对达到设定次数后自动移出错题本",
+                        kind = KiyoriSettingsRowKind.NAVIGATION,
+                        value = currentStreakLabel,
+                        onClick = {
+                            activeSelection = KiyoriSettingsSelection(
+                                title = "错题自动移出规则",
+                                currentValue = currentStreakLabel,
+                                options = streakOptions.map { (v, label) ->
+                                    KiyoriSettingsSelectionOption(
+                                        label = label,
+                                        selected = comfort.wrongAutoRemoveStreak == v,
+                                        onSelect = { workspace.updateComfortSettings { it.copy(wrongAutoRemoveStreak = v) } },
+                                    )
+                                },
+                            )
+                        },
+                    )
+                    KiyoriSettingsDivider()
+                    KiyoriSettingsRow(
+                        title = "每日学习目标",
+                        description = "设置每日刷题数与学习时长目标",
+                        kind = KiyoriSettingsRowKind.NAVIGATION,
+                        icon = Icons.Outlined.TrackChanges,
+                        iconTone = KiyoriSemanticTone.ORANGE,
+                        value = "${goals?.dailyQuestionTarget ?: 20} 题 · ${goals?.dailyDurationTargetMinutes ?: 30} 分",
+                        onClick = { showGoalDialog = true },
+                    )
+                    KiyoriSettingsDivider()
+                    KiyoriSettingsRow(
+                        title = "重置搜题默认筛选",
+                        description = "恢复关键词搜索模式、全部题型与全部显示字段",
+                        kind = KiyoriSettingsRowKind.NAVIGATION,
+                        onClick = {
+                            workspace.resetSearchSettings()
+                            workspace.emitBanner("已重置搜题筛选条件")
+                        },
+                    )
+                }
+            }
+
+            state.todaySummary?.trend7Days?.takeIf { it.isNotEmpty() }?.let { trend ->
+                item(key = "prefs-trend") {
+                    Box(Modifier.padding(horizontal = 16.dp, vertical = 4.dp)) {
+                        KiyoriSettingsGroupCard(modifier = Modifier.fillMaxWidth()) {
+                            Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                                Text("近 7 日刷题趋势", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+                                SevenDayBarChart(trend)
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    activeSelection?.let { selection ->
+        KiyoriSettingsSelectionSheet(
+            selection = selection,
+            onDismiss = { activeSelection = null },
+            onSelect = { opt -> opt.onSelect() },
+        )
+    }
+
+    if (showGoalDialog) {
+        var qStr by remember { mutableStateOf((goals?.dailyQuestionTarget ?: 20).toString()) }
+        var dStr by remember { mutableStateOf((goals?.dailyDurationTargetMinutes ?: 30).toString()) }
         KiyoriAlertDialog(
-            onDismissRequest = { renamingCollection = null },
-            title = { Text("重命名 / 移动题集") },
+            onDismissRequest = { showGoalDialog = false },
+            title = { Text("设置每日学习目标") },
             text = {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    KiyoriOutlinedTextField(value = newTitle, onValueChange = { newTitle = it }, label = { Text("题集名称 *") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-                    KiyoriOutlinedTextField(value = newExam, onValueChange = { newExam = it }, label = { Text("顶层分类/考试") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-                    KiyoriOutlinedTextField(value = newKind, onValueChange = { newKind = it }, label = { Text("题库类型") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-                    KiyoriOutlinedTextField(value = newSubject, onValueChange = { newSubject = it }, label = { Text("学科") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    KiyoriOutlinedTextField(
+                        value = qStr,
+                        onValueChange = { qStr = it.filter(Char::isDigit) },
+                        label = { Text("每日题数目标 (1–1000)") },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                    KiyoriOutlinedTextField(
+                        value = dStr,
+                        onValueChange = { dStr = it.filter(Char::isDigit) },
+                        label = { Text("每日时长目标 (分钟, 1–1440)") },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
                 }
             },
-            dismissButton = { KiyoriDialogDismissButton("取消", onClick = { renamingCollection = null }) },
             confirmButton = {
-                KiyoriDialogConfirmButton("保存", enabled = newTitle.isNotBlank(), onClick = {
-                    workspace.renameOrMoveCollection(col.collectionId, newTitle, newExam, newKind, newSubject)
-                    renamingCollection = null
+                KiyoriDialogConfirmButton("保存", onClick = {
+                    workspace.updateStudyGoals(qStr.toIntOrNull() ?: 20, dStr.toIntOrNull() ?: 30)
+                    showGoalDialog = false
                 })
             },
+            dismissButton = { KiyoriDialogDismissButton("取消", onClick = { showGoalDialog = false }) },
         )
     }
+}
 
-    deletingCollection?.let { col ->
+// ==================== 6. 子页面：导出与存储清理 ====================
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun QbDataStorageSubPage(
+    state: QuestionBankUiState,
+    workspace: QuestionBankWorkspace,
+    onBack: () -> Unit,
+) {
+    val colors = LocalKiyoriSettingsColors.current
+    var showClearCatalogConfirm by remember { mutableStateOf(false) }
+    var showClearWrongConfirm by remember { mutableStateOf(false) }
+    var showClearFavConfirm by remember { mutableStateOf(false) }
+    var showClearArchiveConfirm by remember { mutableStateOf(false) }
+
+    Column(Modifier.fillMaxSize().background(colors.pageBackground)) {
+        QbTopBar(title = "导出与存储管理", onBack = onBack)
+
+        LazyColumn(
+            modifier = Modifier.fillMaxSize(),
+            contentPadding = PaddingValues(vertical = 12.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            item(key = "storage-breakdown") {
+                KiyoriSettingsGroupSection(
+                    title = "存储占用",
+                    description = "题库内容与个人学习状态分库存储，清理题库不会影响个人历史记录",
+                ) {
+                    Row(
+                        Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        StatPill("题库文件", formatStorageBytes(state.storageStats.catalogBytes), Modifier.weight(1f))
+                        StatPill("学习记录", formatStorageBytes(state.storageStats.stateBytes), Modifier.weight(1f))
+                        StatPill("语义索引", formatStorageBytes(state.storageStats.vectorBytes), Modifier.weight(1f))
+                    }
+                }
+            }
+
+            item(key = "data-export") {
+                KiyoriSettingsGroupSection(
+                    title = "数据导出",
+                    description = "导出目录：Download/Kiyori/QuestionBank",
+                ) {
+                    Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Icon(Icons.Outlined.FileDownload, null, tint = MaterialTheme.colorScheme.primary)
+                            Text("导出到本地文件", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+                        }
+                        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            OutlinedButton(onClick = { workspace.exportCatalog("jsonl") }, shape = KiyoriUiShapes.control) {
+                                Text("导出题库 JSONL")
+                            }
+                            OutlinedButton(onClick = { workspace.exportCatalog("csv") }, shape = KiyoriUiShapes.control) {
+                                Text("导出题库 CSV")
+                            }
+                            OutlinedButton(onClick = { workspace.exportStudyData("jsonl") }, shape = KiyoriUiShapes.control) {
+                                Text("导出学习记录 JSONL")
+                            }
+                            OutlinedButton(onClick = { workspace.exportStudyData("csv") }, shape = KiyoriUiShapes.control) {
+                                Text("导出学习记录 CSV")
+                            }
+                        }
+                    }
+                }
+            }
+
+            item(key = "data-cleanup") {
+                KiyoriSettingsGroupSection(
+                    title = "数据清理",
+                    description = "清理操作不可撤销，重要题库与记录建议先导出备份",
+                ) {
+                    KiyoriSettingsRow(
+                        title = "清空全部本地题库",
+                        description = "删除所有导入和自建的题库及派生索引并立即释放磁盘空间",
+                        kind = KiyoriSettingsRowKind.NAVIGATION,
+                        icon = Icons.Outlined.DeleteSweep,
+                        iconTone = KiyoriSemanticTone.RED,
+                        value = "${state.catalogStats.totalCollections} 份",
+                        enabled = state.catalogStats.totalCollections > 0 || state.catalogStats.totalQuestions > 0,
+                        onClick = { showClearCatalogConfirm = true },
+                    )
+                    KiyoriSettingsDivider()
+                    KiyoriSettingsRow(
+                        title = "清空错题本",
+                        description = "移除全部错题归档条目，不影响历史练习试卷",
+                        kind = KiyoriSettingsRowKind.NAVIGATION,
+                        value = "${state.todaySummary?.wrongCount ?: 0} 题",
+                        enabled = (state.todaySummary?.wrongCount ?: 0) > 0,
+                        onClick = { showClearWrongConfirm = true },
+                    )
+                    KiyoriSettingsDivider()
+                    KiyoriSettingsRow(
+                        title = "清空收藏夹",
+                        description = "移除全部题目收藏记录",
+                        kind = KiyoriSettingsRowKind.NAVIGATION,
+                        value = "${state.todaySummary?.favoriteCount ?: 0} 题",
+                        enabled = (state.todaySummary?.favoriteCount ?: 0) > 0,
+                        onClick = { showClearFavConfirm = true },
+                    )
+                    KiyoriSettingsDivider()
+                    KiyoriSettingsRow(
+                        title = "清空已归档练习记录",
+                        description = "永久删除所有已归档的历史练习会话",
+                        kind = KiyoriSettingsRowKind.NAVIGATION,
+                        onClick = { showClearArchiveConfirm = true },
+                    )
+                }
+            }
+        }
+    }
+
+    if (showClearCatalogConfirm) {
         KiyoriConfirmDialog(
-            title = "删除题集「${col.title}」？",
-            message = "将从本地题库删除该题集及其独有题目（共 ${col.questionCount} 题）。个人历史练习记录不受影响。",
-            confirmText = "确认删除",
+            title = "清空全部本地题库？",
+            message = "将立即删除全部 ${state.catalogStats.totalCollections} 份题集（${state.catalogStats.totalQuestions} 道规范题）与索引文件，释放约 ${formatStorageBytes(state.storageStats.catalogBytes + state.storageStats.vectorBytes)} 空间。个人学习记录与笔记不受影响。",
+            confirmText = "确认清空",
             destructive = true,
             onConfirm = {
-                workspace.deleteCollection(col.collectionId)
-                deletingCollection = null
+                showClearCatalogConfirm = false
+                workspace.clearAllCatalog()
             },
-            onDismiss = { deletingCollection = null },
+            onDismiss = { showClearCatalogConfirm = false },
         )
     }
-
-    if (showMergeDialog) {
-        MergeCollectionsDialog(
-            collections = state.allCollections,
-            onConfirm = { sources, target, deleteSources ->
-                workspace.mergeCollections(sources, target, deleteSources)
-                showMergeDialog = false
+    if (showClearWrongConfirm) {
+        KiyoriConfirmDialog(
+            title = "清空全部错题本？",
+            message = "将移除错题本中的全部记录，历史试卷与题库本体不受影响。",
+            confirmText = "确认清空",
+            destructive = true,
+            onConfirm = {
+                showClearWrongConfirm = false
+                workspace.clearAllSavedItems("wrong")
             },
-            onDismiss = { showMergeDialog = false },
+            onDismiss = { showClearWrongConfirm = false },
         )
+    }
+    if (showClearFavConfirm) {
+        KiyoriConfirmDialog(
+            title = "清空全部收藏夹？",
+            message = "将移除收藏夹中的全部题目记录，历史试卷与题库本体不受影响。",
+            confirmText = "确认清空",
+            destructive = true,
+            onConfirm = {
+                showClearFavConfirm = false
+                workspace.clearAllSavedItems("favorite")
+            },
+            onDismiss = { showClearFavConfirm = false },
+        )
+    }
+    if (showClearArchiveConfirm) {
+        KiyoriConfirmDialog(
+            title = "清空全部已归档记录？",
+            message = "将永久删除所有已归档练习会话及作答明细。",
+            confirmText = "确认清空",
+            destructive = true,
+            onConfirm = {
+                showClearArchiveConfirm = false
+                workspace.clearAllArchivedSessions()
+            },
+            onDismiss = { showClearArchiveConfirm = false },
+        )
+    }
+}
+
+// ==================== 共用组件：导入任务进度条 / 合并题集 / 统计 / 导入预检 / 建库工作台 ====================
+
+@Composable
+private fun ActiveImportTaskBanner(
+    progressText: String,
+    onCancel: () -> Unit,
+) {
+    Surface(
+        shape = KiyoriUiShapes.card,
+        color = MaterialTheme.colorScheme.primaryContainer,
+    ) {
+        Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Row(
+                Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    progressText.ifBlank { "正在处理…" },
+                    style = MaterialTheme.typography.titleSmall,
+                    color = MaterialTheme.colorScheme.onPrimaryContainer,
+                    modifier = Modifier.weight(1f),
+                )
+                TextButton(onClick = onCancel) {
+                    Text("取消任务", color = MaterialTheme.colorScheme.error)
+                }
+            }
+            LinearProgressIndicator(Modifier.fillMaxWidth())
+        }
     }
 }
 
@@ -615,7 +1735,7 @@ private fun MergeCollectionsDialog(
                 verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
                 Text("1. 选择合并目标题集：", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold)
-                collections.take(20).forEach { col ->
+                collections.take(30).forEach { col ->
                     val isTarget = col.collectionId == targetId
                     Surface(
                         onClick = {
@@ -636,7 +1756,7 @@ private fun MergeCollectionsDialog(
                     }
                 }
                 Text("2. 勾选要并入的源题集：", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold)
-                collections.filter { it.collectionId != targetId }.take(20).forEach { col ->
+                collections.filter { it.collectionId != targetId }.take(30).forEach { col ->
                     val checked = col.collectionId in selectedSources
                     Row(
                         modifier = Modifier
@@ -673,8 +1793,8 @@ private fun MergeCollectionsDialog(
 private fun StatPill(label: String, value: String, modifier: Modifier = Modifier) {
     Surface(modifier = modifier, shape = KiyoriUiShapes.control, color = MaterialTheme.colorScheme.surfaceContainerLow) {
         Column(Modifier.padding(vertical = 8.dp, horizontal = 6.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-            Text(value, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
-            Text(label, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text(value, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary, maxLines = 1)
+            Text(label, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
         }
     }
 }
@@ -717,6 +1837,14 @@ private fun SevenDayBarChart(points: List<DailyTrendPoint>) {
     }
 }
 
+private fun formatStorageBytes(bytes: Long): String {
+    if (bytes < 1024L) return "$bytes B"
+    val kb = bytes / 1024.0
+    if (kb < 1024.0) return "%.1f KB".format(kb)
+    val mb = kb / 1024.0
+    return if (mb < 1024.0) "%.1f MB".format(mb) else "%.2f GB".format(mb / 1024.0)
+}
+
 private val IMPORT_FIELD_DISPLAY_LABELS = listOf(
     "stem" to "题干 *",
     "raw_type" to "题型",
@@ -735,7 +1863,6 @@ private val IMPORT_FIELD_DISPLAY_LABELS = listOf(
     "option_h" to "选项 H",
     "option_i" to "选项 I",
     "option_j" to "选项 J",
-    "image_ids" to "题目图片",
 )
 
 @Composable
@@ -744,7 +1871,7 @@ private fun ImportPreviewCommitCard(
     busy: Boolean,
     workspace: QuestionBankWorkspace,
 ) {
-    var exam by remember(preview.fileName) { mutableStateOf(if (preview.isSqliteCatalog) "" else "导入题库") }
+    var exam by remember(preview.fileName) { mutableStateOf("导入题库") }
     var kind by remember(preview.fileName) { mutableStateOf("") }
     var subject by remember(preview.fileName) { mutableStateOf("") }
     var title by remember(preview.fileName) { mutableStateOf(preview.fileName.substringBeforeLast('.')) }
@@ -752,29 +1879,28 @@ private fun ImportPreviewCommitCard(
     var showMappingEditor by remember(preview.fileName) { mutableStateOf(false) }
     var pickingFieldKey by remember { mutableStateOf<String?>(null) }
     var showErrorDetails by remember { mutableStateOf(false) }
-
     val customMapping = remember(preview.fileName, preview.suggestedMapping) {
         mutableStateMapOf<String, String>().apply { putAll(preview.suggestedMapping) }
     }
 
-    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Text("导入预检：${preview.fileName}", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
-        val summary = when {
+        val summaryLine = when {
             preview.isSqliteCatalog -> buildString {
-                append("检测到 SQLite 规范题库：${preview.sqliteCollectionCount} 个题集，${preview.sqliteQuestionCount} 道规范题")
-                if (preview.sqliteOccurrenceCount > 0) append("，${preview.sqliteOccurrenceCount} 条原题")
-                if (preview.sqliteImageCount > 0) append("，${preview.sqliteImageCount} 张题图")
+                append("标准 SQLite 题库 · ${preview.sqliteCollectionCount} 个题集 · ${preview.sqliteQuestionCount} 道规范题")
+                if (preview.sqliteOccurrenceCount > 0) append(" · ${preview.sqliteOccurrenceCount} 条原题")
+                if (preview.sqliteImageCount > 0) append(" · ${preview.sqliteImageCount} 张题图")
             }
-            preview.isZipArchive -> "检测到 ZIP 题库目录压缩包：包含 ${preview.validRows} 份可解析题库文件（保留原目录层级）"
-            else -> "有效题目 ${preview.validRows} 条 · 异常/跳过 ${preview.errorRows} 条 · 检测字段 ${preview.detectedColumns.size} 列"
+            preview.isZipArchive -> "ZIP 题库归档 · 有效 ${preview.validRows} 题 · 异常 ${preview.errorRows} 条"
+            else -> "有效 ${preview.validRows} 题 / 共 ${preview.totalRows} 行 · 异常 ${preview.errorRows} 行"
         }
-        Text(summary, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary)
+        Text(summaryLine, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary)
 
         if (preview.isSqliteCatalog) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Checkbox(checked = replaceExisting, onCheckedChange = { replaceExisting = it })
                 Text(
-                    "替换现有题库（原子替换秒级完成；不勾选则 SQL 批量合并；个人学习记录始终保留）",
+                    "极速替换现有题库（数秒可用，绝不删除个人错题/收藏/笔记）；取消勾选则为增量合并",
                     style = MaterialTheme.typography.bodySmall,
                 )
             }
@@ -783,14 +1909,14 @@ private fun ImportPreviewCommitCard(
                 KiyoriOutlinedTextField(
                     value = exam,
                     onValueChange = { exam = it },
-                    label = { Text("顶层分类/考试") },
+                    label = { Text("顶层分类") },
                     singleLine = true,
                     modifier = Modifier.weight(1f),
                 )
                 KiyoriOutlinedTextField(
                     value = subject,
                     onValueChange = { subject = it },
-                    label = { Text("学科/子目录") },
+                    label = { Text("二级目录（可选）") },
                     singleLine = true,
                     modifier = Modifier.weight(1f),
                 )
@@ -806,7 +1932,6 @@ private fun ImportPreviewCommitCard(
             }
         }
 
-        // 交互式自定义字段映射（XLSX / CSV / JSON / JSONL）
         if (!preview.isSqliteCatalog && !preview.isZipArchive && preview.detectedColumns.isNotEmpty()) {
             Surface(
                 shape = KiyoriUiShapes.control,
@@ -867,7 +1992,7 @@ private fun ImportPreviewCommitCard(
         }
 
         if (preview.samples.isNotEmpty()) {
-            Text("标准化样例预览（前 ${preview.samples.size} 条）：", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold)
+            Text("样例预览（前 ${preview.samples.size} 条）：", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold)
             preview.samples.take(10).forEach { s ->
                 Surface(shape = KiyoriUiShapes.small, color = MaterialTheme.colorScheme.surfaceContainerLow) {
                     Column(Modifier.fillMaxWidth().padding(8.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
@@ -1040,14 +2165,14 @@ internal fun QuestionBankBuilderSubPage(
                                 KiyoriOutlinedTextField(
                                     value = exam,
                                     onValueChange = { exam = it },
-                                    label = { Text("分类 / 考试") },
+                                    label = { Text("顶层目录") },
                                     singleLine = true,
                                     modifier = Modifier.weight(1f),
                                 )
                                 KiyoriOutlinedTextField(
                                     value = subject,
                                     onValueChange = { subject = it },
-                                    label = { Text("学科 / 章节") },
+                                    label = { Text("子目录 / 学科") },
                                     singleLine = true,
                                     modifier = Modifier.weight(1f),
                                 )
@@ -1075,22 +2200,7 @@ internal fun QuestionBankBuilderSubPage(
                     horizontalArrangement = Arrangement.spacedBy(4.dp),
                 ) {
                     listOf(0 to "逐题录入", 1 to "文本粘贴解析", 2 to "AI 智能出题").forEach { (idx, label) ->
-                        Surface(
-                            onClick = { builderMode = idx },
-                            modifier = Modifier.weight(1f).fillMaxSize(),
-                            shape = KiyoriUiShapes.small,
-                            color = if (builderMode == idx) MaterialTheme.colorScheme.surface else androidx.compose.ui.graphics.Color.Transparent,
-                            shadowElevation = if (builderMode == idx) 1.dp else 0.dp,
-                        ) {
-                            Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                                Text(
-                                    label,
-                                    style = MaterialTheme.typography.labelMedium,
-                                    fontWeight = if (builderMode == idx) FontWeight.Bold else FontWeight.Normal,
-                                    color = if (builderMode == idx) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
-                                )
-                            }
-                        }
+                        ManageSegmentedTab(label, builderMode == idx, Modifier.weight(1f)) { builderMode = idx }
                     }
                 }
             }
@@ -1121,7 +2231,7 @@ internal fun QuestionBankBuilderSubPage(
                                     KiyoriOutlinedTextField(
                                         value = sharedCaseStem,
                                         onValueChange = { sharedCaseStem = it },
-                                        label = { Text("共用病例题干（可选）") },
+                                        label = { Text("共用题干（可选）") },
                                         minLines = 2,
                                         modifier = Modifier.fillMaxWidth(),
                                     )
@@ -1235,7 +2345,7 @@ internal fun QuestionBankBuilderSubPage(
                                     value = rawPaste,
                                     onValueChange = { rawPaste = it },
                                     placeholder = {
-                                        Text("示例：\n1.[A1型题] 正常成人静息心率范围是？\nA. 40-60次/分\nB. 60-100次/分\nC. 100-120次/分\n答案：B\n解析：正常窦性心律为60-100次/分。")
+                                        Text("示例：\n1.[单选题] TCP 三次握手中第三次报文段的标志位是？\nA. SYN=1\nB. ACK=1\nC. FIN=1\n答案：B\n解析：第三次握手由客户端向服务端发送 ACK=1 确认。")
                                     },
                                     minLines = 8,
                                     modifier = Modifier.fillMaxWidth(),

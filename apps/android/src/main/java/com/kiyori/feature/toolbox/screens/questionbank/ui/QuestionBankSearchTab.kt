@@ -94,12 +94,13 @@ internal fun QuestionBankSearchTab(
             contentPadding = PaddingValues(16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            if (state.searchIndexStatus.engine == "fts4_building" || state.searchIndexStatus.engine == "fts4_pending") {
+            if (state.searchIndexStatus.engine == "fts4_building" || state.searchIndexStatus.engine == "fts4_pending" || state.searchIndexStatus.engine == "fts4_paused") {
                 item(key = "search-index-progress") {
                     QbSearchIndexProgressBanner(
                         status = state.searchIndexStatus,
                         onResume = { workspace.startBackgroundFtsIndex(reset = false) },
-                        onPause = { workspace.cancelBackgroundFtsIndex() },
+                        onPause = { workspace.pauseBackgroundFtsIndex() },
+                        onCancel = { workspace.cancelBackgroundFtsIndex() },
                     )
                 }
             }

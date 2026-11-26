@@ -310,11 +310,15 @@ object QuestionBankNormalizer {
      * - 拉丁/数字/希腊字母医学术语（如 306、IL-6、A3、2026A1）完整保留为独立词元。
      */
     fun tokenizeForFts(text: String?): String {
-        val cleaned = displayText(text).lowercase()
+        val cleaned = displayText(text)
         if (cleaned.isEmpty()) return ""
-        val tokens = ArrayList<String>(cleaned.length / 2 + 8)
-        var i = 0
         val n = cleaned.length
+        // 直接写入 StringBuilder，避免数万题建索引时产生海量 bigram 子串与 ArrayList GC 抖动
+        val sb = StringBuilder(n * 3)
+        fun appendSep() {
+            if (sb.isNotEmpty()) sb.append(' ')
+        }
+        var i = 0
         while (i < n) {
             val ch = cleaned[i]
             if (isCjk(ch)) {
@@ -322,10 +326,13 @@ object QuestionBankNormalizer {
                 while (i < n && isCjk(cleaned[i])) i++
                 val runLen = i - start
                 if (runLen == 1) {
-                    tokens += cleaned.substring(start, i)
+                    appendSep()
+                    sb.append(cleaned[start])
                 } else {
                     for (j in start until i - 1) {
-                        tokens += cleaned.substring(j, j + 2)
+                        appendSep()
+                        sb.append(cleaned[j])
+                        sb.append(cleaned[j + 1])
                     }
                 }
             } else if (ch.isLetterOrDigit()) {
@@ -334,18 +341,36 @@ object QuestionBankNormalizer {
                     if (isCjk(cleaned[i])) break
                     i++
                 }
-                val word = cleaned.substring(start, i).trim('-', '_')
-                if (word.isNotEmpty()) {
-                    tokens += word
-                    if ('-' in word) {
-                        word.split('-').filter { it.isNotEmpty() }.forEach(tokens::add)
+                var wStart = start
+                var wEnd = i
+                while (wStart < wEnd && (cleaned[wStart] == '-' || cleaned[wStart] == '_')) wStart++
+                while (wEnd > wStart && (cleaned[wEnd - 1] == '-' || cleaned[wEnd - 1] == '_')) wEnd--
+                if (wStart < wEnd) {
+                    appendSep()
+                    var hasDash = false
+                    for (k in wStart until wEnd) {
+                        val c = cleaned[k]
+                        if (c == '-') hasDash = true
+                        sb.append(c.lowercaseChar())
+                    }
+                    if (hasDash) {
+                        var segStart = wStart
+                        for (k in wStart..wEnd) {
+                            if (k == wEnd || cleaned[k] == '-') {
+                                if (k > segStart) {
+                                    appendSep()
+                                    for (m in segStart until k) sb.append(cleaned[m].lowercaseChar())
+                                }
+                                segStart = k + 1
+                            }
+                        }
                     }
                 }
             } else {
                 i++
             }
         }
-        return tokens.joinToString(" ")
+        return sb.toString()
     }
 
     /** 将用户输入查询拆分为 FTS4 MATCH 表达式；返回 null 表示过短/无有效词元，应走 LIKE 精确回退。 */

@@ -1,8 +1,10 @@
 package com.kiyori.feature.toolbox.screens.questionbank.ui
 
+import android.os.Build
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.annotation.RequiresApi
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.WindowInsets
@@ -16,7 +18,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.MenuBook
 import androidx.compose.material.icons.outlined.AutoAwesome
 import androidx.compose.material.icons.outlined.Search
-import androidx.compose.material.icons.outlined.Tune
+import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SnackbarHost
@@ -34,6 +36,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
+import com.kiyori.app.ai.PendingChatDraftHandler
 import com.kiyori.feature.toolbox.screens.questionbank.LibraryBrowseStyle
 import com.kiyori.feature.toolbox.screens.questionbank.QuestionBankTab
 import com.kiyori.feature.toolbox.screens.questionbank.QuestionBankWorkspace
@@ -44,9 +47,19 @@ import com.kiyori.ui.components.LocalIsCurrentScreen
 import com.kiyori.ui.components.RegisterRouteBackGuard
 import com.kiyori.ui.components.rememberKiyoriSnackbarFeedback
 
+@RequiresApi(Build.VERSION_CODES.O)
 @Composable
 fun QuestionBankScreen(
     onBack: () -> Unit,
+    hasBackgroundImage: Boolean = false,
+    onNavigateToSettings: () -> Unit = {},
+    onNavigateToUserPreferences: () -> Unit = {},
+    onNavigateToModelConfig: () -> Unit = {},
+    onNavigateToModelPrompts: () -> Unit = {},
+    onNavigateToPackageManager: () -> Unit = {},
+    onLoading: (Boolean) -> Unit = {},
+    onError: (String) -> Unit = {},
+    onGestureConsumed: (Boolean) -> Unit = {},
 ) {
     val context = LocalContext.current
     val appContext = context.applicationContext
@@ -57,7 +70,7 @@ fun QuestionBankScreen(
 
     var selectedTab by rememberSaveable { mutableStateOf(QuestionBankTab.LIBRARY) }
     var activeSubPage by rememberSaveable { mutableStateOf(StudySubPage.NONE) }
-    var pendingAiPrompt by remember { mutableStateOf<String?>(null) }
+    var activeSettingsSubPage by rememberSaveable { mutableStateOf(QbSettingsSubPage.HOME) }
 
     LaunchedEffect(workspace) {
         workspace.initializeAsync()
@@ -73,8 +86,9 @@ fun QuestionBankScreen(
 
     val pickImportFile = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) {
-            selectedTab = QuestionBankTab.MANAGE
+            selectedTab = QuestionBankTab.SETTINGS
             activeSubPage = StudySubPage.NONE
+            activeSettingsSubPage = QbSettingsSubPage.IMPORT
             workspace.stageImportFromUri(uri)
         }
     }
@@ -85,8 +99,9 @@ fun QuestionBankScreen(
 
     fun openSubPage(page: StudySubPage) {
         if (page == StudySubPage.IMPORT) {
-            selectedTab = QuestionBankTab.MANAGE
+            selectedTab = QuestionBankTab.SETTINGS
             activeSubPage = StudySubPage.NONE
+            activeSettingsSubPage = QbSettingsSubPage.IMPORT
             launchImportPicker()
             return
         }
@@ -126,6 +141,16 @@ fun QuestionBankScreen(
                 activeSubPage = StudySubPage.NONE
                 false
             }
+            selectedTab == QuestionBankTab.SETTINGS &&
+                activeSettingsSubPage == QbSettingsSubPage.BANK_MANAGER &&
+                state.manageFolderPath.isNotEmpty() -> {
+                workspace.navigateUpManageFolder()
+                false
+            }
+            selectedTab == QuestionBankTab.SETTINGS && activeSettingsSubPage != QbSettingsSubPage.HOME -> {
+                activeSettingsSubPage = QbSettingsSubPage.HOME
+                false
+            }
             selectedTab == QuestionBankTab.LIBRARY && state.activeOutline != null -> {
                 workspace.closeCollectionOutline()
                 false
@@ -147,6 +172,7 @@ fun QuestionBankScreen(
                 state.activeSession != null ||
                 activeSubPage != StudySubPage.NONE ||
                 state.activeOutline != null ||
+                (selectedTab == QuestionBankTab.SETTINGS && activeSettingsSubPage != QbSettingsSubPage.HOME) ||
                 (selectedTab == QuestionBankTab.LIBRARY && state.currentFolderPath.isNotEmpty())
             ),
     ) {
@@ -154,8 +180,10 @@ fun QuestionBankScreen(
     }
 
     val activeSession = state.activeSession
-    val showBottomBar = activeSession == null && activeSubPage == StudySubPage.NONE &&
-        !(selectedTab == QuestionBankTab.LIBRARY && state.activeOutline != null)
+    val showBottomBar = activeSession == null &&
+        activeSubPage == StudySubPage.NONE &&
+        !(selectedTab == QuestionBankTab.LIBRARY && state.activeOutline != null) &&
+        !(selectedTab == QuestionBankTab.SETTINGS && activeSettingsSubPage != QbSettingsSubPage.HOME)
 
     Box(Modifier.fillMaxSize()) {
         when {
@@ -215,23 +243,35 @@ fun QuestionBankScreen(
                                             q.options.forEach { append("${it.label}. ${it.text}\n") }
                                         }
                                     }
-                                    pendingAiPrompt = prompt
+                                    PendingChatDraftHandler.setPendingDraft(prompt)
                                     selectedTab = QuestionBankTab.AI
                                 },
                             )
                             QuestionBankTab.AI -> QuestionBankAiTab(
-                                state = state,
-                                workspace = workspace,
-                                pendingPrompt = pendingAiPrompt,
-                                onConsumedPendingPrompt = { pendingAiPrompt = null },
                                 onBack = onBack,
+                                hasBackgroundImage = hasBackgroundImage,
+                                onNavigateToSettings = onNavigateToSettings,
+                                onNavigateToUserPreferences = onNavigateToUserPreferences,
+                                onNavigateToModelConfig = onNavigateToModelConfig,
+                                onNavigateToModelPrompts = onNavigateToModelPrompts,
+                                onNavigateToPackageManager = onNavigateToPackageManager,
+                                onLoading = onLoading,
+                                onError = onError,
+                                onGestureConsumed = onGestureConsumed,
                             )
-                            QuestionBankTab.MANAGE -> QuestionBankManageTab(
+                            QuestionBankTab.SETTINGS -> QuestionBankManageTab(
                                 state = state,
                                 workspace = workspace,
+                                activeSubPage = activeSettingsSubPage,
+                                onNavigateSubPage = { activeSettingsSubPage = it },
                                 onBack = onBack,
                                 onPickImportFile = ::launchImportPicker,
-                                onOpenSubPage = ::openSubPage,
+                                onOpenStudySubPage = ::openSubPage,
+                                onOpenCollectionInLibrary = { colId ->
+                                    activeSettingsSubPage = QbSettingsSubPage.HOME
+                                    selectedTab = QuestionBankTab.LIBRARY
+                                    workspace.openCollectionOutline(colId)
+                                },
                             )
                         }
                     }
@@ -254,7 +294,7 @@ fun QuestionBankScreen(
                                                 QuestionBankTab.LIBRARY -> Icons.AutoMirrored.Outlined.MenuBook
                                                 QuestionBankTab.SEARCH -> Icons.Outlined.Search
                                                 QuestionBankTab.AI -> Icons.Outlined.AutoAwesome
-                                                QuestionBankTab.MANAGE -> Icons.Outlined.Tune
+                                                QuestionBankTab.SETTINGS -> Icons.Outlined.Settings
                                             },
                                             contentDescription = null,
                                             modifier = modifier,
