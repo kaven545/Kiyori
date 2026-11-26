@@ -121,9 +121,17 @@ internal fun MusicSearchHistory(workspace: MusicWorkspace, active: Boolean, onSe
         }
         if (incognito) Text("无痕模式已开启，不记录搜索历史", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         else if (workspace.searches.isEmpty()) Text("暂无搜索历史", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        else FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(7.dp), verticalArrangement = Arrangement.spacedBy(0.dp)) {
+        else FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(2.dp), verticalArrangement = Arrangement.spacedBy(0.dp)) {
             workspace.searches.filterNot { it in deleted }.forEach { term ->
-                key(term) { SearchHistoryTag(term, editing, { onSearch(term) }, { deleted = deleted + term }, reserveDeleteSpace = true) }
+                key(term) {
+                    SearchHistoryTag(
+                        text = term,
+                        isEditing = editing,
+                        onOpen = { onSearch(term) },
+                        onDelete = { workspace.removeSearches(setOf(term)) },
+                        reserveDeleteSpace = true,
+                    )
+                }
             }
         }
     }

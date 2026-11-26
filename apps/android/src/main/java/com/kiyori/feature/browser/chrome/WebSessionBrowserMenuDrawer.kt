@@ -26,6 +26,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Fullscreen
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -74,7 +76,7 @@ internal fun WebSessionBrowserMenuDrawer(
     onOpenUserAgent: () -> Unit,
     onOpenNetworkLog: () -> Unit,
     onOpenDiagnosticLog: () -> Unit,
-    onOpenReaderMode: () -> Unit,
+    onOpenFullscreen: () -> Unit,
     onOpenToolbox: () -> Unit,
     incognitoEnabled: Boolean,
     isIncognito: Boolean,
@@ -176,7 +178,7 @@ internal fun WebSessionBrowserMenuDrawer(
                             stateLabel = stringResource(if (isIncognito) R.string.enabled else R.string.disabled),
                             tone = WebSessionBrowserMenuTone.INCOGNITO,
                         ),
-                        MenuAction(stringResource(R.string.web_session_reader_mode), KiyoriActionIcons.reader, onOpenReaderMode, enabled = hasPage, tone = WebSessionBrowserMenuTone.READER_MODE),
+                        MenuAction("全屏模式", Icons.Outlined.Fullscreen, onOpenFullscreen, enabled = hasPage, tone = WebSessionBrowserMenuTone.READER_MODE),
                         MenuAction(stringResource(R.string.web_session_page_source), KiyoriActionIcons.source, onOpenPageSource, enabled = hasPage, tone = WebSessionBrowserMenuTone.PAGE_SOURCE),
                         MenuAction(stringResource(R.string.web_session_ad_marking), KiyoriActionIcons.adMarking, onOpenAdMarking, enabled = hasPage, tone = WebSessionBrowserMenuTone.AD_MARKING),
                         MenuAction(stringResource(R.string.web_session_site_config), KiyoriActionIcons.siteSettings, onOpenSiteConfig, enabled = hasPage, tone = WebSessionBrowserMenuTone.SITE_CONFIG),

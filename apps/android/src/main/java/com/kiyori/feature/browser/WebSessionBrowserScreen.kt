@@ -910,7 +910,7 @@ internal fun WebSessionBrowserScreen(
             if (mountedDrawerRoute == WebSessionBrowserSheetRoute.TOOLBOX) {
                 if (activeSheetRoute == WebSessionBrowserSheetRoute.TOOLBOX) BrowserToolboxDrawer(
                     onDismiss = dismissSheet, onOpenAiDialogue = onOpenAiDialogue, pageTools = pageTools,
-                    onFullscreen = { fullscreen = true }, onImageMode = { imageModeSheet = true }, dark = dark,
+                    onImageMode = { imageModeSheet = true }, dark = dark,
                     onToggleTheme = { displayScope.launch { themePreferences.saveThemeSettings(useSystemTheme = false, themeMode = if (dark) UserPreferencesManager.THEME_MODE_LIGHT else UserPreferencesManager.THEME_MODE_DARK) } },
                 )
             } else if (mountedDrawerRoute == WebSessionBrowserSheetRoute.MENU) {
@@ -956,7 +956,7 @@ internal fun WebSessionBrowserScreen(
                     onOpenUserAgent = { onHostStateChange { it.copy(sheetRoute = WebSessionBrowserSheetRoute.USER_AGENT) } },
                     onOpenNetworkLog = { onHostStateChange { it.copy(sheetRoute = WebSessionBrowserSheetRoute.NETWORK_LOG) } },
                     onOpenDiagnosticLog = { onHostStateChange { it.copy(sheetRoute = WebSessionBrowserSheetRoute.DIAGNOSTICS) } },
-                    onOpenReaderMode = { dismissSheet(); pageTools.open(BrowserPageTool.READER) },
+                    onOpenFullscreen = { dismissSheet(); fullscreen = true },
                     onOpenToolbox = { onHostStateChange { it.copy(sheetRoute = WebSessionBrowserSheetRoute.TOOLBOX) } },
                     isIncognito = browserState.defaultSessionProfile == WebSessionProfile.INCOGNITO,
                     incognitoEnabled =

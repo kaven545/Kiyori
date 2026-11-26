@@ -16,10 +16,12 @@ import androidx.compose.animation.core.*
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.KeyboardActions
@@ -123,12 +125,21 @@ fun AppPermissionsScreen(navController: NavController) {
     BackHandler(active && selectedApp != null) { closeApp() }
 
     var permissionFilter by rememberSaveable { mutableStateOf(0) } // 0=全部 1=已授权 2=未授权 3=危险
-    val filteredPermissions = remember(selectedAppPermissions, permissionFilter) {
-        when (permissionFilter) {
-            1 -> selectedAppPermissions.filter { it.granted }
-            2 -> selectedAppPermissions.filter { !it.granted }
-            3 -> selectedAppPermissions.filter { it.dangerous }
-            else -> selectedAppPermissions
+    var permissionQuery by rememberSaveable { mutableStateOf("") }
+    val filteredPermissions = remember(selectedAppPermissions, permissionFilter, permissionQuery) {
+        val trimmed = permissionQuery.trim()
+        selectedAppPermissions.filter { perm ->
+            val matchesFilter = when (permissionFilter) {
+                1 -> perm.granted
+                2 -> !perm.granted
+                3 -> perm.dangerous
+                else -> true
+            }
+            val matchesQuery = trimmed.isEmpty() ||
+                perm.name.contains(trimmed, ignoreCase = true) ||
+                perm.rawName.contains(trimmed, ignoreCase = true) ||
+                perm.description.contains(trimmed, ignoreCase = true)
+            matchesFilter && matchesQuery
         }
     }
     // 分组权限，按组显示
@@ -321,7 +332,6 @@ fun AppPermissionsScreen(navController: NavController) {
                 if (targetApp == null) {
                     // 应用列表视图
                     Column(modifier = Modifier.fillMaxSize()) {
-                        // 搜索栏和过滤器
                         Surface(
                                 color = colorScheme.surface,
                                 tonalElevation = 1.dp,
@@ -329,16 +339,12 @@ fun AppPermissionsScreen(navController: NavController) {
                         ) {
                             Column {
                                 AppPermissionFilters(searchQuery, { searchQuery = it }, showSystemApps, { showSystemApps = it })
-                                AnimatedVisibility(
-                                        visible = filteredApps.isNotEmpty() && !isLoading
-                                ) {
-                                    // 应用计数信息
+                                if (filteredApps.isNotEmpty() && !isLoading) {
                                     Text(
                                             text = "共 ${filteredApps.size} 个应用",
-                                            style = MaterialTheme.typography.labelMedium,
+                                            style = MaterialTheme.typography.labelSmall,
                                             color = colorScheme.onSurfaceVariant,
-                                            modifier =
-                                                    Modifier.padding(start = 16.dp, bottom = 6.dp)
+                                            modifier = Modifier.padding(start = 14.dp, bottom = 6.dp)
                                     )
                                 }
                             }
@@ -399,18 +405,18 @@ fun AppPermissionsScreen(navController: NavController) {
                                 }
                             }
                         } else {
-                            // 应用列表，添加动画效果
                             LazyColumn(
                                     modifier = Modifier.fillMaxSize(),
-                                    contentPadding =
-                                            PaddingValues(horizontal = 16.dp, vertical = 8.dp),
-                                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
+                                    verticalArrangement = Arrangement.spacedBy(6.dp)
                             ) {
                                 items(items = filteredApps, key = { it.packageName }) { app ->
                                     AppItem(
                                             app = app,
                                             onClick = {
                                                 selectedApp = app
+                                                permissionQuery = ""
+                                                permissionFilter = 0
                                                 loadAppPermissions(app.packageName)
                                             }
                                     )
@@ -421,161 +427,103 @@ fun AppPermissionsScreen(navController: NavController) {
                 } else {
                     // 应用权限详情视图
                     Column(modifier = Modifier.fillMaxSize()) {
-                        // 添加顶部导航区域，包含返回按钮和应用信息
                         Surface(
                                 color = colorScheme.surface,
-                                tonalElevation = 2.dp,
+                                tonalElevation = 1.dp,
                                 modifier = Modifier.fillMaxWidth()
                         ) {
                             Row(
-                                    modifier =
-                                            Modifier.fillMaxWidth()
-                                                    .padding(horizontal = 16.dp, vertical = 12.dp),
-                                    verticalAlignment = Alignment.CenterVertically
+                                    modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 6.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
                             ) {
-                                // 返回按钮
-                                IconButton(
-                                        onClick = ::closeApp,
-                                        modifier = Modifier.size(48.dp)
-                                ) {
+                                IconButton(onClick = ::closeApp, modifier = Modifier.size(40.dp)) {
                                     Icon(
                                             imageVector = Icons.AutoMirrored.Outlined.ArrowBack,
                                             contentDescription = localizedResources.getString(R.string.back),
-                                            tint = colorScheme.onSurface
+                                            tint = colorScheme.onSurface,
                                     )
                                 }
-
-                                Spacer(modifier = Modifier.width(12.dp))
-
-                                // 应用图标
-                                selectedApp?.icon?.let { appIcon ->
-                                    val bitmap = appIcon.toBitmap()
+                                val headerBitmap = remember(targetApp.packageName, targetApp.icon) {
+                                    targetApp.icon?.toBitmap()?.asImageBitmap()
+                                }
+                                if (headerBitmap != null) {
                                     Image(
-                                            bitmap = bitmap.asImageBitmap(),
-                                            contentDescription = selectedApp?.name,
-                                            modifier =
-                                                    Modifier.size(40.dp)
-                                                            .clip(CircleShape)
-                                                            .background(
-                                                                    colorScheme.surfaceVariant.copy(
-                                                                            alpha = 0.3f
-                                                                    )
-                                                            )
-                                                            .padding(4.dp)
+                                            bitmap = headerBitmap,
+                                            contentDescription = targetApp.name,
+                                            modifier = Modifier.size(34.dp).clip(KiyoriUiShapes.small),
+                                    )
+                                } else {
+                                    Icon(
+                                            imageVector = Icons.Outlined.Android,
+                                            contentDescription = targetApp.name,
+                                            modifier = Modifier.size(34.dp),
+                                            tint = kiyoriIconColor(Icons.Outlined.Android),
                                     )
                                 }
-                                        ?: Icon(
-                                                imageVector = Icons.Outlined.Android,
-                                                contentDescription = selectedApp?.name,
-                                                modifier = Modifier.size(40.dp),
-                                                tint = kiyoriIconColor(Icons.Outlined.Android)
-                                        )
-
-                                Spacer(modifier = Modifier.width(12.dp))
-
-                                // 应用名称和包名
                                 Column(modifier = Modifier.weight(1f)) {
                                     Text(
-                                            text = selectedApp?.name ?: "",
-                                            style = MaterialTheme.typography.titleMedium,
-                                            fontWeight = FontWeight.Bold,
+                                            text = targetApp.name,
+                                            style = MaterialTheme.typography.titleSmall,
+                                            fontWeight = FontWeight.SemiBold,
                                             maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis
+                                            overflow = TextOverflow.Ellipsis,
                                     )
                                     Text(
-                                            text = selectedApp?.packageName ?: "",
-                                            style = MaterialTheme.typography.bodySmall,
+                                            text = targetApp.packageName,
+                                            style = MaterialTheme.typography.labelSmall,
                                             color = colorScheme.onSurfaceVariant,
                                             maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis
+                                            overflow = TextOverflow.Ellipsis,
                                     )
                                 }
-
+                                IconButton(
+                                        onClick = { loadAppPermissions(targetApp.packageName) },
+                                        enabled = !isPermissionLoading && permissionMutationRawName == null,
+                                        modifier = Modifier.size(38.dp),
+                                ) {
+                                    Icon(Icons.Outlined.Refresh, "刷新权限", Modifier.size(19.dp))
+                                }
                                 FilledTonalIconButton(
                                         onClick = { openAppSettings(targetApp.packageName) },
                                         enabled = selectedApp == targetApp && !isPermissionLoading &&
                                             permissionMutationRawName == null && settingsPackage == null,
-                                        modifier = Modifier.size(48.dp),
-                                        colors =
-                                                IconButtonDefaults.filledTonalIconButtonColors(
-                                                        containerColor =
-                                                                colorScheme.secondaryContainer
-                                                )
+                                        modifier = Modifier.size(38.dp),
+                                        colors = IconButtonDefaults.filledTonalIconButtonColors(
+                                            containerColor = colorScheme.secondaryContainer,
+                                        ),
                                 ) {
                                     Icon(
                                             imageVector = Icons.Outlined.Settings,
                                             contentDescription = stringResource(R.string.settings),
                                             tint = colorScheme.onSecondaryContainer,
-                                            modifier = Modifier.size(20.dp)
+                                            modifier = Modifier.size(18.dp),
                                     )
                                 }
                             }
                         }
 
-                        // 权限概览区域
-                        AnimatedVisibility(
-                                visible =
-                                        !isPermissionLoading && selectedAppPermissions.isNotEmpty(),
-                                enter = fadeIn() + expandVertically(),
-                                exit = fadeOut() + shrinkVertically()
-                        ) {
+                        if (!isPermissionLoading && selectedAppPermissions.isNotEmpty()) {
                             val totalPerms = selectedAppPermissions.size
                             val grantedPerms = selectedAppPermissions.count { it.granted }
                             val deniedPerms = totalPerms - grantedPerms
                             val dangerousPerms = selectedAppPermissions.count { it.dangerous }
 
-                            Column(modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                                Card(
-                                        modifier = Modifier.fillMaxWidth(),
-                                        shape = KiyoriUiShapes.card,
-                                        colors =
-                                                CardDefaults.cardColors(
-                                                        containerColor =
-                                                            colorScheme.surfaceContainerLow
-                                                )
-                                ) {
-                                    Column(modifier = Modifier.padding(16.dp)) {
-                                        Text(
-                                                localizedResources.getString(R.string.toolbox_permissions_overview),
-                                                style = MaterialTheme.typography.titleMedium,
-                                                color = colorScheme.onSurface
-                                        )
-
-                                        Spacer(modifier = Modifier.height(14.dp))
-
-                                        Row(
-                                                modifier = Modifier.fillMaxWidth(),
-                                                horizontalArrangement = Arrangement.SpaceEvenly
-                                        ) {
-                                            // 总权限数
-                                            PermissionStat(
-                                                    count = totalPerms,
-                                                    label = localizedResources.getString(R.string.toolbox_permissions_total),
-                                                    icon = Icons.AutoMirrored.Outlined.List,
-                                                    tone = KiyoriSemanticTone.BLUE,
-                                            )
-
-                                            // 已授权数
-                                            PermissionStat(
-                                                    count = grantedPerms,
-                                                    label = localizedResources.getString(R.string.toolbox_permissions_granted),
-                                                    icon = Icons.Outlined.Check,
-                                                    tone = KiyoriSemanticTone.GREEN,
-                                            )
-
-                                            // 危险权限数
-                                            PermissionStat(
-                                                    count = dangerousPerms,
-                                                    label = localizedResources.getString(R.string.toolbox_permissions_dangerous),
-                                                    icon = Icons.Outlined.WarningAmber,
-                                                    tone = KiyoriSemanticTone.ORANGE,
-                                            )
-                                        }
-                                    }
-                                }
+                            Column(
+                                modifier = Modifier.fillMaxWidth().background(colorScheme.surface).padding(horizontal = 12.dp, vertical = 6.dp),
+                                verticalArrangement = Arrangement.spacedBy(6.dp),
+                            ) {
+                                KiyoriCompactTextField(
+                                    value = permissionQuery,
+                                    onValueChange = { permissionQuery = it },
+                                    singleLine = true,
+                                    leadingIcon = { Icon(Icons.Outlined.Search, null, Modifier.size(17.dp)) },
+                                    trailingIcon = if (permissionQuery.isNotEmpty()) { { IconButton({ permissionQuery = "" }, Modifier.size(32.dp)) { Icon(Icons.Outlined.Clear, "清空", Modifier.size(16.dp)) } } } else null,
+                                    placeholder = { Text("搜索权限名称或标识") },
+                                )
                                 Row(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                    modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp),
                                 ) {
                                     listOf(
                                         0 to "全部 ($totalPerms)",
@@ -586,11 +534,13 @@ fun AppPermissionsScreen(navController: NavController) {
                                         FilterChip(
                                             selected = permissionFilter == code,
                                             onClick = { permissionFilter = code },
-                                            label = { Text(label, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                                            label = { Text(label, maxLines = 1) },
+                                            shape = KiyoriUiShapes.control,
                                         )
                                     }
                                 }
                             }
+                            HorizontalDivider(color = colorScheme.outlineVariant.copy(alpha = 0.45f))
                         }
 
                         // 权限列表
@@ -667,58 +617,31 @@ fun AppPermissionsScreen(navController: NavController) {
                 else -> localizedResources.getString(R.string.permission_group_other)
                                                 }
 
-                                        Surface(
-                                                color = colorScheme.surface,
-                                                contentColor = colorScheme.onSurface,
-                                                tonalElevation = 1.dp,
-                                                modifier =
-                                                        Modifier.fillMaxWidth()
-                                                                .padding(top = 16.dp, bottom = 8.dp)
+                                        Row(
+                                            modifier = Modifier.fillMaxWidth().padding(top = 12.dp, bottom = 4.dp, start = 4.dp, end = 4.dp),
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(8.dp),
                                         ) {
-                                            Row(
-                                                    modifier =
-                                                            Modifier.fillMaxWidth()
-                                                                    .padding(
-                                                                            vertical = 12.dp,
-                                                                            horizontal = 16.dp
-                                                                    ),
-                                                    verticalAlignment = Alignment.CenterVertically
-                                            ) {
-                                                // 权限组图标
-                                                KiyoriSemanticIconBadge(
-                                                    imageVector =
-                                                        groupIcons[group]
-                                                            ?: Icons.Outlined.Extension,
-                                                    tone =
-                                                        groupTones[group]
-                                                            ?: KiyoriSemanticTone.CYAN,
-                                                    contentDescription = groupName,
-                                                    containerSize = 38.dp,
-                                                    iconSize = 20.dp,
-                                                    shape = CircleShape,
-                                                )
-
-                                                Spacer(modifier = Modifier.width(12.dp))
-
-                                                Column {
-                                                    Text(
-                                                            text = groupName,
-                                                            style =
-                                                                    MaterialTheme.typography
-                                                                            .titleMedium,
-                                                            fontWeight = FontWeight.Bold
-                                                    )
-
-                                                    Text(
-                                                            text =
-                                                                    "${permissions.size} ${localizedResources.getString(R.string.toolbox_permissions_count_suffix)}",
-                                                            style =
-                                                                    MaterialTheme.typography
-                                                                            .bodySmall,
-                                                            color = colorScheme.onSurfaceVariant
-                                                    )
-                                                }
-                                            }
+                                            val tone = groupTones[group] ?: KiyoriSemanticTone.CYAN
+                                            KiyoriSemanticIconBadge(
+                                                imageVector = groupIcons[group] ?: Icons.Outlined.Extension,
+                                                tone = tone,
+                                                contentDescription = groupName,
+                                                containerSize = 26.dp,
+                                                iconSize = 15.dp,
+                                                shape = KiyoriUiShapes.small,
+                                            )
+                                            Text(
+                                                text = groupName,
+                                                style = MaterialTheme.typography.titleSmall,
+                                                fontWeight = FontWeight.SemiBold,
+                                                modifier = Modifier.weight(1f),
+                                            )
+                                            Text(
+                                                text = "${permissions.size}",
+                                                style = MaterialTheme.typography.labelSmall,
+                                                color = colorScheme.onSurfaceVariant,
+                                            )
                                         }
                                     }
 
@@ -820,101 +743,70 @@ fun PermissionStat(
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun AppItem(app: AppInfo, onClick: () -> Unit) {
-    val context = LocalContext.current
-    val localizedResources = LocalResources.current
-    Card(
-            onClick = onClick,
-            modifier = Modifier.fillMaxWidth().padding(vertical = 6.dp),
-            elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
-            shape = KiyoriUiShapes.control,
-            colors =
-                    CardDefaults.cardColors(
-                            containerColor = colorScheme.surface,
-                    )
+    val iconBitmap = remember(app.packageName, app.icon) {
+        app.icon?.toBitmap()?.asImageBitmap()
+    }
+    Surface(
+        onClick = onClick,
+        modifier = Modifier.fillMaxWidth(),
+        shape = KiyoriUiShapes.control,
+        color = colorScheme.surfaceContainerLow,
     ) {
         Row(
-                modifier = Modifier.fillMaxWidth().padding(16.dp),
-                verticalAlignment = Alignment.CenterVertically
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 9.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
         ) {
-            // 应用图标，添加圆形背景和阴影效果
-            Box(
-                    modifier =
-                            Modifier.size(40.dp)
-                                    .padding(end = 8.dp)
-                                    .background(
-                                            color = colorScheme.surfaceVariant.copy(alpha = 0.5f),
-                                            shape = CircleShape
-                                    )
-                                    .padding(4.dp),
-                    contentAlignment = Alignment.Center
-            ) {
-                val appIcon = app.icon
-                if (appIcon != null) {
-                    val bitmap = appIcon.toBitmap()
-                    Image(
-                            bitmap = bitmap.asImageBitmap(),
-                            contentDescription = app.name,
-                            modifier = Modifier.size(36.dp).clip(CircleShape)
-                    )
-                } else {
-                    Icon(
-                            imageVector = Icons.Outlined.Android,
-                            contentDescription = app.name,
-                            modifier = Modifier.size(32.dp),
-                            tint = kiyoriIconColor(Icons.Outlined.Android)
-                    )
+            if (iconBitmap != null) {
+                Image(
+                    bitmap = iconBitmap,
+                    contentDescription = app.name,
+                    modifier = Modifier.size(38.dp).clip(KiyoriUiShapes.small),
+                )
+            } else {
+                Box(
+                    modifier = Modifier.size(38.dp).background(colorScheme.surfaceContainerHigh, KiyoriUiShapes.small),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(Icons.Outlined.Android, app.name, Modifier.size(24.dp), tint = kiyoriIconColor(Icons.Outlined.Android))
                 }
             }
 
-            // 应用信息，改进布局和文字样式
-            Column(modifier = Modifier.weight(1f).padding(horizontal = 8.dp)) {
-                Text(
+            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Text(
                         text = app.name,
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.Bold,
+                        style = MaterialTheme.typography.bodyLarge,
+                        fontWeight = FontWeight.Medium,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
-                        color = colorScheme.onSurface
-                )
-
-                Spacer(modifier = Modifier.height(4.dp))
-
-                Text(
-                        text = app.packageName,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = colorScheme.onSurfaceVariant.copy(alpha = 0.8f),
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                )
-
-                if (app.isSystemApp) {
-                    Spacer(modifier = Modifier.height(4.dp))
-                    Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.Start
-                    ) {
-                        Box(
-                                modifier =
-                                        Modifier.size(8.dp)
-                                                .background(colorScheme.error, CircleShape)
-                        )
-                        Spacer(modifier = Modifier.width(4.dp))
-                        Text(
-                                                                    text = localizedResources.getString(R.string.toolbox_permissions_system_apps),
+                        color = colorScheme.onSurface,
+                        modifier = Modifier.weight(1f, fill = false),
+                    )
+                    if (app.isSystemApp) {
+                        Surface(shape = KiyoriUiShapes.extraSmall, color = colorScheme.surfaceContainerHigh) {
+                            Text(
+                                text = "系统",
                                 style = MaterialTheme.typography.labelSmall,
-                                color = colorScheme.error.copy(alpha = 0.8f),
-                        )
+                                color = colorScheme.onSurfaceVariant,
+                                modifier = Modifier.padding(horizontal = 5.dp, vertical = 1.dp),
+                            )
+                        }
                     }
                 }
+                Text(
+                    text = app.packageName,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
             }
-
-            // 查看权限按钮，使用更现代的图标按钮样式
-            KiyoriSemanticIconBadge(
-                    imageVector = Icons.Outlined.Security,
-                    tone = KiyoriSemanticTone.RED,
-                    contentDescription = localizedResources.getString(R.string.toolbox_permissions_view),
-                    containerSize = 40.dp,
-                    iconSize = 19.dp,
+            Icon(
+                imageVector = Icons.Outlined.ChevronRight,
+                contentDescription = null,
+                modifier = Modifier.size(20.dp),
+                tint = colorScheme.onSurfaceVariant,
             )
         }
     }
@@ -927,144 +819,58 @@ fun PermissionItem(
     groupTone: KiyoriSemanticTone,
     enabled: Boolean,
 ) {
-    val context = LocalContext.current
-    val localizedResources = LocalResources.current
-    val groupColors = groupTone.resolveColors()
-    val statusTone =
-        if (permission.granted) KiyoriSemanticTone.GREEN else KiyoriSemanticTone.RED
-    val statusColors = statusTone.resolveColors()
-    val animatedElevation by
-            animateDpAsState(
-                    targetValue = if (permission.granted) 2.dp else 0.dp,
-                    label = "elevation animation"
-            )
-
-    Card(
-            modifier =
-                    Modifier.fillMaxWidth()
-                            .padding(vertical = 6.dp, horizontal = 2.dp)
-                            .shadow(
-                                    elevation = animatedElevation,
-                                    shape = KiyoriUiShapes.control
-                            ),
-            shape = KiyoriUiShapes.control,
-            elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
-            colors =
-                    CardDefaults.cardColors(
-                            containerColor =
-                                    if (permission.granted) colorScheme.surface
-                                    else colorScheme.surfaceVariant.copy(alpha = 0.7f)
-                    )
+    val warningColors = KiyoriSemanticTone.ORANGE.resolveColors()
+    Surface(
+        modifier = Modifier.fillMaxWidth().padding(vertical = 3.dp),
+        shape = KiyoriUiShapes.control,
+        color = if (permission.granted) colorScheme.surfaceContainerLow else colorScheme.surfaceContainerLowest,
     ) {
-        Column {
-            // 添加一个彩色条来指示权限组
-            Box(
-                    modifier =
-                            Modifier.fillMaxWidth()
-                                    .height(4.dp)
-                                    .background(
-                                            color =
-                                                    groupColors.icon.copy(
-                                                            alpha =
-                                                                    if (permission.granted) 0.9f
-                                                                    else 0.4f
-                                                    )
-                                    )
-            )
-
-            Row(
-                    modifier = Modifier.fillMaxWidth().padding(16.dp),
-                    verticalAlignment = Alignment.CenterVertically
-            ) {
-                // 左侧显示权限状态图标
-                Box(
-                        modifier =
-                                Modifier.size(40.dp)
-                                        .background(
-                                                color =
-                                                        if (permission.granted)
-                                                                groupColors.container
-                                                        else colorScheme.surfaceVariant,
-                                                shape = CircleShape
-                                        ),
-                        contentAlignment = Alignment.Center
-                ) {
+        Row(
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 9.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Text(
+                        text = permission.name,
+                        style = MaterialTheme.typography.bodyMedium,
+                        fontWeight = FontWeight.Medium,
+                        color = if (permission.granted) colorScheme.onSurface else colorScheme.onSurface.copy(alpha = 0.78f),
+                        modifier = Modifier.weight(1f, fill = false),
+                    )
                     if (permission.dangerous) {
-                        Icon(
-                                imageVector = Icons.Outlined.WarningAmber,
-                                contentDescription = localizedResources.getString(R.string.dangerous_permission),
-                                tint =
-                                        KiyoriSemanticTone.ORANGE
-                                            .resolveColors()
-                                            .icon
-                                            .copy(alpha = if (permission.granted) 1f else 0.62f),
-                                modifier = Modifier.size(24.dp)
-                        )
-                    } else {
-                        Icon(
-                                imageVector =
-                                        if (permission.granted) Icons.Outlined.Check
-                                        else Icons.Outlined.Lock,
-                                contentDescription = if (permission.granted) localizedResources.getString(R.string.granted) else localizedResources.getString(R.string.not_granted),
-                                tint =
-                                        statusColors.icon,
-                                modifier = Modifier.size(24.dp)
-                        )
+                        Surface(shape = KiyoriUiShapes.extraSmall, color = warningColors.container) {
+                            Text(
+                                text = "敏感",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = warningColors.content,
+                                modifier = Modifier.padding(horizontal = 5.dp, vertical = 1.dp),
+                            )
+                        }
                     }
                 }
-
-                // 权限信息
-                Column(modifier = Modifier.weight(1f).padding(horizontal = 16.dp)) {
+                if (permission.description.isNotBlank()) {
                     Text(
-                            text = permission.name,
-                            style = MaterialTheme.typography.titleSmall,
-                            fontWeight = FontWeight.Medium,
-                            color =
-                                    if (permission.granted) colorScheme.onSurface
-                                    else colorScheme.onSurface.copy(alpha = 0.8f)
-                    )
-
-                    Spacer(modifier = Modifier.height(4.dp))
-
-                    Text(
-                            text = permission.description,
-                            style = MaterialTheme.typography.bodySmall,
-                            color =
-                                    if (permission.granted) colorScheme.onSurfaceVariant
-                                    else colorScheme.onSurfaceVariant.copy(alpha = 0.7f)
+                        text = permission.description,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = colorScheme.onSurfaceVariant,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
                     )
                 }
-
-                // 权限开关
-                Switch(
-                        checked = permission.granted,
-                        onCheckedChange = if (enabled) {
-                            { onToggle() }
-                        } else {
-                            null
-                        },
-                        thumbContent =
-                                if (permission.granted) {
-                                    {
-                                        Icon(
-                                                Icons.Outlined.Check,
-                                                contentDescription = null,
-                                                modifier = Modifier.size(SwitchDefaults.IconSize)
-                                        )
-                                    }
-                                } else null,
-                        colors =
-                                SwitchDefaults.colors(
-                                        checkedThumbColor = colorScheme.primary,
-                                        checkedTrackColor = colorScheme.primaryContainer,
-                                        checkedBorderColor = colorScheme.primary,
-                                        uncheckedThumbColor = colorScheme.surfaceVariant,
-                                        uncheckedTrackColor =
-                                                colorScheme.surfaceVariant.copy(alpha = 0.5f),
-                                        uncheckedBorderColor = colorScheme.outline
-                                )
+                Text(
+                    text = permission.rawName.removePrefix("android.permission."),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = colorScheme.onSurfaceVariant.copy(alpha = 0.72f),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
                 )
             }
+            Switch(
+                checked = permission.granted,
+                onCheckedChange = if (enabled) { { onToggle() } } else null,
+            )
         }
     }
 }

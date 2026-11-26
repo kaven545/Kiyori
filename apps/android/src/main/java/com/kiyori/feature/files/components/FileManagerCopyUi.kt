@@ -61,21 +61,29 @@ fun FileManagerCopyConfirmation(request: FileManagerCopyRequest?, onConfirm: () 
     val requestError = fileManagerTransferError(request)
     KiyoriAlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("$verb ${request.files.size} 个项目") },
+        title = { Text("$verb ${request.files.size} 项") },
         text = {
-            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 FileManagerLocationCard("来源", request.source)
                 FileManagerLocationCard("目标", request.destination)
-                Text(request.files.take(5).joinToString("\n") { it.name } +
-                    if (request.files.size > 5) "\n另有 ${request.files.size - 5} 项" else "")
-                Text(if (request.moveRequested) "移动成功后源项目不再保留。跨存储位置会先复制并校验，再删除来源；未完全完成的项目会单独列出。" else "复制后保留源项目。",
-                    style = MaterialTheme.typography.bodySmall)
-                Text("遇到同名项目时询问：替换、跳过或保留两份。未经选择，不会覆盖目标内容。", style = MaterialTheme.typography.bodySmall)
+                Surface(color = MaterialTheme.colorScheme.surfaceContainerLow, shape = KiyoriUiShapes.control) {
+                    Text(
+                        request.files.take(5).joinToString("\n") { it.name } +
+                            if (request.files.size > 5) "\n另有 ${request.files.size - 5} 项" else "",
+                        Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp),
+                        style = MaterialTheme.typography.bodySmall,
+                    )
+                }
+                Text(
+                    if (request.moveRequested) "移动后将移除源文件，遇同名项时询问。" else "复制并保留源文件，遇同名项时询问。",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
                 requestError?.let { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall) }
             }
         },
         confirmButton = { Button(onClick = onConfirm, enabled = requestError == null) { Text("开始$verb") } },
-        dismissButton = { TextButton(onClick = onDismiss) { Text(if (requestError == null) "取消" else "重新选择目录") } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text(if (requestError == null) "取消" else "重新选择") } },
     )
 }
 
@@ -111,45 +119,45 @@ fun FileManagerCopyConflictDialog(
                 ConflictMetadata("已存在项", conflict.existing, conflict.loading)
                 if (conflict.loading) LinearProgressIndicator(Modifier.fillMaxWidth())
                 val explanation = when {
-                    conflict.sameLocation -> "来源和目标是同一项目。请选择跳过或保留两份。"
-                    conflict.error != null -> "${conflict.error}。无法安全替换，仍可跳过或保留两份。"
-                    conflict.source != null && conflict.existing != null && conflict.source.directory != conflict.existing.directory -> "同名项目类型不同，不能相互替换。请选择跳过或保留两份。"
-                    conflict.directory -> "替换将移除目标文件夹原有全部内容，以来源文件夹完整替代，不合并。"
-                    else -> "替换会覆盖目标的现有内容。保留两份会自动添加“副本”及可用编号。"
+                    conflict.sameLocation -> "来源和目标相同，可跳过或保留两份。"
+                    conflict.error != null -> "${conflict.error}，可跳过或保留两份。"
+                    conflict.source != null && conflict.existing != null && conflict.source.directory != conflict.existing.directory -> "类型不同，无法替换。"
+                    conflict.directory -> "替换将清空目标文件夹原有内容。"
+                    else -> "替换将覆盖现有文件，保留两份会自动编号。"
                 }
                 Text(explanation, style = MaterialTheme.typography.bodySmall,
                     color = if (conflict.directory || conflict.error != null) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant)
                 OutlinedButton(onClick = { choose(FileManagerConflictAction.REPLACE) },
-                    enabled = conflict.canReplace && !submitted, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
+                    enabled = conflict.canReplace && !submitted, modifier = Modifier.fillMaxWidth().heightIn(min = 44.dp),
                     colors = ButtonDefaults.outlinedButtonColors(contentColor = MaterialTheme.colorScheme.error)) {
-                    Text("${verb}并替换${if (conflict.directory) "整个文件夹" else ""}")
+                    Text("${verb}并替换")
                 }
                 OutlinedButton(onClick = { choose(FileManagerConflictAction.SKIP) }, enabled = !submitted,
-                    modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) { Text("跳过此项") }
+                    modifier = Modifier.fillMaxWidth().heightIn(min = 44.dp)) { Text("跳过") }
                 Button(onClick = { choose(FileManagerConflictAction.KEEP_BOTH) }, enabled = !submitted,
-                    modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) { Text("${verb}但保留两份") }
-                Row(Modifier.fillMaxWidth().heightIn(min = 48.dp).toggleable(value = applyToFollowing, enabled = !submitted,
+                    modifier = Modifier.fillMaxWidth().heightIn(min = 44.dp)) { Text("保留两份") }
+                Row(Modifier.fillMaxWidth().heightIn(min = 44.dp).toggleable(value = applyToFollowing, enabled = !submitted,
                     role = Role.Checkbox, onValueChange = { applyToFollowing = it }), verticalAlignment = Alignment.CenterVertically) {
                     Checkbox(checked = applyToFollowing, onCheckedChange = null)
-                    Text("为后续${if (conflict.directory) "文件夹" else "文件"}冲突执行相同操作", Modifier.padding(start = 8.dp), style = MaterialTheme.typography.bodyMedium)
+                    Text("对其余冲突应用相同操作", Modifier.padding(start = 6.dp), style = MaterialTheme.typography.bodyMedium)
                 }
-                Text("仅对本次任务生效；类型不同或无法确认的项目仍会询问。", style = MaterialTheme.typography.bodySmall)
             }
         },
-        confirmButton = { TextButton(onClick = onStop) { Text("停止本次任务") } },
+        confirmButton = { TextButton(onClick = onStop) { Text("停止任务") } },
     )
 }
 
 @Composable
 private fun ConflictMetadata(label: String, info: FileInspectionData?, loading: Boolean) {
-    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        Text(label, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        Text(if (info == null) { if (loading) "正在读取…" else "属性不可用" } else {
-            val time = if (info.modified > 0) DateFormat.getDateTimeInstance(DateFormat.SHORT, DateFormat.SHORT).format(Date(info.modified)) else "修改时间未知"
-            "$time · ${formatFileSize(info.bytes)} · ${if (info.directory) "文件夹" else "文件"}"
-        }, style = MaterialTheme.typography.bodySmall)
-        if (info?.directory == true) Text("${info.files} 个文件 · ${info.directories - 1} 个子文件夹", style = MaterialTheme.typography.bodySmall)
-        info?.let { SelectionContainer { Text(it.path, style = MaterialTheme.typography.bodySmall) } }
+    Surface(color = MaterialTheme.colorScheme.surfaceContainerLow, shape = KiyoriUiShapes.control) {
+        Column(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Text(label, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text(if (info == null) { if (loading) "读取中…" else "不可用" } else {
+                val time = if (info.modified > 0) DateFormat.getDateTimeInstance(DateFormat.SHORT, DateFormat.SHORT).format(Date(info.modified)) else "时间未知"
+                "$time · ${formatFileSize(info.bytes)} · ${if (info.directory) "文件夹" else "文件"}"
+            }, style = MaterialTheme.typography.bodySmall)
+            if (info?.directory == true) Text("${info.files} 文件 · ${(info.directories - 1).coerceAtLeast(0)} 子文件夹", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
     }
 }
 

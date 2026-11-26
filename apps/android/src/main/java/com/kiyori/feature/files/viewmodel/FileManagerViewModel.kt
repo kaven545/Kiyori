@@ -525,6 +525,11 @@ class FileManagerViewModel(
     fun updateActionName(name: String) {
         if (actionState?.running == false && actionState?.unknown == false) actionState = actionState?.copy(outputName = name, error = null)
     }
+    fun updateActionPermanentDelete(permanent: Boolean) {
+        val state = actionState ?: return
+        if (state.running || state.unknown || state.results.isNotEmpty() || state.kind != FileManagerActionKind.DELETE) return
+        actionState = state.copy(permanentDelete = permanent)
+    }
     fun updateArchiveAction(destination: FileManagerLocation? = actionState?.archiveDestination,
         intoDirectory: Boolean = actionState?.archiveIntoDirectory ?: false,
         deleteSource: Boolean = actionState?.archiveDeleteSource ?: false,
@@ -572,7 +577,7 @@ class FileManagerViewModel(
 
     fun openActionRecycleBin() {
         val state = actionState ?: return
-        if (state.running || state.kind != FileManagerActionKind.DELETE || state.results.isEmpty()) return
+        if (state.running || state.kind != FileManagerActionKind.DELETE || state.permanentDelete || state.results.isEmpty()) return
         dismissAction()
         openRecycleBin()
     }
@@ -614,8 +619,10 @@ class FileManagerViewModel(
         actionState = state.copy(running = true, error = null)
         viewModelScope.launch {
             withContext(NonCancellable) {
+                val permanentDelete = state.kind == FileManagerActionKind.DELETE && (state.permanentDelete || state.location.environment == "linux")
                 val taskRecord = beginTaskRecord(when (state.kind) {
-                    FileManagerActionKind.DELETE -> "删除"; FileManagerActionKind.RESTORE -> "恢复"
+                    FileManagerActionKind.DELETE -> if (permanentDelete) "永久删除" else "删除"
+                    FileManagerActionKind.RESTORE -> "恢复"
                     FileManagerActionKind.PURGE -> "永久删除"; FileManagerActionKind.RENAME -> "重命名"
                     FileManagerActionKind.ZIP -> "压缩"; FileManagerActionKind.EXTRACT -> "解压"
                     else -> state.kind.name
@@ -637,7 +644,11 @@ class FileManagerViewModel(
                         val parameters = when (state.kind) {
                             FileManagerActionKind.DELETE, FileManagerActionKind.PURGE -> listOf(
                                 ToolParameter("path", source), ToolParameter("recursive", file.isDirectory.toString()),
-                                ToolParameter("delete_mode", if (state.kind == FileManagerActionKind.PURGE) "purge_recycled" else if (state.location.environment == "linux") "checked" else "recycle"),
+                                ToolParameter("delete_mode", when {
+                                    state.kind == FileManagerActionKind.PURGE -> "purge_recycled"
+                                    permanentDelete -> "checked"
+                                    else -> "recycle"
+                                }),
                                 ToolParameter("fingerprint", requireNotNull(state.inspections[file.name]).fingerprint),
                             )
                             FileManagerActionKind.RESTORE -> listOf(ToolParameter("source", source), ToolParameter("destination", target), ToolParameter("move_mode", "restore_recycled"),
@@ -705,7 +716,7 @@ class FileManagerViewModel(
                         state.files.map { it.name.substringBeforeLast('/', "") }.filter { it.isNotEmpty() }.distinct().forEach {
                             refreshLocation(FileManagerLocation(fileManagerJoinPath(state.location.path, it), state.location.environment))
                         }
-                        if (state.kind == FileManagerActionKind.DELETE) refreshLocation(FileManagerLocation("/回收站", "recycle"))
+                        if (state.kind == FileManagerActionKind.DELETE && !permanentDelete) refreshLocation(FileManagerLocation("/回收站", "recycle"))
                         if (state.kind == FileManagerActionKind.RESTORE) state.files.mapNotNull { it.recycledOriginalPath?.substringBeforeLast('/') }.distinct().forEach { parent ->
                             refreshLocation(FileManagerLocation(parent, null))
                         }

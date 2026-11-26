@@ -118,6 +118,8 @@ internal fun WebSessionPageSourceEditor(
 ) {
     var nativeEditor by remember { mutableStateOf<NativeCodeEditor?>(null) }
     var searchVisible by remember { mutableStateOf(false) }
+    var replaceVisible by remember { mutableStateOf(false) }
+    var searchIgnoreCase by remember { mutableStateOf(true) }
     var searchQuery by remember { mutableStateOf("") }
     var replacement by remember { mutableStateOf("") }
     var lastMatchStart by remember { mutableIntStateOf(-1) }
@@ -204,6 +206,7 @@ internal fun WebSessionPageSourceEditor(
             if (!compact) PageSourceEditorMetadata(
                 state = state,
                 layoutStats = layoutStats,
+                interactionState = editorInteractionState,
                 softWrap = softWrap,
                 onDismissLongLineWarning = { longLineWarningVisible = false },
                 longLineWarningVisible = longLineWarningVisible,
@@ -234,17 +237,36 @@ internal fun WebSessionPageSourceEditor(
             }
 
             if (searchVisible && content != null) {
+                val matchCount = remember(content, searchQuery, searchIgnoreCase) {
+                    if (searchQuery.isEmpty()) 0
+                    else countPageSourceMatches(content, searchQuery, searchIgnoreCase)
+                }
+                val currentMatchOrdinal = remember(content, searchQuery, searchIgnoreCase, lastMatchStart) {
+                    if (searchQuery.isEmpty() || lastMatchStart < 0) 0
+                    else pageSourceMatchOrdinal(content, searchQuery, lastMatchStart, searchIgnoreCase)
+                }
                 PageSourceEditorSearchBar(
                     query = searchQuery,
                     replacement = replacement,
+                    replaceVisible = replaceVisible,
+                    ignoreCase = searchIgnoreCase,
+                    matchCount = matchCount,
+                    currentMatchOrdinal = currentMatchOrdinal,
                     onQueryChanged = {
                         searchQuery = it
                         lastMatchStart = -1
                         lastMatchEnd = -1
                     },
                     onReplacementChanged = { replacement = it },
+                    onToggleReplaceVisible = { replaceVisible = !replaceVisible },
+                    onToggleIgnoreCase = {
+                        searchIgnoreCase = !searchIgnoreCase
+                        lastMatchStart = -1
+                        lastMatchEnd = -1
+                    },
                     onClose = {
                         searchVisible = false
+                        replaceVisible = false
                         lastMatchStart = -1
                         lastMatchEnd = -1
                     },
@@ -255,6 +277,7 @@ internal fun WebSessionPageSourceEditor(
                                 source = content,
                                 query = searchQuery,
                                 previousEnd = lastMatchEnd,
+                                ignoreCase = searchIgnoreCase,
                             )
                         lastMatchStart = match?.start ?: -1
                         lastMatchEnd = match?.end ?: -1
@@ -266,6 +289,7 @@ internal fun WebSessionPageSourceEditor(
                                 source = content,
                                 query = searchQuery,
                                 currentStart = lastMatchStart,
+                                ignoreCase = searchIgnoreCase,
                             )
                         lastMatchStart = match?.start ?: -1
                         lastMatchEnd = match?.end ?: -1
@@ -276,6 +300,7 @@ internal fun WebSessionPageSourceEditor(
                                 source = content,
                                 query = searchQuery,
                                 previousEnd = lastMatchEnd,
+                                ignoreCase = searchIgnoreCase,
                             )
                         if (match != null) {
                             nativeEditor?.replaceRange(
@@ -290,7 +315,7 @@ internal fun WebSessionPageSourceEditor(
                     },
                     onReplaceAll = {
                         if (searchQuery.isNotEmpty()) {
-                            val replaced = content.replace(searchQuery, replacement)
+                            val replaced = content.replace(searchQuery, replacement, ignoreCase = searchIgnoreCase)
                             if (replaced != content) {
                                 nativeEditor?.replaceAllText(replaced)
                             }
@@ -682,6 +707,7 @@ private fun PageSourceEditorHeader(
 private fun PageSourceEditorMetadata(
     state: WebSessionPageSourceState,
     layoutStats: BrowserPageSourceLayoutStats,
+    interactionState: EditorInteractionState,
     softWrap: Boolean,
     longLineWarningVisible: Boolean,
     onDismissLongLineWarning: () -> Unit,
@@ -700,64 +726,50 @@ private fun PageSourceEditorMetadata(
             state.isRetainedEdit -> stringResource(R.string.web_session_source_status_retained)
             else -> stringResource(R.string.web_session_source_status_live_dom)
         }
+    val cursorText =
+        if (interactionState.selectionCharacters > 0) {
+            "已选 ${interactionState.selectionCharacters}"
+        } else {
+            "L${interactionState.cursorLine}:${interactionState.cursorColumn}"
+        }
     Surface(
         modifier = Modifier.fillMaxWidth(),
         color = MaterialTheme.colorScheme.surfaceContainerLow,
     ) {
-        Column {
+        Row(
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
             Text(
-                text =
-                    stringResource(
-                        R.string.web_session_source_metadata,
-                        stateLabel,
-                        host,
-                        content?.length ?: 0,
-                        layoutStats.lineCount,
-                    ),
-                modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+                text = "$stateLabel · $host · ${layoutStats.lineCount}行 · ${content?.length ?: 0}字",
+                modifier = Modifier.weight(1f),
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 style = MaterialTheme.typography.labelSmall,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
-            if (layoutStats.longLineCount > 0 && longLineWarningVisible) {
+            if (layoutStats.longLineCount > 0 && longLineWarningVisible && !softWrap) {
                 val warningColors = KiyoriSemanticTone.ORANGE.resolveColors()
                 Surface(
-                    modifier = Modifier.fillMaxWidth(),
+                    shape = KiyoriUiShapes.extraSmall,
                     color = warningColors.container,
-                    contentColor = warningColors.content,
+                    modifier = Modifier.clickable(onClick = onDismissLongLineWarning),
                 ) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Text(
-                            text =
-                                stringResource(
-                                    if (softWrap) {
-                                        R.string.web_session_source_long_lines_wrapped
-                                    } else {
-                                        R.string.web_session_source_long_lines_horizontal
-                                    },
-                                    layoutStats.longLineCount,
-                                    layoutStats.longestLineCharacters,
-                                ),
-                            modifier = Modifier.weight(1f).padding(start = 12.dp, top = 6.dp, bottom = 6.dp),
-                            style = MaterialTheme.typography.bodySmall,
-                        )
-                        IconButton(
-                            onClick = onDismissLongLineWarning,
-                            modifier = Modifier.size(40.dp),
-                        ) {
-                            Icon(
-                                imageVector = Icons.Outlined.Close,
-                                contentDescription = stringResource(R.string.close),
-                                modifier = Modifier.size(17.dp),
-                            )
-                        }
-                    }
+                    Text(
+                        text = "${layoutStats.longLineCount}长行 ×",
+                        modifier = Modifier.padding(horizontal = 5.dp, vertical = 1.dp),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = warningColors.content,
+                    )
                 }
             }
+            Text(
+                text = cursorText,
+                style = MaterialTheme.typography.labelSmall,
+                fontFamily = FontFamily.Monospace,
+                color = MaterialTheme.colorScheme.primary,
+            )
         }
     }
 }
@@ -785,21 +797,15 @@ private fun PageSourceEditorCommandBar(
                 Modifier
                     .fillMaxWidth()
                     .horizontalScroll(rememberScrollState())
-                    .padding(horizontal = 8.dp, vertical = 3.dp),
+                    .padding(horizontal = 8.dp, vertical = 4.dp),
             horizontalArrangement = Arrangement.spacedBy(6.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             PageSourceCommandChip(
-                label = stringResource(R.string.web_session_source_horizontal_browse),
-                selected = !softWrap,
-                enabled = true,
-                onClick = { onSoftWrapChanged(false) },
-            )
-            PageSourceCommandChip(
                 label = stringResource(R.string.web_session_source_soft_wrap),
                 selected = softWrap,
                 enabled = true,
-                onClick = { onSoftWrapChanged(true) },
+                onClick = { onSoftWrapChanged(!softWrap) },
             )
             PageSourceCommandChip(
                 label = stringResource(R.string.web_session_userscript_editor_undo),
@@ -828,30 +834,6 @@ private fun PageSourceEditorCommandBar(
                 enabled = true,
                 onClick = onJumpToLine,
             )
-            Surface(
-                shape = KiyoriUiShapes.control,
-                color = MaterialTheme.colorScheme.surfaceContainerHighest,
-                contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
-            ) {
-                Text(
-                    text =
-                        if (interactionState.selectionCharacters > 0) {
-                            stringResource(
-                                R.string.web_session_source_selected_characters,
-                                interactionState.selectionCharacters,
-                            )
-                        } else {
-                            stringResource(
-                                R.string.web_session_source_cursor_position,
-                                interactionState.cursorLine,
-                                interactionState.cursorColumn,
-                            )
-                        },
-                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
-                    style = MaterialTheme.typography.labelMedium,
-                    maxLines = 1,
-                )
-            }
         }
     }
 }
@@ -868,11 +850,11 @@ private fun PageSourceCommandChip(
     Surface(
         modifier =
             Modifier
-                .heightIn(min = 48.dp)
+                .heightIn(min = 34.dp)
                 .alpha(if (enabled) 1f else 0.38f)
                 .semantics { this.selected = selected }
                 .clickable(enabled = enabled, onClick = onClick),
-        shape = KiyoriUiShapes.control,
+        shape = KiyoriUiShapes.small,
         color =
             if (selected) {
                 selectedColors.container
@@ -887,20 +869,20 @@ private fun PageSourceCommandChip(
             },
     ) {
         Row(
-            modifier = Modifier.padding(horizontal = 10.dp),
-            horizontalArrangement = Arrangement.spacedBy(5.dp),
+            modifier = Modifier.padding(horizontal = 9.dp, vertical = 6.dp),
+            horizontalArrangement = Arrangement.spacedBy(4.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             icon?.let { imageVector ->
                 Icon(
                     imageVector = imageVector,
                     contentDescription = null,
-                    modifier = Modifier.size(16.dp),
+                    modifier = Modifier.size(15.dp),
                 )
             }
             Text(
                 text = label,
-                style = MaterialTheme.typography.labelMedium,
+                style = MaterialTheme.typography.labelSmall,
                 fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
                 maxLines = 1,
             )
@@ -994,8 +976,14 @@ private fun PageSourceFooterAction(
 private fun PageSourceEditorSearchBar(
     query: String,
     replacement: String,
+    replaceVisible: Boolean,
+    ignoreCase: Boolean,
+    matchCount: Int,
+    currentMatchOrdinal: Int,
     onQueryChanged: (String) -> Unit,
     onReplacementChanged: (String) -> Unit,
+    onToggleReplaceVisible: () -> Unit,
+    onToggleIgnoreCase: () -> Unit,
     onClose: () -> Unit,
     onFindPrevious: () -> Unit,
     onFindNext: () -> Unit,
@@ -1003,6 +991,7 @@ private fun PageSourceEditorSearchBar(
     onReplaceAll: () -> Unit,
     replacementEnabled: Boolean,
 ) {
+    val accentColors = WebSessionBrowserMenuTone.PAGE_SOURCE.resolveColors()
     Column(
         modifier =
             Modifier
@@ -1012,8 +1001,8 @@ private fun PageSourceEditorSearchBar(
         verticalArrangement = Arrangement.spacedBy(6.dp),
     ) {
         Row(
-            modifier = Modifier.fillMaxWidth().heightIn(min = KiyoriSearchGeometry.fieldHeight.dp),
-            horizontalArrangement = Arrangement.spacedBy(6.dp),
+            modifier = Modifier.fillMaxWidth().heightIn(min = 38.dp),
+            horizontalArrangement = Arrangement.spacedBy(4.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             PageSourceCompactField(
@@ -1022,48 +1011,79 @@ private fun PageSourceEditorSearchBar(
                 placeholder = stringResource(R.string.web_session_userscript_editor_find),
                 modifier = Modifier.weight(1f),
             )
+            if (query.isNotEmpty()) {
+                Text(
+                    text = if (matchCount == 0) "0" else if (currentMatchOrdinal > 0) "$currentMatchOrdinal/$matchCount" else "$matchCount",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = if (matchCount == 0) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(horizontal = 4.dp),
+                )
+            }
+            Surface(
+                modifier = Modifier.height(32.dp).clickable(onClick = onToggleIgnoreCase),
+                shape = KiyoriUiShapes.small,
+                color = if (!ignoreCase) accentColors.container else MaterialTheme.colorScheme.surfaceContainerLow,
+            ) {
+                Box(Modifier.padding(horizontal = 7.dp), contentAlignment = Alignment.Center) {
+                    Text(
+                        text = "Aa",
+                        style = MaterialTheme.typography.labelSmall,
+                        fontWeight = FontWeight.SemiBold,
+                        color = if (!ignoreCase) accentColors.icon else MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            }
             PageSourceSearchAction(
                 label = stringResource(R.string.web_session_userscript_editor_previous),
                 icon = Icons.Filled.KeyboardArrowUp,
                 onClick = onFindPrevious,
-                enabled = query.isNotEmpty(),
+                enabled = query.isNotEmpty() && matchCount > 0,
             )
             PageSourceSearchAction(
                 label = stringResource(R.string.web_session_userscript_editor_next),
                 icon = Icons.Filled.KeyboardArrowDown,
                 onClick = onFindNext,
-                enabled = query.isNotEmpty(),
+                enabled = query.isNotEmpty() && matchCount > 0,
             )
-            IconButton(onClick = onClose) {
+            PageSourceSearchAction(
+                label = stringResource(R.string.web_session_userscript_editor_replace),
+                icon = Icons.Outlined.FindReplace,
+                onClick = onToggleReplaceVisible,
+                enabled = replacementEnabled,
+            )
+            IconButton(onClick = onClose, modifier = Modifier.size(34.dp)) {
                 Icon(
                     imageVector = Icons.Outlined.Close,
                     contentDescription = stringResource(R.string.close),
+                    modifier = Modifier.size(18.dp),
                 )
             }
         }
-        Row(
-            modifier = Modifier.fillMaxWidth().heightIn(min = KiyoriSearchGeometry.fieldHeight.dp),
-            horizontalArrangement = Arrangement.spacedBy(6.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            PageSourceCompactField(
-                value = replacement,
-                onValueChange = onReplacementChanged,
-                placeholder = stringResource(R.string.web_session_userscript_editor_replace),
-                modifier = Modifier.weight(1f),
-            )
-            PageSourceSearchAction(
-                label = stringResource(R.string.web_session_userscript_editor_replace_next),
-                icon = Icons.Outlined.FindReplace,
-                onClick = onReplaceNext,
-                enabled = query.isNotEmpty() && replacementEnabled,
-            )
-            PageSourceSearchAction(
-                label = stringResource(R.string.web_session_userscript_editor_replace_all),
-                icon = Icons.Outlined.DoneAll,
-                onClick = onReplaceAll,
-                enabled = query.isNotEmpty() && replacementEnabled,
-            )
+        if (replaceVisible) {
+            Row(
+                modifier = Modifier.fillMaxWidth().heightIn(min = 38.dp),
+                horizontalArrangement = Arrangement.spacedBy(4.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                PageSourceCompactField(
+                    value = replacement,
+                    onValueChange = onReplacementChanged,
+                    placeholder = stringResource(R.string.web_session_userscript_editor_replace),
+                    modifier = Modifier.weight(1f),
+                )
+                PageSourceSearchAction(
+                    label = stringResource(R.string.web_session_userscript_editor_replace_next),
+                    icon = Icons.Outlined.FindReplace,
+                    onClick = onReplaceNext,
+                    enabled = query.isNotEmpty() && matchCount > 0 && replacementEnabled,
+                )
+                PageSourceSearchAction(
+                    label = stringResource(R.string.web_session_userscript_editor_replace_all),
+                    icon = Icons.Outlined.DoneAll,
+                    onClick = onReplaceAll,
+                    enabled = query.isNotEmpty() && matchCount > 0 && replacementEnabled,
+                )
+            }
         }
     }
 }
@@ -1169,8 +1189,9 @@ private fun selectNextPageSourceMatch(
     source: String,
     query: String,
     previousEnd: Int,
+    ignoreCase: Boolean = false,
 ): PageSourceMatch? {
-    val match = findNextPageSourceMatch(source, query, previousEnd)
+    val match = findNextPageSourceMatch(source, query, previousEnd, ignoreCase)
     if (match != null) {
         editor?.selectRange(match.start, match.end)
     }
@@ -1182,8 +1203,9 @@ private fun selectPreviousPageSourceMatch(
     source: String,
     query: String,
     currentStart: Int,
+    ignoreCase: Boolean = false,
 ): PageSourceMatch? {
-    val match = findPreviousPageSourceMatch(source, query, currentStart)
+    val match = findPreviousPageSourceMatch(source, query, currentStart, ignoreCase)
     if (match != null) {
         editor?.selectRange(match.start, match.end)
     }
@@ -1194,13 +1216,14 @@ internal fun findNextPageSourceMatch(
     source: String,
     query: String,
     previousEnd: Int,
+    ignoreCase: Boolean = false,
 ): PageSourceMatch? {
     if (query.isEmpty()) {
         return null
     }
     val searchFrom = previousEnd.coerceAtLeast(0)
-    val next = source.indexOf(query, startIndex = searchFrom)
-    val start = if (next >= 0) next else source.indexOf(query)
+    val next = source.indexOf(query, startIndex = searchFrom, ignoreCase = ignoreCase)
+    val start = if (next >= 0) next else source.indexOf(query, ignoreCase = ignoreCase)
     return if (start >= 0) PageSourceMatch(start, start + query.length) else null
 }
 
@@ -1208,6 +1231,7 @@ internal fun findPreviousPageSourceMatch(
     source: String,
     query: String,
     currentStart: Int,
+    ignoreCase: Boolean = false,
 ): PageSourceMatch? {
     if (query.isEmpty()) {
         return null
@@ -1218,7 +1242,31 @@ internal fun findPreviousPageSourceMatch(
         } else {
             source.length
         }
-    val previous = source.lastIndexOf(query, startIndex = searchBefore)
-    val start = if (previous >= 0) previous else source.lastIndexOf(query)
+    val previous = source.lastIndexOf(query, startIndex = searchBefore, ignoreCase = ignoreCase)
+    val start = if (previous >= 0) previous else source.lastIndexOf(query, ignoreCase = ignoreCase)
     return if (start >= 0) PageSourceMatch(start, start + query.length) else null
+}
+
+private fun countPageSourceMatches(source: String, query: String, ignoreCase: Boolean): Int {
+    if (query.isEmpty()) return 0
+    var count = 0
+    var index = source.indexOf(query, startIndex = 0, ignoreCase = ignoreCase)
+    while (index >= 0) {
+        count++
+        index = source.indexOf(query, startIndex = index + query.length, ignoreCase = ignoreCase)
+    }
+    return count
+}
+
+private fun pageSourceMatchOrdinal(source: String, query: String, targetStart: Int, ignoreCase: Boolean): Int {
+    if (query.isEmpty() || targetStart < 0) return 0
+    var ordinal = 0
+    var index = source.indexOf(query, startIndex = 0, ignoreCase = ignoreCase)
+    while (index >= 0) {
+        ordinal++
+        if (index == targetStart) return ordinal
+        if (index > targetStart) break
+        index = source.indexOf(query, startIndex = index + query.length, ignoreCase = ignoreCase)
+    }
+    return 0
 }

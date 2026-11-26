@@ -32,52 +32,50 @@ internal fun FileManagerHiddenDrawer(model: FileManagerViewModel, onDismiss: () 
     var error by remember { mutableStateOf<String?>(null) }
     var notice by remember { mutableStateOf<String?>(null) }
     KiyoriModalBottomDrawer(onDismissRequest = onDismiss) { dismiss ->
-        Row(Modifier.fillMaxWidth().padding(start = 20.dp, end = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-            Text("隐藏文件", Modifier.weight(1f), style = MaterialTheme.typography.titleLarge)
-            IconButton(onClick = dismiss) { Icon(Icons.Outlined.Close, "关闭隐藏文件") }
+        Row(Modifier.fillMaxWidth().padding(start = 20.dp, end = 8.dp, top = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text("隐藏文件", Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
+            IconButton(onClick = dismiss) { Icon(Icons.Outlined.Close, "关闭") }
         }
-        LazyColumn(Modifier.weight(1f).fillMaxWidth(), contentPadding = PaddingValues(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        LazyColumn(Modifier.weight(1f).fillMaxWidth(), contentPadding = PaddingValues(horizontal = 20.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             item {
-                Text("控制双栏中的项目显示。手动隐藏仅在 Kiyori 生效，不改变文件，也不提供加密保护。",
+                Text("仅在应用内隐藏，不影响真实文件。",
                     style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
-            item { HiddenSwitch("显示隐藏文件", "显示以“.”开头的文件和文件夹", model.showHiddenFiles, model::setShowDotHidden) }
-            item { HiddenSwitch("显示系统隐藏文件", "显示含“.nomedia”的文件夹中的媒体文件", model.showSystemHiddenFiles, model::setShowSystemHidden) }
-            item { HiddenSwitch("显示手动隐藏文件", "临时查看清单中的项目，清单仍保留", model.showManuallyHiddenFiles, model::setShowManuallyHidden) }
+            item { HiddenSwitch("显示以 . 开头的文件", "常规隐藏文件与文件夹", model.showHiddenFiles, model::setShowDotHidden) }
+            item { HiddenSwitch("显示系统隐藏媒体", "含 .nomedia 目录内的媒体", model.showSystemHiddenFiles, model::setShowSystemHidden) }
+            item { HiddenSwitch("临时显示手动隐藏项", "查看清单内容，不移出清单", model.showManuallyHiddenFiles, model::setShowManuallyHidden) }
             item {
                 val count = model.selectedFiles.size
-                Button(onClick = { model.hideSelectedFiles(); notice = "已隐藏 $count 项，可在下方恢复显示" },
+                Button(onClick = { model.hideSelectedFiles(); notice = "已隐藏 $count 项" },
                     enabled = count > 0 && !model.isWriting && model.activePaneState.environment != "recycle",
-                    modifier = Modifier.fillMaxWidth()) { Text(if (count > 0) "隐藏所选 $count 项" else "先在列表中选择项目") }
-                if (model.activePaneState.environment == "recycle") Text("回收站不隐藏项目，便于找回文件。", style = MaterialTheme.typography.bodySmall)
-                notice?.let { Text(it, Modifier.padding(top = 8.dp), style = MaterialTheme.typography.bodySmall) }
+                    modifier = Modifier.fillMaxWidth()) { Text(if (count > 0) "隐藏所选 $count 项" else "未选择文件") }
+                notice?.let { Text(it, Modifier.padding(top = 6.dp), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary) }
             }
-            item { Text("手动隐藏清单 · ${model.manuallyHiddenFiles.size}", style = MaterialTheme.typography.titleSmall) }
+            item { Text("已隐藏 · ${model.manuallyHiddenFiles.size}", style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary) }
             if (model.manuallyHiddenFiles.isEmpty()) item {
-                Text("暂无手动隐藏项。返回列表选择文件或文件夹后，在这里隐藏。", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text("暂无手动隐藏项", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
             items(model.manuallyHiddenFiles.sortedWith(compareBy({ it.environment.orEmpty() }, { it.path })), key = { "${it.environment.orEmpty().length}:${it.environment.orEmpty()}${it.path}" }) { entry ->
-                OutlinedCard(Modifier.fillMaxWidth()) {
-                    Column(Modifier.padding(12.dp)) {
-                        Text(entry.path.substringAfterLast('/'), style = MaterialTheme.typography.titleSmall, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                        Text(entry.path, style = MaterialTheme.typography.bodySmall)
-                        Text(when (entry.environment) { null -> "手机存储"; "linux" -> "Ubuntu"; else -> entry.environment },
-                            style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-                            TextButton({ editing = entry; path = entry.path; error = null }) { Icon(Icons.Outlined.Edit, null, Modifier.size(18.dp)); Spacer(Modifier.width(6.dp)); Text("编辑路径") }
-                            TextButton({ model.removeHiddenEntry(entry) }) { Icon(Icons.Outlined.Visibility, null, Modifier.size(18.dp)); Spacer(Modifier.width(6.dp)); Text("取消隐藏") }
+                Surface(Modifier.fillMaxWidth(), shape = com.kiyori.design.theme.KiyoriUiShapes.control, color = MaterialTheme.colorScheme.surfaceContainerLow) {
+                    Column(Modifier.padding(horizontal = 12.dp, vertical = 10.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                            Column(Modifier.weight(1f)) {
+                                Text(entry.path.substringAfterLast('/'), style = MaterialTheme.typography.bodyMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                Text(entry.path, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            }
+                            IconButton({ editing = entry; path = entry.path; error = null }) { Icon(Icons.Outlined.Edit, "编辑路径", Modifier.size(18.dp)) }
+                            IconButton({ model.removeHiddenEntry(entry) }) { Icon(Icons.Outlined.Visibility, "取消隐藏", Modifier.size(18.dp)) }
                         }
                     }
                 }
             }
         }
         editing?.let { original ->
-            KiyoriAlertDialog(onDismissRequest = { editing = null }, title = { Text("编辑隐藏路径") },
+            KiyoriAlertDialog(onDismissRequest = { editing = null }, title = { Text("编辑路径") },
                 properties = DialogProperties(dismissOnClickOutside = false),
                 text = { Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text("只修改隐藏清单。文件已移动时，可更新为它的新路径。", style = MaterialTheme.typography.bodySmall)
                     KiyoriOutlinedTextField(path, { path = it; error = null }, Modifier.fillMaxWidth(), label = { Text("完整路径") },
-                        isError = error != null, supportingText = { error?.let { Text(it) } }, minLines = 2, maxLines = 5)
+                        isError = error != null, supportingText = error?.let { err -> { Text(err) } }, minLines = 2, maxLines = 4)
                 } },
                 confirmButton = { TextButton({
                     try { model.editHiddenEntry(original, path); editing = null }

@@ -46,21 +46,22 @@ fun FileManagerNewEntryDialog(
     KiyoriAlertDialog(
         onDismissRequest = { if (!isCreating) onDismiss() },
         properties = DialogProperties(dismissOnBackPress = !isCreating, dismissOnClickOutside = false),
-        title = { Text("创建新项目") },
+        title = { Text("新建") },
         text = {
-            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                location?.let { FileManagerLocationCard("创建位置", it) }
+            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                location?.let { FileManagerLocationCard("目录", it) }
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     FilterChip(selected = folder, onClick = { folder = true }, label = { Text("文件夹") }, enabled = !isCreating && !unknown)
                     FilterChip(selected = !folder, onClick = { folder = false }, label = { Text("空白文件") }, enabled = !isCreating && !unknown)
                 }
+                val err = error ?: if (entryName.isNotEmpty()) validation else null
                 KiyoriOutlinedTextField(
                     value = entryName,
                     onValueChange = onEntryNameChange,
                     enabled = !isCreating && !unknown,
-                    label = { Text(if (folder) "文件夹名称" else "文件名称（包含扩展名）") },
-                    supportingText = { Text(error ?: validation ?: if (folder) "在当前目录创建" else "按输入名称创建，不自动添加扩展名") },
-                    isError = error != null || (entryName.isNotEmpty() && validation != null),
+                    label = { Text(if (folder) "文件夹名称" else "文件名（含扩展名）") },
+                    supportingText = err?.let { msg -> { Text(msg) } },
+                    isError = err != null,
                     singleLine = true,
                     keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
                     keyboardActions = KeyboardActions(onDone = {
@@ -74,8 +75,8 @@ fun FileManagerNewEntryDialog(
             Button(
                 enabled = !isCreating && !unknown && validation == null,
                 onClick = { if (folder) onCreateFolder() else onCreateFile() },
-            ) { Text(if (isCreating) "正在创建…" else "创建") }
+            ) { Text(if (isCreating) "创建中…" else "创建") }
         },
-        dismissButton = { TextButton(onClick = onDismiss, enabled = !isCreating) { Text(if (unknown) "关闭并检查" else "取消") } },
+        dismissButton = { TextButton(onClick = onDismiss, enabled = !isCreating) { Text(if (unknown) "关闭" else "取消") } },
     )
 }

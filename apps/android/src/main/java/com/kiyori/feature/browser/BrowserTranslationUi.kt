@@ -173,13 +173,29 @@ internal fun BrowserTranslationUi(tools: BrowserPageTools, webView: WebView, doc
             finally { saving = false }
         }
     }
+    fun swapLanguages() {
+        val old = config ?: return
+        if (old.source == "auto" || old.source == old.target) return
+        val candidate = old.copy(source = old.target, target = old.source)
+        menu = null
+        enabled = false; saving = true
+        scope.launch {
+            try {
+                validateTranslationConfig(candidate); store.save(candidate)
+                config = candidate; configError = null
+                if (!showSettings) { enabled = true; revision++ }
+            } catch (cancelled: CancellationException) { throw cancelled }
+            catch (_: Exception) { configError = "切换语言失败" }
+            finally { saving = false }
+        }
+    }
     if (showSettings) BrowserTranslationSettingsSheet(config, configError, saving,
         onSave = { candidate ->
             try {
                 validateTranslationConfig(candidate); store.save(candidate)
                 config = candidate; configError = null; startAfterSettings = true; true
             } catch (cancelled: CancellationException) { throw cancelled }
-            catch (_: Exception) { configError = "保存失败，请检查接口、语言、必填项或设备安全存储"; false }
+            catch (_: Exception) { configError = "保存失败，请检查接口、语言或密钥"; false }
         },
         onClear = {
             try { store.clear(); config = null; configError = null; enabled = false; startAfterSettings = false; true }
@@ -192,9 +208,13 @@ internal fun BrowserTranslationUi(tools: BrowserPageTools, webView: WebView, doc
         })
     if (!showSettings) BrowserTranslationBar(config, menu, running, progress, enabled, collapsed,
         canChoose = config != null && loaded && !saving && configError == null,
-        message = configError ?: error ?: if (loaded && config == null) "尚未配置翻译服务，请点击设置" else null,
+        message = configError ?: error ?: if (loaded && config == null) "尚未配置翻译服务，请先设置" else null,
+        hasError = configError != null || error != null,
         onMenu = { menu = if (menu == it) null else it }, onSelect = ::selectLanguage,
+        onSwapLanguages = ::swapLanguages,
+        onRetry = { error = null; monitorFailed = false; enabled = true; revision++ },
         onToggle = { enabled = !enabled; menu = null }, onExpand = { collapsed = false },
+        onCollapse = { collapsed = true; menu = null },
         onSettings = { enabled = false; menu = null; showSettings = true },
         onClose = { tools.selected = null }, onDismissMenu = { menu = null })
 }
@@ -202,9 +222,10 @@ internal fun BrowserTranslationUi(tools: BrowserPageTools, webView: WebView, doc
 @Composable
 private fun BrowserTranslationBar(
     config: BrowserTranslationConfig?, menu: BrowserTranslationLanguageMenu?, running: Boolean, progress: Float,
-    enabled: Boolean, collapsed: Boolean, canChoose: Boolean, message: String?,
+    enabled: Boolean, collapsed: Boolean, canChoose: Boolean, message: String?, hasError: Boolean,
     onMenu: (BrowserTranslationLanguageMenu) -> Unit, onSelect: (Boolean, String) -> Unit,
-    onToggle: () -> Unit, onExpand: () -> Unit, onSettings: () -> Unit, onClose: () -> Unit, onDismissMenu: () -> Unit,
+    onSwapLanguages: () -> Unit, onRetry: () -> Unit,
+    onToggle: () -> Unit, onExpand: () -> Unit, onCollapse: () -> Unit, onSettings: () -> Unit, onClose: () -> Unit, onDismissMenu: () -> Unit,
 ) {
     val density = LocalDensity.current
     val windowSize = LocalWindowInfo.current.containerSize
@@ -214,6 +235,7 @@ private fun BrowserTranslationBar(
     val bottom = with(density) { maxOf(76.dp.roundToPx(), WindowInsets.ime.getBottom(this) + 12.dp.roundToPx()) }
     val gap = with(density) { 8.dp.roundToPx() }
     val actionWidth = (82.dp * density.fontScale.coerceAtLeast(1f)).coerceAtMost(112.dp)
+    val canSwap = canChoose && config != null && config.source != "auto" && config.source != config.target
     var barSize by remember { mutableStateOf(IntSize.Zero) }
     var sourceCenter by remember { mutableIntStateOf(0) }
     var targetCenter by remember { mutableIntStateOf(0) }
@@ -227,34 +249,73 @@ private fun BrowserTranslationBar(
             color = MaterialTheme.colorScheme.surface.copy(alpha = 0.96f), shadowElevation = 5.dp,
             border = BorderStroke(0.5.dp, MaterialTheme.colorScheme.outlineVariant)) {
             Box(Modifier.size(48.dp).clickable(onClick = onExpand), contentAlignment = Alignment.Center) {
-                Icon(Icons.Outlined.Translate, "展开网页翻译", tint = if (message != null) MaterialTheme.colorScheme.error else accent.icon, modifier = Modifier.size(24.dp))
+                Icon(Icons.Outlined.Translate, "展开网页翻译", tint = if (hasError) MaterialTheme.colorScheme.error else accent.icon, modifier = Modifier.size(24.dp))
                 if (running) CircularProgressIndicator(progress = { progress }, modifier = Modifier.size(37.dp), strokeWidth = 2.dp, color = accent.icon)
             }
         } else Surface(Modifier.width((windowWidth - 24.dp).coerceIn(0.dp, 560.dp)).onSizeChanged { barSize = it },
-            shape = RoundedCornerShape(24.dp), color = MaterialTheme.colorScheme.surface, shadowElevation = 7.dp,
+            shape = RoundedCornerShape(22.dp), color = MaterialTheme.colorScheme.surface, shadowElevation = 7.dp,
             border = BorderStroke(0.5.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f))) {
             Column(Modifier.padding(horizontal = 8.dp, vertical = 4.dp)) {
-                Row(Modifier.fillMaxWidth().heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically) {
+                Row(Modifier.fillMaxWidth().heightIn(min = 44.dp), verticalAlignment = Alignment.CenterVertically) {
                     Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically) {
                         LanguageAnchor(config?.source ?: "auto", menu == BrowserTranslationLanguageMenu.SOURCE, "源语言", canChoose,
                             Modifier.weight(1f).onGloballyPositioned { sourceCenter = (it.positionInParent().x + it.size.width / 2).toInt() + with(density) { 8.dp.roundToPx() } },
                             { onMenu(BrowserTranslationLanguageMenu.SOURCE) })
-                        Box(Modifier.width(22.dp), contentAlignment = Alignment.Center) { Icon(Icons.AutoMirrored.Outlined.ArrowForward, "翻译为", Modifier.size(19.dp)) }
+                        Box(
+                            Modifier.size(28.dp).clickable(enabled = canSwap, onClick = onSwapLanguages),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Icon(
+                                if (canSwap) Icons.Outlined.SwapHoriz else Icons.AutoMirrored.Outlined.ArrowForward,
+                                if (canSwap) "互换语言" else "翻译为",
+                                Modifier.size(18.dp),
+                                tint = if (canSwap) accent.icon else MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
                         LanguageAnchor(config?.target ?: "zh-Hans", menu == BrowserTranslationLanguageMenu.TARGET, "目标语言", canChoose,
                             Modifier.weight(1f).onGloballyPositioned { targetCenter = (it.positionInParent().x + it.size.width / 2).toInt() + with(density) { 8.dp.roundToPx() } },
                             { onMenu(BrowserTranslationLanguageMenu.TARGET) })
                     }
-                    Button(onClick = onToggle, enabled = canChoose, modifier = Modifier.width(actionWidth).heightIn(min = 36.dp),
+                    Button(onClick = onToggle, enabled = canChoose, modifier = Modifier.width(actionWidth).heightIn(min = 34.dp),
                         colors = ButtonDefaults.buttonColors(containerColor = accent.icon, contentColor = MaterialTheme.colorScheme.surface),
-                        contentPadding = PaddingValues(horizontal = 8.dp), shape = RoundedCornerShape(20.dp)) {
-                        Text(if (enabled && config != null) "恢复原文" else "翻译", style = MaterialTheme.typography.labelLarge, maxLines = 1)
+                        contentPadding = PaddingValues(horizontal = 8.dp), shape = RoundedCornerShape(18.dp)) {
+                        Text(
+                            when {
+                                running && progress > 0f -> "${(progress * 100).toInt()}%"
+                                enabled && config != null -> "恢复原文"
+                                else -> "翻译"
+                            },
+                            style = MaterialTheme.typography.labelLarge, maxLines = 1,
+                        )
                     }
-                    IconButton(onClick = onSettings, modifier = Modifier.size(36.dp)) { Icon(Icons.Outlined.Settings, "翻译设置", Modifier.size(19.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant) }
-                    IconButton(onClick = onClose, modifier = Modifier.size(36.dp)) { Icon(Icons.Outlined.Close, "关闭翻译并恢复原文", Modifier.size(20.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant) }
+                    IconButton(onClick = onCollapse, modifier = Modifier.size(34.dp)) { Icon(Icons.Outlined.ChevronRight, "收起翻译条", Modifier.size(19.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant) }
+                    IconButton(onClick = onSettings, modifier = Modifier.size(34.dp)) { Icon(Icons.Outlined.Settings, "翻译设置", Modifier.size(18.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant) }
+                    IconButton(onClick = onClose, modifier = Modifier.size(34.dp)) { Icon(Icons.Outlined.Close, "关闭翻译", Modifier.size(19.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant) }
                 }
                 if (running) LinearProgressIndicator(progress = { progress }, modifier = Modifier.fillMaxWidth().height(2.dp), color = accent.icon)
-                if (message != null) Text(message, style = MaterialTheme.typography.labelSmall, maxLines = 2, overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.padding(horizontal = 6.dp, vertical = 3.dp), color = MaterialTheme.colorScheme.onSurfaceVariant)
+                if (message != null) Row(
+                    Modifier.fillMaxWidth().padding(horizontal = 6.dp, vertical = 2.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    Text(
+                        message,
+                        style = MaterialTheme.typography.labelSmall,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                        color = if (hasError) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.weight(1f),
+                    )
+                    if (hasError && config != null) {
+                        TextButton(onClick = onRetry, contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp), modifier = Modifier.height(26.dp)) {
+                            Text("重试", style = MaterialTheme.typography.labelSmall)
+                        }
+                    } else if (config == null) {
+                        TextButton(onClick = onSettings, contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp), modifier = Modifier.height(26.dp)) {
+                            Text("去配置", style = MaterialTheme.typography.labelSmall)
+                        }
+                    }
+                }
             }
         }
     }

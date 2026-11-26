@@ -78,7 +78,7 @@ class WebSessionSearchUiPolicyTest {
         assertEquals(48, WEB_SESSION_BROWSER_TOP_SEARCH_HEIGHT_DP)
         assertEquals(6, WEB_SESSION_BROWSER_TOP_GAP_DP)
         assertEquals(3, WEB_SESSION_SEARCH_SCREEN_INPUT_MAX_LINES)
-        assertEquals(18, WEB_SESSION_SEARCH_SCREEN_INPUT_LINE_HEIGHT_SP)
+        assertEquals(22, WEB_SESSION_SEARCH_SCREEN_INPUT_LINE_HEIGHT_SP)
         assertEquals(32, WEB_SESSION_SEARCH_SCREEN_CLEAR_ACTION_SIZE_DP)
         assertEquals(21, WEB_SESSION_SEARCH_SCREEN_SUBMIT_ICON_SIZE_DP)
         assertTrue(

@@ -71,6 +71,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
@@ -108,7 +109,7 @@ import com.kiyori.ui.components.SearchHistoryClearConfirmationDialog
 import com.kiyori.ui.components.SearchHistoryTag
 
 internal const val WEB_SESSION_SEARCH_SCREEN_INPUT_MAX_LINES = 3
-internal const val WEB_SESSION_SEARCH_SCREEN_INPUT_LINE_HEIGHT_SP = 18
+internal const val WEB_SESSION_SEARCH_SCREEN_INPUT_LINE_HEIGHT_SP = 22
 internal const val WEB_SESSION_SEARCH_SCREEN_CLEAR_ACTION_SIZE_DP = 32
 internal const val WEB_SESSION_SEARCH_SCREEN_SUBMIT_ICON_SIZE_DP = 21
 internal const val WEB_SESSION_SEARCH_SCREEN_ENGINE_ICON_SIZE_DP = 18
@@ -603,8 +604,9 @@ internal fun WebSessionBrowserSearchScreen(
                                 singleLine = false,
                                 minLines = 1,
                                 maxLines = WEB_SESSION_SEARCH_SCREEN_INPUT_MAX_LINES,
+                                cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
                                 textStyle =
-                                    MaterialTheme.typography.bodySmall.copy(
+                                    MaterialTheme.typography.bodyLarge.copy(
                                         color = MaterialTheme.colorScheme.onSurface,
                                         lineHeight =
                                             WEB_SESSION_SEARCH_SCREEN_INPUT_LINE_HEIGHT_SP.sp,
@@ -623,7 +625,7 @@ internal fun WebSessionBrowserSearchScreen(
                                 keyboardActions = KeyboardActions(onSearch = { submitSearch() }),
                                 decorationBox = { innerTextField ->
                                     Box(
-                                        modifier = Modifier.fillMaxWidth(),
+                                        modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
                                         contentAlignment = Alignment.CenterStart,
                                     ) {
                                         if (draft.isBlank()) {
@@ -633,7 +635,7 @@ internal fun WebSessionBrowserSearchScreen(
                                                         R.string.web_session_search_placeholder,
                                                     ),
                                                 style =
-                                                    MaterialTheme.typography.bodySmall.copy(
+                                                    MaterialTheme.typography.bodyLarge.copy(
                                                         lineHeight =
                                                             WEB_SESSION_SEARCH_SCREEN_INPUT_LINE_HEIGHT_SP.sp,
                                                     ),
@@ -688,7 +690,11 @@ internal fun WebSessionBrowserSearchScreen(
                         onEdit = { pendingDeletionIds = emptySet(); isHistoryEditing = true },
                         onClear = { showClearHistoryConfirmation = true },onDone = ::finishHistoryEditing,
                         onOpen = { query -> visibleSearchHistory.firstOrNull { it.query == query }?.let(onOpenSearchRecord) },
-                        onDelete = { query -> visibleSearchHistory.firstOrNull { it.query == query }?.let { pendingDeletionIds = pendingDeletionIds + it.id } },
+                        onDelete = { query ->
+                            visibleSearchHistory.firstOrNull { it.query == query }?.let { record ->
+                                onDeleteSearchRecord(record.id)
+                            }
+                        },
                         leadingAction = {
                             WebSessionSearchProfileAction(selectedProfile,incognitoAvailability,onToggleProfile,
                                 actionSizeDp = WEB_SESSION_SEARCH_SCREEN_HISTORY_PROFILE_ACTION_SIZE_DP)

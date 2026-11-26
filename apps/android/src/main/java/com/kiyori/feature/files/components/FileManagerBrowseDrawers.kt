@@ -39,10 +39,11 @@ internal fun FileManagerBrowseDrawer(title: String, location: String, onDismiss:
     FileManagerCategoryTheme {
         KiyoriModalBottomDrawer(onDismissRequest = onDismiss) { dismiss ->
             KiyoriDrawerScaffold(title, dismiss, footer = { footer(dismiss) }, closeIconTint = MaterialTheme.colorScheme.primary) {
-                if (location.isNotEmpty()) Surface(color = MaterialTheme.colorScheme.primaryContainer,
-                    shape = MaterialTheme.shapes.medium, modifier = Modifier.fillMaxWidth()) {
-                    Text(location, Modifier.padding(12.dp), style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onPrimaryContainer)
+                if (location.isNotEmpty()) Surface(color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                    shape = com.kiyori.design.theme.KiyoriUiShapes.control, modifier = Modifier.fillMaxWidth()) {
+                    Text(location, Modifier.padding(horizontal = 12.dp, vertical = 8.dp), style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2,
+                        overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
                 }
                 content(dismiss)
             }
@@ -80,19 +81,18 @@ internal fun FileManagerFilterFormDrawer(title: String, location: String, initia
         validation?.let { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall,
             modifier = Modifier.padding(bottom = 8.dp)) }
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            OutlinedButton(onClick = { draft = FileManagerFilterDraft() }, modifier = Modifier.weight(1f), enabled = confirmed == null) { Text("重置条件") }
+            OutlinedButton(onClick = { draft = FileManagerFilterDraft() }, modifier = Modifier.weight(1f), enabled = confirmed == null) { Text("重置") }
             Button(onClick = { confirmed = draft; dismiss() }, modifier = Modifier.weight(1f),
-                enabled = validation == null && confirmed == null) { Text("应用筛选") }
+                enabled = validation == null && confirmed == null) { Text("应用") }
         }
     }) { _ ->
-        Text("多个条件需同时满足；修改后点击应用生效，返回不保存。", style = MaterialTheme.typography.bodySmall)
         FileManagerFormSection("名称与类型")
         KiyoriOutlinedTextField(draft.name, { draft = draft.copy(name = it) }, Modifier.fillMaxWidth(),
             label = { Text("名称包含") }, singleLine = true,)
         if (!filesOnly) FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             FileManagerItemType.entries.forEach { type -> FilterChip(draft.type == type, { draft = draft.copy(type = type) }, label = { Text(type.label) }) }
         }
-        FileManagerFormSection("文件格式", "可多选；不选表示不限格式。")
+        FileManagerFormSection("格式")
         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             val chosen = fileManagerFilterFormats(draft.formats)
             val formats = if (filesOnly) categoryFormats
@@ -104,35 +104,38 @@ internal fun FileManagerFilterFormDrawer(title: String, location: String, initia
             }
         }
         KiyoriOutlinedTextField(draft.formats, { draft = draft.copy(formats = it) }, Modifier.fillMaxWidth(),
-            label = { Text("扩展名，用逗号分隔") }, placeholder = { Text("例如 ${categoryFormats.take(2).joinToString().ifEmpty { "pdf, tar.gz" }}") }, singleLine = true)
+            label = { Text("扩展名（逗号分隔）") }, placeholder = { Text("如 ${categoryFormats.take(2).joinToString().ifEmpty { "pdf, zip" }}") }, singleLine = true)
         if (allowNoExtension) Row(Modifier.fillMaxWidth().toggleable(draft.noExtension, role = Role.Checkbox,
             onValueChange = { draft = draft.copy(noExtension = it) }), verticalAlignment = Alignment.CenterVertically) {
-            Checkbox(draft.noExtension, null); Text("包含无扩展名文件")
+            Checkbox(draft.noExtension, null); Text("包含无扩展名文件", style = MaterialTheme.typography.bodyMedium)
         }
-        FileManagerFormSection("文件大小", "最小值和最大值都包含在范围内，留空表示不限。")
+        FileManagerFormSection("大小")
         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             FileManagerSizeUnit.entries.forEach { unit -> FilterChip(draft.unit == unit, { draft = draft.copy(unit = unit) }, label = { Text(unit.name) }) }
         }
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            KiyoriOutlinedTextField(draft.minimum, { draft = draft.copy(minimum = it) }, Modifier.weight(1f), label = { Text("最小值") }, singleLine = true,
+            KiyoriOutlinedTextField(draft.minimum, { draft = draft.copy(minimum = it) }, Modifier.weight(1f), label = { Text("最小") }, singleLine = true,
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal))
-            KiyoriOutlinedTextField(draft.maximum, { draft = draft.copy(maximum = it) }, Modifier.weight(1f), label = { Text("最大值") }, singleLine = true,
+            KiyoriOutlinedTextField(draft.maximum, { draft = draft.copy(maximum = it) }, Modifier.weight(1f), label = { Text("最大") }, singleLine = true,
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal))
         }
-        FileManagerFormSection("修改时间", "依据文件最后修改时间，不读取照片拍摄时间。")
+        FileManagerFormSection("修改时间")
         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            listOf(0 to "不限", 1 to "最近24小时", 7 to "最近7天", 30 to "最近30天", -1 to "自定义").forEach { (days, label) ->
+            listOf(0 to "不限", 1 to "24小时内", 7 to "7天内", 30 to "30天内", -1 to "自定义").forEach { (days, label) ->
                 FilterChip(draft.days == days, { draft = draft.copy(days = days) }, label = { Text(label) })
             }
         }
         if (draft.days < 0) {
-            KiyoriOutlinedTextField(draft.from, { draft = draft.copy(from = it) }, Modifier.fillMaxWidth(),
-                label = { Text("起始日期") }, placeholder = { Text("yyyy-MM-dd，留空不限") }, singleLine = true)
-            KiyoriOutlinedTextField(draft.to, { draft = draft.copy(to = it) }, Modifier.fillMaxWidth(),
-                label = { Text("结束日期（包含当天）") }, placeholder = { Text("yyyy-MM-dd，留空不限") }, singleLine = true)
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                KiyoriOutlinedTextField(draft.from, { draft = draft.copy(from = it) }, Modifier.weight(1f),
+                    label = { Text("起始日期") }, placeholder = { Text("yyyy-MM-dd") }, singleLine = true)
+                KiyoriOutlinedTextField(draft.to, { draft = draft.copy(to = it) }, Modifier.weight(1f),
+                    label = { Text("结束日期") }, placeholder = { Text("yyyy-MM-dd") }, singleLine = true)
+            }
         }
-        Text(scopeDescription ?: if (filesOnly) "只筛选当前分类已索引的文件，不重新扫描或修改文件。" else "只改变当前列的显示范围；文件大小和格式条件不匹配文件夹。",
-            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        scopeDescription?.let {
+            Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
     }
 }
 
@@ -174,20 +177,22 @@ fun FileManagerSortDrawer(pane: FileManagerPane, state: FileManagerPaneState, on
     var folderOnly by remember { mutableStateOf(folderOverride) }
     FileManagerBrowseDrawer("排序 · ${paneLabel(pane)}", fileManagerLocationLabel(FileManagerLocation(state.path, state.environment)),
         { onDismiss(); if (reset) onReset() else submitted?.let { onApply(it.first, it.second, it.third) } }, footer = { dismiss ->
-            if (folderOverride) TextButton({ reset = true; dismiss() }, enabled = submitted == null && !reset) { Text("恢复全局默认排序") }
+            if (folderOverride) TextButton({ reset = true; dismiss() }, enabled = submitted == null && !reset) { Text("恢复默认排序") }
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 OutlinedButton(onClick = { dismiss() }, modifier = Modifier.weight(1f)) { Text("取消") }
-                Button({ submitted = Triple(mode, descending, folderOnly); dismiss() }, Modifier.weight(1f), enabled = submitted == null && !reset) { Text("应用排序") }
+                Button({ submitted = Triple(mode, descending, folderOnly); dismiss() }, Modifier.weight(1f), enabled = submitted == null && !reset) { Text("应用") }
             }
         }) { _ ->
         FileManagerSortOptions(mode, descending, { mode = it }, { descending = it })
-        FileManagerFormSection("保存范围")
+        FileManagerFormSection("生效范围")
         Row(Modifier.fillMaxWidth().toggleable(folderOnly, role = Role.Switch, onValueChange = { folderOnly = it }),
             verticalAlignment = Alignment.CenterVertically) {
-            Text("仅应用于此文件夹", Modifier.weight(1f)); Switch(folderOnly, null)
+            Column(Modifier.weight(1f)) {
+                Text("仅对此文件夹生效", style = MaterialTheme.typography.bodyMedium)
+                Text(if (folderOnly) "单独记住此目录排序" else "设为全局默认排序",
+                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+            Switch(folderOnly, null)
         }
-        Text(if (folderOnly) "记住当前文件夹的排序，重新进入仍生效。" else "更新默认排序，并清除当前文件夹的单独设置；其他文件夹的单独设置不变。",
-            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        Text("文件夹始终排在文件前。返回或取消不改变排序。", style = MaterialTheme.typography.bodySmall)
     }
 }

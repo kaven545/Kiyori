@@ -557,6 +557,7 @@ private fun FileManagerContent(onBack: () -> Unit, onOpenSettings: () -> Unit, m
     if (!viewModel.imageViewerActive) FileManagerActionDialog(viewModel.actionState, !viewModel.isWriting, viewModel::dismissAction,
         viewModel::updateActionName, viewModel::confirmContextAction, viewModel::readActionInspection,
         viewModel::stopActionAfterCurrent, viewModel::openActionRecycleBin,
+        onPermanentDeleteChange = viewModel::updateActionPermanentDelete,
         archiveOptions = { com.kiyori.feature.files.components.FileManagerArchiveActionOptions(viewModel, it) }) { value ->
         val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
         clipboard.setPrimaryClip(android.content.ClipData.newPlainText("文件信息", value))

@@ -146,12 +146,21 @@ fun FileContextMenu(
                             .padding(start = WEB_SESSION_BROWSER_MENU_START_PADDING_DP.dp, top = WEB_SESSION_BROWSER_MENU_TOP_PADDING_DP.dp,
                                 end = WEB_SESSION_BROWSER_MENU_END_PADDING_DP.dp, bottom = 0.dp),
                             verticalArrangement = Arrangement.spacedBy(WEB_SESSION_BROWSER_MENU_ROW_SPACING_DP.dp)) {
-                            Column(Modifier.fillMaxWidth().padding(horizontal = 8.dp)) {
-                                Text("${if (indexedFiles) indexedLabel else if (sourceIsLeft) "左栏" else "右栏"} · ${if (recycleBin) "回收站" else environmentLabel} · ${if (hasItem) "${selectionCount.coerceAtLeast(1)} 项" else "未选择项目"}", style = MaterialTheme.typography.labelMedium)
-                                Text(fullPath, maxLines = 1, overflow = TextOverflow.StartEllipsis, style = MaterialTheme.typography.bodySmall)
-                                if (selectionCount > 1 && !recycleBin) Text(if (indexedFiles) "打开方式需单选" else "打开方式、添加书签和工作区需单选", style = MaterialTheme.typography.labelSmall)
-                                if (archiveBrowsing) Text("压缩包内只读浏览；文件临时副本会被后续清理，保留修改请先另存，复制或移动前请先解压。", style = MaterialTheme.typography.labelSmall)
-                                else if (!localActions && !recycleBin) Text("此位置支持浏览与收藏；文件写操作尚未接入", style = MaterialTheme.typography.labelSmall)
+                            Column(Modifier.fillMaxWidth().padding(horizontal = 8.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                Text(
+                                    "${if (indexedFiles) indexedLabel else if (sourceIsLeft) "左栏" else "右栏"} · ${if (recycleBin) "回收站" else environmentLabel} · ${if (hasItem) "已选 ${selectionCount.coerceAtLeast(1)} 项" else "未选择"}",
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = MaterialTheme.colorScheme.onSurface,
+                                )
+                                Text(
+                                    fullPath,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.StartEllipsis,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                                if (archiveBrowsing) Text("压缩包只读浏览，修改请先解压。", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                else if (!localActions && !recycleBin) Text("当前位置仅支持浏览", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                             }
                             actions.chunked(5).forEach { row ->
                                 Row(Modifier.fillMaxWidth()) {

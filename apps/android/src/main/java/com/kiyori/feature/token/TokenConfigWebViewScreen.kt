@@ -15,6 +15,10 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.outlined.ArrowBack
+import androidx.compose.material.icons.automirrored.outlined.ArrowForward
+import androidx.compose.material.icons.outlined.Close
+import androidx.compose.material.icons.outlined.ContentCopy
 import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -22,12 +26,14 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.material3.FilterChip
 import androidx.compose.material.icons.outlined.Refresh
 import androidx.compose.material.icons.automirrored.outlined.OpenInNew
 import androidx.compose.ui.platform.LocalUriHandler
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.catch
@@ -112,6 +118,9 @@ fun TokenConfigWebViewScreen(onNavigateBack: () -> Unit) {
 
     // State
     var isLoading by remember { mutableStateOf(true) }
+    var currentPageUrl by remember { mutableStateOf("") }
+    var canWebGoBack by remember { mutableStateOf(false) }
+    var canWebGoForward by remember { mutableStateOf(false) }
     var clearHistoryAfterNavigation by remember { mutableStateOf(false) }
     var selectedTabIndex by remember { mutableIntStateOf(0) }
     var showConfigDialog by remember { mutableStateOf(false) }
@@ -163,6 +172,9 @@ fun TokenConfigWebViewScreen(onNavigateBack: () -> Unit) {
                 super.onPageStarted(view, url, favicon)
                 isLoading = true
                 pageFailure = false
+                if (!url.isNullOrBlank()) currentPageUrl = url
+                canWebGoBack = view?.canGoBack() == true
+                canWebGoForward = view?.canGoForward() == true
             }
 
             override fun shouldOverrideUrlLoading(
@@ -229,10 +241,13 @@ fun TokenConfigWebViewScreen(onNavigateBack: () -> Unit) {
                 // 切换栏目后，旧主文档可能才结束；不能清除新页面的加载状态或改选栏目。
                 if (url == null || url != view?.url) return
                 isLoading = false
+                currentPageUrl = url
                 if (clearHistoryAfterNavigation) {
                     view.clearHistory()
                     clearHistoryAfterNavigation = false
                 }
+                canWebGoBack = view.canGoBack()
+                canWebGoForward = view.canGoForward()
                 
                 // 更新选中的标签
                 url.let { finishedUrl ->
@@ -330,48 +345,90 @@ fun TokenConfigWebViewScreen(onNavigateBack: () -> Unit) {
     // UI布局（顶栏由工具路由宿主绘制，不再嵌套 CustomScaffold）
     Box(modifier = Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
         Column(modifier = Modifier.fillMaxSize()) {
-            Row(
-                Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 12.dp, vertical = 4.dp),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                val options = remember(customConfig) {
-                    serviceConsoleOptions(customConfig, urlConfigManager.presets)
+            Surface(color = MaterialTheme.colorScheme.surface) {
+                Row(
+                    Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 10.dp, vertical = 2.dp),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    val options = remember(customConfig) {
+                        serviceConsoleOptions(customConfig, urlConfigManager.presets)
+                    }
+                    options.forEach { provider ->
+                        FilterChip(
+                            selected = urlConfig?.let(::serviceConsoleIdentity) == serviceConsoleIdentity(provider),
+                            enabled = !saving,
+                            onClick = { selectProvider(provider) },
+                            label = { Text(provider.name, style = MaterialTheme.typography.labelMedium, maxLines = 1) },
+                        )
+                    }
                 }
-                options.forEach { provider ->
-                    FilterChip(
-                        selected = urlConfig?.let(::serviceConsoleIdentity) == serviceConsoleIdentity(provider),
-                        enabled = !saving,
-                        onClick = { selectProvider(provider) },
-                        label = { Text(provider.name) },
+            }
+            Surface(color = MaterialTheme.colorScheme.surfaceContainerLow) {
+                val displayHost = remember(currentPageUrl, urlConfig?.name) {
+                    val host = runCatching { android.net.Uri.parse(currentPageUrl).host }.getOrNull().orEmpty()
+                    if (host.isNotBlank()) host else urlConfig?.name ?: "正在加载…"
+                }
+                Row(
+                    Modifier.fillMaxWidth().height(38.dp).padding(horizontal = 6.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    IconButton(onClick = { if (webView.canGoBack()) webView.goBack() }, enabled = canWebGoBack, modifier = Modifier.size(34.dp)) {
+                        Icon(Icons.AutoMirrored.Outlined.ArrowBack, "后退", Modifier.size(18.dp))
+                    }
+                    IconButton(onClick = { if (webView.canGoForward()) webView.goForward() }, enabled = canWebGoForward, modifier = Modifier.size(34.dp)) {
+                        Icon(Icons.AutoMirrored.Outlined.ArrowForward, "前进", Modifier.size(18.dp))
+                    }
+                    Text(
+                        displayHost,
+                        Modifier.weight(1f).padding(horizontal = 6.dp),
+                        style = MaterialTheme.typography.labelMedium,
+                        fontWeight = FontWeight.Medium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
                     )
-                }
-            }
-            Row(Modifier.fillMaxWidth().padding(start = 12.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-                Text(
-                    urlConfig?.name?.let { "$it · API 控制台" } ?: "正在读取配置…",
-                    Modifier.weight(1f),
-                    style = MaterialTheme.typography.labelMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-                IconButton(onClick = { pageFailure = false; webView.reload() }, enabled = urlConfig != null) {
-                    Icon(Icons.Outlined.Refresh, "刷新网页")
-                }
-                IconButton(
-                    onClick = {
-                        val url = webView.url?.takeIf(::isServiceWebsiteUrl) ?: urlConfig?.signInUrl
-                        if (url != null) scope.launch {
-                            try { uriHandler.openUri(url) }
-                            catch (failure: Exception) {
-                                AppLogger.e("TokenConfigWebView", "Unable to open console externally", failure)
-                                snackbarHostState.showSnackbar("无法打开外部浏览器。")
+                    IconButton(
+                        onClick = {
+                            val url = webView.url?.takeIf(::isServiceWebsiteUrl) ?: urlConfig?.signInUrl
+                            if (url != null) {
+                                val clipboard = context.getSystemService(android.content.Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
+                                clipboard.setPrimaryClip(android.content.ClipData.newPlainText("服务商网址", url))
+                                scope.launch { snackbarHostState.showSnackbar("已复制当前网址") }
                             }
-                        }
-                    },
-                    enabled = urlConfig != null,
-                ) { Icon(Icons.AutoMirrored.Outlined.OpenInNew, "在浏览器打开") }
+                        },
+                        enabled = urlConfig != null,
+                        modifier = Modifier.size(34.dp),
+                    ) {
+                        Icon(Icons.Outlined.ContentCopy, "复制网址", Modifier.size(16.dp))
+                    }
+                    IconButton(
+                        onClick = {
+                            if (isLoading) { webView.stopLoading(); isLoading = false }
+                            else { pageFailure = false; isLoading = true; webView.reload() }
+                        },
+                        enabled = urlConfig != null,
+                        modifier = Modifier.size(34.dp),
+                    ) {
+                        Icon(if (isLoading) Icons.Outlined.Close else Icons.Outlined.Refresh, if (isLoading) "停止" else "刷新", Modifier.size(18.dp))
+                    }
+                    IconButton(
+                        onClick = {
+                            val url = webView.url?.takeIf(::isServiceWebsiteUrl) ?: urlConfig?.signInUrl
+                            if (url != null) scope.launch {
+                                try { uriHandler.openUri(url) }
+                                catch (failure: Exception) {
+                                    AppLogger.e("TokenConfigWebView", "Unable to open console externally", failure)
+                                    snackbarHostState.showSnackbar("无法打开外部浏览器")
+                                }
+                            }
+                        },
+                        enabled = urlConfig != null,
+                        modifier = Modifier.size(34.dp),
+                    ) { Icon(Icons.AutoMirrored.Outlined.OpenInNew, "外部打开", Modifier.size(17.dp)) }
+                }
             }
+            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f))
             Box(modifier = Modifier.fillMaxWidth().weight(1f)) {
                 AndroidView(
                     factory = { webView },

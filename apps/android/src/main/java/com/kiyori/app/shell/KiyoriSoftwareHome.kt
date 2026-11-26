@@ -28,6 +28,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.CircleShape
@@ -455,10 +456,13 @@ private fun KiyoriHomeSearchFrame(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically,
             ) {
+                // 使用 fill = false 约束最大宽度，避免左侧模式切换框撑满整行挤掉右下角三个图标。
                 KiyoriSearchAiSegment(
                     selectedMode = mode,
                     onModeSelected = onModeSelected,
+                    modifier = Modifier.weight(1f, fill = false),
                 )
+                Spacer(modifier = Modifier.width(8.dp))
                 Row(horizontalArrangement = Arrangement.spacedBy(0.dp)) {
                     KiyoriHomeToolButton(
                         icon = Icons.Outlined.Add,
@@ -492,17 +496,15 @@ private fun KiyoriSearchAiSegment(
     Surface(
         modifier =
             modifier
-                .defaultMinSize(
-                    minWidth = KIYORI_HOME_MODE_SEGMENT_WIDTH_DP.dp,
-                    minHeight = KIYORI_HOME_MODE_SEGMENT_HEIGHT_DP.dp,
-                )
+                .widthIn(min = KIYORI_HOME_MODE_SEGMENT_WIDTH_DP.dp)
                 .height(KIYORI_HOME_MODE_SEGMENT_HEIGHT_DP.dp),
         shape = KiyoriUiShapes.control,
         color = Color.Transparent,
         border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.5f)),
     ) {
+        // 仅撑满高度而非 fillMaxSize，防止在未限宽 Row 内向父级申请全部横向空间。
         Row(
-            modifier = Modifier.fillMaxSize().selectableGroup(),
+            modifier = Modifier.fillMaxHeight().selectableGroup(),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             KiyoriSearchAiSegmentOption(
@@ -510,7 +512,7 @@ private fun KiyoriSearchAiSegment(
                 label = stringResource(R.string.kiyori_shell_search_action),
                 selected = selectedMode == KiyoriSoftwareHomeMode.SEARCH,
                 onClick = { onModeSelected(KiyoriSoftwareHomeMode.SEARCH) },
-                modifier = Modifier.weight(1f),
+                modifier = Modifier.defaultMinSize(minWidth = 59.dp),
             )
             Box(
                 modifier =
@@ -524,7 +526,7 @@ private fun KiyoriSearchAiSegment(
                 label = stringResource(R.string.kiyori_shell_ai_action),
                 selected = selectedMode == KiyoriSoftwareHomeMode.AI,
                 onClick = { onModeSelected(KiyoriSoftwareHomeMode.AI) },
-                modifier = Modifier.weight(1f),
+                modifier = Modifier.defaultMinSize(minWidth = 59.dp),
             )
         }
     }
@@ -573,7 +575,8 @@ private fun KiyoriSearchAiSegmentOption(
         contentAlignment = Alignment.Center,
     ) {
         Row(
-            horizontalArrangement = Arrangement.spacedBy(2.dp),
+            modifier = Modifier.padding(horizontal = 8.dp),
+            horizontalArrangement = Arrangement.spacedBy(3.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Icon(

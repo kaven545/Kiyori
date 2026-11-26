@@ -57,7 +57,7 @@ import com.kiyori.design.theme.KiyoriSearchGeometry
         }
         if(!hasHistory) Text(stringResource(R.string.web_session_no_search_history),style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant,modifier = Modifier.padding(vertical = 2.dp))
-        else FlowRow(Modifier.fillMaxWidth(),horizontalArrangement = Arrangement.spacedBy(7.dp),verticalArrangement = Arrangement.spacedBy(0.dp)) {
+        else FlowRow(Modifier.fillMaxWidth(),horizontalArrangement = Arrangement.spacedBy(2.dp),verticalArrangement = Arrangement.spacedBy(0.dp)) {
             queries.forEach { query -> SearchHistoryTag(query,isEditing,{ onOpen(query) },{ onDelete(query) }) }
         }
     }
@@ -174,32 +174,46 @@ internal fun SearchHistoryTag(
     reserveDeleteSpace: Boolean = false,
 ) {
     val deleteColors = KiyoriSemanticTone.RED.resolveColors()
-    Row(
-        verticalAlignment = Alignment.CenterVertically,
+    Box(
+        modifier =
+            Modifier
+                .widthIn(min = 48.dp, max = 250.dp)
+                .heightIn(min = 44.dp),
+        contentAlignment = Alignment.CenterStart,
     ) {
-        // 点击区与可视胶囊分开：不能把48dp最小命中高度直接涂成胶囊，也不能靠Text的
-        // padding模拟居中。weight只约束剩余宽度，给编辑删除保留独立的48dp位置。
+        // 胶囊顶部与右侧预留空间给右上角红色删除叉号，避免图标被父容器裁切或命中区失效。
         Box(
             modifier =
                 Modifier
-                    .weight(1f, fill = false)
-                    .widthIn(min = 48.dp, max = if (isEditing || reserveDeleteSpace) 202.dp else 250.dp)
-                    .heightIn(min = 48.dp)
+                    .padding(top = 8.dp, end = 8.dp, bottom = 4.dp)
                     .clip(KiyoriUiShapes.field)
-                    .clickable(
-                        enabled = !isEditing,
-                        role = Role.Button,
-                        onClick = onOpen,
+                    .then(
+                        if (!isEditing) {
+                            Modifier.clickable(
+                                role = Role.Button,
+                                onClick = onOpen,
+                            )
+                        } else {
+                            Modifier
+                        },
                     ),
             contentAlignment = Alignment.Center,
         ) {
             Surface(shape = KiyoriUiShapes.field, color = MaterialTheme.colorScheme.surfaceContainerHigh) {
-                // 最小可视高度而非固定高度，大字按实际行高自然撑开，文字始终在容器中心。
-                Box(Modifier.heightIn(min = 32.dp).padding(horizontal = 12.dp, vertical = 6.dp),
-                    contentAlignment = Alignment.Center) {
-                    Text(text = text, style = MaterialTheme.typography.bodySmall,
-                        fontWeight = FontWeight.Medium, color = MaterialTheme.colorScheme.onSurface,
-                        maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Box(
+                    Modifier
+                        .heightIn(min = 32.dp)
+                        .padding(horizontal = 12.dp, vertical = 6.dp),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text(
+                        text = text,
+                        style = MaterialTheme.typography.bodySmall,
+                        fontWeight = FontWeight.Medium,
+                        color = MaterialTheme.colorScheme.onSurface,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
                 }
             }
         }
@@ -207,20 +221,18 @@ internal fun SearchHistoryTag(
             Box(
                 modifier =
                     Modifier
-                        .size(48.dp)
+                        .align(Alignment.TopEnd)
+                        .size(28.dp)
                         .clip(CircleShape)
                         .clickable(role = Role.Button, onClick = onDelete),
-                contentAlignment = Alignment.Center,
+                contentAlignment = Alignment.TopEnd,
             ) {
-                Box(Modifier.size(24.dp).background(deleteColors.container, CircleShape),
-                    contentAlignment = Alignment.Center) {
-                    Icon(
-                        imageVector = Icons.Outlined.Close,
-                        contentDescription = stringResource(R.string.web_session_delete_search_history_item),
-                        tint = deleteColors.icon,
-                        modifier = Modifier.size(16.dp),
-                    )
-                }
+                Icon(
+                    imageVector = Icons.Outlined.Close,
+                    contentDescription = stringResource(R.string.web_session_delete_search_history_item),
+                    tint = deleteColors.icon,
+                    modifier = Modifier.padding(top = 1.dp, end = 1.dp).size(15.dp),
+                )
             }
         }
     }

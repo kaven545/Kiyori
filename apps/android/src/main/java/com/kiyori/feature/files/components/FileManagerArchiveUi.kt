@@ -60,23 +60,18 @@ internal fun FileManagerArchiveActionOptions(manager: FileManagerViewModel, stat
         if (state.kind == FileManagerActionKind.EXTRACT) {
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 FilterChip(state.archiveIntoDirectory, { manager.updateArchiveAction(intoDirectory = true) }, enabled = enabled, label = { Text("解压到当前目录") })
-                FilterChip(!state.archiveIntoDirectory, { manager.updateArchiveAction(intoDirectory = false) }, enabled = enabled, label = { Text("解压到文件夹") })
+                FilterChip(!state.archiveIntoDirectory, { manager.updateArchiveAction(intoDirectory = false) }, enabled = enabled, label = { Text("新建文件夹") })
             }
-            Text(if (state.archiveIntoDirectory) "直接放入上方目标目录；遇到同名项目整包停止，不合并或覆盖。" else "在上方目标目录中创建新文件夹，保留压缩包目录结构。",
-                style = MaterialTheme.typography.bodySmall)
-            ArchiveCheck(state.archiveDeleteSource, "解压后删除源文件（移至回收站）", enabled) { manager.updateArchiveAction(deleteSource = it) }
+            ArchiveCheck(state.archiveDeleteSource, "解压后删除源压缩包", enabled) { manager.updateArchiveAction(deleteSource = it) }
         }
         ArchivePasswordField(state.archivePassword, { manager.updateArchiveAction(password = it) }, enabled,
-            if (state.kind == FileManagerActionKind.ZIP) "设置 ZIP 密码（留空不加密）" else "密码（留空自动匹配密码箱）")
+            if (state.kind == FileManagerActionKind.ZIP) "密码（可选）" else "密码（留空自动匹配）")
         if (state.kind == FileManagerActionKind.ZIP && state.archivePassword.isNotEmpty()) {
-            ArchivePasswordField(state.archivePasswordConfirmation, { manager.updateArchiveAction(confirmation = it) }, enabled, "确认 ZIP 密码")
-            if (state.archivePassword != state.archivePasswordConfirmation) Text("两次输入的密码需一致", color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
+            ArchivePasswordField(state.archivePasswordConfirmation, { manager.updateArchiveAction(confirmation = it) }, enabled, "确认密码")
+            if (state.archivePassword != state.archivePasswordConfirmation) Text("两次密码不一致", color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
         }
         if (state.archivePassword.isNotEmpty())
-            ArchiveCheck(state.archiveRememberPassword, "成功后保存到密码管理箱", enabled) { manager.updateArchiveAction(remember = it) }
-        Text(if (state.kind == FileManagerActionKind.ZIP) "支持 ZIP；密码保护使用 AES-256。请妥善保存密码。" else
-            "自动尝试符合文件名条件的已有密码。格式、加密方式或分卷不受支持时会明确提示。", style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant)
+            ArchiveCheck(state.archiveRememberPassword, "保存到密码箱", enabled) { manager.updateArchiveAction(remember = it) }
         TextButton(
             onClick = {
                 manager.archiveVaultOnUsePassword = { selected ->
@@ -89,7 +84,8 @@ internal fun FileManagerArchiveActionOptions(manager: FileManagerViewModel, stat
                 manager.archiveVaultVisible = true
             },
             enabled = enabled,
-        ) { Text("管理或选用已有密码") }
+            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp),
+        ) { Text("从密码箱选择") }
     }
     if (picker) CategoryDestinationPicker("/", false, { picker = false }, title = "选择归档保存路径",
         onChoose = { manager.updateArchiveAction(destination = FileManagerLocation(it, null)); picker = false },

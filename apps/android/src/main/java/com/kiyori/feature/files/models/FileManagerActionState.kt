@@ -29,6 +29,7 @@ data class FileManagerActionState(
     val archivePassword: String = "",
     val archiveRememberPassword: Boolean = false,
     val archivePasswordConfirmation: String = "",
+    val permanentDelete: Boolean = false,
 )
 data class FileManagerShareRequest(val path: String, val name: String, val environment: String? = null,
     val additionalPaths: List<String> = emptyList())

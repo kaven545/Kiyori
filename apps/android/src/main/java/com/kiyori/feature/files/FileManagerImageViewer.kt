@@ -249,6 +249,7 @@ internal fun FileManagerImageViewer(initial: GalleryImage, queue: List<GalleryIm
                 FileManagerActionDialog(manager.actionState, !writing, manager::dismissAction, manager::updateActionName,
                     manager::confirmContextAction, manager::readActionInspection, manager::stopActionAfterCurrent,
                     onOpenRecycleBin = { close(); manager.openActionRecycleBin(); manager.showCategoryLocation() },
+                    onPermanentDeleteChange = manager::updateActionPermanentDelete,
                     onCopyText = { (context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager).setPrimaryClip(ClipData.newPlainText("图片信息", it)) })
                 FileManagerRenameDialog(manager.renameState, manager::updateRenameName, {
                     val rename = manager.renameState

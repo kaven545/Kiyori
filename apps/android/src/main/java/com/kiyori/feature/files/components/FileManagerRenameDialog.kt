@@ -25,16 +25,15 @@ fun FileManagerRenameDialog(state: FileManagerRenameState, onChange: (String) ->
     KiyoriAlertDialog(
         onDismissRequest = { if (!state.running) onDismiss() },
         properties = DialogProperties(dismissOnBackPress = !state.running, dismissOnClickOutside = false),
-        title = { Text("重命名项目") },
+        title = { Text("重命名") },
         text = {
-            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                FileManagerLocationCard("所在目录", request.location)
-                SelectionContainer { Text("原名称：${request.name}") }
+            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                FileManagerLocationCard("目录", request.location)
                 KiyoriOutlinedTextField(value = state.newName, onValueChange = onChange,
-                    label = { Text("新名称（保留需要的扩展名）") }, singleLine = true,
+                    label = { Text("新名称") }, singleLine = true,
                     enabled = !state.running && !state.unknown,
                     isError = state.error != null || validation != null,
-                    supportingText = { Text(state.error ?: validation ?: "已有同名项目不会被替换") },
+                    supportingText = (state.error ?: validation)?.let { msg -> { Text(msg) } },
                     keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
                     keyboardActions = KeyboardActions(onDone = {
                         if (!state.running && !state.unknown && validation == null && state.newName != request.name) onConfirm()
@@ -45,11 +44,11 @@ fun FileManagerRenameDialog(state: FileManagerRenameState, onChange: (String) ->
         },
         confirmButton = {
             Button(onClick = onConfirm, enabled = !state.running && !state.unknown && validation == null && state.newName != request.name) {
-                Text(if (state.running) "正在重命名…" else "重命名")
+                Text(if (state.running) "处理中…" else "确定")
             }
         },
         dismissButton = {
-            TextButton(onClick = onDismiss, enabled = !state.running) { Text(if (state.unknown) "关闭并检查目录" else "取消") }
+            TextButton(onClick = onDismiss, enabled = !state.running) { Text(if (state.unknown) "关闭" else "取消") }
         },
     )
 }

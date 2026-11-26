@@ -3,6 +3,7 @@ package com.kiyori.feature.toolbox.screens.autoglm
 import android.content.Intent
 import android.net.Uri
 import android.provider.Settings
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -145,21 +146,16 @@ internal fun AutoGlmConfiguration(onNavigateToModelConfig: () -> Unit, onBusyCha
 
     Box(Modifier.fillMaxSize()) {
         Column(
-            Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(14.dp),
+            Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(14.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            ToolboxSection("手机操作模型", Icons.Outlined.SmartToy) {
-                Text(
-                    "选择支持图片理解与界面定位的视觉模型。AutoGLM 可作为候选，也可绑定其他已配置的视觉模型；聊天与工具箱共用同一模型配置。",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
+            ToolboxSection("视觉模型", Icons.Outlined.SmartToy) {
                 ExposedDropdownMenuBox(
                     expanded = expanded,
                     onExpandedChange = { if (!busy && models.isNotEmpty()) expanded = !expanded },
                 ) {
                     KiyoriCompactTextField(
-                        value = selectedLabel.ifBlank { "选择已有模型配置" },
+                        value = selectedLabel.ifBlank { "选择支持识图的模型配置" },
                         onValueChange = {},
                         readOnly = true,
                         enabled = !busy,
@@ -180,7 +176,7 @@ internal fun AutoGlmConfiguration(onNavigateToModelConfig: () -> Unit, onBusyCha
                         }
                     }
                 }
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                     Button(
                         enabled = !busy && selected.isNotBlank(),
                         shape = KiyoriUiShapes.control,
@@ -189,41 +185,47 @@ internal fun AutoGlmConfiguration(onNavigateToModelConfig: () -> Unit, onBusyCha
                             scope.launch {
                                 try {
                                     val config = checkNotNull(configs.getModelConfig(selected)) { "模型配置已被移除" }
-                                    check(config.enableDirectImageProcessing) { "请先在模型设置启用该模型的图片理解能力" }
+                                    check(config.enableDirectImageProcessing) { "请先在模型设置启用图片理解能力" }
                                     bindings.setConfigForFunction(FunctionType.UI_CONTROLLER, selected, selectedIndex)
                                     EnhancedAIService.refreshServiceForFunction(context, FunctionType.UI_CONTROLLER)
-                                    feedback.show("手机操作模型已保存")
+                                    feedback.show("已保存模型配置")
                                 } catch (cancelled: CancellationException) {
                                     throw cancelled
                                 } catch (failure: Exception) {
                                     AppLogger.e("PhoneAutomation", "Cannot save model binding", failure)
-                                    feedback.show("保存未完成：${failure.message}")
+                                    feedback.show("保存失败：${failure.message}")
                                 } finally {
                                     busy = false; onBusyChange(false)
                                 }
                             }
                         },
                     ) {
-                        Icon(Icons.Outlined.Save, null, Modifier.size(18.dp))
-                        Spacer(Modifier.width(6.dp))
-                        Text(if (busy) "正在保存…" else "保存模型配置")
+                        Icon(Icons.Outlined.Save, null, Modifier.size(16.dp))
+                        Spacer(Modifier.width(5.dp))
+                        Text(if (busy) "保存中…" else "保存")
                     }
-                    TextButton(onClick = onNavigateToModelConfig, enabled = !busy) { Text("管理模型与识图能力") }
+                    TextButton(onClick = onNavigateToModelConfig, enabled = !busy) { Text("管理模型") }
                 }
             }
 
-            ToolboxSection("执行通道与悬浮窗", Icons.Outlined.VerifiedUser) {
+            ToolboxSection("权限与执行通道", Icons.Outlined.VerifiedUser) {
                 channels.forEach { item ->
+                    val onChannelClick: (() -> Unit)? = when (item.title) {
+                        "内置无障碍" -> { { context.startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)) } }
+                        "悬浮窗权限" -> { { context.startActivity(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:${context.packageName}"))) } }
+                        else -> null
+                    }
                     Surface(
                         shape = KiyoriUiShapes.control,
                         color = MaterialTheme.colorScheme.surfaceContainerLowest,
+                        modifier = Modifier.fillMaxWidth().then(if (onChannelClick != null) Modifier.clickable(enabled = !busy, onClick = onChannelClick) else Modifier),
                     ) {
                         Row(
-                            modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 10.dp),
+                            modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 9.dp),
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(10.dp),
                         ) {
-                            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(1.dp)) {
                                 Text(item.title, style = MaterialTheme.typography.titleSmall)
                                 Text(item.detail, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                             }
@@ -235,75 +237,52 @@ internal fun AutoGlmConfiguration(onNavigateToModelConfig: () -> Unit, onBusyCha
                         }
                     }
                 }
-                Text(
-                    "内置无障碍、Shizuku 与 Root 独立并存，授权后即时生效；主屏观察与点击优先走内置无障碍，虚拟屏与高权限命令走 Shizuku/Root。",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    FilledTonalButton(
-                        onClick = { context.startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)) },
-                        enabled = !busy,
-                        shape = KiyoriUiShapes.control,
-                    ) { Text("系统无障碍") }
-                    if (!overlayReady) {
-                        FilledTonalButton(
-                            onClick = {
-                                context.startActivity(
-                                    Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:${context.packageName}")),
-                                )
-                            },
-                            enabled = !busy,
-                            shape = KiyoriUiShapes.control,
-                        ) { Text("授权悬浮窗") }
-                    }
-                    OutlinedButton(onClick = { refresh++ }, enabled = !busy, shape = KiyoriUiShapes.control) {
-                        Icon(Icons.Outlined.Refresh, null, Modifier.size(18.dp))
-                        Spacer(Modifier.width(6.dp))
-                        Text("刷新状态")
-                    }
+                OutlinedButton(onClick = { refresh++ }, enabled = !busy, shape = KiyoriUiShapes.control) {
+                    Icon(Icons.Outlined.Refresh, null, Modifier.size(16.dp))
+                    Spacer(Modifier.width(5.dp))
+                    Text("刷新通道状态")
                 }
             }
 
-            ToolboxSection("统一手机自动化工具", Icons.Outlined.Extension) {
+            ToolboxSection("工具包状态", Icons.Outlined.Extension) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
-                    Text("工具包 · automatic_ui_base", style = MaterialTheme.typography.titleSmall)
+                    Column(Modifier.weight(1f)) {
+                        Text("automatic_ui_base", style = MaterialTheme.typography.titleSmall)
+                        Text("聊天与工具箱共用执行器", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
                     KiyoriStatusBadge(
                         label = if (packageEnabled) "已启用" else "未启用",
                         containerColor = if (packageEnabled) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.errorContainer,
                         contentColor = if (packageEnabled) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onErrorContainer,
                     )
+                    if (!packageEnabled) {
+                        FilledTonalButton(
+                            enabled = !busy,
+                            shape = KiyoriUiShapes.control,
+                            onClick = {
+                                busy = true; onBusyChange(true)
+                                scope.launch {
+                                    try {
+                                        PackageManager.getInstance(context, AIToolHandler.getInstance(context)).enablePackage("automatic_ui_base")
+                                        packageEnabled = true
+                                        feedback.show("已启用")
+                                    } catch (cancelled: CancellationException) {
+                                        throw cancelled
+                                    } catch (failure: Exception) {
+                                        AppLogger.e("PhoneAutomation", "Cannot enable automation package", failure)
+                                        feedback.show("启用失败：${failure.message}")
+                                    } finally {
+                                        busy = false; onBusyChange(false)
+                                    }
+                                }
+                            },
+                        ) { Text("启用") }
+                    }
                 }
-                Text(
-                    "聊天助手调用 run_task 与工具箱任务页共用同一执行器和任务日志。",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-                OutlinedButton(
-                    enabled = !busy,
-                    shape = KiyoriUiShapes.control,
-                    onClick = {
-                        busy = true; onBusyChange(true)
-                        scope.launch {
-                            try {
-                                PackageManager.getInstance(context, AIToolHandler.getInstance(context)).enablePackage("automatic_ui_base")
-                                packageEnabled = true
-                                feedback.show("已启用统一手机自动化工具")
-                            } catch (cancelled: CancellationException) {
-                                throw cancelled
-                            } catch (failure: Exception) {
-                                AppLogger.e("PhoneAutomation", "Cannot enable automation package", failure)
-                                feedback.show("启用失败：${failure.message}")
-                            } finally {
-                                busy = false; onBusyChange(false)
-                            }
-                        }
-                    },
-                ) { Text(if (packageEnabled) "重新确认启用" else "启用统一工具") }
             }
         }
         SnackbarHost(

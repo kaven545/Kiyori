@@ -66,29 +66,30 @@ fun SearchDialog(showDialog: Boolean, searchQuery: String, onQueryChange: (Strin
     }, footer = { dismiss ->
             validation?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                OutlinedButton(onClick = { draftQuery = ""; draftForm = FileManagerSearchForm() }, modifier = Modifier.weight(1f)) { Text("重置条件") }
+                OutlinedButton(onClick = { draftQuery = ""; draftForm = FileManagerSearchForm() }, modifier = Modifier.weight(1f)) { Text("重置") }
                 Button(onClick = { submitted = draftQuery to draftForm; dismiss() }, enabled = validation == null && submitted == null && !historyAfterClose, modifier = Modifier.weight(1f)) {
-                    Icon(Icons.Outlined.Search, null, Modifier.size(18.dp)); Spacer(Modifier.width(8.dp)); Text("开始搜索")
+                    Icon(Icons.Outlined.Search, null, Modifier.size(18.dp)); Spacer(Modifier.width(6.dp)); Text("搜索")
                 }
             }
         }) { dismiss ->
-            FileManagerFormSection("名称与范围", "返回不保存修改；开始搜索后可在结果页查看进度、停止或修改条件。")
             KiyoriSearchField(value = draftQuery, onValueChange = ::changeQuery,
-                label = { Text("文件或文件夹名称") }, placeholder = { Text(when (draftForm.nameMode) {
-                    FileSearchNameMode.CONTAINS -> "名称包含，可留空仅按高级条件查找"
+                label = { Text("文件名") }, placeholder = { Text(when (draftForm.nameMode) {
+                    FileSearchNameMode.CONTAINS -> "输入关键字"
                     FileSearchNameMode.GLOB -> "例如 *.pdf、照片?.jpg"
                     FileSearchNameMode.REGEX -> "例如 (?i)report.*\\.txt$"
                 }) }, modifier = Modifier.fillMaxWidth(), singleLine = true,
                 keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
                 keyboardActions = KeyboardActions(onSearch = { if (validation == null && submitted == null && !historyAfterClose) { submitted = draftQuery to draftForm; dismiss() } }))
-            SearchCheckRow("搜索子目录", draftForm.recursive) { changeForm(draftForm.copy(recursive = it)) }
-            Text(if (draftForm.recursive) "搜索当前位置及其所有可访问的子目录" else "仅搜索当前位置的直接项目", style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant)
-            Text("搜索不受当前列表筛选限制。", style = MaterialTheme.typography.bodySmall)
-            TextButton({ historyAfterClose = true; dismiss() }, enabled = submitted == null && !historyAfterClose) { Text("最近搜索与保存结果") }
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                Row(Modifier.toggleable(draftForm.recursive, role = Role.Checkbox, onValueChange = { changeForm(draftForm.copy(recursive = it)) }), verticalAlignment = Alignment.CenterVertically) {
+                    Checkbox(draftForm.recursive, null)
+                    Text("包含子目录", style = MaterialTheme.typography.bodyMedium)
+                }
+                TextButton({ historyAfterClose = true; dismiss() }, enabled = submitted == null && !historyAfterClose) { Text("搜索历史") }
+            }
             OutlinedButton(onClick = { advanced = !advanced }, modifier = Modifier.fillMaxWidth()) {
                 Icon(Icons.Outlined.Tune, null, Modifier.size(18.dp))
-                Text("高级条件${if (draftForm.hasAdvancedFilters) " · 已设置" else ""}", Modifier.weight(1f).padding(horizontal = 8.dp))
+                Text("高级筛选${if (draftForm.hasAdvancedFilters) " · 已启用" else ""}", Modifier.weight(1f).padding(horizontal = 8.dp))
                 Icon(if (advanced) Icons.Rounded.ExpandLess else Icons.Rounded.ExpandMore, null)
             }
             if (advanced) {

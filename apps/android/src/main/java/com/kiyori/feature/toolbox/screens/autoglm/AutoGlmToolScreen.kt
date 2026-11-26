@@ -94,31 +94,42 @@ internal fun AutoGlmTaskPage(onBack: () -> Unit, viewModel: AutoGlmViewModel) {
     BackHandler(active && state.isLoading) { confirmExit = true }
     LaunchedEffect(active) { if (!active && state.isLoading) viewModel.cancelTask() }
     Box(Modifier.fillMaxSize()) {
-    Column(Modifier.fillMaxSize().imePadding().padding(horizontal = 16.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Surface(shape = KiyoriUiShapes.card, color = MaterialTheme.colorScheme.surfaceContainer) {
-            Column(Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                Text(
-                    state.status,
-                    style = MaterialTheme.typography.titleMedium,
-                    color = if (state.success == false) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary,
-                )
-                Text("第 ${state.step} / ${state.maxSteps} 步 · ${elapsed / 1000} 秒", style = MaterialTheme.typography.bodySmall)
-                if (state.isLoading) LinearProgressIndicator(progress = { (state.step.toFloat() / state.maxSteps).coerceIn(0f, 1f) }, modifier = Modifier.fillMaxWidth())
+    Column(Modifier.fillMaxSize().imePadding().padding(horizontal = 14.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Surface(shape = KiyoriUiShapes.control, color = MaterialTheme.colorScheme.surfaceContainerLow) {
+            Column(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(
+                        state.status,
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.SemiBold,
+                        color = if (state.success == false) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.weight(1f),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    Text(
+                        "${state.step}/${state.maxSteps} 步 · ${elapsed / 1000}s",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                if (state.isLoading) LinearProgressIndicator(progress = { (state.step.toFloat() / state.maxSteps.coerceAtLeast(1)).coerceIn(0f, 1f) }, modifier = Modifier.fillMaxWidth())
             }
         }
-        LazyColumn(Modifier.weight(1f).fillMaxWidth(), state = logState, verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        LazyColumn(Modifier.weight(1f).fillMaxWidth(), state = logState, verticalArrangement = Arrangement.spacedBy(10.dp)) {
             if (!state.isLoading) item {
                 ToolboxSection {
                     KiyoriCompactTextField(
                         task, { task = it }, Modifier.fillMaxWidth(),
-                        label = { Text("自动化任务与完成条件") },
-                        placeholder = { Text("例如：打开哔哩哔哩，搜索“影视飓风”并播放最新发布的视频") },
-                        minLines = 2, maxLines = 5,
+                        label = { Text("任务指令") },
+                        placeholder = { Text("描述目标与完成条件，如打开某应用并执行操作") },
+                        minLines = 2, maxLines = 4,
                     )
                     KiyoriCompactTextField(
                         targetApp, { targetApp = it }, Modifier.fillMaxWidth(),
                         label = { Text("目标应用（可选）") },
-                        placeholder = { Text("应用名/包名，或填 previous 接续上一个后台应用；留空则操作当前屏幕") },
+                        placeholder = { Text("应用名/包名/previous，留空操作当前屏") },
+                        singleLine = true,
                     )
                     Row(
                         modifier = Modifier.fillMaxWidth(),
@@ -126,29 +137,29 @@ internal fun AutoGlmTaskPage(onBack: () -> Unit, viewModel: AutoGlmViewModel) {
                         horizontalArrangement = Arrangement.SpaceBetween,
                     ) {
                         Text(
-                            text = "快速接续后台应用",
-                            style = MaterialTheme.typography.labelMedium,
+                            text = "后台应用",
+                            style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                         IconButton(
                             onClick = { viewModel.refreshRecentApps() },
-                            modifier = Modifier.size(28.dp),
+                            modifier = Modifier.size(26.dp),
                         ) {
-                            Icon(Icons.Outlined.Refresh, contentDescription = "刷新后台应用", modifier = Modifier.size(16.dp))
+                            Icon(Icons.Outlined.Refresh, contentDescription = "刷新后台应用", modifier = Modifier.size(15.dp))
                         }
                     }
                     if (recentApps.isNotEmpty()) {
                         LazyRow(
                             modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
                         ) {
                             items(recentApps, key = { it.packageName }) { app ->
                                 val selected = targetApp.trim() == app.packageName
                                 FilterChip(
                                     selected = selected,
                                     onClick = {
-                                        targetApp = app.packageName
-                                        launchModeWire = PhoneAgentLaunchMode.RESUME.wireValue
+                                        targetApp = if (selected) "" else app.packageName
+                                        if (!selected) launchModeWire = PhoneAgentLaunchMode.RESUME.wireValue
                                     },
                                     label = {
                                         Text(
@@ -157,62 +168,52 @@ internal fun AutoGlmTaskPage(onBack: () -> Unit, viewModel: AutoGlmViewModel) {
                                             overflow = TextOverflow.Ellipsis,
                                         )
                                     },
+                                    shape = KiyoriUiShapes.control,
                                 )
                             }
                         }
-                    } else {
-                        Text(
-                            text = "暂无可识别的后台应用（可点击右侧刷新，或直接输入包名 / previous）",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
                     }
-                    Text(
-                        text = "启动方式",
-                        style = MaterialTheme.typography.labelMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
                     Row(
                         modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
                     ) {
-                        val modes = listOf(
-                            PhoneAgentLaunchMode.RESUME to "继续后台页面",
+                        listOf(
+                            PhoneAgentLaunchMode.RESUME to "继续后台",
                             PhoneAgentLaunchMode.CURRENT to "当前屏幕",
                             PhoneAgentLaunchMode.FRESH to "冷启首页",
-                        )
-                        modes.forEach { (mode, label) ->
+                        ).forEach { (mode, label) ->
                             FilterChip(
                                 selected = launchMode == mode,
                                 onClick = { launchModeWire = mode.wireValue },
                                 label = { Text(label, maxLines = 1) },
+                                shape = KiyoriUiShapes.control,
                             )
                         }
                     }
-                    Text(
-                        text = when (launchMode) {
-                            PhoneAgentLaunchMode.RESUME -> "优先原样恢复后台已停留页面（虚拟屏模式下自动迁移进小窗），不会重置回首页。"
-                            PhoneAgentLaunchMode.CURRENT -> "不切换也不重新打开应用，直接从当前画面开始执行。"
-                            PhoneAgentLaunchMode.FRESH -> "从应用桌面入口重新打开并回到首页开始执行。"
-                        },
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                    KiyoriCompactTextField(
-                        maxSteps, { maxSteps = it }, Modifier.fillMaxWidth(),
-                        label = { Text("最大步数") },
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                    )
-                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                        Text("在独立虚拟屏小窗运行", Modifier.weight(1f))
-                        Switch(virtualScreen, { virtualScreen = it })
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    ) {
+                        KiyoriCompactTextField(
+                            maxSteps, { maxSteps = it.filter(Char::isDigit).take(3) }, Modifier.width(104.dp),
+                            label = { Text("最大步数") },
+                            singleLine = true,
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                        )
+                        Row(
+                            modifier = Modifier.weight(1f).clickable { virtualScreen = !virtualScreen },
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.End,
+                        ) {
+                            Column(Modifier.weight(1f), horizontalAlignment = Alignment.End) {
+                                Text("虚拟屏小窗", style = MaterialTheme.typography.bodyMedium)
+                                Text(if (virtualScreen) "需 Shizuku/Root" else "主屏执行", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            }
+                            Spacer(Modifier.width(8.dp))
+                            Switch(virtualScreen, { virtualScreen = it })
+                        }
                     }
-                    Text(
-                        if (virtualScreen) "应用完全在独立悬浮小窗内运行，主屏可正常使用手机互不干涉；小窗支持拖动、缩放、直接触摸、贴边收起与一键移回主屏（需 Shizuku/Root）。"
-                        else "使用手机主屏，运行时可在底部悬浮卡片随时补充指令、接管、暂停或停止。",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
                     if (virtualWindowOpen) {
                         OutlinedButton(
                             onClick = { viewModel.closeVirtualScreen() },
@@ -221,7 +222,7 @@ internal fun AutoGlmTaskPage(onBack: () -> Unit, viewModel: AutoGlmViewModel) {
                         ) {
                             Icon(Icons.Outlined.Close, null, Modifier.size(16.dp))
                             Spacer(Modifier.width(6.dp))
-                            Text("关闭当前虚拟屏小窗")
+                            Text("关闭虚拟屏小窗")
                         }
                     }
                 }
@@ -229,13 +230,14 @@ internal fun AutoGlmTaskPage(onBack: () -> Unit, viewModel: AutoGlmViewModel) {
             item {
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                     Text("执行过程", Modifier.weight(1f), style = MaterialTheme.typography.titleSmall)
-                    TextButton(onClick = { details = !details }) { Text(if (details) "查看步骤" else "诊断详情") }
+                    TextButton(onClick = { details = !details }, contentPadding = PaddingValues(horizontal = 8.dp)) { Text(if (details) "步骤" else "详情") }
                     TextButton(
                         enabled = state.log.isNotBlank(),
+                        contentPadding = PaddingValues(horizontal = 8.dp),
                         onClick = {
                             context.getSystemService(ClipboardManager::class.java)
                                 .setPrimaryClip(ClipData.newPlainText("手机自动化", state.log))
-                            feedback.show("已复制执行日志")
+                            feedback.show("已复制日志")
                         },
                     ) { Text("复制") }
                 }
@@ -245,26 +247,28 @@ internal fun AutoGlmTaskPage(onBack: () -> Unit, viewModel: AutoGlmViewModel) {
             } else {
                 if (state.steps.isEmpty()) item {
                     Text(
-                        if (state.isLoading) "正在准备模型与屏幕…" else "执行后实时显示每一步标题与结果，全部记录同时保存至「任务日志」。",
-                        style = MaterialTheme.typography.bodyMedium,
+                        if (state.isLoading) "正在准备模型与屏幕…" else "执行后在此实时展示每一步结果。",
+                        style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
                 items(state.steps, key = { it.number }) { step ->
-                    Surface(shape = KiyoriUiShapes.card, color = MaterialTheme.colorScheme.surfaceContainerLow) {
-                        Column(Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Surface(shape = KiyoriUiShapes.control, color = MaterialTheme.colorScheme.surfaceContainerLow) {
+                        Column(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 9.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
                             val heading = step.title.ifBlank { step.status }
-                            Text(
-                                "第 ${step.number} 步 · $heading · ${step.elapsedMs / 1000}秒",
-                                style = MaterialTheme.typography.labelLarge,
-                                color = if (step.refreshRequired) MaterialTheme.colorScheme.tertiary else MaterialTheme.colorScheme.onSurface,
-                            )
-                            if (step.title.isNotBlank() && step.status != step.title) {
+                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                                 Text(
-                                    step.status,
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    "#${step.number} · $heading",
+                                    style = MaterialTheme.typography.labelLarge,
+                                    color = if (step.refreshRequired) MaterialTheme.colorScheme.tertiary else MaterialTheme.colorScheme.onSurface,
+                                    modifier = Modifier.weight(1f),
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
                                 )
+                                Text("${step.elapsedMs / 1000}s", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            }
+                            if (step.title.isNotBlank() && step.status != step.title) {
+                                Text(step.status, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                             }
                             if (step.message.isNotBlank()) {
                                 SelectionContainer { Text(step.message, style = MaterialTheme.typography.bodySmall) }
@@ -290,11 +294,12 @@ internal fun AutoGlmTaskPage(onBack: () -> Unit, viewModel: AutoGlmViewModel) {
                 modifier = Modifier.weight(1f),
                 enabled = !state.isCancelling && (state.isLoading || task.isNotBlank()),
                 shape = KiyoriUiShapes.control,
+                colors = if (state.isLoading) ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error) else ButtonDefaults.buttonColors(),
             ) {
                 if (!state.isLoading) { Icon(Icons.Outlined.PlayArrow, null, Modifier.size(18.dp)); Spacer(Modifier.width(6.dp)) }
-                Text(if (state.isCancelling) "正在取消…" else if (state.isLoading) "取消任务" else "执行任务")
+                Text(if (state.isCancelling) "取消中…" else if (state.isLoading) "停止任务" else "执行任务")
             }
-            OutlinedButton(onClick = { viewModel.clearResult() }, enabled = !state.isLoading, shape = KiyoriUiShapes.control) { Text("清除结果") }
+            OutlinedButton(onClick = { viewModel.clearResult() }, enabled = !state.isLoading, shape = KiyoriUiShapes.control) { Text("清除") }
         }
     }
     SnackbarHost(
@@ -320,60 +325,63 @@ internal fun AutoGlmTaskLogPage() {
     val store = remember(context) { PhoneAutomationTaskLogStore.getInstance(context) }
     val records by store.records.collectAsState()
     var expandedTaskId by rememberSaveable { mutableStateOf<String?>(null) }
+    var statusFilter by rememberSaveable { mutableIntStateOf(0) } // 0=全部 1=成功 2=异常
     var confirmClear by remember { mutableStateOf(false) }
     var copiedTaskId by remember { mutableStateOf<String?>(null) }
     val timeFormatter = remember { SimpleDateFormat("MM-dd HH:mm:ss", Locale.getDefault()) }
 
     val hasCompletedRecords = records.any { it.status != PhoneAutomationTaskStatus.RUNNING }
+    val filteredRecords = remember(records, statusFilter) {
+        when (statusFilter) {
+            1 -> records.filter { it.status == PhoneAutomationTaskStatus.VERIFIED }
+            2 -> records.filter { it.status == PhoneAutomationTaskStatus.FAILED || it.status == PhoneAutomationTaskStatus.UNVERIFIED || it.status == PhoneAutomationTaskStatus.CANCELLED }
+            else -> records
+        }
+    }
 
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .padding(horizontal = 16.dp, vertical = 10.dp),
-        verticalArrangement = Arrangement.spacedBy(10.dp),
+            .padding(horizontal = 14.dp, vertical = 8.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         Row(
             modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween,
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
         ) {
-            Text(
-                text = "共 ${records.size} 条任务记录（含聊天与工具箱）",
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
+            listOf(0 to "全部 (${records.size})", 1 to "已完成", 2 to "异常/取消").forEach { (code, label) ->
+                FilterChip(selected = statusFilter == code, onClick = { statusFilter = code }, label = { Text(label) }, shape = KiyoriUiShapes.control)
+            }
+            Spacer(Modifier.weight(1f))
             TextButton(
                 onClick = { confirmClear = true },
                 enabled = hasCompletedRecords,
+                contentPadding = PaddingValues(horizontal = 8.dp),
             ) {
-                Text("清空已完成")
+                Text("清空")
             }
         }
 
-        if (records.isEmpty()) {
+        if (filteredRecords.isEmpty()) {
             Surface(
                 modifier = Modifier.fillMaxWidth(),
-                shape = KiyoriUiShapes.card,
+                shape = KiyoriUiShapes.control,
                 color = MaterialTheme.colorScheme.surfaceContainerLow,
             ) {
-                Column(
-                    modifier = Modifier.padding(16.dp),
-                    verticalArrangement = Arrangement.spacedBy(6.dp),
-                ) {
-                    Text("暂无自动化任务日志", style = MaterialTheme.typography.titleSmall)
-                    Text(
-                        "无论是从聊天助手发起还是在工具箱执行手机自动化，每一步操作标题、用户补充/接管记录与最终核验结论都会实时记录在这里。",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
+                Text(
+                    if (records.isEmpty()) "暂无任务日志，执行后自动记录。" else "当前筛选下无记录",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(14.dp),
+                )
             }
         } else {
             LazyColumn(
                 modifier = Modifier.weight(1f).fillMaxWidth(),
-                verticalArrangement = Arrangement.spacedBy(10.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                items(records, key = { it.id }) { record ->
+                items(filteredRecords, key = { it.id }) { record ->
                     TaskLogRecordCard(
                         record = record,
                         expanded = expandedTaskId == record.id,

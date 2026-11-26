@@ -198,15 +198,15 @@ internal fun ToolboxPage(
                         Row {
                             val targetMode = if (display.viewMode == ToolboxViewMode.LIST) ToolboxViewMode.CAPSULES else ToolboxViewMode.LIST
                             val targetLabel = stringResource(if (targetMode == ToolboxViewMode.CAPSULES) R.string.toolbox_layout_capsules else R.string.toolbox_layout_list)
+                            KiyoriTopBarIconButton(onClick = { onSearchChange(true) }) {
+                                Icon(Icons.Outlined.Search, "搜索工具", tint = kiyoriIconColor(Icons.Outlined.Search))
+                            }
                             KiyoriTopBarIconButton(
                                 enabled = preferences.value != null && !preferences.saving,
                                 onClick = { scope.launch { preferences.save { setViewMode(targetMode) } } },
                             ) {
                                 Icon(if (targetMode == ToolboxViewMode.CAPSULES) Icons.Outlined.Apps else Icons.AutoMirrored.Outlined.ViewList,
                                     stringResource(R.string.toolbox_switch_layout, targetLabel), tint = MaterialTheme.colorScheme.primary)
-                            }
-                            KiyoriTopBarIconButton(onClick = { onSearchChange(true) }) {
-                                Icon(Icons.Outlined.Search, "搜索工具", tint = kiyoriIconColor(Icons.Outlined.Search))
                             }
                             KiyoriTopBarIconButton(onClick = onOpenSettings) {
                                 Icon(Icons.Outlined.Settings, "工具箱设置",

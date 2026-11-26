@@ -27,23 +27,28 @@ fun FileManagerSearchHistoryDrawer(records: List<FileManagerSearchRecord>, error
 ) {
     var selected by remember { mutableStateOf<FileManagerSearchRecord?>(null) }
     var confirmClear by remember { mutableStateOf(false) }
-    FileManagerBrowseDrawer("最近搜索", "保存最近 20 次搜索，每次最多 1000 项结果", { onDismiss(); selected?.let(onOpen) }) { dismiss ->
-        error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
-        if (records.isEmpty()) Text("暂无搜索记录")
-        else TextButton({ confirmClear = true }) { Text("清空搜索记录") }
+    FileManagerBrowseDrawer("最近搜索", "", { onDismiss(); selected?.let(onOpen) }) { dismiss ->
+        error?.let { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall) }
+        if (records.isEmpty()) Text("暂无搜索记录", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        else Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+            Text("${records.size} 条记录", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            TextButton({ confirmClear = true }) { Text("清空") }
+        }
         records.forEach { record ->
-            Surface(shape = MaterialTheme.shapes.medium, tonalElevation = 1.dp, modifier = Modifier.fillMaxWidth()) {
-                Column(Modifier.clickable { selected = record; dismiss() }.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Text(record.query.ifBlank { "按高级条件搜索" }, style = MaterialTheme.typography.titleSmall)
-                    Text(fileManagerLocationLabel(record.location), style = MaterialTheme.typography.bodySmall)
-                    Text("${historyTime(record.time)} · ${record.status} · ${record.total} 项", style = MaterialTheme.typography.bodySmall)
-                    TextButton({ onDelete(record.id) }) { Text("删除记录") }
+            Surface(shape = com.kiyori.design.theme.KiyoriUiShapes.control, color = MaterialTheme.colorScheme.surfaceContainerLow, modifier = Modifier.fillMaxWidth()) {
+                Row(Modifier.clickable { selected = record; dismiss() }.padding(horizontal = 12.dp, vertical = 10.dp), verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        Text(record.query.ifBlank { "高级搜索" }, style = MaterialTheme.typography.bodyMedium)
+                        Text(fileManagerLocationLabel(record.location), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Text("${historyTime(record.time)} · ${record.status} · ${record.total} 项", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                    TextButton({ onDelete(record.id) }) { Text("删除") }
                 }
             }
         }
     }
     if (confirmClear) KiyoriAlertDialog(onDismissRequest = { confirmClear = false }, title = { Text("清空搜索记录？") },
-        text = { Text("仅删除保存的搜索记录与结果，不删除文件。") },
+        text = { Text("仅清空历史记录，不影响文件。") },
         confirmButton = { TextButton({ onDelete(null); confirmClear = false }, colors = androidx.compose.material3.ButtonDefaults.textButtonColors(contentColor = androidx.compose.material3.MaterialTheme.colorScheme.error)) { Text("清空") } },
         dismissButton = { TextButton({ confirmClear = false }) { Text("取消") } })
 }

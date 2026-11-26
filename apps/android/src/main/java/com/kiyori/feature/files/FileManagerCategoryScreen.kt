@@ -280,6 +280,7 @@ internal fun FileManagerCategoryScreen(manager: FileManagerViewModel, onBack: ()
         if (!manager.imageViewerActive) FileManagerActionDialog(manager.actionState, !manager.isWriting, manager::dismissAction, manager::updateActionName,
             manager::confirmContextAction, manager::readActionInspection, manager::stopActionAfterCurrent,
             onOpenRecycleBin = { manager.openActionRecycleBin(); manager.showCategoryLocation() },
+            onPermanentDeleteChange = manager::updateActionPermanentDelete,
             archiveOptions = { com.kiyori.feature.files.components.FileManagerArchiveActionOptions(manager, it) },
             onCopyText = { (context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager).setPrimaryClip(ClipData.newPlainText("${label}信息", it)) })
         if (searchDrawer) FileManagerCategorySearchDrawer(category, catalog.query, scopeLabel, { searchDrawer = false }, label = label) {

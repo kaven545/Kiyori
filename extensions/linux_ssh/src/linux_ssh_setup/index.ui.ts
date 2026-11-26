@@ -506,8 +506,34 @@ export default function Screen(ctx: ComposeDslContext): ComposeNode {
         });
     };
 
+    const sendTmuxControlAction = async (control: "ctrl_c" | "ctrl_d"): Promise<void> => {
+        const windowName = selectedTmuxTabState.value.trim();
+        if (!windowName) {
+            await runAction(control.toUpperCase(), async () => {
+                throw new Error(text.errorSelectTmuxTabFirst);
+            });
+            return;
+        }
+        await runAction(control === "ctrl_c" ? "Ctrl+C" : "Ctrl+D", async () => {
+            captureLineCount();
+            await saveCurrentConfigToEnv();
+            const runResult = await callLinuxTool("linux_ssh_tmux_input", {
+                ...getConnectionParams(),
+                window_name: windowName,
+                control
+            });
+            const captureResult = await captureTmuxWindow(windowName);
+            const previewText = getToolOutputText(captureResult).trim();
+            tmuxPreviewState.set(previewText || text.tmuxWindowNoOutput);
+            return { runResult, captureResult };
+        });
+    };
+
     const configExpandedState = useStateValue(ctx, "configExpanded", !hostState.value || !usernameState.value);
     const tmuxPanelExpandedState = useStateValue(ctx, "tmuxPanelExpanded", true);
+    const configuredSummary = hostState.value.trim() && usernameState.value.trim()
+        ? `${usernameState.value.trim()}@${hostState.value.trim()}:${portState.value.trim() || "22"}`
+        : "未配置";
 
     return ctx.UI.LazyColumn(
         {
@@ -519,51 +545,39 @@ export default function Screen(ctx: ComposeDslContext): ComposeNode {
                 }
             },
             fillMaxSize: true,
-            padding: { horizontal: 16, vertical: 8 },
-            spacing: 4
+            padding: { horizontal: 12, vertical: 8 },
+            spacing: 10
         },
         [
-            ctx.UI.Surface({
-                fillMaxWidth: true,
-                shape: { cornerRadius: 10 },
-                containerColor: "secondaryContainer"
-            }, [
-                ctx.UI.Row({ padding: { horizontal: 12, vertical: 10 }, verticalAlignment: "center" }, [
-                    ctx.UI.Icon({ name: "info", tint: "onSecondaryContainer", size: 16 }),
-                    ctx.UI.Spacer({ width: 8 }),
-                    ctx.UI.Text({
-                        text: text.topBannerTip,
-                        style: "bodySmall",
-                        color: "onSecondaryContainer"
-                    })
-                ])
-            ]),
-
             ...(() => {
-                // 配置卡片
+                // 连接配置卡片（紧凑单层输入，避免多层 Surface 嵌套占位）
                 const configCard = ctx.UI.Card({
                     fillMaxWidth: true,
                     shape: { cornerRadius: 12 },
                     containerColor: "surface",
                     border: { width: 0.7, color: "outlineVariant", alpha: 0.5 },
-                    elevation: 1
+                    elevation: 0
                 }, [
-                    ctx.UI.Column({ padding: { horizontal: 16, vertical: 12 }, spacing: configExpandedState.value ? 12 : 0 }, [
-                        // 标题行
+                    ctx.UI.Column({ padding: { horizontal: 14, vertical: 10 }, spacing: configExpandedState.value ? 10 : 0 }, [
                         ctx.UI.Row({
                             fillMaxWidth: true,
                             horizontalArrangement: "spaceBetween",
                             verticalAlignment: "center",
                             onClick: () => configExpandedState.set(!configExpandedState.value)
                         }, [
-                            ctx.UI.Row({ verticalAlignment: "center", weight: 1 }, [
-                                ctx.UI.Icon({ name: "settings", tint: "primary", size: 24 }),
-                                ctx.UI.Spacer({ width: 8 }),
+                            ctx.UI.Row({ verticalAlignment: "center", weight: 1, spacing: 8 }, [
+                                ctx.UI.Icon({ name: "settings", tint: "primary", size: 20 }),
                                 ctx.UI.Text({
                                     text: text.connectionConfigTitle,
                                     style: "titleSmall",
                                     fontWeight: "bold",
                                     color: "onSurface"
+                                }),
+                                ctx.UI.Text({
+                                    text: configuredSummary,
+                                    style: "labelSmall",
+                                    color: "onSurfaceVariant",
+                                    maxLines: 1
                                 })
                             ]),
                             ctx.UI.Icon({
@@ -572,218 +586,104 @@ export default function Screen(ctx: ComposeDslContext): ComposeNode {
                             })
                         ]),
 
-                        // 可折叠内容
-                        configExpandedState.value ? ctx.UI.Column({ spacing: 12 }, [
-                            // 信息横幅
-                            ctx.UI.Surface({
-                                fillMaxWidth: true,
-                                shape: { cornerRadius: 8 },
-                                containerColor: "tertiaryContainer"
-                            }, [
-                                ctx.UI.Row({ padding: 12, verticalAlignment: "center" }, [
-                                    ctx.UI.Icon({ name: "info", tint: "tertiary", size: 18 }),
-                                    ctx.UI.Spacer({ width: 8 }),
-                                    ctx.UI.Text({
-                                        text: text.connectionConfigTip,
-                                        style: "bodySmall",
-                                        color: "onTertiaryContainer"
+                        configExpandedState.value ? ctx.UI.Column({ spacing: 8 }, [
+                            ctx.UI.Row({ spacing: 8 }, [
+                                ctx.UI.Column({ weight: 2, spacing: 4 }, [
+                                    ctx.UI.Text({ text: text.fieldHostLabel, style: "labelSmall", color: "onSurfaceVariant" }),
+                                    ctx.UI.TextField({
+                                        enabled: !busyState.value,
+                                        value: hostState.value,
+                                        onValueChange: hostState.set,
+                                        singleLine: true,
+                                        placeholder: text.fieldHostPlaceholder
+                                    })
+                                ]),
+                                ctx.UI.Column({ weight: 1, spacing: 4 }, [
+                                    ctx.UI.Text({ text: text.fieldPortLabel, style: "labelSmall", color: "onSurfaceVariant" }),
+                                    ctx.UI.TextField({
+                                        enabled: !busyState.value,
+                                        value: portState.value,
+                                        onValueChange: portState.set,
+                                        singleLine: true,
+                                        placeholder: "22"
                                     })
                                 ])
                             ]),
 
-                            // 输入字段
-                            ctx.UI.Surface({
-                                fillMaxWidth: true,
-                                shape: { cornerRadius: 10 },
-                                containerColor: "surfaceVariant",
-                                alpha: 1
-                            }, [
-                                ctx.UI.Column({ padding: 12, spacing: 8 }, [
-                                    ctx.UI.Text({
-                                        text: text.fieldHostLabel,
-                                        style: "bodyMedium",
-                                        fontWeight: "medium"
-                                    }),
-                                    ctx.UI.Text({
-                                        text: text.fieldHostDesc,
-                                        style: "bodySmall",
-                                        color: "onSurfaceVariant"
-                                    }),
-                                    ctx.UI.Spacer({ height: 4 }),
-                                    ctx.UI.Surface({
-                                        fillMaxWidth: true,
-                                        shape: { cornerRadius: 6 },
-                                        containerColor: "surfaceVariant",
-                                        alpha: 1
-                                    }, [
-                                        ctx.UI.TextField({
-                                            enabled: !busyState.value,
-                                            value: hostState.value,
-                                            onValueChange: hostState.set,
-                                            singleLine: true,
-                                            placeholder: text.fieldHostPlaceholder,
-                                            style: { fontSize: 14, fontWeight: "semiBold", color: "primary" }
-                                        })
-                                    ])
-                                ])
-                            ]),
-
                             ctx.UI.Row({ spacing: 8 }, [
-                                ctx.UI.Surface({
-                                    weight: 1,
-                                    shape: { cornerRadius: 10 },
-                                    containerColor: "surfaceVariant",
-                                    alpha: 1
-                                }, [
-                                    ctx.UI.Column({ padding: 12, spacing: 8 }, [
-                                        ctx.UI.Text({ text: text.fieldPortLabel, style: "bodyMedium", fontWeight: "medium" }),
-                                        ctx.UI.Text({ text: text.fieldPortDesc, style: "bodySmall", color: "onSurfaceVariant" }),
-                                        ctx.UI.Spacer({ height: 4 }),
-                                        ctx.UI.Surface({
-                                            fillMaxWidth: true,
-                                            shape: { cornerRadius: 6 },
-                                            containerColor: "surfaceVariant",
-                                            alpha: 1
-                                        }, [
-                                            ctx.UI.TextField({
-                                                enabled: !busyState.value,
-                                                value: portState.value,
-                                                onValueChange: portState.set,
-                                                singleLine: true,
-                                                placeholder: "22",
-                                                style: { fontSize: 14, fontWeight: "semiBold", color: "primary" }
-                                            })
-                                        ])
-                                    ])
+                                ctx.UI.Column({ weight: 1, spacing: 4 }, [
+                                    ctx.UI.Text({ text: text.fieldUsernameLabel, style: "labelSmall", color: "onSurfaceVariant" }),
+                                    ctx.UI.TextField({
+                                        enabled: !busyState.value,
+                                        value: usernameState.value,
+                                        onValueChange: usernameState.set,
+                                        singleLine: true,
+                                        placeholder: "root"
+                                    })
                                 ]),
-                                ctx.UI.Surface({
-                                    weight: 2,
-                                    shape: { cornerRadius: 10 },
-                                    containerColor: "surfaceVariant",
-                                    alpha: 1
-                                }, [
-                                    ctx.UI.Column({ padding: 12, spacing: 8 }, [
-                                        ctx.UI.Text({ text: text.fieldUsernameLabel, style: "bodyMedium", fontWeight: "medium" }),
-                                        ctx.UI.Text({ text: text.fieldUsernameDesc, style: "bodySmall", color: "onSurfaceVariant" }),
-                                        ctx.UI.Spacer({ height: 4 }),
-                                        ctx.UI.Surface({
-                                            fillMaxWidth: true,
-                                            shape: { cornerRadius: 6 },
-                                            containerColor: "surfaceVariant",
-                                            alpha: 1
-                                        }, [
-                                            ctx.UI.TextField({
-                                                enabled: !busyState.value,
-                                                value: usernameState.value,
-                                                onValueChange: usernameState.set,
-                                                singleLine: true,
-                                                placeholder: "root",
-                                                style: { fontSize: 14, fontWeight: "semiBold", color: "primary" }
-                                            })
-                                        ])
-                                    ])
+                                ctx.UI.Column({ weight: 1, spacing: 4 }, [
+                                    ctx.UI.Text({ text: text.fieldTimeoutLabel, style: "labelSmall", color: "onSurfaceVariant" }),
+                                    ctx.UI.TextField({
+                                        enabled: !busyState.value,
+                                        value: timeoutMsState.value,
+                                        onValueChange: timeoutMsState.set,
+                                        singleLine: true,
+                                        placeholder: "20000"
+                                    })
                                 ])
                             ]),
 
-                            ctx.UI.Surface({
+                            ctx.UI.Column({ spacing: 4 }, [
+                                ctx.UI.Text({ text: text.fieldPasswordLabel, style: "labelSmall", color: "onSurfaceVariant" }),
+                                ctx.UI.TextField({
+                                    enabled: !busyState.value,
+                                    value: passwordState.value,
+                                    onValueChange: passwordState.set,
+                                    singleLine: true,
+                                    isPassword: true,
+                                    placeholder: text.fieldPasswordDesc
+                                })
+                            ]),
+
+                            ctx.UI.Column({ spacing: 4 }, [
+                                ctx.UI.Text({ text: text.fieldPrivateKeyLabel, style: "labelSmall", color: "onSurfaceVariant" }),
+                                ctx.UI.TextField({
+                                    enabled: !busyState.value,
+                                    value: privateKeyPathState.value,
+                                    onValueChange: privateKeyPathState.set,
+                                    singleLine: true,
+                                    placeholder: "/path/to/id_rsa"
+                                })
+                            ]),
+
+                            ctx.UI.Row({ fillMaxWidth: true, spacing: 8 }, [
+                                ctx.UI.Button({
+                                    text: text.saveConfigButton,
+                                    enabled: !busyState.value,
+                                    onClick: saveConfigAction,
+                                    weight: 1,
+                                    shape: { cornerRadius: 8 }
+                                }),
+                                ctx.UI.Button({
+                                    text: text.testConnection,
+                                    enabled: !busyState.value,
+                                    weight: 1,
+                                    shape: { cornerRadius: 8 },
+                                    onClick: async () => runAction(text.testConnection, async () => {
+                                        await saveCurrentConfigToEnv();
+                                        return await callLinuxTool("linux_ssh_test_connection", {});
+                                    })
+                                })
+                            ]),
+                            ctx.UI.Button({
+                                text: text.installTmux,
+                                enabled: !busyState.value,
                                 fillMaxWidth: true,
-                                shape: { cornerRadius: 10 },
-                                containerColor: "surfaceVariant",
-                                alpha: 1
-                            }, [
-                                ctx.UI.Column({ padding: 12, spacing: 8 }, [
-                                    ctx.UI.Text({ text: text.fieldPasswordLabel, style: "bodyMedium", fontWeight: "medium" }),
-                                    ctx.UI.Text({ text: text.fieldPasswordDesc, style: "bodySmall", color: "onSurfaceVariant" }),
-                                    ctx.UI.Spacer({ height: 4 }),
-                                    ctx.UI.Surface({
-                                        fillMaxWidth: true,
-                                        shape: { cornerRadius: 6 },
-                                        containerColor: "surfaceVariant",
-                                        alpha: 1
-                                    }, [
-                                        ctx.UI.TextField({
-                                            enabled: !busyState.value,
-                                            value: passwordState.value,
-                                            onValueChange: passwordState.set,
-                                            singleLine: true,
-                                            isPassword: true,
-                                            style: { fontSize: 14, fontWeight: "semiBold", color: "primary" }
-                                        })
-                                    ])
-                                ])
-                            ]),
-
-                            ctx.UI.Surface({
-                                fillMaxWidth: true,
-                                shape: { cornerRadius: 10 },
-                                containerColor: "surfaceVariant",
-                                alpha: 1
-                            }, [
-                                ctx.UI.Column({ padding: 12, spacing: 8 }, [
-                                    ctx.UI.Text({ text: text.fieldPrivateKeyLabel, style: "bodyMedium", fontWeight: "medium" }),
-                                    ctx.UI.Text({ text: text.fieldPrivateKeyDesc, style: "bodySmall", color: "onSurfaceVariant" }),
-                                    ctx.UI.Spacer({ height: 4 }),
-                                    ctx.UI.Surface({
-                                        fillMaxWidth: true,
-                                        shape: { cornerRadius: 6 },
-                                        containerColor: "surfaceVariant",
-                                        alpha: 1
-                                    }, [
-                                        ctx.UI.TextField({
-                                            enabled: !busyState.value,
-                                            value: privateKeyPathState.value,
-                                            onValueChange: privateKeyPathState.set,
-                                            singleLine: true,
-                                            placeholder: "/path/to/id_rsa",
-                                            style: { fontSize: 14, fontWeight: "semiBold", color: "primary" }
-                                        })
-                                    ])
-                                ])
-                            ]),
-
-                            ctx.UI.Surface({
-                                fillMaxWidth: true,
-                                shape: { cornerRadius: 10 },
-                                containerColor: "surfaceVariant",
-                                alpha: 1
-                            }, [
-                                ctx.UI.Column({ padding: 12, spacing: 8 }, [
-                                    ctx.UI.Text({ text: text.fieldTimeoutLabel, style: "bodyMedium", fontWeight: "medium" }),
-                                    ctx.UI.Text({ text: text.fieldTimeoutDesc, style: "bodySmall", color: "onSurfaceVariant" }),
-                                    ctx.UI.Spacer({ height: 4 }),
-                                    ctx.UI.Surface({
-                                        fillMaxWidth: true,
-                                        shape: { cornerRadius: 6 },
-                                        containerColor: "surfaceVariant",
-                                        alpha: 1
-                                    }, [
-                                        ctx.UI.TextField({
-                                            enabled: !busyState.value,
-                                            value: timeoutMsState.value,
-                                            onValueChange: timeoutMsState.set,
-                                            singleLine: true,
-                                            style: { fontSize: 14, fontWeight: "semiBold", color: "primary" }
-                                        })
-                                    ])
-                                ])
-                            ]),
-
-                            ctx.UI.Button({ text: text.testConnection, enabled: !busyState.value, fillMaxWidth: true,
-                                onClick: async () => runAction(text.testConnection, async () => {
-                                    await saveCurrentConfigToEnv();
-                                    return await callLinuxTool("linux_ssh_test_connection", {});
-                                }) }),
-                            ctx.UI.Button({ text: text.installTmux, enabled: !busyState.value, fillMaxWidth: true,
+                                shape: { cornerRadius: 8 },
                                 onClick: async () => runAction(text.installTmux, async () => {
                                     await saveCurrentConfigToEnv();
                                     return await callLinuxTool("linux_ssh_ensure_tmux", {});
-                                }) }),
-                            ctx.UI.Button({
-                                text: text.saveConfigButton,
-                                enabled: !busyState.value,
-                                onClick: saveConfigAction,
-                                fillMaxWidth: true,
-                                shape: { cornerRadius: 8 }
+                                })
                             })
                         ]) : ctx.UI.Spacer({ height: 0 })
                     ])
@@ -791,29 +691,34 @@ export default function Screen(ctx: ComposeDslContext): ComposeNode {
 
                 const tmuxPreviewLinesRaw = (tmuxPreviewState.value || text.tmuxPreviewTapHint).replace(/\r/g, "").split("\n");
                 const tmuxPreviewLines = tmuxPreviewLinesRaw.length > 0 ? tmuxPreviewLinesRaw : [text.tmuxPreviewTapHint];
-                const tmuxPreviewHeight = Math.min(280, Math.max(120, tmuxPreviewLines.length * 18 + 16));
+                const tmuxPreviewHeight = Math.min(300, Math.max(140, tmuxPreviewLines.length * 18 + 16));
 
-                // tmux 配置卡片
+                // 远程 tmux 终端卡片
                 const tmuxCard = ctx.UI.Card({
                     fillMaxWidth: true,
                     shape: { cornerRadius: 12 },
                     containerColor: "surface",
-                    elevation: 1
+                    border: { width: 0.7, color: "outlineVariant", alpha: 0.5 },
+                    elevation: 0
                 }, [
-                    ctx.UI.Column({ padding: 12, spacing: tmuxPanelExpandedState.value ? 12 : 0 }, [
+                    ctx.UI.Column({ padding: { horizontal: 14, vertical: 10 }, spacing: tmuxPanelExpandedState.value ? 10 : 0 }, [
                         ctx.UI.Row({
                             fillMaxWidth: true,
                             horizontalArrangement: "spaceBetween",
                             verticalAlignment: "center",
                             onClick: () => tmuxPanelExpandedState.set(!tmuxPanelExpandedState.value)
                         }, [
-                            ctx.UI.Row({ verticalAlignment: "center", weight: 1 }, [
-                                ctx.UI.Icon({ name: "terminal", tint: "primary", size: 24 }),
-                                ctx.UI.Spacer({ width: 8 }),
+                            ctx.UI.Row({ verticalAlignment: "center", weight: 1, spacing: 8 }, [
+                                ctx.UI.Icon({ name: "terminal", tint: "primary", size: 20 }),
                                 ctx.UI.Text({
                                     text: text.tmuxConfigTitle,
                                     style: "titleSmall",
                                     fontWeight: "bold"
+                                }),
+                                ctx.UI.Text({
+                                    text: tmuxTabsState.value.length > 0 ? `${tmuxTabsState.value.length} 窗口` : "",
+                                    style: "labelSmall",
+                                    color: "onSurfaceVariant"
                                 })
                             ]),
                             ctx.UI.Icon({
@@ -822,80 +727,66 @@ export default function Screen(ctx: ComposeDslContext): ComposeNode {
                             })
                         ]),
 
-                        tmuxPanelExpandedState.value ? ctx.UI.Column({ spacing: 12 }, [
-                            ctx.UI.Surface({
+                        tmuxPanelExpandedState.value ? ctx.UI.Column({ spacing: 8 }, [
+                            ctx.UI.Row({
                                 fillMaxWidth: true,
-                                shape: { cornerRadius: 8 },
-                                containerColor: "surfaceVariant",
-                                alpha: 1
+                                horizontalArrangement: "spaceBetween",
+                                verticalAlignment: "center"
                             }, [
-                                ctx.UI.Column({ padding: 12, spacing: 8 }, [
-                                    ctx.UI.Row({
-                                        fillMaxWidth: true,
-                                        horizontalArrangement: "spaceBetween",
-                                        verticalAlignment: "center"
-                                    }, [
-                                        ctx.UI.Text({
-                                            text: text.tmuxSessionTabsTitle,
-                                            style: "bodyLarge",
-                                            fontWeight: "semiBold",
-                                            paddingVertical: 2
-                                        }),
-                                        ctx.UI.Row({ spacing: 1, verticalAlignment: "center" }, [
-                                            ctx.UI.IconButton({
-                                                icon: Icons.Delete,
-                                                enabled: !busyState.value,
-                                                width: 48,
-                                                height: 48,
-                                                padding: 0,
-                                                onClick: deleteTmuxTabAction
-                                            }),
-                                            ctx.UI.IconButton({
-                                                icon: Icons.Sync,
-                                                enabled: !busyState.value,
-                                                width: 48,
-                                                height: 48,
-                                                padding: 0,
-                                                onClick: refreshTmuxTabsAction
-                                            }),
-                                            ctx.UI.IconButton({
-                                                icon: Icons.Add,
-                                                enabled: !busyState.value,
-                                                width: 48,
-                                                height: 48,
-                                                padding: 0,
-                                                onClick: createTmuxTabAction
-                                            })
-                                        ])
-                                    ]),
-                                    tmuxTabsState.value.length > 0
-                                        ? ctx.UI.LazyRow(
-                                            { spacing: 8, fillMaxWidth: true },
-                                            tmuxTabsState.value.map((tab) =>
-                                                ctx.UI.Surface({
-                                                    shape: { cornerRadius: 999 },
-                                                    containerColor: tab.windowName === selectedTmuxTabState.value ? "primary" : "surfaceVariant",
-                                                    alpha: tab.windowName === selectedTmuxTabState.value ? 1 : 0.6
+                                tmuxTabsState.value.length > 0
+                                    ? ctx.UI.LazyRow(
+                                        { spacing: 6, weight: 1 },
+                                        tmuxTabsState.value.map((tab) =>
+                                            ctx.UI.Surface({
+                                                shape: { cornerRadius: 8 },
+                                                containerColor: tab.windowName === selectedTmuxTabState.value ? "primary" : "surfaceVariant",
+                                                alpha: tab.windowName === selectedTmuxTabState.value ? 1 : 0.75
+                                            }, [
+                                                ctx.UI.Row({
+                                                    onClick: () => selectTmuxTabAction(tab.windowName),
+                                                    padding: { horizontal: 10, vertical: 6 },
+                                                    verticalAlignment: "center"
                                                 }, [
-                                                    ctx.UI.Row({
-                                                        onClick: () => selectTmuxTabAction(tab.windowName),
-                                                        padding: { horizontal: 12, vertical: 8 },
-                                                        verticalAlignment: "center"
-                                                    }, [
-                                                        ctx.UI.Text({
-                                                            text: tab.label,
-                                                            style: "labelLarge",
-                                                            color: tab.windowName === selectedTmuxTabState.value ? "onPrimary" : "onSurface"
-                                                        })
-                                                    ])
+                                                    ctx.UI.Text({
+                                                        text: tab.label,
+                                                        style: "labelMedium",
+                                                        color: tab.windowName === selectedTmuxTabState.value ? "onPrimary" : "onSurface"
+                                                    })
                                                 ])
-                                            )
+                                            ])
                                         )
-                                        : ctx.UI.Text({
-                                            text: text.tmuxNoWindowsCreateCommand,
-                                            style: "bodySmall",
-                                            color: "onSurfaceVariant"
-                                        })
+                                    )
+                                    : ctx.UI.Text({
+                                        text: text.tmuxNoWindowsCreateCommand,
+                                        style: "bodySmall",
+                                        color: "onSurfaceVariant",
+                                        weight: 1
+                                    }),
+                                ctx.UI.Row({ spacing: 0, verticalAlignment: "center" }, [
+                                    ctx.UI.IconButton({
+                                        icon: Icons.Add,
+                                        enabled: !busyState.value,
+                                        width: 38,
+                                        height: 38,
+                                        padding: 0,
+                                        onClick: createTmuxTabAction
+                                    }),
+                                    ctx.UI.IconButton({
+                                        icon: Icons.Sync,
+                                        enabled: !busyState.value,
+                                        width: 38,
+                                        height: 38,
+                                        padding: 0,
+                                        onClick: refreshTmuxTabsAction
+                                    }),
+                                    ctx.UI.IconButton({
+                                        icon: Icons.Delete,
+                                        enabled: !busyState.value && !!selectedTmuxTabState.value,
+                                        width: 38,
+                                        height: 38,
+                                        padding: 0,
+                                        onClick: deleteTmuxTabAction
+                                    })
                                 ])
                             ]),
 
@@ -911,33 +802,39 @@ export default function Screen(ctx: ComposeDslContext): ComposeNode {
                                         verticalAlignment: "center",
                                         padding: { horizontal: 10, vertical: 6 }
                                     }, [
-                                        ctx.UI.Row({ verticalAlignment: "center", spacing: 6, weight: 1 }, [
-                                            ctx.UI.Text({
-                                                text: "● ● ●",
-                                                style: "labelSmall",
-                                                color: "#6E7B8A"
-                                            }),
-                                            ctx.UI.Text({
-                                                text: selectedTmuxTabState.value
-                                                    ? `tmux://${DEFAULT_TMUX_SESSION_NAME}/${selectedTmuxTabState.value}`
-                                                    : `tmux://${DEFAULT_TMUX_SESSION_NAME}/no-window`,
-                                                style: "labelSmall",
-                                                color: "#9EE6FF",
-                                                maxLines: 1
-                                            })
-                                        ]),
-                                        ctx.UI.Row({
-                                            width: 16,
-                                            height: 16,
-                                            verticalAlignment: "center",
-                                            onClick: busyState.value ? undefined : refreshSelectedTmuxWindowAction
-                                        }, [
-                                            ctx.UI.Icon({
-                                                name: "refresh",
-                                                tint: "#FFFFFF",
-                                                size: 16
-                                            })
-                                        ]),
+                                        ctx.UI.Text({
+                                            text: selectedTmuxTabState.value
+                                                ? `${DEFAULT_TMUX_SESSION_NAME} / ${selectedTmuxTabState.value}`
+                                                : `${DEFAULT_TMUX_SESSION_NAME} / 未选择`,
+                                            style: "labelSmall",
+                                            color: "#9EE6FF",
+                                            maxLines: 1,
+                                            weight: 1
+                                        }),
+                                        ctx.UI.Row({ spacing: 8, verticalAlignment: "center" }, [
+                                            ctx.UI.Surface({
+                                                shape: { cornerRadius: 4 },
+                                                containerColor: "#1E293B"
+                                            }, [
+                                                ctx.UI.Row({
+                                                    padding: { horizontal: 7, vertical: 3 },
+                                                    onClick: busyState.value ? undefined : () => sendTmuxControlAction("ctrl_c")
+                                                }, [
+                                                    ctx.UI.Text({ text: "Ctrl+C", style: "labelSmall", color: "#FCA5A5" })
+                                                ])
+                                            ]),
+                                            ctx.UI.Row({
+                                                padding: { horizontal: 4, vertical: 4 },
+                                                verticalAlignment: "center",
+                                                onClick: busyState.value ? undefined : refreshSelectedTmuxWindowAction
+                                            }, [
+                                                ctx.UI.Icon({
+                                                    name: "refresh",
+                                                    tint: "#E2E8F0",
+                                                    size: 18
+                                                })
+                                            ])
+                                        ])
                                     ]),
                                     ctx.UI.Surface({
                                         fillMaxWidth: true,
@@ -960,69 +857,28 @@ export default function Screen(ctx: ComposeDslContext): ComposeNode {
                                                 })
                                             )
                                         )
-                                    ]),
-                                    ctx.UI.Text({
-                                        text: text.tmuxRefreshHint,
-                                        style: "labelSmall",
-                                        color: "#6E7B8A",
-                                        padding: { horizontal: 10, vertical: 4 }
-                                    })
+                                    ])
                                 ])
                             ]),
 
-                            ctx.UI.Row({ spacing: 8 }, [
-                                ctx.UI.Surface({
-                                    weight: 1,
-                                    shape: { cornerRadius: 10 },
-                                    containerColor: "surfaceVariant",
-                                    alpha: 1
-                                }, [
-                                    ctx.UI.Column({ padding: 12, spacing: 8 }, [
-                                        ctx.UI.Text({ text: text.tmuxCommandInputLabel, style: "bodyMedium", fontWeight: "medium" }),
-                                        ctx.UI.Text({ text: text.tmuxCommandInputDesc, style: "bodySmall", color: "onSurfaceVariant" }),
-                                        ctx.UI.Spacer({ height: 4 }),
-                                        ctx.UI.Surface({
-                                            fillMaxWidth: true,
-                                            shape: { cornerRadius: 6 },
-                                            containerColor: "surfaceVariant",
-                                            alpha: 1
-                                        }, [
-                                            ctx.UI.TextField({
-                                                enabled: !busyState.value,
-                                                value: tmuxCommandState.value,
-                                                onValueChange: tmuxCommandState.set,
-                                                placeholder: text.tmuxCommandPlaceholder,
-                                                minLines: 2,
-                                                style: { fontSize: 14, fontWeight: "semiBold", color: "primary" }
-                                            })
-                                        ])
-                                    ])
+                            ctx.UI.Row({ spacing: 8, verticalAlignment: "center" }, [
+                                ctx.UI.Column({ weight: 1, spacing: 4 }, [
+                                    ctx.UI.TextField({
+                                        enabled: !busyState.value,
+                                        value: tmuxCommandState.value,
+                                        onValueChange: tmuxCommandState.set,
+                                        placeholder: text.tmuxCommandPlaceholder,
+                                        minLines: 1
+                                    })
                                 ]),
-                                ctx.UI.Surface({
-                                    width: 120,
-                                    shape: { cornerRadius: 10 },
-                                    containerColor: "surfaceVariant",
-                                    alpha: 1
-                                }, [
-                                    ctx.UI.Column({ padding: 12, spacing: 8 }, [
-                                        ctx.UI.Text({ text: text.tmuxPreviewLinesLabel, style: "bodyMedium", fontWeight: "medium" }),
-                                        ctx.UI.Text({ text: text.tmuxPreviewLinesDesc, style: "bodySmall", color: "onSurfaceVariant" }),
-                                        ctx.UI.Spacer({ height: 4 }),
-                                        ctx.UI.Surface({
-                                            fillMaxWidth: true,
-                                            shape: { cornerRadius: 6 },
-                                            containerColor: "surfaceVariant",
-                                            alpha: 1
-                                        }, [
-                                            ctx.UI.TextField({
-                                                enabled: !busyState.value,
-                                                value: tmuxLinesState.value,
-                                                onValueChange: tmuxLinesState.set,
-                                                singleLine: true,
-                                                style: { fontSize: 14, fontWeight: "semiBold", color: "primary" }
-                                            })
-                                        ])
-                                    ])
+                                ctx.UI.Column({ width: 76, spacing: 4 }, [
+                                    ctx.UI.TextField({
+                                        enabled: !busyState.value,
+                                        value: tmuxLinesState.value,
+                                        onValueChange: tmuxLinesState.set,
+                                        singleLine: true,
+                                        placeholder: "300"
+                                    })
                                 ])
                             ]),
 
@@ -1039,31 +895,31 @@ export default function Screen(ctx: ComposeDslContext): ComposeNode {
                 return [tmuxCard, configCard];
             })(),
 
-            // 状态卡片
+            // 紧凑状态卡片
             ctx.UI.Card({
                 fillMaxWidth: true,
                 shape: { cornerRadius: 12 },
-                containerColor: failedState.value ? "errorContainer" : "primaryContainer",
-                elevation: 1
+                containerColor: failedState.value ? "errorContainer" : "surfaceVariant",
+                elevation: 0
             }, [
                 ctx.UI.Column(
                     {
-                        padding: 12,
-                        spacing: busyState.value || !!outputState.value ? 8 : 0
+                        padding: { horizontal: 12, vertical: 10 },
+                        spacing: busyState.value || !!outputState.value ? 6 : 0
                     },
                     (() => {
                         const children: ComposeNode[] = [
-                            ctx.UI.Row({ verticalAlignment: "center" }, [
+                            ctx.UI.Row({ verticalAlignment: "center", spacing: 8 }, [
                                 ctx.UI.Icon({
                                     name: busyState.value ? "sync" : failedState.value ? "error" : "info",
-                                    tint: failedState.value ? "onErrorContainer" : "onPrimaryContainer"
+                                    tint: failedState.value ? "onErrorContainer" : "primary",
+                                    size: 18
                                 }),
-                                ctx.UI.Spacer({ width: 8 }),
                                 ctx.UI.Text({
                                     text: statusState.value,
-                                    style: "titleSmall",
+                                    style: "labelLarge",
                                     fontWeight: "semiBold",
-                                    color: failedState.value ? "onErrorContainer" : "onPrimaryContainer"
+                                    color: failedState.value ? "onErrorContainer" : "onSurface"
                                 })
                             ])
                         ];
@@ -1080,11 +936,11 @@ export default function Screen(ctx: ComposeDslContext): ComposeNode {
                                     containerColor: "surface",
                                     alpha: 1
                                 }, [
-                                    ctx.UI.Column({ padding: 12 }, [
+                                    ctx.UI.Column({ padding: 10 }, [
                                         ctx.UI.Text({
                                             text: outputState.value,
                                             style: "bodySmall",
-                                            color: failedState.value ? "onErrorContainer" : "onPrimaryContainer"
+                                            color: failedState.value ? "error" : "onSurface"
                                         })
                                     ])
                                 ])

@@ -28,9 +28,13 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Clear
+import androidx.compose.material.icons.outlined.Code
 import androidx.compose.material.icons.outlined.PlayArrow
+import androidx.compose.material.icons.outlined.Refresh
+import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material.icons.outlined.Storage
 import androidx.compose.material.icons.outlined.Tune
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -106,6 +110,7 @@ fun SqlViewerScreen(navController: NavController? = null) {
 
     var sqlText by rememberSaveable { mutableStateOf("SELECT name FROM sqlite_master WHERE type='table' ORDER BY name") }
     var tableFilter by rememberSaveable { mutableStateOf("") }
+    var inspectSchemaMode by rememberSaveable { mutableStateOf(false) }
     val visibleTables = remember(tables, tableFilter) { tables.filter { it.contains(tableFilter.trim(), ignoreCase = true) } }
     var pageSizeText by rememberSaveable { mutableStateOf(state.pageSize.toString()) }
     var enablePaging by rememberSaveable { mutableStateOf(true) }
@@ -125,34 +130,64 @@ fun SqlViewerScreen(navController: NavController? = null) {
 
     Box(modifier = Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
         Column(modifier = Modifier.fillMaxSize()) {
-            // 顶部非重叠工具栏：避免浮空按钮遮挡结果表头或状态横幅。
             Surface(
                 color = MaterialTheme.colorScheme.surfaceContainerLow,
                 modifier = Modifier.fillMaxWidth(),
             ) {
                 Row(
-                    modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp),
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp),
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
                     Text(
                         text = state.result?.let {
                             stringResource(R.string.sql_viewer_row_count, it.rows.size, it.columns.size)
-                        } ?: "共 ${tables.size} 张数据表",
+                        } ?: "${tables.size} 张表",
                         style = MaterialTheme.typography.labelLarge,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.weight(1f),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
                     )
+                    if (state.result != null) {
+                        IconButton(
+                            onClick = {
+                                if (sqlViewerRequiresConfirmation(sqlText)) confirmation = sqlText
+                                else viewModel.runQuery(sqlText, pageSize ?: state.pageSize, 0, enablePaging, append = false)
+                            },
+                            enabled = !state.isRunning && sqlText.isNotBlank(),
+                            modifier = Modifier.size(36.dp),
+                        ) {
+                            Icon(Icons.Outlined.Refresh, "重新执行", modifier = Modifier.size(18.dp))
+                        }
+                    }
                     FilledTonalButton(
                         onClick = { showControlsSheet = true },
                         shape = KiyoriUiShapes.control,
-                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp),
+                        modifier = Modifier.height(36.dp),
                     ) {
-                        Icon(Icons.Outlined.Tune, contentDescription = null, modifier = Modifier.size(18.dp))
-                        Spacer(Modifier.width(6.dp))
-                        Text(stringResource(R.string.sql_viewer_controls))
+                        Icon(Icons.Outlined.Code, contentDescription = null, modifier = Modifier.size(16.dp))
+                        Spacer(Modifier.width(5.dp))
+                        Text("SQL 控制台", style = MaterialTheme.typography.labelMedium)
                     }
                 }
+            }
+            if (state.result != null && sqlText.isNotBlank()) {
+                Surface(
+                    color = MaterialTheme.colorScheme.surface,
+                    modifier = Modifier.fillMaxWidth().clickable { showControlsSheet = true },
+                ) {
+                    Text(
+                        text = sqlText.replace('\n', ' ').trim(),
+                        style = MaterialTheme.typography.labelSmall.copy(fontFamily = FontFamily.Monospace),
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 5.dp),
+                    )
+                }
+                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))
             }
             if (state.isRunning) LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
             state.message?.let { message ->
@@ -164,7 +199,7 @@ fun SqlViewerScreen(navController: NavController? = null) {
                 ) {
                     Text(
                         listOfNotNull(message, state.affectedRows?.let { "影响 $it 行" }).joinToString(" · "),
-                        Modifier.padding(12.dp),
+                        Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
                         style = MaterialTheme.typography.bodySmall,
                     )
                 }
@@ -176,7 +211,7 @@ fun SqlViewerScreen(navController: NavController? = null) {
                     contentColor = MaterialTheme.colorScheme.onErrorContainer,
                     shape = KiyoriUiShapes.control,
                 ) {
-                    Text(error, modifier = Modifier.heightIn(max = 160.dp).verticalScroll(rememberScrollState()).padding(12.dp), style = MaterialTheme.typography.bodySmall)
+                    Text(error, modifier = Modifier.heightIn(max = 140.dp).verticalScroll(rememberScrollState()).padding(10.dp), style = MaterialTheme.typography.bodySmall)
                 }
             }
 
@@ -186,57 +221,79 @@ fun SqlViewerScreen(navController: NavController? = null) {
                         modifier = Modifier
                             .fillMaxSize()
                             .verticalScroll(rememberScrollState())
-                            .padding(16.dp),
-                        verticalArrangement = Arrangement.spacedBy(12.dp),
+                            .padding(14.dp),
+                        verticalArrangement = Arrangement.spacedBy(10.dp),
                     ) {
-                        ToolboxSection("数据库浏览", Icons.Outlined.Storage) {
-                            Text(
-                                "从真实数据库表开始，查看内容、表结构或编写 SQL。点击结果单元格可查看并复制完整值。",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        ToolboxSection("数据表 · ${visibleTables.size}", Icons.Outlined.Storage) {
+                            KiyoriCompactTextField(
+                                value = tableFilter,
+                                onValueChange = { tableFilter = it },
+                                singleLine = true,
+                                leadingIcon = { Icon(Icons.Outlined.Search, null, Modifier.size(18.dp)) },
+                                trailingIcon = if (tableFilter.isNotEmpty()) { { IconButton({ tableFilter = "" }, Modifier.size(32.dp)) { Icon(Icons.Outlined.Clear, "清空", Modifier.size(16.dp)) } } } else null,
+                                placeholder = { Text("搜索表名") },
                             )
-                            val displayTables = if (showAllTables) tables else tables.take(12)
+                            Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+                                FilterChip(selected = !inspectSchemaMode, onClick = { inspectSchemaMode = false }, label = { Text("查看数据") }, shape = KiyoriUiShapes.control)
+                                FilterChip(selected = inspectSchemaMode, onClick = { inspectSchemaMode = true }, label = { Text("查看表结构") }, shape = KiyoriUiShapes.control)
+                            }
+                            val displayTables = if (showAllTables || tableFilter.isNotBlank()) visibleTables else visibleTables.take(18)
                             FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                                 displayTables.forEach { table ->
                                     SuggestionChip(
                                         onClick = {
-                                            sqlText = "SELECT * FROM ${quoteSqlIdentifier(table)}"
-                                            viewModel.runQuery(sqlText, 50, 0, true, false)
+                                            sqlText = if (inspectSchemaMode) "PRAGMA table_info(${quoteSqlIdentifier(table)})"
+                                                else "SELECT * FROM ${quoteSqlIdentifier(table)}"
+                                            viewModel.runQuery(sqlText, pageSize ?: 50, 0, enablePaging, false)
                                         },
-                                        label = { Text(table) },
+                                        label = { Text(table, style = MaterialTheme.typography.labelMedium) },
+                                        shape = KiyoriUiShapes.control,
                                     )
                                 }
                             }
-                            if (tables.size > 12) {
-                                TextButton(onClick = { showAllTables = !showAllTables }) {
-                                    Text(if (showAllTables) "收起表列表" else "展开全部 ${tables.size} 张表")
+                            if (tableFilter.isBlank() && visibleTables.size > 18) {
+                                TextButton(onClick = { showAllTables = !showAllTables }, contentPadding = PaddingValues(horizontal = 4.dp)) {
+                                    Text(if (showAllTables) "收起" else "展开全部 ${visibleTables.size} 张表")
                                 }
                             }
                             tableError?.let {
                                 Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
                                 TextButton(onClick = viewModel::loadTables) { Text("重试") }
                             }
-                            Text(
-                                text = stringResource(R.string.sql_viewer_empty_state),
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
+                        }
+                        ToolboxSection("快捷查询", Icons.Outlined.Code) {
+                            FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                listOf(
+                                    "全部表" to "SELECT name, type FROM sqlite_master WHERE type IN ('table','view') ORDER BY name",
+                                    "索引列表" to "SELECT name, tbl_name FROM sqlite_master WHERE type='index' ORDER BY tbl_name",
+                                    "表定义 DDL" to "SELECT name, sql FROM sqlite_master WHERE type='table' ORDER BY name",
+                                ).forEach { (label, query) ->
+                                    AssistChip(
+                                        onClick = {
+                                            sqlText = query
+                                            viewModel.runQuery(query, pageSize ?: 50, 0, enablePaging, false)
+                                        },
+                                        label = { Text(label) },
+                                        shape = KiyoriUiShapes.control,
+                                    )
+                                }
+                            }
                         }
                     }
                 } else {
                     state.result?.let { result ->
                         if (accessibleList) LazyColumn(
                             modifier = Modifier.fillMaxSize().padding(bottom = with(density) { footerHeight.toDp() }),
-                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 12.dp),
+                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp),
                             verticalArrangement = Arrangement.spacedBy(8.dp),
                         ) {
                             itemsIndexed(result.rows) { index, row ->
-                                ToolboxSection("第 ${index + 1} 行") {
+                                ToolboxSection("#${index + 1}") {
                                     result.columns.forEachIndexed { column, name ->
                                         val value = row.getOrElse(column) { "" }
-                                        Column(Modifier.fillMaxWidth().clickable { selectedCell = name to value }.padding(vertical = 6.dp)) {
-                                            Text(name, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
-                                            Text(value, style = MaterialTheme.typography.bodySmall, maxLines = 3, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+                                        Row(Modifier.fillMaxWidth().clickable { selectedCell = name to value }.padding(vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                            Text(name, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary, modifier = Modifier.widthIn(min = 72.dp, max = 120.dp), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                            Text(value, style = MaterialTheme.typography.bodySmall, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
                                         }
                                     }
                                 }
@@ -258,23 +315,24 @@ fun SqlViewerScreen(navController: NavController? = null) {
                             .onSizeChanged { footerHeight = it.height },
                         color = MaterialTheme.colorScheme.surfaceContainerLow,
                     ) {
-                        FlowRow(
-                            modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                            verticalArrangement = Arrangement.spacedBy(4.dp),
+                        Row(
+                            modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 4.dp),
+                            horizontalArrangement = Arrangement.spacedBy(4.dp),
+                            verticalAlignment = Alignment.CenterVertically,
                         ) {
-                            TextButton(onClick = { accessibleList = !accessibleList }) { Text(if (accessibleList) "切换表格" else "切换列表") }
+                            TextButton(onClick = { accessibleList = !accessibleList }) { Text(if (accessibleList) "表格" else "列表") }
                             TextButton(onClick = {
                                 val csv = sqlResultCsv(result.columns, result.rows)
                                 if (csv.toByteArray(Charsets.UTF_8).size > 900_000) {
-                                    feedback.show("当前结果过大，请缩小查询后复制。")
+                                    feedback.show("结果过大，请缩小查询后复制")
                                 } else {
                                     scope.launch {
                                         clipboard.setClipEntry(ClipEntry(ClipData.newPlainText("Kiyori", csv)))
-                                        feedback.show("已复制 ${result.rows.size} 行已载入数据（CSV）")
+                                        feedback.show("已复制 ${result.rows.size} 行（CSV）")
                                     }
                                 }
                             }) { Text("复制 CSV") }
+                            Spacer(Modifier.weight(1f))
                             TextButton(
                                 onClick = viewModel::loadNextPage,
                                 enabled = canLoadMore,
@@ -294,16 +352,24 @@ fun SqlViewerScreen(navController: NavController? = null) {
 
     if (isCurrentScreen && showControlsSheet) {
         KiyoriModalBottomDrawer(onDismissRequest = { showControlsSheet = false }) { dismissDrawer ->
-            // 执行与清空固定在底部：表清单很长时，按钮不能被挤到滚动区外面。
             KiyoriDrawerScaffold(
-                title = stringResource(R.string.sql_viewer_title),
+                title = "SQL 控制台",
                 onClose = dismissDrawer,
                 footer = {
-                    FlowRow(
+                    Row(
                         modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
-                        FilledTonalButton(
+                        OutlinedButton(
+                            onClick = { sqlText = "" },
+                            enabled = !state.isRunning && sqlText.isNotEmpty(),
+                            shape = KiyoriUiShapes.control,
+                        ) {
+                            Icon(Icons.Outlined.Clear, contentDescription = null, modifier = Modifier.size(16.dp))
+                            Spacer(modifier = Modifier.width(4.dp))
+                            Text(stringResource(R.string.sql_viewer_clear))
+                        }
+                        Button(
                             onClick = {
                                 if (sqlViewerRequiresConfirmation(sqlText)) confirmation = sqlText
                                 else {
@@ -313,131 +379,97 @@ fun SqlViewerScreen(navController: NavController? = null) {
                             },
                             enabled = !state.isRunning && sqlText.isNotBlank() && (!enablePaging || pageSize != null),
                             shape = KiyoriUiShapes.control,
+                            modifier = Modifier.weight(1f),
                         ) {
                             Icon(Icons.Outlined.PlayArrow, contentDescription = null, modifier = Modifier.size(18.dp))
-                            Spacer(modifier = Modifier.width(6.dp))
+                            Spacer(modifier = Modifier.width(4.dp))
                             Text(stringResource(R.string.sql_viewer_run))
-                        }
-                        OutlinedButton(
-                            onClick = { sqlText = "" },
-                            enabled = !state.isRunning && sqlText.isNotEmpty(),
-                            shape = KiyoriUiShapes.control,
-                        ) {
-                            Icon(Icons.Outlined.Clear, contentDescription = null, modifier = Modifier.size(18.dp))
-                            Spacer(modifier = Modifier.width(6.dp))
-                            Text(stringResource(R.string.sql_viewer_clear))
                         }
                     }
                 },
             ) {
-                KiyoriCompactTextField(tableFilter, { tableFilter = it }, singleLine = true,
-                    placeholder = { Text("筛选数据库表") })
-                Text("${visibleTables.size} / ${tables.size} 个表", style = MaterialTheme.typography.labelSmall)
-                FlowRow(
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    verticalArrangement = Arrangement.spacedBy(6.dp)
-                ) {
-                    visibleTables.forEach { tableName ->
-                        SuggestionChip(
-                            onClick = { sqlText = "SELECT * FROM ${quoteSqlIdentifier(tableName)}" },
-                            label = { Text(tableName) }
-                        )
-                    }
-                    SuggestionChip(
-                        onClick = { sqlText = "SELECT name FROM sqlite_master WHERE type='table'" },
-                        label = { Text(stringResource(R.string.sql_viewer_tables_chip)) }
-                    )
-                }
-                tableError?.let {
-                    Text(it, color = MaterialTheme.colorScheme.error)
-                    TextButton(onClick = viewModel::loadTables) { Text(stringResource(R.string.toolbox_retry)) }
-                }
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    visibleTables.forEach { table -> AssistChip(onClick = { sqlText = "PRAGMA table_info(${quoteSqlIdentifier(table)})" }, label = { Text("结构 · $table") }) }
-                }
-                if (history.isNotEmpty()) {
-                    Text("本次会话查询记录", style = MaterialTheme.typography.titleSmall)
-                    history.forEach { query -> TextButton(onClick = { sqlText = query }) { Text(query, maxLines = 2, style = MaterialTheme.typography.bodySmall) } }
-                }
-
                 KiyoriCompactTextField(
                     value = sqlText,
                     onValueChange = { sqlText = it },
-                    label = { Text(stringResource(R.string.sql_viewer_input_label)) },
+                    label = { Text("SQL 语句") },
                     modifier = Modifier.fillMaxWidth(),
                     textStyle = LocalTextStyle.current.copy(fontFamily = FontFamily.Monospace),
+                    minLines = 3,
                     maxLines = 6,
                     shape = KiyoriUiShapes.field,
                 )
-
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
-                    Text(stringResource(R.string.sql_viewer_page_size))
+                    Switch(checked = enablePaging, onCheckedChange = { enablePaging = it })
+                    Text("分页", style = MaterialTheme.typography.bodyMedium)
                     Spacer(modifier = Modifier.weight(1f))
+                    Text("每页", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     KiyoriCompactTextField(
                         value = pageSizeText,
                         onValueChange = { pageSizeText = it },
                         enabled = enablePaging,
                         isError = enablePaging && pageSize == null,
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                        modifier = Modifier.width(80.dp),
+                        modifier = Modifier.width(76.dp),
                         singleLine = true,
                         shape = KiyoriUiShapes.field,
                     )
                 }
-
                 if (enablePaging && pageSize == null) {
-                    Text(stringResource(R.string.sql_viewer_page_size_invalid), color = MaterialTheme.colorScheme.error)
+                    Text(stringResource(R.string.sql_viewer_page_size_invalid), color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
                 }
 
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f))
+
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    KiyoriCompactTextField(tableFilter, { tableFilter = it }, Modifier.weight(1f), singleLine = true,
+                        placeholder = { Text("筛选表 (${visibleTables.size}/${tables.size})") })
+                    FilterChip(selected = inspectSchemaMode, onClick = { inspectSchemaMode = !inspectSchemaMode }, label = { Text("查结构") }, shape = KiyoriUiShapes.control)
+                }
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
-                    Switch(
-                        checked = enablePaging,
-                        onCheckedChange = { enablePaging = it }
+                    visibleTables.forEach { tableName ->
+                        SuggestionChip(
+                            onClick = {
+                                sqlText = if (inspectSchemaMode) "PRAGMA table_info(${quoteSqlIdentifier(tableName)})"
+                                    else "SELECT * FROM ${quoteSqlIdentifier(tableName)}"
+                            },
+                            label = { Text(tableName) },
+                            shape = KiyoriUiShapes.control,
+                        )
+                    }
+                    SuggestionChip(
+                        onClick = { sqlText = "SELECT name FROM sqlite_master WHERE type='table'" },
+                        label = { Text(stringResource(R.string.sql_viewer_tables_chip)) },
+                        shape = KiyoriUiShapes.control,
                     )
-                    Text(stringResource(R.string.sql_viewer_paging), style = MaterialTheme.typography.labelSmall)
                 }
-
+                tableError?.let {
+                    Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
+                    TextButton(onClick = viewModel::loadTables) { Text(stringResource(R.string.toolbox_retry)) }
+                }
+                if (history.isNotEmpty()) {
+                    Text("最近查询", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
+                    history.forEach { query ->
+                        Surface(
+                            color = MaterialTheme.colorScheme.surfaceContainerLow,
+                            shape = KiyoriUiShapes.small,
+                            modifier = Modifier.fillMaxWidth().clickable { sqlText = query },
+                        ) {
+                            Text(query, maxLines = 2, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace),
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 7.dp))
+                        }
+                    }
+                }
                 state.error?.let {
-                    Surface(
-                        shape = KiyoriUiShapes.control,
-                        color = MaterialTheme.colorScheme.errorContainer,
-                        contentColor = MaterialTheme.colorScheme.onErrorContainer,
-                    ) {
-                        Text(
-                            text = it,
-                            style = MaterialTheme.typography.bodySmall,
-                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 7.dp),
-                        )
+                    Surface(shape = KiyoriUiShapes.control, color = MaterialTheme.colorScheme.errorContainer, contentColor = MaterialTheme.colorScheme.onErrorContainer) {
+                        Text(text = it, style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(horizontal = 10.dp, vertical = 7.dp))
                     }
-                }
-
-                state.message?.let {
-                    Surface(
-                        shape = KiyoriUiShapes.control,
-                        color = MaterialTheme.colorScheme.secondaryContainer,
-                        contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
-                    ) {
-                        Text(
-                            text = it,
-                            style = MaterialTheme.typography.bodySmall,
-                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 7.dp),
-                        )
-                    }
-                }
-
-                state.affectedRows?.let { count ->
-                    Text(
-                        text = stringResource(R.string.sql_viewer_affected_rows, count),
-                        style = MaterialTheme.typography.labelMedium
-                    )
                 }
             }
         }

@@ -33,13 +33,18 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.ContentCopy
 import androidx.compose.material.icons.outlined.DeleteSweep
+import androidx.compose.material.icons.outlined.ExpandLess
+import androidx.compose.material.icons.outlined.ExpandMore
 import androidx.compose.material.icons.outlined.FileDownload
 import androidx.compose.material.icons.outlined.Search
+import androidx.compose.material.icons.outlined.SwapVert
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.VerticalDivider
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -100,9 +105,10 @@ internal fun WebSessionBrowserDiagnosticSheet(
     var level by rememberSaveable { mutableStateOf<BrowserDiagnosticLevel?>(null) }
     var category by rememberSaveable { mutableStateOf<BrowserDiagnosticCategory?>(null) }
     var query by rememberSaveable { mutableStateOf("") }
+    var newestFirst by rememberSaveable { mutableStateOf(true) }
     val filteredEntries =
-        remember(entries, scope, activeSessionId, level, category, query) {
-            filterBrowserDiagnosticEntries(
+        remember(entries, scope, activeSessionId, level, category, query, newestFirst) {
+            val base = filterBrowserDiagnosticEntries(
                 entries = entries,
                 scope = scope,
                 activeSessionId = activeSessionId,
@@ -110,6 +116,7 @@ internal fun WebSessionBrowserDiagnosticSheet(
                 category = category,
                 query = query,
             )
+            if (newestFirst) base.asReversed() else base
         }
     val scopeEntries =
         remember(entries, scope, activeSessionId) {
@@ -122,6 +129,8 @@ internal fun WebSessionBrowserDiagnosticSheet(
                 query = "",
             )
         }
+    val errorCount = remember(scopeEntries) { scopeEntries.count { it.level == BrowserDiagnosticLevel.ERROR } }
+    val warningCount = remember(scopeEntries) { scopeEntries.count { it.level == BrowserDiagnosticLevel.WARNING } }
     // 复制所选会话范围的完整时间线；视觉过滤不能让用户漏发 provider/UA/导航背景。
     val reportEntries = remember(scopeEntries, entries) {
         val contextEntries = entries.filter { it.category == BrowserDiagnosticCategory.PROVIDER || it.category == BrowserDiagnosticCategory.CAPABILITY }
@@ -241,58 +250,82 @@ internal fun WebSessionBrowserDiagnosticSheet(
             },
         )
 
-        DiagnosticSelectorRow(
-            labels =
-                listOf(
-                    stringResource(R.string.web_session_diagnostics_scope_current),
-                    stringResource(R.string.web_session_diagnostics_scope_all),
-                ),
-            selectedIndex = scope.ordinal,
-            onSelect = { index -> scope = BrowserDiagnosticScope.entries[index] },
-            modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp),
-        )
-        DiagnosticSelectorRow(
-            labels =
-                listOf(
-                    stringResource(R.string.web_session_diagnostics_filter_all),
-                    stringResource(R.string.web_session_diagnostics_filter_warning),
-                    stringResource(R.string.web_session_diagnostics_filter_error),
-                ),
-            selectedIndex =
-                when (level) {
-                    null -> 0
-                    BrowserDiagnosticLevel.WARNING -> 1
-                    BrowserDiagnosticLevel.ERROR -> 2
-                    BrowserDiagnosticLevel.INFO -> 0
-                },
-            onSelect = { index ->
-                level =
-                    when (index) {
-                        1 -> BrowserDiagnosticLevel.WARNING
-                        2 -> BrowserDiagnosticLevel.ERROR
-                        else -> null
-                    }
-            },
-            modifier = Modifier.padding(horizontal = 12.dp),
-        )
-        DiagnosticCategoryRow(
-            selected = category,
-            onSelect = { category = it },
-            modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp),
-        )
-        DiagnosticSearchField(
-            value = query,
-            onValueChange = { query = it },
-            onClear = { query = "" },
-            modifier = Modifier.padding(horizontal = 12.dp),
-        )
-        Text(
-            text = stringResource(R.string.web_session_diagnostics_capture_summary,
-                scopeEntries.size, retention.evictedEntries),
-            modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp),
-            style = MaterialTheme.typography.labelSmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
+        Row(
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            DiagnosticSearchField(
+                value = query,
+                onValueChange = { query = it },
+                onClear = { query = "" },
+                modifier = Modifier.weight(1f),
+            )
+            Surface(
+                shape = KiyoriUiShapes.control,
+                color = MaterialTheme.colorScheme.surfaceContainerLow,
+                modifier = Modifier.height(40.dp).clickable { newestFirst = !newestFirst },
+            ) {
+                Row(
+                    Modifier.padding(horizontal = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                ) {
+                    Icon(Icons.Outlined.SwapVert, "切换排序", Modifier.size(16.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text(if (newestFirst) "最新" else "顺序", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+            }
+        }
+        Row(
+            modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 12.dp, vertical = 4.dp),
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            WebSessionFilterChip(
+                stringResource(R.string.web_session_diagnostics_scope_current),
+                scope == BrowserDiagnosticScope.CURRENT_SESSION,
+                WebSessionBrowserMenuTone.DIAGNOSTICS,
+                { scope = BrowserDiagnosticScope.CURRENT_SESSION },
+            )
+            WebSessionFilterChip(
+                stringResource(R.string.web_session_diagnostics_scope_all),
+                scope == BrowserDiagnosticScope.ALL_SESSIONS,
+                WebSessionBrowserMenuTone.DIAGNOSTICS,
+                { scope = BrowserDiagnosticScope.ALL_SESSIONS },
+            )
+            VerticalDivider(Modifier.height(16.dp))
+            WebSessionFilterChip(
+                "全部 (${scopeEntries.size})",
+                level == null,
+                WebSessionBrowserMenuTone.DIAGNOSTICS,
+                { level = null },
+            )
+            WebSessionFilterChip(
+                "错误 ($errorCount)",
+                level == BrowserDiagnosticLevel.ERROR,
+                WebSessionBrowserMenuTone.AD_MARKING,
+                { level = if (level == BrowserDiagnosticLevel.ERROR) null else BrowserDiagnosticLevel.ERROR },
+            )
+            WebSessionFilterChip(
+                "警告 ($warningCount)",
+                level == BrowserDiagnosticLevel.WARNING,
+                WebSessionBrowserMenuTone.DIAGNOSTICS,
+                { level = if (level == BrowserDiagnosticLevel.WARNING) null else BrowserDiagnosticLevel.WARNING },
+            )
+            VerticalDivider(Modifier.height(16.dp))
+            DiagnosticCategoryChip(
+                label = "全部类别",
+                selected = category == null,
+            ) { category = null }
+            BrowserDiagnosticCategory.entries.forEach { item ->
+                DiagnosticCategoryChip(
+                    label = item.name,
+                    selected = category == item,
+                    onClick = { category = if (category == item) null else item },
+                )
+            }
+        }
+        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))
 
         if (filteredEntries.isEmpty()) {
             Box(
@@ -314,13 +347,20 @@ internal fun WebSessionBrowserDiagnosticSheet(
             LazyColumn(
                 modifier = Modifier.fillMaxSize().background(MaterialTheme.colorScheme.surfaceContainerLow),
                 contentPadding = PaddingValues(start = 10.dp, top = 8.dp, end = 10.dp, bottom = 18.dp),
-                verticalArrangement = Arrangement.spacedBy(7.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp),
             ) {
                 items(
                     items = filteredEntries,
                     key = { entry -> entry.sequence },
                 ) { entry ->
-                    DiagnosticRow(entry)
+                    DiagnosticRow(
+                        entry = entry,
+                        onCopyEntry = { text ->
+                            val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+                            clipboard.setPrimaryClip(ClipData.newPlainText("Kiyori diagnostic entry", text))
+                            Toast.makeText(context, copiedToClipboardMessage, Toast.LENGTH_SHORT).show()
+                        },
+                    )
                 }
             }
         }
@@ -390,7 +430,10 @@ private fun DiagnosticSearchField(
 }
 
 @Composable
-private fun DiagnosticRow(entry: BrowserDiagnosticEntry) {
+private fun DiagnosticRow(
+    entry: BrowserDiagnosticEntry,
+    onCopyEntry: (String) -> Unit,
+) {
     var expanded by remember(entry.sequence) { mutableStateOf(false) }
     val locale = LocalConfiguration.current.locales[0]
     val levelColors =
@@ -399,105 +442,131 @@ private fun DiagnosticRow(entry: BrowserDiagnosticEntry) {
             BrowserDiagnosticLevel.WARNING -> KiyoriSemanticTone.ORANGE
             BrowserDiagnosticLevel.ERROR -> KiyoriSemanticTone.RED
         }.resolveColors()
+    val hasExpandableContent = entry.details.isNotEmpty() || entry.message.length > 90
     Surface(
         modifier = Modifier.fillMaxWidth(),
-        shape = KiyoriUiShapes.small,
+        shape = KiyoriUiShapes.control,
         color = MaterialTheme.colorScheme.surface,
+        border = if (entry.level == BrowserDiagnosticLevel.ERROR) BorderStroke(0.5.dp, levelColors.icon.copy(alpha = 0.35f)) else null,
     ) {
-        SelectionContainer {
-        Column(modifier = Modifier.fillMaxWidth().clickable { expanded = !expanded }.padding(horizontal = 11.dp, vertical = 9.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(
-                    text = entry.level.name,
-                    color = levelColors.content,
-                    style = MaterialTheme.typography.labelSmall,
-                    fontWeight = FontWeight.Bold,
-                    modifier = Modifier
-                        .background(levelColors.container, RoundedCornerShape(5.dp))
-                        .padding(horizontal = 5.dp, vertical = 2.dp),
-                )
-                Text(
-                    text = entry.category.name,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    style = MaterialTheme.typography.labelSmall,
-                    fontWeight = FontWeight.SemiBold,
-                    modifier = Modifier.padding(start = 7.dp),
-                )
-                Text(
-                    text = entry.event,
-                    color = MaterialTheme.colorScheme.onSurface,
-                    style = MaterialTheme.typography.bodySmall,
-                    fontWeight = FontWeight.Medium,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.weight(1f).padding(start = 7.dp),
-                )
-                Text(
-                    text = DateFormat.getTimeInstance(DateFormat.SHORT, locale).format(Date(entry.timestamp)),
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    style = MaterialTheme.typography.labelSmall,
-                )
-                if (entry.repeatCount > 1) {
-                    Text(
-                        text = "x${entry.repeatCount}",
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        style = MaterialTheme.typography.labelSmall,
-                        fontWeight = FontWeight.SemiBold,
-                        modifier = Modifier.padding(start = 5.dp),
-                    )
+        Row(modifier = Modifier.fillMaxWidth().height(androidx.compose.foundation.layout.IntrinsicSize.Min)) {
+            Box(
+                modifier = Modifier
+                    .width(3.dp)
+                    .fillMaxSize()
+                    .background(levelColors.icon),
+            )
+            SelectionContainer(modifier = Modifier.weight(1f)) {
+                Column(modifier = Modifier.fillMaxWidth().clickable { expanded = !expanded }.padding(horizontal = 10.dp, vertical = 8.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(
+                            text = entry.level.name,
+                            color = levelColors.content,
+                            style = MaterialTheme.typography.labelSmall,
+                            fontWeight = FontWeight.Bold,
+                            modifier = Modifier
+                                .background(levelColors.container, RoundedCornerShape(4.dp))
+                                .padding(horizontal = 5.dp, vertical = 1.dp),
+                        )
+                        Text(
+                            text = entry.category.name,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            style = MaterialTheme.typography.labelSmall,
+                            fontWeight = FontWeight.SemiBold,
+                            modifier = Modifier.padding(start = 6.dp),
+                        )
+                        Text(
+                            text = entry.event,
+                            color = MaterialTheme.colorScheme.onSurface,
+                            style = MaterialTheme.typography.bodySmall,
+                            fontWeight = FontWeight.Medium,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f).padding(start = 6.dp),
+                        )
+                        if (entry.repeatCount > 1) {
+                            Text(
+                                text = "×${entry.repeatCount}",
+                                color = levelColors.icon,
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = FontWeight.SemiBold,
+                                modifier = Modifier.padding(end = 5.dp),
+                            )
+                        }
+                        Text(
+                            text = DateFormat.getTimeInstance(DateFormat.SHORT, locale).format(Date(entry.timestamp)),
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            style = MaterialTheme.typography.labelSmall,
+                        )
+                        IconButton(
+                            onClick = {
+                                onCopyEntry(
+                                    buildString {
+                                        append("[${entry.level.name}] ${entry.category.name} · ${entry.event}")
+                                        if (entry.message.isNotBlank()) append("\n${entry.message}")
+                                        if (entry.host.isNotBlank()) append("\nhost: ${entry.host}")
+                                        entry.details.forEach { (k, v) -> append("\n$k: $v") }
+                                    },
+                                )
+                            },
+                            modifier = Modifier.size(26.dp),
+                        ) {
+                            Icon(Icons.Outlined.ContentCopy, "复制条目", Modifier.size(14.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                        if (hasExpandableContent) {
+                            Icon(
+                                imageVector = if (expanded) Icons.Outlined.ExpandLess else Icons.Outlined.ExpandMore,
+                                contentDescription = null,
+                                modifier = Modifier.size(16.dp),
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                    }
+                    if (entry.message.isNotBlank()) {
+                        Text(
+                            text = entry.message,
+                            color = MaterialTheme.colorScheme.onSurface,
+                            style = MaterialTheme.typography.bodySmall,
+                            maxLines = if (expanded) Int.MAX_VALUE else 2,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.padding(top = 4.dp),
+                        )
+                    }
+                    if (expanded || entry.host.isNotBlank()) {
+                        Row(
+                            modifier = Modifier.padding(top = 4.dp).fillMaxWidth().horizontalScroll(rememberScrollState()),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            entry.host.takeIf(String::isNotBlank)?.let { host ->
+                                DiagnosticMetadata(label = host)
+                            }
+                            if (expanded) {
+                                entry.profile?.let { profile ->
+                                    DiagnosticMetadata(label = "${stringResource(R.string.web_session_diagnostics_detail_profile)}: ${profile.wireName}")
+                                }
+                                entry.sessionId?.let { sessionId ->
+                                    DiagnosticMetadata(label = "${stringResource(R.string.web_session_diagnostics_detail_session)}: ${sessionId.take(8)}")
+                                }
+                                entry.documentToken?.let { documentToken ->
+                                    DiagnosticMetadata(label = "${stringResource(R.string.web_session_diagnostics_detail_document)}: ${documentToken.take(8)}")
+                                }
+                            }
+                        }
+                    }
+                    if (expanded && entry.details.isNotEmpty()) {
+                        HorizontalDivider(Modifier.padding(vertical = 4.dp), color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f))
+                        entry.details.forEach { (key, value) ->
+                            Text(
+                                text = "$key: $value",
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                style = MaterialTheme.typography.labelSmall,
+                                fontFamily = FontFamily.Monospace,
+                                modifier = Modifier.padding(top = 2.dp),
+                            )
+                        }
+                    }
                 }
             }
-            if (entry.message.isNotBlank()) {
-                Text(
-                    text = entry.message,
-                    color = MaterialTheme.colorScheme.onSurface,
-                    style = MaterialTheme.typography.bodySmall,
-                    maxLines = if (expanded) Int.MAX_VALUE else 3,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.padding(top = 5.dp),
-                )
-            }
-            Row(
-                modifier =
-                    Modifier
-                        .padding(top = 5.dp)
-                        .fillMaxWidth()
-                        .horizontalScroll(rememberScrollState()),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                entry.host.takeIf(String::isNotBlank)?.let { host ->
-                    DiagnosticMetadata(
-                        label = "${stringResource(R.string.web_session_diagnostics_detail_host)}: $host",
-                    )
-                }
-                entry.profile?.let { profile ->
-                    DiagnosticMetadata(
-                        label = "${stringResource(R.string.web_session_diagnostics_detail_profile)}: ${profile.wireName}",
-                    )
-                }
-                entry.sessionId?.let { sessionId ->
-                    DiagnosticMetadata(
-                        label = "${stringResource(R.string.web_session_diagnostics_detail_session)}: ${sessionId.take(8)}",
-                    )
-                }
-                entry.documentToken?.let { documentToken ->
-                    DiagnosticMetadata(
-                        label = "${stringResource(R.string.web_session_diagnostics_detail_document)}: ${documentToken.take(8)}",
-                    )
-                }
-            }
-            entry.details.forEach { (key, value) ->
-                Text(
-                    text = "$key: $value",
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    style = MaterialTheme.typography.labelSmall,
-                    fontFamily = FontFamily.Monospace,
-                    maxLines = if (expanded) Int.MAX_VALUE else 2,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.padding(top = 3.dp),
-                )
-            }
-        }
         }
     }
 }
